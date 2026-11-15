@@ -1797,3 +1797,12 @@ The pairing's proofs, the pin, a copy synced both ways and a replaced identity r
 
 1. **A real Intel Mac** (A, if one is ever at hand): unzip `Verso-…-macos-x64.zip`, allow it once, open a folder; Settings › Check for updates offers the `-macos-x64.zip`, never the `-arm64` one. Until then it is only run under Rosetta on the Apple-silicon Mac.
 2. **A real ARM64 Linux** (A, a Raspberry Pi 4/5 with a 64-bit desktop): install the `-linux-arm64.deb` (or the `.AppImage`), open a folder; Check for updates offers the `arm64`/`aarch64` file.
+
+## A table's player who only sees a board follows it live (ADR 0121 T2, 2026-11-15)
+
+The room, the refusals and the projection run against a real server in `crates/verso-server/src/tests_board_readers.rs`; the browsers in `e2e-server/board-players.spec.mjs`. What only two real devices can try:
+
+1. **Two devices, live** (A, the Mac as game master and the phone as a player with **Vê** on a board): the game master drags a card and draws: the phone's board follows within a second, with no edit tools (390 × 844 and landscape), the status line *só lendo*; a pinch and a pan still move the phone's view.
+2. **The phone cannot change it** (A): on the phone, try to draw, type a text, drag a card: nothing changes on the Mac nor in the file (`read_text` on the Mac, or the board's history).
+3. **A link that drops** (A): airplane mode on the phone for a minute while the game master moves things, then back: the phone's board catches up with the room as it is, without reloading the page.
+4. **What the game master prepares in front of them** (A): place a pin and only then mark it secret: the phone sees it until it is marked (the reason the lesson says to hide first); edit only a secret block of a text card: the phone shows nothing changing.

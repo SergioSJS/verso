@@ -73,7 +73,7 @@ Quando o nome já é um spoiler: botão direito na nota oculta › **Nome secret
 
 Por padrão as jogadoras só leem o que está em **Vê** para elas. Em **Acesso…** da nota, a linha da jogadora em **Edita** a torna quem a edita (a ficha dela, ou uma nota da mesa toda se a linha **Toda a mesa** for **Edita**). Quem edita a nota a vê, e a lê **inteira**, com os blocos secretos e os links como você os escreveu: se há segredo nela, não a dê para ninguém.
 
-Quem edita pode **arrastar qualquer rolagem ou mensagem** do chat da [[25 - A Mesa|Mesa]] para dentro da nota, e o mesmo num board, onde o cartão entra como texto. Um jogador que edita um board edita **ao vivo**, e vê só o que lhe é permitido: os cartões de arquivos que ele não vê aparecem trancados.
+Quem edita pode **arrastar qualquer rolagem ou mensagem** do chat da [[25 - A Mesa|Mesa]] para dentro da nota, e o mesmo num board, onde o cartão entra como texto. Um jogador que edita um board edita **ao vivo**, e vê só o que lhe é permitido: os cartões de arquivos que ele não vê aparecem trancados. Quem só **vê** um board também o acompanha **ao vivo**: os cartões que você move e os desenhos que você faz aparecem na hora para ele, e a janela dele diz **só lendo** — ele não muda nada, e não recebe nada do que não vê (nem os blocos secretos de um cartão de texto, nem uma mudança num pin secreto). Por isso, o que você vai esconder, esconda antes de pôr no board.
 
 Quem edita uma **pasta** da mesa edita tudo o que ela vê ali dentro e **renomeia** o que há nela; **criar** notas e boards depende dos direitos abaixo. Quem edita um arquivo também coloca imagens nele. Ninguém além de você apaga ou move; o servidor confere isso em cada porta (a janela, a sala de edição, o aparelho sincronizado).
 

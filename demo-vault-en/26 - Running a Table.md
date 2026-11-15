@@ -73,7 +73,7 @@ When the name is already a spoiler: right-click the hidden note › **Secret nam
 
 By default players only read what is on **Sees** for them. In the note's **Access…**, setting a player's row to **Edits** makes them one who edits it (their sheet, or a note of the whole table if the **Whole table** row is **Edits**). Whoever edits the note sees it, and reads it **whole**, with its secret blocks and links as you wrote them: if there is a secret in it, do not give it to anyone.
 
-Whoever edits can **drag any roll or message** from the [[25 - The Table|Table]]'s chat into the note, and the same on a board, where the card comes in as text. A player who edits a board edits it **live**, and sees only what they are allowed to: cards of files they do not see show locked.
+Whoever edits can **drag any roll or message** from the [[25 - The Table|Table]]'s chat into the note, and the same on a board, where the card comes in as text. A player who edits a board edits it **live**, and sees only what they are allowed to: cards of files they do not see show locked. A player who only **sees** a board follows it **live** too: the cards you move and the drawings you make appear on their screen at once, and their window says **reading only** — they change nothing, and are sent nothing of what they do not see (not a text card's secret blocks, not a change to a secret pin). So hide what you mean to hide before you put it on the board.
 
 Whoever edits a **folder** of the table edits everything they see inside it and **renames** what is in it; **creating** notes and boards depends on the rights below. Whoever edits a file also puts images into it. Nobody but you deletes or moves; the server checks this at every door (the window, the editing room, the synced device).
 
