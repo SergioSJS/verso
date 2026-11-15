@@ -7,7 +7,8 @@
 //! — the elements she sees, a locked marker with the same id for the card
 //! of a file she does not, no secret pin —, her edits reach the game
 //! master's window, and an edit that touches what she does not see is
-//! refused whole. Bia only sees the board: she follows its file.
+//! refused whole. Bia only sees the board: she follows it in a read-only
+//! shadow (ADR 0121 T2, `tests_board_readers.rs`).
 //!
 //! The canaries of `tests_board_players::LEAKS` are in everything hidden;
 //! every frame Ana hears is checked for them, as ADR 0087's tests do.
@@ -67,7 +68,7 @@ pub(crate) fn file() -> String {
 }
 
 /// The elements the game master's window draws of that file.
-fn elements() -> Vec<(&'static str, Value)> {
+pub(crate) fn elements() -> Vec<(&'static str, Value)> {
     let node = |id: &str, n: Value| {
         json!({ "type": "embeddable", "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
             "link": "https://verso.invalid/board-node", "customData": { "canvas": n }, "id": id })
@@ -764,14 +765,15 @@ fn a_player_never_writes_the_whole_file_of_a_board_nor_chooses_for_the_room() {
 }
 
 #[test]
-fn a_player_who_only_sees_a_board_follows_its_file_as_before() {
+fn a_player_who_only_sees_a_board_reads_its_file_and_follows_it_read_only() {
     crate::tests::block_on(async {
         let mut m = mesa().await;
         let ana_id = m.ana_id.clone();
         access(&m, &[(&ana_id, Level::Edit)]);
         master_seeds(&mut m).await;
+        // In a read-only shadow since ADR 0121 T2 (`tests_board_readers.rs`).
         let (joined, _, _) = join(&mut m.bia, LEAKS).await;
-        assert!(refused(&joined), "{joined}");
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
         // She reads the file with the hidden left out, whole text and all.
         let read = m.bia.call("read_text", json!({ "path": PATH })).await;
         let text = read["ok"]["text"].as_str().unwrap();
@@ -798,7 +800,7 @@ fn put_var(out: &mut Vec<u8>, mut n: u64) {
 }
 
 /// A presence update as y-protocols writes it: one client and its state.
-fn awareness(client: u64, state: &Value) -> String {
+pub(crate) fn awareness(client: u64, state: &Value) -> String {
     let mut out = Vec::new();
     put_var(&mut out, 1);
     put_var(&mut out, client);
@@ -891,8 +893,8 @@ fn what_an_element_becomes_to_her_closes_her_shadow_and_the_next_one_is_made_ane
         );
         assert!(third.element("c-hid").unwrap()["locked"].is_null());
 
-        // Her level taken to *sees*: out of the room at once, and the board
-        // is followed by its file.
+        // Her level taken to *sees*: out of her shadow at once, and the board
+        // is followed in a read-only one (ADR 0121 T2).
         let ana_id = m.ana_id.clone();
         let set = json!({ "kind": "set", "set": { "whole": "see", "rows": [ { "account": ana_id, "level": "see" } ] }, "secret_name": null });
         let done = m
@@ -906,7 +908,7 @@ fn what_an_element_becomes_to_her_closes_her_shadow_and_the_next_one_is_made_ane
             "{told:?}"
         );
         let (joined, _, _) = join(&mut m.ana, LEAKS_AFTER_RELEASE).await;
-        assert!(refused(&joined), "{joined}");
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
         let (sent, _) = send(&mut m.ana, &seeded(&Doc::new()), LEAKS_AFTER_RELEASE).await;
         assert!(sent.get("err").is_some(), "{sent}");
     });

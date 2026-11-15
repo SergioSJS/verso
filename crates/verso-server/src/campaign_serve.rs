@@ -203,6 +203,26 @@ pub fn veil_text(
     campaign_text::veil(text, &|t| fate(ws, veil, files, source, t), &veil.lang)
 }
 
+/// The text of a text card of the board at `source`, as a player who only
+/// reads the board is served it — the note's projection (its secret blocks
+/// out, ADR 0087 item 5), then the veil (a link to a note not released drawn
+/// as text, ADR 0110 item 7): what [`veil_board`] does to the card in the
+/// file, done to the card in a board's read-only shadow (ADR 0121 T2).
+pub(crate) fn reader_card_text(
+    ws: &mut Workspace,
+    veil: &Veil,
+    source: &str,
+    text: &str,
+) -> String {
+    let projected = verso_core::secret::project(text);
+    let files = opened(ws, veil);
+    campaign_text::veil(
+        &projected,
+        &|t| fate(ws, veil, files, source, t),
+        &veil.lang,
+    )
+}
+
 /// What a player is served of a board the veil cannot read: nothing.
 const EMPTY_BOARD: &str = "{\"nodes\":[],\"edges\":[]}\n";
 

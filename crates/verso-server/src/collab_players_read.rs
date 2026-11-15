@@ -1,0 +1,219 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A board a table's player only sees, followed live in a read-only shadow
+//! of its room (ADR 0121 item 6, Q8, step T2): what the shadow serves them
+//! of the text cards, the board and its revision — the same as `read_text`
+//! serves them the file — and the one place an edit of theirs would be let
+//! through (`reader_may`, ADR 0121 step T10).
+
+use std::collections::HashMap;
+
+use serde_json::Value;
+
+use super::key_id;
+use crate::board_sight::{Class, Entries, Sight};
+
+/// What a window in a read-only shadow is told of any edit of it.
+pub const READS_ONLY: &str =
+    "you only see this board: it follows the game master's live, and you change nothing of it";
+
+/// Whether a window in a read-only shadow may make the edit `bytes`: never,
+/// now. The seam of ADR 0121 step T10: a player who only sees the board
+/// will move their own token (`MoveToken`, item 5, Q3) — that move, and
+/// nothing else, is let through here, then judged as every edit is
+/// (`board_sight::check`, the walls, the pause). Not built (T2 builds the
+/// shadow only).
+pub(super) fn reader_may(_bytes: &[u8]) -> bool {
+    false
+}
+
+/// The text of the text card `json` (an element of the room), if it is one.
+fn card_text(json: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let n = v.pointer("/customData/canvas")?;
+    (n.get("type").and_then(Value::as_str) == Some("text"))
+        .then(|| n.get("text").and_then(Value::as_str).map(str::to_owned))
+        .flatten()
+}
+
+/// The open text cards of `sight` as a player who only reads the board is
+/// served them (`text`: `campaign_serve::reader_card_text`): whoever edits a
+/// board sees its secret blocks (ADR 0087 item 5), a reader never does, in
+/// the room as in the file (ADR 0121 T2). A locked card is the veil's words
+/// already, and stays.
+pub(super) fn read_cards(sight: &mut Sight, text: &mut dyn FnMut(&str) -> String) {
+    for (key, json) in &mut sight.shown {
+        let open = key_id(key).is_some_and(|id| sight.class.get(id) == Some(&Class::Open));
+        let Some(was) = card_text(json).filter(|_| open) else {
+            continue;
+        };
+        let shown = text(&was);
+        if shown == was {
+            continue;
+        }
+        if let Ok(mut v) = serde_json::from_str::<Value>(json)
+            && let Some(n) = v.pointer_mut("/customData/canvas")
+        {
+            n["text"] = Value::String(shown);
+            *json = v.to_string();
+        }
+    }
+}
+
+/// What a read-only shadow is made with, asked of the folder under its lock
+/// (ADR 0121 T2): the reader's text of each text card the room holds, the
+/// board they draw from — the room's base, as `read_text` serves a reader a
+/// board — and the revision they are told of the file.
+pub(super) struct ReaderView {
+    pub(super) texts: HashMap<String, String>,
+    pub(super) base: String,
+    pub(super) rev: String,
+}
+
+/// The board file `text` at `path` as `read_text` serves a player who only
+/// reads it: the reader's projection, then the veil.
+pub(super) fn reader_file(
+    ws: &mut verso_core::Workspace,
+    veil: &crate::campaign::Veil,
+    path: &str,
+    text: &str,
+) -> String {
+    let projected = verso_core::canvas_secret::project(text).into_owned();
+    crate::campaign_serve::device_text(ws, veil, path, &projected).unwrap_or(projected)
+}
+
+/// The revision a read-only shadow tells of the file: a hash of the file as
+/// they are shown it, so that a save of what they do not see is none to
+/// them (no activity oracle, the second reading's N-I5).
+pub(super) fn reader_rev(
+    ws: &mut verso_core::Workspace,
+    veil: &crate::campaign::Veil,
+    path: &str,
+    text: &str,
+) -> String {
+    crate::board_sight::revision_of(&reader_file(ws, veil, path, text))
+}
+
+pub(super) fn reader_view(
+    ws: &mut verso_core::Workspace,
+    veil: &crate::campaign::Veil,
+    (path, base, file): (&str, &str, &str),
+    entries: &Entries,
+) -> ReaderView {
+    let mut texts = HashMap::new();
+    for json in entries.values() {
+        if let Some(t) = card_text(json)
+            && !texts.contains_key(&t)
+        {
+            let shown = crate::campaign_serve::reader_card_text(ws, veil, path, &t);
+            texts.insert(t, shown);
+        }
+    }
+    let base = reader_file(ws, veil, path, base);
+    let rev = reader_rev(ws, veil, path, file);
+    ReaderView { texts, base, rev }
+}
+
+/// What a read-only shadow last showed of each element: its substance (the
+/// element without the fields every edit bumps) and the version it was shown
+/// at. Kept for the shadow's life, so a version shown only grows.
+#[derive(Default)]
+pub(super) struct Versions(HashMap<String, (String, i64)>);
+
+/// The fields a change bumps whatever it changes: never what a player is
+/// shown of it.
+const BUMPED: [&str; 3] = ["version", "versionNonce", "updated"];
+
+/// A nonce made of the element's substance: two versions shown alike are
+/// one element to the window (`mergeScene` keeps its own object of the same
+/// version and nonce), so a different substance must not share both.
+fn nonce_of(substance: &str) -> i64 {
+    let mut h: u32 = 0x811c_9dc5;
+    for b in substance.bytes() {
+        h ^= u32::from(b);
+        h = h.wrapping_mul(0x0100_0193);
+    }
+    i64::from(h & 0x7fff_ffff)
+}
+
+/// `sight`, as a read-only shadow tells it (ADR 0121 T2; the second
+/// reading's N-I5, no activity oracle): one entry per element, the room's
+/// winner, at a version of the shadow's own that moves only when what the
+/// player is shown of the element moves. An edit of what they do not see —
+/// a secret block of a text card, the colour of a hidden note's card, and
+/// later a scene's walls or fog — leaves the entry as it was, so nothing is
+/// sent, nor does a version count the game master's hidden edits. Readers
+/// never write, so the room's versions are not theirs to keep.
+pub(super) fn renumber(was: &mut Versions, sight: &mut Sight) {
+    let mut winners: HashMap<String, (i64, i64, String)> = HashMap::new();
+    for (key, json) in &sight.shown {
+        let Some((id, v, n)) = crate::collab_board::parse_key(key) else {
+            continue;
+        };
+        let better = winners
+            .get(id)
+            .is_none_or(|(bv, bn, _)| (v, -n) > (*bv, -*bn));
+        if better {
+            winners.insert(id.to_owned(), (v, n, json.clone()));
+        }
+    }
+    let mut shown = Entries::new();
+    for (id, (_, _, json)) in winners {
+        let Ok(Value::Object(mut e)) = serde_json::from_str::<Value>(&json) else {
+            continue;
+        };
+        for k in BUMPED {
+            e.remove(k);
+        }
+        let substance = Value::Object(e.clone()).to_string();
+        let version = match was.0.get(&id) {
+            Some((s, v)) if *s == substance => *v,
+            Some((_, v)) => v + 1,
+            None => 1,
+        };
+        let nonce = nonce_of(&substance);
+        e.insert("version".to_owned(), Value::from(version));
+        e.insert("versionNonce".to_owned(), Value::from(nonce));
+        shown.insert(
+            format!("{id}\n{version}\n{nonce}"),
+            Value::Object(e).to_string(),
+        );
+        was.0.insert(id, (substance, version));
+    }
+    sight.shown = shown;
+}
+
+/// What the server holds for the read-only shadows of every room: how many,
+/// and the bytes of their documents and copies — a floor of their memory
+/// (the measuring of T2, the second reading's N-I6).
+#[cfg(test)]
+pub fn held(server: &crate::state::Server) -> (usize, usize) {
+    use yrs::{ReadTxn, StateVector, Transact};
+    let rooms: Vec<_> = verso_service::lock(&server.rooms.map)
+        .values()
+        .map(std::sync::Arc::clone)
+        .collect();
+    let (mut count, mut bytes) = (0, 0);
+    for room in rooms {
+        let r = verso_service::lock(&room);
+        for sh in r.readers.players.by.values().filter(|s| s.read_only) {
+            count += 1;
+            let size = |e: &Entries| e.iter().map(|(k, v)| k.len() + v.len()).sum::<usize>();
+            bytes += sh
+                .doc
+                .transact()
+                .encode_state_as_update_v1(&StateVector::default())
+                .len();
+            bytes += size(&sh.now.0) + size(&sh.told.0) + size(&sh.seeded) + size(&sh.sight.shown);
+            bytes += sh
+                .versions
+                .0
+                .iter()
+                .map(|(k, (s, _))| k.len() + s.len())
+                .sum::<usize>();
+        }
+    }
+    (count, bytes)
+}

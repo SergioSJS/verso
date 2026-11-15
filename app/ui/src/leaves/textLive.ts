@@ -86,10 +86,12 @@ export function liveState(this: TextLeaf): LiveState | null {
   const c = this.liveSession();
   if (!c) return null;
   // On a server, who else is in the file, in words: the others' cursors
-  // and pointers carry their names, and a screen reader hears this line.
+  // and pointers carry their names, and a screen reader hears this line —
+  // with "reading only" for one who follows it without editing (a table's
+  // player who only sees a board, ADR 0121 T2).
   if (!c.synced) {
     const others = c.others();
-    return others.length > 0 ? { kind: "live", others, reader: false } : null;
+    return others.length > 0 ? { kind: "live", others, reader: c.reader } : null;
   }
   if (!c.live) return { kind: "local", why: c.why ?? "offline" };
   return { kind: "live", others: c.others(), reader: c.reader };

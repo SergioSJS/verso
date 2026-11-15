@@ -60,8 +60,9 @@ pub(crate) async fn collab_command(
     };
     // Who types in the room: the rules' Edit on the file. A board a player
     // edits is edited by element, in a shadow of its room made of what the
-    // player sees (ADR 0113 H); one a player only sees is followed by its
-    // file, as it is saved.
+    // player sees (ADR 0113 H); one a player only sees is followed live in
+    // a read-only shadow of the same (ADR 0121 item 6, Q8, T2), every edit
+    // of it refused.
     let at_board = crate::access::Kind::of_path(&path) == crate::access::Kind::Board;
     let board_of_a_player = door.veiled() && at_board;
     // A window of a share that is no player of a table (V.49, ADR 0081 item
@@ -135,9 +136,12 @@ pub(crate) async fn collab_command(
         // Whether someone is in the note: a write that is not a keystroke
         // joins the room to be made there (ADR 0082).
         "collab_present" => Ok(Value::Bool(s.rooms.occupied(&key, &path))),
-        "collab_join" if shadowed && writes => {
+        // A share's reader was refused above: a read-only shadow is a table
+        // player's.
+        "collab_join" if shadowed => {
             let seat = crate::collab::players::Seat {
                 veiled: board_of_a_player,
+                read_only: !writes,
                 lang: &lang,
             };
             to_value(crate::collab::players::join_shadow(
