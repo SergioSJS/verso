@@ -437,6 +437,10 @@ const LABEL_STYLE: StyleRule[] = [
     apply: (v, out) => void (finite(v) && (out["fontFamily"] = v)),
   },
 ];
+/** The `verso` keys the board's style rules write: a node's and an edge's
+ *  (with its label's), for the inventory of what a player is served (ADR
+ *  0121 T0/T1, `verso_core::canvas_keys`; test/scene.test.mjs). */
+export const STYLE_KEYS = { node: [...CARD_STYLE, ...COMMON_STYLE].map((r) => r.key), edge: [...EDGE_STYLE, ...LABEL_STYLE].map((r) => r.key) };
 
 /** The middle of each side as a point of the box in fractions of its size
  *  (0.5001 for the middle, as Excalidraw itself normalizes it). */

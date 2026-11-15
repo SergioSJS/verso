@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import { gridSkeletons } from "./sceneExport";
 import { type ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { isBarePicture } from "./cards";
 import { plainOf, wrapLines } from "./export";
@@ -109,10 +110,16 @@ export async function pictureScene(api: Api, host: BoardHost, only: readonly str
   };
   const files: Record<string, unknown> = { ...api.getFiles() };
   const out: ExcalidrawElement[] = [];
+  // A scene's grid goes just above its map (ADR 0121 T1).
+  const grids = gridSkeletons(all);
+  const gridAbove = (id: string): ExcalidrawElement[] => {
+    const g = grids.get(id);
+    return g ? (convertToExcalidrawElements(g as never, { regenerateIds: true }) as unknown as ExcalidrawElement[]) : [];
+  };
   for (const e of all) {
     const node = e.type === "embeddable" && isNode(e as unknown as El) ? nodeData(e as unknown as El) : null;
     if (!node) {
-      out.push(e);
+      out.push(e, ...gridAbove(e.id));
       continue;
     }
     const { x, y, width: w, height: h } = e;
@@ -123,7 +130,7 @@ export async function pictureScene(api: Api, host: BoardHost, only: readonly str
     if (isBarePicture(node, host)) {
       const picture = await pictureOf(host, file, e.id, files, x, y, w, h, cardCrop(node));
       if (picture) {
-        out.push(...(convertToExcalidrawElements([picture] as never, { regenerateIds: true }) as unknown as ExcalidrawElement[]));
+        out.push(...(convertToExcalidrawElements([picture] as never, { regenerateIds: true }) as unknown as ExcalidrawElement[]), ...gridAbove(e.id));
         continue;
       }
     }

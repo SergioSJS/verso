@@ -1,0 +1,455 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Scenes on the board (ADR 0121 step T1): what makes a group a scene and
+// back, its settings, aligning its grid by two clicks, the grid drawn over
+// the board (`sceneDraw.ts`), the scenes that no longer lie as they were
+// aligned told so, cards dropped in a gridded scene snapped to its cells,
+// and Excalidraw's own grid turned off while a scene has one (so two grids
+// are never shown, ADR 0121 item 2). The board (`view.tsx`) only places what
+// this returns.
+
+import { CaptureUpdateAction, getSceneVersion, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isBarePicture } from "./cards";
+import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
+import { type Box, type Drift, type Grid, type Pt, type Scene, alignByClicks, anchorNow, defaultGrid, driftOf, followMap, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
+import { SceneDialog } from "./sceneDialog";
+import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
+import { type SceneStrings, sceneStrings } from "./sceneStrings";
+import { ToolButton } from "./tools";
+import { type BoardHost } from "./types";
+import { randomId } from "./util";
+
+/** The grid's icon: a square of four cells. */
+const GRID_ICON = "M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11";
+
+/** A scene of the board as it is now. */
+type Live = {
+  id: string;
+  name: string;
+  box: Box;
+  scene: Scene;
+  /** The card the grid is aligned on (or would be): the anchor's, else the
+   *  largest map or picture in the scene. */
+  map: { id: string; box: Box; file: string } | null;
+  holes: Box[];
+  drift: Drift;
+};
+
+const boxOf = (e: { x: number; y: number; width: number; height: number }): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
+const meets = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const within = (a: Box, b: Box): boolean => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.width <= b.x + b.width + 0.5 && a.y + a.height <= b.y + b.height + 0.5;
+
+function livesOf(els: readonly El[], host: BoardHost, hashes: ReadonlyMap<string, string | null>): Live[] {
+  const live = els.filter((e) => !e.isDeleted);
+  const out: Live[] = [];
+  for (const f of live) {
+    if (f.type !== "frame") continue;
+    const node = nodeData(f);
+    const scene = sceneOf(node, host.lang);
+    if (!node || !scene) continue;
+    const box = boxOf(f);
+    const cards = live.filter((e) => e.type === "embeddable" && isNode(e));
+    const inside = cards.filter((e) => e.frameId === f.id || meets(boxOf(e), box));
+    const named = scene.anchor?.map;
+    const pictureOf = (e: El): { id: string; box: Box; file: string } | null => {
+      const n = nodeData(e);
+      return n && typeof n.file === "string" ? { id: e.id, box: boxOf(e), file: n.file } : null;
+    };
+    let map: Live["map"] = null;
+    if (named) {
+      const e = cards.find((c) => c.id === named);
+      map = e ? pictureOf(e) : null;
+    } else {
+      const candidates = inside.filter((e) => {
+        const n = nodeData(e);
+        return n && within(boxOf(e), box) && (isMap(n) || isBarePicture(n, host));
+      });
+      const biggest = candidates.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      map = biggest ? pictureOf(biggest) : null;
+    }
+    const holes = inside
+      .filter((e) => {
+        const n = nodeData(e);
+        return e.id !== map?.id && n && !isMap(n) && !isPin(n);
+      })
+      .map(boxOf);
+    const hash = named && map ? hashes.get(map.file) : undefined;
+    out.push({ id: f.id, name: nodeName(node, host.strings), box, scene, map, holes, drift: driftOf(scene, box, named ? (map?.box ?? null) : null, hash) });
+  }
+  return out;
+}
+
+type Deps = {
+  api: RefObject<ExcalidrawImperativeAPI | null>;
+  host: BoardHost;
+  /** The board may be written here (not read-only, not viewed as a reader). */
+  writable: boolean;
+  selected: El | undefined;
+  data: CanvasNode | null | undefined;
+  watch: (cb: (v: ViewNow) => void) => () => void;
+  live: RefObject<ViewNow>;
+  /** Excalidraw is up and its root holds the board's layers. */
+  ready: boolean;
+};
+
+export function useScenes({ api, host, writable, selected, data, watch, live, ready }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null } {
+  const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
+  const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
+  const hashesRef = useRef(hashes);
+  hashesRef.current = hashes;
+  const [scenes, setScenes] = useState<Live[]>([]);
+  const scenesRef = useRef<Live[]>([]);
+  const [open, setOpen] = useState<{ id: string; grid?: Grid } | null>(null);
+  const [aligning, setAligning] = useState<{ id: string; grid: Grid; first: Pt | null; bad: boolean } | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const badges = useRef<HTMLDivElement>(null);
+  const frame = useRef(0);
+
+  // The grid and the badges, drawn for the view now; once a frame at most.
+  const paint = useCallback((): void => {
+    if (frame.current) return;
+    frame.current = window.requestAnimationFrame(() => {
+      frame.current = 0;
+      const c = canvas.current;
+      const v = live.current;
+      if (!c || !v || v.width === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.round(v.width * dpr);
+      const h = Math.round(v.height * dpr);
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+        c.style.width = `${v.width}px`;
+        c.style.height = `${v.height}px`;
+      }
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      const drawn: Drawn[] = scenesRef.current.filter((s) => s.scene.grid && s.drift === "ok").map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes }));
+      const ms = drawGrids(ctx, drawn, v, dpr);
+      c.dataset["drawMs"] = ms.toFixed(2);
+      for (const b of Array.from(badges.current?.children ?? []) as HTMLElement[]) {
+        const s = scenesRef.current.find((x) => x.id === b.dataset["scene"]);
+        if (!s) continue;
+        b.style.transform = `translate(${Math.round((s.box.x + v.scrollX) * v.zoom)}px, ${Math.round((s.box.y + v.scrollY) * v.zoom)}px)`;
+      }
+    });
+  }, [live]);
+
+  useEffect(() => watch(() => paint()), [watch, paint]);
+  useEffect(() => {
+    scenesRef.current = scenes;
+    paint();
+  }, [scenes, paint]);
+  useEffect(() => () => window.cancelAnimationFrame(frame.current), []);
+
+  const asked = useRef(new Map<string, Promise<string | null>>());
+  const hashOf = useCallback(
+    (file: string): Promise<string | null> => {
+      const was = asked.current.get(file);
+      if (was) return was;
+      const p = fetch(host.fileSrc(file))
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then(pictureHash)
+        .catch(() => null);
+      asked.current.set(file, p);
+      void p.then((h) => setHashes((m) => new Map(m).set(file, h)));
+      return p;
+    },
+    [host],
+  );
+  // The pictures' hashes the anchors name (the drift check), once each;
+  // the scenes judged again as each comes in.
+  useEffect(() => {
+    for (const s of scenes) {
+      const f = s.scene.anchor?.hash && s.map ? s.map.file : null;
+      if (f && !hashes.has(f)) void hashOf(f);
+    }
+  }, [scenes, hashes, hashOf]);
+  useEffect(() => {
+    const a = api.current;
+    if (a && ready) setScenes(livesOf(a.getSceneElements() as unknown as El[], host, hashes));
+  }, [hashes, ready, api, host]);
+
+  // The scene follows the board's elements; a drag that ends in a gridded
+  // scene snaps what was dragged; Excalidraw's own grid is off while a
+  // scene draws one.
+  const seen = useRef({ version: -1, dragging: false, ids: new Set<string>(), first: true, hashes: hashes });
+  useEffect(() => {
+    const a = api.current;
+    if (!ready || !a) return;
+    const on = (els: readonly ExcalidrawElement[], state: AppState): void => {
+      const s = seen.current;
+      const version = getSceneVersion(els as never);
+      if (version !== s.version || s.hashes !== hashesRef.current) {
+        s.version = version;
+        s.hashes = hashesRef.current;
+        const next = livesOf(els as unknown as El[], host, hashesRef.current);
+        setScenes(next);
+        if (next.some((x) => x.scene.grid?.shown) && state.gridModeEnabled) {
+          window.setTimeout(() => a.updateScene({ appState: { gridModeEnabled: false } as never, captureUpdate: CaptureUpdateAction.NEVER }), 0);
+        }
+      }
+      const dragging = state.selectedElementsAreBeingDragged;
+      const ids = new Set(els.filter((e) => !e.isDeleted && isNode(e as unknown as El)).map((e) => e.id));
+      const picked = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
+      // What was dragged and let go; and a card just put on the board
+      // (dropped, added), selected as the board selects what it adds.
+      const fresh = s.first ? [] : picked.filter((id) => !s.ids.has(id));
+      const dropped = s.dragging && !dragging ? picked : fresh;
+      s.dragging = dragging;
+      s.ids = ids;
+      s.first = false;
+      if (dropped.length > 0 && writable) window.setTimeout(() => snap(dropped), 0);
+    };
+    const off = a.onChange(on);
+    // A drag let go: also told by the pointer's release, which every
+    // engine reports alike (a drag's flag in the state may pass unseen).
+    const offUp = a.onPointerUp((_tool, down) => {
+      if (!writable || !down.drag.hasOccurred) return;
+      const st = a.getAppState();
+      const picked = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+      if (picked.length > 0) window.setTimeout(() => snap(picked), 0);
+    });
+    on(a.getSceneElements(), a.getAppState());
+    return () => {
+      off();
+      offUp();
+    };
+    // `snap` reads the latest scenes through its ref.
+  }, [ready, api, host, writable]);
+
+  const snap = (ids: readonly string[]): void => {
+    const a = api.current;
+    if (!a) return;
+    const els = a.getSceneElements();
+    const lives = livesOf(els as unknown as El[], host, hashesRef.current);
+    const moved = new Map<string, { x: number; y: number }>();
+    for (const id of ids) {
+      const e = els.find((x) => x.id === id);
+      if (!e || e.type !== "embeddable" || e.locked) continue;
+      const n = nodeData(e as unknown as El);
+      if (!n || isMap(n) || isPin(n)) continue;
+      const b = boxOf(e);
+      const centre = { x: b.x + b.width / 2, y: b.y + b.height / 2, width: 0, height: 0 };
+      const s = lives.find((x) => x.scene.grid?.snap && x.drift === "ok" && within(centre, x.box));
+      if (!s || !s.scene.grid) continue;
+      const to = snapBox(s.scene.grid, { ...b, x: b.x - s.box.x, y: b.y - s.box.y });
+      const x = Math.round((to.x + s.box.x) * 100) / 100;
+      const y = Math.round((to.y + s.box.y) * 100) / 100;
+      if (Math.abs(x - b.x) > 0.25 || Math.abs(y - b.y) > 0.25) moved.set(id, { x, y });
+    }
+    if (moved.size === 0) return;
+    a.updateScene({
+      elements: a.getSceneElementsIncludingDeleted().map((e) => {
+        const to = moved.get(e.id);
+        return to ? newElementWith(e, to) : e;
+      }),
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+  };
+
+  // The scene's node written back on its frame.
+  const write = (id: string, scene: Scene | null): void => {
+    const a = api.current;
+    if (!a) return;
+    a.updateScene({
+      elements: a.getSceneElementsIncludingDeleted().map((e) => {
+        if (e.id !== id) return e;
+        const node = nodeData(e as unknown as El);
+        if (!node) return e;
+        return newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: withScene(node, scene) } } as never);
+      }),
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+  };
+
+  const liveOf = (id: string): Live | undefined => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current).find((s) => s.id === id);
+
+  /** The anchor of the scene as it lies now, the picture's hash read. */
+  const anchored = async (s: Live, scene: Scene): Promise<Scene> => {
+    const hash = s.map ? await hashOf(s.map.file) : null;
+    return { ...scene, anchor: anchorNow(s.box, s.map ? { id: s.map.id, box: s.map.box } : null, hash) };
+  };
+
+  const makeOf = async (frameId: string): Promise<void> => {
+    const s0 = (api.current?.getSceneElements() ?? []).find((e) => e.id === frameId);
+    if (!s0) return;
+    write(frameId, { grid: defaultGrid(host.lang), anchor: null, rest: {} });
+    const s = liveOf(frameId);
+    if (s) write(frameId, await anchored(s, s.scene));
+    host.status(ss.sceneMade(s?.name ?? ss.untitled));
+    setOpen({ id: frameId });
+  };
+
+  /** A new group round a picture card, made a scene. */
+  const wrap = (pic: El, node: CanvasNode): void => {
+    const a = api.current;
+    if (!a) return;
+    const id = randomId();
+    const label = typeof node.file === "string" ? (node.file.split("/").pop() ?? "").replace(/\.[^.]+$/, "") : ss.untitled;
+    const group = { id, type: "group", label, x: pic.x, y: pic.y, width: pic.width, height: pic.height };
+    const [frameEl] = restoreElements(toElements({ nodes: [group], edges: [] }) as never, null, { refreshDimensions: false });
+    if (!frameEl) return;
+    const all = a.getSceneElementsIncludingDeleted();
+    const at = all.findIndex((e) => e.id === pic.id);
+    const next = all.map((e) => (e.id === pic.id ? newElementWith(e, { frameId: id }) : e));
+    next.splice(Math.max(0, at), 0, frameEl);
+    a.updateScene({ elements: next, appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    void makeOf(id);
+  };
+
+  const sel = selected && data ? selected : undefined;
+  const selScene = sel && data?.type === "group" ? scenes.find((s) => s.id === sel.id) : undefined;
+  const inScene = sel && scenes.some((s) => within(boxOf(sel), s.box));
+  let tools: JSX.Element | null = null;
+  if (writable && sel && data) {
+    if (data.type === "group") {
+      tools = selScene ? (
+        <ToolButton label={ss.sceneSettings} title={ss.sceneSettingsTitle} onClick={() => setOpen({ id: sel.id })} icon={GRID_ICON} pressed testId="board-tool-scene" />
+      ) : (
+        <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => void makeOf(sel.id)} icon={GRID_ICON} testId="board-tool-scene" />
+      );
+    } else if (!inScene && !sel.frameId && isBarePicture(data, host)) {
+      tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => wrap(sel, data)} icon={GRID_ICON} testId="board-tool-scene" />;
+    }
+  }
+
+  // Aligning by two clicks: a layer over the board takes them.
+  const alignLayer = aligning && (
+    <AlignLayer
+      ss={ss}
+      state={aligning}
+      api={api}
+      onPoint={(p) => {
+        const s = liveOf(aligning.id);
+        if (!s) return setAligning(null);
+        const rel: Pt = [p[0] - s.box.x, p[1] - s.box.y];
+        if (!aligning.first) return setAligning({ ...aligning, first: rel, bad: false });
+        const got = alignByClicks(aligning.grid.type, aligning.first, rel);
+        if (!got) return setAligning({ ...aligning, first: null, bad: true });
+        host.status(ss.aligned(new Intl.NumberFormat(host.lang).format(got.size)));
+        setAligning(null);
+        setOpen({ id: aligning.id, grid: { ...aligning.grid, size: got.size, origin: got.origin } });
+      }}
+      onCancel={() => {
+        setOpen({ id: aligning.id, grid: aligning.grid });
+        setAligning(null);
+      }}
+    />
+  );
+
+  const layer = ready ? (
+    <>
+      <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
+      <div className="board-scene-badges" ref={badges}>
+        {scenes.map((s) => (
+          <div key={s.id} className="board-scene-badge" data-scene={s.id}>
+            {s.scene.grid && <span className="sr-only">{ss.gridOf(s.name, kindOf(ss, s.scene.grid), perCell(s.scene.grid, host.lang))}</span>}
+            {s.drift !== "ok" &&
+              (writable ? (
+                <button type="button" className="board-scene-needs" title={ss.drift[s.drift]} onClick={() => setOpen({ id: s.id })} data-testid="board-scene-needs">
+                  {ss.needsAlign}
+                </button>
+              ) : (
+                <span className="board-scene-needs" role="status" data-testid="board-scene-needs">
+                  {ss.needsAlignReader}
+                </span>
+              ))}
+          </div>
+        ))}
+      </div>
+      {alignLayer}
+    </>
+  ) : null;
+
+  const shown = open ? scenes.find((s) => s.id === open.id) : undefined;
+  const dialog =
+    open && shown ? (
+      <SceneDialog
+        key={`${open.id}-${open.grid ? "aligned" : "read"}`}
+        ss={ss}
+        lang={host.lang}
+        name={shown.name}
+        grid={open.grid ?? shown.scene.grid}
+        mapWidth={shown.map ? shown.map.box.width : null}
+        drift={shown.drift}
+        onClose={() => setOpen(null)}
+        onAlign={(grid) => {
+          setOpen(null);
+          setAligning({ id: shown.id, grid, first: null, bad: false });
+        }}
+        onApply={(grid) => {
+          setOpen(null);
+          void anchored(shown, { ...shown.scene, grid }).then((s) => {
+            write(shown.id, s);
+            host.status(ss.sceneSaved);
+          });
+        }}
+        onFollow={() => {
+          setOpen(null);
+          const m = shown.map;
+          void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => write(shown.id, followMap(shown.scene, shown.box, m ? { id: m.id, box: m.box } : null, h)));
+        }}
+        onKeep={() => {
+          setOpen(null);
+          void anchored(shown, shown.scene).then((s) => write(shown.id, s));
+        }}
+        onUnmake={() => {
+          setOpen(null);
+          write(shown.id, null);
+          host.status(ss.sceneUnmade(shown.name));
+        }}
+      />
+    ) : null;
+
+  return { tools, layer, dialog };
+}
+
+function kindOf(ss: SceneStrings, g: Grid): string {
+  return g.type === "square" ? ss.square : g.type === "hex-pointy" ? ss.hexPointy : ss.hexFlat;
+}
+
+function AlignLayer({ ss, state, api, onPoint, onCancel }: { ss: SceneStrings; state: { grid: Grid; first: Pt | null; bad: boolean }; api: RefObject<ExcalidrawImperativeAPI | null>; onPoint: (p: Pt) => void; onCancel: () => void }): JSX.Element {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    root.current?.focus();
+  }, []);
+  const say = state.bad ? ss.alignBad : state.first ? ss.alignSecond : state.grid.type === "square" ? ss.alignSquare : ss.alignHex;
+  return (
+    <div
+      className="board-scene-align"
+      ref={root}
+      tabIndex={-1}
+      data-testid="board-scene-aligning"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const a = api.current;
+        if (!a) return;
+        const p = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, a.getAppState());
+        onPoint([p.x, p.y]);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
+    >
+      <div className="board-scene-align-bar" onPointerDown={(e) => e.stopPropagation()}>
+        <span role="status" aria-live="polite">
+          {say}
+        </span>
+        <button type="button" onClick={onCancel}>
+          {ss.alignCancel}
+        </button>
+      </div>
+    </div>
+  );
+}

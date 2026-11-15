@@ -1,0 +1,28 @@
+/* ---------- Scenes on the board (ADR 0121 step T1) ----------
+   The grid of each scene, one canvas over the cards (they clear it where
+   they lie above the scene's map), under Excalidraw's selection canvas
+   (z 2); the "needs aligning" badge at each scene's corner; the layer that
+   takes the two clicks of an alignment; the scene's dialog (the board's
+   export dialog, `.board-export`, with fields). */
+.board-scene-grid { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
+.board-scene-badges { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.board-scene-badge { position: absolute; left: 0; top: 0; will-change: transform; }
+.board-scene-needs { display: inline-block; margin: .35rem; padding: .25rem .55rem; border-radius: 6px; font: .8rem var(--ui); color: var(--ink); background: var(--seal-wash); border: 1px solid color-mix(in oklch, var(--seal) 45%, transparent); pointer-events: auto; max-width: min(22rem, calc(100vw - 2rem)); }
+button.board-scene-needs { cursor: pointer; min-height: 2rem; }
+button.board-scene-needs::before { content: "⚠ "; }
+.board-scene-align { position: absolute; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; outline: none; }
+.board-scene-align-bar { position: absolute; left: 50%; top: .6rem; transform: translateX(-50%); display: flex; align-items: center; gap: .6rem; max-width: calc(100% - 2rem); padding: .45rem .7rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 8px 24px -12px oklch(0% 0 0 / .4); font: .85rem var(--ui); cursor: default; }
+.board-scene-align-bar button { padding: .3rem .7rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); min-height: 2rem; }
+.board-scene-dialog .board-export-box { width: min(30rem, 100%); }
+.board-scene-grid-fields { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1rem; font-size: .9rem; }
+.board-scene-field { display: flex; flex-direction: column; gap: .2rem; min-width: 0; flex: 1; }
+.board-scene-field > span { color: var(--ink-2); }
+.board-scene-field small, .board-scene-hint { color: var(--ink-3); font-size: .78rem; }
+.board-scene-field input, .board-scene-field select { min-height: 2rem; padding: .2rem .4rem; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; max-width: 100%; }
+.board-scene-pair { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+.board-scene-check { display: flex; align-items: center; gap: .45rem; min-height: 2rem; }
+.board-scene-look { border: 1px solid var(--hair); border-radius: 8px; padding: .5rem .7rem .7rem; margin: 0; display: flex; flex-direction: column; gap: .5rem; }
+.board-scene-look legend { color: var(--ink-2); padding: 0 .3rem; }
+.board-scene-fit { padding: .3rem .7rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); min-height: 2rem; }
+.board-scene-drift { margin: 0 0 1rem; padding: .6rem .8rem; border-radius: 8px; background: var(--seal-wash); }
+.board-scene-drift p { margin: 0 0 .5rem; }

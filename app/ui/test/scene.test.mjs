@@ -1,0 +1,239 @@
+// Scenes on the board and their grid (ADR 0121 step T1): the grid's
+// arithmetic on square and hex grids (a point's cell, a cell's centre and
+// corners, snapping, numbers), aligning by two clicks and from a Watabou
+// import's cells, the drift check that says a scene needs aligning again
+// (the group, the map card, the picture's hash: the second reading's
+// N-B5), the scene written into a group and read back, its grid in the
+// board's picture, the words in both languages, and the inventory of the
+// `verso` keys the board writes against the core's (N-I3).
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/scene.ts", "src/board/sceneExport.ts", "src/board/sceneStrings.ts", "src/board/model.ts", "src/watabou/draw.ts", "src/watabou/dungeon.ts", "src/watabou/scenes.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/scene",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const sc = await import("./.bundles/scene/board/scene.mjs");
+const ex = await import("./.bundles/scene/board/sceneExport.mjs");
+const { sceneStrings } = await import("./.bundles/scene/board/sceneStrings.mjs");
+const model = await import("./.bundles/scene/board/model.mjs");
+const draw = await import("./.bundles/scene/watabou/draw.mjs");
+const dungeon = await import("./.bundles/scene/watabou/dungeon.mjs");
+
+const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} is not ${b}`);
+const grid = (type, size = 60, origin = [0, 0]) => ({ ...sc.defaultGrid("en", type, size), origin });
+
+describe("The grid's arithmetic", () => {
+  test("square: a point's cell, a cell's centre and corners", () => {
+    const g = grid("square", 50, [10, 20]);
+    assert.deepEqual(sc.cellAt(g, [10, 20]), [0, 0]);
+    assert.deepEqual(sc.cellAt(g, [59.9, 69.9]), [0, 0]);
+    assert.deepEqual(sc.cellAt(g, [60, 70]), [1, 1]);
+    assert.deepEqual(sc.cellAt(g, [9, 19]), [-1, -1]);
+    assert.deepEqual(sc.centreOf(g, [2, 3]), [10 + 125, 20 + 175]);
+    assert.deepEqual(sc.cornersOf(g, [0, 0]), [[10, 20], [60, 20], [60, 70], [10, 70]]);
+  });
+
+  for (const type of ["hex-pointy", "hex-flat"]) {
+    test(`${type}: every point of a cell is its own; neighbours' centres one cell apart`, () => {
+      const g = grid(type, 60, [30, 30]);
+      for (let q = -3; q <= 3; q++) {
+        for (let r = -3; r <= 3; r++) {
+          const c = sc.centreOf(g, [q, r]);
+          assert.deepEqual(sc.cellAt(g, c), [q, r]);
+          // Points well inside the cell (80 % of the way to each corner).
+          for (const k of sc.cornersOf(g, [q, r])) {
+            const p = [c[0] + 0.8 * (k[0] - c[0]), c[1] + 0.8 * (k[1] - c[1])];
+            assert.deepEqual(sc.cellAt(g, p), [q, r], `${p} of ${q},${r}`);
+          }
+        }
+      }
+      const o = sc.centreOf(g, [0, 0]);
+      for (const n of [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]) {
+        const p = sc.centreOf(g, n);
+        near(Math.hypot(p[0] - o[0], p[1] - o[1]), 60, 1e-9);
+      }
+      // The hex's width across its flats is the cell's size.
+      const k = sc.cornersOf(g, [0, 0]);
+      assert.equal(k.length, 6);
+      if (type === "hex-pointy") {
+        near(Math.max(...k.map((p) => p[0])) - Math.min(...k.map((p) => p[0])), 60, 1e-9);
+        near(k[0][0], o[0]);
+      } else {
+        near(Math.max(...k.map((p) => p[1])) - Math.min(...k.map((p) => p[1])), 60, 1e-9);
+      }
+    });
+  }
+
+  test("snap: a card's corner to a square's corner, its centre to a hex's centre", () => {
+    const sq = grid("square", 50, [0, 0]);
+    assert.deepEqual(sc.snapBox(sq, { x: 61, y: 124, width: 50, height: 50 }), { x: 50, y: 100 });
+    const hx = grid("hex-pointy", 60, [30, 30]);
+    const to = sc.snapBox(hx, { x: 100, y: 70, width: 40, height: 40 });
+    const centre = [to.x + 20, to.y + 20];
+    assert.deepEqual(centre, sc.snapPoint(hx, centre));
+    assert.deepEqual(sc.snapPoint(hx, [31, 31]), [30, 30]);
+  });
+
+  test("numbers: A1 on a square grid, 0101 on a hex one, from the first whole cell", () => {
+    const sq = grid("square", 50, [0, 0]);
+    assert.equal(sc.cellLabel(sq, [0, 0]), "A1");
+    assert.equal(sc.cellLabel(sq, [27, 4]), "AB5");
+    const off = grid("square", 50, [20, 0]);
+    assert.equal(sc.cellLabel(off, [-1, 0]), null, "a cell whose centre is outside the scene has no number");
+    assert.equal(sc.cellLabel(off, [0, 0]), "A1");
+    const hx = grid("hex-flat", 60, [30, 30]);
+    assert.equal(sc.cellLabel(hx, [0, 0]), "0101");
+    assert.equal(sc.cellLabel(hx, [1, 0]), "0201");
+    assert.equal(sc.cellLabel(hx, [2, -1]), "0301", "flat columns shift every other one");
+    assert.equal(sc.cellLabel(hx, [-2, 0]), null);
+  });
+
+  test("the cells in view are bounded: past the most, none (drawn at another zoom)", () => {
+    const hx = grid("hex-pointy", 10, [5, 5]);
+    assert.ok(sc.cellsIn(hx, [0, 0, 100, 100]).length > 100);
+    assert.equal(sc.cellsIn(hx, [0, 0, 100000, 100000], 1000), null);
+  });
+});
+
+describe("Aligning the grid", () => {
+  test("by two clicks: opposite corners of a square; centres of two neighbouring hexes", () => {
+    assert.deepEqual(sc.alignByClicks("square", [130, 260], [200, 330]), { size: 70, origin: [60, 50] });
+    assert.deepEqual(sc.alignByClicks("square", [200, 330], [130, 260]), { size: 70, origin: [60, 50] });
+    assert.equal(sc.alignByClicks("square", [0, 0], [70, 20]), null, "far from square");
+    assert.equal(sc.alignByClicks("square", [0, 0], [1, 1]), null, "too small");
+    const h = sc.alignByClicks("hex-pointy", [100, 100], [160, 100]);
+    assert.deepEqual(h, { size: 60, origin: [100, 100] });
+    const g = { ...grid("hex-pointy"), ...h };
+    assert.deepEqual(sc.cellAt(g, [160, 100]), [1, 0]);
+  });
+
+  test("from a Watabou import's cells: the matrix gives the size and where the cells start", () => {
+    assert.deepEqual(sc.alignFromCells([40, 0, 0, 40, -120, -80], [0, 0]), { size: 40, origin: [0, 0] });
+    assert.deepEqual(sc.alignFromCells([40, 0, 0, 40, 15, 25], [-5, 5]), { size: 40, origin: [20, 20] });
+    assert.equal(sc.alignFromCells([38, 10, -10, 38, 0, 0], [0, 0]), null, "a map turned on its page");
+  });
+
+  test("a One Page Dungeon's import: its frame a scene, the grid on the picture's cells", () => {
+    const d = dungeon.readDungeon(JSON.parse(readFileSync(new URL("./watabou/swamp_citadel_of_uadjed.json", import.meta.url), "utf8")));
+    const box = { x: 0, y: 0, width: 400, height: 320 };
+    const cells = [40, 0, 0, 40, 40 * 3 + 7, 40 * 2 + 3];
+    const fit = { shown: { name: "s.png", kind: "png", width: 10, height: 8 }, box, cells, turned: 0 };
+    const doc = draw.dungeonBoard(d, "D/D.md", { path: "D/s.png", fit, hash: "ab".repeat(32) }, "pt-BR");
+    const s = sc.sceneOf(doc.nodes[0], "pt-BR");
+    assert.equal(s.grid.type, "square");
+    assert.equal(s.grid.size, 40);
+    assert.deepEqual(s.grid.origin, [7, 3]);
+    assert.equal(s.grid.unit, "m");
+    assert.equal(s.grid.distance, 1.5);
+    assert.deepEqual(s.anchor, { size: [400, 320], map: "wb-map", box: [0, 0, 400, 320], hash: "ab".repeat(32) });
+    // A cell of the generator's map has its centre where the grid says.
+    const [cx, cy] = sc.centreOf(s.grid, [0, 0]);
+    assert.deepEqual([cx, cy], [27, 23]);
+    // Turned: a scene with no grid.
+    const turned = draw.dungeonBoard(d, null, { path: "D/s.png", fit: { ...fit, cells: [30, 26, -26, 30, 0, 0], turned: 41 } });
+    assert.equal(sc.sceneOf(turned.nodes[0]).grid, null);
+  });
+});
+
+describe("The scene in the file", () => {
+  test("a group made a scene and back; its other keys kept, a later step's key kept as read", () => {
+    const node = { id: "g", type: "group", x: 0, y: 0, width: 100, height: 100, label: "Cripta", verso: { color: "x" } };
+    assert.equal(sc.sceneOf(node), null);
+    const scene = { grid: grid("hex-flat", 25, [12.5, 12.5]), anchor: { size: [100, 100] }, rest: { fog: { later: true } } };
+    const made = sc.withScene(node, scene);
+    assert.equal(made.verso.color, "x");
+    assert.equal(made.verso.scene.version, 1);
+    assert.deepEqual(made.verso.scene.fog, { later: true });
+    const back = sc.sceneOf(made);
+    assert.deepEqual(back.grid, scene.grid);
+    assert.deepEqual(back.rest, { fog: { later: true } });
+    assert.deepEqual(sc.withScene(made, null), node);
+    // Through the board and back: the frame keeps it.
+    const els = model.toElements({ nodes: [made], edges: [] }).map((e) => ({ isDeleted: false, ...e }));
+    assert.deepEqual(model.fromElements(els, { nodes: [made], edges: [] }).nodes[0].verso, made.verso);
+    // A card is no scene, nor is a group whose scene is no object.
+    assert.equal(sc.sceneOf({ type: "file", verso: { scene: {} } }), null);
+    assert.equal(sc.sceneOf({ type: "group", verso: { scene: "x" } }), null);
+    assert.equal(sc.sceneOf({ type: "group", verso: { scene: { grid: { type: "tri", size: 9 } } } }).grid, null);
+  });
+});
+
+describe("Drift: the scene says it needs aligning again (fails closed)", () => {
+  const group = { x: 100, y: 100, width: 800, height: 600 };
+  const map = { x: 100, y: 100, width: 800, height: 600 };
+  const hash = "cd".repeat(32);
+  const scene = { grid: grid("square", 50), anchor: sc.anchorNow(group, { id: "m", box: map }, hash), rest: {} };
+  test("as aligned, moved as a whole: ok", () => {
+    assert.equal(sc.driftOf(scene, group, map, hash), "ok");
+    const moved = (b) => ({ ...b, x: b.x + 300, y: b.y - 40 });
+    assert.equal(sc.driftOf(scene, moved(group), moved(map), hash), "ok");
+    assert.equal(sc.driftOf(scene, group, map, undefined), "ok", "the hash not read yet");
+  });
+  test("the group resized, the map moved or resized in it, gone, or another picture: needs aligning", () => {
+    assert.equal(sc.driftOf(scene, { ...group, width: 900 }, map, hash), "resized");
+    assert.equal(sc.driftOf(scene, group, { ...map, x: 120 }, hash), "moved");
+    assert.equal(sc.driftOf(scene, group, { ...map, width: 700 }, hash), "moved");
+    assert.equal(sc.driftOf(scene, group, null, hash), "gone");
+    assert.equal(sc.driftOf(scene, group, map, "ef".repeat(32)), "picture");
+    assert.equal(sc.driftOf(scene, group, map, null), "picture", "a picture that cannot be read is not the one aligned on");
+  });
+  test("follow the map: the grid moved and scaled with it", () => {
+    const now = { x: 150, y: 120, width: 400, height: 300 };
+    const g = { ...scene, grid: grid("square", 50, [10, 20]) };
+    const f = sc.followMap(g, group, { id: "m", box: now }, hash);
+    assert.equal(f.grid.size, 25);
+    assert.deepEqual(f.grid.origin, [50 + 5, 20 + 10]);
+    assert.equal(sc.driftOf(f, group, now, hash), "ok");
+  });
+});
+
+describe("The grid in the board's picture", () => {
+  test("square lines over the scene; hex cells wholly in it", () => {
+    const sq = ex.gridPolylines(grid("square", 100, [0, 0]), { x: 10, y: 10, width: 300, height: 200 });
+    assert.equal(sq.length, 4 + 3);
+    const hx = ex.gridPolylines(grid("hex-pointy", 60, [30, 35]), { x: 0, y: 0, width: 300, height: 300 });
+    assert.ok(hx.length > 5);
+    for (const line of hx) for (const [x, y] of line) assert.ok(x >= -0.5 && y >= -0.5 && x <= 300.5 && y <= 300.5);
+  });
+  test("a scene that drifted exports no grid", () => {
+    const frame = { id: "s", type: "frame", x: 0, y: 0, width: 300, height: 200, isDeleted: false, customData: { canvas: sc.withScene({ id: "s", type: "group", x: 0, y: 0, width: 300, height: 200 }, { grid: grid("square", 50), anchor: { size: [300, 200], map: "m", box: [0, 0, 300, 200] }, rest: {} }) } };
+    const at = (x) => ({ id: "m", type: "embeddable", x, y: 0, width: 300, height: 200, isDeleted: false });
+    assert.ok(ex.gridSkeletons([frame, at(0)]).get("m").length > 0);
+    assert.equal(ex.gridSkeletons([frame, at(40)]).size, 0);
+  });
+});
+
+test("the words, in both languages, the same keys", () => {
+  const keys = (o) => Object.keys(o).sort();
+  const pt = sceneStrings("pt-BR");
+  const en = sceneStrings("en");
+  assert.deepEqual(keys(pt), keys(en));
+  assert.deepEqual(keys(pt.drift), keys(en.drift));
+  assert.notEqual(pt.makeScene, en.makeScene);
+});
+
+test("every `verso` key the board writes is classed by the core's inventory (N-I3)", () => {
+  const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_keys.rs", import.meta.url), "utf8");
+  const list = (name) => {
+    const m = new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust);
+    assert.ok(m, name);
+    return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  };
+  const node = new Set([...list("NODE_SERVED"), ...list("NODE_GONE"), ...list("NODE_CUT")]);
+  const edge = new Set(list("EDGE_SERVED"));
+  // The style rules' keys (derived), and the flags and values the board
+  // writes by hand (model.ts, maps.ts, scene.ts).
+  for (const k of [...model.STYLE_KEYS.node, "background", "fill", "map", "pin", "key", "secret", "page", "view", "crop", "scene"]) assert.ok(node.has(k), `a node's verso.${k} is not classed`);
+  for (const k of [...model.STYLE_KEYS.edge, "relation", "fromPoint", "toPoint"]) assert.ok(edge.has(k), `an edge's verso.${k} is not classed`);
+  const drawn = new Set([...list("DRAWN_SERVED"), ...list("DRAWN_GONE")]);
+  for (const k of ["secret", "traced"]) assert.ok(drawn.has(k), k);
+});

@@ -18,9 +18,10 @@
 //! - `grid`, cut to [`PUBLIC_GRID_KEYS`] (its type, size, origin, units,
 //!   diagonals rule, numbers, snap and look);
 //! - `anchor`, cut to [`PUBLIC_ANCHOR_KEYS`]: the box the grid was aligned
-//!   on (the drift check, ADR 0121 Q0), whose `map` and `box` — the id and
-//!   box of the scene's map picture — are left out when that node is not
-//!   served to the reader.
+//!   on (the drift check, ADR 0121 Q0 and the second reading's N-B5: the
+//!   group's size, the map card's id and box inside it, the picture's
+//!   hash), whose `map`, `box` and `hash` are left out when that card is not
+//!   served to the reader as it is.
 //!
 //! A `scene`, `grid` or `anchor` that is no object is left out whole.
 //! Every value of a key written twice counts, as `canvas_secret` reads.
@@ -49,7 +50,7 @@ pub const PUBLIC_GRID_KEYS: [&str; 12] = [
 ];
 
 /// The keys of `verso.scene.anchor` a reader is served.
-pub const PUBLIC_ANCHOR_KEYS: [&str; 3] = ["size", "map", "box"];
+pub const PUBLIC_ANCHOR_KEYS: [&str; 4] = ["size", "map", "box", "hash"];
 
 fn entries(of: &Json) -> &[(String, Json)] {
     match of {
@@ -135,7 +136,7 @@ pub fn cut(node: &mut Json, hidden: &dyn Fn(&str) -> bool) {
                         let hides = anchor_hides(part, hidden);
                         retain(part, |k, _| {
                             PUBLIC_ANCHOR_KEYS.contains(&k)
-                                && !(hides && (k == "map" || k == "box"))
+                                && !(hides && matches!(k, "map" | "box" | "hash"))
                         });
                     }
                     _ => {}
@@ -166,7 +167,7 @@ pub fn cut_value(node: &mut Value, hidden: &dyn Fn(&str) -> bool) {
                     .is_some_and(|m| m.as_str().is_none_or(hidden));
                 anchor.retain(|k, _| {
                     PUBLIC_ANCHOR_KEYS.contains(&k.as_str())
-                        && !(hides && (k == "map" || k == "box"))
+                        && !(hides && matches!(k.as_str(), "map" | "box" | "hash"))
                 });
             }
         }

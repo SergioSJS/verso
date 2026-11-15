@@ -40,6 +40,7 @@ import { dropActions } from "./dropActions";
 import { textCardActions } from "./textCard";
 import { MapsPanel } from "./mapsPanel";
 import { MapTools } from "./mapsTools";
+import { useScenes } from "./sceneLayer";
 import { hideLocal, type ShownTracing, type Tracing, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
 import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
@@ -962,7 +963,9 @@ function Board({
   const reader = readerActions({ api, host, doc, flush: () => flushRef.current(), own, restored, rekey: () => void (workKey.current = ""), remeasure: remeasureWhenFontsIn, asReader, setAsReader, reading, notABoard: s.notABoard });
   const toggleReader = reader.toggle;
   const secretIds = reader.secretIds;
+  const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null });
   const mapTools = (
+    <>
     <MapTools
       ms={ms}
       host={host}
@@ -976,6 +979,8 @@ function Board({
       toggleReader={() => void toggleReader()}
       tracing={tracing}
     />
+    {scenes.tools}
+    </>
   );
   const mapsPanel = (
     <MapsPanel
@@ -1361,6 +1366,7 @@ function Board({
               </ViewWatch.Provider>,
               layerHost,
             )}
+          {layerHost && scenes.layer && createPortal(scenes.layer, layerHost)}
           {layerHost &&
             createPortal(
               <PinLayer pins={pins} host={host} strings={ms} live={liveRef} place={pinsPlace} selected={selected} served={host.secret?.served() ?? false} open={pinAct.current.open} remove={readOnly || asReader !== null ? undefined : (id) => {
@@ -1381,6 +1387,7 @@ function Board({
           )}
         </div>
         {exporting && api.current && <ExportDialog api={api.current} host={host} selected={selected} secretIds={holdsSecret && asReader === null ? secretIds : undefined} onClose={() => setExporting(false)} />}
+        {scenes.dialog}
         {cropping && <CropDialog src={host.fileSrc(cropping.file)} crop={cropping.crop} strings={s} onApply={applyCrop} onClose={() => setCropping(null)} />}
         {showOutline && (
           <OutlinePanel outline={outline} strings={s} maps={mapsPanel} annotations={annotations} onAnnotations={setAnnotations} onFocus={focusElement} onOpen={openFromOutline} onClose={() => setShowOutline(false)} />

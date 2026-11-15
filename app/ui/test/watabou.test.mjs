@@ -218,15 +218,19 @@ describe("Verso's drawing of the dungeon", () => {
     const doc = draw.dungeonBoard(d, "Maps/Swamp/Swamp.md");
     assert.equal(doc.verso.version, 1);
     assert.equal(doc.verso.walls.generator, "one-page-dungeon");
-    assert.deepEqual(doc.nodes.map((n) => [n.type, n.file]), [["file", "Maps/Swamp/Swamp.md"]]);
-    assert.ok(doc.nodes[0].x > drawn.box.width, "the card is beside the drawing");
+    // The drawing's frame is a scene with its grid on the cells (ADR 0121 T1).
+    assert.deepEqual(doc.nodes.map((n) => [n.type, n.file]), [["group", undefined], ["file", "Maps/Swamp/Swamp.md"]]);
+    assert.deepEqual(doc.nodes[0].verso.scene.grid.origin, [0, 0]);
+    assert.equal(doc.nodes[0].verso.scene.grid.size, draw.CELL);
+    assert.ok(doc.nodes[1].x > drawn.box.width, "the card is beside the drawing");
     // Read by the board and written back: the walls stay, and so does
     // every drawn element.
     const els = model.toElements(doc).map((e) => ({ isDeleted: false, ...e }));
     const back = model.fromElements(els, doc);
     assert.deepEqual(back.verso.walls, doc.verso.walls);
     assert.equal(back.verso.drawing.length, doc.verso.drawing.length);
-    assert.equal(back.nodes.length, 1);
+    assert.equal(back.nodes.length, 2);
+    assert.deepEqual(back.nodes[0].verso, doc.nodes[0].verso);
   });
 });
 

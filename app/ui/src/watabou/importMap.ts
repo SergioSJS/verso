@@ -20,6 +20,20 @@ import { houseBoard } from "./drawHouse";
 import { houseNote } from "./houseNote";
 import { dungeonNote, regionNote, settlementBoard, settlementNote } from "./notes";
 import { ww } from "./words";
+import { LANG } from "../strings";
+import { pictureHash } from "../board/scene";
+
+/** The hash of a file given as base64, as a scene's anchor keeps it. */
+async function hashOfBase64(b64: string): Promise<string | null> {
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return await pictureHash(bytes.buffer);
+  } catch {
+    return null;
+  }
+}
 
 /** A file the person chose, with its bytes as base64. */
 export type Chosen = { name: string; base64: string };
@@ -63,11 +77,16 @@ export async function importMap(p: Plan, files: Chosen[], parent: string, name: 
   let board: string | null = null;
   const shownPath = (name: string): string | null => placed.get(name) ?? null;
   const dungeonPicture = p.kind === "dungeon" && p.fit ? shownPath(p.fit.shown.name) : null;
+  // The pictures' hashes, which the scenes' anchors keep (ADR 0121 T1).
+  const hashes = new Map<string, string | null>();
+  for (const f of files) {
+    if (keep.has(f.name) && /\.(png|jpe?g|webp|svg)$/i.test(f.name)) hashes.set(f.name, await hashOfBase64(f.base64));
+  }
   const doc =
     p.kind === "dungeon" && p.json
-      ? dungeonBoard(p.json.dungeon, `${stem}.md`, p.fit && dungeonPicture ? { path: dungeonPicture, fit: p.fit } : null)
+      ? dungeonBoard(p.json.dungeon, `${stem}.md`, p.fit && dungeonPicture ? { path: dungeonPicture, fit: p.fit, hash: hashes.get(p.fit.shown.name) ?? null } : null, LANG)
       : p.kind === "dwelling"
-        ? houseBoard(p.json.house, p.title || ww.untitledHouse, ww.house, `${stem}.md`, p.fit, (f) => shownPath(f.shown.name))
+        ? houseBoard(p.json.house, p.title || ww.untitledHouse, ww.house, `${stem}.md`, p.fit, (f) => shownPath(f.shown.name), (f) => hashes.get(f.shown.name) ?? null, LANG)
         : p.kind === "settlement" && shownPath(p.shown.name)
           ? settlementBoard(shownPath(p.shown.name) ?? "", p.shown, `${stem}.md`)
           : null;

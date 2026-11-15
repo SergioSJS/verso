@@ -142,7 +142,11 @@ describe("The dungeon's cells on its picture", () => {
 
   test("the board: the picture is the map, a pin per numbered key on it, the note beside; Verso's drawing alone without it", () => {
     const board = draw.dungeonBoard(DUNGEON, "D/D.md", { path: "D/swamp.png", fit });
-    const [map, ...rest] = board.nodes;
+    // First the map's frame, a scene aligned on it (ADR 0121 T1).
+    const [frame, map, ...rest] = board.nodes;
+    assert.equal(frame.type, "group");
+    assert.deepEqual([frame.x, frame.y, frame.width, frame.height], [fit.box.x, fit.box.y, fit.box.width, fit.box.height]);
+    assert.equal(frame.verso.scene.anchor.map, "wb-map");
     assert.deepEqual(map, { id: "wb-map", type: "file", file: "D/swamp.png", ...fit.box, verso: { map: true, locked: true, groups: [draw.MAP_GROUP] } });
     const pins = rest.filter((n) => n.verso?.pin);
     assert.deepEqual(pins.map((p) => p.verso.key).sort(), ["1", "2", "3", "4"]);
@@ -153,7 +157,7 @@ describe("The dungeon's cells on its picture", () => {
     // A secret door is still marked secret in the tracing (served to no player).
     assert.ok(board.verso.drawing.some((e) => e.customData?.verso?.secret === true) === DUNGEON.doors.some((x) => x.type === 6));
     const alone = draw.dungeonBoard(DUNGEON, "D/D.md");
-    assert.deepEqual(alone.nodes.map((n) => n.id), ["wb-note"]);
+    assert.deepEqual(alone.nodes.map((n) => n.id), ["wb-scene", "wb-note"]);
     assert.ok(alone.verso.drawing.every((e) => e.opacity === 100 && !e.customData?.verso?.traced));
   });
 

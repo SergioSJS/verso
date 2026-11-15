@@ -46,6 +46,7 @@ pub mod agents;
 pub mod bases;
 pub mod board;
 pub mod canvas;
+pub mod canvas_keys;
 pub mod canvas_scene;
 pub mod canvas_secret;
 pub mod clients;
