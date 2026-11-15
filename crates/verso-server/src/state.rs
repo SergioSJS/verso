@@ -393,6 +393,9 @@ pub struct Server {
     pub signin_links: Mutex<HashMap<Vec<u8>, (String, std::time::Instant, String)>>,
     /// The passkey ceremonies under way (ADR 0074 item 3).
     pub ceremonies: crate::passkeys::Ceremonies,
+    /// The challenges handed to linked devices for a proof by their key
+    /// (ADR 0112 item 2), single-use, a minute each.
+    pub device_proofs: crate::proof_device::Challenges,
     /// The runtime, for what the watcher's thread hands over.
     pub runtime: std::sync::OnceLock<tokio::runtime::Handle>,
     /// The folders' version histories (ADR 0091), in the data directory.
@@ -499,6 +502,7 @@ impl Server {
             sounds: crate::table_sound::Sounds::default(),
             relay: crate::audio_relay::Relay::default(),
             ceremonies: crate::passkeys::Ceremonies::default(),
+            device_proofs: crate::proof_device::Challenges::default(),
             mail: std::sync::OnceLock::new(),
             signin_links: Mutex::new(HashMap::new()),
             runtime: std::sync::OnceLock::new(),

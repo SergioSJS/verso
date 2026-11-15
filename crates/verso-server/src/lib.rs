@@ -57,6 +57,7 @@ pub mod passkeys;
 pub mod passwords;
 pub mod presence;
 pub mod proof;
+pub mod proof_device;
 pub mod proxy;
 pub mod quota;
 pub mod readers;
@@ -529,6 +530,8 @@ mod tests_owner_deletes;
 mod tests_pieces;
 #[cfg(test)]
 mod tests_prove;
+#[cfg(test)]
+mod tests_prove_device;
 #[cfg(test)]
 mod tests_readlinks;
 #[cfg(test)]

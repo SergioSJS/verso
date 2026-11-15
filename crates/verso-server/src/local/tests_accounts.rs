@@ -384,6 +384,7 @@ fn a_phone_has_none_of_the_routes_of_an_account() {
             ("DELETE", "/api/me/sessions/x".to_owned()),
             ("POST", "/api/me/password".to_owned()),
             ("POST", "/api/me/prove".to_owned()),
+            ("POST", "/api/me/prove/device".to_owned()),
             ("POST", format!("/api/invite/{}/join", token_of(&made.link))),
         ] {
             let req = match method {

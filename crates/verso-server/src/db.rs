@@ -20,7 +20,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::crypto;
 
 /// The schema's version, in `PRAGMA user_version`.
-const SCHEMA: i64 = 23;
+const SCHEMA: i64 = 24;
 
 /// Schema 8: sharing a folder inside a folder (ADR 0081 items 1, 2, 9, 11
 /// and 15): a share is a path of one folder with an id of its own, its
@@ -558,6 +558,7 @@ impl Db {
             (21, access::RIGHTS),
             (22, campaign::BIN_TABLES),
             (23, campaign::MOVED),
+            (24, proof::DEVICE_KEY),
         ]
         .iter()
         .filter(|(at, _)| *at > version)

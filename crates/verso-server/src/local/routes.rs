@@ -101,6 +101,8 @@ pub fn router(server: Arc<Server>) -> Router {
         )
         .route("/api/me/passkeys/{id}", delete(crate::passkeys::remove))
         .route("/api/me/prove/passkey", post(crate::passkeys::prove_start))
+        // A linked app's proof by its own key (ADR 0112).
+        .route("/api/me/prove/device", post(crate::proof_device::start))
         .route("/api/passkey/start", post(crate::passkeys::sign_in_start))
         .route("/api/passkey/finish", post(crate::passkeys::sign_in_finish))
         // A folder's read links, its owner's (ADR 0105; ADR 0117 D9, S12):

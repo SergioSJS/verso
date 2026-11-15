@@ -4,8 +4,8 @@
 
 //! A fresh proof before a sensitive action (ADR 0083 item 6, F15; "sudo
 //! mode"). A session keeps when it last proved who it is (`db/proof.rs`):
-//! its sign-in, or `POST /api/me/prove` with the password or a passkey's
-//! answer. A sensitive route — a token made, a passkey added or removed, a
+//! its sign-in, or `POST /api/me/prove` with the password, a passkey's
+//! answer or a linked device's signature (ADR 0112, `proof_device.rs`). A sensitive route — a token made, a passkey added or removed, a
 //! device approved, the password changed, and the admin's deleting an
 //! account, changing its powers, ending its sessions or entering a folder —
 //! answers 403 `prove_first` when that was more than [`PROVE_WITHIN`] ago,
@@ -69,6 +69,10 @@ pub struct Prove {
     /// …or the answer to a ceremony of `POST /api/me/prove/passkey`.
     ceremony: Option<String>,
     credential: Option<PublicKeyCredential>,
+    /// …or a device's signature over the challenge of `POST
+    /// /api/me/prove/device` (ADR 0112, `proof_device.rs`).
+    challenge: Option<String>,
+    signature: Option<String>,
 }
 
 /// The session proves who it is again: the mark is stamped now.
@@ -78,22 +82,31 @@ pub async fn prove(ctx: Ctx, Json(body): Json<Prove>) -> ApiResult<Response> {
     let Some(session) = who.session().map(str::to_owned) else {
         return Err(ApiError::forbidden("not with an access token"));
     };
-    match (body.password, body.ceremony, body.credential) {
-        (Some(password), None, None) => by_password(&ctx, &who, password).await?,
-        (None, Some(ceremony), Some(credential)) => {
+    let device = (body.challenge, body.signature);
+    let how = match (body.password, body.ceremony, body.credential, device) {
+        (Some(password), None, None, (None, None)) => {
+            by_password(&ctx, &who, password).await?;
+            "proved"
+        }
+        (None, Some(ceremony), Some(credential), (None, None)) => {
             crate::passkeys::prove_finish(&ctx, &who, &ceremony, &credential).await?;
+            "proved"
+        }
+        (None, None, None, (Some(challenge), Some(signature))) => {
+            crate::proof_device::finish(&ctx, &who, &challenge, &signature).await?;
+            "proved_device"
         }
         _ => {
             return Err(ApiError::bad(
                 "bad_request",
-                "a password, or a passkey's answer",
+                "a password, a passkey's answer, or a device's signature",
             ));
         }
-    }
+    };
     if !ctx.server.db.prove(&session)? {
         return Err(ApiError::unauthorized());
     }
-    ctx.audit("proved", None, None, true);
+    ctx.audit(how, None, None, true);
     Ok(ok(json!(null)))
 }
 

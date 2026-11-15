@@ -43,6 +43,9 @@ pub struct Pending {
     /// The address's key (`crate::limit::address_key`), for the entries
     /// one address may keep (`crate::limit::PENDING_PER_ADDRESS`).
     key: String,
+    /// The public key the app made for this sign-in (ADR 0112 item 1
+    /// (b)), recorded with the session its approval makes.
+    device_key: Option<Vec<u8>>,
 }
 
 fn code() -> Result<String, String> {
@@ -108,6 +111,25 @@ pub(crate) fn kept_name(name: &str) -> Option<String> {
 #[derive(Deserialize)]
 pub struct Start {
     device: String,
+    /// The device's own public key, an Ed25519 key's 32 bytes in base64
+    /// (ADR 0112 item 1 (b)): sent by an app that can confirm the person
+    /// with the system's own check. An app without one sends none, and
+    /// proves with the password.
+    #[serde(default)]
+    key: Option<String>,
+}
+
+/// An Ed25519 public key as the app sends it: 32 bytes, in base64 (the
+/// standard alphabet or the URL's, padded or not); anything else is no key.
+pub(crate) fn read_key(key: &str) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+    let key = key.trim();
+    let bytes = STANDARD
+        .decode(key)
+        .or_else(|_| URL_SAFE_NO_PAD.decode(key.trim_end_matches('=')))
+        .ok()?;
+    (bytes.len() == 32).then_some(bytes)
 }
 
 /// The app asks for a code.
@@ -124,6 +146,13 @@ pub async fn start(ctx: Ctx, Json(body): Json<Start>) -> ApiResult<Response> {
     // by the codes one address may keep waiting (`limit::room_for`) and
     // by the REST pace per address.
     let device = kept_name(&body.device);
+    let device_key = match body.key.as_deref() {
+        None => None,
+        Some(k) => Some(
+            read_key(k).ok_or_else(|| ApiError::bad("bad_request", "a device key of 32 bytes"))?,
+        ),
+    };
+    let keyed = device_key.is_some();
     let code = code()?;
     let poll = crate::crypto::token()?;
     let mut devices = lock(&ctx.server.devices);
@@ -143,6 +172,7 @@ pub async fn start(ctx: Ctx, Json(body): Json<Start>) -> ApiResult<Response> {
             address: ctx.address(),
             asked: crate::log::stamp(),
             key: by,
+            device_key,
         },
     );
     let base =
@@ -155,6 +185,10 @@ pub async fn start(ctx: Ctx, Json(body): Json<Start>) -> ApiResult<Response> {
         "url": format!("{base}/device"),
         "interval": INTERVAL,
         "expires": LIFE.as_secs(),
+        // The key is recorded with the session its approval makes: the app
+        // keeps its private half only when told so (an older server says
+        // nothing, and the app proves with the password).
+        "key": keyed,
     })))
 }
 
@@ -289,18 +323,23 @@ fn approving(ctx: &Ctx, code: &str) -> ApiResult<Response> {
     // A fresh proof first, before the code is looked at (ADR 0083 item 6).
     ctx.proved()?;
     let code = open_code(ctx, code)?;
-    let device = {
+    let (device, device_key) = {
         let devices = lock(&ctx.server.devices);
         devices
             .get(&code)
             .filter(|p| p.made.elapsed() < LIFE && p.approved.is_none())
-            .map(|p| p.device.clone())
+            .map(|p| (p.device.clone(), p.device_key.clone()))
             .ok_or_else(link_gone)?
     };
     let (token, _) =
         ctx.server
             .db
             .create_session(&who.account.id, "device", &device, &ctx.address())?;
+    // The device's key goes with the session, in the step that makes it
+    // (ADR 0112 item 1 (b)).
+    if let Some(key) = device_key {
+        ctx.server.db.keep_device_key(&token, &key)?;
+    }
     if let Some(p) = lock(&ctx.server.devices).get_mut(&code) {
         p.approved = Some((token, who.account.id.clone()));
     }
