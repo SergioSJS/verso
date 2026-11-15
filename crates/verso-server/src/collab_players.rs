@@ -740,10 +740,13 @@ pub(super) fn refresh(server: &Server, r: &mut Room, fresh: bool) {
         }
     }
     let waiting = r.board.waiting(&r.doc);
-    for (account, sight, disk) in sights {
+    for (account, mut sight, disk) in sights {
         let Some(sh) = r.readers.players.by.get_mut(&account) else {
             continue;
         };
+        // An element whose projection did not change tells them nothing
+        // (ADR 0121 T1, no activity oracle).
+        crate::board_scene::keep_told(&sh.told.0, &mut sight);
         let moved = sh
             .sight
             .class

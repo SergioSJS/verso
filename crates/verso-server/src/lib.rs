@@ -15,6 +15,7 @@ pub mod api;
 pub mod audio_relay;
 pub mod audit;
 pub mod auth;
+pub mod board_scene;
 pub mod board_sight;
 pub mod campaign;
 pub mod campaign_cmds;
@@ -484,6 +485,8 @@ mod tests_board_shares;
 mod tests_board_solo;
 #[cfg(test)]
 mod tests_board_stress;
+#[cfg(test)]
+mod tests_board_scene;
 #[cfg(test)]
 mod tests_board_walls;
 #[cfg(test)]

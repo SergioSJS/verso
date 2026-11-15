@@ -25,7 +25,11 @@
 //! The file a player is served keeps only the keys a reader's projection
 //! keeps (`canvas_secret::PUBLIC_KEYS`, `PUBLIC_VERSO_KEYS`): an allowlist,
 //! so `verso.walls` and any key Verso does not know never reach a player
-//! (fix of 2026-11-15).
+//! (fix of 2026-11-15). A scene's `verso.scene` (ADR 0121 T1) is served
+//! only through its own sub-allowlist (`verso_core::canvas_scene`), in the
+//! file and in the room alike; and a scene is the game master's: a
+//! player's edit of the scene node, or of anything inside its box, is
+//! refused (`board_scene`).
 //!
 //! The same function answers the other way: [`check`] judges an edit of the
 //! player's — a set of entries put and removed — against what they see,
@@ -328,6 +332,14 @@ fn see_as(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>, want_shown: 
         };
         sight.class.insert(id.clone(), class);
     }
+    // What a scene's anchor may name (ADR 0121 T1): an element the player
+    // is shown as it is; one locked, gone, or not in the room is not.
+    let not_open: BTreeSet<&str> = parsed
+        .iter()
+        .filter(|(_, id, v)| gone.contains(*id) || file_of(v).and_then(lock).is_some())
+        .map(|(_, id, _)| *id)
+        .collect();
+    let named = |i: &str| !ids.contains(i) || not_open.contains(i);
     for (key, id, v) in &parsed {
         if gone.contains(*id) {
             continue;
@@ -345,6 +357,9 @@ fn see_as(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>, want_shown: 
                 let mut v = v.clone();
                 if let Some(b) = bound(&v, &gone) {
                     v["boundElements"] = b;
+                }
+                if let Some(n) = v.pointer_mut("/customData/canvas") {
+                    verso_core::canvas_scene::cut_value(n, &named);
                 }
                 v
             }
@@ -417,7 +432,12 @@ pub fn shape_canvas_seen(
         for n in nodes.drain(..) {
             match class(&n) {
                 Class::Gone => {}
-                Class::Open => kept.push(n),
+                Class::Open => {
+                    let mut n = n;
+                    let gone = |i: &str| sight.class.get(i) != Some(&Class::Open);
+                    verso_core::canvas_scene::cut_value(&mut n, &gone);
+                    kept.push(n);
+                }
                 Class::Locked => {
                     let text = n["file"].as_str().and_then(lock).unwrap_or_default();
                     kept.push(json!({
@@ -639,6 +659,11 @@ pub fn lay_over(
                 continue;
             };
             placed.insert(i.clone());
+            // A scene is the game master's (ADR 0121 Q0): the disk's.
+            if top == "nodes" && verso_core::canvas_scene::is_scene_value(v) {
+                merged.push(v.clone());
+                continue;
+            }
             match before.class.get(&i) {
                 Some(Class::Open) | None => {
                     if let Some(t) = by_id.get(&i) {
@@ -673,6 +698,23 @@ pub fn lay_over(
             }
         }
         _ => {}
+    }
+    // No scene of theirs: a node that is not one on the disk is not one now.
+    let scenes = |c: &Value| -> BTreeSet<String> {
+        c["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|n| verso_core::canvas_scene::is_scene_value(n))
+            .filter_map(id)
+            .collect()
+    };
+    if scenes(&out) != scenes(disk) {
+        return None;
+    }
+    // Inside a scene a player changes nothing (ADR 0121 T1, N-I4).
+    if crate::board_scene::changes_inside(disk, &out) {
+        return None;
     }
     // The net: nothing the window sent changed what an element is to the
     // player, and a file card of theirs names a file they see.
@@ -772,6 +814,26 @@ pub fn echoes(ops: &[Op], known: &Entries) -> BTreeSet<String> {
         .collect()
 }
 
+/// Why a player's edit of a scene is refused: the scene node and its
+/// `verso.scene` are the game master's (ADR 0121 Q0), whatever the player's
+/// right on the board.
+const SCENE: &str = "a scene is the game master's";
+
+/// Why a player's edit inside a scene is refused (ADR 0121 T1, the second
+/// reading's N-I4): inside a scene a player changes nothing until a later
+/// step gives them their own token's moves.
+const INSIDE: &str = "inside a scene only the game master changes anything";
+
+/// Whether some entry of the room for `id` is a scene node.
+fn is_scene_in(room: &Entries, id: &str) -> bool {
+    room.iter().any(|(k, e)| {
+        key_of(k).is_some_and(|(i, _, _)| i == id)
+            && serde_json::from_str::<Value>(e)
+                .ok()
+                .is_some_and(|e| node(&e).is_some_and(verso_core::canvas_scene::is_scene_value))
+    })
+}
+
 /// An edit of a player's, judged against what they see of the room.
 ///
 /// `room` is the room's entries as they are, `sight` what the player sees
@@ -792,6 +854,7 @@ pub fn check(
         |id: &str| sight.unseen(id) || matches!(disk.get(id), Some(Class::Locked | Class::Gone));
     let mut touched: BTreeSet<&str> = BTreeSet::new();
     let mut after = room.clone();
+    let scenes = crate::board_scene::scenes_of_room(room);
     for op in ops {
         let key = match op {
             Op::Put(k, _) | Op::Del(k) => k,
@@ -801,6 +864,18 @@ pub fn check(
         };
         if unseen(id) {
             return Err(NOT_YOURS);
+        }
+        if is_scene_in(room, id) {
+            return Err(SCENE);
+        }
+        // Inside a scene a player changes nothing (ADR 0121 T1, N-I4): not
+        // what is there, nor what they put there.
+        let put = match op {
+            Op::Put(_, json) => serde_json::from_str::<Value>(json).ok(),
+            Op::Del(_) => None,
+        };
+        if crate::board_scene::touches_scene(room, id, put.as_ref(), &scenes) {
+            return Err(INSIDE);
         }
         touched.insert(id);
         match op {
@@ -821,6 +896,9 @@ pub fn check(
                 }
                 if is_secret(&v) {
                     return Err("a secret pin is the game master's");
+                }
+                if node(&v).is_some_and(verso_core::canvas_scene::is_scene_value) {
+                    return Err(SCENE);
                 }
                 // A file card they make or change names a file they see.
                 if let Some(f) = file_of(&v) {

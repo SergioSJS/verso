@@ -47,6 +47,10 @@
 //! `"verso": {"secret": …}` on it or in its `customData`, or the secret door
 //! the dungeon import drew before it marked them) is left out with its bound
 //! text and what is bound to it; its groups hide nothing else.
+//!
+//! Of a node's own `verso`, a scene's `verso.scene` (ADR 0121 T1) is served
+//! only through the sub-allowlist of `canvas_scene`: its grid and its
+//! anchor, never a key a later step writes (fog, walls, lights).
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -217,7 +221,8 @@ pub struct Hidden {
     /// note's projection.
     pub texts: bool,
     /// Whether the board holds a key a reader is not served (the module's
-    /// allowlist): `verso.walls`, or any key this build does not know.
+    /// allowlist): `verso.walls`, any key this build does not know, or a
+    /// scene's key outside its own (`canvas_scene`).
     pub keys: bool,
     /// Whether some drawn element is secret itself ([`drawn_is_secret`]).
     pub drawn: bool,
@@ -260,7 +265,12 @@ pub fn hidden_of(root: &Json) -> Hidden {
         }
     }
     hidden.groups = shut.difference(&open).map(|g| (*g).to_owned()).collect();
-    hidden.keys = holds_unserved_key(root);
+    // A scene's keys (ADR 0121 T1) are cut to their own allowlist.
+    let gone = |id: &str| hidden.nodes.contains(id);
+    let scenes = nodes
+        .iter()
+        .any(|n| crate::canvas_scene::needs_cut(n, &gone));
+    hidden.keys = holds_unserved_key(root) || scenes;
     hidden.drawn = drawn_of(root).into_iter().any(drawn_is_secret);
     hidden
 }
@@ -376,8 +386,10 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
         match (key.as_str(), value) {
             ("nodes", Json::Array(items)) => {
                 items.retain(|n| !node_is_secret(n));
+                let gone = |id: &str| hidden.nodes.contains(id);
                 for node in items.iter_mut() {
                     project_text(node);
+                    crate::canvas_scene::cut(node, &gone);
                 }
             }
             ("edges", Json::Array(items)) => items.retain(|e| {
@@ -728,6 +740,28 @@ mod tests {
         let split = index_split(CARD).unwrap();
         assert!(split.secret.contains("zqcallout") && !split.public.contains("zqcallout"));
         assert!(split.public.contains("aberto"));
+    }
+
+    #[test]
+    fn a_scene_is_served_its_grid_and_never_a_key_of_a_later_step() {
+        let board = r#"{"nodes":[
+            {"id":"s","type":"group","x":0,"y":0,"width":800,"height":600,
+             "verso":{"scene":{"version":1,"grid":{"type":"square","size":50,"zqgridkey":1},"anchor":{"size":[800,600],"map":"hid","box":[0,0,9,9]},"fog":"zqfog"}}},
+            {"id":"hid","type":"file","file":"zqmapa.png","x":0,"y":0,"width":9,"height":9,"verso":{"secret":true}}
+        ]}"#;
+        assert!(has_secret(board));
+        let shown = project(board).into_owned();
+        for word in ["zqgridkey", "zqfog", "zqmapa", "\"hid\""] {
+            assert!(!shown.contains(word), "{word} reached the reader: {shown}");
+        }
+        assert!(
+            shown.contains("\"square\"") && shown.contains("\"size\""),
+            "{shown}"
+        );
+        assert_eq!(project(&shown), shown);
+        // Only public keys: the board is served as it is.
+        let fine = r#"{"nodes":[{"id":"s","type":"group","x":0,"y":0,"width":8,"height":6,"verso":{"scene":{"version":1,"grid":{"type":"hex-flat","size":50}}}}]}"#;
+        assert!(matches!(project(fine), Cow::Borrowed(_)));
     }
 
     #[test]
