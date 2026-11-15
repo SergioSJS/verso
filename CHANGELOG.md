@@ -12,6 +12,8 @@ test release.
 
 ## Unreleased
 
+- **Confirm it is you with Touch ID or Windows Hello on a linked computer.** A sensitive action on a server — an invitation, a share, a read link, an admin's change — used to ask a computer connected by the device code for the account's password, which the person may never have typed there. Now, on a Mac or Windows computer connected after this version, the dialog offers **Confirm with Touch ID or the Mac's password** (or **Confirm with Windows Hello**) first: the system checks the person, and the app proves it to the server with a key of this computer, made when it was allowed and kept in the system's keychain. The password stays below as the way back; a cancelled check is said in words. Linux, the phones and computers connected before keep the password; connecting again gives a computer its key. The server needs this version too (ADR 0112).
+
 - **The English tutorial has English screenshots.** The server lesson's three pictures (first start, approving a device, the app connected) were the Portuguese ones in both vaults; `node scripts/demo-vault.mjs shots` now makes the English ones in Docker, from the window in English, so they are made again after any change to those screens.
 
 - **The iPad and iPhone build carries the release's version.** The `.ipa` said `1.0.0` instead of the version AltStore's source states; the release now builds it with the version and build number derived from the workspace version, and fails if the built `.ipa` disagrees.

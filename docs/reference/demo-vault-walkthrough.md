@@ -1229,6 +1229,18 @@ rest below and in `manual-checks.md`.
    with *Aprovar este aparelho: <nome>* and *Não fui eu: recusar*; refused,
    the app's code is gone (e2e-server, "the page that approves a device
    says who asked"; `tests_threats.rs`).
+   Then, on that Mac or Windows computer, a sensitive action — *Convidar*
+   at the table, a share, a read link — once ten minutes have passed: the
+   dialog *Confirme que é você* offers *Confirmar com o Touch ID ou a
+   senha do Mac* (on Windows *Confirmar com o Windows Hello*) first, with
+   the focus on it, and the password below; the system's dialog asks,
+   and the action goes through without the account's password. Cancelled
+   in the system's dialog, the window says *A confirmação do sistema foi
+   cancelada…* and the focus goes to the password, which still works. On
+   Linux, and on a computer connected before this, the dialog asks for
+   the password alone (ADR 0112; `tests_prove_device.rs`, the host's
+   `device_key/tests.rs`, `proveDialog.test.mjs`; the system's dialog by
+   hand, `manual-checks.md`).
 7. Sync ([ADR 0079](../adr/0079-sync-a-local-folder-with-a-server.md)): with
    a folder of this computer open, *Ajustes* › *Sincronizar*; signed in to
    no server it says *Conecte a um servidor em Servidores primeiro*; signed

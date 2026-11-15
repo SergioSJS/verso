@@ -20,6 +20,16 @@ in the real app.
 
 ## Not yet checked
 
+### Confirming it is you with Touch ID or Windows Hello (ADR 0112, V.44, feat/after-beta3, 2026-11-15)
+
+- [ ] **Mac, Touch ID** (A, the installed beta, a Mac with Touch ID): in *Ajustes › Servidores*, sign out of the server and connect again (a computer connected before this has no key); after ten minutes, *Convidar* at the table of a synced folder: the dialog *Confirme que é você* offers *Confirmar com o Touch ID ou a senha do Mac*, focused; press it: macOS's own dialog says *"Verso" is trying to confirmar que é você no servidor*; touch the sensor: the invitation is made, no password typed. The app's log says `proved to … with this device's key`; the console's log says *confirmou que é ela mesma neste aparelho*.
+- [ ] **Mac, no Touch ID or a lid closed** (A): the same, the system's dialog asks for the Mac's password instead; typed, the action goes through.
+- [ ] **Mac, cancelled** (A): *Cancel* in the system's dialog: the window says *A confirmação do sistema foi cancelada. Tente de novo, ou use a senha da sua conta.*, the focus is in the password field, and the account's password still proves. With VoiceOver on: the button's name says the method, the system's dialog is read by VoiceOver, the message is announced.
+- [ ] **Keychain prompt after an update** (A): after installing a new beta, the first proof may show macOS's *Verso wants to use your confidential information stored in "com.versomd.app"* (the beta's signature changed): *Always Allow*; the proof then goes on. With `scripts/mac/local-signing-cert.sh` set up, no prompt.
+- [ ] **Windows Hello** (A, the Windows VM or a Windows computer with a PIN set): connect again in *Ajustes › Servidores*; after ten minutes a share or *Convidar*: *Confirmar com o Windows Hello*; Windows's own dialog asks for the PIN (or face, fingerprint); the action goes through. Cancelled: said in words, the password works. Without Hello set up: Windows asks for the sign-in's user name and password instead.
+- [ ] **Linux** (A, the VM 104 .deb): the dialog asks for the password only, as before.
+- [ ] **The session ended** (A): end this device's session from the server's *Sessões* in the browser: the app's sync says it was signed out; connecting again makes a new key, and the old one is gone (Keychain Access: no `device-key:` entry for that server before the new sign-in).
+
 ### A board on a phone: the tools' bar upright, one column sideways (feat/phone-home-and-board, 2026-11-15)
 
 - [ ] **Android, upright** (A, the installed beta on the maintainer's phone): open a board (*Panorama - Série Ironsworn.canvas*): nothing over the canvas but the drawing tools at the foot, in the bottom bar's place, above Android's navigation bar; draw, undo and redo from the top bar; select a card or a shape: its tools show, then go. ⋯ › Board: each verb works — a text card asks its text, *Imagem ou PDF…* opens the system's picker, *Buscar no board* raises the keyboard with the field visible above it, *Sumário* covers the board and its × closes it, *Exportar, fundo e ajuda* opens Excalidraw's menu on the board, *Texto* and back.
