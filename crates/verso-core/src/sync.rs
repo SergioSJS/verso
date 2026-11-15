@@ -41,6 +41,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 mod append;
+pub mod blocks;
+mod keys;
 pub use append::{append_merge, merges_by_append, template_merge};
 pub mod remote;
 
@@ -1157,6 +1159,8 @@ pub fn save(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_blocks;
 #[cfg(test)]
 mod tests_moved;
 #[cfg(test)]

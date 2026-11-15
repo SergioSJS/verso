@@ -86,6 +86,20 @@ pub(crate) fn parse_yaml(text: &str) -> Result<Value, String> {
     Ok(convert(documents.swap_remove(0)))
 }
 
+/// How many keys `text` holds when it is one YAML mapping — an empty text,
+/// or one of comments alone, holds none — and `None` when it is not valid
+/// YAML or not a mapping. Sync's merge by key (ADR 0122 item 6) merges a
+/// frontmatter or a `.base` key by key only when each of its three versions
+/// is a mapping whose keys it found one by one, line by line.
+#[must_use]
+pub fn mapping_len(text: &str) -> Option<usize> {
+    match parse_yaml(text).ok()? {
+        Value::Null => Some(0),
+        Value::Mapping(entries) => Some(entries.len()),
+        _ => None,
+    }
+}
+
 /// Walk the event stream and refuse a document whose *expanded* tree would
 /// be deeper than [`MAX_YAML_DEPTH`] or hold more than [`MAX_YAML_NODES`]
 /// nodes. Every open collection is a frame on an explicit stack; when it
