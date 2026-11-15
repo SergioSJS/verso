@@ -335,6 +335,17 @@ being built): these rows say what they decide, not what runs.
 | A device's write replacing a version unseen | The version a device's write replaced is kept (ADR 0080 item 12). |
 | A device in a room as someone else, or a reader typing | The person in a room is the account the device signed in as, its role the folder's as the sync's link learned it, followed on a change; a reader is present and does not type, and the server refuses a reader's update as it does already (ADR 0082 item 4). |
 
+### Deleting a folder from the server (ADR 0123)
+
+| Threat | Answer as built |
+|---|---|
+| A member, an editor, a reader, a table's player, a share's person or a paired phone deleting a folder | The access action `DeleteFolder` (ADR 0113's one `may()`) is the owner's alone: the master's seat, a credential that writes, never a phone or a read capability. An access token never reaches it (`Ctx::person`). The admin has its own route in the console. The server checks it on every request; the window hides the item, but only the server decides. |
+| A stolen session deleting or purging a folder | Deleting and purging want a fresh proof (`ctx.proved()`, ADR 0083 item 6: the password, or the device key, within ten minutes) and the folder's name typed, compared again by the server (`name_mismatch`). Residual risk: a stolen session that proved itself less than ten minutes ago, with the name, can move a folder to the folder trash; it is restorable for the server's trash days (`VERSO_TRASH_DAYS`, 0 = for ever) by the owner or the admin, and the audit log names who did it. A purge needs the name and a fresh proof again. |
+| A deletion that loses people's data at once | The folder is marked, not removed: every door closes (windows, sync, rooms, tables, read links, history, search) and its rows and files stay; restored, members, roles, shares, tables, read links and history return (pending invitations do not). Devices with a synced copy keep their files and turn their sync off, saying so; nothing is deleted on anyone's device. |
+| A purge following a link out of the folder | The sweep and *Delete now* remove the directory in `verso-fs` (`remove_folder`), a link removed and never followed; the directory goes first, so one that could not be removed keeps the folder in the trash for the next sweep. |
+| An account's removal leaving folders without an owner | The removal of an account that is a folder's only owner is refused until its folders are deleted into the folder trash or given to another account; a folder deleted with its owner's account is restored only by the admin, naming the new owner, with a fresh proof. |
+| "This app is a server" used to delete a computer's folders | It deletes nothing: the folder stops being served and its files stay; the routes refuse it. |
+
 ### The server's own reach
 
 | Threat | Answer as built |

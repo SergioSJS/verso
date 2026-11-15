@@ -178,6 +178,8 @@ What someone deletes on the server goes to the folder's trash (`.trash/`), and s
 
 Nothing outside `.trash/` is ever touched. The trash is swept when the server starts and once a day. The administration console's folder page sets the days for each folder, and the folder's owner may shorten them from the window.
 
+The same days apply to the **Folder trash**: a folder its owner or the admin deleted from the server (see [[31 - Verso on a Server#Deleting the folder from the server|deleting the folder from the server]]) stays there for `VERSO_TRASH_DAYS`, and then the daily sweep purges the folder's directory on disk, its history and its records; `0` keeps it forever. The owner restores it from the app or the browser, the admin from the console.
+
 To change a default, add a line to `/etc/universo/universo.env` (VPS), for example `VERSO_TRASH_MAX=2GB`, and restart; on Docker, put it under `environment:` as `VERSO_TRASH_MAX: "2GB"` and `docker compose up -d`. Plan the disk for **twice the notes' size, plus 1 GB**, because the trash keeps what was deleted.
 
 ---

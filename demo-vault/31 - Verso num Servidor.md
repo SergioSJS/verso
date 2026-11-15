@@ -44,6 +44,8 @@ O caminho mais curto: cole o arquivo compose, abra `http://<IP da máquina>:7340
 - **Cota por pasta**: o admin limita o espaço de uma pasta; uma escrita que passaria do limite é recusada, e diminuir a pasta sempre é possível. Perto do limite, a janela avisa.
 - Na página de uma pasta, **Últimas mudanças nos arquivos** diz quando, quem e o quê — com o **nome do aparelho** entre parênteses ao lado da conta, quando a mudança veio da sincronização de um aparelho. O registro do servidor também nomeia o aparelho quando recusa uma mudança.
 - **Pede atenção**, na mesma página, aponta um nome guardado em **dois arquivos** no disco do servidor (o acento nas duas formas, de antes de um nome ser um arquivo só): só um sincroniza, e a linha diz qual remover ou renomear.
+- **Apagar uma pasta** (a página da pasta, no console, **Apagar a pasta…**, com o nome digitado e a confirmação de que é você) a manda para a **Lixeira de pastas**, um painel na página das pastas: **Restaurar** a traz de volta como estava, **Apagar agora** a apaga de vez. Uma pasta apagada junto com a conta da sua única dona fica sem dono: ao restaurar, o admin diz qual conta será a dona. Os dias dela são os da lixeira de arquivos, `VERSO_TRASH_DAYS`.
+- **Remover uma conta que é a única dona de pastas**: a página da conta lista essas pastas e pergunta o que fazer: **apagá-las** (vão para a lixeira de pastas) ou **dá-las a outra conta**, pelo e-mail, como dona. Sem escolher, a remoção é recusada, como antes.
 
 ---
 
@@ -141,6 +143,16 @@ Quem só **lê** uma nota não recebe os blocos `[!secret]` dela: o segredo do m
 Para que jogadores, ou qualquer pessoa, **leiam** o mundo sem fazer uma conta, a dona da pasta faz um **link de leitura**: clique com o botão direito na pasta e escolha **Link de leitura…**, ou numa nota e escolha **Copiar link de leitura…**. Escolha a validade (sem validade, 1, 7 ou 30 dias, ou até uma data) e, se quiser, uma **senha**. O endereço (`/r/…`) aparece **uma vez**, já copiado: o servidor guarda só uma marca dele. Quem o abrir lê, num navegador, só o que o link aponta — a pasta, ou a nota e o que ela incorpora —, na visão do leitor: **sem** os blocos `[!secret]`, sem editar, sem histórico, e um link para uma nota que não foi compartilhada aparece como texto simples *(não compartilhado)*. Os dados rolam no navegador de quem lê e não escrevem nada.
 
 Antes de o link ser feito, o diálogo diz quantas notas têm segredos e que quem lê não as verá. A árvore marca o que tem um link ativo, e o painel lista os links com quem fez cada um e quando foi aberto pela última vez. **Revogar** acaba o link na hora, até nas páginas que já estavam abertas. Os links de leitura **começam desligados**: quem administra liga em *Administração › Servidor* (no app que serve pela internet, em **Ligar os links de leitura**; veja [[30 - Mesa pela Internet#Links de leitura]]), e desligar encerra todos. Uma senha errada conta como um login recusado, e a dona é avisada por e-mail quando são muitas — se o servidor tem um servidor de e-mail configurado (`VERSO_SMTP_URL`).
+
+## Apagar a pasta do servidor
+
+Só a **dona** da pasta (e o admin, pelo console) apaga a pasta em si do servidor; quem edita, lê, joga numa mesa ou recebeu um compartilhamento nunca. Clique com o botão direito no topo da árvore de arquivos (num celular, um toque longo) e escolha **Apagar esta pasta do servidor…**; no app desktop, também em **Ajustes › Servidores**, o botão **Apagar do servidor…** numa pasta sua.
+
+O diálogo diz, antes de pedir: quantas pessoas perdem o acesso (os membros da pasta e as pessoas dos compartilhamentos dela), quantas mesas fecham, quantos links de leitura param, por quantos dias a pasta pode ser restaurada — e, sem rodeio, que **os aparelhos com uma cópia sincronizada ficam com os arquivos** e só param de sincronizar: nada é apagado no aparelho de ninguém. Você **digita o nome da pasta** para confirmar, e o servidor pede que você confirme que é você se a última confirmação foi há mais de dez minutos.
+
+A pasta vai para a **Lixeira de pastas**: some para todos, e as janelas abertas dizem *Esta pasta foi apagada do servidor*. A sincronização de cada aparelho mostra *Desligada: a pasta foi apagada do servidor em …*. O nome continua ocupado enquanto ela está lá. Você a restaura em **Ajustes › Servidores** (a seção **Lixeira de pastas**, abaixo das pastas do servidor) ou, no navegador, na lista de pastas (**Abrir outra pasta**): membros, papéis, compartilhamentos, mesas, links de leitura e histórico voltam como estavam (os convites pendentes não, é só convidar de novo), e quem sincronizava liga a sincronização de novo em **Ajustes › Sincronizar**: o servidor não liga a de ninguém. Ela fica pelos mesmos dias da lixeira de arquivos (`VERSO_TRASH_DAYS`, veja [[33 - Instalar o servidor num NAS ou VPS#7. A lixeira e os limites dela|a lixeira]]); depois a limpeza diária a apaga de vez, ou **Apagar agora**, com o nome digitado e a confirmação, a apaga na hora.
+
+No app que serve as suas próprias pastas (**Este app é um servidor**), nada disso apaga: a pasta só deixa de ser servida, em Ajustes, e os arquivos ficam.
 
 ---
 

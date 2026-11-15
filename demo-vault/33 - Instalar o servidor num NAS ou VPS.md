@@ -178,6 +178,8 @@ O que alguém apaga no servidor vai para a lixeira da pasta (`.trash/`), e as ve
 
 Nada fora de `.trash/` é tocado. A lixeira é varrida quando o servidor inicia e uma vez por dia. A página da pasta no console de administração define os dias de cada pasta, e o dono da pasta pode encurtá-los pela janela.
 
+Os mesmos dias valem para a **Lixeira de pastas**: uma pasta que o dono ou o admin apagou do servidor (veja [[31 - Verso num Servidor#Apagar a pasta do servidor|apagar a pasta do servidor]]) fica nela por `VERSO_TRASH_DAYS` e então a limpeza diária apaga de vez a pasta no disco, o histórico e os registros dela; `0` a guarda para sempre. O dono a restaura pelo app ou pelo navegador, o admin pelo console.
+
 Para mudar um padrão, acrescente uma linha em `/etc/universo/universo.env` (VPS), por exemplo `VERSO_TRASH_MAX=2GB`, e reinicie; no Docker, ponha no `environment:` como `VERSO_TRASH_MAX: "2GB"` e `docker compose up -d`. Planeje o disco para **o dobro do tamanho das notas, mais 1 GB**, porque a lixeira guarda o que foi apagado.
 
 ---

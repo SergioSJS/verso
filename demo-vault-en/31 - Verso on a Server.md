@@ -44,6 +44,8 @@ The shortest path: paste the compose file, open `http://<the machine's IP>:7340`
 - **Quota per folder**: the admin limits a folder's space; a write that would go past the limit is refused, and shrinking the folder is always possible. Near the limit, the window warns you.
 - On a folder's page, **Latest changes to the files** says when, who and what — with the **device name** in parentheses next to the account, when the change came from a device's sync. The server's log also names the device when it refuses a change.
 - **Needs a look**, on the same page, points out a name kept in **two files** on the server's disk (the accent in both forms, from before a name was a single file): only one syncs, and the line says which one to remove or rename.
+- **Deleting a folder** (the folder's page in the console, **Delete the folder…**, with its name typed and the confirmation that it is you) sends it to the **Folder trash**, a panel on the Folders page: **Restore** brings it back as it was, **Delete now** purges it. A folder deleted together with its only owner's account has no owner: when restoring it, the admin says which account will own it. Its days are the files' trash's, `VERSO_TRASH_DAYS`.
+- **Removing an account that is the only owner of folders**: the account's page lists those folders and asks what to do: **delete them** (they go to the folder trash) or **give them to another account**, by e-mail, as owner. Without a choice the removal is refused, as before.
 
 ---
 
@@ -141,6 +143,16 @@ Whoever only **reads** a note does not receive its `[!secret]` blocks: the game 
 For players, or anyone, to **read** the world without making an account, the folder's owner makes a **read link**: right-click the folder and choose **Read link…**, or a note and choose **Copy read link…**. Pick the expiry (none, 1, 7 or 30 days, or until a date) and, if you like, a **password**. The address (`/r/…`) shows **once**, already copied: the server keeps only a mark of it. Whoever opens it reads, in a browser, only what the link points at — the folder, or the note and what it embeds —, in the reader's view: **without** the `[!secret]` blocks, no editing, no history, and a link to a note that was not shared shows as plain text *(not shared)*. Dice roll in the reader's browser and write nothing.
 
 Before the link is made, the dialog says how many notes have secrets and that readers will not see them. The tree marks what has a live link, and the panel lists the links with who made each and when it was last opened. **Revoke** ends the link at once, open pages included. Read links **start off**: whoever runs the server turns them on in *Administration › Server* (in the app serving over the internet, with **Turn read links on**; see [[30 - A Table over the Internet#Read links]]), and turning them off ends them all. A wrong password counts as a refused sign-in, and the owner is mailed when there are many — if the server has a mail server set up (`VERSO_SMTP_URL`).
+
+## Deleting the folder from the server
+
+Only the folder's **owner** (and the admin, from the console) deletes the folder itself from the server; someone who edits, reads, plays at a table or received a share never does. Right-click the top of the file tree (on a phone, a long press) and choose **Delete this folder from the server…**; in the desktop app, also **Settings › Servers**, the **Delete from server…** button on a folder of yours.
+
+The dialog says, before it asks: how many people lose access (the folder's members and the people of its shares), how many tables close, how many read links stop, how many days the folder can be restored — and, plainly, that **devices with a synced copy keep their files** and only stop syncing: nothing is deleted on anyone's device. You **type the folder's name** to confirm, and the server asks you to confirm it is you if the last confirmation was more than ten minutes ago.
+
+The folder goes to the **Folder trash**: it disappears for everyone, and open windows say *This folder was deleted from the server*. Each device's sync shows *Off: the folder was deleted from the server on …*. The name stays taken while it is there. You restore it in **Settings › Servers** (the **Folder trash** section under the server's folders) or, in the browser, in the list of folders (**Open another folder**): members, roles, shares, tables, read links and history come back as they were (pending invitations do not; just invite again), and whoever synced it turns its sync on again in **Settings › Sync**: the server turns nobody's on. It stays for the same days as the files' trash (`VERSO_TRASH_DAYS`, see [[33 - Installing the server on a NAS or a VPS#7. The trash and its limits|the trash]]); then the daily sweep purges it, or **Delete now**, with the name typed and the confirmation, purges it at once.
+
+In the app that serves your own folders (**This app is a server**), none of this deletes anything: the folder only stops being served, in Settings, and the files stay.
 
 ---
 

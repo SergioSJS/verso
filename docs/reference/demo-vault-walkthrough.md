@@ -2263,3 +2263,19 @@ Note 26 (*Rodando uma Mesa* / *Running a Table*), "Quem edita" / "Who edits", no
 5. The game master gives the player **Edita** on the board from **Acesso…**: their window joins again and they draw; taken back to **Vê**, it follows read-only again. Level: A; S: `what_she_may_do_with_the_board_changing_moves_her_between_the_shadows`.
 6. A share's reader (Compartilhar…, *lê*) and a read link still follow the saved file, as before. Level: A; S: `tests_board_shares.rs` (the D test).
 7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; note 26's page says the new sentence. Level: A.
+
+## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
+
+Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`; E: the folder-bin specs in `e2e/` and `e2e-server/`.
+
+1. **The owner, in a window**: right-click (long-press on a phone) the top of the file tree of a folder you own on the server: *Apagar esta pasta do servidor…* / *Delete this folder from the server…* is there. The dialog says how many people lose access, how many tables close, how many read links stop, how many days it can be restored, and that devices with a synced copy keep their files. The button stays off until the folder's name is typed exactly; with the proof older than ten minutes the server asks to confirm it is you first.
+2. **Who does not see it**: an editor, a reader, a table's player and a share's person have no such item; the same request by hand answers refused. A paired phone and a read-only token are refused too.
+3. **What closes**: after the deletion, the editor's open window says *This folder was deleted from the server*; the folder is gone from every list, its read link answers as an ended link, its table is closed, and creating a folder with the same name is refused (the name stays taken).
+4. **A device's sync turns off and keeps the files** (the device): the synced copy's files are all still there; Settings › Sincronizar and the status bar say *Off: the folder was deleted from the server on <date>*.
+5. **The owner restores it**: in the desktop app, Settings › Servers › *Folder trash* › restore; or in the browser, the list of folders (*Open another folder*) › the folder trash. Members, roles, shares, tables, read links and history are as they were; a pending invitation is not; the device's sync turns on again by itself.
+6. **Delete now**: from the folder trash, *Delete now* asks for the name and a fresh proof, then the folder is gone from the trash and its directory from the server's disk. With `VERSO_TRASH_DAYS=1` and the clock past it, the daily sweep does the same.
+7. **The admin, in the console**: `/admin` › Folders › a folder's page › *Delete the folder…* (name typed, proof); the folder appears in the *Folder trash* panel of the Folders page; restoring it there brings it back. A folder deleted with its owner's account (item 8) is restored there by naming the account that will own it.
+8. **An account that is a folder's only owner**: the account's page in the console lists those folders; removing without a choice is refused; choosing *delete them* sends them to the folder trash; choosing *give them* to another account (by e-mail) makes that account their owner and the removal goes through.
+9. **This app is a server**: Settings › Turn into a server: a folder there has no delete from the server; it stops being served and its files stay.
+10. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 31 and 33 say the new sections.
+

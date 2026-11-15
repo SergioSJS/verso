@@ -1806,3 +1806,13 @@ The room, the refusals and the projection run against a real server in `crates/v
 2. **The phone cannot change it** (A): on the phone, try to draw, type a text, drag a card: nothing changes on the Mac nor in the file (`read_text` on the Mac, or the board's history).
 3. **A link that drops** (A): airplane mode on the phone for a minute while the game master moves things, then back: the phone's board catches up with the room as it is, without reloading the page.
 4. **What the game master prepares in front of them** (A): place a pin and only then mark it secret: the phone sees it until it is marked (the reason the lesson says to hide first); edit only a secret block of a text card: the phone shows nothing changing.
+
+## Deleting a folder from the server (ADR 0123, V.57, 2026-11-15)
+
+The rule, the routes, the folder trash, the sweep, the purge and the account removal with folders run against a real server in `tests_folder_bin.rs`; the dialogs in the harness and Playwright. What only the real apps show:
+
+1. **The real app's Settings › Servers** (A, the Mac against a UniVerso): *Apagar do servidor…* on a folder you own opens the dialog; with the proof older than ten minutes the proof dialog appears (the system's Touch ID / password on a device-key connection), then the folder moves to *Lixeira de pastas* and can be restored from there.
+2. **A second device's sync turns off and keeps its files** (A, a second computer syncing the folder): after the deletion its sync shows *Desligada: a pasta foi apagada do servidor em …*, every file is still on its disk, and nothing is written to or deleted from it; after the restore its sync turns on by itself.
+3. **The phone at 390 × 844** (A): long-press the top of the file tree: *Apagar esta pasta do servidor…* is reachable and the dialog fits the screen with its button above the keyboard; the *Open another folder* dialog in the phone's browser shows the folder trash with its restore.
+4. **Windows** (A, the Windows device): the same sync shutdown and restore; the folder's directory on the server removed by *Delete now* leaves nothing of it.
+
