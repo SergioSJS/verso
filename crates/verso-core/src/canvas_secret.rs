@@ -819,6 +819,23 @@ mod tests {
         assert!(shown.contains("\"open\""), "{shown}");
     }
 
+    /// A drawn element the game master hid (ADR 0121 T5) — marked
+    /// `customData.verso.secret` — is not served to a reader, nor its
+    /// label; one marked `false` is.
+    #[test]
+    fn a_drawn_element_marked_secret_is_left_out_for_a_reader() {
+        let board = r#"{"nodes":[],"edges":[],"verso":{"version":1,"drawing":[
+{"id":"zqhidden","type":"rectangle","x":3,"y":4,"customData":{"verso":{"secret":true}}},
+{"id":"zqlabel","type":"text","text":"zqlabeltext","containerId":"zqhidden"},
+{"id":"shown","type":"rectangle","x":9,"y":9,"customData":{"verso":{"secret":false}}}]}}"#;
+        assert!(has_secret(board));
+        let shown = project(board);
+        for word in ["zqhidden", "zqlabel", "zqlabeltext"] {
+            assert!(!shown.contains(word), "{word}: {shown}");
+        }
+        assert!(shown.contains("\"shown\""), "{shown}");
+    }
+
     #[test]
     fn a_reader_is_served_only_the_keys_the_inventory_knows() {
         use crate::canvas_keys::{EDGE_CANVAS, EDGE_SERVED, NODE_CANVAS, NODE_SERVED};

@@ -141,6 +141,21 @@ fn a_secret_pin_is_not_there_nor_what_belongs_to_it() {
 }
 
 #[test]
+fn a_drawn_element_marked_secret_is_not_shown_to_a_player_nor_its_label() {
+    let hid = json!({ "id": "zqhid", "type": "rectangle", "version": 1, "versionNonce": 1,
+        "customData": { "verso": { "secret": true } } });
+    let label = json!({ "id": "zqhid-label", "type": "text", "text": "zqlabel", "containerId": "zqhid", "version": 1, "versionNonce": 1 });
+    let open = json!({ "id": "free", "type": "rectangle", "version": 1, "versionNonce": 1,
+        "customData": { "verso": { "secret": false } } });
+    let s = see(&room(&[hid, label, open]), &none);
+    assert_eq!(s.class["zqhid"], Class::Gone);
+    assert_eq!(s.class["zqhid-label"], Class::Gone);
+    assert_eq!(s.class["free"], Class::Open);
+    let all: String = s.shown.values().cloned().collect();
+    assert!(!all.contains("zqhid") && !all.contains("zqlabel"), "{all}");
+}
+
+#[test]
 fn a_group_only_secret_pins_carry_hides_its_members_and_one_shared_with_a_card_does_not() {
     let mut pin = text_card("pin", "x", true);
     pin["customData"]["canvas"]["verso"]["groups"] = json!(["g-secret", "g-map"]);
