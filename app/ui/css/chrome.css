@@ -238,7 +238,7 @@ input.rename:focus, .new-note-row input:focus { outline: none; }
 .callout[data-callout="note"], .callout[data-callout="info"] { --kind: var(--blue, light-dark(oklch(50% 0.1 240), oklch(75% 0.1 240))); }
 .callout[data-callout="abstract"], .callout[data-callout="summary"], .callout[data-callout="tldr"] { --kind: var(--cyan, light-dark(oklch(50% 0.1 240), oklch(75% 0.1 240))); }
 .callout[data-callout="tip"], .callout[data-callout="hint"], .callout[data-callout="success"], .callout[data-callout="check"], .callout[data-callout="done"] { --kind: var(--green, light-dark(oklch(49% 0.12 150), oklch(75% 0.12 150))); }
-.callout[data-callout="warning"], .callout[data-callout="caution"], .callout[data-callout="attention"] { --kind: var(--orange, light-dark(oklch(51% 0.14 70), oklch(78% 0.14 75))); }
+.callout[data-callout="warning"], .callout[data-callout="caution"], .callout[data-callout="attention"], .callout[data-callout="conflict"] { --kind: var(--orange, light-dark(oklch(51% 0.14 70), oklch(78% 0.14 75))); }
 .callout[data-callout="question"], .callout[data-callout="help"], .callout[data-callout="faq"] { --kind: var(--yellow, light-dark(oklch(51% 0.14 70), oklch(78% 0.14 75))); }
 .callout[data-callout="danger"], .callout[data-callout="error"], .callout[data-callout="bug"], .callout[data-callout="failure"], .callout[data-callout="fail"], .callout[data-callout="missing"] { --kind: var(--red, var(--seal)); }
 .callout[data-callout="example"] { --kind: var(--purple, light-dark(oklch(50% 0.12 300), oklch(75% 0.1 300))); }

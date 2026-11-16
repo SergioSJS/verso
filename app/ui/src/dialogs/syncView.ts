@@ -26,6 +26,7 @@ import { liveTogether, setLiveTogether } from "../settings";
 import { madeBy } from "../syncWho";
 import { copyParts, looksBinary, originalOf, textByName } from "./conflictNames";
 import { aboutCloud, cloudStrings, cloudWords, providerName } from "./syncCloud";
+import { ledgerDetail, mergesSection } from "./syncMerges";
 
 const pt = {
   allGood: "Tudo em dia.",
@@ -476,7 +477,7 @@ export function drawSyncOn(box: HTMLElement, st: SyncStatus, refresh: Refresh, p
   }
 
   const about = aboutCloud(st);
-  box.replaceChildren(...[top, needs, about, history].filter((n): n is HTMLElement => n !== null));
+  box.replaceChildren(...[top, needs, mergesSection(refresh), about, history].filter((n): n is HTMLElement => n !== null));
 }
 
 /** The person's setting for this folder (ADR 0082 item 15): its notes
@@ -677,5 +678,8 @@ function ledgerLine(e: SyncLogEntry): HTMLElement {
   // Who made it, for what came from the server (sync 2).
   const who = madeBy(e.by, e.device, document.documentElement.lang.startsWith("pt"));
   if (who) li.append(h("span", "sync-who", who));
+  // A merge by block's counts, or why a note was a copy all the same (ADR 0122).
+  const detail = ledgerDetail(e);
+  if (detail) li.append(h("span", "sync-who sync-detail", detail));
   return li;
 }

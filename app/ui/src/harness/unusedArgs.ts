@@ -24,6 +24,10 @@ export const UNUSED_ARGS: Record<string, string[]> = {
   // What a note was made with is desktop sync's (ADR 0093 item 12): the
   // harness's folder syncs with nothing; the call is recorded as any is.
   note_made_from_template: ["path", "text"],
+  // The merges by block are desktop sync's (ADR 0122 item 9): the harness's
+  // folder merges nothing, so no merge of any id is kept (harness/cloud.ts).
+  folder_sync_merge_view: ["id"],
+  folder_sync_merge_undo: ["id"],
   server_sign_in: ["url"],
   server_sign_out: ["url"],
   server_folders: ["url"],
