@@ -4819,7 +4819,7 @@ export type SyncLogEntry = {
 	by: string | null,
 	device: string | null,
 	/**
-	 *  A note (or a base) merged by block (`merged`, ADR 0122): the counts,
+	 *  A note, a base or a board merged (`merged`, ADR 0122): the counts,
 	 *  and the merge kept for "See what was merged" and "Undo the merge".
 	 *  None for two appends joined.
 	 */
@@ -4828,7 +4828,9 @@ export type SyncLogEntry = {
 	 *  A conflict's copy of a file that merges by block, made all the same:
 	 *  why it was not merged (ADR 0122 item 9) — `no_base`, `too_large`,
 	 *  `too_many_blocks`, `too_many_edits`, `not_text`, `line_ends`,
-	 *  `frontmatter`, `same_key` or `unsplit`.
+	 *  `frontmatter`, `same_key`, `unsplit`, `same_element` (a board's
+	 *  element changed on both sides) or `board` (a board not read element
+	 *  by element).
 	 */
 	why?: string | null,
 };

@@ -12,27 +12,30 @@
 // of different blocks both, two insertions at one place both with the
 // server's first (Q5), one block changed differently on both a
 // `> [!conflict]` callout holding both versions (Q4 b). The frontmatter and
-// a `.base` merge per top-level key (Q6 a, Q8 b).
+// a `.base` merge per top-level key (Q6 a, Q8 b); a board by element (Q7 a,
+// boards.ts).
 
 import { isMap, isScalar, parseDocument } from "yaml";
+import { mergeBoardOr } from "./boards";
 
 export const MAX_BYTES = 4 << 20;
 export const MAX_BLOCKS = 50_000;
 export const MAX_EDITS = 10_000;
 
-export type Kind = "note" | "base";
+export type Kind = "note" | "base" | "board";
 export type Origin = "here" | "there" | "both" | "conflict";
 export type Labels = { title: string; there: string; here: string; deleted: string; kept: string };
 export type Mark = { start: number; end: number; origin: Origin };
 export type Merged = { bytes: Uint8Array; here: number; there: number; conflicts: number; marks: Mark[] };
 /** Why not merged, as the Rust engine names it (`Refused::code`). */
-export type Refused = "too_large" | "too_many_blocks" | "too_many_edits" | "not_text" | "line_ends" | "frontmatter" | "same_key" | "unsplit";
+export type Refused = "too_large" | "too_many_blocks" | "too_many_edits" | "not_text" | "line_ends" | "frontmatter" | "same_key" | "unsplit" | "same_element" | "board";
 
 /** Whether a file merges by block, and as what. */
 export function mergesByBlock(path: string): Kind | null {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
   if (name.length > 3 && name.endsWith(".md")) return "note";
   if (name.length > 5 && name.endsWith(".base")) return "base";
+  if (name.length > 7 && name.endsWith(".canvas")) return "board";
   return null;
 }
 
@@ -597,6 +600,8 @@ export function merge(kind: Kind, base: Uint8Array, here: Uint8Array, there: Uin
     const [b = "", h = "", t = ""] = texts;
     const eol = oneLineEnd(texts);
     if (kind === "base") return mergeBase(b, h, t, eol);
+    // A board by element (B7, boards.ts).
+    if (kind === "board") return mergeBoardOr(b, h, t);
     const sb = split(b);
     const sh = split(h);
     const st = split(t);

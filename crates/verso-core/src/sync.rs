@@ -42,6 +42,7 @@ use serde::{Deserialize, Serialize};
 
 mod append;
 pub mod blocks;
+mod boards;
 mod keys;
 pub use append::{append_merge, merges_by_append, template_merge};
 /// The bases kept on a device to merge by block (ADR 0122 item 3).
@@ -1163,6 +1164,8 @@ pub fn save(
 mod tests;
 #[cfg(test)]
 mod tests_blocks;
+#[cfg(test)]
+mod tests_boards;
 #[cfg(test)]
 mod tests_moved;
 #[cfg(test)]

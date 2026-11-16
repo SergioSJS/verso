@@ -289,7 +289,8 @@ fn which_files_merge() {
     assert_eq!(merges_by_block("Nota.MD"), Some(Kind::Note));
     assert_eq!(merges_by_block("Tudo.base"), Some(Kind::Base));
     assert_eq!(merges_by_block("x/Tudo.BASE"), Some(Kind::Base));
-    assert_eq!(merges_by_block("board.canvas"), None);
+    assert_eq!(merges_by_block("board.canvas"), Some(Kind::Board));
+    assert_eq!(merges_by_block("a/Mapa.CANVAS"), Some(Kind::Board));
     assert_eq!(merges_by_block("list.txt"), None);
     assert_eq!(merges_by_block(".md"), None);
     assert_eq!(merges_by_block("base"), None);

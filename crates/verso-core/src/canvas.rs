@@ -504,6 +504,31 @@ fn layout(value: &Json, depth: usize, out: &mut String) {
     }
 }
 
+/// A value as [`Canvas::write`] lays it out at `depth` inside the file:
+/// the pieces of a file, for whoever writes it in parts (the merge by
+/// element of a board, ADR 0122 B7).
+#[must_use]
+pub fn write_value(value: &Json, depth: usize) -> String {
+    let mut out = String::new();
+    layout(value, depth, &mut out);
+    out
+}
+
+/// A key or a new string as the file writes it ([`quote`]).
+#[must_use]
+pub fn quoted(s: &str) -> String {
+    let mut out = String::new();
+    quote(s, &mut out);
+    out
+}
+
+/// Whether the value is written on one line wherever it sits: neither an
+/// array nor an object.
+#[must_use]
+pub fn is_scalar(value: &Json) -> bool {
+    value.is_scalar()
+}
+
 fn indent(depth: usize, out: &mut String) {
     for _ in 0..depth {
         out.push('\t');

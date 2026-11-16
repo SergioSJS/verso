@@ -252,3 +252,48 @@ fn a_note_past_the_bound_or_with_no_base_kept_is_a_copy_said_why() {
     sync(&d);
     assert!(files(&d).iter().any(|p| super::sync::is_conflict_copy(p)));
 }
+
+/// A board in Obsidian's layout with two cards, `a` at `ax` and `b` saying
+/// `bt`.
+fn board(ax: u32, bt: &str) -> String {
+    format!(
+        "{{\n\t\"nodes\":[\n\t\t{{\"id\":\"a\",\"type\":\"text\",\"text\":\"A\",\"x\":{ax},\"y\":0,\"width\":250,\"height\":60}},\n\t\t{{\"id\":\"b\",\"type\":\"text\",\"text\":\"{bt}\",\"x\":300,\"y\":0,\"width\":250,\"height\":60}}\n\t],\n\t\"edges\":[]\n}}"
+    )
+}
+
+/// A board edited apart on two devices is merged by element (ADR 0122
+/// B7): a card moved on one, another card's text changed on the other, one
+/// board on both with both; the same card changed on both, the copy, and
+/// the log says why.
+#[test]
+fn a_board_edited_apart_merges_by_card_and_the_same_card_on_both_is_a_copy() {
+    let (_r, a, b) = two(&[("Mapa.canvas", &board(0, "B"))]);
+    write(&a, "Mapa.canvas", board(40, "B").as_bytes());
+    write(&b, "Mapa.canvas", board(0, "B de B").as_bytes());
+    sync(&a);
+    sync(&b);
+    let both = board(40, "B de B");
+    assert_eq!(text(&b, "Mapa.canvas").as_deref(), Some(both.as_str()));
+    let m = said(&b, "merged", "Mapa.canvas")
+        .merge
+        .expect("merged by element");
+    assert_eq!((m.here, m.there, m.conflicts), (1, 1, 0));
+    no_copy(&b);
+    super::tests_sync::changed(&a, &[]);
+    sync(&a);
+    assert_eq!(text(&a, "Mapa.canvas").as_deref(), Some(both.as_str()));
+
+    // The same card moved apart on both: no merge, the copy beside it.
+    write(&a, "Mapa.canvas", board(80, "B de B").as_bytes());
+    write(&b, "Mapa.canvas", board(120, "B de B").as_bytes());
+    sync(&a);
+    sync(&b);
+    assert_eq!(
+        text(&b, "Mapa.canvas").as_deref(),
+        Some(board(80, "B de B").as_str())
+    );
+    assert_eq!(
+        said(&b, "conflict", "Mapa.canvas").why.as_deref(),
+        Some("same_element")
+    );
+}

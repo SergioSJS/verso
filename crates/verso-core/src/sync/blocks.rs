@@ -38,10 +38,13 @@ pub enum Kind {
     Note,
     /// A base (`.base`, ADR 0053): by top-level key (Q8 b).
     Base,
+    /// A board (`.canvas`, ADR 0057): by element id (Q7 a, B7).
+    Board,
 }
 
-/// Whether a file merges, and as what: a note or a base, in any case of
-/// the extension. Every other file changed on both sides stays a copy.
+/// Whether a file merges, and as what: a note, a base or a board, in any
+/// case of the extension. Every other file changed on both sides stays a
+/// copy.
 #[must_use]
 pub fn merges_by_block(path: &str) -> Option<Kind> {
     let name = path.rsplit('/').next().unwrap_or(path);
@@ -55,6 +58,8 @@ pub fn merges_by_block(path: &str) -> Option<Kind> {
         Some(Kind::Note)
     } else if ends(".base") {
         Some(Kind::Base)
+    } else if ends(".canvas") {
+        Some(Kind::Board)
     } else {
         None
     }
@@ -132,6 +137,12 @@ pub enum Refused {
     Keys,
     /// The result did not split into the blocks it was made of.
     Unsplit,
+    /// A board's element changed on both sides, or deleted on one and
+    /// changed on the other (Q7 a): the whole board is the copy.
+    Element,
+    /// A board this merge does not read element by element: not JSON, not
+    /// in Obsidian's layout (ADR 0057 point 13), an element without its id.
+    Board,
 }
 
 impl Refused {
@@ -147,6 +158,8 @@ impl Refused {
             Self::Frontmatter => "frontmatter",
             Self::Keys => "same_key",
             Self::Unsplit => "unsplit",
+            Self::Element => "same_element",
+            Self::Board => "board",
         }
     }
 }
@@ -855,6 +868,9 @@ pub fn merge(
     let eol = one_line_end(three)?;
     if kind == Kind::Base {
         return keys::merge_base(base, here, there, eol);
+    }
+    if kind == Kind::Board {
+        return super::boards::merge(base, here, there);
     }
     let (sb, sh, st) = (split(base), split(here), split(there));
     if [&sb, &sh, &st].iter().any(|s| s.blocks.len() > MAX_BLOCKS) {

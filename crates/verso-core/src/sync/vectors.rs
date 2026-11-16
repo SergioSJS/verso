@@ -319,8 +319,9 @@ fn vectors() -> Value {
         "names": names(),
         "merges": merges(),
         "md": md(),
-        // The merge by block (ADR 0122), held in app/ui/src/web/offline/blocks.ts.
-        "blocks": super::tests_blocks::vector_cases(),
+        // The merge by block (ADR 0122), held in app/ui/src/web/offline/blocks.ts,
+        // and a board's by element (B7), in boards.ts.
+        "blocks": ([super::tests_blocks::vector_cases(), super::tests_boards::vector_cases()].concat()),
     })
 }
 

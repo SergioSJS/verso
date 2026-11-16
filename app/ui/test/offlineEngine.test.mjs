@@ -108,7 +108,8 @@ describe("the merge by block is the Rust engine's (ADR 0122)", () => {
   test("which files merge, and as what", () => {
     assert.equal(blocks.mergesByBlock("a/Nota.MD"), "note");
     assert.equal(blocks.mergesByBlock("Tudo.base"), "base");
-    assert.equal(blocks.mergesByBlock("board.canvas"), null);
+    assert.equal(blocks.mergesByBlock("board.canvas"), "board");
+    assert.equal(blocks.mergesByBlock("a/Mapa.CANVAS"), "board");
     assert.equal(blocks.mergesByBlock(".md"), null);
   });
 });

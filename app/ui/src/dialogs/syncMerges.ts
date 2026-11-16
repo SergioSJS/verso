@@ -19,7 +19,7 @@ import { openNote } from "../layout/spaces";
 
 const pt = {
   title: "Juntadas por bloco",
-  intro: "Notas mudadas aqui e em outro lugar ao mesmo tempo foram juntadas sozinhas: cada trecho mudado de um lado só ficou, e o que os dois mudaram ficou num quadro “conflito” na nota. Veja o que veio de cada lado, ou desfaça.",
+  intro: "Notas e boards mudados aqui e em outro lugar ao mesmo tempo foram juntados sozinhos: cada trecho ou cartão mudado de um lado só ficou, e o que os dois mudaram ficou num quadro “conflito” na nota. Veja o que veio de cada lado, ou desfaça.",
   counts: (here: number, there: number) => {
     const a = here === 1 ? "1 trecho daqui" : `${here} trechos daqui`;
     const b = there === 1 ? "1 do servidor" : `${there} do servidor`;
@@ -52,12 +52,14 @@ const pt = {
     frontmatter: "as propriedades mudaram dos dois lados de um jeito que não se junta",
     same_key: "a mesma chave mudou dos dois lados",
     unsplit: "o resultado não ficaria certo",
+    same_element: "o mesmo elemento do board mudou dos dois lados",
+    board: "o board não está no formato do Obsidian, ou tem um elemento sem id",
   } as Record<string, string>,
 };
 
 const en: typeof pt = {
   title: "Merged by block",
-  intro: "Notes changed here and elsewhere at the same time were merged on their own: each part changed on one side only was kept, and what both changed went into a “conflict” box in the note. See what came from each side, or undo.",
+  intro: "Notes and boards changed here and elsewhere at the same time were merged on their own: each part or card changed on one side only was kept, and what both changed went into a “conflict” box in the note. See what came from each side, or undo.",
   counts: (here, there) => `${here === 1 ? "1 part from here" : `${here} parts from here`}, ${there} from the server.`,
   conflicts: (n) =>
     n === 1
@@ -84,6 +86,8 @@ const en: typeof pt = {
     frontmatter: "the properties changed on both sides in a way that does not merge",
     same_key: "the same key changed on both sides",
     unsplit: "the result would not come out right",
+    same_element: "the same element of the board changed on both sides",
+    board: "the board is not in Obsidian's layout, or has an element without an id",
   },
 };
 
