@@ -9,6 +9,7 @@
 //! through (`reader_may`, ADR 0121 step T10).
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -27,6 +28,57 @@ pub const READS_ONLY: &str =
 /// shadow only).
 pub(super) fn reader_may(_bytes: &[u8]) -> bool {
     false
+}
+
+/// How often, at most, the read-only shadows of a room follow it: a
+/// change costs the whole board's judging per shadow (`board_sight::see`),
+/// measured on 2026-11-15 at about 18 ms per shadow for a board of 600
+/// elements (249 KB) on an M-series Mac in release, several times that on the
+/// 1-core server (ADR 0121 item 6, "Measured"). Four times a second keeps a
+/// stroke visible as it is drawn, and bounds the work per room whatever the
+/// game master's pace. Players who edit are told at once (their edits are
+/// judged against what they were told).
+pub(super) const READERS_EVERY: Duration = Duration::from_millis(250);
+
+/// When a room's read-only shadows last followed it, and whether a later
+/// following is already on its way.
+#[derive(Default)]
+pub(super) struct Pace {
+    at: Option<Instant>,
+    due: bool,
+}
+
+impl Pace {
+    /// Whether they follow now: the last time was long enough ago.
+    pub(super) fn go(&mut self) -> bool {
+        let now = Instant::now();
+        if self
+            .at
+            .is_some_and(|at| now.duration_since(at) < READERS_EVERY)
+        {
+            return false;
+        }
+        self.at = Some(now);
+        self.due = false;
+        true
+    }
+
+    /// They follow later: how long to wait, the first time only (one later
+    /// following carries every change made meanwhile).
+    pub(super) fn defer(&mut self) -> Option<Duration> {
+        if self.due {
+            return None;
+        }
+        self.due = true;
+        let since = self.at.map_or(READERS_EVERY, |at| at.elapsed());
+        Some(READERS_EVERY.saturating_sub(since))
+    }
+
+    /// They followed now.
+    pub(super) fn went(&mut self) {
+        self.at = Some(Instant::now());
+        self.due = false;
+    }
 }
 
 /// The text of the text card `json` (an element of the room), if it is one.

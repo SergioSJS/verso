@@ -639,6 +639,13 @@ fn measure_read_only_shadows() {
         }
         let (count, held) = crate::collab::players::held(&m.r.server);
         let watched = time(&strokes(&gms[0], 200, 200));
+        // And at a person's pace, a stroke every 50 ms.
+        let paced_start = std::time::Instant::now();
+        for u in strokes(&gms[0], 400, 40) {
+            crate::collab::update(&server, (&gm_client, &admin.id), &key, boards[0], &u).unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let paced = paced_start.elapsed();
         let heard = hear(&mut m.bia, 1500, &[]).await;
         let updates: Vec<&Value> = heard
             .iter()
@@ -646,7 +653,7 @@ fn measure_read_only_shadows() {
             .collect();
         let bytes: usize = updates.iter().map(|e| e.to_string().len()).sum();
         println!(
-            "T2 measure: room of {} elements, {} KB of elements; {count} read-only shadows hold {} KB ({} KB each); join {:?} (slowest {:?}); a stroke of the game master {:?} with no reader, {:?} with two readers on its board and four on the others; one reader heard {} updates, {} KB, for 200 strokes",
+            "T2 measure: room of {} elements, {} KB of elements; {count} read-only shadows hold {} KB ({} KB each); join {:?} (slowest {:?}); a stroke of the game master {:?} with no reader, {:?} with two readers on its board and four on the others; one reader heard {} updates, {} KB, for those 200 strokes and 40 more drawn one every 50 ms (over {:?})",
             elements.len(),
             room_bytes / 1024,
             held / 1024,
@@ -657,6 +664,41 @@ fn measure_read_only_shadows() {
             watched,
             updates.len(),
             bytes / 1024,
+            paced,
         );
+    });
+}
+
+#[test]
+fn a_game_master_drawing_fast_reaches_her_at_a_bounded_pace_and_whole() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let gm = table(&mut m).await;
+        let (_, bia, _) = join(&mut m.bia, READER_LEAKS).await;
+        // Thirty strokes as fast as the window sends them.
+        let start = std::time::Instant::now();
+        for i in 0..30_i64 {
+            let u = put(
+                &gm,
+                &format!("risco{i}"),
+                1,
+                1,
+                &json!({ "type": "freedraw", "index": format!("c{i:03}"), "x": i, "points": [[0, 0], [i, i]] }),
+            );
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+        }
+        let took = start.elapsed();
+        let heard = hear(&mut m.bia, 800, READER_LEAKS).await;
+        let updates = bia.take(&heard);
+        // Every stroke is on her board, in fewer messages than strokes: at
+        // most one per `READERS_EVERY` while they came, and the last.
+        let all = collab_board::elements(&bia.doc);
+        assert!(
+            (0..30).all(|i| all.contains_key(&format!("risco{i}"))),
+            "{all:?}"
+        );
+        let most = took.as_millis() / 250 + 2;
+        assert!(updates as u128 <= most, "{updates} updates in {took:?}");
     });
 }

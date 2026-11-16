@@ -69,6 +69,7 @@ pub use read::READS_ONLY;
 #[cfg(test)]
 pub use read::held;
 use read::{Versions, read_cards, reader_may, reader_rev, reader_view, renumber};
+use std::time::Duration;
 
 /// The board's own facts, as the shadow holds them.
 type Meta = BTreeMap<String, Any>;
@@ -147,6 +148,8 @@ impl Seen {
 #[derive(Default)]
 pub struct Shadows {
     by: HashMap<String, Shadow>,
+    /// When the read-only shadows last followed the room (`read::Pace`).
+    pace: read::Pace,
 }
 
 impl Shadows {
@@ -743,6 +746,47 @@ pub(super) fn sync(server: &Server, r: &mut Room) {
 /// [`sync`], and — when the table's rules changed (`fresh`) — the file's own
 /// ids judged anew: a shadow whose file's cards are other things now is closed.
 pub(super) fn refresh(server: &Server, r: &mut Room, fresh: bool) {
+    // The read-only shadows follow at most every `read::READERS_EVERY` (the
+    // measuring of T2, ADR 0121 item 6): each change costs the whole board's
+    // judging per shadow, and a game master drawing stroke by stroke makes
+    // dozens a second. The last change always reaches them.
+    let readers = r.readers.players.by.values().any(|s| s.read_only);
+    let mut readers_now = fresh || !readers || r.readers.players.pace.go();
+    if !readers_now
+        && let Some(wait) = r.readers.players.pace.defer()
+        && !later(server, (&r.key, &r.path), wait)
+    {
+        r.readers.players.pace.went();
+        readers_now = true;
+    }
+    refresh_as(server, r, fresh, readers_now);
+}
+
+/// The read-only shadows of the room of `path` follow it after `wait`, in a
+/// task of its own; false when no task can be started (no runtime, the
+/// server going away).
+fn later(server: &Server, (key, path): (&str, &str), wait: Duration) -> bool {
+    let (Some(server), Ok(rt)) = (server.me(), tokio::runtime::Handle::try_current()) else {
+        return false;
+    };
+    let (key, path) = (key.to_owned(), path.to_owned());
+    rt.spawn(async move {
+        tokio::time::sleep(wait).await;
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Some(room) = server.rooms.get(&key, &path) {
+                let mut r = lock(&room);
+                r.readers.players.pace.went();
+                refresh_as(&server, &mut r, false, true);
+            }
+        })
+        .await;
+    });
+    true
+}
+
+/// [`refresh`], the read-only shadows among the ones told only when
+/// `readers` (they follow at their own pace).
+fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
     if r.readers.players.is_empty() {
         return;
     }
@@ -758,6 +802,7 @@ pub(super) fn refresh(server: &Server, r: &mut Room, fresh: bool) {
         .players
         .by
         .iter()
+        .filter(|(_, sh)| readers || !sh.read_only)
         .map(|(k, sh)| Seen::of(k, sh))
         .collect();
     let base = match facts.get("base") {
