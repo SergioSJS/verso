@@ -482,17 +482,17 @@ mod tests_board_leaks;
 #[cfg(test)]
 mod tests_board_players;
 #[cfg(test)]
+mod tests_board_readers;
+#[cfg(test)]
 mod tests_board_rooms;
 #[cfg(test)]
-mod tests_board_readers;
+mod tests_board_scene;
 #[cfg(test)]
 mod tests_board_shares;
 #[cfg(test)]
 mod tests_board_solo;
 #[cfg(test)]
 mod tests_board_stress;
-#[cfg(test)]
-mod tests_board_scene;
 #[cfg(test)]
 mod tests_board_walls;
 #[cfg(test)]
@@ -574,11 +574,11 @@ mod tests_table;
 #[cfg(test)]
 mod tests_table_images;
 #[cfg(test)]
+mod tests_table_move;
+#[cfg(test)]
 mod tests_table_play;
 #[cfg(test)]
 mod tests_table_play_leaks;
-#[cfg(test)]
-mod tests_table_move;
 #[cfg(test)]
 mod tests_table_share;
 #[cfg(test)]

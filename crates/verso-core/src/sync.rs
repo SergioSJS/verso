@@ -43,9 +43,9 @@ use serde::{Deserialize, Serialize};
 mod append;
 pub mod blocks;
 mod keys;
+pub use append::{append_merge, merges_by_append, template_merge};
 /// The bases kept on a device to merge by block (ADR 0122 item 3).
 pub use verso_index::bases;
-pub use append::{append_merge, merges_by_append, template_merge};
 pub mod remote;
 
 /// A file as one side holds it: its bytes' SHA-256 and size.
