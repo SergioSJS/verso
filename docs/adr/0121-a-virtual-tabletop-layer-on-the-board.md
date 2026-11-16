@@ -467,6 +467,82 @@ Rules that follow from (a):
      wider audience). `[OPEN]` for him, with T2 or T5: a game master's
      **"new things start hidden"** mode (what he places is `secret` from
      birth until he shows it).
+   - **As built (T2, 2026-11-15).** `rpc_collab.rs` sends a table player
+     whose right on a board is *Sees* to `collab_players::join_shadow` with a
+     read-only seat; the join answers `read_only: true` and the window
+     (`boardRoom.ts`, already a reader's: no seeding, no sending, Excalidraw's
+     view mode) follows the room, its status saying *reading only* on the
+     web too (`textLive.ts`). The shadow is 0113 H's, keyed apart from one
+     the same account edits in (a capped device of an editor never shares
+     it), and made by the same `board_sight::see` on the join and on every
+     change; on top of it, for one who only reads
+     (`collab_players_read.rs`): **a text card's text as their read of the
+     file serves it** — the note's projection (no secret block, ADR 0087
+     item 5: only whoever edits sees them) and the veil's links
+     (`campaign_serve::reader_card_text`, what `veil_board` does to the
+     file); **the board they draw from** is the room's base as `read_text`
+     serves them a board; and **an equal projection sends nothing** (item 1,
+     N-I5): one entry per element, at a version of the shadow's own that
+     moves only when what they are shown of it moves (`renumber`; the
+     nonce made of the shown substance), and a revision that is a hash of
+     the file as they are shown it — so an edit of a secret block, of a
+     hidden note's card, of a secret pin, and the save of it, reach them as
+     no message at all. Every edit is refused twice: by the connection
+     (*typing* needs *Edit*) and by the room (`READS_ONLY`, in
+     `collab_players::update` and `canvas`); **the seam for T10** is
+     `reader_may` in `collab_players_read.rs`, where an own token's
+     `MoveToken` will be let through (not built). A rule change re-judges
+     the windows (`collab_readers::veil_changed`): given *Edits*, the window
+     is closed and joins a shadow it edits; taken back to *Sees*, a
+     read-only one. Unchanged, as Q8 said and the second reading asked
+     (N-I7): **a share's reader** and **a read link** follow the saved file
+     (refused the room, `rpc_collab.rs`; `make` refuses a read-only seat
+     with no veil); **a share's editor** stays live in its V.49 shadow
+     (`c36fa5e4`); **a capped device** (0117) counts as its capped role — a
+     table player's phone capped to reading, whose account edits the board,
+     joins the read-only shadow; the game master's capped phone and
+     read-only credential are in the whole room, read-only, as before. Not changed and noted: a roll made on a board
+     is told to every window in its room and to the table's log, as before
+     T2. Tests (`tests_board_readers.rs`, each failing before: the join was
+     refused): live moves of what she sees and none of what she does not
+     (pin, secret drawn element, secret block, a link to a hidden folder,
+     the game master's selection cut); every edit refused — `collab_update`
+     (a move, a shape, seeding), `collab_canvas`, `collab_save`,
+     `collab_resolve`, `write_text`, the same as binary frames, `sync_put`,
+     and the room's own functions called past the connection — then
+     `tests_board_leaks::sweep` over every command with the reader's
+     canaries; ten hidden edits and their save send her nothing, and a
+     later visible move arrives at her version 2 (fails without
+     `renumber`); *Sees* → *Edits* → *Sees* moves her between the shadows; a
+     board nobody drew in yet is followed from the file as she reads it; thirty strokes sent fast reach her whole in at most one message per 250 ms.
+     Changed tests: `tests_board_walls.rs` and `tests_board_players.rs`
+     (a reader joins read-only now), `e2e-server/board-players.spec.mjs`
+     (Bruno follows live and cannot draw).
+   - **Measured (T2, N-I6), and the bound it set.** By the hand-run
+     `tests_board_readers::measure_read_only_shadows` (release build, an
+     M-series Mac; **not yet on VM 107**: that needs a Linux build of this
+     branch, a heavy job left to the round's coordinator): three boards of
+     600 elements (300 cards, 300 strokes of 40 points; 249 KB of elements),
+     two players who only see them, so **six read-only shadows**. Memory:
+     **8.9 MB for the six, 1.5 MB each** (about six times the board: the
+     shadow's document and its copies `now`, `told`, `sight`), a floor of
+     the heap. Join: **24 ms** on average, 31 ms the slowest. The game
+     master's stroke: **4 µs with no reader**, **37 ms with two readers on
+     its board** before the bound — the cost is the whole board judged per
+     shadow on every change (`board_sight::see`, about 18 ms per shadow
+     here, the same for a player who edits, unchanged by T2), so a game
+     master drawing stroke by stroke would have kept the 1-core server busy.
+     **The bound, chosen in the code**: a room's read-only shadows follow it
+     **at most every 250 ms** (`READERS_EVERY`, `read::Pace`), the last
+     change always delivered by a task of its own; players who edit are
+     still told at once (their edits are judged against what they were
+     told). With it: **0.37 ms per stroke** for 200 strokes sent as fast as
+     possible, and one reader heard **11 updates (178 KB)** for those and 40
+     more drawn one every 50 ms over 2.4 s. On the 1-core VM the per-shadow
+     judging is expected several times slower; to measure there, with the
+     phone joining, before T4 makes boards heavier. Making `see` incremental
+     (judge only the changed entries, share the parse across shadows) is
+     the way to go further, for editors too; not done.
 
 7. **Walls and doors.** `[PROPOSED]` Generalise 0120's `verso.walls` (format
    versioned) into `verso.scene.walls`, relative to the scene: segments drawn
@@ -1232,8 +1308,8 @@ on 2026-11-15: Q0, Q1 and Q3 first; Q2 and Q4–Q20 in his note
 (`docs/review/2026-11-15-adr-0121-second-review.md`): **T0–T9 may start,
 T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0's
-top level (`942359ac`) and T1 (scenes and their grid, item 2's "As
-built").
+top level (`942359ac`), T2 (readers live, item 6's "As built") and T1
+(scenes and their grid, item 2's "As built").
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):

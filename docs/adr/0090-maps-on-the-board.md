@@ -1,10 +1,11 @@
 # ADR 0090 — Maps on the board: a picture under the board, pins that open notes, secret pins
 
 - Date: 2026-10-14
-- Amended in part by [0121](0121-a-virtual-tabletop-layer-on-the-board.md) (Accepted 2026-11-15, not built): its revision of
+- Amended in part by [0121](0121-a-virtual-tabletop-layer-on-the-board.md) (Accepted 2026-11-15): its revision of
   2026-10-15, pick 1 (a fogged JPEG or WebP map converted on the game
-  master's device) and pick 2 (table players who only see a board follow it
-  live). This text is amended when the step that builds each is merged.
+  master's device; not built) and pick 2 (table players who only see a board
+  follow it live; **built 2026-11-15**, 0121 step T2, amended below). This
+  text is amended when the step that builds each is merged.
 - Source: the maintainer, on 2026-10-14 at 11:36 UTC, sending a plan of
   new features drafted with another assistant whose third item is an
   "Atlas" of interactive maps — a large picture with pins that open notes,
@@ -146,7 +147,7 @@ recommended and is marked `[DECIDED 2026-10-14]`.
 decided as recommended, marked `[DECIDED 2026-10-14]` in place. In V1
 (`docs/roadmap.md`, Phase 4 — V1). [0036](0036-tabletop-rpg-support.md) gains a Revisions line.
 
-*Revised (2026-10-15):* the maintainer accepted, as recommended, the four picks made in the build: (1) **only a PNG is cut into tiles**; a JPEG or WebP is drawn whole, with a warning that it is large; (2) **a reader is refused a board's room** and follows the saved file; (3) **`secret` works on any node**, not only a pin; (4) **the tiles are drawn in the card layer**.
+*Revised (2026-10-15):* the maintainer accepted, as recommended, the four picks made in the build: (1) **only a PNG is cut into tiles**; a JPEG or WebP is drawn whole, with a warning that it is large; (2) **a reader is refused a board's room** and follows the saved file — *amended by 0121 step T2 (built 2026-11-15): a table's player who only sees a board follows it live in a read-only shadow of its room; a share's reader and a read link still follow the saved file*; (3) **`secret` works on any node**, not only a pin; (4) **the tiles are drawn in the card layer**.
 
 *(History, before the acceptance above:)* Proposed (2026-10-14). In V1 by the maintainer's word of 2026-10-14
 (*"VAI SER TUDO NA V1"*; `docs/roadmap.md`, revision 8). For the

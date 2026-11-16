@@ -1,9 +1,9 @@
 # ADR 0113 — One access model for a table: a seat, per-path access, per-player rights
 
 - Date: 2026-10-24
-- Amended in part by [0121](0121-a-virtual-tabletop-layer-on-the-board.md) (Accepted 2026-11-15, not built): section B (a
+- Amended in part by [0121](0121-a-virtual-tabletop-layer-on-the-board.md) (Accepted 2026-11-15): section B (a
   `MoveToken` action), H (table players who only see a board follow it
-  live), K.6 (inside a scene a non-game-master writes only the position of
+  live; **built 2026-11-15**, step T2), K.6 (inside a scene a non-game-master writes only the position of
   their own tokens) and the review of S7, (1) (the wall oracle accepted).
   This text is amended when the step that builds each is merged.
 - Source: the maintainer's live test of a table on 2026-10-24 (his report is
@@ -580,7 +580,7 @@ projection over the board. So:
 - New elements, and changes to elements they see, are accepted. A text element
   of the board follows 0087 item 5 as a note does: whoever edits sees its
   secret blocks, and the dialog warns.
-- A player who only **sees** a board is served the projection, as today.
+- A player who only **sees** a board is served the projection, as today. *Amended by [0121](0121-a-virtual-tabletop-layer-on-the-board.md) step T2 (built 2026-11-15): that projection is also served live — such a player joins a read-only shadow of the board's room, made by the same function as this section's, with a text card's secret blocks left out (they only read it) and every edit refused (`collab_players.rs`, `collab_players_read.rs`).*
 - Tests: a property "no hidden id or text reaches a player" and "an update to
   an id not seen is refused", in the manner of 0087's.
 
