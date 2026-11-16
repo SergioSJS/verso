@@ -4935,6 +4935,40 @@ export type TableCleared = {
 };
 
 /**
+ *  What `table_dashboard` answers: the table folder's home page (item 8,
+ *  P1 = a, P2 = a). Cut for the asker: a player is told only notes it sees.
+ */
+export type TableDashboard = {
+	/**  The table, as the window names it (`""` on a share at the table). */
+	table: string,
+	/**  `owner` (the game master) or `player`. */
+	viewer: string,
+	/**  Open to sign-in. */
+	open: boolean,
+	/**  The last session, open or closed; none before the first. */
+	last: TableSession | null,
+	/**  Whether a session is open now. */
+	in_session: boolean,
+	/**
+	 *  The game master's free line about the next session (S2,
+	 *  `[PROPOSED]`): empty when none was written.
+	 */
+	next: string,
+	/**
+	 *  The notes released to the asker, newest first (at most 30); to the
+	 *  game master, the latest releases to anyone.
+	 */
+	news: TableNews[],
+	/**  The players' sheets the asker sees. */
+	sheets: TableSheet[],
+	/**
+	 *  The notes and boards the whole table edits (the group's), as the
+	 *  asker sees them.
+	 */
+	group: string[],
+};
+
+/**
  *  One entry of the table, as a window may see it. `kind` is `roll`
  *  (`roll` set, also a random table's: `roll.source`), `oracle` (`draw`
  *  set), `say` (`text` set), `image` (`image` set: the file's path in the
@@ -5056,6 +5090,20 @@ export type TableJoin = {
 	share?: AudioShare | null,
 };
 
+/**
+ *  What `table_lens` answers (item 13, V1 = a): a page that shows the table
+ *  as one chosen player sees it, view-only, served by the server through
+ *  that player's eyes. The link is the server's path (`/v/<token>`): the
+ *  window puts its server's address before it, as for an invitation.
+ */
+export type TableLens = {
+	link: string,
+	/**  Unix seconds. */
+	expires: number,
+	/**  The player's name, for the page's banner. */
+	name: string,
+};
+
 /**  Who is at the table: one per account, however many windows. */
 export type TableMember = {
 	name: string,
@@ -5065,10 +5113,58 @@ export type TableMember = {
 	styles: DiceStyles | null,
 };
 
+/**  A note released to the asker (item 11's *Novidades*): newest first. */
+export type TableNews = {
+	path: string,
+	/**  When it was released to the asker, RFC 3339 in UTC. */
+	at: string,
+};
+
+/**
+ *  The event `table-news` (item 11, A1 = b): notes released to this
+ *  window's person in one action. One event however many: the window says
+ *  "Novo: …" for one and "N notas reveladas" for more. Only the notes this
+ *  person gained are named, never anyone else's.
+ */
+export type TableNewsTold = {
+	/**  The table, as the window names it. */
+	table: string,
+	/**  The notes, as the window names them. */
+	paths: string[],
+};
+
 /**  A page of older entries (`table_history`), oldest first. */
 export type TablePage = {
 	entries: TableEntry[],
 	more: boolean,
+};
+
+/**
+ *  A secret pin of a board revealed to the asker alone (item 14, R2's
+ *  chosen players): the pin's place and look, never the rest of the board's
+ *  secret. The window draws it over the board it was served.
+ */
+export type TablePin = {
+	id: string,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+	/**
+	 *  The note the pin opens, as the window names it; `None` when the
+	 *  asker does not see that note.
+	 */
+	file: string | null,
+	/**  A room's key of an imported map (`verso.key`), at most 8 characters. */
+	key: string | null,
+	/**  The card's colour (Obsidian's `color`), when it has one. */
+	color: string | null,
+};
+
+/**  To the game master: who a secret pin of a board is revealed to. */
+export type TablePinAudience = {
+	pin: string,
+	accounts: string[],
 };
 
 /**  An entry pinned or unpinned (event `table-pinned`). */
@@ -5079,46 +5175,29 @@ export type TablePinned = {
 };
 
 /**
+ *  What `table_pins` answers: to a player, the secret pins of the board
+ *  revealed to it; to the game master, every pin's chosen players.
+ */
+export type TablePins = {
+	pins: TablePin[],
+	audiences: TablePinAudience[],
+};
+
+/**
+ *  The event `table-pins`: the pins revealed to this window's person on the
+ *  board at `path` changed; the window asks `table_pins` again.
+ */
+export type TablePinsChanged = {
+	path: string,
+};
+
+/**
  *  One channel's playback, as one window may know it (event
  *  `table-playback`, `TableJoin.playback`, the answer of the controls).
  *  The server stamps `anchor_ms` with its own clock and grows `revision`
  *  at each change; a window plays `position_ms + (server now - anchor_ms)`
  *  while `state` is `playing`.
  */
-/**
- *  What `table_dashboard` answers: the table folder's home page (item 8,
- *  P1 = a, P2 = a). Cut for the asker: a player is told only notes it sees.
- */
-export type TableDashboard = {
-	/**  The table, as the window names it (`""` on a share at the table). */
-	table: string,
-	/**  `owner` (the game master) or `player`. */
-	viewer: string,
-	/**  Open to sign-in. */
-	open: boolean,
-	/**  The last session, open or closed; none before the first. */
-	last: TableSession | null,
-	/**  Whether a session is open now. */
-	in_session: boolean,
-	/**
-	 *  The game master's free line about the next session (S2,
-	 *  `[PROPOSED]`): empty when none was written.
-	 */
-	next: string,
-	/**
-	 *  The notes released to the asker, newest first (at most 30); to the
-	 *  game master, the latest releases to anyone.
-	 */
-	news: TableNews[],
-	/**  The players' sheets the asker sees. */
-	sheets: TableSheet[],
-	/**
-	 *  The notes and boards the whole table edits (the group's), as the
-	 *  asker sees them.
-	 */
-	group: string[],
-};
-
 export type TablePlayback = {
 	/**
 	 *  The table: its folder inside the server's folder, `""` for the
@@ -5178,6 +5257,19 @@ export type TablePlayed = {
 	unheard: string[],
 };
 
+/**
+ *  What `table_session_close` answers: the session closed, and its entries
+ *  (rolls, messages, draws) for the recap the game master edits before it
+ *  is written into the session's note.
+ */
+export type TableRecap = {
+	session: TableSession,
+	/**  Oldest first, at most 500. */
+	entries: TableEntry[],
+	/**  Whether there were more than were sent. */
+	more: boolean,
+};
+
 /**  An entry deleted (event `table-removed`). */
 export type TableRemoved = {
 	table: string,
@@ -5188,6 +5280,52 @@ export type TableRemoved = {
 export type TableRoster = {
 	table: string,
 	members: TableMember[],
+};
+
+/**  A session of a table (item 10): opened and closed by the game master. */
+export type TableSession = {
+	/**  Its number at that table: 1, 2, 3… */
+	n: number,
+	/**
+	 *  Its note, as the window names it; `None` to a player who does not
+	 *  see that note (a session note starts hidden, as every note does).
+	 */
+	path: string | null,
+	/**  When it was opened, RFC 3339 in UTC. */
+	opened: string,
+	/**  When it was closed; `None` while it is open. */
+	closed: string | null,
+};
+
+/**
+ *  A note one player edits alone: that player's sheet (item 8), as the
+ *  asker may see it.
+ */
+export type TableSheet = {
+	path: string,
+	/**  The player's account, opaque. */
+	account: string,
+	/**  The player's name. */
+	name: string,
+};
+
+/**  What `table_show` answers: how many people were shown the file. */
+export type TableShowResult = {
+	people: number,
+};
+
+/**
+ *  The event `table-shown` (item 9, M1 = a): the game master shows a file
+ *  of the table to the players; each window is told only when its person
+ *  sees the file, and the window draws a card the player closes.
+ */
+export type TableShown = {
+	/**  The table, as the window names it. */
+	table: string,
+	/**  The file shown, as the window names it. */
+	path: string,
+	/**  The game master's name. */
+	by: string,
 };
 
 /**
@@ -5241,20 +5379,6 @@ export type TerminalOutput = { kind: "data"; text: string } | { kind: "ended"; c
  *  The shell to start on Windows (ADR 0115, Q7 decided 2026-10-31):
  *  PowerShell — `pwsh.exe` when found, else `powershell.exe` — or the
  *  Command Prompt, chosen in Settings › Terminal and agents. Elsewhere the
-/**
- *  What `table_lens` answers (item 13, V1 = a): a page that shows the table
- *  as one chosen player sees it, view-only, served by the server through
- *  that player's eyes. The link is the server's path (`/v/<token>`): the
- *  window puts its server's address before it, as for an invitation.
- */
-export type TableLens = {
-	link: string,
-	/**  Unix seconds. */
-	expires: number,
-	/**  The player's name, for the page's banner. */
-	name: string,
-};
-
  *  person's `$SHELL` is started whatever this says.
  */
 export type TerminalShell = "powershell" | "cmd";
@@ -5264,60 +5388,12 @@ export type TerminalSize = {
 	cols: number,
 	rows: number,
 };
-/**  A note released to the asker (item 11's *Novidades*): newest first. */
-export type TableNews = {
-	path: string,
-	/**  When it was released to the asker, RFC 3339 in UTC. */
-	at: string,
-};
-
-/**
- *  The event `table-news` (item 11, A1 = b): notes released to this
- *  window's person in one action. One event however many: the window says
- *  "Novo: …" for one and "N notas reveladas" for more. Only the notes this
- *  person gained are named, never anyone else's.
- */
-export type TableNewsTold = {
-	/**  The table, as the window names it. */
-	table: string,
-	/**  The notes, as the window names them. */
-	paths: string[],
-};
-
 
 /**  How the window asks a terminal to start (ADR 0115 items 4, 5 and 14). */
 export type TerminalStart = {
 	size: TerminalSize,
 	/**
 	 *  A folder below the open one, relative to it ("Open terminal here");
-/**
- *  A secret pin of a board revealed to the asker alone (item 14, R2's
- *  chosen players): the pin's place and look, never the rest of the board's
- *  secret. The window draws it over the board it was served.
- */
-export type TablePin = {
-	id: string,
-	x: number | null,
-	y: number | null,
-	width: number | null,
-	height: number | null,
-	/**
-	 *  The note the pin opens, as the window names it; `None` when the
-	 *  asker does not see that note.
-	 */
-	file: string | null,
-	/**  A room's key of an imported map (`verso.key`), at most 8 characters. */
-	key: string | null,
-	/**  The card's colour (Obsidian's `color`), when it has one. */
-	color: string | null,
-};
-
-/**  To the game master: who a secret pin of a board is revealed to. */
-export type TablePinAudience = {
-	pin: string,
-	accounts: string[],
-};
-
 	 *  none is the folder's root (Q2).
 	 */
 	folder: string | null,
@@ -5325,23 +5401,6 @@ export type TablePinAudience = {
 	cli: AiCli | null,
 	/**  Windows: which shell (Q7); none is PowerShell. */
 	shell: TerminalShell | null,
-/**
- *  What `table_pins` answers: to a player, the secret pins of the board
- *  revealed to it; to the game master, every pin's chosen players.
- */
-export type TablePins = {
-	pins: TablePin[],
-	audiences: TablePinAudience[],
-};
-
-/**
- *  The event `table-pins`: the pins revealed to this window's person on the
- *  board at `path` changed; the window asks `table_pins` again.
- */
-export type TablePinsChanged = {
-	path: string,
-};
-
 	/**
 	 *  The system's language as the window has it (`pt-BR`), for `LANG`
 	 *  where the app was started without one.
@@ -5408,19 +5467,6 @@ export type TrashEntry = {
 	 */
 	deleted: number | null,
 	known: boolean,
-/**
- *  What `table_session_close` answers: the session closed, and its entries
- *  (rolls, messages, draws) for the recap the game master edits before it
- *  is written into the session's note.
- */
-export type TableRecap = {
-	session: TableSession,
-	/**  Oldest first, at most 500. */
-	entries: TableEntry[],
-	/**  Whether there were more than were sent. */
-	more: boolean,
-};
-
 	/**
 	 *  Who deleted it: on a server the account (or, for a version a write
 	 *  replaced, the device); on the computer the server whose sync
@@ -5433,52 +5479,6 @@ export type TableRecap = {
 	replaced: boolean,
 	/**
 	 *  When it is removed for good, in seconds; none when deleted files
-/**  A session of a table (item 10): opened and closed by the game master. */
-export type TableSession = {
-	/**  Its number at that table: 1, 2, 3… */
-	n: number,
-	/**
-	 *  Its note, as the window names it; `None` to a player who does not
-	 *  see that note (a session note starts hidden, as every note does).
-	 */
-	path: string | null,
-	/**  When it was opened, RFC 3339 in UTC. */
-	opened: string,
-	/**  When it was closed; `None` while it is open. */
-	closed: string | null,
-};
-
-/**
- *  A note one player edits alone: that player's sheet (item 8), as the
- *  asker may see it.
- */
-export type TableSheet = {
-	path: string,
-	/**  The player's account, opaque. */
-	account: string,
-	/**  The player's name. */
-	name: string,
-};
-
-/**  What `table_show` answers: how many people were shown the file. */
-export type TableShowResult = {
-	people: number,
-};
-
-/**
- *  The event `table-shown` (item 9, M1 = a): the game master shows a file
- *  of the table to the players; each window is told only when its person
- *  sees the file, and the window draws a card the player closes.
- */
-export type TableShown = {
-	/**  The table, as the window names it. */
-	table: string,
-	/**  The file shown, as the window names it. */
-	path: string,
-	/**  The game master's name. */
-	by: string,
-};
-
 	 *  are kept for ever.
 	 */
 	expires: number | null,

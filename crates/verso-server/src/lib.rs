@@ -483,8 +483,8 @@ mod tests_board_leaks;
 mod tests_board_players;
 #[cfg(test)]
 mod tests_board_rooms;
-mod tests_board_readers;
 #[cfg(test)]
+mod tests_board_readers;
 #[cfg(test)]
 mod tests_board_shares;
 #[cfg(test)]
