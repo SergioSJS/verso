@@ -125,10 +125,16 @@ export async function joinBoardRoom(this: BoardLeaf, path: string, text: string,
   const later = typeof doc?.verso?.version === "number" && doc.verso.version > BOARD_VERSION;
   // A board no room takes by what it is (later version, mixed line ends,
   // another layout) stays out for good; one a link not ready left out asks
-  // again when the link is back (`roomsBack`).
-  this.roomless = !(lineSeparator(text) !== null && this.layoutIsKept() && doc !== null && !later);
+  // again when the link is back (`roomsBack`). The layout keeps out only
+  // one who may write: the room's first save is what would lay the file
+  // out anew, and one who only sees never saves. Their text is not the
+  // file either — a table player who only sees is served the board as the
+  // veil wrote it, never in Obsidian's layout — so judged by it they would
+  // never follow the board live (ADR 0121 T2).
+  const writes = may(path, "edit");
+  this.roomless = !(lineSeparator(text) !== null && (this.layoutIsKept() || !writes) && doc !== null && !later);
   const room = !this.roomless
-      ? await joinBoard(path, this.roomHandlers, may(path, "edit"), () => {
+      ? await joinBoard(path, this.roomHandlers, writes, () => {
           this.catching = true;
           this.paintLive();
         })
