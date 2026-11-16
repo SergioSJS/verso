@@ -28,6 +28,15 @@ in the real app.
 - [ ] **Two clicks on a touch screen** (A, the phone): *Alinhar clicando no mapa* with a finger: the two taps align the grid; the bar's Cancel works.
 - [ ] **A player at the table** (A, two accounts on a UniVerso): the player sees the grid; a drag of a card inside the scene snaps back (refused), outside it works.
 
+### A note edited offline on two devices, merged by block (ADR 0122, V.50, feat/after-beta3, 2026-11-15)
+
+- [ ] **Two devices offline, different paragraphs** (A, the installed beta on the Mac and the phone, both syncing one folder): sync both, then turn the network off on both (airplane mode on the phone, Wi-Fi off on the Mac); on the Mac change the first paragraph of a note, on the phone the last; network back on both: one note with both changes on both devices, no conflict copy; *Ajustes › Sincronizar › Atividade recente* says *juntado — por bloco: …* on the second device to sync.
+- [ ] **The same paragraph** (A): the same, both changing one paragraph: the note has a `> [!conflict]` box with both versions, named *No servidor — …* and *Neste aparelho — …* with the time; it reads well in Verso's reading view and, on the Mac, in Obsidian (an ordinary box); delete the box and the edit syncs.
+- [ ] **A property on each side** (A): on the Mac change `status` in the properties panel, on the phone add a tag, both offline: both in the note; the frontmatter's text otherwise as it was.
+- [ ] **See and undo** (A, then H on the phone at 390×844 and sideways): *Juntadas por bloco* lists the merge; *Ver o que foi juntado* shows the pieces with their side; *Desfazer a junção* asks, the note goes back to the server's version and a `(conflito, …)` copy appears on both devices. Edit the note after a merge: undo is refused, said. With VoiceOver: the buttons say their names, the pieces' sides are read.
+- [ ] **A browser offline** (A, the phone's browser with the folder kept offline): the same two cases between the browser's copy and the Mac: merged alike.
+- [ ] **Obsidian edits a note live in a room** (A, the Mac with Obsidian on the same folder): with the note open in Verso in its room and someone typing in the browser, change another paragraph in Obsidian: both changes end in the note, no copy.
+
 ### Confirming it is you with Touch ID or Windows Hello (ADR 0112, V.44, feat/after-beta3, 2026-11-15)
 
 - [ ] **Mac, Touch ID** (A, the installed beta, a Mac with Touch ID): in *Ajustes › Servidores*, sign out of the server and connect again (a computer connected before this has no key); after ten minutes, *Convidar* at the table of a synced folder: the dialog *Confirme que é você* offers *Confirmar com o Touch ID ou a senha do Mac*, focused; press it: macOS's own dialog says *"Verso" is trying to confirmar que é você no servidor*; touch the sensor: the invitation is made, no password typed. The app's log says `proved to … with this device's key`; the console's log says *confirmou que é ela mesma neste aparelho*.

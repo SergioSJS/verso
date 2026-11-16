@@ -257,6 +257,13 @@ Accepted (2026-10-10, Status).
    *(With [0082](0082-live-co-editing-of-a-synced-folder.md) built, 2026-10-12, Revisions:
    a note live on the device makes no conflict copy of its own text; the
    copy remains for offline edits and for programs outside Verso.)*
+   *(**Merge by block**, [0122](0122-merge-by-block-of-offline-edits.md),
+   accepted and built 2026-11-15: after the append-merge, a note or a
+   `.base` changed on both sides is merged by block over the base's bytes
+   each device now keeps — a block changed on both sides is a
+   `> [!conflict]` callout in the note, not a copy — and the sync's log says
+   "merged" with its counts, or why the copy was made all the same; boards
+   and every other file stay copies.)*
 9. **Deletions**: a file deleted on one side and unchanged on the other is
    deleted there (into the folder's `.trash/` on the computer, as every
    deletion in Verso goes — [0080](0080-the-trash-with-expiry-and-restore.md)

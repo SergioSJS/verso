@@ -1251,7 +1251,20 @@ rest below and in `manual-checks.md`.
    `sync.spec.mjs`). What crosses — first sync, two devices, a deletion, a
    rename, a conflict, a mass deletion, a 9 MiB file, a reader, offline —
    the host's Rust tests against a real server (`tests_sync.rs`); two
-   real computers, by hand (`manual-checks.md`). A note edited in the
+   real computers, by hand (`manual-checks.md`). A note edited offline on
+   two devices merges by block (ADR 0122): different paragraphs or
+   properties edited on each side give one note with both, no copy, and
+   *Atividade recente* says *juntado — por bloco: 1 daqui, 1 do servidor*;
+   the same paragraph edited on both gives one note with a `> [!conflict]`
+   box holding both versions under *No servidor — …* and *Neste aparelho —
+   …* (`tests_sync_merge.rs`; the merge's own cases and properties in
+   `crates/verso-core/src/sync/tests_blocks.rs`; the browser's copy held to
+   them by `offlineEngine.test.mjs`). *Ajustes › Sincronizar › Juntadas por
+   bloco* lists each merge; *Ver o que foi juntado* shows each piece under
+   *Daqui*, *Do servidor* or *Os dois mudaram*; *Desfazer a junção* asks,
+   then puts the server's version back and this device's in a conflict copy;
+   a note changed since says so and offers no undo (e2e, `sync-merge.spec.mjs`).
+   A note edited in the
    server's window and renamed there (or its folder renamed, or moved
    with others) arrives on this computer as a rename — *renomeado aqui*
    in *Atividade recente*, never *apagado aqui*, nothing in `.trash/` —

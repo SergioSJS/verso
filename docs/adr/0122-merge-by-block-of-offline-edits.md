@@ -317,4 +317,86 @@ not behave two ways; B7 and B8 each alone.
 sugestão"* (per element id, a later step), **Q8 (b)** (`.base` merged by key;
 other files stay copies), Q9 (a), Q10 (a), Q11 (a) as the last step. In V1 as
 row V.50, after the terminal and the music are polished (the maintainer,
-2026-11-01). Not built.
+2026-11-01). Built 2026-11-15 except B7 (boards): see As built.
+
+## As built (2026-11-15, feat/after-beta3)
+
+Built by Opus 5.5 the day of acceptance, B1–B6 and B8; **B7 (boards) not
+built** — a `.canvas` changed on both sides stays a copy, as before (it
+never reaches the merge: `merges_by_block` answers `None` for it). The seam for B7 is `blocks::Kind` and `merges_by_block` in
+Rust, `Kind`/`mergesByBlock` in `blocks.ts`: a `Board` kind there, merged by
+node/edge id, is the whole of it.
+
+- **B2/B3, the merge** — `crates/verso-core/src/sync/blocks.rs` (splitter,
+  Myers diff in linear space as diff-match-patch's bisection, the three-way
+  rule, the callout, the bounds) and `keys.rs` (frontmatter and `.base` by
+  top-level key; `verso_dialect::mapping_len` says whether a version is one
+  mapping). Properties and cases in `tests_blocks.rs`.
+- **B1, the bases** — `crates/verso-index/src/bases.rs`: per synced folder
+  `<config>/bases/<key>.sqlite`, bytes **by their SHA-256** (not path → hash:
+  a rename needs nothing, and a base is used only when its bytes hash to
+  `State.base`); the merges' four versions and marks in a `merges` table,
+  forgotten after 30 days. Written at a pass's end by
+  `app/src-tauri/src/sync/merge.rs` `keep`: each mergeable file whose base
+  the pass moved, or that is as its base says with none kept yet (so a device
+  upgraded merges from each file's next pass, not only its next agreement),
+  read back and kept only if its bytes are still the base's; the templates of
+  notes made from one (`made_from_template`) kept as they are made.
+- **B4, the conflict path** — `transfer.rs` `Action::Conflict`: this device's
+  file read and matched to the pass's hash (invariant 11), the append-merge
+  first, then the merge by block over the kept base, written here atomically
+  and sent over the server's revision just downloaded (`join`, as the
+  append-merge). The log's `SyncLogEntry` gained `merge` (counts and the
+  record's id) and `why` (the reason a note or base was a copy all the same:
+  `no_base`, `too_large`, `too_many_blocks`, `too_many_edits`, `not_text`,
+  `line_ends`, `frontmatter`, `same_key`, `unsplit`).
+- **B5, the window** — `folder_sync_merges`, `folder_sync_merge_view`,
+  `folder_sync_merge_undo` (three commands, not two: the list survives a
+  restart, the log does not); *Ajustes › Sincronizar › Juntadas por bloco*
+  (`app/ui/src/dialogs/syncMerges.ts`); undo writes the server's version
+  over the note (its revision checked) and this device's as a conflict copy
+  named as sync names one, then asks for a pass; refused when the note's hash
+  is not the merge's result. Lesson 31 of both vaults, the walkthrough,
+  `manual-checks.md`, `e2e/sync-merge.spec.mjs`.
+- **B6, the browser** — `app/ui/src/web/offline/blocks.ts` (the same steps,
+  held to `sync-vectors.json`'s `blocks`: the Rust cases and 160 random
+  edits, counts and marks included), `merged.ts`, IndexedDB `DB_VERSION` 2
+  with `bases` and `merges`; the same three commands answered by the
+  browser's copy (`manager.ts`).
+- **B8, an outside edit into a live room** — no adapter of its own: the
+  room's saves come down as downloads, so the base kept is the room's last
+  save this device received, and the conflict path above merges the outside
+  program's file with the room's text and sends the result, which enters the
+  room as one edit (`tests_live.rs`).
+
+Chosen in the code:
+
+- **A run of blank lines is a merge block of its own** (item 4 said blank
+  lines belong to the block before): otherwise a paragraph appended after
+  the last one changes that one's block, and an edit of that paragraph on the
+  other side becomes a conflict.
+- **A paragraph ends before a line that begins a block** (heading, list
+  item, fence, `$$`, `%%`), not only at a blank line: "Tarefas:" followed by
+  its list keeps one block per item.
+- **The callout**: `> [!conflict] <what happened> (<local time>): keep what
+  you want and delete this box`, then `> **On the server — <person>,
+  <device>**`, the server's version quoted, then `> **On this device —
+  <name>**` and this device's quoted (`> ` before each line, trailing blank
+  lines left out; a deleted block says *deleted on this side*); a blank line
+  before and after it. In the person's language; Verso colours it as a
+  warning, Obsidian draws its default callout.
+- **A property changed differently on both sides** keeps the server's line
+  in the frontmatter (YAML has no place for a callout) and puts both values,
+  fenced as YAML, in a callout just below the frontmatter; a **`.base`** key
+  in that case makes the whole base a copy (`same_key`).
+- A frontmatter that is not a mapping, or with a key twice, is one block;
+  changed on both sides it is a copy (`frontmatter`), never a callout.
+- The engine's own property test (0079, two devices and a server, random
+  edits, `crates/verso-core/src/sync/tests.rs`) gained block edits on
+  2026-11-16: an edit now and then changes or adds one paragraph of a note,
+  and the model's conflict path merges a note by block over its base; an
+  edit counts as kept when a paragraph of a file holds it or a conflict box
+  quotes it (a box merged again is quoted inside another). The browser's
+  twin (`offlineSync.test.mjs`) counts the same way. The merge's own
+  properties are in `tests_blocks.rs`, the two-device cases on a real
+  server in `tests_sync_merge.rs`.
