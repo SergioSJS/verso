@@ -171,15 +171,18 @@ pub fn read(
     })
 }
 
-/// Look on the network, for at most `within`, for a computer announcing
-/// `pin`: the first announcement of it found, or `None`. On a phone the
-/// caller holds the multicast lock (Android) around it.
-pub fn find(pin: &str, within: Duration) -> Result<Option<Seen>, String> {
+/// Look on the network, for the whole of `within`, for computers announcing
+/// `pin`: every distinct announcement of it found, at most
+/// [`MOST_ADDRESSES`] of them. Anyone may announce any pin, so the first one
+/// heard is not the one: each is tried, and the pinned key decides (beta.4
+/// review M1). On a phone the caller holds the multicast lock (Android)
+/// around it.
+pub fn find(pin: &str, within: Duration) -> Result<Vec<Seen>, String> {
     let daemon = ServiceDaemon::new().map_err(|e| e.to_string())?;
     let events = daemon.browse(SERVICE).map_err(|e| e.to_string())?;
     let until = Instant::now() + within;
-    let mut found = None;
-    while found.is_none() {
+    let mut found: Vec<Seen> = Vec::new();
+    while found.len() < MOST_ADDRESSES {
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             break;
@@ -192,7 +195,11 @@ pub fn find(pin: &str, within: Duration) -> Result<Option<Seen>, String> {
                     .map(|p| (p.key().to_owned(), p.val_str().to_owned()))
                     .collect();
                 let ips: Vec<IpAddr> = r.get_addresses().iter().map(|a| a.to_ip_addr()).collect();
-                found = read(pin, r.get_port(), &ips, &txt);
+                if let Some(seen) = read(pin, r.get_port(), &ips, &txt)
+                    && !found.contains(&seen)
+                {
+                    found.push(seen);
+                }
             }
             Ok(_) | Err(mdns_sd::RecvTimeoutError::Timeout) => {}
             Err(mdns_sd::RecvTimeoutError::Disconnected) => break,
@@ -302,15 +309,14 @@ mod tests {
             .map(|n| n.ip)
             .collect();
         let _on = Announcer::start(47341, &ips, PIN).unwrap();
-        let seen = find(PIN, Duration::from_secs(10))
-            .unwrap()
-            .expect("the announcement was not found in 10 s");
+        let all = find(PIN, Duration::from_secs(10)).unwrap();
+        let seen = all.first().expect("the announcement was not found in 10 s");
         assert_eq!(seen.port, 47341);
         assert!(seen.addresses.iter().any(|a| ips.contains(a)), "{seen:?}");
         assert!(
             find(&"e".repeat(64), Duration::from_secs(2))
                 .unwrap()
-                .is_none()
+                .is_empty()
         );
     }
 }
