@@ -36,6 +36,7 @@ pub mod dice;
 pub mod discovery;
 pub mod fair;
 pub mod files;
+pub mod folder_bin;
 pub mod folders;
 pub mod framing;
 /// The server's inputs, opened to its fuzz harness only (ADR 0083 item 14).
@@ -505,6 +506,10 @@ mod tests_campaign_grants;
 mod tests_console;
 #[cfg(test)]
 mod tests_dice;
+#[cfg(test)]
+mod tests_folder_bin;
+#[cfg(test)]
+mod tests_folder_bin_leaks;
 #[cfg(test)]
 mod tests_folder_data;
 #[cfg(test)]

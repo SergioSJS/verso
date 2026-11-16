@@ -325,6 +325,11 @@ pub enum Action {
     Share,
     /// Invite someone who has an account.
     Invite,
+    /// Delete the folder itself from the server, into the folder trash
+    /// (ADR 0123): its owner's alone — never a member, a player, a share's
+    /// person, a paired phone or a read-only credential. The server's admin
+    /// does it from the console, outside this table.
+    DeleteFolder,
     /// Invite someone who has none, at `role`: the folder's owner who is the
     /// server's admin, or on a UniVerso one the admin lets make folders, to
     /// read ([`invites_new`]; 0081 item 4, revised by ADR 0117 D7 (e)).
@@ -619,9 +624,9 @@ impl AccessFacts {
 #[must_use]
 pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verdict {
     use Action::{
-        Attach, Broadcast, Clear, Create, Delete, DeleteEntry, Edit, Invite, InviteNew,
-        ManageAccess, ManageTable, Move, Play, Rename, Roll, RollSecret, Say, See, SeeSecretBlocks,
-        SeeSecretRolls, SendFile, Share,
+        Attach, Broadcast, Clear, Create, Delete, DeleteEntry, DeleteFolder, Edit, Invite,
+        InviteNew, ManageAccess, ManageTable, Move, Play, Rename, Roll, RollSecret, Say, See,
+        SeeSecretBlocks, SeeSecretRolls, SendFile, Share,
     };
     use Reason::{
         Credential, NoRight, NoRole, NotAdmin, NotMaster, NotSeen, Phone, ReadOnly, TableClosed,
@@ -819,7 +824,7 @@ pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verd
                 Deny(NotMaster)
             }
         }
-        ManageAccess | ManageTable | Share | Invite => owner(),
+        ManageAccess | ManageTable | Share | Invite | DeleteFolder => owner(),
         InviteNew { role } => match owner() {
             Allow if !invites_new(who.admin, who.may_create, role) => Deny(NotAdmin),
             other => other,

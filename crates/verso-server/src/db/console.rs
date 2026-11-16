@@ -163,7 +163,8 @@ impl Db {
 
     pub fn page_folders(&self, q: &PageQuery) -> R<Page<FolderRow>> {
         let conn = self.conn();
-        let filter = "WHERE f.dir LIKE ?1 ESCAPE '\\'";
+        // The folder trash is listed apart (ADR 0123).
+        let filter = "WHERE f.dir LIKE ?1 ESCAPE '\\' AND f.deleted IS NULL";
         let members = "(SELECT COUNT(*) FROM grants g WHERE g.folder = f.id)";
         let order = q.order(
             &[

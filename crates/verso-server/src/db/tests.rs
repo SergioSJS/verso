@@ -582,3 +582,31 @@ fn schema_18_continues_the_readers_numbers_of_a_table_made_before() {
         .unwrap();
     assert_eq!(next.len(), 1);
 }
+
+/// A database at schema 26 made before the folder trash's 25 was on the
+/// branch gains its columns at the next opening (ADR 0123).
+#[test]
+fn a_database_at_26_without_the_folder_trash_gains_it() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let db = Db::open(dir.path()).unwrap();
+        db.conn()
+            .execute_batch(
+                "ALTER TABLE folders DROP COLUMN deleted; ALTER TABLE folders DROP COLUMN deleted_by;",
+            )
+            .unwrap();
+    }
+    let db = Db::open(dir.path()).unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO folders (id, dir, created) VALUES ('f', 'F', 0)",
+            [],
+        )
+        .unwrap();
+    assert!(db.folder("f").unwrap().is_some());
+    let version: i64 = db
+        .conn()
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 26);
+}

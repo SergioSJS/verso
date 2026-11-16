@@ -393,6 +393,24 @@ pub fn router(server: Arc<Server>) -> Router {
             "/api/folders",
             get(crate::folders::mine).post(crate::folders::create),
         )
+        // The folder itself deleted from the server, into the folder trash
+        // (ADR 0123), by its owner.
+        .route(
+            "/api/folders/{id}",
+            axum::routing::delete(crate::folder_bin::delete_own),
+        )
+        .route(
+            "/api/folders/{id}/deletion",
+            get(crate::folder_bin::deletion),
+        )
+        .route(
+            "/api/folders/{id}/restore",
+            post(crate::folder_bin::restore_own),
+        )
+        .route(
+            "/api/folders/{id}/purge",
+            post(crate::folder_bin::purge_own),
+        )
         .route("/api/folders/{id}/members", get(crate::folders::members))
         .route(
             "/api/folders/{id}/members/{account}",
@@ -447,7 +465,22 @@ pub fn router(server: Arc<Server>) -> Router {
             get(crate::console::unregistered),
         )
         .route("/api/admin/folders/adopt", post(crate::admin::adopt))
-        .route("/api/admin/folders/{id}", get(crate::console::folder))
+        .route(
+            "/api/admin/folders/deleted",
+            get(crate::folder_bin::admin_list),
+        )
+        .route(
+            "/api/admin/folders/{id}",
+            get(crate::console::folder).delete(crate::folder_bin::admin_delete),
+        )
+        .route(
+            "/api/admin/folders/{id}/restore",
+            post(crate::folder_bin::admin_restore),
+        )
+        .route(
+            "/api/admin/folders/{id}/purge",
+            post(crate::folder_bin::admin_purge),
+        )
         .route(
             "/api/admin/folders/{id}/quota",
             axum::routing::put(crate::console::set_quota),

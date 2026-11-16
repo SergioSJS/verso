@@ -106,6 +106,9 @@ pub fn scope_for(
 /// one of the people of; 404 otherwise — a share one may not see does not
 /// exist, to them.
 pub fn opening(server: &Server, who: &Who, id: &str) -> ApiResult<Opening> {
+    // A folder deleted from the server is said as that to one who had a
+    // place in it (ADR 0123): a device turns its sync off.
+    crate::folder_bin::refused_opening(server, who, id)?;
     if server.db.folder(id)?.is_some() {
         let (folder, role) = crate::access::role(server, who, id)?;
         // A closed table keeps its players out (ADR 0110 item 3, MC.1 = A).

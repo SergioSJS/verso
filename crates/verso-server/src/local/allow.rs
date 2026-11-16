@@ -251,6 +251,13 @@ pub const REFUSED: &[&str] = &[
     // device's key are the device's own, never a remote phone's.
     "server_proof_way",
     "server_prove_device",
+    // A server's folder deleted from the server (ADR 0123): its owner's, at
+    // the computer, never a phone's.
+    "server_folder_deletion",
+    "server_folder_delete",
+    "server_folder_restore",
+    "server_folder_purge",
+    "server_prove_at",
     "server_retry",
     "window_server",
     "discover_servers_start",

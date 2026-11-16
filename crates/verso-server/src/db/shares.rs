@@ -247,7 +247,7 @@ impl Db {
             .prepare(
                 "SELECT s.id, s.folder, s.path, s.attachments, s.created, f.dir, f.created, g.role
                  FROM share_grants g JOIN shares s ON s.id = g.share JOIN folders f ON f.id = s.folder
-                 WHERE g.account = ?1 ORDER BY f.dir, s.path",
+                 WHERE g.account = ?1 AND f.deleted IS NULL ORDER BY f.dir, s.path",
             )
             .map_err(e)?;
         st.query_map([account], |r| {

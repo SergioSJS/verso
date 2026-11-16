@@ -311,7 +311,7 @@ fn path_of(kind: Kind) -> &'static str {
     }
 }
 
-const ACTIONS: [Action; 32] = [
+const ACTIONS: [Action; 33] = [
     Action::See,
     Action::Edit,
     Action::Attach { image: true },
@@ -351,6 +351,7 @@ const ACTIONS: [Action; 32] = [
     Action::ManageTable,
     Action::Share,
     Action::Invite,
+    Action::DeleteFolder,
     Action::InviteNew { role: Role::Reader },
     Action::InviteNew { role: Role::Editor },
     Action::InviteNew { role: Role::Owner },
@@ -390,6 +391,7 @@ fn action_name(a: Action) -> String {
         Action::ManageTable => "manage-table",
         Action::Share => "share",
         Action::Invite => "invite",
+        Action::DeleteFolder => "delete-folder",
         Action::InviteNew { role } => return format!("invite-new/{}", role.as_str()),
         Action::Play => "play",
         Action::Broadcast => "broadcast",
@@ -672,9 +674,11 @@ fn expected(p: Person, s: Setting, action: Action) -> bool {
                 !p.link && w && level == Level::Edit
             }
         }
-        Action::ManageAccess | Action::ManageTable | Action::Share | Action::Invite => {
-            p.master() && w && !p.phone()
-        }
+        Action::ManageAccess
+        | Action::ManageTable
+        | Action::Share
+        | Action::Invite
+        | Action::DeleteFolder => p.master() && w && !p.phone(),
         // Someone with no account: the folder's owner who is the server's
         // admin, at any role; or, on a UniVerso, one the admin lets make
         // folders, to read (0081 item 4, revised by ADR 0117 D7 (e)).
@@ -717,6 +721,7 @@ fn every_cell_of_the_matrix_is_as_the_adr_says() {
                     | Action::ManageTable
                     | Action::Share
                     | Action::Invite
+                    | Action::DeleteFolder
                     | Action::InviteNew { .. }
                     | Action::Play
                     | Action::Broadcast
@@ -823,6 +828,7 @@ fn vectors() -> String {
                     | Action::ManageTable
                     | Action::Share
                     | Action::Invite
+                    | Action::DeleteFolder
                     | Action::InviteNew { .. }
                     | Action::Play
                     | Action::Broadcast

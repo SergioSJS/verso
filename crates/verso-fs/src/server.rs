@@ -95,6 +95,27 @@ pub fn move_folder(from: &Path, to: &Path, name: &str) -> io::Result<bool> {
     Ok(true)
 }
 
+/// Remove folder `name` under `root`, whole — a folder deleted from the
+/// server and purged from its folder trash (ADR 0123). Nothing outside it
+/// is touched: a symbolic link inside is removed, never followed, and a
+/// folder that is itself a link loses the link, not what it points to.
+/// Gone already is done.
+pub fn remove_folder(root: &Path, name: &str) -> io::Result<()> {
+    let path = folder_path(root, name)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a folder name"))?;
+    let removed = match std::fs::symlink_metadata(&path) {
+        Ok(m) if m.file_type().is_symlink() => std::fs::remove_file(&path),
+        Ok(_) => std::fs::remove_dir_all(&path),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    match removed {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    crate::os::sync_dir(root)
+}
+
 /// The name of the file system `path` is on when it is a network one
 /// (NFS, SMB, AFP, WebDAV, sshfs): the watcher hears nothing there and
 /// SQLite's locks are not to be trusted (ADR 0075 item 3). `None` when it

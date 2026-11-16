@@ -33,8 +33,11 @@ pub fn space(ctx: &Ctx, id: &str) -> serde_json::Value {
 pub async fn mine(ctx: Ctx) -> ApiResult<Response> {
     let who = ctx.who()?;
     let (folders, by_me) = crate::shares::listing(&ctx, who)?;
+    // The folder trash it had a place in (ADR 0123): its own to restore,
+    // and what a device that synced one is told.
+    let deleted = crate::folder_bin::listing(&ctx.server, who)?;
     Ok(ok(
-        json!({ "folders": folders, "mayCreate": who.account.may_create, "byMe": by_me }),
+        json!({ "folders": folders, "mayCreate": who.account.may_create, "byMe": by_me, "deleted": deleted }),
     ))
 }
 
@@ -57,7 +60,16 @@ pub async fn create(ctx: Ctx, Json(body): Json<NewFolder>) -> ApiResult<Response
     if !verso_fs::server::is_folder_name(&name) {
         return Err(ApiError::bad("bad_name", "not a name a folder can have"));
     }
-    if ctx.server.db.folder_by_dir(&name)?.is_some() {
+    if let Some(f) = ctx.server.db.folder_by_dir(&name)? {
+        // A name in the folder trash stays taken until it is purged (ADR
+        // 0123): said as that, with the way out.
+        if ctx.server.db.deleted_folder(&f.id)?.is_some() {
+            return Err(ApiError::new(
+                axum::http::StatusCode::CONFLICT,
+                "folder_in_trash",
+                "a deleted folder in the folder trash has that name: restore it, or delete it for good first",
+            ));
+        }
         return Err(ApiError::new(
             axum::http::StatusCode::CONFLICT,
             "folder_exists",

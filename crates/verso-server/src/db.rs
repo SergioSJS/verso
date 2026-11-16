@@ -559,6 +559,7 @@ impl Db {
             (22, campaign::BIN_TABLES),
             (23, campaign::MOVED),
             (24, proof::DEVICE_KEY),
+            (25, folder_bin::FOLDER_BIN),
             (26, table_play::TABLE_PLAY),
         ]
         .iter()
@@ -582,6 +583,8 @@ impl Db {
                 ));
             }
         }
+        // A database made at schema 26 before slot 25 was filled.
+        folder_bin::repair(&conn)?;
         let db = Self {
             conn: Mutex::new(conn),
             readers: Vec::new(),
@@ -881,10 +884,11 @@ impl Db {
 
     /* ---------- folders and grants ---------- */
 
+    /// The live folders: one in the folder trash is no one's (ADR 0123).
     pub fn folders(&self) -> R<Vec<Folder>> {
         let conn = self.conn();
         let mut st = conn
-            .prepare("SELECT id, dir, created FROM folders ORDER BY dir")
+            .prepare("SELECT id, dir, created FROM folders WHERE deleted IS NULL ORDER BY dir")
             .map_err(e)?;
         st.query_map([], |r| {
             Ok(Folder {
@@ -898,10 +902,12 @@ impl Db {
         .map_err(e)
     }
 
+    /// Folder `id`, when it is live: one in the folder trash is not found
+    /// by any door (ADR 0123; `Db::deleted_folder` finds it).
     pub fn folder(&self, id: &str) -> R<Option<Folder>> {
         self.conn()
             .query_row(
-                "SELECT id, dir, created FROM folders WHERE id = ?1",
+                "SELECT id, dir, created FROM folders WHERE id = ?1 AND deleted IS NULL",
                 [id],
                 |r| {
                     Ok(Folder {
@@ -915,6 +921,8 @@ impl Db {
             .map_err(e)
     }
 
+    /// The folder of directory `dir`, live or in the folder trash: its name
+    /// stays taken until it is purged (ADR 0123).
     pub fn folder_by_dir(&self, dir: &str) -> R<Option<Folder>> {
         self.conn()
             .query_row(
@@ -983,7 +991,8 @@ impl Db {
         let role: Option<String> = self
             .conn()
             .query_row(
-                "SELECT role FROM grants WHERE folder = ?1 AND account = ?2",
+                "SELECT g.role FROM grants g JOIN folders f ON f.id = g.folder
+                 WHERE g.folder = ?1 AND g.account = ?2 AND f.deleted IS NULL",
                 params![folder, account],
                 |r| r.get(0),
             )
@@ -1028,7 +1037,8 @@ impl Db {
         let mut st = conn
             .prepare(
                 "SELECT f.id, f.dir, f.created, g.role FROM folders f
-                 JOIN grants g ON g.folder = f.id WHERE g.account = ?1 ORDER BY f.dir",
+                 JOIN grants g ON g.folder = f.id WHERE g.account = ?1 AND f.deleted IS NULL
+                 ORDER BY f.dir",
             )
             .map_err(e)?;
         st.query_map([account], |r| {
@@ -1395,6 +1405,8 @@ pub use campaign::{
     LOG_MOST, NoteState,
 };
 mod console;
+mod folder_bin;
+pub use folder_bin::{DeletedFolder, Reach};
 mod invitations;
 mod table_play;
 pub use table_play::{NEWS_KEPT, Session as PlaySession};

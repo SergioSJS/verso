@@ -286,6 +286,9 @@ pub async fn daily(server: Arc<Server>) {
     loop {
         let s = Arc::clone(&server);
         let _ = tokio::task::spawn_blocking(move || {
+            // The folder trash first (ADR 0123): a folder past its days is
+            // purged, not swept.
+            crate::folder_bin::sweep(&s, crate::db::now());
             for f in s.db.folders().unwrap_or_default() {
                 sweep(&s, &f.id);
             }

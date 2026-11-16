@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 pub mod compat;
+mod folder_bin;
+pub use folder_bin::{DeletedServerFolder, FOLDER_DELETED, FolderDeletion};
 mod proof;
 pub use proof::{DeviceProof, ServerProofWay};
 mod read_links;
@@ -956,11 +958,15 @@ pub struct ServerFolder {
 /// make a new one there (the server's `mayCreate`, ADR 0074 item 6; the
 /// maintainer, 2026-10-16: a new server has no folder, and the admin who
 /// signs the app in has to be able to make the first).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct ServerFolders {
     pub folders: Vec<ServerFolder>,
     #[serde(default)]
     pub may_create: bool,
+    /// The folders of the server's folder trash the account had a place in
+    /// (ADR 0123): its own to restore, others' said as deleted.
+    #[serde(default)]
+    pub deleted: Vec<DeletedServerFolder>,
 }
 
 /// A person who has access to a shared folder, and in which role (ADR
