@@ -363,6 +363,7 @@ impl Syncer {
         let revoked = engine::Revoked {
             at: log::now(),
             name: lock(&self.status).folder_name.clone(),
+            deleted: false,
         };
         log::write(
             "WARN",
@@ -537,8 +538,20 @@ pub(crate) fn off_status(config: Option<&Path>, key: &str) -> SyncStatus {
         status.server = state.server;
         status.folder = state.folder;
         status.folder_name = revoked.name;
-        status.problem = Some("revoked".to_owned());
-        status.message = Some("the folder's owner revoked the share: sync is off".to_owned());
+        // The folder itself deleted from the server (ADR 0123).
+        let (problem, words) = if revoked.deleted {
+            (
+                verso_contract::FOLDER_DELETED,
+                "the folder was deleted from the server: sync is off, the files here are kept",
+            )
+        } else {
+            (
+                "revoked",
+                "the folder's owner revoked the share: sync is off",
+            )
+        };
+        status.problem = Some(problem.to_owned());
+        status.message = Some(words.to_owned());
         status.revoked = Some(revoked.at);
     }
     status
@@ -906,10 +919,7 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .into_iter()
         .flatten()
         .find(|f| f["id"] == folder.as_str())
-        .ok_or_else(|| ContractError {
-            kind: ErrorKind::NotFound,
-            message: "the server's folder is gone, or this account no longer reaches it".to_owned(),
-        })?;
+        .ok_or_else(|| task::not_listed(&listed, &folder))?;
     let role = mine["role"].as_str().unwrap_or("reader").to_owned();
     let name = mine["name"].as_str().unwrap_or_default().to_owned();
     // A share of another person's folder (ADR 0081 item 6).

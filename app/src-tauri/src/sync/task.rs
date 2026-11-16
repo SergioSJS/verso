@@ -37,6 +37,63 @@ pub(crate) fn tell(ctx: &Ctx, s: &Syncer, event: &str, payload: Value) {
     }
 }
 
+/// Why the server's folder is not in its list: deleted from the server
+/// (its folder trash names it, ADR 0123), said with
+/// [`verso_contract::FOLDER_DELETED`]; or gone, or out of the account's reach.
+pub(crate) fn not_listed(listed: &Value, folder: &str) -> ContractError {
+    let deleted = listed["deleted"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|f| f["id"] == folder);
+    ContractError {
+        kind: ErrorKind::NotFound,
+        message: if deleted {
+            format!(
+                "{}: the server's folder was deleted from the server",
+                verso_contract::FOLDER_DELETED
+            )
+        } else {
+            "the server's folder is gone, or this account no longer reaches it".to_owned()
+        },
+    }
+}
+
+/// Whether an error says the server's folder was deleted from the server.
+fn says_deleted(e: &ContractError) -> bool {
+    e.kind == ErrorKind::NotFound && e.message.contains(verso_contract::FOLDER_DELETED)
+}
+
+impl Syncer {
+    /// The server's folder was deleted from the server (ADR 0123): sync
+    /// turns off as for a revoked share — the files here stay as they are,
+    /// nothing is deleted on this device — and the folder's state says so,
+    /// and when, until sync is turned on again.
+    pub(crate) fn deleted(&self, ctx: &Ctx) {
+        let revoked = engine::Revoked {
+            at: log::now(),
+            name: lock(&self.status).folder_name.clone(),
+            deleted: true,
+        };
+        log::write(
+            "WARN",
+            "sync",
+            &format!(
+                "turned off: folder {}: {} was deleted from {} ({}); the files here are kept",
+                self.key, revoked.name, self.url, self.folder
+            ),
+        );
+        if let Err(e) = self.turned_off(ctx.config.as_deref(), Some(revoked)) {
+            log::write(
+                "ERROR",
+                "sync",
+                &format!("turning off a deleted folder's sync: {}", e.message),
+            );
+        }
+        (ctx.shown)(&self.key, &off_status(ctx.config.as_deref(), &self.key));
+    }
+}
+
 /// Run a folder's sync until it is turned off or no window shows the
 /// folder: connected, a pass, then waiting for a reason — the watcher, the
 /// server's push, the person, the scan's five minutes — for the next;
@@ -60,6 +117,11 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
         };
         let mut l = match linked {
             Ok(l) => l,
+            // Deleted from the server while this device was away (ADR 0123).
+            Err(e) if says_deleted(&e) => {
+                s.deleted(&ctx);
+                return;
+            }
             Err(e) => {
                 // The network is down, or the server: offline either way.
                 let offline = matches!(e.kind, ErrorKind::Unavailable | ErrorKind::Unreachable);
@@ -109,6 +171,8 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
         let mut ended = false;
         // The folder's owner revoked the share: sync turns off.
         let mut revoked = false;
+        // The folder itself was deleted from the server (ADR 0123).
+        let mut deleted = false;
         while !gone(&s) {
             let passed = pass(&ctx, &s, &mut l).await;
             // The link works: the next time it is lost, the wait starts over.
@@ -178,6 +242,13 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
                             revoked = true;
                             break true;
                         }
+                        Some(remote::Heard::Gone(what, why))
+                            if what == "folder"
+                                && why.as_deref() == Some(verso_contract::FOLDER_DELETED) =>
+                        {
+                            deleted = true;
+                            break true;
+                        }
                         _ => break true,
                     },
                     () = s.wake.notified() => break false,
@@ -191,6 +262,11 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
             if revoked {
                 s.live.lost();
                 s.revoked(&ctx);
+                return;
+            }
+            if deleted {
+                s.live.lost();
+                s.deleted(&ctx);
                 return;
             }
             if lost {

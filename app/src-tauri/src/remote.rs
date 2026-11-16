@@ -22,7 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use verso_contract::{
-    ServerAccount, ServerBack, ServerFolder, ServerFolders, ServerGone, ServerSignIn, ShareGiven,
+    ServerAccount, ServerBack, ServerFolder, ServerGone, ServerSignIn, ShareGiven,
 };
 use verso_core::servers::{self, ServerLogin};
 use verso_service::files::Served;
@@ -568,45 +568,6 @@ pub(crate) async fn server_sign_out<R: tauri::Runtime>(
     crate::device_key::forget(&*state.secrets, &url);
     crate::paired::unload(&url);
     Ok(())
-}
-
-/// The folders of a server the account may open.
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn server_folders<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    url: String,
-) -> Result<ServerFolders, ContractError> {
-    let login = login_for(&app.state::<App>(), &url)?;
-    let body = tauri::async_runtime::spawn_blocking(move || {
-        answer(
-            crate::paired::http_to(&login.url)?
-                .get(format!("{}/api/folders", login.url))
-                .bearer_auth(login.token)
-                .send_retrying()
-                .map_err(|e| reach::unsent(&login.url, &e))?,
-        )
-    })
-    .await
-    .map_err(|e| failed(e.to_string()))??;
-    Ok(ServerFolders {
-        folders: body["folders"]
-            .as_array()
-            .map(|list| {
-                list.iter()
-                    .map(|f| ServerFolder {
-                        id: f["id"].as_str().unwrap_or_default().to_owned(),
-                        name: f["name"].as_str().unwrap_or_default().to_owned(),
-                        role: f["role"].as_str().unwrap_or_default().to_owned(),
-                        owner: f["owner"]["name"].as_str().map(str::to_owned),
-                        share: f["share"] == true,
-                        missing: f["missing"] == true,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
-        may_create: body["mayCreate"] == true,
-    })
 }
 
 /// Ask a server for a new folder named `name` (blocking). With `unique`, a

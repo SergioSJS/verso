@@ -57,6 +57,7 @@ mod discover;
 mod dns;
 mod files;
 mod focuses;
+mod folder_bin;
 mod folder_layer;
 mod framing;
 mod history;
@@ -834,7 +835,12 @@ macro_rules! commands_for {
                 server_sign_in_page,
                 server_accounts,
                 server_sign_out::<$runtime>,
-                server_folders::<$runtime>,
+                folder_bin::server_folders::<$runtime>,
+                folder_bin::server_folder_deletion::<$runtime>,
+                folder_bin::server_folder_delete::<$runtime>,
+                folder_bin::server_folder_restore::<$runtime>,
+                folder_bin::server_folder_purge::<$runtime>,
+                folder_bin::server_prove_at::<$runtime>,
                 server_create_folder::<$runtime>,
                 server_open::<$runtime>,
                 server_copy::server_copy_open::<$runtime>,
@@ -1377,6 +1383,8 @@ mod tests;
 mod tests_cloud;
 #[cfg(test)]
 mod tests_dns_tls;
+#[cfg(test)]
+mod tests_folder_bin;
 #[cfg(test)]
 mod tests_live;
 #[cfg(test)]

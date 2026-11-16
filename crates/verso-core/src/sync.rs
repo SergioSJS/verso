@@ -240,13 +240,18 @@ pub struct Cloud {
     pub notes: Vec<String>,
 }
 
-/// A share revoked by its owner, as the device heard it.
+/// A share revoked by its owner, as the device heard it — or the server's
+/// folder itself deleted from the server (ADR 0123).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Revoked {
     /// `YYYY-MM-DDTHH:MM:SSZ`.
     pub at: String,
     /// The server's folder's name, as the sync last knew it.
     pub name: String,
+    /// The folder was deleted from the server, not a share revoked: the
+    /// files here are kept all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
 }
 
 /// A file of this computer as last hashed.

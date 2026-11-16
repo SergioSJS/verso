@@ -932,8 +932,36 @@ export const commands = {
 	 *  can be reached, and the token is forgotten here either way.
 	 */
 	serverSignOut: (url: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_sign_out", { url })),
-	/**  The folders of a server the account may open. */
+	/**
+	 *  The folders of a server the account may open, and those of its folder
+	 *  trash it had a place in.
+	 */
 	serverFolders: (url: string) => typedError<ServerFolders, ContractError>(__TAURI_INVOKE("server_folders", { url })),
+	/**
+	 *  What deleting the server's folder `folder` takes, for the dialog that
+	 *  asks: who loses access, the tables and read links that stop, the days
+	 *  it can be restored. Its owner's only.
+	 */
+	serverFolderDeletion: (url: string, folder: string) => typedError<FolderDeletion, ContractError>(__TAURI_INVOKE("server_folder_deletion", { url, folder })),
+	/**
+	 *  Delete the server's folder `folder` from the server, into its folder
+	 *  trash, `name` typed by its owner to confirm. A server that wants a fresh
+	 *  proof answers `prove_first`.
+	 */
+	serverFolderDelete: (url: string, folder: string, name: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_folder_delete", { url, folder, name })),
+	/**  Take the server's folder `folder` out of its folder trash, as it was. */
+	serverFolderRestore: (url: string, folder: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_folder_restore", { url, folder })),
+	/**
+	 *  Delete the server's folder `folder` for good now, from its folder trash,
+	 *  `name` typed to confirm.
+	 */
+	serverFolderPurge: (url: string, folder: string, name: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_folder_purge", { url, folder, name })),
+	/**
+	 *  A fresh proof on the server at `url`, with the account's password: for
+	 *  an action of Settings › Servers, whose window may be on no folder of
+	 *  that server (`server_prove` proves on the window's own).
+	 */
+	serverProveAt: (url: string, password: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_prove_at", { url, password })),
 	/**
 	 *  Make a new, empty folder on a server, owned by the account signed in
 	 *  there (the maintainer, 2026-10-16): the server decides whether the
@@ -2559,6 +2587,22 @@ export type CopyPlace =
  */
 "choose";
 
+/**  A folder of a server's folder trash the account had a place in. */
+export type DeletedServerFolder = {
+	id: string,
+	name: string,
+	deleted: number | null,
+	/**  Who deleted it, by name; none when that account is gone. */
+	by?: string | null,
+	/**
+	 *  When it is deleted for good; none when the server keeps its trash
+	 *  for ever.
+	 */
+	purge?: number | null,
+	/**  Whether this account owns it: restores it, deletes it now. */
+	owner?: boolean,
+};
+
 /**
  *  This computer's name (ADR 0079 item 8, ADR 0074 item 8; decided
  *  2026-10-11): the one the person set in Settings › Servers, or the
@@ -3065,6 +3109,24 @@ export type FolderDataList = {
 /**  The revision of the bytes a write left. */
 export type FolderDataWritten = {
 	revision: string,
+};
+
+/**
+ *  What deleting a server's folder takes, for the dialog that asks (ADR
+ *  0123): who loses access — the members of the whole folder and the
+ *  people of its shares, its owners left out — the tables whose players
+ *  are among them, the read links that stop, and the days it can be
+ *  restored (0: until it is deleted for good by hand).
+ */
+export type FolderDeletion = {
+	id: string,
+	name: string,
+	people: number,
+	members: number,
+	share_people: number,
+	tables: number,
+	read_links: number,
+	days: number,
 };
 
 /**  The folder that is open, and what indexing it did. */
@@ -4602,6 +4664,11 @@ export type ServerFolder = {
 export type ServerFolders = {
 	folders: ServerFolder[],
 	may_create?: boolean,
+	/**
+	 *  The folders of the server's folder trash the account had a place in
+	 *  (ADR 0123): its own to restore, others' said as deleted.
+	 */
+	deleted?: DeletedServerFolder[],
 };
 
 /**
