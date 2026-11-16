@@ -15,7 +15,7 @@ import { isBarePicture } from "./cards";
 import { flagged, keptIds, mapAt, mapGroup, mapsOf, pinNode } from "./maps";
 import { mapStrings } from "./mapStrings";
 import { type CanvasDoc, type CanvasNode, type El, fromElements, isMap, isSecret, nodeData, nodeName, parseCanvas, toElements } from "./model";
-import { isTraced, type ShownTracing, tracingLook } from "./tracing";
+import { allHidden, isTraced, type ShownTracing, tracingLook } from "./tracing";
 import { BoardHost } from "./types";
 import { randomId } from "./util";
 import { Api } from "./view";
@@ -199,7 +199,8 @@ export function readerActions(d: ReaderDeps) {
   const ms = mapStrings(d.host.lang);
   const projected = async (a: Api): Promise<{ kept: readonly ExcalidrawElement[]; shown: CanvasDoc | null }> => {
     const kept = a.getSceneElementsIncludingDeleted();
-    const json = JSON.stringify(fromElements(kept as unknown as El[], d.doc.current, a.getAppState().viewBackgroundColor));
+    // The tracing as the file holds it, hidden, whatever this window shows.
+    const json = JSON.stringify(fromElements(allHidden(kept) as unknown as El[], d.doc.current, a.getAppState().viewBackgroundColor));
     return { kept, shown: d.host.secret ? parseCanvas(await d.host.secret.project(json)) : null };
   };
   return {

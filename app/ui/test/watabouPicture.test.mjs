@@ -383,4 +383,30 @@ describe("The tracing", () => {
     assert.equal(edited.x, 10);
     assert.deepEqual([edited.opacity, edited.locked], [0, true]);
   });
+
+  test("a reader and an exported picture get the tracing hidden, whatever this window shows (M6)", () => {
+    const seen = { id: "w1", version: 4, opacity: 100, locked: false, customData: { verso: { traced: true } } };
+    const other = { id: "n1", version: 1, opacity: 100, locked: false, customData: null };
+    const [w, n] = tracing.allHidden([seen, other]);
+    assert.deepEqual([w.opacity, w.locked, w.version], [0, true, 4]);
+    assert.equal(n, other);
+  });
+
+  test("someone else's change to a wall shown here comes in hidden and is shown again, its hidden form kept (M7)", () => {
+    const shownHere = { id: "w1", version: 4, opacity: 100, locked: false, customData: { verso: { traced: true } } };
+    const shown = new Map([["w1", { version: 4, original: { ...shownHere, version: 3, opacity: 0, locked: true } }]]);
+    const theirs = { ...shownHere, version: 9, x: 7, opacity: 0, locked: true };
+    const untouched = { id: "w2", version: 2, opacity: 0, locked: true, customData: { verso: { traced: true } } };
+    const show = (e) => ({ ...e, version: e.version + 1, ...tracing.tracingLook(true) });
+    const [w, u] = tracing.keepShown([theirs, untouched], new Set(["w1"]), shown, show);
+    assert.deepEqual([w.opacity, w.locked, w.x], [100, false, 7]);
+    assert.equal(shown.get("w1").original, theirs);
+    assert.equal(shown.get("w1").version, 10);
+    assert.equal(u, untouched, "only what the room changed");
+    // What the file and the room get back is theirs, unchanged.
+    assert.equal(tracing.hideLocal([w], shown)[0], theirs);
+    // A window showing nothing takes the room's as it is.
+    const list = [theirs];
+    assert.equal(tracing.keepShown(list, new Set(["w1"]), new Map(), show), list);
+  });
 });

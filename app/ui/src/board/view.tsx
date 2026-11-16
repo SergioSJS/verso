@@ -41,7 +41,7 @@ import { textCardActions } from "./textCard";
 import { MapsPanel } from "./mapsPanel";
 import { MapTools } from "./mapsTools";
 import { useScenes } from "./sceneLayer";
-import { hideLocal, type ShownTracing, type Tracing, tracingOf } from "./tracing";
+import { hideLocal, keepShown, type ShownTracing, type Tracing, tracingLook, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
 import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
 import { useRevealed } from "./revealed";
@@ -427,10 +427,13 @@ function Board({
         // skipping deleted selected element", the board stress test,
         // 2026-10-14). Called from a task of the room's own (`pull`), never
         // from inside a render.
+        // A traced element the others changed, shown here, stays shown.
+        const remoteIds = new Set(remote.map((e) => e.id));
+        const drawn = keepShown(merged as unknown as ExcalidrawElement[], remoteIds, shownTrace.current, (e) => newElementWith(e, tracingLook(true)));
         flushSync(() =>
           own((b) =>
             b.updateScene({
-              elements: merged as never,
+              elements: drawn as never,
               ...(Object.keys(appState).length > 0 ? { appState: appState as never } : {}),
               captureUpdate: CaptureUpdateAction.NEVER,
             }),

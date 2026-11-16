@@ -9,6 +9,7 @@ import { isBarePicture } from "./cards";
 import { plainOf, wrapLines } from "./export";
 import { cardCrop, cardText, type Crop, type El, isNode, isPage, nodeData, nodeName, pageOrigin } from "./model";
 import { BoardHost } from "./types";
+import { allHidden } from "./tracing";
 import { ext, IMAGE, kindOf } from "../paths";
 import { Api } from "./view";
 
@@ -89,7 +90,8 @@ export async function pictureOf(host: BoardHost, file: string, id: string, files
  *  the order; `only`: the selection and what belongs to it. */
 export async function pictureScene(api: Api, host: BoardHost, only: readonly string[] | null, omit: ReadonlySet<string> | null = null): Promise<{ elements: ExcalidrawElement[]; files: Record<string, unknown> }> {
   const s = host.strings;
-  let all = api.getSceneElements() as readonly ExcalidrawElement[];
+  // The tracing as the file holds it, hidden, whatever this window shows.
+  let all = allHidden(api.getSceneElements() as readonly ExcalidrawElement[]);
   // The secret cards a writer asked to leave out (ADR 0090 item 6), and
   // what is bound to them.
   if (omit) all = all.filter((e) => !omit.has(e.id) && !("containerId" in e && e.containerId && omit.has(e.containerId as string)));
