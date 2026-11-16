@@ -222,13 +222,14 @@ test("the words, in both languages, the same keys", () => {
   assert.notEqual(pt.makeScene, en.makeScene);
 });
 
+const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_keys.rs", import.meta.url), "utf8");
+const list = (name) => {
+  const m = new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust);
+  assert.ok(m, name);
+  return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+};
+
 test("every `verso` key the board writes is classed by the core's inventory (N-I3)", () => {
-  const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_keys.rs", import.meta.url), "utf8");
-  const list = (name) => {
-    const m = new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust);
-    assert.ok(m, name);
-    return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
-  };
   const node = new Set([...list("NODE_SERVED"), ...list("NODE_GONE"), ...list("NODE_CUT")]);
   const edge = new Set(list("EDGE_SERVED"));
   // The style rules' keys (derived), and the flags and values the board
@@ -237,4 +238,39 @@ test("every `verso` key the board writes is classed by the core's inventory (N-I
   for (const k of [...model.STYLE_KEYS.edge, "relation", "fromPoint", "toPoint"]) assert.ok(edge.has(k), `an edge's verso.${k} is not classed`);
   const drawn = new Set([...list("DRAWN_SERVED"), ...list("DRAWN_GONE")]);
   for (const k of ["secret", "traced"]) assert.ok(drawn.has(k), k);
+});
+
+test("every key the board writes outside `verso` is JSON Canvas's own, served by the core (T0)", () => {
+  const nodeOut = new Set([...list("NODE_CANVAS"), "verso"]);
+  const edgeOut = new Set([...list("EDGE_CANVAS"), "verso"]);
+  const nodeVerso = new Set([...list("NODE_SERVED"), ...list("NODE_GONE"), ...list("NODE_CUT")]);
+  const edgeVerso = new Set(list("EDGE_SERVED"));
+  const nodes = [
+    model.newNode("file", "A.md", [0, 0], "f"),
+    model.newNode("text", "texto", [400, 0], "t"),
+    model.newNode("link", "https://example.org", [800, 0], "l", true),
+    model.textCardAt("outro", [0, 400], "t2"),
+    { id: "g", type: "group", x: -50, y: -50, width: 1400, height: 900, label: "Grupo" },
+  ];
+  const edges = [{ id: "e", fromNode: "f", toNode: "t", fromSide: "right", toSide: "left", fromEnd: "none", toEnd: "arrow", color: "2", label: "liga" }];
+  const doc = { nodes, edges };
+  // Moved, recoloured and restyled, so the write sets every key it writes.
+  const els = model.toElements(doc).map((e) => ({ isDeleted: false, ...e, x: e.x + 3, strokeColor: "#123456", strokeWidth: 4, opacity: 50 }));
+  const written = model.fromElements(els, doc);
+  const d = dungeon.readDungeon(JSON.parse(readFileSync(new URL("./watabou/swamp_citadel_of_uadjed.json", import.meta.url), "utf8")));
+  const box = { x: 0, y: 0, width: 400, height: 320 };
+  const fit = { shown: { name: "s.png", kind: "png", width: 10, height: 8 }, box, cells: [40, 0, 0, 40, 0, 0], turned: 0 };
+  const imported = draw.dungeonBoard(d, "D/D.md", { path: "D/s.png", fit, hash: "ab".repeat(32) }, "pt-BR");
+  for (const b of [written, imported]) {
+    assert.ok(b.nodes.length > 0);
+    for (const n of b.nodes) {
+      for (const k of Object.keys(n)) assert.ok(nodeOut.has(k), `a node's ${k} is not JSON Canvas's (served by the core)`);
+      for (const k of Object.keys(n.verso ?? {})) assert.ok(nodeVerso.has(k), `a node's verso.${k} is not classed`);
+    }
+    for (const e of b.edges ?? []) {
+      for (const k of Object.keys(e)) assert.ok(edgeOut.has(k), `an edge's ${k} is not JSON Canvas's (served by the core)`);
+      for (const k of Object.keys(e.verso ?? {})) assert.ok(edgeVerso.has(k), `an edge's verso.${k} is not classed`);
+    }
+  }
+  assert.equal(written.edges.length, 1);
 });

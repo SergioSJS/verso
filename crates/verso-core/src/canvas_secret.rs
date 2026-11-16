@@ -13,8 +13,8 @@
 //!
 //! One pure function, [`project`]: text in, text out, no IO. It
 //!
-//! - leaves a board with no secret node **as it is, byte for byte**, so a
-//!   reader's hash, size and time are the file's;
+//! - leaves a board with nothing a reader is not served **as it is, byte
+//!   for byte**, so a reader's hash, size and time are the file's;
 //! - leaves every other node, edge and drawn element exactly as read (the
 //!   file is written back in Obsidian's layout with every token that did
 //!   not change kept, `canvas.rs`);
@@ -51,6 +51,14 @@
 //! Of a node's own `verso`, a scene's `verso.scene` (ADR 0121 T1) is served
 //! only through the sub-allowlist of `canvas_scene`: its grid, never its
 //! map, its drift record nor a key a later step writes (fog, walls, lights).
+//!
+//! And of every node, edge and drawn element only the keys the inventory
+//! of `canvas_keys` classes (ADR 0121 T0's second half, decided
+//! 2026-11-16): a key of its `verso` the inventory does not list, and a key
+//! of a node or an edge outside `verso` that JSON Canvas does not define
+//! (another program's data on a card), are left out (fails closed). The
+//! player's projection in the server (`board_sight`) cuts by the same
+//! lists.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -206,6 +214,18 @@ fn nodes_of(root: &Json) -> Vec<&Json> {
     out
 }
 
+/// The edges of every `edges` array of the root (a key written twice
+/// included).
+fn edges_of(root: &Json) -> Vec<&Json> {
+    let mut out = Vec::new();
+    for list in all(root, "edges") {
+        if let Json::Array(items) = list {
+            out.extend(items.iter());
+        }
+    }
+    out
+}
+
 /// What a canvas hides from a reader.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Hidden {
@@ -221,7 +241,8 @@ pub struct Hidden {
     /// note's projection.
     pub texts: bool,
     /// Whether the board holds a key a reader is not served (the module's
-    /// allowlist): `verso.walls`, any key this build does not know, or a
+    /// allowlist): `verso.walls`, any key this build does not know — at the
+    /// top, or on a node, an edge or a drawn element (`canvas_keys`) — or a
     /// scene's key outside its own (`canvas_scene`).
     pub keys: bool,
     /// Whether some drawn element is secret itself ([`drawn_is_secret`]).
@@ -267,7 +288,14 @@ pub fn hidden_of(root: &Json) -> Hidden {
     hidden.groups = shut.difference(&open).map(|g| (*g).to_owned()).collect();
     // A scene's keys (ADR 0121 T1) are cut to their own allowlist.
     let scenes = nodes.iter().any(|n| crate::canvas_scene::needs_cut(n));
-    hidden.keys = holds_unserved_key(root) || scenes;
+    // Of every node, edge and drawn element, the inventory's keys alone.
+    use crate::canvas_keys::{Kind, needs_cut};
+    let items = nodes.iter().any(|n| needs_cut(Kind::Node, n))
+        || edges_of(root).into_iter().any(|e| needs_cut(Kind::Edge, e))
+        || drawn_of(root)
+            .into_iter()
+            .any(|d| needs_cut(Kind::Drawn, d));
+    hidden.keys = holds_unserved_key(root) || scenes || items;
     hidden.drawn = drawn_of(root).into_iter().any(drawn_is_secret);
     hidden
 }
@@ -386,16 +414,22 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                 for node in items.iter_mut() {
                     project_text(node);
                     crate::canvas_scene::cut(node);
+                    crate::canvas_keys::cut(crate::canvas_keys::Kind::Node, node);
                 }
             }
-            ("edges", Json::Array(items)) => items.retain(|e| {
-                let touches = |side: &str| {
-                    all(e, side)
-                        .filter_map(Json::as_str)
-                        .any(|id| hidden.nodes.contains(id))
-                };
-                !(touches("fromNode") || touches("toNode"))
-            }),
+            ("edges", Json::Array(items)) => {
+                items.retain(|e| {
+                    let touches = |side: &str| {
+                        all(e, side)
+                            .filter_map(Json::as_str)
+                            .any(|id| hidden.nodes.contains(id))
+                    };
+                    !(touches("fromNode") || touches("toNode"))
+                });
+                for edge in items.iter_mut() {
+                    crate::canvas_keys::cut(crate::canvas_keys::Kind::Edge, edge);
+                }
+            }
             ("verso", Json::Object(inner)) => {
                 inner.retain(|(k, _)| PUBLIC_VERSO_KEYS.contains(&k.as_str()));
                 for (k, v) in inner.iter_mut() {
@@ -410,6 +444,9 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                             at += 1;
                             keep
                         });
+                        for element in drawing.iter_mut() {
+                            crate::canvas_keys::cut(crate::canvas_keys::Kind::Drawn, element);
+                        }
                     }
                 }
             }
@@ -450,8 +487,8 @@ fn may_hold_secret(text: &str) -> bool {
 }
 
 /// `text`, a `.canvas` file, as a UniVerso serves a reader (see the
-/// module's documentation): the text itself when the board has no secret
-/// node.
+/// module's documentation): the text itself when the board holds nothing
+/// a reader is not served.
 #[must_use]
 pub fn project(text: &str) -> Cow<'_, str> {
     match Canvas::parse(text) {
@@ -765,6 +802,70 @@ mod tests {
         // Only public keys: the board is served as it is.
         let fine = r#"{"nodes":[{"id":"s","type":"group","x":0,"y":0,"width":8,"height":6,"verso":{"scene":{"version":1,"grid":{"type":"hex-flat","size":50}}}}]}"#;
         assert!(matches!(project(fine), Cow::Borrowed(_)));
+    }
+
+    /// ADR 0121 T0's second half (decided 2026-11-16): of a node, an edge
+    /// and a drawn element a reader is served only the keys the inventory
+    /// (`canvas_keys`) classes, and JSON Canvas's own.
+    #[test]
+    fn a_reader_is_served_only_the_keys_the_inventory_knows() {
+        use crate::canvas_keys::{EDGE_CANVAS, EDGE_SERVED, NODE_CANVAS, NODE_SERVED};
+        let listed = |keys: &[&str]| -> String {
+            keys.iter()
+                .map(|k| format!("\"{k}\":\"zk{k}\""))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let node_out: Vec<&str> = NODE_CANVAS
+            .iter()
+            .copied()
+            .filter(|k| !["id", "type"].contains(k))
+            .collect();
+        let edge_out: Vec<&str> = EDGE_CANVAS
+            .iter()
+            .copied()
+            .filter(|k| !["id", "fromNode", "toNode"].contains(k))
+            .collect();
+        let board = format!(
+            r#"{{"nodes":[
+            {{"id":"a","type":"text",{},"zqoutside":{{"plugin":1}},"verso":{{{},"zqversokey":1}}}},
+            {{"id":"b","type":"file","file":"B.md","x":0,"y":0,"width":9,"height":9}}
+            ],"edges":[
+            {{"id":"e","fromNode":"a","toNode":"b",{},"zqedgeout":1,"verso":{{{},"zqedgeverso":1}}}}
+            ],"verso":{{"version":1,"drawing":[
+            {{"id":"d","type":"line","x":0,"y":0,"zkexcalidraw":1,"customData":{{"zkother":1,"verso":{{"traced":true,"zqdrawnkey":1}}}}}}
+            ]}}}}"#,
+            listed(&node_out),
+            listed(&NODE_SERVED),
+            listed(&edge_out),
+            listed(&EDGE_SERVED),
+        );
+        assert!(
+            has_secret(&board),
+            "a board with an unknown key is projected"
+        );
+        let shown = project(&board).into_owned();
+        for word in [
+            "zqoutside",
+            "zqversokey",
+            "zqedgeout",
+            "zqedgeverso",
+            "zqdrawnkey",
+        ] {
+            assert!(!shown.contains(word), "{word} reached the reader: {shown}");
+        }
+        for k in node_out
+            .iter()
+            .chain(&NODE_SERVED)
+            .chain(&edge_out)
+            .chain(&EDGE_SERVED)
+        {
+            assert!(shown.contains(&format!("zk{k}")), "{k} was lost: {shown}");
+        }
+        for word in ["zkexcalidraw", "zkother", "\"traced\"", "\"B.md\""] {
+            assert!(shown.contains(word), "{word} was lost: {shown}");
+        }
+        assert_eq!(project(&shown), shown);
     }
 
     #[test]

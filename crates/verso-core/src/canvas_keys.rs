@@ -2,26 +2,41 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The inventory of the keys Verso writes under a board's `verso`, outside
-//! its top level (the second reading of ADR 0121, N-I3; taken on
+//! The inventory of the keys a player is served of a board's nodes, edges
+//! and drawn elements (ADR 0121 item 1 and step T0, N-I3; taken on
 //! 2026-11-15 from the window's code: `board/model.ts`, `board/maps.ts`,
 //! `board/scene.ts`, `watabou/draw.ts`, `watabou/trace.ts`, the edge's
-//! relation in `board/view.tsx`). Each key is classed by what a player (a
-//! reader on a UniVerso, or a table's player in a board's room) is served
-//! of it today:
+//! relation in `board/view.tsx`). Each key Verso writes under a node's, an
+//! edge's or a drawn element's `verso` (`customData.verso` for a drawn
+//! element) is classed by what a player (a reader on a UniVerso, or a
+//! table's player in a board's room) is served of it:
 //!
 //! - **served** as written: a card's look and kind, a pin, a map, a crop;
 //! - **the node left out**: `secret` (the whole node is Gone, ADR 0090);
 //! - **cut**: `scene`, served only through its own allowlist
 //!   (`canvas_scene`, ADR 0121 T1).
 //!
-//! What this inventory does not yet decide (ADR 0121 T0's second half, the
-//! maintainer's to confirm, N-I3): whether a key of a node's `verso` that is
-//! **not** listed here — another program's, or a later Verso's — is served
-//! (today it is, as every Open node is served whole), and the keys of a
-//! node outside `verso` that JSON Canvas does not define. A key the window
-//! writes and this list does not class fails the window's test
-//! (`app/ui/test/scene.test.mjs`), which reads these lists from here.
+//! **An allowlist, everywhere, failing closed** (decided by the maintainer
+//! on 2026-11-16, ADR 0121 T0's second half): a key of a node's, an edge's
+//! or a drawn element's `verso` that this inventory does not class — a
+//! later Verso's, a plugin's — is **not served** to a player; nor is a key
+//! of a node or an edge **outside** `verso` that JSON Canvas 1.0 does not
+//! define ([`NODE_CANVAS`], [`EDGE_CANVAS`]: another program's data on a
+//! card). Verso itself writes nothing else outside `verso` on a node or an
+//! edge (`fromElements` in `board/model.ts`; the keys `versoExtra`,
+//! `versoNote` and `versoRel` of `canvas.rs`'s tests are a probe of
+//! another program's keys, which a write keeps, and which Verso never
+//! writes). A drawn element's own keys are Excalidraw's and are served; of
+//! it only its `verso` and its `customData.verso` are classed. The same
+//! lists cut a reader's projection (`canvas_secret`) and a player's
+//! (`board_sight` in the server), and the server refuses a player's edit
+//! that brings a key outside them (`board_sight::check`, `lay_over`). A
+//! key the window writes and these lists do not class fails the window's
+//! test (`app/ui/test/scene.test.mjs`), which reads them from here.
+
+use serde_json::Value;
+
+use crate::canvas::Json;
 
 /// The keys of a node's `verso` a player is served as written.
 pub const NODE_SERVED: [&str; 16] = [
@@ -75,9 +90,254 @@ pub const EDGE_SERVED: [&str; 15] = [
 pub const DRAWN_SERVED: [&str; 1] = ["traced"];
 pub const DRAWN_GONE: [&str; 1] = ["secret"];
 
+/// The keys of a node outside `verso` a player is served: JSON Canvas 1.0's
+/// own (every node's, a text node's, a file node's, a link node's, a
+/// group's). The only ones Verso writes there, with `verso` itself.
+pub const NODE_CANVAS: [&str; 14] = [
+    "id",
+    "type",
+    "x",
+    "y",
+    "width",
+    "height",
+    "color",
+    "text",
+    "file",
+    "subpath",
+    "url",
+    "label",
+    "background",
+    "backgroundStyle",
+];
+
+/// The keys of an edge outside `verso` a player is served: JSON Canvas
+/// 1.0's own, the only ones Verso writes there with `verso` itself.
+pub const EDGE_CANVAS: [&str; 9] = [
+    "id", "fromNode", "fromSide", "fromEnd", "toNode", "toSide", "toEnd", "color", "label",
+];
+
+/// Verso's own key on a node, an edge or a drawn element (and in a drawn
+/// element's `customData`): served as an object, its keys classed above.
+pub const VERSO: &str = "verso";
+
+/// What an item of a board is, for the keys it is served.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A node (a card, a group).
+    Node,
+    /// An edge.
+    Edge,
+    /// A drawn element (Excalidraw's, in `verso.drawing` or a room).
+    Drawn,
+}
+
+impl Kind {
+    /// Whether a key at the item's own level is served (`verso` aside).
+    #[must_use]
+    pub fn outside(self, key: &str) -> bool {
+        match self {
+            Self::Node => NODE_CANVAS.contains(&key),
+            Self::Edge => EDGE_CANVAS.contains(&key),
+            // Excalidraw's own keys: served as drawn.
+            Self::Drawn => true,
+        }
+    }
+
+    /// Whether a key of the item's `verso` is classed (served, cut or
+    /// what leaves the item out — each judged where it is).
+    #[must_use]
+    pub fn in_verso(self, key: &str) -> bool {
+        match self {
+            Self::Node => {
+                NODE_SERVED.contains(&key) || NODE_GONE.contains(&key) || NODE_CUT.contains(&key)
+            }
+            Self::Edge => EDGE_SERVED.contains(&key),
+            Self::Drawn => DRAWN_SERVED.contains(&key) || DRAWN_GONE.contains(&key),
+        }
+    }
+}
+
+fn entries(of: &Json) -> &[(String, Json)] {
+    match of {
+        Json::Object(e) => e,
+        _ => &[],
+    }
+}
+
+/// Whether a `verso` object holds a key the inventory does not class (or
+/// is no object at all).
+fn verso_needs_cut(kind: Kind, verso: &Json) -> bool {
+    !matches!(verso, Json::Object(_)) || entries(verso).iter().any(|(k, _)| !kind.in_verso(k))
+}
+
+/// Whether the item (read as the file's projection reads it: every key
+/// written twice counted) holds a key a player is not served.
+#[must_use]
+pub fn needs_cut(kind: Kind, item: &Json) -> bool {
+    entries(item).iter().any(|(k, v)| {
+        if k == VERSO {
+            return verso_needs_cut(kind, v);
+        }
+        if !kind.outside(k) {
+            return true;
+        }
+        kind == Kind::Drawn
+            && k == "customData"
+            && entries(v)
+                .iter()
+                .any(|(ck, cv)| ck == VERSO && verso_needs_cut(kind, cv))
+    })
+}
+
+fn cut_verso_of(kind: Kind, of: &mut Json) {
+    if let Json::Object(e) = of {
+        e.retain(|(k, v)| k != VERSO || matches!(v, Json::Object(_)));
+        for (k, v) in e.iter_mut() {
+            if k == VERSO
+                && let Json::Object(inner) = v
+            {
+                inner.retain(|(ik, _)| kind.in_verso(ik));
+            }
+        }
+    }
+}
+
+/// The item cut to the keys a player is served (the module's lists).
+pub fn cut(kind: Kind, item: &mut Json) {
+    if let Json::Object(e) = item {
+        e.retain(|(k, _)| k == VERSO || kind.outside(k));
+    }
+    cut_verso_of(kind, item);
+    if kind == Kind::Drawn
+        && let Json::Object(e) = item
+    {
+        for (k, v) in e.iter_mut() {
+            if k == "customData" {
+                cut_verso_of(kind, v);
+            }
+        }
+    }
+}
+
+/// Where a key a player is not served sits in an item read by serde: its
+/// path from the item (`["zq"]`, `["verso", "token"]`,
+/// `["customData", "verso", "x"]`; a `verso` that is no object is
+/// `["verso"]` whole), and its value.
+pub type Unserved = Vec<(Vec<String>, Value)>;
+
+fn unserved_verso(kind: Kind, path: &[&str], v: &Value, out: &mut Unserved) {
+    let at = |k: &str| {
+        let mut p: Vec<String> = path.iter().map(|s| (*s).to_owned()).collect();
+        p.push(k.to_owned());
+        p
+    };
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                if !kind.in_verso(k) {
+                    out.push((at(k), x.clone()));
+                }
+            }
+        }
+        _ => out.push((path.iter().map(|s| (*s).to_owned()).collect(), v.clone())),
+    }
+}
+
+/// The keys of an item read by serde that a player is not served.
+#[must_use]
+pub fn unserved(kind: Kind, item: &Value) -> Unserved {
+    let mut out = Unserved::new();
+    let Some(m) = item.as_object() else {
+        return out;
+    };
+    for (k, v) in m {
+        if k == VERSO {
+            unserved_verso(kind, &[VERSO], v, &mut out);
+        } else if !kind.outside(k) {
+            out.push((vec![k.clone()], v.clone()));
+        }
+    }
+    if kind == Kind::Drawn
+        && let Some(v) = m
+            .get("customData")
+            .and_then(Value::as_object)
+            .and_then(|c| c.get(VERSO))
+    {
+        unserved_verso(kind, &["customData", VERSO], v, &mut out);
+    }
+    out
+}
+
+fn value_at<'a>(item: &'a Value, path: &[String]) -> Option<&'a Value> {
+    path.iter().try_fold(item, |v, k| v.as_object()?.get(k))
+}
+
+fn remove_at(v: &mut Value, path: &[String]) {
+    let Some(m) = v.as_object_mut() else {
+        return;
+    };
+    match path {
+        [last] => {
+            m.remove(last);
+        }
+        [first, rest @ ..] => {
+            if let Some(next) = m.get_mut(first) {
+                remove_at(next, rest);
+            }
+        }
+        [] => {}
+    }
+}
+
+/// [`cut`] for an item read by serde (a key is written once there).
+pub fn cut_value(kind: Kind, item: &mut Value) {
+    for (path, _) in unserved(kind, item) {
+        remove_at(item, &path);
+    }
+}
+
+/// Whether `now`, an item a player sent, brings a key they are not served
+/// that `was` (the item as it is, `None` for a new one) does not hold as
+/// it is: a key the game master wrote, carried back unchanged, is none.
+#[must_use]
+pub fn brings_unserved(kind: Kind, was: Option<&Value>, now: &Value) -> bool {
+    unserved(kind, now)
+        .iter()
+        .any(|(path, v)| was.and_then(|w| value_at(w, path)) != Some(v))
+}
+
+/// `now`, an item a player sent, with the keys they are not served laid
+/// back from `was`, the item as it is: what they were never shown is not
+/// theirs to remove. A place that is no object in `now` is left as it is.
+pub fn lay_back(kind: Kind, was: &Value, now: &mut Value) {
+    for (path, v) in unserved(kind, was) {
+        insert_at(now, &path, v);
+    }
+}
+
+fn insert_at(at: &mut Value, path: &[String], v: Value) {
+    let Some(m) = at.as_object_mut() else {
+        return;
+    };
+    match path {
+        [last] => {
+            m.insert(last.clone(), v);
+        }
+        [first, rest @ ..] => {
+            let next = m
+                .entry(first.clone())
+                .or_insert_with(|| Value::Object(serde_json::Map::new()));
+            insert_at(next, rest, v);
+        }
+        [] => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas::Canvas;
+    use serde_json::json;
 
     #[test]
     fn a_key_is_classed_once() {
@@ -92,5 +352,94 @@ mod tests {
         node.dedup();
         assert_eq!(node.len(), n);
         assert!(crate::canvas_scene::PUBLIC_SCENE_KEYS.contains(&"grid"));
+        assert!(!NODE_CANVAS.contains(&VERSO) && !EDGE_CANVAS.contains(&VERSO));
+    }
+
+    #[test]
+    fn an_item_is_cut_to_its_lists_by_both_readings() {
+        let node = json!({ "id": "a", "type": "text", "text": "t", "x": 1, "y": 2, "width": 3,
+            "height": 4, "color": "1", "zqout": 1,
+            "verso": { "pin": true, "groups": ["g"], "zqtoken": { "hp": 3 } } });
+        let edge = json!({ "id": "e", "fromNode": "a", "toNode": "b", "label": "l", "zqrel": 2,
+            "verso": { "relation": "r", "zqteleport": "x" } });
+        let drawn = json!({ "id": "d", "type": "line", "x": 0, "strokeStyle": "dashed",
+            "customData": { "other": 1, "verso": { "traced": true, "zqwall": 1 } },
+            "verso": { "zqmine": 1 } });
+        for (kind, item, gone, kept) in [
+            (
+                Kind::Node,
+                &node,
+                &["zqout", "zqtoken"][..],
+                &["\"pin\"", "\"groups\"", "\"color\"", "\"text\""][..],
+            ),
+            (
+                Kind::Edge,
+                &edge,
+                &["zqrel", "zqteleport"][..],
+                &["\"relation\"", "\"label\"", "\"fromNode\""][..],
+            ),
+            (
+                Kind::Drawn,
+                &drawn,
+                &["zqwall", "zqmine"][..],
+                &["\"traced\"", "\"other\"", "\"strokeStyle\""][..],
+            ),
+        ] {
+            let mut v = item.clone();
+            assert!(!unserved(kind, &v).is_empty());
+            cut_value(kind, &mut v);
+            assert!(unserved(kind, &v).is_empty());
+            let mut j = Canvas::parse(&item.to_string()).unwrap().root;
+            assert!(needs_cut(kind, &j));
+            cut(kind, &mut j);
+            assert!(!needs_cut(kind, &j));
+            let written = Canvas {
+                root: j,
+                trailing: String::new(),
+            }
+            .write();
+            for text in [v.to_string(), written] {
+                for w in gone {
+                    assert!(!text.contains(w), "{w}: {text}");
+                }
+                for w in kept {
+                    assert!(text.contains(w), "{w}: {text}");
+                }
+            }
+        }
+        // A `verso` that is no object is left out whole.
+        let odd = json!({ "id": "a", "type": "text", "verso": "zqodd" });
+        let mut v = odd.clone();
+        cut_value(Kind::Node, &mut v);
+        assert_eq!(v, json!({ "id": "a", "type": "text" }));
+    }
+
+    #[test]
+    fn what_a_player_was_never_shown_is_laid_back_and_never_brought() {
+        let was = json!({ "id": "a", "type": "text", "text": "t", "zqout": 1,
+            "verso": { "pin": true, "zqtoken": 3 } });
+        let mut shown = was.clone();
+        cut_value(Kind::Node, &mut shown);
+        // An honest edit of what they see: nothing brought, the rest laid back.
+        let mut edited = shown.clone();
+        edited["text"] = json!("novo");
+        assert!(!brings_unserved(Kind::Node, Some(&was), &edited));
+        lay_back(Kind::Node, &was, &mut edited);
+        assert_eq!(edited["zqout"], 1);
+        assert_eq!(edited["verso"]["zqtoken"], 3);
+        assert_eq!(edited["text"], "novo");
+        // Carried back unchanged: none brought; changed or new: brought.
+        assert!(!brings_unserved(Kind::Node, Some(&was), &was));
+        let mut token = shown.clone();
+        token["verso"]["token"] = json!({ "owner": "ana" });
+        assert!(brings_unserved(Kind::Node, Some(&was), &token));
+        let mut changed = was.clone();
+        changed["verso"]["zqtoken"] = json!(4);
+        assert!(brings_unserved(Kind::Node, Some(&was), &changed));
+        assert!(brings_unserved(Kind::Node, None, &was));
+        // Laid back where the player dropped `verso` whole.
+        let mut bare = json!({ "id": "a", "type": "text" });
+        lay_back(Kind::Node, &was, &mut bare);
+        assert_eq!(bare["verso"], json!({ "zqtoken": 3 }));
     }
 }
