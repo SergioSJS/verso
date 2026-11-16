@@ -702,3 +702,32 @@ fn a_game_master_drawing_fast_reaches_her_at_a_bounded_pace_and_whole() {
         assert!(updates as u128 <= most, "{updates} updates in {took:?}");
     });
 }
+
+/// What a player who edits the board draws reaches one who only sees it:
+/// live, and on joining after (e2e-server/board-players.spec.mjs, Bruno).
+#[test]
+fn what_a_player_who_edits_draws_reaches_one_who_only_sees() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let _gm = table(&mut m).await;
+        let (joined, ana, _) = join(&mut m.ana, LEAKS).await;
+        assert_eq!(joined["ok"]["read_only"], false, "{joined}");
+        let (_, bia, _) = join(&mut m.bia, READER_LEAKS).await;
+        let text = json!({
+            "type": "text", "index": "b9", "x": 0, "y": 300, "width": 50, "height": 25,
+            "text": "da Ana", "originalText": "da Ana", "containerId": null,
+            "frameId": null, "boundElements": null, "groupIds": [], "isDeleted": false,
+        });
+        let u = put(&ana.doc, "anatext", 1, 3, &text);
+        let (sent, _) = send(&mut m.ana, &u, LEAKS).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let heard = hear(&mut m.bia, 400, READER_LEAKS).await;
+        bia.take(&heard);
+        let seen = collab_board::elements(&bia.doc);
+        assert_eq!(seen["anatext"]["text"], "da Ana", "live: {seen:?}");
+        // Joined again, as a window that opens the board anew.
+        let (_, late, _) = join(&mut m.bia, READER_LEAKS).await;
+        let seen = collab_board::elements(&late.doc);
+        assert_eq!(seen["anatext"]["text"], "da Ana", "on joining: {seen:?}");
+    });
+}
