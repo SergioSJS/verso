@@ -1264,6 +1264,11 @@ rest below and in `manual-checks.md`.
    *Daqui*, *Do servidor* or *Os dois mudaram*; *Desfazer a junção* asks,
    then puts the server's version back and this device's in a conflict copy;
    a note changed since says so and offers no undo (e2e, `sync-merge.spec.mjs`).
+   A board edited offline on both devices merges by card: a card moved on one
+   and another card's text changed on the other give one board with both; the
+   same card moved on both is a conflict copy, and *Atividade recente* says
+   *o mesmo elemento do board mudou dos dois lados* (`tests_sync_merge.rs`,
+   `tests_boards.rs`).
    A note edited in the
    server's window and renamed there (or its folder renamed, or moved
    with others) arrives on this computer as a rename — *renomeado aqui*

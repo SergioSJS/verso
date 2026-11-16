@@ -317,15 +317,13 @@ not behave two ways; B7 and B8 each alone.
 sugestão"* (per element id, a later step), **Q8 (b)** (`.base` merged by key;
 other files stay copies), Q9 (a), Q10 (a), Q11 (a) as the last step. In V1 as
 row V.50, after the terminal and the music are polished (the maintainer,
-2026-11-01). Built 2026-11-15 except B7 (boards): see As built.
+2026-11-01). Built 2026-11-15 (B1–B6, B8) and 2026-11-16 (B7, boards): see As built.
 
 ## As built (2026-11-15, feat/after-beta3)
 
-Built by Opus 5.5 the day of acceptance, B1–B6 and B8; **B7 (boards) not
-built** — a `.canvas` changed on both sides stays a copy, as before (it
-never reaches the merge: `merges_by_block` answers `None` for it). The seam for B7 is `blocks::Kind` and `merges_by_block` in
-Rust, `Kind`/`mergesByBlock` in `blocks.ts`: a `Board` kind there, merged by
-node/edge id, is the whole of it.
+Built by Opus 5.5 the day of acceptance, B1–B6 and B8; B7 (boards) the
+next day, 2026-11-16, when the host, window and browser parts were brought
+together from the stopped agent's work.
 
 - **B2/B3, the merge** — `crates/verso-core/src/sync/blocks.rs` (splitter,
   Myers diff in linear space as diff-match-patch's bisection, the three-way
@@ -363,6 +361,17 @@ node/edge id, is the whole of it.
   edits, counts and marks included), `merged.ts`, IndexedDB `DB_VERSION` 2
   with `bases` and `merges`; the same three commands answered by the
   browser's copy (`manager.ts`).
+- **B7, boards** — `crates/verso-core/src/sync/boards.rs`, reached through
+  `blocks::Kind::Board` (`merges_by_block` answers it for `.canvas`): each
+  node and edge matched by `id`, item 5's rule per element, an element
+  changed on both sides or deleted against changed refused (`same_element`)
+  and the board a copy, the server's order with this device's new elements
+  after; the result written by `crate::canvas` (the board's own writer, ADR
+  0057 point 2) piece by piece for the marks and checked against
+  `Canvas::write`. In the browser `app/ui/src/web/offline/boards.ts`, with
+  the reader and writer of `canvas.rs` it needs, held to the board cases of
+  `sync-vectors.json` (`tests_boards.rs`: the cases and 120 random edits).
+  On a real server: `tests_sync_merge.rs`.
 - **B8, an outside edit into a live room** — no adapter of its own: the
   room's saves come down as downloads, so the base kept is the room's last
   save this device received, and the conflict path above merges the outside
@@ -400,3 +409,10 @@ Chosen in the code:
   twin (`offlineSync.test.mjs`) counts the same way. The merge's own
   properties are in `tests_blocks.rs`, the two-device cases on a real
   server in `tests_sync_merge.rs`.
+- **A board**: every top-level key other than `nodes` and `edges` — Verso's
+  own `verso` with the whole drawing, a key another tool wrote — is one
+  unit by item 5's rule, so a drawing changed on both sides makes the copy
+  (Q7 names only the nodes and edges); and only a board already in
+  Obsidian's layout, byte for byte, is merged: one in another layout is
+  rewritten only after a diff (0057 point 13), so it stays a copy
+  (`board`), as does one with an element without an `id` or an `id` twice.

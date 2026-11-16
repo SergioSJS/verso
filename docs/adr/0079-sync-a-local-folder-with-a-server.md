@@ -262,8 +262,9 @@ Accepted (2026-10-10, Status).
    `.base` changed on both sides is merged by block over the base's bytes
    each device now keeps — a block changed on both sides is a
    `> [!conflict]` callout in the note, not a copy — and the sync's log says
-   "merged" with its counts, or why the copy was made all the same; boards
-   and every other file stay copies.)*
+   "merged" with its counts, or why the copy was made all the same; a board
+   merges by element (its cards and edges by id, B7, built 2026-11-16), a
+   card changed on both sides a copy; every other file stays a copy.)*
 9. **Deletions**: a file deleted on one side and unchanged on the other is
    deleted there (into the folder's `.trash/` on the computer, as every
    deletion in Verso goes — [0080](0080-the-trash-with-expiry-and-restore.md)
