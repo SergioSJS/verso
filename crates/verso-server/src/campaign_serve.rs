@@ -249,12 +249,26 @@ fn veil_board(
         return EMPTY_BOARD.to_owned();
     }
     let lang = &veil.lang;
+    // A token of a hidden note with no public face (ADR 0121 T4, Q12): not
+    // there at all, nor its edges.
+    let mut gone: Vec<Value> = Vec::new();
     if let Some(nodes) = v["nodes"].as_array_mut() {
         for n in nodes {
             if let Some(file) = n["file"].as_str().map(str::to_owned) {
                 // A file that is not there is locked like a hidden one.
                 let reached = ws.reached_exact(&file);
                 if reached.as_ref().is_none_or(|r| hidden(veil, files, r)) {
+                    // A token of it: its public face alone, or nothing.
+                    if verso_core::canvas_token::is_token_value(n) {
+                        match verso_core::canvas_token::face_value(n) {
+                            Some(face) => *n = verso_core::canvas_token::face_node(n, &face),
+                            None => {
+                                gone.push(n["id"].clone());
+                                *n = Value::Null;
+                            }
+                        }
+                        continue;
+                    }
                     let text = campaign_text::locked_card(lang);
                     let (id, x, y, w, h) = (
                         n["id"].clone(),
@@ -271,6 +285,14 @@ fn veil_board(
                 let veiled = campaign_text::veil(t, &|x| fate(ws, veil, files, source, x), lang);
                 n["text"] = Value::String(veiled);
             }
+        }
+    }
+    if !gone.is_empty() {
+        if let Some(nodes) = v["nodes"].as_array_mut() {
+            nodes.retain(|n| !n.is_null());
+        }
+        if let Some(edges) = v["edges"].as_array_mut() {
+            edges.retain(|e| !gone.contains(&e["fromNode"]) && !gone.contains(&e["toNode"]));
         }
     }
     serde_json::to_string(&v).unwrap_or_else(|_| EMPTY_BOARD.to_owned())

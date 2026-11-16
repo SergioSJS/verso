@@ -38,17 +38,56 @@ fn element_file(v: &mut Value) -> Option<&mut Value> {
         .filter(|f| f.is_string())
 }
 
+/// The picture of a token's public face (ADR 0121 T4), a path from the
+/// owner's folder too, if the node has one.
+fn face_image(node: &mut Value) -> Option<&mut Value> {
+    node.get_mut("verso")?
+        .get_mut("token")?
+        .get_mut("image")
+        .filter(|f| f.is_string())
+}
+
+/// A token's face picture re-rooted at the share; one beside the share is
+/// taken off the face (its path would say what is beside it).
+fn face_out(scope: &Scope, node: &mut Value) {
+    let Some(slot) = face_image(node) else {
+        return;
+    };
+    match slot.as_str().and_then(|f| scope.to_rel(f)) {
+        Some(rel) => *slot = Value::String(rel),
+        None => {
+            if let Some(t) = node["verso"]["token"].as_object_mut() {
+                t.remove("image");
+            }
+        }
+    }
+}
+
+/// A token's face picture from a window of `scope`, joined to the share's.
+fn face_in(scope: &Scope, node: &mut Value) -> Result<(), ContractError> {
+    if let Some(slot) = face_image(node) {
+        let full = scope.to_full(slot.as_str().unwrap_or_default())?;
+        *slot = Value::String(full);
+    }
+    Ok(())
+}
+
 /// An element of a board room (`customData.canvas.file` in the owner's
 /// folder) as a window of `scope` is told it. `None` when its file is not
 /// in the share: the element is not told at all (the projection has made a
-/// locked card of it already; this is the net).
+/// locked card of it already; this is the net). A token's face picture is
+/// re-rooted the same way, or taken off when it lies beside the share.
 #[must_use]
 pub fn element_out(scope: &Scope, json: &str) -> Option<String> {
     let Ok(mut v) = serde_json::from_str::<Value>(json) else {
         return Some(json.to_owned());
     };
+    let face = v.pointer("/customData/canvas/verso/token/image").is_some();
+    if face && let Some(n) = v.pointer_mut("/customData/canvas") {
+        face_out(scope, n);
+    }
     let Some(slot) = element_file(&mut v) else {
-        return Some(json.to_owned());
+        return Some(if face { v.to_string() } else { json.to_owned() });
     };
     let rel = scope.to_rel(slot.as_str()?)?;
     *slot = Value::String(rel);
@@ -56,13 +95,17 @@ pub fn element_out(scope: &Scope, json: &str) -> Option<String> {
 }
 
 /// An element a window of `scope` made, as the room holds it: its card's
-/// path joined to the share's.
+/// path joined to the share's (and its token's face picture).
 pub fn element_in(scope: &Scope, json: &str) -> Result<String, ContractError> {
     let Ok(mut v) = serde_json::from_str::<Value>(json) else {
         return Ok(json.to_owned());
     };
+    let face = v.pointer("/customData/canvas/verso/token/image").is_some();
+    if face && let Some(n) = v.pointer_mut("/customData/canvas") {
+        face_in(scope, n)?;
+    }
     let Some(slot) = element_file(&mut v) else {
-        return Ok(json.to_owned());
+        return Ok(if face { v.to_string() } else { json.to_owned() });
     };
     let full = scope.to_full(slot.as_str().unwrap_or_default())?;
     *slot = Value::String(full);
@@ -86,17 +129,44 @@ fn file_of(node: &Value) -> Option<&str> {
 
 /// A board file's canvas, as a window of `scope` is told it: `canvas` (a
 /// parsed board whose cards name files of the owner's folder) re-rooted.
+/// A token of a file beside the share (ADR 0121 T4, Q12) is its public face
+/// alone, and with no face it is not told at all, nor its edges.
 pub fn canvas_out(scope: &Scope, canvas: &mut Value, words: &str) {
     let Some(nodes) = canvas.get_mut("nodes").and_then(Value::as_array_mut) else {
         return;
     };
-    for n in nodes {
-        let Some(file) = file_of(n) else { continue };
+    let mut gone: Vec<Value> = Vec::new();
+    nodes.retain_mut(|n| {
+        face_out(scope, n);
+        let Some(file) = file_of(n) else { return true };
         match scope.to_rel(file) {
             Some(rel) => n["file"] = Value::String(rel),
+            None if verso_core::canvas_token::is_token_value(n) => {
+                match verso_core::canvas_token::face_value(n) {
+                    Some(face) => *n = verso_core::canvas_token::face_node(n, &face),
+                    None => {
+                        gone.push(n["id"].clone());
+                        return false;
+                    }
+                }
+            }
             None => *n = locked(n, words),
         }
+        true
+    });
+    if !gone.is_empty()
+        && let Some(edges) = canvas.get_mut("edges").and_then(Value::as_array_mut)
+    {
+        edges.retain(|e| !gone.contains(&e["fromNode"]) && !gone.contains(&e["toNode"]));
     }
+}
+
+/// Whether a board's text holds a token, whose face may name a picture.
+fn holds_token(board: &Canvas) -> bool {
+    board
+        .nodes()
+        .iter()
+        .any(|n| n.get("verso").and_then(|v| v.get("token")).is_some())
 }
 
 /// A board file's canvas a window of `scope` made, for the owner's folder.
@@ -105,6 +175,7 @@ pub fn canvas_in(scope: &Scope, canvas: &mut Value) -> Result<(), ContractError>
         return Ok(());
     };
     for n in nodes {
+        face_in(scope, n)?;
         if let Some(rel) = file_of(n) {
             n["file"] = Value::String(scope.to_full(rel)?);
         }
@@ -257,10 +328,11 @@ pub fn text_out(scope: &Scope, text: &str, words: &str) -> String {
             .iter()
             .filter_map(|n| n.get("file").and_then(Json::as_str))
             .collect();
-        if nodes.is_empty() {
+        let token = holds_token(&board);
+        if nodes.is_empty() && !token {
             return text.to_owned();
         }
-        if nodes.iter().all(|f| scope.to_rel(f).is_some()) {
+        if !token && nodes.iter().all(|f| scope.to_rel(f).is_some()) {
             let mut swap = |f: &str| Ok(scope.to_rel(f).unwrap_or_default());
             if let Ok(Some(done)) = spliced(text, &board, &mut swap) {
                 return done;
@@ -306,7 +378,7 @@ pub fn text_in(scope: &Scope, disk: Option<&str>, theirs: &str) -> Result<String
         .nodes()
         .iter()
         .any(|n| matches!(n.get("file"), Some(Json::String(_))));
-    if outside.is_empty() {
+    if outside.is_empty() && !holds_token(&board) {
         if !has_files {
             return Ok(theirs.to_owned());
         }
@@ -319,6 +391,7 @@ pub fn text_in(scope: &Scope, disk: Option<&str>, theirs: &str) -> Result<String
         serde_json::from_str(theirs).map_err(|_| verso_service::refused("not a board"))?;
     canvas_in(scope, &mut value)?;
     lay_back(&mut value, &outside);
+    lay_back_edges(&mut value, disk, &outside);
     laid(theirs, &value).ok_or_else(|| verso_service::refused("not a board"))
 }
 
@@ -353,6 +426,38 @@ fn lay_back(value: &mut Value, outside: &[Value]) {
         match at {
             Some(i) => nodes[i] = o.clone(),
             None => nodes.push(o.clone()),
+        }
+    }
+}
+
+/// The edges of `disk` that touch a token of `outside` with no public face,
+/// put back into `value`'s when the window has none of their id: the
+/// window was never told them (`canvas_out`), so dropping them is not its.
+fn lay_back_edges(value: &mut Value, disk: Option<&str>, outside: &[Value]) {
+    let faceless: Vec<&Value> = outside
+        .iter()
+        .filter(|n| {
+            verso_core::canvas_token::is_token_value(n)
+                && verso_core::canvas_token::face_value(n).is_none()
+        })
+        .map(|n| &n["id"])
+        .collect();
+    if faceless.is_empty() {
+        return;
+    }
+    let Some(disk) = disk.and_then(|d| serde_json::from_str::<Value>(d).ok()) else {
+        return;
+    };
+    if !value["edges"].is_array() {
+        value["edges"] = json!([]);
+    }
+    let Some(edges) = value["edges"].as_array_mut() else {
+        return;
+    };
+    for e in disk["edges"].as_array().into_iter().flatten() {
+        let touches = faceless.contains(&&e["fromNode"]) || faceless.contains(&&e["toNode"]);
+        if touches && !edges.iter().any(|w| w.get("id") == e.get("id")) {
+            edges.push(e.clone());
         }
     }
 }
@@ -458,5 +563,49 @@ mod tests {
         v["nodes"].as_array_mut().unwrap().remove(1);
         let saved = text_in(&s, Some(DISK), &v.to_string()).unwrap();
         assert!(saved.contains("Fora/Segredo"), "{saved}");
+    }
+
+    #[test]
+    fn a_token_beside_the_share_is_its_face_alone_or_nothing() {
+        // ADR 0121 T4: a token of a file outside the share is served as its
+        // public face, its picture re-rooted or taken off; with no face it
+        // is not told, nor its edges — and the window's save keeps both.
+        let s = scope();
+        let disk = r#"{"nodes":[
+            {"id":"t-face","type":"file","file":"Fora/Barao.md","x":0,"y":0,"width":70,"height":70,"color":"3",
+             "verso":{"token":{"size":1,"name":"Vulto","image":"Fora/rosto.png","light":{"zq":1}}}},
+            {"id":"zqnoface","type":"file","file":"Fora/Barao.md","x":0,"y":0,"width":70,"height":70,
+             "verso":{"token":{"size":1}}},
+            {"id":"t-in","type":"file","file":"Ruínas de Valdor/Ana.md","x":0,"y":0,"width":70,"height":70,
+             "verso":{"token":{"size":1,"name":"Ana","image":"Ruínas de Valdor/Rostos/ana.png"}}}
+        ],"edges":[{"id":"zqedge","fromNode":"zqnoface","toNode":"t-in"}]}"#;
+        let out = text_out(&s, disk, "LOCKED");
+        for leak in ["Fora", "Barao", "zqnoface", "zqedge", "Valdor"] {
+            assert!(!out.contains(leak), "{leak} in {out}");
+        }
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["nodes"][0]["text"], "Vulto");
+        assert!(v["nodes"][0]["verso"]["token"].get("image").is_none());
+        assert_eq!(v["nodes"][1]["verso"]["token"]["image"], "Rostos/ana.png");
+        assert_eq!(v["nodes"][1]["file"], "Ana.md");
+        let saved = text_in(&s, Some(disk), &out).unwrap();
+        let w: Value = serde_json::from_str(&saved).unwrap();
+        let d: Value = serde_json::from_str(disk).unwrap();
+        for n in d["nodes"].as_array().unwrap() {
+            assert!(
+                w["nodes"].as_array().unwrap().contains(n),
+                "{n} lost: {saved}"
+            );
+        }
+        assert_eq!(w["edges"], d["edges"]);
+        // In a room: the face's picture re-rooted, or taken off.
+        let held = r#"{"id":"t","customData":{"canvas":{"id":"t","type":"text","text":"Vulto","verso":{"token":{"image":"Fora/rosto.png"}}}}}"#;
+        let told = element_out(&s, held).unwrap();
+        assert!(!told.contains("Fora") && told.contains("Vulto"), "{told}");
+        let inside = held.replace("Fora/", "Ruínas de Valdor/");
+        let told = element_out(&s, &inside).unwrap();
+        assert!(told.contains("\"rosto.png\""), "{told}");
+        let back = element_in(&s, &told).unwrap();
+        assert!(back.contains("Ruínas de Valdor/rosto.png"), "{back}");
     }
 }

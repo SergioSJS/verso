@@ -36,7 +36,11 @@
 //! scene's `verso.scene` (ADR 0121 T1) is served only through its own
 //! sub-allowlist (`verso_core::canvas_scene`), in the file and in the room
 //! alike; and a scene is the game master's: a player's edit of the scene
-//! node, or of anything inside its box, is refused (`board_scene`).
+//! node, or of anything inside its box, is refused (`board_scene`). A token
+//! (ADR 0121 T4) is served as `verso_core::board_sight` says — its face
+//! alone when its note is hidden from the player — and is the game
+//! master's: a player's put that makes, changes, moves or deletes one is
+//! refused ([`check`], [`lay_over`]).
 //!
 //! The same function answers the other way: [`check`] judges an edit of the
 //! player's — a set of entries put and removed — against what they see,
@@ -236,8 +240,12 @@ pub fn lay_over(
                 continue;
             };
             placed.insert(i.clone());
-            // A scene is the game master's (ADR 0121 Q0): the disk's.
-            if top == "nodes" && verso_core::canvas_scene::is_scene_value(v) {
+            // A scene is the game master's (ADR 0121 Q0), and a token (T4):
+            // the disk's.
+            if top == "nodes"
+                && (verso_core::canvas_scene::is_scene_value(v)
+                    || verso_core::canvas_token::is_token_value(v))
+            {
                 merged.push(v.clone());
                 continue;
             }
@@ -297,6 +305,19 @@ pub fn lay_over(
             .collect()
     };
     if scenes(&out) != scenes(disk) {
+        return None;
+    }
+    // No token of theirs either (ADR 0121 T4).
+    let tokens = |c: &Value| -> BTreeSet<String> {
+        c["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|n| verso_core::canvas_token::is_token_value(n))
+            .filter_map(id)
+            .collect()
+    };
+    if tokens(&out) != tokens(disk) {
         return None;
     }
     // Inside a scene a player changes nothing (ADR 0121 T1, N-I4).
@@ -411,14 +432,24 @@ const SCENE: &str = "a scene is the game master's";
 /// step gives them their own token's moves.
 const INSIDE: &str = "inside a scene only the game master changes anything";
 
-/// Whether some entry of the room for `id` is a scene node.
-fn is_scene_in(room: &Entries, id: &str) -> bool {
+/// Why a player's edit of a token is refused (ADR 0121 T4): a token is the
+/// game master's to change, move or delete; players move their own tokens
+/// only from T10 (`MoveToken`).
+pub const TOKEN: &str = "a token is the game master's";
+
+/// Whether some entry of the room for `id` is a node `is` says yes of.
+fn node_in(room: &Entries, id: &str, is: fn(&Value) -> bool) -> bool {
     room.iter().any(|(k, e)| {
         key_of(k).is_some_and(|(i, _, _)| i == id)
             && serde_json::from_str::<Value>(e)
                 .ok()
-                .is_some_and(|e| node(&e).is_some_and(verso_core::canvas_scene::is_scene_value))
+                .is_some_and(|e| node(&e).is_some_and(is))
     })
+}
+
+/// Whether some entry of the room for `id` is a scene node.
+fn is_scene_in(room: &Entries, id: &str) -> bool {
+    node_in(room, id, verso_core::canvas_scene::is_scene_value)
 }
 
 /// An edit of a player's, judged against what they see of the room.
@@ -455,6 +486,9 @@ pub fn check(
         if is_scene_in(room, id) {
             return Err(SCENE);
         }
+        if node_in(room, id, verso_core::canvas_token::is_token_value) {
+            return Err(TOKEN);
+        }
         // Inside a scene a player changes nothing (ADR 0121 T1, N-I4): not
         // what is there, nor what they put there.
         let put = match op {
@@ -486,6 +520,10 @@ pub fn check(
                 }
                 if node(&v).is_some_and(verso_core::canvas_scene::is_scene_value) {
                     return Err(SCENE);
+                }
+                // Nobody but the game master makes a token (N-I3).
+                if node(&v).is_some_and(verso_core::canvas_token::is_token_value) {
+                    return Err(GM_KEYS);
                 }
                 // No key they are not served, unless the room's already
                 // holds it as it is (ADR 0121 T0, N-I3): a token, a
@@ -603,3 +641,7 @@ mod tests;
 #[cfg(test)]
 #[path = "board_keys_tests.rs"]
 mod keys_tests;
+
+#[cfg(test)]
+#[path = "board_token_tests.rs"]
+mod token_tests;

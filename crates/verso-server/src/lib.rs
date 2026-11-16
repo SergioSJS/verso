@@ -501,6 +501,8 @@ mod tests_board_solo;
 #[cfg(test)]
 mod tests_board_stress;
 #[cfg(test)]
+mod tests_board_tokens;
+#[cfg(test)]
 mod tests_board_walls;
 #[cfg(test)]
 mod tests_bounds;
