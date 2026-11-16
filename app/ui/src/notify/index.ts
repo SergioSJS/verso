@@ -122,6 +122,17 @@ export function dropPassedUpdates(running: string): void {
   paintBells();
 }
 
+/** Notifications that name what this window no longer sees leave the
+ *  list, and their toasts go: a note revealed to a player and hidden again
+ *  keeps no trace of its name (ADR 0110 item 11, ADR 0113). */
+export function withdraw(keys: readonly string[]): void {
+  if (keys.length === 0) return;
+  const set = new Set(keys);
+  const dropped = book.drop((e) => set.has(e.key));
+  for (const k of keys) dismissKey(k);
+  if (dropped) paintBells();
+}
+
 /** A toast that is not a notification: the feedback of an action that is
  *  better seen than read in the status line (the demo vault imported), or
  *  a fact said once of a folder (a volume where outside changes show

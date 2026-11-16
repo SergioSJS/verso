@@ -7,16 +7,35 @@
 // one note is "Novo: … foi revelado" with *Open*; several are one notice,
 // "N notas reveladas", whose action opens the table's dashboard, where
 // *Novidades* lists each. A notification of the kind *Reveals* (ADR 0084),
-// a toast and a line of the list unless the person chose otherwise.
+// a toast and a line of the list unless the person chose otherwise. A
+// notice that names a note goes, toast and line, once the window's list no
+// longer has that note (hidden again: its name is no trace left).
 
 import { listen } from "@tauri-apps/api/event";
 import type { TableNewsTold } from "../bindings";
 import { campaign } from "../campaign";
-import { notify } from "../notify";
+import { allFiles } from "../folder";
+import { notify, withdraw } from "../notify";
 import { ps } from "./strings";
 import { newsNotice } from "./words";
 
 let count = 0;
+/** Each notice that names one note: its key, that note, and whether the
+ *  window's list has had it yet (a listing older than the release must not
+ *  take the notice away). */
+const named = new Map<string, { path: string; listed: boolean }>();
+
+/** The notices whose note was in the window's list and left it go. */
+function forgetHidden(): void {
+  const now = new Set(allFiles);
+  const gone: string[] = [];
+  for (const [key, n] of named) {
+    if (now.has(n.path)) n.listed = true;
+    else if (n.listed) gone.push(key);
+  }
+  for (const key of gone) named.delete(key);
+  withdraw(gone);
+}
 
 /** A player's window hears what was revealed to it. */
 export function hearNews(): void {
@@ -27,9 +46,11 @@ export function hearNews(): void {
     // Each release is its own notice: a key of its own, never folded into
     // the one before.
     count += 1;
+    const key = `reveals:${e.payload.table}:${Date.now()}:${count}`;
+    if (n.act === "note") named.set(key, { path: n.arg, listed: allFiles.includes(n.arg) });
     notify({
       kind: "reveals",
-      key: `reveals:${e.payload.table}:${Date.now()}:${count}`,
+      key,
       state: "new",
       level: "info",
       title: ps.newTitle,
@@ -38,4 +59,5 @@ export function hearNews(): void {
     });
     dispatchEvent(new CustomEvent("verso:table-news", { detail: e.payload }));
   });
+  addEventListener("verso:files-listed", forgetHidden);
 }
