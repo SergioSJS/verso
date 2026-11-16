@@ -210,13 +210,13 @@ pub fn sha256(bytes: &[u8]) -> String {
     out
 }
 
-fn pack(bytes: &[u8]) -> Result<Vec<u8>, IndexError> {
+pub(crate) fn pack(bytes: &[u8]) -> Result<Vec<u8>, IndexError> {
     let mut e = DeflateEncoder::new(Vec::new(), Compression::default());
     e.write_all(bytes).map_err(IndexError::Io)?;
     e.finish().map_err(IndexError::Io)
 }
 
-fn unpack(packed: &[u8], size: u64) -> Result<Vec<u8>, IndexError> {
+pub(crate) fn unpack(packed: &[u8], size: u64) -> Result<Vec<u8>, IndexError> {
     let mut out = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
     DeflateDecoder::new(packed)
         .read_to_end(&mut out)
