@@ -1266,7 +1266,9 @@ rest below and in `manual-checks.md`.
    a note changed since says so and offers no undo (e2e, `sync-merge.spec.mjs`).
    A board edited offline on both devices merges by card: a card moved on one
    and another card's text changed on the other give one board with both; the
-   same card moved on both is a conflict copy, and *Atividade recente* says
+   A drawing stroke recoloured on each side (a different stroke on each) merges
+   too, one board with both; the same card, or the same stroke, changed on both
+   is a conflict copy, and *Atividade recente* says
    *o mesmo elemento do board mudou dos dois lados* (`tests_sync_merge.rs`,
    `tests_boards.rs`).
    A note edited in the

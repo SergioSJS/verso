@@ -423,11 +423,16 @@ também"*):
   twin (`offlineSync.test.mjs`) counts the same way. The merge's own
   properties are in `tests_blocks.rs`, the two-device cases on a real
   server in `tests_sync_merge.rs`.
-- **A board**: every top-level key other than `nodes` and `edges` — Verso's
-  own `verso` with the whole drawing, a key another tool wrote — is one
-  unit by item 5's rule, so a drawing changed on both sides makes the copy
-  (Q7 names only the nodes and edges) — **to change**: `[DECIDED 2026-11-16]`
-  the drawing's elements are merged one by one, by their `id`, like nodes; and only a board already in
+- **A board**: `nodes` and `edges` are merged by `id` (Q7); Verso's own
+  `verso` key is merged key by key, and its `drawing` (Excalidraw's elements,
+  each with an `id`) element by element by that `id`, exactly like nodes —
+  built 2026-11-16 (`boards.rs`, `boards.ts`, shared vectors): a stroke
+  changed or added on each side apart is both, one element changed on both
+  sides is the copy (`same_element`) as for a card, and the other keys of
+  `verso` (`version`) go by item 5's rule. The merged `verso` is one unit in
+  the text, marked as this device's when only it changed something inside,
+  the server's when only the server did, unmarked when both did. Any other
+  top-level key (one another tool wrote) is one unit by item 5's rule. Only a board already in
   Obsidian's layout, byte for byte, is merged: one in another layout is
   rewritten only after a diff (0057 point 13), so it stays a copy
   (`board`), as does one with an element without an `id` or an `id` twice.

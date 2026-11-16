@@ -69,6 +69,141 @@ fn board(nodes: &[Json], edges: &[Json], drawing: Option<&str>) -> String {
     .write()
 }
 
+fn stroke(id: &str, colour: &str) -> Json {
+    obj(&[
+        ("id", s(id)),
+        ("type", s("line")),
+        ("strokeColor", s(colour)),
+    ])
+}
+
+/// A board with Verso's `verso` key as given: its `version` and its drawing
+/// (none: no `drawing` key).
+fn drawn(version: i64, drawing: Option<&[Json]>) -> String {
+    let mut inner = vec![("version", n(version))];
+    if let Some(d) = drawing {
+        inner.push(("drawing", Json::Array(d.to_vec())));
+    }
+    Canvas {
+        root: obj(&[
+            ("nodes", Json::Array(vec![node("a", 0, "A")])),
+            ("edges", Json::Array(vec![])),
+            ("verso", obj(&inner)),
+        ]),
+        trailing: String::new(),
+    }
+    .write()
+}
+
+/// The drawing cases: base, this device's, the server's.
+fn drawing_cases() -> Vec<(String, String, String)> {
+    let (d1, d2) = (stroke("d1", "#000"), stroke("d2", "#000"));
+    let base = drawn(1, Some(&[d1.clone(), d2.clone()]));
+    vec![
+        // Different strokes changed, one added on each side.
+        (
+            base.clone(),
+            drawn(
+                1,
+                Some(&[stroke("d1", "#f00"), d2.clone(), stroke("h", "#111")]),
+            ),
+            drawn(
+                1,
+                Some(&[d1.clone(), stroke("d2", "#0f0"), stroke("t", "#222")]),
+            ),
+        ),
+        // The same stroke changed on both sides apart.
+        (
+            base.clone(),
+            drawn(1, Some(&[stroke("d1", "#f00"), d2.clone()])),
+            drawn(1, Some(&[stroke("d1", "#00f"), d2.clone()])),
+        ),
+        // A drawing added on one side only.
+        (
+            drawn(1, None),
+            drawn(1, Some(std::slice::from_ref(&d1))),
+            drawn(1, None),
+        ),
+        (
+            drawn(1, None),
+            drawn(1, None),
+            drawn(1, Some(std::slice::from_ref(&d1))),
+        ),
+        // `version` changed on one side, a stroke on the other.
+        (
+            base.clone(),
+            drawn(2, Some(&[d1.clone(), d2.clone()])),
+            drawn(1, Some(&[d1.clone(), stroke("d2", "#0f0")])),
+        ),
+        // A stroke deleted here, an unchanged one there; deleted here and
+        // changed there.
+        (
+            base.clone(),
+            drawn(1, Some(std::slice::from_ref(&d2))),
+            drawn(1, Some(&[d1.clone(), d2.clone(), stroke("t", "#222")])),
+        ),
+        (
+            base.clone(),
+            drawn(1, Some(std::slice::from_ref(&d2))),
+            drawn(1, Some(&[stroke("d1", "#00f"), d2.clone()])),
+        ),
+        // `version` changed on both sides, differently.
+        (
+            base.clone(),
+            drawn(2, Some(&[d1.clone(), d2.clone()])),
+            drawn(3, Some(&[d1, d2])),
+        ),
+    ]
+}
+
+#[test]
+fn a_drawing_edited_apart_is_merged_by_element() {
+    let cases = drawing_cases();
+    let (d1, d2) = (stroke("d1", "#000"), stroke("d2", "#000"));
+    let (b, h, t) = &cases[0];
+    let m = merged(b, h, t).unwrap();
+    let want = drawn(
+        1,
+        Some(&[
+            stroke("d1", "#f00"),
+            stroke("d2", "#0f0"),
+            stroke("t", "#222"),
+            stroke("h", "#111"),
+        ]),
+    );
+    assert_eq!(String::from_utf8(m.bytes).unwrap(), want);
+    assert_eq!((m.here, m.there), (2, 2));
+    // Both contributed inside `verso`: no mark for it.
+    assert!(m.marks.is_empty());
+    let (b, h, t) = &cases[1];
+    assert_eq!(text(merged(b, h, t)), Err(Refused::Element));
+    // Added on one side only; and the other way round.
+    let (b, h, t) = &cases[2];
+    let m = merged(b, h, t).unwrap();
+    assert_eq!(String::from_utf8(m.bytes.clone()).unwrap(), *h);
+    assert_eq!((m.here, m.there, m.marks.len()), (1, 0, 1));
+    assert_eq!(m.marks[0].origin, Origin::Here);
+    let (b, h, t) = &cases[3];
+    let m = merged(b, h, t).unwrap();
+    assert_eq!(String::from_utf8(m.bytes).unwrap(), *t);
+    assert_eq!(m.marks[0].origin, Origin::There);
+    // `version` here, a stroke there.
+    let (b, h, t) = &cases[4];
+    let m = merged(b, h, t).unwrap();
+    let want = drawn(2, Some(&[d1.clone(), stroke("d2", "#0f0")]));
+    assert_eq!(String::from_utf8(m.bytes).unwrap(), want);
+    // Deleted here against unchanged there: gone, and what there is new stays.
+    let (b, h, t) = &cases[5];
+    let m = merged(b, h, t).unwrap();
+    let want = drawn(1, Some(&[d2, stroke("t", "#222")]));
+    assert_eq!(String::from_utf8(m.bytes).unwrap(), want);
+    // Deleted here against changed there: the copy.
+    let (b, h, t) = &cases[6];
+    assert_eq!(text(merged(b, h, t)), Err(Refused::Element));
+    let (b, h, t) = &cases[7];
+    assert_eq!(text(merged(b, h, t)), Err(Refused::Element));
+}
+
 fn merged(base: &str, here: &str, there: &str) -> Result<Merged, Refused> {
     merge(
         Kind::Board,
@@ -322,6 +457,9 @@ pub(super) fn vector_cases() -> Vec<serde_json::Value> {
         answer("{}", "{\"a\":1}", "{\"b\":2}"),
         answer("{\n\t\"nodes\":[]\n}", "não é json", "{}"),
     ];
+    for (b, h, t) in drawing_cases() {
+        out.push(answer(&b, &h, &t));
+    }
     for _ in 0..120 {
         let b = random_board(&mut next);
         let base = board(&b.0, &b.1, b.2.as_deref());

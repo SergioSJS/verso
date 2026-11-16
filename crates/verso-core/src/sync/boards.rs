@@ -10,8 +10,15 @@
 //! deleted on one and changed on the other, makes no merge: the whole board
 //! is the conflict's copy, as before (a board's JSON has no place for a
 //! callout). The order is the server's, with this device's new elements
-//! after. Every other top-level key (Verso's own `verso` with the drawing,
-//! one another tool wrote) is one unit by the same rule.
+//! after. Verso's own `verso` key is merged key by key, and its `drawing`
+//! (Excalidraw's elements, each with an `id`) element by element by that
+//! `id`, exactly as `nodes` and `edges` (decided 2026-11-16): a stroke added
+//! or changed on each side apart is both, one element changed on both is the
+//! board's copy; its other keys (`version`) go by the three-way rule. The
+//! merged `verso` is one unit in the text, marked as this device's when only
+//! it changed something inside, the server's when only the server did, and
+//! unmarked when both did. Every other top-level key (one another tool
+//! wrote) is one unit by the same rule.
 //!
 //! The result is written by the board's own writer, in Obsidian's layout
 //! (`crate::canvas`, ADR 0057 point 2), and only a board already in that
@@ -154,6 +161,59 @@ fn elements(
     Ok(out)
 }
 
+/// An object's entries, a missing one (the base's) being empty; none for a
+/// value that is not an object.
+fn as_entries(v: Option<&Json>) -> Option<&[(String, Json)]> {
+    match v {
+        None => Some(&[]),
+        Some(Json::Object(keys)) => Some(keys),
+        Some(_) => None,
+    }
+}
+
+/// Verso's own `verso` key merged key by key, its `drawing` by element id;
+/// the result is one unit, marked by who changed anything inside it.
+fn verso(
+    b: &[(String, Json)],
+    h: &[(String, Json)],
+    t: &[(String, Json)],
+    n: &mut Counts,
+) -> Result<Unit, Refused> {
+    let mut m = Counts::default();
+    let mut order: Vec<&str> = t.iter().map(|(k, _)| k.as_str()).collect();
+    let mut known: HashSet<&str> = order.iter().copied().collect();
+    for (k, _) in b.iter().chain(h) {
+        if known.insert(k) {
+            order.push(k);
+        }
+    }
+    let mut keys = Vec::new();
+    for key in order {
+        let (bv, hv, tv) = (get(b, key), get(h, key), get(t, key));
+        let base_items = bv.map_or(Some(&[][..]), as_items);
+        let sides = (base_items, hv.and_then(as_items), tv.and_then(as_items));
+        if let (true, (Some(ba), Some(ha), Some(ta))) = (key == "drawing", sides) {
+            let items = elements(ba, ha, ta, &mut m)?;
+            let all = items.into_iter().map(|(v, _)| v).collect();
+            keys.push((key.to_owned(), Json::Array(all)));
+            continue;
+        }
+        let (taken, o) = three(bv, hv, tv)?;
+        m.add(o);
+        if let Some(v) = taken {
+            keys.push((key.to_owned(), v.clone()));
+        }
+    }
+    let origin = match (m.here > 0, m.there > 0) {
+        (true, false) => Some(Origin::Here),
+        (false, true) => Some(Origin::There),
+        _ => None,
+    };
+    n.here += m.here;
+    n.there += m.there;
+    Ok(Unit::Whole(Json::Object(keys), origin))
+}
+
 /// A top-level key of the result.
 enum Unit {
     Whole(Json, Option<Origin>),
@@ -249,6 +309,13 @@ pub(super) fn merge(base: &[u8], here: &[u8], there: &[u8]) -> Result<Merged, Re
         let sides = (base_items, hv.and_then(as_items), tv.and_then(as_items));
         if let (true, (Some(ba), Some(ha), Some(ta))) = (BY_ID.contains(&key), sides) {
             units.push((key.to_owned(), Unit::Items(elements(ba, ha, ta, &mut n)?)));
+            continue;
+        }
+        let objs = (as_entries(bv), hv.and_then(|v| as_entries(Some(v))));
+        if let (true, (Some(be), Some(he)), Some(te)) =
+            (key == "verso", objs, tv.and_then(|v| as_entries(Some(v))))
+        {
+            units.push((key.to_owned(), verso(be, he, te, &mut n)?));
             continue;
         }
         // Kept, or deleted by the side that changed it.

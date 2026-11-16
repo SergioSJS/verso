@@ -297,3 +297,44 @@ fn a_board_edited_apart_merges_by_card_and_the_same_card_on_both_is_a_copy() {
         Some("same_element")
     );
 }
+
+/// A board with Verso's own `verso` key: a drawing of two strokes, `s1`
+/// coloured `c1` and `s2` coloured `c2`.
+fn drawn_board(c1: &str, c2: &str) -> String {
+    let stroke = |id: &str, c: &str| {
+        format!("{{\"id\":\"{id}\",\"type\":\"line\",\"strokeColor\":\"{c}\"}}")
+    };
+    format!(
+        "{{\n\t\"nodes\":[],\n\t\"edges\":[],\n\t\"verso\":{{\n\t\t\"version\":1,\n\t\t\"drawing\":[\n\t\t\t{},\n\t\t\t{}\n\t\t]\n\t}}\n}}",
+        stroke("s1", c1),
+        stroke("s2", c2)
+    )
+}
+
+/// A board's drawing edited apart on two devices is merged stroke by
+/// stroke (ADR 0122 B7, 2026-11-16): a stroke recoloured on each side is
+/// one board with both; the same stroke on both is the copy.
+#[test]
+fn a_boards_drawing_edited_apart_merges_by_stroke() {
+    let (_r, a, b) = two(&[("Mapa.canvas", &drawn_board("#000", "#000"))]);
+    write(&a, "Mapa.canvas", drawn_board("#f00", "#000").as_bytes());
+    write(&b, "Mapa.canvas", drawn_board("#000", "#0f0").as_bytes());
+    sync(&a);
+    sync(&b);
+    let both = drawn_board("#f00", "#0f0");
+    assert_eq!(text(&b, "Mapa.canvas").as_deref(), Some(both.as_str()));
+    let m = said(&b, "merged", "Mapa.canvas")
+        .merge
+        .expect("merged by element");
+    assert_eq!((m.here, m.there, m.conflicts), (1, 1, 0));
+    no_copy(&b);
+
+    write(&a, "Mapa.canvas", drawn_board("#111", "#0f0").as_bytes());
+    write(&b, "Mapa.canvas", drawn_board("#222", "#0f0").as_bytes());
+    sync(&a);
+    sync(&b);
+    assert_eq!(
+        said(&b, "conflict", "Mapa.canvas").why.as_deref(),
+        Some("same_element")
+    );
+}

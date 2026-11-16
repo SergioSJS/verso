@@ -10,7 +10,8 @@
 // test/sync-vectors.json. Each node and edge is a unit matched by its id;
 // an element changed on both sides, or deleted against changed, is the
 // whole board's copy; the server's order, this device's new elements
-// after; every other top-level key one unit. Only a board already in
+// after; Verso's own `verso` key merged key by key, its `drawing` by element
+// id like the nodes; every other top-level key one unit. Only a board already in
 // Obsidian's layout is merged (ADR 0057 point 13).
 
 import type { Merged, Origin, Refused } from "./blocks";
@@ -333,6 +334,37 @@ function elements(base: Json[], here: Json[], there: Json[], n: Counts): [Json, 
   return out;
 }
 
+const entriesOf = (v: Json | undefined): [string, Json][] | undefined => (v === undefined ? [] : v.k === "obj" ? v.entries : undefined);
+
+/** Verso's own `verso` key, key by key, its `drawing` by element id. */
+function verso(b: [string, Json][], h: [string, Json][], t: [string, Json][], n: Counts): [Json, Origin | null] {
+  const m: Counts = { here: 0, there: 0 };
+  const order = t.map(([k]) => k);
+  const known = new Set(order);
+  for (const [k] of [...b, ...h]) if (!known.has(k)) known.add(k), order.push(k);
+  const keys: [string, Json][] = [];
+  const arr = (v: Json | undefined): Json[] | undefined => (v?.k === "arr" ? v.items : undefined);
+  for (const key of order) {
+    const bv = firstKey(b, key);
+    const hv = firstKey(h, key);
+    const tv = firstKey(t, key);
+    const ba = bv === undefined ? [] : arr(bv);
+    const ha = arr(hv);
+    const ta = arr(tv);
+    if (key === "drawing" && ba && ha && ta) {
+      keys.push([key, { k: "arr", items: elements(ba, ha, ta, m).map(([v]) => v) }]);
+      continue;
+    }
+    const [taken, o] = three(bv, hv, tv);
+    add(m, o);
+    if (taken) keys.push([key, taken]);
+  }
+  n.here += m.here;
+  n.there += m.there;
+  const origin: Origin | null = m.here > 0 && m.there === 0 ? "here" : m.there > 0 && m.here === 0 ? "there" : null;
+  return [{ k: "obj", entries: keys }, origin];
+}
+
 type Unit = { key: string; whole?: [Json, Origin | null]; items?: [Json, Origin | null][] };
 const unitJson = (u: Unit): Json => (u.items ? { k: "arr", items: u.items.map(([v]) => v) } : u.whole![0]);
 
@@ -357,6 +389,11 @@ export function mergeBoard(base: string, here: string, there: string): Merged {
     const ta = items(tv);
     if (BY_ID.includes(key) && ba && ha && ta) {
       units.push({ key, items: elements(ba, ha, ta, n) });
+      continue;
+    }
+    const [be, he, te] = [entriesOf(bv), hv === undefined ? undefined : entriesOf(hv), tv === undefined ? undefined : entriesOf(tv)];
+    if (key === "verso" && be && he && te) {
+      units.push({ key, whole: verso(be, he, te, n) });
       continue;
     }
     const [taken, o] = three(bv, hv, tv);
