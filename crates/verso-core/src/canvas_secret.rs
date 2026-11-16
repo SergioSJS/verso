@@ -50,7 +50,9 @@
 //!
 //! Of a node's own `verso`, a scene's `verso.scene` (ADR 0121 T1) is served
 //! only through the sub-allowlist of `canvas_scene`: its grid, never its
-//! map, its drift record nor a key a later step writes (fog, walls, lights).
+//! map, its drift record nor a key a later step writes (fog, walls, lights);
+//! and a token's `verso.token` (ADR 0121 T4) only through `canvas_token`'s:
+//! its public face, never a key a later step writes there.
 //!
 //! And of every node, edge and drawn element only the keys the inventory
 //! of `canvas_keys` classes (ADR 0121 T0's second half, decided
@@ -287,7 +289,9 @@ pub fn hidden_of(root: &Json) -> Hidden {
     }
     hidden.groups = shut.difference(&open).map(|g| (*g).to_owned()).collect();
     // A scene's keys (ADR 0121 T1) are cut to their own allowlist.
-    let scenes = nodes.iter().any(|n| crate::canvas_scene::needs_cut(n));
+    let scenes = nodes
+        .iter()
+        .any(|n| crate::canvas_scene::needs_cut(n) || crate::canvas_token::needs_cut(n));
     // Of every node, edge and drawn element, the inventory's keys alone.
     use crate::canvas_keys::{Kind, needs_cut};
     let items = nodes.iter().any(|n| needs_cut(Kind::Node, n))
@@ -414,6 +418,7 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                 for node in items.iter_mut() {
                     project_text(node);
                     crate::canvas_scene::cut(node);
+                    crate::canvas_token::cut(node);
                     crate::canvas_keys::cut(crate::canvas_keys::Kind::Node, node);
                 }
             }
@@ -908,5 +913,26 @@ mod tests {
         assert!(split.secret.contains("cripta") && !split.secret.contains("praça"));
         assert_eq!(split.nodes.into_iter().collect::<Vec<_>>(), vec![1]);
         assert!(index_split(&board.replace("true", "false")).is_none());
+    }
+
+    #[test]
+    fn a_reader_is_served_a_token_cut_to_its_face() {
+        // ADR 0121 T4: of a token only its public face's keys, each of its
+        // own type; the bar's state only while the bar is on.
+        let board = r#"{"nodes":[
+            {"id":"t","type":"file","file":"Barao.md","x":0,"y":0,"width":70,"height":70,
+             "verso":{"token":{"size":1,"name":"Vulto","image":"Rostos/v.webp","bar":false,"state":"hurt",
+                "light":{"zqlight":6},"zqtokenkey":1}}}
+        ],"edges":[]}"#;
+        let shown = project(board).into_owned();
+        for word in ["zqlight", "zqtokenkey", "\"state\""] {
+            assert!(!shown.contains(word), "{word} reached the reader: {shown}");
+        }
+        for word in ["Vulto", "Rostos/v.webp", "Barao.md", "\"size\""] {
+            assert!(shown.contains(word), "{word} lost: {shown}");
+        }
+        assert!(has_secret(board));
+        let fine = r#"{"nodes":[{"id":"t","type":"file","file":"B.md","verso":{"token":{"size":1,"name":"V"}}}],"edges":[]}"#;
+        assert!(matches!(project(fine), Cow::Borrowed(_)));
     }
 }

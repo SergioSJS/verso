@@ -165,6 +165,7 @@ pub fn cut_element(v: &mut Value) {
     use crate::canvas_keys::{Kind, cut_value};
     if let Some(n) = v.pointer_mut("/customData/canvas") {
         crate::canvas_scene::cut_value(n);
+        crate::canvas_token::cut_value(n);
         let kind = kind_of(n);
         cut_value(kind, n);
     }
@@ -261,6 +262,31 @@ pub fn marker(v: &Value, text: &str, gone: &BTreeSet<String>) -> Value {
     Value::Object(m)
 }
 
+/// The element a token is to a player who does not see its note: the
+/// locked marker with the token's public face in place of the words
+/// (`canvas_token::face_node`).
+pub fn face_marker(v: &Value, face: &Map<String, Value>, gone: &BTreeSet<String>) -> Value {
+    let mut m = marker(v, "", gone);
+    let place = json!({ "id": v.get("id"), "x": v.get("x"), "y": v.get("y"),
+        "width": v.get("width"), "height": v.get("height") });
+    m["customData"]["canvas"] = crate::canvas_token::face_node(&place, face);
+    m
+}
+
+/// The face of a token of a file the player does not see; `None` when
+/// the element is no such token (`Some(None)`: a token with no face).
+fn hidden_face(
+    v: &Value,
+    lock: &dyn Fn(&str) -> Option<String>,
+) -> Option<Option<Map<String, Value>>> {
+    let n = node(v)?;
+    if !crate::canvas_token::is_token_value(n) {
+        return None;
+    }
+    file_of(v).and_then(lock)?;
+    Some(crate::canvas_token::face_value(n))
+}
+
 /// The element's `boundElements` without what the player does not see.
 pub fn bound(v: &Value, gone: &BTreeSet<String>) -> Option<Value> {
     let list = v.get("boundElements")?.as_array()?;
@@ -326,6 +352,13 @@ fn see_as(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>, want_shown: 
             }
         }
     }
+    // A token of a file they do not see with no public face: Gone, not
+    // Locked (a locked marker would say its place and its size).
+    for (_, id, v) in &parsed {
+        if is_node(v) && matches!(hidden_face(v, lock), Some(None)) {
+            gone.insert((*id).to_owned());
+        }
+    }
     for (_, id, v) in &parsed {
         if is_node(v) && !gone.contains(*id) {
             open.extend(groups(v));
@@ -374,7 +407,10 @@ fn see_as(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>, want_shown: 
             continue;
         }
         let shown = match locked {
-            Some(text) => marker(v, &text, &gone),
+            Some(text) => match hidden_face(v, lock) {
+                Some(Some(face)) => face_marker(v, &face, &gone),
+                _ => marker(v, &text, &gone),
+            },
             None => {
                 let mut v = v.clone();
                 if let Some(b) = bound(&v, &gone) {
@@ -455,10 +491,18 @@ pub fn shape_canvas_seen(
                 Class::Open => {
                     let mut n = n;
                     crate::canvas_scene::cut_value(&mut n);
+                    crate::canvas_token::cut_value(&mut n);
                     crate::canvas_keys::cut_value(crate::canvas_keys::Kind::Node, &mut n);
                     kept.push(n);
                 }
                 Class::Locked => {
+                    if crate::canvas_token::is_token_value(&n) {
+                        // Locked only with a face (no face: Gone above).
+                        if let Some(face) = crate::canvas_token::face_value(&n) {
+                            kept.push(crate::canvas_token::face_node(&n, &face));
+                        }
+                        continue;
+                    }
                     let text = n["file"].as_str().and_then(lock).unwrap_or_default();
                     kept.push(json!({
                         "id": n["id"], "type": "text",

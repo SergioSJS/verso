@@ -1,0 +1,300 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! What a player is served of a token (ADR 0121 item 4, Q2 and Q12; step
+//! T4). A token is a note's file card marked `"verso": {"token": …}`: drawn
+//! round, its size in cells. Its **public face** is what the game master
+//! set on it for whoever does not see the note: `name` and `image` (a
+//! picture file whose access is its own), both optional; and, when he
+//! switched it on (`bar: true`), the coarse state of the note's tracker in
+//! four steps (`state`: `unhurt`, `hurt`, `badly`, `down`), never a number.
+//!
+//! A node's `verso.token` is served **only through this allowlist**
+//! ([`PUBLIC_TOKEN_KEYS`], each of its own type), so a key a later step
+//! writes there (a light, a vision) is left out until that step says how
+//! a player is served it — it fails closed:
+//!
+//! - `size` a number, `name` and `image` strings, `bar` a boolean;
+//! - `state` one of [`STATES`], and only while `bar` is `true`;
+//! - anything else, or a key of the wrong type, left out; a `token` that
+//!   is no object is left out whole.
+//!
+//! A token of a note the player sees is served as its card, its `verso.token`
+//! cut so. A token of a note they do not see is served **only as its public
+//! face** ([`face_value`], [`face_node`]): a text node with the token's id,
+//! place and size, its face's name as its text, `verso.locked`, and the cut
+//! `verso.token` — never the note's path, name, picture or text. With no
+//! public face (no name, no image) it is Gone: nothing at all
+//! (`board_sight`). Of a key written twice every value counts, as
+//! `canvas_secret` reads.
+
+use serde_json::{Map, Value, json};
+
+use crate::canvas::Json;
+
+/// The keys of a node's `verso.token` a player is served.
+pub const PUBLIC_TOKEN_KEYS: [&str; 5] = ["size", "name", "image", "bar", "state"];
+
+/// The coarse states of a token's bar a player who does not see its note
+/// may be served (ADR 0121 Q12): unhurt, hurt, badly hurt, down.
+pub const STATES: [&str; 4] = ["unhurt", "hurt", "badly", "down"];
+
+/// The most characters of a face's name or picture path served.
+pub const MAX_FACE: usize = 200;
+
+fn entries(of: &Json) -> &[(String, Json)] {
+    match of {
+        Json::Object(e) => e,
+        _ => &[],
+    }
+}
+
+fn values<'a>(of: &'a Json, key: &'a str) -> impl Iterator<Item = &'a Json> {
+    entries(of)
+        .iter()
+        .filter(move |(k, _)| k == key)
+        .map(|(_, v)| v)
+}
+
+/// Whether one value of a token's key is one a player may be served.
+fn json_ok(token: &Json, key: &str, v: &Json) -> bool {
+    match key {
+        "size" => matches!(v, Json::Number(_)),
+        "name" | "image" => v.as_str().is_some_and(|s| s.chars().count() <= MAX_FACE),
+        "bar" => matches!(v, Json::Bool(_)),
+        "state" => {
+            v.as_str().is_some_and(|s| STATES.contains(&s))
+                && values(token, "bar").count() > 0
+                && values(token, "bar").all(|b| matches!(b, Json::Bool(true)))
+        }
+        _ => false,
+    }
+}
+
+/// Whether one `token` value holds anything a player is not served.
+fn token_needs_cut(token: &Json) -> bool {
+    !matches!(token, Json::Object(_)) || entries(token).iter().any(|(k, v)| !json_ok(token, k, v))
+}
+
+/// Whether the node's `verso.token` holds anything a player is not served.
+#[must_use]
+pub fn needs_cut(node: &Json) -> bool {
+    values(node, "verso").any(|v| values(v, "token").any(token_needs_cut))
+}
+
+/// The node's `verso.token` cut to what a player is served (the module's
+/// allowlist). Nothing else of the node is touched.
+pub fn cut(node: &mut Json) {
+    let Json::Object(fields) = node else {
+        return;
+    };
+    for (key, verso) in fields.iter_mut() {
+        if key != "verso" {
+            continue;
+        }
+        if let Json::Object(inner) = verso {
+            inner.retain(|(k, v)| k != "token" || matches!(v, Json::Object(_)));
+            for (k, token) in inner.iter_mut() {
+                if k != "token" {
+                    continue;
+                }
+                let keep: Vec<bool> = entries(token)
+                    .iter()
+                    .map(|(k, v)| json_ok(token, k, v))
+                    .collect();
+                if let Json::Object(e) = token {
+                    let mut at = 0;
+                    e.retain(|_| {
+                        let k = keep[at];
+                        at += 1;
+                        k
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Whether one key of a token read by serde is one a player may be served.
+fn value_ok(token: &Map<String, Value>, key: &str, v: &Value) -> bool {
+    match key {
+        "size" => v.is_number(),
+        "name" | "image" => v.as_str().is_some_and(|s| s.chars().count() <= MAX_FACE),
+        "bar" => v.is_boolean(),
+        "state" => {
+            v.as_str().is_some_and(|s| STATES.contains(&s))
+                && token.get("bar") == Some(&Value::Bool(true))
+        }
+        _ => false,
+    }
+}
+
+/// A token read by serde cut to what a player is served.
+fn cut_token(token: &Map<String, Value>) -> Map<String, Value> {
+    token
+        .iter()
+        .filter(|(k, v)| value_ok(token, k, v))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// [`cut`] for a node read by serde (the player's cut, `board_sight`): a
+/// key is written once there.
+pub fn cut_value(node: &mut Value) {
+    let Some(verso) = node.get_mut("verso").and_then(Value::as_object_mut) else {
+        return;
+    };
+    match verso.get("token") {
+        None => {}
+        Some(Value::Object(t)) => {
+            let cut = cut_token(t);
+            verso.insert("token".to_owned(), Value::Object(cut));
+        }
+        Some(_) => {
+            verso.remove("token");
+        }
+    }
+}
+
+/// Whether a node read by serde is a token: its `verso` holds a `token`.
+#[must_use]
+pub fn is_token_value(node: &Value) -> bool {
+    node.get("verso").and_then(|v| v.get("token")).is_some()
+}
+
+/// A token's public face, cut (`None`: the node is no token, or the face
+/// is empty — no name and no picture with words in them).
+#[must_use]
+pub fn face_value(node: &Value) -> Option<Map<String, Value>> {
+    let token = node.get("verso")?.get("token")?.as_object()?;
+    let cut = cut_token(token);
+    let said = |k: &str| {
+        cut.get(k)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+    };
+    (said("name") || said("image")).then_some(cut)
+}
+
+/// The node a player who does not see the token's note is served of it:
+/// the token's id, place and size, its face's name as its text, locked,
+/// and its face. Never its file, its colour, nor any other key of it.
+#[must_use]
+pub fn face_node(node: &Value, face: &Map<String, Value>) -> Value {
+    let name = face.get("name").and_then(Value::as_str).unwrap_or_default();
+    json!({
+        "id": node["id"], "type": "text",
+        "x": node["x"], "y": node["y"], "width": node["width"], "height": node["height"],
+        "text": name, "verso": { "locked": true, "token": Value::Object(face.clone()) },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::canvas::Canvas;
+
+    const TOKEN: &str = r#"{"nodes":[
+        {"id":"t","type":"file","file":"Barão Zq.md","x":10,"y":20,"width":70,"height":70,"color":"zqcolor",
+         "verso":{"token":{"size":1,"name":"Vulto","image":"Rostos/vulto.webp","bar":false,"state":"hurt",
+            "light":{"zqlight":6},"hp":"zqhp"},"pin":false}}
+    ]}"#;
+
+    fn node0(text: &str) -> Json {
+        Canvas::parse(text).unwrap().nodes()[0].clone()
+    }
+
+    fn written(text: &str, n: Json) -> String {
+        let mut c = Canvas::parse(text).unwrap();
+        if let Json::Object(e) = &mut c.root
+            && let Some((_, Json::Array(nodes))) = e.iter_mut().find(|(k, _)| k == "nodes")
+        {
+            nodes[0] = n;
+        }
+        c.write()
+    }
+
+    #[test]
+    fn a_token_is_cut_to_its_face_by_both_readings() {
+        let mut n = node0(TOKEN);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        assert!(!needs_cut(&n));
+        let text = written(TOKEN, n);
+        // `state` only while the bar is on: here it is off.
+        for gone in ["zqlight", "zqhp", "\"state\"", "light"] {
+            assert!(!text.contains(gone), "{gone} served: {text}");
+        }
+        for kept in ["Vulto", "Rostos/vulto.webp", "\"size\"", "\"bar\""] {
+            assert!(text.contains(kept), "{kept} lost: {text}");
+        }
+        let mut v: Value = serde_json::from_str(TOKEN).unwrap();
+        cut_value(&mut v["nodes"][0]);
+        let t = v["nodes"][0]["verso"]["token"].as_object().unwrap();
+        let mut keys: Vec<&String> = t.keys().collect();
+        keys.sort();
+        assert_eq!(keys, ["bar", "image", "name", "size"]);
+    }
+
+    #[test]
+    fn the_coarse_state_is_served_only_with_the_bar_on_and_never_a_number() {
+        let on = TOKEN.replace("\"bar\":false", "\"bar\":true");
+        let mut v: Value = serde_json::from_str(&on).unwrap();
+        cut_value(&mut v["nodes"][0]);
+        assert_eq!(v["nodes"][0]["verso"]["token"]["state"], "hurt");
+        let mut n = node0(&on);
+        cut(&mut n);
+        assert!(written(&on, n).contains("\"state\""));
+        for odd in ["\"state\":7", "\"state\":\"zq 3/9\""] {
+            let t = on.replace("\"state\":\"hurt\"", odd);
+            let mut v: Value = serde_json::from_str(&t).unwrap();
+            cut_value(&mut v["nodes"][0]);
+            assert!(
+                v["nodes"][0]["verso"]["token"].get("state").is_none(),
+                "{t}"
+            );
+            let mut n = node0(&t);
+            cut(&mut n);
+            assert!(!written(&t, n).contains("\"state\""), "{t}");
+        }
+        // A `bar` written twice, one of them off: no state (fails closed).
+        let twice = on.replace("\"bar\":true", "\"bar\":true,\"bar\":false");
+        let mut n = node0(&twice);
+        cut(&mut n);
+        assert!(!written(&twice, n).contains("\"state\""));
+    }
+
+    #[test]
+    fn the_face_node_holds_nothing_of_the_note() {
+        let v: Value = serde_json::from_str(TOKEN).unwrap();
+        let n = &v["nodes"][0];
+        let face = face_value(n).unwrap();
+        let shown = face_node(n, &face).to_string();
+        for gone in [
+            "Barão", ".md", "zqcolor", "zqlight", "zqhp", "\"file\"", "pin",
+        ] {
+            assert!(!shown.contains(gone), "{gone} in {shown}");
+        }
+        assert!(shown.contains("Vulto") && shown.contains("\"locked\":true"));
+        // No name and no picture: no face (the token is Gone).
+        let bare: Value = serde_json::from_str(
+            r#"{"id":"t","verso":{"token":{"size":2,"name":"  ","bar":true}}}"#,
+        )
+        .unwrap();
+        assert!(face_value(&bare).is_none());
+        let pictured: Value =
+            serde_json::from_str(r#"{"id":"t","verso":{"token":{"image":"a.png"}}}"#).unwrap();
+        assert!(face_value(&pictured).is_some());
+        // A token that is no object is no face, and is cut whole.
+        let odd = r#"{"nodes":[{"id":"t","type":"file","file":"x.md","verso":{"token":"zqodd"}}]}"#;
+        let mut n = node0(odd);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        assert!(!written(odd, n).contains("zqodd"));
+        let mut v: Value = serde_json::from_str(odd).unwrap();
+        assert!(face_value(&v["nodes"][0]).is_none());
+        cut_value(&mut v["nodes"][0]);
+        assert!(!v.to_string().contains("zqodd"));
+    }
+}

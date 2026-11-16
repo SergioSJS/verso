@@ -14,7 +14,8 @@
 //! - **served** as written: a card's look and kind, a pin, a map, a crop;
 //! - **the node left out**: `secret` (the whole node is Gone, ADR 0090);
 //! - **cut**: `scene`, served only through its own allowlist
-//!   (`canvas_scene`, ADR 0121 T1).
+//!   (`canvas_scene`, ADR 0121 T1); `token`, served only as its public
+//!   face (`canvas_token`, ADR 0121 T4).
 //!
 //! **An allowlist, everywhere, failing closed** (decided by the maintainer
 //! on 2026-11-16, ADR 0121 T0's second half): a key of a node's, an edge's
@@ -61,8 +62,9 @@ pub const NODE_SERVED: [&str; 16] = [
 /// The keys of a node's `verso` that make the node Gone for a player.
 pub const NODE_GONE: [&str; 1] = ["secret"];
 
-/// The keys of a node's `verso` served only through their own allowlist.
-pub const NODE_CUT: [&str; 1] = ["scene"];
+/// The keys of a node's `verso` served only through their own allowlist
+/// (`canvas_scene`, `canvas_token`).
+pub const NODE_CUT: [&str; 2] = ["scene", "token"];
 
 /// The keys of an edge's `verso` a player is served as written (an edge
 /// that touches a node left out is left out with it).
@@ -352,6 +354,7 @@ mod tests {
         node.dedup();
         assert_eq!(node.len(), n);
         assert!(crate::canvas_scene::PUBLIC_SCENE_KEYS.contains(&"grid"));
+        assert!(crate::canvas_token::PUBLIC_TOKEN_KEYS.contains(&"name"));
         assert!(!NODE_CANVAS.contains(&VERSO) && !EDGE_CANVAS.contains(&VERSO));
     }
 
@@ -430,9 +433,9 @@ mod tests {
         assert_eq!(edited["text"], "novo");
         // Carried back unchanged: none brought; changed or new: brought.
         assert!(!brings_unserved(Kind::Node, Some(&was), &was));
-        let mut token = shown.clone();
-        token["verso"]["token"] = json!({ "owner": "ana" });
-        assert!(brings_unserved(Kind::Node, Some(&was), &token));
+        let mut teleport = shown.clone();
+        teleport["verso"]["teleport"] = json!({ "to": "b" });
+        assert!(brings_unserved(Kind::Node, Some(&was), &teleport));
         let mut changed = was.clone();
         changed["verso"]["zqtoken"] = json!(4);
         assert!(brings_unserved(Kind::Node, Some(&was), &changed));

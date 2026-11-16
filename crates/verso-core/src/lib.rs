@@ -50,6 +50,7 @@ pub mod canvas;
 pub mod canvas_keys;
 pub mod canvas_scene;
 pub mod canvas_secret;
+pub mod canvas_token;
 pub mod clients;
 pub mod focuses;
 pub mod history;
