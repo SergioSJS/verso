@@ -20,6 +20,14 @@ in the real app.
 
 ## Not yet checked
 
+### Scenes and their grid (ADR 0121 T1, V.55, feat/after-beta3, 2026-11-15)
+
+- [ ] **The grid on the phone** (A, the maintainer's phone, the installed beta): a board with a big map made a hex scene (a 4000 px map, cells of 40): pan and zoom smoothly at 390 × 844 and sideways; the grid follows the map without lag; the dialog fits, scrolls, every field reachable, Cancel always visible.
+- [ ] **Contrast** (A): the automatic two-tone lines seen over a light parchment map and a dark cave map; *Escura*, *Clara* and a colour with low opacity.
+- [ ] **Obsidian** (O, the Mac with Obsidian on the same folder): a scene shows as a group with its picture; move the group in Obsidian, reopen in Verso: the grid is still right; resize the group, or move the picture inside it, in Obsidian: Verso shows *A grade precisa ser alinhada de novo*; Obsidian kept every `verso` key.
+- [ ] **Two clicks on a touch screen** (A, the phone): *Alinhar clicando no mapa* with a finger: the two taps align the grid; the bar's Cancel works.
+- [ ] **A player at the table** (A, two accounts on a UniVerso): the player sees the grid; a drag of a card inside the scene snaps back (refused), outside it works.
+
 ### Confirming it is you with Touch ID or Windows Hello (ADR 0112, V.44, feat/after-beta3, 2026-11-15)
 
 - [ ] **Mac, Touch ID** (A, the installed beta, a Mac with Touch ID): in *Ajustes › Servidores*, sign out of the server and connect again (a computer connected before this has no key); after ten minutes, *Convidar* at the table of a synced folder: the dialog *Confirme que é você* offers *Confirmar com o Touch ID ou a senha do Mac*, focused; press it: macOS's own dialog says *"Verso" is trying to confirmar que é você no servidor*; touch the sensor: the invitation is made, no password typed. The app's log says `proved to … with this device's key`; the console's log says *confirmou que é ela mesma neste aparelho*.

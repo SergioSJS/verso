@@ -100,7 +100,7 @@ Without the SVG (a dungeon) or a floor's drawing (a house), the board shows **Ve
 
 **New generated map…** creates a note with a generator **inside it** and the seed Verso drew kept in its properties, so the same map can be made again; the site is asked about once, like any page in a note (the generator needs the internet). In the desktop app, the generator's **Export** saves the file into your folder beside the note, and a Watabou export opens the import with it.
 
-The walls are also kept in the board, for when the table has vision and fog. They are the game master's: on a UniVerso, players and readers of the board are not sent them, and a dungeon's **secret doors** (the dashed lines of the drawing and the tracing) are drawn for the game master alone — to a player, the way through looks open. Nothing of Watabou's code comes with Verso: the generators run on his site.
+The map's frame — the dungeon's, or each floor's of a house — arrives as a **scene** with its **grid aligned** to the generator's cells (see *Scenes and their grid* in [[20 - Board and Relations]]); a map exported turned arrives as a scene with no grid. The walls are also kept in the board, for when the table has vision and fog. They are the game master's: on a UniVerso, players and readers of the board are not sent them, and a dungeon's **secret doors** (the dashed lines of the drawing and the tracing) are drawn for the game master alone — to a player, the way through looks open. Nothing of Watabou's code comes with Verso: the generators run on his site.
 
 ---
 

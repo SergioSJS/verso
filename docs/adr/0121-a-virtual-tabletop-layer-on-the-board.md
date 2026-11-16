@@ -265,6 +265,59 @@ Rules that follow from (a):
    the ruler snap to cells. A pin can stand for a hex (hexcrawl, 0120
    item 11).
 
+   **As built (T1, 2026-11-15).** The fields above as proposed, with
+   `numbers` a switch (`true`: `A1` on a square grid, `0101` on a hex one,
+   counted from the first cell whose centre lies in the scene) and the
+   grid's look beside them: `snap`, `shown`, `color` (`auto` — dark over a
+   light edge, for the 3:1 floor over any map —, `dark`, `light` or a
+   colour), `opacity`, `width`. `size` is the distance between the centres
+   of two neighbouring cells (a square's side, a hex's width across its
+   flats); `origin` is a corner of cell (0, 0) on a square grid and its
+   centre on a hex one, relative to the group's corner. The scene names its
+   map node (`verso.scene.map`) and keeps its drift record
+   (`verso.scene.anchor`: the group's `size`, the map card's `box` inside
+   it, the picture's SHA-256 `hash`); any mismatch hides the grid and the
+   scene says it needs aligning again, with "Follow the map" (the grid
+   moved and scaled with the map card) and "Keep the grid where it is"
+   (N-B5). Made from a selected group, or from a loose picture (a group
+   made round it), in the selection's tools; set in the scene's dialog by
+   fields (keyboard and screen reader), by "Cells across the map", or by
+   two clicks on the map (opposite corners of one square cell; the centres
+   of two neighbouring hexes). Drawn on one canvas over the cards (cleared
+   where a card of the scene lies above its map), only the cells in view,
+   nothing below 6 px a cell or past 30,000 cells in view; measured in the
+   e2e harness on a scene of 200 × 200 hexes: at most 9 ms a draw at
+   1500 px, 4 ms at 390 px (`e2e/board-scene.spec.mjs`; not yet on the
+   maintainer's phone). Excalidraw's grid mode is turned off on a board
+   while a scene shows its grid. A card let go (dragged, or added
+   selected) inside a scene with `snap` snaps: its corner to a cell's
+   corner on a square grid, its centre to a cell's centre on a hex one;
+   pins do not snap yet (tokens, T4). In the board's exported picture the
+   grid is drawn above the scene's map. A Watabou dungeon's frame and each
+   floor's frame of a house are imported as scenes, the grid on the
+   generator's cells and aligned on the picture (a map exported turned:
+   a scene with no grid). Hex keyboard neighbours stay T10's; nothing in
+   T1 moves, so reduced motion has nothing to stop. Code:
+   `app/ui/src/board/scene*.ts(x)`, `app/ui/src/watabou/scenes.ts`;
+   `verso_core::canvas_scene` (a player is served `verso.scene` only as
+   `version` and `grid`, cut to its keys; never `map`, `anchor` or any
+   other key), `verso_core::canvas_keys` (the inventory of N-I3: every
+   key the board writes under a node's, an edge's and a drawn element's
+   `verso`, classed, checked by `app/ui/test/scene.test.mjs` against the
+   window's own); `verso-server/src/board_scene.rs` (N-I4: inside a scene's
+   box a player changes nothing — the room's `check` and the file a
+   player's window makes, `lay_over`; the scene node itself the game
+   master's; N-I5: an equal projection is not told, `keep_told`, the
+   shadow keeping the entry it was told); canaries in
+   `tests_board_scene.rs`. Chosen in the code: the units' default by the
+   interface's language (1.5 m in Portuguese, 5 ft in English); an element
+   crossing a scene's border, or with no place, counts as inside (fail
+   closed); a player's window that sends a scene node back is answered
+   with the disk's. Not built in T1: T0's second half (whether a node's
+   `verso` key the inventory does not list is served, and the refusal of
+   a player's put carrying such a key — his to confirm, N-I3), and T0b
+   (the projection's move to `verso-core`).
+
 3. **Ruler.** `[PROPOSED]` Measure in the grid's units around corners,
    shared live as a presence (as the laser is), never written; kept
    measurements and area templates (line, cone, circle) later, as drawn
@@ -1177,8 +1230,9 @@ on 2026-11-15: Q0, Q1 and Q3 first; Q2 and Q4–Q20 in his note
 ([0032](0032-author-and-reviewer-roles.md)) is done and applied in place
 (`docs/review/2026-11-15-adr-0121-second-review.md`): **T0–T9 may start,
 T0 first and complete**; T10–T14 wait for the list below. Every other
-`[PROPOSED]` item is confirmed in the PR of its step. Not built, but T0's
-top level (`942359ac`).
+`[PROPOSED]` item is confirmed in the PR of its step. Built: T0's
+top level (`942359ac`) and T1 (scenes and their grid, item 2's "As
+built").
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):

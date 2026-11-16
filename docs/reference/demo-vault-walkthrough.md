@@ -2264,6 +2264,22 @@ Note 26 (*Rodando uma Mesa* / *Running a Table*), "Quem edita" / "Who edits", no
 6. A share's reader (Compartilhar…, *lê*) and a read link still follow the saved file, as before. Level: A; S: `tests_board_shares.rs` (the D test).
 7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; note 26's page says the new sentence. Level: A.
 
+## Scenes and their grid (lesson 20, ADR 0121 T1, 2026-11-15)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), new section "Cenas e grade" / "Scenes and their grid"; lesson 24's Watabou section says the import's frames are scenes; the board training's lesson 13 (*Mapas*) has one line on it. The browsers' side runs in `e2e/board-scene.spec.mjs` (in Docker); the arithmetic in `test/scene.test.mjs`; the server's in `crates/verso-server/src/tests_board_scene.rs`.
+
+1. On a board, put a picture (not inside a group), select it: *Fazer uma cena* / *Make a scene* is among the selection's tools (on a phone, in the bar that shows with the selection). Press it: a group the picture's size round it, and the scene's dialog opens. Level: H; E: `board-scene.spec.mjs` (desktop and 390 × 844).
+2. In the dialog choose *Hexagonal (ponta para cima)*, cell size 50, *Aplicar*: a hex grid over the picture, in two tones (dark over a light edge), seen over a light and a dark map. The file's group carries `verso.scene` with `grid`, `map` (the picture's id) and `anchor` (the group's size, the picture's box, its SHA-256). Level: H; E.
+3. Drag a card a little inside the scene and let go: it lands on a hex's centre (on a square grid, its corner on a cell's corner). Excalidraw's own grid (`⌘'`) does not show over the scene. Level: H; E.
+4. *Alinhar clicando no mapa*: the bar says what to click; two corners of one square cell (two neighbouring hexes' centres) and the dialog comes back with the size and start found; Esc cancels. *Células na largura do mapa* 20 › *Ajustar* sets the size to the picture's width ÷ 20. Level: H.
+5. Numbers on: A1, B1… on a square grid, 0101, 0201… on a hex one, from the first whole cell; they show from a cell of about 34 px on screen. Level: H.
+6. Unlock the picture and move it inside the scene (or resize the group from its left edge): the grid goes and *A grade precisa ser alinhada de novo* shows at the scene's corner; it opens the dialog with *Seguir o mapa* (the grid moves and scales with the picture) and *Manter a grade onde está*. Moving the whole group never says it. Level: H; E: the drift test of the spec.
+7. Import a One Page Dungeon (PNG + JSON) and a Dwellings house: the dungeon's frame and each floor's frame are scenes with the grid on the drawing's cells (a map exported turned: a scene with no grid). Level: H; U: `test/scene.test.mjs`, `watabouPicture.test.mjs`.
+8. Export the board as a picture: the grid is in it, above the map, below the cards. Level: H.
+9. On a UniVerso table, a player who edits the board: they see the grid; moving, deleting or adding anything inside the scene is refused, and outside it works as before; the file they read holds `verso.scene` only as `version` and `grid`. When the game master changes only what a player is not served of the scene, the player's window receives nothing. Level: S: `tests_board_scene.rs`; A with two accounts.
+10. *Deixar de ser cena* turns it back into a plain group; ⌘Z brings the scene back. In Obsidian the scene shows as a group with its picture. Level: H; O (Obsidian).
+11. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 20 and 24 say the new sections. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`; E: the folder-bin specs in `e2e/` and `e2e-server/`.

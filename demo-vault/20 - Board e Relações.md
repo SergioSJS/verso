@@ -38,6 +38,23 @@ Um **board** é um arquivo `.canvas` — o mesmo formato do canvas do Obsidian �
 
 ---
 
+## Cenas e grade
+
+Uma **cena** é um grupo do board (um *quadro*) com uma **grade** de jogo por cima do mapa: quadrada, hexagonal com a ponta para cima ou hexagonal com o lado para cima.
+
+1. Selecione um grupo, ou uma imagem solta, e use **Fazer uma cena** (nas ferramentas do canto; no celular, na barra que aparece com a seleção). Uma imagem ganha um grupo em volta dela.
+2. Em **Cena e grade…** escolha a grade e o **tamanho da célula** — de centro a centro de duas células vizinhas. Para acertar a grade no desenho do mapa: **Células na largura do mapa** e **Ajustar**, ou **Alinhar clicando no mapa** (num canto de uma célula e no canto oposto; no hexágono, no centro de uma célula e no de uma vizinha), ou digite o início em **x** e **y**.
+3. Diga quanto vale uma célula (**1,5 m**, **5 ft**…), se as diagonais contam 5-10-5, se as células levam números (**A1** no quadrado, **0101** no hexágono) e a aparência das linhas: automática (escura com contorno claro, que aparece em qualquer mapa), escura, clara ou uma cor sua, com a opacidade e a espessura.
+4. Com **Encaixar** ligado, um cartão que você solta dentro da cena encaixa na grade: o canto num canto de célula na quadrada, o centro no centro da célula na hexagonal. A grade do Excalidraw se desliga enquanto uma cena mostra a sua, para nunca haver duas.
+
+A cena guarda **em que foi alinhada**: o tamanho do grupo, onde a imagem do mapa está dentro dele e qual é a imagem. Se o mapa se mexer ou mudar de tamanho dentro da cena, o grupo mudar de tamanho ou a imagem for trocada — aqui ou no Obsidian —, a grade **some e a cena avisa** *A grade precisa ser alinhada de novo*, em vez de mostrar uma grade torta. **Seguir o mapa** leva a grade junto com o mapa; **Manter a grade onde está** aceita como está. Mover o grupo inteiro move tudo junto, e a grade continua certa.
+
+Um mapa importado do Watabou já chega como cena: o quadro da masmorra, ou de cada andar de uma casa, com a grade nas células do gerador. A grade também vai na imagem exportada do board.
+
+Num UniVerso, dentro de uma cena **só o mestre muda alguma coisa**: um jogador vê a grade, mas não move, apaga nem acrescenta nada lá dentro (mover o próprio token vem com os tokens). O que uma cena guardar para o mestre — névoa e paredes, quando vierem — não chega aos jogadores. No Obsidian, a cena é um grupo comum; os dados ficam na chave `verso` do grupo, que ele ignora.
+
+---
+
 ## Relações tipadas
 
 Uma seta entre duas notas pode virar uma **relação**: selecione a seta e use *Promover a relação*. O Verso pede o tipo — por exemplo `depende_de` — e mostra a mudança no frontmatter da nota de origem antes de gravar:

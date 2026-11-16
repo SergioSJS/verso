@@ -38,6 +38,23 @@ A **board** is a `.canvas` file — the same format as Obsidian's canvas — dra
 
 ---
 
+## Scenes and their grid
+
+A **scene** is a group of the board (a *frame*) with a game **grid** over the map: square, hex with a point up, or hex with a flat top.
+
+1. Select a group, or a loose picture, and use **Make a scene** (in the corner tools; on a phone, in the bar that shows with the selection). A picture gets a group round it.
+2. In **Scene and grid…** choose the grid and the **cell size** — from the centre of a cell to its neighbour's. To lay the grid on the map's drawing: **Cells across the map** and **Fit**, or **Align by clicking on the map** (a corner of one cell and its opposite corner; on a hex grid, the centre of one cell and a neighbour's), or type where it starts in **x** and **y**.
+3. Say what a cell stands for (**5 ft**, **1.5 m**…), whether diagonals count 5-10-5, whether cells carry numbers (**A1** on a square grid, **0101** on a hex one) and the lines' look: automatic (dark with a light edge, seen over any map), dark, light or a colour of yours, with its opacity and width.
+4. With **Snap** on, a card you let go inside the scene snaps to the grid: its corner on a cell's corner on a square grid, its centre on the cell's centre on a hex one. Excalidraw's own grid turns off while a scene shows its own, so there are never two.
+
+The scene keeps **what it was aligned on**: the group's size, where the map picture lies inside it and which picture it is. If the map moves or changes size inside the scene, the group changes size, or the picture is replaced — here or in Obsidian — the grid **goes and the scene says** *The grid needs aligning again*, instead of showing a crooked grid. **Follow the map** takes the grid along with the map; **Keep the grid where it is** accepts it as it is. Moving the whole group moves everything together, and the grid stays right.
+
+A map imported from Watabou arrives as a scene already: the dungeon's frame, or each floor's of a house, with the grid on the generator's cells. The grid also goes into the board's exported picture.
+
+On a UniVerso, inside a scene **only the game master changes anything**: a player sees the grid, but moves, deletes or adds nothing in it (moving their own token comes with tokens). What a scene keeps for the game master — fog and walls, when they come — never reaches the players. In Obsidian a scene is an ordinary group; its data is under the group's `verso` key, which Obsidian ignores.
+
+---
+
 ## Typed relations
 
 An arrow between two notes can become a **relation**: select the arrow and use *Promote to relation*. Verso asks for the type — for example `depende_de` — and shows the change in the source note's frontmatter before writing it:
