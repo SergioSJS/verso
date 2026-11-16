@@ -345,6 +345,52 @@ Rules that follow from (a):
    measurements and area templates (line, cone, circle) later, as drawn
    elements. Relayed to an account only under Q14's rule.
 
+   **As built (T3, 2026-11-16).** A **Ruler** for everyone who sees a scene
+   with a grid whose drift check is clean (`ok`): a toolbar button, and on a
+   phone a verb of the ⋯ sheet's Board section (`phoneVerbs.ts`), a reader's
+   and a player's included. While it is on, a layer over the board
+   (`rulerLayer.tsx`) takes the gestures: press and drag measures from where
+   it began; a tap on a ruler already there adds a corner; a drag over one
+   starts another; two fingers are the board's pinch; the wheel pans. The
+   keyboard: Tab to the layer, arrows move the last point one cell (Shift:
+   five; a hex grid's six directions, Alt for the other three), Enter fixes a
+   point, Backspace takes the last away, Esc clears, with a status line that
+   says the reading. The arithmetic is `ruler.ts` (pure, `test/scene.test.mjs`).
+   Told as a **presence field** `ruler` — `{ scene: <group id>, points:
+   [[x, y], …] }` in board units, at most 32 points —, through the room's
+   awareness beside the pointer (`boardRoom.ts`), thinned to the pointer's
+   40 ms and put down (`null`) with the button, the Esc, or the board's
+   going; nothing is written to the file. **Q14 as built**: `presence::for_player`
+   keeps a `ruler` only when it is of that form and `keep(scene)` is true,
+   the same test as a selected id (the scene's group is `Open` or `Locked` in
+   that account's sight, `collab_players::presence`); otherwise nothing of
+   it is told, not the scene's id either. With no fog yet (T10), "what it
+   shows is something that player may see" is the scene as a whole; when fog
+   and sight land the points will be fed to the sight function as a drag's
+   are (item 10). The game master's own window and the others of the
+   main room hear it whole; a reader in a note's shadow hears names only
+   (`named_only`). Drawn on the scene canvas over the grid (`rulerDraw.ts`),
+   each person's in their presence colour, yours in a dark orange, with the
+   label by the end point; a screen reader is told the others' readings once
+   they pause (1.2 s). Canaries: `presence.rs` (a ruler on a seen scene is
+   told with scene and points only; on one not seen nothing, the scene's id
+   included; a ruler that is not one is dropped) and
+   `tests_board_players::a_ruler_of_the_game_master_reaches_her_only_on_a_scene_she_sees`
+   (a real room, a real shadow). Chosen in the code, `[PROPOSED]` details he
+   confirms: (1) points are the **centres of cells** (the ruler always snaps,
+   whatever the scene's *snap*), and a leg counts cell to cell; (2) square
+   `5-10-5` is the longer side plus half the shorter, rounded down, **per leg**
+   (the alternation does not carry from one leg to the next); `euclid` is the
+   straight line between centres, in cells; (3) a hex grid counts hexes
+   (cube distance) whatever `diagonals` says; (4) the ruler belongs to the
+   scene the first point lies in, and its later points may lie outside that
+   scene's box; (5) a ruler is told only while the mode is on and a point is
+   placed — there is no separate "hide my ruler" switch; (6) the ruler is
+   available to everyone, not only whoever may edit. Not built: kept
+   measurements and area templates (line, cone, circle), as drawn elements;
+   fog and sight in the presence rule (T10); the server's own measure of a
+   ruler's points against a wall or fog.
+
 4. **Tokens.** `[DECIDED 2026-11-15] Q2` — **(a), a token is a note's file
    card** (the maintainer: *"A, a gente pode usar parametros do frontmatter
    pra imagem de token por exemplo, podemos até propor um griador de tokens
@@ -1199,7 +1245,7 @@ was decided.)
 | T0b | The projection (`see`, `shape_canvas`) moves from `verso-server` to `verso-core`: a pure move, same tests, `board_sight_tests.rs` unchanged as the proof (item 10); **built 2026-11-16 (`db1461ae`)** | S | T0 |
 | T1 | Scenes (a group with `verso.scene`, naming its map node) and their grid: square and hex, alignment, snap, numbers; fail-closed drift record (group box, map node's id and box, picture hash); **inside a scene's box a non-game-master changes nothing** (Q3's refusal half); an equal projection sends nothing (item 1) | M | T0, T0b |
 | T2 | Table players who only see a board in a read-only shadow (Q8; the first reading's T7a): **measuring first** (six shadows on VM 107; the phone joining) | M | — |
-| T3 | Ruler in units, live; Q14's presence rule | S | T1; shared with readers after T2 |
+| T3 | Ruler in units, live; Q14's presence rule; **built 2026-11-16** (item 3, "As built") | S | T1; shared with readers after T2 |
 | T4 | Tokens: note cards, the picture from the note's frontmatter, public face, size, snap, bar, per-viewer numbering | L | T1; shared after T2; the roles table (item 22) written |
 | T4b | The token maker: round crop and border, a new picture file, the note's property set (item 19) | S–M | T4; his confirmation |
 | T5 | Hide a drawn element from players: the flag in `customData.verso.secret` (which `is_secret` already reads), its menu, spec §5.11, tests | S–M | T0 |
@@ -1344,8 +1390,8 @@ on 2026-11-15: Q0, Q1 and Q3 first; Q2 and Q4–Q20 in his note
 T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
-"As built"), T2 (readers live, item 6's "As built") and T1 (scenes and
-their grid, item 2's "As built").
+"As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
+their grid, item 2's "As built") and T3 (the ruler, item 3's "As built").
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):

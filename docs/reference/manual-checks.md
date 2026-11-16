@@ -28,6 +28,12 @@ in the real app.
 - [ ] **Two clicks on a touch screen** (A, the phone): *Alinhar clicando no mapa* with a finger: the two taps align the grid; the bar's Cancel works.
 - [ ] **A player at the table** (A, two accounts on a UniVerso): the player sees the grid; a drag of a card inside the scene snaps back (refused), outside it works.
 
+### The ruler (ADR 0121 T3, V.55, feat/after-beta3, 2026-11-16)
+
+- [ ] **A finger on the phone** (A, the maintainer's phone, the installed beta at 390 × 844 and sideways): *Régua* in the ⋯ sheet's Board section; drag with a finger from one cell to another and the label follows without lag; a tap adds a corner; two fingers pan and zoom the board without moving the ruler; the bar's four buttons are all reachable, *Pronto* always.
+- [ ] **Two real devices** (A, the Mac and the phone on one synced folder's board, or two accounts on a UniVerso table): the other device sees your ruler as you drag it, in your colour, with its label, and it goes when you press *Pronto*; a player's device draws the game master's ruler on a scene it is served and nothing on one it is not.
+- [ ] **VoiceOver** (A, the Mac): Tab to the ruler; the arrows, Enter, Backspace and Esc are said as the status line reads them; the other person's reading is said a moment after they stop.
+
 ### A note edited offline on two devices, merged by block (ADR 0122, V.50, feat/after-beta3, 2026-11-15)
 
 - [ ] **Two devices offline, different paragraphs** (A, the installed beta on the Mac and the phone, both syncing one folder): sync both, then turn the network off on both (airplane mode on the phone, Wi-Fi off on the Mac); on the Mac change the first paragraph of a note, on the phone the last; network back on both: one note with both changes on both devices, no conflict copy; *Ajustes › Sincronizar › Atividade recente* says *juntado — por bloco: …* on the second device to sync.

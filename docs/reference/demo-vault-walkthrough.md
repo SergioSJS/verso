@@ -2342,6 +2342,19 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), new section "Cenas e g
 11. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 20 and 24 say the new sections. Level: A.
 12. Players are served only the board keys Verso knows (ADR 0121 T0, 2026-11-16): in the board's file on a UniVerso table, add by hand to a card a key of another program (`"zqplugin": 1`) and one under its `verso` (`"verso": {"zqkey": 1}`). The game master's `read_text` holds both; a player who edits the board, one who only sees it, a reader of the folder and a read link's visitor are served the card without them (its colour, background and text as written). The player moves the card: taken, and the file still holds both keys; a player's edit that adds `verso.token` or `verso.teleport` to a card is refused (*a key of the board only the game master writes*). Level: S: `tests_board_keys.rs`, `board_keys_tests.rs`; U: `canvas_secret`, `test/scene.test.mjs`; A with two accounts.
 
+## The ruler (lesson 20, ADR 0121 T3, 2026-11-16)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), the "A régua" / "The ruler" part of *Cenas e grade* / *Scenes and their grid*. The browsers' side runs in `e2e/board-ruler.spec.mjs` (in Docker, desktop and 390 × 844); the arithmetic in `test/scene.test.mjs` ("the ruler"); the presence rule in `crates/verso-server/src/presence.rs` and `tests_board_players.rs`.
+
+1. On a board with a scene that has a grid, the toolbar has *Régua* / *Ruler* (on a phone: the ⋯ sheet's Board section); on a board with no scene, or whose scenes say *A grade precisa ser alinhada de novo*, there is none. A reader and a player have it too. Level: H; E.
+2. Turn it on, drag from one cell to another on a square grid of 5 ft: the label says *20 ft* for four cells; tap a corner: it measures round it; *Tirar o último ponto* undoes the corner, *Limpar* puts it down, *Pronto* leaves the mode. Level: H; E.
+3. The diagonals: with *5-10-5* a diagonal of 4 cells measures 6 cells; *Iguais às retas* 4; *Distância real* about 5.7. On a hex grid it counts hexes. Level: U: `test/scene.test.mjs`; H.
+4. The keyboard, with a screen reader on if you can: Tab to the ruler, arrows move the point a cell, Shift five, Enter fixes a point, Backspace takes it back, Esc clears; the reading is said. Level: H; E (arrows, Enter's corner, Backspace, Esc); A (VoiceOver).
+5. The file is never touched: after measuring, the board's file is as it was. Level: H; E.
+6. Two windows on a synced folder's board: the other sees your ruler as you drag it, in your colour with the label, and it goes when you press *Pronto*. Level: E (the harness plays the other window); A (two real devices).
+7. On a UniVerso table, the game master measures on a scene a player is served: the player's window draws it; on a scene the player is not served nothing arrives, not even its id. Level: S: `presence.rs`, `tests_board_players.rs`; A with two accounts.
+8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`, and every door of a deleted table folder in `tests_folder_bin_leaks.rs`; E: `e2e-server/zz-folder-delete.spec.mjs` (Docker); U: `test/folderBin.test.mjs`.

@@ -51,6 +51,16 @@ The scene keeps **what it was aligned on**: the group's size, where the map pict
 
 A map imported from Watabou arrives as a scene already: the dungeon's frame, or each floor's of a house, with the grid on the generator's cells. The grid also goes into the board's exported picture.
 
+### The ruler
+
+In a scene with a grid, everyone who sees the board has a **Ruler** (the ruler button in the toolbar; on a phone, **Ruler** in the Board section of the ⋯ sheet). Turn it on and a bar shows at the top.
+
+1. **Drag** from one cell to another: the ruler goes from the middle of a cell to the middle of the other, and the label at the end says the distance in the scene's units (*20 ft*). The bar says the cells and how many points.
+2. **Tap** to add a corner: the ruler measures round it. A drag from somewhere else starts a new ruler. **Remove the last point** takes back a corner, **Clear** puts the ruler down, **Done** turns the ruler off (while it is on, the board's own tools wait; pan with the wheel or turn it off).
+3. With the keyboard: **Tab** to the ruler, the **arrows** move the last point one cell (**Shift**: five; on a hex grid six directions, the up and down arrows go to the right and, with **Alt**, to the left), **Enter** fixes a point, **Backspace** takes the last away, **Esc** clears it. A status line says the reading for a screen reader.
+
+It counts cell to cell by the scene's *Each cell is* and *Diagonals*: on a square grid 5-10-5 makes every second diagonal cost two, *same as straight* counts a diagonal as one and *true distance* measures the straight line; on a hex grid it counts hexes. The ruler is a **presence**: the others on the board see it as you make it, in your colour, and it is never written to the file. On a UniVerso a player sees a ruler only on a scene they are served. Kept measurements and area templates (cone, circle) come later.
+
 On a UniVerso, inside a scene **only the game master changes anything**: a player sees the grid, but moves, deletes or adds nothing in it (moving their own token comes with tokens). What a scene keeps for the game master — fog and walls, when they come — never reaches the players. In Obsidian a scene is an ordinary group; its data is under the group's `verso` key, which Obsidian ignores.
 
 ---

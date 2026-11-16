@@ -51,6 +51,16 @@ A cena guarda **em que foi alinhada**: o tamanho do grupo, onde a imagem do mapa
 
 Um mapa importado do Watabou já chega como cena: o quadro da masmorra, ou de cada andar de uma casa, com a grade nas células do gerador. A grade também vai na imagem exportada do board.
 
+### A régua
+
+Numa cena com grade, quem vê o board tem uma **Régua** (o botão da régua na barra de ferramentas; no celular, **Régua** na seção Board da folha ⋯). Ligue-a e uma barra aparece no alto.
+
+1. **Arraste** de uma célula a outra: a régua vai do meio de uma célula ao meio da outra, e a etiqueta no fim diz a distância nas unidades da cena (*20 ft*). A barra diz as células e quantos pontos.
+2. **Toque** para acrescentar um canto: a régua mede em volta dele. Um arrasto de outro lugar começa uma régua nova. **Tirar o último ponto** desfaz um canto, **Limpar** abaixa a régua, **Pronto** a desliga (enquanto ela está ligada, as ferramentas do board esperam; mova a vista com a roda ou desligue-a).
+3. Com o teclado: **Tab** até a régua, as **setas** movem o último ponto uma célula (**Shift**: cinco; na grade hexagonal são seis direções, as setas para cima e para baixo vão para a direita e, com **Alt**, para a esquerda), **Enter** fixa um ponto, **Backspace** tira o último, **Esc** a limpa. Uma linha de status diz a medida para um leitor de tela.
+
+Ela conta de célula em célula pelo *Cada célula vale* e pelas *Diagonais* da cena: na grade quadrada, 5-10-5 faz toda segunda diagonal custar duas, *Iguais às retas* conta a diagonal como uma e *Distância real* mede a reta; na hexagonal, conta hexágonos. A régua é uma **presença**: os outros no board a veem enquanto você mede, na sua cor, e ela nunca é gravada no arquivo. Num UniVerso um jogador só vê uma régua numa cena que lhe é entregue. Medidas guardadas e gabaritos de área (cone, círculo) vêm depois.
+
 Num UniVerso, dentro de uma cena **só o mestre muda alguma coisa**: um jogador vê a grade, mas não move, apaga nem acrescenta nada lá dentro (mover o próprio token vem com os tokens). O que uma cena guardar para o mestre — névoa e paredes, quando vierem — não chega aos jogadores. No Obsidian, a cena é um grupo comum; os dados ficam na chave `verso` do grupo, que ele ignora.
 
 ---
