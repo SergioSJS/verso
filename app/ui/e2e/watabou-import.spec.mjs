@@ -49,7 +49,11 @@ test("a dungeon's JSON and Markdown: a folder with the note, the export and a bo
   const board = JSON.parse(await app.file(`${DIR}/${DIR}.canvas`));
   expect(board.verso.walls.generator).toBe("one-page-dungeon");
   expect(board.verso.walls.lines.length).toBeGreaterThan(20);
-  expect(board.nodes).toEqual([expect.objectContaining({ type: "file", file: `${DIR}/${DIR}.md` })]);
+  // The dungeon's frame is a scene (ADR 0121 T1), then the note's card.
+  expect(board.nodes).toEqual([
+    expect.objectContaining({ id: "wb-scene", type: "group", label: DIR, verso: { scene: expect.objectContaining({ version: 1, grid: expect.objectContaining({ type: "square", size: 40 }) }) } }),
+    expect.objectContaining({ type: "file", file: `${DIR}/${DIR}.md` }),
+  ]);
   await app.boardReady();
   const scene = await app.scene();
   expect(scene.filter((e) => e.type === "text").map((e) => e.text)).toEqual(expect.arrayContaining(["1", "2", "3", "4", "Swamp Citadel of Uadjed"]));
@@ -159,7 +163,9 @@ test("a dungeon with Watabou's own picture: the picture is the map, the keys pin
   expect(await app.file(`${DIR}/${DIR}.md`)).toContain("> [!warning]\n> O desenho do Watabou veio girado 30°");
   const board = JSON.parse(await app.file(`${DIR}/${DIR}.canvas`));
   // The picture is the map, the keys pins on it; the walls on the picture's grid.
-  expect(board.nodes[0]).toEqual(expect.objectContaining({ id: "wb-map", file: `${DIR}/swamp_citadel_of_uadjed.svg`, verso: expect.objectContaining({ map: true, locked: true }) }));
+  // First the map's frame, a scene aligned on it (ADR 0121 T1); then the map.
+  expect(board.nodes[0]).toEqual(expect.objectContaining({ id: "wb-scene", type: "group", verso: { scene: expect.objectContaining({ map: "wb-map" }) } }));
+  expect(board.nodes[1]).toEqual(expect.objectContaining({ id: "wb-map", file: `${DIR}/swamp_citadel_of_uadjed.svg`, verso: expect.objectContaining({ map: true, locked: true }) }));
   expect(board.nodes.filter((n) => n.verso?.pin).map((n) => n.verso.key).sort()).toEqual(["1", "2", "3", "4"]);
   expect(board.verso.walls.grid).toHaveLength(6);
   await app.boardReady();
@@ -197,7 +203,9 @@ test("a dungeon's map alone (Export as › PNG…) with its JSON: the PNG placed
   await expect(dialog).toBeHidden();
   await expect.poll(() => app.file(`${DIR}/${DIR}.canvas`)).not.toBeNull();
   const board = JSON.parse(await app.file(`${DIR}/${DIR}.canvas`));
-  expect(board.nodes[0]).toEqual(expect.objectContaining({ id: "wb-map", file: `${DIR}/swamp_citadel_of_uadjed.png`, x: 0, y: 0, width: 43 * 40, height: 43 * 40 }));
+  // First the map's frame, a scene aligned on it (ADR 0121 T1); then the map.
+  expect(board.nodes[0]).toEqual(expect.objectContaining({ id: "wb-scene", type: "group", x: 0, y: 0, width: 43 * 40, height: 43 * 40, verso: { scene: expect.objectContaining({ map: "wb-map" }) } }));
+  expect(board.nodes[1]).toEqual(expect.objectContaining({ id: "wb-map", file: `${DIR}/swamp_citadel_of_uadjed.png`, x: 0, y: 0, width: 43 * 40, height: 43 * 40 }));
   expect(board.verso.walls.grid).toEqual([40, 0, 0, 40, 960, 840]);
   // Key 1 at (10, -6.5) of the JSON: (34 · 40, 14.5 · 40) on the board, its pin's middle.
   const one = board.nodes.find((n) => n.verso?.key === "1");

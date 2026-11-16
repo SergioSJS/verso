@@ -195,7 +195,7 @@ test("each kind as chosen: Só na lista lists without a toast; Desligado neither
   await app.open();
   await notifySettings(app);
   const rows = page.locator(".settings-body .setting");
-  await expect(rows.locator(".setting-title")).toHaveText(["Sincronização", "Conflitos", "Compartilhamento", "Atualizações", "Cota", "Lixeira", "Presença", "Mesa", "Som da Mesa", "Volume do som da Mesa", "Também nas notificações do sistema"]);
+  await expect(rows.locator(".setting-title")).toHaveText(["Sincronização", "Conflitos", "Compartilhamento", "Atualizações", "Cota", "Lixeira", "Presença", "Mesa", "Revelações", "Som da Mesa", "Volume do som da Mesa", "Também nas notificações do sistema"]);
   // Every kind starts as "Aviso e lista", but the Mesa, which starts off (ADR 0107 item 13), and
   // Presença, "Só na lista" (ADR 0084 item 8, 2026-10-28); the Mesa's chime is a sound, not a kind,
   // and starts as the soft one.
