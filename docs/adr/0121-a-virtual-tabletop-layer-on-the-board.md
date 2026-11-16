@@ -250,8 +250,10 @@ Rules that follow from (a):
    with **a test that fails when the UI writes a key the projection does not
    classify**, so the allowlist cannot drift from what is written. Node keys
    **outside** `verso` that JSON Canvas does not define (another program's):
-   `[PROPOSED]` not served — a change players can see, so his to confirm
-   before T0 merges (Status).
+   `[DECIDED 2026-11-16]` not served — the maintainer's answer, an
+   allowlist everywhere failing closed: a key of a node's, an edge's or a
+   drawn element's `verso` the inventory does not class is not served
+   either, and a non-game-master's edit that brings either kind is refused.
 
 2. **Grid per scene.** `[PROPOSED]` `verso.scene.grid`: `type` (`square`,
    `hex-pointy`, `hex-flat`), `size` (board units per cell), `origin`
@@ -314,10 +316,29 @@ Rules that follow from (a):
    interface's language (1.5 m in Portuguese, 5 ft in English); an element
    crossing a scene's border, or with no place, counts as inside (fail
    closed); a player's window that sends a scene node back is answered
-   with the disk's. Not built in T1: T0's second half (whether a node's
-   `verso` key the inventory does not list is served, and the refusal of
-   a player's put carrying such a key — his to confirm, N-I3), and T0b
-   (the projection's move to `verso-core`).
+   with the disk's. T0's second half is built after T1 (decided
+   2026-11-16, N-I3): of every node, edge and drawn element a player or a
+   reader is served only the keys `verso_core::canvas_keys` classes —
+   under `verso` (`customData.verso` for a drawn element) the inventory's
+   lists, outside it JSON Canvas 1.0's own (`NODE_CANVAS`, `EDGE_CANVAS`;
+   Verso writes nothing else there; a drawn element's own keys are
+   Excalidraw's and served) — by the same lists in the reader's projection
+   (`canvas_secret`) and the player's (`board_sight::see`, `shape_canvas`);
+   a non-game-master's put that brings or changes a key outside them is
+   refused (`board_sight::check`, "a key of the board only the game master
+   writes"; the file their window makes, `lay_over`), a key carried back
+   as the room or the disk holds it is none, and what they were never
+   shown is laid back on their honest edit, from the room or the file
+   (`canvas_keys::lay_back`, `board_sight::lay_back_puts`, `lay_over`). Tests: `canvas_keys` and `canvas_secret`
+   (`a_reader_is_served_only_the_keys_the_inventory_knows`),
+   `board_keys_tests.rs`, the canaries of `tests_board_keys.rs` (a player
+   who edits, one who only sees, `/f/`, a reader of the folder, a read
+   link's visitor, a share's reader, every command swept; the refusals and
+   the honest edit against a real room), and `app/ui/test/scene.test.mjs`
+   (every key the board writes outside `verso` is JSON Canvas's own).
+   Share windows' whole-file writes (`write_text`, `sync_put` through a
+   share, `share_board::text_in`) are a writer's and were not changed. Not
+   built: T0b (the projection's move to `verso-core`).
 
 3. **Ruler.** `[PROPOSED]` Measure in the grid's units around corners,
    shared live as a presence (as the laser is), never written; kept
@@ -1160,7 +1181,7 @@ was decided.)
 
 | # | Step | Size | Needs |
 |---|---|---|---|
-| T0 | Key allowlist in the projection: top level (built), then nodes', edges' and drawn elements' `verso`; **first the inventory of every key the code writes there, with a test that fails on an unclassified key** (item 1); `check` refuses a non-game-master's put carrying or changing a key outside the allowlist (Q0's rules); canary test | S–M | — (top level built, `942359ac`); his word on unknown non-`verso` node keys |
+| T0 | Key allowlist in the projection: top level (built), then nodes', edges' and drawn elements' `verso`; **first the inventory of every key the code writes there, with a test that fails on an unclassified key** (item 1); `check` refuses a non-game-master's put carrying or changing a key outside the allowlist (Q0's rules); canary test | S–M | — (built: top level `942359ac`; nodes', edges' and drawn elements' keys and the refusal 2026-11-16, item 1) |
 | T0b | The projection (`see`, `shape_canvas`) moves from `verso-server` to `verso-core`: a pure move, same tests, `board_sight_tests.rs` unchanged as the proof (item 10) | S | T0 |
 | T1 | Scenes (a group with `verso.scene`, naming its map node) and their grid: square and hex, alignment, snap, numbers; fail-closed drift record (group box, map node's id and box, picture hash); **inside a scene's box a non-game-master changes nothing** (Q3's refusal half); an equal projection sends nothing (item 1) | M | T0, T0b |
 | T2 | Table players who only see a board in a read-only shadow (Q8; the first reading's T7a): **measuring first** (six shadows on VM 107; the phone joining) | M | — |
@@ -1307,9 +1328,10 @@ on 2026-11-15: Q0, Q1 and Q3 first; Q2 and Q4–Q20 in his note
 ([0032](0032-author-and-reviewer-roles.md)) is done and applied in place
 (`docs/review/2026-11-15-adr-0121-second-review.md`): **T0–T9 may start,
 T0 first and complete**; T10–T14 wait for the list below. Every other
-`[PROPOSED]` item is confirmed in the PR of its step. Built: T0's
-top level (`942359ac`), T2 (readers live, item 6's "As built") and T1
-(scenes and their grid, item 2's "As built").
+`[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
+top level `942359ac`; its second half, decided 2026-11-16, in item 2's
+"As built"), T2 (readers live, item 6's "As built") and T1 (scenes and
+their grid, item 2's "As built").
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
@@ -1328,7 +1350,7 @@ in its item; nothing here is decided until he answers):
 | 10 | **Whether T11–T13 gate the V1 release** (V.55 sits in "What blocks V1 release"; two XL steps and one L–XL) | Order and size; roadmap V.55 | the next release planning |
 | 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) | items 1, 8, 15 | T12 |
 | 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) | item 8 | T12 |
-| 13 | Unknown non-`verso` node keys (another program's) not served to players — a visible change | item 1 | T0 merges |
+| 13 | ~~Unknown non-`verso` node keys (another program's) not served to players — a visible change~~ **Decided 2026-11-16**: not served, an allowlist everywhere failing closed; built (item 1, T0) | item 1 | T0 merges |
 | 14 | The import's "players do not see this picture yet" on by default or not (`[OPEN]`) | item 7 | T9 |
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
 | 16 | Lit outlines implying where an unseen light stands: accepted or not (`[OPEN]`) | item 11 | T13 |

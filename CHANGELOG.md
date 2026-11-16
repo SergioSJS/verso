@@ -32,6 +32,8 @@ test release.
 
 - **Small fixes from the beta.4 review.** A computer at home found again on the network tries every announcement of its key it hears, not only the first (someone else on the network may answer first); on iPhone and iPad only addresses of the local network are tried; and while it stays unfound the looks thin out, from 30 seconds to 10 minutes apart. Signing out of the browser with changes still waiting says how many were kept when a session ended, perhaps another account's. On an imported map, *View as a reader* and an exported picture show the tracing hidden, as the file keeps it, even while you show it to edit; and a wall someone else changes while you show the tracing stays shown.
 
+- **Players are served only the board keys Verso knows.** On a UniVerso, a player or a reader of a board is now served, of each card, line and drawing, only what Verso itself writes there and what JSON Canvas defines: data another program (an Obsidian plugin, a script) keeps on a card, or a key a later Verso writes, stays the game master's and is not shown to players. A player's edit that would add such a key — a token, a teleport point, walls, a key nobody knows — is refused, and a player's honest edit of a card keeps what the game master wrote on it. The server needs this version (ADR 0121 T0).
+
 ## 0.9.0-beta.4 — 2026-11-16
 
 - **The English tutorial has English screenshots.** The server lesson's three pictures (first start, approving a device, the app connected) were the Portuguese ones in both vaults; `node scripts/demo-vault.mjs shots` now makes the English ones in Docker, from the window in English, so they are made again after any change to those screens.
