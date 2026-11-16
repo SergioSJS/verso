@@ -209,9 +209,38 @@ pub fn named_only(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(encode(&entries))
 }
 
+/// The most points one ruler holds (a start, a few waypoints, an end).
+pub const RULER_POINTS_MOST: usize = 32;
+
+/// A ruler (ADR 0121 item 3) as it is told: the scene it measures on and
+/// its points in board units, nothing else of what the window sent. `None`
+/// when it is not of that form, or has no scene or points: fails closed.
+fn ruler_of(v: &Value) -> Option<Value> {
+    let scene = v
+        .get("scene")?
+        .as_str()
+        .filter(|s| !s.is_empty() && s.len() <= 128)?;
+    let points = v.get("points")?.as_array()?;
+    if points.is_empty() || points.len() > RULER_POINTS_MOST {
+        return None;
+    }
+    let mut kept = Vec::with_capacity(points.len());
+    for p in points {
+        let xy = p.as_array().filter(|a| a.len() == 2)?;
+        let (x, y) = (xy[0].as_f64()?, xy[1].as_f64()?);
+        if !x.is_finite() || !y.is_finite() || x.abs() > 1.0e9 || y.abs() > 1.0e9 {
+            return None;
+        }
+        kept.push(json!([x, y]));
+    }
+    Some(json!({ "scene": scene, "points": kept }))
+}
+
 /// A presence already stamped, as a player in a board's shadow is told it: only
 /// the fields a board draws — who (`user`), where the pointer is, which button,
-/// and the `selected` ids `keep` names. An allowlist, so that a field a window
+/// the `selected` ids `keep` names, and a `ruler` only when `keep` names the
+/// scene it measures on (Q14: a ruler is told to an account only while what it
+/// shows is something that account sees). An allowlist, so that a field a window
 /// adds later, with the id of an element in it, is never told (ADR 0113
 /// section H). A window gone (`null`) stays gone.
 pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, String> {
@@ -234,6 +263,11 @@ pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, 
                         .cloned()
                         .collect();
                     out.insert("selected".to_owned(), Value::Array(kept));
+                }
+                if let Some(r) = fields.get("ruler").and_then(ruler_of)
+                    && r.get("scene").and_then(Value::as_str).is_some_and(keep)
+                {
+                    out.insert("ruler".to_owned(), r);
                 }
                 e.state = Value::Object(out).to_string();
             }
@@ -394,6 +428,58 @@ mod tests {
         );
         assert!(!back[0].state.contains("cursor"));
         assert_eq!(back[1].state, "null");
+    }
+
+    fn told(state: &str, seen: &[&str]) -> Value {
+        let cut = for_player(&update(&[(7, state)]), &|id| seen.contains(&id)).unwrap();
+        states(&cut).remove(0).1
+    }
+
+    const RULER: &str = r#"{"user":{"name":"Ana"},"ruler":{"scene":"cena","points":[[10,20],[60.5,20]],"secret":"zqcanary"}}"#;
+
+    #[test]
+    fn a_ruler_on_a_scene_a_player_sees_is_told_with_its_scene_and_points_only() {
+        let got = told(RULER, &["cena"]);
+        assert_eq!(
+            got["ruler"],
+            json!({ "scene": "cena", "points": [[10.0, 20.0], [60.5, 20.0]] })
+        );
+        assert!(!got.to_string().contains("zqcanary"));
+    }
+
+    #[test]
+    fn a_ruler_on_a_scene_a_player_does_not_see_is_never_told() {
+        let got = told(RULER, &["outra"]);
+        assert!(got.get("ruler").is_none());
+        // Who is there is still told.
+        assert_eq!(got["user"]["name"], "Ana");
+        let all = got.to_string();
+        assert!(!all.contains("cena") && !all.contains("zqcanary"));
+    }
+
+    #[test]
+    fn a_ruler_that_is_not_one_is_dropped_whatever_is_seen() {
+        let seen = ["cena", ""];
+        for bad in [
+            r#"{"ruler":"cena"}"#,
+            r#"{"ruler":{"points":[[1,2]]}}"#,
+            r#"{"ruler":{"scene":"","points":[[1,2]]}}"#,
+            r#"{"ruler":{"scene":"cena","points":[]}}"#,
+            r#"{"ruler":{"scene":"cena","points":[[1]]}}"#,
+            r#"{"ruler":{"scene":"cena","points":[["a",2]]}}"#,
+            r#"{"ruler":{"scene":"cena","points":[[1e300,2]]}}"#,
+            r#"{"ruler":{"scene":["cena"],"points":[[1,2]]}}"#,
+        ] {
+            assert!(told(bad, &seen).get("ruler").is_none(), "{bad}");
+        }
+        let many: Vec<String> = (0..=RULER_POINTS_MOST)
+            .map(|i| format!("[{i},0]"))
+            .collect();
+        let long = format!(
+            r#"{{"ruler":{{"scene":"cena","points":[{}]}}}}"#,
+            many.join(",")
+        );
+        assert!(told(&long, &seen).get("ruler").is_none());
     }
 
     #[test]
