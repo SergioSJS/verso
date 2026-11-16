@@ -63,6 +63,14 @@ It counts cell to cell by the scene's *Each cell is* and *Diagonals*: on a squar
 
 On a UniVerso, inside a scene **only the game master changes anything**: a player sees the grid, but moves, deletes or adds nothing in it (moving their own token comes with tokens). What a scene keeps for the game master — fog and walls, when they come — never reaches the players. In Obsidian a scene is an ordinary group; its data is under the group's `verso` key, which Obsidian ignores.
 
+## Hiding from the players
+
+On a UniVerso the game master can hide **anything on the board** from what the players receive: a card, a pin, a drawing, an arrow. The **Hidden from players** button (the lock in the tools that come with a selection) hides what is selected and, pressed again, shows it; the **right-click menu** has the same, as **Hide from players** or **Show to players**. A hidden drawing shows to you with a **dashed outline and a lock** (not colour alone), and a screen reader says *Hidden from players*. The players receive nothing of it, not even the stroke. Whoever may do this is whoever could already mark a card secret.
+
+To **prepare in front of the table**, turn on **New items hidden** (the lock with a plus, in the toolbar; on a phone, in the ⋯ sheet's Board section). While it is on, everything you place — a drawing, a card, a pin, what you paste or drop — is **born hidden**, in the very update that creates it: no player ever sees it, not even for a moment. The button stays **pressed** while the mode holds, and on a phone the bar keeps it in view so you never forget it on. The mode is this window's alone: it starts **off**, it is not written to the file, and it is remembered for each board on this device.
+
+When the time comes, select and show, or use **Show everything hidden**: Verso asks *Show the players 3 hidden items?* and, with your **Show**, takes the mark off all of it at once. **Esc** or **Cancel** leave it as it is. It is not encryption: whoever holds the file, and Obsidian, sees everything.
+
 ---
 
 ## Typed relations

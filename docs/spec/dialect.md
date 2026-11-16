@@ -1,6 +1,6 @@
-# Verso dialect spec — v0.54
+# Verso dialect spec — v0.55
 
-- Version: v0.54 · 2026-11-15
+- Version: v0.55 · 2026-11-16
 - Source: `docs/BRIEFING.md` §11, §5.2, §4
 - ADRs: [0030](../adr/0030-base-dialect-obsidian-compatible.md) (compatible base),
   [0031](../adr/0031-fixtures-as-contract.md) (fixtures),
@@ -544,7 +544,12 @@ How Verso extends JSON Canvas and persists the board: `DECIDED` on
      lays over the generator's picture, hidden (`opacity` 0, `locked`)
      until a writer shows it. Its `customData.verso.secret`, when set, is
      the import's secret door, left out of what a reader or a player is
-     served.
+     served; the same flag is what "Hide from players" writes on any drawn
+     element (and "New items hidden" writes on what the game master
+     places, [ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md)
+     T5), taken off when the element is shown again — a card, a pin or an
+     edge keeps it in its own `verso.secret`. The mode itself is never
+     written to the file.
    - A node marked `"verso": {"secret": true}` is not served to those who
      may only read the board on a UniVerso (ADR 0087's rule, applied to a
      board): the reader is served the board without that node, the edges
@@ -1867,3 +1872,4 @@ the parser was chosen.
 | v0.52 | 2026-11-01 | §5.6: an embed of a sound file is rendered as a player ([ADR 0116](../adr/0116-music-and-sound-at-the-table-heard-by-everyone.md), amendment of 2026-11-01, the maintainer's request), as Obsidian renders it; `![](…)` of a sound file too, by Q20. Rendering only: the parser does not change. No fixture added or changed; no question closed |
 | v0.53 | 2026-11-15 | §5.11 item 6: a pin's `key` and a drawn element's `customData.verso.traced` (and `secret`), for the Watabou import's picture, numbered pins and hidden tracing ([ADR 0120](../adr/0120-maps-from-watabous-generators.md), item 2 revised 2026-11-15). No fixture (a canvas is not parsed by the dialect). No question closed |
 | v0.54 | 2026-11-15 | §5.11 item 5: a group's `verso.scene` — its grid, the map node it names and what it was aligned on ([ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md) T1); a player is served only its `version` and `grid`. No fixture (a canvas is not parsed by the dialect); the guardrail is the core's test of the projection (`canvas_scene`, `canvas_secret`). No question closed |
+| v0.55 | 2026-11-16 | §5.11 item 6: a drawn element's `customData.verso.secret` is also written and taken off by the window ("Hide from players", and the game master's "New items hidden" mode, which is the window's and is not in the file) ([ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md) T5, item 6 decided 2026-11-16). No fixture (a canvas is not parsed by the dialect); the guardrail is the core's and the server's projection tests. No question closed |

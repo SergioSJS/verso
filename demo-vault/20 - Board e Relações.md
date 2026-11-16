@@ -63,6 +63,14 @@ Ela conta de célula em célula pelo *Cada célula vale* e pelas *Diagonais* da 
 
 Num UniVerso, dentro de uma cena **só o mestre muda alguma coisa**: um jogador vê a grade, mas não move, apaga nem acrescenta nada lá dentro (mover o próprio token vem com os tokens). O que uma cena guardar para o mestre — névoa e paredes, quando vierem — não chega aos jogadores. No Obsidian, a cena é um grupo comum; os dados ficam na chave `verso` do grupo, que ele ignora.
 
+## Esconder dos jogadores
+
+Num UniVerso, o mestre pode esconder do que os jogadores recebem **qualquer coisa do board**: um cartão, um alfinete, um desenho, uma seta. O botão **Escondido dos jogadores** (o cadeado nas ferramentas que aparecem com a seleção) esconde o que está selecionado e, apertado de novo, mostra; o **menu do botão direito** tem o mesmo, como **Esconder dos jogadores** ou **Mostrar aos jogadores**. Um desenho escondido aparece para você com um **contorno tracejado e um cadeado** (não só uma cor), e o leitor de tela diz *Escondido dos jogadores*. Os jogadores não recebem nada dele, nem o traço. Quem pode fazer isto é quem já podia marcar um cartão como secreto.
+
+Para **preparar na frente da mesa**, ligue **Novos itens escondidos** (o cadeado com um mais, na barra de ferramentas; no celular, na seção Board da folha ⋯). Enquanto ele está ligado, tudo o que você põe — um desenho, um cartão, um alfinete, o que você cola ou solta — **já nasce escondido**, na mesma atualização que o cria: nenhum jogador chega a ver aquilo por um instante. O botão fica **apertado** enquanto o modo vale, e no celular a barra o mantém à vista para você nunca esquecê-lo ligado. O modo é só desta janela: vem **desligado**, não vai para o arquivo e é lembrado para cada board neste aparelho.
+
+Quando for a hora, selecione e mostre, ou use **Mostrar tudo que está escondido**: o Verso pergunta *Mostrar aos jogadores 3 itens escondidos?* e, com o seu **Mostrar**, tira a marca de tudo de uma vez. **Esc** ou **Cancelar** deixam como está. Não é criptografia: quem tem o arquivo, e o Obsidian, vê tudo.
+
 ---
 
 ## Relações tipadas

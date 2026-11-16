@@ -2355,6 +2355,18 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the "A régua" / "The 
 7. On a UniVerso table, the game master measures on a scene a player is served: the player's window draws it; on a scene the player is not served nothing arrives, not even its id. Level: S: `presence.rs`, `tests_board_players.rs`; A with two accounts.
 8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
 
+## Hiding from the players, and "New items hidden" (lesson 20, ADR 0121 T5, 2026-11-16)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), the new part *Esconder dos jogadores* / *Hiding from the players*. The browsers' side runs in `e2e/board-hidden.spec.mjs` (desktop and 390 × 844) and the server's in `e2e-server/board-hidden.spec.mjs`. Level: U unless said.
+
+1. On a board, draw a rectangle and select it: the toolbar has *Escondido dos jogadores* / *Hidden from players* (a lock). Press it: it is pressed, the rectangle gets a dashed outline and a lock, and a screen reader says *Escondido dos jogadores: desenho*. Press again: both go. Level: U; E.
+2. Right-click the rectangle (on its edge: an unfilled shape is not hit in the middle): the menu ends with *Esconder dos jogadores* (*Mostrar aos jogadores*, checked, once hidden); it does the same and the menu closes. Level: U.
+3. *Novos itens escondidos* / *New items hidden* is in the toolbar, not pressed. Press it (or, on a phone, ⋯ › Board › the verb: the canvas then keeps its button pressed, so it is never out of sight): draw a rectangle, add a text card, drop a note: each has the lock at once. Close the board and open it again: still on; turn it off. The board's file never holds the mode. Level: U; E.
+4. With two hidden things on the board, *Mostrar tudo que está escondido* / *Show everything hidden* appears (the ⋯ sheet's verb on a phone): it asks *Mostrar aos jogadores 2 itens escondidos?*; Esc or Cancel changes nothing; *Mostrar* shows both and the button goes. Level: U.
+5. The keyboard, with a screen reader on if you can: Tab to the buttons; Enter and Space press them (they do not start editing the canvas's selection). Level: H; E.
+6. On a UniVerso table, with *New items hidden* on, the game master draws: a player's window (a player who only sees the board) never shows the drawing, not for a moment; the game master shows it (menu or button) and it appears; hides it again and it goes. Level: U; E (the server's spec).
+7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`, and every door of a deleted table folder in `tests_folder_bin_leaks.rs`; E: `e2e-server/zz-folder-delete.spec.mjs` (Docker); U: `test/folderBin.test.mjs`.

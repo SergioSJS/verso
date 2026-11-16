@@ -531,9 +531,13 @@ Rules that follow from (a):
      the saved file; now they follow each stroke, so a pin, a drawn element
      or a token placed and *then* marked secret is on every player's screen
      in between (not a new path — players who edit see it today — but a
-     wider audience). `[OPEN]` for him, with T2 or T5: a game master's
-     **"new things start hidden"** mode (what he places is `secret` from
-     birth until he shows it).
+     wider audience). `[DECIDED 2026-11-16]` (the maintainer, answering the
+     open question with T2 built): **a toggle, "New items hidden"**, for the
+     game master — off by default, per person and per window, never written
+     to the file, remembered per board on the device, its state always
+     visible in the toolbar — and while it is on what he places (a drawn
+     element, a card, a pin, what he pastes or drops) is `secret` from birth
+     until he shows it (T5, "As built" below).
    - **As built (T2, 2026-11-15).** `rpc_collab.rs` sends a table player
      whose right on a board is *Sees* to `collab_players::join_shadow` with a
      read-only seat; the join answers `read_only: true` and the window
@@ -610,6 +614,56 @@ Rules that follow from (a):
      phone joining, before T4 makes boards heavier. Making `see` incremental
      (judge only the changed entries, share the parse across shadows) is
      the way to go further, for editors too; not done.
+   - **As built (T5, 2026-11-16).** What the server and the core already
+     held (a drawn element with `customData.verso.secret` reaches no
+     player, even in the first update; shown and hidden again), is now
+     tested as such (`tests_board_hidden.rs`, the core's and `board_sight`'s
+     projection tests); the window side is `app/ui/src/board/hidden.ts` (the
+     pure parts), `hiddenLayer.tsx` and `hiddenStrings.ts`. **Hiding**: the
+     toolbar's "Hidden from players" button (pressed while the whole
+     selection is hidden; a single card keeps the lock button it had) and
+     an item at the end of the right-click menu, "Hide from players" / "Show
+     to players" (checked while hidden), write or take off the flag as one
+     step of the history: `customData.verso.secret` on a drawn element,
+     `verso.secret` of its canvas data on a card, a pin or an edge (the
+     place the core reads for each). A hidden drawn element is shown to the
+     game master with a dashed outline and a lock at its corner and an
+     accessible name ("Hidden from players: drawing"), never by colour
+     alone. The rule of who may is the secret card's (the board writable,
+     `host.secret` present): no new right. **The mode**: "New items
+     hidden" (a lock with a plus), a toggle button with `aria-pressed` and
+     the pressed look, in the toolbar while on and, on a phone, the ⋯
+     sheet's Board verb (the canvas keeps its button only while the mode is
+     on, so its state is never out of sight and its way back is one tap).
+     **Born hidden in the same update**: every scene the window sends (the
+     room's update, the file's save, the debounced flush) goes through one
+     function that, for an id the window has never held (the file's, the
+     room's and its own are all "held"), makes the copy it sends hidden
+     *before* it is sent; the board's own element gets the flag in the next
+     task, once nothing is being drawn (an element in progress is
+     Excalidraw's, held by reference, and is not swapped under it). Shown
+     again, an element is no longer held hidden (a redo does not hide it
+     anew). A player's window never needs the mode: what comes from the room
+     is never "born". **Show everything hidden**: a button (a verb of the
+     sheet on a phone) that appears while anything is hidden, and asks first
+     — "Show the players N hidden items?" — with the count, in a small
+     dialog (Escape or Cancel: nothing changes; focus returns to the board).
+     Tests: unit (`test/hidden.test.mjs`: the flag, the count, the mode —
+     first appearance, every frame of a stroke, a redo, what the room
+     brought in, a frame), `e2e/board-hidden.spec.mjs` (button, menu,
+     keyboard, the mode and its memory, the writes that never carry a new
+     drawing un-hidden, show-all and its confirmation, and 390 × 844),
+     `e2e-server/board-hidden.spec.mjs` (a game master with the mode on
+     draws and a player's window never holds the element at any moment;
+     shown it appears; hidden again it goes). **Chosen in the code, for him
+     to confirm**: (1) the mode is per board *per device* (the board's own
+     view key), not per account; (2) it hides nothing a player's room sent
+     in; (3) a scene's group (a frame) cannot be hidden by it or by the
+     button; (4) bound text of a hidden shape is not flagged itself (the
+     core hides it with its container); (5) "show everything" counts and
+     shows only what Verso's own flag marks (the import's unmarked secret
+     doors of 0.9.0-beta.2 and before are drawn with a lock but not
+     counted); (6) the button for a single card stays the existing lock.
 
 7. **Walls and doors.** `[PROPOSED]` Generalise 0120's `verso.walls` (format
    versioned) into `verso.scene.walls`, relative to the scene: segments drawn
@@ -1248,7 +1302,7 @@ was decided.)
 | T3 | Ruler in units, live; Q14's presence rule; **built 2026-11-16** (item 3, "As built") | S | T1; shared with readers after T2 |
 | T4 | Tokens: note cards, the picture from the note's frontmatter, public face, size, snap, bar, per-viewer numbering | L | T1; shared after T2; the roles table (item 22) written |
 | T4b | The token maker: round crop and border, a new picture file, the note's property set (item 19) | S–M | T4; his confirmation |
-| T5 | Hide a drawn element from players: the flag in `customData.verso.secret` (which `is_secret` already reads), its menu, spec §5.11, tests | S–M | T0 |
+| T5 | Hide a drawn element from players: the flag in `customData.verso.secret` (which `is_secret` already reads), its menu, spec §5.11, tests; with the game master's "New items hidden" toggle (item 6, decided 2026-11-16) and "Show everything hidden"; **built 2026-11-16** (item 6, "As built (T5)") | S–M | T0 |
 | T6 | Initiative: an ordered list with "already acted" checks, shown/hidden entries, public names (Q9, Q15) | S–M | T4 (public face); his word on where it is kept |
 | T7a | The play view ("Open the scene") | M | T1, T4, T2 |
 | T7b' | The player window (second screen / TV) | S–M | T7a; V.43's "see as player" confirmed and built |
@@ -1391,7 +1445,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") and T3 (the ruler, item 3's "As built").
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built") and T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)").
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
@@ -1403,7 +1457,7 @@ in its item; nothing here is decided until he answers):
 | 3 | **Q4's storage as read from his answer** (painted fog in the scene node, compacted; explored state on the server) — he wrote neither "A" nor "sugestão" | item 8, Q4 | T11 |
 | 4 | **What "Reset fog" restores**: fully covered, or back to how he prepared it | item 8, Q4 | T11 |
 | 5 | **The drawn-dungeon rule**: no fog on a drawn dungeon until its import writes one group per room (cost: 0120's importer, S–M) | item 8, Q13 | T11 |
-| 6 | **Readers' "new things start hidden" mode**: wanted or not (`[OPEN]`) | item 6 | T2 or T5 |
+| 6 | ~~Readers' "new things start hidden" mode: wanted or not~~ **decided 2026-11-16**: a toggle for the game master, built in T5 | item 6 | — |
 | 7 | **Q20's "nor translated"** and the record of which Atlas files a PR read | item 17 | the first PR that reads Atlas's source |
 | 8 | **The token maker's visuals** (round crop, ring, where the file goes) | item 19 | T4b |
 | 9 | **Where the initiative list is kept** (the server's database per table; outside the tree locally) | item 12 | T6 |
@@ -1499,7 +1553,7 @@ What the review found and where this text answers it.
 | M2 spec version | Consequences: "§5.11 (the v0.43 note)" |
 | M3 0036.b viewports | item 13 |
 | M4 two grids | item 2 |
-| M5 `secret` on drawn elements | T5 (`customData.verso.secret`, already read by `is_secret`; size S–M) |
+| M5 `secret` on drawn elements | T5 (`customData.verso.secret`, already read by `is_secret`; size S–M; built 2026-11-16) |
 | M6 sizes | the step table's preamble; T4, T6, T11 grown (T6 shrunk again by Q9's answer) |
 | M7 tracker edit citation | item 4 (0099 item 5, invariant 11, refused without *Edits*) |
 | M8 roadmap | roadmap item 11 updated in the same change |
@@ -1523,7 +1577,7 @@ What the second reading
 | N-I3 T0's node half without inventory | item 1 (the inventory and its test, edges and drawn elements, unknown keys `[PROPOSED]`); Q0's rules (`check` refuses keys outside the allowlist); T0 |
 | N-I4 Q3 not in force T1–T9; "and drawing" | item 5 (the rule once; the refusal in T1, the exception in T10; drawing `[OPEN]`; "their token" `[PROPOSED]`; the old analysis moved to a background note); Q0's rules |
 | N-I5 hidden keys as an activity oracle | item 1 (an equal projection sends nothing); T8's canary; item 14's `revision_of` row |
-| N-I6 readers' shadows' cost; preparing in front of them | item 6 (measuring first in T2; "new things start hidden" `[OPEN]`) |
+| N-I6 readers' shadows' cost; preparing in front of them | item 6 (measuring first in T2; "new things start hidden" decided 2026-11-16, built in T5) |
 | N-I7 roles other than table game master and player | item 22 (the roles table, fail closed); item 6 (the share editor, V.49 `c36fa5e4`, a contradiction recorded) |
 | N-I8 the import puts the map on devices before fog | item 7 (T9's dialog offers to hide the picture first; default `[OPEN]`) |
 | N-I9 tiles from the game master's device | item 9 (who uploads, header checks, counts, the server's encoder and licence, the right fenced, maskings per second, rounding toward covered, client caches by account, link readers); item 14 row |
