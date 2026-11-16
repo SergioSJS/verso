@@ -286,9 +286,10 @@ Rules that follow from (a):
    of two neighbouring hexes). Drawn on one canvas over the cards (cleared
    where a card of the scene lies above its map), only the cells in view,
    nothing below 6 px a cell or past 30,000 cells in view; measured in the
-   e2e harness on a scene of 200 × 200 hexes: at most 9 ms a draw at
-   1500 px, 4 ms at 390 px (`e2e/board-scene.spec.mjs`; not yet on the
-   maintainer's phone). Excalidraw's grid mode is turned off on a board
+   e2e harness (Docker, WebKit and Chromium) on a scene of 200 × 200
+   hexes, numbered: at most 11 ms a draw at 1500 px and 8 ms at 390 px
+   over two runs (`e2e/board-scene.spec.mjs`; not yet on the maintainer's
+   phone). Excalidraw's grid mode is turned off on a board
    while a scene shows its grid. A card let go (dragged, or added
    selected) inside a scene with `snap` snaps: its corner to a cell's
    corner on a square grid, its centre to a cell's centre on a hex one;
