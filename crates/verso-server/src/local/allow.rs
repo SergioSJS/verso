@@ -226,6 +226,11 @@ pub const REFUSED: &[&str] = &[
     "folder_sync_cloud_check",
     "folder_sync_cloud_start",
     "folder_sync_confirm",
+    // The merges by block this device made (ADR 0122 item 9): the
+    // computer's own sync, like the rest of it.
+    "folder_sync_merges",
+    "folder_sync_merge_view",
+    "folder_sync_merge_undo",
     "folder_sync_now",
     "folder_sync_pause",
     "folder_sync_start",

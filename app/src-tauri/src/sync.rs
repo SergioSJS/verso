@@ -26,6 +26,7 @@ use crate::{cloud, dns::SendRetrying};
 mod cloud_only;
 mod hold;
 pub(crate) mod live;
+pub(crate) mod merge;
 mod seat;
 mod task;
 mod transfer;
@@ -122,6 +123,8 @@ pub(crate) struct Syncer {
     /// the hash of the text they were made with (ADR 0093 item 12): moved
     /// into the state by the pass, kept here until the base has the path.
     made: Mutex<BTreeMap<String, String>>,
+    /// Their texts, for the bases kept to merge them by (ADR 0122 item 3).
+    templates: Mutex<Vec<String>>,
     /// What the server says this device may change is asked again: a
     /// connection was made, access changed, the role changed (ADR 0113 S8).
     rights_stale: AtomicBool,
@@ -178,6 +181,7 @@ impl Syncer {
             settings_said: AtomicBool::new(false),
             authors: Mutex::new(HashMap::new()),
             made: Mutex::new(BTreeMap::new()),
+            templates: Mutex::new(Vec::new()),
             rights_stale: AtomicBool::new(true),
             rights_mode: AtomicU8::new(RIGHTS_UNKNOWN),
             rights_asked: Mutex::new(HashSet::new()),
@@ -263,6 +267,7 @@ impl Syncer {
     /// instead of a conflict's copy.
     pub(crate) fn made_from_template(&self, path: &str, text: &str) {
         lock(&self.made).insert(path.to_owned(), sha256(text.as_bytes()));
+        lock(&self.templates).push(text.to_owned());
     }
 
     pub(crate) fn status(&self) -> SyncStatus {
@@ -410,12 +415,27 @@ impl Syncer {
     }
 
     fn crossed(&self, ctx: &Ctx, what: &str, path: &str, other: Option<&str>) {
+        self.crossed_with(ctx, what, path, other, None, None);
+    }
+
+    /// [`Self::crossed`], with a merge's counts or why a copy was made of a
+    /// file that merges by block (ADR 0122 item 9).
+    fn crossed_with(
+        &self,
+        ctx: &Ctx,
+        what: &str,
+        path: &str,
+        other: Option<&str>,
+        merge: Option<verso_contract::SyncMerged>,
+        why: Option<&str>,
+    ) {
         log::write(
             "INFO",
             "sync",
             &format!(
-                "{what}: {path}{}",
-                other.map(|o| format!(" ({o})")).unwrap_or_default()
+                "{what}: {path}{}{}",
+                other.map(|o| format!(" ({o})")).unwrap_or_default(),
+                merge::said(merge.as_ref(), why)
             ),
         );
         // What came from the server says who made it there.
@@ -434,6 +454,8 @@ impl Syncer {
                     other: other.map(str::to_owned),
                     by,
                     device,
+                    merge,
+                    why: why.map(str::to_owned),
                 },
             );
             s.log.truncate(LOG_LINES);
@@ -1213,6 +1235,9 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
     // A long pass keeps what it reached as it goes: a first download
     // stopped half-way resumes from there, not from nothing.
     let mut checkpoint = engine::Checkpoint::default();
+    // The paths whose base this pass moved: their bytes are kept to merge
+    // by (ADR 0122 item 3).
+    let mut moved: HashSet<String> = HashSet::new();
     for action in plan.actions {
         held = s.held();
         if s.stopped() || s.paused.load(Ordering::Relaxed) || held {
@@ -1243,6 +1268,7 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
         match result {
             Ok(()) => {
                 done += 1;
+                moved.extend(touches.iter().map(|p| (*p).to_owned()));
                 let mut again = lock(&s.again);
                 for p in &touches {
                     again.remove(*p);
@@ -1316,6 +1342,7 @@ pub(crate) async fn pass(ctx: &Ctx, s: &Syncer, l: &mut Link) -> Result<Passed, 
             st.receiving = receiving;
         });
     }
+    tokio::task::block_in_place(|| merge::keep(ctx, s, &state, &local, &moved));
     save(ctx, s, &mut state, known);
     known.settle(&state.base); // the log's renames done, or moot
     let (apart, cloud_only) = cloud_only::split(apart, &known.files);

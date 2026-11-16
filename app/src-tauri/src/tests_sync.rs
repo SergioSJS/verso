@@ -299,7 +299,7 @@ fn made_outside(d: &Device, name: &str, bytes: &[u8]) -> tempfile::NamedTempFile
 }
 
 pub(super) fn copy_of(d: &Device, path: &str) -> String {
-    let stem = path.trim_end_matches(".md");
+    let stem = path.rsplit_once('.').map_or(path, |(s, _)| s);
     files(d)
         .into_iter()
         .find(|p| p.starts_with(&format!("{stem} (conflito, Mac, ")))
@@ -349,7 +349,7 @@ fn edits_deletions_renames_and_conflicts_cross_between_two_devices() {
             ("Uma.md", "# Uma\n"),
             ("Duas.md", "# Duas\n"),
             ("Tres.md", "# Tres\n"),
-            ("Quatro.md", "# Quatro\n"),
+            ("Quatro.txt", "# Quatro\n"),
             ("Cinco.md", "# Cinco\n"),
             ("Seis.md", "# Seis\n"),
         ],
@@ -396,12 +396,13 @@ fn edits_deletions_renames_and_conflicts_cross_between_two_devices() {
     // Both edit one note: the first to sync keeps the name on the
     // server; the other's is kept beside it, and reaches the first.
     // (Each rewrites its line: two appends would be joined instead.)
-    write(&a, "Quatro.md", b"# Quatro de A\n");
-    write(&b, "Quatro.md", b"# Quatro de B\n");
+    // A text file: a note would be merged by block (ADR 0122).
+    write(&a, "Quatro.txt", b"# Quatro de A\n");
+    write(&b, "Quatro.txt", b"# Quatro de B\n");
     sync(&a);
     sync(&b);
-    assert_eq!(text(&b, "Quatro.md").as_deref(), Some("# Quatro de A\n"));
-    let copy = copy_of(&b, "Quatro.md");
+    assert_eq!(text(&b, "Quatro.txt").as_deref(), Some("# Quatro de A\n"));
+    let copy = copy_of(&b, "Quatro.txt");
     assert_eq!(text(&b, &copy).as_deref(), Some("# Quatro de B\n"));
     changed(&a, &[]);
     sync(&a);
@@ -422,8 +423,8 @@ fn edits_deletions_renames_and_conflicts_cross_between_two_devices() {
 /// Two appends to one note's end, made apart, are joined (item 8, decided
 /// 2026-10-11): the server's tail first, then this computer's — on both
 /// devices and on the server, with no copy, and the log says "merged".
-/// The middle edited on one side still makes the copy; so do two appends
-/// to a file that is not a note.
+/// The same paragraph edited on both is merged by block (ADR 0122); two
+/// appends to a file that is not a note are still a copy.
 #[test]
 fn two_appends_to_a_notes_end_are_joined_not_a_copy() {
     let r = serve(&[]);
@@ -469,20 +470,18 @@ fn two_appends_to_a_notes_end_are_joined_not_a_copy() {
     assert!(!log.iter().any(|e| e.what == "conflict"), "{log:?}");
     quiet(&a, &b);
 
-    // The middle edited on one side: the copy, as before.
+    // The same paragraph edited on both sides: no longer two appends, but
+    // merged by block (ADR 0122) — both versions in a conflict callout of the
+    // note, no copy (tests_sync_merge.rs has the rest).
     write(&a, "Plano.md", b"# Plano\n\nfazer\nde A\n");
     write(&b, "Plano.md", b"# Plano\n\nrefazer\nde B\n");
     sync(&a);
     sync(&b);
-    assert_eq!(
-        text(&b, "Plano.md").as_deref(),
-        Some("# Plano\n\nfazer\nde A\n")
-    );
-    let copy = copy_of(&b, "Plano.md");
-    assert_eq!(
-        text(&b, &copy).as_deref(),
-        Some("# Plano\n\nrefazer\nde B\n")
-    );
+    let plano = text(&b, "Plano.md").unwrap();
+    assert!(plano.contains("> [!conflict] "), "{plano}");
+    assert!(plano.contains("> fazer\n> de A\n"), "{plano}");
+    assert!(plano.contains("> refazer\n> de B\n"), "{plano}");
+    assert!(!files(&b).iter().any(|p| super::sync::is_conflict_copy(p)));
 
     // Not a note: two appends are a copy too.
     write(&a, "Lista.txt", b"um\ndois\n");

@@ -906,6 +906,9 @@ macro_rules! commands_for {
                 folder_sync_pause::<$runtime>,
                 folder_sync_confirm::<$runtime>,
                 folder_sync_now::<$runtime>,
+                folder_sync_merges::<$runtime>,
+                folder_sync_merge_view::<$runtime>,
+                folder_sync_merge_undo::<$runtime>,
                 sync_rights::<$runtime>,
                 folder_sync_cloud_check::<$runtime>,
                 folder_sync_cloud_start::<$runtime>,
@@ -1406,6 +1409,8 @@ mod tests_sync1;
 mod tests_sync_access;
 #[cfg(test)]
 mod tests_sync_data;
+#[cfg(test)]
+mod tests_sync_merge;
 #[cfg(test)]
 mod tests_sync_rename;
 #[cfg(test)]

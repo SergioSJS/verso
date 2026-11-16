@@ -151,8 +151,8 @@ fn a_rename_there_and_an_edit_here_rename_here_and_send_the_edit() {
 }
 
 /// Renamed and edited there, edited here too: renamed here, and the two
-/// edits are a conflict under the new name — the server's keeps it, this
-/// computer's is the copy beside it (item 8).
+/// edits meet under the new name — merged by block there (ADR 0122): the
+/// heading changed here, the paragraph added there, both kept, no copy.
 #[test]
 fn a_rename_and_an_edit_there_against_an_edit_here_is_a_conflict_under_the_new_name() {
     let r = serve(&[("Mapa.md", "# Mapa\n")]);
@@ -167,10 +167,13 @@ fn a_rename_and_an_edit_there_against_an_edit_here_is_a_conflict_under_the_new_n
     assert_eq!(text(&a, "Mapa.md"), None);
     assert_eq!(
         text(&a, "Mapa do mundo.md").as_deref(),
-        Some("# Mapa\n\nda janela\n")
+        Some("# Mapa daqui\n\nda janela\n")
     );
-    let copy = copy_of(&a, "Mapa do mundo.md");
-    assert_eq!(text(&a, &copy).as_deref(), Some("# Mapa daqui\n"));
+    assert!(
+        !files(&a).iter().any(|p| super::sync::is_conflict_copy(p)),
+        "{:?}",
+        files(&a)
+    );
     none_deleted_here(&a);
 }
 

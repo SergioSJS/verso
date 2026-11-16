@@ -195,4 +195,66 @@ pub struct SyncLogEntry {
     /// share says neither.
     pub by: Option<String>,
     pub device: Option<String>,
+    /// A note (or a base) merged by block (`merged`, ADR 0122): the counts,
+    /// and the merge kept for "See what was merged" and "Undo the merge".
+    /// None for two appends joined.
+    #[serde(default)]
+    pub merge: Option<SyncMerged>,
+    /// A conflict's copy of a file that merges by block, made all the same:
+    /// why it was not merged (ADR 0122 item 9) — `no_base`, `too_large`,
+    /// `too_many_blocks`, `too_many_edits`, `not_text`, `line_ends`,
+    /// `frontmatter`, `same_key` or `unsplit`.
+    #[serde(default)]
+    pub why: Option<String>,
+}
+
+/// The counts of one merge by block, as the log says them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncMerged {
+    /// The merge as this device keeps it (30 days); none when it could not
+    /// be kept.
+    pub id: Option<u32>,
+    /// Blocks changed on this device alone.
+    pub here: u32,
+    /// Blocks changed on the server alone.
+    pub there: u32,
+    /// Blocks changed differently on both: each a `> [!conflict]` callout
+    /// in the note.
+    pub conflicts: u32,
+}
+
+/// A merge by block this device made, kept 30 days (ADR 0122 item 9).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncMerge {
+    pub id: u32,
+    pub path: String,
+    /// `YYYY-MM-DDTHH:MM:SSZ`.
+    pub at: String,
+    pub here: u32,
+    pub there: u32,
+    pub conflicts: u32,
+    /// Who made the server's version, as its log said.
+    pub by: Option<String>,
+    /// When it was undone, if it was.
+    pub undone: Option<String>,
+}
+
+/// "See what was merged": the base both sides last agreed on, and the
+/// result in pieces, each changed piece marked with where it came from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncMergeView {
+    pub merge: SyncMerge,
+    pub base: String,
+    pub pieces: Vec<SyncMergePiece>,
+    /// Whether the note is still as the merge left it: undo is offered only
+    /// then.
+    pub current: bool,
+}
+
+/// A stretch of a merge's result.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncMergePiece {
+    pub text: String,
+    /// `here`, `there`, `both` or `conflict`; none for the base's own text.
+    pub origin: Option<String>,
 }

@@ -376,6 +376,56 @@ pub(crate) fn note_made_from_template<R: tauri::Runtime>(
     Ok(())
 }
 
+/// The merges by block the window's folder made on this device, newest
+/// first, kept 30 days (ADR 0122 item 9).
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn folder_sync_merges<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+) -> Result<Vec<verso_contract::SyncMerge>, ContractError> {
+    let key = key_of(&app, &window)?;
+    let config = app.state::<App>().service.config().map(Path::to_path_buf);
+    Ok(sync::merge::list(config.as_deref(), &key))
+}
+
+/// "See what was merged": the base, and the result marked by where each
+/// changed piece came from (ADR 0122 item 9).
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn folder_sync_merge_view<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    id: u32,
+) -> Result<verso_contract::SyncMergeView, ContractError> {
+    let key = key_of(&app, &window)?;
+    let state = app.state::<App>();
+    let config = state.service.config().map(Path::to_path_buf);
+    sync::merge::view(&state.service, config.as_deref(), &key, id)
+}
+
+/// "Undo the merge": the server's version back under the note's name and
+/// this device's as the conflict's copy, sent by the pass asked for now;
+/// refused when the note changed since (ADR 0122 item 9). The copy's name.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn folder_sync_merge_undo<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    id: u32,
+) -> Result<String, ContractError> {
+    let key = key_of(&app, &window)?;
+    let state = app.state::<App>();
+    let config = state.service.config().map(Path::to_path_buf);
+    let device = device::name(config.as_deref());
+    let pt = lock(&state.menu_language).as_str() != "en";
+    let copy = sync::merge::undo(&state.service, config.as_deref(), &key, id, (&device, pt))?;
+    if let Some(s) = running(&app, &key) {
+        s.retry();
+    }
+    Ok(copy)
+}
+
 /* ---------- A synced folder's live notes (ADR 0082) ---------- */
 
 /// The running sync of the folder a window of this computer shows.

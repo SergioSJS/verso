@@ -13,6 +13,7 @@ use verso_core::sync::remote::{
 };
 
 use super::*;
+use verso_core::sync::blocks;
 
 /// Why an action was not carried out.
 pub(super) enum Refusal {
@@ -825,19 +826,61 @@ impl Side<'_> {
                     Some(b) => Some(Base::Agreed(b.clone())),
                     None => state.made.get(path).cloned().map(Base::Template),
                 };
+                // Why a file that merges by block was a copy all the same.
+                let mut why = None;
                 if gate.put(path)
-                    && engine::merges_by_append(path)
+                    && (engine::merges_by_append(path) || blocks::merges_by_block(path).is_some())
                     && let Some(base) = base
                     && let Some(planned) = hash_here(local, path)
                 {
-                    // A note: small, joined in memory.
+                    // A note or a base: small, merged in memory.
                     let theirs =
                         tokio::task::block_in_place(|| staged.contents()).map_err(|e| {
                             Refusal::File(path.clone(), "failed".to_owned(), e.to_string())
                         })?;
-                    if let Some(joined) = appended(ctx, s, path, &base, &planned, &theirs)? {
-                        let there = FileState { hash, size };
-                        return self.join(known, local, state, path, joined, (there, version));
+                    let mine = as_read(ctx, s, path, &planned)?;
+                    let there = FileState {
+                        hash: hash.clone(),
+                        size,
+                    };
+                    // Two appends first: they need no base kept.
+                    if let Some(joined) = appended(path, &base, &mine, &theirs) {
+                        return self.join(
+                            known,
+                            local,
+                            state,
+                            path,
+                            (joined, None),
+                            (there, version),
+                        );
+                    }
+                    // Then by block (ADR 0122), over the base kept here.
+                    let (Base::Agreed(b) | Base::Template(b)) = &base;
+                    let merged = tokio::task::block_in_place(|| {
+                        super::merge::by_block(ctx, s, path, b, &mine, &theirs)
+                    });
+                    match merged {
+                        Ok((m, base_bytes)) => {
+                            let note = tokio::task::block_in_place(|| {
+                                super::merge::record(
+                                    ctx,
+                                    s,
+                                    path,
+                                    (&base_bytes, &mine, &theirs),
+                                    &m,
+                                )
+                            });
+                            let joined = m.bytes;
+                            return self.join(
+                                known,
+                                local,
+                                state,
+                                path,
+                                (joined, Some(note)),
+                                (there, version),
+                            );
+                        }
+                        Err(reason) => why = Some(reason),
                     }
                 }
                 // A file this device may not send: its edit was set aside as
@@ -885,7 +928,7 @@ impl Side<'_> {
                     version,
                 );
                 state.base.insert(path.clone(), hash);
-                s.crossed(ctx, "conflict", path, Some(copy));
+                s.crossed_with(ctx, "conflict", path, Some(copy), None, why);
                 // …and the copy goes to the others (a reader keeps it here).
                 if !gate.put(copy) {
                     return Err(reader_refusal(copy));
@@ -905,7 +948,8 @@ impl Side<'_> {
         Ok(())
     }
 
-    /// Two appends joined (item 8): `joined` written here over the file
+    /// Two appends joined (item 8), or a merge by block (ADR 0122):
+    /// `joined` written here over the file
     /// the pass hashed (invariant 11), then sent over the server's
     /// version, `there`. Once written here, the server's version is this
     /// file's base — its tail is here, this computer's after it — so a
@@ -917,7 +961,8 @@ impl Side<'_> {
         local: &mut Files,
         state: &mut engine::State,
         path: &str,
-        joined: Vec<u8>,
+        // The bytes joined, and a merge by block's counts when it was one.
+        (joined, merged): (Vec<u8>, Option<verso_contract::SyncMerged>),
         (there, version): (FileState, String),
     ) -> Result<(), Refusal> {
         let Self { ctx, s, remote, .. } = *self;
@@ -939,7 +984,7 @@ impl Side<'_> {
         state.made.remove(path);
         state.seen.remove(path);
         local.insert(path.to_owned(), here);
-        s.crossed(ctx, "merged", path, None);
+        s.crossed_with(ctx, "merged", path, None, merged, None);
         let (hash, size, written) = upload(ctx, s, remote, known, path, Some(&base))?;
         known.remove(&engine::spelled_there(&known.files, path));
         known.put(
@@ -964,19 +1009,9 @@ enum Base {
     Template(String),
 }
 
-/// This computer's note and the server's `theirs` joined, when each only
-/// appended to the end of the `base` (item 8; or of the template both
-/// were made from, ADR 0093 item 12): read here as the pass hashed it,
-/// `planned` — refused when it changed since (invariant 11). `None`: any
-/// other change on both sides, a conflict's copy.
-fn appended(
-    ctx: &Ctx,
-    s: &Syncer,
-    path: &str,
-    base: &Base,
-    planned: &str,
-    theirs: &[u8],
-) -> Result<Option<Vec<u8>>, Refusal> {
+/// This computer's file as the pass hashed it, `planned`: refused when it
+/// changed since (invariant 11) — the next pass starts over.
+fn as_read(ctx: &Ctx, s: &Syncer, path: &str, planned: &str) -> Result<Vec<u8>, Refusal> {
     let p = path.to_owned();
     let mine = tokio::task::block_in_place(|| {
         ctx.service
@@ -989,10 +1024,21 @@ fn appended(
             "changed since it was read".to_owned(),
         ));
     }
-    Ok(match base {
-        Base::Agreed(base) => engine::append_merge(base, &mine, theirs),
-        Base::Template(made) => engine::template_merge(made, &mine, theirs),
-    })
+    Ok(mine)
+}
+
+/// This computer's note and the server's `theirs` joined, when each only
+/// appended to the end of the `base` (item 8; or of the template both
+/// were made from, ADR 0093 item 12). `None`: any other change on both
+/// sides — merged by block, or a conflict's copy.
+fn appended(path: &str, base: &Base, mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
+    if !engine::merges_by_append(path) {
+        return None;
+    }
+    match base {
+        Base::Agreed(base) => engine::append_merge(base, mine, theirs),
+        Base::Template(made) => engine::template_merge(made, mine, theirs),
+    }
 }
 
 #[cfg(test)]

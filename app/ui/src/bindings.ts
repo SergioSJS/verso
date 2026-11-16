@@ -1303,6 +1303,22 @@ export const commands = {
 	/**  Compare now, without waiting for a change or the scan. */
 	folderSyncNow: () => typedError<null, ContractError>(__TAURI_INVOKE("folder_sync_now")),
 	/**
+	 *  The merges by block the window's folder made on this device, newest
+	 *  first, kept 30 days (ADR 0122 item 9).
+	 */
+	folderSyncMerges: () => typedError<SyncMerge[], ContractError>(__TAURI_INVOKE("folder_sync_merges")),
+	/**
+	 *  "See what was merged": the base, and the result marked by where each
+	 *  changed piece came from (ADR 0122 item 9).
+	 */
+	folderSyncMergeView: (id: number) => typedError<SyncMergeView, ContractError>(__TAURI_INVOKE("folder_sync_merge_view", { id })),
+	/**
+	 *  "Undo the merge": the server's version back under the note's name and
+	 *  this device's as the conflict's copy, sent by the pass asked for now;
+	 *  refused when the note changed since (ADR 0122 item 9). The copy's name.
+	 */
+	folderSyncMergeUndo: (id: number) => typedError<string, ContractError>(__TAURI_INVOKE("folder_sync_merge_undo", { id })),
+	/**
 	 *  What the person may do with each of `paths` of the window's synced
 	 *  folder, as the server last said (ADR 0113 S8): the answer the window
 	 *  asks of its own folder without the server, so that what it locks and
@@ -4802,6 +4818,74 @@ export type SyncLogEntry = {
 	 */
 	by: string | null,
 	device: string | null,
+	/**
+	 *  A note (or a base) merged by block (`merged`, ADR 0122): the counts,
+	 *  and the merge kept for "See what was merged" and "Undo the merge".
+	 *  None for two appends joined.
+	 */
+	merge?: SyncMerged | null,
+	/**
+	 *  A conflict's copy of a file that merges by block, made all the same:
+	 *  why it was not merged (ADR 0122 item 9) — `no_base`, `too_large`,
+	 *  `too_many_blocks`, `too_many_edits`, `not_text`, `line_ends`,
+	 *  `frontmatter`, `same_key` or `unsplit`.
+	 */
+	why?: string | null,
+};
+
+/**  A merge by block this device made, kept 30 days (ADR 0122 item 9). */
+export type SyncMerge = {
+	id: number,
+	path: string,
+	/**  `YYYY-MM-DDTHH:MM:SSZ`. */
+	at: string,
+	here: number,
+	there: number,
+	conflicts: number,
+	/**  Who made the server's version, as its log said. */
+	by: string | null,
+	/**  When it was undone, if it was. */
+	undone: string | null,
+};
+
+/**  A stretch of a merge's result. */
+export type SyncMergePiece = {
+	text: string,
+	/**  `here`, `there`, `both` or `conflict`; none for the base's own text. */
+	origin: string | null,
+};
+
+/**
+ *  "See what was merged": the base both sides last agreed on, and the
+ *  result in pieces, each changed piece marked with where it came from.
+ */
+export type SyncMergeView = {
+	merge: SyncMerge,
+	base: string,
+	pieces: SyncMergePiece[],
+	/**
+	 *  Whether the note is still as the merge left it: undo is offered only
+	 *  then.
+	 */
+	current: boolean,
+};
+
+/**  The counts of one merge by block, as the log says them. */
+export type SyncMerged = {
+	/**
+	 *  The merge as this device keeps it (30 days); none when it could not
+	 *  be kept.
+	 */
+	id: number | null,
+	/**  Blocks changed on this device alone. */
+	here: number,
+	/**  Blocks changed on the server alone. */
+	there: number,
+	/**
+	 *  Blocks changed differently on both: each a `> [!conflict]` callout
+	 *  in the note.
+	 */
+	conflicts: number,
 };
 
 /**  A file sync left out, and why. */
