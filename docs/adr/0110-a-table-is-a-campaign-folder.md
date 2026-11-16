@@ -190,7 +190,8 @@ for V1 and is built (2026-11-15). *(History, until 2026-10-28: Proposed.)* `[DEC
    *"A"*:** the contents above, as proposed. **S2: the "next session".** His
    words, *"Deveria ser mais simples, nao sei se as pessoas vão digitar deta
    com antecedencia e tal"*: he did not pick (a) a date field or (b) none, and
-   asked for something simpler. `[PROPOSED]`, for his confirmation: **no date
+   asked for something simpler. `[DECIDED 2026-11-16]` (*"Aceito"*, first
+   `[PROPOSED]`): **no date
    field.** The dashboard shows the **last session** (from item 10's session
    notes) and, optionally, **one free-text line** the game master writes
    (*"próxima: …"*, as long as he likes, kept on the server beside the table's
@@ -269,8 +270,8 @@ for V1 and is built (2026-11-15). *(History, until 2026-10-28: Proposed.)* `[DEC
     note is. The chosen-players form needs a per-player state that the board's
     flag alone cannot hold, so how it is kept (in the file or on the server, the
     item 4 split again) is `[PROPOSED]` for the build to bring back to him, the
-    whole-table form being the flag. **Built (2026-11-15), for his confirmation:
-    on the server, beside the notes' access** (`campaign_pins`), the file
+    whole-table form being the flag. **Built (2026-11-15), `[DECIDED 2026-11-16]`
+    (*"Aceito"*): on the server, beside the notes' access** (`campaign_pins`), the file
     unchanged — see "As built (phase 2, 2026-11-15)".
 
 15. **Who is the game master.** `[DECIDED 2026-10-28 — accepted as built]` The folder's owner(s): two game
@@ -341,7 +342,7 @@ scheduled for V1 (*"Fase 2 entra na V1"*, 2026-10-28; roadmap row
 [V.43](../roadmap.md)); its design details stay `[PROPOSED]` **except what he answered on 2026-11-15**
 (`decisoes-v43-mesa.md`: P1, P2, M1, M2, S1, A1, V1, R1, R2 decided in items 8–11, 13
 and 14; S2's shape, and where a pin revealed to chosen players is kept,
-`[PROPOSED]` for his confirmation; designs decided, to build). The root-only chip
+confirmed on 2026-11-16; designs decided, built). The root-only chip
 the maintainer rejected stays rejected.
 
 *History (2026-10-22):* Proposed. The maintainer's words above decide the direction
@@ -940,7 +941,7 @@ share's window (`Scope::push`) already written in its paths.
   asker: a player is told a sheet, a group note or a news line only for a note
   it sees, and a session's note only when it sees it (the number and the times
   of a session are the table's, told to all). **S2 (the next session) as built,
-  `[PROPOSED]` for the maintainer's confirmation**: no date field; one free line
+  `[DECIDED 2026-11-16]`**: no date field; one free line
   the game master writes (*próxima: …*, at most 200 characters, one line), kept
   on the server beside the table (`table_next`), empty by default and then not
   shown; nothing is parsed, scheduled or reminded.

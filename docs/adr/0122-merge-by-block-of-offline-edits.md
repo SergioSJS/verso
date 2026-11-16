@@ -124,7 +124,9 @@ options for the record; the chosen one is marked `[DECIDED 2026-11-15]`.
    opening line to its closing one; a heading line; each list item's own lines
    (bullet, numbered, task, at every depth — its nested items are the blocks
    after it); anything else — paragraph, quote, callout, table, HTML — up to the
-   next blank line; blank lines belong to the block before them; (c) lines, as
+   next blank line; a run of blank lines is a block of its own `[DECIDED 2026-11-16]`
+   (first written as "blank lines belong to the block before them"; see "Chosen
+   in the code"); (c) lines, as
    git. *Recommended and chosen: (b).* It follows spec Q21's units where lines can find
    them, and where it errs it errs coarse (a setext heading or a lazy line joins
    its neighbour), which only makes a conflict, never a wrong merge. The
@@ -152,18 +154,23 @@ options for the record; the chosen one is marked `[DECIDED 2026-11-15]`.
    many places. What (b) means:
    - **The rest is merged by item 5's rule; only the blocks changed by both are
      marked.** Each such block is replaced, in the result, by one callout.
-   - **The callout's exact format**, the server's version first (the order of
-     Q5), every line of a version prefixed with `> ` (a blank line of the block
-     becomes `>`), the base's version not written:
+   - **The callout's exact format** `[DECIDED 2026-11-16]` (the code's, which
+     replaced the first draft below), the server's version first (the order of
+     Q5), every line of a version prefixed with `> `, the base's version not
+     written:
 
-         > [!conflict] Edited on both devices: pick one and delete the rest
-         > **Server's version** (<its device or "server">, <date>)
+         > [!conflict] <what happened> (<local time>): keep what you want and delete this box
+         > **On the server — <person>, <device>**
          >
          > <the server's block, each line prefixed "> ">
          >
-         > **This device's version** (<device name>, <date>)
+         > **On this device — <name>**
          >
          > <this device's block, each line prefixed "> ">
+
+     (First draft, superseded: title "Edited on both devices: pick one and
+     delete the rest", labels "Server's version (<device>, <date>)" and "This
+     device's version (<device name>, <date>)".)
 
      A block deleted on one side and changed on the other is also marked: the
      deleted side's version reads "(deleted here)" in its place. The title and
@@ -184,8 +191,8 @@ options for the record; the chosen one is marked `[DECIDED 2026-11-15]`.
      marked in the note (`[!conflict]`)", with the counts of item 9. The undo of
      item 9 still puts the server's version under the name and this device's as
      the copy.
-   - **What still ends as a copy**: a property changed by both (item 6, Q6), an
-     element of a board changed by both (item 7, Q7), a file past the bounds
+   - **What still ends as a copy**: an element of a board changed by both
+     (item 7, Q7), a `.base` key changed by both (`same_key`), a file past the bounds
      (item 12), a file whose result fails the re-split, mixed line ends: a
      callout cannot live in frontmatter or in a board's JSON.
    - **The merge's guarantee, restated**: the result is made of slices of the
@@ -193,6 +200,9 @@ options for the record; the chosen one is marked `[DECIDED 2026-11-15]`.
      fixed lines and the `> ` prefixes; no byte of either person's text is
      dropped. The callout's lines are fixed strings, so the guardrail can check
      the result against exactly that.
+   - **A property changed by both** `[DECIDED 2026-11-16]` (first written as a
+     copy): the server's line stays in the frontmatter and both values, fenced
+     as YAML, go in a callout just below it; no copy.
    **Q5 `[DECIDED 2026-11-15]` (a), *"A"* — both inserted blocks in the same place.** (a) both kept, the
    server's first, then this device's — the append-merge's rule, which is this
    case at the file's end; (b) a conflict. *Recommended and chosen: (a)*: it is what was
@@ -378,7 +388,11 @@ together from the stopped agent's work.
   program's file with the room's text and sends the result, which enters the
   room as one edit (`tests_live.rs`).
 
-Chosen in the code:
+Chosen in the code (the blank lines, the callout and a property changed on
+both sides were confirmed by the maintainer on 2026-11-16, *"Código vale,
+ajusta ADR"*, and items 4–6 above now say so; the board's drawing below is
+to be merged element by element, decided the same day, *"Juntar o desenho
+também"*):
 
 - **A run of blank lines is a merge block of its own** (item 4 said blank
   lines belong to the block before): otherwise a paragraph appended after
@@ -412,7 +426,8 @@ Chosen in the code:
 - **A board**: every top-level key other than `nodes` and `edges` — Verso's
   own `verso` with the whole drawing, a key another tool wrote — is one
   unit by item 5's rule, so a drawing changed on both sides makes the copy
-  (Q7 names only the nodes and edges); and only a board already in
+  (Q7 names only the nodes and edges) — **to change**: `[DECIDED 2026-11-16]`
+  the drawing's elements are merged one by one, by their `id`, like nodes; and only a board already in
   Obsidian's layout, byte for byte, is merged: one in another layout is
   rewritten only after a diff (0057 point 13), so it stays a copy
   (`board`), as does one with an element without an `id` or an `id` twice.
