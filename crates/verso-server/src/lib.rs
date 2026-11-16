@@ -489,6 +489,8 @@ mod tests_board_readers;
 #[cfg(test)]
 mod tests_board_rooms;
 #[cfg(test)]
+mod tests_board_ruler;
+#[cfg(test)]
 mod tests_board_scene;
 #[cfg(test)]
 mod tests_board_shares;
