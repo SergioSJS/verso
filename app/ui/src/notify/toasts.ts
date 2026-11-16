@@ -97,6 +97,13 @@ function announce(level: Level, text: string): void {
   window.setTimeout(() => (live.textContent = text), 50);
 }
 
+/** Words said that no longer hold leave the live regions too (a note's
+ *  name, once the note is hidden again). */
+export function unsay(words: string): void {
+  if (words === "") return;
+  for (const live of [polite, assertive]) if (live?.textContent?.includes(words)) live.textContent = "";
+}
+
 function stopClock(x: Shown): void {
   if (x.paused || x.left === Infinity) return;
   window.clearTimeout(x.timer);

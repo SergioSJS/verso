@@ -24,7 +24,7 @@ import { Book, type ActionRef, type Entry, type Level, type Outcome, type Raise,
 import { Centre } from "./centre";
 import { notifyStrings } from "./strings";
 import { checkSystem, systemSend } from "./system";
-import { dismissKey, showToast } from "./toasts";
+import { dismissKey, showToast, unsay } from "./toasts";
 
 /** The machine's storage, each touch of it able to throw. */
 const store = {
@@ -128,6 +128,7 @@ export function dropPassedUpdates(running: string): void {
 export function withdraw(keys: readonly string[]): void {
   if (keys.length === 0) return;
   const set = new Set(keys);
+  for (const e of book.entries) if (set.has(e.key)) unsay(e.sentence);
   const dropped = book.drop((e) => set.has(e.key));
   for (const k of keys) dismissKey(k);
   if (dropped) paintBells();

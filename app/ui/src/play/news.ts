@@ -14,7 +14,7 @@
 import { listen } from "@tauri-apps/api/event";
 import type { TableNewsTold } from "../bindings";
 import { campaign } from "../campaign";
-import { allFiles } from "../folder";
+import { allFiles, allNotes } from "../folder";
 import { notify, withdraw } from "../notify";
 import { ps } from "./strings";
 import { newsNotice } from "./words";
@@ -25,9 +25,10 @@ let count = 0;
  *  take the notice away). */
 const named = new Map<string, { path: string; listed: boolean }>();
 
-/** The notices whose note was in the window's list and left it go. */
+/** The notices whose note was in the window's list and left it go: the
+ *  notes and the other files, both set before `verso:files-listed`. */
 function forgetHidden(): void {
-  const now = new Set(allFiles);
+  const now = new Set([...allNotes, ...allFiles]);
   const gone: string[] = [];
   for (const [key, n] of named) {
     if (now.has(n.path)) n.listed = true;
@@ -47,7 +48,7 @@ export function hearNews(): void {
     // the one before.
     count += 1;
     const key = `reveals:${e.payload.table}:${Date.now()}:${count}`;
-    if (n.act === "note") named.set(key, { path: n.arg, listed: allFiles.includes(n.arg) });
+    if (n.act === "note") named.set(key, { path: n.arg, listed: allNotes.includes(n.arg) || allFiles.includes(n.arg) });
     notify({
       kind: "reveals",
       key,
