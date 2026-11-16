@@ -113,7 +113,9 @@ fn signature(pair: &Ed25519KeyPair, challenge: &str) -> String {
 /// Why the system's check did not confirm the person.
 #[derive(Debug)]
 pub(crate) enum Unconfirmed {
-    /// The person cancelled it, or chose the password instead.
+    /// The person cancelled it, or chose the password instead. Only the
+    /// Mac's and Windows' check can be cancelled (and the tests' own).
+    #[cfg(any(target_os = "macos", windows, test))]
     Cancelled,
     /// It failed, or could not be shown: why, for the log.
     Failed(String),
@@ -199,6 +201,7 @@ pub(crate) fn prove(
     // person may take longer.
     match presence.confirm(reason) {
         Ok(()) => {}
+        #[cfg(any(target_os = "macos", windows, test))]
         Err(Unconfirmed::Cancelled) => return Ok(outcome("cancelled")),
         Err(Unconfirmed::Failed(why)) => {
             log::write(
