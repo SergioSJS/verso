@@ -67,6 +67,11 @@ pub use table::{
     TableMember, TablePage, TablePinned, TablePlayback, TablePlayed, TableRemoved, TableRoster,
     TableTime,
 };
+mod table_play;
+pub use table_play::{
+    TableDashboard, TableLens, TableNews, TableNewsTold, TablePin, TablePinAudience, TablePins,
+    TablePinsChanged, TableRecap, TableSession, TableSheet, TableShowResult, TableShown,
+};
 mod lists;
 pub use lists::{BlockKind, FolderBlock, FolderBlocks, Tag, WebNote};
 mod sync;

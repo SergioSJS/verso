@@ -87,6 +87,13 @@ fn refused(message: &str) -> ContractError {
     }
 }
 
+/// Whether a command is one the window sends that means nothing to a
+/// visitor, answered with nothing.
+#[must_use]
+pub fn quiet(cmd: &str) -> bool {
+    QUIET.contains(&cmd)
+}
+
 /// Whether a command is one a visitor may call at all.
 #[must_use]
 pub fn allowed(cmd: &str) -> bool {

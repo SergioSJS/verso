@@ -1,0 +1,71 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The pure parts of playing at a table (ADR 0110 phase 2): what a notice,
+// the session line, a session's note and a revealed pin are made of. No
+// DOM, no contract call: for the unit test (`test/tablePlay.test.mjs`).
+
+import type { TableDashboard, TablePin } from "../bindings";
+import type { CanvasNode } from "../board/model";
+import { name } from "../paths";
+import { LOCALE } from "../strings";
+import { ps } from "./strings";
+
+/** The notice for notes `paths` revealed at once (A1 = b): one note says its
+ *  name and opens it; several are one notice that opens the dashboard. */
+export function newsNotice(paths: readonly string[], table: string): { sentence: string; act: "note" | "dashboard"; arg: string } | null {
+  if (paths.length === 0) return null;
+  if (paths.length === 1) return { sentence: ps.newOne(name(paths[0]!)), act: "note", arg: paths[0]! };
+  return { sentence: ps.newMany(paths.length), act: "dashboard", arg: table };
+}
+
+/** When, as the dashboard says it: the day and the time, in the person's locale. */
+export function whenOf(rfc: string): string {
+  const t = Date.parse(rfc);
+  if (!Number.isFinite(t)) return rfc;
+  return new Date(t).toLocaleString(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+/** The session line of the dashboard. */
+export function sessionLine(d: Pick<TableDashboard, "last" | "in_session">): string {
+  if (!d.last) return ps.sessionNone;
+  return d.in_session ? ps.sessionNow(d.last.n, whenOf(d.last.opened)) : ps.sessionLast(d.last.n, whenOf(d.last.closed ?? d.last.opened));
+}
+
+/** Today as a session's name says it: `YYYY-MM-DD`, in local time. */
+export function today(now = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
+/** The note of session `n` at the table at `root`, without `.md`. */
+export function sessionName(root: string, n: number, date: string): string {
+  return `${root ? `${root}/` : ""}${ps.sessionsFolder}/${ps.sessionName(n, date)}`;
+}
+
+/** Where a campaign bundle keeps its session template (ADR 0098), at the
+ *  table's folder first, then the open folder's root. */
+export function templatePlaces(root: string): string[] {
+  const places = ["Modelos/Registro de Sessão.md", "Templates/Session Log.md"];
+  const at = root ? places.map((p) => `${root}/${p}`) : [];
+  return [...at, ...places];
+}
+
+/** A revealed pin as a canvas node, as the board reads a pin: with the note
+ *  it opens only when the server said the player sees it. */
+export function nodeOfPin(p: TablePin): CanvasNode {
+  const verso: Record<string, unknown> = { pin: true };
+  if (p.key) verso["key"] = p.key;
+  const box = { x: p.x ?? 0, y: p.y ?? 0, width: p.width ?? 32, height: p.height ?? 32 };
+  const node: CanvasNode = p.file ? { id: p.id, type: "file", file: p.file, ...box, verso } : { id: p.id, type: "text", text: "", ...box, verso };
+  if (p.color) node["color"] = p.color;
+  return node;
+}
+
+/** What the lens's page says of `/v/<token>/state`: its player's name, or
+ *  null for any refusal (they are all alike). */
+export function lensVerdict(status: number, body: { name?: unknown } | null): { name: string } | null {
+  if (status < 200 || status >= 300 || typeof body?.name !== "string") return null;
+  return { name: body.name };
+}

@@ -15,7 +15,7 @@
 // folder), never the account's.
 
 /** The kinds, each one row of the settings (item 7), in their order. */
-export const KINDS = ["sync", "conflicts", "sharing", "updates", "quota", "trash", "presence", "table"] as const;
+export const KINDS = ["sync", "conflicts", "sharing", "updates", "quota", "trash", "presence", "table", "reveals"] as const;
 export type Kind = (typeof KINDS)[number];
 export type Level = "info" | "success" | "warning" | "error";
 /** "Aviso e lista", "Só na lista", "Desligado" (item 8). */

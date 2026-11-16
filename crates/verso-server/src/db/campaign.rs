@@ -322,6 +322,7 @@ impl Db {
                 params![folder, root],
             )
             .map_err(e)?;
+            super::table_play::undone(&tx, folder, root)?;
             rehome_log(&tx, folder)?;
             forget_players_logs(&tx, folder)?;
         }
@@ -580,6 +581,7 @@ impl Db {
             params![folder, from, under, to],
         )
         .map_err(e)?;
+        touched += super::table_play::moved(&tx, folder, from, to)?;
         tx.commit().map_err(e)?;
         Ok(touched)
     }
@@ -599,6 +601,7 @@ impl Db {
         drop_binned_tables(&tx, folder, bin)?;
         let mut touched = state_moved(&tx, folder, path, bin)?;
         touched += tables_moved(&tx, folder, (path, bin), ("campaigns", "campaigns_binned"))?;
+        touched += super::table_play::dropped(&tx, folder, path)?;
         tx.commit().map_err(e)?;
         Ok(touched)
     }
@@ -658,6 +661,7 @@ impl Db {
             params![folder, path, under],
         )
         .map_err(e)?;
+        touched += super::table_play::dropped(&tx, folder, path)?;
         rehome_log(&tx, folder)?;
         forget_players_logs(&tx, folder)?;
         tx.commit().map_err(e)?;
@@ -709,6 +713,8 @@ impl Db {
             "campaign_lost",
             "campaign_gone",
             "campaign_rights",
+            "table_news",
+            "campaign_pins",
         ] {
             tx.execute(
                 &format!("DELETE FROM {table} WHERE folder = ?1 AND account = ?2"),

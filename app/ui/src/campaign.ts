@@ -18,6 +18,7 @@ import { openAccess } from "./accessDialog";
 import { ac } from "./accessStrings";
 import { commands, type CampaignAudience, type CampaignChanged, type CampaignGrant, type CampaignNote, type CampaignStatus, type CampaignTable, type ContractError } from "./bindings";
 import { openCampaignDialog } from "./campaignDialog";
+import { showItems } from "./play/show";
 import { tableBadge } from "./tableChip";
 import { cp } from "./campaignStrings";
 import { LANG } from "./strings";
@@ -263,7 +264,7 @@ export function campaignEntryItems(path: string, kind: Kind): MenuItem[] {
     return [[cp.makeTable, () => void makeTable(path), "user"]];
   }
   if (!table) return [];
-  return [[`${ac.open} · ${accessSummary(path)}`, () => void openAccess([path]), hiddenFromTable(path) ? "lock" : "users"]];
+  return [[`${ac.open} · ${accessSummary(path)}`, () => void openAccess([path]), hiddenFromTable(path) ? "lock" : "users"], ...showItems(path)];
 }
 
 /** The one row of the menu of a selection: the access of all of it. */

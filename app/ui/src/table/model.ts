@@ -11,6 +11,7 @@
 
 import type { ContractError, DiceRoll, DiceTermRoll, OracleDraw, TableEntry as Wire } from "../bindings";
 import { readDiceStyles, type DiceStyles } from "../dice3d/look";
+import { ps } from "../play/strings";
 
 /** `say`, `image` and `file` (any other file of the chat, linked) are the server table's (ADR 0107 item 3); `secret` is
  *  what a roll "to the owner" is to everyone but its roller and the owners. */
@@ -161,6 +162,8 @@ export function entryOfServer(s: Wire, you: string, oracleWords: OracleWords): T
   if (s.kind === "say") return { ...base, kind: "say", text: s.text ?? "" };
   if ((s.kind === "image" || s.kind === "file") && s.image) return { ...base, kind: s.kind, image: s.image };
   if (s.kind === "secret") return { ...base, kind: "secret", secret: true, path: "" };
+  // A session opened or ended (ADR 0110 item 10): said as a line of its game master's.
+  if ((s.kind === "session" || s.kind === "session-end") && s.text) return { ...base, kind: "say", text: s.kind === "session" ? ps.logSession(s.text) : ps.logSessionEnd(s.text) };
   return null;
 }
 

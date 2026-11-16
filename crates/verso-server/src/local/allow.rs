@@ -98,6 +98,9 @@ pub const READ: &[&str] = &[
     // desktop shares, the web and the phone listen).
     "table_share_listen",
     "campaign_status",
+    // Playing at a table (ADR 0110 phase 2): a player's own reads.
+    "table_dashboard",
+    "table_pins",
     "collab_awareness",
     "collab_present",
     "set_embed_origins",
@@ -291,6 +294,13 @@ pub const REFUSED: &[&str] = &[
     "access_get",
     "access_set",
     "table_rights_set",
+    // The game master's at a table (ADR 0110 phase 2).
+    "table_next_set",
+    "table_session_open",
+    "table_session_close",
+    "table_show",
+    "table_lens",
+    "table_pin_reveal",
     "set_folder_settings",
     "set_sync_focuses",
     "trash_empty",

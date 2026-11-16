@@ -158,6 +158,17 @@ export type BoardHost = {
   web?: BoardWeb;
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;
+  /** A table's secret pins (ADR 0110 item 14): to a player, the pins the
+   *  game master revealed to them alone, drawn over the board (the server's
+   *  answer, `table_pins`) and asked again when `heard` runs its callback; to
+   *  the game master, `reveal` — to the whole table (`whole`, the board's own
+   *  flag) or to chosen players (kept on the server). Absent outside a
+   *  table. */
+  pins?: {
+    revealed: () => Promise<import("./model").CanvasNode[]>;
+    heard: (run: () => void) => () => void;
+    reveal?: (id: string, anchor: HTMLElement | null, whole: () => void) => void;
+  };
 };
 
 /** A diagram drawn in a card. */

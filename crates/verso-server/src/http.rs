@@ -509,7 +509,11 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/r/{token}/state", get(crate::visit::state))
         .route("/r/{token}/unlock", post(crate::visit::unlock))
         .route("/r/{token}/ws", get(crate::visit::ws))
-        .route("/r/{token}/f/{*path}", get(crate::visit::file));
+        .route("/r/{token}/f/{*path}", get(crate::visit::file))
+        // See as player (ADR 0110 item 13): the lens's page, as a link's.
+        .route("/v/{token}/state", get(crate::lens::state))
+        .route("/v/{token}/ws", get(crate::lens::ws))
+        .route("/v/{token}/f/{*path}", get(crate::lens::file));
     // The pages — signing in, approving the desktop app, the account — are
     // served always; the notes' window in a browser only with `--web`
     // (ADR 0073 item 2), which the WebSocket enforces (rpc.rs).
@@ -526,6 +530,7 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/reset/{token}", page())
         .route("/signin-link/{token}", page())
         .route("/r/{token}", page())
+        .route("/v/{token}", page())
         // Where to report a vulnerability (RFC 9116; ADR 0083 item 15).
         .route("/.well-known/security.txt", get(crate::security_txt::serve))
         .fallback_service(static_files);
@@ -667,13 +672,20 @@ async fn pace(State(server): State<Arc<Server>>, request: Request, next: Next) -
 /// Whether `path` is under a read link — `/r/<token>/…`, not the page at
 /// `/r/<token>` itself.
 pub(crate) fn is_link_route(path: &str) -> bool {
+    link_rest(path).is_some_and(|rest| rest.split_once('/').is_some())
+}
+
+/// What follows `/r/` (a read link) or `/v/` (a lens, ADR 0110 item 13):
+/// both are pages of a token, paced, served and kept from search engines
+/// alike.
+fn link_rest(path: &str) -> Option<&str> {
     path.strip_prefix("/r/")
-        .is_some_and(|rest| rest.split_once('/').is_some())
+        .or_else(|| path.strip_prefix("/v/"))
 }
 
 /// Whether `path` is a folder's file served to a read link.
 pub(crate) fn is_link_file(path: &str) -> bool {
-    path.strip_prefix("/r/")
+    link_rest(path)
         .and_then(|rest| rest.split_once('/'))
         .is_some_and(|(_, after)| after.starts_with("f/"))
 }
@@ -962,7 +974,7 @@ async fn guard(State(server): State<Arc<Server>>, request: Request, next: Next) 
         .map(|o| o.replacen("http", "ws", 1))
         .unwrap_or_default();
     let is_file = request.uri().path().starts_with("/f/") || is_link_file(request.uri().path());
-    let is_link = request.uri().path().starts_with("/r/");
+    let is_link = link_rest(request.uri().path()).is_some();
     let is_worker = request.uri().path() == MAP_WORKER;
     let is_service_worker = request.uri().path() == SERVICE_WORKER;
     let asked_by = request.headers().clone();

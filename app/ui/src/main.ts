@@ -17,6 +17,7 @@ import { ready } from "./earlyClicks";
 import { watchDeskOnPhone } from "./deskOnPhone";
 import { loadShares, mayShare, openShareDialog } from "./shares";
 import { campaignRootItems, hearCampaign, loadCampaign } from "./campaign";
+import { installPlay } from "./play";
 import { serveMenuItems } from "./serveHere";
 import { sh } from "./shareStrings";
 import { redo, selectAll, undo } from "@codemirror/commands";
@@ -835,6 +836,8 @@ const TEXT_INPUTS = new Set(["text", "search", "url", "email", "tel", "password"
 void listen<FolderChanged>("folder-changed", (e) => void (isLoose() ? looseChangedOutside(e.payload) : changedOutside(e.payload)));
 hearAccess();
 hearCampaign();
+// Playing at a table (ADR 0110 phase 2): shown cards, new notices.
+installPlay();
 void listen<IndexProgress>("index-progress", (e) => handleIndexProgress(e.payload));
 if (!popout && settings.checkUpdates) {
   setTimeout(() => void updateController.check(true), 2500);

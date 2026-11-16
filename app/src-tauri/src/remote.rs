@@ -95,6 +95,14 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "access_get"
                 | "access_set"
                 | "table_rights_set"
+                | "table_dashboard"
+                | "table_next_set"
+                | "table_session_open"
+                | "table_session_close"
+                | "table_show"
+                | "table_lens"
+                | "table_pins"
+                | "table_pin_reveal"
         )
 }
 

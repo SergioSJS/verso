@@ -44,6 +44,7 @@ import { useScenes } from "./sceneLayer";
 import { hideLocal, type ShownTracing, type Tracing, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
 import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
+import { useRevealed } from "./revealed";
 import { CropDialog, ExportDialog } from "./dialogs";
 import { DrawingPreview, DrawingView } from "./drawing";
 import { FONT_ID, fontReady, fontsOf } from "./fonts";
@@ -182,6 +183,8 @@ function Board({
   const [cards, setCards] = useState<readonly El[]>([]);
   /** The pins (ADR 0090), drawn by `PinLayer` at one size at any zoom. */
   const [pins, setPins] = useState<readonly El[]>([]);
+  /** The secret pins revealed to this player alone (ADR 0110 item 14). */
+  const revealed = useRevealed(host);
   const [tracing, setTracing] = useState<Tracing>("none");
   /** The tracing this window shows (ADR 0120); what is saved or sent is
    *  `hideLocal` of the scene. */
@@ -951,7 +954,7 @@ function Board({
   pinAct.current = {
     writable: !readOnly && asReader === null,
     open: (id, aside) => {
-      const e = byId(id);
+      const e = byId(id) ?? revealed.find((r) => r.id === id);
       if (e) openNode(e, aside);
     },
     move: mapAct.movePin,
@@ -1369,7 +1372,7 @@ function Board({
           {layerHost && scenes.layer && createPortal(scenes.layer, layerHost)}
           {layerHost &&
             createPortal(
-              <PinLayer pins={pins} host={host} strings={ms} live={liveRef} place={pinsPlace} selected={selected} served={host.secret?.served() ?? false} open={pinAct.current.open} remove={readOnly || asReader !== null ? undefined : (id) => {
+              <PinLayer pins={revealed.length > 0 ? [...pins, ...revealed] : pins} host={host} strings={ms} live={liveRef} place={pinsPlace} selected={selected} served={host.secret?.served() ?? false} open={pinAct.current.open} remove={readOnly || asReader !== null ? undefined : (id) => {
                 mapAct.removePin(id);
                 // The focus was on the pin, which is gone: on the board, so
                 // ⌘Z reaches it (`focusBoard` finds it already inside).

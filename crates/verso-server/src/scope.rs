@@ -931,6 +931,11 @@ impl Scope {
             // pushed, so nothing of the owner's folder is in them.
             "table-entry" | "table-roster" | "table-pinned" | "table-removed" | "table-cleared"
             | "table-images" => {}
+            // Playing at a table (ADR 0110 phase 2): written for the share
+            // by `table_play.rs`, `table_news.rs` and `table_pins.rs` (the
+            // table `""`, the paths from the share's root, only to the
+            // windows that see them) before they pushed.
+            "table-play" | "table-shown" | "table-news" | "table-pins" => {}
             // The table's music and live share (ADR 0116): written for the
             // share by `table_sound.rs` / `table_share.rs` (table `""`, the
             // track's path from the share's root, none when unseen) before

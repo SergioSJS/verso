@@ -1,0 +1,97 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Playing at a table (ADR 0110 phase 2, roadmap V.43): the dashboard, the
+//! sessions, *Show to the table*, *See as player* and the pins revealed to
+//! chosen players. A table is a server's: a window on a server's folder
+//! sends these to it (`remote.rs`), one on a folder synced with a server
+//! sends them over the sync's link (`sync_commands::over_the_link`), and a
+//! folder of this computer alone has no table and says so here.
+
+use super::*;
+use verso_contract::{
+    TableDashboard, TableLens, TablePins, TableRecap, TableSession, TableShowResult,
+};
+
+fn no_table() -> ContractError {
+    refused("a table is a server's; a folder of this computer alone has none")
+}
+
+/// The table folder's home page (ADR 0110 item 8): its sessions, the notes
+/// released to the asker, the players' sheets and the group's notes.
+#[tauri::command]
+#[specta::specta]
+pub fn table_dashboard(table: Option<String>) -> Result<TableDashboard, ContractError> {
+    let _ = table;
+    Err(no_table())
+}
+
+/// The game master's free line about the next session (S2): empty clears it.
+#[tauri::command]
+#[specta::specta]
+pub fn table_next_set(
+    table: Option<String>,
+    text: String,
+) -> Result<TableDashboard, ContractError> {
+    let _ = (table, text);
+    Err(no_table())
+}
+
+/// Open a session (item 10): `path` is its note, made by the window just
+/// before; the table's log is marked from now on.
+#[tauri::command]
+#[specta::specta]
+pub fn table_session_open(
+    table: Option<String>,
+    path: String,
+) -> Result<TableSession, ContractError> {
+    let _ = (table, path);
+    Err(no_table())
+}
+
+/// Close the open session: its entries come back for the recap.
+#[tauri::command]
+#[specta::specta]
+pub fn table_session_close(table: Option<String>) -> Result<TableRecap, ContractError> {
+    let _ = table;
+    Err(no_table())
+}
+
+/// Show a file of the table to every player who sees it (item 9).
+#[tauri::command]
+#[specta::specta]
+pub fn table_show(table: Option<String>, path: String) -> Result<TableShowResult, ContractError> {
+    let _ = (table, path);
+    Err(no_table())
+}
+
+/// A view-only page of the table as the player `account` sees it (item 13).
+#[tauri::command]
+#[specta::specta]
+pub fn table_lens(table: Option<String>, account: String) -> Result<TableLens, ContractError> {
+    let _ = (table, account);
+    Err(no_table())
+}
+
+/// The secret pins of the board at `path` revealed to the asker; to the
+/// game master, who each is revealed to (item 14).
+#[tauri::command]
+#[specta::specta]
+pub fn table_pins(path: String) -> Result<TablePins, ContractError> {
+    let _ = path;
+    Err(no_table())
+}
+
+/// Reveal the secret pin `pin` of the board at `path` to `accounts`, players
+/// of its table (none hides it again): kept on the server, never in the file.
+#[tauri::command]
+#[specta::specta]
+pub fn table_pin_reveal(
+    path: String,
+    pin: String,
+    accounts: Vec<String>,
+) -> Result<TablePins, ContractError> {
+    let _ = (path, pin, accounts);
+    Err(no_table())
+}

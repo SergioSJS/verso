@@ -53,7 +53,7 @@ pub const ROWS_MOST: i64 = 20_000;
 
 /// An entry as kept: the columns, and the body (the roll, the draw, the
 /// text or the image's path, as JSON).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Row {
     pub id: i64,
     /// The root of the table it belongs to (`""`: the folder itself).
@@ -198,6 +198,51 @@ impl Db {
             .map_err(e)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(e)
+    }
+
+    /// The entries of the table after the entry numbered `after`, oldest
+    /// first, at most `limit`, and whether there are more: a session's
+    /// (ADR 0110 item 10). `None` for the last entry's number.
+    pub fn table_after(
+        &self,
+        folder: &str,
+        table: &str,
+        after: Option<i64>,
+        limit: i64,
+    ) -> R<(Vec<Row>, bool)> {
+        let conn = self.reader();
+        let Some(after) = after else {
+            let last: Option<i64> = conn
+                .query_row(
+                    "SELECT MAX(id) FROM table_log WHERE folder = ?1 AND tbl = ?2",
+                    params![folder, table],
+                    |r| r.get(0),
+                )
+                .map_err(e)?;
+            return Ok((
+                last.map(|id| Row {
+                    id,
+                    ..Row::default()
+                })
+                .into_iter()
+                .collect(),
+                false,
+            ));
+        };
+        let mut st = conn
+            .prepare(&format!(
+                "SELECT {COLUMNS} FROM table_log
+                 WHERE folder = ?1 AND tbl = ?2 AND id > ?3 ORDER BY id LIMIT ?4"
+            ))
+            .map_err(e)?;
+        let mut rows = st
+            .query_map(params![folder, table, after, limit + 1], row)
+            .map_err(e)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(e)?;
+        let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > limit;
+        rows.truncate(usize::try_from(limit).unwrap_or(0));
+        Ok((rows, more))
     }
 
     pub fn table_get(&self, folder: &str, table: &str, id: i64) -> R<Option<Row>> {

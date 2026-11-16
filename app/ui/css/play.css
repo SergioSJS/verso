@@ -1,0 +1,55 @@
+/* Playing at a table (ADR 0110 phase 2): the table folder's dashboard under
+   its strip, the card a player is shown, and a pin revealed to them. On a
+   phone (390 × 844, and landscape) the cards are one column, every control
+   at least 44 px, the shown card a sheet at the bottom. */
+
+.play-dashboard { margin: .9rem 0 1.2rem; display: flex; flex-direction: column; gap: .8rem; }
+.play-top { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.play-title { margin: 0; flex: 1 1 auto; font: 600 1.05rem var(--display); }
+.play-session { display: flex; flex-direction: column; gap: .5rem; padding: .7rem .8rem; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper-2); }
+.play-session-line { margin: 0; display: flex; align-items: center; gap: .4rem; color: var(--ink); font-weight: 600; }
+.play-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.play-next { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; color: var(--ink-2); }
+.play-next-label { font: 600 .72rem var(--ui); letter-spacing: .05em; text-transform: uppercase; color: var(--brass-ink); }
+.play-next-text { color: var(--ink); }
+.play-next-input { flex: 1 1 14rem; min-width: 0; min-height: 32px; padding: .25rem .5rem; border: 1px solid var(--hair); border-radius: 7px; background: var(--paper); color: var(--ink); font: inherit; }
+.play-next-hint { flex-basis: 100%; font-size: .78rem; color: var(--ink-3); }
+.play-next-said { font-size: .8rem; color: var(--good); }
+.play-table { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.play-dice { display: inline-flex; flex-wrap: wrap; gap: .3rem; }
+.play-die { min-width: 40px; font-variant-numeric: tabular-nums; }
+.play-log { flex-basis: 100%; list-style: none; margin: 0; padding: 0; font-size: .82rem; color: var(--ink-2); }
+.play-log-row { padding: .1rem 0; overflow-wrap: anywhere; }
+.play-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .7rem; }
+.play-card { padding: .6rem .75rem .7rem; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper); display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+.play-card-title { margin: 0; font: 600 .74rem var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--brass-ink); }
+.play-card-meta { margin: 0; font-size: .8rem; color: var(--ink-3); }
+.play-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
+.play-row { display: flex; align-items: center; gap: .45rem; min-height: 30px; }
+.play-row .play-link { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.play-row-meta { flex: none; font-size: .76rem; color: var(--ink-3); white-space: nowrap; }
+.play-row-act { flex: none; }
+.play-empty { color: var(--ink-3); font-size: .82rem; }
+.play-dashboard .btn:focus-visible, .play-link:focus-visible, .play-next-input:focus-visible { outline: 2px solid var(--brass-ink); outline-offset: 2px; }
+
+/* A file the game master showed, over a player's window. */
+.play-shown-stack { position: fixed; z-index: 60; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .6rem; max-height: calc(100dvh - 2rem); overflow: auto; pointer-events: none; }
+.play-shown { pointer-events: auto; position: relative; width: min(26rem, calc(100vw - 2rem)); max-height: 60dvh; display: flex; flex-direction: column; gap: .45rem; padding: .9rem 1rem .8rem; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 20px 60px -20px oklch(0% 0 0 / .45); animation: play-in .18s ease-out; }
+.play-shown-title { margin: 0 2rem 0 0; font: 600 1rem var(--display); overflow-wrap: anywhere; }
+.play-shown-by { margin: 0; font-size: .78rem; color: var(--ink-3); }
+.play-shown-body { flex: 1 1 auto; min-height: 0; overflow: auto; font-size: .9rem; }
+.play-shown-body img { max-width: 100%; height: auto; border-radius: 6px; }
+.play-shown-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.play-shown-x { position: absolute; top: .45rem; right: .45rem; }
+@keyframes play-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .play-shown { animation: none; } }
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .play-grid { grid-template-columns: 1fr; }
+  .play-dashboard .btn, .play-next-input, .play-row { min-height: 44px; }
+  .play-row-act, .play-shown-x { min-width: 44px; min-height: 44px; }
+  .play-shown-stack { left: 0; right: 0; bottom: 0; padding: 0 .5rem .5rem; }
+  .play-shown { width: 100%; box-sizing: border-box; max-height: 70dvh; border-radius: 14px 14px 0 0; }
+  .play-shown-actions .btn { min-height: 44px; flex: 1 1 0; }
+}
+@media (pointer: coarse) and (max-height: 500px) { .play-shown { max-height: 85dvh; } }

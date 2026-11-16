@@ -79,6 +79,9 @@ let connecting = false;
  *  someone with no account, which speaks to `/r/<token>/ws` and asks
  *  nothing else of the server. */
 let visitor: string | null = null;
+/** Where the visitor's routes are: `/r` for a read link, `/v` for a game
+ *  master's view of the table as a player sees it (ADR 0110 item 13). */
+let visitorBase = "/r";
 /** Said when the link ends under the open window; the connection is then
  *  left closed, not tried again. */
 let onLinkEnded: (() => void) | null = null;
@@ -303,7 +306,7 @@ function sessionEnded(): void {
 function connect(): void {
   if (sessionOver) return;
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  const at = visitor ? `/r/${encodeURIComponent(visitor)}/ws` : "/api/ws";
+  const at = visitor ? `${visitorBase}/${encodeURIComponent(visitor)}/ws` : "/api/ws";
   const ws = new WebSocket(`${scheme}://${location.host}${at}`);
   socket = ws;
   connecting = true;
@@ -732,7 +735,7 @@ export function startBridge(choose: () => Promise<string | null>): void {
   );
   const internals = (window as unknown as { __TAURI_INTERNALS__: { convertFileSrc: (path: string, protocol?: string) => string } }).__TAURI_INTERNALS__;
   internals.convertFileSrc = (path: string) =>
-    visitor ? `/r/${encodeURIComponent(visitor)}/f/${encodePath(path)}` : `/f/${encodeURIComponent(folderId ?? "-")}/${encodePath(path)}`;
+    visitor ? `${visitorBase}/${encodeURIComponent(visitor)}/f/${encodePath(path)}` : `/f/${encodeURIComponent(folderId ?? "-")}/${encodePath(path)}`;
   // What asked to hear the window's events before now hears them.
   bridgeReady();
   connect();
@@ -740,8 +743,9 @@ export function startBridge(choose: () => Promise<string | null>): void {
 
 /** Start the window of a read link (ADR 0105): the same bridge, to the
  *  link's own socket. `ended` is called once if the link ends. */
-export function startVisitorBridge(token: string, ended: () => void): void {
+export function startVisitorBridge(token: string, ended: () => void, base = "/r"): void {
   visitor = token;
+  visitorBase = base;
   onLinkEnded = ended;
   folderId = "link";
   startBridge(async () => null);

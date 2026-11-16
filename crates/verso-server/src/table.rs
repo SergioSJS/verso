@@ -470,6 +470,39 @@ fn append(
     Ok(row)
 }
 
+/// A session opened or closed (ADR 0110 item 10): an entry of `kind`
+/// `session` or `session-end`, its `text` the session's number, in the game
+/// master's name. Every window at the table hears it, players included: a
+/// session is the table's, never a note's.
+pub(crate) fn mark(
+    server: &Server,
+    (folder, table): (&str, &str),
+    (account, name): (&str, &str),
+    (kind, n): (&str, i64),
+) -> Result<TableRow, ContractError> {
+    append(
+        server,
+        (folder, table),
+        New {
+            kind,
+            account,
+            name,
+            path: None,
+            secret: false,
+            readers_hidden: false,
+            body: Body {
+                text: Some(n.to_string()),
+                ..Body::default()
+            },
+        },
+    )
+}
+
+/// The entry `row` as the game master sees it, at the folder itself.
+pub(crate) fn as_master(row: &TableRow, account: &str) -> Option<TableEntry> {
+    view(row, account, Role::Owner)
+}
+
 /// The root of the table a folder's calls with no table named (an old
 /// peer's) go to: the folder's shortest-rooted table, else the folder.
 fn default_root(server: &Server, folder: &str) -> String {

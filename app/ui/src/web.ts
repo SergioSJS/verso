@@ -91,6 +91,16 @@ async function start(): Promise<void> {
     const token = decodeURIComponent(location.pathname.slice("/r/".length)).split("/")[0] ?? "";
     return visitor(token);
   }
+  // The game master's view of his table as one player sees it (ADR 0110
+  // item 13): the same window as a link's, through that player's eyes.
+  if (location.pathname.startsWith("/v/")) {
+    const token = decodeURIComponent(location.pathname.slice("/v/".length)).split("/")[0] ?? "";
+    const { lensPage } = await import("./play/lensPage");
+    return lensPage(token, async () => {
+      await import("./main");
+      openHeld();
+    });
+  }
   // Copying works over plain HTTP too, where the browser gives no
   // clipboard of its own (ADR 0073 item 6, amended 2026-10-16).
   ensureClipboard();

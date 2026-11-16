@@ -91,6 +91,7 @@ mod storage;
 mod sync;
 mod sync_commands;
 mod table;
+mod table_play;
 mod terminal;
 mod trash;
 #[cfg(any(target_os = "macos", windows))]
@@ -821,6 +822,14 @@ macro_rules! commands_for {
                 campaign::access_get,
                 campaign::access_set,
                 campaign::table_rights_set,
+                table_play::table_dashboard,
+                table_play::table_next_set,
+                table_play::table_session_open,
+                table_play::table_session_close,
+                table_play::table_show,
+                table_play::table_lens,
+                table_play::table_pins,
+                table_play::table_pin_reveal,
                 server_sign_in::<$runtime>,
                 server_sign_in_page,
                 server_accounts,
@@ -957,6 +966,9 @@ macro_rules! commands_for {
             .typ::<verso_contract::AudioShareStopped>()
             .typ::<verso_contract::AudioShareBehind>()
             .typ::<verso_contract::CampaignChanged>()
+            .typ::<verso_contract::TableShown>()
+            .typ::<verso_contract::TableNewsTold>()
+            .typ::<verso_contract::TablePinsChanged>()
             .typ::<verso_contract::AccessChanged>()
             .typ::<ServerAccount>()
             .typ::<verso_contract::ServerGone>()

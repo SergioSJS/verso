@@ -266,6 +266,8 @@ pub async fn command(
     .await;
     // A note released to some players: their devices are told of what they
     // gained and lost, each its own (`campaign_sync`).
+    // The players who gained notes hear it once (ADR 0110 item 11).
+    crate::table_news::released(server, &folder, &events).await;
     if !events.is_empty() {
         campaign::forget(server, &folder);
         let (s, f, k, b) = (

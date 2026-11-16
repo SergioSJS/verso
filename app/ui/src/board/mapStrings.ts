@@ -37,6 +37,9 @@ const pt = {
   secret: "Oculto dos leitores",
   secretTitle: "Marca o cartão selecionado como secreto: quem só lê o board num UniVerso não o recebe",
   secretOn: "Secreto",
+  /** A table's secret pin revealed (ADR 0110 item 14). */
+  revealPin: "Revelar…",
+  revealPinTitle: "Revela o alfinete secreto selecionado à mesa toda ou a jogadores escolhidos",
   hidden: "Oculto para leitores",
   local: "Visível para quem tiver o arquivo",
   viewReader: "Ver como leitor",
@@ -82,6 +85,8 @@ const en: typeof pt = {
   secret: "Hidden from readers",
   secretTitle: "Marks the selected card as secret: those who may only read the board on a UniVerso do not receive it",
   secretOn: "Secret",
+  revealPin: "Reveal…",
+  revealPinTitle: "Reveals the selected secret pin to the whole table or to chosen players",
   hidden: "Hidden from readers",
   local: "Visible to anyone with the file",
   viewReader: "View as a reader",

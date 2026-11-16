@@ -21,10 +21,11 @@ import { armDrag } from "../layout/drag";
 import { Pane } from "../layout/pane";
 import { tableViewer } from "../access";
 import { tableCard } from "../tableCard";
+import { tableDashboard } from "../play/dashboard";
 import { receivedHost, receivedLine } from "../receivedHere";
 import { serveCard } from "../serveHere";
 import { isSeated, servedHere } from "../seatState";
-import { campaign } from "../campaign";
+import { campaign, isTableRoot } from "../campaign";
 import { mayShare } from "../shares";
 import { crumbsFor, crumbsNav, layout, liveHolder, openFolder, openNote, persistSoon } from "../layout/spaces";
 import { roomSide } from "../collab";
@@ -192,7 +193,9 @@ export class FolderLeaf extends Leaf {
     if (key === this.tableFor) return;
     this.tableFor = key;
     const card = tableCard(this.path);
-    this.tableBox.replaceChildren(...(card ? [card] : []));
+    // A table's own folder: its dashboard is the page's home (ADR 0110 item 8, P1 = a).
+    const dash = card && isTableRoot(this.path) ? tableDashboard(this.path) : null;
+    this.tableBox.replaceChildren(...(card ? [card] : []), ...(dash ? [dash] : []));
     this.tableBox.hidden = !card;
     // No table to offer: a folder of this computer received from another
     // account on a UniVerso says why it is not served from here (ADR 0117

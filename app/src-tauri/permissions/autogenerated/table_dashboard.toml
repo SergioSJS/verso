@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-dashboard"
+description = "Enables the table_dashboard command without any pre-configured scope."
+commands.allow = ["table_dashboard"]
+
+[[permission]]
+identifier = "deny-table-dashboard"
+description = "Denies the table_dashboard command without any pre-configured scope."
+commands.deny = ["table_dashboard"]

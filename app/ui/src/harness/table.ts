@@ -404,6 +404,11 @@ export class Table {
     return this.add(table, { kind: "image", by: name, by_id: `acc-${name.toLowerCase()}`, image });
   }
 
+  /** A session opened or ended (ADR 0110 item 10): the log's mark, in the game master's name. */
+  mark(name: string, kind: "session" | "session-end", n: number, table = this.defaultRoot()): TableEntry {
+    return this.add(table, { kind, by: name, by_id: `acc-${name.toLowerCase()}`, text: String(n) });
+  }
+
   /** What the table holds, as the window would be told. */
   entries(table = this.defaultRoot()): TableEntry[] {
     return this.visible(table);

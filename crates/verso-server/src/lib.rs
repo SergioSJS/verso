@@ -48,6 +48,7 @@ pub mod http;
 pub mod inflight;
 pub mod invite_join;
 pub mod large;
+pub mod lens;
 pub mod limit;
 pub mod listen;
 pub mod local;
@@ -81,6 +82,9 @@ pub mod sync;
 pub mod table;
 pub mod table_image;
 pub mod table_look;
+pub mod table_news;
+pub mod table_pins;
+pub mod table_play;
 pub mod table_share;
 pub mod table_sound;
 pub mod texts;
@@ -569,6 +573,10 @@ mod tests_sync;
 mod tests_table;
 #[cfg(test)]
 mod tests_table_images;
+#[cfg(test)]
+mod tests_table_play;
+#[cfg(test)]
+mod tests_table_play_leaks;
 #[cfg(test)]
 mod tests_table_move;
 #[cfg(test)]
