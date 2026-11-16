@@ -17,15 +17,19 @@ import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useS
 import { isBarePicture } from "./cards";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
 import { type Box, type Drift, type Grid, type Pt, type Scene, alignByClicks, aligned, defaultGrid, driftOf, followMap, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
+import { type Ruler, reading } from "./ruler";
+import { type DrawnRuler, drawRulers } from "./rulerDraw";
+import { RulerLayer } from "./rulerLayer";
 import { SceneDialog } from "./sceneDialog";
 import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
 import { type SceneStrings, sceneStrings } from "./sceneStrings";
-import { ToolButton } from "./tools";
+import { ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
 import { randomId } from "./util";
 
 /** The grid's icon: a square of four cells. */
 const GRID_ICON = "M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11";
+
 
 /** A scene of the board as it is now. */
 type Live = {
@@ -95,9 +99,14 @@ type Deps = {
   live: RefObject<ViewNow>;
   /** Excalidraw is up and its root holds the board's layers. */
   ready: boolean;
+  /** The phone's board keeps its verbs in the top bar's sheet, not on the canvas. */
+  phone: boolean;
 };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null } {
+/** Your own ruler's colour: dark enough on the white edge it is drawn with. */
+const OWN_RULER = "#c2410c";
+
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; ruler: { label: string; on: boolean; toggle: () => void } | null } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
@@ -106,6 +115,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const scenesRef = useRef<Live[]>([]);
   const [open, setOpen] = useState<{ id: string; grid?: Grid } | null>(null);
   const [aligning, setAligning] = useState<{ id: string; grid: Grid; first: Pt | null; bad: boolean } | null>(null);
+  // The ruler (ADR 0121 item 3): the mode, this window's ruler and the
+  // others', both a presence — told through the room, never written.
+  const [ruling, setRuling] = useState(false);
+  const [mine, setMine] = useState<Ruler | null>(null);
+  const [others, setOthers] = useState<{ id: string; name: string; color: string; ruler: Ruler }[]>([]);
+  const rulersRef = useRef<{ mine: Ruler | null; others: typeof others }>({ mine: null, others: [] });
   const canvas = useRef<HTMLCanvasElement>(null);
   const badges = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
@@ -132,13 +147,24 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const drawn: Drawn[] = scenesRef.current.filter((s) => s.scene.grid && s.drift === "ok").map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes }));
       const ms = drawGrids(ctx, drawn, v, dpr);
       c.dataset["drawMs"] = ms.toFixed(2);
+      const rulers: DrawnRuler[] = [];
+      const add = (r: Ruler, color: string): void => {
+        const s = scenesRef.current.find((x) => x.id === r.scene && x.scene.grid && x.drift === "ok");
+        if (!s || !s.scene.grid) return;
+        const rel = r.points.map((p) => [p[0] - s.box.x, p[1] - s.box.y] as Pt);
+        rulers.push({ points: r.points, color, label: r.points.length > 1 ? reading(s.scene.grid, rel, host.lang).total : "" });
+      };
+      for (const o of rulersRef.current.others) add(o.ruler, o.color);
+      if (rulersRef.current.mine) add(rulersRef.current.mine, OWN_RULER);
+      drawRulers(ctx, rulers, v, dpr);
+      c.dataset["rulers"] = String(rulers.length);
       for (const b of Array.from(badges.current?.children ?? []) as HTMLElement[]) {
         const s = scenesRef.current.find((x) => x.id === b.dataset["scene"]);
         if (!s) continue;
         b.style.transform = `translate(${Math.round((s.box.x + v.scrollX) * v.zoom)}px, ${Math.round((s.box.y + v.scrollY) * v.zoom)}px)`;
       }
     });
-  }, [live]);
+  }, [live, host.lang]);
 
   useEffect(() => watch(() => paint()), [watch, paint]);
   useEffect(() => {
@@ -146,6 +172,27 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     paint();
   }, [scenes, paint]);
   useEffect(() => () => window.cancelAnimationFrame(frame.current), []);
+  useEffect(() => {
+    rulersRef.current = { mine, others };
+    paint();
+  }, [mine, others, paint]);
+  // This window's ruler, told to the others; put down when it is, and when
+  // the board goes.
+  const room = host.room;
+  useEffect(() => {
+    room?.ruler(mine);
+  }, [mine, room]);
+  useEffect(() => () => room?.ruler(null), [room]);
+  // The others' rulers, as the room tells them.
+  useEffect(() => {
+    if (!room) return;
+    const take = (): void => {
+      const next = [...room.people()].flatMap(([id, p]) => (p.ruler ? [{ id, name: p.username, color: p.color.stroke, ruler: p.ruler }] : []));
+      setOthers((was) => (was.length === 0 && next.length === 0 ? was : next));
+    };
+    take();
+    return room.watchPeople(take);
+  }, [room]);
 
   const asked = useRef(new Map<string, Promise<string | null>>());
   const hashOf = useCallback(
@@ -303,6 +350,39 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     void makeOf(id);
   };
 
+  const measurable = scenes.filter((s) => s.scene.grid && s.drift === "ok");
+  const canRule = measurable.length > 0;
+  // No scene to measure on any more: the ruler is put down.
+  useEffect(() => {
+    if (ruling && !canRule) {
+      setRuling(false);
+      setMine(null);
+    }
+  }, [ruling, canRule]);
+  // What the others measure, said to a screen reader once they pause.
+  const [othersSaid, setOthersSaid] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setOthersSaid(
+        others
+          .map((o) => {
+            const s = scenes.find((x) => x.id === o.ruler.scene);
+            if (!s?.scene.grid || o.ruler.points.length < 2) return "";
+            const rel = o.ruler.points.map((p) => [p[0] - s.box.x, p[1] - s.box.y] as Pt);
+            return ss.rulerOf(o.name, reading(s.scene.grid, rel, host.lang).total);
+          })
+          .filter(Boolean)
+          .join(". "),
+      );
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [others, scenes, ss, host.lang]);
+  const toggleRuler = (): void => {
+    if (ruling) setMine(null);
+    setRuling(!ruling);
+  };
+  const ruler = canRule ? { label: ss.ruler, on: ruling, toggle: toggleRuler } : null;
+
   const sel = selected && data ? selected : undefined;
   const selScene = sel && data?.type === "group" ? scenes.find((s) => s.id === sel.id) : undefined;
   const inScene = sel && scenes.some((s) => within(boxOf(sel), s.box));
@@ -345,6 +425,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
 
   const layer = ready ? (
     <>
+      <div className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-others">
+        {othersSaid}
+      </div>
+      {ruling && canRule && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measurable.map((s) => ({ id: s.id, box: s.box, grid: s.scene.grid as Grid }))} mine={mine} setMine={setMine} onDone={toggleRuler} />}
       <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
       <div className="board-scene-badges" ref={badges}>
         {scenes.map((s) => (
@@ -407,7 +491,21 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       />
     ) : null;
 
-  return { tools, layer, dialog };
+  // The ruler's button, in the toolbar for everyone who sees a scene (a
+  // phone's is a verb of the ⋯ sheet, phoneVerbs.ts).
+  const rulerButton = ruler && !phone ? <ToolButton label={ruler.label} title={ss.rulerTitle} onClick={ruler.toggle} icon={ICO.ruler} pressed={ruler.on} testId="board-tool-ruler" /> : null;
+  return {
+    tools:
+      tools || rulerButton ? (
+        <>
+          {rulerButton}
+          {tools}
+        </>
+      ) : null,
+    layer,
+    dialog,
+    ruler,
+  };
 }
 
 function kindOf(ss: SceneStrings, g: Grid): string {

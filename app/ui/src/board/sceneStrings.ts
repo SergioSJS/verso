@@ -71,6 +71,17 @@ const pt = {
   sceneSaved: "Cena atualizada.",
   gridOf: (name: string, kind: string, per: string) => `Cena ${name}: grade ${kind}, cada célula ${per}`,
   hashFailed: "Não deu para ler a imagem do mapa para conferir se ela mudou.",
+  ruler: "Régua",
+  rulerTitle: "Mede distâncias na grade da cena, em volta de cantos; os outros veem a medida enquanto você a faz, e ela não é gravada no arquivo",
+  rulerGroup: "Régua: mede na grade da cena",
+  rulerStart: "Clique e arraste para medir, ou toque num ponto. Toques seguintes acrescentam pontos. Com o teclado: setas movem o ponto, Enter fixa um ponto, Backspace tira o último, Esc limpa.",
+  rulerOutside: "Esse ponto não está numa cena com grade.",
+  rulerReading: (total: string, cells: string, per: string, points: number) => `${total}: ${cells} células de ${per}, ${points} pontos`,
+  rulerPlaced: (points: number) => `Régua: ${points} ponto${points === 1 ? "" : "s"}`,
+  rulerBack: "Tirar o último ponto",
+  rulerClear: "Limpar",
+  rulerDone: "Pronto",
+  rulerOf: (name: string, total: string) => `${name} mede ${total}`,
 };
 
 const en: typeof pt = {
@@ -139,6 +150,17 @@ const en: typeof pt = {
   sceneSaved: "Scene updated.",
   gridOf: (name, kind, per) => `Scene ${name}: ${kind} grid, each cell ${per}`,
   hashFailed: "Could not read the map picture to check whether it changed.",
+  ruler: "Ruler",
+  rulerTitle: "Measures distances on the scene's grid, round corners; the others see the measure as you make it, and it is never written to the file",
+  rulerGroup: "Ruler: measures on the scene's grid",
+  rulerStart: "Click and drag to measure, or tap a point. Further taps add points. With the keyboard: arrows move the point, Enter fixes a point, Backspace takes the last away, Esc clears.",
+  rulerOutside: "That point is not in a scene with a grid.",
+  rulerReading: (total, cells, per, points) => `${total}: ${cells} cells of ${per}, ${points} points`,
+  rulerPlaced: (points) => `Ruler: ${points} point${points === 1 ? "" : "s"}`,
+  rulerBack: "Remove the last point",
+  rulerClear: "Clear",
+  rulerDone: "Done",
+  rulerOf: (name, total) => `${name} is measuring ${total}`,
 };
 
 export type SceneStrings = typeof pt;

@@ -7,6 +7,7 @@ import { type El } from "./model";
 import type { Layouts } from "./roomModel";
 import { type BoardStrings } from "./strings";
 import type { BoardPreview } from "./hooks";
+import type { Ruler } from "./ruler";
 
 /** One of the others on a board edited together, as Excalidraw draws a
  *  collaborator: pointer, selection, name and colour (ADR 0082 item 12). */
@@ -15,6 +16,8 @@ export type BoardPerson = {
   color: { background: string; stroke: string };
   pointer?: { x: number; y: number; tool: "pointer" | "laser" };
   button?: "up" | "down";
+  /** The ruler this person is measuring with (ADR 0121 item 3). */
+  ruler?: Ruler;
   selectedElementIds?: Record<string, true>;
   id: string;
 };
@@ -46,8 +49,13 @@ export type BoardRoomLink = {
   readonly layouts: Layouts;
   pointer: (x: number, y: number, tool: "pointer" | "laser", button: "up" | "down") => void;
   selected: (ids: readonly string[]) => void;
+  /** This window's ruler, for the others (null: put down). A presence,
+   *  never written to the file (ADR 0121 item 3). */
+  ruler: (r: Ruler | null) => void;
   /** The others on the board now. */
   people: () => Map<string, BoardPerson>;
+  /** `cb` is called when the others on the board change; the way to stop. */
+  watchPeople: (cb: () => void) => () => void;
   /** Everything the room holds, into the board again. */
   resync: () => void;
 };

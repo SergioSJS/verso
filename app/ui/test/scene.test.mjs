@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/scene.ts", "src/board/sceneExport.ts", "src/board/sceneStrings.ts", "src/board/model.ts", "src/watabou/draw.ts", "src/watabou/dungeon.ts", "src/watabou/scenes.ts"],
+  entryPoints: ["src/board/scene.ts", "src/board/ruler.ts", "src/board/sceneExport.ts", "src/board/sceneStrings.ts", "src/board/model.ts", "src/watabou/draw.ts", "src/watabou/dungeon.ts", "src/watabou/scenes.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -22,6 +22,7 @@ await esbuild.build({
   logLevel: "error",
 });
 const sc = await import("./.bundles/scene/board/scene.mjs");
+const ru = await import("./.bundles/scene/board/ruler.mjs");
 const ex = await import("./.bundles/scene/board/sceneExport.mjs");
 const { sceneStrings } = await import("./.bundles/scene/board/sceneStrings.mjs");
 const model = await import("./.bundles/scene/board/model.mjs");
@@ -273,4 +274,88 @@ test("every key the board writes outside `verso` is JSON Canvas's own, served by
     }
   }
   assert.equal(written.edges.length, 1);
+});
+
+describe("the ruler (ADR 0121 item 3, step T3)", () => {
+  const square = (diagonals) => ({ ...sc.defaultGrid("en", "square", 50), diagonals });
+  const at = (g, c) => sc.centreOf(g, c);
+
+  test("a straight line counts its cells, a diagonal as the grid says", () => {
+    const line = [at(square("5-10-5"), [0, 0]), at(square("5-10-5"), [4, 0])];
+    assert.equal(ru.measure(square("5-10-5"), line).distance, 20);
+    for (const [d, cells] of [["5-10-5", 3], ["equal", 2], ["euclid", Math.hypot(2, 2)]]) {
+      const g = square(d);
+      assert.ok(Math.abs(ru.measure(g, [at(g, [0, 0]), at(g, [2, 2])]).cells - cells) < 1e-9, d);
+    }
+    // 5-10-5: the longer side plus half the shorter, rounded down.
+    const g = square("5-10-5");
+    assert.equal(ru.measure(g, [at(g, [0, 0]), at(g, [5, 3])]).cells, 6);
+    assert.equal(ru.measure(g, [at(g, [0, 0]), at(g, [4, 4])]).cells, 6);
+  });
+
+  test("around corners the legs add up, in the scene's units", () => {
+    const g = { ...square("equal"), unit: "ft", distance: 5 };
+    const pts = [at(g, [0, 0]), at(g, [3, 0]), at(g, [3, 4])];
+    const m = ru.measure(g, pts);
+    assert.deepEqual(m.legs, [3, 4]);
+    assert.equal(m.cells, 7);
+    assert.equal(m.distance, 35);
+    assert.equal(ru.distanceText(g, m.distance, "en"), "35 ft");
+    assert.equal(ru.distanceText({ ...g, unit: "m", distance: 1.5 }, 4.5, "pt-BR"), "4,5 m");
+  });
+
+  test("a free point counts as the cell it lies in", () => {
+    const g = square("equal");
+    assert.equal(ru.measure(g, [[10, 10], [140, 40]]).cells, 2);
+    assert.deepEqual(ru.snapToCell(g, [60, 10]), [75, 25]);
+  });
+
+  test("on hex grids the distance is in hexes, whichever the diagonals", () => {
+    for (const type of ["hex-pointy", "hex-flat"]) {
+      const g = { ...sc.defaultGrid("en", type, 60), diagonals: "euclid" };
+      assert.equal(ru.measure(g, [at(g, [0, 0]), at(g, [3, 0])]).cells, 3, type);
+      assert.equal(ru.measure(g, [at(g, [0, 0]), at(g, [0, 2])]).cells, 2, type);
+      assert.equal(ru.measure(g, [at(g, [0, 0]), at(g, [2, -2])]).cells, 2, type);
+      assert.equal(ru.measure(g, [at(g, [0, 0]), at(g, [2, 1])]).cells, 3, type);
+      // Six neighbours, each one hex away.
+      for (const n of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]]) assert.equal(ru.measure(g, [at(g, [0, 0]), at(g, n)]).cells, 1, `${type} ${n}`);
+    }
+  });
+
+  test("the arrow keys step by cells, five with Shift, six ways on a hex grid", () => {
+    const g = square("equal");
+    const from = at(g, [2, 2]);
+    assert.deepEqual(ru.stepKey(g, "ArrowRight", false, false, from), at(g, [3, 2]));
+    assert.deepEqual(ru.stepKey(g, "ArrowUp", false, true, from), at(g, [2, -3]));
+    assert.equal(ru.stepKey(g, "a", false, false, from), null);
+    for (const type of ["hex-pointy", "hex-flat"]) {
+      const h = sc.defaultGrid("en", type, 60);
+      const c = at(h, [0, 0]);
+      const ends = new Set();
+      for (const [key, alt] of [["ArrowLeft", false], ["ArrowRight", false], ["ArrowUp", false], ["ArrowDown", false], ["ArrowUp", true], ["ArrowDown", true], ["ArrowLeft", true], ["ArrowRight", true]]) {
+        const to = ru.stepKey(h, key, alt, false, c);
+        if (to) {
+          assert.equal(ru.measure(h, [c, to]).cells, 1, `${type} ${key} ${alt}`);
+          ends.add(to.map((n) => n.toFixed(3)).join());
+        }
+      }
+      assert.equal(ends.size, 6, type);
+    }
+  });
+
+  test("a ruler told by a presence is read only when it is one", () => {
+    assert.deepEqual(ru.rulerOf({ scene: "cena", points: [[1, 2], [3, 4]], extra: 1 }), { scene: "cena", points: [[1, 2], [3, 4]] });
+    for (const bad of [null, "cena", {}, { scene: "", points: [[1, 2]] }, { scene: "c", points: [] }, { scene: "c", points: [[1]] }, { scene: "c", points: [["1", 2]] }, { scene: "c", points: [[Infinity, 2]] }, { scene: 3, points: [[1, 2]] }, { scene: "c", points: Array.from({ length: ru.RULER_POINTS_MOST + 1 }, () => [0, 0]) }]) {
+      assert.equal(ru.rulerOf(bad), null, JSON.stringify(bad));
+    }
+  });
+
+  test("its words are in both languages", () => {
+    for (const lang of ["pt-BR", "en"]) {
+      const s = sceneStrings(lang);
+      for (const k of ["ruler", "rulerTitle", "rulerGroup", "rulerStart", "rulerOutside", "rulerBack", "rulerClear", "rulerDone"]) assert.ok(s[k].length > 2, `${lang} ${k}`);
+      assert.match(s.rulerReading("15 ft", "3", "5 ft", 2), /15 ft/);
+      assert.match(s.rulerOf("Ana", "15 ft"), /Ana/);
+    }
+  });
 });

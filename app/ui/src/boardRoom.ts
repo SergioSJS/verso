@@ -23,6 +23,7 @@ import { commands } from "./bindings";
 import { type CollabHandlers, fromB64, joinRoom, REMOTE, RoomSession, roomSide, toB64 } from "./collab";
 import { backgroundOf, type CanvasDoc, type El, parseCanvas } from "./board/model";
 import type { BoardPane, BoardPerson as Person, BoardRoomLink } from "./board/types";
+import { type Ruler, rulerOf } from "./board/ruler";
 import { canvasOf, changedElements, entryKey, Layouts, mergeScene, outrankedKeys, parseKey, type Rank, rankOf, resolve, sameSubstance, sendable, unsent } from "./board/roomModel";
 
 /** The origin of this window's own changes to the room's document. */
@@ -49,6 +50,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   writable = true;
   /** The board's panes on it in this window: a tab, another tab. */
   private readonly panes = new Set<BoardPane>();
+  private readonly peopleWatchers = new Set<() => void>();
+  private rulerTimer: number | undefined;
+  private rulerNext: Ruler | undefined;
   private edits = 0;
   private pending: { scene: readonly El[]; user: boolean; background: string } | null = null;
   /** Per element: how many times in a row the board changed by itself
@@ -102,6 +106,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.awareness.on("change", () => {
       const people = this.people();
       for (const p of this.panes) p.people(people);
+      for (const w of this.peopleWatchers) w();
     });
   }
 
@@ -585,6 +590,36 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   }
   private lastPointer: { x: number; y: number; tool: "pointer" | "laser"; button: "up" | "down" } | null = null;
 
+  /** This window's ruler, for the others: at most every few frames, and
+   *  put down at once (ADR 0121 item 3). */
+  ruler(r: Ruler | null): void {
+    if (r === null) {
+      window.clearTimeout(this.rulerTimer);
+      this.rulerTimer = undefined;
+      this.rulerNext = undefined;
+      this.awareness.setLocalStateField("ruler", null);
+      return;
+    }
+    this.rulerNext = r;
+    if (this.rulerTimer !== undefined) return;
+    const send = (): void => {
+      const next = this.rulerNext;
+      this.rulerNext = undefined;
+      if (!next || !this.open) {
+        this.rulerTimer = undefined;
+        return;
+      }
+      this.awareness.setLocalStateField("ruler", next);
+      this.rulerTimer = window.setTimeout(send, POINTER_EVERY);
+    };
+    send();
+  }
+
+  watchPeople(cb: () => void): () => void {
+    this.peopleWatchers.add(cb);
+    return () => void this.peopleWatchers.delete(cb);
+  }
+
   /** This window's selection, for the others. */
   selected(ids: readonly string[]): void {
     this.awareness.setLocalStateField("selected", [...ids]);
@@ -596,13 +631,15 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     const out = new Map<string, Person>();
     for (const [id, state] of this.awareness.getStates()) {
       if (id === this.doc.clientID) continue;
-      const s = state as { user?: { name?: string; color?: string; colorLight?: string }; pointer?: Person["pointer"]; button?: "up" | "down"; selected?: string[] };
+      const s = state as { user?: { name?: string; color?: string; colorLight?: string }; pointer?: Person["pointer"]; button?: "up" | "down"; selected?: string[]; ruler?: unknown };
       const name = s.user?.name;
       if (!name) continue;
       const stroke = s.user?.color ?? "#b5651d";
       const person: Person = { username: name, color: { background: s.user?.colorLight ?? `${stroke}33`, stroke }, id: String(id) };
       if (s.pointer && Number.isFinite(s.pointer.x) && Number.isFinite(s.pointer.y)) person.pointer = { x: s.pointer.x, y: s.pointer.y, tool: s.pointer.tool === "laser" ? "laser" : "pointer" };
       if (s.button === "down" || s.button === "up") person.button = s.button;
+      const ruler = rulerOf(s.ruler);
+      if (ruler) person.ruler = ruler;
       if (Array.isArray(s.selected)) person.selectedElementIds = Object.fromEntries(s.selected.filter((x) => typeof x === "string").map((x) => [x, true] as const));
       out.set(String(id), person);
     }
@@ -624,6 +661,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     window.clearTimeout(this.pushTimer);
     window.clearTimeout(this.canvasTimer);
     window.clearTimeout(this.pointerTimer);
+    window.clearTimeout(this.rulerTimer);
     this.panes.clear();
     super.leave();
   }

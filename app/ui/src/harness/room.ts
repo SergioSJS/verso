@@ -204,6 +204,15 @@ export class Rooms {
     void emit("collab-awareness", { path, update: toBase64(encodeAwarenessUpdate(p.awareness, [p.doc.clientID])) });
   }
 
+  /** `name` is in the note and tells these presence fields (a pointer, a
+   *  ruler): told to the window as the server relays them. */
+  tell(path: string, name: string, fields: Record<string, unknown>): void {
+    this.present(path, name);
+    const p = this.person(name, path);
+    for (const [k, v] of Object.entries(fields)) p.awareness.setLocalStateField(k, v);
+    void emit("collab-awareness", { path, update: toBase64(encodeAwarenessUpdate(p.awareness, [p.doc.clientID])) });
+  }
+
   /** `name` leaves the note. */
   absent(path: string, name: string): void {
     this.inside.get(path)?.delete(name);
