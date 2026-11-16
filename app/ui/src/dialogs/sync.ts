@@ -136,6 +136,11 @@ const pt = {
   // A share revoked by its owner (ADR 0081 item 8): sync turned off.
   revokedShort: (when: string) => `Desligada: quem compartilhou revogou o acesso em ${when}`,
   revokedTitle: "Compartilhamento revogado",
+  // The server's folder itself deleted from the server (ADR 0123).
+  deletedShort: (when: string) => `Desligada: a pasta foi apagada do servidor em ${when}`,
+  deletedTitle: "Pasta apagada do servidor",
+  deletedWhy: (folder: string, server: string, when: string) =>
+    `${folder} foi apagada de ${server} em ${when}. A sincronização desta pasta foi desligada; os arquivos continuam neste aparelho, como estavam, e nada foi apagado aqui. Se a pasta for restaurada no servidor, ligue a sincronização de novo.`,
   // A saved state that did not read (review I5): kept aside, never deleted.
   unreadableTitle: "Estado da sincronização ilegível",
   unreadableWhy: (aside: string) =>
@@ -244,6 +249,10 @@ const en: typeof pt = {
   bar: "Sync",
   revokedShort: (when: string) => `Off: the share's owner revoked it on ${when}`,
   revokedTitle: "Share revoked",
+  deletedShort: (when: string) => `Off: the folder was deleted from the server on ${when}`,
+  deletedTitle: "Folder deleted from the server",
+  deletedWhy: (folder: string, server: string, when: string) =>
+    `${folder} was deleted from ${server} on ${when}. This folder's sync was turned off; the files stay on this device as they were, and nothing was deleted here. If the folder is restored on the server, turn sync on again.`,
   unreadableTitle: "Sync state unreadable",
   unreadableWhy: (aside: string) =>
     `The file in which this app keeps what was already synced in this folder could not be read. It was kept aside, as ${aside}, in the app's settings folder, and sync was turned off. Turned on again, both sides are compared from the start, as on a first sync: nothing is deleted.`,
@@ -320,7 +329,7 @@ function problemText(st: SyncStatus): string | null {
 /** The state in a few words, as the status bar and the section say it. */
 export function stateText(st: SyncStatus, short = false): string {
   const s = syncStrings();
-  if (st.state === "off" && st.revoked) return s.revokedShort(when(st.revoked));
+  if (st.state === "off" && st.revoked) return st.problem === "folder_deleted" ? s.deletedShort(when(st.revoked)) : s.revokedShort(when(st.revoked));
   if (st.state === "off" && st.problem === "state_unreadable") {
     const words = s.problems["state_unreadable"] ?? "";
     return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
@@ -476,9 +485,10 @@ async function drawOff(box: HTMLElement, item: Item): Promise<void> {
   if (st && !st.on && st.revoked) {
     const notice = h("article", "sync-item danger sync-revoked");
     notice.setAttribute("role", "status");
+    const deleted = st.problem === "folder_deleted";
     notice.append(
-      h("h3", "sync-item-title", s.revokedTitle),
-      h("p", "sync-item-why", s.revokedWhy(st.folder_name || st.folder, hostOf(st.server), when(st.revoked))),
+      h("h3", "sync-item-title", deleted ? s.deletedTitle : s.revokedTitle),
+      h("p", "sync-item-why", (deleted ? s.deletedWhy : s.revokedWhy)(st.folder_name || st.folder, hostOf(st.server), when(st.revoked))),
     );
     box.prepend(notice);
   }

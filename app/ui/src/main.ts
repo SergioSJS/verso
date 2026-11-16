@@ -16,6 +16,8 @@ import { openFolderSwitcher } from "./panel/folderSwitcher";
 import { ready } from "./earlyClicks";
 import { watchDeskOnPhone } from "./deskOnPhone";
 import { loadShares, mayShare, openShareDialog } from "./shares";
+import { servedHere } from "./seatState";
+import { fb } from "./folderBinStrings";
 import { campaignRootItems, hearCampaign, loadCampaign } from "./campaign";
 import { installPlay } from "./play";
 import { serveMenuItems } from "./serveHere";
@@ -508,6 +510,9 @@ ui.treeRoot.addEventListener("contextmenu", (e) => {
     [collapsed ? t.expandAll : t.collapseAll, collapseAll, collapsed ? "expand" : "collapse"],
     // The folder's trash (ADR 0080 item 4): no row in the tree, a way in here.
     ...(may("", "trash") ? [sep, [trashStrings().open, () => settingsDialog.show("trash"), "trash"] as MenuItem] : []),
+    // The folder itself deleted from its server, by its owner (ADR 0123);
+    // never one this app serves, whose files are the person's.
+    ...(mayShare() && !servedHere() ? [sep, [fb.menu, () => void import("./folderBin").then(({ deleteThisFolder }) => deleteThisFolder()), "trash"] as MenuItem] : []),
   ];
   showMenu(e.clientX, e.clientY, items);
 });

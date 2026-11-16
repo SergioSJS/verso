@@ -301,9 +301,10 @@ export function serverGoneHeard(p: ServerGone, said: string): void {
     notify({
       kind: "sharing",
       key: `revoked:${p.url}:${currentFolder}`,
-      state: p.reason === "deleted" ? "deleted" : "revoked",
+      state: p.reason === "deleted" ? "deleted" : p.reason === "folder_deleted" ? "folder_deleted" : "revoked",
       level: "warning",
-      title: s.revoked,
+      // The folder itself deleted from the server (ADR 0123).
+      title: p.reason === "folder_deleted" ? s.folderDeleted : s.revoked,
       sentence: said,
     });
     return;
@@ -336,6 +337,7 @@ export function serverBackHeard(url: string, said: string): void {
 /** The sentence a revocation of the window's server folder is said in. */
 export function revokedSentence(p: ServerGone): string {
   const s = notifyStrings();
+  if (p.reason === "folder_deleted") return s.folderDeletedHere(hostOf(p.url));
   return p.reason === "deleted" ? s.deletedHere(hostOf(p.url)) : s.revokedHere(hostOf(p.url));
 }
 

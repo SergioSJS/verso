@@ -10,6 +10,7 @@
 import { ApiError, api, type Account } from "./api";
 import { cw } from "./consoleStrings";
 import { linkPanel } from "./consoleLink";
+import { deleteRow, drawFolderTrash, removeWithFolders, type Deletion } from "./consoleFolderBin";
 import { brand, button, controls, el, input, snippet, toggle } from "./form";
 import { bytes, setLang, when } from "./strings";
 import { table, type Page } from "./table";
@@ -211,7 +212,7 @@ function accounts(c: Ctx, body: HTMLElement): void {
 
 async function accountPage(c: Ctx, body: HTMLElement, id: string, note = ""): Promise<void> {
   const s = cw();
-  type Detail = { account: Account; created: number; password: boolean; folders: { id: string; name: string; role: string; space: Space }[]; sessions: { id: string; kind: string; device: string; last_used: number; address: string }[]; tokens: { id: string; name: string; write: boolean; expires: number | null; folders: string[] }[] };
+  type Detail = { account: Account; created: number; password: boolean; folders: { id: string; name: string; role: string; space: Space }[]; onlyOwner?: { id: string; name: string }[]; sessions: { id: string; kind: string; device: string; last_used: number; address: string }[]; tokens: { id: string; name: string; write: boolean; expires: number | null; folders: string[] }[] };
   const d = await api<Detail>("GET", `/api/admin/accounts/${id}`);
   const a = d.account;
   c.title(a.name);
@@ -238,6 +239,14 @@ async function accountPage(c: Ctx, body: HTMLElement, id: string, note = ""): Pr
   const remove = button(s.remove, "danger");
   remove.disabled = a.id === c.me.id;
   remove.addEventListener("click", () => {
+    // The folders it alone owns: deleted or given away first (ADR 0123),
+    // chosen in the page.
+    const owned = d.onlyOwner ?? [];
+    if (owned.length > 0) {
+      if (body.querySelector(".console-ask")) return;
+      said.before(removeWithFolders(a, owned, remove, () => c.go("/admin/accounts")));
+      return;
+    }
     if (!confirm(s.removeAsk(a.email))) return;
     void api("DELETE", `/api/admin/accounts/${a.id}`)
       .then(() => c.go("/admin/accounts"))
@@ -327,14 +336,17 @@ function folders(c: Ctx, body: HTMLElement): void {
     );
   };
   void drawLoose();
-  body.replaceChildren(loose, t.el);
+  // The folder trash (ADR 0123): folders deleted from the server.
+  const bin = el("div");
+  void drawFolderTrash(bin, () => void t.reload()).catch(() => bin.replaceChildren());
+  body.replaceChildren(loose, bin, t.el);
 }
 
 async function folderPage(c: Ctx, body: HTMLElement, id: string): Promise<void> {
   const s = cw();
   type Trash = { count: number; size: number; days: number; adminDays: number | null; ownerDays: number | null; defaultDays: number; ceiling: number; early: boolean };
   type Hist = { count: number; size: number; days: number; adminDays: number | null; defaultDays: number; early: boolean };
-  type Detail = { id: string; name: string; created: number; trash?: Trash; history?: Hist; members: { id: string; name: string; email: string; role: string }[]; shares?: { id: string; path: string; attachments: string | null; people: { name: string; email: string; role: string }[] }[]; space: Space; quota: number | null; twins?: { kept: string; held: string }[]; tooLarge?: { path: string; size: number }[]; changes?: Change[] };
+  type Detail = { id: string; name: string; created: number; trash?: Trash; history?: Hist; members: { id: string; name: string; email: string; role: string }[]; shares?: { id: string; path: string; attachments: string | null; people: { name: string; email: string; role: string }[] }[]; space: Space; quota: number | null; twins?: { kept: string; held: string }[]; tooLarge?: { path: string; size: number }[]; changes?: Change[]; deletion?: Deletion };
   const f = await api<Detail>("GET", `/api/admin/folders/${id}`);
   c.title(f.name);
   const said = line();
@@ -443,6 +455,9 @@ async function folderPage(c: Ctx, body: HTMLElement, id: string): Promise<void> 
     row(s.historyTitle, "", histSaid),
     row(s.historyDays, s.historyDaysDesc, controls(histDays, setH, defH)),
     row(s.enter, s.enterDesc, controls(enter)),
+    // The folder itself deleted from the server, into the folder trash
+    // (ADR 0123); a server before it says nothing of it.
+    ...(f.deletion ? [deleteRow(f.deletion, () => c.go("/admin/folders"))] : []),
     said,
     // Files its last walk held: another's name in another form.
     ...(f.twins?.length ? [el("h2", { class: "settings-subheading" }, s.attention), el("ul", { class: "console-list", "data-twins": "" }, ...f.twins.map((tw) => el("li", { class: "web-warn" }, s.twin(tw.kept, tw.held))))] : []),
@@ -539,7 +554,7 @@ async function invitations(c: Ctx, body: HTMLElement): Promise<void> {
 /* ---------- Audit ---------- */
 
 /** The actions whose subject is a name, never an id. */
-const SUBJECT_IS_WORDS = new Set(["device_approved", "device_renamed", "folder_created", "sign_in", "account_deleted"]);
+const SUBJECT_IS_WORDS = new Set(["device_approved", "device_renamed", "folder_created", "sign_in", "account_deleted", "folder_deleted", "folder_restored", "folder_purged"]);
 
 /** An action of the log in words; an action this console does not know
  *  yet (a newer server's) by its code. */

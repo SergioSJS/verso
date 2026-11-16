@@ -15,13 +15,14 @@
 
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { ContractError, FolderInfo } from "../bindings";
+import type { ContractError, DeletedServerFolder, FolderInfo } from "../bindings";
 import { api, ApiError, byApp, pageContract, signedIn } from "./api";
 import { noNetwork, offline } from "./offline/manager";
 import { o } from "./offline/strings";
 import { notice } from "./notice";
 import { pickFiles } from "./pickFiles";
 import { readLinkCall } from "./readLinkOwner";
+import { folderBinCall } from "./folderBinCall";
 import { FULL_RETRY, phonesFullMost } from "./phonesFull";
 import { saidOnClose } from "./openingRefused";
 import { bridgeReady } from "./localTable";
@@ -278,7 +279,9 @@ function onMessage(data: string): void {
     // or moved it to its other server (ADR 0117 R9), said as that.
     const shut = reason === "closed" || reason === "moved";
     if (!shut) {
-      notice(w().folderGone, "error");
+      // Deleted from the server by its owner or the admin (ADR 0123): said
+      // as that, not as an access taken away.
+      notice(reason === "folder_deleted" ? w().folderDeleted : w().folderGone, "error");
       folderId = null;
       remember(null);
     }
@@ -553,6 +556,14 @@ async function local(cmd: string, a: Record<string, unknown>): Promise<{ answere
     case "read_link_create":
     case "read_link_revoke":
       return done(await readLinkCall(folderId, cmd, a));
+    // The folder itself deleted from the server (ADR 0123), over HTTP with
+    // the session.
+    case "server_folder_deletion":
+    case "server_folder_delete":
+    case "server_folder_restore":
+    case "server_folder_purge":
+    case "server_prove_at":
+      return done(await folderBinCall(cmd, a));
     // The folder switcher (ADR 0081 item 5): in a browser the account is
     // this server's, its folders and shares are its own, and nothing is on
     // this computer.
@@ -567,15 +578,16 @@ async function local(cmd: string, a: Record<string, unknown>): Promise<{ answere
     }
     case "server_folders": {
       try {
-        const r = await api<{ folders: { id: string; name: string; role: string; owner: { name: string } | null; share: boolean; missing?: boolean }[]; mayCreate?: boolean }>("GET", "/api/folders");
+        const r = await api<{ folders: { id: string; name: string; role: string; owner: { name: string } | null; share: boolean; missing?: boolean }[]; mayCreate?: boolean; deleted?: DeletedServerFolder[] }>("GET", "/api/folders");
         return done({
           folders: r.folders.map((f) => ({ id: f.id, name: f.name, role: f.role, owner: f.owner?.name ?? null, share: f.share, missing: f.missing ?? false })),
           may_create: r.mayCreate === true,
+          deleted: r.deleted ?? [],
         });
       } catch (e) {
         // No network: the folders kept on this device, which open without it.
         if (noNetwork(e) && offline.keptFolders().length > 0) {
-          return done({ folders: offline.keptFolders().map((k) => ({ id: k.id, name: k.name, role: k.role, owner: null, share: false, missing: false })), may_create: false });
+          return done({ folders: offline.keptFolders().map((k) => ({ id: k.id, name: k.name, role: k.role, owner: null, share: false, missing: false })), may_create: false, deleted: [] });
         }
         throw e;
       }

@@ -28,6 +28,7 @@ import { revokedSentence, serverBackHeard, serverGoneHeard } from "../notify/sou
 import { focusOnOpen } from "../screen/openFocus";
 import { pickServerFolder } from "./serverCopy";
 import { pairComputerForm, pairedTitle, pairStrings } from "./pairComputer";
+import { fb } from "../folderBinStrings";
 
 /** A sentence whose names stand out: a name is `[name]`. */
 type Said = (string | [string])[];
@@ -551,6 +552,8 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement
     acts.append(empty);
   };
   // `focusId`: the folder just made, whose row takes the focus.
+  // The server's folder trash, under its folders (ADR 0123).
+  const trash = h("div", "srv-trash");
   const load = (focusId: string | null = null): void =>
     void attempt(failure, () => commands.serverFolders(a.url), { other: errorSentence, retry: () => load(focusId) }).then((r) => {
       if (r.status !== "ok") {
@@ -558,6 +561,15 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement
         return;
       }
       drawActions(r.data.may_create === true);
+      // The folder trash's pieces load when a server has one (they bring
+      // the web pages' proof and API, kept out of the window's first load).
+      const deleted = r.data.deleted ?? [];
+      if (deleted.length === 0) trash.replaceChildren();
+      else
+        void import("../folderBin").then(({ folderTrash }) => {
+          const bin = folderTrash(a.url, deleted, () => load());
+          trash.replaceChildren(...(bin ? [bin] : []));
+        });
       if (r.data.folders.length === 0) {
         loading.textContent = r.data.may_create ? s.noFoldersMay : s.noFolders;
         folders.replaceChildren(loading);
@@ -576,15 +588,15 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement
       };
       folders.replaceChildren(
         ...(mine.length && theirs.length ? [head(sh.mine)] : []),
-        ...mine.map((f) => folderRow(a, f)),
+        ...mine.map((f) => folderRow(a, f, () => load())),
         ...(theirs.length ? [head(sh.sharedWithMe)] : []),
-        ...theirs.map((f) => folderRow(a, f)),
+        ...theirs.map((f) => folderRow(a, f, () => load())),
       );
       if (focusId) folders.querySelector<HTMLElement>(`[data-folder="${CSS.escape(focusId)}"] button`)?.focus();
     });
   load();
   block.dataset["url"] = a.url;
-  block.append(head, ...(pair ? [pair] : []), folders, acts, actFailure, said);
+  block.append(head, ...(pair ? [pair] : []), folders, trash, acts, actFailure, said);
   return block;
 }
 
@@ -598,7 +610,7 @@ function pairable(): boolean {
   return Boolean(currentFolder && can("local_folders") && !currentSync()?.on);
 }
 
-function folderRow(a: ServerAccount, f: ServerFolder): HTMLElement {
+function folderRow(a: ServerAccount, f: ServerFolder, changed: () => void): HTMLElement {
   const s = serverStrings();
   const li = h("li", "srv-folder");
   li.dataset["folder"] = f.id;
@@ -636,6 +648,15 @@ function folderRow(a: ServerAccount, f: ServerFolder): HTMLElement {
       openSettingsSection("sync");
     });
     actions.append(pair);
+  }
+  // Its owner deletes the folder itself from the server (ADR 0123): asked
+  // in a dialog that says who loses access, the name typed.
+  if (!f.owner && !f.share && f.role === "owner") {
+    const del = h("button", "btn quiet danger", fb.rowButton);
+    del.type = "button";
+    del.setAttribute("aria-label", fb.menuNamed(f.name));
+    del.addEventListener("click", () => void import("../folderBin").then(({ deleteServerFolder }) => deleteServerFolder(a.url, f.id)).then((done) => done && changed()));
+    actions.append(del);
   }
   li.append(text, actions, failure);
   return li;

@@ -32,6 +32,7 @@ import { SystemNotifications } from "./harness/notifications";
 import { FakeTerminals } from "./harness/terminal";
 import { ServerCopy } from "./harness/serverCopy";
 import { PairComputer } from "./harness/pairComputer";
+import { FolderBin } from "./harness/folderBin";
 import * as sanitize from "./sanitize";
 
 const vault = new URLSearchParams(location.search).get("vault");
@@ -170,7 +171,7 @@ if (params.get("sync") === "reader") {
 // the contract's `unreachable`, carrying the address — whatever the test
 // set its handler to; `serverDown(null)` brings it back. `?server=down`
 // starts with it down at localhost:7351.
-const TO_A_SERVER = new Set(["server_folders", "server_create_folder", "server_open", "server_copy_plan", "server_copy_make", "server_sign_in", "folder_sync_start", "share_list", "share_grant", "share_invite", "share_revoke", "share_attachments", "read_link_list", "read_link_secrets", "read_link_create", "read_link_revoke", "server_prove", "server_prove_device"]);
+const TO_A_SERVER = new Set(["server_folders", "server_create_folder", "server_open", "server_copy_plan", "server_copy_make", "server_sign_in", "folder_sync_start", "share_list", "share_grant", "share_invite", "share_revoke", "share_attachments", "read_link_list", "read_link_secrets", "read_link_create", "read_link_revoke", "server_prove", "server_prove_device", "server_folder_deletion", "server_folder_delete", "server_folder_restore", "server_folder_purge", "server_prove_at"]);
 let serverDown: string | null = params.get("server") === "down" ? "localhost:7351" : null;
 const answer = core.invoke.bind(core);
 // The system's notifications (ADR 0084 item 9): the plugin's calls,
@@ -273,6 +274,11 @@ Object.assign(core.handlers, serverCopy.handlers());
 // A computer at home paired by its code (ADR 0117; harness/pairComputer.ts).
 const pairComputer = new PairComputer(core);
 Object.assign(core.handlers, pairComputer.handlers());
+// A server's folder deleted from the server, and its folder trash (ADR 0123;
+// harness/folderBin.ts): `__harnessFolderBin` for a test to fill and read.
+const folderBin = new FolderBin();
+Object.assign(core.handlers, folderBin.handlers(core.handlers["server_folders"]!));
+(window as unknown as { __harnessFolderBin: FolderBin }).__harnessFolderBin = folderBin;
 const tableParam = params.get("table");
 if (tableParam === "owner" || tableParam === "player") {
   campaign.up = true;

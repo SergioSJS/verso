@@ -19,6 +19,7 @@ import { icon } from "../icons";
 import { plainHttpLine } from "./plainHttp";
 import { landing, signInJoin, signedInJoin } from "./inviteJoin";
 import { focusOnOpen } from "../screen/openFocus";
+import type { DeletedServerFolder } from "../bindings";
 
 function explain(e: unknown): string {
   return e instanceof ApiError ? e.said : w().failed;
@@ -378,23 +379,38 @@ export function chooseFolder(): Promise<string | null> {
       close(null);
     });
     dialog.append(el("h2", { id: "web-choose-title", class: "web-dialog-title" }, s.chooseFolder), el("p", { class: "settings-hint" }, s.chooseFolderLead), list);
-    void api<{ folders: FolderRow[]; mayCreate: boolean }>("GET", "/api/folders")
-      .then(({ folders, mayCreate }) => {
-        if (!folders.length) list.append(el("li", {}, s.noFolders));
-        // Mine, then shared with me (ADR 0081 item 5): a folder someone
-        // else owns, or a folder inside one, with its owner.
-        const row = (f: FolderRow) => {
-          const note = f.owner ? `${roleName(f.role)} · ${s.ofOwner(f.owner.name)}${f.missing ? ` · ${s.shareGone}` : ""}` : roleName(f.role);
-          const b = el("button", { type: "button", class: "web-folder" }, icon(f.share ? "user" : "folder"), el("span", {}, f.name), el("small", {}, note));
-          b.addEventListener("click", () => close(f.id));
-          return el("li", {}, b);
-        };
-        const mine = folders.filter((f) => !f.owner);
-        const theirs = folders.filter((f) => f.owner);
-        if (mine.length && theirs.length) list.append(el("li", { class: "web-folders-head", role: "presentation" }, s.mine));
-        for (const f of mine) list.append(row(f));
-        if (theirs.length) list.append(el("li", { class: "web-folders-head", role: "presentation" }, s.sharedWithMe));
-        for (const f of theirs) list.append(row(f));
+    // Mine, then shared with me (ADR 0081 item 5): a folder someone
+    // else owns, or a folder inside one, with its owner.
+    const fillList = (folders: FolderRow[]): void => {
+      if (!folders.length) list.append(el("li", {}, s.noFolders));
+      const row = (f: FolderRow) => {
+        const note = f.owner ? `${roleName(f.role)} · ${s.ofOwner(f.owner.name)}${f.missing ? ` · ${s.shareGone}` : ""}` : roleName(f.role);
+        const b = el("button", { type: "button", class: "web-folder" }, icon(f.share ? "user" : "folder"), el("span", {}, f.name), el("small", {}, note));
+        b.addEventListener("click", () => close(f.id));
+        return el("li", {}, b);
+      };
+      const mine = folders.filter((f) => !f.owner);
+      const theirs = folders.filter((f) => f.owner);
+      if (mine.length && theirs.length) list.append(el("li", { class: "web-folders-head", role: "presentation" }, s.mine));
+      for (const f of mine) list.append(row(f));
+      if (theirs.length) list.append(el("li", { class: "web-folders-head", role: "presentation" }, s.sharedWithMe));
+      for (const f of theirs) list.append(row(f));
+    };
+    // The folder trash of the account (ADR 0123): its own folders deleted
+    // from the server, to restore or delete for good; drawn again after.
+    const trash = el("div", { class: "web-folder-trash" });
+    let first = true;
+    const load = (): void =>
+      void api<{ folders: FolderRow[]; mayCreate: boolean; deleted?: DeletedServerFolder[] }>("GET", "/api/folders")
+      .then(async ({ folders, mayCreate, deleted }) => {
+        list.replaceChildren();
+        // Loaded when asked: it draws with the window's own pieces.
+        const { folderTrash } = await import("../folderBin");
+        trash.replaceChildren(...[folderTrash(location.origin, deleted ?? [], load)].filter((x): x is HTMLElement => x !== null));
+        if (!first) return fillList(folders);
+        first = false;
+        fillList(folders);
+        list.after(trash);
         if (mayCreate) {
           const name = field(s.newFolderName, "text");
           const made = form(
@@ -412,6 +428,8 @@ export function chooseFolder(): Promise<string | null> {
         list.querySelector("button")?.focus();
       })
       .catch((e: unknown) => {
+        // Drawn once: a list drawn again after a restore keeps what it had.
+        if (!first) return;
         // No network: the folders kept on this device open without it (ADR
         // 0092 item 2).
         const kept = noNetwork(e) ? offline.choices() : [];
@@ -426,6 +444,7 @@ export function chooseFolder(): Promise<string | null> {
         } else list.append(el("li", { role: "alert" }, noNetwork(e) ? o().nothingKept : explain(e)));
         dialog.append(el("div", { class: "web-actions" }, cancel));
       });
+    load();
     document.body.append(dialog);
     dialog.showModal();
   });
