@@ -444,6 +444,21 @@ export class BoardLeaf extends TextLeaf {
           // No storage: the tracing is hidden again at the next opening.
         }
       },
+      newHidden: () => {
+        try {
+          return localStorage.getItem(`${this.viewKey()}:new-hidden`) === "1";
+        } catch {
+          return false;
+        }
+      },
+      rememberNewHidden: (on) => {
+        try {
+          if (on) localStorage.setItem(`${this.viewKey()}:new-hidden`, "1");
+          else localStorage.removeItem(`${this.viewKey()}:new-hidden`);
+        } catch {
+          // No storage: the mode lasts this window.
+        }
+      },
       name: () => name(this.path).replace(/\.canvas$/i, ""),
       saveImage: async (file, base64) => {
         // A player at a table only reads the folder: the server writes a new

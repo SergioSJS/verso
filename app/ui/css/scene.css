@@ -37,3 +37,15 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-ruler-help { flex: 1 1 100%; text-align: center; }
 .board-ruler-bar button { padding: .3rem .7rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); min-height: 2.75rem; min-width: 2.75rem; }
 .board-ruler-bar button:disabled { opacity: .5; }
+
+/* ---------- Hidden from the players (ADR 0121 step T5) ----------
+   A drawn element the players do not receive: a dashed outline and a lock
+   at its corner (not colour alone); and the bar that asks before everything
+   hidden is shown. */
+.board-hidden-marks { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.board-hidden-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed var(--seal); border-radius: 3px; will-change: transform; }
+.board-hidden-mark svg { position: absolute; left: -1px; top: -1.4rem; padding: 2px; border-radius: 4px; background: var(--seal-wash); color: var(--ink-2); border: 1px solid color-mix(in oklch, var(--seal) 35%, transparent); width: 1.1rem; height: 1.1rem; }
+.board-hidden-ask { position: absolute; left: 50%; top: .6rem; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; max-width: calc(100% - 2rem); padding: .45rem .7rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 8px 24px -12px oklch(0% 0 0 / .4); font: .85rem var(--ui); }
+.board-hidden-ask button { padding: .3rem .7rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); min-height: 2rem; }
+@media (pointer: coarse) { .board-hidden-ask button { min-height: 44px; min-width: 44px; } }
+.board-hidden-tools { display: contents; }

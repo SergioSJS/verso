@@ -41,6 +41,7 @@ import { textCardActions } from "./textCard";
 import { MapsPanel } from "./mapsPanel";
 import { MapTools } from "./mapsTools";
 import { useScenes } from "./sceneLayer";
+import { useBorn, useHiddenUi } from "./hiddenLayer";
 import { hideLocal, keepShown, type ShownTracing, type Tracing, tracingLook, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
 import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
@@ -258,6 +259,8 @@ function Board({
     () => (roomElements ? restoreElements(roomElements as never, null, { refreshDimensions: false, repairBindings: false }) : restored(initial)),
     [initial, restored, roomElements],
   );
+  // The game master's "new items hidden" mode and what it does to what goes out (ADR 0121 item 6).
+  const born = useBorn({ api, host, touched, initial: initialElements });
 
   const baseline = useCallback((els: readonly ExcalidrawElement[], d: CanvasDoc) => {
     doc.current = d;
@@ -406,6 +409,7 @@ function Board({
     const room = host.room;
     const pane: BoardPane = {
       apply: (remote, background) => {
+        born.fromRoom(remote.map((e) => e.id));
         const a = api.current;
         // Not up yet: it is drawn from the room's elements as they are.
         if (!a || !alive.current) return remote.map((e) => e.id);
@@ -502,12 +506,12 @@ function Board({
     // In a room the board saves nothing itself: what it changed goes to the
     // room, which writes the file.
     if (host.room) {
-      host.room.scene(hideLocal(a.getSceneElementsIncludingDeleted(), shownTrace.current) as unknown as El[], a.getAppState().viewBackgroundColor, edited.current);
+      host.room.scene(born.outgoing(hideLocal(a.getSceneElementsIncludingDeleted(), shownTrace.current)) as unknown as El[], a.getAppState().viewBackgroundColor, edited.current);
       edited.current = false;
       host.room.push();
       return Promise.resolve();
     }
-    const next = fromElements(hideLocal(a.getSceneElementsIncludingDeleted(), shownTrace.current) as unknown as El[], doc.current, a.getAppState().viewBackgroundColor);
+    const next = fromElements(born.outgoing(hideLocal(a.getSceneElementsIncludingDeleted(), shownTrace.current)) as unknown as El[], doc.current, a.getAppState().viewBackgroundColor);
     const json = JSON.stringify(next);
     if (json === sent.current) {
       // An edit undone before its save: nothing is left to write, and the
@@ -657,8 +661,11 @@ function Board({
       if (key !== workKey.current) {
         workKey.current = key;
         noteUser();
+        // What goes out, and the window's memory of what it has held (for
+        // "new items hidden"): taken at every change, room or not.
+        const out = born.outgoing(hideLocal(els, shownTrace.current));
         if (host.room && !readOnly && !reading.current) {
-          host.room.scene(hideLocal(els, shownTrace.current) as unknown as El[], state.viewBackgroundColor, edited.current);
+          host.room.scene(out as unknown as El[], state.viewBackgroundColor, edited.current);
           edited.current = false;
         }
         dropMarkers(els);
@@ -970,6 +977,7 @@ function Board({
   const toggleReader = reader.toggle;
   const secretIds = reader.secretIds;
   const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone });
+  const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
   const mapTools = (
     <>
     <MapTools
@@ -986,6 +994,7 @@ function Board({
       tracing={tracing}
     />
     {scenes.tools}
+    {hid.tools}
     </>
   );
   const mapsPanel = (
@@ -1035,6 +1044,7 @@ function Board({
       looseOn,
       outlineOn: showOutline,
       ruler: scenes.ruler ?? undefined,
+      hidden: hid.verbs(),
       tracing: tracing === "none" ? undefined : { label: ms.tracing, shown: tracing === "shown", toggle: () => mapAct.showTracing(tracing !== "shown") },
       addText: () => void addText(),
       addImage: () => inBoard('[data-testid="board-image-picker"]')?.click(),
@@ -1374,6 +1384,7 @@ function Board({
               layerHost,
             )}
           {layerHost && scenes.layer && createPortal(scenes.layer, layerHost)}
+          {layerHost && hid.layer && createPortal(hid.layer, layerHost)}
           {layerHost &&
             createPortal(
               <PinLayer pins={revealed.length > 0 ? [...pins, ...revealed] : pins} host={host} strings={ms} live={liveRef} place={pinsPlace} selected={selected} served={host.secret?.served() ?? false} open={pinAct.current.open} remove={readOnly || asReader !== null ? undefined : (id) => {

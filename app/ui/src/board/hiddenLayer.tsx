@@ -1,0 +1,291 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Hiding what is on a board from the players (ADR 0121 step T5): the
+// selection's mark, the game master's "new items hidden" mode (item 6,
+// decided 2026-11-16), "show everything hidden", the lock drawn on a hidden
+// drawn element, and the right-click menu's item. The pure parts are in
+// hidden.ts.
+
+import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { type JSX, type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { canHide, hiddenCount, hiddenData, isHidden, newBorn, pass, seenFromRoom, withHidden } from "./hidden";
+import { hiddenStrings } from "./hiddenStrings";
+import { drawnIsSecret } from "./maps";
+import { type El, isNode } from "./model";
+import { type ViewNow } from "./sceneDraw";
+import { ICO, ToolButton } from "./tools";
+import { type PhoneHidden } from "./phoneVerbs";
+import { type BoardHost } from "./types";
+import { type Api } from "./view";
+
+type Els = readonly ExcalidrawElement[];
+
+/** A lock with a plus: what is placed from now on is born hidden. */
+const NEW_HIDDEN_ICON = `${ICO.lock}M13 2v3M11.5 3.5h3`;
+const asEl = (e: ExcalidrawElement): El => e as unknown as El;
+
+/** The game master's mode and what it does to the scene sent out. */
+export function useBorn({ api, host, touched, initial }: { api: RefObject<Api | null>; host: BoardHost; touched: RefObject<boolean>; initial: Els }) {
+  const [memory] = useState(() => newBorn(initial as unknown as El[]));
+  const [on, setOn] = useState(() => host.secret !== undefined && (host.newHidden?.() ?? false));
+  const onRef = useRef(on);
+  onRef.current = on;
+  const timer = useRef(0);
+  const s = useMemo(() => hiddenStrings(host.lang), [host.lang]);
+
+  /** Put the flag on what was born hidden into the board's own scene, once
+   *  nothing is under way in it (an element being drawn is Excalidraw's,
+   *  held by reference, and is not swapped under it). What went out before
+   *  already carried the flag: this is only the window agreeing. */
+  const settle = useCallback((): void => {
+    timer.current = 0;
+    const a = api.current;
+    if (!a) return;
+    const els = a.getSceneElementsIncludingDeleted();
+    if (!els.some((e) => memory.born.has(e.id) && canHide(asEl(e)) && !isHidden(asEl(e)))) return;
+    const st = a.getAppState();
+    if (st.newElement || st.multiElement || st.editingTextElement || st.resizingElement || st.selectedElementsAreBeingDragged || st.selectedLinearElement?.isEditing) {
+      timer.current = window.setTimeout(settle, 200);
+      return;
+    }
+    touched.current = true;
+    a.updateScene({
+      elements: els.map((e) => (memory.born.has(e.id) && canHide(asEl(e)) && !isHidden(asEl(e)) ? newElementWith(e, { customData: hiddenData(asEl(e), true) } as never) : e)),
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  }, [api, memory, touched]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  /** The scene as it goes out (to the room, to the file): what the window
+   *  placed while the mode is on is hidden in it — the same update that
+   *  first carries it, so no version of it goes out without the flag. */
+  const outgoing = useCallback(
+    (els: Els): Els => {
+      const { elements, changed } = pass(els as unknown as El[], memory, onRef.current, (e) => withHidden(e, true));
+      if (changed && timer.current === 0) timer.current = window.setTimeout(settle, 0);
+      return elements as unknown as Els;
+    },
+    [memory, settle],
+  );
+  /** Elements the room brought in: seen, never born. */
+  const fromRoom = useCallback((ids: readonly string[]): void => seenFromRoom(memory, ids), [memory]);
+  const set = useCallback(
+    (next: boolean): void => {
+      onRef.current = next;
+      setOn(next);
+      host.rememberNewHidden?.(next);
+      host.status(next ? s.newHiddenOn : s.newHiddenOff);
+    },
+    [host, s],
+  );
+  return { memory, on, set, outgoing, fromRoom };
+}
+
+export type Born = ReturnType<typeof useBorn>;
+
+type Deps = {
+  api: RefObject<Api | null>;
+  host: BoardHost;
+  /** The board may be written here (not read-only, not viewed as a reader). */
+  writable: boolean;
+  touched: RefObject<boolean>;
+  born: Born;
+  selected: readonly string[];
+  elements: readonly El[];
+  watch: (cb: (v: ViewNow) => void) => () => void;
+  live: RefObject<ViewNow>;
+  ready: boolean;
+  phone: boolean;
+  container: RefObject<HTMLDivElement | null>;
+};
+
+/** The box of a drawn element (a line's, its points'), in the board's units. */
+function boxOf(e: El): { x: number; y: number; w: number; h: number } {
+  const pts = Array.isArray(e.points) && e.points.length > 0 ? e.points : null;
+  if (!pts) return { x: e.x, y: e.y, w: e.width, h: e.height };
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  return { x: e.x + x0, y: e.y + y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 };
+}
+
+export function useHiddenUi({ api, host, writable, touched, born, selected, elements, watch, live, ready, phone, container }: Deps) {
+  const s = useMemo(() => hiddenStrings(host.lang), [host.lang]);
+  const can = writable && host.secret !== undefined;
+  const [asking, setAsking] = useState<number | null>(null);
+  const marks = useRef<HTMLDivElement>(null);
+
+  const everything = useCallback((): readonly ExcalidrawElement[] => api.current?.getSceneElementsIncludingDeleted() ?? [], [api]);
+  /** `on` for each of `targets`, as one step of the history. */
+  const apply = useCallback(
+    (targets: readonly ExcalidrawElement[], on: boolean): void => {
+      const a = api.current;
+      if (!a || targets.length === 0) return;
+      const ids = new Set(targets.map((e) => e.id));
+      touched.current = true;
+      if (!on) for (const id of ids) born.memory.born.delete(id);
+      a.updateScene({
+        elements: everything().map((e) => (ids.has(e.id) ? newElementWith(e, { customData: hiddenData(asEl(e), on) } as never) : e)),
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      host.status(on ? s.hiddenNow(ids.size) : s.shownNow(ids.size));
+    },
+    [api, born.memory, everything, host, s, touched],
+  );
+
+  /** What is selected now, read from the board itself (the right-click menu
+   *  opens before this component has drawn again). */
+  const targets = useCallback((): ExcalidrawElement[] => {
+    const ids = api.current?.getAppState().selectedElementIds ?? {};
+    return everything().filter((e) => ids[e.id] === true && canHide(asEl(e)));
+  }, [api, everything]);
+  const toggleSelection = (): void => {
+    const t = targets();
+    apply(t, !t.every((e) => isHidden(asEl(e))));
+  };
+  const hiddenOnes = (): ExcalidrawElement[] => everything().filter((e) => canHide(asEl(e)) && isHidden(asEl(e)));
+  const askShowAll = (): void => {
+    const n = hiddenOnes().length;
+    if (n > 0) setAsking(n);
+  };
+  const showAll = (): void => {
+    setAsking(null);
+    apply(hiddenOnes(), false);
+    container.current?.querySelector<HTMLElement>(".excalidraw")?.focus({ preventScroll: true });
+  };
+
+  const count = useMemo(() => hiddenCount(elements), [elements]);
+  const sel = useMemo(() => {
+    const ids = new Set(selected);
+    return elements.filter((e) => ids.has(e.id) && canHide(e));
+  }, [elements, selected]);
+  // A single card has its own button (maps tools); the rest of what can be
+  // selected, drawn elements and arrows above all, has this one.
+  const own = sel.length > 0 && !(sel.length === 1 && sel[0] && isNode(sel[0]));
+  const allHidden = sel.length > 0 && sel.every(isHidden);
+
+  // Excalidraw takes Enter and Space on the canvas (to edit, to pan): kept
+  // for the button that has the focus, as the search field keeps its keys.
+  const keep = (e: KeyboardEvent<HTMLElement>): void => {
+    if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+  };
+  const tools: JSX.Element | null = can ? (
+    <span className="board-hidden-tools" onKeyDown={keep}>
+      {own && <ToolButton label={s.hide} title={s.hideTitle} onClick={toggleSelection} icon={ICO.lock} pressed={allHidden} testId="board-tool-hide" />}
+      {(!phone || born.on) && <ToolButton label={s.newHidden} title={s.newHiddenTitle} onClick={() => born.set(!born.on)} icon={NEW_HIDDEN_ICON} pressed={born.on} testId="board-tool-new-hidden" />}
+      {!phone && count > 0 && <ToolButton label={s.showAll} title={s.showAllTitle} onClick={askShowAll} icon={ICO.reader} testId="board-tool-show-hidden" />}
+    </span>
+  ) : null;
+
+  /** What the phone's ⋯ sheet shows for it (phoneVerbs.ts). */
+  const verbs = (): PhoneHidden | undefined => {
+    if (!can) return undefined;
+    // Counted when the sheet opens, from the board itself.
+    const n = hiddenOnes().length;
+    return { newItems: { label: s.newHidden, on: born.on, toggle: () => born.set(!born.on) }, showAll: n > 0 ? { label: s.showAll, run: askShowAll } : undefined };
+  };
+
+  // The right-click menu (Excalidraw's) gets one more item while something
+  // that can be hidden is selected: the same as the button.
+  const menuRef = useRef({ can, words: s, toggle: toggleSelection, targets });
+  menuRef.current = { can, words: s, toggle: toggleSelection, targets };
+  useEffect(() => {
+    const c = container.current;
+    if (!c) return;
+    const put = (): void => {
+      const menu = c.querySelector<HTMLElement>(".context-menu");
+      const m = menuRef.current;
+      if (!menu || !m.can || menu.querySelector("[data-verso-hide]")) return;
+      const picked = m.targets();
+      if (picked.length === 0) return;
+      const hidden = picked.every((e) => isHidden(asEl(e)));
+      const li = document.createElement("li");
+      li.dataset["versoHide"] = "";
+      li.dataset["testid"] = "board-menu-hide";
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "context-menu-item" + (hidden ? " checkmark" : "");
+      b.setAttribute("role", "menuitemcheckbox");
+      b.setAttribute("aria-checked", String(hidden));
+      const label = document.createElement("div");
+      label.className = "context-menu-item__label";
+      label.textContent = hidden ? m.words.menuShow : m.words.menuHide;
+      b.append(label);
+      b.addEventListener("click", () => {
+        menuRef.current.toggle();
+        api.current?.updateScene({ appState: { contextMenu: null } as never });
+      });
+      li.append(b);
+      menu.append(li);
+    };
+    const mo = new MutationObserver(put);
+    mo.observe(c, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [container, api]);
+
+  // The lock on a hidden drawn element: a lock and a dashed outline (not
+  // colour alone), and the words for a screen reader.
+  const lockedOnes = useMemo(() => (can ? elements.filter((e) => !e.isDeleted && !isNode(e) && canHide(e) && (isHidden(e) || drawnIsSecret(e) || born.memory.born.has(e.id))) : []), [can, elements, born.memory]);
+  const place = useCallback(
+    (v: ViewNow): void => {
+      for (const m of Array.from(marks.current?.children ?? []) as HTMLElement[]) {
+        const e = lockedOnes.find((x) => x.id === m.dataset["id"]);
+        if (!e) continue;
+        const b = boxOf(e);
+        m.style.transform = `translate(${Math.round((b.x + v.scrollX) * v.zoom)}px, ${Math.round((b.y + v.scrollY) * v.zoom)}px)`;
+        m.style.width = `${Math.max(14, Math.round(b.w * v.zoom))}px`;
+        m.style.height = `${Math.max(14, Math.round(b.h * v.zoom))}px`;
+      }
+    },
+    [lockedOnes],
+  );
+  useLayoutEffect(() => {
+    if (live.current.width > 0) place(live.current);
+  }, [place, live, ready]);
+  useEffect(() => watch(place), [watch, place]);
+
+  const layer: JSX.Element | null = ready && can ? (
+    <>
+      <div className="board-hidden-marks" ref={marks} data-testid="board-hidden-marks">
+        {lockedOnes.map((e) => (
+          <div key={e.id} className="board-hidden-mark" data-id={e.id} title={s.markTitle}>
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
+              <path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7" />
+            </svg>
+            <span className="sr-only">{s.mark(e.type === "arrow" || e.type === "line" ? s.things.edge : s.things.drawn)}</span>
+          </div>
+        ))}
+      </div>
+      {asking !== null && (
+        <div
+          className="board-hidden-ask"
+          role="alertdialog"
+          aria-label={s.showAllAsk(asking)}
+          data-testid="board-hidden-ask"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              setAsking(null);
+              container.current?.querySelector<HTMLElement>(".excalidraw")?.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <span>{s.showAllAsk(asking)}</span>
+          <button type="button" autoFocus onClick={showAll} data-testid="board-hidden-ask-yes">
+            {s.showAllYes}
+          </button>
+          <button type="button" onClick={() => setAsking(null)} data-testid="board-hidden-ask-no">
+            {s.showAllNo}
+          </button>
+        </div>
+      )}
+    </>
+  ) : null;
+
+  return { tools, verbs, layer };
+}

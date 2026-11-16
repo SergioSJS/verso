@@ -17,6 +17,9 @@ import { type BoardStrings } from "./strings";
 import { ICO } from "./tools";
 import { type BoardVerb } from "./types";
 
+/** The verbs of hiding from the players (ADR 0121 item 6). */
+export type PhoneHidden = { newItems: { label: string; on: boolean; toggle: () => void }; showAll?: { label: string; run: () => void } | undefined };
+
 export type VerbDeps = {
   s: BoardStrings;
   /** Something may be put on the board (not a reader, not read-only). */
@@ -31,6 +34,9 @@ export type VerbDeps = {
   /** An imported map's tracing (ADR 0120): its name, whether shown, and
    *  the switch; none when the board has none. */
   tracing?: { label: string; shown: boolean; toggle: () => void } | undefined;
+  /** Hiding from the players (ADR 0121 item 6): "new items hidden" and
+   *  "show everything hidden"; none where the board has no secrets. */
+  hidden?: PhoneHidden | undefined;
   addText: () => void;
   addImage: () => void;
   addFile: () => void;
@@ -60,6 +66,10 @@ export function boardVerbs(d: VerbDeps): BoardVerb[] {
     );
     if (d.web) verbs.push({ id: "page", label: s.addPage, icon: ICO.page, run: d.addPage });
     verbs.push({ id: "loose", label: s.looseArrows, icon: ICO.arrow, run: d.toggleLoose, pressed: d.looseOn });
+    if (d.hidden) {
+      verbs.push({ id: "new-hidden", label: d.hidden.newItems.label, icon: ICO.lock, run: d.hidden.newItems.toggle, pressed: d.hidden.newItems.on });
+      if (d.hidden.showAll) verbs.push({ id: "show-hidden", label: d.hidden.showAll.label, icon: ICO.reader, run: d.hidden.showAll.run });
+    }
     if (d.tracing) verbs.push({ id: "tracing", label: d.tracing.label, icon: ICO.trace, run: d.tracing.toggle, pressed: d.tracing.shown });
   }
   if (d.ruler) verbs.push({ id: "ruler", label: d.ruler.label, icon: ICO.ruler, run: d.ruler.toggle, pressed: d.ruler.on });

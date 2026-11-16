@@ -132,6 +132,11 @@ export type BoardHost = {
    *  this window's storage, never in the file nor in a room. */
   tracingShown?: () => boolean;
   rememberTracing?: (shown: boolean) => void;
+  /** The game master's "new items hidden" mode of this board (ADR 0121
+   *  item 6): kept in this window's storage, never in the file nor in a
+   *  room; off until turned on. */
+  newHidden?: () => boolean;
+  rememberNewHidden?: (on: boolean) => void;
   /** The board's name, for an exported picture's. */
   name: () => string;
   /** Write a picture of the board into the folder, beside the board; the
