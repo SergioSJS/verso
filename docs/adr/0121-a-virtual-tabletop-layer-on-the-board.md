@@ -828,6 +828,19 @@ Rules that follow from (a):
     anyone. `[PROPOSED]` (N-M9): he also sees each scope unit's ghosts and
     may remove one ghost (not only "Forget explored").
 
+    **Fog and sight stay light** `[DECIDED 2026-11-16]` (the maintainer:
+    *"essa parte da névoa tem que ficar esperto pra não pesar demais, usar
+    algoritmos otimizados"*): a requirement on T11–T13, measured before each
+    is accepted (the 1-core, 1 GB VM 107 and the phone). `[PROPOSED]` how:
+    sight as a visibility polygon by an angular sweep over the wall segments
+    (O(n log n)), only the segments in range taken from a spatial index of the
+    scene's walls; computed again only when a token changes cell, a door
+    opens or shuts or a wall is edited, cached by (token, cell, walls'
+    version); explored memory a bitset of whole cells; what a player is sent
+    the change of its outline and of its explored cells, never the whole map
+    again; the fog drawn by the player's window from that mask on a layer of
+    its own, only the part in view.
+
 11. **Dynamic lighting** (light sources, darkness, darkvision, time of day).
     `[DECIDED 2026-11-15] Q10` — **(b), planned together** (the maintainer:
     *"B"*); it is step T13, after vision. `[PROPOSED]` design:
