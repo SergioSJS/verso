@@ -34,6 +34,8 @@ await esbuild.build({
   format: "esm",
   platform: "node",
   outfile: "test/.bundles/webPages.test-bundle.mjs",
+  // yaml (the merge by block, ADR 0122) is CommonJS in node: a require of its own.
+  banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' },
   logLevel: "error",
 });
 const pages = await import("./.bundles/webPages.test-bundle.mjs");

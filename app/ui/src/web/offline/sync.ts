@@ -22,8 +22,10 @@
 // rules (test/offlineSync.test.mjs), and runs in the page against IndexedDB
 // and the bridge's WebSocket.
 
-import type { SyncLogEntry, SyncRefused, SyncStatus } from "../../bindings";
+import type { SyncLogEntry, SyncMerge, SyncMerged, SyncMergeView, SyncRefused, SyncStatus } from "../../bindings";
 import { appendMerge, conflictName, type Files, LARGEST, mergesByAppend, newState, plan, type State, templateMerge } from "./engine";
+import { merge as mergeByBlock, mergesByBlock } from "./blocks";
+import * as merged from "./merged";
 import { sha256 } from "./sha256";
 import { type FileMeta, type Kept, type Store, StoreFull, type StoredFile } from "./store";
 
@@ -354,11 +356,11 @@ export class Syncer {
     });
   }
 
-  private crossed(what: string, path: string, other: string | null): void {
+  private crossed(what: string, path: string, other: string | null, merge: SyncMerged | null = null, why: string | null = null): void {
     if (what === "sent" || what === "deleted_there" || what === "renamed_there" || what === "conflict" || what === "merged") this.sentCount++;
     const fromThere = what === "received" || what === "deleted_here" || what === "renamed_here" || what === "conflict" || what === "merged";
     const a = fromThere ? this.authors.get(path) : undefined;
-    this.log.unshift({ at: stamp(this.now()), what, path, other, by: a?.by ?? null, device: a?.device ?? null });
+    this.log.unshift({ at: stamp(this.now()), what, path, other, by: a?.by ?? null, device: a?.device ?? null, merge, why });
     this.log.length = Math.min(this.log.length, LOG_LINES);
     this.set((s) => {
       s.log = [...this.log];
@@ -479,6 +481,9 @@ export class Syncer {
     // Paths a step of this pass could not carry out: a later step on the
     // same file waits for the next pass.
     const stuck = new Set<string>();
+    // The paths whose base this pass moved: their bytes are kept to merge by
+    // (ADR 0122 item 3).
+    const moved = new Set<string>();
     for (const action of planned.actions) {
       if (this.stopped || this.paused) break;
       const touches: string[] =
@@ -494,7 +499,10 @@ export class Syncer {
       if (refusal) for (const p of touches) stuck.add(p);
       if (!refusal) {
         done++;
-        for (const p of touches) this.again.delete(p);
+        for (const p of touches) {
+          this.again.delete(p);
+          moved.add(p);
+        }
       } else if (refusal.t === "connection") {
         await this.save(state, remote.head);
         this.known = null;
@@ -521,6 +529,7 @@ export class Syncer {
     }
     await this.save(state, remote.head);
     const listing = await this.store.listing(this.id);
+    await merged.keepBases(this.store, this.id, state, listing, moved, this.now().getTime()).catch(() => undefined);
     const kept = await this.store.folder(this.id);
     if (kept) await this.store.putFolder({ ...kept, last: stamp(this.now()) });
     this.refused = apart;
@@ -704,33 +713,35 @@ export class Syncer {
 
   private async conflict(remote: Files, local: Files, state: State, path: string, copy: string, reader: boolean): Promise<void> {
     // The server's version first: it takes the name, or, when both sides
-    // appended to a note, its tail joins this device's (item 8).
+    // appended to a note, its tail joins this device's (item 8); or the two
+    // are merged by block (ADR 0122).
     const theirs = await this.download(path);
     const baseHash = state.base.get(path);
     const template = state.made.get(path);
     const planned = local.get(path)?.hash;
-    if (!reader && mergesByAppend(path) && planned !== undefined && (baseHash !== undefined || template !== undefined)) {
+    const kind = mergesByBlock(path);
+    // Why a file that merges by block was a copy all the same.
+    let why: string | null = null;
+    if (!reader && (mergesByAppend(path) || kind !== null) && planned !== undefined && (baseHash !== undefined || template !== undefined)) {
       const mine = await this.mine(path);
       if (mine.hash !== planned) throw hold({ t: "again", path, message: "changed since it was read" });
-      const joined = baseHash !== undefined ? appendMerge(baseHash, mine.bytes, theirs.bytes) : templateMerge(template ?? "", mine.bytes, theirs.bytes);
-      if (joined) {
-        // Written here over the file the pass read, then sent over the
-        // server's version: its tail is this file's base, so a send refused
-        // meanwhile is a change of this side alone on the next pass, never
-        // the server's tail twice.
-        const hash = sha256(joined);
-        await this.store.putFile(this.id, { path, bytes: joined, hash, size: joined.length, modified: this.now().getTime() });
-        remote.set(spelledThere(remote, path), { hash: theirs.hash, size: theirs.bytes.length });
-        state.base.set(path, theirs.hash);
-        state.made.delete(path);
-        local.set(path, { hash, size: joined.length });
-        this.crossed("merged", path, null);
-        const sent = await this.upload(path, theirs.hash);
-        remote.delete(spelledThere(remote, path));
-        remote.set(sent.landed, { hash: sent.hash, size: sent.size });
-        state.base.set(path, sent.hash);
-        return;
-      }
+      const appended = !mergesByAppend(path) ? null : baseHash !== undefined ? appendMerge(baseHash, mine.bytes, theirs.bytes) : templateMerge(template ?? "", mine.bytes, theirs.bytes);
+      if (appended) return this.join(remote, local, state, path, appended, theirs, null);
+      const b = baseHash ?? template ?? "";
+      const baseBytes = kind ? await this.store.base(this.id, b).catch(() => null) : null;
+      if (kind && baseBytes && sha256(baseBytes) === b) {
+        const a = this.authors.get(path);
+        const who = [a?.by, a?.device].filter((x): x is string => !!x);
+        const m = mergeByBlock(kind, baseBytes, mine.bytes, theirs.bytes, merged.labels(this.opts.pt(), this.opts.device(), who, this.now()));
+        if ("refused" in m) why = m.refused;
+        else {
+          const rows = await this.store.merges(this.id);
+          const n = rows.reduce((x, r) => Math.max(x, r.n), 0) + 1;
+          const row = { n, path, at: this.now().getTime(), here: m.here, there: m.there, conflicts: m.conflicts, who: who.length ? who.join(", ") : null, base: baseBytes, mine: mine.bytes, theirs: theirs.bytes, result: m.bytes, resultHash: sha256(m.bytes), marks: m.marks, undone: null };
+          const id = await this.store.putMerge(this.id, row).then(() => n).catch(() => null);
+          return this.join(remote, local, state, path, m.bytes, theirs, { id, here: m.here, there: m.there, conflicts: m.conflicts });
+        }
+      } else if (kind) why = "no_base";
     }
     // This device's version steps aside under the copy's name…
     await this.moveHere(path, copy);
@@ -743,7 +754,7 @@ export class Syncer {
     local.set(path, { hash: theirs.hash, size: theirs.bytes.length });
     remote.set(spelledThere(remote, path), { hash: theirs.hash, size: theirs.bytes.length });
     state.base.set(path, theirs.hash);
-    this.crossed("conflict", path, copy);
+    this.crossed("conflict", path, copy, null, why);
     // …and the copy goes to the others (a reader keeps it here).
     if (reader) throw hold(readerRefusal(copy));
     const sent = await this.upload(copy, null);
@@ -751,13 +762,47 @@ export class Syncer {
     state.base.set(copy, sent.hash);
   }
 
+  /** Two versions joined or merged, written here over the file the pass
+   *  read, then sent over the server's version: that version is this
+   *  file's base, so a send refused meanwhile is a change of this side alone
+   *  on the next pass, never the server's change twice. */
+  private async join(remote: Files, local: Files, state: State, path: string, joined: Uint8Array, theirs: { bytes: Uint8Array; hash: string }, merge: SyncMerged | null): Promise<void> {
+    const hash = sha256(joined);
+    await this.store.putFile(this.id, { path, bytes: joined, hash, size: joined.length, modified: this.now().getTime() });
+    remote.set(spelledThere(remote, path), { hash: theirs.hash, size: theirs.bytes.length });
+    state.base.set(path, theirs.hash);
+    state.made.delete(path);
+    local.set(path, { hash, size: joined.length });
+    this.crossed("merged", path, null, merge);
+    const sent = await this.upload(path, theirs.hash);
+    remote.delete(spelledThere(remote, path));
+    remote.set(sent.landed, { hash: sent.hash, size: sent.size });
+    state.base.set(path, sent.hash);
+  }
+
   /** A note made from a template on this device (ADR 0093 item 12): the
    *  hash of the text, the base of a join should the server hold a note of
-   *  the same name. */
+   *  the same name — and the text itself, kept to merge by (ADR 0122). */
   async madeFromTemplate(path: string, text: string): Promise<void> {
     const state = (await this.store.state(this.id)) ?? newState("", this.id);
-    if (!state.base.has(path)) state.made.set(path, sha256(new TextEncoder().encode(text)));
+    const bytes = new TextEncoder().encode(text);
+    if (!state.base.has(path)) state.made.set(path, sha256(bytes));
     await this.store.putState(this.id, state);
+    await this.store.putBase(this.id, sha256(bytes), bytes).catch(() => undefined);
+  }
+
+  /** The merges by block kept (ADR 0122 item 9). */
+  merges(): Promise<SyncMerge[]> {
+    return merged.list(this.store, this.id);
+  }
+
+  mergeView(n: number): Promise<SyncMergeView> {
+    return merged.view(this.store, this.id, n);
+  }
+
+  /** Undo a merge; the copy's name. */
+  mergeUndo(n: number): Promise<string> {
+    return merged.undo(this.store, this.id, n, this.opts.device(), this.opts.pt(), this.now());
   }
 }
 

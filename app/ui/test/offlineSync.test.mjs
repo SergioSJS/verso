@@ -14,6 +14,8 @@ await esbuild.build({
   format: "esm",
   platform: "node",
   outfile: "test/.bundles/offline-sync.test-bundle.mjs",
+  // yaml (the merge by block, ADR 0122) is CommonJS in node: a require of its own.
+  banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' },
   logLevel: "error",
 });
 const lib = await import("./.bundles/offline-sync.test-bundle.mjs");
@@ -146,7 +148,7 @@ describe("working offline and coming back", () => {
     assert.deepEqual(d.syncer.status.conflicts, []);
   });
 
-  test("a note both sides changed otherwise keeps both: a conflict's copy", async () => {
+  test("a note whose one block both sides changed keeps both in a conflict box, no copy (ADR 0122 Q4 b)", async () => {
     const s = new FakeServer();
     const d = device(s);
     await d.write("n.md", "linha\n");
@@ -155,7 +157,26 @@ describe("working offline and coming back", () => {
     await d.write("n.md", "outra\n");
     d.syncer.reconnected();
     await d.sync();
-    assert.equal(await d.text("n.md"), "LINHA\n");
+    const merged = await d.text("n.md");
+    assert.ok(merged.startsWith("> [!conflict] "), merged);
+    assert.ok(merged.includes("\n> LINHA\n"), merged);
+    assert.ok(merged.includes("\n> outra\n"), merged);
+    assert.ok(merged.indexOf("> LINHA") < merged.indexOf("> outra"), "the server's version first");
+    assert.equal(serverText(s, "n.md"), merged);
+    assert.deepEqual(d.syncer.status.conflicts, []);
+    assert.ok(d.syncer.status.log.some((l) => l.what === "merged" && l.merge?.conflicts === 1));
+  });
+
+  test("a file that does not merge by block, both sides changed, keeps both: a conflict's copy", async () => {
+    const s = new FakeServer();
+    const d = device(s);
+    await d.write("n.txt", "linha\n");
+    await d.sync();
+    s.write("n.txt", "LINHA\n");
+    await d.write("n.txt", "outra\n");
+    d.syncer.reconnected();
+    await d.sync();
+    assert.equal(await d.text("n.txt"), "LINHA\n");
     assert.equal(d.syncer.status.conflicts.length, 1);
     assert.equal(await d.text(d.syncer.status.conflicts[0]), "outra\n");
   });
@@ -426,8 +447,15 @@ async function run(seed) {
     }
     assert.deepEqual([...byName(synced)].sort(), [...byName(there)].sort(), `${said}: ${d.name} differs from the server`);
   }
-  const present = new Set([...serverMap.values(), ...(await Promise.all(devices.map((d) => d.disk()))).flatMap((m) => [...m.values()])]);
-  for (const c of written) assert.ok(present.has(c) || seen.has(c), `${said}: the edit ${c} was lost unseen`);
+  const present = [...serverMap.values(), ...(await Promise.all(devices.map((d) => d.disk()))).flatMap((m) => [...m.values()])];
+  // An edit is in a text as the whole of it, a line of a note merged by
+  // block, or a line quoted in its conflict box (ADR 0122 Q4 b) — a box
+  // merged again is quoted inside another; kept when a file holds it, or
+  // seen when a text someone overwrote or deleted did.
+  const holds = (texts) => (c) => texts.some((f) => f === c || f.split(/\r?\n/).some((l) => l.replace(/^(?:> )+/, "") === c));
+  const kept = holds(present);
+  const wasSeen = holds([...seen].filter((t) => typeof t === "string"));
+  for (const c of written) assert.ok(kept(c) || wasSeen(c), `${said}: the edit ${c} was lost unseen`);
 }
 
 describe("a session the server ended with changes not sent (ADR 0092 item 6, revised 2026-11-15)", () => {

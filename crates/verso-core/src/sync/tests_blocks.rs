@@ -452,3 +452,98 @@ proptest! {
         }
     }
 }
+
+/// The cases the browser's copy (`app/ui/src/web/offline/blocks.ts`) is
+/// held to, in `sync-vectors.json` (`vectors.rs`): the cases above, and
+/// notes edited at random on both sides — headings, paragraphs, list items,
+/// a frontmatter, CRLF — with what this merge answers, counts and marks.
+pub(super) fn vector_cases() -> Vec<serde_json::Value> {
+    use serde_json::json;
+    let answer = |kind: Kind, base: &str, here: &str, there: &str| {
+        let k = if kind == Kind::Note { "note" } else { "base" };
+        match merge(
+            kind,
+            base.as_bytes(),
+            here.as_bytes(),
+            there.as_bytes(),
+            &labels(),
+        ) {
+            Ok(m) => json!({
+                "kind": k, "base": base, "here": here, "there": there,
+                "merged": String::from_utf8_lossy(&m.bytes),
+                "counts": [m.here, m.there, m.conflicts],
+                "marks": m.marks.iter().map(|x| json!([x.start, x.end, format!("{:?}", x.origin).to_lowercase()])).collect::<Vec<_>>(),
+            }),
+            Err(why) => {
+                json!({"kind": k, "base": base, "here": here, "there": there, "refused": why.code()})
+            }
+        }
+    };
+    let mut out: Vec<serde_json::Value> = CASES
+        .iter()
+        .map(|c| answer(c.kind, c.base, c.here, c.there))
+        .collect();
+    let mut seed: u64 = 0x5eed_0122;
+    let mut next = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        usize::try_from(seed % n as u64).unwrap_or(0)
+    };
+    let pieces = [
+        "# Título\n",
+        "Um parágrafo\n",
+        "- item\n",
+        "- [ ] tarefa\n",
+        "  - dentro\n",
+        "\n",
+        "> citação\n",
+        "```\ncódigo\n```\n",
+        "texto sem fim",
+        "1. um\n",
+    ];
+    for i in 0..160 {
+        let len = 1 + next(8);
+        let mut base: Vec<String> = (0..len)
+            .map(|j| {
+                let p = pieces[next(pieces.len())];
+                if p == "\n" {
+                    p.to_owned()
+                } else {
+                    format!("{}{j}\n\n", p.trim_end_matches('\n'))
+                }
+            })
+            .collect();
+        if i % 5 == 0 {
+            base.insert(0, "---\nstatus: a\ntags: [x]\n---\n".to_owned());
+        }
+        let edit = |doc: &mut Vec<String>, who: &str, next: &mut dyn FnMut(usize) -> usize| {
+            for _ in 0..1 + next(3) {
+                let at = next(doc.len() + 1);
+                match next(4) {
+                    0 if at < doc.len() => doc[at] = format!("{who} mudou {at}\n\n"),
+                    1 if at < doc.len() => {
+                        doc.remove(at);
+                    }
+                    2 if at < doc.len() && doc[at].starts_with("---") => {
+                        doc[at] = doc[at].replace("status: a", &format!("status: {who}"));
+                    }
+                    _ => doc.insert(at, format!("{who} pôs {at}\n\n")),
+                }
+            }
+        };
+        let (mut here, mut there) = (base.clone(), base.clone());
+        edit(&mut here, "aqui", &mut next);
+        edit(&mut there, "lá", &mut next);
+        let (mut b, mut h, mut t) = (base.concat(), here.concat(), there.concat());
+        if i % 7 == 0 {
+            (b, h, t) = (
+                b.replace('\n', "\r\n"),
+                h.replace('\n', "\r\n"),
+                t.replace('\n', "\r\n"),
+            );
+        }
+        out.push(answer(Kind::Note, &b, &h, &t));
+    }
+    out
+}

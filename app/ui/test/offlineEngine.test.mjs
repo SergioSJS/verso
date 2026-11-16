@@ -9,18 +9,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
-for (const name of ["engine", "sha256"]) {
+for (const name of ["engine", "sha256", "blocks"]) {
   await esbuild.build({
     entryPoints: [`src/web/offline/${name}.ts`],
     bundle: true,
     format: "esm",
     platform: "node",
     outfile: `test/.bundles/offline-${name}.test-bundle.mjs`,
+    external: ["yaml"],
     logLevel: "error",
   });
 }
 const engine = await import("./.bundles/offline-engine.test-bundle.mjs");
 const { sha256, Sha256 } = await import("./.bundles/offline-sha256.test-bundle.mjs");
+const blocks = await import("./.bundles/offline-blocks.test-bundle.mjs");
 const vectors = JSON.parse(readFileSync(new URL("./sync-vectors.json", import.meta.url), "utf8"));
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -75,5 +77,38 @@ describe("two appends joined", () => {
   });
   test("which paths are notes", () => {
     for (const v of vectors.md) assert.equal(engine.mergesByAppend(v.path), v.merges, v.path);
+  });
+});
+
+describe("the merge by block is the Rust engine's (ADR 0122)", () => {
+  const labels = {
+    title: "Both changed this block (2026-11-15 14:32)",
+    there: "From the server: Ana, MacBook",
+    here: "From this device: iPhone",
+    deleted: "deleted on this side",
+    kept: "(kept in the properties)",
+  };
+  test(`${vectors.blocks.length} three versions merged, or the copy and why`, () => {
+    for (const [i, v] of vectors.blocks.entries()) {
+      const got = blocks.merge(v.kind, enc.encode(v.base), enc.encode(v.here), enc.encode(v.there), labels);
+      const what = `case ${i}: ${JSON.stringify({ base: v.base, here: v.here, there: v.there })}`;
+      if (v.refused !== undefined) {
+        assert.deepEqual(got, { refused: v.refused }, what);
+        continue;
+      }
+      assert.equal(got.refused, undefined, what);
+      assert.equal(dec.decode(got.bytes), v.merged, what);
+      assert.deepEqual([got.here, got.there, got.conflicts], v.counts, what);
+      assert.deepEqual(got.marks.map((m) => [m.start, m.end, m.origin]), v.marks, what);
+    }
+  });
+  test("the split is its input, whatever the text", () => {
+    for (const t of ["", "a", "\r\n\r\n", "\ufeff---\na: 1\n---\n", "# x\n- a\n  b\n```\nc", "$$\nx\n$$\n%% y %%\n> q"]) assert.equal(blocks.split(t).blocks.join(""), t);
+  });
+  test("which files merge, and as what", () => {
+    assert.equal(blocks.mergesByBlock("a/Nota.MD"), "note");
+    assert.equal(blocks.mergesByBlock("Tudo.base"), "base");
+    assert.equal(blocks.mergesByBlock("board.canvas"), null);
+    assert.equal(blocks.mergesByBlock(".md"), null);
   });
 });

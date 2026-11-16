@@ -14,7 +14,9 @@ import * as esbuild from "esbuild";
 // files that import this model run in parallel processes, and one of them
 // read a bundle another had not written yet (CI, 2026-11-15).
 const own = `test/.bundles/offline-model-${process.pid}.test-bundle.mjs`;
-await esbuild.build({ entryPoints: ["src/web/offline/index.ts"], bundle: true, format: "esm", platform: "node", outfile: own, logLevel: "error" });
+await esbuild.build({ entryPoints: ["src/web/offline/index.ts"], bundle: true, format: "esm", platform: "node", outfile: own, logLevel: "error",
+  // yaml (the merge by block, ADR 0122) is CommonJS in node: a require of its own.
+  banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' } });
 const { sha256 } = await import(`./.bundles/offline-model-${process.pid}.test-bundle.mjs`);
 
 const enc = new TextEncoder();

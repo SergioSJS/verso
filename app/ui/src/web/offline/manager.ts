@@ -503,6 +503,20 @@ export class Offline {
       case "folder_sync_stop":
         if (id && r) await this.turnOff(id);
         return done(this.statuses.get(id ?? "") ?? offStatus());
+      // A merge by block of this copy (ADR 0122 item 9): seen and undone
+      // here, as the desktop's.
+      case "folder_sync_merges":
+        return done(r ? await r.syncer.merges() : []);
+      case "folder_sync_merge_view":
+        if (!r) throw { kind: "refused", message: "this folder does not sync" };
+        return done(await r.syncer.mergeView(Number(args["id"])));
+      case "folder_sync_merge_undo": {
+        if (!r) throw { kind: "refused", message: "this folder does not sync" };
+        const copy = await r.syncer.mergeUndo(Number(args["id"]));
+        if (this.core && this.coreFor === id && this.store) await this.core.catchUp(this.store).catch(() => undefined);
+        this.schedule(id!, 0);
+        return done(copy);
+      }
       case "note_made_from_template":
         if (r) await r.syncer.madeFromTemplate(String(args["path"] ?? ""), String(args["text"] ?? ""));
         // The server's own answer (nothing) follows when online.

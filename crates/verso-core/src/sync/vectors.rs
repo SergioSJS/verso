@@ -7,7 +7,7 @@
 //! `verso-core`, so `app/ui/src/web/offline/engine.ts` writes the same rules
 //! in TypeScript; this file makes the cases — pictures of the files here,
 //! there and in the base, and the plan, the conflict names, the joins of two
-//! appends that this engine answers to them — and
+//! appends and the merges by block (ADR 0122) that this engine answers to them — and
 //! `app/ui/test/offlineEngine.test.mjs` holds the TypeScript to every one.
 //! The cases are deterministic, so that this test fails when the checked-in
 //! file is not what this engine says today: the engine changed (the browser's
@@ -319,6 +319,8 @@ fn vectors() -> Value {
         "names": names(),
         "merges": merges(),
         "md": md(),
+        // The merge by block (ADR 0122), held in app/ui/src/web/offline/blocks.ts.
+        "blocks": super::tests_blocks::vector_cases(),
     })
 }
 
