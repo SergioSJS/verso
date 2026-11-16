@@ -102,6 +102,14 @@ pub const SERVER_READS: &[(&str, &str)] = &[
         "nothing: a mark that this window cannot play the track, told to the game master",
     ),
     (
+        "table_dashboard",
+        "paths, names and dates the reader sees: the notes released to it, the sheets and group notes it sees, a session's note only when it sees it; no note's text (ADR 0110 phase 2)",
+    ),
+    (
+        "table_pins",
+        "the pins of a board revealed to the reader, their place and the file and key they point at; no note's text (ADR 0110 phase 2)",
+    ),
+    (
         "table_share_listen",
         "the game master's live share, which carries no note and no file (ADR 0116 item 21)",
     ),

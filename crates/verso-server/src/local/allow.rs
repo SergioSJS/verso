@@ -242,6 +242,10 @@ pub const REFUSED: &[&str] = &[
     // app paired") is the device's own, never a remote phone's.
     "server_pair",
     "server_prove",
+    // ADR 0112: the system's check (Touch ID, Windows Hello) and this
+    // device's key are the device's own, never a remote phone's.
+    "server_proof_way",
+    "server_prove_device",
     "server_retry",
     "window_server",
     "discover_servers_start",
