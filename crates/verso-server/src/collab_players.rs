@@ -1265,6 +1265,13 @@ pub(super) fn update(
     if !r.authors.iter().any(|a| a == account) {
         r.authors.push(account.to_owned());
     }
+    // What the game master wrote on an element and the player was never
+    // shown stays the room's (ADR 0121 T0): laid back on what they put.
+    let base: &str = match room_held.1.get("base") {
+        Some(Any::String(s)) => s.as_ref(),
+        _ => "",
+    };
+    let puts_room = board_sight::lay_back_puts(&puts_room, &room_held.0, base);
     let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &facts_put) else {
         return Ok(false);
     };

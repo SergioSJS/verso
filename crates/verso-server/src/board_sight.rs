@@ -25,11 +25,18 @@
 //! The file a player is served keeps only the keys a reader's projection
 //! keeps (`canvas_secret::PUBLIC_KEYS`, `PUBLIC_VERSO_KEYS`): an allowlist,
 //! so `verso.walls` and any key Verso does not know never reach a player
-//! (fix of 2026-11-15). A scene's `verso.scene` (ADR 0121 T1) is served
-//! only through its own sub-allowlist (`verso_core::canvas_scene`), in the
-//! file and in the room alike; and a scene is the game master's: a
-//! player's edit of the scene node, or of anything inside its box, is
-//! refused (`board_scene`).
+//! (fix of 2026-11-15). So does each node, edge and drawn element, in the
+//! file and in the room: only the keys `verso_core::canvas_keys` classes
+//! and JSON Canvas's own (ADR 0121 T0's second half, decided 2026-11-16) —
+//! another program's data on a card, a later Verso's key, is the game
+//! master's. A player's edit that brings such a key is refused
+//! ([`check`], [`lay_over`]: a token, a teleport point, walls, a key
+//! nobody knows); what the game master wrote there and the player was
+//! never shown is laid back on their honest edit ([`lay_back_puts`]). A
+//! scene's `verso.scene` (ADR 0121 T1) is served only through its own
+//! sub-allowlist (`verso_core::canvas_scene`), in the file and in the room
+//! alike; and a scene is the game master's: a player's edit of the scene
+//! node, or of anything inside its box, is refused (`board_scene`).
 //!
 //! The same function answers the other way: [`check`] judges an edit of the
 //! player's — a set of entries put and removed — against what they see,
@@ -173,6 +180,60 @@ fn groups(v: &Value) -> Vec<&str> {
 fn is_node(v: &Value) -> bool {
     node(v)
         .is_some_and(|n| n.get("type").is_some_and(Value::is_string) && n.get("fromNode").is_none())
+}
+
+/// The kind of a canvas item an element carries, for its keys: an edge
+/// when it names an end, a node otherwise (`canvas_keys`).
+fn kind_of(canvas: &Value) -> verso_core::canvas_keys::Kind {
+    use verso_core::canvas_keys::Kind;
+    if canvas.get("fromNode").is_some() || canvas.get("toNode").is_some() {
+        Kind::Edge
+    } else {
+        Kind::Node
+    }
+}
+
+/// An element of a room cut to the keys a player is served: its canvas
+/// item's (a scene's to its own allowlist), and its own `verso` and
+/// `customData.verso` (`canvas_keys`).
+fn cut_element(v: &mut Value) {
+    use verso_core::canvas_keys::{Kind, cut_value};
+    if let Some(n) = v.pointer_mut("/customData/canvas") {
+        verso_core::canvas_scene::cut_value(n);
+        let kind = kind_of(n);
+        cut_value(kind, n);
+    }
+    cut_value(Kind::Drawn, v);
+}
+
+/// Whether `now`, an element a player sent, brings a key they are not
+/// served that `was` (the room's, `None` for a new one) does not hold as
+/// it is.
+fn element_brings(was: Option<&Value>, now: &Value) -> bool {
+    use verso_core::canvas_keys::{Kind, brings_unserved};
+    if brings_unserved(Kind::Drawn, was, now) {
+        return true;
+    }
+    match now.pointer("/customData/canvas") {
+        Some(n) => brings_unserved(
+            kind_of(n),
+            was.and_then(|w| w.pointer("/customData/canvas")),
+            n,
+        ),
+        None => false,
+    }
+}
+
+/// The latest entry the room holds for `id`, read.
+fn latest_of(room: &Entries, id: &str) -> Option<Value> {
+    room.iter()
+        .filter_map(|(k, e)| {
+            key_of(k)
+                .filter(|(i, _, _)| *i == id)
+                .map(|(_, v, n)| ((v, n), e))
+        })
+        .max_by_key(|(at, _)| *at)
+        .and_then(|(_, e)| serde_json::from_str(e).ok())
 }
 
 /// The file a card names, if it names one.
@@ -350,9 +411,7 @@ fn see_as(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>, want_shown: 
                 if let Some(b) = bound(&v, &gone) {
                     v["boundElements"] = b;
                 }
-                if let Some(n) = v.pointer_mut("/customData/canvas") {
-                    verso_core::canvas_scene::cut_value(n);
-                }
+                cut_element(&mut v);
                 v
             }
         };
@@ -427,6 +486,7 @@ pub fn shape_canvas_seen(
                 Class::Open => {
                     let mut n = n;
                     verso_core::canvas_scene::cut_value(&mut n);
+                    verso_core::canvas_keys::cut_value(verso_core::canvas_keys::Kind::Node, &mut n);
                     kept.push(n);
                 }
                 Class::Locked => {
@@ -441,11 +501,18 @@ pub fn shape_canvas_seen(
         }
         *nodes = kept;
     }
+    use verso_core::canvas_keys::{Kind, cut_value};
     if let Some(Value::Array(items)) = out.get_mut("edges") {
         items.retain(|v| class(v) == Class::Open);
+        for e in items.iter_mut() {
+            cut_value(Kind::Edge, e);
+        }
     }
     if let Some(Value::Array(items)) = out.pointer_mut("/verso/drawing") {
         items.retain(|v| class(v) == Class::Open);
+        for d in items.iter_mut() {
+            cut_value(Kind::Drawn, d);
+        }
     }
     keep_public_keys(&mut out);
     out
@@ -625,8 +692,13 @@ pub fn lay_over(
     let before = classes_of(&entries_of_canvas(disk), lock);
     let mut out = disk.clone();
     let id = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_owned);
-    let lists: [(&str, &str); 3] = [("nodes", ""), ("edges", ""), ("verso", "drawing")];
-    for (top, inner) in lists {
+    use verso_core::canvas_keys::{Kind, brings_unserved, lay_back};
+    let lists: [(&str, &str, Kind); 3] = [
+        ("nodes", "", Kind::Node),
+        ("edges", "", Kind::Edge),
+        ("verso", "drawing", Kind::Drawn),
+    ];
+    for (top, inner, kind) in lists {
         let theirs: Vec<Value> = if inner.is_empty() {
             player[top].as_array().cloned().unwrap_or_default()
         } else {
@@ -658,7 +730,14 @@ pub fn lay_over(
             match before.class.get(&i) {
                 Some(Class::Open) | None => {
                     if let Some(t) = by_id.get(&i) {
-                        merged.push((*t).clone());
+                        // No key of the game master's brought or changed;
+                        // those they were never shown laid back.
+                        if brings_unserved(kind, Some(v), t) {
+                            return None;
+                        }
+                        let mut t = (*t).clone();
+                        lay_back(kind, v, &mut t);
+                        merged.push(t);
                     }
                 }
                 Some(_) => merged.push(v.clone()),
@@ -667,6 +746,9 @@ pub fn lay_over(
         for v in &theirs {
             let Some(i) = id(v) else { continue };
             if !placed.contains(&i) && placed.insert(i.clone()) {
+                if brings_unserved(kind, None, v) {
+                    return None;
+                }
                 merged.push(v.clone());
             }
         }
@@ -891,6 +973,13 @@ pub fn check(
                 if node(&v).is_some_and(verso_core::canvas_scene::is_scene_value) {
                     return Err(SCENE);
                 }
+                // No key they are not served, unless the room's already
+                // holds it as it is (ADR 0121 T0, N-I3): a token, a
+                // teleport point, walls, a key nobody knows are the game
+                // master's to write.
+                if element_brings(latest_of(room, id).as_ref(), &v) {
+                    return Err(GM_KEYS);
+                }
                 // A file card they make or change names a file they see.
                 if let Some(f) = file_of(&v) {
                     let held = room.iter().any(|(k, e)| {
@@ -928,6 +1017,75 @@ pub fn check(
     Ok(())
 }
 
+/// Why a player's edit that brings a key they are not served is refused.
+pub const GM_KEYS: &str = "a key of the board only the game master writes";
+
+/// The element `json` a player put at `key`, as the room takes it: the keys
+/// they are not served laid back from `was`, the room's latest entry of the
+/// same id (what the game master wrote there, never shown them, is not
+/// theirs to remove). As it is when either is no JSON.
+fn laid_back(was: &Value, json: &str) -> String {
+    use verso_core::canvas_keys::{Kind, lay_back};
+    let Ok(mut now) = serde_json::from_str::<Value>(json) else {
+        return json.to_owned();
+    };
+    lay_back(Kind::Drawn, was, &mut now);
+    if let (Some(w), Some(n)) = (
+        was.pointer("/customData/canvas"),
+        now.pointer_mut("/customData/canvas"),
+    ) {
+        let kind = kind_of(w);
+        lay_back(kind, w, n);
+    }
+    now.to_string()
+}
+
+/// [`laid_back`] of one put, from the room's latest entry of its id.
+#[must_use]
+pub fn lay_back_put(key: &str, json: &str, room: &Entries) -> String {
+    match key_of(key).and_then(|(id, _, _)| latest_of(room, id)) {
+        Some(was) => laid_back(&was, json),
+        None => json.to_owned(),
+    }
+}
+
+/// The puts of a player's edit as the room takes them ([`lay_back_put`]):
+/// an element the room holds no entry of yet (a room no window drew the
+/// file into) has its keys laid back from the file the room was made from,
+/// `base`, read only then.
+#[must_use]
+pub fn lay_back_puts(
+    puts: &[(String, String)],
+    room: &Entries,
+    base: &str,
+) -> Vec<(String, String)> {
+    let mut file: Option<Entries> = None;
+    puts.iter()
+        .map(|(k, v)| {
+            let Some((id, _, _)) = key_of(k) else {
+                return (k.clone(), v.clone());
+            };
+            let was = latest_of(room, id).or_else(|| {
+                let disk = file.get_or_insert_with(|| {
+                    player_reads(base)
+                        .map(|c| entries_of_canvas(&c))
+                        .unwrap_or_default()
+                });
+                latest_of(disk, id)
+            });
+            let json = match was {
+                Some(w) => laid_back(&w, v),
+                None => v.clone(),
+            };
+            (k.clone(), json)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "board_sight_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "board_keys_tests.rs"]
+mod keys_tests;

@@ -21,7 +21,7 @@ use crate::tests::{
 use crate::tests_secret::{PORTO, SECRET, TAVERNA, ask, every_command, listen, reaching};
 
 /// The owner's window on the folder, and the notes the tests read.
-async fn furnish(r: &Running, admin: &Browser) -> (String, Socket) {
+pub(crate) async fn furnish(r: &Running, admin: &Browser) -> (String, Socket) {
     let id = folder_id(r, admin).await;
     let mut owner = connect(r, Some(&admin.cookie), Some(&r.origin()), None)
         .await
@@ -67,7 +67,7 @@ async fn furnish(r: &Running, admin: &Browser) -> (String, Socket) {
     (id, owner)
 }
 
-async fn admin(r: &Running) -> Browser {
+pub(crate) async fn admin(r: &Running) -> Browser {
     sign_in(r, "admin@casa.lan", "senha muito longa").await
 }
 
@@ -92,7 +92,7 @@ async fn send(
 }
 
 /// Turn the feature on, as the administrator does in the console.
-async fn on(r: &Running, admin: &Browser) {
+pub(crate) async fn on(r: &Running, admin: &Browser) {
     let (status, said) = send(
         r,
         Method::PUT,
@@ -105,13 +105,13 @@ async fn on(r: &Running, admin: &Browser) {
 }
 
 /// A link made by the owner of `id`.
-async fn made(r: &Running, b: &Browser, id: &str, body: Value) -> Value {
+pub(crate) async fn made(r: &Running, b: &Browser, id: &str, body: Value) -> Value {
     let (status, said) = post(r, &format!("/api/folders/{id}/readlinks"), body, Some(b)).await;
     assert_eq!(status, 200, "{said}");
     said
 }
 
-fn token_of(made: &Value) -> String {
+pub(crate) fn token_of(made: &Value) -> String {
     made["token"].as_str().unwrap().to_owned()
 }
 
@@ -132,7 +132,7 @@ async fn visit(r: &Running, token: &str, cookie: Option<&str>) -> Result<Socket,
 }
 
 /// A visitor's window, the link's folder opened.
-async fn reader(r: &Running, token: &str) -> (Socket, Value) {
+pub(crate) async fn reader(r: &Running, token: &str) -> (Socket, Value) {
     let mut ws = visit(r, token, None).await.unwrap();
     let hello = next(&mut ws).await;
     assert_eq!(hello["hello"]["link"], true, "{hello}");
