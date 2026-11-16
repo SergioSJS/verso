@@ -100,6 +100,13 @@ sha2 = "0.10"
 # The release files' signatures (ADR 0055, revised 2026-10-09): minisign,
 # as `tauri signer` writes them; the verifier Tauri's own updater uses.
 minisign-verify = "0.2"
+# This device's own key for a server (ADR 0112 item 1 (b)): an Ed25519 key
+# pair made at the device's sign-in, its private half kept in the system's
+# keychain (`secrets.rs`), its signature over the server's challenge. ring
+# (Apache-2.0 AND ISC), the version already in the tree through rustls and
+# verso-server, which verifies the same signature; it replaces nothing of
+# ours: the app signed nothing before.
+ring = "0.17"
 base64 = "0.22"
 # A sync conflict's copy is named with the local date and time (ADR 0079
 # item 8): the system's time zone, which std does not read. Already in the
@@ -140,6 +147,17 @@ opus = "0.4"
 
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
 tauri = { version = "2", features = ["unstable", "devtools", "tray-icon"] }
+# The system's own check of the person before this device proves to a
+# server with its key (ADR 0112 item 1 (b), decided 2026-10-28): Touch ID or
+# the Mac's password through LocalAuthentication, Windows Hello (or the
+# Windows sign-in's password) through UserConsentVerifier. Project Robius's
+# crate (MIT); on the Mac it is objc2's bindings already in the tree plus
+# objc2-local-authentication (0.3.2, Zlib OR Apache-2.0 OR MIT), on Windows
+# the `windows` crate at 0.56. It replaces calls of ours to
+# LocalAuthentication and to COM, which need `unsafe` outside the
+# exceptions ADR 0029 allows. Not on Linux: its polkit path needs an action
+# file installed by the package (ADR 0112: Linux keeps the password).
+robius-authentication = "0.3"
 
 [target.'cfg(unix)'.dependencies]
 # Closing a terminal hangs up its shell's process group and the terminal's

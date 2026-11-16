@@ -575,11 +575,18 @@ pub(crate) async fn server_sign_in<R: tauri::Runtime>(
     let config = app.state::<App>().service.config().map(Path::to_path_buf);
     // The name the session keeps: the person's, when set (device.rs).
     let session = device::session_name(config.as_deref());
+    // This device's own key for the server, where the system can check the
+    // person and keep it (ADR 0112, `device_key.rs`).
+    let key = crate::device_key::for_sign_in(&*app.state::<App>().secrets, &crate::device_key::Os);
+    let mut start = json!({ "device": session });
+    if let Some(made) = &key {
+        start["key"] = json!(made.public);
+    }
     let started = tauri::async_runtime::spawn_blocking(move || {
         answer(
             http()?
                 .post(format!("{start_url}/api/device/start"))
-                .json(&json!({ "device": session }))
+                .json(&start)
                 .send_retrying()
                 .map_err(|e| reach::unsent(&start_url, &e))?,
         )
@@ -591,7 +598,9 @@ pub(crate) async fn server_sign_in<R: tauri::Runtime>(
         return Err(refused("the server named a page elsewhere"));
     }
     *lock(&SIGN_IN_PAGE) = Some(page.clone());
-    let started = sign_in::Started::of(&url, &started);
+    let mut started = sign_in::Started::of(&url, &started);
+    // Kept only when the server said it took it: an older one ignores it.
+    started.key = key.filter(|_| started.keyed);
     let code = started.code.clone();
     tauri::async_runtime::spawn(sign_in::follow(app, config, started));
     Ok(ServerSignIn { code, page })
@@ -641,6 +650,7 @@ pub(crate) async fn server_sign_out<R: tauri::Runtime>(
     })
     .await;
     servers::forget(state.service.config(), &url).map_err(verso_service::convert)?;
+    crate::device_key::forget(&*state.secrets, &url);
     crate::paired::unload(&url);
     Ok(())
 }

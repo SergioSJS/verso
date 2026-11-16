@@ -212,6 +212,8 @@ fn main() {
         "read_link_create",
         "read_link_revoke",
         "server_prove",
+        "server_proof_way",
+        "server_prove_device",
         "recent_folders",
         "local_server_status",
         "local_server_folders",

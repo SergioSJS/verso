@@ -1070,6 +1070,18 @@ export const commands = {
 	 */
 	serverProve: (password: string) => typedError<null, ContractError>(__TAURI_INVOKE("server_prove", { password })),
 	/**
+	 *  How the window's server can be proved to from here (ADR 0112): the
+	 *  dialog names the system's check, or asks for the password alone. This
+	 *  computer's own server, at the owner's seat, has no device key.
+	 */
+	serverProofWay: () => typedError<ServerProofWay, ContractError>(__TAURI_INVOKE("server_proof_way")),
+	/**
+	 *  Prove to the window's server with the system's check and this device's
+	 *  key (ADR 0112): `reason` is what the system's dialog says the app is
+	 *  trying to do, in the window's language.
+	 */
+	serverProveDevice: (reason: string) => typedError<DeviceProof, ContractError>(__TAURI_INVOKE("server_prove_device", { reason })),
+	/**
 	 *  The folders of this computer opened before, freshest first, for the
 	 *  folder switcher's "On this computer" (ADR 0081 item 5): names, keys and
 	 *  a short label of where each sits, no path.
@@ -2516,6 +2528,18 @@ export type DeviceName = {
 	system: string,
 	/**  Whether the person set the name. */
 	custom: boolean,
+};
+
+/**  How a proof by this device's key ended. */
+export type DeviceProof = {
+	/**
+	 *  `proved`: the server took it. `cancelled`: the person cancelled the
+	 *  system's check. `unconfirmed`: the system's check did not confirm
+	 *  the person, or could not be shown. `refused`: the server refused
+	 *  the key's answer. `no_key`: the server has no key for this device
+	 *  (it is forgotten here). Every end but `proved` leaves the password.
+	 */
+	outcome: string,
 };
 
 /**
@@ -4570,6 +4594,22 @@ export type ServerGone = {
 	 *  message).
 	 */
 	address: string | null,
+};
+
+/**  How the window's server can be proved to from here. */
+export type ServerProofWay = {
+	/**
+	 *  `device`: the system's check, then this device's key; `password`:
+	 *  the account's password only (no key for that server, no system
+	 *  check here). The password is offered either way.
+	 */
+	way: string,
+	/**
+	 *  Which system check, for the dialog to name it: `mac` (Touch ID or
+	 *  the Mac's password) or `windows` (Windows Hello); empty with the
+	 *  password.
+	 */
+	system: string,
 };
 
 /**

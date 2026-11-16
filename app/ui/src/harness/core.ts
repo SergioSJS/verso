@@ -1376,6 +1376,11 @@ export class Core {
     read_link_create: (a) => this.localServer.atTable("read_link_create", a, () => refuse("refused", "this folder is not on a server: sync it with one first")),
     read_link_revoke: (a) => this.localServer.atTable("read_link_revoke", a, () => refuse("refused", "this folder is not on a server: sync it with one first")),
     server_prove: () => refuse("refused", "this folder is not on a server: sync it with one first"),
+    // The proof by this computer's own check and key (ADR 0112): no key
+    // here, so the password; a test stands in for a host with one by
+    // replacing these.
+    server_proof_way: () => ({ way: "password", system: "" }),
+    server_prove_device: () => ({ outcome: "no_key" }),
     // The folder switcher's "On this computer" (ADR 0081 item 5): the
     // demo vault, opened before.
     recent_folders: () => [

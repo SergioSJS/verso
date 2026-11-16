@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 pub mod compat;
+mod proof;
+pub use proof::{DeviceProof, ServerProofWay};
 mod read_links;
 pub use read_links::{ReadLinkInfo, ReadLinkMade, ReadLinks};
 mod local;

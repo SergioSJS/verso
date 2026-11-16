@@ -52,6 +52,7 @@ mod cloud;
 mod collab_here;
 mod compat;
 mod device;
+mod device_key;
 mod discover;
 mod dns;
 mod files;
@@ -846,6 +847,8 @@ macro_rules! commands_for {
                 read_link_create::<$runtime>,
                 read_link_revoke::<$runtime>,
                 server_prove::<$runtime>,
+                device_key::server_proof_way::<$runtime>,
+                device_key::server_prove_device::<$runtime>,
                 recent_folders::<$runtime>,
                 local_server_status::<$runtime>,
                 local_server_folders::<$runtime>,

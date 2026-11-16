@@ -221,6 +221,8 @@
     "allow-read-link-create",
     "allow-read-link-revoke",
     "allow-server-prove",
+    "allow-server-proof-way",
+    "allow-server-prove-device",
     "allow-recent-folders",
     "allow-local-server-status",
     "allow-local-server-folders",

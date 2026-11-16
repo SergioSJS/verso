@@ -167,6 +167,8 @@ pub(crate) async fn run(ctx: Arc<Ctx>, s: Arc<Syncer>) {
                         Some(remote::Heard::Event(e, payload)) => tell(&ctx, &s, &e, payload),
                         Some(remote::Heard::Gone(what, _)) if what == "session" => {
                             log::write("INFO", "sync", "signed out: the server ended this device's session");
+                            // Its key ended with it (ADR 0112 item 2).
+                            crate::device_key::forget(&*ctx.secrets, &s.url);
                             ended = true;
                             break true;
                         }

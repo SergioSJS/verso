@@ -265,6 +265,16 @@ const pt = {
   provePasskey: "Usar uma passkey",
   proveWrong: "Senha errada.",
   proveFirst: "Esta ação pede que você confirme que é você. Tente de novo e confirme.",
+  // ADR 0112: a computer linked by the device code confirms with the
+  // system's own check and its own key; the password stays as the way back.
+  proveDevice: (system: string): string => (system === "windows" ? "Confirmar com o Windows Hello" : "Confirmar com o Touch ID ou a senha do Mac"),
+  proveLeadDevice: (system: string): string =>
+    `Esta ação pede que você confirme que é você: a última confirmação foi há mais de 10 minutos. Confirme ${system === "windows" ? "com o Windows Hello" : "com o Touch ID ou a senha do Mac"}, ou com a senha da sua conta.`,
+  proveDeviceReason: "confirmar que é você no servidor",
+  proveDeviceCancelled: "A confirmação do sistema foi cancelada. Tente de novo, ou use a senha da sua conta.",
+  proveDeviceUnconfirmed: "O sistema não confirmou que é você. Tente de novo, ou use a senha da sua conta.",
+  proveDeviceRefused: "O servidor recusou a chave deste computador. Use a senha da sua conta.",
+  proveDeviceNoKey: "O servidor não tem a chave deste computador. Use a senha da sua conta; ao entrar de novo neste computador, ele ganha uma chave.",
   // Pairing a phone with the computer that serves it (ADR 0096).
   pairTitle: "Conectar este celular",
   pairLead: "Este endereço é de um computador que serve as notas dele só para a sua rede. Para entrar, o computador precisa mostrar um QR ou um código de pareamento.",
@@ -534,6 +544,14 @@ const en: WebStrings = {
   provePasskey: "Use a passkey",
   proveWrong: "Wrong password.",
   proveFirst: "This action needs you to confirm it is you. Try again and confirm.",
+  proveDevice: (system: string): string => (system === "windows" ? "Confirm with Windows Hello" : "Confirm with Touch ID or the Mac's password"),
+  proveLeadDevice: (system: string): string =>
+    `This action asks you to confirm it is you: you last confirmed more than 10 minutes ago. Confirm ${system === "windows" ? "with Windows Hello" : "with Touch ID or the Mac's password"}, or with your account's password.`,
+  proveDeviceReason: "confirm it is you on the server",
+  proveDeviceCancelled: "The system's check was cancelled. Try again, or use your account's password.",
+  proveDeviceUnconfirmed: "The system did not confirm it is you. Try again, or use your account's password.",
+  proveDeviceRefused: "The server refused this computer's key. Use your account's password.",
+  proveDeviceNoKey: "The server has no key for this computer. Use your account's password; signing in again on this computer gives it a key.",
   pairTitle: "Connect this phone",
   pairLead: "This address is a computer serving its notes to your network only. To get in, the computer has to show a pairing QR or code.",
   pairLeadLink: "This is the internet link of a computer serving its notes. To get in, the person serving opens Pair a phone in the app and approves this device.",

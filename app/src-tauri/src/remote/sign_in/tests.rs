@@ -100,6 +100,8 @@ fn started(url: &str) -> Started {
         poll: "segredo".into(),
         interval: 1,
         life: 600,
+        keyed: false,
+        key: None,
     }
 }
 

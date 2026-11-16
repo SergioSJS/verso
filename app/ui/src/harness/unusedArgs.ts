@@ -43,6 +43,7 @@ export const UNUSED_ARGS: Record<string, string[]> = {
   read_link_revoke: ["id"],
   // A fresh proof to the window's server (ADR 0083 item 6).
   server_prove: ["password"],
+  server_prove_device: ["reason"],
   reopen_folder: ["key"],
   open_window: ["path"],
   return_to_main: ["path"],
