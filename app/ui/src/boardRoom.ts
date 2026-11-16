@@ -263,12 +263,22 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // ask for it (`__VERSO_TEST__`), as the board's scene is read.
     const test = (window as unknown as { __VERSO_TEST__?: { boardRoom?: unknown } }).__VERSO_TEST__;
     if (test) test.boardRoom = this;
-    if (!this.seeded) this.seed(drawn);
-    else {
+    if (this.holdsMore) {
       // Drawn from the file while the room held more: what the room holds.
       this.pull(new Set(this.resolved().keys()), this.background());
-    }
+    } else this.seed(drawn);
     pane.people(this.people());
+  }
+
+  /** Whether the room holds more than the file the board was drawn from:
+   *  once a window drew the file in, all of it. One who only sees the
+   *  board cannot draw it in (`seed`), and a room no game master's window
+   *  drew in yet — theirs out of it, as WebKit leaves the room of a window
+   *  not in front — still holds what a player who edits changed over the
+   *  file since: drawn over it all the same, or the reader would never see
+   *  it (ADR 0121 T2). Nothing of it is the reader's to send. */
+  private get holdsMore(): boolean {
+    return this.seeded || (!this.writable && this.entries.size > 0);
   }
 
   /** The file the room was made from, drawn (`drawn`), put into a room no
@@ -291,7 +301,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   /** Everything the room holds, into the boards again: what came in while
    *  a board was starting. */
   resync(): void {
-    if (this.open && this.seeded) this.pull(new Set(this.resolved().keys()), this.background());
+    if (this.open && this.holdsMore) this.pull(new Set(this.resolved().keys()), this.background());
   }
 
   detach(pane: BoardPane): void {
