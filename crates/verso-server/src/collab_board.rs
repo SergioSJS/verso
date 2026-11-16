@@ -251,11 +251,7 @@ impl Board {
 
 /// An entry's key: the element's id, its version and its nonce.
 pub(crate) fn parse_key(key: &str) -> Option<(&str, i64, i64)> {
-    let mut parts = key.rsplitn(3, '\n');
-    let nonce = parts.next()?.parse().ok()?;
-    let version = parts.next()?.parse().ok()?;
-    let id = parts.next()?;
-    Some((id, version, nonce))
+    verso_core::board_sight::key_of(key)
 }
 
 /// The board's elements as every window reads them: per element, the

@@ -1,0 +1,503 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The player's projection of a board, pure (ADR 0113 section H, step S7;
+//! ADR 0121 T0b: moved here from `verso-server`, behaviour unchanged). Entries
+//! in, entries out, no IO, no Yjs, no server state. The server's
+//! `board_sight` re-exports it and keeps what needs a room: the judging of a
+//! player's edit and the laying over of it.
+//!
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Map, Value, json};
+
+/// The board's entries: `id\nversion\nversionNonce` → the element, JSON.
+pub type Entries = BTreeMap<String, String>;
+
+/// What a player sees of one element.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Class {
+    Open,
+    Locked,
+    Gone,
+}
+
+/// What a player is shown of a room, and what they are not.
+#[derive(Debug, Clone, Default)]
+pub struct Sight {
+    /// The entries shown: the key of an element's entry is the room's.
+    pub shown: Entries,
+    /// What each element of the room is to the player.
+    pub class: BTreeMap<String, Class>,
+    /// The groups only secret pins carry.
+    pub shut: BTreeSet<String>,
+}
+
+impl Sight {
+    /// Whether the element is one the player does not see as it is: a
+    /// locked card or nothing.
+    #[must_use]
+    pub fn unseen(&self, id: &str) -> bool {
+        matches!(self.class.get(id), Some(Class::Locked | Class::Gone))
+    }
+}
+
+/// The `link` of a card's element: it names nothing on the network.
+pub const LINK: &str = "https://verso.invalid/board-node";
+
+pub fn truthy(v: Option<&Value>) -> bool {
+    !matches!(v, None | Some(Value::Null | Value::Bool(false)))
+}
+
+pub fn at<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
+    path.iter().try_fold(v, |v, k| v.get(*k))
+}
+
+/// The canvas node an element carries, if any.
+pub fn node(v: &Value) -> Option<&Value> {
+    at(v, &["customData", "canvas"]).filter(|n| n.is_object())
+}
+
+/// Whether the element is a secret pin: its node is marked
+/// `"verso": {"secret": …}` with anything but `false` or `null` (a flag it
+/// does not understand counts as set, as the file's projection does).
+pub fn is_secret(v: &Value) -> bool {
+    truthy(node(v).and_then(|n| at(n, &["verso", "secret"])))
+        || truthy(at(v, &["verso", "secret"]))
+        || truthy(at(v, &["customData", "verso", "secret"]))
+}
+
+/// Whether the element's JSON, read as the file's projection reads it (every
+/// key written twice counted, not only the last), marks a node secret.
+pub fn secret_as_the_file_reads_it(json: &str) -> bool {
+    use crate::canvas::{Canvas, Json};
+    // The flag is a key spelled `secret`, and an imported secret door is
+    // `dashed`: an element that holds neither word, and writes no escape
+    // that could spell one, is neither. The parse below (a copy of the whole
+    // element) is for the rest.
+    if !json.contains("secret") && !json.contains("dashed") && !json.contains('\\') {
+        return false;
+    }
+    let Ok(c) = Canvas::parse(json) else {
+        return false;
+    };
+    if crate::canvas_secret::drawn_is_secret(&c.root) {
+        return true;
+    }
+    let each = |of: &Json, key: &str| -> Vec<Json> {
+        match of {
+            Json::Object(e) => e
+                .iter()
+                .filter(|(k, _)| k == key)
+                .map(|(_, v)| v.clone())
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+    if crate::canvas_secret::node_is_secret(&c.root) {
+        return true;
+    }
+    each(&c.root, "customData").iter().any(|cd| {
+        crate::canvas_secret::node_is_secret(cd)
+            || each(cd, "canvas")
+                .iter()
+                .any(crate::canvas_secret::node_is_secret)
+    })
+}
+
+/// The ids an element names: the ends of an edge, the container and the
+/// frame, what an arrow is bound to, what a drawn element lies under.
+pub fn refs(v: &Value) -> Vec<&str> {
+    fn push<'a>(out: &mut Vec<&'a str>, x: Option<&'a Value>) {
+        if let Some(s) = x.and_then(Value::as_str) {
+            out.push(s);
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(n) = node(v) {
+        push(&mut out, n.get("fromNode"));
+        push(&mut out, n.get("toNode"));
+    }
+    push(&mut out, at(v, &["startBinding", "elementId"]));
+    push(&mut out, at(v, &["endBinding", "elementId"]));
+    push(&mut out, v.get("containerId"));
+    push(&mut out, v.get("frameId"));
+    push(&mut out, v.get("under"));
+    out
+}
+
+/// The groups an element is in.
+pub fn groups(v: &Value) -> Vec<&str> {
+    let mut out = Vec::new();
+    for list in [
+        node(v).and_then(|n| at(n, &["verso", "groups"])),
+        v.get("groupIds"),
+    ] {
+        if let Some(items) = list.and_then(Value::as_array) {
+            out.extend(items.iter().filter_map(Value::as_str));
+        }
+    }
+    out
+}
+
+/// Whether the element is a canvas node (a card, a group), not an edge.
+pub fn is_node(v: &Value) -> bool {
+    node(v)
+        .is_some_and(|n| n.get("type").is_some_and(Value::is_string) && n.get("fromNode").is_none())
+}
+
+/// The kind of a canvas item an element carries, for its keys: an edge
+/// when it names an end, a node otherwise (`canvas_keys`).
+pub fn kind_of(canvas: &Value) -> crate::canvas_keys::Kind {
+    use crate::canvas_keys::Kind;
+    if canvas.get("fromNode").is_some() || canvas.get("toNode").is_some() {
+        Kind::Edge
+    } else {
+        Kind::Node
+    }
+}
+
+/// An element of a room cut to the keys a player is served: its canvas
+/// item's (a scene's to its own allowlist), and its own `verso` and
+/// `customData.verso` (`canvas_keys`).
+pub fn cut_element(v: &mut Value) {
+    use crate::canvas_keys::{Kind, cut_value};
+    if let Some(n) = v.pointer_mut("/customData/canvas") {
+        crate::canvas_scene::cut_value(n);
+        let kind = kind_of(n);
+        cut_value(kind, n);
+    }
+    cut_value(Kind::Drawn, v);
+}
+
+/// Whether `now`, an element a player sent, brings a key they are not
+/// served that `was` (the room's, `None` for a new one) does not hold as
+/// it is.
+pub fn element_brings(was: Option<&Value>, now: &Value) -> bool {
+    use crate::canvas_keys::{Kind, brings_unserved};
+    if brings_unserved(Kind::Drawn, was, now) {
+        return true;
+    }
+    match now.pointer("/customData/canvas") {
+        Some(n) => brings_unserved(
+            kind_of(n),
+            was.and_then(|w| w.pointer("/customData/canvas")),
+            n,
+        ),
+        None => false,
+    }
+}
+
+/// The latest entry the room holds for `id`, read.
+pub fn latest_of(room: &Entries, id: &str) -> Option<Value> {
+    room.iter()
+        .filter_map(|(k, e)| {
+            key_of(k)
+                .filter(|(i, _, _)| *i == id)
+                .map(|(_, v, n)| ((v, n), e))
+        })
+        .max_by_key(|(at, _)| *at)
+        .and_then(|(_, e)| serde_json::from_str(e).ok())
+}
+
+/// The file a card names, if it names one.
+pub fn file_of(v: &Value) -> Option<&str> {
+    node(v).and_then(|n| n.get("file")).and_then(Value::as_str)
+}
+
+/// An entry's key, taken apart: the element's id, its version, its nonce.
+pub fn key_of(key: &str) -> Option<(&str, i64, i64)> {
+    let mut parts = key.rsplitn(3, '\n');
+    let nonce = parts.next()?.parse().ok()?;
+    let version = parts.next()?.parse().ok()?;
+    let id = parts.next()?;
+    Some((id, version, nonce))
+}
+
+/// The locked card an element is to a player who does not see `file`: the
+/// same id, the same place and size, the words every veiled card has.
+pub fn marker(v: &Value, text: &str, gone: &BTreeSet<String>) -> Value {
+    let mut m = Map::new();
+    for k in [
+        "id",
+        "x",
+        "y",
+        "width",
+        "height",
+        "angle",
+        "opacity",
+        "seed",
+        "version",
+        "versionNonce",
+        "index",
+        "isDeleted",
+    ] {
+        if let Some(x) = v.get(k) {
+            m.insert(k.to_owned(), x.clone());
+        }
+    }
+    m.insert("type".to_owned(), json!("embeddable"));
+    m.insert("link".to_owned(), json!(LINK));
+    m.insert("locked".to_owned(), json!(true));
+    m.insert("groupIds".to_owned(), json!([]));
+    if let Some(f) = v.get("frameId").and_then(Value::as_str)
+        && !gone.contains(f)
+    {
+        m.insert("frameId".to_owned(), json!(f));
+    }
+    if let Some(b) = bound(v, gone) {
+        m.insert("boundElements".to_owned(), b);
+    }
+    let get = |k: &str| v.get(k).cloned().unwrap_or(Value::Null);
+    m.insert(
+        "customData".to_owned(),
+        json!({ "canvas": {
+            "id": get("id"), "type": "text",
+            "x": get("x"), "y": get("y"), "width": get("width"), "height": get("height"),
+            "text": text,
+        } }),
+    );
+    Value::Object(m)
+}
+
+/// The element's `boundElements` without what the player does not see.
+pub fn bound(v: &Value, gone: &BTreeSet<String>) -> Option<Value> {
+    let list = v.get("boundElements")?.as_array()?;
+    Some(Value::Array(
+        list.iter()
+            .filter(|b| {
+                !b.get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|i| gone.contains(i))
+            })
+            .cloned()
+            .collect(),
+    ))
+}
+
+/// What a player sees of `entries`. `lock` says, of the file a card names,
+/// the words its locked card carries when the player does not see it
+/// (`None`: they do).
+#[must_use]
+pub fn see(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>) -> Sight {
+    see_as(entries, lock, true)
+}
+
+/// [`see`] for the classes alone (`Sight::class`, `Sight::shut`): the
+/// elements' shown text is not made. For a board judged only to say what each
+/// id is to the player, as a file's cards are.
+#[must_use]
+pub fn classes_of(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>) -> Sight {
+    see_as(entries, lock, false)
+}
+
+fn see_as(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>, want_shown: bool) -> Sight {
+    // Taken apart; an entry that is no element of its key is read as none,
+    // and its id is not shown at all (fails closed).
+    let mut parsed: Vec<(&str, &str, Value)> = Vec::new();
+    let mut gone: BTreeSet<String> = BTreeSet::new();
+    let mut ids: BTreeSet<String> = BTreeSet::new();
+    for (key, json) in entries {
+        let Some((id, _, _)) = key_of(key) else {
+            continue;
+        };
+        ids.insert(id.to_owned());
+        match serde_json::from_str::<Value>(json) {
+            Ok(v) if v.is_object() && v.get("id").and_then(Value::as_str) == Some(id) => {
+                parsed.push((key, id, v));
+            }
+            _ => {
+                gone.insert(id.to_owned());
+            }
+        }
+    }
+    // The secret pins, and the groups only they carry.
+    let mut shut: BTreeSet<String> = BTreeSet::new();
+    let mut open: BTreeSet<&str> = BTreeSet::new();
+    for (key, id, v) in &parsed {
+        if is_secret(v) || secret_as_the_file_reads_it(&entries[*key]) {
+            gone.insert((*id).to_owned());
+            // A pin shuts the groups only it holds; a secret drawn element
+            // (a stroke of a drawing, as the import's secret door is) hides
+            // itself, not the strokes it moves with.
+            if is_node(v) {
+                shut.extend(groups(v).into_iter().map(str::to_owned));
+            }
+        }
+    }
+    for (_, id, v) in &parsed {
+        if is_node(v) && !gone.contains(*id) {
+            open.extend(groups(v));
+        }
+    }
+    shut.retain(|g| !open.contains(g.as_str()));
+    // What belongs to them, to a fixed point.
+    loop {
+        let mut grew = false;
+        for (_, id, v) in &parsed {
+            if gone.contains(*id) {
+                continue;
+            }
+            let touches = refs(v).iter().any(|r| gone.contains(*r));
+            let grouped = groups(v).iter().any(|g| shut.contains(*g));
+            if touches || grouped {
+                gone.insert((*id).to_owned());
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    let mut sight = Sight {
+        shut,
+        ..Sight::default()
+    };
+    for id in &ids {
+        let class = if gone.contains(id) {
+            Class::Gone
+        } else {
+            Class::Open
+        };
+        sight.class.insert(id.clone(), class);
+    }
+    for (key, id, v) in &parsed {
+        if gone.contains(*id) {
+            continue;
+        }
+        let locked = file_of(v).and_then(lock);
+        if locked.is_some() {
+            sight.class.insert((*id).to_owned(), Class::Locked);
+        }
+        if !want_shown {
+            continue;
+        }
+        let shown = match locked {
+            Some(text) => marker(v, &text, &gone),
+            None => {
+                let mut v = v.clone();
+                if let Some(b) = bound(&v, &gone) {
+                    v["boundElements"] = b;
+                }
+                cut_element(&mut v);
+                v
+            }
+        };
+        sight.shown.insert((*key).to_owned(), shown.to_string());
+    }
+    sight
+}
+
+/// A pseudo-room of a canvas file: its nodes, edges and drawn elements as
+/// the entries [`see`] reads, so that the file's ids are classed by the same
+/// rules as the room's.
+#[must_use]
+pub fn entries_of_canvas(canvas: &Value) -> Entries {
+    let mut out = Entries::new();
+    let mut put = |v: Value| {
+        if let Some(id) = v.get("id").and_then(Value::as_str) {
+            out.insert(format!("{id}\n0\n0"), v.to_string());
+        }
+    };
+    for n in canvas["nodes"].as_array().into_iter().flatten() {
+        if n.get("id").is_some() {
+            put(json!({ "id": n["id"], "type": "embeddable", "customData": { "canvas": n } }));
+        }
+    }
+    for e in canvas["edges"].as_array().into_iter().flatten() {
+        if e.get("id").is_some() {
+            put(json!({
+                "id": e["id"], "type": "arrow", "customData": { "canvas": e },
+                "startBinding": { "elementId": e["fromNode"] },
+                "endBinding": { "elementId": e["toNode"] },
+            }));
+        }
+    }
+    for d in canvas["verso"]["drawing"].as_array().into_iter().flatten() {
+        if d.is_object() {
+            put(d.clone());
+        }
+    }
+    out
+}
+
+/// `canvas`, a board file, as the player sees it: the secret pins and what
+/// belongs to them left out, a card of a file they do not see a locked text
+/// card. The text of every other node is whole.
+#[must_use]
+pub fn shape_canvas(canvas: &Value, lock: &dyn Fn(&str) -> Option<String>) -> Value {
+    let sight = classes_of(&entries_of_canvas(canvas), lock);
+    shape_canvas_seen(canvas, &sight, lock)
+}
+
+/// [`shape_canvas`] for a `sight` already made of `canvas`'s own entries
+/// (`see(&entries_of_canvas(canvas), lock)`): the board is judged once.
+#[must_use]
+pub fn shape_canvas_seen(
+    canvas: &Value,
+    sight: &Sight,
+    lock: &dyn Fn(&str) -> Option<String>,
+) -> Value {
+    let mut out = canvas.clone();
+    let class = |v: &Value| {
+        v.get("id")
+            .and_then(Value::as_str)
+            .map_or(Class::Gone, |id| {
+                sight.class.get(id).copied().unwrap_or(Class::Gone)
+            })
+    };
+    if let Some(nodes) = out["nodes"].as_array_mut() {
+        let mut kept = Vec::new();
+        for n in nodes.drain(..) {
+            match class(&n) {
+                Class::Gone => {}
+                Class::Open => {
+                    let mut n = n;
+                    crate::canvas_scene::cut_value(&mut n);
+                    crate::canvas_keys::cut_value(crate::canvas_keys::Kind::Node, &mut n);
+                    kept.push(n);
+                }
+                Class::Locked => {
+                    let text = n["file"].as_str().and_then(lock).unwrap_or_default();
+                    kept.push(json!({
+                        "id": n["id"], "type": "text",
+                        "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
+                        "text": text, "verso": { "locked": true },
+                    }));
+                }
+            }
+        }
+        *nodes = kept;
+    }
+    use crate::canvas_keys::{Kind, cut_value};
+    if let Some(Value::Array(items)) = out.get_mut("edges") {
+        items.retain(|v| class(v) == Class::Open);
+        for e in items.iter_mut() {
+            cut_value(Kind::Edge, e);
+        }
+    }
+    if let Some(Value::Array(items)) = out.pointer_mut("/verso/drawing") {
+        items.retain(|v| class(v) == Class::Open);
+        for d in items.iter_mut() {
+            cut_value(Kind::Drawn, d);
+        }
+    }
+    keep_public_keys(&mut out);
+    out
+}
+
+/// `canvas` with only the keys a player may be served: an allowlist
+/// (`canvas_secret::PUBLIC_KEYS`, `PUBLIC_VERSO_KEYS`), so that a key it does
+/// not name — `verso.walls`, or one a later Verso or a plugin writes — is
+/// left out (fails closed). A `verso` that is no object is left out too.
+pub fn keep_public_keys(canvas: &mut Value) {
+    use crate::canvas_secret::{PUBLIC_KEYS, PUBLIC_VERSO_KEYS};
+    let Some(top) = canvas.as_object_mut() else {
+        return;
+    };
+    top.retain(|k, v| PUBLIC_KEYS.contains(&k.as_str()) && (k != "verso" || v.is_object()));
+    if let Some(verso) = top.get_mut("verso").and_then(Value::as_object_mut) {
+        verso.retain(|k, _| PUBLIC_VERSO_KEYS.contains(&k.as_str()));
+    }
+}
