@@ -49,8 +49,8 @@
 //! text and what is bound to it; its groups hide nothing else.
 //!
 //! Of a node's own `verso`, a scene's `verso.scene` (ADR 0121 T1) is served
-//! only through the sub-allowlist of `canvas_scene`: its grid and its
-//! anchor, never a key a later step writes (fog, walls, lights).
+//! only through the sub-allowlist of `canvas_scene`: its grid, never its
+//! map, its drift record nor a key a later step writes (fog, walls, lights).
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -266,10 +266,7 @@ pub fn hidden_of(root: &Json) -> Hidden {
     }
     hidden.groups = shut.difference(&open).map(|g| (*g).to_owned()).collect();
     // A scene's keys (ADR 0121 T1) are cut to their own allowlist.
-    let gone = |id: &str| hidden.nodes.contains(id);
-    let scenes = nodes
-        .iter()
-        .any(|n| crate::canvas_scene::needs_cut(n, &gone));
+    let scenes = nodes.iter().any(|n| crate::canvas_scene::needs_cut(n));
     hidden.keys = holds_unserved_key(root) || scenes;
     hidden.drawn = drawn_of(root).into_iter().any(drawn_is_secret);
     hidden
@@ -386,10 +383,9 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
         match (key.as_str(), value) {
             ("nodes", Json::Array(items)) => {
                 items.retain(|n| !node_is_secret(n));
-                let gone = |id: &str| hidden.nodes.contains(id);
                 for node in items.iter_mut() {
                     project_text(node);
-                    crate::canvas_scene::cut(node, &gone);
+                    crate::canvas_scene::cut(node);
                 }
             }
             ("edges", Json::Array(items)) => items.retain(|e| {
@@ -746,12 +742,19 @@ mod tests {
     fn a_scene_is_served_its_grid_and_never_a_key_of_a_later_step() {
         let board = r#"{"nodes":[
             {"id":"s","type":"group","x":0,"y":0,"width":800,"height":600,
-             "verso":{"scene":{"version":1,"grid":{"type":"square","size":50,"zqgridkey":1},"anchor":{"size":[800,600],"map":"hid","box":[0,0,9,9]},"fog":"zqfog"}}},
+             "verso":{"scene":{"version":1,"grid":{"type":"square","size":50,"zqgridkey":1},"map":"zqmapid","anchor":{"size":[800,600],"box":[0,0,9,9],"hash":"zqhash"},"fog":"zqfog"}}},
             {"id":"hid","type":"file","file":"zqmapa.png","x":0,"y":0,"width":9,"height":9,"verso":{"secret":true}}
         ]}"#;
         assert!(has_secret(board));
         let shown = project(board).into_owned();
-        for word in ["zqgridkey", "zqfog", "zqmapa", "\"hid\""] {
+        for word in [
+            "zqgridkey",
+            "zqfog",
+            "zqmapa",
+            "zqmapid",
+            "zqhash",
+            "\"hid\"",
+        ] {
             assert!(!shown.contains(word), "{word} reached the reader: {shown}");
         }
         assert!(

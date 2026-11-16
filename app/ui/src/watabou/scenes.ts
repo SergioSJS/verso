@@ -10,7 +10,7 @@
 // its scene is made without one (the note says the map is turned). Pure.
 
 import { type Affine } from "./picture";
-import { type Box, alignFromCells, anchorNow, defaultGrid, type Grid, sceneData } from "../board/scene";
+import { type Box, alignFromCells, aligned, defaultGrid, type Grid, sceneData } from "../board/scene";
 
 /** The `verso.scene` of a frame at `group`, its grid's cells `cell` board
  *  pixels a side from `origin` (relative to the frame; null: no grid),
@@ -18,7 +18,7 @@ import { type Box, alignFromCells, anchorNow, defaultGrid, type Grid, sceneData 
  *  hash is `hash`. */
 export function sceneFor(lang: string, group: Box, cell: number, origin: [number, number] | null, map: { id: string; box: Box } | null, hash: string | null): Record<string, unknown> {
   const grid: Grid | null = origin ? { ...defaultGrid(lang, "square", cell), origin } : null;
-  return sceneData({ grid, anchor: anchorNow(group, map, hash), rest: {} });
+  return sceneData(aligned({ grid, map: null, anchor: null, rest: {} }, group, map, hash));
 }
 
 /** Where the cells of a transform from the generator's cells to the board

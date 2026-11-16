@@ -4,15 +4,15 @@
 
 //! A scene's keys reach a player only through their allowlist (ADR 0121
 //! item 1, step T1). A scene is a group node with `verso.scene`: a player's
-//! window is served its grid and its anchor (what it needs to draw the
-//! grid), never a key a later step writes there — fog, walls, lights — nor
-//! a grid or anchor key this build does not know, nor the anchor's map
-//! when that map is hidden from them. Checked against a real server on each
-//! way a player is handed the board (Ana, who edits it: her room's
-//! snapshot and base, what the game master changes after, `read_text`; Bia,
-//! who only sees it: `read_text` and what her device syncs), and on the
-//! pure cut: a player's edit of the scene node is refused, and a player's
-//! save keeps the disk's scene.
+//! window is served its grid (what it needs to draw it), never the map it
+//! names, what it was aligned on, a key a later step writes there — fog,
+//! walls, lights — nor a grid key this build does not know. Checked against
+//! a real server on each way a player is handed the board (Ana, who edits
+//! it: her room's snapshot and base, what the game master changes after,
+//! `read_text`; Bia, who only sees it: `read_text` and what her device
+//! syncs), and on the pure cut. Inside a scene a player changes nothing
+//! (N-I4: the room's check and the file their window makes), and a change
+//! of what they are not served tells them nothing (N-I5).
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -25,12 +25,19 @@ use crate::tests_board_players::{PATH, access, exchange, hear, join, seeded, sen
 use crate::tests_campaign::{Mesa, mesa};
 
 /// What only the game master is served of the scene.
-const CANARIES: &[&str] = &["zqfog", "zqwall", "zqgridkey", "zqanchorkey", "zqsecretmap"];
+const CANARIES: &[&str] = &[
+    "zqfog",
+    "zqwall",
+    "zqgridkey",
+    "zqanchorhash",
+    "zqsecretmap",
+];
 
 fn scene() -> Value {
     json!({ "version": 1,
         "grid": { "type": "hex-pointy", "size": 70, "origin": [35, 35], "unit": "ft", "distance": 5, "snap": true, "zqgridkey": 1 },
-        "anchor": { "size": [800, 600], "map": "zqsecretmap", "box": [0, 0, 800, 600], "zqanchorkey": 1 },
+        "map": "zqsecretmap",
+        "anchor": { "size": [800, 600], "box": [0, 0, 800, 600], "hash": "zqanchorhash" },
         "fog": { "outline": "zqfog" },
         "walls": [["zqwall"]] })
 }
@@ -52,8 +59,8 @@ fn board() -> String {
     .to_string()
 }
 
-/// The scene a player is served: the grid's public keys and the anchor's
-/// size, nothing else.
+/// The scene a player is served: the grid's public keys, nothing else —
+/// not the map it names nor what it was aligned on.
 fn served_scene(seen: &Value, what: &str) {
     let nodes = seen["nodes"].as_array().unwrap();
     let s = nodes.iter().find(|n| n["id"] == "s").expect(what);
@@ -61,11 +68,9 @@ fn served_scene(seen: &Value, what: &str) {
     assert_eq!(sc["grid"]["type"], "hex-pointy", "{what}: {seen}");
     assert_eq!(sc["grid"]["size"], 70, "{what}");
     assert_eq!(sc["grid"]["unit"], "ft", "{what}");
-    assert_eq!(sc["anchor"]["size"], json!([800, 600]), "{what}");
     let mut keys: Vec<&String> = sc.as_object().unwrap().keys().collect();
     keys.sort();
-    assert_eq!(keys, ["anchor", "grid", "version"], "{what}: {seen}");
-    assert!(sc["anchor"].get("map").is_none(), "{what}: {seen}");
+    assert_eq!(keys, ["grid", "version"], "{what}: {seen}");
 }
 
 /// The game master makes the board and draws it into the room.

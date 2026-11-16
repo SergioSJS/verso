@@ -51,9 +51,11 @@ export type Grid = {
   width: number;
 };
 
-export type Anchor = { size: [number, number]; map?: string; box?: [number, number, number, number]; hash?: string };
+export type Anchor = { size: [number, number]; box?: [number, number, number, number]; hash?: string };
 
-export type Scene = { grid: Grid | null; anchor: Anchor | null; rest: Record<string, unknown> };
+/** A scene: its grid, the map node it names (the file card of its
+ *  picture), what it was aligned on, and the keys of later steps as read. */
+export type Scene = { grid: Grid | null; map: string | null; anchor: Anchor | null; rest: Record<string, unknown> };
 
 export type Box = { x: number; y: number; width: number; height: number };
 export type Pt = [number, number];
@@ -106,10 +108,7 @@ function anchorOf(v: unknown): Anchor | null {
   if (!size) return null;
   const out: Anchor = { size };
   const b = Array.isArray(v["box"]) && v["box"].length === 4 && v["box"].every(finite) ? (v["box"] as [number, number, number, number]) : null;
-  if (typeof v["map"] === "string" && b) {
-    out.map = v["map"];
-    out.box = b;
-  }
+  if (b) out.box = b;
   if (typeof v["hash"] === "string" && /^[0-9a-f]{16,128}$/.test(v["hash"])) out.hash = v["hash"];
   return out;
 }
@@ -119,8 +118,9 @@ export function sceneOf(node: { type?: unknown; verso?: unknown } | null | undef
   if (!node || node.type !== "group" || !isRecord(node.verso) || !isRecord(node.verso["scene"])) return null;
   const raw = node.verso["scene"];
   const rest: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(raw)) if (k !== "grid" && k !== "anchor" && k !== "version") rest[k] = v;
-  return { grid: gridOf(raw["grid"], lang), anchor: anchorOf(raw["anchor"]), rest };
+  for (const [k, v] of Object.entries(raw)) if (!["grid", "map", "anchor", "version"].includes(k)) rest[k] = v;
+  const map = typeof raw["map"] === "string" && raw["map"] !== "" ? raw["map"] : null;
+  return { grid: gridOf(raw["grid"], lang), map, anchor: anchorOf(raw["anchor"]), rest };
 }
 
 /** What the file holds of a scene. */
@@ -143,6 +143,7 @@ export function sceneData(s: Scene): Record<string, unknown> {
       width: g.width,
     };
   }
+  if (s.map) out["map"] = s.map;
   if (s.anchor) out["anchor"] = { ...s.anchor };
   return out;
 }
@@ -354,11 +355,17 @@ export function alignFromCells(cells: Affine, corner: Pt): { size: number; origi
 export function anchorNow(group: Box, map: { id: string; box: Box } | null, hash: string | null): Anchor {
   const out: Anchor = { size: [round(group.width), round(group.height)] };
   if (map) {
-    out.map = map.id;
     out.box = [round(map.box.x - group.x), round(map.box.y - group.y), round(map.box.width), round(map.box.height)];
   }
   if (hash) out.hash = hash;
   return out;
+}
+
+/** The scene aligned on `map` (or on nothing) as things lie now: it names
+ *  the map, and records the group's size, the map's box in it and the
+ *  picture's hash (the second reading's N-B5). */
+export function aligned(scene: Scene, group: Box, map: { id: string; box: Box } | null, hash: string | null): Scene {
+  return { ...scene, map: map ? map.id : null, anchor: anchorNow(group, map, hash) };
 }
 
 /** Whether the scene still lies as it was aligned: `ok`; `resized` (the
@@ -372,8 +379,8 @@ export function driftOf(scene: Scene, group: Box, map: Box | null, hash?: string
   if (!scene.grid || !a) return "ok";
   const near = (x: number, y: number): boolean => Math.abs(x - y) <= 0.5;
   if (!near(a.size[0], group.width) || !near(a.size[1], group.height)) return "resized";
-  if (a.map && a.box) {
-    if (!map) return "gone";
+  if (scene.map) {
+    if (!map || !a.box) return "gone";
     const [x, y, w, h] = a.box;
     if (!near(x, map.x - group.x) || !near(y, map.y - group.y) || !near(w, map.width) || !near(h, map.height)) return "moved";
     if (a.hash && hash !== undefined && hash !== a.hash) return "picture";
@@ -387,13 +394,13 @@ export function driftOf(scene: Scene, group: Box, map: Box | null, hash?: string
 export function followMap(scene: Scene, group: Box, map: { id: string; box: Box } | null, hash: string | null): Scene {
   const g = scene.grid;
   const a = scene.anchor;
-  if (!g || !a || !a.box || !map) return { ...scene, anchor: anchorNow(group, map, hash) };
+  if (!g || !a || !a.box || !map) return aligned(scene, group, map, hash);
   const [bx, by, bw] = a.box;
   const k = bw > 0 ? map.box.width / bw : 1;
   const nx = map.box.x - group.x;
   const ny = map.box.y - group.y;
   const grid: Grid = { ...g, size: round(g.size * k), origin: [round(nx + (g.origin[0] - bx) * k), round(ny + (g.origin[1] - by) * k)] };
-  return { ...scene, grid, anchor: anchorNow(group, map, hash) };
+  return aligned({ ...scene, grid }, group, map, hash);
 }
 
 /** A picture's bytes' hash, as the anchor keeps it: SHA-256, hex. */

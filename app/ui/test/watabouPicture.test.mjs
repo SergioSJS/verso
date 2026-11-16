@@ -146,7 +146,7 @@ describe("The dungeon's cells on its picture", () => {
     const [frame, map, ...rest] = board.nodes;
     assert.equal(frame.type, "group");
     assert.deepEqual([frame.x, frame.y, frame.width, frame.height], [fit.box.x, fit.box.y, fit.box.width, fit.box.height]);
-    assert.equal(frame.verso.scene.anchor.map, "wb-map");
+    assert.equal(frame.verso.scene.map, "wb-map");
     assert.deepEqual(map, { id: "wb-map", type: "file", file: "D/swamp.png", ...fit.box, verso: { map: true, locked: true, groups: [draw.MAP_GROUP] } });
     const pins = rest.filter((n) => n.verso?.pin);
     assert.deepEqual(pins.map((p) => p.verso.key).sort(), ["1", "2", "3", "4"]);

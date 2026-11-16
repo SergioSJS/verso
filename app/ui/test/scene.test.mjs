@@ -134,7 +134,8 @@ describe("Aligning the grid", () => {
     assert.deepEqual(s.grid.origin, [7, 3]);
     assert.equal(s.grid.unit, "m");
     assert.equal(s.grid.distance, 1.5);
-    assert.deepEqual(s.anchor, { size: [400, 320], map: "wb-map", box: [0, 0, 400, 320], hash: "ab".repeat(32) });
+    assert.equal(s.map, "wb-map");
+    assert.deepEqual(s.anchor, { size: [400, 320], box: [0, 0, 400, 320], hash: "ab".repeat(32) });
     // A cell of the generator's map has its centre where the grid says.
     const [cx, cy] = sc.centreOf(s.grid, [0, 0]);
     assert.deepEqual([cx, cy], [27, 23]);
@@ -148,7 +149,7 @@ describe("The scene in the file", () => {
   test("a group made a scene and back; its other keys kept, a later step's key kept as read", () => {
     const node = { id: "g", type: "group", x: 0, y: 0, width: 100, height: 100, label: "Cripta", verso: { color: "x" } };
     assert.equal(sc.sceneOf(node), null);
-    const scene = { grid: grid("hex-flat", 25, [12.5, 12.5]), anchor: { size: [100, 100] }, rest: { fog: { later: true } } };
+    const scene = { grid: grid("hex-flat", 25, [12.5, 12.5]), map: null, anchor: { size: [100, 100] }, rest: { fog: { later: true } } };
     const made = sc.withScene(node, scene);
     assert.equal(made.verso.color, "x");
     assert.equal(made.verso.scene.version, 1);
@@ -171,7 +172,7 @@ describe("Drift: the scene says it needs aligning again (fails closed)", () => {
   const group = { x: 100, y: 100, width: 800, height: 600 };
   const map = { x: 100, y: 100, width: 800, height: 600 };
   const hash = "cd".repeat(32);
-  const scene = { grid: grid("square", 50), anchor: sc.anchorNow(group, { id: "m", box: map }, hash), rest: {} };
+  const scene = sc.aligned({ grid: grid("square", 50), map: null, anchor: null, rest: {} }, group, { id: "m", box: map }, hash);
   test("as aligned, moved as a whole: ok", () => {
     assert.equal(sc.driftOf(scene, group, map, hash), "ok");
     const moved = (b) => ({ ...b, x: b.x + 300, y: b.y - 40 });
@@ -205,7 +206,7 @@ describe("The grid in the board's picture", () => {
     for (const line of hx) for (const [x, y] of line) assert.ok(x >= -0.5 && y >= -0.5 && x <= 300.5 && y <= 300.5);
   });
   test("a scene that drifted exports no grid", () => {
-    const frame = { id: "s", type: "frame", x: 0, y: 0, width: 300, height: 200, isDeleted: false, customData: { canvas: sc.withScene({ id: "s", type: "group", x: 0, y: 0, width: 300, height: 200 }, { grid: grid("square", 50), anchor: { size: [300, 200], map: "m", box: [0, 0, 300, 200] }, rest: {} }) } };
+    const frame = { id: "s", type: "frame", x: 0, y: 0, width: 300, height: 200, isDeleted: false, customData: { canvas: sc.withScene({ id: "s", type: "group", x: 0, y: 0, width: 300, height: 200 }, { grid: grid("square", 50), map: "m", anchor: { size: [300, 200], box: [0, 0, 300, 200] }, rest: {} }) } };
     const at = (x) => ({ id: "m", type: "embeddable", x, y: 0, width: 300, height: 200, isDeleted: false });
     assert.ok(ex.gridSkeletons([frame, at(0)]).get("m").length > 0);
     assert.equal(ex.gridSkeletons([frame, at(40)]).size, 0);

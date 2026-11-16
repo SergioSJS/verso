@@ -54,7 +54,7 @@ export function gridSkeletons(all: readonly ExcalidrawElement[]): Map<string, un
     const g = scene?.grid;
     if (!scene || !g || !g.shown) continue;
     const box = { x: f.x, y: f.y, width: f.width, height: f.height };
-    const mapId = scene.anchor?.map;
+    const mapId = scene.map;
     const map = mapId ? all.find((e) => e.id === mapId && !e.isDeleted) : undefined;
     if (driftOf(scene, box, mapId ? (map ? { x: map.x, y: map.y, width: map.width, height: map.height } : null) : null) !== "ok") continue;
     const ink = inkOf(g);

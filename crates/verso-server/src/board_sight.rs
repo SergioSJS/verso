@@ -332,14 +332,6 @@ fn see_as(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>, want_shown: 
         };
         sight.class.insert(id.clone(), class);
     }
-    // What a scene's anchor may name (ADR 0121 T1): an element the player
-    // is shown as it is; one locked, gone, or not in the room is not.
-    let not_open: BTreeSet<&str> = parsed
-        .iter()
-        .filter(|(_, id, v)| gone.contains(*id) || file_of(v).and_then(lock).is_some())
-        .map(|(_, id, _)| *id)
-        .collect();
-    let named = |i: &str| !ids.contains(i) || not_open.contains(i);
     for (key, id, v) in &parsed {
         if gone.contains(*id) {
             continue;
@@ -359,7 +351,7 @@ fn see_as(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>, want_shown: 
                     v["boundElements"] = b;
                 }
                 if let Some(n) = v.pointer_mut("/customData/canvas") {
-                    verso_core::canvas_scene::cut_value(n, &named);
+                    verso_core::canvas_scene::cut_value(n);
                 }
                 v
             }
@@ -434,8 +426,7 @@ pub fn shape_canvas_seen(
                 Class::Gone => {}
                 Class::Open => {
                     let mut n = n;
-                    let gone = |i: &str| sight.class.get(i) != Some(&Class::Open);
-                    verso_core::canvas_scene::cut_value(&mut n, &gone);
+                    verso_core::canvas_scene::cut_value(&mut n);
                     kept.push(n);
                 }
                 Class::Locked => {

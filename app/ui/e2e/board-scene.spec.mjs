@@ -81,7 +81,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       expect(group.width).toBe(800);
       const scene = group.verso.scene;
       expect(scene.grid.size).toBe(50);
-      expect(scene.anchor.map).toBe("foto");
+      expect(scene.map).toBe("foto");
       expect(scene.anchor.size).toEqual([800, 600]);
       expect(scene.anchor.hash).toMatch(/^[0-9a-f]{64}$/);
       // Obsidian reads it as a group, the picture inside.
@@ -112,7 +112,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
 }
 
 test("a scene whose map moved inside it says so, and follows the map when asked", async ({ app, page }) => {
-  const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0] }, anchor: { size: [800, 600], map: "foto", box: [0, 0, 800, 600] } };
+  const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0] }, map: "foto", anchor: { size: [800, 600], box: [0, 0, 800, 600] } };
   const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };
   await openBoard(app, [group, { ...MAP, x: 40, y: 20 }]);
   const needs = page.getByTestId("board-scene-needs");

@@ -16,7 +16,7 @@ import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/t
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isBarePicture } from "./cards";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
-import { type Box, type Drift, type Grid, type Pt, type Scene, alignByClicks, anchorNow, defaultGrid, driftOf, followMap, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
+import { type Box, type Drift, type Grid, type Pt, type Scene, alignByClicks, aligned, defaultGrid, driftOf, followMap, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
 import { SceneDialog } from "./sceneDialog";
 import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
 import { type SceneStrings, sceneStrings } from "./sceneStrings";
@@ -55,7 +55,7 @@ function livesOf(els: readonly El[], host: BoardHost, hashes: ReadonlyMap<string
     const box = boxOf(f);
     const cards = live.filter((e) => e.type === "embeddable" && isNode(e));
     const inside = cards.filter((e) => e.frameId === f.id || meets(boxOf(e), box));
-    const named = scene.anchor?.map;
+    const named = scene.map;
     const pictureOf = (e: El): { id: string; box: Box; file: string } | null => {
       const n = nodeData(e);
       return n && typeof n.file === "string" ? { id: e.id, box: boxOf(e), file: n.file } : null;
@@ -166,7 +166,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // the scenes judged again as each comes in.
   useEffect(() => {
     for (const s of scenes) {
-      const f = s.scene.anchor?.hash && s.map ? s.map.file : null;
+      const f = s.scene.anchor?.hash && s.scene.map && s.map ? s.map.file : null;
       if (f && !hashes.has(f)) void hashOf(f);
     }
   }, [scenes, hashes, hashOf]);
@@ -273,13 +273,13 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   /** The anchor of the scene as it lies now, the picture's hash read. */
   const anchored = async (s: Live, scene: Scene): Promise<Scene> => {
     const hash = s.map ? await hashOf(s.map.file) : null;
-    return { ...scene, anchor: anchorNow(s.box, s.map ? { id: s.map.id, box: s.map.box } : null, hash) };
+    return aligned(scene, s.box, s.map ? { id: s.map.id, box: s.map.box } : null, hash);
   };
 
   const makeOf = async (frameId: string): Promise<void> => {
     const s0 = (api.current?.getSceneElements() ?? []).find((e) => e.id === frameId);
     if (!s0) return;
-    write(frameId, { grid: defaultGrid(host.lang), anchor: null, rest: {} });
+    write(frameId, { grid: defaultGrid(host.lang), map: null, anchor: null, rest: {} });
     const s = liveOf(frameId);
     if (s) write(frameId, await anchored(s, s.scene));
     host.status(ss.sceneMade(s?.name ?? ss.untitled));
