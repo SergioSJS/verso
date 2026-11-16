@@ -105,6 +105,28 @@ Each switch saves at once and says **Saved** beside itself; a screen reader read
 
 ---
 
+## Playing: the table's dashboard
+
+When you open the page of a folder that is a table (the button at the end of the folder's row, or a click on its name), the **Table dashboard** sits just under the **TABLE** line: the campaign's home page.
+
+- **The session.** *No session yet.*, or *Session 3 under way · since 15/11 20:00*, or *Last session: Session 3 · 15/11 23:10*, with **Open the note**. For you, **Open session** makes the note `Sessions/Session N — date` inside the table's folder (from the campaign bundle's session template when the folder has one, [[24 - Oracles and World Building]]) and marks the [[25 - The Table|Table]]'s log: *Session 3 began*. **End session** gathers that session's rolls and messages into a **Recap** that you edit before **Write into the note**; **Not now** leaves the note as it is.
+- **Next session.** A free line you write and **Save** (*next: Saturday, 8 pm*, or anything you like): the players read it here. Empty, it does not show. It is no date and no reminder.
+- **The table.** **Open the Table**, the **quick dice** (d4 to d20, rolled at the table) and the last five lines of the log.
+- **New**: the notes released to whoever looks, newest first. **Sheets**: each note only one player edits is that player's sheet. **The group's**: what the whole table edits.
+- **Only you see:** **Hidden**, the notes nobody sees yet, each with **Release**, and **Release all**; the eye of **Show to the table** on each note; and **See as player**.
+
+Each player sees their own dashboard: the server builds each list for whoever looks, and a note they do not see is on no line — not in the session, not in New, not in Sheets.
+
+**Show to the table.** On the dashboard, or right-click a note, picture or board of the table › **Show to the table**: a card appears over the window of every player who sees that file, with **Open** and **Close** (Esc closes it too); on a phone it comes up from the bottom of the screen. If the note is hidden, Verso asks first and, with **Release and show**, releases it to the whole table, then shows it. The status line says how many players it reached.
+
+**New notices.** When you release notes, each player who gained some gets **one notice** per release: *New: Lighthouse diary was revealed*, with **Open**, or *5 notes revealed* for a **Release all**, with **See on the dashboard**. It is the **Reveals** kind in Settings › Notifications. Whoever gained nothing gets nothing, not even a number.
+
+**See as player.** On the dashboard, **See as player** › a player's name opens another window with the table **exactly as they see it**: their notes, the locked links, the board without its secret pins, their dashboard. The server builds it, through their eyes; the window is **view only** (it writes, rolls and sits at the table for no one) and lasts an hour. A strip at the top says *Seeing as Ana: view only*.
+
+**Reveal a secret pin.** On a table's board, select a pin marked **Hidden from readers** ([[20 - Board and Relations]]) › **Reveal…**: **To the whole table** takes the secret mark off (it is in the board's file, and shows in Obsidian); **To chosen players** ticks one player at a time, and only they see the pin over the board — this is kept on the server, and the file does not change. A player sees the pin's note only if that note was released to them too.
+
+---
+
 ## The table's limits
 
 Under **Advanced: the table's limits** (folded; each field saves when you leave it or press Enter, and says **Saved** beside itself): how many entries the [[25 - The Table|Table]]'s log keeps (1,000 to 200,000; 20,000 at first) and the size of a file on it — image, PDF or audio (1 to 30 MB; 10 at first). Past the log's limit, the oldest that are not pinned go. Each table has its own log and its own limits: setting one does not change the other.

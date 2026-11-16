@@ -1935,6 +1935,47 @@ must be a server's, and the person its owner.
     again"; go back online, click it, the picture loads. Level: H (needs a server
     and a synced desktop; E not run on the Mac).
 
+15. The table's dashboard (ADR 0110 item 8, phase 2). Open the page of a folder
+    that is a table (the button at the end of its row): under the *MESA* line,
+    *Painel da mesa*, a heading and a landmark. As the game master: *Nenhuma
+    sessão ainda.*, *Abrir sessão*, the *Próxima sessão* field with *Guardar*,
+    *Abrir a Mesa*, the quick dice, *Novidades*, *Fichas* (a note one player
+    alone edits), *Do grupo*, *Ocultas* with *Liberar* and *Liberar tudo*, and
+    *Ver como jogador*. As a player: the same page without any of the game
+    master's controls, and no line of a note the player does not see. At 390×844
+    one column, every button at least 44 px, no sideways scroll; landscape too.
+    Level: H; E: `table-play.spec.mjs` (Docker).
+16. A session. *Abrir sessão*: the note `Sessões/Sessão 1 — <date>.md` appears in
+    the table's folder (from `Modelos/Registro de Sessão.md` when the folder has
+    the campaign bundle), the *Mesa* log says *Sessão 1 começou*, the dashboard
+    *Sessão 1 em andamento*. Roll and write at the table, then *Encerrar
+    sessão*: a dialog with the recap's lines to edit; *Escrever na nota* appends
+    them under *## Resumo*, *Agora não* writes nothing. Level: H; E:
+    `table-play.spec.mjs`; S: `tests_table_play.rs`.
+17. *Mostrar à mesa*. On a released note (dashboard eye, or the tree's right
+    click): every player who sees it gets a card with the note, *Abrir* and
+    *Fechar* (Escape); on a phone a sheet from the bottom. On a hidden note the
+    question *“…” está oculta. Liberar para a mesa toda e depois mostrar?*;
+    *Liberar e mostrar* releases and shows. A player who does not see the note
+    gets nothing. Level: H (two windows: A); S: `tests_table_play.rs`,
+    `tests_table_play_leaks.rs`.
+18. *New* notices. Release one note: a player gets *Novo: … foi revelado* with
+    *Abrir*; *Liberar tudo*: one notice, *N notas reveladas*, with *Ver no
+    painel*; *Novidades* lists each. A player who gained nothing gets nothing.
+    The kind *Revelações* is in Settings › Notifications. Level: H; S:
+    `tests_table_play.rs`.
+19. *Ver como jogador*. Pick a player: another window (a browser tab; the
+    system's browser from the desktop) shows the table as that player sees it,
+    with the banner *Vendo como …: só para olhar*; nothing there writes, rolls or
+    joins the table; after an hour, or the player taken out of the table, the
+    page says the view ended. Level: A (needs a server with `--web`); S:
+    `tests_table_play.rs`, `tests_table_play_leaks.rs` (every command).
+20. A secret pin revealed. On a table's board, select a secret pin › *Revelar…*:
+    *À mesa toda* takes its mark off (the file changes, Obsidian sees it);
+    *A jogadores escolhidos* › tick a player: only that player sees the pin over
+    the board, its note only if released to them; untick hides it again. Level:
+    A (two windows); S: `tests_table_play.rs`.
+
 ## 18b. A focuses file only in the cloud (ADR 0043)
 
 With a folder whose `.space/waypoints.json` is an iCloud placeholder (macOS):

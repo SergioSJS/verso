@@ -1824,3 +1824,12 @@ The rule, the routes, the folder trash, the sweep, the purge and the account rem
 3. **The phone at 390 × 844** (A): long-press the top of the file tree: *Apagar esta pasta do servidor…* is reachable and the dialog fits the screen with its button above the keyboard; the *Open another folder* dialog in the phone's browser shows the folder trash with its restore.
 4. **Windows** (A, the Windows device): the same sync shutdown and restore; the folder's directory on the server removed by *Delete now* leaves nothing of it.
 
+## Playing at a table: dashboard, sessions, show, notices, see as player, pins (ADR 0110 phase 2, V.43, 2026-11-15)
+
+The commands, their cut per player and the canaries run against a real server in `crates/verso-server/src/tests_table_play.rs` and `tests_table_play_leaks.rs`; the window in the harness (`e2e/table-play.spec.mjs`, Docker). What only real devices can try:
+
+1. **The card on a real phone** (A, the Mac as game master, the phone as a player): *Mostrar à mesa* on a note and a picture: the card rises from the bottom at 390 × 844 and in landscape, scrolls inside itself, *Fechar* and *Abrir* are reachable above the home bar; two shows stack.
+2. **One notice for *Liberar tudo*** (A, the phone): release a folder of ten notes: one toast, *10 notas reveladas*, and the system notification (when on) says the same once; *Ver no painel* opens the table's page.
+3. **See as player from the desktop** (A, the Mac against a UniVerso with `--web`): *Ver como jogador* › a player opens the system's browser on the server's page as that player, the banner shown, nothing editable; after taking that player out of the table the page says the view ended.
+4. **A session over a real evening** (A): open a session, play for a while (rolls, messages, an image), end it: the recap holds what happened since the opening, in order, and the note gets it under *Resumo* only after *Escrever na nota*.
+5. **A pin revealed to one player on the phone** (A): reveal a secret pin to the phone's player: it appears on the phone's board without a reload; untick: it goes.

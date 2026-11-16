@@ -64,8 +64,8 @@ not whole notes.
 
 ## Decision
 
-Status **Accepted (2026-10-28)** for phase 1 (as built); phase 2 is scheduled
-for V1, not built. *(History, until 2026-10-28: Proposed.)* `[DECIDED]` items are the maintainer's words above;
+Status **Accepted (2026-10-28)** for phase 1 (as built); phase 2 was scheduled
+for V1 and is built (2026-11-15). *(History, until 2026-10-28: Proposed.)* `[DECIDED]` items are the maintainer's words above;
 `[OPEN]` items are his to answer; `[PROPOSED]` items are the author's.
 
 1. **A table is a campaign folder.** `[DECIDED 2026-10-22]` One context:
@@ -177,7 +177,7 @@ for V1, not built. *(History, until 2026-10-28: Proposed.)* `[DECIDED]` items ar
    is redacted. When a note is released, links to it work for everyone.
 
 8. **The table dashboard.** `[DECIDED]` (*"ela vira modo dashboard de
-   mesa"*). `[DECIDED 2026-10-28]` In V1 scope (phase 2, not built); the design below stays `[PROPOSED]`. Opening a table folder shows a dashboard — its home
+   mesa"*). `[DECIDED 2026-10-28]` In V1 scope (phase 2); **built 2026-11-15** on the answers below — see "As built (phase 2, 2026-11-15)". Opening a table folder shows a dashboard — its home
    page: the table (0107) log and input, who is present, open/closed, the
    next session, the released notes (newest first), each player's sheet, the
    group's note and board, quick dice/oracle; and, for the game master only,
@@ -198,7 +198,7 @@ for V1, not built. *(History, until 2026-10-28: Proposed.)* `[DECIDED]` items ar
    required, nothing reminds or schedules.
 
 9. **"Show to the table".** `[DECIDED]` (author's addition, accepted)
-   `[DECIDED 2026-10-28]` In V1 scope (phase 2, not built); the design below stays `[PROPOSED]`. The game master pushes a released note, image or map to
+   `[DECIDED 2026-10-28]` In V1 scope (phase 2); **built 2026-11-15** on the answers below — see "As built (phase 2, 2026-11-15)". The game master pushes a released note, image or map to
    every player's screen at once (a card over the window, dismissible), as
    Foundry's "show players". Pushing a hidden note releases it first, after
    asking.
@@ -209,7 +209,7 @@ for V1, not built. *(History, until 2026-10-28: Proposed.)* `[DECIDED]` items ar
    hidden note asks the game master, and on confirmation **releases the note**
    to the table, then shows it.
 
-10. **Sessions.** `[DECIDED]` (addition, accepted) `[DECIDED 2026-10-28]` In V1 scope (phase 2, not built); the design below stays `[PROPOSED]`. "Abrir
+10. **Sessions.** `[DECIDED]` (addition, accepted) `[DECIDED 2026-10-28]` In V1 scope (phase 2); **built 2026-11-15** on the answers below — see "As built (phase 2, 2026-11-15)". "Abrir
     sessão" / "Encerrar sessão": opening creates the session note
     (`Sessões/Sessão N — <data>.md`, from the campaign bundle's template if
     one exists — [0098](0098-world-and-campaign-wizard-template-bundles.md))
@@ -219,7 +219,7 @@ for V1, not built. *(History, until 2026-10-28: Proposed.)* `[DECIDED]` items ar
 
     **S1 `[DECIDED 2026-11-15]` (a), *"A"*:** as above.
 
-11. **"New" notices.** `[DECIDED]` (addition, accepted) `[DECIDED 2026-10-28]` In V1 scope (phase 2, not built); the design below stays `[PROPOSED]`. When a
+11. **"New" notices.** `[DECIDED]` (addition, accepted) `[DECIDED 2026-10-28]` In V1 scope (phase 2); **built 2026-11-15** on the answers below — see "As built (phase 2, 2026-11-15)". When a
     note is released, players at the table get a notice ("Novo: Diário do
     farol foi revelado") through [0084](0084-notifications-in-the-window.md),
     and a "Novidades" list on the dashboard.
@@ -240,7 +240,7 @@ for V1, not built. *(History, until 2026-10-28: Proposed.)* `[DECIDED]` items ar
     a clue only one character got, and for each player's sheet released only
     to its owner. Nothing separate is built for it.
 
-13. **"See as player".** `[DECIDED]` (addition, accepted) `[DECIDED 2026-10-28]` In V1 scope (phase 2, not built); the design below stays `[PROPOSED]`. The
+13. **"See as player".** `[DECIDED]` (addition, accepted) `[DECIDED 2026-10-28]` In V1 scope (phase 2); **built 2026-11-15** on the answers below — see "As built (phase 2, 2026-11-15)". The
     game master previews the table exactly as one chosen player sees it
     (extends today's "Ver como leitor").
 
@@ -251,7 +251,7 @@ for V1, not built. *(History, until 2026-10-28: Proposed.)* `[DECIDED]` items ar
     truthful about who did what. It is the prerequisite of T7.
 
 14. **Maps with secret pins.** `[DECIDED]` (addition, accepted)
-    `[DECIDED 2026-10-28]` In V1 scope (phase 2, not built); the design below stays `[PROPOSED]`. On a table, [0090](0090-maps-on-the-board.md)'s secret pins
+    `[DECIDED 2026-10-28]` In V1 scope (phase 2); **built 2026-11-15** on the answers below — see "As built (phase 2, 2026-11-15)". On a table, [0090](0090-maps-on-the-board.md)'s secret pins
     are revealed one by one like notes.
 
     **R1 `[DECIDED 2026-11-15]`, *"Sua sugestão"* (a): where "this pin is
@@ -269,7 +269,9 @@ for V1, not built. *(History, until 2026-10-28: Proposed.)* `[DECIDED]` items ar
     note is. The chosen-players form needs a per-player state that the board's
     flag alone cannot hold, so how it is kept (in the file or on the server, the
     item 4 split again) is `[PROPOSED]` for the build to bring back to him, the
-    whole-table form being the flag.
+    whole-table form being the flag. **Built (2026-11-15), for his confirmation:
+    on the server, beside the notes' access** (`campaign_pins`), the file
+    unchanged — see "As built (phase 2, 2026-11-15)".
 
 15. **Who is the game master.** `[DECIDED 2026-10-28 — accepted as built]` The folder's owner(s): two game
     masters are two owners. No new role now; a "mestre" role comes when a
@@ -333,8 +335,9 @@ seat, access per path (any file and folder), rights per player. Items 4, 5 and
 12 as amended and the permission parts below are read through it.
 
 **Accepted (2026-10-28) for phase 1** (as built; 0113 supersedes items 4, 5, 12
-and "Chosen in the code" (2) as stated at the top and above). **Phase 2 is not
-built and is scheduled for V1** (*"Fase 2 entra na V1"*, 2026-10-28; roadmap row
+and "Chosen in the code" (2) as stated at the top and above). **Phase 2 is built
+(2026-11-15, "As built (phase 2, 2026-11-15)")** on his answers; it was
+scheduled for V1 (*"Fase 2 entra na V1"*, 2026-10-28; roadmap row
 [V.43](../roadmap.md)); its design details stay `[PROPOSED]` **except what he answered on 2026-11-15**
 (`decisoes-v43-mesa.md`: P1, P2, M1, M2, S1, A1, V1, R1, R2 decided in items 8–11, 13
 and 14; S2's shape, and where a pin revealed to chosen players is kept,
@@ -902,3 +905,123 @@ of the folder, so a reader sent none).
 - **Not done.** A permission per kind of file, or for rolls: the right is only
   to send images.
 
+
+## As built (phase 2, 2026-11-15)
+
+Roadmap row [V.43](../roadmap.md), on the designs the maintainer decided on
+2026-11-15 (`decisoes-v43-mesa.md`, items 8–11, 13 and 14 above). Everything
+a player is told is cut by the server for that player through the one model
+of [0113](0113-one-access-model-for-a-table.md) — the question every door asks,
+`campaign_serve::is_hidden` for that account — never by the window. The
+server: `crates/verso-server/src/table_play.rs` (the commands),
+`table_news.rs` (item 11), `table_pins.rs` (item 14), `lens.rs` (item 13),
+`db/table_play.rs` (schema 26). The contract: `crates/verso-contract/src/table_play.rs`,
+every type new (N/N-1). The window: `app/ui/src/play/`. Commands: `table_dashboard`,
+`table_next_set`, `table_session_open`, `table_session_close`, `table_show`,
+`table_lens`, `table_pins`, `table_pin_reveal` (each named `table_*`, so a
+folder synced with a server sends them over the sync's link as the table's
+are; the desktop host's stubs in `app/src-tauri/src/table_play.rs` answer that
+a folder of this computer alone has no table; no phone runs the game master's).
+Events: `table-play`, `table-shown`, `table-news`, `table-pins`, passed to a
+share's window (`Scope::push`) already written in its paths.
+
+- **Item 8, the dashboard (P1 = a, P2 = a).** A table's own folder page shows,
+  under the table's strip, **Painel da mesa** / **Table dashboard**: the session
+  (*Última sessão: Sessão 3 · 15/11 21:00*, or the one under way) with its note;
+  the line about the next session; *Abrir a Mesa*, quick dice (d4 to d20, rolled
+  at the table) and the table's last five entries; **Novidades** (the notes
+  released to the person, newest first, at most 30); **Fichas** (a note one
+  player alone edits is that player's sheet); **Do grupo** (the notes the whole
+  table edits). The game master also has *Abrir sessão* / *Encerrar sessão*, the
+  line's field, **Ocultas** (the hidden notes with *Liberar*, and *Liberar tudo*),
+  *Mostrar à mesa* on every note listed, and *Ver como jogador*. The invitation,
+  the switch, the players and the permissions stay the strip's and the table
+  window's (they were already). `table_dashboard` answers each list cut for the
+  asker: a player is told a sheet, a group note or a news line only for a note
+  it sees, and a session's note only when it sees it (the number and the times
+  of a session are the table's, told to all). **S2 (the next session) as built,
+  `[PROPOSED]` for the maintainer's confirmation**: no date field; one free line
+  the game master writes (*próxima: …*, at most 200 characters, one line), kept
+  on the server beside the table (`table_next`), empty by default and then not
+  shown; nothing is parsed, scheduled or reminded.
+- **Item 9, *Show to the table* (M1 = a, M2 = a).** *Mostrar à mesa* (the
+  dashboard, and the tree's menu of a file of a table) sends `table_show`: the
+  server pushes `table-shown { table, path, by }` to each window of each player
+  who sees the file now, and to no one else (a closed table's players are out);
+  the answer is how many people. The player's window draws a card over itself —
+  the note as the server serves that player (the preview's own fill), a picture,
+  or a board's name — with *Abrir* and *Fechar*, Escape closes it, the cards
+  stack, it is said politely and takes no focus; on a phone it is a sheet at the
+  bottom. A note no player sees asks the game master first and, on yes, is
+  released to the whole table (`campaign_release`), then shown.
+- **Item 10, sessions (S1 = a).** *Abrir sessão* makes the note
+  `Sessões/Sessão N — AAAA-MM-DD.md` (*Sessions/Session N — YYYY-MM-DD.md* in
+  English) in the table's folder, from the campaign bundle's session template
+  when the folder has one (`Modelos/Registro de Sessão.md`, `Templates/Session
+  Log.md`, at the table's folder or the root, filled as a template), then
+  `table_session_open(path)`: the server keeps the session (`table_sessions`, N
+  counted per table) and marks the log with an entry of kind `session` (and
+  `session-end` at the end), said in the log as *Sessão 3 começou*; a window of
+  an older version ignores the new kind. *Encerrar sessão* answers the session's
+  entries (rolls, draws, messages, files; at most 500, as the game master sees
+  them); the window writes them as lines of a **Resumo**, which the game master
+  edits in a dialog before *Escrever na nota* appends them to the session's note
+  (through its room when it is live, else over the revision read).
+- **Item 11, *new* notices (A1 = b).** After a release (`campaign_release`,
+  `campaign_release_all`, `campaign_audience`, `campaign_grant`, `access_set`)
+  the server takes, from the release's own events, the players who **gained**
+  each note, keeps a line of each player's *Novidades* (`table_news`), and pushes
+  each such player's windows one `table-news { table, paths }` for the action.
+  The window says *Novo: Diário do farol foi revelado* (with *Abrir*) for one
+  note and *5 notas reveladas* (with *Ver no painel*) for more, as a notification
+  of the new kind **Revelações** / **Reveals** (ADR 0084; a toast and a line by
+  default). A player who gained nothing hears nothing; a count is only of its own
+  notes.
+- **Item 13, *See as player* (V1 = a).** The game master picks a player under
+  *Ver como jogador*; `table_lens` makes, for a player of that table, a page
+  `/v/<token>` that lasts an hour (in memory). Its window is a read link's
+  (ADR 0105: `/v/<token>/ws`, `/v/<token>/f/…`, the visitor's allowlist of read
+  commands, plus `campaign_status`, `campaign_access`, `table_dashboard` and
+  `table_pins`) whose connection is **the player's account through a credential
+  that only reads**: every door answers it as that player (the veil, the locks,
+  the board without its secret pins, the pins revealed to it, its dashboard); it
+  writes, rolls, joins a room and sits at the table never (refused, *view only*),
+  so nothing is in the player's name. A banner says *Vendo como Ana: só para
+  olhar*. Every command asks the lens again: expired, its game master no longer
+  the folder's owner, or the account no longer a player, and the page says the
+  view ended. It is the piece ADR 0121's player window (T7b') opens.
+- **Item 14, a pin revealed (R1, R2).** On a secret pin of a table's board the
+  game master has *Revelar…*: **À mesa toda** turns the pin's secret mark off
+  (R1: the flag in the board's file, as *Oculto dos leitores* did), and **A
+  jogadores escolhidos** ticks players one at a time (`table_pin_reveal`). The
+  chosen players' state, R2's open half, is kept **on the server, beside the
+  notes' access** (`campaign_pins (folder, board, pin, account)`), chosen in the
+  code as the maintainer asked (consistent with item 4 and 0113, and the file
+  never names a player); the board file and its projection do not change, a
+  player is still served the board without the pin, and `table_pins` answers the
+  pins revealed to that player alone — place, size, colour, a room's key, and the
+  note it opens only when the player sees it, never another node, an edge or who
+  else sees it. The board draws them in the pin layer; `table-pins` tells only
+  the players who gained or lost one.
+- **Chosen in the code.** (1) The lens is a bearer link, as a read link is: whoever
+  opens it within the hour sees what that player sees (it is the game master's,
+  and what it shows is a player's, never his). (2) The lens's credential only
+  reads, so a player who edits a note is served it as a reader is, its secret
+  blocks cut (0087 item 5). (3) A pin the game master moves after revealing it to
+  a player is seen moved at that player's next opening of the board, or the next
+  `table-pins`. (4) What follows a rename or a move (the sessions, the line, the
+  news, the revealed pins) follows it; a deletion or the bin takes the news and
+  the pins of the file (fail closed), a table undone its sessions and line. (5)
+  The recap names everyone as the log stamped them. (6) The dashboard's lists come
+  from the access sets as they are (a sheet is a note one player alone edits; the
+  group's, one the whole table edits).
+- **Tried.** `tests_table_play.rs` (the dashboard cut per player, a session's mark
+  and recap, the line, *Show* to those who see only, one notice per release, the
+  lens as the player and writing nothing, a lens ending, a pin revealed to one
+  player) and `tests_table_play_leaks.rs` (canaries: a note hidden or released to
+  another player, a session note no player sees, a pin revealed to another player
+  reach no player by an event, a notice or its count, a dashboard line, the log,
+  the pins, a card; a lens swept over every command of the contract and its files);
+  the sweeps of `tests_campaign.rs`/`tests_secret.rs` take the new commands from
+  the bindings. The window: `test/tablePlay.test.mjs` and `e2e/table-play.spec.mjs`
+  (harness, `app/ui/src/harness/tablePlay.ts`).

@@ -105,6 +105,28 @@ Cada chave salva na hora e diz **Salvo** ao lado; o leitor de tela lê "Ana pode
 
 ---
 
+## Jogar: o painel da mesa
+
+Ao abrir a página da pasta que é uma mesa (o botão no fim da linha da pasta, ou clicando no nome dela), logo abaixo da linha **MESA** fica o **Painel da mesa**, a página inicial da campanha:
+
+- **A sessão.** *Nenhuma sessão ainda.*, ou *Sessão 3 em andamento · desde 15/11 20:00*, ou *Última sessão: Sessão 3 · 15/11 23:10*, com **Abrir a nota**. Para você, **Abrir sessão** cria a nota `Sessões/Sessão N — data` dentro da pasta da mesa (a partir do modelo de sessão do pacote de campanha, quando a pasta tem um, [[24 - Oráculos e Criação de Mundos]]) e marca o registro da [[25 - A Mesa|Mesa]]: *Sessão 3 começou*. **Encerrar sessão** junta as rolagens e mensagens daquela sessão num **Resumo** que você edita antes de **Escrever na nota**; **Agora não** deixa a nota como está.
+- **Próxima sessão.** Uma linha livre que você escreve e **Guarda** (*próxima: sábado, 20h*, ou o que quiser): as jogadoras a leem aqui. Vazia, não aparece. Não é data nem lembrete.
+- **A mesa.** **Abrir a Mesa**, os **dados rápidos** (d4 a d20, rolados na mesa) e as últimas cinco linhas do registro.
+- **Novidades**: as notas liberadas para quem olha, as mais novas primeiro. **Fichas**: cada nota que só uma jogadora edita é a ficha dela. **Do grupo**: o que a mesa toda edita.
+- **Só você vê:** **Ocultas**, as notas que ninguém vê ainda, cada uma com **Liberar**, e **Liberar tudo**; o olho de **Mostrar à mesa** em cada nota; e **Ver como jogador**.
+
+Cada jogadora vê o painel dela: o servidor monta cada lista para quem olha, e uma nota que ela não vê não aparece em linha nenhuma — nem na sessão, nem nas Novidades, nem nas Fichas.
+
+**Mostrar à mesa.** No painel, ou com o botão direito numa nota, imagem ou board da mesa › **Mostrar à mesa**: um cartão aparece sobre a janela de cada jogadora que vê aquele arquivo, com **Abrir** e **Fechar** (Esc também fecha); no celular ele sobe do pé da tela. Se a nota estiver oculta, o Verso pergunta antes e, com **Liberar e mostrar**, a libera para a mesa toda e então mostra. A barra de status diz a quantas jogadoras foi.
+
+**Avisos de novidade.** Quando você libera notas, cada jogadora que ganhou alguma recebe **um aviso** por vez que você liberou: *Novo: Diário do farol foi revelado*, com **Abrir**, ou *5 notas reveladas* para um **Liberar tudo**, com **Ver no painel**. É o tipo **Revelações** em Ajustes › Notificações. Quem não ganhou nada não recebe nada, nem um número.
+
+**Ver como jogador.** No painel, **Ver como jogador** › o nome de uma jogadora abre outra janela com a mesa **exatamente como ela vê**: as notas dela, os links com cadeado, o board sem os alfinetes secretos, o painel dela. Quem monta é o servidor, pelos olhos dela; a janela é **só para olhar** (não escreve, não rola, não entra na mesa por ela) e vale por uma hora. Uma faixa no alto diz *Vendo como Ana: só para olhar*.
+
+**Revelar um alfinete secreto.** Num board da mesa, selecione um alfinete marcado **Oculto dos leitores** ([[20 - Board e Relações]]) › **Revelar…**: **À mesa toda** tira a marca de secreto (fica no arquivo do board, e aparece no Obsidian); **A jogadores escolhidos** marca uma jogadora de cada vez, e só elas veem o alfinete sobre o board — isso fica no servidor, e o arquivo não muda. Uma jogadora vê a nota do alfinete só se a nota também foi liberada para ela.
+
+---
+
 ## Limites da mesa
 
 Em **Avançado: limites da mesa** (recolhido; cada campo salva ao sair dele ou com Enter e diz **Salvo** ao lado): quantas entradas o registro da [[25 - A Mesa|Mesa]] guarda (de 1.000 a 200.000; 20.000 de início) e o tamanho de um arquivo nela — imagem, PDF ou áudio (de 1 a 30 MB; 10 de início). Passando do limite do registro, saem as mais antigas que não estão fixadas. Cada mesa tem o seu registro e os seus limites: o ajuste de uma não muda a outra.
