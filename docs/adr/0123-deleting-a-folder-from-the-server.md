@@ -117,7 +117,20 @@ other owner could be named from the console).
   `POST …/purge`), `db/folder_bin.rs` (schema 25), `admin::acts::remove_account_with`
   (`DELETE /api/admin/accounts/{id}?folders=trash|give&to=`), the access
   rule `Action::DeleteFolder`, `verso_fs::server::remove_folder`. Tests:
-  `tests_folder_bin.rs`.
+  `tests_folder_bin.rs`; and `tests_folder_bin_leaks.rs` (2026-11-16): a
+  table's folder deleted with its players at the table, a lens open on a
+  player's eyes and a read link — every door then tried by everyone who
+  had one (the open windows' notes, rooms, table, campaign and sync
+  commands, a window opened again, the lens's page, socket and files, the
+  read link's page and files, `/f/`, the lists, the owner's members, shares
+  and audit) answers nothing and carries no word of the notes; restored,
+  the doors open again. Seen failing with `Db::folder` not skipping the
+  trash. The schema migration is slot 25 (`folder_bin::FOLDER_BIN`); the
+  table play's 26 came first on the branch.
+- Integrated onto `feat/after-beta3` on 2026-11-16 from the stopped
+  agent's work. A device's sync turned off by the deletion stays off after
+  a restore until the person turns it on again (item 4: nothing turns it
+  on from the server; the window says how).
 - App: `app/src-tauri/src/folder_bin.rs`; sync turns off in `sync/task.rs`.
 - Window: `app/ui/src/folderBin.ts` (the dialog and the folder trash), the
   tree root's menu, Settings › Servers, the browser's list of folders

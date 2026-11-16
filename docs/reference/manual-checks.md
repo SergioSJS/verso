@@ -1827,10 +1827,10 @@ The room, the refusals and the projection run against a real server in `crates/v
 
 ## Deleting a folder from the server (ADR 0123, V.57, 2026-11-15)
 
-The rule, the routes, the folder trash, the sweep, the purge and the account removal with folders run against a real server in `tests_folder_bin.rs`; the dialogs in the harness and Playwright. What only the real apps show:
+The rule, the routes, the folder trash, the sweep, the purge and the account removal with folders run against a real server in `tests_folder_bin.rs` and `tests_folder_bin_leaks.rs`; the dialogs against a real server in `e2e-server/zz-folder-delete.spec.mjs` (Docker). What only the real apps show:
 
 1. **The real app's Settings › Servers** (A, the Mac against a UniVerso): *Apagar do servidor…* on a folder you own opens the dialog; with the proof older than ten minutes the proof dialog appears (the system's Touch ID / password on a device-key connection), then the folder moves to *Lixeira de pastas* and can be restored from there.
-2. **A second device's sync turns off and keeps its files** (A, a second computer syncing the folder): after the deletion its sync shows *Desligada: a pasta foi apagada do servidor em …*, every file is still on its disk, and nothing is written to or deleted from it; after the restore its sync turns on by itself.
+2. **A second device's sync turns off and keeps its files** (A, a second computer syncing the folder): after the deletion its sync shows *Desligada: a pasta foi apagada do servidor em …*, every file is still on its disk, and nothing is written to or deleted from it; after the restore its sync stays off until it is turned on again in *Ajustes › Sincronizar*, and then it compares and syncs without deleting anything.
 3. **The phone at 390 × 844** (A): long-press the top of the file tree: *Apagar esta pasta do servidor…* is reachable and the dialog fits the screen with its button above the keyboard; the *Open another folder* dialog in the phone's browser shows the folder trash with its restore.
 4. **Windows** (A, the Windows device): the same sync shutdown and restore; the folder's directory on the server removed by *Delete now* leaves nothing of it.
 
