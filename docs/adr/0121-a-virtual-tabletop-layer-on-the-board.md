@@ -787,7 +787,8 @@ Rules that follow from (a):
     server** (the maintainer: *"A"*): a pure function in `verso-core` (no
     IO; the same code in the app-as-server, 0117). With it, **the projection
     itself (`see`, `shape_canvas`) moves from `verso-server` to
-    `verso-core`** (I6) — **first, as its own step T0b** (N-I12): a pure
+    `verso-core`** (I6) — **first, as its own step T0b** (N-I12) (built 2026-11-16:
+    `verso_core::board_sight`): a pure
     move before T1, same tests, `board_sight_tests.rs` unchanged as the
     proof, so the steps that change the projection (T1, T4, T5 …) change it
     in one place — so the desktop's play view and player window show,
@@ -1195,7 +1196,7 @@ was decided.)
 | # | Step | Size | Needs |
 |---|---|---|---|
 | T0 | Key allowlist in the projection: top level (built), then nodes', edges' and drawn elements' `verso`; **first the inventory of every key the code writes there, with a test that fails on an unclassified key** (item 1); `check` refuses a non-game-master's put carrying or changing a key outside the allowlist (Q0's rules); canary test | S–M | — (built: top level `942359ac`; nodes', edges' and drawn elements' keys and the refusal 2026-11-16, item 1) |
-| T0b | The projection (`see`, `shape_canvas`) moves from `verso-server` to `verso-core`: a pure move, same tests, `board_sight_tests.rs` unchanged as the proof (item 10) | S | T0 |
+| T0b | The projection (`see`, `shape_canvas`) moves from `verso-server` to `verso-core`: a pure move, same tests, `board_sight_tests.rs` unchanged as the proof (item 10); **built 2026-11-16 (`db1461ae`)** | S | T0 |
 | T1 | Scenes (a group with `verso.scene`, naming its map node) and their grid: square and hex, alignment, snap, numbers; fail-closed drift record (group box, map node's id and box, picture hash); **inside a scene's box a non-game-master changes nothing** (Q3's refusal half); an equal projection sends nothing (item 1) | M | T0, T0b |
 | T2 | Table players who only see a board in a read-only shadow (Q8; the first reading's T7a): **measuring first** (six shadows on VM 107; the phone joining) | M | — |
 | T3 | Ruler in units, live; Q14's presence rule | S | T1; shared with readers after T2 |
