@@ -424,7 +424,9 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                             .filter_map(Json::as_str)
                             .any(|id| hidden.nodes.contains(id))
                     };
-                    !(touches("fromNode") || touches("toNode"))
+                    // An edge marked secret itself is left out, as a
+                    // player's projection leaves it (fail closed).
+                    !(node_is_secret(e) || touches("fromNode") || touches("toNode"))
                 });
                 for edge in items.iter_mut() {
                     crate::canvas_keys::cut(crate::canvas_keys::Kind::Edge, edge);
@@ -807,6 +809,16 @@ mod tests {
     /// ADR 0121 T0's second half (decided 2026-11-16): of a node, an edge
     /// and a drawn element a reader is served only the keys the inventory
     /// (`canvas_keys`) classes, and JSON Canvas's own.
+    /// An edge marked secret itself reaches no reader, as it reaches no
+    /// player (fail closed; Verso writes no such edge today).
+    #[test]
+    fn an_edge_marked_secret_is_left_out_for_a_reader() {
+        let board = r#"{"nodes":[{"id":"a","type":"text","text":"a","x":0,"y":0,"width":9,"height":9},{"id":"b","type":"text","text":"b","x":20,"y":0,"width":9,"height":9}],"edges":[{"id":"zqedge","fromNode":"a","toNode":"b","verso":{"secret":true}},{"id":"open","fromNode":"b","toNode":"a"}]}"#;
+        let shown = project(board);
+        assert!(!shown.contains("zqedge"), "{shown}");
+        assert!(shown.contains("\"open\""), "{shown}");
+    }
+
     #[test]
     fn a_reader_is_served_only_the_keys_the_inventory_knows() {
         use crate::canvas_keys::{EDGE_CANVAS, EDGE_SERVED, NODE_CANVAS, NODE_SERVED};
