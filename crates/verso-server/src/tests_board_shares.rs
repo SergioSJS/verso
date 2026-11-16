@@ -812,3 +812,29 @@ fn a_board_that_writes_its_nodes_twice_crosses_a_share_as_the_window_reads_it() 
         }
     });
 }
+
+/// A reader of a share follows the board's file, not a room (ADR 0121 T2):
+/// the file it is served keeps the board's drawing, so a stroke the owner
+/// drew reaches the reader — a doubt left by the T2 fix of 2026-11-16.
+#[test]
+fn a_reader_of_a_share_is_served_the_boards_drawing() {
+    block_on(async {
+        let mut r = cast_as(false, "reader").await;
+        let first = r.owner.call("read_text", json!({ "path": BOARD })).await;
+        let mut v: Value = serde_json::from_str(first["ok"]["text"].as_str().unwrap()).unwrap();
+        v["verso"] = json!({ "version": 1, "drawing": [
+            { "id": "zstroke", "type": "freedraw", "x": 1, "y": 1, "points": [[0, 0], [3, 4]] }
+        ] });
+        let wrote = r
+            .owner
+            .call(
+                "write_text",
+                json!({ "path": BOARD, "text": v.to_string(), "revision": first["ok"]["revision"] }),
+            )
+            .await;
+        assert!(wrote.get("ok").is_some(), "{wrote}");
+        let (read, _) = exchange(&mut r.ana, "read_text", json!({ "path": REL }), OUTSIDE).await;
+        let shown: Value = serde_json::from_str(read["ok"]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(shown["verso"]["drawing"][0]["id"], "zstroke", "{read}");
+    });
+}
