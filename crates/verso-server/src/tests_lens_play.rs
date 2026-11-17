@@ -49,9 +49,6 @@ fn scene() -> Value {
         "grid": { "type": "square", "size": 70, "origin": [0, 0], "unit": "ft", "distance": 5, "snap": true, "zqgridkey": 1 },
         "map": "zqsecretmap",
         "anchor": { "size": [800, 600], "box": [0, 0, 800, 600], "hash": "zqanchorhash" },
-        // The scene's lower right corner covered (ADR 0121 T11a): a card
-        // there never reaches the window either.
-        "fog": { "v": 1, "ops": [["rect", "cover", 600, 400, 200, 200]], "zqfog": 1 },
         "walls": [["zqwall"]] })
 }
 
@@ -71,8 +68,18 @@ fn nodes() -> Vec<Value> {
     ]
 }
 
+/// The scene's lower right corner covered (ADR 0121 T11a′: a fog item of
+/// the scene): a card there never reaches the window, nor the item.
+fn fog_item() -> Value {
+    json!({ "type": "rectangle", "x": 600, "y": 400, "width": 200, "height": 200, "index": "b0", "locked": true, "opacity": 0,
+        "customData": { "verso": { "fog": { "of": "s", "n": 1, "op": ["rect", "cover", 600, 400, 200, 200] } } } })
+}
+
 fn board() -> String {
-    json!({ "nodes": nodes(), "edges": [], "verso": { "version": 1 } }).to_string()
+    let mut item = fog_item();
+    item["id"] = json!("zqfogitem");
+    json!({ "nodes": nodes(), "edges": [], "verso": { "version": 1, "drawing": [item] } })
+        .to_string()
 }
 
 fn element(n: &Value, index: usize) -> Value {
@@ -103,6 +110,7 @@ async fn master_draws(m: &mut Mesa) -> yrs::Doc {
             put(&copy.doc, id, 1, 5, &element(n, i))
         })
         .collect();
+    updates.push(put(&copy.doc, "zqfogitem", 1, 5, &fog_item()));
     updates.push(seeded(&copy.doc));
     let seed = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
     let (sent, _) = send(&mut m.owner, &seed, &[]).await;

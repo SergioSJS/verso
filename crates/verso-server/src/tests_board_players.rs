@@ -39,6 +39,7 @@ pub(crate) const LEAKS: &[&str] = &[
     "Barão Zq",
     "zqbody",
     "zqhidcolor",
+    "zqfogitem",
 ];
 
 /// What Ana does see of the board's text: a secret block of a text card is
@@ -62,6 +63,8 @@ pub(crate) fn file() -> String {
             { "id": "zqdraw", "type": "arrow", "startBinding": { "elementId": "zqpin" }, "x": 1, "y": 1 },
             { "id": "zqlabel", "type": "text", "text": "zqlabeltext", "containerId": "zqdraw" },
             { "id": "free", "type": "rectangle", "x": 9, "y": 9 },
+            { "id": "zqfogitem", "type": "rectangle", "x": 0, "y": 0, "locked": true, "opacity": 0,
+              "customData": { "verso": { "fog": { "of": "nowhere", "n": 1, "op": ["all", "cover"] } } } },
         ] },
     })
     .to_string()
@@ -104,6 +107,12 @@ pub(crate) fn elements() -> Vec<(&'static str, Value)> {
     out.push((
         "free",
         json!({ "type": "rectangle", "index": "ab", "x": 9, "y": 9 }),
+    ));
+    // A stroke of fog (ADR 0121 T11a′), of no scene here: never served.
+    out.push((
+        "zqfogitem",
+        json!({ "type": "rectangle", "index": "ac", "x": 0, "y": 0, "locked": true, "opacity": 0,
+            "customData": { "verso": { "fog": { "of": "nowhere", "n": 1, "op": ["all", "cover"] } } } }),
     ));
     out
 }

@@ -38,8 +38,10 @@ fn scene() -> Value {
         "grid": { "type": "hex-pointy", "size": 70, "origin": [35, 35], "unit": "ft", "distance": 5, "snap": true, "zqgridkey": 1 },
         "map": "zqsecretmap",
         "anchor": { "size": [800, 600], "box": [0, 0, 800, 600], "hash": "zqanchorhash" },
-        // A painted fog that covers nothing (ADR 0121 T11a): served nothing.
-        "fog": { "v": 1, "zqfog": 1 },
+        // A key of a later step (the lights of T12): served nothing. (A
+        // `fog` here is T11a's painted fog, which covers the scene whole
+        // since T11a′.)
+        "lights": { "v": 1, "zqfog": 1 },
         "walls": [["zqwall"]] })
 }
 
@@ -305,11 +307,12 @@ fn a_change_of_what_a_player_is_not_served_of_the_scene_tells_them_nothing() {
         let gm = master_draws(&mut m).await;
         let (_, ana, _) = join(&mut m.ana, CANARIES).await;
         hear(&mut m.ana, 200, CANARIES).await;
-        // Five changes of the fog (a key no player is served): no message.
+        // Five changes of the lights (a key no player is served): no message.
         for n in 0..5_i64 {
             let mut frame = json!({ "type": "frame", "x": 0, "y": 0, "width": 800, "height": 600, "index": "a0", "name": "Cripta",
                 "customData": { "canvas": group() } });
-            frame["customData"]["canvas"]["verso"]["scene"]["fog"] = json!({ "v": 1, "zqfog": n });
+            frame["customData"]["canvas"]["verso"]["scene"]["lights"] =
+                json!({ "v": 1, "zqfog": n });
             let (sent, _) = send(&mut m.owner, &put(&gm, "s", 10 + n, 20 + n, &frame), &[]).await;
             assert!(sent.get("ok").is_some(), "{sent}");
         }
@@ -320,7 +323,7 @@ fn a_change_of_what_a_player_is_not_served_of_the_scene_tells_them_nothing() {
             .collect();
         assert!(
             updates.is_empty(),
-            "the fog's changes were told her: {updates:?}"
+            "the lights' changes were told her: {updates:?}"
         );
         // A change she is served (the grid's size) is told.
         let mut frame = json!({ "type": "frame", "x": 0, "y": 0, "width": 800, "height": 600, "index": "a0", "name": "Cripta",

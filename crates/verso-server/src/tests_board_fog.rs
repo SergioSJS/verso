@@ -2,10 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Manual fog (ADR 0121 item 8, step T11a), against a real server: a canary
-//! per read path of item 14 that a player has. The scene's right half is
-//! covered: a card, a token of a note Ana does not edit, the map; her own
-//! token stands there too and stays hers. The game master's reveal reaches
+//! Manual fog (ADR 0121 item 8, steps T11a and T11a′), against a real
+//! server: a canary per read path of item 14 that a player has. The scene's
+//! right half is covered by two fog items (a rectangle and a brush): a card,
+//! a token of a note Ana does not edit, the map; her own token stands there
+//! too and stays hers. The items themselves — the game master's strokes —
+//! never reach a player on any path, and no player makes, changes or
+//! deletes one. The game master's reveal is one small item more; it reaches
 //! her as the room's change — the card comes into her shadow, no rejoin —
 //! and his cover takes it back the same way.
 
@@ -20,15 +23,41 @@ use crate::tests_board_players::{Copy, PATH, access, edited, exchange, hear, joi
 use crate::tests_campaign::{Mesa, mesa};
 
 /// What only the game master is served while the right half is covered.
-const CANARIES: &[&str] = &["nevoa-oculta", "zqmapa", "zqorc", "zqstroke", "\"cover\""];
+const CANARIES: &[&str] = &[
+    "nevoa-oculta",
+    "zqmapa",
+    "zqorc",
+    "zqstroke",
+    "zqfog",
+    "\"cover\"",
+    "\"reveal\"",
+    "\"op\"",
+];
 
-fn half() -> Value {
-    json!({ "v": 1, "ops": [["rect", "cover", 400, 0, 400, 600], ["brush", "cover", 9, [450, 50, 700, 80]]] })
+/// A fog item of the scene as the game master's window writes it.
+fn fog_item(n: i64, op: Value) -> Value {
+    json!({ "type": "rectangle", "x": 0, "y": 0, "width": 8, "height": 8, "index": format!("c{n}"),
+        "locked": true, "opacity": 0, "strokeColor": "transparent", "backgroundColor": "transparent",
+        "customData": { "verso": { "fog": { "of": "s", "n": n, "op": op } } } })
 }
 
-fn scene(fog: &Value) -> Value {
+/// The right half covered: a rectangle and a brush's stroke.
+fn half() -> Vec<(&'static str, Value)> {
+    vec![
+        (
+            "zqfog1",
+            fog_item(1, json!(["rect", "cover", 400, 0, 400, 600])),
+        ),
+        (
+            "zqfog2",
+            fog_item(2, json!(["brush", "cover", 9, [450, 50, 700, 80]])),
+        ),
+    ]
+}
+
+fn scene() -> Value {
     json!({ "id": "s", "type": "group", "label": "Cripta", "x": 0, "y": 0, "width": 800, "height": 600,
-        "verso": { "scene": { "version": 1, "map": "m", "grid": { "type": "square", "size": 50 }, "fog": fog } } })
+        "verso": { "scene": { "version": 1, "map": "m", "grid": { "type": "square", "size": 50 } } } })
 }
 
 fn token(id: &str, file: &str, x: i64, y: i64, name: &str) -> Value {
@@ -36,9 +65,9 @@ fn token(id: &str, file: &str, x: i64, y: i64, name: &str) -> Value {
         "verso": { "token": { "size": 1, "name": name } } })
 }
 
-fn nodes(fog: &Value) -> Vec<Value> {
+fn nodes() -> Vec<Value> {
     vec![
-        scene(fog),
+        scene(),
         json!({ "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 800, "height": 600 }),
         json!({ "id": "dark", "type": "text", "text": "nevoa-oculta", "x": 500, "y": 100, "width": 120, "height": 60 }),
         json!({ "id": "lit", "type": "text", "text": "aberto", "x": 100, "y": 100, "width": 120, "height": 60 }),
@@ -48,7 +77,15 @@ fn nodes(fog: &Value) -> Vec<Value> {
 }
 
 fn file() -> String {
-    json!({ "nodes": nodes(&half()), "edges": [], "verso": { "version": 1 } }).to_string()
+    let drawing: Vec<Value> = half()
+        .into_iter()
+        .map(|(id, mut e)| {
+            e["id"] = json!(id);
+            e
+        })
+        .collect();
+    json!({ "nodes": nodes(), "edges": [], "verso": { "version": 1, "drawing": drawing } })
+        .to_string()
 }
 
 fn element(n: &Value, index: &str) -> Value {
@@ -92,7 +129,7 @@ async fn staged() -> (Mesa, Doc) {
         .await;
     assert!(made.get("ok").is_some(), "{made}");
     let (_, copy, _) = join(&mut m.owner, &[]).await;
-    let mut updates: Vec<Vec<u8>> = nodes(&half())
+    let mut updates: Vec<Vec<u8>> = nodes()
         .iter()
         .enumerate()
         .map(|(i, n)| {
@@ -101,6 +138,9 @@ async fn staged() -> (Mesa, Doc) {
         })
         .collect();
     updates.push(put(&copy.doc, "pen", 1, 5, &stroke()));
+    for (id, e) in half() {
+        updates.push(put(&copy.doc, id, 1, 5, &e));
+    }
     updates.push(seeded(&copy.doc));
     let seed = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
     let (sent, _) = send(&mut m.owner, &seed, &[]).await;
@@ -134,6 +174,7 @@ fn nothing_under_the_fog_reaches_a_player_on_any_path() {
         let s = ana.element("s").expect("the scene");
         let fog = &s["customData"]["canvas"]["verso"]["scene"]["fog"];
         assert!(fog["bits"].is_string() && fog.get("ops").is_none(), "{fog}");
+        assert!(ana.element("zqfog1").is_none() && ana.element("zqfog2").is_none());
         crate::tests_board_players::clean("her base", &ana.base(), CANARIES);
         for cmd in ["read_text", "read_file_text"] {
             let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), CANARIES).await;
@@ -144,6 +185,7 @@ fn nothing_under_the_fog_reaches_a_player_on_any_path() {
         let (joined, bia, _) = join(&mut m.bia, CANARIES).await;
         assert_eq!(joined["ok"]["read_only"], true, "{joined}");
         assert!(bia.element("lit").is_some() && bia.element("dark").is_none());
+        assert!(bia.element("zqfog1").is_none());
         for cmd in ["read_text", "read_file_text"] {
             let (read, _) = exchange(&mut m.bia, cmd, json!({ "path": PATH }), CANARIES).await;
             assert!(text_of(&read).contains("aberto"), "{cmd}: {read}");
@@ -159,11 +201,18 @@ fn nothing_under_the_fog_reaches_a_player_on_any_path() {
             .decode(piece["ok"]["data"].as_str().unwrap_or_default())
             .unwrap();
         crate::tests_board_players::clean("sync", &String::from_utf8_lossy(&bytes), CANARIES);
+        // No history of a board for a player: a past version is the whole file.
+        for cmd in ["history_list", "history_read", "history_copy"] {
+            let (got, _) = exchange(
+                &mut m.bia,
+                cmd,
+                json!({ "path": PATH, "id": "x", "stamp": "s", "lang": "pt" }),
+                CANARIES,
+            )
+            .await;
+            assert!(got.get("err").is_some(), "{cmd}: {got}");
+        }
     });
-}
-
-fn frame(fog: &Value) -> Value {
-    element(&scene(fog), "a0")
 }
 
 #[test]
@@ -172,14 +221,26 @@ fn a_reveal_and_a_cover_reach_her_as_changes_of_the_room() {
         let (mut m, gm) = staged().await;
         let (_, ana, _) = join(&mut m.ana, CANARIES).await;
         hear(&mut m.ana, 200, CANARIES).await;
-        // The game master reveals the card's corner of the room.
-        let revealed = json!({ "v": 1, "ops": [["rect", "cover", 400, 0, 400, 600], ["rect", "reveal", 480, 80, 200, 120]] });
-        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 2, 9, &frame(&revealed)), &[]).await;
+        // The game master reveals the card's corner of the room: one item
+        // more, a few hundred bytes (T11a′), the scene's node untouched.
+        let stroke = put(
+            &gm,
+            "zqfog3",
+            1,
+            9,
+            &fog_item(3, json!(["rect", "reveal", 480, 80, 200, 120])),
+        );
+        println!(
+            "MEASURE the game master's stroke sends {} bytes",
+            stroke.len()
+        );
+        assert!(stroke.len() < 600, "{}", stroke.len());
+        let (sent, _) = send(&mut m.owner, &stroke, &[]).await;
         assert!(sent.get("ok").is_some(), "{sent}");
         let heard = hear(
             &mut m.ana,
             600,
-            &["zqmapa", "zqorc", "zqstroke", "\"cover\""],
+            &["zqmapa", "zqorc", "zqstroke", "zqfog", "\"op\""],
         )
         .await;
         assert!(
@@ -201,12 +262,13 @@ fn a_reveal_and_a_cover_reach_her_as_changes_of_the_room() {
             "the revealed card came to her"
         );
         // Covered again: it goes from her shadow, again with no rejoin.
-        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 3, 10, &frame(&half())), &[]).await;
+        let cover = fog_item(4, json!(["rect", "cover", 400, 0, 400, 600]));
+        let (sent, _) = send(&mut m.owner, &put(&gm, "zqfog4", 1, 10, &cover), &[]).await;
         assert!(sent.get("ok").is_some(), "{sent}");
         let heard = hear(
             &mut m.ana,
             600,
-            &["zqmapa", "zqorc", "zqstroke", "\"cover\""],
+            &["zqmapa", "zqorc", "zqstroke", "zqfog", "\"op\""],
         )
         .await;
         assert!(
@@ -223,6 +285,49 @@ fn a_reveal_and_a_cover_reach_her_as_changes_of_the_room() {
         let u = yrs::merge_updates_v1([u.as_slice(), edited(&ana.doc, 1).as_slice()]).unwrap();
         let (r, _) = send(&mut m.ana, &u, CANARIES).await;
         assert!(r.get("err").is_some(), "{r}");
+    });
+}
+
+#[test]
+fn no_player_makes_changes_or_deletes_a_fog_item() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let (_, ana, _) = join(&mut m.ana, CANARIES).await;
+        hear(&mut m.ana, 200, CANARIES).await;
+        // A stroke of fog of hers: inside the scene (where she annotates,
+        // T10c), outside it, a reveal or a cover; an item of the game
+        // master's changed or deleted by its id (she was never told it).
+        let mut tries: Vec<(&str, Value, i64)> = Vec::new();
+        for (x, op) in [
+            (100, json!(["rect", "reveal", 0, 0, 800, 600])),
+            (2000, json!(["all", "reveal"])),
+            (100, json!(["rect", "cover", 0, 0, 10, 10])),
+        ] {
+            let mut e = fog_item(9, op);
+            e["x"] = json!(x);
+            tries.push(("hers-fog", e, 1));
+        }
+        let mut changed = fog_item(1, json!(["rect", "reveal", 0, 0, 800, 600]));
+        changed["id"] = json!("zqfog1");
+        tries.push(("zqfog1", changed, 7));
+        let mut deleted = fog_item(1, json!(["rect", "cover", 400, 0, 400, 600]));
+        deleted["isDeleted"] = json!(true);
+        tries.push(("zqfog1", deleted, 8));
+        for (id, mut e, version) in tries {
+            e["id"] = json!(id);
+            let u = put(&ana.doc, id, version, 3, &e);
+            let u = yrs::merge_updates_v1([u.as_slice(), edited(&ana.doc, version).as_slice()])
+                .unwrap();
+            let (r, _) = send(&mut m.ana, &u, CANARIES).await;
+            assert!(r.get("err").is_some(), "{id}: {r}");
+        }
+        // The game master's fog is as he painted it.
+        let whole = m.owner.call("read_text", json!({ "path": PATH })).await;
+        let text = text_of(&whole);
+        assert!(
+            text.contains("zqfog1") && !text.contains("hers-fog"),
+            "{text}"
+        );
     });
 }
 

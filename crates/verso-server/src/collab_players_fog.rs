@@ -83,6 +83,68 @@ pub(super) fn beyond_fog(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board_sight::{Entries, Op, check, lay_over, see};
+
+    /// A fog item of the scene "s" (ADR 0121 T11a′).
+    fn item(id: &str, op: Value, version: i64) -> Value {
+        json!({ "id": id, "type": "rectangle", "x": 10, "y": 10, "width": 8, "height": 8, "version": version, "versionNonce": 1,
+            "locked": true, "opacity": 0, "customData": { "verso": { "fog": { "of": "s", "n": 1, "op": op } } } })
+    }
+
+    fn disk() -> Value {
+        json!({ "nodes": [{ "id": "s", "type": "group", "x": 0, "y": 0, "width": 800, "height": 600,
+                "verso": { "scene": { "version": 1 } } }],
+            "edges": [],
+            "verso": { "version": 1, "drawing": [item("zqfog1", json!(["rect", "cover", 400, 0, 400, 600]), 1)] } })
+    }
+
+    #[test]
+    fn a_players_file_makes_changes_or_deletes_no_fog_item() {
+        let none = |_: &str| None;
+        let sees = |_: &str| true;
+        let d = disk();
+        // Hers, made of what she is served: no item at all.
+        let mut hers = board_sight::shape_canvas(&d, &none);
+        assert!(!hers.to_string().contains("zqfog"), "{hers}");
+        // Laid over the disk, the item she never saw is kept.
+        let out = lay_over(&d, &hers, &none, &sees).expect("laid over");
+        assert!(out.to_string().contains("zqfog1"), "{out}");
+        // A fog item of hers: refused, a reveal or a cover alike.
+        for op in [
+            json!(["all", "reveal"]),
+            json!(["rect", "cover", 0, 0, 9, 9]),
+        ] {
+            let mut with = hers.clone();
+            with["verso"]["drawing"] = json!([item("hersfog", op, 1)]);
+            assert!(lay_over(&d, &with, &none, &sees).is_none());
+        }
+        // The game master's, changed by its id: the disk's stays.
+        hers["verso"]["drawing"] = json!([item("zqfog1", json!(["all", "reveal"]), 9)]);
+        let out = lay_over(&d, &hers, &none, &sees).expect("laid over");
+        assert!(out.to_string().contains("\"cover\""), "{out}");
+        assert!(!out.to_string().contains("\"reveal\""), "{out}");
+    }
+
+    #[test]
+    fn a_players_edit_of_the_room_makes_changes_or_deletes_no_fog_item() {
+        let room: Entries = board_sight::entries_of_canvas(&disk());
+        let sight = see(&room, &|_| None);
+        assert_eq!(sight.class.get("zqfog1"), Some(&Class::Gone));
+        let none = |_: &str| None;
+        let sees = |_: &str| true;
+        let disk_classes = BTreeMap::new();
+        let put = |id: &str, version: i64, op: Value| {
+            let v = item(id, op, version);
+            Op::Put(format!("{id}\n{version}\n1"), v.to_string())
+        };
+        for ops in [
+            vec![put("hersfog", 1, json!(["all", "reveal"]))],
+            vec![put("zqfog1", 2, json!(["all", "reveal"]))],
+            vec![Op::Del("zqfog1\n0\n0".to_owned())],
+        ] {
+            assert!(check(&ops, &room, &sight, &disk_classes, &none, &sees).is_err());
+        }
+    }
 
     fn classes(list: &[(&str, Class)]) -> BTreeMap<String, Class> {
         list.iter().map(|(i, c)| ((*i).to_owned(), *c)).collect()

@@ -203,51 +203,85 @@ fn measured_move_at_four_thousand_walls() {
     );
 }
 
-/// The fog at the bounds (ADR 0121 T11a): a 7,000-unit scene of 4,000
-/// walls, prepared as a dungeon (all covered, 300 rooms revealed), 300
-/// cards and 500 strokes in it. A player's projection with and without the
-/// fog, the first after a fog stroke (a new text: parsed and painted once),
-/// a move's whole check; the bytes of the game master's stroke and of the
-/// scene a player is served. Run with
+/// A fog item of the scene "s" as the game master's window writes it: an
+/// Excalidraw rectangle, locked, drawn by nobody (ADR 0121 T11a′).
+fn fog_item(i: usize, op: &Value) -> Value {
+    json!({ "id": format!("f{i:04}"), "type": "rectangle", "x": 1200.5, "y": 840.5, "width": 300, "height": 260, "angle": 0,
+        "strokeColor": "transparent", "backgroundColor": "transparent", "fillStyle": "solid", "strokeWidth": 1,
+        "strokeStyle": "solid", "roughness": 0, "opacity": 0, "groupIds": [], "frameId": null, "index": "b0Zz",
+        "roundness": null, "seed": 1_234_567_890, "version": 1, "versionNonce": 1, "isDeleted": false,
+        "boundElements": null, "updated": 1_763_400_000_000_i64, "link": null, "locked": true,
+        "customData": { "verso": { "fog": { "of": "s", "n": i, "op": op } } } })
+}
+
+/// The dungeon of T11a's measure as 421 strokes on a 7,000-unit scene: all
+/// covered, 300 rooms revealed, 60 polygons of 20 points, 60 brush strokes
+/// of 40 points.
+fn dungeon() -> Vec<Value> {
+    let mut ops = vec![json!(["all", "cover"])];
+    for i in 0..300 {
+        ops.push(json!([
+            "rect",
+            "reveal",
+            (i % 20) * 340 + 20,
+            (i / 20) * 440 + 20,
+            250,
+            220
+        ]));
+    }
+    for i in 0..60 {
+        let (cx, cy) = (
+            f64::from(i % 10) * 680.0 + 300.0,
+            f64::from(i / 10) * 1100.0 + 400.0,
+        );
+        let pts: Vec<f64> = (0..20)
+            .flat_map(|k| {
+                let a = f64::from(k) * std::f64::consts::TAU / 20.0;
+                let r = if k % 2 == 0 { 180.0 } else { 90.0 };
+                [(cx + r * a.cos()).round(), (cy + r * a.sin()).round()]
+            })
+            .collect();
+        ops.push(json!([
+            "poly",
+            if i % 2 == 0 { "cover" } else { "reveal" },
+            pts
+        ]));
+    }
+    for i in 0..60 {
+        let pts: Vec<i64> = (0..40)
+            .flat_map(|k| [i * 110 + k * 6, 200 + i * 100 + (k * 7) % 50])
+            .collect();
+        ops.push(json!(["brush", "reveal", 40, pts]));
+    }
+    ops
+}
+
+/// The fog at the bounds (ADR 0121 T11a, T11a′): a 7,000-unit scene of
+/// 4,000 walls, prepared as a dungeon of 421 fog items, 300 cards and 500
+/// strokes in it. A player's projection with and without the fog, the first
+/// after a fog stroke (one item more: laid on the kept squares), the first
+/// after a rectangle that drops the strokes it covers (painted again), a
+/// move's whole check; the bytes the game master's stroke sends (the room's
+/// update of its one item) and of the scene a player is served. Run with
 /// `cargo test -p verso-server --release measured_fog -- --ignored --nocapture`.
 #[test]
-#[ignore = "a measurement for ADR 0121 T11a: cargo test -p verso-server --release measured_fog -- --ignored --nocapture"]
+#[ignore = "a measurement for ADR 0121 T11a′: cargo test -p verso-server --release measured_fog -- --ignored --nocapture"]
 fn measured_fog_at_four_thousand_walls() {
     let mut segs = Vec::new();
     for i in 0..4000 {
         let (cx, cy) = (f64::from(i % 63) * 110.0, 1000.0 + f64::from(i / 63) * 90.0);
         segs.push(json!({ "id": format!("w{i}"), "line": [cx, cy, cx + 60.0, cy + 30.0] }));
     }
-    let rooms: Vec<Value> = (0..300)
-        .map(|i| {
-            json!([
-                "rect",
-                "reveal",
-                (i % 20) * 340 + 20,
-                (i / 20) * 440 + 20,
-                250,
-                220
-            ])
-        })
+    let ops = dungeon();
+    let fog: Vec<Value> = ops
+        .iter()
+        .enumerate()
+        .map(|(i, o)| fog_item(i, o))
         .collect();
-    let fog = |extra: usize| {
-        let mut ops = rooms.clone();
-        for k in 0..extra {
-            ops.push(json!([
-                "brush",
-                "reveal",
-                30,
-                [100 + k * 10, 100, 400, 300]
-            ]));
-        }
-        json!({ "v": 1, "base": "covered", "ops": ops })
-    };
-    let with_fog = |extra: usize| {
-        let mut s = sized(json!({ "version": 1, "segments": segs }), 7000);
-        s["customData"]["canvas"]["verso"]["scene"]["fog"] = fog(extra);
-        s
-    };
-    let mut items = vec![with_fog(0), token(70, 1)];
+    let mut items = vec![
+        sized(json!({ "version": 1, "segments": segs }), 7000),
+        token(70, 1),
+    ];
     for i in 0..300 {
         items.push(json!({ "id": format!("c{i}"), "type": "embeddable", "x": (i % 30) * 230, "y": (i / 30) * 690, "width": 200, "height": 100,
             "version": 1, "versionNonce": 1,
@@ -257,10 +291,10 @@ fn measured_fog_at_four_thousand_walls() {
         items.push(json!({ "id": format!("p{i}"), "type": "freedraw", "x": (i % 50) * 140, "y": (i / 50) * 690 + 300, "width": 60, "height": 20,
             "version": 1, "versionNonce": 1, "strokeWidth": 2, "points": [[0, 0], [30, 10], [60, 20]] }));
     }
-    let r = room(&items);
-    let mut bare = items.clone();
-    bare[0] = sized(json!({ "version": 1, "segments": segs }), 7000);
-    let r_bare = room(&bare);
+    let r_bare = room(&items);
+    let mut with: Vec<Value> = items.clone();
+    with.extend(fog.iter().cloned());
+    let r = room(&with);
     let mine = |n: &str| n == "Livre.md";
     let runs = 20_u32;
     let time = |room: &Entries| {
@@ -274,17 +308,29 @@ fn measured_fog_at_four_thousand_walls() {
     };
     let (fogged, shown_fog) = time(&r);
     let (plain, shown_plain) = time(&r_bare);
-    // The first projection after a stroke: a new text of the scene.
+    // The first projection after a stroke: one item more.
     let mut cold = std::time::Duration::ZERO;
-    for k in 1..=5 {
-        let mut it = items.clone();
-        it[0] = with_fog(k);
-        let rk = room(&it);
+    let mut grown = with.clone();
+    for k in 0..5 {
+        grown.push(fog_item(
+            421 + k,
+            &json!(["brush", "reveal", 30, [100 + k * 10, 100, 400, 300]]),
+        ));
+        let rk = room(&grown);
         let t = std::time::Instant::now();
         let _ = see_own(&rk, &|_| None, &mine);
         cold += t.elapsed();
     }
     let cold = cold / 5;
+    // A rectangle that drops the strokes it covers: painted again.
+    let mut dropped = with.clone();
+    dropped[items.len() + 1]["isDeleted"] = json!(true);
+    dropped[items.len() + 1]["version"] = json!(2);
+    dropped.push(fog_item(500, &json!(["rect", "reveal", 0, 0, 400, 300])));
+    let rd = room(&dropped);
+    let t = std::time::Instant::now();
+    let _ = see_own(&rd, &|_| None, &mine);
+    let repaint = t.elapsed();
     let sight = see_own(&r, &|_| None, &mine);
     let disk = BTreeMap::new();
     let lenses: crate::board_sight::Lenses<'_> = (&|_| None, &|_| true);
@@ -295,11 +341,11 @@ fn measured_fog_at_four_thousand_walls() {
         own: &mine,
     };
     let (k, j) = served_move(140, 2);
-    let ops = [Op::Put(k, j), Op::Del("t\n1\n1".to_owned())];
-    let _ = check_with(&ops, &r, &sight, &disk, lenses, Some(&m));
+    let ops_move = [Op::Put(k, j), Op::Del("t\n1\n1".to_owned())];
+    let _ = check_with(&ops_move, &r, &sight, &disk, lenses, Some(&m));
     let t = std::time::Instant::now();
     for _ in 0..runs {
-        assert!(check_with(&ops, &r, &sight, &disk, lenses, Some(&m)).is_ok());
+        assert!(check_with(&ops_move, &r, &sight, &disk, lenses, Some(&m)).is_ok());
     }
     let check = t.elapsed() / runs;
     let scene_served = sight
@@ -307,8 +353,22 @@ fn measured_fog_at_four_thousand_walls() {
         .iter()
         .find(|(k, _)| k.starts_with("s\n"))
         .map_or(0, |(_, v)| v.len());
+    assert!(
+        sight.shown.keys().all(|k| !k.starts_with('f')),
+        "no fog item served"
+    );
+    // The room's update of one stroke, as the game master's window sends it.
+    let doc = yrs::Doc::new();
+    let sent = |op: Value| {
+        crate::collab_board::tests::put(&doc, "f9999", 1, 1, &fog_item(9999, &op)).len()
+    };
+    let (rect_b, poly_b, brush_b) = (
+        sent(ops[1].clone()),
+        sent(ops[301].clone()),
+        sent(ops[361].clone()),
+    );
     println!(
-        "MEASURE fog at 4,000 walls, 300 cards, 500 strokes: a player's projection {fogged:?} with the fog ({shown_fog} shown), {plain:?} without ({shown_plain} shown); the first after a stroke {cold:?}; a move's whole check {check:?}; the game master's stroke sends the scene's node, {} bytes; a player is served the scene in {scene_served} bytes",
-        with_fog(1).to_string().len()
+        "MEASURE fog at 4,000 walls, 300 cards, 500 strokes, 421 fog items: a player's projection {fogged:?} with the fog ({shown_fog} shown), {plain:?} without ({shown_plain} shown); the first after a stroke {cold:?}, after a rectangle that drops a stroke {repaint:?}; a move's whole check {check:?}; the game master's stroke sends {rect_b} bytes (a rectangle), {poly_b} (a polygon of 20 points), {brush_b} (a brush of 40 points), where the scene's node was {} bytes; a player is served the scene in {scene_served} bytes",
+        items[0].to_string().len()
     );
 }

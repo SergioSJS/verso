@@ -44,6 +44,7 @@ const READER_LEAKS: &[&str] = &[
     "zqblock",
     "Mundo Zq",
     "zqsecretdraw",
+    "zqfogitem",
 ];
 
 /// The game master's room, the board drawn in; Bia only sees it.
@@ -57,7 +58,7 @@ async fn table(m: &mut Mesa) -> Doc {
 fn a_player_who_only_sees_the_board_follows_it_live_in_a_read_only_shadow() {
     crate::tests::block_on(async {
         let mut m = mesa().await;
-        assert_eq!(LEAKS.len(), 7);
+        assert_eq!(LEAKS.len(), 8);
         let gm = table(&mut m).await;
 
         let (joined, bia, events) = join(&mut m.bia, READER_LEAKS).await;
