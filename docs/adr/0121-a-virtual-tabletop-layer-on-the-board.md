@@ -787,6 +787,37 @@ Rules that follow from (a):
    fails, storage per wall group or outside the node is the alternative — a
    format question found in T8, before T11 builds on it.
 
+   **Measured (T8, 2026-11-17; a Mac, `tests_board_scene_walls.rs`,
+   `measured_walls_four_thousand_segments`, run with `--ignored
+   --nocapture`).** A scene of 4,000 segments in the shape `walls.ts`
+   writes (an id and a four-number line each, every tenth a door), the
+   scene's group in a room with 300 other cards:
+
+   | What | At 4,000 segments |
+   |---|---|
+   | The scene node's JSON (`customData.canvas`) | 209,335 bytes (about 52 per segment) |
+   | The room's update for **one door toggled** (the whole element is one entry of the room, so the whole node travels) | 209,516 bytes; **279,356 bytes** as the `collab_update` frame (base64, no compression on the socket) |
+   | The same toggle at 200 / 500 / 1,000 / 2,000 segments (by the per-segment size) | about 14 / 35 / 70 / 140 KB as a frame |
+   | The server's projection of the room, **per player shadow**, on every update | 6.3 ms in a release build (30 ms in debug), 300 cards included |
+   | What a player is told of the toggle | nothing (an equal projection sends nothing, N-I5); the scene they are served is 347 bytes |
+
+   So a toggle costs one whole node to the server and to every other device
+   of the game master, about 0.28 MB at the cap, and about 6 ms of server
+   time for each player shadow, no byte of it to a player. A Watabou
+   dungeon is a few hundred segments (tens of KB per toggle). Not measured:
+   VM 107 and the phone (listed in `docs/reference/manual-checks.md`).
+   **The cap's case is hundreds of KB per toggle, the figure that sends the
+   format back to him.** Alternatives, none chosen (`[OPEN]`, item 18 of
+   Status): (a) keep the node and lower `WALLS_MOST` (1,000 segments is
+   about 70 KB a toggle); (b) a door's open and locked state is session
+   state, like the initiative and the explored area (item 1, 0012): kept
+   outside the file (the server's database, a tiny message per toggle), the
+   geometry staying in the node, edited rarely and in preparation; (c) the
+   walls in several entries of the room (one per room or per 250 segments,
+   a toggle sending about 13 KB), which needs an element of the room that
+   is not a node Obsidian shows. Any of them moves `verso.scene.walls`'
+   shape, so it is decided before T11 builds on it.
+
 8. **Manual fog.** `[PROPOSED]` tools: the game master covers and reveals
    with rectangle, polygon, brush and cells (room-from-walls once walls
    exist), "cover all", "reveal all"; half-transparent to the game master,
@@ -1799,8 +1830,9 @@ in its item; nothing here is decided until he answers):
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
 | 16 | Lit outlines implying where an unseen light stands: accepted or not (`[OPEN]`) | item 11 | T13 |
 | 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3) | item 5 | T10 |
+| 18 | **The walls' format at the cap**: a door toggle sends the whole scene node, 0.28 MB at 4,000 segments (item 7, "Measured"): keep and lower the bound, keep a door's state outside the file, or split the walls into several entries of the room | item 7 | T8's editor, T11 |
 
-Items 1–10 are the ones the coordinating session named; 11–17 are the
+Items 1–10 are the ones the coordinating session named; 11–18 are the
 second reading's other questions for him.
 
 - **Q0** a scene — a `group` with `verso.scene` plus its play view; a scene
