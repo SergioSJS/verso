@@ -11,9 +11,9 @@
 
 use super::*;
 use verso_contract::{
-    DoorsChange, FogMap, FogTile, FogTileAt, FogTilesState, FogUpload, InitiativeChange,
-    TableDashboard, TableDoors, TableInitiative, TableLens, TablePauses, TablePins, TableRecap,
-    TableSession, TableShowResult,
+    DoorsChange, FogCleared, FogMap, FogTile, FogTileAt, FogTilesState, FogUpload,
+    InitiativeChange, SightDrag, TableDashboard, TableDoors, TableInitiative, TableLens,
+    TablePauses, TablePins, TableRecap, TableSession, TableShowResult, TableSight,
 };
 
 fn no_table() -> ContractError {
@@ -211,5 +211,90 @@ pub fn table_fog_tiles_put(
     upload: FogUpload,
 ) -> Result<FogTilesState, ContractError> {
     let _ = (table, board, scene, upload);
+    Err(no_table())
+}
+
+/// "Reset fog" (ADR 0121 item 8, T12): a scene back to how the game master
+/// prepared it — the explored memory and the ghosts cleared (his alone).
+#[tauri::command]
+#[specta::specta]
+pub fn table_fog_reset(
+    table: Option<String>,
+    board: String,
+    scene: String,
+) -> Result<FogCleared, ContractError> {
+    let _ = (table, board, scene);
+    Err(no_table())
+}
+
+/// "Forget explored": a scene's explored memory cleared, its ghosts kept
+/// (the game master's alone).
+#[tauri::command]
+#[specta::specta]
+pub fn table_fog_forget(
+    table: Option<String>,
+    board: String,
+    scene: String,
+) -> Result<FogCleared, ContractError> {
+    let _ = (table, board, scene);
+    Err(no_table())
+}
+
+/// The fog's scope of a scene about to change: the memories merged as the
+/// dialog says (the game master's alone; `to` is `player`, `party` or
+/// `token`).
+#[tauri::command]
+#[specta::specta]
+pub fn table_sight_scope(
+    table: Option<String>,
+    board: String,
+    scene: String,
+    to: String,
+) -> Result<FogCleared, ContractError> {
+    let _ = (table, board, scene, to);
+    Err(no_table())
+}
+
+/// One ghost of a token removed from every unit of a scene (the game
+/// master's alone).
+#[tauri::command]
+#[specta::specta]
+pub fn table_ghost_remove(
+    table: Option<String>,
+    board: String,
+    scene: String,
+    token: String,
+) -> Result<FogCleared, ContractError> {
+    let _ = (table, board, scene, token);
+    Err(no_table())
+}
+
+/// One token's sight as its player is served it, or every player's sight
+/// put together (the game master's and a co-game-master's).
+#[tauri::command]
+#[specta::specta]
+pub fn table_sight_view(
+    table: Option<String>,
+    board: String,
+    scene: String,
+    token: Option<String>,
+) -> Result<TableSight, ContractError> {
+    let _ = (table, board, scene, token);
+    Err(no_table())
+}
+
+/// A live drag's place fed to sight (a scene whose sight follows the drag),
+/// judged on the server; `end` when the drag ends.
+#[tauri::command]
+#[specta::specta]
+pub fn table_sight_drag(
+    table: Option<String>,
+    board: String,
+    token: String,
+    x: f64,
+    y: f64,
+    end: Option<bool>,
+) -> Result<SightDrag, ContractError> {
+    let _ = (table, board, token, x, y, end);
     Err(no_table())
 }

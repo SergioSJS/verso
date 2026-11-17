@@ -949,6 +949,37 @@ export const commands = {
 	 */
 	tableFogTilesPut: (table: string | null, board: string, scene: string, upload: FogUpload) => typedError<FogTilesState, ContractError>(__TAURI_INVOKE("table_fog_tiles_put", { table, board, scene, upload })),
 	/**
+	 *  "Reset fog" (ADR 0121 item 8, T12): a scene back to how the game master
+	 *  prepared it — the explored memory and the ghosts cleared (his alone).
+	 */
+	tableFogReset: (table: string | null, board: string, scene: string) => typedError<FogCleared, ContractError>(__TAURI_INVOKE("table_fog_reset", { table, board, scene })),
+	/**
+	 *  "Forget explored": a scene's explored memory cleared, its ghosts kept
+	 *  (the game master's alone).
+	 */
+	tableFogForget: (table: string | null, board: string, scene: string) => typedError<FogCleared, ContractError>(__TAURI_INVOKE("table_fog_forget", { table, board, scene })),
+	/**
+	 *  The fog's scope of a scene about to change: the memories merged as the
+	 *  dialog says (the game master's alone; `to` is `player`, `party` or
+	 *  `token`).
+	 */
+	tableSightScope: (table: string | null, board: string, scene: string, to: string) => typedError<FogCleared, ContractError>(__TAURI_INVOKE("table_sight_scope", { table, board, scene, to })),
+	/**
+	 *  One ghost of a token removed from every unit of a scene (the game
+	 *  master's alone).
+	 */
+	tableGhostRemove: (table: string | null, board: string, scene: string, token: string) => typedError<FogCleared, ContractError>(__TAURI_INVOKE("table_ghost_remove", { table, board, scene, token })),
+	/**
+	 *  One token's sight as its player is served it, or every player's sight
+	 *  put together (the game master's and a co-game-master's).
+	 */
+	tableSightView: (table: string | null, board: string, scene: string, token: string | null) => typedError<TableSight, ContractError>(__TAURI_INVOKE("table_sight_view", { table, board, scene, token })),
+	/**
+	 *  A live drag's place fed to sight (a scene whose sight follows the drag),
+	 *  judged on the server; `end` when the drag ends.
+	 */
+	tableSightDrag: (table: string | null, board: string, token: string, x: number | null, y: number | null, end: boolean | null) => typedError<SightDrag, ContractError>(__TAURI_INVOKE("table_sight_drag", { table, board, token, x, y, end })),
+	/**
 	 *  Sign in to a server through the browser (`gh auth login`'s way): the
 	 *  server gives a code, which the window copies to the clipboard before it
 	 *  opens the server's page (`server_sign_in_page`), where the person
@@ -3070,6 +3101,18 @@ export type FocusesSummary_Serialize = {
 };
 
 /**
+ *  What the game master's fog acts answer (`table_fog_reset`,
+ *  `table_fog_forget`, `table_sight_scope`, `table_ghost_remove`): how many
+ *  kept areas or ghosts they changed.
+ */
+export type FogCleared = {
+	table: string,
+	board: string,
+	scene: string,
+	cleared: number,
+};
+
+/**
  *  A scene's map as tiles (`table_fog_map`): the picture's size, its
  *  pyramid, and where it lies on the board (fitted in its map node).
  */
@@ -5059,6 +5102,31 @@ export type SharedStorage = {
 	folders: string[],
 };
 
+/**
+ *  What `table_sight_drag` answers: whether the place fed sight (a place
+ *  the judge refused, or past the pace, feeds nothing — never why, nor
+ *  where a wall is).
+ */
+export type SightDrag = {
+	taken: boolean,
+};
+
+/**
+ *  A ghost as a view shows it: where a token was last seen (relative to the
+ *  scene's corner) and its public face then.
+ */
+export type SightGhost = {
+	id: string,
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+	/**  The face's name, empty when it has none. */
+	name: string,
+	/**  The face's picture, empty when it has none. */
+	image: string,
+};
+
 /**  Why a note that links to what moved got no rewrite. */
 export type SkipReason = 
 /**  A placeholder: present, content not downloaded (ADR 0043). */
@@ -5751,6 +5819,29 @@ export type TableShown = {
 	path: string,
 	/**  The game master's name. */
 	by: string,
+};
+
+/**
+ *  What `table_sight_view` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner), as the bits of a
+ *  served fog — packed eight to a byte, the first square in the lowest bit,
+ *  deflated (zlib) in base64 — and the ghosts.
+ */
+export type TableSight = {
+	table: string,
+	board: string,
+	scene: string,
+	step: number | null,
+	cols: number,
+	rows: number,
+	/**
+	 *  The squares covered to the token's player (painted, or neither in
+	 *  sight nor explored); empty for every player's sight put together.
+	 */
+	covered: string,
+	/**  The squares in sight. */
+	sight: string,
+	ghosts: SightGhost[],
 };
 
 /**

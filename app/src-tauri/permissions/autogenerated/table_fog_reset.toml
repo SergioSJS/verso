@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-fog-reset"
+description = "Enables the table_fog_reset command without any pre-configured scope."
+commands.allow = ["table_fog_reset"]
+
+[[permission]]
+identifier = "deny-table-fog-reset"
+description = "Denies the table_fog_reset command without any pre-configured scope."
+commands.deny = ["table_fog_reset"]

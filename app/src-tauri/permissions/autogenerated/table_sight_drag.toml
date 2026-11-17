@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-sight-drag"
+description = "Enables the table_sight_drag command without any pre-configured scope."
+commands.allow = ["table_sight_drag"]
+
+[[permission]]
+identifier = "deny-table-sight-drag"
+description = "Denies the table_sight_drag command without any pre-configured scope."
+commands.deny = ["table_sight_drag"]

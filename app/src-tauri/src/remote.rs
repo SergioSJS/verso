@@ -117,6 +117,12 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "table_fog_tiles_get"
                 | "table_fog_tiles"
                 | "table_fog_tiles_put"
+                | "table_fog_reset"
+                | "table_fog_forget"
+                | "table_sight_scope"
+                | "table_ghost_remove"
+                | "table_sight_view"
+                | "table_sight_drag"
         )
 }
 
