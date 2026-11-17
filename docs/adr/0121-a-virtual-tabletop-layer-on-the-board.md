@@ -690,7 +690,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    play view (the board is in Excalidraw's view mode for her: nothing is
    selected there); (5) a room no window drew in yet (the game master has
    not opened the board) holds no token to move: her move is refused until
-   one does; (6) the pause is checked in the window too, so a player's move
+   one does (**accepted by the maintainer 2026-11-17**: *"ta ok assim"*, the game master opens the board in play anyway); (6) the pause is checked in the window too, so a player's move
    in a paused scene is said at once and not sent; (7) a co-game-master is
    not refused by the pause (the decided text says *the game master moves
    anything* and that she *moves any token*; whether the pause stops her is
