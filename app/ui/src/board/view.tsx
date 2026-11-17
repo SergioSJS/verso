@@ -1391,6 +1391,7 @@ function Board({
                 host={host}
                 tick={tick}
                 plane={plane}
+                under={scenes.under}
               />
               </ViewWatch.Provider>,
               layerHost,

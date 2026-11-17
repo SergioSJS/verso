@@ -1,0 +1,240 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The map picture under fog, as tiles (ADR 0121 item 9, step T11b), the
+// window's part: which tiles the view wants and at what level, when a tile
+// must be asked for again (only when its own squares change), the tiles
+// kept (keyed by the account's name of the tiles, dropped at sign-out), and
+// the game master's device cutting the picture into the pyramid of
+// 256-pixel tiles it uploads. Pure but for the canvas and the cache.
+
+import type { FogMap as Served, FogTileAt } from "../bindings";
+
+/** A scene's map as tiles, as the server answers it, its box on the board
+ *  read as numbers (a box that is none: the tiles are missing). */
+export type FogMap = Omit<Served, "x" | "y" | "w" | "h"> & { x: number; y: number; w: number; h: number };
+
+export function fogMapOf(m: Served): FogMap {
+  const n = (v: number | null): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const [x, y, w, h] = [n(m.x), n(m.y), n(m.w), n(m.h)];
+  if (x === null || y === null || w === null || h === null) return { ...m, state: m.state === "ready" ? "missing" : m.state, x: 0, y: 0, w: 0, h: 0 };
+  return { ...m, x, y, w, h };
+}
+
+export const TILE = 256;
+/** The longest side of a fogged map (ADR 0121 item 15, Q19). */
+export const SIDE_MOST = 8192;
+/** The quality a painted map's tiles are encoded at, lossy WebP (item 9:
+ *  "lossy at a stated quality for painted art"). */
+export const PAINTED_QUALITY = 0.82;
+
+/** The size of a level of the pyramid: each half the one below, rounded up
+ *  (the core's `fog_tiles::level_size`). */
+export function levelSize(w: number, h: number, level: number): [number, number] {
+  let [a, b] = [Math.max(1, w), Math.max(1, h)];
+  for (let i = 0; i < level; i++) [a, b] = [Math.ceil(a / 2), Math.ceil(b / 2)];
+  return [a, b];
+}
+
+/** How many levels and tiles a picture's pyramid has (`maptiles::pyramid`). */
+export function pyramid(w: number, h: number): { levels: number; total: number } {
+  let [a, b] = [Math.max(1, w), Math.max(1, h)];
+  let levels = 1;
+  let total = Math.ceil(a / TILE) * Math.ceil(b / TILE);
+  while (a > TILE || b > TILE) {
+    [a, b] = [Math.ceil(a / 2), Math.ceil(b / 2)];
+    levels++;
+    total += Math.ceil(a / TILE) * Math.ceil(b / TILE);
+  }
+  return { levels, total };
+}
+
+/** A tile's place in the pyramid and its box on the board. */
+export type TileOnBoard = FogTileAt & { box: { x: number; y: number; w: number; h: number } };
+
+/** The level whose pixel is about one screen pixel: `scale` is screen
+ *  pixels per board unit (zoom times the device's pixel ratio). */
+export function levelFor(map: FogMap, scale: number): number {
+  const perPixel = (scale * map.w) / Math.max(1, map.width);
+  if (!(perPixel > 0)) return map.levels - 1;
+  const level = Math.floor(Math.log2(1 / perPixel) + 1e-9);
+  return Math.max(0, Math.min(map.levels - 1, level));
+}
+
+/** The tiles of `level` that meet `view` (a box on the board, `[x0, y0, x1,
+ *  y1]`), widened by `margin` tiles each way. */
+export function tilesIn(map: FogMap, level: number, view: readonly [number, number, number, number], margin = 0): TileOnBoard[] {
+  const k = map.w / Math.max(1, map.width);
+  const span = TILE * 2 ** level;
+  const cols = Math.ceil(map.width / span);
+  const rows = Math.ceil(map.height / span);
+  const px = (n: number): number => (n - map.x) / k;
+  const py = (n: number): number => (n - map.y) / k;
+  const clamp = (n: number, hi: number): number => Math.max(0, Math.min(hi - 1, n));
+  const c0 = clamp(Math.floor(px(view[0]) / span) - margin, cols);
+  const c1 = clamp(Math.floor(px(view[2]) / span) + margin, cols);
+  const r0 = clamp(Math.floor(py(view[1]) / span) - margin, rows);
+  const r1 = clamp(Math.floor(py(view[3]) / span) + margin, rows);
+  if (px(view[2]) < 0 || py(view[3]) < 0 || px(view[0]) > map.width || py(view[1]) > map.height) return [];
+  const out: TileOnBoard[] = [];
+  for (let y = r0; y <= r1; y++) {
+    for (let x = c0; x <= c1; x++) {
+      const pw = Math.min(span, map.width - x * span);
+      const ph = Math.min(span, map.height - y * span);
+      out.push({ level, x, y, box: { x: map.x + x * span * k, y: map.y + y * span * k, w: pw * k, h: ph * k } });
+    }
+  }
+  return out;
+}
+
+/** The squares a player is served of a scene: their grid on the board and
+ *  which are covered (one byte each, `fog.ts` `squaresOf`). */
+export type Squares = { x: number; y: number; step: number; cols: number; rows: number; covered: Uint8Array | null };
+
+/** What a tile's own squares are now, as a short key: a tile is asked for
+ *  again only when it changes (item 9: "a tile is re-requested only where
+ *  its own mask changed"). Every square its box reaches, and which of them
+ *  are covered; no fog: "clear". */
+export function tileSig(sq: Squares | null, box: TileOnBoard["box"]): string {
+  if (!sq || !sq.covered) return "clear";
+  const c0 = Math.max(0, Math.floor((box.x - sq.x) / sq.step));
+  const r0 = Math.max(0, Math.floor((box.y - sq.y) / sq.step));
+  const c1 = Math.min(sq.cols - 1, Math.ceil((box.x + box.w - sq.x) / sq.step) - 1);
+  const r1 = Math.min(sq.rows - 1, Math.ceil((box.y + box.h - sq.y) / sq.step) - 1);
+  // FNV-1a over the covered squares' indices, and their count.
+  let hash = 0x811c9dc5;
+  let count = 0;
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      if (sq.covered[r * sq.cols + c] !== 1) continue;
+      count++;
+      const i = r * sq.cols + c;
+      hash = Math.imul(hash ^ (i & 0xff), 0x01000193);
+      hash = Math.imul(hash ^ (i >>> 8), 0x01000193);
+    }
+  }
+  return count === 0 ? "clear" : `${count}.${(hash >>> 0).toString(36)}`;
+}
+
+/** The tiles kept, as data URLs, by the account's name of the tiles (the
+ *  server's `picture`, made of the picture and the account), the board,
+ *  the scene, the tile and its squares' key: another account on the same
+ *  device never finds them (item 14). In memory only; dropped at sign-out
+ *  ({@link dropFogTiles}) and with the page. */
+const held = new Map<string, string>();
+const HELD_MOST = 400;
+
+export function tileKey(map: FogMap, board: string, scene: string, t: FogTileAt, sig: string): string {
+  return `${map.picture}|${board}|${scene}|${t.level}/${t.x}/${t.y}|${sig}`;
+}
+
+export function heldTile(key: string): string | undefined {
+  const url = held.get(key);
+  if (url !== undefined) {
+    held.delete(key);
+    held.set(key, url);
+  }
+  return url;
+}
+
+export function keepTile(key: string, url: string): void {
+  held.set(key, url);
+  while (held.size > HELD_MOST) {
+    const oldest = held.keys().next().value;
+    if (oldest === undefined) break;
+    held.delete(oldest);
+  }
+}
+
+/** Every tile kept, dropped: at sign-out, so the next account on a shared
+ *  device finds none. */
+export function dropFogTiles(): void {
+  held.clear();
+}
+
+export function heldCount(): number {
+  return held.size;
+}
+
+/** Whether a picture's tiles are cut lossy (painted art: a photo-like
+ *  JPEG or WebP) or lossless (a drawn map: PNG) — item 9's two kinds, told
+ *  by the picture's format (*chosen in the code*). */
+export const isPainted = (path: string): boolean => /\.(jpe?g|webp|avif)$/i.test(path);
+
+const toBase64 = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const s = String(r.result);
+      resolve(s.slice(s.indexOf(",") + 1));
+    };
+    r.onerror = () => reject(r.error ?? new Error("read"));
+    r.readAsDataURL(blob);
+  });
+
+const encode = (c: HTMLCanvasElement, type: string, quality?: number): Promise<Blob | null> => new Promise((resolve) => c.toBlob(resolve, type, quality));
+
+/** One tile cut: its place and its bytes (WebP or PNG) in base64. */
+export type CutTile = { level: number; x: number; y: number; data: string };
+
+/** The picture `blob` cut by this device into the pyramid of 256-pixel
+ *  tiles (ADR 0121 item 9, Q6 (b2)): decoded once by the browser, each tile
+ *  drawn from it at its level and encoded — lossy WebP at
+ *  {@link PAINTED_QUALITY} for painted art where the webview encodes WebP,
+ *  else PNG (a drawn map, or a webview that encodes no WebP: the server
+ *  keeps a PNG tile as lossless WebP). `each` is given the tiles a few at a
+ *  time, coarsest level last. Refused past {@link SIDE_MOST}. */
+export async function cutPicture(
+  blob: Blob,
+  painted: boolean,
+  each: (tiles: CutTile[], done: number, total: number) => Promise<void>,
+  sized: (width: number, height: number) => void = () => undefined,
+): Promise<{ width: number; height: number }> {
+  const bmp = await createImageBitmap(blob);
+  const { width, height } = bmp;
+  try {
+    if (Math.max(width, height) > SIDE_MOST || width === 0 || height === 0) throw new Error(`side ${Math.max(width, height)}`);
+    sized(width, height);
+    const { levels, total } = pyramid(width, height);
+    const c = document.createElement("canvas");
+    const ctx = c.getContext("2d");
+    if (!ctx) throw new Error("no canvas");
+    ctx.imageSmoothingQuality = "high";
+    let done = 0;
+    let batch: CutTile[] = [];
+    let bytes = 0;
+    for (let level = 0; level < levels; level++) {
+      const [lw, lh] = levelSize(width, height, level);
+      const k = width / lw;
+      for (let y = 0; y * TILE < lh; y++) {
+        for (let x = 0; x * TILE < lw; x++) {
+          const tw = Math.min(TILE, lw - x * TILE);
+          const th = Math.min(TILE, lh - y * TILE);
+          c.width = tw;
+          c.height = th;
+          ctx.clearRect(0, 0, tw, th);
+          const sx = x * TILE * k;
+          const sy = y * TILE * k;
+          ctx.drawImage(bmp, sx, sy, Math.min(width - sx, tw * k), Math.min(height - sy, th * (height / lh)), 0, 0, tw, th);
+          let out = painted ? await encode(c, "image/webp", PAINTED_QUALITY) : null;
+          if (!out || out.type !== "image/webp") out = await encode(c, "image/png");
+          if (!out) throw new Error("encode");
+          const data = await toBase64(out);
+          batch.push({ level, x, y, data });
+          bytes += data.length;
+          done++;
+          if (batch.length >= 48 || bytes > 3_000_000) {
+            await each(batch, done, total);
+            batch = [];
+            bytes = 0;
+          }
+        }
+      }
+    }
+    await each(batch, done, total);
+    return { width, height };
+  } finally {
+    bmp.close();
+  }
+}

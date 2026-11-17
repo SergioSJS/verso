@@ -30,6 +30,9 @@ import { type BoardHost } from "./types";
 import { randomId } from "./util";
 import { type Walls_, useWalls } from "./useWalls";
 import { type Fog_, useFog } from "./useFog";
+import { FogMapTiles, useFogMaps } from "./fogMapView";
+import { fogStrings } from "./fogStrings";
+import { type View } from "./cards";
 
 /** The grid's icon: a square of four cells. */
 const GRID_ICON = "M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11";
@@ -110,7 +113,7 @@ type Deps = {
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; ruler: { label: string; on: boolean; toggle: () => void } | null; walls: Walls_["verb"]; fog: Fog_["verb"] } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; ruler: { label: string; on: boolean; toggle: () => void } | null; walls: Walls_["verb"]; fog: Fog_["verb"]; under: (v: View) => JSX.Element | null } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
@@ -329,7 +332,31 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint });
   wallsDraw.current = walls.draw;
   // The fog (ADR 0121 item 8, T11a): the game master's tools, and what everyone is drawn.
-  const fog = useFog({ api, host, writable, scenes, paint });
+  const fog = useFog({ api, host, writable, scenes, paint, write: (id, scene) => write(id, scene) });
+  // A player's map under fog, as tiles (ADR 0121 item 9, T11b): drawn
+  // beneath the cards, the fog's squares over them.
+  const fogScenes = useMemo(() => scenes.map((s) => ({ id: s.id, name: s.name, squares: fog.squares.get(s.id) ?? null })), [scenes, fog.squares]);
+  const fogMaps = useFogMaps(host, fogScenes, host.tokens?.master() === true);
+  const under = (v: View): JSX.Element | null => {
+    const shownMaps = fogScenes.flatMap((sc) => {
+      const m = fogMaps.get(sc.id);
+      return m && m.state === "ready" ? [{ sc, m }] : [];
+    });
+    if (shownMaps.length === 0 || v.zoom <= 0) return null;
+    const z = v.zoom;
+    const view = [-v.scrollX, -v.scrollY, -v.scrollX + v.width / z, -v.scrollY + v.height / z] as const;
+    const fsx = fogStrings(host.lang);
+    return (
+      <>
+        {shownMaps.map(({ sc, m }) => (
+          <div key={sc.id} className="board-fog-map-slot" style={{ left: `${(m.x + v.scrollX) * z}px`, top: `${(m.y + v.scrollY) * z}px`, width: `${m.w * z}px`, height: `${m.h * z}px` }}>
+            <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} />
+          </div>
+        ))}
+      </>
+    );
+  };
+  const missing = fogScenes.flatMap((sc) => (fogMaps.get(sc.id)?.state === "missing" ? [fogStrings(host.lang).missing(sc.name)] : [])).join(" ");
   fogDraw.current = fog.draw;
 
   const liveOf = (id: string): Live | undefined => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current).find((s) => s.id === id);
@@ -465,7 +492,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         ))}
       </div>
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-fog-status">
-        {fog.said}
+        {fog.said} {missing}
       </div>
       {fog.layer}
       {walls.layer}
@@ -560,6 +587,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     ruler,
     walls: walls.verb,
     fog: fog.verb,
+    under,
   };
 }
 

@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import type { DoorPlay, DoorsChange, MapInfo } from "../bindings";
+import type { DoorPlay, DoorsChange, FogTile, FogTileAt, FogTilesState, FogUpload, MapInfo } from "../bindings";
 import { type El } from "./model";
+import type { FogMap } from "./fogTiles";
 import type { Layouts } from "./roomModel";
 import { type BoardStrings } from "./strings";
 import type { BoardPreview } from "./hooks";
@@ -238,6 +239,18 @@ export type BoardHost = {
    *  scene with fog set to "Does not see" for the table through the one
    *  access model (false: not done, said). Absent where nobody hides. */
   fogPicture?: { hide: (path: string) => Promise<boolean> };
+  /** A fogged map's tiles (ADR 0121 item 9, T11b): a table's on a server.
+   *  A player's `map` and `tiles` (masked on the server); the game master's
+   *  `state` and `put` (his device cuts and uploads). Each throws when the
+   *  server refuses. Absent outside a table. */
+  fogTiles?: {
+    board: string;
+    there: () => boolean;
+    map: (scene: string) => Promise<FogMap>;
+    tiles: (scene: string, at: FogTileAt[]) => Promise<FogTile[]>;
+    state: (scene: string) => Promise<FogTilesState>;
+    put: (scene: string, upload: FogUpload) => Promise<FogTilesState>;
+  };
   /** The paused scenes of the board (ADR 0121 item 20, T10): a table's on a
    *  server. `there`: the board is at one; `can`: this person pauses (the game
    *  master); `list` the paused scenes; `set` pause or go on (the scenes

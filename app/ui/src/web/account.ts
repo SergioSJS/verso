@@ -8,6 +8,7 @@
 // way out. Each group is drawn as the settings draw theirs.
 
 import { ApiError, api, byApp, setSignedIn, type Account } from "./api";
+import { dropFogTiles } from "../board/fogTiles";
 import { act, block, button, choice, controls, el, input, said, snippet, toggle, type Entry, type Item } from "./form";
 import { addPasskey, passkeysHere, passkeysOffered } from "./passkeys";
 import { forgetSettings } from "./settingsSync";
@@ -348,6 +349,8 @@ function signOut(me: Account, item: Item): HTMLElement {
     const left = await leave(async () => {
       await api("POST", "/api/signout", {});
       forgetSettings();
+      // A fogged map's tiles this account was served (ADR 0121 T11b, item 14).
+      dropFogTiles();
     });
     if (left) location.href = "/signin";
   }, explain);

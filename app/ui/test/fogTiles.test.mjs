@@ -1,0 +1,102 @@
+// The map picture under fog, as tiles (ADR 0121 item 9, step T11b), the
+// window's part: the pyramid as the core cuts it, the tiles a view wants at
+// its level, a tile asked again only when its own squares change, the tiles
+// kept by the account's name of them and dropped at sign-out, the kinds of
+// picture, and the words in both languages.
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/fogTiles.ts", "src/board/fogStrings.ts", "src/board/moveStrings.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/fogTiles",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const t = await import("./.bundles/fogTiles/fogTiles.mjs");
+const words = await import("./.bundles/fogTiles/fogStrings.mjs");
+
+const map = (over = {}) => ({ state: "ready", width: 800, height: 600, levels: 3, tile: 256, x: 0, y: 0, w: 800, h: 600, picture: "ab12", ...over });
+
+describe("the pyramid", () => {
+  test("as the core cuts it: levels, tiles and each level's size", () => {
+    assert.deepEqual(t.pyramid(256, 256), { levels: 1, total: 1 });
+    assert.deepEqual(t.pyramid(800, 600), { levels: 3, total: 12 + 4 + 1 });
+    assert.equal(t.pyramid(8192, 8192).levels, 6);
+    assert.deepEqual(t.levelSize(600, 300, 1), [300, 150]);
+    assert.deepEqual(t.levelSize(601, 301, 1), [301, 151]);
+  });
+  test("a served box with no number is missing tiles, not a box at 0", () => {
+    const m = t.fogMapOf({ ...map(), x: null });
+    assert.equal(m.state, "missing");
+    assert.equal(t.fogMapOf(map()).state, "ready");
+  });
+});
+
+describe("the tiles a view wants", () => {
+  test("its level by the zoom, and the tiles of the view's box", () => {
+    assert.equal(t.levelFor(map(), 1), 0);
+    assert.equal(t.levelFor(map(), 0.5), 1);
+    assert.equal(t.levelFor(map(), 0.01), 2);
+    const all = t.tilesIn(map(), 0, [0, 0, 800, 600]);
+    assert.equal(all.length, 12);
+    const one = t.tilesIn(map(), 0, [10, 10, 20, 20]);
+    assert.deepEqual(one.map((x) => [x.level, x.x, x.y]), [[0, 0, 0]]);
+    assert.deepEqual(one[0].box, { x: 0, y: 0, w: 256, h: 256 });
+    const edge = t.tilesIn(map(), 0, [790, 590, 799, 599])[0];
+    assert.deepEqual(edge.box, { x: 768, y: 512, w: 32, h: 88 });
+    assert.deepEqual(t.tilesIn(map(), 0, [900, 0, 1000, 10]), []);
+  });
+  test("a tile's key changes only when its own squares do", () => {
+    const sq = (covered) => ({ x: 0, y: 0, step: 8, cols: 100, rows: 75, covered });
+    const none = new Uint8Array(100 * 75);
+    const box = { x: 0, y: 0, w: 256, h: 256 };
+    assert.equal(t.tileSig(sq(none), box), "clear");
+    assert.equal(t.tileSig(null, box), "clear");
+    const far = none.slice();
+    far[74 * 100 + 99] = 1;
+    assert.equal(t.tileSig(sq(far), box), "clear", "a square outside the tile");
+    const near = none.slice();
+    near[3 * 100 + 4] = 1;
+    const a = t.tileSig(sq(near), box);
+    assert.notEqual(a, "clear");
+    const other = none.slice();
+    other[4 * 100 + 3] = 1;
+    assert.notEqual(t.tileSig(sq(other), box), a);
+  });
+});
+
+describe("the tiles kept", () => {
+  test("by the account's name of them, dropped at sign-out", () => {
+    const at = { level: 0, x: 1, y: 2 };
+    const ana = t.tileKey(map({ picture: "ana1" }), "b.canvas", "s", at, "clear");
+    const bia = t.tileKey(map({ picture: "bia2" }), "b.canvas", "s", at, "clear");
+    assert.notEqual(ana, bia);
+    t.keepTile(ana, "data:image/webp;base64,AA");
+    assert.equal(t.heldTile(ana), "data:image/webp;base64,AA");
+    assert.equal(t.heldTile(bia), undefined, "another account finds none");
+    t.dropFogTiles();
+    assert.equal(t.heldTile(ana), undefined);
+    assert.equal(t.heldCount(), 0);
+  });
+  test("a painted picture is cut lossy, a drawn one lossless", () => {
+    assert.equal(t.isPainted("mapas/cripta.jpg"), true);
+    assert.equal(t.isPainted("mapas/cripta.webp"), true);
+    assert.equal(t.isPainted("mapas/cripta.png"), false);
+  });
+});
+
+describe("the words", () => {
+  test("in both languages, the same keys", () => {
+    const pt = words.fogStrings("pt-BR");
+    const en = words.fogStrings("en");
+    assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
+    assert.match(pt.preparing("Cripta", 3, 17), /3 de 17/);
+    assert.match(en.missing("Crypt"), /not prepared/);
+    assert.match(pt.players, /jogadores/);
+  });
+});

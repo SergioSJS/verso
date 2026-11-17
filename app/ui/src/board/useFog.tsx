@@ -18,14 +18,18 @@
 // decided 2026-11-17: a drawn dungeon has no fog yet; import it as a
 // picture). The first stroke on a scene asks the game master to set the
 // map's picture to "Does not see" (Q6b): while the scene has fog its
-// picture is not served to the players (tiles come in T11b), but the file
-// itself is the access model's.
+// picture is served to the players only as tiles (T11b): his device cuts
+// them when the server has none (`fogMapView.tsx`); a scene's "players'
+// picture" (Watabou's, without the secret rooms) is served in place of his.
+// The file itself is the access model's.
 
 import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, squaresOf, stroke, thin, unreadOf } from "./fog";
+import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, PLAYERS, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, squaresOf, stroke, thin, unreadOf } from "./fog";
 import { type FogDrawn, drawFogs, squaresImage } from "./fogDraw";
+import { useFogUpload } from "./fogMapView";
+import { type Squares } from "./fogTiles";
 import { type FogStrings, fogStrings } from "./fogStrings";
 import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, sceneOf } from "./scene";
@@ -46,6 +50,9 @@ type Deps = {
   writable: boolean;
   scenes: readonly FogSource[];
   paint: () => void;
+  /** A scene's node written back (its players' picture, Watabou's two
+   *  pictures, T11b). */
+  write: (id: string, scene: Scene) => void;
 };
 
 /** What one stroke written said: refused past the bound, the scene's first
@@ -59,9 +66,11 @@ export type Fog_ = {
   verb: { label: string; on: boolean; toggle: () => void } | null;
   /** What a screen reader is told of the fog in view. */
   said: string;
+  /** A player's squares of each fogged scene, as the tiles need them. */
+  squares: ReadonlyMap<string, Squares>;
 };
 
-type Decoded = { cols: number; rows: number; step: number; image: CanvasImageSource } | null;
+type Decoded = { cols: number; rows: number; step: number; image: CanvasImageSource; covered: Uint8Array } | null;
 
 const boxOf = (e: { x: number; y: number; width: number; height: number }): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 
@@ -82,7 +91,7 @@ function itemsOf(els: readonly El[]): { items: FogItem[]; bad: Set<string> } {
 
 const tenth = (n: number): number => Math.round(n * 10) / 10;
 
-export function useFog({ api, host, writable, scenes, paint }: Deps): Fog_ {
+export function useFog({ api, host, writable, scenes, paint, write }: Deps): Fog_ {
   const fs = useMemo(() => fogStrings(host.lang), [host.lang]);
   const [open, setOpen] = useState(false);
   const [decoded, setDecoded] = useState<ReadonlyMap<string, Decoded>>(new Map());
@@ -112,7 +121,7 @@ export function useFog({ api, host, writable, scenes, paint }: Deps): Fog_ {
       const bits = fog.bits;
       void squaresOf(fog).then((sq) => {
         const image = sq ? squaresImage(fog.cols, fog.rows, sq) : null;
-        setDecoded((m) => new Map(m).set(bits, image ? { cols: fog.cols, rows: fog.rows, step: fog.step, image } : null));
+        setDecoded((m) => new Map(m).set(bits, image && sq ? { cols: fog.cols, rows: fog.rows, step: fog.step, image, covered: sq } : null));
       });
     }
   }, [fogs, decoded]);
@@ -137,6 +146,28 @@ export function useFog({ api, host, writable, scenes, paint }: Deps): Fog_ {
     return d === undefined ? [] : [{ box: s.box, squares: d, own: own(s.box) }];
   });
   useEffect(() => paint(), [fogs, decoded, on, paint]);
+
+  // A player's squares, for the map's tiles (T11b): which to ask again.
+  const squares = useMemo(() => {
+    const out = new Map<string, Squares>();
+    for (const { s, fog } of fogs) {
+      if (fog?.kind !== "served") continue;
+      const d = decoded.get(fog.bits);
+      out.set(s.id, { x: s.box.x, y: s.box.y, step: fog.step, cols: fog.cols, rows: fog.rows, covered: d ? d.covered : null });
+    }
+    return out;
+  }, [fogs, decoded]);
+  // The game master's device makes the tiles his players need (T11b).
+  const uploads = useMemo(
+    () =>
+      paintable.map((s) => {
+        const fog = fogs.find((f) => f.s.id === s.id)?.fog;
+        const players = typeof s.scene.rest[PLAYERS] === "string" ? (s.scene.rest[PLAYERS] as string) : null;
+        return { id: s.id, name: s.name, picture: players ?? s.map?.file ?? null, fogged: Boolean(fog) || players !== null };
+      }),
+    [paintable, fogs],
+  );
+  const preparing = useFogUpload(host, uploads, gm, fs);
 
   const draw: Fog_["draw"] = (ctx, v, dpr) => {
     const ms = drawFogs(ctx, drawn.current, v, dpr);
@@ -189,19 +220,31 @@ export function useFog({ api, host, writable, scenes, paint }: Deps): Fog_ {
     return first ? "first" : "more";
   };
 
-  const said = fogs
+  const setPlayers = (s: FogSource, path: string | null): void => {
+    const now = fresh(s.id);
+    if (!now) return;
+    const rest = { ...now.rest };
+    if (path) rest[PLAYERS] = path;
+    else delete rest[PLAYERS];
+    write(s.id, { ...now, rest });
+    const words = path ? fs.playersSet(path) : fs.playersCleared;
+    host.status(words);
+  };
+
+  const said = [preparing, ...fogs
     .filter(({ fog }) => fog)
     .map(({ s, fog }) => {
       if ((fog as Fog).kind === "served") return fs.playersSee(s.name);
       const c = counts(fog as Painted);
       return fs.summary(s.name, c.covered, c.covers, c.reveals);
-    })
+    })]
+    .filter((x) => x !== "")
     .join(" ");
 
   const toggle = (): void => setOpen((o) => !o);
-  const layer = on ? <FogLayer fs={fs} api={api} host={host} scenes={paintable} put={put} preview={preview} paint={paint} said={said} onDone={() => setOpen(false)} /> : null;
+  const layer = on ? <FogLayer fs={fs} api={api} host={host} scenes={paintable} put={put} preview={preview} paint={paint} said={said} setPlayers={setPlayers} onDone={() => setOpen(false)} /> : null;
   const tool = can ? <ToolButton label={fs.fog} title={fs.fogTitle} onClick={toggle} icon={ICO.fog} pressed={on} testId="board-tool-fog" /> : null;
-  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said };
+  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares };
 }
 
 type LayerProps = {
@@ -213,10 +256,11 @@ type LayerProps = {
   preview: RefObject<{ scene: string; op: FogOp } | null>;
   paint: () => void;
   said: string;
+  setPlayers: (s: FogSource, path: string | null) => void;
   onDone: () => void;
 };
 
-function FogLayer({ fs, api, host, scenes, put, preview, paint, said, onDone }: LayerProps): JSX.Element {
+function FogLayer({ fs, api, host, scenes, put, preview, paint, said, setPlayers, onDone }: LayerProps): JSX.Element {
   const [sense, setSense] = useState<Sense>("reveal");
   const [shape, setShape] = useState<Shape>("rect");
   const [size, setSize] = useState(40);
@@ -340,8 +384,12 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, said, onDone }: 
   const hide = (s: FogSource): void => {
     setAsk(null);
     const file = s.map?.file;
-    if (!file || !host.fogPicture) return;
-    void host.fogPicture.hide(file).then((ok) => {
+    const fp = host.fogPicture;
+    if (!file || !fp) return;
+    // The players' picture too (Watabou's two pictures, T11b): it is served
+    // only as masked tiles, never as a file.
+    const players = typeof s.scene.rest[PLAYERS] === "string" ? (s.scene.rest[PLAYERS] as string) : null;
+    void Promise.all([file, ...(players ? [players] : [])].map((p) => fp.hide(p))).then((all) => all.every(Boolean)).then((ok) => {
       const words = ok ? fs.mapHidden : fs.mapFailed;
       setTold(words);
       host.status(words);
@@ -435,6 +483,25 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, said, onDone }: 
           {shape === "cells" && grid && <span className="board-walls-text">{fs.cell(cellLabel(grid, cell) ?? `${cell[0]}, ${cell[1]}`)}</span>}
           {scene && (
             <>
+              <button
+                type="button"
+                title={fs.playersTitle}
+                onClick={() =>
+                  void host.pickFile("png").then((p) => {
+                    if (!p) return;
+                    setPlayers(scene, p);
+                    if (scene.map && host.fogPicture) setAsk(scene);
+                  })
+                }
+                data-testid="board-fog-players"
+              >
+                {fs.players}
+              </button>
+              {typeof scene.scene.rest[PLAYERS] === "string" && (
+                <button type="button" onClick={() => setPlayers(scene, null)} data-testid="board-fog-players-off">
+                  {fs.playersOff}
+                </button>
+              )}
               <button type="button" onClick={() => commit(scene, "covered")} data-testid="board-fog-cover-all">
                 {fs.coverAll}
               </button>

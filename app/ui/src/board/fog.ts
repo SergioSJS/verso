@@ -41,6 +41,11 @@ export type Fog = Painted | Served;
  *  whole for the players, so the window refuses the stroke. */
 export const MOST_NUMBERS = 40000;
 
+/** A scene's players' picture (Watabou's two pictures, ADR 0121 item 9,
+ *  T11b): `verso.scene.players`, the path of the picture the players are
+ *  served in place of the map node's (the core's `board_fog::PLAYERS`). */
+export const PLAYERS = "players";
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const nums = (v: unknown): v is number[] => Array.isArray(v) && v.length >= 2 && v.length % 2 === 0 && v.every(finite);

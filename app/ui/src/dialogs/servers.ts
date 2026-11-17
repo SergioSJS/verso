@@ -13,6 +13,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { commands, type ContractError, type ServerAccount, type ServerBack, type ServerFolder, type ServerGone, type ServerSignInFailed } from "../bindings";
 import { h, ui } from "../dom";
+import { dropFogTiles } from "../board/fogTiles";
 import { errorSentence, fail } from "../errors";
 import { addressOf, attempt, busy, clearFailure, reachParts, reachSentence, reachStrings, sayFailure } from "../reach";
 import { can } from "../can";
@@ -447,7 +448,9 @@ function serverBlock(a: ServerAccount, redraw: () => Promise<void>): HTMLElement
   const who = h("p", "srv-who", a.paired ? pairStrings().who : s.as(a.name, a.email));
   const out = h("button", "btn quiet", s.signOut);
   out.type = "button";
-  out.addEventListener("click", () => void commands.serverSignOut(a.url).then(redraw));
+  // A fogged map's tiles this account was served go with it (ADR 0121 T11b,
+  // item 14): the next account on this device finds none.
+  out.addEventListener("click", () => void commands.serverSignOut(a.url).then(() => (dropFogTiles(), redraw())));
   const head = h("header", "srv-head");
   const names = h("div", "");
   names.append(title, who);

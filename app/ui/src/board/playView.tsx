@@ -20,6 +20,11 @@ import { type PlayStrings } from "./playStrings";
 import { type El } from "./model";
 import { isHidden } from "./hidden";
 import { drawGrids } from "./sceneDraw";
+import { drawFogs } from "./fogDraw";
+import { FogMapTiles, useFogMaps } from "./fogMapView";
+import { fogStrings } from "./fogStrings";
+import { usePlayFog } from "./playFog";
+import { MoveNotice } from "./moveNotice";
 import { labelsOf } from "./token";
 import { TokenCard } from "./tokenCard";
 import { ICO, BoardIcon } from "./tools";
@@ -169,6 +174,11 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
       e.stopPropagation();
     }
   };
+  // The fog and a player's map as tiles (ADR 0121 T11a, T11b), as the board
+  // draws them.
+  const pf = usePlayFog(scene, elements, host.lang);
+  const fogScene = useMemo(() => ({ id: scene.id, name: scene.name, squares: pf.squares }), [scene.id, scene.name, pf.squares]);
+  const fogMap = useFogMaps(host, [fogScene], master).get(scene.id);
   const tokens = useMemo(() => tokensIn(elements, scene), [elements, scene]);
   const shown = useMemo(() => tokens.filter((t) => master || !isHidden(t.el)), [tokens, master]);
 
@@ -189,13 +199,15 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
         c.height = ph;
       }
       const ctx = c.getContext("2d");
-      if (ctx) drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [] }] : [], { ...cam, width: w, height: h }, dpr);
+      if (!ctx) return;
+      drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [] }] : [], { ...cam, width: w, height: h }, dpr);
+      if (pf.drawn) drawFogs(ctx, [pf.drawn], { ...cam, width: w, height: h }, dpr);
     });
     return () => {
       if (frame.current) window.cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-  }, [cam, scene, size.current.w, size.current.h]);
+  }, [cam, scene, size.current.w, size.current.h, pf.drawn]);
 
   const move = (next: Cam): void => onCam(next);
   const onKey = (e: React.KeyboardEvent): void => {
@@ -343,6 +355,17 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
         <div className="board-play-world" style={world}>
           {scene.map ? (
             <img className="board-play-map" src={host.fileSrc(scene.map.file)} alt="" draggable={false} decoding="async" style={{ left: scene.map.box.x, top: scene.map.box.y, width: scene.map.box.width, height: scene.map.box.height }} data-testid="board-play-map" />
+          ) : fogMap?.state === "ready" && cam && cam.zoom > 0 ? (
+            <div className="board-fog-map-slot" style={{ left: fogMap.x, top: fogMap.y, width: fogMap.w, height: fogMap.h }}>
+              <FogMapTiles
+                host={host}
+                map={fogMap}
+                scene={fogScene}
+                view={[-cam.scrollX, -cam.scrollY, -cam.scrollX + size.current.w / cam.zoom, -cam.scrollY + size.current.h / cam.zoom]}
+                scale={cam.zoom * (window.devicePixelRatio || 1)}
+                label={fogStrings(host.lang).mapOf(scene.name)}
+              />
+            </div>
           ) : (
             <div className="board-play-blank" style={{ left: scene.box.x, top: scene.box.y, width: scene.box.width, height: scene.box.height }} />
           )}
@@ -408,9 +431,7 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
           <p className="sr-only" id="board-play-move-help">
             {moves.ms.moveHelp}
           </p>
-          <p className="sr-only" role="status" aria-live="polite" data-testid="board-play-move-said" data-n={moves.said.n}>
-            {moves.said.text}
-          </p>
+          <MoveNotice said={moves.said} ms={moves.ms} testId="board-play-move-said" />
         </>
       )}
       <p className="sr-only" data-testid="board-play-said">
