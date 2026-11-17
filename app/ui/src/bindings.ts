@@ -876,8 +876,10 @@ export const commands = {
 	 */
 	accessSet: (paths: string[], change: AccessChange) => typedError<AccessSetResult, ContractError>(__TAURI_INVOKE("access_set", { paths, change })),
 	/**
-	 *  Give players, or take from them, a right at a table: today `files`,
-	 *  *Send files* (ADR 0113 K.4).
+	 *  Give players, or take from them, a right at a table (`images`, `files`,
+	 *  `create_notes`, `create_boards`, ADR 0113 K.6), or the seat `co_master`:
+	 *  the game master marks a player a co-game-master of the table (ADR 0121
+	 *  item 22, T9c).
 	 */
 	tableRightsSet: (root: string, accounts: string[], right: string, on: boolean) => typedError<CampaignStatus, ContractError>(__TAURI_INVOKE("table_rights_set", { root, accounts, right, on })),
 	/**
@@ -1681,6 +1683,11 @@ export type AccessSetView = {
 export type AccessWhy = 
 /**  The game master: always. */
 { kind: "master" } | 
+/**
+ *  A co-game-master the game master marked at this table: the whole
+ *  table, while it is open (ADR 0121 item 22, T9c).
+ */
+{ kind: "comaster" } | 
 /**  No table: the folder's role decides. */
 { kind: "role" } | 
 /**  The path's own set. */
@@ -2208,6 +2215,18 @@ export type CampaignTable = {
 	note_players?: string[],
 	/**  To the game master: the players given *Creates boards* (K.6). */
 	board_players?: string[],
+	/**
+	 *  To the game master: the players the game master marked
+	 *  co-game-masters of this table (ADR 0121 item 22, T9c): a seat beside
+	 *  player, not one of the four rights. Empty to a player.
+	 */
+	co_master_players?: string[],
+	/**
+	 *  Whether this account is a co-game-master of this table (a player's
+	 *  own answer: it sees its role). Always false to the game master, who
+	 *  is more.
+	 */
+	co_master?: boolean,
 	/**
 	 *  Whether this account may send an image at the table: always the
 	 *  game master, a player only when it was given the right.

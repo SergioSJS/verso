@@ -6,6 +6,7 @@
 .play-dashboard { margin: .9rem 0 1.2rem; display: flex; flex-direction: column; gap: .8rem; }
 .play-top { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
 .play-title { margin: 0; flex: 1 1 auto; font: 600 1.05rem var(--display); }
+.play-role { margin: .2rem 0 0; padding: .4rem .6rem; border-left: 3px solid var(--brass-ink); background: var(--paper-2, var(--paper)); font-size: .88rem; color: var(--ink-2, var(--ink)); }
 .play-session { display: flex; flex-direction: column; gap: .5rem; padding: .7rem .8rem; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper-2); }
 .play-session-line { margin: 0; display: flex; align-items: center; gap: .4rem; color: var(--ink); font-weight: 600; }
 .play-actions { display: flex; flex-wrap: wrap; gap: .5rem; }

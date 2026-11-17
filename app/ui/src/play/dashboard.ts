@@ -20,7 +20,8 @@
 import { listen } from "@tauri-apps/api/event";
 import { commands, type TableDashboard } from "../bindings";
 import { tableViewer } from "../access";
-import { noteAudience, releaseAll, releaseNotes } from "../campaign";
+import { coMasterAt, noteAudience, releaseAll, releaseNotes } from "../campaign";
+import { cp } from "../campaignStrings";
 import { under } from "../campaignParts";
 import { h, ui } from "../dom";
 import { fail } from "../errors";
@@ -211,7 +212,10 @@ export class Dashboard {
     const top = h("div", "play-top");
     top.append(title);
     if (master) top.append(seeAsButton(this.root));
-    this.el.replaceChildren(top, session, table, grid);
+    // A co-game-master says what they are here (ADR 0121 item 22, T9c).
+    const role = coMasterAt(this.root) ? h("p", "play-role", cp.coMaster.you) : null;
+    role?.setAttribute("role", "note");
+    this.el.replaceChildren(top, ...(role ? [role] : []), session, table, grid);
   }
 
   private nextPart(d: TableDashboard, master: boolean): HTMLElement {

@@ -136,7 +136,7 @@ fn only_the_game_master_marks_and_a_co_game_master_manages_nothing() {
 fn a_co_game_master_is_served_what_the_game_master_is_served_and_a_player_nothing_more() {
     block_on(async {
         let mut m = mesa().await;
-        let (ana, bia) = (m.ana_id.clone(), m.bia_id.clone());
+        let ana = m.ana_id.clone();
         let made = m
             .owner
             .call(
@@ -229,7 +229,7 @@ fn a_co_game_master_is_served_what_the_game_master_is_served_and_a_player_nothin
         assert_eq!(before_bia, after_bia);
         let hid = m.bia.ask("read_note", read("Barão Zq.md")).await;
         assert!(hid.get("err").is_some(), "{hid}");
-        let (joined, theirs, events_heard) = join(&mut m.bia, LEAKS).await;
+        let (joined, theirs, _) = join(&mut m.bia, LEAKS).await;
         assert!(joined.get("ok").is_some(), "{joined}");
         let base = theirs.base();
         for leak in LEAKS {
@@ -238,8 +238,6 @@ fn a_co_game_master_is_served_what_the_game_master_is_served_and_a_player_nothin
         assert!(!collab_board::elements(&theirs.doc).contains_key("zqpin"));
         // What Bia heard on the way, the joining's frames, held no canary
         // (`join` checked each).
-        let _ = events_heard;
-        let _ = bia;
     });
 }
 
@@ -312,7 +310,7 @@ fn unmarking_takes_effect_on_the_live_session_at_once() {
 fn a_co_game_master_runs_the_doors_and_the_initiative_and_a_player_is_told_nothing_of_it() {
     block_on(async {
         let mut m = crate::tests_table_doors::staged().await;
-        let (ana, bia) = (m.ana_id.clone(), m.bia_id.clone());
+        let ana = m.ana_id.clone();
         // An unmarked player runs nothing.
         for win in [&mut m.ana, &mut m.bia] {
             let r = win.ask("table_doors", json!({ "board": DOORS })).await;
@@ -407,7 +405,6 @@ fn a_co_game_master_runs_the_doors_and_the_initiative_and_a_player_is_told_nothi
             )
             .await;
         assert!(r.get("err").is_some(), "{r}");
-        let _ = bia;
         // Unmarked she is told what a player is told, and changes nothing.
         mark(&mut m, &ana, false).await;
         let _ = hear(&mut m.ana, 300, &[]).await;

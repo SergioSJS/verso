@@ -17,7 +17,7 @@
 import { segmented } from "./accessControl";
 import { setPlayerLevel } from "./accessDialog";
 import type { CampaignPlayer, CampaignTable } from "./bindings";
-import { campaign, noteAudience, setRight, type RightName } from "./campaign";
+import { campaign, noteAudience, setCoMaster, setRight, type RightName } from "./campaign";
 import { feedback, follow, hueOf, noteLink, onlineIds, tableAt, under } from "./campaignParts";
 import { cp } from "./campaignStrings";
 import { h, ui } from "./dom";
@@ -67,13 +67,18 @@ function givenTo(t: CampaignTable | undefined, right: RightName): string[] {
   return (right === "images" ? t.image_players : right === "files" ? t.file_players : right === "create_notes" ? t.note_players : t.board_players) ?? [];
 }
 
+/** The accounts of the table the game master marked co-game-masters (T9c). */
+function coMasters(t: CampaignTable | undefined): string[] {
+  return t?.co_master_players ?? [];
+}
+
 /** One number per block, for the ids that tie a count to its list: a root may hold spaces, which an IDREF cannot. */
 let blocks = 0;
 
 type Row = {
   tr: HTMLTableRowElement;
   detail: HTMLTableRowElement;
-  update(p: CampaignPlayer, online: boolean, granted: ReadonlySet<RightName>): void;
+  update(p: CampaignPlayer, online: boolean, granted: ReadonlySet<RightName>, coMaster: boolean): void;
 };
 
 /** The game master's players table for the table at `root`. */
@@ -158,8 +163,10 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
     dot.setAttribute("role", "img");
     dot.setAttribute("aria-label", cp.online);
     dot.hidden = true;
+    const badge = h("span", "cd-role-badge", cp.coMaster.badge);
+    badge.hidden = true;
     const text = h("span", "cd-who-text");
-    text.append(nameLine, dot);
+    text.append(nameLine, badge, dot);
     const whoBox = h("span", "cd-who-box");
     whoBox.append(avatar, text);
     who.append(whoBox);
@@ -237,6 +244,37 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
       });
     }
 
+    // The seat, apart from the rights: a switch of its own under them (T9c).
+    const roleLine = h("div", "cd-right cd-role");
+    const roleLab = h("label", "cd-right-label");
+    const roleSw = h("span", "switch big");
+    const roleBox = h("input");
+    roleBox.type = "checkbox";
+    roleBox.setAttribute("role", "switch");
+    roleBox.dataset["key"] = `co_master:${p.id}`;
+    roleSw.append(roleBox, h("span", "switch-track"));
+    const roleFb = feedback();
+    roleLab.append(roleSw, h("span", "cd-right-text", cp.coMaster.label));
+    roleLine.append(roleLab, roleFb.el, h("p", "cd-hint cd-right-hint", cp.coMaster.hint));
+    rightsSec.append(roleLine);
+    roleBox.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") e.stopPropagation();
+    });
+    roleBox.addEventListener("change", () => {
+      const want = roleBox.checked;
+      roleBox.disabled = true;
+      void setCoMaster(root, p.id, want, want ? cp.coMaster.on(p.name) : cp.coMaster.off(p.name))
+        .then((ok) => {
+          if (ok) return roleFb.say(cp.rightsSaved);
+          roleBox.checked = !want;
+          roleFb.say(ui.status.textContent || cp.failed, true);
+        })
+        .then(() => {
+          roleBox.disabled = false;
+          roleBox.focus();
+        });
+    });
+
     const listFor = (kind: Kind): string[] => (kind === "sees" ? seenBy(root, p.id) : editedBy(root, p.id));
     const lists = { sees: h("div", "cd-detail-list"), edits: h("div", "cd-detail-list") };
     detailCell.append(lists.sees, lists.edits, rightsSec);
@@ -300,9 +338,13 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
     return {
       tr,
       detail,
-      update(player, online, granted) {
+      update(player, online, granted, coMaster) {
         nameLine.textContent = player.name;
         dot.hidden = !online;
+        roleBox.setAttribute("aria-label", cp.coMaster.one(player.name));
+        if (!roleBox.disabled) roleBox.checked = coMaster;
+        // The seat is named beside the name, to a reader and to the eye.
+        badge.hidden = !coMaster;
         for (const [right, box] of boxes) {
           box.setAttribute("aria-label", cp.rights[right].one(player.name));
           if (!box.disabled) box.checked = granted.has(right);
@@ -335,7 +377,7 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
         row = make(p);
         rows.set(p.id, row);
       }
-      row.update(p, on.has(p.id), new Set(RIGHTS.filter((r) => given.get(r)?.has(p.id))));
+      row.update(p, on.has(p.id), new Set(RIGHTS.filter((r) => given.get(r)?.has(p.id))), coMasters(tableAt(root)).includes(p.id));
       // In name order, without touching a row that is already in place.
       const at = body.children[i * 2];
       if (at !== row.tr) body.insertBefore(row.tr, at ?? null);

@@ -6,21 +6,22 @@
 // Status item 18 (b)), for a board's host: whether a door is open and
 // whether it is locked is the server's, kept per table, one small message
 // for a toggle; the board's file says only how a door starts. Only the game
-// master of a server's table has them: elsewhere the host has none and the
+// master of a server's table, and a co-game-master the game master marked
+// there (ADR 0121 item 22, T9c), have them: elsewhere the host has none and the
 // board keeps the state in its file as before.
 
 import { listen } from "@tauri-apps/api/event";
 import { type DoorPlay, type DoorsChange, type TableDoorsChanged, commands } from "../bindings";
 import type { BoardHost } from "../board/types";
-import { seat } from "../access";
 import { tableFor } from "../campaign";
 import { fail } from "../errors";
+import { runsAt } from "./runs";
 
 /** What the board at `path` gets: the game master's doors of a table.
  *  `can` is asked at each use (the seat and the table are told after the
  *  window opens): false outside a table and for anyone else. */
 export function boardDoors(path: string): NonNullable<BoardHost["doors"]> {
-  const root = (): string | null => (seat() === "master" ? (tableFor(path)?.root ?? null) : null);
+  const root = (): string | null => (runsAt(path) ? (tableFor(path)?.root ?? null) : null);
   return {
     can: () => root() !== null,
     list: async () => {

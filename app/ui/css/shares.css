@@ -149,6 +149,10 @@ details.cd-card[open] > summary::before { transform: rotate(90deg); }
 .cd-who-text { display: inline-flex; align-items: center; gap: .3rem; min-width: 0; }
 .cd-player-name { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
 .cd-online { color: var(--good); font-size: .7rem; }
+/* The co-game-master seat (ADR 0121 item 22, T9c): named beside the player's name, and its switch set apart from the rights. */
+.cd-role-badge { padding: 0 .4rem; border: 1px solid var(--brass-ink); border-radius: 999px; font: 600 .68rem var(--ui); letter-spacing: .02em; color: var(--brass-ink); white-space: nowrap; }
+.cd-role-badge[hidden] { display: none; }
+.cd-role { margin-top: .35rem; padding-top: .4rem; border-top: 1px solid var(--hair); }
 .cd-count-btn { min-width: 2.2rem; min-height: 32px; padding: 0 .5rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); font: 600 .85rem var(--ui); font-variant-numeric: tabular-nums; cursor: pointer; }
 .cd-count-icon, .cd-col-icon { display: none; }
 .cd-count-btn:hover { background: var(--paper-3); }

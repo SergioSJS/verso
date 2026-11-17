@@ -227,6 +227,19 @@ export async function setRight(root: string, accounts: string[], right: RightNam
   return run(() => commands.tableRightsSet(root, accounts, right, on), done);
 }
 
+/** Mark a player a co-game-master of the table at `root`, or take the seat
+ *  back (ADR 0121 item 22, T9c): a role beside player, set through the same
+ *  command as the rights and never counted among them. */
+export async function setCoMaster(root: string, account: string, on: boolean, done: string): Promise<boolean> {
+  return run(() => commands.tableRightsSet(root, [account], "co_master", on), done);
+}
+
+/** Whether the person is a co-game-master of the table that holds `path`
+ *  (what the server told of the table, never a role the window kept). */
+export function coMasterAt(path: string): boolean {
+  return tableFor(path)?.co_master === true;
+}
+
 type Kind = "folder" | "note" | "board" | string;
 
 /** "Ana edita · 2 veem": what the table's state says of the file, for the one
