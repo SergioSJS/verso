@@ -480,6 +480,8 @@ mod tests_audience_review;
 #[cfg(test)]
 mod tests_audience_second;
 #[cfg(test)]
+mod tests_board_bring;
+#[cfg(test)]
 mod tests_board_hidden;
 #[cfg(test)]
 mod tests_board_keys;

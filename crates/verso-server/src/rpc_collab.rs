@@ -84,6 +84,8 @@ pub(crate) async fn collab_command(
         )));
     }
     let shadowed = board_of_a_player || board_of_a_share;
+    // Only the folder's owner, writing here, may bring everyone to a place.
+    let master = writes && door.seat() == crate::access::Seat::Master;
     // The document a window joins is the whole one for whoever the rules let
     // see the secret blocks — the game master's read-only credential too
     // (ADR 0113 item 6) — and the projection's for the rest; typing is the
@@ -172,7 +174,7 @@ pub(crate) async fn collab_command(
                 account: &account,
                 name: &user,
             };
-            crate::collab::awareness(&s, &sender, &key, &path, &update)?;
+            crate::collab::awareness(&s, &sender, &key, &path, &update, master)?;
             Ok(Value::Null)
         }
         "collab_leave" => {

@@ -236,6 +236,49 @@ fn ruler_of(v: &Value) -> Option<Value> {
     Some(json!({ "scene": scene, "points": kept }))
 }
 
+/// "Bring everyone here" (ADR 0121 item 13, T7b) as it is told: a rectangle in
+/// board coordinates (`x`, `y`, width, height) and a number that tells one
+/// call from the next, and nothing else of what the window sent — never an
+/// element's id, a name or a scene: an id a viewer may not see would be told
+/// (N-I11). `None` when it is not of that form: fails closed.
+fn bring_of(v: &Value) -> Option<Value> {
+    let rect = v.get("rect")?.as_array().filter(|a| a.len() == 4)?;
+    let mut kept = Vec::with_capacity(4);
+    for (i, n) in rect.iter().enumerate() {
+        let n = n.as_f64().filter(|n| n.is_finite() && n.abs() <= 1.0e9)?;
+        // The width and the height are a size: positive, and not the world.
+        if i >= 2 && !(n > 0.0 && n <= 1.0e8) {
+            return None;
+        }
+        kept.push(json!(n));
+    }
+    let n = v.get("n")?.as_u64().filter(|n| *n < (1_u64 << 53))?;
+    Some(json!({ "rect": kept, "n": n }))
+}
+
+/// A presence already stamped, with its `bring` kept only from the game
+/// master (`master`) and only in the form `bring_of` tells: from anyone else
+/// it is dropped, so a player cannot move the others' cameras, and whatever
+/// else it carried (an element's id) goes with it.
+pub fn bring_checked(bytes: &[u8], master: bool) -> Result<Vec<u8>, String> {
+    let entries = decode(bytes)?
+        .into_iter()
+        .map(|mut e| {
+            if let Ok(mut v) = serde_json::from_str::<Value>(&e.state)
+                && let Some(fields) = v.as_object_mut()
+                && let Some(b) = fields.remove("bring")
+            {
+                if master && let Some(ok) = bring_of(&b) {
+                    fields.insert("bring".to_owned(), ok);
+                }
+                e.state = v.to_string();
+            }
+            e
+        })
+        .collect::<Vec<_>>();
+    Ok(encode(&entries))
+}
+
 /// A presence already stamped, as a player in a board's shadow is told it: only
 /// the fields a board draws — who (`user`), where the pointer is, which button,
 /// the `selected` ids `keep` names, and a `ruler` only when `keep` names the
@@ -268,6 +311,9 @@ pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, 
                     && r.get("scene").and_then(Value::as_str).is_some_and(keep)
                 {
                     out.insert("ruler".to_owned(), r);
+                }
+                if let Some(b) = fields.get("bring").and_then(bring_of) {
+                    out.insert("bring".to_owned(), b);
                 }
                 e.state = Value::Object(out).to_string();
             }
@@ -497,5 +543,52 @@ mod tests {
             states(&stamped(&big, &BIA, &mut claims, &room).unwrap())[0].0,
             u64::MAX
         );
+    }
+
+    const BRING: &str = r#"{"user":{"name":"Ana"},"bring":{"rect":[10,20,300.5,200],"n":7,"id":"zqcanary","scene":"zqscene"}}"#;
+
+    #[test]
+    fn a_bring_is_a_rectangle_and_a_number_and_nothing_else() {
+        let got = told(BRING, &[]);
+        assert_eq!(
+            got["bring"],
+            json!({ "rect": [10.0, 20.0, 300.5, 200.0], "n": 7 })
+        );
+        assert!(!got.to_string().contains("zqcanary") && !got.to_string().contains("zqscene"));
+    }
+
+    #[test]
+    fn a_bring_that_is_not_one_is_dropped() {
+        for bad in [
+            r#"{"bring":"here"}"#,
+            r#"{"bring":{"rect":[1,2,3],"n":1}}"#,
+            r#"{"bring":{"rect":[1,2,0,3],"n":1}}"#,
+            r#"{"bring":{"rect":[1,2,-5,3],"n":1}}"#,
+            r#"{"bring":{"rect":[1e300,2,3,3],"n":1}}"#,
+            r#"{"bring":{"rect":["a",2,3,3],"n":1}}"#,
+            r#"{"bring":{"rect":[1,2,3,3]}}"#,
+            r#"{"bring":{"rect":[1,2,3,3],"n":-1}}"#,
+            r#"{"bring":{"rect":[1,2,3,3],"n":1.5}}"#,
+        ] {
+            assert!(told(bad, &[]).get("bring").is_none(), "{bad}");
+            let cut = bring_checked(&update(&[(7, bad)]), true).unwrap();
+            assert!(states(&cut)[0].1.get("bring").is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_the_game_masters_bring_is_relayed() {
+        let from_master = bring_checked(&update(&[(7, BRING)]), true).unwrap();
+        let got = &states(&from_master)[0].1;
+        assert_eq!(
+            got["bring"],
+            json!({ "rect": [10.0, 20.0, 300.5, 200.0], "n": 7 })
+        );
+        assert_eq!(got["user"]["name"], "Ana");
+        let from_player = bring_checked(&update(&[(7, BRING)]), false).unwrap();
+        let got = &states(&from_player)[0].1;
+        assert!(got.get("bring").is_none(), "{got}");
+        assert!(!got.to_string().contains("zqcanary"));
+        assert_eq!(got["user"]["name"], "Ana");
     }
 }
