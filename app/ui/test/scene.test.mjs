@@ -235,7 +235,7 @@ test("every `verso` key the board writes is classed by the core's inventory (N-I
   const edge = new Set(list("EDGE_SERVED"));
   // The style rules' keys (derived), and the flags and values the board
   // writes by hand (model.ts, maps.ts, scene.ts).
-  for (const k of [...model.STYLE_KEYS.node, "background", "fill", "map", "pin", "key", "secret", "page", "view", "crop", "scene"]) assert.ok(node.has(k), `a node's verso.${k} is not classed`);
+  for (const k of [...model.STYLE_KEYS.node, "background", "fill", "map", "pin", "key", "secret", "page", "view", "crop", "scene", "token"]) assert.ok(node.has(k), `a node's verso.${k} is not classed`);
   for (const k of [...model.STYLE_KEYS.edge, "relation", "fromPoint", "toPoint"]) assert.ok(edge.has(k), `an edge's verso.${k} is not classed`);
   const drawn = new Set([...list("DRAWN_SERVED"), ...list("DRAWN_GONE")]);
   for (const k of ["secret", "traced"]) assert.ok(drawn.has(k), k);

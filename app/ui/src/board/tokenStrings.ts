@@ -1,0 +1,129 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The words of tokens on a board (ADR 0121 step T4), in both languages.
+
+import { type BarState } from "./token";
+
+export type TokenStrings = {
+  makeToken: string;
+  makeTokenTitle: string;
+  tokenSettings: string;
+  tokenSettingsTitle: string;
+  tokenMade: (name: string) => string;
+  tokenSaved: string;
+  tokenUnmade: (name: string) => string;
+  dialogTitle: (name: string) => string;
+  size: string;
+  sizeHint: string;
+  faceHeading: string;
+  faceHint: string;
+  faceName: string;
+  facePicture: string;
+  pickPicture: string;
+  clearPicture: string;
+  noPicture: string;
+  barHeading: string;
+  barShown: string;
+  barHint: string;
+  apply: string;
+  cancel: string;
+  unmake: string;
+  /** The token, said: its name, the players' name, its size, its bar. */
+  token: (name: string) => string;
+  players: (name: string) => string;
+  noFace: string;
+  hiddenToken: string;
+  cells: (n: number) => string;
+  barOf: (label: string, current: number, max: number) => string;
+  state: Record<BarState, string>;
+  barState: (state: string) => string;
+  barLess: (label: string) => string;
+  barMore: (label: string) => string;
+  barRefused: string;
+  barChanged: string;
+  tokens: string;
+};
+
+const pt: TokenStrings = {
+  makeToken: "Tornar token",
+  makeTokenTitle: "Fazer deste cartão de nota um token: redondo, do tamanho de uma célula, preso às células da cena",
+  tokenSettings: "Token",
+  tokenSettingsTitle: "O tamanho do token, o rosto que os jogadores veem e a barra",
+  tokenMade: (n) => `${n} virou um token.`,
+  tokenSaved: "Token salvo.",
+  tokenUnmade: (n) => `${n} voltou a ser um cartão.`,
+  dialogTitle: (n) => `Token: ${n}`,
+  size: "Tamanho (células)",
+  sizeHint: "Quantas células o token ocupa de lado.",
+  faceHeading: "O rosto público",
+  faceHint: "É tudo o que um jogador que não vê a nota recebe do token. Sem nome nem imagem, esse jogador não vê o token.",
+  faceName: "Nome para os jogadores",
+  facePicture: "Imagem para os jogadores",
+  pickPicture: "Escolher imagem…",
+  clearPicture: "Sem imagem",
+  noPicture: "Nenhuma (as iniciais)",
+  barHeading: "A barra",
+  barShown: "Mostrar aos jogadores que não veem a nota o estado da barra",
+  barHint: "Em quatro passos (ileso, ferido, muito ferido, caído), nunca o número. Desligado: só quem vê a nota vê a barra.",
+  apply: "Aplicar",
+  cancel: "Cancelar",
+  unmake: "Voltar a ser um cartão",
+  token: (n) => `Token ${n}`,
+  players: (n) => `jogadores: ${n}`,
+  noFace: "sem rosto: os jogadores que não veem a nota não o veem",
+  hiddenToken: "token",
+  cells: (n) => (n === 1 ? "1 célula" : `${n} células`),
+  barOf: (l, c, m) => `${l}: ${c} de ${m}`,
+  state: { unhurt: "ileso", hurt: "ferido", badly: "muito ferido", down: "caído" },
+  barState: (s) => `Estado: ${s}`,
+  barLess: (l) => `${l}: menos um`,
+  barMore: (l) => `${l}: mais um`,
+  barRefused: "Você não edita essa nota: a barra não mudou.",
+  barChanged: "A nota mudou enquanto isso: a barra não foi gravada. Tente de novo.",
+  tokens: "Tokens",
+};
+
+const en: TokenStrings = {
+  makeToken: "Make a token",
+  makeTokenTitle: "Make this note's card a token: round, one cell in size, held to the scene's cells",
+  tokenSettings: "Token",
+  tokenSettingsTitle: "The token's size, the face the players see, and its bar",
+  tokenMade: (n) => `${n} is a token now.`,
+  tokenSaved: "Token saved.",
+  tokenUnmade: (n) => `${n} is a card again.`,
+  dialogTitle: (n) => `Token: ${n}`,
+  size: "Size (cells)",
+  sizeHint: "How many cells the token takes on a side.",
+  faceHeading: "The public face",
+  faceHint: "All a player who does not see the note is given of the token. With no name and no picture, that player does not see the token.",
+  faceName: "Name for the players",
+  facePicture: "Picture for the players",
+  pickPicture: "Choose a picture…",
+  clearPicture: "No picture",
+  noPicture: "None (the initials)",
+  barHeading: "The bar",
+  barShown: "Show the players who do not see the note the bar's state",
+  barHint: "In four steps (unhurt, hurt, badly hurt, down), never the number. Off: only whoever sees the note sees the bar.",
+  apply: "Apply",
+  cancel: "Cancel",
+  unmake: "Make it a card again",
+  token: (n) => `Token ${n}`,
+  players: (n) => `players: ${n}`,
+  noFace: "no face: players who do not see the note do not see it",
+  hiddenToken: "token",
+  cells: (n) => (n === 1 ? "1 cell" : `${n} cells`),
+  barOf: (l, c, m) => `${l}: ${c} of ${m}`,
+  state: { unhurt: "unhurt", hurt: "hurt", badly: "badly hurt", down: "down" },
+  barState: (s) => `State: ${s}`,
+  barLess: (l) => `${l}: one less`,
+  barMore: (l) => `${l}: one more`,
+  barRefused: "You do not edit that note: the bar did not change.",
+  barChanged: "The note changed meanwhile: the bar was not written. Try again.",
+  tokens: "Tokens",
+};
+
+export function tokenStrings(lang: string): TokenStrings {
+  return lang.startsWith("pt") ? pt : en;
+}

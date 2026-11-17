@@ -1,0 +1,219 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Tokens on a board (ADR 0121 item 4, Q2 and Q12; step T4): the pure parts.
+// A token is a note's file card marked `"verso": {"token": …}`: drawn
+// round, its size in cells, snapped to the scene's cells. Its public face
+// (`name`, `image`), set by the game master, is all a player who does not
+// see the note is served (`verso_core::canvas_token`): the server makes
+// such a token a locked text card carrying the face, or leaves it out when
+// it has none. The picture: the token's own, then the note's `token-image`
+// property (for whoever sees the note), then the initials. Numbering
+// (Goblin 1, 2, 3) is counted per viewer over the tokens that viewer was
+// served, never stored. The bar: the note's first tracker for whoever sees
+// it; a coarse state of four steps for whoever does not, only while the
+// game master switched it on (`bar`), written beside the face (`state`).
+
+import { type CanvasNode, type El, isSecret, nodeData } from "./model";
+import { type Grid } from "./scene";
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The coarse states of a bar, as a player who does not see the note is
+ *  served them (the core's `canvas_token::STATES`). */
+export const STATES = ["unhurt", "hurt", "badly", "down"] as const;
+export type BarState = (typeof STATES)[number];
+
+/** The keys of `verso.token` the board writes (each served by the core). */
+export const TOKEN_KEYS = ["size", "name", "image", "bar", "state"] as const;
+
+/** The note's property that names its token's picture (ADR 0121 item 4,
+ *  N-M3: a name less likely to be taken than `token:`). */
+export const TOKEN_PROPERTY = "token-image";
+
+export const MIN_SIZE = 1;
+export const MAX_SIZE = 8;
+
+export type Token = {
+  size: number;
+  name?: string;
+  image?: string;
+  bar?: boolean;
+  state?: BarState;
+  /** Keys of a later step, kept as read. */
+  rest: Record<string, unknown>;
+};
+
+/** The token a node is, or null. */
+export function tokenOf(node: CanvasNode | null | undefined): Token | null {
+  const v = node && isRecord(node["verso"]) ? node["verso"]["token"] : undefined;
+  if (!isRecord(v)) return null;
+  const rest: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) if (!(TOKEN_KEYS as readonly string[]).includes(k)) rest[k] = x;
+  const size = typeof v["size"] === "number" && Number.isFinite(v["size"]) ? Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(v["size"]))) : 1;
+  const t: Token = { size, rest };
+  if (typeof v["name"] === "string" && v["name"].trim() !== "") t.name = v["name"];
+  if (typeof v["image"] === "string" && v["image"].trim() !== "") t.image = v["image"];
+  if (v["bar"] === true) t.bar = true;
+  if (typeof v["state"] === "string" && (STATES as readonly string[]).includes(v["state"])) t.state = v["state"] as BarState;
+  return t;
+}
+
+export const isToken = (node: CanvasNode | null | undefined): boolean => tokenOf(node) !== null;
+
+/** Whether a note's file card may be made a token (a note, not a picture). */
+export function canBeToken(node: CanvasNode | null | undefined): boolean {
+  return !!node && node.type === "file" && typeof node.file === "string" && /\.md$/i.test(node.file) && !isToken(node);
+}
+
+/** The token's data as written: empty fields left out. */
+export function tokenData(t: Token): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...t.rest, size: t.size };
+  if (t.name && t.name.trim() !== "") out["name"] = t.name.trim();
+  if (t.image && t.image.trim() !== "") out["image"] = t.image.trim();
+  if (t.bar) {
+    out["bar"] = true;
+    if (t.state) out["state"] = t.state;
+  }
+  return out;
+}
+
+/** The node with the token set (null: made a plain card again); `verso`'s
+ *  other keys kept, and `verso` gone when it is left empty. */
+export function withToken(node: CanvasNode, t: Token | null): CanvasNode {
+  const verso = isRecord(node["verso"]) ? { ...node["verso"] } : {};
+  if (t) verso["token"] = tokenData(t);
+  else delete verso["token"];
+  const out: CanvasNode = { ...node };
+  if (Object.keys(verso).length > 0) out["verso"] = verso;
+  else delete out["verso"];
+  return out;
+}
+
+/** The side of a token's box, in board units: `size` cells of the grid
+ *  (on a hex grid, its width across the flats), or 70 per cell with none. */
+export function tokenSide(size: number, grid: Grid | null): number {
+  return Math.max(1, size) * (grid ? grid.size : 70);
+}
+
+/** Whether the token is served as its public face only: the server made it
+ *  a text card (the viewer does not see its note). */
+export const isFaceOnly = (node: CanvasNode): boolean => node.type !== "file";
+
+/** The note a token names, for whoever sees it. */
+export function tokenNote(node: CanvasNode): string | null {
+  return node.type === "file" && typeof node.file === "string" ? node.file : null;
+}
+
+/** A note's own name, from its path. */
+export const noteName = (path: string): string => (path.split("/").pop() ?? path).replace(/\.md$/i, "");
+
+/** What a viewer reads as the token's name: the note's, for whoever sees
+ *  it; the face's otherwise; empty when there is none. */
+export function shownName(node: CanvasNode): string {
+  const note = tokenNote(node);
+  if (note) return noteName(note);
+  return tokenOf(node)?.name ?? "";
+}
+
+/** One or two letters for a name ("Goblin chefe": "GC"). */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const first = (w: string): string => Array.from(w)[0]?.toLocaleUpperCase() ?? "";
+  return words.length === 1 ? first(words[0]!) : first(words[0]!) + first(words[words.length - 1]!);
+}
+
+/** The picture a note's text names for its token: its `token-image`
+ *  property, a link (`[[Goblin.webp]]`, `![[a.png|alias]]`) or a path. */
+export function notePicture(text: string): string | null {
+  const t = text.replace(/^﻿/, "");
+  if (!t.startsWith("---")) return null;
+  const end = t.indexOf("\n---", 3);
+  if (end < 0) return null;
+  for (const line of t.slice(3, end).split("\n")) {
+    const m = /^token-image\s*:\s*(.*)$/.exec(line.replace(/\r$/, ""));
+    if (!m) continue;
+    let v = m[1]!.trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1).trim();
+    const link = /^!?\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]$/.exec(v);
+    if (link) return link[1]!.trim() || null;
+    return v !== "" ? v : null;
+  }
+  return null;
+}
+
+/** Which picture a token is drawn with, in the decided order: the token's
+ *  own, then its note's property (only for whoever sees the note), then
+ *  none (the initials). */
+export function pictureOf(t: Token, notePictureOrNull: string | null): string | null {
+  return t.image ?? notePictureOrNull ?? null;
+}
+
+/** The coarse state of a tracker's value (ADR 0121 Q12): unhurt at its
+ *  maximum, hurt above half, badly at half or below, down at nothing. */
+export function coarseState(current: number, max: number): BarState {
+  if (!(max > 0) || current <= 0) return "down";
+  if (current >= max) return "unhurt";
+  return current > max / 2 ? "hurt" : "badly";
+}
+
+/** The share of a coarse state drawn as the bar's fill. */
+export const STATE_FILL: Record<BarState, number> = { unhurt: 1, hurt: 0.7, badly: 0.35, down: 0 };
+
+export type Counted = { id: string; name: string };
+
+/** The labels of tokens that share a name, numbered in the board's order
+ *  ("Goblin 1", "Goblin 2"); a name held once is left as it is. Counted
+ *  over `items` alone: each viewer over what they were served. */
+export function numbered(items: readonly Counted[]): Map<string, string> {
+  const by = new Map<string, string[]>();
+  for (const i of items) {
+    const key = i.name.trim().toLocaleLowerCase();
+    if (key === "") continue;
+    by.set(key, [...(by.get(key) ?? []), i.id]);
+  }
+  const out = new Map<string, string>();
+  for (const i of items) {
+    const ids = by.get(i.name.trim().toLocaleLowerCase());
+    if (!ids) {
+      out.set(i.id, i.name);
+      continue;
+    }
+    out.set(i.id, ids.length > 1 ? `${i.name.trim()} ${ids.indexOf(i.id) + 1}` : i.name.trim());
+  }
+  return out;
+}
+
+export type TokenLabels = {
+  /** What this viewer reads: the name, numbered over what they were served. */
+  own: Map<string, string>;
+  /** What a player who does not see the notes reads (the game master's
+   *  "players: Goblin 2"): numbered over the faces of the tokens not hidden. */
+  players: Map<string, string>;
+};
+
+/** The tokens of the board, in its order (the elements' `index`, as Excalidraw keeps them). */
+export function tokensOf(els: readonly El[]): { el: El; node: CanvasNode; token: Token }[] {
+  const out: { el: El; node: CanvasNode; token: Token }[] = [];
+  for (const el of els) {
+    if (el.isDeleted || el.type !== "embeddable") continue;
+    const node = nodeData(el);
+    const token = tokenOf(node);
+    if (node && token) out.push({ el, node, token });
+  }
+  return out;
+}
+
+/** The labels of every token, for this viewer and for the players. */
+export function labelsOf(els: readonly El[]): TokenLabels {
+  const all = tokensOf(els);
+  const own = numbered(all.map((t) => ({ id: t.el.id, name: shownName(t.node) })));
+  const faces = all.filter((t) => !isSecret(t.node) && t.token.name);
+  const players = numbered(faces.map((t) => ({ id: t.el.id, name: t.token.name ?? "" })));
+  return { own, players };
+}
+
+/** A tracker found in a note: its numbers and the key a click writes. */
+export type NoteBar = { current: number; max: number; label: string; key: string; bad: boolean };

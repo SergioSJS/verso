@@ -42,6 +42,7 @@ import { MapsPanel } from "./mapsPanel";
 import { MapTools } from "./mapsTools";
 import { useScenes } from "./sceneLayer";
 import { useBorn, useHiddenUi } from "./hiddenLayer";
+import { useTokens } from "./tokenLayer";
 import { hideLocal, keepShown, type ShownTracing, type Tracing, tracingLook, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
 import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
@@ -978,6 +979,7 @@ function Board({
   const secretIds = reader.secretIds;
   const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone });
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
+  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement });
   const mapTools = (
     <>
     <MapTools
@@ -995,6 +997,7 @@ function Board({
     />
     {scenes.tools}
     {hid.tools}
+    {tok.tools}
     </>
   );
   const mapsPanel = (
@@ -1406,9 +1409,10 @@ function Board({
         </div>
         {exporting && api.current && <ExportDialog api={api.current} host={host} selected={selected} secretIds={holdsSecret && asReader === null ? secretIds : undefined} onClose={() => setExporting(false)} />}
         {scenes.dialog}
+        {tok.dialog}
         {cropping && <CropDialog src={host.fileSrc(cropping.file)} crop={cropping.crop} strings={s} onApply={applyCrop} onClose={() => setCropping(null)} />}
         {showOutline && (
-          <OutlinePanel outline={outline} strings={s} maps={mapsPanel} annotations={annotations} onAnnotations={setAnnotations} onFocus={focusElement} onOpen={openFromOutline} onClose={() => setShowOutline(false)} />
+          <OutlinePanel outline={outline} strings={s} maps={tok.panel ? <>{mapsPanel}{tok.panel}</> : mapsPanel} annotations={annotations} onAnnotations={setAnnotations} onFocus={focusElement} onOpen={openFromOutline} onClose={() => setShowOutline(false)} />
         )}
       </div>
     </div>

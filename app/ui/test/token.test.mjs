@@ -1,0 +1,160 @@
+// Tokens on the board (ADR 0121 step T4): a note's card marked a token and
+// back, its keys (each served by the core's `canvas_token`), its picture in
+// the decided order (its own, the note's `token-image`, the initials), the
+// coarse states of its bar, numbering per viewer over what that viewer was
+// served (never a number that counts a hidden token), the note's first
+// tracker read and written alone, the box drawn with nothing round the
+// circle, the outline leaving tokens to their own list, the words in both
+// languages.
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/token.ts", "src/board/tokenBar.ts", "src/board/tokenStrings.ts", "src/board/model.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/token",
+  outExtension: { ".js": ".mjs" },
+  external: ["yaml", "@tauri-apps/*"],
+  logLevel: "error",
+});
+const tk = await import("./.bundles/token/token.mjs");
+const bar = await import("./.bundles/token/tokenBar.mjs");
+const { tokenStrings } = await import("./.bundles/token/tokenStrings.mjs");
+const model = await import("./.bundles/token/model.mjs");
+
+const card = (id, file, token, extra = {}) => ({ id, type: "file", file, x: 0, y: 0, width: 70, height: 70, ...(token ? { verso: { token } } : {}), ...extra });
+const el = (node, i) => ({ id: node.id, type: "embeddable", x: node.x, y: node.y, width: node.width, height: node.height, index: `a${i}`, isDeleted: false, customData: { canvas: node } });
+
+describe("A token's data", () => {
+  test("made, read and taken back, other keys kept", () => {
+    const n = card("t", "Goblin.md", null, { verso: { background: "#ffeeaa" } });
+    assert.equal(tk.canBeToken(n), true);
+    assert.equal(tk.canBeToken(card("p", "Mapa.png")), false);
+    const t = tk.withToken(n, { size: 2, name: " Vulto ", image: "Rostos/v.webp", bar: true, state: "hurt", rest: { later: 1 } });
+    assert.deepEqual(t.verso, { background: "#ffeeaa", token: { later: 1, size: 2, name: "Vulto", image: "Rostos/v.webp", bar: true, state: "hurt" } });
+    const read = tk.tokenOf(t);
+    assert.equal(read.size, 2);
+    assert.equal(read.name, "Vulto");
+    assert.deepEqual(read.rest, { later: 1 });
+    assert.equal(tk.canBeToken(t), false);
+    // The bar off: no state written.
+    assert.equal("state" in tk.tokenData({ size: 1, state: "down", rest: {} }), false);
+    const back = tk.withToken(t, null);
+    assert.deepEqual(back.verso, { background: "#ffeeaa" });
+    assert.equal("verso" in tk.withToken(card("x", "A.md", { size: 1 }), null), false);
+    // Bounded and fails soft on odd values.
+    assert.equal(tk.tokenOf(card("x", "A.md", { size: 99 })).size, tk.MAX_SIZE);
+    assert.equal(tk.tokenOf(card("x", "A.md", { size: "big", state: "zq" })).state, undefined);
+    assert.equal(tk.tokenOf(card("x", "A.md", null)), null);
+  });
+
+  test("every key the board writes under verso.token is one the core serves", () => {
+    const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_token.rs", import.meta.url), "utf8");
+    const m = /pub const PUBLIC_TOKEN_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+    const served = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    assert.deepEqual([...tk.TOKEN_KEYS].sort(), [...served].sort());
+    const states = /pub const STATES: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+    assert.deepEqual([...states[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]), [...tk.STATES]);
+  });
+
+  test("its box shows nothing round the circle, and keeps no colour of the box", () => {
+    const n = card("t", "Goblin.md", { size: 1 }, { color: "4" });
+    const e = model.nodeElement(n);
+    assert.equal(e.strokeColor, "transparent");
+    assert.equal(e.backgroundColor, "transparent");
+    const doc = { nodes: [n], edges: [] };
+    const els = model.toElements(doc).map((x) => ({ isDeleted: false, ...x }));
+    const written = model.fromElements(els, doc);
+    assert.equal(written.nodes[0].color, "4");
+  });
+});
+
+describe("Its picture and name", () => {
+  test("the note's token-image property, as a link or a path", () => {
+    assert.equal(tk.notePicture('---\ntipo: criatura\ntoken-image: "[[Goblin.webp]]"\n---\n# Goblin'), "Goblin.webp");
+    assert.equal(tk.notePicture("---\ntoken-image: ![[Rostos/g.png|rosto]]\n---\n"), "Rostos/g.png");
+    assert.equal(tk.notePicture("---\ntoken-image: Rostos/g.png\n---\n"), "Rostos/g.png");
+    assert.equal(tk.notePicture("---\ntoken: 3\n---\n"), null, "a game's token count is not a picture");
+    assert.equal(tk.notePicture("# no frontmatter\ntoken-image: x.png"), null);
+  });
+
+  test("the order: the token's own, then the note's, then the initials", () => {
+    assert.equal(tk.pictureOf({ size: 1, image: "own.png", rest: {} }, "note.png"), "own.png");
+    assert.equal(tk.pictureOf({ size: 1, rest: {} }, "note.png"), "note.png");
+    assert.equal(tk.pictureOf({ size: 1, rest: {} }, null), null);
+    assert.equal(tk.initials("Goblin chefe"), "GC");
+    assert.equal(tk.initials("ana"), "A");
+    assert.equal(tk.initials("  "), "?");
+  });
+
+  test("a face-only token reads its face's name, never a note's", () => {
+    const face = { id: "t", type: "text", text: "Vulto", x: 0, y: 0, width: 70, height: 70, verso: { locked: true, token: { size: 1, name: "Vulto" } } };
+    assert.equal(tk.isFaceOnly(face), true);
+    assert.equal(tk.shownName(face), "Vulto");
+    assert.equal(tk.tokenNote(face), null);
+    assert.equal(tk.shownName(card("t", "Monstros/Goblin.md", { size: 1, name: "Vulto" })), "Goblin");
+  });
+});
+
+describe("Numbering per viewer", () => {
+  test("counted over what the viewer was served, in the board's order", () => {
+    const gm = [card("a", "Goblin.md", { size: 1, name: "Goblin" }), card("b", "Goblin.md", { size: 1 }, { verso: { token: { size: 1 }, secret: true } }), card("c", "Goblin.md", { size: 1, name: "Goblin" })].map(el);
+    const labels = tk.labelsOf(gm);
+    assert.equal(labels.own.get("a"), "Goblin 1");
+    assert.equal(labels.own.get("c"), "Goblin 3");
+    // The players' count leaves out the hidden one and the faceless one.
+    assert.equal(labels.players.get("c"), "Goblin 2");
+    assert.equal(labels.players.has("b"), false);
+    // A player served the faces only: two, numbered 1 and 2 — no gap.
+    const face = (id) => ({ id, type: "text", text: "Goblin", x: 0, y: 0, width: 70, height: 70, verso: { locked: true, token: { size: 1, name: "Goblin" } } });
+    const player = tk.labelsOf([face("a"), face("c")].map(el));
+    assert.deepEqual([...player.own.values()], ["Goblin 1", "Goblin 2"]);
+    // A name held once is not numbered.
+    assert.equal(tk.numbered([{ id: "x", name: "Ana" }]).get("x"), "Ana");
+  });
+});
+
+describe("Its bar", () => {
+  test("four coarse states, never the number", () => {
+    assert.equal(tk.coarseState(12, 12), "unhurt");
+    assert.equal(tk.coarseState(7, 12), "hurt");
+    assert.equal(tk.coarseState(6, 12), "badly");
+    assert.equal(tk.coarseState(0, 12), "down");
+    assert.equal(tk.coarseState(3, 0), "down");
+  });
+
+  const NOTE = "---\ntipo: criatura\n---\n# Goblin\n\n```statblock\nlayout: cairn-monster\nname: Goblin\nhp: 12\nhp_current: 7\n```\n\nFim.\n";
+
+  test("the note's first tracker, read and written alone", () => {
+    const b = bar.noteBar(NOTE);
+    assert.ok(b, "a tracker is found in Cairn's monster");
+    assert.deepEqual([b.current, b.max, b.key], [7, 12, "hp_current"]);
+    const next = bar.withBar(NOTE, 6);
+    // Only that value changed, nothing else of the note.
+    assert.equal(next, NOTE.replace("hp_current: 7", "hp_current: 6"));
+    assert.equal(bar.withBar(NOTE, 99), NOTE.replace("hp_current: 7", "hp_current: 12"), "bounded by the maximum");
+    assert.equal(bar.withBar(NOTE, 7), null, "nothing to change");
+    assert.equal(bar.noteBar("# sem ficha\n"), null);
+    assert.equal(bar.withBar("# sem ficha\n", 3), null);
+  });
+});
+
+test("the outline leaves tokens to their own list", () => {
+  const els = [card("t", "Goblin.md", { size: 1 }), card("c", "Livre.md", null)].map(el);
+  const o = model.outlineOf(els, { textCard: "t", linkCard: "l", untitledGroup: "g", edge: () => "" });
+  assert.deepEqual(o.loose.map((i) => i.id), ["c"]);
+});
+
+test("the words, in both languages", () => {
+  const keys = (o) => Object.keys(o).sort();
+  const pt = tokenStrings("pt-BR");
+  const en = tokenStrings("en");
+  assert.deepEqual(keys(pt), keys(en));
+  assert.deepEqual(keys(pt.state), keys(en.state));
+  assert.notEqual(pt.makeToken, en.makeToken);
+});

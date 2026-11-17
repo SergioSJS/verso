@@ -169,6 +169,15 @@ export type BoardHost = {
    *  check. Absent where the window cannot show a page; a page card is
    *  then a link card. */
   web?: BoardWeb;
+  /** Tokens (ADR 0121 T4): whether this window is the game master's, a
+   *  note's picture property resolved from the note, and a note's tracker
+   *  written by a token's bar — refused without *Edits* on the note, and
+   *  not written when the note changed under it (invariant 11). */
+  tokens?: {
+    master: () => boolean;
+    resolve: (target: string, from: string) => string | null;
+    write: (path: string, edit: (text: string) => string | null) => Promise<"ok" | "refused" | "changed" | "none">;
+  };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;
   /** A table's secret pins (ADR 0110 item 14): to a player, the pins the

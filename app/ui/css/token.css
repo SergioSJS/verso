@@ -1,0 +1,26 @@
+/* ---------- Tokens on the board (ADR 0121 step T4) ----------
+   A token is drawn inside its card's slot, clipped round (`cards.tsx`): its
+   picture or its initials, its name on a band at the foot, and its bar.
+   The bar's value is text (a number, or the state's word), never colour
+   alone; the colour of each state is a second sign. Entered, the bar's
+   buttons take the pointer. */
+.board-token { position: relative; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: var(--paper-2, var(--paper)); color: var(--ink); box-shadow: inset 0 0 0 3px var(--seal); display: grid; place-items: center; font-family: var(--ui); container-type: size; }
+.board-token.is-face { box-shadow: inset 0 0 0 3px var(--ink-3); }
+.board-token-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.board-token-initials { font-weight: 700; font-size: 34cqmin; letter-spacing: .02em; color: var(--ink-2); user-select: none; }
+.board-token-name { position: absolute; left: 0; right: 0; bottom: 22%; padding: 0 12%; text-align: center; font-size: 13cqmin; font-weight: 600; line-height: 1.15; color: var(--ink); background: color-mix(in oklch, var(--paper) 78%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-token-players { font-weight: 400; color: var(--ink-2); }
+.board-token-bar { position: absolute; left: 14%; right: 14%; bottom: 8%; height: 13%; min-height: 6px; border-radius: 999px; background: color-mix(in oklch, var(--ink) 28%, transparent); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.board-token-fill { position: absolute; left: 0; top: 0; bottom: 0; background: oklch(58% 0.14 150); }
+.board-token-bar.is-hurt .board-token-fill { background: oklch(70% 0.14 85); }
+.board-token-bar.is-badly .board-token-fill { background: oklch(58% 0.17 35); }
+.board-token-bar.is-down .board-token-fill { background: transparent; }
+.board-token-value { position: relative; font-size: 10cqmin; font-weight: 700; color: var(--ink); text-shadow: 0 0 2px var(--paper), 0 0 2px var(--paper); white-space: nowrap; }
+.board-token-step { position: relative; z-index: 1; border: 0; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 10cqmin; min-width: 1.6em; height: 100%; padding: 0; cursor: pointer; }
+.board-token-step:first-of-type { margin-left: auto; }
+.board-card-slot.is-active .board-token-step { pointer-events: auto; }
+.board-token-hint { margin: 0 0 .4rem; color: var(--ink-3); font-size: .8rem; }
+.board-token-image { font-size: .85rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.board-token-dialog .board-export-box { width: min(30rem, 100%); }
+.board-token-dialog .board-scene-look { margin-top: .8rem; }
+.board-outline-token small { color: var(--ink-3); }

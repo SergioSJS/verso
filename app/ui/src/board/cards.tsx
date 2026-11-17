@@ -3,13 +3,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { nextPictureWait, pictureShouldRestart } from "./pictureRetry";
-import { type CSSProperties, type JSX, memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type JSX, memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CARD_COMMAND } from "./command";
 import { mapStrings } from "./mapStrings";
 import { MapTiles, SecretBadge, useMapInfo } from "./mapsView";
 import { DataBody, DataControls, useDiagramAvailable, useFileText } from "./dataCard";
 import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, nodeData, nodeName, type Outline } from "./model";
 import { PageCard } from "./page";
+import { isToken, labelsOf } from "./token";
+import { TokenCard } from "./tokenCard";
 import { type BoardStrings } from "./strings";
 import { BoardIcon, ICO, OpenIcon, SwapIcon } from "./tools";
 import { BoardHost, CardEditing } from "./types";
@@ -543,6 +545,9 @@ export function CardLayer({
 }): JSX.Element {
   const z = view.zoom;
   const laidOut = z >= LAYOUT_ZOOM;
+  // Tokens are named per viewer, over what this window was served.
+  const labels = useMemo(() => labelsOf(cards), [cards]);
+  const master = host.tokens?.master() ?? false;
   const keep = useRef({ editing, active });
   keep.current = { editing, active };
   // The wheel inside an entered card scrolls the card. Excalidraw pans the
@@ -626,13 +631,15 @@ export function CardLayer({
           // as on Obsidian's canvas: its card covers the stroke and the
           // rounded corners, and the shape's frame is not seen.
           const sw = typeof e["strokeWidth"] === "number" ? (e["strokeWidth"] as number) : 1;
-          const bare = isBarePicture(node, host);
+          // A token (ADR 0121 T4) is drawn round, over its whole box.
+          const token = isToken(node);
+          const bare = token || isBarePicture(node, host);
           // Excalidraw's stroke spreads past half its width by its
           // antialiasing: a picture covers one unit more.
           const inset = bare ? -(sw / 2 + 1) : sw / 2;
           const w = Math.max(1, e.width - 2 * inset);
           const h = Math.max(1, e.height - 2 * inset);
-          const r = bare ? 0 : Math.max(0, Math.min(cornerRadius(e) - inset, w / 2, h / 2));
+          const r = token ? Math.min(w, h) / 2 : bare ? 0 : Math.max(0, Math.min(cornerRadius(e) - inset, w / 2, h / 2));
           const box = {
             width: `${w}px`,
             height: `${h}px`,
@@ -655,6 +662,9 @@ export function CardLayer({
               }}
             >
               <div className="board-card-box" style={box}>
+                {token ? (
+                  <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} />
+                ) : (
                 <MemoCard
                   zoom={laidOut ? z : 1}
                   id={e.id}
@@ -672,6 +682,7 @@ export function CardLayer({
                   interact={interact}
                   setView={setView}
                 />
+                )}
                 {over && (
                   <div
                     className="board-card-over"

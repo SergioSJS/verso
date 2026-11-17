@@ -48,6 +48,7 @@ import { dirOf, Kind, kindOf, name } from "../paths";
 import { parsePdfSpec, PdfView } from "../pdf";
 import { keyLinks, typeset, wireCallouts } from "../render";
 import { resolveNoteByName, withNoteLinks } from "../resolve";
+import { boardTokens } from "./boardTokens";
 import { approveOrigin, frameWarning, localHost, pictureGate, setHtml } from "../sanitize";
 import { frameable } from "../screen/framed";
 import { embedFrame } from "./web";
@@ -402,6 +403,7 @@ export class BoardLeaf extends TextLeaf {
         words: { local: t.embedLocal, approve: t.embedApprove, approveAnyway: t.embedApproveAnyway },
         isLocal: (hostname) => localHost(hostname),
       },
+      tokens: boardTokens(listed, () => this.path),
       sticker: (path, size) => (settings.stickers ? renderSticker(allEntries.get(listed(path))?.label?.sticker, size) : null),
       status: (text) => (ui.status.textContent = text),
       prefs: {

@@ -590,6 +590,13 @@ export function nodeElement(node: CanvasNode): Partial<El> {
     card.strokeColor = "transparent";
     card.backgroundColor = "transparent";
   }
+  // A token (ADR 0121 T4) is drawn round by Verso over its box; the box
+  // shows nothing round it (an embeddable takes the pointer inside it all
+  // the same).
+  if (isRecord(node["verso"]) && isRecord(node["verso"]["token"])) {
+    card.strokeColor = "transparent";
+    card.backgroundColor = "transparent";
+  }
   return card;
 }
 
@@ -787,7 +794,9 @@ export function fromElements(elements: readonly El[], doc: CanvasDoc, background
     for (const k of ["x", "y", "width", "height"] as const) if (e[k] !== drawn[k]) node[k] = Math.round(e[k]);
     const fallback = NODE_STROKE;
     const was = hexOf(data.color, fallback).toLowerCase();
-    if (!isPin(data) && (e.strokeColor ?? fallback).toLowerCase() !== was) put(node, "color", colorOf(e.strokeColor, fallback));
+    // A pin's box and a token's (ADR 0121 T4) show nothing: their colour is not the box's.
+    const shown = !isPin(data) && !(isRecord(data["verso"]) && isRecord(data["verso"]["token"]));
+    if (shown && (e.strokeColor ?? fallback).toLowerCase() !== was) put(node, "color", colorOf(e.strokeColor, fallback));
     if (e.type === "frame") put(node, "label", typeof e.name === "string" && e.name !== "" ? e.name : undefined);
     if (e.type === "embeddable") {
       const bg = typeof e.backgroundColor === "string" ? e.backgroundColor.toLowerCase() : "";
@@ -987,7 +996,9 @@ export function outlineOf(
   };
   const frames = live.filter((e) => e.type === "frame").sort(reading);
   // A pin is listed with its map (`MapsPanel`), not among the cards.
-  const cards = live.filter((e) => e.type === "embeddable" && isNode(e) && !isPin(nodeData(e) ?? ({} as CanvasNode))).sort(reading);
+  // A token is listed with the tokens (`TokenList`), not among the cards.
+  const plain = (n: CanvasNode | null): boolean => !!n && !isPin(n) && !(isRecord(n["verso"]) && isRecord(n["verso"]["token"]));
+  const cards = live.filter((e) => e.type === "embeddable" && isNode(e) && plain(nodeData(e))).sort(reading);
   const groups = frames.map((f) => ({ group: item(f), items: cards.filter((c) => c.frameId === f.id).map(item) }));
   const loose = cards.filter((c) => !c.frameId || !byId.has(c.frameId)).map(item);
   const nodeIds = new Set(live.filter(isNode).map((e) => e.id));
