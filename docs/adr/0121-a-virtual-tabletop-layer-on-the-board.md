@@ -1813,7 +1813,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     name, the picture shown; a picture chosen from the computer and Escape;
     refused when the right is taken away).
 
-20. **Pausing a scene** (Q3b). `[PROPOSED]` design: a switch of the game
+20. **Pausing a scene** (Q3b). `[DECIDED 2026-11-17]` design (the maintainer: *"sim, mas deverá ser possível ler as coisas, notas, propria ficha, etc..."*: reading notes, a player's own sheet and everything outside the scene's moves and edits stays open while paused; the bar click below: *"sim"*): a switch of the game
     master's on the scene, in the play view and on the board ("Pause the
     scene"). While a scene is paused the server refuses **every player's
     move and edit inside the scene** (`MoveToken`, key moves, a drop) with
@@ -1822,7 +1822,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     moves anything. The pause is session state,
     kept beside the explored state (item 8), never written to the board
     file (0012); every viewer is told the scene is paused (item 16). The
-    Table's dice and chat are not paused. `[PROPOSED]` (N-M8): a click on a
+    Table's dice and chat are not paused. `[DECIDED 2026-11-17]` (N-M8): a click on a
     token's bar (a write to the note, not the board) is not refused by the
     pause; the module gets a name other than `pause.rs`, which already
     exists in `verso-server` as a test hook.
@@ -2105,10 +2105,10 @@ in its item; nothing here is decided until he answers):
 | 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*); built in T9 | item 7 | T9 |
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
 | 16 | Lit outlines implying where an unseen light stands: accepted or not (`[OPEN]`) | item 11 | T13 |
-| 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3) | item 5 | T10 |
+| 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3). **2026-11-17 the maintainer**: *"pode ser interessante o jogador escrever ou desenhar pra lembrar ou arrastar uma nota pra cima, pense a respeito"* — a design proposed to him the same day (`[PROPOSED]`, his answer pending); T10 keeps the refusal until he answers | item 5 | T10b |
 | 18 | ~~**The walls' format at the cap**: a door toggle sends the whole scene node, 0.28 MB at 4,000 segments~~ **Decided 2026-11-17: (b)** — a door's open and locked state is play state kept in the server's database per table, a tiny message per toggle; the walls' geometry stays in `verso.scene.walls`, sent on release only (the maintainer, with the rule *every algorithm the lightest and fastest*: "The items", item 7) | item 7 | T8 built |
 | 19 | ~~An old board's top-level `verso.walls`: whether the editor offers to bring it into the scenes~~ **DECIDED 2026-11-17: no** — not worth the work, the app has not been announced yet (the maintainer); an old board keeps its record and its scenes show no walls | item 7 | — |
-| 20 | **The Universal VTT format has no published terms** (Arkenforge's page describes it, states no licence; no repository found): reading it from the page's field list is built (T9); accepted or not (`[OPEN]`). And whether `map_origin` shifts the walls (not applied; said in the dialog when it is not 0, 0) | item 7 | — |
+| 20 | **The Universal VTT format has no published terms** (Arkenforge's page describes it, states no licence; no repository found): reading it from the page's field list is built (T9); ~~accepted or not~~ **DECIDED 2026-11-17: accepted** (the maintainer: *"sim"*). Still `[OPEN]`: whether `map_origin` shifts the walls (not applied; said in the dialog when it is not 0, 0) | item 7 | — |
 
 Items 1–10 are the ones the coordinating session named; 11–20 are the
 second reading's other questions for him.
