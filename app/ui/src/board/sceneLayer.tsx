@@ -32,7 +32,8 @@ import { type Walls_, useWalls } from "./useWalls";
 import { type Fog_, useFog } from "./useFog";
 import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
-import { type View } from "./cards";
+import { type Overlay, type View } from "./cards";
+import { type OverBox } from "./overlays";
 
 /** The grid's icon: a square of four cells. */
 const GRID_ICON = "M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11";
@@ -108,12 +109,16 @@ type Deps = {
   ready: boolean;
   /** The phone's board keeps its verbs in the top bar's sheet, not on the canvas. */
   phone: boolean;
+  /** A player's fogged maps, told to the overlays (what is drawn in them is
+   *  drawn again over their tiles), and how to ask for them again. */
+  fogBoxes: RefObject<readonly OverBox[]>;
+  reoverlay: (els: readonly ExcalidrawElement[]) => void;
 };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; ruler: { label: string; on: boolean; toggle: () => void } | null; walls: Walls_["verb"]; fog: Fog_["verb"]; under: (v: View) => JSX.Element | null } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; ruler: { label: string; on: boolean; toggle: () => void } | null; walls: Walls_["verb"]; fog: Fog_["verb"]; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
@@ -337,7 +342,19 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // beneath the cards, the fog's squares over them.
   const fogScenes = useMemo(() => scenes.map((s) => ({ id: s.id, name: s.name, squares: fog.squares.get(s.id) ?? null })), [scenes, fog.squares]);
   const fogMaps = useFogMaps(host, fogScenes, host.tokens?.master() === true);
-  const under = (v: View): JSX.Element | null => {
+  // Her own drawing on a fogged map is drawn again over its tiles, as over
+  // a card (the tiles lie above Excalidraw's canvas): the boxes told to the
+  // overlays, which are asked again when a map comes or goes.
+  const boxes = fogScenes.flatMap((sc) => {
+    const m = fogMaps.get(sc.id);
+    return m && m.state === "ready" ? [{ id: sc.id, x: m.x, y: m.y, w: m.w, h: m.h }] : [];
+  });
+  const boxKey = boxes.map((b) => `${b.id}:${b.x},${b.y},${b.w},${b.h}`).join("|");
+  useEffect(() => {
+    fogBoxes.current = boxes;
+    reoverlay(api.current?.getSceneElements() ?? []);
+  }, [boxKey]);
+  const under = (v: View, over: ReadonlyMap<string, Overlay>): JSX.Element | null => {
     const shownMaps = fogScenes.flatMap((sc) => {
       const m = fogMaps.get(sc.id);
       return m && m.state === "ready" ? [{ sc, m }] : [];
@@ -351,6 +368,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         {shownMaps.map(({ sc, m }) => (
           <div key={sc.id} className="board-fog-map-slot" style={{ left: `${(m.x + v.scrollX) * z}px`, top: `${(m.y + v.scrollY) * z}px`, width: `${m.w * z}px`, height: `${m.h * z}px` }}>
             <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} />
+            {over.has(`fog:${sc.id}`) && <MapOver over={over.get(`fog:${sc.id}`)!} map={m} z={z} />}
           </div>
         ))}
       </>
@@ -631,6 +649,16 @@ function AlignLayer({ ss, state, api, onPoint, onCancel }: { ss: SceneStrings; s
           {ss.alignCancel}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** What is drawn on a player's fogged map, again over its tiles (in the
+ *  map's box, scaled to the view; a card's overlay is the same picture). */
+function MapOver({ over, map, z }: { over: Overlay; map: { x: number; y: number }; z: number }): JSX.Element {
+  return (
+    <div className="board-fog-map-over" data-testid="board-fog-map-over">
+      <div className="board-card-over" style={{ left: `${(over.x - map.x) * z}px`, top: `${(over.y - map.y) * z}px`, transform: `scale(${z})`, transformOrigin: "0 0" }} dangerouslySetInnerHTML={{ __html: over.svg }} />
     </div>
   );
 }

@@ -523,8 +523,8 @@ export function CardLayer({
   under,
 }: {
   /** What lies beneath every card, placed for the view: a player's map
-   *  under fog, as tiles (ADR 0121 T11b). */
-  under?: ((v: View) => JSX.Element | null) | undefined;
+   *  under fog, as tiles (ADR 0121 T11b), with what is drawn over it. */
+  under?: ((v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null) | undefined;
   setView: (id: string, view: CardView) => void;
   swap: (id: string) => void;
   /** Enter a page card, or leave it. */
@@ -627,7 +627,7 @@ export function CardLayer({
   return (
     <div className={`board-cards${active ? " has-active" : ""}`} ref={layer}>
       <div className={`board-cards-plane${z * (window.devicePixelRatio || 1) * CARD_PICTURE_WIDTH > PICTURE_COPY ? " is-close" : ""}`} ref={plane}>
-        {under?.(view)}
+        {under?.(view, overlays)}
         {cards.map((e) => {
           const node = nodeData(e);
           if (!node) return null;

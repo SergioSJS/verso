@@ -53,3 +53,5 @@
 .board-fog-map-slot { position: absolute; pointer-events: none; }
 .board-fog-map { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .board-fog-map .map-tile { image-rendering: auto; }
+/* What is drawn on the map (her own strokes), again over its tiles (T11b). */
+.board-fog-map-over { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

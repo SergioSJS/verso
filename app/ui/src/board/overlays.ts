@@ -12,13 +12,20 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { Overlay } from "./cards";
+import { isFogItem } from "./fog";
 import { isNode, type El } from "./model";
+
+/** A box drawn over Excalidraw's canvas that is no card (a player's map
+ *  under fog, as tiles, ADR 0121 T11b): what is drawn in it is drawn again
+ *  over it, as over a card, keyed `fog:<id>`. */
+export type OverBox = { id: string; x: number; y: number; w: number; h: number };
 
 /** The overlays drawn now, and how to ask for them again after a change of
  *  the scene. */
 export function useOverlays(
   api: RefObject<ExcalidrawImperativeAPI | null>,
   dark: boolean,
+  boxes?: RefObject<readonly OverBox[]>,
 ): { overlays: ReadonlyMap<string, Overlay>; scheduleOverlays: (els: readonly ExcalidrawElement[]) => void } {
   // What is drawn above each card, in the board's order, drawn again over
   // it. Worked out one frame after a change, and only for a card whose
@@ -48,6 +55,29 @@ export function useOverlays(
       const map = new Map<string, Overlay>();
       const keys = new Map<string, string>();
       const jobs: Promise<void>[] = [];
+      /** `above` drawn again as a picture for `id`: kept while none of it changed. */
+      const want = (id: string, above: El[]): void => {
+        const key = `${darkRef.current ? "d" : "l"}|${above.map((o) => `${o.id}:${String(o["version"])}`).join("|")}`;
+        keys.set(id, key);
+        const kept = prev.map.get(id);
+        if (kept && prev.keys.get(id) === key) {
+          map.set(id, kept);
+          return;
+        }
+        const [minX, minY] = getCommonBounds(above as unknown as ExcalidrawElement[]);
+        jobs.push(
+          exportToSvg({
+            elements: above as unknown as ExcalidrawElement[],
+            appState: { exportBackground: false, exportWithDarkMode: darkRef.current, viewBackgroundColor: "transparent" },
+            files: api.current?.getFiles() ?? null,
+            exportPadding: 0,
+            skipInliningFonts: true,
+          }).then(
+            (svg: SVGSVGElement) => void map.set(id, { x: minX, y: minY, svg: svg.outerHTML }),
+            () => keys.delete(id),
+          ),
+        );
+      };
       els.forEach((card, i) => {
         if (card.type !== "embeddable" || !isNode(card)) return;
         const [cx0, cy0, cx1, cy1] = bounds[i]!;
@@ -64,27 +94,18 @@ export function useOverlays(
             : [ox0, oy0, ox1, oy1];
         }
         if (!above.length || !aboveBounds) return;
-        const key = `${darkRef.current ? "d" : "l"}|${above.map((o) => `${o.id}:${String(o["version"])}`).join("|")}`;
-        keys.set(card.id, key);
-        const kept = prev.map.get(card.id);
-        if (kept && prev.keys.get(card.id) === key) {
-          map.set(card.id, kept);
-          return;
-        }
-        const [minX, minY] = getCommonBounds(above as unknown as ExcalidrawElement[]);
-        jobs.push(
-          exportToSvg({
-            elements: above as unknown as ExcalidrawElement[],
-            appState: { exportBackground: false, exportWithDarkMode: darkRef.current, viewBackgroundColor: "transparent" },
-            files: api.current?.getFiles() ?? null,
-            exportPadding: 0,
-            skipInliningFonts: true,
-          }).then(
-            (svg: SVGSVGElement) => void map.set(card.id, { x: minX, y: minY, svg: svg.outerHTML }),
-            () => keys.delete(card.id),
-          ),
-        );
+        want(card.id, above);
       });
+      // What lies in a box drawn over the canvas (a player's fogged map):
+      // all of it, in the board's order — her own strokes on the map.
+      for (const b of boxes?.current ?? []) {
+        const above = els.filter((o, j) => {
+          if (o.type === "embeddable" || o.type === "iframe" || o.type === "frame" || o.type === "magicframe" || isFogItem(o)) return false;
+          const [ox0, oy0, ox1, oy1] = bounds[j]!;
+          return !(ox1 < b.x || ox0 > b.x + b.w || oy1 < b.y || oy0 > b.y + b.h);
+        });
+        if (above.length) want(`fog:${b.id}`, above);
+      }
       await Promise.all(jobs);
       const same = map.size === prev.map.size && [...map].every(([k, v]) => prev.map.get(k) === v);
       overlaysRef.current = { map, keys };

@@ -1932,6 +1932,14 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    the fog — her squares solid, his strokes half transparent — over the
    map, and her map's tiles as the board does, desktop and phone
    (`playFog.ts`).
+   *Her own drawing over the tiles* (found after T11b, fixed 2026-11-17):
+   the tiles lie above Excalidraw's canvas, so what a player drew on the map
+   was drawn beneath them; what lies in a fogged map's box (anything drawn
+   but a card; a fog item never) is now drawn again over its tiles, as over
+   a card (`overlays.ts`, the overlay `fog:<scene>`, asked again when a
+   map's tiles come or go), the end-to-end seen failing first
+   (`e2e/board-fog.spec.mjs`, "a player's own drawing in a fogged scene is
+   drawn over the map's tiles").
    *Watabou's two pictures* (his answer 2.3; 0120's `[OPEN]` on how the two
    are told apart answered *the person says which*, *chosen in the code*):
    `verso.scene.players`, the players' picture's path, set in the fog bar

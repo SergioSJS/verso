@@ -98,3 +98,56 @@ test("a scene with no map picture is offered no fog", async ({ app, page }) => {
   await expect(page.getByTestId("board-tool-walls")).toBeVisible();
   await expect(page.getByTestId("board-tool-fog")).toHaveCount(0);
 });
+
+/** A player's squares of the scene: its right half covered (50 units each). */
+const halfCovered = (page) =>
+  page.evaluate(async () => {
+    const [cols, rows] = [20, 20];
+    const packed = new Uint8Array(Math.ceil((cols * rows) / 8));
+    for (let r = 0; r < rows; r++) for (let c = cols / 2; c < cols; c++) packed[(r * cols + c) >> 3] |= 1 << ((r * cols + c) & 7);
+    const z = new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+    let bin = "";
+    for (const b of z) bin += String.fromCharCode(b);
+    return { v: 1, step: 50, cols, rows, bits: btoa(bin) };
+  });
+
+test("a player's own drawing in a fogged scene is drawn over the map's tiles, not under them (T11b)", async ({ app, page }) => {
+  await app.open("?vault=empty&table=player");
+  await page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+    // The server holds the map's tiles: every tile asked is a red square.
+    const red = document.createElement("canvas");
+    red.width = red.height = 256;
+    const g = red.getContext("2d");
+    g.fillStyle = "#ff0000";
+    g.fillRect(0, 0, 256, 256);
+    const data = red.toDataURL("image/png").split(",")[1];
+    const h = window.__harness.core.handlers;
+    h.table_fog_map = () => ({ state: "ready", width: 1000, height: 1000, levels: 3, tile: 256, x: 0, y: 0, w: 1000, h: 1000, picture: "zqmapa" });
+    h.table_fog_tiles_get = (a) => a.tiles.map((t) => ({ level: t.level, x: t.x, y: t.y, data, later: false }));
+  });
+  const fog = await halfCovered(page);
+  // Her stroke in the clear half, as the server serves the board: the map node withheld, the fog as squares.
+  const mine = { id: "dela", type: "freedraw", x: 150, y: 300, width: 200, height: 100, angle: 0, strokeColor: "#1971c2", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 4, strokeStyle: "solid", roughness: 0, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 1, version: 2, versionNonce: 2, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false, points: [[0, 0], [100, 100], [200, 0]], pressures: [], simulatePressure: true, lastCommittedPoint: null, customData: { verso: { by: "acc-ana" } } };
+  const s = { ...scene(false), verso: { scene: { version: 1, grid: GRID, fog } } };
+  await app.writeOutside("Mundo/Cena.canvas", layout({ nodes: [s], edges: [], verso: { version: 1, drawing: [mine] } }));
+  await app.folderChanged(["Mundo/Cena.canvas"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  // The tiles are drawn beneath the cards, above Excalidraw's own drawing…
+  const slot = page.locator(".board-fog-map-slot").filter({ has: page.getByTestId("board-fog-map") });
+  await expect(slot.locator(".board-fog-map img").first()).toBeVisible();
+  // …so her stroke is drawn again over them, after them in the slot.
+  const over = slot.getByTestId("board-fog-map-over");
+  await expect(over.locator("svg path").first()).toBeAttached();
+  expect(await slot.evaluate((el) => [...el.children].map((c) => c.dataset.testid))).toEqual(["board-fog-map", "board-fog-map-over"]);
+  // Placed where her stroke lies: its box on the page is the stroke's.
+  const at = await onPage(page, 150, 300);
+  const box = await over.locator("svg").first().boundingBox();
+  expect(Math.abs(box.x - at.x)).toBeLessThan(6);
+  expect(Math.abs(box.y - at.y)).toBeLessThan(6);
+});
