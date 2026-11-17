@@ -2,11 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Manual fog (ADR 0121 item 8, step T11a), as lesson 20 teaches it: the game
-// master opens "Fog" on a scene whose map is a picture, covers by dragging a
-// rectangle, paints a grid's cell by the keys, reveals all; each stroke is
-// written once to the scene's `verso.scene.fog`, and drawn half transparent
-// for him. A scene with no map picture (a drawn dungeon) is offered no fog
+// Manual fog (ADR 0121 item 8, steps T11a and T11a′), as lesson 20 teaches
+// it: the game master opens "Fog" on a scene whose map is a picture, covers
+// by dragging a rectangle, paints a grid's cell by the keys, reveals all;
+// each stroke is written once, as an item of its own in the board's drawing
+// (never the scene's node), and drawn half transparent for him. A scene with no map picture (a drawn dungeon) is offered no fog
 // (Status 5). What a player is served — squares, never the strokes, and
 // nothing that touches them — is the server's: canaries in
 // `crates/verso-server/src/tests_board_fog.rs`.
@@ -32,7 +32,16 @@ const GRID = { type: "square", size: 50, origin: [0, 0], unit: "ft", distance: 5
 const scene = (map) => ({ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1000, height: 1000, verso: { scene: { version: 1, grid: GRID, ...(map ? { map: "mapa" } : {}) } } });
 const MAP = { id: "mapa", type: "file", file: "Anexos/mapa.png", x: 0, y: 0, width: 1000, height: 1000 };
 
-const fogOf = async (app, path) => JSON.parse(await app.file(path)).nodes.find((n) => n.id === "cena").verso.scene.fog;
+/** The scene's live fog items as the file keeps them, in their order; and
+ *  whether its node holds a fog of its own (it never should). */
+const fogOf = async (app, path) => {
+  const doc = JSON.parse(await app.file(path));
+  const items = (doc.verso?.drawing ?? [])
+    .filter((d) => d.customData?.verso?.fog?.of === "cena" && !d.isDeleted)
+    .map((d) => d.customData.verso.fog)
+    .sort((a, b) => a.n - b.n);
+  return { ops: items.map((i) => i.op), node: doc.nodes.find((n) => n.id === "cena").verso.scene.fog };
+};
 
 const onPage = (page, x, y) =>
   page.evaluate(([bx, by]) => {
@@ -64,18 +73,20 @@ test("the game master covers, paints a cell by the keys and reveals all", async 
   await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
   await page.mouse.move(b.x, b.y, { steps: 4 });
   await page.mouse.up();
-  await expect.poll(async () => JSON.stringify((await fogOf(app, path))?.ops ?? []), { timeout: 8000 }).toContain('"rect","cover"');
+  await expect.poll(async () => JSON.stringify((await fogOf(app, path)).ops), { timeout: 8000 }).toContain('"rect","cover"');
+  expect((await fogOf(app, path)).node).toBeUndefined();
   await expect(page.getByTestId("board-fog-said")).toContainText(/1 area covered|1 área coberta/);
   // A cell by the keys: no pointer needed.
   await page.getByTestId("board-fog-shape-cells").click();
   await page.getByTestId("board-fog").focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
-  await expect.poll(async () => (await fogOf(app, path))?.ops?.length ?? 0, { timeout: 8000 }).toBe(2);
+  await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(2);
   // Drawn for him: the grid's canvas says how long the fog took.
   await expect(page.getByTestId("board-scene-grid")).toHaveAttribute("data-fog-ms", /\d/);
   await page.getByTestId("board-fog-reveal-all").click();
-  await expect.poll(async () => JSON.stringify(await fogOf(app, path)), { timeout: 8000 }).toContain('"base":"clear","ops":[]');
+  // Reveal all: one item, every one before it dropped.
+  await expect.poll(async () => JSON.stringify((await fogOf(app, path)).ops), { timeout: 8000 }).toBe('[["all","reveal"]]');
   await page.getByTestId("board-fog-done").click();
   await expect(page.getByTestId("board-fog")).toHaveCount(0);
 });

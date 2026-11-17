@@ -2,14 +2,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Manual fog on the board (ADR 0121 item 8, step T11a): the game master's
-// tools — cover or reveal, by rectangle, polygon, brush, and a grid's cells
-// (by pointer or by keys: arrows move the cell, Enter paints it), "cover
-// all", "reveal all" — and the fog drawn for everyone (`fogDraw.ts`): his
-// strokes half transparent to him, the squares a player is served solid to
-// her. Each stroke is written once, when it ends (one undo step), to the
-// scene's `verso.scene.fog`; the server serves a player only squares and
-// nothing that touches them.
+// Manual fog on the board (ADR 0121 item 8, steps T11a and T11a′): the game
+// master's tools — cover or reveal, by rectangle, polygon, brush, and a
+// grid's cells (by pointer or by keys: arrows move the cell, Enter paints
+// it), "cover all", "reveal all" — and the fog drawn for everyone
+// (`fogDraw.ts`): his strokes half transparent to him, the squares a player
+// is served solid to her. Each stroke is written once, when it ends (one
+// undo step), as an item of its own (`fog.ts`): one small element, never
+// the scene's node with its walls; a rectangle drops the items it wholly
+// covers, "cover all" and "reveal all" every one before them. The server
+// serves a player only squares, never an item, and nothing that touches
+// the squares.
 //
 // Fog is offered only on a scene whose map is a picture (ADR 0121 Status 5,
 // decided 2026-11-17: a drawn dungeon has no fog yet; import it as a
@@ -18,10 +21,10 @@
 // picture is not served to the players (tiles come in T11b), but the file
 // itself is the access model's.
 
-import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Fog, type FogOp, type Painted, type Sense, counts, fogData, fogOf, squaresOf, thin, withStroke, wholly } from "./fog";
+import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, squaresOf, stroke, thin, unreadOf } from "./fog";
 import { type FogDrawn, drawFogs, squaresImage } from "./fogDraw";
 import { type FogStrings, fogStrings } from "./fogStrings";
 import { type El, nodeData } from "./model";
@@ -42,9 +45,12 @@ type Deps = {
   host: BoardHost;
   writable: boolean;
   scenes: readonly FogSource[];
-  write: (id: string, scene: Scene) => void;
   paint: () => void;
 };
+
+/** What one stroke written said: refused past the bound, the scene's first
+ *  fog, or one more. */
+type Put = "full" | "first" | "more";
 
 export type Fog_ = {
   draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void;
@@ -59,7 +65,24 @@ type Decoded = { cols: number; rows: number; step: number; image: CanvasImageSou
 
 const boxOf = (e: { x: number; y: number; width: number; height: number }): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 
-export function useFog({ api, host, writable, scenes, write, paint }: Deps): Fog_ {
+/** The board's fog items, read; and the scenes an item this window cannot
+ *  read belongs to ("*": every scene). */
+function itemsOf(els: readonly El[]): { items: FogItem[]; bad: Set<string> } {
+  const items: FogItem[] = [];
+  const bad = new Set<string>();
+  for (const e of els) {
+    if (!isFogItem(e)) continue;
+    const i = itemOf(e);
+    if (i) items.push(i);
+    const u = unreadOf(e);
+    if (u) bad.add(u);
+  }
+  return { items, bad };
+}
+
+const tenth = (n: number): number => Math.round(n * 10) / 10;
+
+export function useFog({ api, host, writable, scenes, paint }: Deps): Fog_ {
   const fs = useMemo(() => fogStrings(host.lang), [host.lang]);
   const [open, setOpen] = useState(false);
   const [decoded, setDecoded] = useState<ReadonlyMap<string, Decoded>>(new Map());
@@ -67,7 +90,17 @@ export function useFog({ api, host, writable, scenes, write, paint }: Deps): Fog
   const drawn = useRef<readonly FogDrawn[]>([]);
 
   const gm = writable && host.tokens?.master() === true;
-  const fogs = useMemo(() => scenes.map((s) => ({ s, fog: fogOf(s.scene.rest["fog"]) })), [scenes]);
+  // The scenes follow every change of the board's elements (`sceneLayer`),
+  // so the items are read again with them.
+  const fogs = useMemo(() => {
+    const { items, bad } = itemsOf((api.current?.getSceneElementsIncludingDeleted() ?? []) as unknown as El[]);
+    return scenes.map((s): { s: FogSource; fog: Fog | null } => {
+      const rest = s.scene.rest["fog"];
+      const served = fogOf(rest);
+      if (served) return { s, fog: served };
+      return { s, fog: paintedOf(sceneItems(items, s.id), rest !== undefined, bad.has(s.id) || bad.has("*")) };
+    });
+  }, [scenes, api]);
   const paintable = useMemo(() => scenes.filter((s) => s.map), [scenes]);
   const can = gm && paintable.length > 0;
   const on = open && can;
@@ -116,6 +149,46 @@ export function useFog({ api, host, writable, scenes, write, paint }: Deps): Fog
     return el ? sceneOf(nodeData(el as unknown as El), host.lang) : null;
   };
 
+  /** One stroke written as an item of its own, and the items it drops
+   *  deleted, in one update (one undo step). */
+  const put = (s: FogSource, op: FogOp | ["all", Sense]): Put => {
+    const a = api.current;
+    const now = fresh(s.id);
+    if (!a || !now) return "more";
+    const all = a.getSceneElementsIncludingDeleted();
+    const { items } = itemsOf(all as unknown as El[]);
+    const first = sceneItems(items, s.id).length === 0 && now.rest["fog"] === undefined;
+    const next = stroke(items, s.id, op);
+    if (next === "full") return "full";
+    const b = boundsOf(next.op as ItemOp) ?? [0, 0, s.box.width, s.box.height];
+    const [el] = restoreElements(
+      [
+        {
+          type: "rectangle",
+          x: tenth(s.box.x + b[0]),
+          y: tenth(s.box.y + b[1]),
+          width: Math.max(1, tenth(b[2] - b[0])),
+          height: Math.max(1, tenth(b[3] - b[1])),
+          strokeColor: "transparent",
+          backgroundColor: "transparent",
+          roughness: 0,
+          opacity: 0,
+          locked: true,
+          customData: itemData(s.id, next.n, next.op),
+        },
+      ] as never,
+      null,
+      { refreshDimensions: false },
+    );
+    if (!el) return "more";
+    const gone = new Set(next.drop);
+    a.updateScene({
+      elements: [...all.map((e) => (gone.has(e.id) ? newElementWith(e, { isDeleted: true }) : e)), el],
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+    return first ? "first" : "more";
+  };
+
   const said = fogs
     .filter(({ fog }) => fog)
     .map(({ s, fog }) => {
@@ -126,7 +199,7 @@ export function useFog({ api, host, writable, scenes, write, paint }: Deps): Fog
     .join(" ");
 
   const toggle = (): void => setOpen((o) => !o);
-  const layer = on ? <FogLayer fs={fs} api={api} host={host} scenes={paintable} fresh={fresh} write={write} preview={preview} paint={paint} said={said} onDone={() => setOpen(false)} /> : null;
+  const layer = on ? <FogLayer fs={fs} api={api} host={host} scenes={paintable} put={put} preview={preview} paint={paint} said={said} onDone={() => setOpen(false)} /> : null;
   const tool = can ? <ToolButton label={fs.fog} title={fs.fogTitle} onClick={toggle} icon={ICO.fog} pressed={on} testId="board-tool-fog" /> : null;
   return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said };
 }
@@ -136,15 +209,14 @@ type LayerProps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
   host: BoardHost;
   scenes: readonly FogSource[];
-  fresh: (id: string) => Scene | null;
-  write: (id: string, scene: Scene) => void;
+  put: (s: FogSource, op: FogOp | ["all", Sense]) => Put;
   preview: RefObject<{ scene: string; op: FogOp } | null>;
   paint: () => void;
   said: string;
   onDone: () => void;
 };
 
-function FogLayer({ fs, api, host, scenes, fresh, write, preview, paint, said, onDone }: LayerProps): JSX.Element {
+function FogLayer({ fs, api, host, scenes, put, preview, paint, said, onDone }: LayerProps): JSX.Element {
   const [sense, setSense] = useState<Sense>("reveal");
   const [shape, setShape] = useState<Shape>("rect");
   const [size, setSize] = useState(40);
@@ -168,22 +240,17 @@ function FogLayer({ fs, api, host, scenes, fresh, write, preview, paint, said, o
   const sceneAt = (p: Pt): FogSource | undefined => scenes.find((s) => p[0] >= s.box.x && p[0] <= s.box.x + s.box.width && p[1] >= s.box.y && p[1] <= s.box.y + s.box.height);
   const rel = (s: FogSource, p: Pt): Pt => [p[0] - s.box.x, p[1] - s.box.y];
 
-  /** One stroke written to its scene's fog. */
+  /** One stroke written to its scene's fog, as an item of its own. */
   const commit = (s: FogSource, op: FogOp | "covered" | "clear"): void => {
-    const now = fresh(s.id);
-    if (!now) return;
-    const was = fogOf(now.rest["fog"]);
-    const painted = was?.kind === "painted" ? was : null;
-    const next = op === "covered" || op === "clear" ? wholly(painted, op) : withStroke(painted, op);
-    if (next === "full") {
+    const done = put(s, op === "covered" ? ["all", "cover"] : op === "clear" ? ["all", "reveal"] : op);
+    if (done === "full") {
       setTold(fs.full);
       return;
     }
-    write(s.id, { ...now, rest: { ...now.rest, fog: fogData(next) } });
     const words = op === "covered" ? fs.allCovered(s.name) : op === "clear" ? fs.allRevealed(s.name) : op[1] === "cover" ? fs.covered : fs.revealed;
     setTold(words);
     host.status(words);
-    if (!was && s.map && host.fogPicture) setAsk(s);
+    if (done === "first" && s.map && host.fogPicture) setAsk(s);
   };
 
   const setPreview = (s: FogSource | undefined, op: FogOp | null): void => {

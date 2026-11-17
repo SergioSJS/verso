@@ -329,7 +329,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint });
   wallsDraw.current = walls.draw;
   // The fog (ADR 0121 item 8, T11a): the game master's tools, and what everyone is drawn.
-  const fog = useFog({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint });
+  const fog = useFog({ api, host, writable, scenes, paint });
   fogDraw.current = fog.draw;
 
   const liveOf = (id: string): Live | undefined => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current).find((s) => s.id === id);

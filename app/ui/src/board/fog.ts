@@ -2,35 +2,43 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Manual fog (ADR 0121 item 8, step T11a). Pure: no DOM but the one
-// decoder of what a player is served.
+// Manual fog (ADR 0121 item 8, steps T11a and T11a′). Pure: no DOM but the
+// one decoder of what a player is served.
 //
-// The game master's window holds the painted fog as he paints it, in the
-// scene's node (`verso.scene.fog`), every place relative to the group's
-// corner (the core reads the same, `verso_core::board_fog`):
+// The game master's window paints the fog as items of the board (T11a′,
+// decided 2026-11-17 (b)): each stroke is a drawn element of its own, a
+// rectangle locked and drawn by nobody, its stroke in
+// `customData.verso.fog`, every place relative to the scene's corner (the
+// core reads the same, `verso_core::board_fog_items`):
 //
-//   { v: 1, base: "covered" | "clear",
-//     ops: [ ["rect", "cover"|"reveal", x, y, w, h],
-//            ["poly", sense, [x1, y1, …]],
-//            ["brush", sense, r, [x1, y1, …]] ] }
+//   { of: "<the scene's id>", n: 12,
+//     op: ["rect", "cover"|"reveal", x, y, w, h] | ["poly", sense, [x1, y1, …]]
+//       | ["brush", sense, r, [x1, y1, …]] | ["all", sense] }
 //
-// A player's window is served only the squares the server cut it into
-// (8 units each, at most 1,024 a side), covered or not, deflated:
+// `n` orders them (one more than the scene's highest); equal ones go by id.
+// A stroke sends one small element, never the scene's node with its walls.
+// A player's window is served only the squares the server cut it into (8
+// units each, at most 1,024 a side), covered or not, deflated, on the
+// scene's node (`verso.scene.fog`):
 //
 //   { v: 1, step, cols, rows, bits: "<base64 of zlib>" }
 //
-// never the strokes. A square is covered when any fog lies in it.
+// never the items. A square is covered when any fog lies in it.
 
 export type Sense = "cover" | "reveal";
 export type FogOp = ["rect", Sense, number, number, number, number] | ["poly", Sense, number[]] | ["brush", Sense, number, number[]];
+export type ItemOp = FogOp | ["all", Sense];
 
-export type Painted = { kind: "painted"; base: "covered" | "clear"; ops: FogOp[]; rest: Record<string, unknown> };
+/** A fog item read from its element. */
+export type FogItem = { id: string; of: string; n: number; op: ItemOp; deleted: boolean };
+
+export type Painted = { kind: "painted"; base: "covered" | "clear"; ops: FogOp[] };
 export type Served = { kind: "served"; step: number; cols: number; rows: number; bits: string };
 export type Fog = Painted | Served;
 
-/** The most numbers a painted fog's strokes may hold (the core's bound,
- *  ADR 0121 item 15: 20,000 vertices). Past it the scene is covered whole
- *  for the players, so the window refuses the stroke. */
+/** The most numbers a scene's fog items may hold together (the core's
+ *  bound, ADR 0121 item 15: 20,000 vertices). Past it the scene is covered
+ *  whole for the players, so the window refuses the stroke. */
 export const MOST_NUMBERS = 40000;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -38,48 +46,102 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const nums = (v: unknown): v is number[] => Array.isArray(v) && v.length >= 2 && v.length % 2 === 0 && v.every(finite);
 const round = (n: number): number => Math.round(n * 10) / 10;
 
-function opOf(v: unknown): FogOp | null {
+function opOf(v: unknown): ItemOp | null {
   if (!Array.isArray(v)) return null;
   const [kind, sense] = v;
   const s: Sense = sense === "reveal" ? "reveal" : "cover";
+  if (kind === "all" && v.length === 2) return ["all", s];
   if (kind === "rect" && v.length === 6 && v.slice(2).every(finite)) return ["rect", s, v[2], v[3], v[4], v[5]];
   if (kind === "poly" && v.length === 3 && nums(v[2])) return ["poly", s, v[2]];
   if (kind === "brush" && v.length === 4 && finite(v[2]) && v[2] > 0 && nums(v[3])) return ["brush", s, v[2], v[3]];
   return null;
 }
 
-/** The fog of a scene's `verso.scene.fog`, as the game master paints it or
- *  as a player is served it; null for none or one this window cannot read
- *  (the core then covers the scene whole for the players). */
-export function fogOf(v: unknown): Fog | null {
+/** The fog an element carries as an item (`customData.verso.fog`), or
+ *  undefined when it is none. */
+function fogKey(e: { customData?: unknown }): unknown {
+  const cd = e.customData;
+  const verso = isRecord(cd) ? cd["verso"] : undefined;
+  return isRecord(verso) && "fog" in verso ? verso["fog"] : undefined;
+}
+
+/** Whether the element is a fog item: never drawn, hidden or picked as
+ *  the board's other elements are. */
+export const isFogItem = (e: { customData?: unknown }): boolean => fogKey(e) !== undefined;
+
+/** The item an element is; null for none or one this window cannot read
+ *  (the core then covers its scene whole for the players). */
+export function itemOf(e: { id: string; isDeleted?: boolean; customData?: unknown }): FogItem | null {
+  const f = fogKey(e);
+  if (!isRecord(f) || typeof f["of"] !== "string" || !Number.isInteger(f["n"])) return null;
+  const op = opOf(f["op"]);
+  return op ? { id: e.id, of: f["of"], n: f["n"] as number, op, deleted: e.isDeleted === true } : null;
+}
+
+/** The scene a fog item this window cannot read belongs to ("*": it names
+ *  none, so every scene); null for an item read, a deleted one, or no item.
+ *  The core covers that scene whole (every scene, for "*"), and so does
+ *  the game master's window. */
+export function unreadOf(e: { id: string; isDeleted?: boolean; customData?: unknown }): string | null {
+  const f = fogKey(e);
+  if (f === undefined || e.isDeleted === true || itemOf(e)) return null;
+  return isRecord(f) && typeof f["of"] === "string" ? f["of"] : "*";
+}
+
+/** What `customData` an item's element carries. */
+export function itemData(of: string, n: number, op: ItemOp): { verso: { fog: { of: string; n: number; op: ItemOp } } } {
+  return { verso: { fog: { of, n, op } } };
+}
+
+const order = (a: FogItem, b: FogItem): number => a.n - b.n || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** A scene's live items, in their order. */
+export function sceneItems(items: readonly FogItem[], scene: string): FogItem[] {
+  return items.filter((i) => i.of === scene && !i.deleted).sort(order);
+}
+
+/** The fog a scene's live items (in order) paint, as the window draws it:
+ *  from the last "all" on; `old`, a painted fog T11a kept in the scene's
+ *  node, starts it covered (the core no longer reads it: fails closed);
+ *  `bad`, an item of it this window cannot read, covers it whole. */
+export function paintedOf(items: readonly FogItem[], old: boolean, bad = false): Painted | null {
+  if (bad) return { kind: "painted", base: "covered", ops: [] };
+  if (items.length === 0 && !old) return null;
+  let base: Painted["base"] = old ? "covered" : "clear";
+  let ops: FogOp[] = [];
+  for (const i of items) {
+    if (i.op[0] === "all") {
+      base = i.op[1] === "cover" ? "covered" : "clear";
+      ops = [];
+    } else ops.push(i.op);
+  }
+  return { kind: "painted", base, ops };
+}
+
+/** The fog of a scene's `verso.scene.fog` as a player is served it; null
+ *  for none or any other (to the game master's window a painted fog T11a
+ *  kept there: see {@link paintedOf}). */
+export function fogOf(v: unknown): Served | null {
   if (!isRecord(v) || v["v"] !== 1) return null;
   if (typeof v["bits"] === "string" && finite(v["step"]) && finite(v["cols"]) && finite(v["rows"])) {
     return { kind: "served", step: v["step"], cols: v["cols"], rows: v["rows"], bits: v["bits"] };
   }
-  const ops: FogOp[] = [];
-  for (const o of Array.isArray(v["ops"]) ? v["ops"] : []) {
-    const op = opOf(o);
-    if (!op) return null;
-    ops.push(op);
-  }
-  const rest: Record<string, unknown> = {};
-  for (const [k, x] of Object.entries(v)) if (!["v", "base", "ops"].includes(k)) rest[k] = x;
-  return { kind: "painted", base: v["base"] === "covered" ? "covered" : "clear", ops, rest };
+  return null;
 }
 
-/** What the scene's node keeps of a painted fog. */
-export function fogData(p: Painted): Record<string, unknown> {
-  return { ...p.rest, v: 1, base: p.base, ops: p.ops };
-}
+/** How many numbers an item's stroke holds ("all" counts one, as the core). */
+const numbers = (o: ItemOp): number => (o[0] === "all" ? 1 : o[0] === "rect" ? 4 : o[0] === "poly" ? o[2].length : o[3].length + 1);
 
-/** How many numbers the strokes hold. */
-export function numbersOf(p: Painted): number {
-  return p.ops.reduce((n, o) => n + (o[0] === "rect" ? 4 : o[0] === "poly" ? o[2].length : o[3].length + 1), 0);
+/** How many numbers a scene's live items hold. */
+export function numbersOf(items: readonly FogItem[]): number {
+  return items.reduce((n, i) => n + numbers(i.op), 0);
 }
 
 type Rect = [number, number, number, number];
 
-function boundsOf(o: FogOp): Rect {
+/** A stroke's bounds, relative to its scene's corner (an "all": none). */
+export function boundsOf(o: ItemOp): Rect | null {
+  if (o[0] === "all") return null;
   if (o[0] === "rect") {
     const [, , x, y, w, h] = o;
     return [Math.min(x, x + w), Math.min(y, y + h), Math.max(x, x + w), Math.max(y, y + h)];
@@ -91,7 +153,7 @@ function boundsOf(o: FogOp): Rect {
   return [b[0] - r, b[1] - r, b[2] + r, b[3] + r];
 }
 
-const holds = (a: Rect, b: Rect): boolean => a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
+const holds = (a: Rect, b: Rect | null): boolean => b !== null && a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
 
 /** A stroke rounded to a tenth of a unit (the file stays small). */
 export function rounded(o: FogOp): FogOp {
@@ -100,25 +162,21 @@ export function rounded(o: FogOp): FogOp {
   return ["brush", o[1], round(o[2]), o[3].map(round)];
 }
 
-/** The fog with one stroke more; the strokes a rectangle wholly covers
- *  dropped (they say nothing any more), so a fog painted over and over
- *  does not grow without bound. "full" when it would hold more than
- *  {@link MOST_NUMBERS}. */
-export function withStroke(p: Painted | null, op: FogOp): Painted | "full" {
-  const was = p ?? { kind: "painted" as const, base: "clear" as const, ops: [], rest: {} };
-  const o = rounded(op);
-  let ops = was.ops;
-  if (o[0] === "rect") {
-    const b = boundsOf(o);
-    ops = ops.filter((x) => !holds(b, boundsOf(x)));
-  }
-  const next: Painted = { ...was, ops: [...ops, o] };
-  return numbersOf(next) > MOST_NUMBERS ? "full" : next;
-}
-
-/** "Cover all" and "Reveal all": the scene starts so, every stroke gone. */
-export function wholly(p: Painted | null, base: "covered" | "clear"): Painted {
-  return { kind: "painted", base, ops: [], rest: p?.rest ?? {} };
+/** What one stroke more on a scene writes: the item to add (its `n` one
+ *  more than any the scene had, deleted ones too), and the live items to
+ *  delete — those a rectangle wholly covers (they say nothing any more),
+ *  every one before "cover all" or "reveal all" — so a fog painted over and
+ *  over does not grow without bound. "full" when the scene's live items
+ *  would hold more than {@link MOST_NUMBERS}. */
+export function stroke(items: readonly FogItem[], scene: string, op: FogOp | ["all", Sense]): { n: number; op: ItemOp; drop: string[] } | "full" {
+  const mine = items.filter((i) => i.of === scene);
+  const live = sceneItems(items, scene);
+  const n = mine.reduce((m, i) => Math.max(m, i.n), 0) + 1;
+  const o: ItemOp = op[0] === "all" ? op : rounded(op);
+  const b = boundsOf(o);
+  const drop = o[0] === "all" ? live.map((i) => i.id) : o[0] === "rect" && b ? live.filter((i) => holds(b, boundsOf(i.op))).map((i) => i.id) : [];
+  const kept = live.filter((i) => !drop.includes(i.id));
+  return numbersOf(kept) + numbers(o) > MOST_NUMBERS ? "full" : { n, op: o, drop };
 }
 
 /** What the game master's text equivalent says of a fog. */

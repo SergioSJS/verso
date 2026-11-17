@@ -1,8 +1,9 @@
-// Manual fog (ADR 0121 item 8, step T11a): the game master's painted fog as
-// the window writes it (one stroke more, a rectangle dropping the strokes it
-// covers, the bound refused, cover all and reveal all), the squares a player
-// is served decoded as the core packs them (`verso_core::board_fog`), and the
-// words in both languages.
+// Manual fog (ADR 0121 item 8, steps T11a and T11a′): the game master's
+// painted fog as items of the board, as the window writes them (one stroke
+// more, a rectangle dropping the items it covers, cover all and reveal all
+// dropping every one before them, the bound refused, an item it cannot read
+// covering its scene), the squares a player is served decoded as the core
+// packs them (`verso_core::board_fog`), and the words in both languages.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,27 +22,48 @@ await esbuild.build({
 const fog = await import("./.bundles/fog/fog.mjs");
 const words = await import("./.bundles/fog/fogStrings.mjs");
 
-describe("the painted fog", () => {
-  test("is read as written, and what it cannot read is none", () => {
-    const p = fog.fogOf({ v: 1, base: "covered", ops: [["rect", "reveal", 1, 2, 3, 4]], keep: 1 });
-    assert.equal(p.kind, "painted");
-    assert.equal(p.base, "covered");
-    assert.deepEqual(p.ops, [["rect", "reveal", 1, 2, 3, 4]]);
-    assert.deepEqual(fog.fogData(p), { keep: 1, v: 1, base: "covered", ops: [["rect", "reveal", 1, 2, 3, 4]] });
-    for (const odd of [null, "x", { v: 2 }, { v: 1, ops: [["circle", "cover", 1]] }, { v: 1, ops: [["poly", "cover", [1, 2, 3]]] }]) assert.equal(fog.fogOf(odd), null, JSON.stringify(odd));
+/** An element holding a fog item, as the window writes it. */
+const el = (id, of, n, op, deleted = false) => ({ id, type: "rectangle", isDeleted: deleted, locked: true, opacity: 0, customData: fog.itemData(of, n, op) });
+
+describe("the painted fog's items", () => {
+  test("are read as written, and what the window cannot read covers its scene", () => {
+    const i = fog.itemOf(el("a", "s", 3, ["rect", "reveal", 1, 2, 3, 4]));
+    assert.deepEqual(i, { id: "a", of: "s", n: 3, op: ["rect", "reveal", 1, 2, 3, 4], deleted: false });
+    assert.deepEqual(fog.itemOf(el("b", "s", 1, ["all", "zap"])).op, ["all", "cover"]);
+    assert.equal(fog.isFogItem({ customData: { verso: { fog: null } } }), true);
+    assert.equal(fog.isFogItem({ customData: { verso: { secret: true } } }), false);
+    for (const odd of [["circle", "cover", 1], ["poly", "cover", [1, 2, 3]], ["all"], "x"]) {
+      const e = el("c", "s", 1, odd);
+      assert.equal(fog.itemOf(e), null, JSON.stringify(odd));
+      assert.equal(fog.unreadOf(e), "s");
+    }
+    assert.equal(fog.unreadOf({ id: "d", customData: { verso: { fog: { n: 1, op: ["all", "cover"] } } } }), "*");
+    assert.equal(fog.unreadOf(el("e", "s", 1, ["all", "cover"])), null);
+    assert.deepEqual(fog.paintedOf([], false, true), { kind: "painted", base: "covered", ops: [] });
   });
-  test("a rectangle drops the strokes it wholly covers; the bound is refused", () => {
-    let p = fog.withStroke(null, ["brush", "reveal", 10, [50, 50, 60, 60]]);
-    p = fog.withStroke(p, ["poly", "cover", [300, 300, 400, 300, 350, 380]]);
-    assert.equal(p.ops.length, 2);
-    p = fog.withStroke(p, ["rect", "cover", 0, 0, 200, 200]);
-    assert.deepEqual(p.ops.map((o) => o[0]), ["poly", "rect"]);
-    assert.equal(p.base, "clear");
+  test("paint in their order, from the last cover all or reveal all", () => {
+    const items = [el("z", "s", 2, ["rect", "reveal", 0, 0, 5, 5]), el("y", "s", 1, ["all", "cover"]), el("x", "t", 9, ["all", "reveal"]), el("w", "s", 3, ["brush", "cover", 4, [1, 1]], true)].map(fog.itemOf);
+    const mine = fog.sceneItems(items, "s");
+    assert.deepEqual(mine.map((i) => i.id), ["y", "z"]);
+    assert.deepEqual(fog.paintedOf(mine, false), { kind: "painted", base: "covered", ops: [["rect", "reveal", 0, 0, 5, 5]] });
+    assert.equal(fog.paintedOf([], false), null);
+    // A painted fog T11a kept in the scene's node starts it covered.
+    assert.equal(fog.paintedOf([], true).base, "covered");
+    assert.deepEqual(fog.counts(fog.paintedOf(mine, false)), { covered: true, covers: 0, reveals: 1 });
+  });
+  test("one stroke more is one item; a rectangle drops what it covers; all drops all; the bound is refused", () => {
+    let items = [el("a", "s", 1, ["brush", "reveal", 10, [50, 50, 60, 60]]), el("b", "s", 2, ["poly", "cover", [300, 300, 400, 300, 350, 380]]), el("c", "s", 7, ["rect", "cover", 0, 0, 1, 1], true), el("d", "t", 40, ["all", "cover"])].map(fog.itemOf);
+    const r = fog.stroke(items, "s", ["rect", "cover", 0, 0, 200.04, 200]);
+    assert.deepEqual(r, { n: 8, op: ["rect", "cover", 0, 0, 200, 200], drop: ["a"] });
+    const all = fog.stroke(items, "s", ["all", "reveal"]);
+    assert.deepEqual(all, { n: 8, op: ["all", "reveal"], drop: ["a", "b"] });
+    assert.deepEqual(fog.stroke([], "s", ["brush", "cover", 3, [1, 1]]).n, 1);
     const big = Array.from({ length: fog.MOST_NUMBERS }, (_, i) => i % 97);
-    assert.equal(fog.withStroke(p, ["poly", "cover", big]), "full");
-    const all = fog.wholly(p, "covered");
-    assert.deepEqual([all.base, all.ops.length], ["covered", 0]);
-    assert.deepEqual(fog.counts(fog.withStroke(all, ["rect", "reveal", 0, 0, 5, 5])), { covered: true, covers: 0, reveals: 1 });
+    assert.equal(fog.stroke(items, "s", ["poly", "cover", big]), "full");
+    items = [el("q", "s", 1, ["poly", "cover", big.slice(0, fog.MOST_NUMBERS - 2)])].map(fog.itemOf);
+    assert.equal(fog.stroke(items, "s", ["rect", "cover", 9000, 9000, 1, 1]), "full");
+    // "All" drops every stroke before it, so it is never refused.
+    assert.notEqual(fog.stroke(items, "s", ["all", "cover"]), "full");
   });
   test("a brush's points are thinned to a quarter of its radius", () => {
     const pts = Array.from({ length: 41 }, (_, i) => [i, 0]);

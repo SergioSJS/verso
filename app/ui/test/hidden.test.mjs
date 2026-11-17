@@ -54,6 +54,13 @@ describe("the flag", () => {
     assert.equal(h.canHide({ id: "f", type: "frame", x: 0, y: 0, width: 1, height: 1 }), false);
     assert.equal(h.canHide(drawn("d", { isDeleted: true })), false);
     assert.equal(h.canHide(drawn("d")), true);
+    // A fog item (ADR 0121 T11a′) is never served whatever it holds: no
+    // flag, never counted, never born hidden.
+    const fog = drawn("f", { customData: { verso: { fog: { of: "s", n: 1, op: ["all", "cover"] } } } });
+    assert.equal(h.canHide(fog), false);
+    assert.equal(h.hiddenCount([fog]), 0);
+    const memory = h.newBorn([]);
+    assert.equal(h.pass([fog], memory, true, mark).changed, false);
   });
   test("the count is of the ones marked", () => {
     assert.equal(h.hiddenCount([drawn("a"), mark(drawn("b")), mark(card("c")), mark(drawn("d", { isDeleted: true }))]), 2);

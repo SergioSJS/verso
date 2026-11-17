@@ -10,6 +10,7 @@
 // flag is on the element in the very update that first carries it, so no
 // version of it is ever sent without the flag.
 
+import { isFogItem } from "./fog";
 import { flagged } from "./maps";
 import { type CanvasNode, type El, isSecret } from "./model";
 
@@ -37,9 +38,11 @@ export function isHidden(e: El): boolean {
 }
 
 /** Whether the element is one the board keeps a flag on: any element but a
- *  scene's frame (a group: no secret group, fails the same as before). */
+ *  scene's frame (a group: no secret group, fails the same as before) and a
+ *  fog item (ADR 0121 T11a′: never served whatever it holds, and never
+ *  counted among what the game master hid). */
 export function canHide(e: El): boolean {
-  return !e.isDeleted && e.type !== "frame";
+  return !e.isDeleted && e.type !== "frame" && !isFogItem(e);
 }
 
 /** The element's `customData` with the flag set or taken off; every other
