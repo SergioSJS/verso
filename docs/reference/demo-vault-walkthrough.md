@@ -2404,6 +2404,17 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Ab
 5. A player has no **Trazer todos para cá** button; a "bring" forged in their own presence moves no one. A player in the play view of a scene is moved inside it when the place lies on the scene; else the board takes them there. A drag in progress is not dropped. Level: U.
 6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 20 and 26 say the new parts. Level: A.
 
+## The player window (lesson 26, ADR 0121 T7b', 2026-11-16)
+
+Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraph *Uma janela para a tela dos jogadores* / *A window for the players' screen*. Automated: `tests_lens_play.rs` (the canaries), `e2e/board-play-window.spec.mjs`, `e2e-server/board-play-window.spec.mjs`, `test/tablePlay.test.mjs` (the address).
+
+1. As the game master of a table on a server, with a board that has a scene, **Janela dos jogadores** (toolbar next to *Trazer todos para cá*; the scene's bar; on a phone the ⋯ sheet) offers the table's players; choosing one opens another window or tab showing the scene you were looking at, *Vendo como …* in its bar. A folder only on this computer has no such button. Level: U.
+2. The window has no Close, Esc does not leave it, and there is nothing to edit; **Tela cheia** (or F) fills the screen and the button says it is on. Level: U.
+3. It shows exactly what that player's own window shows of the board: a hidden card, a hidden note's name and a token with no public face appear nowhere in it (view the page source too). The same board in the player's own window and in the player window match. Level: U.
+4. *Trazer todos para cá* from the game master's board moves the window's camera there (a jump with reduced motion), says *O mestre moveu a sua visão* politely, and **Voltar para onde eu estava** returns it; a place off every scene moves nothing. Level: U.
+5. Before any scene is served to that player it says *Esperando o mestre mostrar uma cena…* and opens the scene when it comes. After an hour it says the view ended. Level: U.
+6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 26 says the new part. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`, and every door of a deleted table folder in `tests_folder_bin_leaks.rs`; E: `e2e-server/zz-folder-delete.spec.mjs` (Docker); U: `test/folderBin.test.mjs`.

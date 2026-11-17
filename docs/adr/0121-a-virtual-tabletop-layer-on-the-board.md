@@ -1234,6 +1234,70 @@ Rules that follow from (a):
     nothing hidden in the scene, the presence or the words, no button for the
     player, a forged bring moves the game master nowhere).
 
+    **As built (T7b', 2026-11-16).** *The player window.* On a table on a server
+    the game master's **Player window** (a button in the board's toolbar and
+    in the play view's bar, a verb of the phone's ⋯ sheet; it needs the table
+    and his seat) asks for a player in a menu and opens, in another browser
+    window or tab, the page of V.43's "see as player" (`/v/<token>`, 0110 item
+    13) **with a fragment naming the board and the scene he is looking at**
+    (`#play=<board>&scene=<id>`, kept by the browser, never sent). The page
+    (`play/lensPage.ts`) opens that board and puts the **play view** over the
+    whole page: the scene's map, grid and tokens, saying whose eyes it shows
+    (*Seeing as Bruno*), with **no way back to a board** (no Close, Esc gives
+    nothing back), a **Full screen** button (and the key F), zoom, fit and
+    scene menu as the play view has; it waits, saying *Waiting for the game
+    master to show a scene…*, until the viewer is served one, and opens it
+    when it comes. **What it shows is what the chosen player is served,
+    never worked out in the page**: the lens connects as the player's
+    account through a credential that only reads, and the window's board is
+    the player's **read-only shadow of the board's room** (`board_sight`, item
+    6; Q8), so it holds exactly the elements, faces and scene keys that
+    player's own window holds — the same code, not a copy. For that the
+    lens's socket, opened with `?play=1`, may do two things more than a plain
+    lens: **join and leave the room of a board** (never a note's) and so
+    follow its changes live and the game master's **bring**; the server
+    answers its `capabilities` with `collab` only then. It still cannot write
+    (`collab_update`, `collab_canvas`, `collab_save` and `collab_resolve`
+    are refused: the shadow is read-only), roll, send a presence (it is no
+    one at the board: nothing of it is relayed to the game master's window or
+    the table's), or join the table. The window never draws a hidden token
+    even if its board held one (it is not the game master's). It **follows
+    "Bring everyone here"** as a player does (item 13, T7b): the camera
+    glides (jumps with reduced motion), a polite line, **Back to where I was**;
+    a place on another scene of the board opens that scene there, a place on
+    no scene moves nothing (there is no board to hand it to), and no lock.
+    Chosen in the code (not decided by the maintainer): (l) **the window is
+    a browser window of the system, not a Tauri window of its own**: from the
+    desktop the page opens as "See as player" already does (the system's
+    browser), from the web as a new tab, so no new window label,
+    capability or `build.rs` entry; full screen is the page's own (Fullscreen
+    API: the button, F); (m) **"a chosen player" only on a table on a server**
+    — the lens is the server's, so in a local folder with no accounts the
+    button is not offered: **the `[PROPOSED]` "the table" window with no token
+    (the painted fog and what is shown) is not built here** (there is no
+    server projection in a local folder to build it on, and a window's own
+    filtering of the game master's scene is the thing this item forbids); it
+    waits for the maintainer's word and for T12's "the table" sight (Q7), as
+    does "the camera following the party or paused"; (n) the window is
+    given its scene by the address and shows one at a time (the menu
+    switches); (o) the address names the board by the path in the
+    game master's window (a share's window of another root would name the
+    wrong path and the window would wait: not handled); (p) the lens is valid
+    for **an hour** as V.43's is, then the window says the view ended. Also: **Back to where I was** now stops a glide still under way (it could carry the camera on after Back), for every viewer.
+    Canaries: `tests_lens_play.rs` (a hidden note's token — its name, colour,
+    bar, picture —, a token with no face, a hidden card, a secret pin, a
+    scene's fog, walls, map and alignment never reach the window, on its
+    join, on what the game master changes after, and over every command of
+    the contract; the window holds exactly the elements Ana's own room does;
+    the bring reaches it as a rectangle and a number; nothing it can send
+    writes, rolls, saves or is seen; a plain lens joins no room), seen failing
+    with the board-only check and the `play` gate turned off;
+    `e2e/board-play-window.spec.mjs` (the window opens the scene by itself, no
+    way back, whose eyes, full screen, hidden token not drawn, follows a bring,
+    waits for a scene) and `e2e-server/board-play-window.spec.mjs` (a real
+    server: the game master opens the window for Bruno, it shows his scene
+    with nothing hidden anywhere in the page, a bring moves it).
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden
@@ -1570,7 +1634,7 @@ was decided.)
 | T5 | Hide a drawn element from players: the flag in `customData.verso.secret` (which `is_secret` already reads), its menu, spec §5.11, tests; with the game master's "New items hidden" toggle (item 6, decided 2026-11-16) and "Show everything hidden"; **built 2026-11-16** (item 6, "As built (T5)") | S–M | T0 |
 | T6 | Initiative: an ordered list with "already acted" checks, shown/hidden entries, public names (Q9, Q15); **built 2026-11-16** (item 12, "As built (T6)"; server schema 27) | S–M | T4 (public face); where it is kept decided 2026-11-16 |
 | T7a | The play view ("Open the scene"); **built 2026-11-16** (item 13, "As built (T7a, T7b)") | M | T1, T4, T2 |
-| T7b' | The player window (second screen / TV) | S–M | T7a; V.43's "see as player" confirmed and built |
+| T7b' | The player window (second screen / TV); **built 2026-11-16** (item 13, "As built (T7b')"): on a table on a server, in a browser window of the system; the local-folder "the table" window is not built | S–M | T7a; V.43's "see as player" confirmed and built |
 | T7b | "Bring everyone here": the game master moves every viewer's camera to a rectangle of the scene or board; **built 2026-11-16** (item 13, "As built (T7a, T7b)"; no schema change) | S | T7a |
 | T8 | Wall and door editor: **measuring the node's size first** (4,000 segments; a door toggled; VM 107 and the phone); canary: fifty wall edits, zero messages to a player's shadow | S–M | T1, T0 |
 | T9 | Universal VTT import into a new scene with walls (lights dropped): **measuring the node's size first**; the dialog offers "players do not see this picture yet" before the file is written | S–M | T1, T0 |

@@ -66,6 +66,14 @@ in the real app.
 - [ ] **Reduced motion** (A, the Mac's *Reduce motion* setting): the camera jumps instead of gliding when brought.
 - [ ] **VoiceOver** (A, the Mac): the play view is read as a dialog named after the scene; the stage's instructions are read; the token count is read; the bring note is announced once, politely, without naming a place.
 
+### The player window (ADR 0121 T7b', V.55, feat/after-beta3, 2026-11-16)
+
+- [ ] **A real TV or second screen** (A, the Mac as the game master, a TV or an external screen on the same UniVerso table, the installed beta): *Janela dos jogadores* opens the scene as a chosen player; drag the window to the screen and use *Tela cheia*: the map and tokens stay sharp, the bar is readable from the couch, the cursor can be left alone.
+- [ ] **Fullscreen in each browser** (A, Safari, Chrome and Firefox on the Mac; the TV's own browser if it has one): the button and F enter and leave full screen; Esc leaves full screen only and does not close the window.
+- [ ] **Opened from the desktop app** (A, the installed beta connected to a server): the window opens in the system's browser; where a pop-up blocker stops the web version's new tab, the app says to allow windows from the address.
+- [ ] **Bring everyone here on the TV** (A, two real devices): the screen moves to the game master's place and the table sees it go; a hidden card is nowhere on the TV.
+- [ ] **VoiceOver** (A, the Mac): the window is read as a dialog named after the scene, with *Vendo como …* and the token count; the bring line is announced once, politely.
+
 ### A note edited offline on two devices, merged by block (ADR 0122, V.50, feat/after-beta3, 2026-11-15)
 
 - [ ] **Two devices offline, different paragraphs** (A, the installed beta on the Mac and the phone, both syncing one folder): sync both, then turn the network off on both (airplane mode on the phone, Wi-Fi off on the Mac); on the Mac change the first paragraph of a note, on the phone the last; network back on both: one note with both changes on both devices, no conflict copy; *Ajustes › Sincronizar › Atividade recente* says *juntado — por bloco: …* on the second device to sync.
