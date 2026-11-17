@@ -338,6 +338,15 @@ pub enum Action {
     /// the initiative, bring everyone to a place. The seat decides, with a
     /// credential that writes, never a phone (as `ManageTable`).
     Run,
+    /// Move a token of a note inside a scene, its place only (ADR 0121 item
+    /// 5, T10; an amendment to section B): asked of the token's **note**,
+    /// it is the note's *Edits* — the account that may edit a character's
+    /// sheet moves its tokens, whatever its right on the board (a player who
+    /// only sees the board writes the token's place, and nothing else). A
+    /// capped credential counts as capped (a phone paired as a reader moves
+    /// nothing); a visitor never moves. The room's judge asks it, then the
+    /// walls, the scene's bounds and the pause (`verso_core::board_move`).
+    MoveToken,
     /// Pause the scene (ADR 0121 T10): the game master's alone. Recorded
     /// here, as a row of the one table, so that T10 asks it and a
     /// co-game-master is refused by the vectors, not by a check of its own.
@@ -687,8 +696,8 @@ impl AccessFacts {
 pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verdict {
     use Action::{
         Attach, Broadcast, Clear, Create, Delete, DeleteEntry, DeleteFolder, Edit, FogTiles,
-        Invite, InviteNew, ManageAccess, ManageTable, Move, Pause, Play, Rename, Roll, RollSecret,
-        Run, Say, See, SeeSecretBlocks, SeeSecretRolls, SendFile, Share,
+        Invite, InviteNew, ManageAccess, ManageTable, Move, MoveToken, Pause, Play, Rename, Roll,
+        RollSecret, Run, Say, See, SeeSecretBlocks, SeeSecretRolls, SendFile, Share,
     };
     use Reason::{
         Credential, NoRight, NoRole, NotAdmin, NotMaster, NotSeen, Phone, ReadOnly, TableClosed,
@@ -764,7 +773,9 @@ pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verd
             }
             if level >= Level::See { Allow } else { unseen() }
         }
-        Edit => edit(level),
+        // The note's *Edits*: its tokens' place follows who edits the sheet
+        // (T10).
+        Edit | MoveToken => edit(level),
         // A new file into a file the person edits: the level and the
         // credential; at a table, another file than an image also needs the
         // right *Files* (K.6). The game master and the folder's editors

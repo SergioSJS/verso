@@ -341,7 +341,7 @@ fn path_of(kind: Kind) -> &'static str {
     }
 }
 
-const ACTIONS: [Action; 36] = [
+const ACTIONS: [Action; 37] = [
     Action::See,
     Action::Edit,
     Action::Attach { image: true },
@@ -390,6 +390,7 @@ const ACTIONS: [Action; 36] = [
     Action::Run,
     Action::Pause,
     Action::FogTiles,
+    Action::MoveToken,
 ];
 
 /// The actions asked of the table itself, not of a file.
@@ -456,6 +457,7 @@ fn action_name(a: Action) -> String {
         Action::Run => "run",
         Action::Pause => "pause",
         Action::FogTiles => "fog-tiles",
+        Action::MoveToken => "move-token",
     }
     .to_owned()
 }
@@ -694,6 +696,9 @@ fn expected(p: Person, s: Setting, action: Action) -> bool {
             }
         }
         Action::Edit => w && level == Level::Edit,
+        // A token's place: who edits its note (ADR 0121 T10, amending
+        // section B), with a credential that writes.
+        Action::MoveToken => w && level == Level::Edit,
         // A new image into a file the person edits: nothing more; another
         // file, for a player, the right *Files* (K.6).
         Action::Attach { image: true } => w && level == Level::Edit,
