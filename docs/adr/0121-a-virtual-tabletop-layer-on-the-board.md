@@ -802,7 +802,7 @@ design (item 7, "Measured" and "As built (T8)", is the first).
    every player's device before any fog exists. T9's import dialog (and
    0120's) offers *"players do not see this picture yet"*, set through the
    one model **before the file is written** — Q6b's own act, done while it
-   still works. Whether it is on by default: `[OPEN]` for him. (The token
+   still works. **On by default** (decided 2026-11-17, Status item 14). (The token
    maker's picture written beside a hidden note already fails closed: the
    picture is hidden and the public face shows initials; the dialog says so.)
    **Measuring the node's size first** (N-I10): walls live in the scene's
@@ -1965,12 +1965,12 @@ in its item; nothing here is decided until he answers):
 | 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) | items 1, 8, 15 | T12 |
 | 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) | item 8 | T12 |
 | 13 | ~~Unknown non-`verso` node keys (another program's) not served to players — a visible change~~ **Decided 2026-11-16**: not served, an allowlist everywhere failing closed; built (item 1, T0) | item 1 | T0 merges |
-| 14 | The import's "players do not see this picture yet" on by default or not (`[OPEN]`) | item 7 | T9 |
+| 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*) | item 7 | T9 |
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
 | 16 | Lit outlines implying where an unseen light stands: accepted or not (`[OPEN]`) | item 11 | T13 |
 | 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3) | item 5 | T10 |
 | 18 | ~~**The walls' format at the cap**: a door toggle sends the whole scene node, 0.28 MB at 4,000 segments~~ **Decided 2026-11-17: (b)** — a door's open and locked state is play state kept in the server's database per table, a tiny message per toggle; the walls' geometry stays in `verso.scene.walls`, sent on release only (the maintainer, with the rule *every algorithm the lightest and fastest*: "The items", item 7) | item 7 | T8 built |
-| 19 | An old board's top-level `verso.walls` (the 0120 import's record): whether the editor offers to bring it into the scenes, by an act of the user with a visible result (`[OPEN]`; the import's new boards already carry scene walls) | item 7 | T9, T11 |
+| 19 | ~~An old board's top-level `verso.walls`: whether the editor offers to bring it into the scenes~~ **DECIDED 2026-11-17: no** — not worth the work, the app has not been announced yet (the maintainer); an old board keeps its record and its scenes show no walls | item 7 | — |
 
 Items 1–10 are the ones the coordinating session named; 11–19 are the
 second reading's other questions for him.
