@@ -114,3 +114,34 @@ for (const theme of ["light", "dark"]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+// ADR 0121 T9c: the game master marks a player a co-game-master with a switch of its own under the player's rights.
+test("the co-game-master switch: a real target, by keyboard, the badge beside the name, the row still slim, no sideways scroll @layout", async ({ app, page }) => {
+  const dialog = await owner(app);
+  const t = dialog.getByRole("table", { name: "Jogadores da mesa e o que cada um pode fazer" });
+  await t.getByRole("button", { name: /^Bia tem \d de 4 direitos/ }).click();
+  const sw = dialog.getByRole("switch", { name: "Bia é co-mestre da mesa" });
+  await expect(sw).toBeVisible();
+  await expect(sw).not.toBeChecked();
+  // A target as big as the rights' own, and set apart from them (not one of the four).
+  const label = await sw.locator("xpath=ancestor::label").boundingBox();
+  expect(label.height).toBeGreaterThanOrEqual(phone(page) ? 43 : 30);
+  await sw.focus();
+  await page.keyboard.press("Space");
+  await expect(sw).toBeChecked();
+  await expect(sw.locator("xpath=ancestor::div[contains(@class,'cd-role')]").locator(".cd-feedback")).toContainText("Salvo");
+  await expect(dialog.locator(".cd-role-badge:not([hidden])")).toHaveText("Co-mestre");
+  await expect(t.getByRole("button", { name: /^Bia tem 0 de 4 direitos/ })).toBeVisible();
+  // Folded again, the row with the badge is as slim as the others, and nothing scrolls sideways.
+  await t.getByRole("button", { name: /^Bia tem 0 de 4 direitos/ }).click();
+  const rows = t.locator("tr.cd-player");
+  const heights = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  if (phone(page)) for (const h of heights) expect(h).toBeLessThanOrEqual(64);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // And back, by the same key.
+  await t.getByRole("button", { name: /^Bia tem 0 de 4 direitos/ }).click();
+  await sw.focus();
+  await page.keyboard.press("Space");
+  await expect(sw).not.toBeChecked();
+  await expect(dialog.locator(".cd-role-badge:not([hidden])")).toHaveCount(0);
+});

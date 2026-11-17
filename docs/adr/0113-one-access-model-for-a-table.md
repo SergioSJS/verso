@@ -6,6 +6,10 @@
   live; **built 2026-11-15**, step T2), K.6 (inside a scene a non-game-master writes only the position of
   their own tokens) and the review of S7, (1) (the wall oracle accepted).
   This text is amended when the step that builds each is merged.
+  **Amended 2026-11-17 (0121 T9c):** item 3's "no co-master seat" and the
+  seat table: the game master may mark a player a **co-game-master** at one
+  table, a seat beside player (item 3's "Amended 2026-11-17", the seat table
+  and "As built, T9c" below).
 - Source: the maintainer's live test of a table on 2026-10-24 (his report is
   quoted in Context), the read-only audit made the same day at his request
   ([review 2026-10-24](../review/2026-10-24-permissions-audit.md), on
@@ -147,6 +151,13 @@ chose where the maintainer was not asked is marked *chosen in the code*.
    proposal recommended a co-master seat (an editor seeing everything and
    running the rolls); that recommendation **was not taken**. What "edits
    everything" covers was answered the same day: **every file he sees** (K.1).
+   **Amended 2026-11-17 (0121 T9c, the maintainer, decided 2026-11-16):**
+   *a folder editor stays a player at a table*, as above — but the game
+   master may now **mark a player a co-game-master of one table**, a seat
+   beside player and never a consequence of a folder role (the first reading
+   of 0121 item 22, "an editor of the folder", is withdrawn). Only the
+   person marked sees what the game master sees at that table and runs its
+   play; section A's seat table and "As built, T9c" say what exactly.
 
 4. **Boards a player edits: a room by element.** `[DECIDED 2026-10-24]` The
    maintainer: *"Sala por elemento"* (a room by element). A player who edits a
@@ -210,6 +221,7 @@ target = { path, kind: Note | Board | Base | Attachment | OtherFile | Folder | T
 action = See | Edit | Attach | Create | Move | Delete
        | Rename | Say | Roll | RollSecret | SeeSecretRolls | DeleteEntry | Clear | SendFile
        | ManageAccess | ManageTable | Share | Invite
+       | Run | Pause | FogTiles                         // 0121 T9c: the play on a board; the game master's alone: pause, tiles
 ```
 
 **The seat** (`seat(who, table)`), derived from the role, never from the
@@ -220,6 +232,7 @@ credential (item 6):
 | owner | **game master** |
 | editor (of the folder, or of a share covering the table) | **player** who edits every file they see (item 3, K.1) |
 | reader | **player** |
+| a reader or an editor the game master **marked a co-game-master of this table** (2026-11-17, 0121 T9c) | **co-game-master** at that table only: a player in every other, and for the folder's role |
 | the account `link:<id>` of a read link (0105) | **visitor** — a player with no name: only the *Whole table* rows |
 
 Outside any table, the folder role of 0074 and 0081 holds as today; this ADR
@@ -818,7 +831,10 @@ Write`, the same folder only. *SendFile* (chat) is right *Images* for an image,
   maintainer widened it to any file and folder (item 1).
 - **A co-master seat** for a folder editor inside a table (the proposal's
   recommendation for its Q1: sees and edits everything, sees secret rolls,
-  deletes rolls). Not taken: *"Jogador que edita tudo"* (item 3).
+  deletes rolls). Not taken: *"Jogador que edita tudo"* (item 3). (A
+  co-game-master the game master **marks** at one table, never made by a
+  folder role, was decided 2026-11-16 and built as T9c: item 3's "Amended
+  2026-11-17".)
 - **Only boards with nothing hidden may be edited by a player** (the
   proposal's cheaper option B for its Q2). Not taken: *"Sala por elemento"*
   (item 4).
@@ -1431,3 +1447,81 @@ a note (`read_note`) through a share is refused — its lines and HTML carried
 the owner's paths as written; and a board that writes `nodes` (or any key)
 twice crosses a share laid anew from the last of each key, never spliced
 from the last list while the first crossed as written.
+
+### As built, T9c: the co-game-master (2026-11-17, `feat/after-beta3`)
+
+`[DECIDED 2026-11-16]` by the maintainer (0121 item 22): a co-game-master is
+**a role the game master marks at a table**, a seat beside player. Built in
+the one model; there is no second permission path.
+
+- **The mark.** A row of `campaign_rights` with the word `co_master`
+  (`Right::CoMaster`; schema **29** widens that table's `CHECK`), kept with
+  the table's other rows, so a renamed, binned, restored or deleted table, or
+  a person who leaves, carries or drops it with no code of its own. It is set
+  by the game master only, through the command of the rights (`table_rights_set`,
+  `right: "co_master"`, an account that plays at the table, audited), shown in
+  the table's players' list as a switch beside the four rights and **never
+  counted among them** (`Right::ALL` stays four). `AccessFacts::seat_at(who,
+  root)` says the seat at one table: the role's, and `CoMaster` for a player
+  marked there; never above the role's (a visitor, a stranger and the game
+  master keep theirs), and `Seat::CoMaster` is told only by the facts, never by
+  `Asker::seat()`, which stays the role's.
+- **What `may()` answers for her.** At the table she is marked at, **while it
+  is open**: level `edit` on every path of it (`Why::CoMaster`; a path no set
+  covers, a hidden note, a board), **`SeeSecretBlocks`** with any credential
+  (as the game master), and the new action **`Run`** — the play on a board:
+  edit inside a scene, move any token, draw and toggle walls and doors,
+  hide and show elements, the initiative, "Bring everyone here" — with a
+  credential that writes and never a phone, as `ManageTable`. A **closed**
+  table shuts her out as it shuts a player out (only the game master
+  reopens it). Everything else she is a player: **`Move` and `Delete` are
+  refused** (no deletion of a note either), a new file, an image in a file
+  or a message to the chat still needs the right it needs (the game master
+  may give her them like any player), **secret rolls and the log's clear
+  are not hers** (the maintainer listed what she sees; secret rolls are not
+  in it), and **`ManageAccess`, `ManageTable`, `Share`, `Invite`,
+  `DeleteFolder`, `Play`, `Broadcast`** answer *not the game master*. Two
+  new actions are recorded for the steps that will ask them: **`Pause`**
+  (T10) and **`FogTiles`** (T11), the game master's alone, so that a
+  co-game-master's refusal is a row of the vectors and not a check of its
+  own.
+- **The vectors** (`access/vectors.rs`, `app/ui/test/access-vectors.json`,
+  regenerated): five new people (`reader-co` behind each of the four
+  credentials, `editor-co`), Ana marked a co-game-master, and the three new
+  actions. Each row's expectation is written by hand in `expected()`: a
+  co-game-master has level `edit` at an open table and none at a closed one;
+  sees the secret blocks at an open table; may `run` at an open table with a
+  credential that writes and no phone; may `move`/`delete`/`pause`/
+  `fog-tiles`/`manage-*` never; and is a player (and her role's) outside
+  any table. The window's test (`access.test.mjs`) reads the same file.
+- **Where she is served what the game master is served.** Through the veil
+  and the rules, not through a second path: the veil's per-account view
+  (`Veil::level`, `serves_whole`, `runs`) serves her the table whole — the
+  file tree, the lists, the notes whole with their secret blocks, a board
+  whole (`judge` gives a co-game-master a board as `Edits`, not the cut
+  `Board`); the board's room (`rpc_collab`) is the **game master's whole
+  room**, not a player's shadow (`Door::co_master_at`); her presence's
+  `bring` is relayed (`may(Run)`); `table_doors` and `table_initiative`
+  (the hidden entries, the order, the "already acted" checks) ask
+  `At::runs`, and her other windows hear what the game master's hear
+  (`may_client`). **Left to the game master**, by `master_only`: the
+  session, the next-session line, *Show to the table*, *See as player* (a
+  token minted for another account) and the secret pins' reveal.
+- **The live session.** Marking and unmarking go through `changed()`, so the
+  veil is made again and `veil_changed` runs: a window in the board's whole
+  room that is no longer admitted (`still_admitted`) is told the room closed
+  and joins again as what it is now — a player's shadow — and her next read
+  is a player's. Her own windows are told to ask again (`campaign-changed`).
+- **What she is told of her role.** `CampaignTable::co_master` (hers, per
+  table) and `co_master_players` (to the game master). The window shows *Co-mestre* /
+  *Co-game master* beside her name in the players' list and a line in the
+  table's dashboard; the board's tools, doors and initiative controls ask
+  `runsAt(path)` (`play/runs.ts`: the game master's seat, or the table's
+  `co_master`), the server deciding every action whatever the window showed.
+- **Guards for T10 and T11.** A co-game-master's board room is the game
+  master's, so T10's single judge in `verso-core` must ask `Run` (not the
+  room's kind) to tell a co-game-master from a player, and `Pause` /
+  `FogTiles` must be asked before the tiles are accepted and the pause is
+  set: the vectors already refuse her both.
+- **Tests** (`tests_co_master.rs`, each seen failing with its check removed;
+  `access::rules`, `access::vectors`).

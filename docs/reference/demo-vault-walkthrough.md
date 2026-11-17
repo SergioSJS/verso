@@ -2437,6 +2437,18 @@ Lesson 24 (*Oráculos e Criação de Mundos* / *Oracles and World Building*), th
 5. On a phone (390 x 844): the dialog fits, the box's label is a 44 px target, and **Importar** is reached by Tab and Enter. Level: E.
 6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 24 says the new part. Level: A.
 
+## The co-game-master (lesson 26, ADR 0121 item 22, T9c, 2026-11-17)
+
+Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraph *Co-mestre* / *Co-game master* after the players' table. Automated: `e2e-server/table-co-master.spec.mjs`, the shared vectors (`access-vectors.json`, `test/access.test.mjs`), and the server's `tests_co_master.rs` (what she is served, the canary that marking one person changes nothing for the others, the guards, the live unmarking).
+
+1. As the game master of a table, open the table's players list: under each player's rights there is a **Co-mestre** switch (not counted among the rights' *n/4*), with its hint. Turn it on: **Salvo**, a *Co-mestre* badge beside the name. Level: U (the harness), S.
+2. The marked player's window (the Table dashboard) says *Você é co-mestre desta mesa…*; her file tree lists the hidden notes, a note's secret block is shown, a board shows the hidden elements; she moves any token, opens and shuts a door, adds to the initiative and sees its hidden entries. Level: S (`tests_co_master.rs`), A.
+3. She cannot change the table's players, rights or access, close the table, delete it, move or delete a note, or open a session: each answers *only the folder's owner runs its table* or a refusal. Level: S.
+4. Another player is served exactly what they were before (the canary), and a folder **editor** is still a player. Level: S.
+5. Turn the switch off: her window in the board's room is closed at once and joins again as a player; her next read of a hidden note is *not found*. Level: S, A.
+6. Phone (390 x 844): the switch sits in the player's detail under their row, its row is at least 44 px, no sideways scroll; Tab, Space. Level: U (`e2e-server/table-co-master.spec.mjs`).
+7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 26 says the new part. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`, and every door of a deleted table folder in `tests_folder_bin_leaks.rs`; E: `e2e-server/zz-folder-delete.spec.mjs` (Docker); U: `test/folderBin.test.mjs`.

@@ -777,7 +777,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    edited in preparation: while the game master draws or drags, the board
    sends the scene **only on release** (a click, a key, the end of a drag),
    never per pointer move. Only the game master toggles (a co-game-master,
-   when that role is built, the same); a player is never told a door's state,
+   built as T9c, the same); a player is never told a door's state,
    locked or not, and a secret door is in no answer. Outside a table (a
    folder with no accounts) there is no server's table to keep the state, so
    it lives in the file's door as it would have.
@@ -950,7 +950,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    the foot of the board, at the top on a phone (whose own tools sit at the
    foot); (7) *Start like this* and *Doors as in the file* are mine, the way
    the file's start is edited at a table; (8) a window of a kind that is not a
-   game master's (a co-game-master, when that role is built, is one) is not
+   game master's (a co-game-master, built as T9c, is one) is not
    sent `table-doors` by default; (9) the windows of a table with no server
    have no table, so the harness and the host answer *no table* and the
    editor keeps the state in the file. `[OPEN]` (Status item 19): whether the
@@ -1867,7 +1867,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     | Role | Sees fog and walls | Edits inside a scene | Moves a token | Uploads tiles | Pauses |
     |---|---|---|---|---|---|
     | The table's game master (the folder's owner, 0110) | yes | yes | any | yes | yes |
-    | A co-game-master — `[DECIDED 2026-11-16]` **a role the game master marks at a table**, beside player (a folder editor at a table stays a player, as 0113's seats say; the first reading, "an editor of the folder", contradicted them and is withdrawn); to build before T10 | yes (as today, served the folder whole) | `[DECIDED 2026-11-16]` yes | `[DECIDED 2026-11-16]` any | `[DECIDED 2026-11-16]` no | `[DECIDED 2026-11-16]` no |
+    | A co-game-master — `[DECIDED 2026-11-16]` **a role the game master marks at a table**, beside player (a folder editor at a table stays a player, as 0113's seats say; the first reading, "an editor of the folder", contradicted them and is withdrawn); **built, T9c** | yes (as today, served the folder whole) | `[DECIDED 2026-11-16]` yes | `[DECIDED 2026-11-16]` any | `[DECIDED 2026-11-16]` no | `[DECIDED 2026-11-16]` no |
     | A table player | no (item 1) | no (item 5) | their own (`MoveToken`) | no | no |
     | The folder's owner, on a board outside any table | `[DECIDED 2026-11-16]` the game master of its scenes | yes | any | yes | yes |
     | A capped device (the owner's paired phone, 0117) | as its capped role | as its capped role | as its capped role | no | as its capped role |
@@ -1888,6 +1888,34 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     folder whole, as today, and edits and moves any token there. Which
     reading the row means is his to say before T10 (moves) and T11 (tiles,
     pause).
+
+    **As built (T9c, 2026-11-17).** The co-game-master row is built as the
+    maintainer decided it on 2026-11-16: **a role the game master marks at a
+    table**, a seat beside player; a folder editor at a table stays a player.
+    The contradiction recorded under T4 is resolved by his decision, not by
+    a side picked here. Through the one model of 0113 (its seat table, item 3's
+    "Amended 2026-11-17" and "As built, T9c") and its one access screen (the
+    table's players' list, a switch *Co-mestre* / *Co-game master* beside the
+    four rights and not counted among them): the mark is a row of the table's
+    rights (`co_master`, schema **29**, the CHECK widened), `may()` answers a
+    new action `Run` (the play on a board: edit inside a scene, move any
+    token, walls and doors, hidden elements, initiative, "Bring everyone
+    here") and level `edit` / `SeeSecretBlocks` at the table while it is open.
+    Row by row against the table above: **sees fog and walls — yes** (she is
+    served the table whole, the board's whole room, the veil's per-account
+    view); **edits inside a scene — yes**; **moves a token — any**;
+    **uploads tiles — no** and **pauses — no**, recorded as the actions
+    `FogTiles` and `Pause` (the game master's alone) for T11 and T10 to ask,
+    the vectors refusing her both now. She does **not** change the table's
+    roles or access, delete the table or its folder, move or delete a note,
+    see the secret rolls, run the session, or mint a *See as player* link;
+    unmarked, a window of hers in the board's room is closed at once and she
+    joins as a player (`still_admitted`). A closed table shuts her out as it
+    shuts a player out. *Chosen in the code, not asked:* she needs the
+    rights of K.6 (files, creating) as a player does, the game master giving
+    her them; the secret rolls stay the game master's (the maintainer's list of what she
+    sees does not name them); the pins' reveal and the session stay the game
+    master's. T10's judge asks `Run`, not the room's kind.
 
 ### Order and size
 
@@ -1917,7 +1945,7 @@ was decided.)
 | T7b | "Bring everyone here": the game master moves every viewer's camera to a rectangle of the scene or board; **built 2026-11-16** (item 13, "As built (T7a, T7b)"; no schema change) | S | T7a |
 | T8 | Wall and door editor: **measuring the node's size first** (4,000 segments; a door toggled; VM 107 and the phone); canary: fifty wall edits, zero messages to a player's shadow | S–M | T1, T0 |
 | T9 | Universal VTT import into a new scene with walls (lights dropped): **measuring the node's size first**; the dialog offers "players do not see this picture yet" before the file is written | S–M | T1, T0 |
-| T9c | The co-game-master: a role the game master marks at a table (item 22, decided 2026-11-16) — sees the board whole, edits inside a scene, moves any token; no tiles, no pause; through the one access model (0113) and its one dialog | M | T4; before T10 |
+| T9c | The co-game-master: a role the game master marks at a table (item 22, decided 2026-11-16) — sees the board whole, edits inside a scene, moves any token; no tiles, no pause; through the one access model (0113) and its one dialog; **built 2026-11-17** (item 22, "As built (T9c)"; server schema 29) | M | T4; before T10 |
 | T10 | Players move only their tokens (`MoveToken`, only `x`/`y`, inside the scene it started in), by drag or by arrows / `W A S D`; every wall blocks; **every write path ends in one judge in `verso-core`** (item 5's table, a canary per row); the pause | M | T2, T4, T8 |
 | T11 | Manual fog: **measuring first** (with the tile upload's bounds and maskings per second); painting; reset; the projection on every path (item 14); map tiles cut by the game master's device, uploaded within bounds, masked one at a time, keyed by (board, scene, picture hash); client caches keyed by account; the picture's access; **Watabou's two pictures (with and without secret rooms, his answer 2.3)**; tracker and play view follow fog | XL | T10, T7a; his confirmations before the step (Status) |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight | XL | T11; his confirmation of the combination rule and the ghosts' rules |
@@ -2054,7 +2082,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):

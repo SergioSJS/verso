@@ -1838,6 +1838,14 @@ The browser harness runs the import with files the tests make (`e2e/uvtt-import.
 3. **A table's players**: as the game master at a table with two devices of a player, import with the box ticked: the player's devices are sent nothing (watch their folder; the picture's name never appears), then show the folder in **Acesso** and the picture reaches them. Level: A, S.
 4. **Terms**: the format has no published terms (ADR 0121 Status item 20, `[OPEN]`); nothing to check on a device, listed here so it is not forgotten when the app is announced.
 
+## The co-game-master (ADR 0121 item 22, T9c, 2026-11-17)
+
+The game master marks a player a co-game-master of one table (lesson 26); the server's rules, the vectors and the live unmarking are automated (`tests_co_master.rs`, `access::vectors`, `e2e-server/table-co-master.spec.mjs`). What needs the real devices:
+
+1. **Two real devices** (A, the Mac as the game master and the phone as the player on a UniVerso table, the installed beta, server updated first: schema 29): mark the player **Co-mestre** in the players list; on the phone the Table dashboard says so, the hidden notes appear in the tree, the board shows the hidden elements, **Paredes e portas** and the doors work, a token of another player moves. Unmark: the phone's open board falls back to what a player sees, with no reload.
+2. **VoiceOver** (A, the Mac): the switch is read as "Ana is a co-game master of the table"; Space toggles it; the *Co-mestre* badge beside the name is read once.
+3. **A real fog or a pause** (A, after T10 and T11 are built): the co-game-master's tiles upload and the scene's pause are refused (the vectors already say so; check the buttons are not offered).
+
 ## A server's folder picked in the app: its copy on the device (2026-11-15)
 
 The maintainer's decision of 2026-11-15 (ADR 0079 item 14, revised): picking a UniVerso's folder in the app makes a copy on the device, synced, that opens offline. The question, the size, the progress, the second pick and the server down run in the browser harness (`e2e/server-copy.spec.mjs`); the copy's download and its first sync run against a real server in the host's tests (`app/src-tauri/src/server_copy/tests.rs`). What only a device in hand can try:

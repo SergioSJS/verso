@@ -5,8 +5,8 @@
 // The co-game-master (ADR 0121 item 22, step T9c), as the server's end-to-end
 // test: a real `verso serve`, a game master and a player in their own
 // browsers. The game master marks the player **Co-mestre** with the switch
-// under her rights (by keyboard; on the phone at 390 x 844 with no sideways
-// scroll); the player is told her role, is served the hidden note, and still
+// under her rights (by keyboard; the phone at 390 x 844 is the harness's
+// `e2e/table-players-phone.spec.mjs`); the player is told her role, is served the hidden note, and still
 // changes nothing of the table; unmarked by the same switch, she is a player
 // again at once.
 
@@ -16,7 +16,7 @@ import { ADMIN, account, api, entries, invoke, signedIn, tryInvoke } from "./acc
 test.use({ actionTimeout: 15_000 });
 
 test("the game master marks a player co-game-master by keyboard; she is told, served the hidden note, and turned back into a player by the same switch", async ({ browser, page: gm }, info) => {
-  test.skip(info.project.name === "webkit", "the same page as chromium; the phone project runs webkit at 390 x 844");
+  test.skip(info.project.name !== "chromium", "the panels are side by side; the phone's switch is e2e/table-players-phone.spec.mjs");
   test.setTimeout(240_000);
   const tag = `co-${info.project.name}`;
   const opened = [];
@@ -45,9 +45,10 @@ test("the game master marks a player co-game-master by keyboard; she is told, se
     expect(asked.error, JSON.stringify(asked)).toBeTruthy();
 
     // The game master's switch, under Ana's rights.
+    // The players are in the game master's status now: a command that changes the table makes the window ask again.
+    await invoke(gm, "campaign_settings", { root: "", open: true, logMax: null, imageMax: null });
     await gm.evaluate(() => document.body.classList.remove("no-right"));
     await gm.locator("#right-tabs").getByRole("tab", { name: /^Mesa/ }).click();
-    await invoke(gm, "campaign_settings", { root: "", open: true, logMax: null, imageMax: null });
     await gm.getByRole("button", { name: "Abrir a janela da Mesa" }).click();
     const dialog = gm.locator(".campaign-dialog");
     await expect(dialog).toBeVisible();
@@ -57,13 +58,6 @@ test("the game master marks a player co-game-master by keyboard; she is told, se
     await expect(sw).not.toBeChecked();
     // Not one of the four rights: the count stays "n de 4".
     await expect(dialog.getByRole("button", { name: /^Ana tem 0 de 4 direitos/ })).toBeVisible();
-    if (info.project.name === "phone") {
-      // 390 x 844: the row is a real target and nothing scrolls sideways.
-      const row = await sw.locator("xpath=ancestor::label").boundingBox();
-      expect(row?.height ?? 0).toBeGreaterThanOrEqual(32);
-      expect(await gm.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth + 1)).toBe(true);
-    }
     const feedback = dialog.locator(".cd-role .cd-feedback");
     await sw.focus();
     await gm.keyboard.press("Space");
