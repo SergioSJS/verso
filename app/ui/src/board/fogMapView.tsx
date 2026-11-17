@@ -191,7 +191,9 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           }
         } catch (e) {
           if (gone) return;
-          const words = fs.prepareFailed(s.name, e instanceof Error ? e.message : String(e));
+          // The server's own words stay in the log, never on the screen.
+          console.warn("fog tiles", e);
+          const words = fs.prepareFailed(s.name, fs.prepareWhy);
           setTold({ said: words, short: fs.failedShort });
           host.status(words);
         }
