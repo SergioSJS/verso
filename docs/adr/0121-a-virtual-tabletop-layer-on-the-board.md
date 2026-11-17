@@ -1614,7 +1614,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    first after a stroke (a new text, parsed and painted) 5.2 ms; a move's
    whole check 4.6 ms; the game master's stroke sends the scene's node,
    216,505 bytes (the walls ride along: Q4's storage; a fog in a node of its
-   own would be cheaper, not decided); a player is served the scene in 986
+   own would be cheaper; **DECIDED 2026-11-17: (b)**, the maintainer: *"B"* — each fog stroke becomes a small item of its own in the board file, grouped under its scene, so a stroke sends a few hundred bytes; the fog stays in the file, as Q4 decided, only its shape of storage changes; built as T11a′); a player is served the scene in 986
    bytes; **a reveal reaches a player as one update of 1,780 bytes** (the
    small board of `tests_board_fog.rs`). The compiled scene, before → after
    (`measured_move`, `measured_walls`, `measured_annotation`): a move's whole
