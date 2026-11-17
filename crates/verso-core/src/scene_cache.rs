@@ -16,7 +16,14 @@
 //!
 //! Bounded: at most [`KEPT`] texts (a scene each, in practice), the least
 //! recently used dropped first.
+//!
+//! **Fog items** (ADR 0121 T11a′): a scene's painted fog is many small
+//! items, each a drawn element of a few hundred bytes — 421 of them in the
+//! dungeon measured, 1.2 ms to parse on every projection. An entry that
+//! holds `"fog"` is kept parsed by its text too ([`FOG_KEPT`] at most; when
+//! full, all are let go and kept again as they come).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::Value;
@@ -59,14 +66,36 @@ impl Compiled {
 
 static KEPT_TEXTS: Mutex<Vec<Arc<Compiled>>> = Mutex::new(Vec::new());
 
-/// The element `json` parsed, kept when it is big ([`BIG`]); `None` when it
-/// is no JSON. A small one is parsed each time (cheaper than looking).
+/// How many small texts that may be fog items are kept parsed.
+pub const FOG_KEPT: usize = 8192;
+
+static FOG_TEXTS: Mutex<Option<HashMap<String, Arc<Value>>>> = Mutex::new(None);
+
+/// The element `json` parsed, kept when it is big ([`BIG`]) or may be a fog
+/// item (it holds `"fog"`); `None` when it is no JSON. Any other small one
+/// is parsed each time (cheaper than looking).
 #[must_use]
 pub fn parsed(json: &str) -> Option<Arc<Value>> {
-    if json.len() < BIG {
+    if json.len() >= BIG {
+        return compiled(json).map(|c| Arc::clone(&c.value));
+    }
+    if !json.contains("\"fog\"") {
         return serde_json::from_str(json).ok().map(Arc::new);
     }
-    compiled(json).map(|c| Arc::clone(&c.value))
+    if let Ok(kept) = FOG_TEXTS.lock()
+        && let Some(v) = kept.as_ref().and_then(|m| m.get(json))
+    {
+        return Some(Arc::clone(v));
+    }
+    let v: Arc<Value> = Arc::new(serde_json::from_str(json).ok()?);
+    if let Ok(mut kept) = FOG_TEXTS.lock() {
+        let m = kept.get_or_insert_with(HashMap::new);
+        if m.len() >= FOG_KEPT {
+            m.clear();
+        }
+        m.insert(json.to_owned(), Arc::clone(&v));
+    }
+    Some(v)
 }
 
 /// The kept form of a big element's `json` (any size is kept when asked
@@ -145,6 +174,21 @@ mod tests {
         let moved = scene_of_entry(&b).unwrap();
         assert!((moved.walls[0].line[0] - 50.0).abs() < 1e-9);
         assert!((s.walls[0].line[0] - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_fog_item_is_parsed_once_per_text() {
+        let a =
+            r#"{"id":"f","customData":{"verso":{"fog":{"of":"s","n":1,"op":["all","cover"]}}}}"#;
+        let one = parsed(a).unwrap();
+        let copy = String::from(a);
+        assert!(Arc::ptr_eq(&one, &parsed(&copy).unwrap()));
+        let b = a.replace("cover", "reveal");
+        assert_eq!(
+            parsed(&b).unwrap()["customData"]["verso"]["fog"]["op"][1],
+            "reveal"
+        );
+        assert!(parsed(r#"{"fog":"#).is_none());
     }
 
     #[test]

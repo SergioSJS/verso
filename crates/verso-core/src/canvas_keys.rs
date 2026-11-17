@@ -88,9 +88,11 @@ pub const EDGE_SERVED: [&str; 15] = [
 
 /// The keys of a drawn element's `customData.verso`: `traced` is served
 /// (the import's tracing, hidden in the game master's window as in the
-/// player's); `secret` leaves the element out (`canvas_secret`).
+/// player's); `secret` leaves the element out (`canvas_secret`), and so does
+/// `fog`, a stroke of a scene's painted fog (ADR 0121 T11a′, `board_fog`:
+/// never served, whatever it holds).
 pub const DRAWN_SERVED: [&str; 1] = ["traced"];
-pub const DRAWN_GONE: [&str; 1] = ["secret"];
+pub const DRAWN_GONE: [&str; 2] = ["secret", "fog"];
 
 /// The keys of a node outside `verso` a player is served: JSON Canvas 1.0's
 /// own (every node's, a text node's, a file node's, a link node's, a

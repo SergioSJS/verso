@@ -68,7 +68,9 @@ pub fn node(v: &Value) -> Option<&Value> {
 /// `"verso": {"secret": …}` with anything but `false` or `null` (a flag it
 /// does not understand counts as set, as the file's projection does).
 pub fn is_secret(v: &Value) -> bool {
-    truthy(node(v).and_then(|n| at(n, &["verso", "secret"])))
+    // A stroke of a scene's painted fog (ADR 0121 T11a′): never served.
+    crate::board_fog::is_item(v)
+        || truthy(node(v).and_then(|n| at(n, &["verso", "secret"])))
         || truthy(at(v, &["verso", "secret"]))
         || truthy(at(v, &["customData", "verso", "secret"]))
 }
@@ -77,11 +79,16 @@ pub fn is_secret(v: &Value) -> bool {
 /// key written twice counted, not only the last), marks a node secret.
 pub fn secret_as_the_file_reads_it(json: &str) -> bool {
     use crate::canvas::{Canvas, Json};
-    // The flag is a key spelled `secret`, and an imported secret door is
-    // `dashed`: an element that holds neither word, and writes no escape
-    // that could spell one, is neither. The parse below (a copy of the whole
+    // The flag is a key spelled `secret`, an imported secret door is
+    // `dashed`, a fog item's key is `fog` (ADR 0121 T11a′): an element that
+    // holds none of the words, and writes no escape that could spell one,
+    // is none of them. The parse below (a copy of the whole
     // element) is for the rest.
-    if !json.contains("secret") && !json.contains("dashed") && !json.contains('\\') {
+    if !json.contains("secret")
+        && !json.contains("dashed")
+        && !json.contains("fog")
+        && !json.contains('\\')
+    {
         return false;
     }
     let Ok(c) = Canvas::parse(json) else {
@@ -602,13 +609,7 @@ pub fn shape_canvas_seen(
                 sight.class.get(id).copied().unwrap_or(Class::Gone)
             })
     };
-    let fogs = crate::board_fog::Fogs::of(
-        canvas["nodes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|n| Some((n.get("id")?.as_str()?, n))),
-    );
+    let fogs = crate::board_fog::Fogs::of_canvas(canvas);
     if let Some(nodes) = out["nodes"].as_array_mut() {
         let mut kept = Vec::new();
         for n in nodes.drain(..) {

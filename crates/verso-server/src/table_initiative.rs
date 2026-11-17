@@ -91,15 +91,10 @@ impl<'a> Boards<'a> {
         };
         let board = self.seen.get(&row.board).cloned().flatten();
         let fogs = self.fogs.entry(row.board.clone()).or_insert_with(|| {
-            verso_core::board_fog::Fogs::of(
-                board
-                    .as_ref()
-                    .and_then(|b| b.get("nodes"))
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|n| Some((n.get("id")?.as_str()?, n))),
-            )
+            board
+                .as_ref()
+                .map(verso_core::board_fog::Fogs::of_canvas)
+                .unwrap_or_default()
         });
         fogs.hides(&row.token, &node, false)
     }

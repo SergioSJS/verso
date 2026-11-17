@@ -6,8 +6,45 @@ use super::*;
 
 const BOX: Rect = [100.0, 200.0, 900.0, 800.0];
 
+/// The squares of a fog written as T11a's form (`base` and `ops`), painted
+/// as the items it would be: `base: "covered"` a first `["all", "cover"]`.
 fn painted(fog: &Value) -> (Raster, Bits) {
-    paint(fog, &BOX).unwrap()
+    let mut ops: Vec<Value> = Vec::new();
+    if fog["base"] == "covered" {
+        ops.push(json!(["all", "cover"]));
+    }
+    ops.extend(fog["ops"].as_array().cloned().unwrap_or_default());
+    let strokes: Vec<Stroke> = ops.iter().map(|o| stroke_of(o).unwrap().0).collect();
+    let refs: Vec<&Stroke> = strokes.iter().collect();
+    paint(None, &refs, &BOX).unwrap()
+}
+
+/// A fog item of the scene `scene`: id, order, stroke.
+fn item(id: &str, scene: &str, n: i64, op: Value) -> Value {
+    json!({ "id": id, "type": "rectangle", "x": 0, "y": 0, "width": 1, "height": 1, "version": 1, "versionNonce": 1,
+        "locked": true, "opacity": 0, "customData": { "verso": { "fog": { "of": scene, "n": n, "op": op } } } })
+}
+
+/// The scene "s" at `BOX`, as the room holds its node.
+fn scene_el(fog: Option<Value>) -> Value {
+    let mut scene = json!({ "map": "m" });
+    if let Some(f) = fog {
+        scene["fog"] = f;
+    }
+    json!({ "id": "s", "x": 100, "y": 200, "width": 800, "height": 600,
+        "customData": { "canvas": { "id": "s", "type": "group", "verso": { "scene": scene } } } })
+}
+
+/// The covered squares of scene "s" with `items` beside it (none: no fog).
+fn of_items(start: Option<Value>, items: &[Value]) -> Option<Bits> {
+    let s = scene_el(start);
+    let all: Vec<(&str, &Value)> = std::iter::once(("s", &s))
+        .chain(items.iter().map(|i| (i["id"].as_str().unwrap(), i)))
+        .collect();
+    Fogs::of(all.into_iter())
+        .scenes
+        .first()
+        .map(|f| f.made.bits.clone())
 }
 
 #[test]
@@ -97,28 +134,153 @@ fn a_brush_covers_round_its_line() {
 }
 
 #[test]
-fn a_fog_it_cannot_read_covers_the_scene_whole() {
+fn an_item_it_cannot_read_covers_the_scene_whole() {
+    let all = 100 * 75;
     for odd in [
+        json!(["circle", "cover", 1, 2, 3]),
+        json!(["rect", "reveal", 1, 2, 3]),
+        json!(["poly", "reveal", [1, 2, 3]]),
+        json!(["brush", "reveal", -1, [1, 2]]),
+        json!(["all"]),
         json!("x"),
-        json!({ "v": 2 }),
-        json!({ "v": 1, "ops": [["circle", "cover", 1, 2, 3]] }),
-        json!({ "v": 1, "ops": [["rect", "reveal", 1, 2, 3]] }),
-        json!({ "v": 1, "ops": [["poly", "reveal", [1, 2, 3]]] }),
-        json!({ "v": 1, "ops": [["brush", "reveal", -1, [1, 2]]] }),
-        json!({ "v": 1, "mask": { "step": 8, "cols": 2, "rows": 2, "runs": [1, 2] } }),
     ] {
-        let (_, b) = painted(&odd);
-        assert_eq!(b.count(), 100 * 75, "{odd}");
+        let bad = item("i2", "s", 2, odd.clone());
+        let reveal = item("i1", "s", 1, json!(["all", "reveal"]));
+        assert_eq!(
+            of_items(None, &[reveal, bad]).unwrap().count(),
+            all,
+            "{odd}"
+        );
     }
-    // Strokes past the bound: covered whole too.
-    let many: Vec<f64> = (0..MOST_NUMBERS + 2).map(|i| (i % 50) as f64).collect();
-    let (_, b) = painted(&json!({ "v": 1, "ops": [["poly", "reveal", many]] }));
-    assert_eq!(b.count(), 100 * 75);
-    // A sense it does not know covers; a base it does not know is covered.
-    let (_, b) = painted(&json!({ "v": 1, "ops": [["rect", "zap", 0, 0, 8, 8]] }));
-    assert_eq!(b.count(), 1);
-    let (_, b) = painted(&json!({ "v": 1, "base": "zap" }));
-    assert_eq!(b.count(), 100 * 75);
+    // An item with no order: covered whole too.
+    let mut no_n = item("i1", "s", 1, json!(["rect", "reveal", 0, 0, 8, 8]));
+    no_n["customData"]["verso"]["fog"]
+        .as_object_mut()
+        .unwrap()
+        .remove("n");
+    assert_eq!(of_items(None, &[no_n]).unwrap().count(), all);
+    // An item that names no scene covers every scene of the board.
+    let mut lost = item("i1", "s", 1, json!(["rect", "reveal", 0, 0, 8, 8]));
+    lost["customData"]["verso"]["fog"]["of"] = json!(7);
+    assert_eq!(of_items(None, &[lost]).unwrap().count(), all);
+    // An item of another scene: nothing to do with this one.
+    let other = item("i1", "zz", 1, json!(["all", "cover"]));
+    assert!(of_items(None, &[other]).is_none());
+    // Strokes past the bound, summed over the scene's items: covered whole.
+    let half: Vec<f64> = (0..MOST_NUMBERS / 2 + 2).map(|i| (i % 50) as f64).collect();
+    let a = item("a", "s", 1, json!(["poly", "reveal", half]));
+    let b = item("b", "s", 2, json!(["poly", "reveal", half]));
+    assert_eq!(
+        of_items(None, std::slice::from_ref(&a)),
+        None,
+        "one alone reveals nothing covered"
+    );
+    assert_eq!(of_items(None, &[a, b]).unwrap().count(), all);
+    // A sense it does not know covers.
+    let zap = item("i1", "s", 1, json!(["rect", "zap", 0, 0, 8, 8]));
+    assert_eq!(of_items(None, &[zap]).unwrap().count(), 1);
+}
+
+#[test]
+fn a_fog_kept_in_the_scenes_node_by_t11a_covers_it_whole() {
+    let all = 100 * 75;
+    for old in [
+        json!({ "v": 1, "ops": [["rect", "cover", 0, 0, 8, 8]] }),
+        json!({ "v": 1, "base": "clear" }),
+        json!(null),
+        json!("x"),
+    ] {
+        assert_eq!(
+            of_items(Some(old.clone()), &[]).unwrap().count(),
+            all,
+            "{old}"
+        );
+        // The game master reveals on it as on a scene covered all.
+        let r = item("i1", "s", 1, json!(["rect", "reveal", 0, 0, 16, 16]));
+        assert_eq!(of_items(Some(old), &[r]).unwrap().count(), all - 4);
+    }
+}
+
+#[test]
+fn items_paint_in_their_order_and_the_rooms_rule_picks_a_version() {
+    let cover = item("b", "s", 1, json!(["rect", "cover", 0, 0, 80, 80]));
+    let reveal = item("a", "s", 2, json!(["rect", "reveal", 0, 0, 40, 80]));
+    // In whatever order they come, `n` orders them.
+    assert_eq!(
+        of_items(None, &[reveal.clone(), cover.clone()])
+            .unwrap()
+            .count(),
+        50
+    );
+    // The same `n`: the id orders them ("a" first, then "b" covers it all).
+    let mut tie = reveal.clone();
+    tie["customData"]["verso"]["fog"]["n"] = json!(1);
+    assert_eq!(of_items(None, &[tie, cover.clone()]).unwrap().count(), 100);
+    // An item deleted paints nothing.
+    let mut gone = reveal.clone();
+    gone["isDeleted"] = json!(true);
+    gone["version"] = json!(2);
+    assert_eq!(
+        of_items(None, &[cover.clone(), gone.clone()])
+            .unwrap()
+            .count(),
+        100
+    );
+    // Two versions of one id: the higher wins, whatever the order.
+    assert_eq!(
+        of_items(None, &[cover.clone(), reveal.clone(), gone.clone()])
+            .unwrap()
+            .count(),
+        100
+    );
+    assert_eq!(of_items(None, &[cover, gone, reveal]).unwrap().count(), 100);
+    // No item and no fog: no fogged scene; "reveal all" last: none either.
+    assert!(of_items(None, &[]).is_none());
+    let all = item("z", "s", 9, json!(["all", "reveal"]));
+    let c = item("y", "s", 1, json!(["all", "cover"]));
+    assert!(of_items(None, &[c, all]).is_none());
+}
+
+#[test]
+fn a_stroke_more_is_laid_on_the_kept_squares_as_painting_all_again_would() {
+    let rect = [5000.0, 5000.0, 5800.0, 5600.0];
+    let mut items: Vec<Item> = Vec::new();
+    let push = |items: &mut Vec<Item>, n: i64, op: Value| {
+        items.push(Item {
+            id: format!("i{n}"),
+            n,
+            stroke: stroke_of(&op).unwrap().0,
+        });
+    };
+    push(&mut items, 1, json!(["all", "cover"]));
+    push(&mut items, 2, json!(["rect", "reveal", 16, 16, 300, 120]));
+    let a = made_of("inc", &rect, None, items.clone()).unwrap();
+    push(
+        &mut items,
+        3,
+        json!(["brush", "cover", 9, [40, 40, 120, 90]]),
+    );
+    push(
+        &mut items,
+        4,
+        json!(["poly", "reveal", [0, 0, 200, 0, 0, 200]]),
+    );
+    let b = made_of("inc", &rect, None, items.clone()).unwrap();
+    assert!(!Arc::ptr_eq(&a, &b));
+    let strokes: Vec<&Stroke> = items.iter().map(|i| &i.stroke).collect();
+    let (_, whole) = paint(None, &strokes, &rect).unwrap();
+    assert_eq!(b.bits, whole);
+    assert_eq!(b.served, served(&b.raster, &whole));
+    // The same items again: the kept squares themselves.
+    assert!(Arc::ptr_eq(
+        &b,
+        &made_of("inc", &rect, None, items.clone()).unwrap()
+    ));
+    // One taken out (an undo): painted again from the start.
+    items.remove(1);
+    let c = made_of("inc", &rect, None, items.clone()).unwrap();
+    let strokes: Vec<&Stroke> = items.iter().map(|i| &i.stroke).collect();
+    assert_eq!(c.bits, paint(None, &strokes, &rect).unwrap().1);
 }
 
 #[test]
@@ -144,20 +306,16 @@ fn runs_go_and_come_back() {
     for word in ["brush", "reveal", "cover", "ops", "base"] {
         assert!(!text.contains(word), "{word}: {text}");
     }
-    // A mask flattened from these squares paints them again.
-    let mask =
-        json!({ "v": 1, "mask": { "step": 8, "cols": ra.cols, "rows": ra.rows, "runs": runs } });
-    let (_, again) = painted(&mask);
-    assert_eq!(again, b);
-    // And so does the fog as a player is served it.
-    let (_, served_again) = painted(&s);
+    // The fog as a player is served it paints them again: the projection
+    // of a projection is itself.
+    let (_, served_again) = paint(Some(&s), &[], &BOX).unwrap();
     assert_eq!(served_again, b);
     assert_eq!(Bits::from_packed(ra.cols, ra.rows, &b.packed()).unwrap(), b);
     // Served bits that do not read whole: the scene covered whole.
     for odd in [json!("x"), json!("eJzLSM3JyQcABiwCFQ==")] {
         let mut bad = s.clone();
         bad["bits"] = odd;
-        assert_eq!(painted(&bad).1.count(), 100 * 75);
+        assert_eq!(paint(Some(&bad), &[], &BOX).unwrap().1.count(), 100 * 75);
     }
 }
 
@@ -173,16 +331,18 @@ fn deltas_say_only_the_new_squares() {
     assert_eq!(fog.count(), 100 * 75 - 3);
 }
 
-fn scene(fog: Value) -> SceneFog {
-    let el = json!({ "id": "s", "x": 100, "y": 200, "width": 800, "height": 600,
-        "customData": { "canvas": { "id": "s", "type": "group", "verso": { "scene": { "map": "m", "fog": fog } } } } });
-    scene_fog_of("s", &el).unwrap()
+fn scene(op: Value) -> SceneFog {
+    let el = scene_el(None);
+    let it = item("i", "s", 1, op);
+    Fogs::of([("s", &el), ("i", &it)].into_iter())
+        .scenes
+        .remove(0)
 }
 
 #[test]
 fn an_element_is_tested_on_its_shape() {
     // Covered: the scene's right half.
-    let s = scene(json!({ "v": 1, "ops": [["rect", "cover", 400, 0, 400, 600]] }));
+    let s = scene(json!(["rect", "cover", 400, 0, 400, 600]));
     let fogs = Fogs { scenes: vec![s] };
     let line = |pts: Value| json!({ "id": "l", "type": "line", "x": 150, "y": 250, "width": 400, "height": 400, "strokeWidth": 2, "points": pts });
     // A diagonal line whose box reaches into the fog, the line itself not.
@@ -203,7 +363,7 @@ fn an_element_is_tested_on_its_shape() {
 
 #[test]
 fn the_map_is_withheld_and_ones_own_token_and_the_scene_are_not() {
-    let s = scene(json!({ "v": 1, "ops": [["rect", "cover", 400, 0, 400, 600]] }));
+    let s = scene(json!(["rect", "cover", 400, 0, 400, 600]));
     let fogs = Fogs { scenes: vec![s] };
     let map =
         json!({ "id": "m", "type": "embeddable", "x": 100, "y": 200, "width": 100, "height": 100 });
@@ -224,23 +384,32 @@ fn the_map_is_withheld_and_ones_own_token_and_the_scene_are_not() {
 }
 
 #[test]
-fn a_scene_wholly_clear_is_no_fogged_scene() {
-    let clear =
-        scene(json!({ "v": 1, "base": "covered", "ops": [["rect", "reveal", 0, 0, 800, 600]] }));
-    assert!(!clear.covers());
-    let el = json!({ "id": "s", "x": 100, "y": 200, "width": 800, "height": 600,
-        "customData": { "canvas": { "id": "s", "type": "group", "verso": { "scene": { "fog": { "v": 1 } } } } } });
-    assert!(Fogs::of([("s", &el)].into_iter()).is_empty());
+fn a_scene_wholly_clear_is_no_fogged_scene_and_an_item_is_never_served() {
+    let c = item("c", "s", 1, json!(["all", "cover"]));
+    let r = item("r", "s", 2, json!(["rect", "reveal", 0, 0, 800, 600]));
+    assert!(of_items(None, &[c.clone(), r]).is_none());
+    // An item is Gone as a secret drawn element is, on both readings.
+    assert!(crate::board_sight::is_secret(&c));
+    let text = c.to_string();
+    assert!(crate::board_sight::secret_as_the_file_reads_it(&text));
+    let twice =
+        r#"{"id":"x","type":"rectangle","customData":{"verso":{"fog":{}}},"customData":{}}"#;
+    assert!(crate::board_sight::secret_as_the_file_reads_it(twice));
+    let mine = json!({ "id": "x", "type": "rectangle", "verso": { "fog": 1 } });
+    assert!(crate::board_sight::is_secret(&mine));
 }
 
 #[test]
-fn a_raster_is_painted_once_per_fog_and_box() {
-    let fog = json!({ "v": 1, "ops": [["rect", "cover", 1, 1, 9, 9], ["zq-once", 1]] });
-    let a = raster_of(&fog, &BOX).unwrap();
-    let b = raster_of(&fog, &BOX).unwrap();
-    assert!(Arc::ptr_eq(&a, &b));
-    let c = raster_of(&fog, &[100.0, 200.0, 900.0, 801.0]).unwrap();
-    assert!(!Arc::ptr_eq(&a, &c));
+fn a_scene_is_painted_once_per_box_and_items() {
+    let el = scene_el(None);
+    let it = item("i", "s", 1, json!(["rect", "cover", 1, 1, 9, 9]));
+    let a = Fogs::of([("s", &el), ("i", &it)].into_iter());
+    let b = Fogs::of([("i", &it), ("s", &el)].into_iter());
+    assert!(Arc::ptr_eq(&a.scenes[0].made, &b.scenes[0].made));
+    let mut moved = el.clone();
+    moved["height"] = json!(601);
+    let c = Fogs::of([("s", &moved), ("i", &it)].into_iter());
+    assert!(!Arc::ptr_eq(&a.scenes[0].made, &c.scenes[0].made));
 }
 
 #[test]

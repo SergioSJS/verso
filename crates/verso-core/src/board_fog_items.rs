@@ -1,0 +1,297 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The painted fog as items of the board (ADR 0121 item 8, step T11a′;
+//! DECIDED 2026-11-17 (b), the maintainer: each fog stroke a small item of
+//! its own in the board file, grouped under its scene, so that a stroke
+//! sends a few hundred bytes, not the scene's node with its walls).
+//!
+//! **An item** is a drawn element of the board (an entry of the room, an
+//! element of the file's `verso.drawing`) that carries
+//! `customData.verso.fog` (or its own `verso.fog`):
+//!
+//! ```json
+//! { "of": "<the scene's id>", "n": 12, "op": ["rect", "reveal", x, y, w, h] }
+//! ```
+//!
+//! `of` names the scene (not `scene`: the room's scans for a scene's node
+//! look for that word before they parse, and would parse every item —
+//! measured 1.2 ms each at the dungeon's 421 items). `op` is one stroke ([`stroke_of`]): `rect`, `poly`, `brush`, or `all`
+//! ("cover all", "reveal all"), every place relative to the scene's corner.
+//! **Order** is `n`, the game master's window giving each new stroke one
+//! more than the scene's highest; equal `n` (two windows at once) are
+//! ordered by the item's id, the same everywhere. An item deleted
+//! (`isDeleted`, a tombstone of the room, an undo, a rectangle that dropped
+//! the strokes it covers) paints nothing. Of an id held twice (the room's
+//! versions) the one the room's rule picks counts: the higher `version`, on
+//! a tie the lower `versionNonce`.
+//!
+//! **Never served** (item 14): an item is Gone to every reader who is not
+//! the game master, on every path, as a secret drawn element is
+//! (`canvas_secret::drawn_is_secret`, `canvas_keys::DRAWN_GONE`): a player is
+//! served only the covered squares, on the scene's node ([`served`]).
+//!
+//! **Fails closed**: an item this build cannot read covers its scene whole,
+//! and one that names no scene covers every scene of the board; strokes
+//! past [`MOST_NUMBERS`] numbers for a scene (item 15) cover it whole; a
+//! `verso.scene.fog` left on a scene's node by T11a (its painted fog, not
+//! read any more; the app was not announced, so no migration) starts the
+//! scene covered whole.
+//!
+//! **Light**: a scene's squares are kept ([`made_of`]) with the items they
+//! were painted of; a new stroke at the end of the list is laid on a copy
+//! of the kept squares, not painted again from the start.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use serde_json::Value;
+
+use super::{
+    MOST_NUMBERS, Made, Rect, SceneFog, Stroke, lay, paint, place_of, rect_of, served, stroke_of,
+};
+
+/// The key of an item's fog that names its scene.
+pub const OF: &str = "of";
+
+/// The fog an element carries as an item: its `customData.verso.fog`, or
+/// its own `verso.fog`.
+#[must_use]
+pub fn item_fog(v: &Value) -> Option<&Value> {
+    v.pointer("/customData/verso/fog")
+        .or_else(|| v.pointer("/verso/fog"))
+}
+
+/// Whether the element is a fog item (whatever its fog holds).
+#[must_use]
+pub fn is_item(v: &Value) -> bool {
+    item_fog(v).is_some()
+}
+
+/// A fog item read: its id, its place in the order, its stroke.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Item {
+    pub id: String,
+    pub n: i64,
+    pub stroke: Stroke,
+}
+
+/// What a scene's items are, read.
+#[derive(Debug, Default)]
+struct Read {
+    items: Vec<Item>,
+    numbers: usize,
+    /// An item of it this build cannot read.
+    bad: bool,
+}
+
+fn rank(v: &Value) -> (i64, i64) {
+    let n = |k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
+    (n("version"), -n("versionNonce"))
+}
+
+/// Of two elements of one id, the one the room's rule picks.
+fn wins(a: &Value, b: &Value) -> bool {
+    let (ra, rb) = (rank(a), rank(b));
+    ra > rb || (ra == rb && serde_json::to_vec(a).ok() < serde_json::to_vec(b).ok())
+}
+
+/// The scene a node (or a node's element) is, with its node's `verso.scene`.
+fn scene_of(v: &Value) -> Option<&Value> {
+    let node = v.pointer("/customData/canvas").unwrap_or(v);
+    node.get("verso")?.get("scene")
+}
+
+impl super::Fogs {
+    /// The fogged scenes among `els` (an element's id and its JSON: a
+    /// room's entries, or a file's nodes and drawn elements).
+    pub fn of<'a>(els: impl Iterator<Item = (&'a str, &'a Value)>) -> Self {
+        let mut scenes: Vec<(&str, &Value, &Value)> = Vec::new();
+        let mut winners: BTreeMap<&str, &Value> = BTreeMap::new();
+        for (id, v) in els {
+            if is_item(v) {
+                match winners.entry(id) {
+                    std::collections::btree_map::Entry::Vacant(e) => {
+                        e.insert(v);
+                    }
+                    std::collections::btree_map::Entry::Occupied(mut e) => {
+                        if wins(v, e.get()) {
+                            e.insert(v);
+                        }
+                    }
+                }
+            } else if let Some(s) = scene_of(v) {
+                scenes.push((id, v, s));
+            }
+        }
+        if winners.is_empty() && scenes.iter().all(|(_, _, s)| s.get("fog").is_none()) {
+            return Self::default();
+        }
+        let mut by_scene: BTreeMap<&str, Read> = BTreeMap::new();
+        let mut every = false;
+        for (id, v) in winners {
+            if v.get("isDeleted").and_then(Value::as_bool) == Some(true) {
+                continue;
+            }
+            let Some(fog) = item_fog(v) else { continue };
+            let Some(scene) = fog.get(OF).and_then(Value::as_str) else {
+                every = true;
+                continue;
+            };
+            let read = by_scene.entry(scene).or_default();
+            match (
+                fog.get("n").and_then(Value::as_i64),
+                fog.get("op").and_then(stroke_of),
+            ) {
+                (Some(n), Some((stroke, numbers))) => {
+                    read.numbers = read.numbers.saturating_add(numbers);
+                    read.items.push(Item {
+                        id: id.to_owned(),
+                        n,
+                        stroke,
+                    });
+                }
+                _ => read.bad = true,
+            }
+        }
+        let mut out = Vec::new();
+        for (id, v, scene) in scenes {
+            let Some(p) = place_of(v) else { continue };
+            let rect = rect_of(p);
+            let read = by_scene.remove(id);
+            let start = scene.get("fog");
+            if read.is_none() && start.is_none() && !every {
+                continue;
+            }
+            let mut read = read.unwrap_or_default();
+            let whole = every || read.bad || read.numbers > MOST_NUMBERS;
+            let null = Value::Null;
+            // Covered whole: a start that is no served fog (`start_of`).
+            let start = if whole { Some(&null) } else { start };
+            if whole {
+                read.items.clear();
+            }
+            read.items.sort_by(|a, b| (a.n, &a.id).cmp(&(b.n, &b.id)));
+            let Some(made) = made_of(id, &rect, start, read.items) else {
+                continue;
+            };
+            let s = SceneFog {
+                id: id.to_owned(),
+                rect,
+                map: scene.get("map").and_then(Value::as_str).map(str::to_owned),
+                made,
+            };
+            // The same scene twice (the room's versions of its node): each
+            // box tested (fails closed).
+            if s.covers() {
+                out.push(s);
+            }
+        }
+        Self { scenes: out }
+    }
+
+    /// The fogged scenes of a board file: its nodes and its drawn elements.
+    #[must_use]
+    pub fn of_canvas(canvas: &Value) -> Self {
+        let nodes = canvas["nodes"].as_array().into_iter().flatten();
+        let drawn = canvas["verso"]["drawing"].as_array().into_iter().flatten();
+        Self::of(
+            nodes
+                .chain(drawn)
+                .filter_map(|n| Some((n.get("id")?.as_str()?, n))),
+        )
+    }
+}
+
+/// One scene's squares kept: what they were painted of, and what was made.
+struct Kept {
+    scene: String,
+    at: [u64; 4],
+    start: String,
+    items: Vec<Item>,
+    made: Arc<Made>,
+}
+
+/// Scenes painted, kept by their scene, box, start and items: a player's
+/// projection is made again on every change of the board, the fog rarely.
+static MADE: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+/// How many are kept (each at most 128 KiB of squares and its items).
+const KEPT: usize = 32;
+
+/// The squares of the scene `scene` of box `rect`, starting from `start`
+/// (its node's `verso.scene.fog`, `start_of`) and painted with `items` in
+/// their order; kept, so that the same are painted once, and items that
+/// only add strokes at the end of kept ones are laid on a copy of those.
+#[must_use]
+pub fn made_of(
+    scene: &str,
+    rect: &Rect,
+    start: Option<&Value>,
+    items: Vec<Item>,
+) -> Option<Arc<Made>> {
+    let at = rect.map(f64::to_bits);
+    let start_text = start.map_or_else(String::new, Value::to_string);
+    let mut from: Option<(usize, Arc<Made>)> = None;
+    if let Ok(mut kept) = MADE.lock() {
+        let mut best: Option<usize> = None;
+        for (i, k) in kept.iter().enumerate() {
+            if k.scene != scene || k.at != at || k.start != start_text {
+                continue;
+            }
+            if k.items == items {
+                let hit = kept.remove(i);
+                let out = Arc::clone(&hit.made);
+                kept.push(hit);
+                return Some(out);
+            }
+            let n = k.items.len();
+            if n < items.len()
+                && k.items[..] == items[..n]
+                && best.is_none_or(|b| kept[b].items.len() < n)
+            {
+                best = Some(i);
+            }
+        }
+        from = best.map(|b| (kept[b].items.len(), Arc::clone(&kept[b].made)));
+    }
+    let made = match from {
+        Some((n, was)) => {
+            let ra = was.raster;
+            let mut bits = was.bits.clone();
+            for it in &items[n..] {
+                lay(&mut bits, &ra, &it.stroke);
+            }
+            let served = served(&ra, &bits);
+            Made {
+                raster: ra,
+                bits,
+                served,
+            }
+        }
+        None => {
+            let strokes: Vec<&Stroke> = items.iter().map(|i| &i.stroke).collect();
+            let (raster, bits) = paint(start, &strokes, rect)?;
+            let served = served(&raster, &bits);
+            Made {
+                raster,
+                bits,
+                served,
+            }
+        }
+    };
+    let made = Arc::new(made);
+    if let Ok(mut kept) = MADE.lock() {
+        if kept.len() >= KEPT {
+            kept.remove(0);
+        }
+        kept.push(Kept {
+            scene: scene.to_owned(),
+            at,
+            start: start_text,
+            items,
+            made: Arc::clone(&made),
+        });
+    }
+    Some(made)
+}

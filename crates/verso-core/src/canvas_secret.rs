@@ -130,13 +130,25 @@ fn imported_secret_door(element: &Json) -> bool {
 /// Whether a drawn element of the board is secret itself: marked
 /// `"verso": {"secret": …}` on it, or in its `customData` (where Excalidraw
 /// keeps what is not its own, and where the dungeon import marks a secret
-/// door), or the secret door an earlier import drew unmarked.
+/// door), or the secret door an earlier import drew unmarked; or a stroke of
+/// a scene's painted fog ([`drawn_is_fog`]), never served.
 #[must_use]
 pub fn drawn_is_secret(element: &Json) -> bool {
     node_is_secret(element)
         || all(element, "customData")
             .any(|cd| node_is_secret(cd) || all(cd, "canvas").any(node_is_secret))
         || imported_secret_door(element)
+        || drawn_is_fog(element)
+}
+
+/// Whether a drawn element is a fog item (ADR 0121 T11a′,
+/// `board_fog_items.rs`): a `fog` key in its `verso` or its
+/// `customData.verso`, whatever it holds — read the way [`all`] reads, any
+/// value of a key written twice counting (fails closed).
+#[must_use]
+pub fn drawn_is_fog(element: &Json) -> bool {
+    let fog = |verso: &Json| all(verso, "fog").next().is_some();
+    all(element, "verso").any(fog) || all(element, "customData").any(|cd| all(cd, "verso").any(fog))
 }
 
 /// Whether the root holds a key a reader is not served: outside
@@ -328,7 +340,8 @@ pub fn hidden_of(root: &Json) -> Hidden {
 fn fog_of(root: &Json, hidden: &mut Hidden) {
     let holds_fog = nodes_of(root)
         .iter()
-        .any(|n| all(n, "verso").any(|v| all(v, "scene").any(|s| all(s, "fog").next().is_some())));
+        .any(|n| all(n, "verso").any(|v| all(v, "scene").any(|s| all(s, "fog").next().is_some())))
+        || drawn_of(root).into_iter().any(drawn_is_fog);
     if !holds_fog {
         return;
     }
@@ -344,13 +357,7 @@ fn fog_of(root: &Json, hidden: &mut Hidden) {
     let sight =
         crate::board_sight::classes_of(&crate::board_sight::entries_of_canvas(&value), &|_| None);
     hidden.fogged = sight.fogged;
-    let fogs = crate::board_fog::Fogs::of(
-        value["nodes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|n| Some((n.get("id")?.as_str()?, n))),
-    );
+    let fogs = crate::board_fog::Fogs::of_canvas(&value);
     for f in &fogs.scenes {
         let served = f.made.served.to_string();
         hidden.fog_served.push((f.id.clone(), served));
