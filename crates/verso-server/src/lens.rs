@@ -8,7 +8,8 @@
 //! that speaks the contract over `/v/<token>/ws` and fetches files under
 //! `/v/<token>/f/`, as a read link's does (`visit.rs`, ADR 0105) — the
 //! same allowlist of commands that read, never one that writes, rolls,
-//! joins a room or the table's roster.
+//! joins a room or the table's roster. (The player window, `?play=1`,
+//! ADR 0121 T7b', follows boards' rooms too, read-only: see [`follows`].)
 //!
 //! What it is served is never computed by the window: the connection is
 //! the **player's account through a credential that only reads**, so every
@@ -29,9 +30,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::extract::Path;
-use axum::extract::WebSocketUpgrade;
 use axum::extract::ws::{Message, WebSocket};
+use axum::extract::{Path, Query, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde_json::{Value, json};
@@ -262,6 +262,7 @@ pub async fn file(ctx: Ctx, Path((token, path)): Path<(String, String)>) -> ApiR
 pub async fn ws(
     ctx: Ctx,
     Path(token): Path<String>,
+    Query(ask): Query<HashMap<String, String>>,
     upgrade: WebSocketUpgrade,
 ) -> ApiResult<Response> {
     if !crate::auth::origin_ok(&ctx.server, &ctx.headers, &ctx.peer) {
@@ -286,11 +287,14 @@ pub async fn ws(
         return Err(gone());
     };
     let server = Arc::clone(&ctx.server);
+    // The player window (ADR 0121 T7b'): the same page that also follows the
+    // boards' rooms, read-only (see `allowed_in`).
+    let play = ask.get("play").is_some_and(|v| v == "1");
     Ok(upgrade
         .max_message_size(crate::inflight::TEXT)
         .max_frame_size(crate::inflight::TEXT)
         .on_upgrade(move |socket| async move {
-            run(server, token, lens, who, socket).await;
+            run(server, token, lens, who, play, socket).await;
         }))
 }
 
@@ -305,7 +309,28 @@ pub fn allowed(cmd: &str) -> bool {
         )
 }
 
-async fn run(server: Arc<Server>, token: String, lens: Lens, who: Who, mut socket: WebSocket) {
+/// What the player window (`?play=1`) may do besides: join the room of a
+/// **board** and leave it, to follow it live as the player is served it (the
+/// read-only shadow of `players::join_shadow`, ADR 0121 item 6, Q8), and the
+/// game master's "Bring everyone here" with it. Never `collab_update`,
+/// `collab_awareness` (it sends no cursor and is no one at the board), a roll,
+/// a save, nor any note's room.
+fn follows(r: &Request) -> bool {
+    matches!(r.cmd.as_str(), "collab_join" | "collab_leave")
+        && r.args
+            .get("path")
+            .and_then(Value::as_str)
+            .is_some_and(|p| crate::access::Kind::of_path(p) == crate::access::Kind::Board)
+}
+
+async fn run(
+    server: Arc<Server>,
+    token: String,
+    lens: Lens,
+    who: Who,
+    play: bool,
+    mut socket: WebSocket,
+) {
     let client = server.client_id();
     let (tx, mut rx, slow) = Outbox::new(QUEUE);
     let tx = tx.counted_by(server.inflight.budget());
@@ -422,7 +447,7 @@ async fn run(server: Arc<Server>, token: String, lens: Lens, who: Who, mut socke
                         tokio::time::sleep(turn).await;
                     }
                     let id = request.id;
-                    let answer = handle(&server, &who, &token, &client, request).await;
+                    let answer = handle(&server, &who, (&token, play), &client, request).await;
                     drop(bytes);
                     match answer {
                         Ok(value) => tx.answer(json!({ "id": id, "ok": value }), permit).await,
@@ -447,7 +472,7 @@ async fn run(server: Arc<Server>, token: String, lens: Lens, who: Who, mut socke
 async fn handle(
     server: &Arc<Server>,
     who: &Arc<Who>,
-    token: &str,
+    (token, play): (&str, bool),
     client: &str,
     r: Request,
 ) -> Result<Value, ContractError> {
@@ -455,7 +480,7 @@ async fn handle(
     let Some((lens, _)) = blocking(move || Ok(judged(&s, &t))).await? else {
         return Err(refused(ENDED));
     };
-    if !allowed(&r.cmd) {
+    if !allowed(&r.cmd) && !(play && follows(&r)) {
         return Err(refused("view only: seeing as a player"));
     }
     match r.cmd.as_str() {
@@ -475,7 +500,14 @@ async fn handle(
                 .map(|d| d.folder_access());
             to_value(Capabilities {
                 host: Host::Server,
-                can: Can::FOLDER.to_vec(),
+                can: if play {
+                    // The player window follows the boards' rooms (read-only).
+                    let mut can = Can::FOLDER.to_vec();
+                    can.push(Can::Collab);
+                    can
+                } else {
+                    Can::FOLDER.to_vec()
+                },
                 latency_ms: None,
                 access,
                 trash_cap: None,

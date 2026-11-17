@@ -538,6 +538,8 @@ mod tests_join_big;
 #[cfg(test)]
 mod tests_join_speed;
 #[cfg(test)]
+mod tests_lens_play;
+#[cfg(test)]
 mod tests_map_tiles;
 #[cfg(test)]
 mod tests_mentions;
