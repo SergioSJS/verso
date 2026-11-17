@@ -72,6 +72,8 @@ pub struct MapRow {
 #[derive(Debug)]
 pub struct TileStore {
     conn: Connection,
+    /// How many pictures' tiles are kept ([`MAPS_KEPT`] unless told).
+    kept: i64,
 }
 
 fn now() -> i64 {
@@ -93,14 +95,29 @@ impl TileStore {
         conn.pragma_update(None, "synchronous", "OFF")?;
         conn.busy_timeout(crate::BUSY_TIMEOUT)?;
         conn.execute_batch(TABLES)?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            kept: MAPS_KEPT,
+        })
+    }
+
+    /// The same store keeping the tiles of `kept` pictures at most, the
+    /// least recently asked going first (the fog's tiles, ADR 0121 T11b,
+    /// kept in a store of their own).
+    #[must_use]
+    pub fn keeping(mut self, kept: i64) -> Self {
+        self.kept = kept.max(1);
+        self
     }
 
     /// A store in memory, for tests.
     pub fn memory() -> Result<Self, IndexError> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(TABLES)?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            kept: MAPS_KEPT,
+        })
     }
 
     /// What is known of the tiles of `path`, and the time it was asked for
@@ -157,7 +174,7 @@ impl TileStore {
         let old: Vec<String> = {
             let mut st =
                 tx.prepare("SELECT path FROM maps ORDER BY used DESC, path LIMIT -1 OFFSET ?1")?;
-            st.query_map(params![MAPS_KEPT], |r| r.get(0))?
+            st.query_map(params![self.kept], |r| r.get(0))?
                 .collect::<Result<_, _>>()?
         };
         for gone in old {
@@ -216,6 +233,16 @@ impl TileStore {
                 |r| r.get(0),
             )
             .optional()?)
+    }
+
+    /// How many bytes the tiles of `path` hold together.
+    pub fn bytes(&self, path: &str) -> Result<u64, IndexError> {
+        let n: i64 = self.conn.query_row(
+            "SELECT coalesce(sum(length(png)), 0) FROM tiles WHERE path = ?1",
+            params![path],
+            |r| r.get(0),
+        )?;
+        Ok(u64::try_from(n).unwrap_or(0))
     }
 
     /// How many tiles `path` has so far.

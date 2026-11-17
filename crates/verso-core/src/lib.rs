@@ -70,6 +70,8 @@ pub use folder_settings::{FolderLayer, FolderSettings, LayerProblem};
 pub use oracle::{Oracle, OracleSparks};
 pub use periodic::{ObsidianPeriodic, Period, Periodic};
 mod entries;
+pub mod fog_tiles;
+pub mod fog_tiles_store;
 mod folder_data;
 mod folder_settings;
 mod indexing;

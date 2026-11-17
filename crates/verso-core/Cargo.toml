@@ -47,6 +47,15 @@ png = "0.18"
 # new crate, no new licence.
 miniz_oxide = "0.8"
 base64 = "0.22"
+# The map picture under fog (ADR 0121 item 9, step T11b): a tile partly
+# under fog is masked on the server one tile at a time and re-encoded as
+# lossless WebP (Status 1, decided 2026-11-17: no C dependency). Pure Rust,
+# MIT OR Apache-2.0 (its two small dependencies, byteorder-lite and
+# quick-error, MIT / MIT OR Apache-2.0); it replaces nothing of ours — the
+# tree had no WebP codec. Measured against PNG in the fog research memo:
+# the smallest masked tile and a fast encoder. `zenwebp` (lossy) is
+# AGPL-3.0 and never taken.
+image-webp = "0.2.4"
 
 [dev-dependencies]
 tempfile = "3.27"
