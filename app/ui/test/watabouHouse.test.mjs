@@ -171,6 +171,31 @@ describe("Verso's drawing of the house", () => {
     assert.deepEqual(dw.roomLabels(h.floors[1], { stairs: "S", passage: "P" }), ["Room 1", "Hall", "Room 2", "Kitchen"]);
   });
 
+  test("each floor's scene carries that floor's walls and doors in the wall editor's format", () => {
+    const h = dw.readDwelling(JSON.parse(CASTLE));
+    const doc = dh.houseBoard(h, "Castle By The Sea", EN, null);
+    const drawn = dh.drawHouse(h, "Castle By The Sea", EN);
+    const scenes = doc.nodes.filter((n) => n.type === "group");
+    assert.equal(scenes.length, h.floors.length);
+    let lines = 0;
+    let doors = 0;
+    scenes.forEach((n, k) => {
+      const sw = n.verso.scene.walls;
+      const level = h.floors[k].level;
+      const mine = drawn.walls.doors.filter((x) => x.level === level);
+      assert.equal(sw.segments.filter((x) => x.door).length, mine.length, `floor ${level}: its own doors`);
+      for (const seg of sw.segments) {
+        const [x1, y1, x2, y2] = seg.line;
+        assert.ok(x1 >= 0 && x2 >= 0 && y1 >= 0 && y2 >= 0 && Math.max(x1, x2) <= n.width + 1 && Math.max(y1, y2) <= n.height + 1, `floor ${level}: relative to its own frame`);
+      }
+      lines += sw.segments.filter((x) => !x.door).length;
+      doors += sw.segments.filter((x) => x.door).length;
+    });
+    assert.equal(lines, drawn.walls.lines.length, "every wall on some floor");
+    assert.equal(doors, drawn.walls.doors.length);
+    assert.equal(doc.verso.walls.generator, "dwellings", "the import's own record stays");
+  });
+
   test("the board: frames as the canvas's groups, the note as a card, the walls under verso; saved by the board unchanged", () => {
     const h = dw.readDwelling(JSON.parse(CASTLE));
     const doc = dh.houseBoard(h, "Castle By The Sea", EN, "Maps/Castle/Castle.md");

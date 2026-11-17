@@ -11,6 +11,7 @@
 
 import { PIN_BOX } from "../board/maps";
 import { originOf, sceneFor } from "./scenes";
+import { dungeonSceneWalls } from "./sceneWalls";
 import type { Fit } from "./align";
 import type { Cell, Door, Dungeon } from "./dungeon";
 import { type Affine, apply, compose } from "./picture";
@@ -409,7 +410,8 @@ export function dungeonBoard(
   // The map's frame, a scene with its grid on the cells (ADR 0121 T1).
   const frame = picture ? picture.fit.box : drawing.box;
   const origin = picture ? originOf(picture.fit.cells, [frame.x, frame.y]) : ([0, 0] as [number, number]);
-  const scene = sceneFor(lang, frame, CELL, origin, picture ? { id: "wb-map", box: picture.fit.box } : null, picture?.hash ?? null);
+  const walls = dungeonSceneWalls(drawing.walls, [frame.x, frame.y]);
+  const scene = { ...sceneFor(lang, frame, CELL, origin, picture ? { id: "wb-map", box: picture.fit.box } : null, picture?.hash ?? null), ...(walls ? { walls } : {}) };
   const nodes: Record<string, unknown>[] = [{ id: "wb-scene", type: "group", ...(d.title ? { label: d.title } : {}), ...frame, verso: { scene } }];
   let right = drawing.box.x + drawing.box.width;
   if (picture) {

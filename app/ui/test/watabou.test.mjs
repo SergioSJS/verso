@@ -203,6 +203,23 @@ describe("Verso's drawing of the dungeon", () => {
     assert.equal(back.verso.drawing.filter((e) => e.customData?.verso?.secret === true).length, 1);
   });
 
+  test("the scene carries the walls in the wall editor's format, relative to its corner, beside the import's own record", () => {
+    const doc = draw.dungeonBoard(d, "Maps/Swamp/Swamp.md");
+    const sw = doc.nodes[0].verso.scene.walls;
+    assert.equal(sw.version, 1);
+    const stairs = drawn.walls.doors.filter((x) => x.type === 3).length;
+    assert.equal(sw.segments.length, drawn.walls.lines.length + drawn.walls.doors.length - stairs, "every line and every door but the stairs");
+    assert.deepEqual(sw.segments[0].line, drawn.walls.lines[0].map((v) => Math.round(v * 100) / 100));
+    assert.equal(new Set(sw.segments.map((x) => x.id)).size, sw.segments.length);
+    assert.equal(sw.segments.filter((x) => x.door?.secret).length, drawn.walls.doors.filter((x) => x.type === 6).length);
+    assert.equal(sw.segments.filter((x) => x.door?.locked).length, drawn.walls.doors.filter((x) => x.type === 7).length);
+    assert.ok(!("open" in (sw.segments.find((x) => x.door && !x.door.open) ?? {}).door ?? {}), "a shut door writes no key");
+    // The import's own record stays as it was.
+    assert.equal(doc.verso.walls.lines.length, drawn.walls.lines.length);
+    // The same import, the same file.
+    assert.deepEqual(draw.dungeonBoard(d, "Maps/Swamp/Swamp.md"), doc);
+  });
+
   test("two cells meeting at a corner keep their own walls; a hole has its own", () => {
     assert.equal(draw.outline(new Set(["0,0", "1,1"])).length, 2);
     for (const loop of draw.outline(new Set(["0,0", "1,1"]))) assert.equal(loop.length, 5);

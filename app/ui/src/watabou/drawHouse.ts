@@ -12,6 +12,7 @@
 
 import { type FloorPicture, HOUSE_MARGIN } from "./align";
 import { sceneFor } from "./scenes";
+import { floorSceneWalls } from "./sceneWalls";
 import { CELL, type Drawn, FLOOR, INK, LINE_HEIGHT, SANS, WATER, runs } from "./draw";
 import { type HCell, type HEdge, type HFloor, type House, type Side, across, cellKey, roomByCell, roomLabels } from "./dwelling";
 import { asTracing } from "./trace";
@@ -405,7 +406,8 @@ export function houseBoard(
   const nodes: Record<string, unknown>[] = drawing.frames.map((f, k) => {
     const level = house.floors[k]?.level;
     const pic = drawing.pictures.find((p) => p.level === level);
-    const scene = sceneFor(lang, f, CELL, drawing.origin, pic ? { id: mapId(pic.level), box: pic.box } : null, pic ? hashOf(pic.floor) : null);
+    const walls = level === undefined ? null : floorSceneWalls(drawing.walls, level, f);
+    const scene = { ...sceneFor(lang, f, CELL, drawing.origin, pic ? { id: mapId(pic.level), box: pic.box } : null, pic ? hashOf(pic.floor) : null), ...(walls ? { walls } : {}) };
     return { ...f, verso: { scene } };
   });
   // Each floor's picture, the map of its frame (ADR 0090), under the rest.
