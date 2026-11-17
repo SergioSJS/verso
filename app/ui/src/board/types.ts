@@ -186,6 +186,10 @@ export type BoardHost = {
     /** The table's initiative list (ADR 0121 item 12, T6): the game master of a
      *  server's table adds this board's token to the end of it. Absent outside one. */
     initiative?: { add: (token: string) => Promise<boolean> };
+    /** The player window (ADR 0121 T7b'): the game master of a table on a server
+     *  chooses a player (a menu at `at`) and opens the scene `scene` of this board
+     *  as that player is served it, in a window of its own. Absent outside one. */
+    playWindow?: { can: () => boolean; open: (at: { x: number; y: number }, scene: string | null) => void };
     resolve: (target: string, from: string) => string | null;
     write: (path: string, edit: (text: string) => string | null) => Promise<"ok" | "refused" | "changed" | "none">;
     /** The token maker (item 19, T4b): whether this window may write a

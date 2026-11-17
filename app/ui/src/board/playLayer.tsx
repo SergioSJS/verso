@@ -35,6 +35,14 @@ type Deps = {
   phone: boolean;
 };
 
+/** This page is the player window (ADR 0121 T7b'): the lens's page opened for
+ *  a screen, which shows one scene as the chosen player is served it, follows
+ *  the game master's "Bring everyone here" and edits nothing. */
+const windowedAs = (): { name: string; scene: string | null } | null => {
+  const d = document.documentElement.dataset;
+  return d["playWindow"] === "1" ? { name: d["playAs"] ?? "", scene: d["playScene"] || null } : null;
+};
+
 /** Excalidraw's own zoom range. */
 const BOARD_ZOOM: [number, number] = [0.1, 30];
 /** How long a glide takes, and how long a viewer's drag is waited for. */
@@ -52,7 +60,9 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
 
 export function usePlay({ api, host, writable, selected, elements, tick, live, phone }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[] } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
-  const master = writable && (host.tokens?.master() ?? false);
+  const windowed = useMemo(windowedAs, []);
+  // The player window is never the game master's: whatever the board holds, a hidden thing is not drawn.
+  const master = !windowed && writable && (host.tokens?.master() ?? false);
   const scenes = useMemo(() => playScenes(elements, host.lang, host.strings), [elements, host.lang, host.strings]);
   const [open, setOpen] = useState<string | null>(null);
   const [cam, setCam] = useState<Cam | null>(null);
@@ -72,9 +82,15 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
 
   const shown: PlayScene | undefined = open ? scenes.find((s) => s.id === open) : undefined;
   // The scene went (made a plain group again, deleted): the play view closes.
+  // The player window opens the scene it was asked for (else the first the
+  // viewer is served) as soon as there is one, and again after one goes.
   useEffect(() => {
     if (open && !shown) setOpen(null);
-  }, [open, shown]);
+    if (windowed && !shown && scenes.length > 0) {
+      setCam(null);
+      setOpen((scenes.find((x) => x.id === windowed.scene) ?? scenes[0])?.id ?? null);
+    }
+  }, [open, shown, windowed, scenes]);
 
   const stop = (): void => {
     if (glide.current) window.cancelAnimationFrame(glide.current);
@@ -154,6 +170,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
 
   // What a viewer does when the game master brings everyone to `rect`.
   const arrive = (rect: { x: number; y: number; width: number; height: number }): void => {
+    if (windowed && scenesRef.current.length === 0) return;
     if (!before.current) {
       const id = openRef.current;
       before.current = id && camRef.current ? { kind: "play", scene: id, cam: camRef.current } : { kind: "board", scene: null, cam: boardCam() };
@@ -162,6 +179,20 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     const go = (): void => {
       const id = openRef.current;
       const scene = id ? scenesRef.current.find((s) => s.id === id) : undefined;
+      // The player window has no board to hand over to: it goes to the scene
+      // the place lies on (the one it shows first), else stays where it is.
+      if (windowed) {
+        const there = scene && meets(rect, scene.box) ? scene : scenesRef.current.find((s) => meets(rect, s.box));
+        if (!there || size.current.w <= 0) return;
+        const to = fitRect(rect, size.current.w, size.current.h);
+        if (there.id === id && camRef.current) run(camRef.current, to, setCam);
+        else {
+          stop();
+          setOpen(there.id);
+          setCam(to);
+        }
+        return;
+      }
       if (scene && camRef.current && size.current.w > 0) {
         // The play view follows it when the place is on its scene; else the
         // board takes the viewer there, and the play view gives way.
@@ -204,6 +235,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   }, [host.room]);
 
   const back = (): void => {
+    // A glide still under way would carry the camera on to the place after it was sent back.
+    stop();
     const b = before.current;
     before.current = null;
     setMoved(false);
@@ -224,16 +257,28 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     setMoved(false);
   };
 
+  // The player window (T7b'): the game master of a table on a server opens
+  // this scene as a chosen player sees it, on a screen of its own.
+  const playerWindow = master && !windowed && host.tokens?.playWindow?.can() ? host.tokens.playWindow : undefined;
+  const openWindow = (testId: string): void => {
+    if (!playerWindow) return;
+    const v = live.current;
+    const scene = shown ?? sceneNear(scenesRef.current, v && v.width > 0 ? rectOf(v, v.width, v.height) : null);
+    const r = document.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
+    playerWindow.open({ x: r ? r.left : 40, y: r ? r.bottom : 80 }, scene?.id ?? null);
+  };
+
   const tools =
-    scenes.length > 0 && !phone ? (
+    scenes.length > 0 && !phone && !windowed ? (
       <>
         <ToolButton label={ps.open} title={ps.openTitle} onClick={() => openScene()} icon={ICO.play} testId="board-tool-play" />
         {canBring && <ToolButton label={ps.bring} title={ps.bringTitle} onClick={bring} icon={ICO.bring} testId="board-tool-bring" />}
+        {playerWindow && <ToolButton label={ps.window} title={ps.windowTitle} onClick={() => openWindow("board-tool-window")} icon={ICO.window} testId="board-tool-window" />}
       </>
     ) : null;
 
   const panel =
-    scenes.length > 0 ? (
+    scenes.length > 0 && !windowed ? (
       <section className="board-play-panel" data-testid="board-play-panel">
         <h3>{ps.scenes}</h3>
         <ul aria-label={ps.scenes}>
@@ -249,16 +294,22 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     ) : null;
 
   const verbs = (): BoardVerb[] => {
-    if (scenes.length === 0) return [];
+    if (scenes.length === 0 || windowed) return [];
     const out: BoardVerb[] = [{ id: "play", label: ps.open, icon: ICO.play, run: () => openScene() }];
     if (canBring) out.push({ id: "bring", label: ps.bring, icon: ICO.bring, run: bring });
+    if (playerWindow) out.push({ id: "window", label: ps.window, icon: ICO.window, run: () => openWindow("none") });
     return out;
   };
 
   const dialog = (
     <>
       {shown && (
-        <PlayView ps={ps} host={host} scenes={scenes} scene={shown} elements={elements} tick={tick} master={master} cam={cam} onSize={onSize} onCam={onCam} dragging={dragging} onScene={(id) => openScene(id)} onClose={close} onBring={canBring ? bring : undefined} />
+        <PlayView ps={ps} host={host} scenes={scenes} scene={shown} elements={elements} tick={tick} master={master} cam={cam} onSize={onSize} onCam={onCam} dragging={dragging} onScene={(id) => openScene(id)} onClose={close} onBring={canBring ? bring : undefined} onWindow={playerWindow ? () => openWindow("board-play-window") : undefined} windowed={windowed?.name} />
+      )}
+      {windowed && !shown && (
+        <div className="board-play board-play-wait" role="status" data-testid="board-play-wait">
+          <p>{ps.waiting}</p>
+        </div>
       )}
       <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
         <span role="status" aria-live="polite" data-testid="board-bring-said">

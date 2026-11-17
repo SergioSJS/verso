@@ -81,6 +81,16 @@ export function boardTokens(listed: (path: string) => string, board: () => strin
         return false;
       },
     },
+    // The player window: only the game master of a server's table; a chosen player's view is the server's.
+    playWindow: {
+      can: () => tableFor(board()) !== undefined && seat() === "master",
+      // Asked by an event: the lens's page (`play/lens.ts`) listens and offers the players.
+      open: (at, scene) => {
+        const table = tableFor(board());
+        if (!table || seat() !== "master") return;
+        dispatchEvent(new CustomEvent("verso:play-window", { detail: { root: table.root, board: board(), scene, at } }));
+      },
+    },
     resolve: (target, from) => resolveFileByName(target, listed(from)),
     write: async (path, edit) => {
       const rel = listed(path);

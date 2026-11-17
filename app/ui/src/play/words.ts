@@ -69,3 +69,21 @@ export function lensVerdict(status: number, body: { name?: unknown } | null): { 
   if (status < 200 || status >= 300 || typeof body?.name !== "string") return null;
   return { name: body.name };
 }
+
+/** The player window's address after the lens's own (ADR 0121 T7b'): the
+ *  fragment `#play=<board path>&scene=<id>`. It stays in the browser (a
+ *  fragment is never sent), so the server's logs never name the board. */
+export function playWindowHash(board: string, scene: string | null): string {
+  const q = new URLSearchParams({ play: board });
+  if (scene) q.set("scene", scene);
+  return `#${q.toString()}`;
+}
+
+/** What a lens page's fragment asks of the player window: the board it
+ *  follows and, if it named one, the scene; null for a plain lens. */
+export function playWindowOf(hash: string): { board: string; scene: string | null } | null {
+  const q = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+  const board = q.get("play");
+  if (!board || !/\.canvas$/i.test(board) || board.startsWith("/") || board.split(/[\\/]/).includes("..")) return null;
+  return { board, scene: q.get("scene") || null };
+}

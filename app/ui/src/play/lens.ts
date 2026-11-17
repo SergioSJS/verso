@@ -17,12 +17,15 @@ import { h, ui } from "../dom";
 import { fail } from "../errors";
 import { showMenu } from "../menu";
 import { ps } from "./strings";
+import { playWindowHash } from "./words";
 
-/** Open the page of the table at `root` as the player `account` sees it. */
-export async function seeAs(root: string, account: string): Promise<void> {
+/** Open the page of the table at `root` as the player `account` sees it; with
+ *  `follow`, the player window of ADR 0121 T7b' — that board's scene, on a
+ *  screen of its own, following *Bring everyone here*. */
+export async function seeAs(root: string, account: string, follow?: { board: string; scene: string | null }): Promise<void> {
   const r = await commands.tableLens(root, account);
   if (r.status !== "ok") return fail(r.error);
-  const url = await serverLink(r.data.link);
+  const url = (await serverLink(r.data.link)) + (follow ? playWindowHash(follow.board, follow.scene) : "");
   if (host() === "server") {
     const w = window.open(url, "_blank", "noopener");
     ui.status.textContent = w === null ? ps.lensBlocked : ps.lensOpened(r.data.name);
@@ -62,4 +65,28 @@ export function seeAsButton(root: string): HTMLButtonElement {
     );
   });
   return b;
+}
+
+/** What the board asks for the game master's *Player window* (ADR 0121 T7b'). */
+export type PlayWindowAsk = { root: string; board: string; scene: string | null; at: { x: number; y: number } };
+
+/** The board asks by an event, so the board's own code does not import this page's. */
+addEventListener("verso:play-window", (e) => {
+  const ask = (e as CustomEvent<PlayWindowAsk>).detail;
+  playWindowMenu(ask.root, ask.board, ask.scene, ask.at);
+});
+
+/** A menu of the table's players at `at`; the one chosen gets the window of
+ *  `board`'s `scene`. */
+function playWindowMenu(root: string, board: string, scene: string | null, at: { x: number; y: number }): void {
+  const players = lensPlayers(root);
+  if (players.length === 0) {
+    ui.status.textContent = ps.noPlayers;
+    return;
+  }
+  showMenu(
+    at.x,
+    at.y,
+    players.map((p) => [p.name, () => void seeAs(root, p.id, { board, scene }), "user"]),
+  );
 }

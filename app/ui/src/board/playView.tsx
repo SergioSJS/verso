@@ -11,7 +11,7 @@
 // it can never show a player more than the board does. The camera is the
 // caller's (`usePlay`), so "bring everyone here" can move it.
 
-import { type JSX, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef } from "react";
+import { type JSX, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { type Cam, type PlayScene, fitRect, keyCam, panBy, tokensIn, zoomAt } from "./play";
 import { type PlayStrings } from "./playStrings";
 import { type El } from "./model";
@@ -43,6 +43,11 @@ export type PlayViewProps = {
   onClose: () => void;
   /** "Bring everyone here" (the game master of a room only): the view as it is. */
   onBring?: (() => void) | undefined;
+  /** The game master's "Player window" (the lens's page for a screen). */
+  onWindow?: (() => void) | undefined;
+  /** This is the player window (T7b'): whose eyes it shows. It has no way back
+   *  to a board, and fills the screen it is on (full screen is its button). */
+  windowed?: string | undefined;
 };
 
 function IconButton({ label, icon, onClick, testId, title }: { label: string; icon: string; onClick: () => void; testId: string; title?: string }): JSX.Element {
@@ -53,7 +58,17 @@ function IconButton({ label, icon, onClick, testId, title }: { label: string; ic
   );
 }
 
-export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam, onSize, onCam, dragging, onScene, onClose, onBring }: PlayViewProps): JSX.Element {
+export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam, onSize, onCam, dragging, onScene, onClose, onBring, onWindow, windowed }: PlayViewProps): JSX.Element {
+  const [full, setFull] = useState(() => document.fullscreenElement !== null);
+  useEffect(() => {
+    const sync = (): void => setFull(document.fullscreenElement !== null);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  const toggleFull = (): void => {
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -116,8 +131,15 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
   const onKey = (e: React.KeyboardEvent): void => {
     e.stopPropagation();
     if (e.key === "Escape") {
+      // The player window has no board to give back (the browser's own Esc leaves full screen).
+      if (windowed !== undefined) return;
       e.preventDefault();
       onClose();
+      return;
+    }
+    if ((e.key === "f" || e.key === "F") && windowed !== undefined && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      toggleFull();
       return;
     }
     const c = camRef.current;
@@ -198,6 +220,11 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
     <div className="board-play" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={ps.title(scene.name)} data-testid="board-play" data-scene={scene.id} onKeyDown={onKey}>
       <div className="board-play-bar">
         <h2 className="board-play-title">{ps.title(scene.name)}</h2>
+        {windowed !== undefined && (
+          <span className="board-play-as" data-testid="board-play-as">
+            {ps.asPlayer(windowed)}
+          </span>
+        )}
         {scenes.length > 1 && (
           <label className="board-play-scenes">
             <span className="sr-only">{ps.scene}</span>
@@ -215,7 +242,14 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
         <IconButton label={ps.zoomIn} icon="M3 8h10M8 3v10" onClick={() => zoomBy(1.25)} testId="board-play-in" />
         <IconButton label={ps.fit} icon="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3" onClick={() => move(fitRect(scene.box, w, h, 0.03))} testId="board-play-fit" />
         {onBring && <IconButton label={ps.bring} title={ps.bringTitle} icon={ICO.bring} onClick={onBring} testId="board-play-bring" />}
-        <IconButton label={ps.close} title={ps.closeTitle} icon={ICO.close} onClick={onClose} testId="board-play-close" />
+        {onWindow && <IconButton label={ps.window} title={ps.windowTitle} icon={ICO.window} onClick={onWindow} testId="board-play-window" />}
+        {windowed !== undefined ? (
+          <button type="button" className="board-play-btn board-play-full" aria-pressed={full} aria-label={full ? ps.exitFullscreen : ps.fullscreen} title={`${full ? ps.exitFullscreen : ps.fullscreen} (F)`} onClick={toggleFull} data-testid="board-play-full">
+            <BoardIcon d={full ? "M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5l4-4M6.5 9.5l-4 4" : "M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5l4.5-4.5"} />
+          </button>
+        ) : (
+          <IconButton label={ps.close} title={ps.closeTitle} icon={ICO.close} onClick={onClose} testId="board-play-close" />
+        )}
       </div>
       <div
         className="board-play-stage"

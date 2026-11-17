@@ -62,6 +62,7 @@ export const ICO = {
   /** The play view: a screen with a play mark (ADR 0121 item 13). */
   play: "M2 3.5h12v8H2zM6.5 6l3.5 2-3.5 2zM5 13.5h6",
   /** Bring everyone here: a crosshair (ADR 0121 item 13). */
+  window: "M1.5 3h8v6h-8zM4 11.5h3M6.5 12.5h8v-6h-3",
   bring: "M8 1.5v3.5M8 11v3.5M1.5 8H5M11 8h3.5M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3",
 };
 

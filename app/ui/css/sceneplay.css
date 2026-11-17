@@ -33,3 +33,12 @@
   .board-play-title { flex: 1 1 100%; }
   .board-bring-note.is-on { flex-wrap: wrap; justify-content: center; }
 }
+
+/* The player window (ADR 0121 T7b'): the lens's page opened for a screen. The scene
+   fills the page whatever the app's chrome is behind it, has no way back to a board,
+   and says whose eyes it shows; a bar of large buttons for a TV and a finger. While
+   no scene is served it says it waits. */
+html[data-play-window] .board-play { position: fixed; inset: 0; z-index: 9999; }
+html[data-play-window] .board-play-as { color: var(--ink-3); font-size: .95rem; white-space: nowrap; }
+html[data-play-window] .board-play-wait { display: grid; place-items: center; text-align: center; font-size: 1.4rem; color: var(--ink-3); }
+html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed; }

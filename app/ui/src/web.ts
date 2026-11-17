@@ -96,8 +96,11 @@ async function start(): Promise<void> {
   if (location.pathname.startsWith("/v/")) {
     const token = decodeURIComponent(location.pathname.slice("/v/".length)).split("/")[0] ?? "";
     const { lensPage } = await import("./play/lensPage");
-    return lensPage(token, async () => {
-      await import("./main");
+    return lensPage(token, async (board) => {
+      const loaded = import("./main");
+      // The player window opens the board it was asked for once the folder is shown (ADR 0121 T7b').
+      if (board) addEventListener("verso:folder-shown", () => void loaded.then((m) => m.openNote(board, false)), { once: true });
+      await loaded;
       openHeld();
     });
   }

@@ -13,7 +13,7 @@ import { startVisitorBridge } from "../web/bridge";
 import { lead, page } from "../web/form";
 import { notice } from "../web/notice";
 import { ps } from "./strings";
-import { lensVerdict } from "./words";
+import { lensVerdict, playWindowOf } from "./words";
 
 function ended(): void {
   document.body.replaceChildren();
@@ -22,7 +22,7 @@ function ended(): void {
 }
 
 /** Open the view of `token`, then the window (`start`). */
-export async function lensPage(token: string, start: () => Promise<void>): Promise<void> {
+export async function lensPage(token: string, start: (board: string | null) => Promise<void>): Promise<void> {
   let status = 0;
   let body: { name?: unknown } | null = null;
   try {
@@ -36,8 +36,18 @@ export async function lensPage(token: string, start: () => Promise<void>): Promi
   if (!v) return ended();
   document.documentElement.dataset.host = "server";
   document.documentElement.dataset.visitor = "lens";
-  startVisitorBridge(token, ended, "/v");
+  // The player window (ADR 0121 T7b'): the address names a board; the page
+  // shows that board's scene on a screen of its own and follows the room.
+  const windowed = playWindowOf(location.hash);
+  if (windowed) {
+    document.documentElement.dataset.playWindow = "1";
+    document.documentElement.dataset.playAs = v.name;
+    if (windowed.scene) document.documentElement.dataset.playScene = windowed.scene;
+  }
+  startVisitorBridge(token, ended, "/v", windowed !== null);
   addEventListener("verso:role", (e) => (document.documentElement.dataset.role = (e as CustomEvent<string | null>).detail ?? ""));
-  addEventListener("verso:folder-shown", () => notice(ps.lensBanner(v.name), "info", true), { once: true });
-  await start();
+  // On a TV the banner would stay over the scene: the window says whose eyes
+  // these are in its own bar.
+  if (!windowed) addEventListener("verso:folder-shown", () => notice(ps.lensBanner(v.name), "info", true), { once: true });
+  await start(windowed?.board ?? null);
 }

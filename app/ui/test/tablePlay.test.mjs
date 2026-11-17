@@ -80,3 +80,12 @@ test("the lens page opens only with a name, and every refusal is alike", () => {
   assert.equal(m.lensVerdict(200, { name: 3 }), null);
   assert.equal(m.lensVerdict(0, null), null);
 });
+
+test("the player window's address names a board and maybe a scene, in a fragment that never reaches the server", () => {
+  const hash = m.playWindowHash("Mesa/Cena 1.canvas", "cena&1");
+  assert.ok(hash.startsWith("#play="));
+  assert.deepEqual(m.playWindowOf(hash), { board: "Mesa/Cena 1.canvas", scene: "cena&1" });
+  assert.deepEqual(m.playWindowOf(m.playWindowHash("Mesa.canvas", null)), { board: "Mesa.canvas", scene: null });
+  // A plain lens, a note, an absolute path or one that climbs out are not a player window.
+  for (const bad of ["", "#", "#play=", "#play=Nota.md", "#play=/etc/x.canvas", "#play=../x.canvas", "#play=a/../../x.canvas", "#other=Mesa.canvas"]) assert.equal(m.playWindowOf(bad), null, bad);
+});

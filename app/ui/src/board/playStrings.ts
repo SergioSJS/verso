@@ -28,6 +28,13 @@ const pt = {
   scenes: "Cenas",
   sceneRow: (name: string) => `Abrir a cena ${name}`,
   none: "Nenhuma cena neste board",
+  window: "Janela dos jogadores",
+  windowTitle: "Abre, em outra janela ou outra tela (a TV), a cena como o jogador escolhido a vê: só para olhar, e segue o \u201cTrazer todos para cá\u201d",
+  windowNoPlayers: "Nenhum jogador ainda: convide alguém.",
+  asPlayer: (name: string) => `Vendo como ${name}`,
+  waiting: "Esperando o mestre mostrar uma cena…",
+  fullscreen: "Tela cheia",
+  exitFullscreen: "Sair da tela cheia",
 };
 
 const en: typeof pt = {
@@ -53,6 +60,13 @@ const en: typeof pt = {
   scenes: "Scenes",
   sceneRow: (name: string) => `Open the scene ${name}`,
   none: "No scene on this board",
+  window: "Player window",
+  windowTitle: "Opens, in another window or screen (the TV), the scene as the chosen player sees it: view only, and it follows \u201cBring everyone here\u201d",
+  windowNoPlayers: "No players yet: invite someone.",
+  asPlayer: (name) => `Seeing as ${name}`,
+  waiting: "Waiting for the game master to show a scene…",
+  fullscreen: "Full screen",
+  exitFullscreen: "Leave full screen",
 };
 
 export type PlayStrings = typeof pt;

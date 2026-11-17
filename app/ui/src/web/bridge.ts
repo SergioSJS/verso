@@ -83,6 +83,9 @@ let visitor: string | null = null;
 /** Where the visitor's routes are: `/r` for a read link, `/v` for a game
  *  master's view of the table as a player sees it (ADR 0110 item 13). */
 let visitorBase = "/r";
+/** The player window (ADR 0121 T7b'): its socket also follows the boards'
+ *  rooms, read-only (`?play=1`, the server's `lens.rs`). */
+let visitorPlay = false;
 /** Said when the link ends under the open window; the connection is then
  *  left closed, not tried again. */
 let onLinkEnded: (() => void) | null = null;
@@ -309,7 +312,7 @@ function sessionEnded(): void {
 function connect(): void {
   if (sessionOver) return;
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  const at = visitor ? `${visitorBase}/${encodeURIComponent(visitor)}/ws` : "/api/ws";
+  const at = visitor ? `${visitorBase}/${encodeURIComponent(visitor)}/ws${visitorPlay ? "?play=1" : ""}` : "/api/ws";
   const ws = new WebSocket(`${scheme}://${location.host}${at}`);
   socket = ws;
   connecting = true;
@@ -755,9 +758,10 @@ export function startBridge(choose: () => Promise<string | null>): void {
 
 /** Start the window of a read link (ADR 0105): the same bridge, to the
  *  link's own socket. `ended` is called once if the link ends. */
-export function startVisitorBridge(token: string, ended: () => void, base = "/r"): void {
+export function startVisitorBridge(token: string, ended: () => void, base = "/r", play = false): void {
   visitor = token;
   visitorBase = base;
+  visitorPlay = play;
   onLinkEnded = ended;
   folderId = "link";
   startBridge(async () => null);
