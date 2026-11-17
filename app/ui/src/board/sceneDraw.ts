@@ -6,16 +6,19 @@
 // step T1): only the cells in view, one path stroked once per scene (a hex
 // cell adds three of its six sides; its neighbours add the rest), never
 // over a card that lies in the scene above its map, and not at all where
-// the cells are too small on screen to be told apart. Measured on a scene
+// the cells are too small on screen to be told apart. One thin line, put
+// on the device's pixels (gridInk.ts), crisp at every zoom. Measured on a scene
 // of 200 × 200 cells (e2e/board-scene.spec.mjs): the time of the last
 // drawing is on the canvas, `data-draw-ms`.
 
 import { type Box, type Grid, cellLabel, cellsIn, cornersOf, firstCell, centreOf } from "./scene";
+import { crisp, gridInk, lineWidth } from "./gridInk";
 
 /** The view, as the board's layers have it. */
 export type ViewNow = { scrollX: number; scrollY: number; zoom: number; width: number; height: number };
 
-export type Drawn = { box: Box; grid: Grid; holes: readonly Box[] };
+/** `light`: the mean luminance of the scene's map (its `auto` ink). */
+export type Drawn = { box: Box; grid: Grid; holes: readonly Box[]; light: number };
 
 /** Below this many pixels a cell is not drawn. */
 export const MIN_CELL_PX = 6;
@@ -23,21 +26,6 @@ export const MIN_CELL_PX = 6;
 const NUMBER_CELL_PX = 34;
 /** At most this many cells are drawn per scene in one view. */
 const MOST_CELLS = 30000;
-
-function inks(g: Grid): { under: string | null; over: string } {
-  const a = g.opacity;
-  if (g.color === "light") return { under: null, over: `rgba(255,255,255,${a})` };
-  if (g.color === "dark") return { under: null, over: `rgba(20,20,20,${a})` };
-  if (g.color.startsWith("#")) return { under: null, over: hexA(g.color, a) };
-  // Automatic: dark over a light edge, seen over a light map and a dark
-  // one alike (the 3:1 floor of ADR 0109 against either).
-  return { under: `rgba(255,255,255,${Math.min(1, a * 0.9)})`, over: `rgba(15,15,15,${a})` };
-}
-
-function hexA(hex: string, a: number): string {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
 
 /** Draw every scene's grid on `ctx` (sized to the view at `dpr`). The
  *  number of milliseconds it took. */
@@ -54,7 +42,7 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
   const vy0 = -v.scrollY;
   const vx1 = vx0 + v.width / z;
   const vy1 = vy0 + v.height / z;
-  for (const { box, grid: g, holes } of scenes) {
+  for (const { box, grid: g, holes, light } of scenes) {
     if (!g.shown || g.size * z < MIN_CELL_PX) continue;
     const x0 = Math.max(vx0, box.x);
     const y0 = Math.max(vy0, box.y);
@@ -70,6 +58,7 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
     const px = (x: number): number => sx(box.x + x);
     const py = (y: number): number => sy(box.y + y);
     let cells: [number, number][] | null = null;
+    const w = lineWidth(g.width, dpr);
     if (g.type === "square") {
       const s = g.size;
       const c0 = Math.floor((rel[0] - g.origin[0]) / s);
@@ -77,12 +66,12 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
       const r0 = Math.floor((rel[1] - g.origin[1]) / s);
       const r1 = Math.ceil((rel[3] - g.origin[1]) / s);
       for (let c = c0; c <= c1; c++) {
-        const x = px(g.origin[0] + c * s);
+        const x = crisp(px(g.origin[0] + c * s), w);
         path.moveTo(x, py(rel[1]));
         path.lineTo(x, py(rel[3]));
       }
       for (let r = r0; r <= r1; r++) {
-        const y = py(g.origin[1] + r * s);
+        const y = crisp(py(g.origin[1] + r * s), w);
         path.moveTo(px(rel[0]), y);
         path.lineTo(px(rel[2]), y);
       }
@@ -105,15 +94,9 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
         }
       }
     }
-    const ink = inks(g);
-    const w = g.width * dpr;
+    // One line, no halo (gridInk.ts).
     ctx.lineJoin = "round";
-    if (ink.under) {
-      ctx.strokeStyle = ink.under;
-      ctx.lineWidth = w + 2 * dpr;
-      ctx.stroke(path);
-    }
-    ctx.strokeStyle = ink.over;
+    ctx.strokeStyle = gridInk(g, light);
     ctx.lineWidth = w;
     ctx.stroke(path);
     if (g.numbers && g.size * z >= NUMBER_CELL_PX) numbers(ctx, g, rel, cells, px, py, dpr);
