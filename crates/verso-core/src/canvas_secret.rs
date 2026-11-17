@@ -249,13 +249,30 @@ pub struct Hidden {
     pub keys: bool,
     /// Whether some drawn element is secret itself ([`drawn_is_secret`]).
     pub drawn: bool,
+    /// The nodes, edges and drawn elements a reader is not served for the
+    /// fog (ADR 0121 T11a, `board_fog`: what touches a covered square of a
+    /// scene it lies in, and what belongs to that).
+    pub fogged: BTreeSet<String>,
+    /// The fog each fogged scene is served as, by the scene's id: its
+    /// covered squares, never its strokes.
+    pub fog_served: Vec<(String, String)>,
+    /// The board writes a key twice and holds a fog: it is served as an
+    /// empty board (the fog read one way could be another the other way).
+    pub fog_unreadable: bool,
 }
 
 impl Hidden {
     /// Whether nothing is hidden.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.nodes.is_empty() && !self.anonymous && !self.texts && !self.keys && !self.drawn
+        self.nodes.is_empty()
+            && !self.anonymous
+            && !self.texts
+            && !self.keys
+            && !self.drawn
+            && self.fogged.is_empty()
+            && self.fog_served.is_empty()
+            && !self.fog_unreadable
     }
 }
 
@@ -301,7 +318,60 @@ pub fn hidden_of(root: &Json) -> Hidden {
             .any(|d| needs_cut(Kind::Drawn, d));
     hidden.keys = holds_unserved_key(root) || scenes || items;
     hidden.drawn = drawn_of(root).into_iter().any(drawn_is_secret);
+    fog_of(root, &mut hidden);
     hidden
+}
+
+/// What the fog hides of `root` (ADR 0121 T11a): read by the player's
+/// projection itself (`board_sight`, the fog's one reading), only when some
+/// scene holds one.
+fn fog_of(root: &Json, hidden: &mut Hidden) {
+    let holds_fog = nodes_of(root)
+        .iter()
+        .any(|n| all(n, "verso").any(|v| all(v, "scene").any(|s| all(s, "fog").next().is_some())));
+    if !holds_fog {
+        return;
+    }
+    if root.writes_a_key_twice() {
+        hidden.fog_unreadable = true;
+        return;
+    }
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&crate::canvas::write_value(root, 0))
+    else {
+        hidden.fog_unreadable = true;
+        return;
+    };
+    let sight =
+        crate::board_sight::classes_of(&crate::board_sight::entries_of_canvas(&value), &|_| None);
+    hidden.fogged = sight.fogged;
+    let fogs = crate::board_fog::Fogs::of(
+        value["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|n| Some((n.get("id")?.as_str()?, n))),
+    );
+    for f in &fogs.scenes {
+        let served = crate::board_fog::served(&f.made.0, &f.made.1).to_string();
+        hidden.fog_served.push((f.id.clone(), served));
+    }
+}
+
+/// A scene node's `verso.scene` given the fog it is served (`served`).
+fn put_fog(node: &mut Json, served: &Json) {
+    let Json::Object(fields) = node else { return };
+    for (k, verso) in fields.iter_mut() {
+        if k != "verso" {
+            continue;
+        }
+        let Json::Object(inner) = verso else { continue };
+        for (k, scene) in inner.iter_mut() {
+            if let (true, Json::Object(parts)) = (k == "scene", scene) {
+                parts.retain(|(k, _)| k != "fog");
+                parts.push(("fog".to_owned(), served.clone()));
+            }
+        }
+    }
 }
 
 /// Whether the drawn element is bound to a secret node, lies under one,
@@ -339,7 +409,11 @@ fn drawn_is_hidden(element: &Json, hidden: &Hidden) -> bool {
 fn hidden_drawing(drawing: &[Json], hidden: &Hidden) -> Vec<bool> {
     let mut gone: Vec<bool> = drawing
         .iter()
-        .map(|e| drawn_is_hidden(e, hidden) || drawn_is_secret(e))
+        .map(|e| {
+            drawn_is_hidden(e, hidden)
+                || drawn_is_secret(e)
+                || id_of(e).is_some_and(|id| hidden.fogged.contains(id))
+        })
         .collect();
     loop {
         let ids: BTreeSet<&str> = drawing
@@ -414,10 +488,18 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
     for (key, value) in entries.iter_mut() {
         match (key.as_str(), value) {
             ("nodes", Json::Array(items)) => {
-                items.retain(|n| !node_is_secret(n));
+                items.retain(|n| {
+                    !node_is_secret(n) && !id_of(n).is_some_and(|id| hidden.fogged.contains(id))
+                });
                 for node in items.iter_mut() {
                     project_text(node);
                     crate::canvas_scene::cut(node);
+                    if let Some(served) = id_of(node)
+                        .and_then(|id| hidden.fog_served.iter().find(|(s, _)| s == id))
+                        .and_then(|(_, f)| Canvas::parse(f).ok())
+                    {
+                        put_fog(node, &served.root);
+                    }
                     crate::canvas_token::cut(node);
                     crate::canvas_keys::cut(crate::canvas_keys::Kind::Node, node);
                 }
@@ -431,7 +513,10 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                     };
                     // An edge marked secret itself is left out, as a
                     // player's projection leaves it (fail closed).
-                    !(node_is_secret(e) || touches("fromNode") || touches("toNode"))
+                    !(node_is_secret(e)
+                        || touches("fromNode")
+                        || touches("toNode")
+                        || id_of(e).is_some_and(|id| hidden.fogged.contains(id)))
                 });
                 for edge in items.iter_mut() {
                     crate::canvas_keys::cut(crate::canvas_keys::Kind::Edge, edge);
@@ -476,6 +561,11 @@ impl Canvas {
         let hidden = self.hidden();
         if hidden.is_empty() {
             return self.clone();
+        }
+        if hidden.fog_unreadable
+            && let Ok(empty) = Canvas::parse(EMPTY)
+        {
+            return empty;
         }
         let mut root = self.root.clone();
         project_root(&mut root, &hidden);
@@ -555,7 +645,7 @@ pub fn index_split(text: &str) -> Option<IndexSplit> {
         .nodes()
         .iter()
         .enumerate()
-        .filter(|(_, n)| node_is_secret(n))
+        .filter(|(_, n)| node_is_secret(n) || id_of(n).is_some_and(|id| hidden.fogged.contains(id)))
         .map(|(i, _)| i)
         .collect();
     let whole = canvas.searchable_text();

@@ -1,0 +1,989 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Manual fog (ADR 0121 item 8, step T11a). Pure: numbers and JSON in,
+//! answers out; no IO, the same code in the server, the app-as-server
+//! (0117) and a device's reader projection.
+//!
+//! **The fine raster** (item 9's "The edge of what is served", decided
+//! 2026-11-17): a scene is cut into squares of [`STEP`] board units from its
+//! group's corner, whatever its grid (a scene may have none), never shown.
+//! A larger scene takes larger squares so that a side holds at most
+//! [`MOST_SIDE`] of them (an 8,192-unit scene is 1,024 × 1,024 squares of 8;
+//! one bit each is 128 KiB): the bound of item 15, measured.
+//!
+//! **The painted fog** (Q4, Status 2 and 3): the game master's preparation,
+//! one per scene, the same for every player, kept in the scene's node as
+//! `verso.scene.fog`:
+//!
+//! ```json
+//! { "v": 1, "base": "covered",
+//!   "ops": [ ["rect", "reveal", x, y, w, h],
+//!            ["poly", "cover", [x1, y1, x2, y2, …]],
+//!            ["brush", "reveal", r, [x1, y1, …]] ],
+//!   "mask": { "step": 8, "cols": c, "rows": r, "runs": [clear, covered, …] } }
+//! ```
+//!
+//! every place relative to the group's corner. `base` is how the scene
+//! starts ("cover all", "reveal all"); `mask`, when the game master's window
+//! flattened a fog grown past its bound, the squares it starts from; then
+//! the strokes in order. The game master's window draws the strokes as they
+//! are (his exact shapes); a player is served only squares.
+//!
+//! **What is covered** (fails closed): a stroke that covers covers every
+//! square it touches with any area; a stroke that reveals reveals only the
+//! squares it holds whole. So a square is served uncovered only when no
+//! fog lies anywhere in it. A fog this build cannot read covers the whole
+//! scene.
+//!
+//! **What a player is served** (item 1's table, before the scene has
+//! vision): the covered squares, run-length encoded ([`served`]), never the
+//! strokes, their order or their history. **What is not served** (Q13): an
+//! element of a scene that touches a covered square, tested on its shape
+//! (a turned box, a stroke's line thickened by its width), not its bounding
+//! box ([`Fogs::hides`]); the map picture of a scene with fog (item 9: only
+//! as tiles, not made yet in T11a — fails closed); never the player's own
+//! token.
+//!
+//! **Light** (the standing rule): the squares are one bit each, a row of
+//! them a few machine words; an element is tested only on the rows it lies
+//! on, a row as one span of words. A scene's raster is made once per fog
+//! and box and kept ([`raster_of`]), so a player's projection made again
+//! for every change does not paint the fog again.
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+
+/// The side of a fine square, in board units (item 9: "about 8 px").
+pub const STEP: f64 = 8.0;
+/// The most squares a scene's side is cut into; a larger scene takes larger
+/// squares.
+pub const MOST_SIDE: u32 = 1024;
+/// The most numbers a painted fog's strokes may hold (item 15: an outline of
+/// 20,000 vertices, two numbers each); past it the fog covers the whole
+/// scene until the game master's window flattens it.
+pub const MOST_NUMBERS: usize = 40_000;
+
+/// A box: left, top, right, bottom.
+pub type Rect = [f64; 4];
+
+/// A scene's fine raster: where its squares lie on the board.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Raster {
+    pub x: f64,
+    pub y: f64,
+    pub step: f64,
+    pub cols: u32,
+    pub rows: u32,
+}
+
+impl Raster {
+    /// The raster of a scene whose box is `rect`; `None` for a box with no
+    /// area.
+    #[must_use]
+    pub fn of(rect: &Rect) -> Option<Self> {
+        let (w, h) = (rect[2] - rect[0], rect[3] - rect[1]);
+        if !(w.is_finite() && h.is_finite() && rect[0].is_finite() && rect[1].is_finite())
+            || w <= 0.0
+            || h <= 0.0
+        {
+            return None;
+        }
+        let step = STEP.max((w.max(h) / f64::from(MOST_SIDE)).ceil());
+        let side = |len: f64| ((len / step).ceil() as u32).clamp(1, MOST_SIDE);
+        Some(Self {
+            x: rect[0],
+            y: rect[1],
+            step,
+            cols: side(w),
+            rows: side(h),
+        })
+    }
+
+    /// The columns (or rows, with the same arithmetic) an interval
+    /// `[a, b]` relative to the scene's corner overlaps with some length:
+    /// `touch` every square it meets, else only those it holds whole.
+    /// `None` when there is none.
+    fn span(&self, a: f64, b: f64, most: u32, touch: bool) -> Option<(u32, u32)> {
+        if !(a.is_finite() && b.is_finite()) || b < a {
+            return None;
+        }
+        let (lo, hi) = if touch {
+            ((a / self.step).floor(), (b / self.step).ceil() - 1.0)
+        } else {
+            ((a / self.step).ceil(), (b / self.step).floor() - 1.0)
+        };
+        // A point or a line on a square's edge touches no square's inside.
+        let (lo, hi) = if touch && a == b {
+            let f = (a / self.step).floor();
+            if (a / self.step - f).abs() < 1e-12 {
+                return None;
+            }
+            (f, f)
+        } else {
+            (lo, hi)
+        };
+        let hi = hi.min(f64::from(most) - 1.0);
+        let lo = lo.max(0.0);
+        (hi >= lo).then_some((lo as u32, hi as u32))
+    }
+}
+
+/// One bit per fine square: 1 is covered. Row-major, each row whole words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bits {
+    pub cols: u32,
+    pub rows: u32,
+    stride: usize,
+    words: Vec<u64>,
+}
+
+impl Bits {
+    /// Squares all covered or all clear.
+    #[must_use]
+    pub fn new(cols: u32, rows: u32, covered: bool) -> Self {
+        let stride = (cols as usize).div_ceil(64);
+        let mut b = Self {
+            cols,
+            rows,
+            stride,
+            words: vec![0; stride * rows as usize],
+        };
+        if covered {
+            for r in 0..rows {
+                b.fill(r, 0, cols.saturating_sub(1), true);
+            }
+        }
+        b
+    }
+
+    #[must_use]
+    pub fn get(&self, c: u32, r: u32) -> bool {
+        if c >= self.cols || r >= self.rows {
+            return false;
+        }
+        let i = r as usize * self.stride + c as usize / 64;
+        self.words[i] >> (c % 64) & 1 == 1
+    }
+
+    /// Squares `c0..=c1` of row `r` set to `on`.
+    pub fn fill(&mut self, r: u32, c0: u32, c1: u32, on: bool) {
+        if r >= self.rows || c0 > c1 || c0 >= self.cols {
+            return;
+        }
+        let c1 = c1.min(self.cols - 1);
+        let row = r as usize * self.stride;
+        let (w0, w1) = (c0 as usize / 64, c1 as usize / 64);
+        for w in w0..=w1 {
+            let lo = if w == w0 { c0 % 64 } else { 0 };
+            let hi = if w == w1 { c1 % 64 } else { 63 };
+            let mask = (u64::MAX >> (63 - hi)) & (u64::MAX << lo);
+            if on {
+                self.words[row + w] |= mask;
+            } else {
+                self.words[row + w] &= !mask;
+            }
+        }
+    }
+
+    /// Whether some square `c0..=c1` of row `r` is covered.
+    #[must_use]
+    pub fn any_in(&self, r: u32, c0: u32, c1: u32) -> bool {
+        if r >= self.rows || c0 > c1 || c0 >= self.cols {
+            return false;
+        }
+        let c1 = c1.min(self.cols - 1);
+        let row = r as usize * self.stride;
+        let (w0, w1) = (c0 as usize / 64, c1 as usize / 64);
+        (w0..=w1).any(|w| {
+            let lo = if w == w0 { c0 % 64 } else { 0 };
+            let hi = if w == w1 { c1 % 64 } else { 63 };
+            let mask = (u64::MAX >> (63 - hi)) & (u64::MAX << lo);
+            self.words[row + w] & mask != 0
+        })
+    }
+
+    /// Whether any square is covered.
+    #[must_use]
+    pub fn any(&self) -> bool {
+        self.words.iter().any(|w| *w != 0)
+    }
+
+    /// How many squares are covered.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.words.iter().map(|w| w.count_ones() as usize).sum()
+    }
+
+    /// The squares as runs, row after row: clear, covered, clear, … (the
+    /// first may be 0). Their sum is `cols × rows`.
+    #[must_use]
+    pub fn runs(&self) -> Vec<u32> {
+        let mut out = Vec::new();
+        let mut at = false;
+        let mut len: u32 = 0;
+        for r in 0..self.rows {
+            for c in 0..self.cols {
+                let v = self.get(c, r);
+                if v == at {
+                    len += 1;
+                } else {
+                    out.push(len);
+                    at = v;
+                    len = 1;
+                }
+            }
+        }
+        out.push(len);
+        out
+    }
+
+    /// Bits made of [`Bits::runs`]; `None` when the runs do not add up.
+    #[must_use]
+    pub fn from_runs(cols: u32, rows: u32, runs: &[u64]) -> Option<Self> {
+        let total = u64::from(cols) * u64::from(rows);
+        if runs.iter().try_fold(0_u64, |a, n| a.checked_add(*n))? != total {
+            return None;
+        }
+        let mut b = Self::new(cols, rows, false);
+        let mut at: u64 = 0;
+        for (i, n) in runs.iter().enumerate() {
+            if i % 2 == 1 {
+                b.fill_flat(at, at + n, true);
+            }
+            at += n;
+        }
+        Some(b)
+    }
+
+    /// The squares `from..to` counted row after row, set to `on`.
+    fn fill_flat(&mut self, from: u64, to: u64, on: bool) {
+        let cols = u64::from(self.cols);
+        let mut i = from;
+        while i < to {
+            let (r, c) = (i / cols, i % cols);
+            let end = to.min((r + 1) * cols);
+            self.fill(r as u32, c as u32, (end - 1 - r * cols) as u32, on);
+            i = end;
+        }
+    }
+
+    /// `self` with every square of `other` cleared (`self ∧ ¬other`): the
+    /// covered squares an explored area does not hold. Of the same size.
+    pub fn clear_where(&mut self, other: &Self) {
+        if self.words.len() == other.words.len() {
+            for (a, b) in self.words.iter_mut().zip(&other.words) {
+                *a &= !*b;
+            }
+        }
+    }
+
+    /// `self ∨ other`; the squares `other` sets that `self` did not, as
+    /// flat indices (the delta a message carries). Of the same size.
+    pub fn or_new(&mut self, other: &Self) -> Vec<u32> {
+        let mut out = Vec::new();
+        if self.words.len() != other.words.len() {
+            return out;
+        }
+        for (wi, (a, b)) in self.words.iter_mut().zip(&other.words).enumerate() {
+            let mut fresh = *b & !*a;
+            *a |= *b;
+            while fresh != 0 {
+                let bit = fresh.trailing_zeros();
+                fresh &= fresh - 1;
+                let (r, w) = (wi / self.stride, wi % self.stride);
+                out.push(r as u32 * self.cols + w as u32 * 64 + bit);
+            }
+        }
+        out
+    }
+}
+
+/// A stroke's sense.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Cover,
+    Reveal,
+}
+
+#[derive(Debug, Clone)]
+enum Stroke {
+    Rect(Mode, Rect),
+    Poly(Mode, Vec<[f64; 2]>),
+    Brush(Mode, f64, Vec<[f64; 2]>),
+}
+
+/// A painted fog read: how it starts, what it starts from, its strokes.
+#[derive(Debug, Clone)]
+struct Painted {
+    covered: bool,
+    /// The step, the columns and the runs of a flattened fog.
+    mask: Option<(f64, u32, Vec<u64>)>,
+    strokes: Vec<Stroke>,
+}
+
+fn num(v: &Value) -> Option<f64> {
+    v.as_f64().filter(|x| x.is_finite())
+}
+
+fn points(v: &Value) -> Option<Vec<[f64; 2]>> {
+    let list = v.as_array()?;
+    if list.len() % 2 != 0 || list.is_empty() {
+        return None;
+    }
+    list.chunks(2)
+        .map(|p| Some([num(&p[0])?, num(&p[1])?]))
+        .collect()
+}
+
+/// The painted fog of `fog`, or `None` when this build cannot read it all
+/// (the scene is then covered whole).
+fn read(fog: &Value) -> Option<Painted> {
+    let o = fog.as_object()?;
+    if o.get("v").and_then(Value::as_u64) != Some(1) {
+        return None;
+    }
+    let covered = match o.get("base") {
+        None => false,
+        Some(Value::String(s)) if s == "clear" => false,
+        // "covered", and anything this build does not know (fails closed).
+        Some(_) => true,
+    };
+    // A fog as a player is served it ([`served`]) reads as the squares it
+    // is: the projection of a projection is itself.
+    let squares = if o.contains_key("runs") {
+        Some(fog)
+    } else {
+        o.get("mask")
+    };
+    let mask = match squares {
+        None | Some(Value::Null) => None,
+        Some(m) => {
+            let step = m.get("step").and_then(num).filter(|s| *s > 0.0)?;
+            let cols = u32::try_from(m.get("cols")?.as_u64()?).ok()?;
+            let rows = u32::try_from(m.get("rows")?.as_u64()?).ok()?;
+            if cols == 0 || rows == 0 || cols > MOST_SIDE || rows > MOST_SIDE {
+                return None;
+            }
+            let runs: Vec<u64> = m
+                .get("runs")?
+                .as_array()?
+                .iter()
+                .map(Value::as_u64)
+                .collect::<Option<_>>()?;
+            if runs.iter().sum::<u64>() != u64::from(cols) * u64::from(rows) {
+                return None;
+            }
+            Some((step, cols, runs))
+        }
+    };
+    let mut numbers = 0_usize;
+    let mut strokes = Vec::new();
+    for s in o.get("ops").and_then(Value::as_array).into_iter().flatten() {
+        let a = s.as_array()?;
+        let mode = match a.get(1)?.as_str()? {
+            "reveal" => Mode::Reveal,
+            // "cover", and a sense this build does not know.
+            _ => Mode::Cover,
+        };
+        let stroke = match a.first()?.as_str()? {
+            "rect" if a.len() == 6 => {
+                let (x, y, w, h) = (num(&a[2])?, num(&a[3])?, num(&a[4])?, num(&a[5])?);
+                numbers += 4;
+                Stroke::Rect(
+                    mode,
+                    [x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)],
+                )
+            }
+            "poly" if a.len() == 3 => {
+                let p = points(&a[2])?;
+                numbers += p.len() * 2;
+                Stroke::Poly(mode, p)
+            }
+            "brush" if a.len() == 4 => {
+                let r = num(&a[2]).filter(|r| *r > 0.0)?;
+                let p = points(&a[3])?;
+                numbers += p.len() * 2 + 1;
+                Stroke::Brush(mode, r, p)
+            }
+            _ => return None,
+        };
+        if numbers > MOST_NUMBERS {
+            return None;
+        }
+        strokes.push(stroke);
+    }
+    Some(Painted {
+        covered,
+        mask,
+        strokes,
+    })
+}
+
+/// The `x` range a segment `a → b` takes inside the band of `y` between
+/// `y0` and `y1` (both ends included), `None` when it does not reach it.
+fn x_in_band(a: [f64; 2], b: [f64; 2], y0: f64, y1: f64) -> Option<(f64, f64)> {
+    let (lo, hi) = (a[1].min(b[1]), a[1].max(b[1]));
+    if hi < y0 || lo > y1 {
+        return None;
+    }
+    if (b[1] - a[1]).abs() < 1e-12 {
+        return Some((a[0].min(b[0]), a[0].max(b[0])));
+    }
+    let at = |y: f64| a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]);
+    let (ya, yb) = (lo.max(y0), hi.min(y1));
+    let (xa, xb) = (at(ya), at(yb));
+    Some((xa.min(xb), xa.max(xb)))
+}
+
+/// What a shape is to the raster's squares, one row at a time.
+struct Painter<'a> {
+    ra: &'a Raster,
+    /// Each row's touched squares, as a list of spans.
+    touched: Vec<Vec<(u32, u32)>>,
+}
+
+impl<'a> Painter<'a> {
+    fn new(ra: &'a Raster) -> Self {
+        Self {
+            ra,
+            touched: vec![Vec::new(); ra.rows as usize],
+        }
+    }
+
+    /// The rows a `y` range relative to the corner meets with some length.
+    fn rows(&self, y0: f64, y1: f64) -> Option<(u32, u32)> {
+        self.ra.span(y0, y1, self.ra.rows, true)
+    }
+
+    fn band(&self, r: u32) -> (f64, f64) {
+        let s = self.ra.step;
+        (f64::from(r) * s, f64::from(r + 1) * s)
+    }
+
+    /// The squares a segment (relative), thickened by `half`, meets.
+    fn segment(&mut self, a: [f64; 2], b: [f64; 2], half: f64) {
+        let Some((r0, r1)) = self.rows(a[1].min(b[1]) - half, a[1].max(b[1]) + half) else {
+            return;
+        };
+        for r in r0..=r1 {
+            let (y0, y1) = self.band(r);
+            let Some((xa, xb)) = x_in_band(a, b, y0 - half, y1 + half) else {
+                continue;
+            };
+            if let Some(s) = self.ra.span(xa - half, xb + half, self.ra.cols, true) {
+                self.touched[r as usize].push(s);
+            }
+        }
+    }
+}
+
+fn dist2(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let len2 = d[0] * d[0] + d[1] * d[1];
+    let t = if len2 == 0.0 {
+        0.0
+    } else {
+        (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len2).clamp(0.0, 1.0)
+    };
+    let q = [a[0] + d[0] * t - p[0], a[1] + d[1] * t - p[1]];
+    q[0] * q[0] + q[1] * q[1]
+}
+
+/// The squares a polygon (relative) covers with some area (`touch`) or
+/// holds whole: its edges' squares, and those whose centre is inside.
+fn poly_squares(ra: &Raster, poly: &[[f64; 2]], touch: bool, out: &mut dyn FnMut(u32, u32, u32)) {
+    if poly.len() < 3 {
+        if touch {
+            // A polygon of two points is a line: its squares.
+            let mut p = Painter::new(ra);
+            if let [a, b] = poly {
+                p.segment(*a, *b, 0.0);
+            }
+            emit(&p, out);
+        }
+        return;
+    }
+    let mut edges = Painter::new(ra);
+    for i in 0..poly.len() {
+        edges.segment(poly[i], poly[(i + 1) % poly.len()], 0.0);
+    }
+    let (ymin, ymax) = poly
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p[1]), b.max(p[1])));
+    let Some((r0, r1)) = edges.rows(ymin, ymax) else {
+        return;
+    };
+    let s = ra.step;
+    for r in r0..=r1 {
+        let yc = (f64::from(r) + 0.5) * s;
+        // The crossings of the row's centre line, in order.
+        let mut xs: Vec<f64> = Vec::new();
+        for i in 0..poly.len() {
+            let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+            if (a[1] > yc) != (b[1] > yc) {
+                xs.push(a[0] + (yc - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+            }
+        }
+        xs.sort_by(f64::total_cmp);
+        let edge = &edges.touched[r as usize];
+        let on_edge = |c: u32| edge.iter().any(|(a, b)| *a <= c && c <= *b);
+        for pair in xs.chunks(2) {
+            let [a, b] = pair else { continue };
+            // The squares whose centre lies between the two crossings.
+            let c0 = ((a / s) - 0.5).ceil().max(0.0);
+            let c1 = ((b / s) - 0.5).floor().min(f64::from(ra.cols) - 1.0);
+            if c1 < c0 {
+                continue;
+            }
+            let (c0, c1) = (c0 as u32, c1 as u32);
+            if touch {
+                out(r, c0, c1);
+            } else {
+                // Whole only where no edge crosses.
+                let mut start: Option<u32> = None;
+                for c in c0..=c1 {
+                    match (on_edge(c), start) {
+                        (false, None) => start = Some(c),
+                        (true, Some(st)) => {
+                            out(r, st, c - 1);
+                            start = None;
+                        }
+                        _ => {}
+                    }
+                }
+                if let Some(st) = start {
+                    out(r, st, c1);
+                }
+            }
+        }
+    }
+    if touch {
+        emit(&edges, out);
+    }
+}
+
+fn emit(p: &Painter<'_>, out: &mut dyn FnMut(u32, u32, u32)) {
+    for (r, spans) in p.touched.iter().enumerate() {
+        for (a, b) in spans {
+            out(r as u32, *a, *b);
+        }
+    }
+}
+
+/// The squares a brush's stroke (relative points, radius `r`) covers with
+/// some area (`touch`) or holds whole (each square whole inside one of its
+/// round-ended segments: its four corners near enough).
+fn brush_squares(
+    ra: &Raster,
+    pts: &[[f64; 2]],
+    r: f64,
+    touch: bool,
+    out: &mut dyn FnMut(u32, u32, u32),
+) {
+    let segs: Vec<([f64; 2], [f64; 2])> = if pts.len() == 1 {
+        vec![(pts[0], pts[0])]
+    } else {
+        pts.windows(2).map(|w| (w[0], w[1])).collect()
+    };
+    if touch {
+        let mut p = Painter::new(ra);
+        for (a, b) in &segs {
+            p.segment(*a, *b, r);
+        }
+        emit(&p, out);
+        return;
+    }
+    let s = ra.step;
+    let r2 = r * r;
+    for (a, b) in &segs {
+        let (Some((r0, r1)), Some((c0, c1))) = (
+            ra.span(a[1].min(b[1]) - r, a[1].max(b[1]) + r, ra.rows, false),
+            ra.span(a[0].min(b[0]) - r, a[0].max(b[0]) + r, ra.cols, false),
+        ) else {
+            continue;
+        };
+        for row in r0..=r1 {
+            let (y0, y1) = (f64::from(row) * s, f64::from(row + 1) * s);
+            let mut start: Option<u32> = None;
+            for c in c0..=c1 {
+                let (x0, x1) = (f64::from(c) * s, f64::from(c + 1) * s);
+                let whole = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]
+                    .iter()
+                    .all(|p| dist2(*p, *a, *b) <= r2);
+                match (whole, start) {
+                    (true, None) => start = Some(c),
+                    (false, Some(st)) => {
+                        out(row, st, c - 1);
+                        start = None;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(st) = start {
+                out(row, st, c1);
+            }
+        }
+    }
+}
+
+/// One stroke laid on the squares: a cover covers what it touches, a
+/// reveal clears what it holds whole.
+fn lay(bits: &mut Bits, ra: &Raster, stroke: &Stroke) {
+    let mode = match stroke {
+        Stroke::Rect(m, _) | Stroke::Poly(m, _) | Stroke::Brush(m, _, _) => *m,
+    };
+    let touch = mode == Mode::Cover;
+    let mut put = |r: u32, c0: u32, c1: u32| bits.fill(r, c0, c1, touch);
+    match stroke {
+        Stroke::Rect(_, b) => {
+            if let (Some((c0, c1)), Some((r0, r1))) = (
+                ra.span(b[0], b[2], ra.cols, touch),
+                ra.span(b[1], b[3], ra.rows, touch),
+            ) {
+                for r in r0..=r1 {
+                    put(r, c0, c1);
+                }
+            }
+        }
+        Stroke::Poly(_, p) => poly_squares(ra, p, touch, &mut put),
+        Stroke::Brush(_, rad, p) => brush_squares(ra, p, *rad, touch, &mut put),
+    }
+}
+
+/// The covered squares of the painted fog `fog` on a scene of box `rect`.
+/// A fog this build cannot read covers the scene whole.
+#[must_use]
+pub fn paint(fog: &Value, rect: &Rect) -> Option<(Raster, Bits)> {
+    let ra = Raster::of(rect)?;
+    let Some(p) = read(fog) else {
+        return Some((ra, Bits::new(ra.cols, ra.rows, true)));
+    };
+    let mut bits = Bits::new(ra.cols, ra.rows, p.covered);
+    if let Some((step, cols, runs)) = &p.mask {
+        // The mask's squares as rectangles: they may be of another size
+        // than the scene's now (the group was resized since).
+        let mut at: u64 = 0;
+        let c = u64::from(*cols);
+        for (i, n) in runs.iter().enumerate() {
+            let mode = if i % 2 == 1 {
+                Mode::Cover
+            } else {
+                Mode::Reveal
+            };
+            let mut k = at;
+            while k < at + n {
+                let (r, c0) = (k / c, k % c);
+                let end = (at + n).min((r + 1) * c);
+                let x0 = c0 as f64 * step;
+                let x1 = (end - r * c) as f64 * step;
+                let y0 = r as f64 * step;
+                lay(&mut bits, &ra, &Stroke::Rect(mode, [x0, y0, x1, y0 + step]));
+                k = end;
+            }
+            at += n;
+        }
+    }
+    for s in &p.strokes {
+        lay(&mut bits, &ra, s);
+    }
+    Some((ra, bits))
+}
+
+/// What a scene's fog is served to a player as (item 1, before the scene has
+/// vision): the squares and which are covered, never the strokes.
+#[must_use]
+pub fn served(ra: &Raster, bits: &Bits) -> Value {
+    json!({ "v": 1, "step": ra.step, "cols": ra.cols, "rows": ra.rows, "runs": bits.runs() })
+}
+
+/// Rasters made, kept by the fog's text and the scene's box: a player's
+/// projection is made again on every change of the board, the fog rarely.
+static MADE: Mutex<Vec<Made>> = Mutex::new(Vec::new());
+/// One raster kept: the fog's text, the box's bits, the raster.
+type Made = (String, [u64; 4], Arc<(Raster, Bits)>);
+/// How many are kept (each at most 128 KiB).
+const KEPT: usize = 32;
+
+/// [`paint`], kept: the same fog on the same box is painted once.
+#[must_use]
+pub fn raster_of(fog: &Value, rect: &Rect) -> Option<Arc<(Raster, Bits)>> {
+    let text = fog.to_string();
+    let at = rect.map(f64::to_bits);
+    if let Ok(mut m) = MADE.lock()
+        && let Some(i) = m.iter().position(|(t, b, _)| *b == at && *t == text)
+    {
+        let hit = m.remove(i);
+        let out = Arc::clone(&hit.2);
+        m.push(hit);
+        return Some(out);
+    }
+    let made = Arc::new(paint(fog, rect)?);
+    if let Ok(mut m) = MADE.lock() {
+        if m.len() >= KEPT {
+            m.remove(0);
+        }
+        m.push((text, at, Arc::clone(&made)));
+    }
+    Some(made)
+}
+
+/// A scene with a painted fog, as the projection tests elements against it.
+#[derive(Debug, Clone)]
+pub struct SceneFog {
+    pub id: String,
+    pub rect: Rect,
+    /// The map node the scene names (`verso.scene.map`).
+    pub map: Option<String>,
+    pub made: Arc<(Raster, Bits)>,
+}
+
+impl SceneFog {
+    /// Whether some square is covered.
+    #[must_use]
+    pub fn covers(&self) -> bool {
+        self.made.1.any()
+    }
+}
+
+fn f(v: &Value, k: &str) -> Option<f64> {
+    v.get(k).and_then(num)
+}
+
+/// An element's or a canvas node's place: its own `x`, `y`, size; for an
+/// element made of a file's node (no place of its own), the node's.
+#[must_use]
+pub fn place_of(v: &Value) -> Option<[f64; 4]> {
+    let at = |o: &Value| -> Option<[f64; 4]> {
+        Some([
+            f(o, "x")?,
+            f(o, "y")?,
+            f(o, "width").unwrap_or(0.0),
+            f(o, "height").unwrap_or(0.0),
+        ])
+    };
+    at(v).or_else(|| v.pointer("/customData/canvas").and_then(at))
+}
+
+fn rect_of(p: [f64; 4]) -> Rect {
+    [
+        p[0].min(p[0] + p[2]),
+        p[1].min(p[1] + p[3]),
+        p[0].max(p[0] + p[2]),
+        p[1].max(p[1] + p[3]),
+    ]
+}
+
+/// The scene with a painted fog an element (a room's, or a file's node as
+/// `board_sight::entries_of_canvas` wraps it) is, if it is one.
+#[must_use]
+pub fn scene_fog_of(id: &str, v: &Value) -> Option<SceneFog> {
+    let node = v.pointer("/customData/canvas").unwrap_or(v);
+    let scene = node.get("verso")?.get("scene")?;
+    let fog = scene.get("fog")?;
+    let rect = rect_of(place_of(v)?);
+    let made = raster_of(fog, &rect)?;
+    Some(SceneFog {
+        id: id.to_owned(),
+        rect,
+        map: scene.get("map").and_then(Value::as_str).map(str::to_owned),
+        made,
+    })
+}
+
+/// An element's shape on the board, for the test against the fog.
+#[derive(Debug, Clone)]
+pub enum Shape {
+    /// A convex outline: a box, turned or not.
+    Outline(Vec<[f64; 2]>),
+    /// A line through points, thickened by `half` on each side.
+    Line(Vec<[f64; 2]>, f64),
+}
+
+impl Shape {
+    fn bounds(&self) -> Rect {
+        let (pts, h) = match self {
+            Self::Outline(p) => (p, 0.0),
+            Self::Line(p, h) => (p, *h),
+        };
+        let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        for p in pts {
+            b = [
+                b[0].min(p[0]),
+                b[1].min(p[1]),
+                b[2].max(p[0]),
+                b[3].max(p[1]),
+            ];
+        }
+        [b[0] - h, b[1] - h, b[2] + h, b[3] + h]
+    }
+}
+
+/// The shape of an element of a room (or of a file's node): a line, an
+/// arrow or a pen's stroke by its points (thickened by its stroke and an
+/// arrow's head); anything else by its box, turned by its angle. `None`
+/// when it has no place.
+#[must_use]
+pub fn shape_of(v: &Value) -> Option<Shape> {
+    let p = place_of(v)?;
+    let angle = f(v, "angle").unwrap_or(0.0);
+    let (cx, cy) = (p[0] + p[2] / 2.0, p[1] + p[3] / 2.0);
+    let (sin, cos) = angle.sin_cos();
+    let turn = |x: f64, y: f64| -> [f64; 2] {
+        if angle == 0.0 {
+            return [x, y];
+        }
+        let (dx, dy) = (x - cx, y - cy);
+        [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos]
+    };
+    let kind = v.get("type").and_then(Value::as_str).unwrap_or("");
+    let pts = v.get("points").and_then(Value::as_array);
+    if matches!(kind, "line" | "arrow" | "freedraw")
+        && let Some(list) = pts.filter(|l| !l.is_empty())
+    {
+        let mut out = Vec::with_capacity(list.len());
+        for q in list {
+            let (Some(x), Some(y)) = (q.get(0).and_then(num), q.get(1).and_then(num)) else {
+                return Some(Shape::Outline(box_outline(p, &turn)));
+            };
+            out.push(turn(p[0] + x, p[1] + y));
+        }
+        let stroke = f(v, "strokeWidth").unwrap_or(1.0).abs();
+        // An arrow's head reaches past its line by about its length.
+        let head = if kind == "arrow" {
+            30.0 + stroke * 2.0
+        } else {
+            0.0
+        };
+        return Some(Shape::Line(out, stroke / 2.0 + 1.0 + head));
+    }
+    Some(Shape::Outline(box_outline(p, &turn)))
+}
+
+fn box_outline(p: [f64; 4], turn: &dyn Fn(f64, f64) -> [f64; 2]) -> Vec<[f64; 2]> {
+    let r = rect_of(p);
+    vec![
+        turn(r[0], r[1]),
+        turn(r[2], r[1]),
+        turn(r[2], r[3]),
+        turn(r[0], r[3]),
+    ]
+}
+
+/// Whether `shape` (on the board) touches a covered square of `fog`.
+#[must_use]
+pub fn touches(fog: &SceneFog, shape: &Shape) -> bool {
+    let (ra, bits) = (&fog.made.0, &fog.made.1);
+    let b = shape.bounds();
+    if b[2] < fog.rect[0] || b[0] > fog.rect[2] || b[3] < fog.rect[1] || b[1] > fog.rect[3] {
+        return false;
+    }
+    let rel = |p: &[f64; 2]| [p[0] - ra.x, p[1] - ra.y];
+    let mut hit = false;
+    let mut test = |r: u32, c0: u32, c1: u32| {
+        if !hit && bits.any_in(r, c0, c1) {
+            hit = true;
+        }
+    };
+    match shape {
+        Shape::Outline(pts) => {
+            let rel: Vec<[f64; 2]> = pts.iter().map(rel).collect();
+            if rel.len() == 4
+                && (rel[0][1] - rel[1][1]).abs() < 1e-9
+                && (rel[0][0] - rel[3][0]).abs() < 1e-9
+            {
+                // An unturned box: whole rows at once (a line or a point
+                // of a box with no size still touches its square).
+                let w = rel[1][0] - rel[0][0];
+                let h = rel[3][1] - rel[0][1];
+                let grow = |a: f64, b: f64| {
+                    if b - a <= 0.0 {
+                        (a - 1e-6, b + 1e-6)
+                    } else {
+                        (a, b)
+                    }
+                };
+                let (x0, x1) = grow(rel[0][0], rel[0][0] + w);
+                let (y0, y1) = grow(rel[0][1], rel[0][1] + h);
+                if let (Some((c0, c1)), Some((r0, r1))) = (
+                    ra.span(x0, x1, ra.cols, true),
+                    ra.span(y0, y1, ra.rows, true),
+                ) {
+                    for r in r0..=r1 {
+                        test(r, c0, c1);
+                    }
+                }
+            } else {
+                poly_squares(ra, &rel, true, &mut test);
+            }
+        }
+        Shape::Line(pts, half) => {
+            let rel: Vec<[f64; 2]> = pts.iter().map(rel).collect();
+            let mut p = Painter::new(ra);
+            if rel.len() == 1 {
+                p.segment(rel[0], rel[0], half.max(1e-6));
+            }
+            for w in rel.windows(2) {
+                p.segment(w[0], w[1], *half);
+            }
+            emit(&p, &mut test);
+        }
+    }
+    hit
+}
+
+/// The scenes of a board with a painted fog that covers something, as the
+/// projection reads them.
+#[derive(Debug, Clone, Default)]
+pub struct Fogs {
+    pub scenes: Vec<SceneFog>,
+}
+
+impl Fogs {
+    /// The fogged scenes among `items` (an element's id and its JSON).
+    pub fn of<'a>(items: impl Iterator<Item = (&'a str, &'a Value)>) -> Self {
+        let mut scenes = Vec::new();
+        for (id, v) in items {
+            if let Some(s) = scene_fog_of(id, v).filter(SceneFog::covers) {
+                scenes.push(s);
+            }
+        }
+        Self { scenes }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.scenes.is_empty()
+    }
+
+    /// Whether the element `v` (id `id`) is not served a player for the fog
+    /// (Q13): it touches a covered square of a scene it lies in, by its
+    /// shape; or it is the map picture of a scene with fog (item 9: only as
+    /// tiles, not made in T11a); or, having no place, it is no edge (an
+    /// edge goes with its ends). A scene's own node is never; nor is a
+    /// token of the player's own (`own`: they move it, I3).
+    #[must_use]
+    pub fn hides(&self, id: &str, v: &Value, own: bool) -> bool {
+        if self.scenes.is_empty() || own {
+            return false;
+        }
+        if self.scenes.iter().any(|s| s.map.as_deref() == Some(id)) {
+            return true;
+        }
+        let node = v.pointer("/customData/canvas");
+        let edge = node.is_some_and(|n| n.get("fromNode").is_some() || n.get("toNode").is_some());
+        let Some(shape) = shape_of(v) else {
+            return !edge;
+        };
+        self.scenes
+            .iter()
+            .filter(|s| s.id != id)
+            .any(|s| touches(s, &shape))
+    }
+}
+
+#[cfg(test)]
+#[path = "board_fog_tests.rs"]
+mod tests;

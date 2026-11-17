@@ -45,6 +45,7 @@ use verso_index::{Backlink, Block, Heading, Hit, Index, Link, NoteStamp, Unresol
 pub mod agents;
 pub mod bases;
 pub mod board;
+pub mod board_fog;
 pub mod board_move;
 pub mod board_sight;
 pub mod canvas;
