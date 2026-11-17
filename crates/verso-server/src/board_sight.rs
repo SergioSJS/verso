@@ -355,8 +355,13 @@ pub fn lay_over_with(
         return None;
     }
     // Inside a scene a player changes nothing (ADR 0121 T1, N-I4) but
-    // their own tokens' places, judged above (T10).
-    if crate::board_scene::changes_inside_but(disk, &out, &moved) {
+    // their own tokens' places, judged above (T10), and the annotations the
+    // room took, as the room has them (T10b).
+    let taken = match moves {
+        Some(m) => crate::board_annotate::file_annotations(disk, &mut out, m.room),
+        None => BTreeSet::new(),
+    };
+    if crate::board_scene::changes_inside_but(disk, &out, &moved, &taken) {
         return None;
     }
     // The net: nothing the window sent changed what an element is to the
@@ -463,9 +468,11 @@ pub fn echoes(ops: &[Op], known: &Entries) -> BTreeSet<String> {
 const SCENE: &str = "a scene is the game master's";
 
 /// Why a player's edit inside a scene is refused (ADR 0121 T1, the second
-/// reading's N-I4): inside a scene a player changes nothing until a later
-/// step gives them their own token's moves.
-const INSIDE: &str = "inside a scene only the game master changes anything";
+/// reading's N-I4): inside a scene a player changes nothing but her own
+/// token's place (T10) and, while the game master lets players annotate
+/// there, what she added (T10b, `board_annotate`). Said too when the switch
+/// is off, and to anyone who is no table player (a share's window).
+pub(crate) const INSIDE: &str = "inside a scene only the game master changes anything";
 
 /// Why a player's edit of a token is refused (ADR 0121 T4): a token is the
 /// game master's to change, move or delete; a player moves only the place
@@ -516,7 +523,9 @@ pub type Lenses<'a> = (&'a dyn Fn(&str) -> Option<String>, &'a dyn Fn(&str) -> b
 /// keeps them, the scene's bounds, the pause) and taken, or refused with
 /// its one answer; any other change of a token is the game master's. With
 /// no `moves`, no token moves. An edit inside a paused scene is refused as
-/// paused (item 20).
+/// paused (item 20). Any other edit inside a scene is the annotation judge's
+/// (T10b, `board_annotate::judge`) when `moves` names the annotator, and
+/// refused otherwise.
 pub fn check_with(
     ops: &[Op],
     room: &Entries,
@@ -593,11 +602,26 @@ pub fn check_with(
         };
         if let Some(inside) = crate::board_scene::scene_touched(room, id, put.as_ref(), &scenes) {
             let paused = moves.is_some_and(|m| inside.iter().any(|s| (m.play.paused)(s)));
-            return Err(if paused {
-                verso_core::board_move::PAUSED
-            } else {
-                INSIDE
-            });
+            if paused {
+                return Err(verso_core::board_move::PAUSED);
+            }
+            // A table player's annotation (T10b): what she adds, and what
+            // she added; the rest of the put is judged below as anywhere.
+            match moves.and_then(|m| m.annotator) {
+                Some(a) => {
+                    crate::board_annotate::judge(
+                        room,
+                        id,
+                        put.as_ref(),
+                        (&inside, &scenes),
+                        a.account,
+                    )?;
+                    if put.is_some() {
+                        a.taken.borrow_mut().insert(id.to_owned());
+                    }
+                }
+                None => return Err(INSIDE),
+            }
         }
         touched.insert(id);
         match op {

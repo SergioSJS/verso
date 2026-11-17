@@ -34,6 +34,10 @@ const MOVE_NOISE: [&str; 6] = ["version", "versionNonce", "updated", "seed", "x"
 pub struct Moves<'a> {
     pub may_move: &'a dyn Fn(&str) -> bool,
     pub play: &'a Play<'a>,
+    /// Who annotates inside a scene (ADR 0121 T10b, `board_annotate`): a
+    /// table player who edits the board, and where the check keeps what it
+    /// took of hers. `None`: she annotates nothing (T10's refusal).
+    pub annotator: Option<&'a crate::board_annotate::Annotator<'a>>,
 }
 
 /// [`Moves`] for a file laid over: also where the room last accepted each
@@ -41,6 +45,9 @@ pub struct Moves<'a> {
 pub struct FileMoves<'a> {
     pub moves: Moves<'a>,
     pub accepted: &'a dyn Fn(&str) -> Option<Rect>,
+    /// The room's entries now: inside a scene a player's file takes the
+    /// annotations the room took, as the room has them (T10b).
+    pub room: &'a Entries,
 }
 
 fn num(v: &Value, k: &str) -> Option<f64> {

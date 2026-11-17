@@ -15,6 +15,7 @@ pub mod api;
 pub mod audio_relay;
 pub mod audit;
 pub mod auth;
+pub mod board_annotate;
 pub mod board_moves;
 pub mod board_scene;
 pub mod board_sight;
@@ -482,6 +483,8 @@ mod tests_audience;
 mod tests_audience_review;
 #[cfg(test)]
 mod tests_audience_second;
+#[cfg(test)]
+mod tests_board_annotations;
 #[cfg(test)]
 mod tests_board_bring;
 #[cfg(test)]

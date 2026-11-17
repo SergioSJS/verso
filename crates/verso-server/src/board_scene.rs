@@ -9,8 +9,9 @@
 //! - **Inside a scene a player changes nothing**: no element whose box
 //!   meets a scene's box (or whose frame is the scene) is put, moved into
 //!   or out of it, or removed by anyone who is not the game master —
-//!   whatever their right on the board — until a later step (T10) gives a
-//!   player the moves of their own token. An element that crosses the
+//!   whatever their right on the board — but her own token's place (T10)
+//!   and, while the scene lets players annotate, what she added there
+//!   (T10b, `board_annotate`). An element that crosses the
 //!   scene's border belongs to it (fails closed). [`touches_scene`] judges
 //!   a room's edit (`board_sight::check`), [`changes_inside`] a file a
 //!   player's window made (`board_sight::lay_over`).
@@ -263,14 +264,20 @@ fn by_id(list: Option<&Value>) -> ById {
 /// window put it).
 #[must_use]
 pub fn changes_inside(disk: &Value, out: &Value) -> bool {
-    changes_inside_but(disk, out, &BTreeSet::new())
+    changes_inside_but(disk, out, &BTreeSet::new(), &BTreeSet::new())
 }
 
 /// [`changes_inside`], the tokens whose move was judged and taken
-/// (`moved`, ADR 0121 T10) left out: a token's place is the one change a
-/// player makes inside a scene.
+/// (`moved`, ADR 0121 T10: their place is all that may differ) and the
+/// annotations the room took (`taken`, T10b: the room's own version, laid in
+/// by `board_annotate::file_annotations`) left out.
 #[must_use]
-pub fn changes_inside_but(disk: &Value, out: &Value, moved: &BTreeSet<String>) -> bool {
+pub fn changes_inside_but(
+    disk: &Value,
+    out: &Value,
+    moved: &BTreeSet<String>,
+    taken: &BTreeSet<String>,
+) -> bool {
     let scenes = scenes_of_canvas(disk);
     if scenes.is_empty() {
         return false;
@@ -295,6 +302,9 @@ pub fn changes_inside_but(disk: &Value, out: &Value, moved: &BTreeSet<String>) -
         let ids: BTreeSet<&String> = was.keys().chain(now.keys()).collect();
         for id in ids {
             let (a, b) = (was.get(id), now.get(id));
+            if !edges && taken.contains(id) {
+                continue;
+            }
             if let (Some(a), Some(b)) = (a, b)
                 && (alike(a, b) || (!edges && moved.contains(id) && alike_but(a, b, &MOVED)))
             {

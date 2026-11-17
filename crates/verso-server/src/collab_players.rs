@@ -1206,22 +1206,22 @@ pub(super) fn update(
         }
         _ => (puts.clone(), ops.clone()),
     };
+    // A table player's token moves, the pause and her annotations (ADR 0121
+    // T10, T10b): the table's facts read once, before the judging.
+    let judge = if !seeding && sh.veiled && scope.is_none() {
+        moves::Judge::of(
+            server,
+            (client, account, &r.path),
+            veil.as_deref(),
+            &room_held.0,
+            &puts_room,
+        )
+    } else {
+        None
+    };
     // The first update of a window that draws the board in is the file's
     // own elements, made of the projection: it goes into the shadow only.
     if !seeding {
-        // A table player's token moves and the pause (ADR 0121 T10): the
-        // table's facts read once, before the judging.
-        let judge = if sh.veiled && scope.is_none() {
-            moves::Judge::of(
-                server,
-                (client, &r.path),
-                veil.as_deref(),
-                &room_held.0,
-                &puts_room,
-            )
-        } else {
-            None
-        };
         let judged = server.service.with_key(&r.key, |ws| {
             let locks = Locks::of(ws, veil.as_deref(), &lang).within(scope.as_ref());
             let run = |m: Option<&crate::board_moves::Moves<'_>>| {
@@ -1296,6 +1296,8 @@ pub(super) fn update(
         _ => "",
     };
     let puts_room = board_sight::lay_back_puts(&puts_room, &room_held.0, base);
+    // Her annotations keep their author, from the session (ADR 0121 T10b).
+    let puts_room = moves::stamped(judge.as_ref(), puts_room, account);
     // One who only sees is shown versions of the shadow's own (`renumber`):
     // her move outranks the room's entry, and takes none of the room's away.
     let (puts_room, dels) = if reads {
@@ -1447,8 +1449,9 @@ pub(super) fn canvas(
         return Ok(());
     };
     let judge = if veiled && scope.is_none() {
-        board_sight::player_reads(&disk.text)
-            .and_then(|d| moves::file_judge(server, (client, &r.path), veil.as_deref(), &d))
+        board_sight::player_reads(&disk.text).and_then(|d| {
+            moves::file_judge(server, (client, &account, &r.path), veil.as_deref(), &d)
+        })
     } else {
         None
     };

@@ -10,7 +10,8 @@
 //! a token or a scene. Only a table's player is judged so: a share's window
 //! at no table moves no token (ADR 0121 item 22) and is told no pause.
 
-use std::collections::{BTreeMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use verso_core::board_move::Play;
 
@@ -30,6 +31,12 @@ pub(super) struct Judge {
     /// The paused scenes; `None` when they could not be read: every scene
     /// then counts as paused (fails closed).
     paused: Option<HashSet<String>>,
+    /// The account whose annotations inside a scene are judged (ADR 0121
+    /// T10b): the table player's (one who only sees the board never reaches
+    /// that judge: her edits are only moves, `reader_may`).
+    annotator: Option<String>,
+    /// The ids the room's check took as her annotations (to be stamped).
+    taken: RefCell<BTreeSet<String>>,
 }
 
 impl Judge {
@@ -38,7 +45,7 @@ impl Judge {
     /// `None` for a window that is no table player's.
     pub(super) fn of(
         server: &Server,
-        (client, board): (&str, &str),
+        (client, account, board): (&str, &str, &str),
         veil: Option<&Veil>,
         room: &Entries,
         notes_of: &[(String, String)],
@@ -66,7 +73,13 @@ impl Judge {
                 .collect()
         });
         let paused = crate::table_pause::paused(server, &folder, &root, board);
-        Some(Self { may, doors, paused })
+        Some(Self {
+            may,
+            doors,
+            paused,
+            annotator: Some(account.to_owned()),
+            taken: RefCell::default(),
+        })
     }
 
     fn door(&self, scene: &str, wall: &str) -> Option<bool> {
@@ -93,9 +106,17 @@ impl Judge {
             paused: &paused,
         };
         let may = |n: &str| self.may(n);
+        let annotator = self
+            .annotator
+            .as_deref()
+            .map(|account| crate::board_annotate::Annotator {
+                account,
+                taken: &self.taken,
+            });
         f(&Moves {
             may_move: &may,
             play: &play,
+            annotator: annotator.as_ref(),
         })
     }
 }
@@ -105,7 +126,7 @@ impl Judge {
 /// room last accepted (`room`).
 pub(super) fn file_judge(
     server: &Server,
-    (client, board): (&str, &str),
+    (client, account, board): (&str, &str, &str),
     veil: Option<&Veil>,
     disk: &serde_json::Value,
 ) -> Option<Judge> {
@@ -129,7 +150,13 @@ pub(super) fn file_judge(
             .collect()
     });
     let paused = crate::table_pause::paused(server, &folder, &root, board);
-    Some(Judge { may, doors, paused })
+    Some(Judge {
+        may,
+        doors,
+        paused,
+        annotator: Some(account.to_owned()),
+        taken: RefCell::default(),
+    })
 }
 
 impl Judge {
@@ -146,9 +173,26 @@ impl Judge {
                 moves: Moves {
                     may_move: m.may_move,
                     play: m.play,
+                    annotator: m.annotator,
                 },
                 accepted: &accepted,
+                room,
             })
         })
+    }
+}
+
+/// The puts of a table player's edit as the room keeps them: what the
+/// room's check took as her annotations stamped with `account` (ADR 0121
+/// T10b, `board_annotate::stamp_puts`). With no judge (a share's window, the
+/// game master), none was taken.
+pub(super) fn stamped(
+    judge: Option<&Judge>,
+    puts: Vec<(String, String)>,
+    account: &str,
+) -> Vec<(String, String)> {
+    match judge {
+        Some(j) => crate::board_annotate::stamp_puts(puts, &j.taken.take(), account),
+        None => puts,
     }
 }

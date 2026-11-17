@@ -1,0 +1,451 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Players' annotations inside a scene as the room's check and the file
+//! laid over see them (ADR 0121 T10b), pure; and the check of one
+//! annotation measured at the scene's bound of 4,000 walls.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Value, json};
+use verso_core::board_move::{PAUSED, Play};
+
+use super::*;
+use crate::board_moves::Moves;
+use crate::board_sight::{GM_KEYS, INSIDE, Op, check_with, see};
+
+const ANA: &str = "acc-ana";
+const BIA: &str = "acc-bia";
+
+fn scene_with(walls: Value, side: i64, annotate: Option<bool>) -> Value {
+    let mut sc = json!({ "version": 1, "grid": { "type": "square", "size": 70 }, "walls": walls });
+    if annotate == Some(false) {
+        sc["annotate"] = json!("off");
+    }
+    json!({ "id": "s", "type": "frame", "x": 0, "y": 0, "width": side, "height": side, "version": 1, "versionNonce": 1,
+        "customData": { "canvas": { "id": "s", "type": "group", "x": 0, "y": 0, "width": side, "height": side,
+            "verso": { "scene": sc } } } })
+}
+
+fn scene(annotate: Option<bool>) -> Value {
+    scene_with(json!({ "version": 1, "segments": [] }), 700, annotate)
+}
+
+fn map() -> Value {
+    json!({ "id": "m", "type": "embeddable", "x": 0, "y": 0, "width": 700, "height": 700, "version": 1, "versionNonce": 1,
+        "frameId": "s", "customData": { "canvas": { "id": "m", "type": "file", "file": "Cripta.png",
+            "x": 0, "y": 0, "width": 700, "height": 700, "verso": { "map": true } } } })
+}
+
+fn stroke(id: &str, x: i64, version: i64, by: Option<&str>) -> Value {
+    let mut v = json!({ "id": id, "type": "freedraw", "x": x, "y": 100, "width": 40, "height": 30,
+        "points": [[0, 0], [20, 15], [40, 30]], "version": version, "versionNonce": version });
+    if let Some(a) = by {
+        v["customData"] = json!({ "verso": { "by": a } });
+    }
+    v
+}
+
+fn card(id: &str, kind: &str, file: Option<&str>, version: i64) -> Value {
+    let mut n = json!({ "id": id, "type": kind, "x": 100, "y": 400, "width": 200, "height": 100 });
+    match file {
+        Some(f) => n["file"] = json!(f),
+        None => n["text"] = json!("lembrar da porta"),
+    }
+    json!({ "id": id, "type": "embeddable", "x": 100, "y": 400, "width": 200, "height": 100,
+        "version": version, "versionNonce": version, "link": "https://verso.invalid/board-node",
+        "customData": { "canvas": n } })
+}
+
+fn key(v: &Value) -> String {
+    format!(
+        "{}\n{}\n{}",
+        v["id"].as_str().unwrap(),
+        v["version"],
+        v["versionNonce"]
+    )
+}
+
+fn room(items: &[Value]) -> Entries {
+    items.iter().map(|v| (key(v), v.to_string())).collect()
+}
+
+/// A player's edit judged by the room's check: `annotator` the account
+/// whose annotations are judged (`None`: none, T10's refusal), `play` the
+/// pause.
+fn checked(
+    r: &Entries,
+    ops: &[Op],
+    annotator: Option<&str>,
+    play: &Play<'_>,
+) -> Result<(), &'static str> {
+    let sight = see(r, &|f| (f == "Barão Zq.md").then(|| "locked".to_owned()));
+    let disk = BTreeMap::new();
+    let lenses: crate::board_sight::Lenses<'_> = (
+        &|f| (f == "Barão Zq.md").then(|| "locked".to_owned()),
+        &|f| f != "Barão Zq.md",
+    );
+    let taken = std::cell::RefCell::default();
+    let a = annotator.map(|account| Annotator {
+        account,
+        taken: &taken,
+    });
+    let m = Moves {
+        may_move: &|_| false,
+        play,
+        annotator: a.as_ref(),
+    };
+    check_with(ops, r, &sight, &disk, lenses, Some(&m))
+}
+
+fn put(v: &Value) -> Op {
+    Op::Put(key(v), v.to_string())
+}
+
+#[test]
+fn a_player_adds_a_drawing_a_text_and_a_notes_card_and_nothing_else() {
+    let r = room(&[scene(None), map()]);
+    let f = Play::FILE;
+    assert_eq!(
+        checked(&r, &[put(&stroke("d", 100, 1, None))], Some(ANA), &f),
+        Ok(())
+    );
+    let mut text = stroke("tx", 100, 1, None);
+    text["type"] = json!("text");
+    text["text"] = json!("porta trancada");
+    assert_eq!(checked(&r, &[put(&text)], Some(ANA), &f), Ok(()));
+    assert_eq!(
+        checked(&r, &[put(&card("c", "text", None, 1))], Some(ANA), &f),
+        Ok(())
+    );
+    assert_eq!(
+        checked(
+            &r,
+            &[put(&card("c", "file", Some("Livre.md"), 1))],
+            Some(ANA),
+            &f
+        ),
+        Ok(())
+    );
+    // Not an annotation: a picture, a link, an image drawn, a group.
+    for (what, v) in [
+        (
+            "a picture's card",
+            card("c", "file", Some("Anexos/aberto.png"), 1),
+        ),
+        ("a link", {
+            let mut l = card("c", "link", None, 1);
+            l["customData"]["canvas"]["url"] = json!("https://example.org");
+            l
+        }),
+        ("an image", {
+            let mut i = stroke("i", 100, 1, None);
+            i["type"] = json!("image");
+            i
+        }),
+        ("a frame", {
+            let mut i = stroke("i", 100, 1, None);
+            i["type"] = json!("frame");
+            i
+        }),
+    ] {
+        assert_eq!(
+            checked(&r, &[put(&v)], Some(ANA), &f),
+            Err(NOT_AN_ANNOTATION),
+            "{what}"
+        );
+    }
+    // A card of a note she does not see: refused as anywhere on the board.
+    assert_eq!(
+        checked(
+            &r,
+            &[put(&card("c", "file", Some("Barão Zq.md"), 1))],
+            Some(ANA),
+            &f
+        ),
+        Err("a card of a file you do not see")
+    );
+    // Her author written by her window: a key only the server writes.
+    assert_eq!(
+        checked(&r, &[put(&stroke("d", 100, 1, Some(ANA)))], Some(ANA), &f),
+        Err(GM_KEYS)
+    );
+    // No annotator (a share's window, one who only sees): T10's refusal.
+    assert_eq!(
+        checked(&r, &[put(&stroke("d", 100, 1, None))], None, &f),
+        Err(INSIDE)
+    );
+    // The map, the game master's: not hers.
+    let mut moved = map();
+    moved["x"] = json!(5);
+    moved["version"] = json!(2);
+    moved["versionNonce"] = json!(2);
+    assert_eq!(checked(&r, &[put(&moved)], Some(ANA), &f), Err(NOT_YOURS));
+}
+
+#[test]
+fn only_its_author_changes_or_deletes_an_annotation() {
+    let r = room(&[
+        scene(None),
+        stroke("mine", 100, 1, Some(ANA)),
+        stroke("hers", 300, 1, Some(BIA)),
+        stroke("gm", 500, 1, None),
+    ]);
+    let f = Play::FILE;
+    // Her own, moved and deleted (served without its author: laid back).
+    let mut mine = stroke("mine", 160, 2, None);
+    let del = Op::Del("mine\n1\n1".to_owned());
+    assert_eq!(
+        checked(&r, &[put(&mine), del.clone()], Some(ANA), &f),
+        Ok(())
+    );
+    mine["isDeleted"] = json!(true);
+    assert_eq!(checked(&r, &[put(&mine), del], Some(ANA), &f), Ok(()));
+    // Another player's and the game master's: refused, in the same words.
+    for id in ["hers", "gm"] {
+        let mut v = stroke(id, 200, 2, None);
+        v["id"] = json!(id);
+        assert_eq!(
+            checked(&r, &[put(&v)], Some(ANA), &f),
+            Err(NOT_YOURS),
+            "{id}"
+        );
+        assert_eq!(
+            checked(&r, &[Op::Del(format!("{id}\n1\n1"))], Some(ANA), &f),
+            Err(NOT_YOURS),
+            "{id}"
+        );
+    }
+    // Bia's is Bia's.
+    let hers = stroke("hers", 330, 2, None);
+    assert_eq!(checked(&r, &[put(&hers)], Some(BIA), &f), Ok(()));
+}
+
+#[test]
+fn the_pause_and_the_switch_refuse_every_annotation() {
+    let paused = |_: &str| true;
+    let play = Play {
+        door: &|_, _| None,
+        paused: &paused,
+    };
+    let r = room(&[scene(None), stroke("mine", 100, 1, Some(ANA))]);
+    assert_eq!(
+        checked(&r, &[put(&stroke("d", 100, 1, None))], Some(ANA), &play),
+        Err(PAUSED)
+    );
+    assert_eq!(
+        checked(&r, &[put(&stroke("mine", 120, 2, None))], Some(ANA), &play),
+        Err(PAUSED)
+    );
+    // Off: T10's refusal, her own included; on again (no key): taken.
+    let off = room(&[scene(Some(false)), stroke("mine", 100, 1, Some(ANA))]);
+    let f = Play::FILE;
+    for v in [stroke("d", 100, 1, None), stroke("mine", 120, 2, None)] {
+        assert_eq!(checked(&off, &[put(&v)], Some(ANA), &f), Err(INSIDE));
+    }
+    let on = room(&[scene(Some(true))]);
+    assert_eq!(
+        checked(&on, &[put(&stroke("d", 100, 1, None))], Some(ANA), &f),
+        Ok(())
+    );
+    // Outside every scene the switch says nothing: K.6 as before.
+    assert_eq!(
+        checked(&off, &[put(&stroke("far", 2000, 1, None))], Some(ANA), &f),
+        Ok(())
+    );
+}
+
+#[test]
+fn what_the_check_took_as_hers_is_stamped_with_her_account_and_nothing_else_is() {
+    let r = room(&[scene(None), stroke("mine", 100, 1, Some(ANA))]);
+    let mine = stroke("mine", 130, 2, Some(ANA));
+    let ops: Vec<Op> = [
+        stroke("d", 100, 1, None),
+        card("c", "file", Some("Livre.md"), 1),
+        stroke("far", 2000, 1, None),
+    ]
+    .iter()
+    .map(put)
+    .collect();
+    // The check, as Bia: what it took inside the scene.
+    let taken = std::cell::RefCell::default();
+    let a = Annotator {
+        account: BIA,
+        taken: &taken,
+    };
+    let m = Moves {
+        may_move: &|_| false,
+        play: &Play::FILE,
+        annotator: Some(&a),
+    };
+    let sight = see(&r, &|_| None);
+    let lenses: crate::board_sight::Lenses<'_> = (&|_| None, &|_| true);
+    assert_eq!(
+        check_with(&ops, &r, &sight, &BTreeMap::new(), lenses, Some(&m)),
+        Ok(())
+    );
+    let ids = taken.take();
+    assert_eq!(ids, BTreeSet::from(["c".to_owned(), "d".to_owned()]));
+    let mut puts: Vec<(String, String)> = ops
+        .iter()
+        .map(|o| match o {
+            Op::Put(k, j) => (k.clone(), j.clone()),
+            Op::Del(_) => unreachable!(),
+        })
+        .collect();
+    // One already hers (her author laid back by the room) keeps it.
+    puts.push((key(&mine), mine.to_string()));
+    let mut ids = ids;
+    ids.insert("mine".to_owned());
+    let out = stamp_puts(puts, &ids, BIA);
+    let by: BTreeMap<String, Option<String>> = out
+        .iter()
+        .map(|(k, j)| {
+            let v: Value = serde_json::from_str(j).unwrap();
+            (
+                k.split('\n').next().unwrap().to_owned(),
+                author_of(&v).map(str::to_owned),
+            )
+        })
+        .collect();
+    assert_eq!(by["d"].as_deref(), Some(BIA));
+    assert_eq!(by["c"].as_deref(), Some(BIA));
+    assert_eq!(by["far"], None, "outside every scene");
+    assert_eq!(by["mine"].as_deref(), Some(ANA), "already hers");
+    // A card's author is under its node's `verso`.
+    let c: Value = serde_json::from_str(&out[1].1).unwrap();
+    assert_eq!(c["customData"]["canvas"]["verso"]["by"], BIA);
+    // Nothing taken: nothing read, nothing stamped.
+    let p = stamp_puts(
+        vec![(key(&stroke("d", 1, 1, None)), "{}".to_owned())],
+        &BTreeSet::new(),
+        ANA,
+    );
+    assert_eq!(p[0].1, "{}");
+}
+
+fn file_of(nodes: Vec<Value>, drawing: Vec<Value>) -> Value {
+    json!({ "nodes": nodes, "edges": [], "verso": { "version": 1, "drawing": drawing } })
+}
+
+fn scene_node() -> Value {
+    scene(None)["customData"]["canvas"].clone()
+}
+
+#[test]
+fn the_file_takes_inside_a_scene_only_what_the_room_took_as_the_room_has_it() {
+    let disk = file_of(vec![scene_node()], vec![stroke("gm", 500, 1, None)]);
+    let r = room(&[
+        scene(None),
+        stroke("gm", 500, 1, None),
+        stroke("ana", 100, 3, Some(ANA)),
+    ]);
+    // Her window's file: her stroke as she was served it (no author), and a
+    // version of it the room never took (moved further).
+    let mut theirs = file_of(
+        vec![scene_node()],
+        vec![stroke("gm", 500, 1, None), stroke("ana", 160, 4, None)],
+    );
+    let taken = file_annotations(&disk, &mut theirs, &r);
+    assert_eq!(taken, BTreeSet::from(["ana".to_owned()]));
+    let laid = &theirs["verso"]["drawing"][1];
+    assert_eq!(laid["x"], 100, "the room's version, not the window's");
+    assert_eq!(author_of(laid), Some(ANA), "with its author");
+    assert!(!crate::board_scene::changes_inside_but(
+        &disk,
+        &theirs,
+        &BTreeSet::new(),
+        &taken
+    ));
+    // A change the room never took (the game master's stroke moved): not
+    // taken, and refused by the scene's rule.
+    let mut theirs = file_of(vec![scene_node()], vec![stroke("gm", 520, 2, None)]);
+    let taken = file_annotations(&disk, &mut theirs, &r);
+    assert!(taken.is_empty());
+    assert!(crate::board_scene::changes_inside_but(
+        &disk,
+        &theirs,
+        &BTreeSet::new(),
+        &taken
+    ));
+    // A stroke the room holds deleted: it leaves the file.
+    let mut gone = stroke("ana", 100, 5, Some(ANA));
+    gone["isDeleted"] = json!(true);
+    let disk2 = file_of(vec![scene_node()], vec![stroke("ana", 100, 3, Some(ANA))]);
+    let r2 = room(&[scene(None), gone]);
+    let mut theirs = file_of(vec![scene_node()], vec![stroke("ana", 100, 3, None)]);
+    let taken = file_annotations(&disk2, &mut theirs, &r2);
+    assert_eq!(taken.len(), 1);
+    assert_eq!(theirs["verso"]["drawing"], json!([]));
+}
+
+/// The room's whole check of one annotation, at the scene's bound of 4,000
+/// walls, 300 cards outside it and 500 players' strokes inside it, as
+/// `collab_players::update` runs it, and its stamp; and the size of a
+/// stroke's message. Run with
+/// `cargo test -p verso-server --release measured_annotation -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement for ADR 0121 T10b: cargo test -p verso-server --release measured_annotation -- --ignored --nocapture"]
+fn measured_annotation_at_four_thousand_walls() {
+    let mut segs = Vec::new();
+    for i in 0..4000 {
+        let (cx, cy) = (f64::from(i % 63) * 110.0, 1000.0 + f64::from(i / 63) * 90.0);
+        segs.push(json!({ "id": format!("w{i}"), "line": [cx, cy, cx + 60.0, cy + 30.0] }));
+    }
+    let mut items = vec![scene_with(
+        json!({ "version": 1, "segments": segs }),
+        7000,
+        None,
+    )];
+    for i in 0..300 {
+        items.push(json!({ "id": format!("c{i}"), "type": "embeddable", "x": 8000 + i * 10, "y": 0, "width": 200, "height": 100,
+            "version": 1, "versionNonce": 1,
+            "customData": { "canvas": { "id": format!("c{i}"), "type": "text", "text": "x", "x": 8000, "y": 0, "width": 200, "height": 100 } } }));
+    }
+    for i in 0..500 {
+        let by = if i % 2 == 0 { ANA } else { BIA };
+        items.push(stroke(&format!("a{i}"), 100 + i, 1, Some(by)));
+    }
+    let r = room(&items);
+    // A stroke of 60 points, as a pen draws it.
+    let mut d = stroke("new", 200, 1, None);
+    d["points"] = json!((0..60).map(|i| [i * 2, (i * 7) % 30]).collect::<Vec<_>>());
+    let ops = [put(&d)];
+    let runs = 50_u32;
+    let t = std::time::Instant::now();
+    for _ in 0..runs {
+        assert!(checked(&r, &ops, Some(ANA), &Play::FILE).is_ok());
+    }
+    let whole = t.elapsed() / runs;
+    let boxes = crate::board_scene::scenes_of_room(&r);
+    let t = std::time::Instant::now();
+    for _ in 0..runs {
+        assert!(judge(&r, "new", Some(&d), (&["s"], &boxes), ANA).is_ok());
+    }
+    let judged = t.elapsed() / runs;
+    let ids = BTreeSet::from(["new".to_owned()]);
+    let t = std::time::Instant::now();
+    let mut stamped = Vec::new();
+    for _ in 0..runs {
+        stamped = stamp_puts(vec![(key(&d), d.to_string())], &ids, ANA);
+    }
+    let stamp = t.elapsed() / runs;
+    // The same check of a stroke outside every scene: what any player's
+    // edit cost before T10b.
+    let far = put(&stroke("far", 9000, 1, None));
+    let t = std::time::Instant::now();
+    for _ in 0..runs {
+        assert!(checked(&r, std::slice::from_ref(&far), Some(ANA), &Play::FILE).is_ok());
+    }
+    let outside = t.elapsed() / runs;
+    let account = "0f8c2a3e-6b1d-4e7a-9c55-2d1e8b7f4a10";
+    let with = stamp_puts(vec![(key(&d), d.to_string())], &ids, account);
+    println!(
+        "MEASURE an annotation at 4,000 walls, 300 cards and 500 strokes: the room's whole check {whole:?} (a stroke outside every scene {outside:?}), of it the annotation's judge {judged:?}; the stamp {stamp:?}; a 60-point stroke {} bytes as sent, {} with its author ({} with a 36-character id); {} stamped",
+        d.to_string().len(),
+        stamped[0].1.len(),
+        with[0].1.len(),
+        stamped.len()
+    );
+}
