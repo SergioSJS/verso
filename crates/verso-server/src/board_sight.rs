@@ -198,6 +198,23 @@ pub fn lay_over(
     lock: &dyn Fn(&str) -> Option<String>,
     sees_file: &dyn Fn(&str) -> bool,
 ) -> Option<Value> {
+    lay_over_with(disk, player, lock, sees_file, None)
+}
+
+/// [`lay_over`], with the player's token moves (ADR 0121 T10): a token
+/// whose place the player's file changed takes that place when `moves` says
+/// the account moves it and the judge takes the move from where the room
+/// last accepted it (`board_moves::file_move`); every other change of a
+/// token, and a move refused, is the disk's. With no `moves`, no token
+/// moves.
+#[must_use]
+pub fn lay_over_with(
+    disk: &Value,
+    player: &Value,
+    lock: &dyn Fn(&str) -> Option<String>,
+    sees_file: &dyn Fn(&str) -> bool,
+    moves: Option<&crate::board_moves::FileMoves<'_>>,
+) -> Option<Value> {
     if !disk.is_object() || !player.is_object() {
         return None;
     }
@@ -209,6 +226,10 @@ pub fn lay_over(
     }
     let before = classes_of(&entries_of_canvas(disk), lock);
     let mut out = disk.clone();
+    // The tokens whose move was taken, and the scenes they were judged in
+    // (read once, only when a move is asked about).
+    let mut moved: BTreeSet<String> = BTreeSet::new();
+    let mut judged_in: Option<Vec<verso_core::board_move::Scene>> = None;
     let id = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_owned);
     use verso_core::canvas_keys::{Kind, brings_unserved, lay_back};
     let lists: [(&str, &str, Kind); 3] = [
@@ -241,12 +262,25 @@ pub fn lay_over(
             };
             placed.insert(i.clone());
             // A scene is the game master's (ADR 0121 Q0), and a token (T4):
-            // the disk's.
+            // the disk's — but for a token's place the player moved it to,
+            // judged (T10).
             if top == "nodes"
                 && (verso_core::canvas_scene::is_scene_value(v)
                     || verso_core::canvas_token::is_token_value(v))
             {
-                merged.push(v.clone());
+                let mut kept = v.clone();
+                if let (Some(m), Some(t)) = (moves, by_id.get(&i))
+                    && verso_core::canvas_token::is_token_value(v)
+                {
+                    let scenes =
+                        judged_in.get_or_insert_with(|| crate::board_moves::scenes_of_canvas(disk));
+                    if let Some((x, y)) = crate::board_moves::file_move(scenes, v, t, m) {
+                        kept["x"] = x;
+                        kept["y"] = y;
+                        moved.insert(i.clone());
+                    }
+                }
+                merged.push(kept);
                 continue;
             }
             match before.class.get(&i) {
@@ -320,8 +354,9 @@ pub fn lay_over(
     if tokens(&out) != tokens(disk) {
         return None;
     }
-    // Inside a scene a player changes nothing (ADR 0121 T1, N-I4).
-    if crate::board_scene::changes_inside(disk, &out) {
+    // Inside a scene a player changes nothing (ADR 0121 T1, N-I4) but
+    // their own tokens' places, judged above (T10).
+    if crate::board_scene::changes_inside_but(disk, &out, &moved) {
         return None;
     }
     // The net: nothing the window sent changed what an element is to the
@@ -433,8 +468,8 @@ const SCENE: &str = "a scene is the game master's";
 const INSIDE: &str = "inside a scene only the game master changes anything";
 
 /// Why a player's edit of a token is refused (ADR 0121 T4): a token is the
-/// game master's to change, move or delete; players move their own tokens
-/// only from T10 (`MoveToken`).
+/// game master's to change, move or delete; a player moves only the place
+/// of a token of a note they edit (T10, `MoveToken`).
 pub const TOKEN: &str = "a token is the game master's";
 
 /// Whether some entry of the room for `id` is a node `is` says yes of.
@@ -467,7 +502,31 @@ pub fn check(
     lock: &dyn Fn(&str) -> Option<String>,
     sees_file: &dyn Fn(&str) -> bool,
 ) -> Result<(), &'static str> {
+    check_with(ops, room, sight, disk, (lock, sees_file), None)
+}
+
+/// What a player's eyes are, to [`check_with`]: the lock of a file they do
+/// not see (as for [`see`]), and whether they see a file.
+pub type Lenses<'a> = (&'a dyn Fn(&str) -> Option<String>, &'a dyn Fn(&str) -> bool);
+
+/// [`check`], with the player's token moves (ADR 0121 item 5, T10): a put
+/// that changes only a token's place (`board_moves::token_move`) of a note
+/// `moves` says the account moves is judged by the one judge
+/// (`verso_core::board_move::judge_move`: the walls, the doors as the table
+/// keeps them, the scene's bounds, the pause) and taken, or refused with
+/// its one answer; any other change of a token is the game master's. With
+/// no `moves`, no token moves. An edit inside a paused scene is refused as
+/// paused (item 20).
+pub fn check_with(
+    ops: &[Op],
+    room: &Entries,
+    sight: &Sight,
+    disk: &BTreeMap<String, Class>,
+    (lock, sees_file): Lenses<'_>,
+    moves: Option<&crate::board_moves::Moves<'_>>,
+) -> Result<(), &'static str> {
     const NOT_YOURS: &str = "an element you do not see";
+    let mut judged_in: Option<Vec<verso_core::board_move::Scene>> = None;
     let unseen =
         |id: &str| sight.unseen(id) || matches!(disk.get(id), Some(Class::Locked | Class::Gone));
     let mut touched: BTreeSet<&str> = BTreeSet::new();
@@ -487,16 +546,58 @@ pub fn check(
             return Err(SCENE);
         }
         if node_in(room, id, verso_core::canvas_token::is_token_value) {
-            return Err(TOKEN);
+            // Their own token's place, judged (T10); anything else of a
+            // token is the game master's. A move puts the token's new
+            // version and takes the older entries it outranks away: those
+            // go with the put that is judged.
+            let Some(m) = moves else {
+                return Err(TOKEN);
+            };
+            let (k, json) = match op {
+                Op::Put(k, json) => (k, json),
+                Op::Del(k) if crate::board_moves::outranked(ops, k) => {
+                    touched.insert(id);
+                    after.remove(k);
+                    continue;
+                }
+                Op::Del(_) => return Err(TOKEN),
+            };
+            let Some((note, from, to)) = crate::board_moves::token_move(room, k, json) else {
+                return Err(TOKEN);
+            };
+            if !(m.may_move)(&note) {
+                return Err(TOKEN);
+            }
+            let scenes = judged_in.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
+            verso_core::board_move::judge_move(scenes, &from, &to, m.play)
+                .map_err(verso_core::board_move::Refused::words)?;
+            let v: Value = serde_json::from_str(json).map_err(|_| "an element that is no JSON")?;
+            let same = |name: &str, want: i64| {
+                v.get(name)
+                    .and_then(Value::as_f64)
+                    .is_some_and(|x| (x - want as f64).abs() < 0.5)
+            };
+            if !same("version", version) || !same("versionNonce", nonce) {
+                return Err("an element that is not its entry's");
+            }
+            touched.insert(id);
+            after.insert(k.clone(), json.clone());
+            continue;
         }
         // Inside a scene a player changes nothing (ADR 0121 T1, N-I4): not
-        // what is there, nor what they put there.
+        // what is there, nor what they put there; while it is paused, said
+        // so (item 20).
         let put = match op {
             Op::Put(_, json) => serde_json::from_str::<Value>(json).ok(),
             Op::Del(_) => None,
         };
-        if crate::board_scene::touches_scene(room, id, put.as_ref(), &scenes) {
-            return Err(INSIDE);
+        if let Some(inside) = crate::board_scene::scene_touched(room, id, put.as_ref(), &scenes) {
+            let paused = moves.is_some_and(|m| inside.iter().any(|s| (m.play.paused)(s)));
+            return Err(if paused {
+                verso_core::board_move::PAUSED
+            } else {
+                INSIDE
+            });
         }
         touched.insert(id);
         match op {

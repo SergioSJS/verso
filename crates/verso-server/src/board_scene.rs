@@ -134,20 +134,64 @@ pub fn touches_scene(
     put: Option<&Value>,
     scenes: &[(String, Box4)],
 ) -> bool {
+    scene_touched(room, id, put, scenes).is_some()
+}
+
+/// The scenes [`touches_scene`] finds the edit in (every one of them, so
+/// that a pause of any is said: ADR 0121 item 20); `None` when it touches
+/// none. An entry that is no JSON, or an element with no place, touches
+/// them all (fails closed).
+#[must_use]
+pub fn scene_touched<'s>(
+    room: &Entries,
+    id: &str,
+    put: Option<&Value>,
+    scenes: &'s [(String, Box4)],
+) -> Option<Vec<&'s str>> {
     if scenes.is_empty() {
-        return false;
+        return None;
     }
-    let held = room.iter().any(|(k, e)| {
-        crate::collab_board::parse_key(k).is_some_and(|(i, _, _)| i == id)
-            && serde_json::from_str::<Value>(e).map_or(true, |e| in_scene(&e, scenes))
-    });
-    held || put.is_some_and(|v| in_scene(v, scenes))
+    let mut hit: Vec<&str> = Vec::new();
+    let mut add = |v: Option<&Value>| {
+        for (sid, b) in scenes {
+            let inside = match v {
+                None => true,
+                Some(v) => {
+                    v.get("frameId").and_then(Value::as_str) == Some(sid.as_str())
+                        || box_of(v).is_none_or(|e| meets(&e, b))
+                }
+            };
+            if inside && !hit.contains(&sid.as_str()) {
+                hit.push(sid);
+            }
+        }
+    };
+    for (k, e) in room {
+        if crate::collab_board::parse_key(k).is_some_and(|(i, _, _)| i == id) {
+            add(serde_json::from_str::<Value>(e).ok().as_ref());
+        }
+    }
+    if let Some(v) = put {
+        add(Some(v));
+    }
+    (!hit.is_empty()).then_some(hit)
 }
 
 /// The keys of an element that are no part of what it is: Excalidraw moves
 /// them by itself. A window's file may also give an element its place in
 /// the stacking order (`index`) anew: no change to what is in a scene.
 const NOISE: [&str; 5] = ["version", "versionNonce", "updated", "seed", "index"];
+
+/// [`NOISE`] and a token's place: what a judged move changes.
+const MOVED: [&str; 7] = [
+    "version",
+    "versionNonce",
+    "updated",
+    "seed",
+    "index",
+    "x",
+    "y",
+];
 
 /// Whether a value says nothing: absent, null, false, zero, empty.
 fn empty(v: Option<&Value>) -> bool {
@@ -184,7 +228,7 @@ fn same(a: &Value, b: &Value) -> bool {
 }
 
 /// Whether an element is, in substance, the same in both, `noise` aside.
-fn alike_but(a: &Value, b: &Value, noise: &[&str]) -> bool {
+pub(crate) fn alike_but(a: &Value, b: &Value, noise: &[&str]) -> bool {
     let strip = |v: &Value| {
         let mut v = v.clone();
         if let Some(m) = v.as_object_mut() {
@@ -219,6 +263,14 @@ fn by_id(list: Option<&Value>) -> ById {
 /// window put it).
 #[must_use]
 pub fn changes_inside(disk: &Value, out: &Value) -> bool {
+    changes_inside_but(disk, out, &BTreeSet::new())
+}
+
+/// [`changes_inside`], the tokens whose move was judged and taken
+/// (`moved`, ADR 0121 T10) left out: a token's place is the one change a
+/// player makes inside a scene.
+#[must_use]
+pub fn changes_inside_but(disk: &Value, out: &Value, moved: &BTreeSet<String>) -> bool {
     let scenes = scenes_of_canvas(disk);
     if scenes.is_empty() {
         return false;
@@ -244,7 +296,7 @@ pub fn changes_inside(disk: &Value, out: &Value) -> bool {
         for id in ids {
             let (a, b) = (was.get(id), now.get(id));
             if let (Some(a), Some(b)) = (a, b)
-                && alike(a, b)
+                && (alike(a, b) || (!edges && moved.contains(id) && alike_but(a, b, &MOVED)))
             {
                 continue;
             }

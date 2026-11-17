@@ -105,7 +105,12 @@ pub(crate) async fn collab_command(
             "the game master chooses between the board and the file",
         ));
     }
-    if typing && !writes {
+    // A table player who only sees a board moves their own tokens' places
+    // in its room (ADR 0121 T10, `MoveToken`): their edits and the file
+    // their window makes of them reach the room, which takes nothing else
+    // of theirs (`collab_players::update`, `canvas`).
+    let moves_only = board_of_a_player && matches!(cmd, "collab_update" | "collab_canvas");
+    if typing && !writes && !moves_only {
         return Err(refused("you may only read this folder"));
     }
     // A note a player does not edit is one it sees, or is not there.

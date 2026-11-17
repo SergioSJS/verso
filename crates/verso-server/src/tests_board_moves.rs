@@ -1,0 +1,432 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Players move their own tokens (ADR 0121 item 5, step T10), against a
+//! real server: Ana edits the board and her sheet (`Livre.md`), Bia only
+//! sees the board and edits the same sheet. Each moves a token of that note
+//! — only its place, inside its scene — and the one judge
+//! (`verso_core::board_move`) refuses a move through a wall or a shut door,
+//! out of the scene, of a token whose note they do not edit, and every move
+//! while the game master paused the scene; the game master moves anything.
+//! A canary per write path of item 5's table.
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+use verso_core::board_move::{BLOCKED, PAUSED};
+use yrs::Doc;
+
+use crate::access::{Level, NodeSet};
+use crate::board_sight::TOKEN;
+use crate::collab_board::{self, tests::put};
+use crate::tests_board_players::{
+    Copy, PATH, access, canvas_of, disk, edited, exchange, hear, join, refused, seeded, send, sv,
+};
+use crate::tests_campaign::{Mesa, mesa};
+
+/// The walls' ids and the shut door's: never told a player.
+const LEAKS: &[&str] = &["zqwall", "zqdoor"];
+
+fn scene() -> Value {
+    json!({ "id": "s", "type": "group", "label": "Cripta", "x": 0, "y": 0, "width": 700, "height": 700,
+        "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 70 },
+            "walls": { "version": 1, "segments": [
+                { "id": "zqwall", "line": [350, 0, 350, 280] },
+                { "id": "zqdoor", "line": [350, 280, 350, 350], "door": {} },
+                { "id": "zqwall2", "line": [350, 350, 350, 700], "blocks": "move" }
+            ] } } } })
+}
+
+fn token(id: &str, file: &str, x: i64, y: i64) -> Value {
+    json!({ "id": id, "type": "file", "file": file, "x": x, "y": y, "width": 70, "height": 70,
+        "verso": { "token": { "size": 1, "name": "Heroína", "bar": false, "state": "badly" } } })
+}
+
+fn file() -> String {
+    json!({ "nodes": [scene(), token("t-ana", "Livre.md", 70, 280), token("t-aberta", "Aberta.md", 210, 70),
+        token("t-out", "Livre.md", 1000, 0)], "edges": [], "verso": { "version": 1 } })
+    .to_string()
+}
+
+/// The elements the game master's window draws of that file: the scene a
+/// frame, the tokens in it.
+fn elements() -> Vec<(&'static str, Value)> {
+    let card = |n: Value, i: &str, frame: bool| {
+        let mut e = json!({ "type": "embeddable", "x": n["x"], "y": n["y"], "width": n["width"],
+            "height": n["height"], "index": i, "link": "https://verso.invalid/board-node",
+            "customData": { "canvas": n } });
+        if frame {
+            e["frameId"] = json!("s");
+        }
+        e
+    };
+    vec![
+        (
+            "s",
+            json!({ "type": "frame", "x": 0, "y": 0, "width": 700, "height": 700, "name": "Cripta",
+                "index": "a0", "customData": { "canvas": scene() } }),
+        ),
+        (
+            "t-ana",
+            card(token("t-ana", "Livre.md", 70, 280), "a1", true),
+        ),
+        (
+            "t-aberta",
+            card(token("t-aberta", "Aberta.md", 210, 70), "a2", true),
+        ),
+        (
+            "t-out",
+            card(token("t-out", "Livre.md", 1000, 0), "a3", false),
+        ),
+    ]
+}
+
+/// The table: Ana edits the board, Bia sees it; both edit the sheet
+/// `Livre.md`; the game master's window draws the board into its room.
+async fn staged() -> (Mesa, Doc) {
+    let mut m = mesa().await;
+    let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
+    access(&m, &[(&ana_id, Level::Edit)]);
+    let sheet = NodeSet {
+        whole: Level::See,
+        rows: [(ana_id, Level::Edit), (bia_id, Level::Edit)]
+            .into_iter()
+            .collect(),
+    };
+    m.r.server.db.access_put(&m.id, "Livre.md", sheet).unwrap();
+    crate::campaign::forget(&m.r.server, &m.id);
+    let made = m
+        .owner
+        .call(
+            "create_file",
+            json!({ "path": PATH, "base64": STANDARD.encode(file()) }),
+        )
+        .await;
+    assert!(made.get("ok").is_some(), "{made}");
+    let (_, copy, _) = join(&mut m.owner, &[]).await;
+    let mut updates: Vec<Vec<u8>> = elements()
+        .into_iter()
+        .map(|(id, e)| put(&copy.doc, id, 1, 5, &e))
+        .collect();
+    updates.push(seeded(&copy.doc));
+    let seed = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
+    let (sent, _) = send(&mut m.owner, &seed, &[]).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+    (m, copy.doc)
+}
+
+/// A move of `id` in the window's copy to (x, y), at `version`.
+fn moved(c: &Copy, id: &str, (x, y): (i64, i64), version: i64) -> Vec<u8> {
+    let mut e = c
+        .element(id)
+        .unwrap_or_else(|| panic!("{id} not in the copy"));
+    e["x"] = json!(x);
+    e["y"] = json!(y);
+    let u = put(&c.doc, id, version, 40 + version, &e);
+    yrs::merge_updates_v1([u.as_slice(), edited(&c.doc, version).as_slice()]).unwrap()
+}
+
+/// A window's move tried as a window makes it after a refusal: the room's
+/// state taken in anew, then the move (a refused edit is never in the
+/// room's document, and an edit built on it is one the room cannot read).
+async fn attempt(
+    win: &mut crate::tests_campaign::Win,
+    id: &str,
+    to: (i64, i64),
+    version: i64,
+) -> Value {
+    let (_, c, _) = join(win, LEAKS).await;
+    send(win, &moved(&c, id, to, version), LEAKS).await.0
+}
+
+fn said(v: &Value) -> &str {
+    v["err"]["message"].as_str().unwrap_or_default()
+}
+
+async fn door(m: &mut Mesa, open: bool) {
+    let r = m
+        .owner
+        .call(
+            "table_doors_edit",
+            json!({ "board": PATH, "change": { "kind": "set", "scene": "s", "wall": "zqdoor", "open": open, "locked": false } }),
+        )
+        .await;
+    assert!(r.get("ok").is_some(), "{r}");
+}
+
+async fn pause(m: &mut Mesa, paused: bool) -> Value {
+    m.owner
+        .call(
+            "table_pause_set",
+            json!({ "board": PATH, "scene": "s", "paused": paused }),
+        )
+        .await
+}
+
+/// The board's file once the room has written it (a room writes a moment
+/// after the last change): its token `id`'s `x`, when it is `want` or the
+/// wait ran out.
+async fn written_x(m: &mut Mesa, id: &str, want: i64) -> Value {
+    let mut x = Value::Null;
+    for _ in 0..40 {
+        let d = disk(m).await;
+        x = d["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id)
+            .unwrap()["x"]
+            .clone();
+        if x == want {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    x
+}
+
+/// The game master's copy of the room, after what it heard.
+async fn gm_x(m: &mut Mesa, gm: &Doc, id: &str) -> Value {
+    let heard = hear(&mut m.owner, 300, &[]).await;
+    Copy::take_into(gm, &heard);
+    collab_board::elements(gm)[id]["x"].clone()
+}
+
+#[test]
+fn a_player_moves_her_own_token_and_walls_doors_bounds_and_the_pause_judge_it() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        let (joined, ana, _) = join(&mut m.ana, LEAKS).await;
+        assert_eq!(joined["ok"]["read_only"], false, "{joined}");
+
+        // One cell right, in the open: taken, and the game master's room has it.
+        let (got, _) = send(&mut m.ana, &moved(&ana, "t-ana", (140, 280), 2), LEAKS).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        assert_eq!(gm_x(&mut m, &gm, "t-ana").await, 140);
+
+        // Through the wall, and through the door the file starts shut:
+        // blocked, said as one word, never where.
+        for (what, to) in [("the wall", (420, 70)), ("the shut door", (420, 280))] {
+            let got = attempt(&mut m.ana, "t-ana", to, 3).await;
+            assert!(refused(&got), "{what}: {got}");
+            assert_eq!(said(&got), BLOCKED, "{what}");
+        }
+        // The game master opens the door (the table keeps it): taken.
+        door(&mut m, true).await;
+        let got = attempt(&mut m.ana, "t-ana", (420, 280), 3).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        assert_eq!(gm_x(&mut m, &gm, "t-ana").await, 420);
+
+        // Out of the scene, a token of hers outside any scene, a token of a
+        // note she does not edit, anything but the place: refused.
+        let got = attempt(&mut m.ana, "t-ana", (700, 280), 4).await;
+        assert_eq!(said(&got), BLOCKED, "out of the scene: {got}");
+        let got = attempt(&mut m.ana, "t-out", (1070, 0), 2).await;
+        assert_eq!(said(&got), BLOCKED, "in no scene: {got}");
+        let got = attempt(&mut m.ana, "t-aberta", (280, 70), 2).await;
+        assert_eq!(said(&got), TOKEN, "not her note's token: {got}");
+        let (_, ana, _) = join(&mut m.ana, LEAKS).await;
+        let mut renamed = ana.element("t-ana").unwrap();
+        renamed["x"] = json!(490);
+        renamed["customData"]["canvas"]["verso"]["token"]["name"] = json!("Outra");
+        let (got, _) = send(&mut m.ana, &put(&ana.doc, "t-ana", 4, 44, &renamed), LEAKS).await;
+        assert_eq!(said(&got), TOKEN, "more than the place: {got}");
+
+        // The game master pauses the scene: every viewer is told, her move
+        // is refused as paused, she cannot pause or go on herself.
+        let p = pause(&mut m, true).await;
+        assert_eq!(p["ok"]["scenes"], json!(["s"]), "{p}");
+        for win in [&mut m.ana, &mut m.bia] {
+            let heard = hear(win, 300, LEAKS).await;
+            let told = heard.iter().find(|e| e["event"] == "table-pause");
+            assert_eq!(
+                told.map(|e| e["payload"]["scenes"].clone()),
+                Some(json!(["s"])),
+                "{heard:?}"
+            );
+            let read = win.call("table_pauses", json!({ "board": PATH })).await;
+            assert_eq!(read["ok"]["scenes"], json!(["s"]), "{read}");
+        }
+        let got = attempt(&mut m.ana, "t-ana", (490, 280), 4).await;
+        assert_eq!(said(&got), PAUSED, "{got}");
+        let mine = m
+            .ana
+            .call(
+                "table_pause_set",
+                json!({ "board": PATH, "scene": "s", "paused": false }),
+            )
+            .await;
+        assert!(refused(&mine), "{mine}");
+        // The game master moves anything, paused or not.
+        let mut e = collab_board::elements(&gm)["t-ana"].clone();
+        e["x"] = json!(560);
+        let (got, _) = send(&mut m.owner, &put(&gm, "t-ana", 9, 90, &e), &[]).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        // Going on: her move, from where he put it, is taken.
+        let p = pause(&mut m, false).await;
+        assert_eq!(p["ok"]["scenes"], json!([]), "{p}");
+        let (_, ana, _) = join(&mut m.ana, LEAKS).await;
+        assert_eq!(ana.element("t-ana").unwrap()["x"], 560);
+        let (got, _) = send(&mut m.ana, &moved(&ana, "t-ana", (630, 280), 10), LEAKS).await;
+        assert!(got.get("ok").is_some(), "{got}");
+    });
+}
+
+#[test]
+fn a_player_who_only_sees_the_board_moves_her_own_token_and_nothing_else() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let before = disk(&mut m).await;
+        let (joined, bia, _) = join(&mut m.bia, LEAKS).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        // Her token's place: taken.
+        let (got, _) = send(&mut m.bia, &moved(&bia, "t-ana", (140, 280), 2), LEAKS).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        // A token of a note she does not edit: refused as any player's.
+        let got = attempt(&mut m.bia, "t-aberta", (280, 70), 2).await;
+        assert_eq!(said(&got), TOKEN, "{got}");
+        // Her move and anything else in one edit: refused whole.
+        let (_, bia, _) = join(&mut m.bia, LEAKS).await;
+        let mut scene = bia.element("s").unwrap();
+        scene["x"] = json!(5);
+        let both = yrs::merge_updates_v1([
+            moved(&bia, "t-ana", (210, 280), 3).as_slice(),
+            put(&bia.doc, "s", 2, 70, &scene).as_slice(),
+        ])
+        .unwrap();
+        let (got, _) = send(&mut m.bia, &both, LEAKS).await;
+        assert_eq!(said(&got), crate::collab::players::READS_ONLY, "{got}");
+
+        // The game master's window leaves: the file is made of hers, and
+        // takes nothing of it but her token's place.
+        let left = m.owner.call("collab_leave", json!({ "path": PATH })).await;
+        assert!(left.get("ok").is_some(), "{left}");
+        let (_, bia, _) = join(&mut m.bia, LEAKS).await;
+        let mut theirs = canvas_of(&bia.doc);
+        // What her file says of the scene is not taken (she was served it cut).
+        theirs["nodes"][0]["label"] = json!("zqrenamed");
+        let (got, _) = exchange(
+            &mut m.bia,
+            "collab_canvas",
+            json!({ "path": PATH, "at": sv(&bia.doc), "json": theirs.to_string() }),
+            LEAKS,
+        )
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+        assert_eq!(written_x(&mut m, "t-ana", 140).await, 140);
+        let after = disk(&mut m).await;
+        let node = |c: &Value, id: &str| {
+            c["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|n| n["id"] == id)
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(node(&after, "s"), node(&before, "s"));
+        assert_eq!(node(&after, "t-aberta"), node(&before, "t-aberta"));
+        assert!(!after.to_string().contains("zqrenamed"));
+    });
+}
+
+#[test]
+fn every_write_path_of_a_tokens_place_ends_in_the_judge() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let (_, ana, _) = join(&mut m.ana, LEAKS).await;
+        let mut whole = disk(&mut m).await;
+        whole["nodes"][1]["x"] = json!(490);
+
+        // A device's move held while the door was shut, arriving after the
+        // game master opened it: judged at arrival, taken; and the other way.
+        let late = moved(&ana, "t-ana", (420, 280), 2);
+        door(&mut m, true).await;
+        let (got, _) = send(&mut m.ana, &late, LEAKS).await;
+        assert!(
+            got.get("ok").is_some(),
+            "arriving with the door open: {got}"
+        );
+        let back = moved(&ana, "t-ana", (280, 280), 3);
+        door(&mut m, false).await;
+        let (got, _) = send(&mut m.ana, &back, LEAKS).await;
+        assert_eq!(said(&got), BLOCKED, "arriving with the door shut: {got}");
+
+        // The whole file, by her window, her device or her history: a board
+        // is never written whole by a player (ADR 0113 H), so no position
+        // reaches it unjudged (`verso mcp` reaches the server only as these).
+        let text = whole.to_string();
+        let w = m
+            .ana
+            .call(
+                "write_text",
+                json!({ "path": PATH, "text": text, "revision": "x" }),
+            )
+            .await;
+        assert!(w.get("err").is_some(), "write_text: {w}");
+        let w = m
+            .ana
+            .call(
+                "write_board",
+                json!({ "path": PATH, "text": text, "revision": "x" }),
+            )
+            .await;
+        assert!(w.get("err").is_some(), "write_board: {w}");
+        let w = m
+            .ana
+            .call(
+                "history_restore",
+                json!({ "path": PATH, "id": "0", "revision": "x" }),
+            )
+            .await;
+        assert!(w.get("err").is_some(), "history_restore: {w}");
+
+        // The file her window makes, the game master away: a place the room
+        // never accepted (back through the shut door) is not taken; the
+        // place the room accepted is.
+        let left = m.owner.call("collab_leave", json!({ "path": PATH })).await;
+        assert!(left.get("ok").is_some(), "{left}");
+        let (_, ana, _) = join(&mut m.ana, LEAKS).await;
+        let mut theirs = canvas_of(&ana.doc);
+        let at = theirs["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|n| n["id"] == "t-ana")
+            .unwrap();
+        assert_eq!(theirs["nodes"][at]["x"], 420);
+        theirs["nodes"][at]["x"] = json!(210);
+        let (got, _) = exchange(
+            &mut m.ana,
+            "collab_canvas",
+            json!({ "path": PATH, "at": sv(&ana.doc), "json": theirs.to_string() }),
+            LEAKS,
+        )
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+        assert_eq!(
+            written_x(&mut m, "t-ana", 210).await,
+            70,
+            "through the shut door, never accepted"
+        );
+        // One cell on, in the room: taken; the file of it takes the place.
+        let (got, _) = send(&mut m.ana, &moved(&ana, "t-ana", (490, 280), 5), LEAKS).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let (_, ana, _) = join(&mut m.ana, LEAKS).await;
+        let theirs = canvas_of(&ana.doc);
+        let (got, _) = exchange(
+            &mut m.ana,
+            "collab_canvas",
+            json!({ "path": PATH, "at": sv(&ana.doc), "json": theirs.to_string() }),
+            LEAKS,
+        )
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+        assert_eq!(
+            written_x(&mut m, "t-ana", 490).await,
+            490,
+            "the place the room accepted"
+        );
+    });
+}

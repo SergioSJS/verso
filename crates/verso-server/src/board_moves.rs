@@ -1,0 +1,257 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A player's token moves, as the board's room and its file see them (ADR
+//! 0121 item 5, step T10). Pure: entries and boards in, answers out. The
+//! judging itself is `verso_core::board_move::judge_move`, the one judge
+//! every write path of a token's place ends in:
+//!
+//! | Write path | Here |
+//! |---|---|
+//! | The room: a drop, a key press | [`token_move`] reads the put as a move; `board_sight::check_with` judges it |
+//! | The file a player's window made of its shadow (`collab_canvas`) | `board_sight::lay_over_with` judges each token whose place changed, from the place the room last accepted |
+//! | The file of a window that only sees the board | [`lay_moves`]: the tokens' places only, judged, the rest the disk's |
+//! | A device's move that arrives late | the room's path, judged at arrival |
+//!
+//! **What a move is** (N-B2): a put of a token's element that changes only
+//! its `x` and `y` (and the versions Excalidraw keeps), of a token whose
+//! note the account edits (`Action::MoveToken`).
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+use verso_core::board_move::{Play, Rect, Scene, judge_move, rect_of};
+
+use crate::board_sight::{Entries, key_of, latest_of, node};
+
+/// What a move may change of a token's element beside its place.
+const MOVE_NOISE: [&str; 6] = ["version", "versionNonce", "updated", "seed", "x", "y"];
+
+/// How a player's moves are judged: whether the account moves the token of
+/// a note (`Action::MoveToken`, asked of the note's path) and how the table
+/// plays the scenes now (doors, pause).
+pub struct Moves<'a> {
+    pub may_move: &'a dyn Fn(&str) -> bool,
+    pub play: &'a Play<'a>,
+}
+
+/// [`Moves`] for a file laid over: also where the room last accepted each
+/// token (`None`: the disk's place).
+pub struct FileMoves<'a> {
+    pub moves: Moves<'a>,
+    pub accepted: &'a dyn Fn(&str) -> Option<Rect>,
+}
+
+fn num(v: &Value, k: &str) -> Option<f64> {
+    v.get(k).and_then(Value::as_f64).filter(|x| x.is_finite())
+}
+
+/// An element's or a node's box.
+#[must_use]
+pub fn rect(v: &Value) -> Option<Rect> {
+    Some(rect_of(
+        num(v, "x")?,
+        num(v, "y")?,
+        num(v, "width").unwrap_or(0.0),
+        num(v, "height").unwrap_or(0.0),
+    ))
+}
+
+/// The token's note: the file its card shows (a face-only token has none,
+/// and no player moves it).
+fn note_of(token: &Value) -> Option<&str> {
+    token.get("file").and_then(Value::as_str)
+}
+
+/// The put `json` at the room's key `key` as a move: the token's note, its
+/// box as the room last accepted it, its box now. `None` when it is not
+/// one: no token held in the room, or anything but its place changed. The
+/// put is read with the keys the player was never served laid back (they
+/// were served the token cut, `verso_core::canvas_token`), so an honest
+/// move compares equal but for its place.
+#[must_use]
+pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect, Rect)> {
+    let (id, _, _) = key_of(key)?;
+    let was = latest_of(room, id)?;
+    let token = node(&was).filter(|n| verso_core::canvas_token::is_token_value(n))?;
+    let note = note_of(token)?.to_owned();
+    let mut now: Value =
+        serde_json::from_str(&crate::board_sight::lay_back_put(key, json, room)).ok()?;
+    // The token's own keys she was never served (its state while the bar is
+    // off, a later step's): hers is the cut of the room's, and the room's
+    // stand.
+    if let (Some(w), Some(n)) = (
+        was.pointer("/customData/canvas"),
+        now.pointer_mut("/customData/canvas"),
+    ) {
+        let mut cut = w.clone();
+        verso_core::canvas_token::cut_value(&mut cut);
+        if n.pointer("/verso/token") == cut.pointer("/verso/token")
+            && let Some(t) = n.pointer_mut("/verso/token")
+        {
+            *t = w["verso"]["token"].clone();
+        }
+    }
+    if now.get("id").and_then(Value::as_str) != Some(id)
+        || !crate::board_scene::alike_but(&was, &now, &MOVE_NOISE)
+    {
+        return None;
+    }
+    let from = rect(&was)?;
+    let to = rect_of(
+        num(&now, "x")?,
+        num(&now, "y")?,
+        from[2] - from[0],
+        from[3] - from[1],
+    );
+    Some((note, from, to))
+}
+
+/// The scenes of a room as the judge needs them: each scene node's latest
+/// entry, its box as its element stands now, its walls relative to it.
+#[must_use]
+pub fn scenes_of_room(room: &Entries) -> Vec<Scene> {
+    let mut latest: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
+    for (k, e) in room {
+        if let Some((id, v, n)) = key_of(k)
+            && latest.get(id).is_none_or(|(lv, ln, _)| (v, n) > (*lv, *ln))
+        {
+            latest.insert(id, (v, n, e));
+        }
+    }
+    let mut out = Vec::new();
+    for (id, (_, _, json)) in latest {
+        // Only a scene's entry is read whole: the rest is skipped by a look
+        // at its text first.
+        if !json.contains("\"scene\"") {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(json) else {
+            continue;
+        };
+        let Some(n) = node(&v).filter(|n| verso_core::canvas_scene::is_scene_value(n)) else {
+            continue;
+        };
+        let Some(r) = rect(&v) else { continue };
+        let scene = n.get("verso").and_then(|x| x.get("scene"));
+        out.push(Scene::of(id, (r[0], r[1], r[2] - r[0], r[3] - r[1]), scene));
+    }
+    out
+}
+
+/// The scenes of a board file.
+#[must_use]
+pub fn scenes_of_canvas(canvas: &Value) -> Vec<Scene> {
+    canvas["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Scene::of_node)
+        .collect()
+}
+
+/// The place a player's file gives the disk's token `disk_node`, when it
+/// moved it there and the move is judged and taken: its `x` and `y` as the
+/// file wrote them (a whole number stays one).
+#[must_use]
+pub fn file_move(
+    scenes: &[Scene],
+    disk_node: &Value,
+    theirs: &Value,
+    m: &FileMoves<'_>,
+) -> Option<(Value, Value)> {
+    let was = rect(disk_node)?;
+    let (x, y) = (num(theirs, "x")?, num(theirs, "y")?);
+    if (x - was[0]).abs() < 1e-6 && (y - was[1]).abs() < 1e-6 {
+        return None;
+    }
+    let id = disk_node.get("id").and_then(Value::as_str)?;
+    let note = note_of(disk_node)?;
+    if !(m.moves.may_move)(note) {
+        return None;
+    }
+    let from = (m.accepted)(id).unwrap_or(was);
+    let to = rect_of(x, y, was[2] - was[0], was[3] - was[1]);
+    judge_move(scenes, &from, &to, m.moves.play).ok()?;
+    Some((theirs["x"].clone(), theirs["y"].clone()))
+}
+
+/// The board file of a window that only sees the board (ADR 0121 item 6,
+/// T10): the disk's, but for the places of the tokens it moved, each judged
+/// ([`file_move`]). Nothing else of theirs is taken — their window was
+/// served a projection (a text card's secret blocks left out), never
+/// theirs to write back.
+#[must_use]
+pub fn lay_moves(disk: &Value, theirs: &Value, m: &FileMoves<'_>) -> Value {
+    let mut out = disk.clone();
+    let scenes = scenes_of_canvas(disk);
+    let by_id: BTreeMap<&str, &Value> = theirs["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| Some((n.get("id")?.as_str()?, n)))
+        .collect();
+    if let Some(nodes) = out.get_mut("nodes").and_then(Value::as_array_mut) {
+        for n in nodes {
+            if !verso_core::canvas_token::is_token_value(n) {
+                continue;
+            }
+            let Some(t) = n
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|i| by_id.get(i))
+            else {
+                continue;
+            };
+            if let Some((x, y)) = file_move(&scenes, n, t, m) {
+                n["x"] = x;
+                n["y"] = y;
+            }
+        }
+    }
+    out
+}
+
+/// Whether the room's entry `key` is one a put among `ops` outranks: a
+/// later version of the same element (a move takes its older entries away
+/// as it puts the new one).
+#[must_use]
+pub fn outranked(ops: &[crate::board_sight::Op], key: &str) -> bool {
+    let Some((id, v, n)) = key_of(key) else {
+        return false;
+    };
+    ops.iter().any(|o| match o {
+        crate::board_sight::Op::Put(k, _) => {
+            key_of(k).is_some_and(|(i, pv, pn)| i == id && (pv, -pn) > (v, -n))
+        }
+        crate::board_sight::Op::Del(_) => false,
+    })
+}
+
+/// Whether every change of a window that only sees the board is a move of
+/// a token's place (ADR 0121 item 6's seam, T10): no seeding, no fact but
+/// its count of edits, no removal, nothing but tokens' `x` and `y`. The
+/// move is then judged as any player's (`board_sight::check_with`).
+#[must_use]
+pub fn only_moves(
+    puts: &[(String, String)],
+    dels: &[String],
+    facts: &[&str],
+    room: &Entries,
+) -> bool {
+    let ops: Vec<crate::board_sight::Op> = puts
+        .iter()
+        .map(|(k, v)| crate::board_sight::Op::Put(k.clone(), v.clone()))
+        .collect();
+    dels.iter().all(|k| outranked(&ops, k))
+        && facts.iter().all(|k| k.starts_with("edit:"))
+        && !puts.is_empty()
+        && puts
+            .iter()
+            .all(|(k, json)| token_move(room, k, json).is_some())
+}
+
+#[cfg(test)]
+#[path = "board_moves_tests.rs"]
+mod tests;

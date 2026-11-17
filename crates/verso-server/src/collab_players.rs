@@ -63,6 +63,8 @@ use crate::scope::Scope;
 use crate::share_board;
 use crate::state::Server;
 
+#[path = "collab_players_moves.rs"]
+mod moves;
 #[path = "collab_players_read.rs"]
 mod read;
 pub use read::READS_ONLY;
@@ -1100,11 +1102,6 @@ pub(super) fn update(
     let Some(sh) = r.readers.players.by.get_mut(&shadow) else {
         return Err(refused("join the board first"));
     };
-    // A player who only sees the board changes nothing of it (ADR 0121 T2):
-    // refused whole, before anything of it is read into the shadow.
-    if sh.read_only && !reader_may(bytes) {
-        return Err(refused(READS_ONLY));
-    }
     let veil = veil_for(server, &r.key, account, sh.veiled)?;
     let lang = sh.lang.clone();
     let scope = sh.scope.clone();
@@ -1181,6 +1178,13 @@ pub(super) fn update(
             Op::Put(k, _) | Op::Del(k) => !is_echo(k),
         })
         .collect();
+    // A player who only sees the board changes nothing of it (ADR 0121 T2)
+    // but their own tokens' places (T10): anything else is refused whole,
+    // before anything of it reaches the room; the moves are judged below
+    // as every player's are.
+    if sh.read_only && !reader_may(seeding, (&puts, &dels), &facts_put, &room_held.0) {
+        return Err(refused(READS_ONLY));
+    }
     // What the room is given of it: the share's paths joined to the share's
     // (`share_board.rs`), so that an edit can name nothing outside it.
     let (puts_room, ops_room) = match (&scope, seeding) {
@@ -1204,16 +1208,35 @@ pub(super) fn update(
     // The first update of a window that draws the board in is the file's
     // own elements, made of the projection: it goes into the shadow only.
     if !seeding {
+        // A table player's token moves and the pause (ADR 0121 T10): the
+        // table's facts read once, before the judging.
+        let judge = if sh.veiled && scope.is_none() {
+            moves::Judge::of(
+                server,
+                (client, &r.path),
+                veil.as_deref(),
+                &room_held.0,
+                &puts_room,
+            )
+        } else {
+            None
+        };
         let judged = server.service.with_key(&r.key, |ws| {
             let locks = Locks::of(ws, veil.as_deref(), &lang).within(scope.as_ref());
-            Ok(board_sight::check(
-                &ops_room,
-                &room_held.0,
-                &sh.sight,
-                &sh.disk,
-                &|f| locks.text(f),
-                &|f| locks.sees(f),
-            ))
+            let run = |m: Option<&crate::board_moves::Moves<'_>>| {
+                board_sight::check_with(
+                    &ops_room,
+                    &room_held.0,
+                    &sh.sight,
+                    &sh.disk,
+                    (&|f| locks.text(f), &|f| locks.sees(f)),
+                    m,
+                )
+            };
+            Ok(match &judge {
+                Some(j) => j.run(|m| run(Some(m))),
+                None => run(None),
+            })
         })?;
         if let Err(why) = judged {
             crate::log::warn(&format!(
@@ -1358,10 +1381,9 @@ pub(super) fn canvas(
     let Some(account) = r.readers.players.account_of(client) else {
         return Err(refused("join the board first"));
     };
-    // One that only sees it never makes its file (ADR 0121 T2).
-    if r.readers.players.reads_only(client) {
-        return Err(refused(READS_ONLY));
-    }
+    // One that only sees it makes its file of nothing but its tokens'
+    // places (ADR 0121 T2, T10): laid on the disk's below.
+    let reads_only = r.readers.players.reads_only(client);
     // A window that sees the whole board and may type makes the file of it
     // itself. One that only reads (a phone as a reader) never will.
     if r.clients
@@ -1416,14 +1438,35 @@ pub(super) fn canvas(
     let Ok(veil) = veil_for(server, &r.key, &account, veiled) else {
         return Ok(());
     };
+    let judge = if veiled && scope.is_none() {
+        board_sight::player_reads(&disk.text)
+            .and_then(|d| moves::file_judge(server, (client, &r.path), veil.as_deref(), &d))
+    } else {
+        None
+    };
+    let room_now = read_doc(&r.doc).map(|h| h.0).unwrap_or_default();
+    if reads_only {
+        // Only a table player who only sees: the tokens' places, judged.
+        let (Some(j), Some(d)) = (&judge, board_sight::player_reads(&disk.text)) else {
+            return Err(refused(READS_ONLY));
+        };
+        let file = j.run_file(&room_now, |m| crate::board_moves::lay_moves(&d, &theirs, m));
+        if file != d {
+            r.board.keep_now(&r.doc, file.to_string())?;
+        }
+        return Ok(());
+    }
     let laid = server.service.with_key(&r.key, |ws| {
         let locks = Locks::of(ws, veil.as_deref(), &lang).within(scope.as_ref());
-        Ok(board_sight::lay_over_text(
-            &disk.text,
-            &theirs,
-            &|f| locks.text(f),
-            &|f| locks.sees(f),
-        ))
+        let lay = |m: Option<&crate::board_moves::FileMoves<'_>>| {
+            board_sight::player_reads(&disk.text).and_then(|d| {
+                board_sight::lay_over_with(&d, &theirs, &|f| locks.text(f), &|f| locks.sees(f), m)
+            })
+        };
+        Ok(match &judge {
+            Some(j) => j.run_file(&room_now, |m| lay(Some(m))),
+            None => lay(None),
+        })
     })?;
     match laid {
         Some(file) => r.board.keep_now(&r.doc, file.to_string()),

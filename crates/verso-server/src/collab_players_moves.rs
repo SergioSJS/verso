@@ -1,0 +1,154 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! What the board's room asks before it judges a player's token move (ADR
+//! 0121 item 5, step T10): whether the account moves the token of each note
+//! an edit names (`Action::MoveToken`), the doors as the table keeps them
+//! and the paused scenes (item 20) — read once per edit, before the judging,
+//! from the rules and the server's database, and only when the edit touches
+//! a token or a scene. Only a table's player is judged so: a share's window
+//! at no table moves no token (ADR 0121 item 22) and is told no pause.
+
+use std::collections::{BTreeMap, HashSet};
+
+use verso_core::board_move::Play;
+
+use crate::access::{Action, Kind};
+use crate::board_moves::{FileMoves, Moves, token_move};
+use crate::board_sight::Entries;
+use crate::campaign::Veil;
+use crate::state::Server;
+
+/// The table's facts for one edit.
+pub(super) struct Judge {
+    /// Whether the account moves the token of each note asked about.
+    may: BTreeMap<String, bool>,
+    /// The doors the table keeps, by (scene, wall); `None` when they could
+    /// not be read: every door then counts as shut (fails closed).
+    doors: Option<BTreeMap<(String, String), bool>>,
+    /// The paused scenes; `None` when they could not be read: every scene
+    /// then counts as paused (fails closed).
+    paused: Option<HashSet<String>>,
+}
+
+impl Judge {
+    /// The facts for an edit of `client`, a window of `account` in a shadow
+    /// of the board `board`, whose puts are `puts` (by the room's keys):
+    /// `None` for a window that is no table player's.
+    pub(super) fn of(
+        server: &Server,
+        (client, board): (&str, &str),
+        veil: Option<&Veil>,
+        room: &Entries,
+        notes_of: &[(String, String)],
+    ) -> Option<Self> {
+        let veil = veil?;
+        let root = veil.table(board)?.root.clone();
+        let folder = veil.folder.clone();
+        let mut may = BTreeMap::new();
+        for (k, json) in notes_of {
+            if let Some((note, _, _)) = token_move(room, k, json) {
+                may.entry(note.clone()).or_insert_with(|| {
+                    crate::access::may_client_id(
+                        server,
+                        client,
+                        Action::MoveToken,
+                        &note,
+                        Kind::Note,
+                    )
+                });
+            }
+        }
+        let doors = server.db.doors_of(&folder, &root, board).ok().map(|rows| {
+            rows.into_iter()
+                .map(|d| ((d.scene, d.wall), d.open))
+                .collect()
+        });
+        let paused = crate::table_pause::paused(server, &folder, &root, board);
+        Some(Self { may, doors, paused })
+    }
+
+    fn door(&self, scene: &str, wall: &str) -> Option<bool> {
+        match &self.doors {
+            Some(d) => d.get(&(scene.to_owned(), wall.to_owned())).copied(),
+            None => Some(false),
+        }
+    }
+
+    fn paused(&self, scene: &str) -> bool {
+        self.paused.as_ref().is_none_or(|p| p.contains(scene))
+    }
+
+    fn may(&self, note: &str) -> bool {
+        self.may.get(note).copied().unwrap_or(false)
+    }
+
+    /// The judging of a room's edit with these facts.
+    pub(super) fn run<T>(&self, f: impl FnOnce(&Moves<'_>) -> T) -> T {
+        let door = |s: &str, w: &str| self.door(s, w);
+        let paused = |s: &str| self.paused(s);
+        let play = Play {
+            door: &door,
+            paused: &paused,
+        };
+        let may = |n: &str| self.may(n);
+        f(&Moves {
+            may_move: &may,
+            play: &play,
+        })
+    }
+}
+
+/// The facts for a file a window made of its shadow: the account's
+/// `MoveToken` asked of every token's note the file names, the places the
+/// room last accepted (`room`).
+pub(super) fn file_judge(
+    server: &Server,
+    (client, board): (&str, &str),
+    veil: Option<&Veil>,
+    disk: &serde_json::Value,
+) -> Option<Judge> {
+    let veil = veil?;
+    let root = veil.table(board)?.root.clone();
+    let folder = veil.folder.clone();
+    let mut may = BTreeMap::new();
+    for n in disk["nodes"].as_array().into_iter().flatten() {
+        if !verso_core::canvas_token::is_token_value(n) {
+            continue;
+        }
+        if let Some(note) = n.get("file").and_then(serde_json::Value::as_str) {
+            may.entry(note.to_owned()).or_insert_with(|| {
+                crate::access::may_client_id(server, client, Action::MoveToken, note, Kind::Note)
+            });
+        }
+    }
+    let doors = server.db.doors_of(&folder, &root, board).ok().map(|rows| {
+        rows.into_iter()
+            .map(|d| ((d.scene, d.wall), d.open))
+            .collect()
+    });
+    let paused = crate::table_pause::paused(server, &folder, &root, board);
+    Some(Judge { may, doors, paused })
+}
+
+impl Judge {
+    /// [`Judge::run`] for a file laid over: the places the room accepted
+    /// last are where each move is judged from.
+    pub(super) fn run_file<T>(&self, room: &Entries, f: impl FnOnce(&FileMoves<'_>) -> T) -> T {
+        let accepted = |id: &str| {
+            crate::board_sight::latest_of(room, id)
+                .as_ref()
+                .and_then(crate::board_moves::rect)
+        };
+        self.run(|m| {
+            f(&FileMoves {
+                moves: Moves {
+                    may_move: m.may_move,
+                    play: m.play,
+                },
+                accepted: &accepted,
+            })
+        })
+    }
+}

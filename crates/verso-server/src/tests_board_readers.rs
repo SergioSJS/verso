@@ -236,11 +236,18 @@ fn every_edit_of_a_player_who_only_sees_the_board_is_refused() {
             let (sent, _) = send(&mut m.bia, &u, READER_LEAKS).await;
             assert!(refused(&sent), "{what}: {sent}");
         }
+        // The file her window makes of the room is taken for her tokens'
+        // places alone (ADR 0121 T10): answered, and it changes nothing
+        // (the file is checked unchanged below).
+        let (got, _) = exchange(
+            &mut m.bia,
+            "collab_canvas",
+            json!({ "path": PATH, "at": sv(&bia.doc), "json": canvas_of(&bia.doc).to_string() }),
+            READER_LEAKS,
+        )
+        .await;
+        assert!(got.get("err").is_none(), "collab_canvas: {got}");
         for (cmd, args) in [
-            (
-                "collab_canvas",
-                json!({ "path": PATH, "at": sv(&bia.doc), "json": canvas_of(&bia.doc).to_string() }),
-            ),
             ("collab_save", json!({ "path": PATH })),
             ("collab_resolve", json!({ "path": PATH, "keep": "mine" })),
             (
@@ -275,7 +282,8 @@ fn every_edit_of_a_player_who_only_sees_the_board_is_refused() {
         assert!(got.get("err").is_some(), "{got}");
 
         // The room itself refuses her too, past the connection's check: her
-        // shadow is read-only (the seam T10's own-token move will use).
+        // shadow is read-only, and lets through only a move of her own
+        // token's place (ADR 0121 T10).
         let (client, key) = bias_window(&m);
         let server = std::sync::Arc::clone(&m.r.server);
         let direct = crate::collab::update(
@@ -297,10 +305,9 @@ fn every_edit_of_a_player_who_only_sees_the_board_is_refused() {
             &sv(&bia.doc),
             canvas_of(&bia.doc).to_string(),
         );
-        assert_eq!(
-            made.err().map(|e| e.message),
-            Some(crate::collab::players::READS_ONLY.to_owned())
-        );
+        // Her file is the tokens' places only, and the game master's
+        // window is in the room to make the file itself: nothing taken.
+        assert!(made.is_ok(), "{made:?}");
 
         // Every command of the contract, swept: no canary in what she hears.
         let id = m.id.clone();

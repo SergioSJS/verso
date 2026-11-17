@@ -20,14 +20,20 @@ use crate::board_sight::{Class, Entries, Sight};
 pub const READS_ONLY: &str =
     "you only see this board: it follows the game master's live, and you change nothing of it";
 
-/// Whether a window in a read-only shadow may make the edit `bytes`: never,
-/// now. The seam of ADR 0121 step T10: a player who only sees the board
-/// will move their own token (`MoveToken`, item 5, Q3) — that move, and
+/// Whether a window in a read-only shadow may make an edit: only a move of
+/// a token's place (ADR 0121 step T10: a player who only sees the board
+/// moves their own token, `MoveToken`, item 5, Q3) — that move, and
 /// nothing else, is let through here, then judged as every edit is
-/// (`board_sight::check`, the walls, the pause). Not built (T2 builds the
-/// shadow only).
-pub(super) fn reader_may(_bytes: &[u8]) -> bool {
-    false
+/// (`board_sight::check_with`: whose token, the walls, the pause). No
+/// seeding, no removal, no fact but the count of edits.
+pub(super) fn reader_may(
+    seeding: bool,
+    (puts, dels): (&[(String, String)], &[String]),
+    facts: &[(String, yrs::Any)],
+    room: &Entries,
+) -> bool {
+    let facts: Vec<&str> = facts.iter().map(|(k, _)| k.as_str()).collect();
+    !seeding && crate::board_moves::only_moves(puts, dels, &facts, room)
 }
 
 /// How often, at most, the read-only shadows of a room follow it: a
