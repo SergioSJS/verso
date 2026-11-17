@@ -2,14 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Players annotate inside a scene (ADR 0121 step T10b), as the server's
-// end-to-end test: a real `verso serve`, a game master and a player who
-// edits the board, in their own browsers. She draws a rectangle inside the
-// scene with Excalidraw's own tool; the game master's board holds it with
-// her account as its author, hers never with one; a change of his card is
-// refused and said, never whose it is; the pause refuses her stroke; his
-// switch "Players may annotate here" turned off refuses it too; and his
-// "Clear the players' annotations" takes hers off her board.
+// Players annotate inside a scene (ADR 0121 steps T10b and T10c), as the
+// server's end-to-end test: a real `verso serve`, a game master and a
+// player who edits the board, in their own browsers. She draws a rectangle
+// inside the scene with Excalidraw's own tool; the game master's board holds
+// it with her account as its author, hers never with one; a change of his
+// card is refused and said, never whose it is; the pause refuses her stroke;
+// his switch "Players may annotate here" turned off refuses it too; and his
+// "Clear the players' annotations" takes hers off her board. A player who
+// only sees the board (T10c) draws inside the scene too, never his card;
+// outside the scene she changes nothing.
 
 import { expect, test } from "@playwright/test";
 import { ADMIN, account, api, invoke, signedIn } from "./access-helpers.mjs";
@@ -59,7 +61,7 @@ const nudge = (page, id) =>
     a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === i ? { ...e, x: e.x + 30, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)), captureUpdate: "IMMEDIATELY" });
   }, id);
 
-test("a player annotates inside a scene, only her own, and the game master's pause, switch and clearing hold", async ({ browser, page: gm }, info) => {
+test("a player annotates inside a scene, never the game master's items, and his pause, switch and clearing hold", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(240_000);
   const tag = `notes-${info.project.name}`;
@@ -91,7 +93,7 @@ test("a player annotates inside a scene, only her own, and the game master's pau
 
     // His card, changed by her: refused, said, never whose.
     await nudge(ana.page, "mestre");
-    await expect(ana.page.locator("#status")).toHaveText("Dentro da cena você muda só o que você mesmo pôs.", { timeout: 30_000 });
+    await expect(ana.page.locator("#status")).toHaveText("Dentro da cena os jogadores mudam só o que os jogadores puseram.", { timeout: 30_000 });
     await expect.poll(() => gm.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "mestre")?.x)).toBe(420);
 
     // Paused: her new stroke is refused as paused.
@@ -124,6 +126,55 @@ test("a player annotates inside a scene, only her own, and the game master's pau
     await gm.getByTestId("board-scene-clear").click();
     await gm.getByTestId("board-scene-clear-yes").click();
     await expect.poll(async () => (await rectangles(ana.page)).length, { timeout: 30_000 }).toBe(0);
+  } finally {
+    for (const c of opened) await c.close().catch(() => {});
+  }
+});
+
+test("a player who only sees the board annotates inside the scene, and nothing outside it", async ({ browser, page: gm }, info) => {
+  test.skip(info.project.name !== "chromium", "a room follows a window in front");
+  test.setTimeout(240_000);
+  const tag = `notes-reader-${info.project.name}`;
+  const opened = [];
+  try {
+    await gm.context().addInitScript(() => {
+      window.__VERSO_TEST__ = {};
+    });
+    await signedIn(gm, ADMIN.email, ADMIN.password);
+    const folder = await api(gm, "POST", "/api/folders", { name: `Anotações ${tag}` });
+    await gm.goto(`/?folder=${folder.id}`);
+    await expect(gm.locator("#folder")).toHaveText(`Anotações ${tag}`, { timeout: 30_000 });
+    const laid = await invoke(gm, "board_text", { json: BOARD });
+    expect(await invoke(gm, "create_file", { path: "Cena.canvas", base64: Buffer.from(laid).toString("base64") })).toBe("Cena.canvas");
+    await invoke(gm, "campaign_make", { root: "" });
+    const bia = await account(browser, gm, { email: `bia-${tag}@verso.test`, name: "Bia", password: "a senha da bia", folder: folder.id, role: "reader" });
+    opened.push(bia.context);
+    await invoke(gm, "access_set", { paths: ["Cena.canvas"], change: { kind: "set", set: { whole: "see", rows: [] }, secret_name: null } });
+    await openBoard(gm, folder.id, "Cena");
+    await openBoard(bia.page, folder.id, "Cena");
+    // Her board draws (the switch is on), though she only sees it.
+    await expect.poll(() => bia.page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled), { timeout: 30_000 }).toBe(false);
+
+    // Inside the scene, with Excalidraw's own tool: the game master holds it, with her as its author.
+    await drawRectangle(bia.page, [100, 100]);
+    // Its size as her board's zoom made it (about 60).
+    await expect.poll(async () => (await rectangles(gm)).filter((r) => Math.abs(r.width - 60) <= 4).length, { timeout: 30_000 }).toBe(1);
+    expect((await rectangles(gm))[0].by).toMatch(/^[A-Za-z0-9_-]{8,}$/);
+    // His card: refused, said, his still.
+    await nudge(bia.page, "mestre");
+    await expect(bia.page.locator("#status")).toHaveText("Dentro da cena os jogadores mudam só o que os jogadores puseram.", { timeout: 30_000 });
+    await expect.poll(() => gm.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "mestre")?.x)).toBe(420);
+    // Outside the scene: never sent, gone from her board, said.
+    await drawRectangle(bia.page, [800, 100]);
+    await expect(bia.page.locator("#status")).toHaveText("Você só vê este quadro: fora de uma cena onde os jogadores podem anotar, você não muda nada.", { timeout: 30_000 });
+    await expect.poll(async () => (await rectangles(bia.page)).length, { timeout: 30_000 }).toBe(1);
+    expect((await rectangles(gm)).length).toBe(1);
+    // His switch off: her board is read-only again.
+    await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
+    await gm.getByTestId("board-tool-scene").click();
+    await gm.getByTestId("board-scene-annotate").uncheck();
+    await gm.getByTestId("board-scene-apply").click();
+    await expect.poll(() => bia.page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled), { timeout: 30_000 }).toBe(true);
   } finally {
     for (const c of opened) await c.close().catch(() => {});
   }

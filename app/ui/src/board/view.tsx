@@ -53,6 +53,7 @@ import { DrawingPreview, DrawingView } from "./drawing";
 import { FONT_ID, fontReady, fontsOf } from "./fonts";
 import { useCardButtons, useCardPreview, useHintSlot, useMenuName, useTidyContextMenu, useToolbarSlot, useToolsBelow } from "./hooks";
 import { useOverlays } from "./overlays";
+import { readerAnnotating } from "./annotations";
 import { useSceneFixes } from "./arrows";
 import {
   backgroundOf,
@@ -177,6 +178,10 @@ function Board({
   const [showOutline, setShowOutline] = useState(false);
   const [annotations, setAnnotations] = useState(false);
   const [elements, setElements] = useState<readonly El[]>([]);
+  // One who only sees the board draws in a scene whose switch is on (ADR 0121 T10c).
+  const annotating = readerAnnotating(host.room, readOnly && !newer, elements);
+  const annotatingRef = useRef(annotating);
+  annotatingRef.current = annotating;
   const [selected, setSelected] = useState<string[]>([]);
   /** Bumped when the folder changes: the cards draw their notes again. */
   const [tick, setTick] = useState(0);
@@ -503,7 +508,7 @@ function Board({
 
   const flush = useCallback((): Promise<void> => {
     const a = api.current;
-    if (!a || readOnly || reading.current || !alive.current) return Promise.resolve();
+    if (!a || (readOnly && !annotatingRef.current) || reading.current || !alive.current) return Promise.resolve();
     noteUser();
     // In a room the board saves nothing itself: what it changed goes to the
     // room, which writes the file.
@@ -666,7 +671,7 @@ function Board({
         // What goes out, and the window's memory of what it has held (for
         // "new items hidden"): taken at every change, room or not.
         const out = born.outgoing(hideLocal(els, shownTrace.current));
-        if (host.room && !readOnly && !reading.current) {
+        if (host.room && (!readOnly || annotatingRef.current) && !reading.current) {
           host.room.scene(out as unknown as El[], state.viewBackgroundColor, edited.current, state.selectedElementsAreBeingDragged ? (state.selectedElementIds as Record<string, true>) : undefined);
           edited.current = false;
         }
@@ -1268,7 +1273,7 @@ function Board({
             onChange={onChange}
             onPointerUpdate={host.room ? (p) => host.room?.pointer(p.pointer.x, p.pointer.y, p.pointer.tool, p.button) : undefined}
             theme={dark ? "dark" : "light"}
-            viewModeEnabled={readOnly || asReader !== null}
+            viewModeEnabled={(readOnly && !annotating) || asReader !== null}
             langCode={host.lang.toLowerCase().startsWith("pt") ? "pt-BR" : "en"}
             validateEmbeddable={(link: string) => link === MARKER}
             onLinkOpen={(element, event) => {

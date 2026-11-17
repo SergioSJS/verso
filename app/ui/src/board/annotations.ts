@@ -2,21 +2,24 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Players' annotations inside a scene, the window's half (ADR 0121 step
-// T10b, Status item 17). Inside a scene a table player who edits the board
-// adds drawings, text and a note's card; the server stamps each with its
-// author (`verso.by` of a card's node, `customData.verso.by` of a drawn
-// element: the account id, from the session, never from a window) and
-// judges every change: only the author changes or deletes it, the game
-// master and a co-game-master anything. A player is never told whose an
-// annotation is (the projection leaves the author out); the game master's
-// window, served the board whole, reads it to count and clear the players'
-// annotations of a scene. The game master's switch "Players may annotate
-// here" is the scene's `annotate`: absent, on; `"off"`, off. Pure: no DOM,
-// no IO.
+// Players' annotations inside a scene, the window's half (ADR 0121 steps
+// T10b and T10c, Status item 17). Inside a scene a table player — one who
+// edits the board, and one who only sees it (T10c) — adds drawings, text
+// and a note's card; the server stamps each with its author (`verso.by` of
+// a card's node, `customData.verso.by` of a drawn element: the account id,
+// from the session, never from a window) and judges every change: the
+// players' annotations are free among the table's players (any of them
+// changes or deletes any of them, T10c), the game master's items are his.
+// A player is never told whose an annotation is, nor whether one is a
+// player's (the projection leaves the author out): her window learns it by
+// a refusal. The game master's window, served the board whole, reads it to
+// count and clear the players' annotations of a scene. The game master's
+// switch "Players may annotate here" is the scene's `annotate`: absent, on;
+// `"off"`, off. Pure: no DOM, no IO.
 
 import { type El, nodeData } from "./model";
-import { type Box, type Scene } from "./scene";
+import type { BoardRoomLink } from "./types";
+import { type Box, type Scene, sceneOf } from "./scene";
 
 /** The key the server stamps an annotation's author under. */
 export const AUTHOR = "by";
@@ -66,4 +69,56 @@ export function annotationsIn(els: readonly El[], id: string, box: Box): string[
     if (typeof container === "string" && ids.has(container)) ids.add(e.id);
   }
   return [...ids];
+}
+
+/** The drawn elements a player adds inside a scene (the server's
+ *  `board_annotate::DRAWN`). */
+const DRAWN = new Set(["freedraw", "rectangle", "ellipse", "diamond", "arrow", "line", "text"]);
+
+/** Whether an element is of a kind players add inside a scene, as the
+ *  server reads it (`board_annotate::is_annotation`): a drawn stroke, shape
+ *  or text, a text card, a card of a note. */
+export function isAnnotationKind(e: El): boolean {
+  if (!isRecord(e.customData?.["canvas"])) return DRAWN.has(e.type);
+  const n = nodeData(e);
+  if (!n || e.type !== "embeddable" || "fromNode" in n) return false;
+  const v = isRecord(n["verso"]) ? n["verso"] : {};
+  if (["scene", "token", "pin", "map", "secret"].some((k) => k in v)) return false;
+  if (n.type === "text") return true;
+  return n.type === "file" && typeof n["file"] === "string" && n["file"].toLowerCase().endsWith(".md");
+}
+
+/** The scenes players may annotate in now (the switch on), from the
+ *  board's elements: each one's frame id and box. */
+export function openScenes(els: readonly El[]): { id: string; box: Box }[] {
+  const out: { id: string; box: Box }[] = [];
+  for (const e of els) {
+    if (e.isDeleted || e.type !== "frame") continue;
+    const s = sceneOf(nodeData(e));
+    if (s && annotates(s)) out.push({ id: e.id, box: { x: e.x, y: e.y, width: e.width, height: e.height } });
+  }
+  return out;
+}
+
+const inOne = (e: El, open: readonly { id: string; box: Box }[]): boolean =>
+  open.some((s) => e.frameId === s.id || meets({ x: e.x, y: e.y, width: e.width, height: e.height }, s.box));
+
+/** Whether the window of one who only sees the board sends its change of
+ *  `e` (T10c; `was`: the room's version, none for a new element): an
+ *  annotation's kind lying in a scene players may annotate in, as the
+ *  room's version lay. The room judges it all the same
+ *  (`board_annotate::reader_annotates`, then the judge); what is not sent
+ *  takes the room's version again. */
+export function readerSends(e: El, was: El | undefined, open: readonly { id: string; box: Box }[]): boolean {
+  return isAnnotationKind(e) && inOne(e, open) && (!was || inOne(was, open));
+}
+
+/** Whether one who only sees the board (`room.reader`; `reads`: her board
+ *  is read-only, and of this build) draws now (ADR 0121 T10c): some scene
+ *  of `els` lets players annotate. The room is told those scenes, so that
+ *  her window sends only her annotations there. */
+export function readerAnnotating(room: BoardRoomLink | null | undefined, reads: boolean, els: readonly El[]): boolean {
+  const open = reads && room?.reader === true ? openScenes(els) : [];
+  room?.annotateIn?.(open);
+  return open.length > 0;
 }

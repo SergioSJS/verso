@@ -2,14 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// What players' annotations inside a scene say (ADR 0121 step T10b), in both
-// of the interface's languages (ADR 0035): the game master's switch and his
-// "clear" action in the scene's dialog, and the room's refusals of a
-// player's change inside a scene. A refusal never says whose a thing is.
+// What players' annotations inside a scene say (ADR 0121 steps T10b and
+// T10c), in both of the interface's languages (ADR 0035): the game master's
+// switch and his "clear" action in the scene's dialog, and the room's
+// refusals of a player's change inside a scene. A refusal never says which
+// player a thing is of: the players' annotations are free among them
+// (T10c), and what is not theirs inside a scene is the game master's.
 
 const pt = {
   annotate: "Jogadores podem anotar aqui",
-  annotateHint: "Desenhos, textos e cartões de notas que os jogadores põem dentro da cena. Cada um muda só o que pôs; você muda tudo. Desligado, só você muda algo na cena.",
+  annotateHint: "Desenhos, textos e cartões de notas que os jogadores põem dentro da cena, também quem só vê o quadro. Qualquer jogador muda ou apaga o que os jogadores puseram; o que é seu fica só seu. Desligado, só você muda algo na cena.",
   clear: (n: number) => (n === 1 ? "Limpar 1 anotação dos jogadores" : `Limpar ${n} anotações dos jogadores`),
   clearNone: "Os jogadores não anotaram nada nesta cena",
   clearTitle: "Apaga da cena o que os jogadores desenharam, escreveram ou puseram nela; o que é seu fica",
@@ -17,14 +19,16 @@ const pt = {
   clearYes: "Apagar",
   clearNo: "Manter",
   cleared: (n: number, scene: string) => (n === 1 ? `1 anotação dos jogadores apagada da cena ${scene}.` : `${n} anotações dos jogadores apagadas da cena ${scene}.`),
-  notYours: "Dentro da cena você muda só o que você mesmo pôs.",
+  notPlayers: "Dentro da cena os jogadores mudam só o que os jogadores puseram.",
+  outside: "Você só vê este quadro: fora de uma cena onde os jogadores podem anotar, você não muda nada.",
+  heldWords: "Este cartão tem palavras que você não vê: você o move, as palavras ficam.",
   notAnAnnotation: "Dentro da cena os jogadores põem só desenhos, textos e cartões de notas.",
   inside: "Dentro desta cena só o mestre muda algo agora.",
 };
 
 const en: typeof pt = {
   annotate: "Players may annotate here",
-  annotateHint: "Drawings, text and note cards the players put inside the scene. Each changes only what they put; you change anything. Off, only you change anything in the scene.",
+  annotateHint: "Drawings, text and note cards the players put inside the scene, those who only see the board too. Any player changes or deletes what the players put; what is yours stays yours. Off, only you change anything in the scene.",
   clear: (n) => (n === 1 ? "Clear 1 of the players' annotations" : `Clear the players' ${n} annotations`),
   clearNone: "The players have annotated nothing in this scene",
   clearTitle: "Deletes from the scene what the players drew, wrote or put in it; what is yours stays",
@@ -32,7 +36,9 @@ const en: typeof pt = {
   clearYes: "Delete",
   clearNo: "Keep",
   cleared: (n, scene) => (n === 1 ? `1 of the players' annotations deleted from the scene ${scene}.` : `The players' ${n} annotations deleted from the scene ${scene}.`),
-  notYours: "Inside the scene you change only what you put there yourself.",
+  notPlayers: "Inside the scene players change only what players put there.",
+  outside: "You only see this board: outside a scene where players may annotate, you change nothing.",
+  heldWords: "This card holds words you are not shown: you move it, its words stay.",
   notAnAnnotation: "Inside the scene players put only drawings, text and note cards.",
   inside: "Inside this scene only the game master changes anything now.",
 };
@@ -47,7 +53,10 @@ export function annotateStrings(lang: string): AnnotateStrings {
  *  room's answer (`board_annotate` and `board_sight` in the server). */
 export function refusedInsideLine(why: string, lang: string): string | null {
   const s = annotateStrings(lang);
-  if (why.startsWith("not yours")) return s.notYours;
+  // "not yours": the words of a server before T10c.
+  if (why.startsWith("not the players'") || why.startsWith("not yours")) return s.notPlayers;
+  if (why.startsWith("you only see this board")) return s.outside;
+  if (why.startsWith("a text card holds words")) return s.heldWords;
   if (why.startsWith("not an annotation")) return s.notAnAnnotation;
   if (why.startsWith("inside a scene")) return s.inside;
   return null;

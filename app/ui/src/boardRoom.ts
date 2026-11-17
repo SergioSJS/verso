@@ -28,12 +28,17 @@ import { type Ruler, rulerOf } from "./board/ruler";
 import { canvasOf, changedElements, entryKey, Layouts, mergeScene, outrankedKeys, parseKey, type Rank, rankOf, resolve, sameSubstance, sendable, unsent } from "./board/roomModel";
 import { nodeData } from "./board/model";
 import { isToken } from "./board/token";
+import { readerSends } from "./board/annotations";
+import type { Box } from "./board/scene";
 import { answerOf, type MoveAnswer } from "./board/tokenMove";
 
 /** The origin of this window's own changes to the room's document. */
 const LOCAL = "board";
 /** How often the board's changes go out while a person draws. */
 const PUSH_EVERY = 60;
+/** The room's words to one who only sees the board, for an edit of hers
+ *  it never takes (`collab_players_read.rs`, READS_ONLY). */
+const READS_ONLY_WORDS = "you only see this board: it follows the game master's live, and you change nothing of it";
 /** How long the room's state rests before this window hands it the file. */
 const CANVAS_AFTER = 250;
 /** How many times in a row the board's own change to an element it took
@@ -321,7 +326,23 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
 
   /** Whether this window's version of `e` is its own, still on its way. */
   mine(e: El): boolean {
-    return this.writable && (!this.adopting || this.keep.has(e.id)) && unsent(e, this.known);
+    const sends = this.writable || (!this.back.has(e.id) && this.sends(e, undefined));
+    return sends && (!this.adopting || this.keep.has(e.id)) && unsent(e, this.known);
+  }
+
+  /** The scenes this window, which only sees the board, may annotate in
+   *  now (ADR 0121 T10c): the view's, as its elements say. */
+  private open_: readonly { id: string; box: Box }[] = [];
+  /** What her board changed that takes the room's version again. */
+  private back = new Set<string>();
+  /** Whether one who only sees the board sends her change of `e`: an
+   *  annotation where she may annotate, or a token's move (the room judges
+   *  both: whose token, the walls, the pause, the switch). */
+  private sends(e: El, was: El | undefined): boolean {
+    return this.open_.length > 0 && (isToken(nodeData(e)) || readerSends(e, was, this.open_));
+  }
+  annotateIn(open: readonly { id: string; box: Box }[] | null): void {
+    this.open_ = !this.writable && this.reader && open ? open : [];
   }
 
   /** The board changed: what it changed goes to the room, in a moment.
@@ -329,7 +350,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
    *  write; what the board adjusts by itself rides along). */
   scene(scene: readonly El[], background: string, user: boolean, dragging?: Readonly<Record<string, true>>): void {
     // Out of the room for good (closed, left): the board is drawn again.
-    if (!this.writable || !this.open) return;
+    // One who only sees the board says only a person's edit, and only where
+    // she may annotate (ADR 0121 T10c).
+    if (!(this.writable || (this.open_.length > 0 && user)) || !this.open) return;
     this.dragging = dragging ?? null;
     if (user) this.edited = true;
     // The room's state is on its way: kept, and sent after it is in.
@@ -360,9 +383,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // by itself since (`pushSoon`).
     const p = this.pending ?? this.last;
     this.pending = null;
-    if (!p || !this.writable || !this.open) return;
+    if (!p || !(this.writable || this.open_.length > 0) || !this.open) return;
     const held = this.resolved();
-    const changed = changedElements(p.scene, this.known).filter((e) => {
+    let changed = changedElements(p.scene, this.known).filter((e) => {
       // A player's token being dragged goes on its drop, never on the way:
       // the drop is the move the room judges (ADR 0121 T10, item 10).
       if (this.shadow && this.dragging?.[e.id] && isToken(nodeData(e))) return false;
@@ -379,11 +402,17 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       this.known.set(e.id, rankOf(e));
       return false;
     });
+    if (!this.writable && !this.readerSplit(changed, held, p.user)) return;
+    if (!this.writable) changed = changed.filter((e) => this.sends(e, held.get(e.id)));
     const bg = p.background === "transparent" ? "" : p.background;
     // The background is the person's to change, never the board loading.
     const bgChanged = p.user && this.seeded && (typeof this.meta.get("background") === "string" ? this.meta.get("background") : (backgroundOf(this.base()) ?? "")) !== bg;
     if (changed.length > 0 || bgChanged) {
       // A deletion jumps ahead of any move made meanwhile (roomModel.ts).
+      // One who only sees the board sends hers as a move goes (T10c).
+      this.movesAlone = !this.writable;
+      if (!this.writable) this.movedToken = true;
+      try {
       this.doc.transact(() => {
         for (const e of changed) {
           this.layouts.sent(e, held.get(e.id));
@@ -394,6 +423,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
         if (bgChanged) this.meta.set("background", bg);
         if (p.user) this.meta.set(`edit:${this.doc.clientID}`, ++this.edits);
       }, LOCAL);
+      } finally {
+        this.movesAlone = false;
+      }
       if (p.user) for (const e of changed) this.selfMade.delete(e.id);
     }
     // What the board shows that is not the room's winner, and is not a
@@ -429,6 +461,26 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       if (n <= MISSING_MOST) behind.add(id);
     }
     if (behind.size > 0) this.pull(behind, undefined);
+  }
+
+  /** One who only sees the board (ADR 0121 T10c): what her board changed
+   *  that she may not send — anything outside a scene she may annotate in,
+   *  of a kind no player adds, brought in or taken out — takes the room's
+   *  version again, and a new element of hers there goes from her board, as
+   *  the room would refuse it (said, as the room says it). False: nothing
+   *  goes now (the board's own change, never a person's). */
+  private readerSplit(changed: readonly El[], held: ReadonlyMap<string, El>, user: boolean): boolean {
+    const back = changed.filter((e) => !this.sends(e, held.get(e.id)));
+    this.back = new Set(back.map((e) => e.id));
+    const pull = new Set(back.filter((e) => held.has(e.id)).map((e) => e.id));
+    if (pull.size > 0) this.pull(pull, undefined);
+    const gone = back.filter((e) => !held.has(e.id) && !e.isDeleted).map((e) => ({ ...e, isDeleted: true, version: rankOf(e).version + 1 }));
+    if (gone.length > 0) {
+      for (const g of gone) this.known.set(g.id, rankOf(g));
+      for (const p of this.panes) p.apply(gone);
+      if (user) this.handlers.refused?.(READS_ONLY_WORDS);
+    }
+    return user;
   }
 
   /** `e` into the room at its version; the entries of it it outranks go.
@@ -547,8 +599,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   private dragging: Readonly<Record<string, true>> | null = null;
   /** Who waits for the room's answer to a token's move. */
   private readonly moveWaiters: ((a: MoveAnswer) => void)[] = [];
-  /** This window moved a token of its own since it last had the room's state:
-   *  one who only sees the board hands the room a file of it too. */
+  /** This window moved a token of its own, or annotated in a scene (ADR 0121
+   *  T10c), since it last had the room's state: one who only sees the board
+   *  hands the room a file of it too. */
   private movedToken = false;
 
   /** A token of the person's own to `e`'s place (ADR 0121 T10): into the

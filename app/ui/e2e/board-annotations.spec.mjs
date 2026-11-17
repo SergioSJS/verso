@@ -9,7 +9,9 @@
 // which counts what the server stamped with a player's account in the scene,
 // asks first, and deletes only that — the game master's own drawing stays.
 // In a player's room a refused change inside a scene is said politely,
-// never whose the thing is. Also at a phone's size (390 × 844).
+// never whose the thing is. A player who only sees the board draws inside
+// a scene whose switch is on (T10c): her strokes there go to the room, one
+// outside is taken back and said. Also at a phone's size (390 × 844).
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -94,7 +96,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const box = page.getByTestId("board-scene-annotate");
       await expect(box).toBeChecked();
       await expect(box).toHaveAccessibleName("Jogadores podem anotar aqui");
-      await expect(box).toHaveAccessibleDescription(/Cada um muda só o que pôs/);
+      await expect(box).toHaveAccessibleDescription(/Qualquer jogador muda ou apaga o que os jogadores puseram/);
       await box.uncheck();
       await page.getByTestId("board-scene-apply").click();
       await bySave(async () => (await fileOf(app)).nodes.find((n) => n.id === "cena").verso.scene.annotate === "off");
@@ -122,7 +124,7 @@ test("in a player's room a refused change inside a scene is said, never whose it
     .poll(() => page.evaluate(() => { const r = window.__VERSO_TEST__.boardRoom; return { room: !!r, shadow: r?.shadow, held: r ? r.resolved().has("mestre") : null }; }))
     .toEqual({ room: true, shadow: true, held: true });
   for (const [message, said] of [
-    ["not yours: inside a scene a player changes only what she added", "Dentro da cena você muda só o que você mesmo pôs."],
+    ["not the players': inside a scene players change only what players added", "Dentro da cena os jogadores mudam só o que os jogadores puseram."],
     ["inside a scene only the game master changes anything", "Dentro desta cena só o mestre muda algo agora."],
   ]) {
     await page.evaluate((m) => (window.__harness.rooms.refuseNext = { message: m, id: "mestre" }), message);
@@ -135,4 +137,46 @@ test("in a player's room a refused change inside a scene is said, never whose it
     // Taken back in place.
     await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "mestre")?.x)).toBe(100);
   }
+});
+
+test("one who only sees the board draws inside a scene players may annotate, and nothing outside it", async ({ app, page }) => {
+  await app.open("");
+  await page.evaluate(() => {
+    window.__harness.rooms.up = true;
+    window.__harness.rooms.shadow = true;
+    window.__harness.rooms.reader = true;
+  });
+  await page.evaluate((st) => (window.__harness.core.handlers.folder_sync = () => st), SYNCED);
+  await app.emit("sync-status", SYNCED);
+  await openBoard(app);
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.boardRoom?.reader === true)).toBe(true);
+  // Her board draws (the switch is on): not Excalidraw's view mode.
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled)).toBe(false);
+  const add = (id, x) =>
+    page.evaluate(
+      ({ id, x }) => {
+        const a = window.__VERSO_TEST__.board;
+        const was = a.getSceneElementsIncludingDeleted();
+        const one = { ...was.find((e) => e.id === "mestre"), id, x, y: 500, version: 1, versionNonce: 7, seed: 7, customData: undefined, index: null };
+        a.updateScene({ elements: [...was, one], captureUpdate: "IMMEDIATELY" });
+      },
+      { id, x },
+    );
+  // A stroke inside the scene: in the room.
+  await add("dela", 400);
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.boardRoom.resolved().has("dela"))).toBe(true);
+  // One outside it: never sent, taken back, said.
+  await add("fora", 3000);
+  await expect(page.locator("#status")).toHaveText("Você só vê este quadro: fora de uma cena onde os jogadores podem anotar, você não muda nada.");
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "fora"))).toBe(false);
+  expect(await page.evaluate(() => window.__VERSO_TEST__.boardRoom.resolved().has("fora"))).toBe(false);
+  // The switch off (the game master's): her board is read-only again.
+  await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    a.updateScene({
+      elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === "cena" ? { ...e, customData: { ...e.customData, canvas: { ...e.customData.canvas, verso: { scene: { ...e.customData.canvas.verso.scene, annotate: "off" } } } } } : e)),
+      captureUpdate: "NEVER",
+    });
+  });
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled)).toBe(true);
 });

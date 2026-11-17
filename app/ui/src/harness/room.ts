@@ -37,6 +37,9 @@ export class Rooms {
   /** A test: the board's rooms made from now on are a player's shadow (the
    *  server's projection, ADR 0113 H): a refused edit is taken back in place. */
   shadow = false;
+  /** A test: a board's join answers as a read-only shadow's (a table player
+   *  who only sees the board, ADR 0121 T2, T10c). */
+  reader = false;
   private readonly rooms = new Map<string, Room>();
   private epochs = 0;
   /** The others' documents and presences, by name. */
@@ -56,7 +59,7 @@ export class Rooms {
       const path = String(a["path"]);
       const answer = (): unknown => {
         const room = this.room(path);
-        return { kind: room.board ? "board" : "text", update: toBase64(Y.encodeStateAsUpdate(room.doc)), revision: room.revision, read_only: false, crlf: false, user: "Ana", epoch: room.epoch, rolls: [...room.rolls] };
+        return { kind: room.board ? "board" : "text", update: toBase64(Y.encodeStateAsUpdate(room.doc)), revision: room.revision, read_only: room.board && this.reader, crlf: false, user: "Ana", epoch: room.epoch, rolls: [...room.rolls] };
       };
       return this.joinDelay > 0 ? new Promise((resolve) => setTimeout(() => resolve(answer()), this.joinDelay)) : answer();
     };

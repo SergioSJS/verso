@@ -1,8 +1,9 @@
-// Players' annotations inside a scene, the window's half (ADR 0121 step
-// T10b): the author the server stamped read where it puts it, the game
-// master's count of a scene's players' annotations (with the text bound to
-// one), the switch written as the core's allowlist serves it, and the room's
-// refusals said in both languages, never whose a thing is.
+// Players' annotations inside a scene, the window's half (ADR 0121 steps
+// T10b and T10c): the author the server stamped read where it puts it, the
+// game master's count of a scene's players' annotations (with the text bound
+// to one), the switch written as the core's allowlist serves it, what the
+// window of one who only sees the board sends, and the room's refusals said
+// in both languages, never whose a thing is.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -62,17 +63,63 @@ test("the switch: absent on, written off as the one value the core serves", () =
 });
 
 test("the room's refusals inside a scene, said in both languages, never whose", () => {
+  const rust = (f) => readFileSync(new URL(`../../../crates/verso-server/src/${f}`, import.meta.url), "utf8");
+  const said = (f, name) => rust(f).match(new RegExp(`pub const ${name}: &str =\\s*"([^"]+)"`))[1];
+  const players = said("board_annotate.rs", "NOT_PLAYERS");
+  const reads = said("collab_players_read.rs", "READS_ONLY");
+  const held = said("board_annotate.rs", "HELD_WORDS");
   for (const lang of ["pt-BR", "en"]) {
     const s = annotateStrings(lang);
-    assert.equal(refusedInsideLine("not yours: inside a scene a player changes only what she added", lang), s.notYours);
+    assert.equal(refusedInsideLine(players, lang), s.notPlayers);
+    // A server before T10c said "not yours".
+    assert.equal(refusedInsideLine("not yours: inside a scene a player changes only what she added", lang), s.notPlayers);
+    assert.equal(refusedInsideLine(reads, lang), s.outside);
+    assert.equal(refusedInsideLine(held, lang), s.heldWords);
     assert.equal(refusedInsideLine("not an annotation: inside a scene a player adds only a drawing, a text or a note's card", lang), s.notAnAnnotation);
     assert.equal(refusedInsideLine("inside a scene only the game master changes anything", lang), s.inside);
     assert.equal(refusedInsideLine("blocked: the token cannot go there", lang), null);
-    for (const k of ["notYours", "notAnAnnotation", "inside"]) assert.doesNotMatch(s[k], /mestre pôs|game master's|outro jogador|another player/);
+    for (const k of ["notPlayers", "notAnAnnotation", "inside", "outside", "heldWords"]) assert.doesNotMatch(s[k], /mestre pôs|game master's|outro jogador|another player|você mesmo|yourself/);
   }
   const keys = (o) => Object.keys(o).sort();
   assert.deepEqual(keys(annotateStrings("pt")), keys(annotateStrings("en")));
   assert.notEqual(annotateStrings("pt").annotate, annotateStrings("en").annotate);
   assert.equal(annotateStrings("pt").annotate, "Jogadores podem anotar aqui");
   assert.equal(annotateStrings("en").annotate, "Players may annotate here");
+});
+
+const frame = (annotate) => ({ id: "s", type: "frame", x: 0, y: 0, width: 700, height: 700, isDeleted: false, name: "Cripta",
+  customData: { canvas: { id: "s", type: "group", x: 0, y: 0, width: 700, height: 700, verso: { scene: { version: 1, ...(annotate === false ? { annotate: "off" } : {}) } } } } });
+
+test("one who only sees the board: the scenes she annotates in, and what her window sends", () => {
+  assert.deepEqual(a.openScenes([frame(), stroke("d", 100)]), [{ id: "s", box }]);
+  assert.deepEqual(a.openScenes([frame(false)]), []);
+  assert.deepEqual(a.openScenes([{ ...frame(), isDeleted: true }]), []);
+  const open = a.openScenes([frame()]);
+  // An annotation in the scene, new or lying there: sent.
+  assert.equal(a.readerSends(stroke("d", 100), undefined, open), true);
+  assert.equal(a.readerSends(stroke("d", 300), stroke("d", 100), open), true);
+  assert.equal(a.readerSends(card("c"), undefined, open), true);
+  // Outside, brought in, taken out, no scene open: not sent.
+  assert.equal(a.readerSends(stroke("d", 2000), undefined, open), false);
+  assert.equal(a.readerSends(stroke("d", 100), stroke("d", 2000), open), false);
+  assert.equal(a.readerSends(stroke("d", 2000), stroke("d", 100), open), false);
+  assert.equal(a.readerSends(stroke("d", 100), undefined, []), false);
+  // A kind no player adds: a picture's card, a map, a token, an image, the scene.
+  const pic = card("p");
+  pic.customData.canvas.file = "Anexos/mapa.png";
+  const map = card("m");
+  map.customData.canvas.verso = { map: true };
+  const token = card("t");
+  token.customData.canvas.verso = { token: { size: 1 } };
+  for (const e of [pic, map, token, { ...stroke("i", 100), type: "image" }, frame()]) assert.equal(a.readerSends(e, undefined, open), false, e.id);
+  // The room is told the open scenes only for one who only sees the board.
+  let told = null;
+  const room = (reader) => ({ reader, annotateIn: (o) => (told = o) });
+  assert.equal(a.readerAnnotating(room(true), true, [frame()]), true);
+  assert.deepEqual(told, open);
+  assert.equal(a.readerAnnotating(room(true), true, [frame(false)]), false);
+  assert.deepEqual(told, []);
+  assert.equal(a.readerAnnotating(room(false), true, [frame()]), false);
+  assert.equal(a.readerAnnotating(room(true), false, [frame()]), false);
+  assert.equal(a.readerAnnotating(undefined, true, [frame()]), false);
 });

@@ -62,6 +62,12 @@ export type BoardRoomLink = {
    *  into the room at once, even by one who only sees the board, and judged
    *  there; the answer once the room has it. */
   moveToken?: (e: El) => Promise<import("./tokenMove").MoveAnswer>;
+  /** Whether this window only sees the board (a read-only shadow). */
+  readonly reader?: boolean;
+  /** The scenes one who only sees the board may annotate in now (ADR 0121
+   *  T10c; null or empty: none): her board draws there, and her window
+   *  sends only those annotations (`annotations.ts`, `readerSends`). */
+  annotateIn?: (open: readonly { id: string; box: import("./scene").Box }[] | null) => void;
   /** Bring everyone here (the game master's; the server relays it from no
    *  one else): everyone's view to this rectangle `[x, y, width, height]`
    *  of the board. A presence for a few seconds, never written. */
