@@ -1182,7 +1182,8 @@ pub(super) fn update(
     // but their own tokens' places (T10): anything else is refused whole,
     // before anything of it reaches the room; the moves are judged below
     // as every player's are.
-    if sh.read_only && !reader_may(seeding, (&puts, &dels), &facts_put, &room_held.0) {
+    let reads = sh.read_only;
+    if reads && !reader_may(seeding, (&puts, &dels), &facts_put, &room_held.0) {
         return Err(refused(READS_ONLY));
     }
     // What the room is given of it: the share's paths joined to the share's
@@ -1295,6 +1296,13 @@ pub(super) fn update(
         _ => "",
     };
     let puts_room = board_sight::lay_back_puts(&puts_room, &room_held.0, base);
+    // One who only sees is shown versions of the shadow's own (`renumber`):
+    // her move outranks the room's entry, and takes none of the room's away.
+    let (puts_room, dels) = if reads {
+        (read::outrank(puts_room, &room_held.0), Vec::new())
+    } else {
+        (puts_room, dels)
+    };
     let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &facts_put) else {
         return Ok(false);
     };

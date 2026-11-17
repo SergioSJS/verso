@@ -36,6 +36,39 @@ pub(super) fn reader_may(
     !seeding && crate::board_moves::only_moves(puts, dels, &facts, room)
 }
 
+/// The puts of a window that only sees the board, as the room takes them:
+/// each at a version above the room's latest entry of its element (her
+/// window counts the shadow's own versions, `renumber`, which the room's
+/// may have passed), so that her judged move is the room's winner.
+pub(super) fn outrank(puts: Vec<(String, String)>, room: &Entries) -> Vec<(String, String)> {
+    puts.into_iter()
+        .map(|(k, json)| {
+            let Some((id, v, n)) = crate::collab_board::parse_key(&k) else {
+                return (k, json);
+            };
+            let top = room
+                .keys()
+                .filter_map(|rk| crate::collab_board::parse_key(rk))
+                .filter(|(i, _, _)| *i == id)
+                .map(|(_, rv, _)| rv)
+                .max()
+                .unwrap_or(0);
+            if v > top {
+                return (k, json);
+            }
+            let version = top + 1;
+            let Ok(Value::Object(mut e)) = serde_json::from_str::<Value>(&json) else {
+                return (k, json);
+            };
+            e.insert("version".to_owned(), Value::from(version));
+            (
+                format!("{id}\n{version}\n{n}"),
+                Value::Object(e).to_string(),
+            )
+        })
+        .collect()
+}
+
 /// How often, at most, the read-only shadows of a room follow it: a
 /// change costs the whole board's judging per shadow (`board_sight::see`),
 /// measured on 2026-11-15 at about 18 ms per shadow for a board of 600

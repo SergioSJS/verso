@@ -276,13 +276,23 @@ fn a_player_moves_her_own_token_and_walls_doors_bounds_and_the_pause_judge_it() 
 #[test]
 fn a_player_who_only_sees_the_board_moves_her_own_token_and_nothing_else() {
     crate::tests::block_on(async {
-        let (mut m, _gm) = staged().await;
+        let (mut m, gm) = staged().await;
         let before = disk(&mut m).await;
+        // The game master changes what she is not shown of her token (its
+        // bar's state while the bar is off): the room's versions run ahead
+        // of the ones her shadow shows her.
+        for (v, state) in [(5, "hurt"), (6, "down"), (7, "badly")] {
+            let mut e = collab_board::elements(&gm)["t-ana"].clone();
+            e["customData"]["canvas"]["verso"]["token"]["state"] = json!(state);
+            let (got, _) = send(&mut m.owner, &put(&gm, "t-ana", v, 50 + v, &e), &[]).await;
+            assert!(got.get("ok").is_some(), "{got}");
+        }
         let (joined, bia, _) = join(&mut m.bia, LEAKS).await;
         assert_eq!(joined["ok"]["read_only"], true, "{joined}");
-        // Her token's place: taken.
+        // Her token's place: taken, and the room's winner.
         let (got, _) = send(&mut m.bia, &moved(&bia, "t-ana", (140, 280), 2), LEAKS).await;
         assert!(got.get("ok").is_some(), "{got}");
+        assert_eq!(gm_x(&mut m, &gm, "t-ana").await, 140);
         // A token of a note she does not edit: refused as any player's.
         let got = attempt(&mut m.bia, "t-aberta", (280, 70), 2).await;
         assert_eq!(said(&got), TOKEN, "{got}");
