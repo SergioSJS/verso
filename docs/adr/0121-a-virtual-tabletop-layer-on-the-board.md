@@ -1509,7 +1509,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    16). One bit per square, a row a few machine words.
 
    *The painted fog* (Q4, Status 2 and 3): one per scene, the same for every
-   player, in the scene's node, every place relative to the group's corner:
+   player (**its storage replaced by T11a′**, "As built (T11a′)" below: each
+   stroke an item of its own; what follows is T11a's), in the scene's node, every place relative to the group's corner:
    `{"v":1, "base":"covered"|"clear", "ops":[["rect", sense, x, y, w, h],
    ["poly", sense, [x1, y1, …]], ["brush", sense, r, [x1, y1, …]]],
    "mask":{step, cols, rows, runs}}`. A cover covers every square it touches
@@ -1640,6 +1641,106 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    as the file has the fog; a player's stroke that touches the fog refused
    (*an element they would not see*); the strokes kept as strokes, a
    rectangle dropping those it covers.
+
+   **As built (T11a′, 2026-11-17): each fog stroke an item of its own** (the
+   maintainer's (b) above). *The item*: a drawn element of the board — in
+   the room an entry, in the file an element of `verso.drawing`, which
+   Obsidian ignores — an Excalidraw rectangle, locked, transparent, opacity
+   0 (drawn by nobody; the game master's window draws the fog from it),
+   carrying `customData.verso.fog = {"of": <the scene's id>, "n": <its
+   order>, "op": <the stroke>}`, the stroke one of T11a's (`rect`, `poly`,
+   `brush`, every place relative to the scene's corner) or `["all",
+   "cover"|"reveal"]` for **Cover all** / **Reveal all** (no `base` any
+   more). The scene is named `of`, not `scene`: the room's scans for a
+   scene's node look for that word before they parse, and parsed every item
+   (1.2 ms each scan at the dungeon below). *Order*: `n`, one more than the
+   scene's highest (deleted ones counted); equal `n` (two windows at once,
+   a co-game-master's) by the item's id, the same everywhere; of an id held
+   twice in the room, the room's rule (the higher `version`, on a tie the
+   lower `versionNonce`). *Compaction*: a rectangle deletes the scene's live
+   items whose bounds it holds whole, "all" every one before it, in the
+   same update as the new item (one undo step; a tombstone is the item
+   again, a few hundred bytes); the file keeps no deleted item. *The bound*:
+   40,000 numbers summed over a scene's live items (`all` counts one, a
+   rectangle four), past it the scene covered whole and the stroke refused
+   by the window; item 15's other bounds unchanged.
+   *Never served* (item 14): an item is Gone to every reader who is not the
+   game master, on every path, as a secret drawn element is — `fog` joins
+   `secret` in `canvas_keys::DRAWN_GONE`; `canvas_secret::drawn_is_fog`
+   (every value of a key written twice counted) inside `drawn_is_secret`,
+   so the reader's projection (share and link readers, `board_preview`,
+   "view as a reader", the index) leaves it out; the room's `is_secret` and
+   `secret_as_the_file_reads_it` (now looking for `fog` too) do the same for
+   the room's shadow, the read-only shadow, the player's file, the sync,
+   the saved revision and the player window. A player is served only the
+   scene's covered squares on its node, as in T11a. The CLI's MCP reads the
+   game master's own folder, served whole. Canaries: the core's on the
+   room, the player's file, the reader's projection, the index and a key
+   written twice (`tests/board_fog.rs`); the server's on the room's shadow,
+   the read-only shadow, `read_text`, `read_file_text`, the sync and the
+   history (`tests_board_fog.rs`), the player window (`tests_lens_play.rs`),
+   and a fog item in the players' board every test of `LEAKS` reads
+   (`tests_board_players.rs`, `tests_board_readers.rs`).
+   *Written by no player*: making one (inside a scene where she annotates
+   or outside), changing or deleting one of the game master's (by its id,
+   a tombstone) is refused in her room's edit (`check`: an id she does not
+   see; a secret element; the net, *an element they would not see*) and
+   through her window's file (`lay_over`: her item refused, the game
+   master's kept as the disk has it); the reader's shadow refuses every
+   edit; T10c's annotation rules never take an item (it is the game
+   master's, and refused before). In the window a fog item is never
+   hidden, counted or born hidden (`hidden.ts`).
+   *Fails closed*: an item this build cannot read covers its scene whole;
+   one that names no scene covers every scene of the board; T11a's
+   `verso.scene.fog` left in a scene's node (not read any more; no
+   migration, the app was not announced) **starts the scene covered**, the
+   items painted over it, and the window draws it so — a choice recorded
+   here; the served form on a player's node still reads as its squares
+   (the projection of a projection is itself).
+   *The compiled scene*: a scene's squares are kept with the items they
+   were painted of (32 kept); the same items are the kept squares; items
+   that only add strokes at the end are laid on a copy of the kept squares
+   (one stroke, not the 421); anything else (an undo, a rectangle that
+   dropped strokes) is painted again. Small entries holding `"fog"` are
+   kept parsed by their text (`scene_cache`, 8,192 at most). The bits are
+   packed a word at a time (the square-by-square loop was 1.5 ms of every
+   change of the fog at 1,024 a side).
+   *Measured* (release build, Apple M3 Max, one core): the dungeon of T11a
+   as 421 items (all covered, 300 rooms revealed, 60 polygons of 20 points,
+   60 brushes of 40 points) on an 8,192-unit scene: painted cold 3.0 ms
+   (T11a 6.7 ms), **a stroke more laid on the kept squares 0.86 ms**, of it
+   the served squares deflated 0.56 ms (T11a: 4.2 ms painted again and
+   2.1 ms served), painted again from the start 2.9 ms; the items read and
+   found kept on a projection 0.31 ms; an item is 529 bytes (a rectangle),
+   756 (a polygon of 20 points), 982 (a brush of 40 points) as Excalidraw
+   writes it, the 421 stored 271 KB; served 5,380 bytes. At 4,000 walls,
+   300 cards, 500 strokes and the dungeon's 421 items (a 7,000-unit scene):
+   **the game master's stroke sends 555 bytes** (a rectangle; 782 a
+   polygon, 848 a brush; the room's update of its one item) where it sent
+   the scene's node, 205,766 bytes; a player's projection 4.1 ms with the
+   fog (3.2 ms without); the first after a stroke 5.4 ms; the first after a
+   rectangle that drops a stroke 7.6 ms (painted again); a move's whole
+   check 5.6 ms; a player is served the scene in 9,526 bytes. In the
+   server's test room a reveal is one item of 321 bytes, told a player in
+   one update of 1,148 bytes.
+   *Guards seen failing*, each turned off once: an item Gone in the room
+   (`is_secret`, its unit test), in the reader's projection (`drawn_is_fog`:
+   the reader's canary and the key written twice), the room's word check
+   (`fog` in `secret_as_the_file_reads_it`: the key written twice), both at
+   once (the server's canaries: every read path, the reveal, her own
+   token, no player's item; `lay_over` and `check`; the readers'), the
+   items painted (eight unit tests), T11a's node fog covered, an item
+   unread, an item of no scene, the bound, a deleted item, the stroke laid
+   on the kept squares, the parse kept by its text, and the window's
+   `canHide`.
+   *Chosen in the code*, `[PROPOSED]`, his to confirm: the item an
+   Excalidraw rectangle locked and transparent (the room's and the file's
+   way for a drawn element; its box the stroke's bounds, never read by the
+   core); the key `of` for the scene; T11a's node fog read as covered whole
+   rather than dropped; an item of no scene covering every scene; the
+   window's "Unlock" on a fog item (Excalidraw's context menu) left as it is
+   — unlocked, it can be moved (its box only) or deleted (the stroke undone)
+   like any element of his.
 
 9. **The map picture under fog.** `[DECIDED 2026-11-15] Q6` — **(b) with
    (b2), as recommended** (the maintainer: *"concordo com sua sugestão, so
@@ -2493,6 +2594,7 @@ was decided.)
 | T10c | Status 17's two answers of 2026-11-17: a table player who only sees the board annotates too (switch on), and players' annotations are free among the table's players (any player changes or deletes any player's annotation; the game master's items stay refused); **built 2026-11-17** (item 5, "As built (T10c)": `reader_edit` and the one judge for her read-only shadow, `NOT_PLAYERS`, a text card cut for her keeps its words, her file as the room has it, her board draws while a scene lets players annotate, the check measured at 4,000 walls) | S | T10b |
 | T11 | Manual fog: **measuring first** (with the tile upload's bounds and maskings per second); painting; reset; the projection on every path (item 14); map tiles cut by the game master's device, uploaded within bounds, masked one at a time, keyed by (board, scene, picture hash); client caches keyed by account; the picture's access; **Watabou's two pictures (with and without secret rooms, his answer 2.3)**; tracker and play view follow fog | XL | T10, T7a; his confirmations before the step (Status) |
 | T11a | The fine raster, the painted fog (cover and reveal by rectangle, polygon, brush, cells), the projection on every read path (item 14) and its canaries, the explored store and its reset, the compiled scene, the tracker and the player window following the fog; **built 2026-11-17** (item 8, "As built (T11a)"; server schema 31) | L | T10, T7a; Status 1–5 decided 2026-11-17 |
+| T11a′ | Each fog stroke an item of its own in the board file under its scene (the maintainer's (b), item 8), never served, written by no player, the squares painted from the items and a stroke more laid on the kept ones; **built 2026-11-17** (item 8, "As built (T11a′)"; no schema change) | M | T11a |
 | T11b | Map tiles cut by the game master's device, uploaded within bounds, masked one at a time on the fine raster, keyed by (board, scene, picture hash); client caches keyed by account; **Watabou's two pictures**; maskings per second measured first | L | T11a |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight | XL | T11; his confirmation of the combination rule and the ghosts' rules |
 | T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first** | L–XL | T12 |
@@ -2628,7 +2730,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31; T11b, the map's tiles, next).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change; T11b, the map's tiles, next).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
