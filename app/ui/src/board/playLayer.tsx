@@ -21,6 +21,7 @@ import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, fitRect
 import { PlayView } from "./playView";
 import { type PlayStrings, playStrings } from "./playStrings";
 import { type ViewNow } from "./sceneDraw";
+import { MoveNotice } from "./moveNotice";
 import { BoardIcon, ICO, ToolButton } from "./tools";
 import { type BoardHost, type BoardVerb } from "./types";
 import { useMoves } from "./useMoves";
@@ -362,9 +363,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         </p>
       )}
       {!shown && (
-        <p className="sr-only" role="status" aria-live="polite" data-testid="board-move-said" data-n={mv.said.n}>
-          {mv.said.text}
-        </p>
+        <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
       )}
       <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
         <span role="status" aria-live="polite" data-testid="board-bring-said">

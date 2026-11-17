@@ -158,7 +158,8 @@ test("the game master paints fog: a rectangle and a brush, the Fog panel open (0
   await drag(page, [[700, 560], [900, 700], [1120, 910]]);
   await page.getByTestId("board-fog-shape-brush").click();
   await drag(page, [[150, 600], [280, 640], [400, 700], [430, 820], [300, 880], [200, 860]]);
-  await expect.poll(async () => JSON.parse(await app.file(BOARD)).nodes.find((n) => n.id === "cena").verso.scene.fog?.ops?.length ?? 0, { timeout: 8000 }).toBe(3);
+  // Each stroke an item of its own in the drawing (T11a′), under the scene by its id.
+  await expect.poll(async () => (JSON.parse(await app.file(BOARD)).verso?.drawing ?? []).filter((e) => !e.isDeleted && e.customData?.verso?.fog?.of === "cena").length, { timeout: 8000 }).toBe(3);
   await page.waitForTimeout(400);
   await shot(page, "02-gm-fog-painting");
 });
