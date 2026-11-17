@@ -772,7 +772,9 @@ fn expected(p: Person, s: Setting, action: Action) -> bool {
         }
         // The game master's alone, a co-game-master refused (T9c; asked by
         // T10 and T11).
-        Action::Pause | Action::FogTiles => p.master() && w,
+        Action::Pause => p.master() && w,
+        // Uploading a fogged map's tiles: his alone, never a phone (T11b).
+        Action::FogTiles => p.master() && w && !p.phone(),
     }
 }
 

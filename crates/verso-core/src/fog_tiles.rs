@@ -336,7 +336,7 @@ pub fn cover(
 }
 
 /// A tile decoded to RGBA, its header read first: `(w, h, pixels)`.
-fn rgba(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+pub fn rgba(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let (format, w, h) = header(bytes).ok_or("not a tile")?;
     if w == 0 || h == 0 || w > TILE || h > TILE {
         return Err("a tile larger than 256 pixels".to_owned());
@@ -409,7 +409,7 @@ fn rgba(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
 }
 
 /// RGBA pixels as lossless WebP.
-fn webp(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>, String> {
+pub fn webp(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>, String> {
     if px.len() != w as usize * h as usize * 4 {
         return Err("a tile of another size".to_owned());
     }

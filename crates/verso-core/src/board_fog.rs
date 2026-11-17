@@ -876,7 +876,8 @@ pub fn place_of(v: &Value) -> Option<[f64; 4]> {
     at(v).or_else(|| v.pointer("/customData/canvas").and_then(at))
 }
 
-pub(crate) fn rect_of(p: [f64; 4]) -> Rect {
+#[must_use]
+pub fn rect_of(p: [f64; 4]) -> Rect {
     [
         p[0].min(p[0] + p[2]),
         p[1].min(p[1] + p[3]),

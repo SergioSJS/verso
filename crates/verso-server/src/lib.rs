@@ -85,6 +85,7 @@ pub mod sync;
 pub mod table;
 pub mod table_doors;
 pub mod table_fog;
+pub mod table_fog_tiles;
 pub mod table_image;
 pub mod table_initiative;
 pub mod table_look;
@@ -492,6 +493,8 @@ mod tests_board_annotations_free;
 mod tests_board_bring;
 #[cfg(test)]
 mod tests_board_fog;
+#[cfg(test)]
+mod tests_board_fog_tiles;
 #[cfg(test)]
 mod tests_board_hidden;
 #[cfg(test)]

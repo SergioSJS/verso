@@ -1,0 +1,584 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The map picture under fog, as tiles (ADR 0121 item 9, step T11b).
+//!
+//! While a scene has fog — or names a players' picture, Watabou's two
+//! pictures — a player is served its map **only as tiles**, never the
+//! picture (whose file stays "Does not see" for her, Q6b): the tiles the
+//! game master's device cut once and uploaded, kept outside the folder
+//! (`verso_core::fog_tiles_store`), keyed by (board, scene, picture hash).
+//! The right is the board's, fenced (item 9): only the tiles of the scene's
+//! own map (or players') picture, only tiles his device cut, only of the
+//! picture as it is now — never a path around `may()` for another picture.
+//!
+//! - `table_fog_map`: how a scene's map stands for the asker — none, served
+//!   whole (no fog; or the asker is served the board whole), ready as
+//!   tiles, or missing (not cut, or cut from another picture: the window
+//!   draws the scene covered whole, fails closed) — and where it lies.
+//! - `table_fog_tiles_get`: tiles, a few at a time. A tile no covered
+//!   square reaches is served as kept, never decoded; one wholly covered is
+//!   not served; one in part is masked by the fine squares
+//!   (`verso_core::fog_tiles::cover`), encoded again as lossless WebP and
+//!   kept by (tile, mask), so the same mask asked again costs no decoding.
+//!   The squares are the room's when the board is open (never a file a few
+//!   seconds behind it). Maskings are paced per account
+//!   ([`MASKINGS_PER_SECOND`]); a tile past it is answered "later".
+//! - `table_fog_tiles` and `table_fog_tiles_put`: the game master's alone
+//!   (`Action::FogTiles`: never a co-game-master, never a phone, item 22) —
+//!   which picture to cut and how far its tiles are; tiles uploaded within
+//!   bounds (item 15): each tile's header read before anything is decoded
+//!   (its format, its exact pixel size for its place, at most 320 KiB), at
+//!   most [`PUT_MOST`] tiles a call, the picture at most 8,192 pixels a
+//!   side, its tiles at most 96 MB together.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use verso_contract::{
+    ContractError, FogMap, FogMapState, FogTile, FogTileAt, FogTilePut, FogTilesState, FogUpload,
+};
+use verso_core::board_fog::{Fogs, Raster, place_of, rect_of};
+use verso_core::fog_tiles::{self, Cover, Placed, SIDE_MOST, TILE};
+
+use crate::auth::Who;
+use crate::campaign;
+use crate::db::DOOR_ID_MOST;
+use crate::rpc::{arg, blocking};
+use crate::state::Server;
+use crate::table_play::{At, failed, refused};
+
+/// The commands.
+pub const COMMANDS: [&str; 4] = [
+    "table_fog_map",
+    "table_fog_tiles_get",
+    "table_fog_tiles",
+    "table_fog_tiles_put",
+];
+
+#[must_use]
+pub fn is_command(cmd: &str) -> bool {
+    COMMANDS.contains(&cmd)
+}
+
+/// The most tiles asked for in one call.
+pub const GET_MOST: usize = 32;
+/// The most tiles uploaded in one call.
+pub const PUT_MOST: usize = 64;
+/// The most tiles an account has masked a second (measured, ADR 0121 item
+/// 9's "As built (T11b)": a painted tile 1.2 ms on one core of the Mac, a
+/// drawn one 0.5 ms; at this pace a player's burst holds well under one
+/// core of the smallest server).
+pub const MASKINGS_PER_SECOND: u32 = 120;
+/// The most bytes of masked tiles the server keeps.
+const MASKED_BYTES_MOST: usize = 24 * 1024 * 1024;
+
+/// What a person who may not upload is told.
+const NOT_YOURS: &str = "only the game master prepares a map's tiles, from a computer";
+
+/// The board the window named: a board of this table the asker sees.
+fn board_of(server: &Server, place: &At, given: &str) -> Result<String, ContractError> {
+    let full = place.full(given)?;
+    let here = place
+        .veil
+        .table(&full)
+        .is_some_and(|t| campaign::key(&t.root) == campaign::key(&place.root));
+    if !crate::readers::is_board(&full) || !here || !place.sees(server, &full) {
+        return Err(refused("not a board of this table"));
+    }
+    Ok(full)
+}
+
+/// A scene's node (or its element in the room) `verso.scene`.
+fn scene_value(v: &Value) -> Option<&Value> {
+    v.pointer("/customData/canvas")
+        .unwrap_or(v)
+        .get("verso")?
+        .get("scene")
+        .filter(|s| s.is_object())
+}
+
+/// A node's (or its element's) file.
+fn file_value(v: &Value) -> Option<&str> {
+    v.pointer("/customData/canvas")
+        .unwrap_or(v)
+        .get("file")?
+        .as_str()
+}
+
+/// The board as it is now: its room's elements when it is open, else its
+/// file's nodes and drawn elements. Fails closed: a file that cannot be
+/// read, or that writes a key twice, is refused.
+fn board_now(
+    server: &Server,
+    key: &str,
+    board: &str,
+) -> Result<Vec<(String, Value)>, ContractError> {
+    if let Some(els) = crate::collab::board_elements(server, key, board) {
+        return Ok(els.into_iter().collect());
+    }
+    let path = board.to_owned();
+    let text = server
+        .service
+        .with_key(key, move |ws| Ok(ws.read_text(&path)?.text))?;
+    if crate::board_sight::writes_a_key_twice(&text) {
+        return Err(refused("this board cannot be read as it is"));
+    }
+    let canvas: Value =
+        serde_json::from_str(&text).map_err(|_| refused("this board cannot be read as it is"))?;
+    let nodes = canvas["nodes"].as_array().into_iter().flatten();
+    let drawn = canvas["verso"]["drawing"].as_array().into_iter().flatten();
+    Ok(nodes
+        .chain(drawn)
+        .filter_map(|n| Some((n.get("id")?.as_str()?.to_owned(), n.clone())))
+        .collect())
+}
+
+/// A scene's map as the server reads it now.
+struct Scene {
+    /// The picture the players are served (the players' picture, else the
+    /// map node's), a path of the folder.
+    picture: String,
+    /// The map node's box on the board.
+    node: [f64; 4],
+    /// The players are served the map as tiles: some square is covered, or
+    /// the scene names a players' picture.
+    needed: bool,
+    /// The scene's squares when some are covered; `None` with `needed`
+    /// for a players' picture with no fog. `Err`: read twice (the room's
+    /// versions of its node) — every tile covered.
+    fog: Option<Result<(Raster, Arc<verso_core::board_fog::Made>), ()>>,
+}
+
+/// The scene `scene` of the board's elements and its map; `None` when it
+/// is no scene or names no picture map.
+fn scene_of(els: &[(String, Value)], scene: &str) -> Option<Scene> {
+    let node = els
+        .iter()
+        .find(|(id, v)| id == scene && scene_value(v).is_some())?;
+    let s = scene_value(&node.1)?;
+    let map_id = s.get("map")?.as_str()?;
+    let map = els.iter().find(|(id, _)| id == map_id)?;
+    let file = file_value(&map.1)?;
+    let players = s
+        .get(verso_core::board_fog::PLAYERS)
+        .and_then(Value::as_str)
+        .filter(|p| !p.is_empty());
+    let picture = players.unwrap_or(file).to_owned();
+    let p = place_of(&map.1)?;
+    let r = rect_of(p);
+    let fogs = Fogs::of(els.iter().map(|(id, v)| (id.as_str(), v)));
+    let mine: Vec<_> = fogs.scenes.iter().filter(|f| f.id == scene).collect();
+    let fog = match mine.as_slice() {
+        [] => None,
+        [one] => Some(Ok((one.made.raster, Arc::clone(&one.made)))),
+        _ => Some(Err(())),
+    };
+    let needed = fog.is_some() || fogs.withheld.iter().any(|m| m == map_id);
+    Some(Scene {
+        picture,
+        node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
+        needed,
+        fog,
+    })
+}
+
+/// The tiles kept for the scene, when they are of the picture as it is now
+/// and every one is there: their row.
+fn ready_row(
+    server: &Server,
+    key: &str,
+    (board, scene): (&str, &str),
+    picture: &str,
+) -> Result<(String, Option<verso_core::fog_tiles_store::FogRow>), ContractError> {
+    let (b, s, p) = (board.to_owned(), scene.to_owned(), picture.to_owned());
+    server.service.with_key(key, move |ws| {
+        let hash = ws.picture_hash(&p)?;
+        let row = ws
+            .fog_tiles_row(&b, &s)?
+            .filter(|r| r.hash == hash && r.ready && r.width.max(r.height) <= SIDE_MOST);
+        Ok((hash, row))
+    })
+}
+
+fn to_value<T: serde::Serialize>(v: &T) -> Result<Value, ContractError> {
+    serde_json::to_value(v).map_err(failed)
+}
+
+pub async fn command(
+    server: &Arc<Server>,
+    who: &Arc<Who>,
+    client: &str,
+    cmd: &str,
+    args: Value,
+) -> Result<Value, ContractError> {
+    let named: Option<String> = arg(&args, "table")?;
+    let given: String = arg(&args, "board")?;
+    let scene: String = arg(&args, "scene")?;
+    let (s, w, c) = (Arc::clone(server), Arc::clone(who), client.to_owned());
+    let place = blocking(move || crate::table_play::at(&s, &w, &c, named.as_deref())).await?;
+    if scene.is_empty() || scene.len() > DOOR_ID_MOST || scene.chars().any(char::is_control) {
+        return Err(refused("not a scene of a board"));
+    }
+    let uploads = matches!(cmd, "table_fog_tiles" | "table_fog_tiles_put");
+    if uploads && !place.fog_tiles {
+        return Err(refused(NOT_YOURS));
+    }
+    let tiles: Vec<FogTileAt> = if cmd == "table_fog_tiles_get" {
+        arg(&args, "tiles")?
+    } else {
+        Vec::new()
+    };
+    let upload: Option<FogUpload> = if cmd == "table_fog_tiles_put" {
+        Some(arg(&args, "upload")?)
+    } else {
+        None
+    };
+    let s = Arc::clone(server);
+    let cmd = cmd.to_owned();
+    blocking(move || {
+        let board = board_of(&s, &place, &given)?;
+        let els = board_now(&s, &place.key, &board)?;
+        let found = scene_of(&els, &scene);
+        match cmd.as_str() {
+            "table_fog_map" => to_value(&map(&s, &place, (&board, &scene), found.as_ref())?),
+            "table_fog_tiles_get" => {
+                to_value(&get(&s, &place, (&board, &scene), found.as_ref(), &tiles)?)
+            }
+            "table_fog_tiles" => to_value(&state(&s, &place, (&board, &scene), found.as_ref())?),
+            _ => {
+                let upload = upload.ok_or_else(|| refused("no tiles"))?;
+                to_value(&put(&s, &place, (&board, &scene), found.as_ref(), upload)?)
+            }
+        }
+    })
+    .await
+}
+
+/// Whether the asker is served the board whole: the game master, a
+/// co-game-master (item 22).
+fn whole(place: &At) -> bool {
+    place.master || place.runs
+}
+
+fn map(
+    server: &Server,
+    place: &At,
+    at: (&str, &str),
+    found: Option<&Scene>,
+) -> Result<FogMap, ContractError> {
+    let empty = |state| FogMap {
+        state,
+        width: 0,
+        height: 0,
+        levels: 0,
+        tile: TILE,
+        x: 0.0,
+        y: 0.0,
+        w: 0.0,
+        h: 0.0,
+        picture: String::new(),
+    };
+    let Some(sc) = found else {
+        return Ok(empty(FogMapState::None));
+    };
+    if whole(place) || !sc.needed {
+        return Ok(empty(FogMapState::Whole));
+    }
+    let (hash, row) = ready_row(server, &place.key, at, &sc.picture)?;
+    let Some(row) = row else {
+        return Ok(empty(FogMapState::Missing));
+    };
+    let Some(p) = Placed::fitted(sc.node, row.width, row.height) else {
+        return Ok(empty(FogMapState::Missing));
+    };
+    let [x, y, w, h] = p.rect();
+    Ok(FogMap {
+        state: FogMapState::Ready,
+        width: row.width,
+        height: row.height,
+        levels: row.levels,
+        tile: TILE,
+        x,
+        y,
+        w,
+        h,
+        // A short name of the tiles, never the picture's path.
+        picture: hash.chars().take(16).collect(),
+    })
+}
+
+/// Masked tiles kept, by what they are of and their mask.
+struct Masked {
+    held: HashMap<[u8; 32], (u64, Arc<Vec<u8>>)>,
+    bytes: usize,
+    tick: u64,
+}
+
+static MASKED: Mutex<Option<Masked>> = Mutex::new(None);
+
+fn masked_get(key: &[u8; 32]) -> Option<Arc<Vec<u8>>> {
+    let mut m = MASKED.lock().ok()?;
+    let m = m.as_mut()?;
+    m.tick += 1;
+    let tick = m.tick;
+    m.held.get_mut(key).map(|(t, b)| {
+        *t = tick;
+        Arc::clone(b)
+    })
+}
+
+fn masked_put(key: [u8; 32], bytes: Arc<Vec<u8>>) {
+    let Ok(mut m) = MASKED.lock() else { return };
+    let m = m.get_or_insert_with(|| Masked {
+        held: HashMap::new(),
+        bytes: 0,
+        tick: 0,
+    });
+    m.tick += 1;
+    m.bytes += bytes.len();
+    if let Some((_, was)) = m.held.insert(key, (m.tick, bytes)) {
+        m.bytes -= was.len();
+    }
+    while m.bytes > MASKED_BYTES_MOST {
+        let Some(oldest) = m.held.iter().min_by_key(|(_, (t, _))| *t).map(|(k, _)| *k) else {
+            break;
+        };
+        if let Some((_, b)) = m.held.remove(&oldest) {
+            m.bytes -= b.len();
+        }
+    }
+}
+
+/// Maskings an account did in the second now: (start, count).
+static PACE: Mutex<BTreeMap<String, (Instant, u32)>> = Mutex::new(BTreeMap::new());
+
+/// Whether `account` may mask one tile more now.
+fn may_mask(account: &str) -> bool {
+    let Ok(mut pace) = PACE.lock() else {
+        return false;
+    };
+    let now = Instant::now();
+    pace.retain(|_, (t, _)| now.duration_since(*t).as_secs() < 2);
+    let e = pace.entry(account.to_owned()).or_insert((now, 0));
+    if now.duration_since(e.0).as_secs_f64() >= 1.0 {
+        *e = (now, 0);
+    }
+    if e.1 >= MASKINGS_PER_SECOND {
+        return false;
+    }
+    e.1 += 1;
+    true
+}
+
+fn get(
+    server: &Server,
+    place: &At,
+    (board, scene): (&str, &str),
+    found: Option<&Scene>,
+    asked: &[FogTileAt],
+) -> Result<Vec<FogTile>, ContractError> {
+    if asked.len() > GET_MOST {
+        return Err(refused("too many tiles asked at once"));
+    }
+    let none = |t: &FogTileAt, later: bool| FogTile {
+        level: t.level,
+        x: t.x,
+        y: t.y,
+        data: None,
+        later,
+    };
+    // A scene with no covered square and no players' picture serves its
+    // map node whole: its tiles, asked for while the window still draws
+    // them, are served clear (nothing more than the node).
+    let Some(sc) = found else {
+        return Ok(asked.iter().map(|t| none(t, false)).collect());
+    };
+    let (hash, row) = ready_row(server, &place.key, (board, scene), &sc.picture)?;
+    let Some(row) = row else {
+        return Ok(asked.iter().map(|t| none(t, false)).collect());
+    };
+    let Some(placed) = Placed::fitted(sc.node, row.width, row.height) else {
+        return Ok(asked.iter().map(|t| none(t, false)).collect());
+    };
+    let mut out = Vec::with_capacity(asked.len());
+    for t in asked {
+        let at = (t.level, t.x, t.y);
+        // The game master and a co-game-master are served the map whole:
+        // their tiles unmasked.
+        let cover = if whole(place) {
+            Some(Cover::Clear)
+        } else {
+            match &sc.fog {
+                None => fog_tiles::tile_size(row.width, row.height, at).map(|_| Cover::Clear),
+                Some(Err(())) => Some(Cover::Covered),
+                Some(Ok((raster, made))) => fog_tiles::cover(raster, Some(&made.bits), &placed, at),
+            }
+        };
+        let tile = match cover {
+            None | Some(Cover::Covered) => none(t, false),
+            Some(Cover::Clear) => {
+                let (b, s, h) = (board.to_owned(), scene.to_owned(), hash.clone());
+                let stored = server.service.with_key(&place.key, move |ws| {
+                    Ok(ws.fog_tile_stored((&b, &s), &h, at)?)
+                })?;
+                FogTile {
+                    data: stored.map(|b| STANDARD.encode(b)),
+                    ..none(t, false)
+                }
+            }
+            Some(Cover::Part(mask)) => {
+                let mut k = Sha256::new();
+                for part in [place.key.as_str(), board, scene, &hash] {
+                    k.update(part.as_bytes());
+                    k.update([0]);
+                }
+                k.update(t.level.to_le_bytes());
+                k.update(t.x.to_le_bytes());
+                k.update(t.y.to_le_bytes());
+                k.update(mask.key());
+                let key: [u8; 32] = k.finalize().into();
+                if let Some(hit) = masked_get(&key) {
+                    FogTile {
+                        data: Some(STANDARD.encode(hit.as_slice())),
+                        ..none(t, false)
+                    }
+                } else if !may_mask(&place.account) {
+                    none(t, true)
+                } else {
+                    let (b, s, h) = (board.to_owned(), scene.to_owned(), hash.clone());
+                    let stored = server.service.with_key(&place.key, move |ws| {
+                        Ok(ws.fog_tile_stored((&b, &s), &h, at)?)
+                    })?;
+                    // A tile missing or that cannot be masked is not served
+                    // (fails closed).
+                    match stored.map(|b| fog_tiles::masked(&b, &mask)) {
+                        Some(Ok(bytes)) => {
+                            let bytes = Arc::new(bytes);
+                            masked_put(key, Arc::clone(&bytes));
+                            FogTile {
+                                data: Some(STANDARD.encode(bytes.as_slice())),
+                                ..none(t, false)
+                            }
+                        }
+                        _ => none(t, false),
+                    }
+                }
+            }
+        };
+        out.push(tile);
+    }
+    Ok(out)
+}
+
+fn state(
+    server: &Server,
+    place: &At,
+    (board, scene): (&str, &str),
+    found: Option<&Scene>,
+) -> Result<FogTilesState, ContractError> {
+    let Some(sc) = found else {
+        return Ok(FogTilesState {
+            picture: String::new(),
+            hash: String::new(),
+            needed: false,
+            ready: false,
+            have: 0,
+            total: 0,
+        });
+    };
+    let (b, s, p) = (board.to_owned(), scene.to_owned(), sc.picture.clone());
+    let (hash, row) = server.service.with_key(&place.key, move |ws| {
+        let hash = ws.picture_hash(&p)?;
+        Ok((hash, ws.fog_tiles_row(&b, &s)?))
+    })?;
+    let row = row.filter(|r| r.hash == hash);
+    Ok(FogTilesState {
+        picture: place.rel(&sc.picture).unwrap_or_default(),
+        hash,
+        needed: sc.needed,
+        ready: row.as_ref().is_some_and(|r| r.ready),
+        have: row
+            .as_ref()
+            .map_or(0, |r| u32::try_from(r.have).unwrap_or(u32::MAX)),
+        total: row
+            .as_ref()
+            .map_or(0, |r| u32::try_from(r.total).unwrap_or(u32::MAX)),
+    })
+}
+
+/// One uploaded tile read: its place, and its bytes as they are kept.
+fn tile_in(
+    t: &FogTilePut,
+    (width, height): (u32, u32),
+) -> Result<(u32, u32, u32, Vec<u8>), ContractError> {
+    let at = (t.level, t.x, t.y);
+    let name = format!("tile {}/{}/{}", t.level, t.x, t.y);
+    if t.data.len() > fog_tiles::TILE_BYTES_MOST.div_ceil(3) * 4 + 4 {
+        return Err(refused(&format!("{name}: too large")));
+    }
+    let bytes = STANDARD
+        .decode(&t.data)
+        .map_err(|_| refused(&format!("{name}: not base64")))?;
+    let want = fog_tiles::tile_size(width, height, at)
+        .ok_or_else(|| refused(&format!("{name}: outside the picture's pyramid")))?;
+    // Read from its header before anything is decoded (item 9).
+    let (_, w, h) = fog_tiles::header(&bytes)
+        .ok_or_else(|| refused(&format!("{name}: not a PNG or WebP tile within bounds")))?;
+    if (w, h) != want {
+        return Err(refused(&format!(
+            "{name}: {w} × {h} pixels where its place holds {} × {}",
+            want.0, want.1
+        )));
+    }
+    let kept = fog_tiles::kept(&bytes).map_err(|e| refused(&format!("{name}: {e}")))?;
+    Ok((t.level, t.x, t.y, kept))
+}
+
+fn put(
+    server: &Server,
+    place: &At,
+    (board, scene): (&str, &str),
+    found: Option<&Scene>,
+    up: FogUpload,
+) -> Result<FogTilesState, ContractError> {
+    let Some(sc) = found else {
+        return Err(refused("this scene has no picture map"));
+    };
+    if up.tiles.len() > PUT_MOST {
+        return Err(refused("too many tiles at once"));
+    }
+    if up.width == 0 || up.height == 0 || up.width.max(up.height) > SIDE_MOST {
+        return Err(refused(&format!(
+            "a fogged map is at most {SIDE_MOST} pixels on its longest side"
+        )));
+    }
+    let tiles = up
+        .tiles
+        .iter()
+        .map(|t| tile_in(t, (up.width, up.height)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let (b, s, p, hash) = (
+        board.to_owned(),
+        scene.to_owned(),
+        sc.picture.clone(),
+        up.hash.clone(),
+    );
+    let kept = server.service.with_key(&place.key, move |ws| {
+        if ws.picture_hash(&p)? != hash {
+            return Ok(Err(
+                "the picture changed since it was cut: cut it again".to_owned()
+            ));
+        }
+        ws.fog_tiles_put((&b, &s), (&hash, up.width, up.height), &tiles, up.last)
+            .map_err(Into::into)
+    })?;
+    kept.map_err(|e| refused(&e))?;
+    state(server, place, (board, scene), found)
+}

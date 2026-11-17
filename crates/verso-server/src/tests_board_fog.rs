@@ -23,7 +23,7 @@ use crate::tests_board_players::{Copy, PATH, access, edited, exchange, hear, joi
 use crate::tests_campaign::{Mesa, mesa};
 
 /// What only the game master is served while the right half is covered.
-const CANARIES: &[&str] = &[
+pub(crate) const CANARIES: &[&str] = &[
     "nevoa-oculta",
     "zqmapa",
     "zqorc",
@@ -35,7 +35,7 @@ const CANARIES: &[&str] = &[
 ];
 
 /// A fog item of the scene as the game master's window writes it.
-fn fog_item(n: i64, op: Value) -> Value {
+pub(crate) fn fog_item(n: i64, op: Value) -> Value {
     json!({ "type": "rectangle", "x": 0, "y": 0, "width": 8, "height": 8, "index": format!("c{n}"),
         "locked": true, "opacity": 0, "strokeColor": "transparent", "backgroundColor": "transparent",
         "customData": { "verso": { "fog": { "of": "s", "n": n, "op": op } } } })
@@ -108,7 +108,7 @@ fn stroke() -> Value {
 
 /// The table: Ana edits the board, Bia only sees it; both edit `Livre.md`
 /// (their token's note); the game master draws the board into its room.
-async fn staged() -> (Mesa, Doc) {
+pub(crate) async fn staged() -> (Mesa, Doc) {
     let mut m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[(&ana_id, Level::Edit)]);

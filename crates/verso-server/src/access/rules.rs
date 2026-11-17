@@ -920,11 +920,23 @@ pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verd
         }
         // The game master's alone, even against a co-game-master (T9c,
         // recorded for T10 and T11).
-        Pause | FogTiles => {
+        Pause => {
             if master {
                 needs_write()
             } else {
                 Deny(NotMaster)
+            }
+        }
+        // Uploading a fogged map's tiles (ADR 0121 item 9, T11b): the game
+        // master's alone, from a device acting as him — never a capped
+        // device, a phone (item 22).
+        FogTiles => {
+            if !master {
+                Deny(NotMaster)
+            } else if who.phone {
+                Deny(Phone)
+            } else {
+                needs_write()
             }
         }
         ManageAccess | ManageTable | Share | Invite | DeleteFolder => owner(),

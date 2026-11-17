@@ -91,6 +91,9 @@ pub(crate) struct At {
     /// Pauses a scene (`Action::Pause`, ADR 0121 item 20, T10): the game
     /// master alone, a co-game-master refused.
     pub(crate) pauses: bool,
+    /// Uploads a fogged map's tiles (`Action::FogTiles`, ADR 0121 item 9,
+    /// T11b): the game master alone, never from a phone.
+    pub(crate) fog_tiles: bool,
     pub(crate) account: String,
     pub(crate) name: String,
     pub(crate) veil: Arc<Veil>,
@@ -199,6 +202,7 @@ pub(crate) fn at(
     }
     let runs = door.may(Action::Run, &root, Kind::Table).allowed();
     let pauses = door.may(Action::Pause, &root, Kind::Table).allowed();
+    let fog_tiles = door.may(Action::FogTiles, &root, Kind::Table).allowed();
     Ok(At {
         folder: door.folder,
         key,
@@ -207,6 +211,7 @@ pub(crate) fn at(
         master,
         runs,
         pauses,
+        fog_tiles,
         account: who.account.id.clone(),
         name: who.account.name.clone(),
         veil,

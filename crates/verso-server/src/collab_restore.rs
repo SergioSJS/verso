@@ -58,3 +58,16 @@ pub fn restore_through(
     }
     write(server, &room).map(Some)
 }
+
+/// A board's elements as its room holds them now; `None` when no room holds
+/// it (ADR 0121 T11b: the fog a map's tiles are masked by is the room's,
+/// never a file a few seconds behind it).
+pub fn board_elements(
+    server: &Server,
+    key: &str,
+    path: &str,
+) -> Option<std::collections::BTreeMap<String, serde_json::Value>> {
+    let room = server.rooms.get(key, path)?;
+    let r = lock(&room);
+    (r.kind == Kind::Board).then(|| crate::collab_board::elements(&r.doc))
+}

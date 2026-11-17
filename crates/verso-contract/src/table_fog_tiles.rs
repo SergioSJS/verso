@@ -1,0 +1,108 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The map picture under fog, as tiles (ADR 0121 item 9, step T11b): the
+//! game master's device cuts a scene's map picture (or its players'
+//! picture, Watabou's two pictures) into a pyramid of 256-pixel tiles and
+//! uploads them; a player is served only tiles, those partly under fog
+//! masked on the server, those wholly under it not at all. Every type here
+//! is new, so the contract only grows (N/N-1).
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+/// How a scene's map stands for the asker (`table_fog_map`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum FogMapState {
+    /// The scene has no picture map.
+    None,
+    /// Its map node is served as it is (no fog, no players' picture, or the
+    /// asker sees the board whole).
+    Whole,
+    /// Served as tiles, every one kept.
+    Ready,
+    /// To be served as tiles, but they are not all there (not cut yet, or
+    /// cut from another picture): the scene is drawn covered whole until
+    /// the game master's window cuts them.
+    Missing,
+}
+
+/// A scene's map as tiles (`table_fog_map`): the picture's size, its
+/// pyramid, and where it lies on the board (fitted in its map node).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct FogMap {
+    pub state: FogMapState,
+    pub width: u32,
+    pub height: u32,
+    pub levels: u32,
+    pub tile: u32,
+    /// The fitted picture's box on the board.
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// What tells these tiles from another picture's: the window's cache key.
+    pub picture: String,
+}
+
+/// A tile asked for: its level and place in the pyramid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct FogTileAt {
+    pub level: u32,
+    pub x: u32,
+    pub y: u32,
+}
+
+/// A tile as served (`table_fog_tiles_get`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct FogTile {
+    pub level: u32,
+    pub x: u32,
+    pub y: u32,
+    /// The tile as WebP, base64; `None` when it is not served (wholly under
+    /// fog, missing, or asked again later).
+    pub data: Option<String>,
+    /// Not masked now (the asker's maskings a second are spent): ask again.
+    pub later: bool,
+}
+
+/// What the server keeps of a scene's tiles (`table_fog_tiles`, the game
+/// master's): which picture is to be cut, and how far the tiles are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct FogTilesState {
+    /// The picture to cut, a path of the folder as the window names it;
+    /// empty when the scene has no picture map.
+    pub picture: String,
+    /// The picture's SHA-256: the upload names it.
+    pub hash: String,
+    /// The players are served the scene as tiles (fog, or a players'
+    /// picture): the tiles are needed.
+    pub needed: bool,
+    /// Every tile of that picture is kept.
+    pub ready: bool,
+    pub have: u32,
+    pub total: u32,
+}
+
+/// One tile uploaded: its place and its bytes (WebP or PNG), base64.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct FogTilePut {
+    pub level: u32,
+    pub x: u32,
+    pub y: u32,
+    pub data: String,
+}
+
+/// Tiles uploaded together (`table_fog_tiles_put`): the picture they were
+/// cut from (its hash, as `table_fog_tiles` named it, and its size), the
+/// tiles, and whether these are the last.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct FogUpload {
+    pub hash: String,
+    pub width: u32,
+    pub height: u32,
+    pub tiles: Vec<FogTilePut>,
+    pub last: bool,
+}
