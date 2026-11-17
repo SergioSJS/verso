@@ -101,6 +101,7 @@ pub const READ: &[&str] = &[
     // Playing at a table (ADR 0110 phase 2): a player's own reads.
     "table_dashboard",
     "table_pins",
+    "table_initiative",
     "collab_awareness",
     "collab_present",
     "set_embed_origins",
@@ -317,6 +318,7 @@ pub const REFUSED: &[&str] = &[
     "table_show",
     "table_lens",
     "table_pin_reveal",
+    "table_initiative_edit",
     "set_folder_settings",
     "set_sync_focuses",
     "trash_empty",

@@ -678,6 +678,7 @@ const VERDICTS: &[(&str, &str, bool)] = &[
     ("table_time", "{}", false),
     ("table_dashboard", "{}", false),
     ("table_pins", r#"{"path":"a.md"}"#, false),
+    ("table_initiative", "{}", false),
     (
         "table_cannot_play",
         r#"{"channel":"music","revision":1}"#,
@@ -1133,6 +1134,7 @@ fn every_allowlisted_command_has_a_verdict_on_a_chosen_folder() {
         "table_share_listen",
         "table_dashboard",
         "table_pins",
+        "table_initiative",
         "campaign_status",
         "trash_list",
         "trash_restore",

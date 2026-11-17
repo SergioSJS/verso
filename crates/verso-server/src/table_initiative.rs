@@ -1,0 +1,347 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The initiative list of a table (ADR 0121 item 12, step T6; Q9 and Q15):
+//! an ordered list of characters, each with an "already acted" check, kept
+//! in the server's database per table (`db/table_initiative.rs`). No
+//! rounds, no turns, no delay, no roll, and a tick writes nothing to the
+//! table's log.
+//!
+//! - `table_initiative`: the list as the asker is told it. The game master
+//!   is told every entry. **A player is told only the entries the game
+//!   master shows, in their order**, each as `(place, name, check)`: the
+//!   place is the entry's place in the player's own list (never the game
+//!   master's id), so no position, gap or count of the others is told. The
+//!   name is the token's public face (T4's `canvas_token::face_value`, on a
+//!   board the player sees), else the note's file name when the player sees
+//!   the note; a shown entry whose note the player does not see and that
+//!   has no public name stays hidden. A hidden entry's check is not told.
+//! - `table_initiative_edit`: add, show/hide, tick, move, remove, clear —
+//!   the game master's, the folder's owner (`ManageTable`).
+//!
+//! The event `table-initiative` carries only the table. A player is sent
+//! it only when what that player is told changed, so a change to a hidden
+//! entry does not ping anyone.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use verso_contract::{ContractError, InitiativeChange, InitiativeEntry, TableInitiative};
+use verso_service::lock;
+
+use crate::access::Level;
+use crate::auth::Who;
+use crate::campaign;
+use crate::db::Initiative;
+use crate::rpc::{arg, blocking, to_value};
+use crate::state::Server;
+use crate::table_play::{At, failed, refused};
+
+/// The commands.
+pub const COMMANDS: [&str; 2] = ["table_initiative", "table_initiative_edit"];
+
+#[must_use]
+pub fn is_command(cmd: &str) -> bool {
+    COMMANDS.contains(&cmd)
+}
+
+/// A note's name: its file name without the extension.
+fn stem(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    match name.rsplit_once('.') {
+        Some((s, ext)) if !s.is_empty() && ext.len() <= 6 => s.to_owned(),
+        _ => name.to_owned(),
+    }
+}
+
+/// The boards read so far in one answer, as parsed JSON.
+struct Boards<'a> {
+    server: &'a Server,
+    key: &'a str,
+    seen: HashMap<String, Option<Value>>,
+}
+
+impl<'a> Boards<'a> {
+    fn new(server: &'a Server, key: &'a str) -> Self {
+        Self {
+            server,
+            key,
+            seen: HashMap::new(),
+        }
+    }
+
+    fn node(&mut self, board: &str, id: &str) -> Option<Value> {
+        let text = self.seen.entry(board.to_owned()).or_insert_with(|| {
+            let p = board.to_owned();
+            self.server
+                .service
+                .with_key(self.key, move |ws| Ok(ws.read_text(&p)?.text))
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        });
+        text.as_ref()?
+            .get("nodes")?
+            .as_array()?
+            .iter()
+            .find(|n| n["id"].as_str() == Some(id))
+            .cloned()
+    }
+
+    /// The name of the token's public face (T4), `None` when it has none.
+    fn face_name(&mut self, row: &Initiative) -> Option<String> {
+        if row.board.is_empty() || row.token.is_empty() {
+            return None;
+        }
+        let node = self.node(&row.board, &row.token)?;
+        let face = verso_core::canvas_token::face_value(&node)?;
+        face.get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+    }
+}
+
+/// The list as the game master is told it.
+fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<InitiativeEntry> {
+    let mut boards = Boards::new(server, &place.key);
+    rows.iter()
+        .map(|r| InitiativeEntry {
+            id: u32::try_from(r.id).unwrap_or(u32::MAX),
+            name: stem(&r.path),
+            acted: r.acted,
+            shown: r.shown,
+            note: place.rel(&r.path),
+            seen_as: boards.face_name(r),
+        })
+        .collect()
+}
+
+/// The list as the player `account` is told it: only the shown entries, in
+/// their order, numbered afresh, with only what that player may see.
+fn player_view(
+    server: &Server,
+    (key, account): (&str, &str),
+    rows: &[Initiative],
+) -> Vec<InitiativeEntry> {
+    let hidden = |p: &str| crate::campaign_serve::is_hidden(server, key, Some(account), p);
+    let mut boards = Boards::new(server, key);
+    let mut out = Vec::new();
+    for r in rows.iter().filter(|r| r.shown) {
+        let face = if !r.board.is_empty() && !hidden(&r.board) {
+            boards.face_name(r)
+        } else {
+            None
+        };
+        let Some(name) = face.or_else(|| (!hidden(&r.path)).then(|| stem(&r.path))) else {
+            continue;
+        };
+        out.push(InitiativeEntry {
+            id: u32::try_from(out.len() + 1).unwrap_or(u32::MAX),
+            name,
+            acted: r.acted,
+            shown: true,
+            note: None,
+            seen_as: None,
+        });
+    }
+    out
+}
+
+fn answer(server: &Server, place: &At) -> Result<Value, ContractError> {
+    let rows = server
+        .db
+        .initiative_of(&place.folder, &place.root)
+        .map_err(failed)?;
+    let entries = if place.master {
+        master_view(server, place, &rows)
+    } else {
+        player_view(server, (&place.key, &place.account), &rows)
+    };
+    to_value(TableInitiative {
+        table: place.table_name(),
+        viewer: if place.master { "owner" } else { "player" }.to_owned(),
+        entries,
+    })
+}
+
+pub async fn command(
+    server: &Arc<Server>,
+    who: &Arc<Who>,
+    client: &str,
+    cmd: &str,
+    args: Value,
+) -> Result<Value, ContractError> {
+    let named: Option<String> = arg(&args, "table")?;
+    let (s, w, c) = (Arc::clone(server), Arc::clone(who), client.to_owned());
+    let place = blocking(move || crate::table_play::at(&s, &w, &c, named.as_deref())).await?;
+    let s = Arc::clone(server);
+    match cmd {
+        "table_initiative" => blocking(move || answer(&s, &place)).await,
+        "table_initiative_edit" => {
+            place.master_only()?;
+            let change: InitiativeChange = arg(&args, "change")?;
+            blocking(move || {
+                let before = views(&s, &place);
+                edit(&s, &place, change)?;
+                tell(&s, &place, &before);
+                answer(&s, &place)
+            })
+            .await
+        }
+        _ => Err(refused("no such command")),
+    }
+}
+
+/// Where a character's token and note are: `(note, board, token)`, each a
+/// path of the folder, checked against the table.
+fn resolved(
+    server: &Server,
+    place: &At,
+    (note, board, token): (Option<String>, Option<String>, Option<String>),
+) -> Result<(String, String, String), ContractError> {
+    let here = |p: &str| {
+        place
+            .veil
+            .table(p)
+            .is_some_and(|t| campaign::key(&t.root) == campaign::key(&place.root))
+    };
+    let files: Vec<String> = server
+        .service
+        .with_key(&place.key, |ws| Ok(crate::campaign_serve::all_files(ws)))?;
+    let note_ok = |p: &str| campaign::note_like(p) && here(p) && files.iter().any(|f| f == p);
+    match (board, token) {
+        (Some(board), Some(token)) if !token.is_empty() => {
+            let full = place.full(&board)?;
+            if !crate::readers::is_board(&full) || !here(&full) || !files.contains(&full) {
+                return Err(refused("not a board of this table"));
+            }
+            let mut boards = Boards::new(server, &place.key);
+            let node = boards
+                .node(&full, &token)
+                .filter(verso_core::canvas_token::is_token_value)
+                .ok_or_else(|| refused("not a token of that board"))?;
+            let file = node["file"]
+                .as_str()
+                .filter(|f| crate::scope::checked(f).is_ok())
+                .ok_or_else(|| refused("that token has no note"))?
+                .to_owned();
+            if !note_ok(&file) {
+                return Err(refused("not a note of this table"));
+            }
+            Ok((file, full, token))
+        }
+        _ => {
+            let given = note.ok_or_else(|| refused("name a note or a token"))?;
+            let full = place.full(&given)?;
+            if !note_ok(&full) {
+                return Err(refused("not a note of this table"));
+            }
+            Ok((full, String::new(), String::new()))
+        }
+    }
+}
+
+/// Whether the note is one player's own character (a sheet: edited by
+/// exactly one player and not by the whole table): shown by default (Q15).
+fn own_character(server: &Server, place: &At, path: &str) -> bool {
+    let set = place.veil.effective_set(path);
+    if set.whole == Level::Edit {
+        return false;
+    }
+    crate::campaign_cmds::players_in(server, &place.folder, &place.root)
+        .map(|players| {
+            players
+                .iter()
+                .filter(|p| set.of(&p.id) == Level::Edit)
+                .count()
+                == 1
+        })
+        .unwrap_or(false)
+}
+
+fn edit(server: &Server, place: &At, change: InitiativeChange) -> Result<(), ContractError> {
+    let (f, r) = (place.folder.as_str(), place.root.as_str());
+    let missing = || refused("no such entry");
+    let ok = |found: bool| if found { Ok(()) } else { Err(missing()) };
+    match change {
+        InitiativeChange::Add { note, board, token } => {
+            let (path, board, token) = resolved(server, place, (note, board, token))?;
+            let shown = own_character(server, place, &path);
+            server
+                .db
+                .initiative_add(f, r, (&path, &board, &token), shown)
+                .map_err(failed)?
+                .ok_or_else(|| refused("already on the list, or the list is full"))?;
+            Ok(())
+        }
+        InitiativeChange::Show { id, shown } => ok(server
+            .db
+            .initiative_set(f, r, i64::from(id), Some(shown), None)
+            .map_err(failed)?),
+        InitiativeChange::Check { id, acted } => ok(server
+            .db
+            .initiative_set(f, r, i64::from(id), None, Some(acted))
+            .map_err(failed)?),
+        InitiativeChange::Move { id, to } => ok(server
+            .db
+            .initiative_move(f, r, i64::from(id), to as usize)
+            .map_err(failed)?),
+        InitiativeChange::Remove { id } => ok(server
+            .db
+            .initiative_remove(f, r, i64::from(id))
+            .map_err(failed)?),
+        InitiativeChange::Clear => server.db.initiative_clear(f, r).map_err(failed),
+    }
+}
+
+/// The windows at this table: `(client id, account, on a share)`.
+fn windows(server: &Server, place: &At) -> Vec<(String, String, bool)> {
+    lock(&server.clients)
+        .iter()
+        .filter(|(_, c)| c.folder.as_ref().is_some_and(|(f, _)| *f == place.folder))
+        .filter(|(_, c)| {
+            c.scope
+                .as_ref()
+                .is_none_or(|s| campaign::key(&s.root) == campaign::key(&place.root))
+        })
+        .map(|(id, c)| (id.clone(), c.account.clone(), c.scope.is_some()))
+        .collect()
+}
+
+/// What each player account with a window at this table is told now.
+fn views(server: &Server, place: &At) -> BTreeMap<String, Vec<InitiativeEntry>> {
+    let Ok(rows) = server.db.initiative_of(&place.folder, &place.root) else {
+        return BTreeMap::new();
+    };
+    windows(server, place)
+        .into_iter()
+        .map(|(_, account, _)| account)
+        .map(|account| {
+            let view = player_view(server, (&place.key, &account), &rows);
+            (account, view)
+        })
+        .collect()
+}
+
+/// The windows hear that the list changed: the game master's windows
+/// always, a player's only when what that player is told changed.
+fn tell(server: &Server, place: &At, before: &BTreeMap<String, Vec<InitiativeEntry>>) {
+    let after = views(server, place);
+    let all = windows(server, place);
+    let ids: Vec<String> = all.iter().map(|(id, _, _)| id.clone()).collect();
+    let (players, _) = crate::readers::split(server, &ids);
+    let closed = campaign::closed_for(server, &place.folder, &place.root, true);
+    for (id, account, on_share) in all {
+        if players.contains(&id) && (closed || before.get(&account) == after.get(&account)) {
+            continue;
+        }
+        let table = if on_share { "" } else { place.root.as_str() };
+        server.push(
+            &[id],
+            &json!({ "event": "table-initiative", "payload": { "table": table } }),
+        );
+    }
+}

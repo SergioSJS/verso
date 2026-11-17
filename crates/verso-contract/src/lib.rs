@@ -69,6 +69,10 @@ pub use table::{
     TableMember, TablePage, TablePinned, TablePlayback, TablePlayed, TableRemoved, TableRoster,
     TableTime,
 };
+mod table_initiative;
+pub use table_initiative::{
+    InitiativeChange, InitiativeEntry, TableInitiative, TableInitiativeChanged,
+};
 mod table_play;
 pub use table_play::{
     TableDashboard, TableLens, TableNews, TableNewsTold, TablePin, TablePinAudience, TablePins,

@@ -126,7 +126,7 @@ impl At {
             || !crate::campaign_serve::is_hidden(server, &self.key, Some(&self.account), full)
     }
 
-    fn master_only(&self) -> Result<(), ContractError> {
+    pub(crate) fn master_only(&self) -> Result<(), ContractError> {
         if self.master {
             Ok(())
         } else {

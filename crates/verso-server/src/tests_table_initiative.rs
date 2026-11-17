@@ -1,0 +1,388 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The initiative list of a table (ADR 0121 item 12, step T6; Q9, Q15),
+//! against a running server: the game master's list and what a player is
+//! told of it. A hidden entry's name, check, position and count never
+//! reach a player (a visibility leak is BLOCKING): a canary per way in.
+
+use base64::Engine;
+use serde_json::{Value, json};
+
+use crate::tests::block_on;
+use crate::tests_board_players::hear;
+use crate::tests_campaign::{Mesa, mesa};
+use crate::tests_table_play::events;
+
+/// What no player of these tests may hear.
+const CANARIES: &[&str] = &[
+    "Barão Zq",
+    "Cripta Zq",
+    "zqhiddenname",
+    "zqbody",
+    "zqcripta",
+];
+
+/// Four tokens: a sentinel of a note the players see (public face
+/// "Sentinela"), a note they do not see with a public face ("Vulto"), the
+/// same hidden folder's note with no face, and one with a face that is
+/// told to nobody (`zqhiddenname`).
+const TOKENS: &str = r##"{"nodes":[
+{"id":"a","type":"file","file":"Aberta.md","x":0,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"Sentinela"}}},
+{"id":"b","type":"file","file":"Barão Zq.md","x":80,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"Vulto"}}},
+{"id":"c","type":"file","file":"Mundo Zq/Cripta Zq.md","x":160,"y":0,"width":70,"height":70,"verso":{"token":{"size":1}}},
+{"id":"d","type":"file","file":"Mundo Zq/Cripta Zq.md","x":240,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"zqhiddenname"}}}
+],"edges":[]}"##;
+
+async fn staged() -> Mesa {
+    let mut m = mesa().await;
+    let made = m
+        .owner
+        .call(
+            "create_file",
+            json!({ "path": "Fichas.canvas", "base64": base64::engine::general_purpose::STANDARD.encode(TOKENS) }),
+        )
+        .await;
+    assert!(made.get("ok").is_some(), "{made}");
+    let _ = m.owner.call("reindex", json!({})).await;
+    let r = m
+        .owner
+        .call(
+            "campaign_release",
+            json!({ "paths": ["Fichas.canvas"], "released": true }),
+        )
+        .await;
+    assert!(r.get("ok").is_some(), "{r}");
+    let _ = hear(&mut m.ana, 400, &[]).await;
+    let _ = hear(&mut m.bia, 400, &[]).await;
+    m
+}
+
+async fn edit(m: &mut Mesa, change: Value) -> Value {
+    m.owner
+        .call("table_initiative_edit", json!({ "change": change }))
+        .await
+}
+
+async fn add_token(m: &mut Mesa, token: &str) -> Value {
+    let r = edit(
+        m,
+        json!({ "kind": "add", "note": null, "board": "Fichas.canvas", "token": token }),
+    )
+    .await;
+    assert!(r.get("ok").is_some(), "{token}: {r}");
+    r
+}
+
+fn names(list: &Value) -> Vec<String> {
+    list["ok"]["entries"]
+        .as_array()
+        .unwrap_or(&Vec::new())
+        .iter()
+        .map(|e| e["name"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_game_master_orders_ticks_and_clears_and_nothing_goes_to_the_log() {
+    block_on(async {
+        let mut m = staged().await;
+        let log = m
+            .owner
+            .call("table_history", json!({ "before": null, "limit": 50 }))
+            .await;
+        for t in ["a", "b", "c"] {
+            add_token(&mut m, t).await;
+        }
+        // The same token twice is refused.
+        let again = edit(
+            &mut m,
+            json!({ "kind": "add", "note": null, "board": "Fichas.canvas", "token": "a" }),
+        )
+        .await;
+        assert!(again.get("err").is_some(), "{again}");
+        // A note with no token.
+        let r = edit(
+            &mut m,
+            json!({ "kind": "add", "note": "Livre.md", "board": null, "token": null }),
+        )
+        .await;
+        assert_eq!(
+            names(&r),
+            ["Aberta", "Barão Zq", "Cripta Zq", "Livre"],
+            "{r}"
+        );
+        // Nothing shown by default: not a player's own character.
+        assert!(
+            r["ok"]["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e["shown"] == false),
+            "{r}"
+        );
+        assert_eq!(r["ok"]["entries"][1]["seen_as"], "Vulto", "{r}");
+        assert!(r["ok"]["entries"][2]["seen_as"].is_null(), "{r}");
+        // Order: the last first.
+        let id = r["ok"]["entries"][3]["id"].clone();
+        let r = edit(&mut m, json!({ "kind": "move", "id": id, "to": 0 })).await;
+        assert_eq!(
+            names(&r),
+            ["Livre", "Aberta", "Barão Zq", "Cripta Zq"],
+            "{r}"
+        );
+        // Ticks, then clear.
+        let id = r["ok"]["entries"][1]["id"].clone();
+        let r = edit(&mut m, json!({ "kind": "check", "id": id, "acted": true })).await;
+        assert_eq!(r["ok"]["entries"][1]["acted"], true, "{r}");
+        let r = edit(&mut m, json!({ "kind": "clear" })).await;
+        assert!(
+            r["ok"]["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e["acted"] == false),
+            "{r}"
+        );
+        // A missing entry, a token that is none, a note outside the table.
+        for change in [
+            json!({ "kind": "check", "id": 999, "acted": true }),
+            json!({ "kind": "remove", "id": 999 }),
+            json!({ "kind": "add", "note": null, "board": "Fichas.canvas", "token": "zz" }),
+            json!({ "kind": "add", "note": "../x.md", "board": null, "token": null }),
+        ] {
+            let bad = edit(&mut m, change.clone()).await;
+            assert!(bad.get("err").is_some(), "{change}: {bad}");
+        }
+        let id = r["ok"]["entries"][0]["id"].clone();
+        let r = edit(&mut m, json!({ "kind": "remove", "id": id })).await;
+        assert_eq!(names(&r), ["Aberta", "Barão Zq", "Cripta Zq"], "{r}");
+        // Ticking, ordering and clearing wrote nothing to the table's log.
+        let after = m
+            .owner
+            .call("table_history", json!({ "before": null, "limit": 50 }))
+            .await;
+        assert_eq!(log["ok"], after["ok"]);
+    });
+}
+
+#[test]
+fn a_players_own_character_is_shown_by_default() {
+    block_on(async {
+        let mut m = staged().await;
+        let r = m
+            .owner
+            .call(
+                "campaign_grant",
+                json!({ "path": "Livre.md", "grant": { "kind": "player", "account": m.ana_id } }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let r = edit(
+            &mut m,
+            json!({ "kind": "add", "note": "Livre.md", "board": null, "token": null }),
+        )
+        .await;
+        assert_eq!(r["ok"]["entries"][0]["shown"], true, "{r}");
+        let r = edit(
+            &mut m,
+            json!({ "kind": "add", "note": "Aberta.md", "board": null, "token": null }),
+        )
+        .await;
+        assert_eq!(r["ok"]["entries"][1]["shown"], false, "{r}");
+        let ana = m.ana.ask("table_initiative", json!({})).await;
+        assert_eq!(names(&ana), ["Livre"], "{ana}");
+    });
+}
+
+#[test]
+fn a_player_is_told_only_the_shown_entries_by_their_public_face() {
+    block_on(async {
+        let mut m = staged().await;
+        for t in ["a", "b", "c", "d"] {
+            add_token(&mut m, t).await;
+        }
+        // Everything hidden: nothing, and no count.
+        let ana = m.ana.ask("table_initiative", json!({})).await;
+        assert_eq!(ana["ok"]["viewer"], "player", "{ana}");
+        assert_eq!(ana["ok"]["entries"], json!([]), "{ana}");
+        let list = edit(&mut m, json!({ "kind": "clear" })).await;
+        let id = |n: usize| list["ok"]["entries"][n]["id"].clone();
+        // Show the sentinel, the hidden note's face, the hidden note with
+        // no face: the last stays hidden.
+        for n in [0, 1, 2] {
+            edit(
+                &mut m,
+                json!({ "kind": "show", "id": id(n), "shown": true }),
+            )
+            .await;
+        }
+        let ana = m.ana.ask("table_initiative", json!({})).await;
+        assert_eq!(names(&ana), ["Sentinela", "Vulto"], "{ana}");
+        // The hidden entry's check, name, position and count: the ticks of
+        // hidden entries and of shown ones; the players' numbers are theirs.
+        edit(
+            &mut m,
+            json!({ "kind": "check", "id": id(3), "acted": true }),
+        )
+        .await;
+        edit(
+            &mut m,
+            json!({ "kind": "check", "id": id(2), "acted": true }),
+        )
+        .await;
+        edit(
+            &mut m,
+            json!({ "kind": "check", "id": id(1), "acted": true }),
+        )
+        .await;
+        edit(&mut m, json!({ "kind": "move", "id": id(3), "to": 0 })).await;
+        let ana = m.ana.ask("table_initiative", json!({})).await;
+        assert_eq!(
+            ana["ok"]["entries"],
+            json!([
+                { "id": 1, "name": "Sentinela", "acted": false, "shown": true, "note": null, "seen_as": null },
+                { "id": 2, "name": "Vulto", "acted": true, "shown": true, "note": null, "seen_as": null },
+            ]),
+            "{ana}"
+        );
+        // Another player is told the same list.
+        let bia = m.bia.ask("table_initiative", json!({})).await;
+        assert_eq!(bia["ok"]["entries"], ana["ok"]["entries"]);
+        // A hidden entry shown stays hidden while its note is hidden and it
+        // has no public face; the game master is told which they are.
+        let gm = m.owner.call("table_initiative", json!({})).await;
+        assert_eq!(gm["ok"]["entries"][0]["seen_as"], "zqhiddenname", "{gm}");
+        // The same list, as a text, holds no canary.
+        let text = ana.to_string();
+        for c in CANARIES {
+            assert!(!text.contains(c), "{c}: {text}");
+        }
+    });
+}
+
+#[test]
+fn a_hidden_change_pings_no_player_and_a_shown_one_pings_only_what_it_changes() {
+    block_on(async {
+        let mut m = staged().await;
+        for t in ["a", "b", "c", "d"] {
+            add_token(&mut m, t).await;
+        }
+        let heard = hear(&mut m.ana, 500, CANARIES).await;
+        assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
+        let list = edit(&mut m, json!({ "kind": "clear" })).await;
+        let id = |n: usize| list["ok"]["entries"][n]["id"].clone();
+        // Hidden entries ticked, moved, removed, shown with no name: no ping.
+        edit(
+            &mut m,
+            json!({ "kind": "check", "id": id(3), "acted": true }),
+        )
+        .await;
+        edit(&mut m, json!({ "kind": "move", "id": id(3), "to": 0 })).await;
+        edit(
+            &mut m,
+            json!({ "kind": "show", "id": id(2), "shown": true }),
+        )
+        .await;
+        let heard = hear(&mut m.ana, 500, CANARIES).await;
+        assert!(events(&heard, "table-initiative").is_empty(), "{heard:?}");
+        // A shown one: a ping, with the table and nothing else.
+        edit(
+            &mut m,
+            json!({ "kind": "show", "id": id(1), "shown": true }),
+        )
+        .await;
+        let heard = hear(&mut m.ana, 500, CANARIES).await;
+        let pings = events(&heard, "table-initiative");
+        assert_eq!(pings.len(), 1, "{heard:?}");
+        assert_eq!(pings[0]["payload"], json!({ "table": "" }), "{pings:?}");
+        // A tick of a shown entry: a ping again; the clear too.
+        edit(
+            &mut m,
+            json!({ "kind": "check", "id": id(1), "acted": true }),
+        )
+        .await;
+        let heard = hear(&mut m.ana, 500, CANARIES).await;
+        assert_eq!(events(&heard, "table-initiative").len(), 1, "{heard:?}");
+        edit(&mut m, json!({ "kind": "clear" })).await;
+        let heard = hear(&mut m.ana, 500, CANARIES).await;
+        assert_eq!(events(&heard, "table-initiative").len(), 1, "{heard:?}");
+    });
+}
+
+#[test]
+fn only_the_game_master_changes_the_list() {
+    block_on(async {
+        let mut m = staged().await;
+        add_token(&mut m, "a").await;
+        for change in [
+            json!({ "kind": "add", "note": null, "board": "Fichas.canvas", "token": "b" }),
+            json!({ "kind": "show", "id": 1, "shown": true }),
+            json!({ "kind": "check", "id": 1, "acted": true }),
+            json!({ "kind": "move", "id": 1, "to": 0 }),
+            json!({ "kind": "remove", "id": 1 }),
+            json!({ "kind": "clear" }),
+        ] {
+            let r = m
+                .ana
+                .ask("table_initiative_edit", json!({ "change": change }))
+                .await;
+            assert!(r.get("err").is_some(), "{change}: {r}");
+        }
+        let gm = m.owner.call("table_initiative", json!({})).await;
+        assert_eq!(names(&gm), ["Aberta"], "{gm}");
+        assert_eq!(gm["ok"]["entries"][0]["shown"], false, "{gm}");
+        assert_eq!(gm["ok"]["entries"][0]["acted"], false, "{gm}");
+    });
+}
+
+#[test]
+fn a_table_keeps_its_own_list_and_a_player_of_another_gets_nothing() {
+    block_on(async {
+        let mut m = staged().await;
+        m.r.server.db.campaign_make(&m.id, "Mundo Zq").unwrap();
+        let _ = m.owner.call("campaign_status", json!({})).await;
+        // The folder's table holds the sentinel, shown.
+        let list = add_token(&mut m, "a").await;
+        let id = list["ok"]["entries"][0]["id"].clone();
+        edit(&mut m, json!({ "kind": "show", "id": id, "shown": true })).await;
+        // The other table is asked for by its root: its list is its own.
+        let other = m
+            .owner
+            .call("table_initiative", json!({ "table": "Mundo Zq" }))
+            .await;
+        if other.get("ok").is_some() {
+            assert_eq!(other["ok"]["entries"], json!([]), "{other}");
+        }
+        // A player not at that table is told nothing of it, nor of the
+        // folder's list by naming it.
+        let ana = m
+            .ana
+            .ask("table_initiative", json!({ "table": "Mundo Zq" }))
+            .await;
+        if ana.get("ok").is_some() {
+            assert_eq!(ana["ok"]["entries"], json!([]), "{ana}");
+        }
+        let ana = m.ana.ask("table_initiative", json!({})).await;
+        assert_eq!(names(&ana), ["Sentinela"], "{ana}");
+    });
+}
+
+#[test]
+fn the_list_goes_with_a_renamed_note_and_a_deleted_one() {
+    block_on(async {
+        let m = staged().await;
+        let db = &m.r.server.db;
+        db.initiative_add(&m.id, "", ("Aberta.md", "Fichas.canvas", "a"), true)
+            .unwrap();
+        db.initiative_add(&m.id, "", ("Livre.md", "", ""), false)
+            .unwrap();
+        db.campaign_move(&m.id, "Livre.md", "Livre 2.md").unwrap();
+        let rows = db.initiative_of(&m.id, "").unwrap();
+        assert_eq!(rows[1].path, "Livre 2.md");
+        db.campaign_deleted(&m.id, "Livre 2.md").unwrap();
+        let rows = db.initiative_of(&m.id, "").unwrap();
+        assert_eq!(rows.len(), 1);
+    });
+}

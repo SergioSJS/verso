@@ -106,6 +106,10 @@ pub const SERVER_READS: &[(&str, &str)] = &[
         "paths, names and dates the reader sees: the notes released to it, the sheets and group notes it sees, a session's note only when it sees it; no note's text (ADR 0110 phase 2)",
     ),
     (
+        "table_initiative",
+        "the initiative list as the reader is told it: only the entries the game master shows, in order, numbered afresh, by the token's public name or a note the reader sees; no position, gap or count of the others (ADR 0121 item 12, Q15)",
+    ),
+    (
         "table_pins",
         "the pins of a board revealed to the reader, their place and the file and key they point at; no note's text (ADR 0110 phase 2)",
     ),
