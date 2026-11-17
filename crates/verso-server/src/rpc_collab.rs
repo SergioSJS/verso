@@ -64,7 +64,10 @@ pub(crate) async fn collab_command(
     // a read-only shadow of the same (ADR 0121 item 6, Q8, T2), every edit
     // of it refused.
     let at_board = crate::access::Kind::of_path(&path) == crate::access::Kind::Board;
-    let board_of_a_player = door.veiled() && at_board;
+    // A co-game-master (ADR 0121 item 22, T9c) joins the board's own room,
+    // whole, as the game master does — what the veil would cut for a player
+    // is not cut for them — and a player's rules never apply to it.
+    let board_of_a_player = door.veiled() && at_board && !door.co_master_at(&path);
     // A window of a share that is no player of a table (V.49, ADR 0081 item
     // 11): the board's room holds every card by the owner's paths, those of
     // files beside the share too. It edits the board in a shadow of the room
@@ -85,7 +88,7 @@ pub(crate) async fn collab_command(
     }
     let shadowed = board_of_a_player || board_of_a_share;
     // Only the folder's owner, writing here, may bring everyone to a place.
-    let master = writes && door.seat() == crate::access::Seat::Master;
+    let master = door.may_path(crate::access::Action::Run, &path).allowed();
     // The document a window joins is the whole one for whoever the rules let
     // see the secret blocks — the game master's read-only credential too
     // (ADR 0113 item 6) — and the projection's for the rest; typing is the

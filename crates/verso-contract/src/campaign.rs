@@ -37,6 +37,16 @@ pub struct CampaignTable {
     /// To the game master: the players given *Creates boards* (K.6).
     #[serde(default)]
     pub board_players: Vec<String>,
+    /// To the game master: the players the game master marked
+    /// co-game-masters of this table (ADR 0121 item 22, T9c): a seat beside
+    /// player, not one of the four rights. Empty to a player.
+    #[serde(default)]
+    pub co_master_players: Vec<String>,
+    /// Whether this account is a co-game-master of this table (a player's
+    /// own answer: it sees its role). Always false to the game master, who
+    /// is more.
+    #[serde(default)]
+    pub co_master: bool,
     /// Whether this account may send an image at the table: always the
     /// game master, a player only when it was given the right.
     #[serde(default)]

@@ -172,6 +172,11 @@ impl Veil {
     /// table's row for the public, the most any player has for the union,
     /// the account's own row else the whole table's.
     fn level(&self, path: &str) -> Level {
+        // A co-game-master edits the table whole, a path no set covers too
+        // (T9c).
+        if self.runs(path) {
+            return Level::Edit;
+        }
         let Some(set) = self.set_of(path) else {
             return Level::None;
         };
@@ -179,6 +184,19 @@ impl Veil {
             Viewer::Public => set.whole,
             Viewer::Union => set.most(),
             Viewer::Account(a) | Viewer::Writer(a) | Viewer::Editor(a) => set.of(a),
+        }
+    }
+
+    /// Whether this veil's viewer is a co-game-master at the table that
+    /// holds `path` (ADR 0121 item 22, T9c): the veil serves such a viewer
+    /// the table whole, whatever the sets say.
+    #[must_use]
+    pub fn runs(&self, path: &str) -> bool {
+        match &self.viewer {
+            Viewer::Account(a) | Viewer::Writer(a) | Viewer::Editor(a) => {
+                self.facts.co_master_of(a, path)
+            }
+            Viewer::Public | Viewer::Union => false,
         }
     }
 
@@ -400,6 +418,10 @@ impl Veil {
     /// alone: its room cuts it by element (H).
     #[must_use]
     pub fn serves_whole(&self, path: &str) -> bool {
+        // A co-game-master is served the table whole, a board too (T9c).
+        if self.runs(path) && !self.hides_note(path) {
+            return true;
+        }
         if matches!(self.viewer, Viewer::Union) && self.group_edits(path) {
             return true;
         }

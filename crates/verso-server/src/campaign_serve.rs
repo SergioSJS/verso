@@ -350,7 +350,9 @@ fn judge(ws: &mut Workspace, p: &Player, name: &str, args: &Value) -> Verdict {
             }
             if note_like(&path) {
                 if p.edits(&path) {
-                    if is_board(&path) {
+                    // A co-game-master reads a board whole, as the game
+                    // master does; a player who edits one reads its cut.
+                    if is_board(&path) && !p.veil.runs(&path) {
                         board = true;
                     } else {
                         edits = true;

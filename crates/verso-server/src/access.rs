@@ -77,7 +77,7 @@ pub fn key(server: &Server, folder: &Folder) -> ApiResult<String> {
 mod door;
 pub use door::{
     Door, NO_DELETE_OWNER, NO_MOVE_OUT_OF_SHARE, asker_of, filtered, has_table, has_table_cached,
-    log_role, may_client, projects, veiled,
+    log_role, may_client, may_client_id, projects, veiled,
 };
 mod rules;
 pub use rules::{

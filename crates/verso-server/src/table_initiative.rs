@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use verso_contract::{ContractError, InitiativeChange, InitiativeEntry, TableInitiative};
 use verso_service::lock;
 
-use crate::access::Level;
+use crate::access::{Action, Kind, Level};
 use crate::auth::Who;
 use crate::campaign;
 use crate::db::Initiative;
@@ -155,14 +155,14 @@ fn answer(server: &Server, place: &At) -> Result<Value, ContractError> {
         .db
         .initiative_of(&place.folder, &place.root)
         .map_err(failed)?;
-    let entries = if place.master {
+    let entries = if place.runs {
         master_view(server, place, &rows)
     } else {
         player_view(server, (&place.key, &place.account), &rows)
     };
     to_value(TableInitiative {
         table: place.table_name(),
-        viewer: if place.master { "owner" } else { "player" }.to_owned(),
+        viewer: if place.runs { "owner" } else { "player" }.to_owned(),
         entries,
     })
 }
@@ -181,7 +181,7 @@ pub async fn command(
     match cmd {
         "table_initiative" => blocking(move || answer(&s, &place)).await,
         "table_initiative_edit" => {
-            place.master_only()?;
+            place.run_only()?;
             let change: InitiativeChange = arg(&args, "change")?;
             blocking(move || {
                 let before = views(&s, &place);
@@ -335,7 +335,13 @@ fn tell(server: &Server, place: &At, before: &BTreeMap<String, Vec<InitiativeEnt
     let (players, _) = crate::readers::split(server, &ids);
     let closed = campaign::closed_for(server, &place.folder, &place.root, true);
     for (id, account, on_share) in all {
-        if players.contains(&id) && (closed || before.get(&account) == after.get(&account)) {
+        // A co-game-master is told the list the game master is told: every
+        // change of it, a hidden entry's too (T9c).
+        let runs = crate::access::may_client_id(server, &id, Action::Run, &place.root, Kind::Table);
+        if players.contains(&id)
+            && !runs
+            && (closed || before.get(&account) == after.get(&account))
+        {
             continue;
         }
         let table = if on_share { "" } else { place.root.as_str() };

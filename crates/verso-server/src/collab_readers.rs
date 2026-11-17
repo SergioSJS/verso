@@ -429,7 +429,9 @@ fn still_admitted(server: &Server, client: &str, key: &str, path: &str, edits: b
     };
     let veil = veil.view(&account);
     let editor = asker.role == Some(crate::db::Role::Editor);
-    !veil.hides_note(path) && (!edits || veil.may_edit(path, &account) || editor)
+    // A co-game-master is in the board's whole room, as the game master is;
+    // unmarked, it is out of it at the next change of the table (T9c).
+    !veil.hides_note(path) && (!edits || veil.may_edit(path, &account) || editor || veil.runs(path))
 }
 
 /// `client` joins the room of `path` of folder `key`: a player must still

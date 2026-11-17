@@ -698,6 +698,8 @@ fn table_of(t: &crate::db::Campaign) -> CampaignTable {
         file_players: Vec::new(),
         note_players: Vec::new(),
         board_players: Vec::new(),
+        co_master_players: Vec::new(),
+        co_master: false,
         images: true,
         files: true,
         moved: t.moved,
@@ -818,6 +820,7 @@ async fn status(
                             file_players: who(Right::Files),
                             note_players: who(Right::CreatesNotes),
                             board_players: who(Right::CreatesBoards),
+                            co_master_players: who(Right::CoMaster),
                             ..table_of(t)
                         }
                     })
@@ -857,6 +860,9 @@ async fn status(
                     files: door
                         .may(Action::SendFile { image: false }, &t.root, Kind::Table)
                         .allowed(),
+                    // Its own role at the table (T9c): the seat the rules
+                    // give it there.
+                    co_master: door.co_master_at(&t.root),
                     ..table_of(t)
                 })
             })

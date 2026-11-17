@@ -32,6 +32,9 @@ pub enum AccessLevel {
 pub enum AccessWhy {
     /// The game master: always.
     Master,
+    /// A co-game-master the game master marked at this table: the whole
+    /// table, while it is open (ADR 0121 item 22, T9c).
+    CoMaster,
     /// No table: the folder's role decides.
     Role,
     /// The path's own set.

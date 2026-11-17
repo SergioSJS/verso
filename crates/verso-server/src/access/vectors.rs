@@ -83,6 +83,9 @@ struct Person {
     /// The account owns the folder though the window holds a share's role: a
     /// phone served a part of the folder (ADR 0113 B8, 2026-11-01).
     owns: bool,
+    /// Ana, marked a co-game-master at the table by the game master (ADR
+    /// 0121 item 22, T9c): a player's role, the table's seat.
+    co: bool,
 }
 
 impl Person {
@@ -120,6 +123,8 @@ impl Person {
                 "-other"
             } else if self.owns {
                 "-owns"
+            } else if self.co {
+                "-co"
             } else {
                 ""
             },
@@ -151,6 +156,7 @@ impl Person {
                         may_create,
                         other: false,
                         owns: false,
+                        co: false,
                     });
                 }
             }
@@ -165,6 +171,27 @@ impl Person {
                     may_create,
                     other: false,
                     owns: true,
+                    co: false,
+                });
+            }
+            // A player the game master marked a co-game-master at the table
+            // (T9c): a reader behind each credential, and an editor.
+            for (role, cred) in [
+                (Role::Reader, Cred::Write),
+                (Role::Reader, Cred::ReadToken),
+                (Role::Reader, Cred::PhoneReader),
+                (Role::Reader, Cred::PhoneEditor),
+                (Role::Editor, Cred::Write),
+            ] {
+                out.push(Self {
+                    role: Some(role),
+                    link: false,
+                    cred,
+                    admin,
+                    may_create,
+                    other: false,
+                    owns: false,
+                    co: true,
                 });
             }
             out.push(Self {
@@ -175,6 +202,7 @@ impl Person {
                 may_create,
                 other: false,
                 owns: false,
+                co: false,
             });
             out.push(Self {
                 role: None,
@@ -184,6 +212,7 @@ impl Person {
                 may_create,
                 other: false,
                 owns: false,
+                co: false,
             });
             out.push(Self {
                 role: Some(Role::Reader),
@@ -193,6 +222,7 @@ impl Person {
                 may_create,
                 other: true,
                 owns: false,
+                co: false,
             });
         }
         out
@@ -311,7 +341,7 @@ fn path_of(kind: Kind) -> &'static str {
     }
 }
 
-const ACTIONS: [Action; 33] = [
+const ACTIONS: [Action; 36] = [
     Action::See,
     Action::Edit,
     Action::Attach { image: true },
@@ -357,7 +387,35 @@ const ACTIONS: [Action; 33] = [
     Action::InviteNew { role: Role::Owner },
     Action::Play,
     Action::Broadcast,
+    Action::Run,
+    Action::Pause,
+    Action::FogTiles,
 ];
+
+/// The actions asked of the table itself, not of a file.
+fn is_table_action(a: Action) -> bool {
+    matches!(
+        a,
+        Action::Say
+            | Action::Roll
+            | Action::RollSecret
+            | Action::SeeSecretRolls
+            | Action::DeleteEntry { .. }
+            | Action::Clear
+            | Action::SendFile { .. }
+            | Action::ManageAccess
+            | Action::ManageTable
+            | Action::Share
+            | Action::Invite
+            | Action::DeleteFolder
+            | Action::InviteNew { .. }
+            | Action::Play
+            | Action::Broadcast
+            | Action::Run
+            | Action::Pause
+            | Action::FogTiles
+    )
+}
 
 fn action_name(a: Action) -> String {
     match a {
@@ -395,6 +453,9 @@ fn action_name(a: Action) -> String {
         Action::InviteNew { role } => return format!("invite-new/{}", role.as_str()),
         Action::Play => "play",
         Action::Broadcast => "broadcast",
+        Action::Run => "run",
+        Action::Pause => "pause",
+        Action::FogTiles => "fog-tiles",
     }
     .to_owned()
 }
@@ -427,6 +488,9 @@ impl Rights {
             Right::Files => self.files,
             Right::CreatesNotes => self.notes,
             Right::CreatesBoards => self.boards,
+            // A seat, not one of the sixteen combinations: the person's own
+            // flag says it.
+            Right::CoMaster => false,
         }
     }
 }
@@ -589,6 +653,10 @@ fn level_of(p: Person, s: Setting) -> Level {
     if s.table == TableState::Closed {
         return Level::None;
     }
+    // A co-game-master edits the table whole (T9c).
+    if p.co {
+        return Level::Edit;
+    }
     let level = set_level(s, p.link || p.other);
     if p.link {
         // A visitor never edits.
@@ -670,6 +738,10 @@ fn expected(p: Person, s: Setting, action: Action) -> bool {
         Action::SeeSecretBlocks => {
             if p.master() && in_table {
                 true
+            } else if p.co && in_table {
+                // The seat sees the table whole, with any credential, while
+                // it is open to it (T9c).
+                s.table == TableState::Open
             } else {
                 !p.link && w && level == Level::Edit
             }
@@ -688,12 +760,27 @@ fn expected(p: Person, s: Setting, action: Action) -> bool {
         // The table's music: the game master, whatever the credential
         // (ADR 0116 item 22).
         Action::Play | Action::Broadcast => p.master(),
+        // The play on a board: the game master, or a co-game-master at an
+        // open table; a credential that writes, never a phone (T9c).
+        Action::Run => {
+            (p.master() || (p.co && in_table && s.table == TableState::Open)) && w && !p.phone()
+        }
+        // The game master's alone, a co-game-master refused (T9c; asked by
+        // T10 and T11).
+        Action::Pause | Action::FogTiles => p.master() && w,
     }
 }
 
 fn answer(p: Person, s: Setting, built: &(AccessFacts, &'static str), a: Action) -> bool {
     let (facts, path) = built;
     let t = Target::new(path, s.kind).derived(s.derived);
+    if p.co {
+        let mut marked = facts.clone();
+        marked
+            .rights
+            .insert(("t".to_owned(), ANA.to_owned(), Right::CoMaster));
+        return may(&marked, &p.who(), a, &t) == Verdict::Allow;
+    }
     may(facts, &p.who(), a, &t) == Verdict::Allow
 }
 
@@ -708,24 +795,7 @@ fn every_cell_of_the_matrix_is_as_the_adr_says() {
         for a in ACTIONS {
             // The table's own actions are asked of the table; a file's of a
             // file; the ones that name no path (a level) of either.
-            let table_action = matches!(
-                a,
-                Action::Say
-                    | Action::Roll
-                    | Action::RollSecret
-                    | Action::SeeSecretRolls
-                    | Action::DeleteEntry { .. }
-                    | Action::Clear
-                    | Action::SendFile { .. }
-                    | Action::ManageAccess
-                    | Action::ManageTable
-                    | Action::Share
-                    | Action::Invite
-                    | Action::DeleteFolder
-                    | Action::InviteNew { .. }
-                    | Action::Play
-                    | Action::Broadcast
-            );
+            let table_action = is_table_action(a);
             if table_action != (s.kind == Kind::Table) && a != Action::See {
                 continue;
             }
@@ -786,14 +856,14 @@ fn vectors() -> String {
         "own set (whole table = level); folder = the folder's set only; exception = the file's own set under a ",
         "folder's set that says something else; below-whole = the file's set with the whole table at edit and the ",
         "player's own row at level; moved-in = the file's own set under a set on the table that says something ",
-        "else (K.2). The player is ana; a reader-other is another player, who falls to the whole table's row; the visitor of a read link has only the whole table's row.\",\n"
+        "else (K.2). The player is ana; a reader-other is another player, who falls to the whole table's row; the visitor of a read link has only the whole table's row. A person with co true is ana marked a co-game-master of the table by the game master (ADR 0121 item 22, T9c): a player's role, the table's seat, so that she is served the table whole and runs its play, and is refused to move, delete, pause, upload tiles or manage.\",\n"
     ));
     out.push_str("  \"who\": [\n");
     let names: Vec<String> = people
         .iter()
         .map(|p| {
             format!(
-                "    {{\"name\": \"{}\", \"role\": {}, \"link\": {}, \"cap\": \"{}\", \"phone\": {}, \"admin\": {}, \"mayCreate\": {}, \"other\": {}, \"owns\": {}}}",
+                "    {{\"name\": \"{}\", \"role\": {}, \"link\": {}, \"cap\": \"{}\", \"phone\": {}, \"admin\": {}, \"mayCreate\": {}, \"other\": {}, \"owns\": {}, \"co\": {}}}",
                 p.name(),
                 p.role
                     .map_or_else(|| "null".to_owned(), |r| format!("\"{}\"", r.as_str())),
@@ -803,7 +873,8 @@ fn vectors() -> String {
                 p.admin,
                 p.may_create,
                 p.other,
-                p.owns
+                p.owns,
+                p.co
             )
         })
         .collect();
@@ -815,24 +886,7 @@ fn vectors() -> String {
     for s in &settings {
         let built = s.facts();
         for (i, a) in ACTIONS.iter().enumerate() {
-            let table_action = matches!(
-                a,
-                Action::Say
-                    | Action::Roll
-                    | Action::RollSecret
-                    | Action::SeeSecretRolls
-                    | Action::DeleteEntry { .. }
-                    | Action::Clear
-                    | Action::SendFile { .. }
-                    | Action::ManageAccess
-                    | Action::ManageTable
-                    | Action::Share
-                    | Action::Invite
-                    | Action::DeleteFolder
-                    | Action::InviteNew { .. }
-                    | Action::Play
-                    | Action::Broadcast
-            );
+            let table_action = is_table_action(*a);
             if table_action != (s.kind == Kind::Table) && *a != Action::See {
                 continue;
             }

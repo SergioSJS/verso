@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 use verso_contract::{ContractError, DoorPlay, DoorsChange, TableDoors, TableDoorsChanged};
 use verso_service::lock;
 
-use crate::access::Seat;
+use crate::access::{Action, Kind};
 use crate::auth::Who;
 use crate::campaign;
 use crate::db::{DOOR_ID_MOST, DoorRow};
@@ -100,9 +100,10 @@ pub async fn command(
     let given: String = arg(&args, "board")?;
     let (s, w, c) = (Arc::clone(server), Arc::clone(who), client.to_owned());
     let place = blocking(move || crate::table_play::at(&s, &w, &c, named.as_deref())).await?;
-    // Only the game master, for the read as for the change: a door's state
-    // (locked above all) is never told to a player.
-    place.master_only()?;
+    // Only the game master and a co-game-master (T9c), for the read as for
+    // the change: a door's state (locked above all) is never told to a
+    // player.
+    place.run_only()?;
     let board = board_of(&place, &given)?;
     let s = Arc::clone(server);
     match cmd {
@@ -187,7 +188,9 @@ fn masters(server: &Server, place: &At, asker: &str) -> Vec<String> {
         .filter(|(id, _)| id.as_str() != asker)
         .filter(|(_, c)| c.folder.as_ref().is_some_and(|(f, _)| *f == place.folder))
         .filter(|(_, c)| c.scope.is_none())
-        .filter(|(_, c)| crate::access::asker_of(c).seat() == Seat::Master)
+        .filter(|(_, c)| {
+            crate::access::may_client(server, c, Action::Run, &place.root, Kind::Table)
+        })
         .map(|(id, _)| id.clone())
         .collect()
 }

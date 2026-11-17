@@ -151,6 +151,26 @@ DROP TABLE campaign_rights;
 ALTER TABLE campaign_rights_new RENAME TO campaign_rights;
 "#;
 
+/// Schema 29: a player may be marked a co-game-master at a table (ADR 0121
+/// item 22, T9c). The mark is a row of `campaign_rights` with the word
+/// `co_master`, so it follows the table's lifecycle with no code of its own
+/// (rename, bin, restore, delete, a person who leaves); only the `CHECK`
+/// has to learn the word, and a table's `CHECK` can not be changed: it is
+/// made again.
+pub(super) const CO_MASTER: &str = r#"
+CREATE TABLE campaign_rights_new (
+  folder TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  root TEXT NOT NULL,
+  account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  "right" TEXT NOT NULL CHECK ("right" IN ('images', 'files', 'create_notes', 'create_boards', 'co_master')),
+  PRIMARY KEY (folder, root, account, "right")
+);
+INSERT INTO campaign_rights_new (folder, root, account, "right")
+  SELECT folder, root, account, "right" FROM campaign_rights;
+DROP TABLE campaign_rights;
+ALTER TABLE campaign_rights_new RENAME TO campaign_rights;
+"#;
+
 fn level_of(word: &str) -> Level {
     // A word that is none of the three fails closed.
     Level::parse(word).unwrap_or(Level::None)

@@ -84,6 +84,10 @@ pub(crate) struct At {
     pub(crate) scope: Option<Scope>,
     /// The game master: the owner, on the folder itself, writing.
     pub(crate) master: bool,
+    /// Runs the table's play (`Action::Run`): the game master, or a
+    /// co-game-master the game master marked at this table (ADR 0121 item
+    /// 22, T9c), writing. The rules say it, never a role.
+    pub(crate) runs: bool,
     pub(crate) account: String,
     pub(crate) name: String,
     pub(crate) veil: Arc<Veil>,
@@ -123,6 +127,7 @@ impl At {
     /// the server answers it on every door.
     pub(crate) fn sees(&self, server: &Server, full: &str) -> bool {
         self.master
+            || self.runs
             || !crate::campaign_serve::is_hidden(server, &self.key, Some(&self.account), full)
     }
 
@@ -131,6 +136,16 @@ impl At {
             Ok(())
         } else {
             Err(refused("only the folder's owner runs its table"))
+        }
+    }
+
+    /// What the game master and a co-game-master do at the table's play:
+    /// the doors, the initiative (ADR 0121 item 22, T9c).
+    pub(crate) fn run_only(&self) -> Result<(), ContractError> {
+        if self.runs {
+            Ok(())
+        } else {
+            Err(refused("only the game master or a co-game-master runs the table's play"))
         }
     }
 }
@@ -177,12 +192,14 @@ pub(crate) fn at(
     if !master && campaign::closed_for(server, &door.folder, &root, true) {
         return Err(campaign::closed_error());
     }
+    let runs = door.may(Action::Run, &root, Kind::Table).allowed();
     Ok(At {
         folder: door.folder,
         key,
         root,
         scope,
         master,
+        runs,
         account: who.account.id.clone(),
         name: who.account.name.clone(),
         veil,
@@ -327,7 +344,7 @@ async fn dashboard(server: &Arc<Server>, place: At) -> Result<Value, ContractErr
         let news_rows =
             s.db.news_of(
                 &place.folder,
-                (!place.master).then_some(place.account.as_str()),
+                (!place.master && !place.runs).then_some(place.account.as_str()),
             )
             .map_err(failed)?;
         let mut news = Vec::new();

@@ -243,6 +243,17 @@ impl Door {
         self.asker.seat()
     }
 
+    /// Whether the asker is a co-game-master at the table that holds `path`,
+    /// and the table is open (ADR 0121 item 22, T9c): served what the game
+    /// master is served there, by the rules' one answer
+    /// ([`AccessFacts::co_master_of`]).
+    #[must_use]
+    pub fn co_master_at(&self, path: &str) -> bool {
+        !self.asker.link
+            && self.asker.role.is_some()
+            && self.facts.co_master_of(&self.asker.account, path)
+    }
+
     /// Whether the folder has a table.
     #[must_use]
     pub fn has_table(&self) -> bool {
@@ -1052,6 +1063,21 @@ pub fn may_client(
     may(&facts, &asker_of(c), action, &Target::new(path, kind)).allowed()
 }
 
+/// [`may_client`] for the window with this id; a window that is not known
+/// may do nothing (fails closed).
+#[must_use]
+pub fn may_client_id(
+    server: &Server,
+    client: &str,
+    action: Action,
+    path: &str,
+    kind: Kind,
+) -> bool {
+    verso_service::lock(&server.clients)
+        .get(client)
+        .is_some_and(|c| may_client(server, c, action, path, kind))
+}
+
 /// The facts of `folder` for `account`: the veil's snapshot of the tables
 /// and the sets (cheap to clone), and the rights of `account` read now — a
 /// right given or taken back holds at the next door, not at the next time
@@ -1079,6 +1105,7 @@ fn why_out(w: &super::Why) -> verso_contract::AccessWhy {
     use verso_contract::AccessWhy as W;
     match w {
         super::Why::Master => W::Master,
+        super::Why::CoMaster => W::CoMaster,
         super::Why::Role => W::Role,
         super::Why::Own => W::Own,
         super::Why::Folder(p) => W::Folder { path: p.clone() },
@@ -1124,7 +1151,10 @@ impl Door {
         verso_contract::FolderAccess {
             seat: match self.seat() {
                 Seat::Master => AccessSeat::Master,
-                Seat::Player => AccessSeat::Player,
+                // The door's seat is the role's: a co-game-master is told by
+                // each table (`CampaignTable::co_master`), the folder has
+                // many tables.
+                Seat::Player | Seat::CoMaster => AccessSeat::Player,
                 Seat::Visitor => AccessSeat::Visitor,
                 Seat::Stranger => AccessSeat::None,
             },
