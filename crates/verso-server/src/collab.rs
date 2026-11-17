@@ -880,7 +880,7 @@ pub const PRESENCE_MOST: usize = 16 * 1024;
 /// A presence from `who` (its cursor, its name), relayed stamped by the
 /// server (threat-model.md, gap 11): the name the sender's account's, the
 /// clients another account speaks for dropped (`presence.rs`). The server
-/// keeps none. One past [`PRESENCE_MOST`], one that is not a presence, and
+/// keeps none; a `bring` is kept only from the game master (`master`). One past [`PRESENCE_MOST`], one that is not a presence, and
 /// one from a window not in the room are refused.
 pub fn awareness(
     server: &Server,
@@ -907,7 +907,6 @@ pub fn awareness(
     } = &mut *r;
     let stamped =
         crate::presence::stamped(&bytes, who, claims, clients).map_err(|e| refused(&e))?;
-    // "Bring everyone here" is the game master's alone (ADR 0121 item 13).
     let stamped = crate::presence::bring_checked(&stamped, master).map_err(|e| refused(&e))?;
     let stamped = readers::presence(server, &r, who.client, stamped);
     players::presence(server, &r, who.client, &stamped);
