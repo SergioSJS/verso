@@ -177,6 +177,15 @@ export type BoardHost = {
     master: () => boolean;
     resolve: (target: string, from: string) => string | null;
     write: (path: string, edit: (text: string) => string | null) => Promise<"ok" | "refused" | "changed" | "none">;
+    /** The token maker (item 19, T4b): whether this window may write a
+     *  new picture for the note and set its `token-image`; the path the
+     *  picture would get beside the note; and writing it — the picture
+     *  first, then the one property, over the revision read. */
+    maker?: {
+      allowed: (note: string) => boolean;
+      name: (note: string, ext: "webp" | "png") => string;
+      make: (note: string, bytes: Uint8Array, ext: "webp" | "png") => Promise<{ status: "ok"; file: string; linked: boolean } | { status: "refused" | "failed" }>;
+    };
   };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;

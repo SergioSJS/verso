@@ -24,3 +24,23 @@
 .board-token-dialog .board-export-box { width: min(30rem, 100%); }
 .board-token-dialog .board-scene-look { margin-top: .8rem; }
 .board-outline-token small { color: var(--ink-3); }
+
+/* The token maker (item 19, T4b): the round preview over a checkerboard
+   (the transparent corners show), the zoom row, the ring's swatches. */
+.board-token-maker .board-export-box { max-height: 100%; overflow-y: auto; }
+.board-maker-stage { display: grid; justify-items: center; gap: .3rem; margin: .8rem 0; }
+.board-maker-preview { width: min(256px, 100%); aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: grab; background: repeating-conic-gradient(var(--paper-2, #ddd) 0 25%, var(--paper) 0 50%) 0 0 / 16px 16px; outline-offset: 3px; }
+.board-maker-preview:focus-visible { outline: 3px solid var(--seal); }
+.board-maker-zoom { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.board-maker-zoom label { color: var(--ink-2); }
+.board-maker-zoom input[type="range"] { flex: 1; min-width: 0; }
+.board-maker-zoom button { min-width: 2.2rem; min-height: 2.2rem; }
+.board-maker-file { position: relative; display: inline-block; }
+.board-maker-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.board-maker-file span { display: inline-block; padding: .35rem .7rem; border: 1px solid var(--rule, var(--ink-3)); border-radius: 6px; }
+.board-maker-file:focus-within span { outline: 3px solid var(--seal); }
+.board-maker-swatch { width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 2px solid var(--ink-3); padding: 0; cursor: pointer; }
+.board-maker-swatch[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
+.board-token-maker input[type="color"] { width: 2.6rem; height: 2.2rem; padding: 0; }
+/* Over Excalidraw's floating toolbars on a phone: the dialog's buttons are reachable, its box scrolls. */
+.board-token-dialog { z-index: 100; }

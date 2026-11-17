@@ -12,14 +12,59 @@
 
 import { may, seat } from "../access";
 import { commands } from "../bindings";
-import { flushed, stopped } from "../changes";
+import { afterFileChange, flushed, stopped } from "../changes";
+import { fail } from "../errors";
+import { allFiles, allNotes } from "../folder";
 import { leavesOf } from "../layout/spaces";
 import { opening } from "../opening";
+import { setNoteProperty } from "../organize/frontmatter";
+import { dirOf } from "../paths";
 import { resolveFileByName } from "../resolve";
+import { TOKEN_PROPERTY } from "../board/token";
+import { baseOf, tokenFileName, tokenLink } from "../board/tokenMaker";
 import type { BoardHost } from "../board/types";
 
+const base64 = (bytes: Uint8Array): string => {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
 export function boardTokens(listed: (path: string) => string, board: () => string): NonNullable<BoardHost["tokens"]> {
+  const folderOf = (note: string): string => dirOf(listed(note));
+  const taken = (): string[] => [...allNotes, ...allFiles];
   return {
+    maker: {
+      // A new image into a note the person edits: Edits alone (ADR 0113 K.6).
+      allowed: (note) => may(listed(note), "edit") && may(listed(note), "attachImage"),
+      name: (note, ext) => tokenFileName(folderOf(note), baseOf(note), ext, taken()),
+      make: async (note, bytes, ext) => {
+        const rel = listed(note);
+        if (!may(rel, "edit") || !may(rel, "attachImage")) return { status: "refused" };
+        // Beside the note, never over anything: a name taken is passed over, also if it was taken meanwhile.
+        const used = taken();
+        let file = "";
+        for (let tries = 0; tries < 50 && file === ""; tries++) {
+          const path = tokenFileName(dirOf(rel), baseOf(rel), ext, used);
+          const r = await commands.createFile(path, base64(bytes));
+          if (r.status === "ok") file = r.data;
+          else if (r.error.kind === "exists") used.push(path);
+          else {
+            fail(r.error);
+            return { status: "failed" };
+          }
+        }
+        if (file === "") return { status: "failed" };
+        allFiles.push(file);
+        await afterFileChange();
+        // The one property, by the ordinary property edit: over the revision read, only its lines changed.
+        const linked = await setNoteProperty(rel, TOKEN_PROPERTY, {
+          kind: "text",
+          value: tokenLink(file),
+        });
+        return { status: "ok", file, linked };
+      },
+    },
     master: () => {
       const s = seat();
       return s === "master" || (s === "own" && may(board(), "edit"));

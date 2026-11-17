@@ -18,8 +18,10 @@ import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "
 import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./model";
 import { type Box, type Grid, sceneOf, snapBox } from "./scene";
 import { ToolButton } from "./tools";
-import { type BarState, type Token, MAX_SIZE, MIN_SIZE, canBeToken, labelsOf, noteName, tokenOf, tokenSide, tokensOf, withToken } from "./token";
+import { type BarState, type Token, MAX_SIZE, MIN_SIZE, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokenSide, tokensOf, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
+import { TokenMaker } from "./tokenMakerDialog";
+import { type MakerStrings, makerStrings } from "./tokenMakerStrings";
 import { type TokenStrings, tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
 
@@ -57,6 +59,9 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   const [open, setOpen] = useState<string | null>(null);
+  // The token maker (item 19), over the token's dialog, which keeps what was typed in it.
+  const [making, setMaking] = useState<string | null>(null);
+  const ms = useMemo(() => makerStrings(host.lang), [host.lang]);
   // The coarse states this window read of its tokens' notes, and the first
   // read of each: only a change after it is written (opening the board
   // never rewrites it).
@@ -161,11 +166,20 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   const openEl = open ? elements.find((e) => e.id === open && !e.isDeleted) : undefined;
   const openNode = openEl ? nodeData(openEl) : null;
   const openToken = tokenOf(openNode);
+  const makerNote = making ? elements.find((e) => e.id === making && !e.isDeleted) : undefined;
+  const makerFile = makerNote ? tokenNote(nodeData(makerNote) ?? ({} as CanvasNode)) : null;
+  const maker =
+    making && makerNote && makerFile ? (
+      <TokenMaker key={`maker-${making}`} ms={ms} host={host} note={makerFile} name={labels.own.get(making) || noteName(makerFile)} onClose={() => setMaking(null)} onDone={() => setMaking(null)} />
+    ) : null;
   const dialog =
     open && openNode && openToken ? (
+      <>
       <TokenDialog
         key={open}
         ts={ts}
+        ms={ms}
+        onMake={openNode.type === "file" && host.tokens?.maker ? () => setMaking(open) : null}
         host={host}
         name={labels.own.get(open) || noteName(String(openNode.file ?? ""))}
         token={openToken}
@@ -183,11 +197,13 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
           host.status(ts.tokenUnmade(noteName(String(openNode.file ?? ""))));
         }}
       />
+      {maker}
+      </>
     ) : null;
   return { tools, dialog, panel };
 }
 
-function TokenDialog({ ts, host, name, token, onApply, onUnmake, onClose }: { ts: TokenStrings; host: BoardHost; name: string; token: Token; onApply: (t: Token) => void; onUnmake: () => void; onClose: () => void }): JSX.Element {
+function TokenDialog({ ts, ms, onMake, host, name, token, onApply, onUnmake, onClose }: { ts: TokenStrings; ms: MakerStrings; onMake: (() => void) | null; host: BoardHost; name: string; token: Token; onApply: (t: Token) => void; onUnmake: () => void; onClose: () => void }): JSX.Element {
   const [t, setT] = useState<Token>(token);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -239,6 +255,14 @@ function TokenDialog({ ts, host, name, token, onApply, onUnmake, onClose }: { ts
             </div>
           </div>
         </fieldset>
+        {onMake && (
+          <div className="board-scene-field">
+            <button type="button" onClick={onMake} title={ms.openHint} data-testid="board-token-make">
+              {ms.open}
+            </button>
+            <small>{ms.openHint}</small>
+          </div>
+        )}
         <fieldset className="board-scene-look">
           <legend>{ts.barHeading}</legend>
           <label className="board-scene-check">
