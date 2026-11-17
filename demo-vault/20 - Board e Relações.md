@@ -76,6 +76,16 @@ Um **token** é o cartão de uma nota — um personagem, uma criatura — numa c
 
 Num UniVerso, um jogador que **não vê a nota** recebe só o **rosto público**: o nome e a imagem que você deu, nunca o nome, o caminho, a imagem nem o texto da nota. **Sem nome nem imagem, ele não recebe o token** — nem as setas ligadas nele. Com a barra ligada para os jogadores, eles veem só o estado em quatro passos (**ileso**, **ferido**, **muito ferido**, **caído**), nunca o número; o estado segue a nota enquanto o board está aberto na sua janela. A numeração de cada um conta só os tokens que ele recebe: para você aparece *Goblin 3 · jogadores: Goblin 2*. Quem vê a nota vê o token inteiro, e quando você libera a nota o token chega inteiro. Por enquanto só o mestre muda ou move um token; os jogadores moverem os próprios vem depois. No Obsidian, um token é um cartão de arquivo comum.
 
+### Abrir a cena
+
+Numa cena, o botão **Abrir a cena** (na barra de ferramentas; no celular, na seção Board da folha ⋯; ou a lista **Cenas** no painel de estrutura) mostra a cena **numa tela só dela**: o mapa, a grade e os tokens, sem nada para editar. É leve para o celular e serve para pôr na TV.
+
+1. **Arraste** para mover o mapa; a **roda** ou **dois dedos** aproximam e afastam. Com o teclado, as **setas** movem (**Shift**: mais longe), **+** e **−** aproximam e afastam e **0** mostra a cena toda; os botões da barra fazem o mesmo. Se o board tem mais de uma cena, um seletor troca de cena.
+2. **Esc** (ou **Fechar**) volta ao board. Abrir a cena nunca grava nada no arquivo.
+3. Cada um vê o que o board já lhe entrega: num UniVerso, um jogador vê só o que recebe (o rosto público dos tokens, nada escondido); o mestre vê tudo, e o que está escondido dos jogadores aparece **apagado, com contorno tracejado**, e o leitor de tela diz *escondido dos jogadores*.
+
+A tela diz, para o leitor de tela, quantos tokens a cena tem. A imagem do mapa vem inteira, sem cortar em ladrilhos; num mapa muito grande, jogue pelo board.
+
 ## Esconder dos jogadores
 
 Num UniVerso, o mestre pode esconder do que os jogadores recebem **qualquer coisa do board**: um cartão, um alfinete, um desenho, uma seta. O botão **Escondido dos jogadores** (o cadeado nas ferramentas que aparecem com a seleção) esconde o que está selecionado e, apertado de novo, mostra; o **menu do botão direito** tem o mesmo, como **Esconder dos jogadores** ou **Mostrar aos jogadores**. Um desenho escondido aparece para você com um **contorno tracejado e um cadeado** (não só uma cor), e o leitor de tela diz *Escondido dos jogadores*. Os jogadores não recebem nada dele, nem o traço. Quem pode fazer isto é quem já podia marcar um cartão como secreto.

@@ -76,6 +76,16 @@ A **token** is a note's card — a character, a creature — in a scene, drawn *
 
 On a UniVerso, a player who **does not see the note** is given only the **public face**: the name and picture you set, never the note's name, path, picture or text. **With no name and no picture, they are not given the token at all** — nor the arrows tied to it. With the bar on for the players, they see only its state in four steps (**unhurt**, **hurt**, **badly hurt**, **down**), never the number; the state follows the note while the board is open in your window. Each person's numbering counts only the tokens they are given: you see *Goblin 3 · players: Goblin 2*. Whoever sees the note sees the token whole, and once you release the note the token reaches them whole. For now only the game master changes or moves a token; players moving their own comes later. In Obsidian a token is an ordinary file card.
 
+### Open the scene
+
+On a scene, the **Open the scene** button (in the toolbar; on a phone, in the Board section of the ⋯ sheet; or the **Scenes** list in the outline panel) shows the scene **on a screen of its own**: the map, the grid and the tokens, with nothing to edit. It is light enough for a phone and made to put on a TV.
+
+1. **Drag** to move the map; the **wheel** or **two fingers** zoom. With the keyboard, the **arrows** move (**Shift**: farther), **+** and **−** zoom and **0** shows the whole scene; the bar's buttons do the same. If the board has more than one scene, a menu switches scene.
+2. **Esc** (or **Close**) goes back to the board. Opening the scene never writes anything to the file.
+3. Everyone sees what the board already gives them: on a UniVerso, a player sees only what they are served (the tokens' public face, nothing hidden); the game master sees everything, and what is hidden from the players is drawn **dimmed with a dashed outline**, and a screen reader says *hidden from the players*.
+
+The screen tells a screen reader how many tokens the scene has. The map picture comes whole, not cut into tiles; on a very large map, play on the board.
+
 ## Hiding from the players
 
 On a UniVerso the game master can hide **anything on the board** from what the players receive: a card, a pin, a drawing, an arrow. The **Hidden from players** button (the lock in the tools that come with a selection) hides what is selected and, pressed again, shows it; the **right-click menu** has the same, as **Hide from players** or **Show to players**. A hidden drawing shows to you with a **dashed outline and a lock** (not colour alone), and a screen reader says *Hidden from players*. The players receive nothing of it, not even the stroke. Whoever may do this is whoever could already mark a card secret.

@@ -58,6 +58,14 @@ in the real app.
 - [ ] **VoiceOver** (A, the Mac): each row is read as a checkbox named after the character; Alt with the arrow keys moves it and says its place; the eye says whether players see the entry; a player's list is read as read-only checks.
 - [ ] **The server before the apps** (A, at the next release): the server's schema moved to 27 (`table_initiative`); update servers first, then apps.
 
+### The play view and "Bring everyone here" (ADR 0121 T7a and T7b, V.55, feat/after-beta3, 2026-11-16)
+
+- [ ] **Two real devices** (A, the Mac as the game master and the phone as a player on a UniVerso table, the installed beta): *Trazer todos para cá* on the Mac moves the phone's camera to the same place; the phone says *O mestre moveu a sua visão* and *Voltar para onde eu estava* returns it; a hidden card of the Mac's is nowhere on the phone, at the place or in the play view.
+- [ ] **A finger on the phone** (A, 390 × 844 and sideways): *Abrir a cena* from the ⋯ sheet; drag and pinch move and zoom the map; every button in the bar is easy to touch; *Fechar* closes it; the bring note's buttons are easy to touch and do not cover the map's controls.
+- [ ] **A TV-sized window** (A, the Mac, a window or an external screen at 1920 × 1080 or larger): the play view fills it, the map and tokens stay sharp at the fitted zoom and at 4×, the bar is readable from a distance.
+- [ ] **Reduced motion** (A, the Mac's *Reduce motion* setting): the camera jumps instead of gliding when brought.
+- [ ] **VoiceOver** (A, the Mac): the play view is read as a dialog named after the scene; the stage's instructions are read; the token count is read; the bring note is announced once, politely, without naming a place.
+
 ### A note edited offline on two devices, merged by block (ADR 0122, V.50, feat/after-beta3, 2026-11-15)
 
 - [ ] **Two devices offline, different paragraphs** (A, the installed beta on the Mac and the phone, both syncing one folder): sync both, then turn the network off on both (airplane mode on the phone, Wi-Fi off on the Mac); on the Mac change the first paragraph of a note, on the phone the last; network back on both: one note with both changes on both devices, no conflict copy; *Ajustes › Sincronizar › Atividade recente* says *juntado — por bloco: …* on the second device to sync.

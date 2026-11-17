@@ -2393,6 +2393,17 @@ Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraph *Iniciativ
 6. A folder only on this computer shows no initiative. Level: U.
 7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 26 says the new part. Level: A.
 
+## The play view and "Bring everyone here" (lessons 20 and 26, ADR 0121 T7a and T7b, 2026-11-16)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Abrir a cena* / *Open the scene*, and lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraph *Trazer todos para cá* / *Bring everyone here*. Automated: `e2e/board-play.spec.mjs` (desktop and phone), `e2e-server/board-play.spec.mjs`, `test/play.test.mjs`, and the server's canaries in `tests_board_bring.rs` and `presence.rs`.
+
+1. On a board with a scene, **Abrir a cena** (toolbar; on a phone, the ⋯ sheet's Board section; or the *Cenas* list of the outline panel) opens the scene on its own screen, fitted: the map, the grid, the tokens. Esc closes it; the board's file is as it was. Level: U.
+2. With the stage focused, the arrows move the map, + and − zoom, 0 shows the whole scene; the bar's buttons (each 44 px) do the same; a drag moves, the wheel or two fingers zoom. A scene with no map picture shows a blank box and a note. Level: U.
+3. As the game master, a token hidden from the players is drawn dimmed with a dashed outline, and a screen reader says *escondido dos jogadores*. As a player (a real server), the play view shows no hidden token and no note's name that the board does not show. Level: U.
+4. As the game master of a table on a server, **Trazer todos para cá** (toolbar, the play view's bar, the phone sheet) moves a player's camera to what the game master is looking at, or to the selected card; the player hears *O mestre moveu a sua visão* and gets **Voltar para onde eu estava**. With the system's reduced motion on, the camera jumps. A hidden card selected is not the place. Level: U.
+5. A player has no **Trazer todos para cá** button; a "bring" forged in their own presence moves no one. A player in the play view of a scene is moved inside it when the place lies on the scene; else the board takes them there. A drag in progress is not dropped. Level: U.
+6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 20 and 26 say the new parts. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`, and every door of a deleted table folder in `tests_folder_bin_leaks.rs`; E: `e2e-server/zz-folder-delete.spec.mjs` (Docker); U: `test/folderBin.test.mjs`.

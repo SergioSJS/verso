@@ -1168,6 +1168,72 @@ Rules that follow from (a):
     announced politely without naming the place ("The game master moved
     your view"), so no name under fog is told.
 
+    **As built (T7a, T7b, 2026-11-16).** *The play view (T7a).* **Open the
+    scene** is a button in the board's toolbar (anyone who sees a scene), a
+    verb of the phone's ⋯ sheet, and a **Scenes** list in the outline
+    panel. It opens `board/playView.tsx` over the board: the scene's map
+    picture, its grid (the same `drawGrids` as the board's) and its tokens
+    (the same `TokenCard`), in a camera of its own (`board/play.ts`, pure:
+    pan, zoom, fit, in the board's own convention so the grid and Excalidraw
+    take the same numbers). It reads **only the elements the window already
+    holds** — what the server served this viewer, or the game master's whole
+    board — so a player is shown exactly what the board shows them, with no
+    path of its own (item 14's row: the play view is the projection);
+    nothing is fetched and the file is never written. It is moved by drag,
+    wheel, pinch, the arrows (Shift: farther), + / − and 0 (the whole scene),
+    and the bar's buttons (44 px); Esc or Close gives the board back; a menu
+    switches scene when there are several; a screen reader is told how many
+    tokens the scene has. Chosen in the code (not decided by the maintainer):
+    (a) **the play view is a layer over the board's own window, not a leaf or
+    a window** (the second window stays T7b'); (b) it shows the **map, grid and
+    tokens only** — pins, cards, drawings and the ruler of others are not drawn
+    (the board has them); fog and sight are later steps' and will be added
+    here; (c) the map picture is drawn **whole** (`<img>`), not by tiles, so a
+    very large map is better played on the board; (d) the game master's window
+    draws a **hidden token dimmed with a dashed outline and says "hidden from
+    the players"** (not by colour alone); (e) it **opens fitted to the
+    scene** and a scene with no map picture shows its box blank with a note;
+    (f) the scene it opens on is the one the board's view lies in (else the one
+    it meets most, else the first).
+    *Bring everyone here (T7b).* A game-master action in the board's
+    toolbar, the play view's bar and the phone sheet (only in a room: on a
+    folder with no server there is no one to bring). It sets a presence field
+    `bring: { rect: [x, y, w, h], n }` — **a rectangle in board units and a
+    number, never an id** — that the window puts down again after four seconds
+    (so a window that comes later is not moved by an old call). **The server
+    keeps `bring` only from the folder's owner writing in that board** and only
+    in that form (`presence::bring_checked`, in `collab::awareness` before
+    anything is relayed): from anyone else, or malformed (not four finite
+    numbers, a width or height of zero or less, a number that is not a whole
+    number), it is dropped whole, so a player cannot move the others' cameras
+    and whatever else the field carried (an element's id) is not relayed;
+    `for_player` allows the field in the same form. It reaches only the
+    windows in that board's room (a player of another board or table is in no
+    such room). On the viewer: the camera **glides** to the rectangle (380 ms,
+    eased) and **jumps** with reduced motion; the move **waits for a drag in
+    progress** (Excalidraw's drag, resize, new element, or the play view's
+    own drag; at most five seconds) so it is not dropped; it is **announced
+    politely** (`role=status`, "The game master moved your view", no place
+    named); the viewer keeps their camera (no lock) and gets **Back to where I
+    was** (and Dismiss). In the play view, the camera goes to the rectangle
+    when it lies on the open scene, else the play view gives way and the board
+    goes there. Chosen in the code: (g) the place is the **one selected
+    element's box with a quarter of its size and 20 units of margin**, else the
+    view as it is; **a hidden element is never the place** (its box would tell
+    where it is — the view is used instead); (h) **Back** returns to where the
+    viewer was before the **first** of a run of calls, until used or
+    dismissed; (i) the same call number from the same person is not applied
+    twice, and a call already in the presence when a window joins is ignored;
+    (j) a second window of the game master is moved too ("every viewer"); (k) a
+    rectangle larger than 10⁸ units or beyond ±10⁹ is refused by the server and
+    the viewer alike. Canaries: `tests_board_bring.rs` (the game master's
+    bring reaches a player as the rectangle and number alone, an id sent with
+    it never told; a player's bring is relayed to nobody; a player not on the
+    board hears nothing), seen failing with the master check turned off;
+    `e2e-server/board-play.spec.mjs` (a real server: the player's camera moves,
+    nothing hidden in the scene, the presence or the words, no button for the
+    player, a forged bring moves the game master nowhere).
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden
@@ -1503,9 +1569,9 @@ was decided.)
 | T4b | The token maker: round crop and border, a new picture file, the note's property set (item 19); **built 2026-11-16** (item 19, "As built (T4b)") | S–M | T4; his confirmation |
 | T5 | Hide a drawn element from players: the flag in `customData.verso.secret` (which `is_secret` already reads), its menu, spec §5.11, tests; with the game master's "New items hidden" toggle (item 6, decided 2026-11-16) and "Show everything hidden"; **built 2026-11-16** (item 6, "As built (T5)") | S–M | T0 |
 | T6 | Initiative: an ordered list with "already acted" checks, shown/hidden entries, public names (Q9, Q15); **built 2026-11-16** (item 12, "As built (T6)"; server schema 27) | S–M | T4 (public face); where it is kept decided 2026-11-16 |
-| T7a | The play view ("Open the scene") | M | T1, T4, T2 |
+| T7a | The play view ("Open the scene"); **built 2026-11-16** (item 13, "As built (T7a, T7b)") | M | T1, T4, T2 |
 | T7b' | The player window (second screen / TV) | S–M | T7a; V.43's "see as player" confirmed and built |
-| T7b | "Bring everyone here": the game master moves every viewer's camera to a rectangle of the scene or board | S | T7a |
+| T7b | "Bring everyone here": the game master moves every viewer's camera to a rectangle of the scene or board; **built 2026-11-16** (item 13, "As built (T7a, T7b)"; no schema change) | S | T7a |
 | T8 | Wall and door editor: **measuring the node's size first** (4,000 segments; a door toggled; VM 107 and the phone); canary: fifty wall edits, zero messages to a player's shadow | S–M | T1, T0 |
 | T9 | Universal VTT import into a new scene with walls (lights dropped): **measuring the node's size first**; the dialog offers "players do not see this picture yet" before the file is written | S–M | T1, T0 |
 | T9c | The co-game-master: a role the game master marks at a table (item 22, decided 2026-11-16) — sees the board whole, edits inside a scene, moves any token; no tiles, no pause; through the one access model (0113) and its one dialog | M | T4; before T10 |
