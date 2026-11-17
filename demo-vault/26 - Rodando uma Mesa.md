@@ -125,6 +125,8 @@ Cada jogadora vê o painel dela: o servidor monta cada lista para quem olha, e u
 
 **Revelar um alfinete secreto.** Num board da mesa, selecione um alfinete marcado **Oculto dos leitores** ([[20 - Board e Relações]]) › **Revelar…**: **À mesa toda** tira a marca de secreto (fica no arquivo do board, e aparece no Obsidian); **A jogadores escolhidos** marca uma jogadora de cada vez, e só elas veem o alfinete sobre o board — isso fica no servidor, e o arquivo não muda. Uma jogadora vê a nota do alfinete só se a nota também foi liberada para ela.
 
+**Iniciativa.** No painel da **Mesa**, a seção **Iniciativa** é uma lista de personagens **na ordem que você decide**, cada uma com um check de **já agiu**. Não tem rodada, vez, atraso nem rolagem: você rola com os dados da mesa, como sempre. Você acrescenta um token pelo botão **Pôr na iniciativa** da lista de tokens do board ([[20 - Board e Relações]]), ou digita o nome de uma nota; ordena com as setas de cada linha (ou **Alt** com as setas do teclado: o leitor de tela diz a posição) e **Limpar os checks** recomeça a lista. Marcar um check não escreve nada no registro. Cada entrada nasce **escondida**, a não ser que seja a ficha de uma jogadora; o olho mostra ou esconde para elas. A jogadora vê **só as entradas mostradas, na ordem**, pelo **rosto público** do token (nunca pelo nome da nota que ela não vê), sem posições, buracos nem quantas há escondidas; o check de uma entrada escondida ela não vê. Uma entrada mostrada de uma nota escondida e sem rosto público continua escondida. A lista fica no servidor, uma por mesa; uma pasta só deste computador não tem mesa, então não tem iniciativa.
+
 ---
 
 ## Limites da mesa

@@ -2381,6 +2381,18 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new part *Esconder
 6. On a UniVerso table, with *New items hidden* on, the game master draws: a player's window (a player who only sees the board) never shows the drawing, not for a moment; the game master shows it (menu or button) and it appears; hides it again and it goes. Level: U; E (the server's spec).
 7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
 
+## Initiative (lesson 26, ADR 0121 T6, 2026-11-16)
+
+Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraph *Iniciativa* / *Initiative*. Automated: `e2e/table-initiative.spec.mjs`, `e2e-server/table-initiative.spec.mjs`, `test/initiative.test.mjs`, and the server's canaries in `tests_table_initiative.rs`.
+
+1. As the game master of a table, the Table panel shows *Iniciativa*: type a note's name and *Acrescentar*; on a board, the tokens list's *Pôr na iniciativa* adds that token. Each entry has a checkbox named after it. Level: U.
+2. Order with the up/down buttons, or focus a row and press Alt+ArrowUp / Alt+ArrowDown: the entry moves and a screen reader says its place. *Limpar os checks* clears every check. Ticking writes nothing to the table's log. Level: U.
+3. A new entry is hidden from players (the eye button, pressed state in its name); show one: the player's Table panel lists only that entry, by the token's public face, with its check; no position, gap or count of the others; ticking a hidden entry changes nothing on their screen. Level: U.
+4. A shown entry of a note the player does not see, with no public face, never appears on their list. Level: U.
+5. On a phone (390 × 844) every control of the list is at least 44 px. Level: E.
+6. A folder only on this computer shows no initiative. Level: U.
+7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 26 says the new part. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`, and every door of a deleted table folder in `tests_folder_bin_leaks.rs`; E: `e2e-server/zz-folder-delete.spec.mjs` (Docker); U: `test/folderBin.test.mjs`.

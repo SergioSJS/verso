@@ -1088,6 +1088,53 @@ Rules that follow from (a):
     Said, not solved: the time the game master spends on hidden creatures
     is an oracle no filter removes.
 
+    - **As built (T6, 2026-11-16).** The list is kept **in the server's
+      database per table** (schema 27, `table_initiative`: folder, table,
+      the entry's own id, its place, its note, its board and token, *shown*,
+      *acted*), never in a note's file; the paths follow a rename and go with
+      a deletion or the bin, and the list goes when the table is undone. Two
+      commands through the contract: `table_initiative` (read) and
+      `table_initiative_edit` (add, show, check, move, remove, clear: the game
+      master's, `ManageTable`; a player's is refused). The tracker is the
+      Table panel's section (`app/ui/src/table/initiative.ts`): an ordered
+      list, each entry a real checkbox with the character's name, reordered by
+      the up/down buttons or Alt with the arrow keys (announced politely with
+      its place), shown/hidden by an eye toggle (`aria-pressed`), removed;
+      "Clear the checks" starts again; a token of the board is added from the
+      board's tokens panel (*Add to initiative*), a note by its name. A folder
+      only on this computer has no table, so no list: the host's commands say
+      so, as the table's others do. Ticking, ordering and clearing write
+      nothing to the table's log. Q15 as built: a player's list is **only the
+      shown entries, in order, numbered afresh** (1, 2, 3: never the game
+      master's ids, so no position, gap or count of the others is told), each
+      as `(place, name, check)`, with no path, board or token; the name is the
+      token's public face (`verso_core::canvas_token::face_value`, on a board
+      the player sees), else the note's file name only when the player sees
+      the note, and a shown entry with neither stays hidden. The event
+      `table-initiative` carries only the table and is sent to a player **only
+      when that player's own list changed** (before and after are compared per
+      account), so a change to a hidden entry pings no one; the game master's
+      windows hear every change. Canaries (`tests_table_initiative.rs`): a
+      hidden entry's name, check, position and count never reach a player; a
+      shown entry of a hidden note shows only the token's face, and with no
+      face stays hidden; the live event is cut the same; a player's changes
+      are refused; another table's list is its own.
+      **Chosen in the code** (`[PROPOSED]` details taken as proposed, and the
+      choices the text left open), his to change: an entry is a **note** with
+      an optional token (board path and token id), at most 100 per table, the
+      same token or note-with-no-token only once; an entry is shown by default
+      only when its note is **one player's own sheet** (edited by exactly one
+      player and not by the whole table), else hidden; the game master's list
+      shows each entry by its note's name with *players see: face* beside it
+      (or that nobody without the note would see it); a player who sees the
+      note and has no face is told the note's file name; a face with a picture
+      and no name is not enough (the name is what is told); a player's list is
+      not asked by a "see as player" lens page (the lens's allowlist is
+      unchanged); a player cannot tick their own entry (the check is the game
+      master's); the rolls-and-log clauses of Q15 hold for any later step
+      that adds either, as the item says, and nothing here rolls or logs. The
+      "tracker follows fog / sight" parts are T11's and T12's.
+
 13. **The play view and a player window.** `[DECIDED 2026-11-15] Q16` —
     **as recommended, plus the game master bringing everyone's view to a
     place** (the maintainer: *"pode ser recomendado, mas o mestre deveria
@@ -1455,7 +1502,7 @@ was decided.)
 | T4 | Tokens: note cards, the picture from the note's frontmatter, public face, size, snap, bar, per-viewer numbering; **built 2026-11-16** (item 4, "As built (T4)") | L | T1; shared after T2; the roles table (item 22) written (decided 2026-11-16) |
 | T4b | The token maker: round crop and border, a new picture file, the note's property set (item 19); **built 2026-11-16** (item 19, "As built (T4b)") | S–M | T4; his confirmation |
 | T5 | Hide a drawn element from players: the flag in `customData.verso.secret` (which `is_secret` already reads), its menu, spec §5.11, tests; with the game master's "New items hidden" toggle (item 6, decided 2026-11-16) and "Show everything hidden"; **built 2026-11-16** (item 6, "As built (T5)") | S–M | T0 |
-| T6 | Initiative: an ordered list with "already acted" checks, shown/hidden entries, public names (Q9, Q15) | S–M | T4 (public face); his word on where it is kept |
+| T6 | Initiative: an ordered list with "already acted" checks, shown/hidden entries, public names (Q9, Q15); **built 2026-11-16** (item 12, "As built (T6)"; server schema 27) | S–M | T4 (public face); where it is kept decided 2026-11-16 |
 | T7a | The play view ("Open the scene") | M | T1, T4, T2 |
 | T7b' | The player window (second screen / TV) | S–M | T7a; V.43's "see as player" confirmed and built |
 | T7b | "Bring everyone here": the game master moves every viewer's camera to a rectangle of the scene or board | S | T7a |

@@ -125,6 +125,8 @@ Each player sees their own dashboard: the server builds each list for whoever lo
 
 **Reveal a secret pin.** On a table's board, select a pin marked **Hidden from readers** ([[20 - Board and Relations]]) › **Reveal…**: **To the whole table** takes the secret mark off (it is in the board's file, and shows in Obsidian); **To chosen players** ticks one player at a time, and only they see the pin over the board — this is kept on the server, and the file does not change. A player sees the pin's note only if that note was released to them too.
 
+**Initiative.** In the **Table** panel, the **Initiative** section is a list of characters **in the order you decide**, each with an **already acted** check. There are no rounds, turns, delay or built-in roll: you roll with the table's dice, as always. Add a token with the **Add to initiative** button in the board's token list ([[20 - Board and Relations]]), or type a note's name; order with each row's arrows (or **Alt** with the arrow keys: a screen reader says the place) and **Clear the checks** starts the list again. Ticking a check writes nothing to the log. Each entry starts **hidden**, unless it is a player's own sheet; the eye shows or hides it for them. A player sees **only the shown entries, in order**, by the token's **public face** (never the name of a note they do not see), with no positions, gaps or count of the hidden ones; a hidden entry's check is not shown. A shown entry of a hidden note with no public face stays hidden. The list is kept on the server, one per table; a folder only on this computer has no table, so no initiative.
+
 ---
 
 ## The table's limits

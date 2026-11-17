@@ -51,6 +51,13 @@ in the real app.
 - [ ] **A finger on the phone** (A, the maintainer's phone at 390 × 844 and sideways, as the game master): the ⋯ sheet's *Novos itens escondidos* and *Mostrar tudo que está escondido*; the toggle's pressed button stays on the canvas while on; the confirmation's buttons are easy to touch; a selection's *Escondido dos jogadores* button.
 - [ ] **VoiceOver** (A, the Mac): the buttons say their pressed state; the lock on a hidden drawing is read as *Escondido dos jogadores: desenho*; the confirmation is announced and Esc leaves it.
 
+### Initiative (ADR 0121 T6, V.55, feat/after-beta3, 2026-11-16)
+
+- [ ] **Two real devices** (A, the Mac as the game master and the phone as a player on a UniVerso table, the installed beta): add two tokens to the initiative, show one: the phone's Table panel lists only that one, by its public face, and updates at once when the Mac ticks it; hiding or ticking the other pings nothing on the phone.
+- [ ] **A finger on the phone** (A, the maintainer's phone at 390 × 844 and sideways, as the game master): the checkboxes, the eye, the arrows and *Limpar os checks* are easy to touch; the section is not squeezed out by the log.
+- [ ] **VoiceOver** (A, the Mac): each row is read as a checkbox named after the character; Alt with the arrow keys moves it and says its place; the eye says whether players see the entry; a player's list is read as read-only checks.
+- [ ] **The server before the apps** (A, at the next release): the server's schema moved to 27 (`table_initiative`); update servers first, then apps.
+
 ### A note edited offline on two devices, merged by block (ADR 0122, V.50, feat/after-beta3, 2026-11-15)
 
 - [ ] **Two devices offline, different paragraphs** (A, the installed beta on the Mac and the phone, both syncing one folder): sync both, then turn the network off on both (airplane mode on the phone, Wi-Fi off on the Mac); on the Mac change the first paragraph of a note, on the phone the last; network back on both: one note with both changes on both devices, no conflict copy; *Ajustes › Sincronizar › Atividade recente* says *juntado — por bloco: …* on the second device to sync.
