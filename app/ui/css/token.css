@@ -44,3 +44,39 @@
 .board-token-maker input[type="color"] { width: 2.6rem; height: 2.2rem; padding: 0; }
 /* Over Excalidraw's floating toolbars on a phone: the dialog's buttons are reachable, its box scrolls. */
 .board-token-dialog { z-index: 100; }
+
+/* A selected token's panel (tokenPanel.tsx), in place of Excalidraw's
+   shape properties, which are hidden while a token is selected: at the
+   board's foot on the left, above the zoom (never over the scene's bar
+   or the toolbars at the top), a list of what a token is and does. */
+.board-main { position: relative; }
+.board-canvas[data-token-selected] .excalidraw .selected-shape-actions-container,
+.board-canvas[data-token-selected] .excalidraw .mobile-shape-actions { display: none !important; }
+.board-token-panel { position: absolute; bottom: 4.4rem; left: .75rem; z-index: 6; width: 15.5rem; max-height: calc(100% - 10.5rem); overflow-y: auto; display: flex; flex-direction: column; gap: .5rem; padding: .7rem .75rem .75rem; border-radius: 10px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .45); font: .84rem var(--ui); }
+.board-token-panel-name { margin: 0; font: 600 1rem var(--ui); overflow-wrap: anywhere; }
+.board-token-panel button { min-height: 2rem; padding: .25rem .6rem; border-radius: 6px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); font: inherit; cursor: pointer; text-align: left; }
+.board-token-panel button:hover:not(:disabled) { color: var(--ink); background: var(--paper-3); }
+.board-token-panel button:disabled { opacity: .45; cursor: default; }
+.board-token-panel button:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+.board-token-panel button[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); border-color: transparent; }
+.board-token-panel button.is-danger { color: oklch(52% 0.17 28); }
+.board-token-panel-open { align-self: flex-start; color: var(--seal) !important; }
+.board-token-panel-row { display: grid; grid-template-columns: 4.6rem 1fr auto; align-items: center; gap: .4rem; }
+.board-token-panel-label { color: var(--ink-3); font-size: .78rem; }
+.board-token-panel-bar { position: relative; height: 1.5rem; border-radius: 6px; background: color-mix(in oklch, var(--ink) 14%, transparent); overflow: hidden; display: grid; place-items: center; }
+.board-token-panel-fill { position: absolute; left: 0; top: 0; bottom: 0; background: oklch(62% 0.13 150 / .55); }
+.board-token-panel-value { position: relative; font-weight: 650; font-variant-numeric: tabular-nums; }
+.board-token-panel-steps { display: inline-flex; gap: .25rem; }
+.board-token-panel-steps button { min-width: 2rem; padding: 0; text-align: center; font-weight: 700; }
+.board-token-panel-face { overflow-wrap: anywhere; }
+.board-token-panel-set { padding: .15rem .45rem !important; min-height: 1.7rem !important; font-size: .78rem !important; }
+.board-token-panel-face.is-none { color: var(--ink-3); font-style: italic; }
+.board-token-panel-acts { display: flex; flex-direction: column; gap: .3rem; padding-top: .35rem; border-top: 1px solid var(--hair); }
+.board-token-panel-hint { margin: 0; color: var(--ink-3); font-size: .78rem; }
+/* A phone: a sheet over the foot of the board, the same order. */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .board-token-panel { top: auto; bottom: .6rem; left: .5rem; right: .5rem; width: auto; max-height: 55%; }
+  .board-token-panel button { min-height: 2.75rem; }
+  .board-token-panel-steps button { min-width: 2.75rem; }
+  .board-token-panel-acts { display: grid; grid-template-columns: 1fr 1fr; }
+}

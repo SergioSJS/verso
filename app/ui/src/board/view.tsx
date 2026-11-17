@@ -986,7 +986,7 @@ function Board({
   const secretIds = reader.secretIds;
   const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays });
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
-  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement });
+  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick });
   const play = usePlay({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, tick, live: liveRef, phone, container, touched });
   const mapTools = (
     <>
@@ -1055,7 +1055,7 @@ function Board({
       web: Boolean(host.web),
       looseOn,
       outlineOn: showOutline,
-      ruler: scenes.ruler ?? undefined, walls: scenes.walls ?? undefined, fog: scenes.fog ?? undefined,
+      ...scenes.verbs,
       hidden: hid.verbs(),
       play: play.verbs(),
       tracing: tracing === "none" ? undefined : { label: ms.tracing, shown: tracing === "shown", toggle: () => mapAct.showTracing(tracing !== "shown") },
@@ -1206,7 +1206,7 @@ function Board({
           // Excalidraw offers a link editor for any embeddable selected; a
           // card's link is only the marker that lets it be drawn, and
           // editing it would break the card: hidden while a card is selected.
-          data-card-selected={selectedNode && isNode(selectedNode) ? "" : undefined}
+          data-card-selected={selectedNode && isNode(selectedNode) ? "" : undefined} data-token-selected={tok.picked ? "" : undefined}
           ref={container}
           // The board says itself what lies under the pointer (useCardPreview).
           data-preview-surface=""

@@ -21,6 +21,9 @@ import { ToolButton } from "./tools";
 import { type BarState, type Token, MAX_SIZE, MIN_SIZE, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokenSide, tokensOf, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
 import { TokenMaker } from "./tokenMakerDialog";
+import { TokenPanel } from "./tokenPanel";
+import { tokenPanelStrings } from "./tokenPanelStrings";
+import { flagged } from "./maps";
 import { type MakerStrings, makerStrings } from "./tokenMakerStrings";
 import { type TokenStrings, tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
@@ -53,9 +56,11 @@ type Deps = {
   data: CanvasNode | null | undefined;
   elements: readonly El[];
   onFocus: (id: string) => void;
+  /** The board's tick: a note's text read again (the bar). */
+  tick: number;
 };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   const [open, setOpen] = useState<string | null>(null);
@@ -135,6 +140,56 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   }
 
   const labels = useMemo(() => labelsOf(elements), [elements]);
+  const ps = useMemo(() => tokenPanelStrings(host.lang), [host.lang]);
+  /** The token's node changed by `f`, one step of the history. */
+  const flag = (id: string, f: (n: CanvasNode) => CanvasNode): void => {
+    const a = api.current;
+    if (!a) return;
+    touched.current = true;
+    a.updateScene({
+      elements: a.getSceneElementsIncludingDeleted().map((e) => {
+        const n = e.id === id && !e.isDeleted ? nodeData(asEl(e)) : null;
+        return n ? newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: f(n) } } as never) : e;
+      }),
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+  };
+  const remove = (id: string, name: string): void => {
+    const a = api.current;
+    if (!a) return;
+    touched.current = true;
+    a.updateScene({
+      elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id ? newElementWith(e, { isDeleted: true }) : e)),
+      appState: { selectedElementIds: {} } as never,
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+    host.status(ps.removed(name));
+  };
+  // The selected token's panel, in place of Excalidraw's shape properties.
+  const selNote = sel && data && selToken ? tokenNote(data) : null;
+  const selName = sel && data && selToken ? labels.own.get(sel.id) || (master && selNote ? noteName(selNote) : ts.hiddenToken) : "";
+  const tokenPanel =
+    sel && data && selToken ? (
+      <TokenPanel
+        key={sel.id}
+        ts={ts}
+        ps={ps}
+        host={host}
+        node={data}
+        token={selToken}
+        name={selName}
+        tick={tick}
+        master={master}
+        movable={master || (writable && selNote !== null && (host.tokens?.movable?.(selNote) ?? false))}
+        hidden={isSecret(data)}
+        onSize={(n) => write(sel.id, { ...selToken, size: n }, true)}
+        onSettings={() => setOpen(sel.id)}
+        onMaker={data.type === "file" && host.tokens?.maker ? () => setMaking(sel.id) : null}
+        onInitiative={host.tokens?.initiative ? () => void host.tokens?.initiative?.add(sel.id).then((ok) => host.status(ok ? ts.initiativeAdded(selName) : ts.initiativeNot)) : null}
+        onHide={host.secret ? () => flag(sel.id, (n) => flagged(n, { secret: !isSecret(n) })) : null}
+        onRemove={() => remove(sel.id, selName)}
+      />
+    ) : null;
   const list = useMemo(() => tokensOf(elements), [elements]);
   const panel =
     list.length > 0 ? (
@@ -213,7 +268,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       {maker}
       </>
     ) : null;
-  return { tools, dialog, panel };
+  return { tools, dialog: tokenPanel || dialog || maker ? <>{tokenPanel}{dialog}{!dialog && maker}</> : null, panel, picked: tokenPanel !== null };
 }
 
 function TokenDialog({ ts, ms, onMake, host, name, token, onApply, onUnmake, onClose }: { ts: TokenStrings; ms: MakerStrings; onMake: (() => void) | null; host: BoardHost; name: string; token: Token; onApply: (t: Token) => void; onUnmake: () => void; onClose: () => void }): JSX.Element {
