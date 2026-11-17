@@ -93,5 +93,11 @@ describe("the words", () => {
     assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
     assert.match(pt.summary("Cripta", true, 1, 2), /começa coberta; 2 áreas reveladas, 1 área coberta/);
     assert.match(en.summary("Crypt", false, 0, 1), /starts revealed; 1 area revealed, 0 areas covered/);
+    // The bar's plain count and its line.
+    assert.equal(pt.count(false, 3, 0), "3 áreas cobertas");
+    assert.equal(pt.count(false, 1, 2), "1 área coberta, 2 reveladas");
+    assert.equal(en.count(true, 0, 1), "All covered, 1 area revealed");
+    assert.match(pt.hint("rect", true, false, 0, ""), /cobrir um retângulo/);
+    assert.match(en.hint("poly", false, true, 3, ""), /Enter closes the polygon/);
   });
 });

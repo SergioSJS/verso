@@ -116,6 +116,21 @@ async function drag(page, pts) {
   await page.mouse.up();
 }
 
+/** A press at a board point: a tap on a phone, a click on a desktop. */
+async function press(page, phone, x, y) {
+  const p = await onPage(page, x, y);
+  if (phone) await page.touchscreen.tap(p.x, p.y);
+  else await page.mouse.click(p.x, p.y);
+}
+
+/** A verb of the board's ⋯ sheet on a phone. */
+async function verb(page, id) {
+  await page.locator(".pane.focused .phone-title").click();
+  const v = page.locator(`.phone-sheet-board [data-verb="${id}"]`);
+  await expect(v).toBeVisible();
+  await v.click();
+}
+
 async function openScene(page, phone) {
   if (phone) {
     await page.locator(".pane.focused .phone-title").click();
@@ -138,6 +153,29 @@ test("the game master's board: the map, the grid, the walls and doors, three tok
   await expect(page.getByTestId("board-walls")).toBeVisible();
   await page.waitForTimeout(400);
   await shot(page, "01b-gm-walls-editor");
+  // A line being drawn: its first point placed.
+  await press(page, false, 140, 770);
+  await page.waitForTimeout(300);
+  await shot(page, "01c-gm-walls-drawing");
+  await page.keyboard.press("Escape");
+  // A door picked: what belongs to it.
+  await page.getByTestId("board-walls-mode-select").click();
+  await press(page, false, 490, 175);
+  await expect(page.getByTestId("board-walls-picked")).toHaveAttribute("data-picked", "d0");
+  await page.waitForTimeout(300);
+  await shot(page, "01d-gm-walls-door-picked");
+  // The rare actions, behind ⋯ (where there is one).
+  const more = page.getByTestId("board-walls-more");
+  if ((await more.count()) > 0) {
+    await more.click();
+    await page.waitForTimeout(300);
+    await shot(page, "01e-gm-walls-more");
+    await page.keyboard.press("Escape");
+  }
+  // The same in the dark.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForTimeout(500);
+  await shot(page, "01f-gm-walls-dark");
 });
 
 test("the game master paints fog: a rectangle and a brush, the Fog panel open (02)", async ({ app, page }) => {
@@ -162,6 +200,17 @@ test("the game master paints fog: a rectangle and a brush, the Fog panel open (0
   await expect.poll(async () => (JSON.parse(await app.file(BOARD)).verso?.drawing ?? []).filter((e) => !e.isDeleted && e.customData?.verso?.fog?.of === "cena").length, { timeout: 8000 }).toBe(3);
   await page.waitForTimeout(400);
   await shot(page, "02-gm-fog-painting");
+  // The rare actions, behind ⋯ (where there is one).
+  const more = page.getByTestId("board-fog-more");
+  if ((await more.count()) > 0) {
+    await more.click();
+    await page.waitForTimeout(300);
+    await shot(page, "02b-gm-fog-more");
+    await page.keyboard.press("Escape");
+  }
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForTimeout(500);
+  await shot(page, "02c-gm-fog-dark");
 });
 
 test("a player's annotations in the scene, as the game master sees them (06)", async ({ app, page }) => {
@@ -301,6 +350,33 @@ test("a player's play view under the fog, then a refused move, then the pause (0
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("the game master's wall editor and fog on a phone (10)", async ({ app, page }) => {
+    await furnish(app, "owner", [ANA, BIA, GOBLIN]);
+    await fit(app);
+    await verb(page, "walls");
+    await expect(page.getByTestId("board-walls")).toBeVisible();
+    await page.waitForTimeout(400);
+    await shot(page, "10a-phone-walls-editor");
+    await page.getByTestId("board-walls-mode-select").click();
+    await press(page, true, 490, 175);
+    await page.waitForTimeout(400);
+    await shot(page, "10b-phone-walls-door-picked");
+    const more = page.getByTestId("board-walls-more");
+    if ((await more.count()) > 0) {
+      await more.click();
+      await page.waitForTimeout(300);
+      await shot(page, "10c-phone-walls-more");
+      await page.keyboard.press("Escape");
+    }
+    await page.getByTestId("board-walls-done").click();
+    await expect(page.getByTestId("board-walls")).toHaveCount(0);
+    await verb(page, "fog");
+    await expect(page.getByTestId("board-fog")).toBeVisible();
+    await page.getByTestId("board-fog-shape-brush").click();
+    await page.waitForTimeout(400);
+    await shot(page, "10d-phone-fog");
+  });
+
   test("a player's play view, fogged and paused (08)", async ({ app, page }) => {
     await openPlayer(app);
     await openScene(page, true);

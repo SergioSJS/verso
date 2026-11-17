@@ -219,6 +219,14 @@ describe("The words and the drawing", () => {
       if (typeof en[k] === "string") assert.ok(en[k].length > 0 && pt[k].length > 0, k);
     }
     assert.notEqual(pt.walls, en.walls);
+    // The bar's plain count (walls and doors apart) and its line, by the moment and the pointer.
+    assert.equal(pt.count(1, 2), "1 parede, 2 portas");
+    assert.equal(en.count(0, 1), "0 walls, 1 door");
+    for (const k of ["draw", "drawMore", "door", "doorMore", "select", "picked", "toggle"]) {
+      assert.ok(pt.hint(k, true).length > 0 && en.hint(k, false).length > 0, k);
+    }
+    assert.match(pt.hint("draw", false), /^Clique para pôr o primeiro ponto\. Esc termina a linha\.$/);
+    assert.match(en.hint("draw", true), /^Tap /);
     assert.equal(w.describe(w.wallsOf(FILE).list[3], { wall: "wall", door: "door", open: "open", shut: "shut", locked: "locked", secret: "secret", blocks: en.blocks }, (p) => `${p}`), "door, shut, locked: 300,0 → 400,0");
   });
 

@@ -50,20 +50,81 @@ button.board-scene-needs::before { content: "⚠ "; }
 @media (pointer: coarse) { .board-hidden-ask button { min-height: 44px; min-width: 44px; } }
 .board-hidden-tools { display: contents; }
 
-/* ---------- Walls and doors (ADR 0121 item 7, step T8) ----------
-   The layer that takes the gestures over the board while the editor is on,
-   and its bar (at the foot, but at the top on a phone, whose own tools sit
-   at the foot; wrapping, scrolling when it is taller than the screen allows): the tools, the picked wall's controls, done. Controls are
-   2.75 rem high for a finger (390 x 844 is the measure). */
-.board-walls { position: absolute; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; outline: none; }
+/* ---------- The scene editors: walls and doors, fog (ADR 0121 items 7, 8) ----------
+   The layer that takes the gestures over the board while an editor is on;
+   its bar (redesigned 2026-11-17, `editBar.tsx`): thin, docked under the
+   board's toolbar (`--edit-top`, measured), one line — the tool's name, its
+   modes as one segmented control (the window's `.modes`), a plain count,
+   "⋯", Done — and one line under it saying what to do now, with only the
+   buttons that apply now. A picked wall's or door's own controls are a
+   balloon beside it. On a narrow board (a phone) the same bar, in the same
+   order, is a sheet at the foot, the modes as icons, 44 px targets. */
+.board-walls { position: absolute; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; outline: none; container: board-edit / inline-size; }
 .board-walls:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
-.board-walls-bar { position: absolute; left: 50%; bottom: .6rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: stretch; gap: .45rem; width: max-content; max-width: calc(100% - 1.5rem); max-height: 55%; overflow: auto; padding: .45rem .7rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 8px 24px -12px oklch(0% 0 0 / .4); font: .85rem var(--ui); cursor: default; touch-action: pan-y; }
-.board-walls-text { text-align: center; }
-@media (max-width: 760px) { .board-walls-bar { top: .6rem; bottom: auto; } }
-.board-walls-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem; }
-.board-walls-bar button, .board-walls-bar select { padding: .3rem .7rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); min-height: 2.75rem; min-width: 2.75rem; font: inherit; }
-.board-walls-bar button:disabled { opacity: .5; }
-.board-walls-mode[aria-checked="true"] { background: var(--seal-wash); color: var(--ink); border-color: var(--seal); }
-.board-walls-check { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; }
-.board-walls-check input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
-.board-walls-none { opacity: .75; }
+.board-edit { position: absolute; left: 50%; top: var(--edit-top, 3.75rem); z-index: 2; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .3rem; width: max-content; max-width: calc(100% - 1.5rem); font: .8rem var(--ui); color: var(--ink); cursor: default; touch-action: manipulation; pointer-events: none; }
+/* Only the bar and the line's buttons take the pointer: a stroke may start
+   on the line's words, which lie over the map. */
+.board-edit-bar, .board-edit-hint button, .board-edit-ask { pointer-events: auto; }
+.board-edit-bar { display: flex; align-items: center; gap: .5rem; max-width: 100%; padding: .25rem .3rem .25rem .65rem; border-radius: var(--radius-m, 8px); background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .35); }
+.board-edit-title { display: inline-flex; align-items: center; gap: .35rem; color: var(--ink); font-weight: 600; white-space: nowrap; }
+.board-edit .icon, .board-edit-balloon .icon { display: inline-flex; flex: none; width: 16px; height: 16px; }
+.board-edit .icon svg { width: 16px; height: 16px; }
+.board-edit-seg.modes { margin-left: 0; }
+.board-edit-seg.modes button { height: 28px; }
+.board-edit-swatch { flex: none; width: .75rem; height: .75rem; border-radius: 3px; }
+.board-edit-swatch.is-dark { background: #2b2b31; box-shadow: inset 0 0 0 1px oklch(100% 0 0 / .3); }
+.board-edit-swatch.is-light { background: #f7f4ec; box-shadow: inset 0 0 0 1px oklch(0% 0 0 / .4); }
+.board-edit-count { color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.board-edit-hint .board-edit-count.is-phone { display: none; }
+.board-edit-status { color: var(--ink-3); font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.board-edit-btn { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; height: 28px; min-width: 28px; padding: 0 .65rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); white-space: nowrap; }
+.board-edit-btn:hover, .board-edit-chip:hover { background: var(--paper-3); }
+.board-edit-btn.is-danger { color: var(--red, var(--seal)); }
+.board-edit-dots { width: 28px; padding: 0; border-color: transparent; background: transparent; color: var(--ink-2); font-size: 1.05rem; line-height: 1; }
+.board-edit-dots[aria-expanded="true"] { background: var(--paper-3); color: var(--ink); }
+.board-edit-more { position: relative; display: inline-flex; }
+.board-edit-menu { position: absolute; top: calc(100% + .4rem); right: 0; z-index: 3; display: flex; flex-direction: column; width: max-content; min-width: 13rem; max-width: min(22rem, 86vw); padding: .3rem; border-radius: var(--radius-m, 8px); background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 10px 28px -12px oklch(0% 0 0 / .45); }
+.board-edit-menu button { padding: .45rem .6rem; border-radius: 5px; color: var(--ink); text-align: left; }
+.board-edit-menu button:hover, .board-edit-menu button:focus-visible { background: var(--paper-3); }
+.board-edit-note { margin: .25rem .6rem .4rem; color: var(--ink-3); font-size: .75rem; line-height: 1.35; white-space: normal; }
+.board-edit-note + button { border-top: 1px solid var(--hair); border-radius: 0 0 5px 5px; }
+.board-edit-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem .45rem; max-width: 100%; padding: .2rem .6rem; border-radius: 6px; background: var(--paper); box-shadow: 0 0 0 1px var(--hair); color: var(--ink-2); font-size: .76rem; }
+.board-edit-ask { max-width: 44rem; justify-content: flex-start; padding: .45rem .7rem; color: var(--ink); background: var(--seal-wash); box-shadow: 0 0 0 1px color-mix(in oklch, var(--seal) 40%, transparent); }
+.board-edit-chip { height: 24px; padding: 0 .6rem; border-radius: 999px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); white-space: nowrap; }
+.board-edit-size { display: inline-flex; align-items: center; }
+.board-edit-size input { width: 6.5rem; }
+.board-edit-select { height: 28px; max-width: 10rem; padding: 0 .3rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; }
+/* The picked wall's or door's own controls, beside it (placed by the layer). */
+.board-edit-balloon { position: absolute; left: 0; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; width: max-content; max-width: min(42rem, calc(100% - 1rem)); padding: .3rem .35rem .3rem .6rem; border-radius: var(--radius-m, 8px); background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 8px 22px -10px oklch(0% 0 0 / .45); font: .8rem var(--ui); cursor: default; touch-action: manipulation; will-change: transform; }
+.board-edit-balloon-name { color: var(--ink-3); padding-right: .15rem; }
+.board-edit-check { display: inline-flex; align-items: center; gap: .3rem; height: 28px; padding: 0 .3rem; white-space: nowrap; }
+.board-edit-check input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; }
+.board-edit-check select { height: 26px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; }
+@media (pointer: coarse) {
+  .board-edit-btn, .board-edit-chip, .board-edit-select, .board-edit-check, .board-edit-check select, .board-edit-menu button { min-height: 44px; min-width: 44px; }
+  .board-edit-check input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
+}
+/* A narrow board: a sheet at the foot, the same order; the modes as icons
+   (their names are the buttons' names and tips), the count on the line. */
+/* On a phone the sheet takes the foot, where the board's own tools are:
+   the layer goes over them, and they are not shown while it is open. */
+.excalidraw--mobile > .board-walls { z-index: 61; }
+.excalidraw:has(> .board-walls) .App-bottom-bar { visibility: hidden; }
+@container board-edit (max-width: 640px) {
+  .board-edit { pointer-events: auto; top: auto; bottom: 0; left: 0; right: 0; transform: none; width: auto; max-width: none; align-items: stretch; gap: .3rem; padding: .45rem .5rem calc(.45rem + env(safe-area-inset-bottom, 0px)); border-radius: 12px 12px 0 0; background: var(--paper); border-top: 1px solid var(--hair); box-shadow: 0 -8px 24px -14px oklch(0% 0 0 / .45); }
+  .board-edit-bar { flex-wrap: wrap; justify-content: flex-start; gap: .4rem; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  .board-edit-title, .board-edit-bar > .board-edit-count { display: none; }
+  .board-edit-hint .board-edit-count.is-phone { display: inline; color: var(--ink); }
+  .board-edit-hint { justify-content: flex-start; padding: 0 .1rem; box-shadow: none; background: transparent; }
+  .board-edit-ask { padding: .45rem .6rem; background: var(--seal-wash); }
+  .board-walls:not(.board-fog) .board-edit-seg button > .board-edit-word, .board-edit-shapes button > .board-edit-word { display: none; }
+  .board-edit-seg.modes button { height: 44px; min-width: 44px; justify-content: center; }
+  .board-edit-btn, .board-edit-chip { height: 44px; min-width: 44px; }
+  .board-edit-more, .board-edit-done { margin-left: auto; }
+  .board-edit-more + .board-edit-done { margin-left: 0; }
+  .board-edit-status { flex: 1 1 8rem; }
+  .board-edit-size input { width: 7rem; }
+  .board-edit-more { position: static; }
+  .board-edit-menu { top: auto; bottom: calc(100% + .4rem); left: .5rem; right: .5rem; width: auto; max-width: none; }
+  .board-edit-balloon { max-width: calc(100% - 1rem); }
+}

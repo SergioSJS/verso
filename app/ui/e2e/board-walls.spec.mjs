@@ -46,10 +46,10 @@ const onPage = (page, x, y) =>
     return { x: r.left + (bx + s.scrollX) * s.zoom.value, y: r.top + (by + s.scrollY) * s.zoom.value };
   }, [x, y]);
 
-/** A board point (on the grid's lines) free of the editor's bar: in the upper
- *  part of the scene on a desktop (the bar is at the foot), the lower on a
- *  phone (it is at the top). The scene is 1,000 x 2,000 so both are in it. */
-const anchor = (phone) => ({ x: 200, y: phone ? 1300 : 200 });
+/** A board point (on the grid's lines) free of the editor's bar: under it on
+ *  a desktop (the bar is docked under the board's toolbar), above it on a
+ *  phone (it is a sheet at the foot). The scene is 1,000 x 2,000 so both are in it. */
+const anchor = (phone) => ({ x: 200, y: phone ? 1300 : 400 });
 
 /** A press at a board point: a tap on a phone, a click on a desktop. */
 async function press(page, phone, x, y) {
@@ -102,7 +102,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await app.open("");
       await openBoard(app, "Cena.canvas", null);
       await openEditor(page, phone);
-      await expect(count(page)).toContainText("0 segmentos, 0 portas");
+      await expect(count(page)).toContainText("0 paredes, 0 portas");
       // Draw: two taps make a wall (snapped to the grid's half cells), Esc ends the line.
       const A = anchor(phone);
       const at = (dx, dy = 0) => [A.x + dx, A.y + dy];
@@ -174,8 +174,10 @@ test("a door's state is the server's at a table: one small message per toggle, t
   await openBoard(app, "Mundo/Cena.canvas", WALLS);
   const before = JSON.stringify(await wallsOf(app, "Mundo/Cena.canvas"));
   await openEditor(page, false);
+  // The doors' keeping and their reset are rare: behind the bar's ⋯.
+  await page.getByTestId("board-walls-more").click();
   await expect(page.getByTestId("board-walls-served")).toContainText("servidor da mesa");
-  await expect(count(page)).toContainText("3 segmentos, 2 portas");
+  await expect(count(page)).toContainText("1 parede, 2 portas");
   // Toggle d1 (open) and the locked d2 (opened: unlocked too).
   await mode(page, "toggle");
   await press(page, false, 250, 300);
@@ -213,6 +215,7 @@ test("a door's state is the server's at a table: one small message per toggle, t
     const d = (await wallsOf(app, "Mundo/Cena.canvas")).segments.find((s) => s.id === "d1").door;
     return d.locked === true && d.open === undefined;
   });
+  await page.getByTestId("board-walls-more").click();
   await page.getByTestId("board-walls-reset").click();
   await expect.poll(async () => (await sent()).at(-1).change).toEqual({ kind: "reset" });
 });

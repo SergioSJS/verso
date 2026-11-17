@@ -5,6 +5,9 @@
 // What the manual fog says (ADR 0121 item 8, step T11a), in both of the
 // interface's languages (ADR 0035).
 
+/** The fog's shapes (`useFog.tsx`). */
+export type FogShape = "rect" | "poly" | "brush" | "cells";
+
 const pt = {
   fog: "Névoa",
   fogTitle: "Cobre e revela partes da cena para os jogadores. O que toca a névoa não chega a nenhum jogador; você vê a névoa meio transparente",
@@ -19,11 +22,29 @@ const pt = {
   brush: "Pincel",
   cells: "Células",
   size: "Tamanho do pincel",
+  coverTitle: "Pinta névoa: o que ela toca some para os jogadores",
+  revealTitle: "Tira névoa: o que ela deixa aparece para os jogadores",
   coverAll: "Cobrir tudo",
   revealAll: "Revelar tudo",
   finish: "Fechar o polígono",
-  done: "Pronto",
-  polyHelp: "Toque ou clique para pôr cada ponto; Enter ou o botão fecha o polígono.",
+  undoPoint: "Desfazer ponto",
+  more: "Mais opções",
+  done: "Concluir",
+  /** The line under the bar: what to do now (`tap`: a touch screen). */
+  hint: (shape: FogShape, cover: boolean, tap: boolean, points: number, cell: string): string => {
+    const v = tap ? "Toque" : "Clique";
+    const what = cover ? "cobrir" : "revelar";
+    if (shape === "rect") return `Arraste sobre a cena para ${what} um retângulo.`;
+    if (shape === "brush") return `Arraste sobre a cena para ${what} pintando.`;
+    if (shape === "cells") return tap ? `${v} numa célula para ${what}. ${cell}.` : `${v} numa célula para ${what}, ou mova com as setas e use Enter. ${cell}.`;
+    if (points === 0) return `${v} para pôr o primeiro ponto do polígono.`;
+    return points < 3 ? `${v} para pôr mais pontos. Esc desiste.` : `${v} para pôr mais pontos; Enter fecha o polígono. Esc desiste.`;
+  },
+  /** The bar's plain count. */
+  count: (covered: boolean, covers: number, reveals: number) =>
+    covered
+      ? `Toda coberta, ${reveals} ${reveals === 1 ? "área revelada" : "áreas reveladas"}`
+      : `${covers} ${covers === 1 ? "área coberta" : "áreas cobertas"}${reveals ? `, ${reveals} ${reveals === 1 ? "revelada" : "reveladas"}` : ""}`,
   outside: "Esse ponto não está numa cena.",
   noScene: "Faça uma cena (um grupo com uma grade) para pôr névoa nela.",
   full: "A névoa desta cena já tem traços demais: cubra ou revele tudo para recomeçar.",
@@ -47,6 +68,9 @@ const pt = {
   playersSet: (f: string) => `Os jogadores recebem ${f} no lugar da figura do mapa.`,
   playersCleared: "Os jogadores voltam a receber a figura do mapa.",
   preparing: (s: string, done: number, total: number) => `Preparando o mapa de ${s} para os jogadores: ${done} de ${total} peças.`,
+  preparingShort: (done: number, total: number) => `Preparando o mapa: ${done} de ${total} peças`,
+  preparedShort: "Mapa pronto para os jogadores",
+  failedShort: "O mapa não pôde ser preparado",
   prepared: (s: string) => `O mapa de ${s} está pronto para os jogadores.`,
   prepareFailed: (s: string, why: string) => `O mapa de ${s} não pôde ser preparado para os jogadores: ${why}`,
   missing: (s: string) => `O mapa de ${s} ainda não foi preparado pelo mestre: a cena aparece coberta.`,
@@ -67,11 +91,27 @@ const en: typeof pt = {
   brush: "Brush",
   cells: "Cells",
   size: "Brush size",
+  coverTitle: "Paints fog: what it touches goes from the players' sight",
+  revealTitle: "Takes fog away: what it leaves shows to the players",
   coverAll: "Cover all",
   revealAll: "Reveal all",
   finish: "Close the polygon",
+  undoPoint: "Undo point",
+  more: "More options",
   done: "Done",
-  polyHelp: "Tap or click to place each point; Enter or the button closes the polygon.",
+  hint: (shape, cover, tap, points, cell) => {
+    const v = tap ? "Tap" : "Click";
+    const what = cover ? "cover" : "reveal";
+    if (shape === "rect") return `Drag over the scene to ${what} a rectangle.`;
+    if (shape === "brush") return `Drag over the scene to ${what} by painting.`;
+    if (shape === "cells") return tap ? `${v} a cell to ${what} it. ${cell}.` : `${v} a cell to ${what} it, or move with the arrows and press Enter. ${cell}.`;
+    if (points === 0) return `${v} to place the polygon's first point.`;
+    return points < 3 ? `${v} to place more points. Esc gives it up.` : `${v} to place more points; Enter closes the polygon. Esc gives it up.`;
+  },
+  count: (covered, covers, reveals) =>
+    covered
+      ? `All covered, ${reveals} ${reveals === 1 ? "area revealed" : "areas revealed"}`
+      : `${covers} ${covers === 1 ? "area covered" : "areas covered"}${reveals ? `, ${reveals} revealed` : ""}`,
   outside: "That point is not in a scene.",
   noScene: "Make a scene (a group with a grid) to put fog in it.",
   full: "This scene's fog already has too many strokes: cover or reveal all to start again.",
@@ -95,6 +135,9 @@ const en: typeof pt = {
   playersSet: (f) => `The players are served ${f} in place of the map's picture.`,
   playersCleared: "The players are served the map's picture again.",
   preparing: (s, done, total) => `Preparing the map of ${s} for the players: ${done} of ${total} tiles.`,
+  preparingShort: (done, total) => `Preparing the map: ${done} of ${total} tiles`,
+  preparedShort: "Map ready for the players",
+  failedShort: "The map could not be prepared",
   prepared: (s) => `The map of ${s} is ready for the players.`,
   prepareFailed: (s, why) => `The map of ${s} could not be prepared for the players: ${why}`,
   missing: (s) => `The map of ${s} is not prepared by the game master yet: the scene shows covered.`,

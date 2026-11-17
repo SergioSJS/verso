@@ -17,17 +17,19 @@
 
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useRef, useState } from "react";
+import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented } from "./editBar";
 import { type Box, type Grid, type Pt } from "./scene";
 import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_MOST, add, describe, edit, endAt, make, remove, snapWall, stepWall, toggleDoor, wallAt, wallId } from "./walls";
+import type { ViewNow } from "./sceneDraw";
 import type { EditorLook } from "./wallsDraw";
-import { type WallStrings } from "./wallsStrings";
+import { type Hint, type WallStrings } from "./wallsStrings";
+import { ICO } from "./tools";
 
 /** A scene the editor can edit: its walls as the file holds them. */
 export type WallScene = { id: string; name: string; box: Box; grid: Grid | null; walls: Walls };
 export type Mode = "draw" | "door" | "select" | "toggle";
 
-const MODES: readonly Mode[] = ["draw", "door", "select", "toggle"];
 /** How near a touch or a click must be to a wall, in screen pixels. */
 const REACH_PX = 14;
 const TAP_PX = 6;
@@ -54,10 +56,13 @@ type Props = {
   onReset: () => void;
   onDone: () => void;
   status: (text: string) => void;
+  /** The board's view, told at each change (the balloon follows its piece). */
+  watch: (cb: (v: ViewNow) => void) => () => void;
 };
 
-export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onStart, onReset, onDone, status }: Props): JSX.Element {
+export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onStart, onReset, onDone, status, watch }: Props): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
+  const balloon = useRef<HTMLDivElement>(null);
   const [ui, setUiState] = useState<Ui>(fresh);
   const uiRef = useRef(ui);
   const [said, setSaid] = useState("");
@@ -302,6 +307,52 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
     return { s, at: snapWall(s.grid, relIn(s, c)) };
   };
 
+  /** The balloon beside its piece: under a lying wall (over it when there
+   *  is no room), right of a standing one (left when there is none), never
+   *  over the bar, always inside the board. */
+  const placeBalloon = (): void => {
+    const b = balloon.current;
+    const r = root.current;
+    const a = api.current;
+    const sel = picked();
+    if (!b || !r || !a || !sel) return;
+    const st = a.getAppState();
+    const z = st.zoom.value;
+    const l = sel.w.line;
+    const xs = [l[0], l[2]].map((x) => (x + sel.s.box.x + st.scrollX) * z);
+    const ys = [l[1], l[3]].map((y) => (y + sel.s.box.y + st.scrollY) * z);
+    const W = r.clientWidth;
+    const H = r.clientHeight;
+    const bw = b.offsetWidth;
+    const bh = b.offsetHeight;
+    const rr = r.getBoundingClientRect();
+    const bar = r.querySelector(".board-edit")?.getBoundingClientRect();
+    // The bar at the top (a desktop) or at the foot (a sheet, on a phone).
+    const sheet = bar ? bar.top - rr.top > H / 2 : false;
+    const lo = bar && !sheet ? bar.bottom - rr.top + 8 : 8;
+    const hi = bar && sheet ? bar.top - rr.top - 8 : H - 8;
+    const gap = 14;
+    const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
+    // Beside a standing one when there is room on a side (a phone's
+    // balloon is as wide as the board: under or over it there).
+    const right = Math.max(...xs) + gap;
+    const left = Math.min(...xs) - gap - bw;
+    const standing = Math.abs(xs[1]! - xs[0]!) < Math.abs(ys[1]! - ys[0]!) && (right + bw <= W - 8 || left >= 8);
+    let x: number;
+    let y: number;
+    if (standing) {
+      x = right + bw <= W - 8 ? right : left;
+      y = (ys[0]! + ys[1]!) / 2 - bh / 2;
+    } else {
+      x = (xs[0]! + xs[1]!) / 2 - bw / 2;
+      y = Math.max(...ys) + gap;
+      if (y + bh > hi) y = Math.min(...ys) - gap - bh;
+    }
+    b.style.transform = `translate(${Math.round(clamp(x, 8, W - bw - 8))}px, ${Math.round(clamp(y, lo, hi - bh))}px)`;
+  };
+  useLayoutEffect(placeBalloon);
+  useEffect(() => watch(() => placeBalloon()), [watch]);
+
   const onKey = (e: ReactKey<HTMLDivElement>): void => {
     if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey) return;
     const u = uiRef.current;
@@ -360,10 +411,33 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
   };
 
   const sel = picked();
-  const total = scenesRef.current.reduce((n, s) => n + s.walls.list.length, 0);
-  const doors = scenesRef.current.reduce((n, s) => n + s.walls.list.filter((w) => w.door).length, 0);
-  const modeLabel: Record<Mode, string> = { draw: ws.modeDraw, door: ws.modeDoor, select: ws.modeSelect, toggle: ws.modeToggle };
-  const modeHelp: Record<Mode, string> = { draw: ws.modeDrawHelp, door: ws.modeDoorHelp, select: ws.modeSelectHelp, toggle: ws.modeToggleHelp };
+  const all = scenesRef.current.flatMap((s) => s.walls.list);
+  const doors = all.filter((w) => w.door).length;
+  const tap = coarse();
+  const modes: SegItem<Mode>[] = [
+    { id: "draw", label: ws.modeDrawShort, title: ws.modeDraw, icon: EDIT_ICO.draw, testId: "board-walls-mode-draw" },
+    { id: "door", label: ws.modeDoorShort, title: ws.modeDoor, icon: EDIT_ICO.door, testId: "board-walls-mode-door" },
+    { id: "select", label: ws.modeSelectShort, title: ws.modeSelect, icon: EDIT_ICO.select, testId: "board-walls-mode-select" },
+    { id: "toggle", label: ws.modeToggleShort, title: ws.modeToggle, icon: EDIT_ICO.toggle, testId: "board-walls-mode-toggle" },
+  ];
+  const drawing = ui.preview.length > 0;
+  const hint: Hint = ui.mode === "draw" ? (drawing ? "drawMore" : "draw") : ui.mode === "door" ? (drawing ? "doorMore" : "door") : ui.mode === "select" ? (sel ? "picked" : "select") : "toggle";
+  // Only what applies now: undo a point while a line has one, end a line
+  // being drawn, give up a door half placed.
+  const chips: Chip[] = [];
+  if (ui.mode === "draw" && (ui.chain.length > 0 || drawing)) chips.push({ label: ws.back, run: back, testId: "board-walls-back" });
+  if (ui.mode === "draw" && drawing) chips.push({ label: ws.finish, run: finish, testId: "board-walls-finish" });
+  if (ui.mode === "door" && drawing) chips.push({ label: ws.cancelDoor, run: finish, testId: "board-walls-finish" });
+  const more = (
+    <MoreMenu
+      label={ws.more}
+      testId="board-walls-more"
+      items={served ? [{ note: ws.served, testId: "board-walls-served" }, { label: ws.resetDoors, title: ws.resetDoorsTitle, run: onReset, testId: "board-walls-reset" }] : []}
+    />
+  );
+  // What belongs to the picked piece, beside it, while picking (never while
+  // drawing a line, where the last wall placed is picked for the keys).
+  const shown = sel && ui.mode === "select" && !ui.ghost ? sel : null;
 
   return (
     <div
@@ -391,92 +465,76 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
         a.updateScene({ appState: { scrollX: st.scrollX - e.deltaX / st.zoom.value, scrollY: st.scrollY - e.deltaY / st.zoom.value } as never });
       }}
     >
-      <div className="board-walls-bar" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-        <span id="board-walls-help" className="sr-only">
-          {ws.help}
-        </span>
-        <span className="board-walls-text" data-testid="board-walls-text">
-          {modeHelp[ui.mode]} · {ws.count(total, doors)}
-        </span>
-        <span className="sr-only" role="status" aria-live="polite" data-testid="board-walls-said">
-          {said}
-        </span>
-        <div className="board-walls-row" role="radiogroup" aria-label={ws.modes}>
-          {MODES.map((m) => (
-            <button key={m} type="button" role="radio" aria-checked={ui.mode === m} className="board-walls-mode" data-mode={m} onClick={() => (setUi({ mode: m, preview: [], chain: [] }), root.current?.focus({ preventScroll: true }))} data-testid={`board-walls-mode-${m}`}>
-              {modeLabel[m]}
-            </button>
-          ))}
-        </div>
-        {(ui.mode === "draw" || ui.mode === "door") && (
-          <div className="board-walls-row">
-            <button type="button" onClick={finish} disabled={ui.preview.length === 0} data-testid="board-walls-finish">
-              {ws.finish}
-            </button>
-            <button type="button" onClick={back} disabled={ui.chain.length === 0 && ui.preview.length === 0} data-testid="board-walls-back">
-              {ws.back}
-            </button>
-          </div>
-        )}
-        <div className="board-walls-row board-walls-picked" role="group" aria-label={sel ? `${ws.selected}: ${tell(sel.s, sel.w)}` : ws.none} data-testid="board-walls-picked" data-picked={sel?.w.id ?? ""}>
-          {sel ? (
+      <span id="board-walls-help" className="sr-only">
+        {ws.help}
+      </span>
+      <span className="sr-only" role="status" aria-live="polite" data-testid="board-walls-said">
+        {said}
+      </span>
+      <EditBar icon={ICO.walls} title={ws.walls} count={ws.count(all.length - doors, doors)} countTestId="board-walls-text" more={more} doneLabel={ws.done} doneTestId="board-walls-done" onDone={onDone} hint={ws.hint(hint, tap)} chips={chips}>
+        <Segmented label={ws.modes} items={modes} value={ui.mode} onPick={(m) => (setUi({ mode: m, preview: [], chain: [] }), root.current?.focus({ preventScroll: true }))} />
+      </EditBar>
+      {shown && (
+        <div
+          ref={balloon}
+          className="board-edit-balloon"
+          role="group"
+          aria-label={`${ws.selected}: ${tell(shown.s, shown.w)}`}
+          data-testid="board-walls-picked"
+          data-picked={shown.w.id}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setUi({ picked: null, end: null });
+              root.current?.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <span className="board-edit-balloon-name">{shown.w.door ? ws.doorTitle : ws.wallTitle}</span>
+          {shown.w.door ? (
             <>
-              <button type="button" onClick={() => patch({ door: sel.w.door ? null : { open: false, locked: false, secret: false } }, ws.changed)} data-testid="board-walls-isdoor">
-                {sel.w.door ? ws.toWall : ws.toDoor}
+              <button type="button" className="board-edit-btn" onClick={flip} aria-pressed={shown.w.door.open} data-testid="board-walls-open">
+                {shown.w.door.open ? ws.shutAction : ws.openAction}
               </button>
-              {sel.w.door ? (
-                <>
-                  <button type="button" onClick={flip} aria-pressed={sel.w.door.open} data-testid="board-walls-open">
-                    {sel.w.door.open ? ws.shutAction : ws.openAction}
-                  </button>
-                  <label className="board-walls-check">
-                    <input type="checkbox" checked={sel.w.door.locked} onChange={lock} data-testid="board-walls-locked" />
-                    {ws.locked}
-                  </label>
-                  <label className="board-walls-check" title={ws.secretTitle}>
-                    <input type="checkbox" checked={sel.w.door.secret} onChange={secret} data-testid="board-walls-secret" />
-                    {ws.secret}
-                  </label>
-                </>
-              ) : (
-                <label className="board-walls-check">
-                  {ws.kind}
-                  <select value={sel.w.blocks} onChange={(e) => patch({ blocks: e.target.value as Blocks }, ws.changed)} data-testid="board-walls-kind">
-                    {BLOCKS.map((b) => (
-                      <option key={b} value={b}>
-                        {ws.blocks[b]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {served && sel.w.door && (
-                <button type="button" onClick={() => onStart(sel.s.id, sel.w.id)} title={ws.startNowTitle} data-testid="board-walls-start">
-                  {ws.startNow}
-                </button>
-              )}
-              <button type="button" onClick={del} data-testid="board-walls-delete">
-                {ws.remove}
-              </button>
+              <label className="board-edit-check">
+                <input type="checkbox" checked={shown.w.door.locked} onChange={lock} data-testid="board-walls-locked" />
+                {ws.locked}
+              </label>
+              <label className="board-edit-check" title={ws.secretTitle}>
+                <input type="checkbox" checked={shown.w.door.secret} onChange={secret} data-testid="board-walls-secret" />
+                {ws.secret}
+              </label>
             </>
           ) : (
-            <span className="board-walls-none">{ws.none}</span>
+            <label className="board-edit-check">
+              {ws.kind}
+              <select value={shown.w.blocks} onChange={(e) => patch({ blocks: e.target.value as Blocks }, ws.changed)} data-testid="board-walls-kind">
+                {BLOCKS.map((b) => (
+                  <option key={b} value={b}>
+                    {ws.blocks[b]}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-        </div>
-        {served && (
-          <div className="board-walls-row">
-            <span className="board-walls-text" data-testid="board-walls-served">
-              {ws.served}
-            </span>
-            <button type="button" onClick={onReset} title={ws.resetDoorsTitle} data-testid="board-walls-reset">
-              {ws.resetDoors}
+          <button type="button" className="board-edit-btn" onClick={() => patch({ door: shown.w.door ? null : { open: false, locked: false, secret: false } }, ws.changed)} data-testid="board-walls-isdoor">
+            {shown.w.door ? ws.toWall : ws.toDoor}
+          </button>
+          {served && shown.w.door && (
+            <button type="button" className="board-edit-btn" onClick={() => onStart(shown.s.id, shown.w.id)} title={ws.startNowTitle} data-testid="board-walls-start">
+              {ws.startNow}
             </button>
-          </div>
-        )}
-        <button type="button" onClick={onDone} data-testid="board-walls-done">
-          {ws.done}
-        </button>
-      </div>
+          )}
+          <button type="button" className="board-edit-btn is-danger" onClick={del} data-testid="board-walls-delete">
+            {ws.remove}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
+
+/** A touch screen: the hints say "tap". */
+const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;

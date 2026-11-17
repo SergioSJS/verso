@@ -153,9 +153,10 @@ export type UploadScene = { id: string; name: string; picture: string | null; fo
  *  item 9, Q6 (b2)): for each scene with a picture and fog (or a players'
  *  picture), the server is asked whether it holds the tiles of the picture
  *  as it is now; when it does not, the picture is cut here and uploaded, one
- *  scene at a time. What it says, for the status line. */
-export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm: boolean, fs: FogStrings): string {
-  const [said, setSaid] = useState("");
+ *  scene at a time. What it says, for the status line (`said`), and in a
+ *  few words for the fog's bar (`short`). */
+export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm: boolean, fs: FogStrings): { said: string; short: string } {
+  const [told, setTold] = useState({ said: "", short: "" });
   const ft = host.fogTiles;
   const key = scenes.map((s) => `${s.id}:${s.picture ?? ""}:${s.fogged ? 1 : 0}`).join("|");
   const busy = useRef(false);
@@ -178,20 +179,20 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           let last = st;
           await cutPicture(blob, isPainted(st.picture), async (tiles, done, total) => {
             last = await ft.put(s.id, { hash: st.hash, width: size.w, height: size.h, tiles, last: done === total });
-            if (!gone) setSaid(fs.preparing(s.name, done, total));
+            if (!gone) setTold({ said: fs.preparing(s.name, done, total), short: fs.preparingShort(done, total) });
           }, (w, h) => {
             size.w = w;
             size.h = h;
           });
           if (!gone) {
             const words = last.ready ? fs.prepared(s.name) : fs.prepareFailed(s.name, "");
-            setSaid(words);
+            setTold({ said: words, short: last.ready ? fs.preparedShort : fs.failedShort });
             host.status(words);
           }
         } catch (e) {
           if (gone) return;
           const words = fs.prepareFailed(s.name, e instanceof Error ? e.message : String(e));
-          setSaid(words);
+          setTold({ said: words, short: fs.failedShort });
           host.status(words);
         }
       }
@@ -205,5 +206,5 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
     };
     // The scenes' pictures and fog say when to look again.
   }, [ft, gm, key]);
-  return said;
+  return told;
 }

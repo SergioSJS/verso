@@ -7,6 +7,9 @@
 
 import type { Blocks } from "./walls";
 
+/** What the line under the bar says, by the moment. */
+export type Hint = "draw" | "drawMore" | "door" | "doorMore" | "select" | "picked" | "toggle";
+
 const pt = {
   walls: "Paredes e portas",
   wallsTitle: "Desenha, move e apaga as paredes e portas da cena; abre e fecha portas; marca portas secretas. Só o mestre as vê: nenhum jogador recebe uma parede nem uma porta, secreta ou não",
@@ -17,15 +20,27 @@ const pt = {
   modeDoor: "Pôr porta",
   modeSelect: "Selecionar e mover",
   modeToggle: "Abrir e fechar portas",
-  modeDrawHelp: "Toque ou clique para pôr o primeiro ponto, e em outros pontos para continuar a linha. Esc termina.",
-  modeDoorHelp: "Toque ou clique nas duas pontas da porta.",
-  modeSelectHelp: "Toque numa parede ou porta para escolher; arraste uma ponta ou o meio para mover.",
-  modeToggleHelp: "Toque numa porta para abri-la ou fechá-la.",
+  modeDrawShort: "Desenhar",
+  modeDoorShort: "Porta",
+  modeSelectShort: "Selecionar",
+  modeToggleShort: "Abrir e fechar",
+  /** The line under the bar: what to do now (`tap`: a touch screen). */
+  hint: (k: Hint, tap: boolean): string => {
+    const v = tap ? "Toque" : "Clique";
+    if (k === "draw") return `${v} para pôr o primeiro ponto. Esc termina a linha.`;
+    if (k === "drawMore") return `${v} no próximo ponto para continuar a linha. Esc termina a linha.`;
+    if (k === "door") return `${v} na primeira ponta da porta.`;
+    if (k === "doorMore") return `${v} na outra ponta da porta. Esc desiste.`;
+    if (k === "select") return `${v} numa parede ou porta para escolher; arraste uma ponta ou o meio para mover.`;
+    if (k === "picked") return tap ? "Arraste uma ponta ou o meio para mover." : "Arraste uma ponta ou o meio para mover; Alt e setas movem pelo teclado, Delete apaga.";
+    return `${v} numa porta para abri-la ou fechá-la.`;
+  },
   finish: "Terminar a linha",
-  back: "Tirar o último ponto",
-  done: "Pronto",
+  cancelDoor: "Desistir da porta",
+  back: "Desfazer ponto",
+  more: "Mais opções",
+  done: "Concluir",
   selected: "Escolhida",
-  none: "Nenhuma parede escolhida",
   kind: "Bloqueia",
   blocks: { "sight+light": "Visão e luz", sight: "Só visão", light: "Só luz", move: "Só movimento" } satisfies Record<Blocks, string>,
   toDoor: "Virar porta",
@@ -40,7 +55,9 @@ const pt = {
   remove: "Apagar",
   wall: "parede",
   door: "porta",
-  count: (n: number, doors: number) => `${n} segmento${n === 1 ? "" : "s"}, ${doors} porta${doors === 1 ? "" : "s"}`,
+  wallTitle: "Parede",
+  doorTitle: "Porta",
+  count: (walls: number, doors: number) => `${walls} parede${walls === 1 ? "" : "s"}, ${doors} porta${doors === 1 ? "" : "s"}`,
   at: (x: string, y: string) => `(${x}, ${y})`,
   placed: (n: number) => `Ponto ${n} posto.`,
   addedWall: "Parede acrescentada.",
@@ -78,15 +95,26 @@ const en: typeof pt = {
   modeDoor: "Place a door",
   modeSelect: "Select and move",
   modeToggle: "Open and shut doors",
-  modeDrawHelp: "Tap or click to place the first point, and more to continue the line. Esc ends it.",
-  modeDoorHelp: "Tap or click the door's two ends.",
-  modeSelectHelp: "Tap a wall or a door to pick it; drag an end or the middle to move it.",
-  modeToggleHelp: "Tap a door to open or shut it.",
+  modeDrawShort: "Draw",
+  modeDoorShort: "Door",
+  modeSelectShort: "Select",
+  modeToggleShort: "Open and shut",
+  hint: (k, tap) => {
+    const v = tap ? "Tap" : "Click";
+    if (k === "draw") return `${v} to place the first point. Esc ends the line.`;
+    if (k === "drawMore") return `${v} the next point to continue the line. Esc ends the line.`;
+    if (k === "door") return `${v} the door's first end.`;
+    if (k === "doorMore") return `${v} the door's other end. Esc gives it up.`;
+    if (k === "select") return `${v} a wall or a door to pick it; drag an end or the middle to move it.`;
+    if (k === "picked") return tap ? "Drag an end or the middle to move it." : "Drag an end or the middle to move it; Alt and the arrows move it by keyboard, Delete removes it.";
+    return `${v} a door to open or shut it.`;
+  },
   finish: "End the line",
-  back: "Remove the last point",
+  cancelDoor: "Give up the door",
+  back: "Undo point",
+  more: "More options",
   done: "Done",
   selected: "Picked",
-  none: "No wall picked",
   kind: "Blocks",
   blocks: { "sight+light": "Sight and light", sight: "Sight only", light: "Light only", move: "Movement only" },
   toDoor: "Make it a door",
@@ -101,7 +129,9 @@ const en: typeof pt = {
   remove: "Delete",
   wall: "wall",
   door: "door",
-  count: (n, doors) => `${n} segment${n === 1 ? "" : "s"}, ${doors} door${doors === 1 ? "" : "s"}`,
+  wallTitle: "Wall",
+  doorTitle: "Door",
+  count: (walls, doors) => `${walls} wall${walls === 1 ? "" : "s"}, ${doors} door${doors === 1 ? "" : "s"}`,
   at: (x, y) => `(${x}, ${y})`,
   placed: (n) => `Point ${n} placed.`,
   addedWall: "Wall added.",

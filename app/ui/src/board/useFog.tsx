@@ -30,7 +30,8 @@ import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sen
 import { type FogDrawn, drawFogs, squaresImage } from "./fogDraw";
 import { useFogUpload } from "./fogMapView";
 import { type Squares } from "./fogTiles";
-import { type FogStrings, fogStrings } from "./fogStrings";
+import { EDIT_ICO, EditBar, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
+import { type FogShape, type FogStrings, fogStrings } from "./fogStrings";
 import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, sceneOf } from "./scene";
 import type { ViewNow } from "./sceneDraw";
@@ -41,8 +42,7 @@ import { type BoardHost } from "./types";
 /** A scene as the board holds it, as far as the fog needs. */
 export type FogSource = { id: string; name: string; box: Box; scene: Scene; map: { id: string; file: string } | null };
 
-type Shape = "rect" | "poly" | "brush" | "cells";
-const SHAPES: readonly Shape[] = ["rect", "poly", "brush", "cells"];
+type Shape = FogShape;
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -167,7 +167,7 @@ export function useFog({ api, host, writable, scenes, paint, write }: Deps): Fog
       }),
     [paintable, fogs],
   );
-  const preparing = useFogUpload(host, uploads, gm, fs);
+  const upload = useFogUpload(host, uploads, gm, fs);
 
   const draw: Fog_["draw"] = (ctx, v, dpr) => {
     const ms = drawFogs(ctx, drawn.current, v, dpr);
@@ -231,7 +231,7 @@ export function useFog({ api, host, writable, scenes, paint, write }: Deps): Fog
     host.status(words);
   };
 
-  const said = [preparing, ...fogs
+  const said = [upload.said, ...fogs
     .filter(({ fog }) => fog)
     .map(({ s, fog }) => {
       if ((fog as Fog).kind === "served") return fs.playersSee(s.name);
@@ -242,7 +242,14 @@ export function useFog({ api, host, writable, scenes, paint, write }: Deps): Fog
     .join(" ");
 
   const toggle = (): void => setOpen((o) => !o);
-  const layer = on ? <FogLayer fs={fs} api={api} host={host} scenes={paintable} put={put} preview={preview} paint={paint} said={said} setPlayers={setPlayers} onDone={() => setOpen(false)} /> : null;
+  /** The bar's plain count, for the scene painted. */
+  const countOf = (id: string): string => {
+    const f = fogs.find((x) => x.s.id === id)?.fog;
+    if (!f || f.kind !== "painted") return fs.count(false, 0, 0);
+    const c = counts(f);
+    return fs.count(c.covered, c.covers, c.reveals);
+  };
+  const layer = on ? <FogLayer fs={fs} api={api} host={host} scenes={paintable} put={put} preview={preview} paint={paint} countOf={countOf} status={upload.short} setPlayers={setPlayers} onDone={() => setOpen(false)} /> : null;
   const tool = can ? <ToolButton label={fs.fog} title={fs.fogTitle} onClick={toggle} icon={ICO.fog} pressed={on} testId="board-tool-fog" /> : null;
   return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares };
 }
@@ -255,12 +262,15 @@ type LayerProps = {
   put: (s: FogSource, op: FogOp | ["all", Sense]) => Put;
   preview: RefObject<{ scene: string; op: FogOp } | null>;
   paint: () => void;
-  said: string;
+  /** The bar's count of a scene's fog. */
+  countOf: (scene: string) => string;
+  /** The map's preparing for the players, in a few words. */
+  status: string;
   setPlayers: (s: FogSource, path: string | null) => void;
   onDone: () => void;
 };
 
-function FogLayer({ fs, api, host, scenes, put, preview, paint, said, setPlayers, onDone }: LayerProps): JSX.Element {
+function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status, setPlayers, onDone }: LayerProps): JSX.Element {
   const [sense, setSense] = useState<Sense>("reveal");
   const [shape, setShape] = useState<Shape>("rect");
   const [size, setSize] = useState(40);
@@ -396,7 +406,51 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, said, setPlayers
     });
   };
 
-  const label: Record<Shape, string> = { rect: fs.rect, poly: fs.poly, brush: fs.brush, cells: fs.cells };
+  const senses: SegItem<Sense>[] = [
+    { id: "cover", label: fs.cover, title: fs.coverTitle, swatch: "dark", testId: "board-fog-cover" },
+    { id: "reveal", label: fs.reveal, title: fs.revealTitle, swatch: "light", testId: "board-fog-reveal" },
+  ];
+  const shapes: SegItem<Shape>[] = (
+    [
+      { id: "rect", label: fs.rect, title: fs.rect, icon: EDIT_ICO.rect, testId: "board-fog-shape-rect" },
+      { id: "poly", label: fs.poly, title: fs.poly, icon: EDIT_ICO.poly, testId: "board-fog-shape-poly" },
+      { id: "brush", label: fs.brush, title: fs.brush, icon: EDIT_ICO.brush, testId: "board-fog-shape-brush" },
+      { id: "cells", label: fs.cells, title: fs.cells, icon: EDIT_ICO.cells, testId: "board-fog-shape-cells" },
+    ] satisfies SegItem<Shape>[]
+  ).filter((x) => x.id !== "cells" || grid);
+  const more: MoreItem[] = scene
+    ? [
+        { label: fs.coverAll, run: () => commit(scene, "covered"), testId: "board-fog-cover-all" },
+        { label: fs.revealAll, run: () => commit(scene, "clear"), testId: "board-fog-reveal-all" },
+        {
+          label: fs.players,
+          title: fs.playersTitle,
+          run: () =>
+            void host.pickFile("png").then((p) => {
+              if (!p) return;
+              setPlayers(scene, p);
+              if (scene.map && host.fogPicture) setAsk(scene);
+            }),
+          testId: "board-fog-players",
+        },
+        ...(typeof scene.scene.rest[PLAYERS] === "string" ? [{ label: fs.playersOff, run: () => setPlayers(scene, null), testId: "board-fog-players-off" }] : []),
+      ]
+    : [];
+  const cellName = grid ? fs.cell(cellLabel(grid, cell) ?? `${cell[0]}, ${cell[1]}`) : "";
+  const tap = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
+  // Only what applies now: a polygon's last point taken back, the polygon closed.
+  const chips = shape === "poly" ? [...(poly.length > 0 ? [{ label: fs.undoPoint, run: () => setPoly((p) => p.slice(0, -1)), testId: "board-fog-back" }] : []), ...(poly.length >= 3 ? [{ label: fs.finish, run: finish, testId: "board-fog-finish" }] : [])] : [];
+  const askBox = ask ? (
+    <div className="board-edit-hint board-edit-ask" role="alertdialog" aria-label={fs.mapAsk} data-testid="board-fog-ask">
+      <span className="board-edit-hint-text">{fs.mapAsk}</span>
+      <button type="button" className="board-edit-chip" onClick={() => hide(ask)} data-testid="board-fog-hide">
+        {fs.mapHide}
+      </button>
+      <button type="button" className="board-edit-chip" onClick={() => setAsk(null)}>
+        {fs.mapKeep}
+      </button>
+    </div>
+  ) : null;
   return (
     <div
       className="board-walls board-fog"
@@ -422,99 +476,43 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, said, setPlayers
         a.updateScene({ appState: { scrollX: st.scrollX - e.deltaX / st.zoom.value, scrollY: st.scrollY - e.deltaY / st.zoom.value } as never });
       }}
     >
-      <div className="board-walls-bar" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-        <span id="board-fog-help" className="sr-only">
-          {fs.help}
-        </span>
-        <span className="board-walls-text" data-testid="board-fog-said">
-          {said}
-        </span>
-        <span className="sr-only" role="status" aria-live="polite" data-testid="board-fog-told">
-          {told}
-        </span>
-        {ask && (
-          <div className="board-walls-row" role="alertdialog" aria-label={fs.mapAsk} data-testid="board-fog-ask">
-            <span className="board-walls-text">{fs.mapAsk}</span>
-            <button type="button" onClick={() => hide(ask)} data-testid="board-fog-hide">
-              {fs.mapHide}
-            </button>
-            <button type="button" onClick={() => setAsk(null)}>
-              {fs.mapKeep}
-            </button>
-          </div>
-        )}
+      <span id="board-fog-help" className="sr-only">
+        {fs.help}
+      </span>
+      <span className="sr-only" role="status" aria-live="polite" data-testid="board-fog-told">
+        {told}
+      </span>
+      <EditBar
+        icon={ICO.fog}
+        title={fs.fog}
+        count={scene ? countOf(scene.id) : ""}
+        countTestId="board-fog-said"
+        status={status}
+        more={<MoreMenu label={fs.more} items={more} testId="board-fog-more" />}
+        doneLabel={fs.done}
+        doneTestId="board-fog-done"
+        onDone={onDone}
+        hint={fs.hint(shape, sense === "cover", tap, poly.length, cellName)}
+        chips={chips}
+        ask={askBox}
+      >
         {scenes.length > 1 && (
-          <div className="board-walls-row">
-            <select value={scene?.id ?? ""} onChange={(e) => setTarget(e.target.value)} aria-label={fs.group} data-testid="board-fog-scene">
-              {scenes.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select className="board-edit-select" value={scene?.id ?? ""} onChange={(e) => setTarget(e.target.value)} aria-label={fs.group} data-testid="board-fog-scene">
+            {scenes.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
         )}
-        <div className="board-walls-row" role="radiogroup" aria-label={fs.sense}>
-          {(["cover", "reveal"] as const).map((x) => (
-            <button key={x} type="button" role="radio" aria-checked={sense === x} className="board-walls-mode" onClick={() => setSense(x)} data-testid={`board-fog-${x}`}>
-              {x === "cover" ? fs.cover : fs.reveal}
-            </button>
-          ))}
-        </div>
-        <div className="board-walls-row" role="radiogroup" aria-label={fs.shape}>
-          {SHAPES.filter((x) => x !== "cells" || grid).map((x) => (
-            <button key={x} type="button" role="radio" aria-checked={shape === x} className="board-walls-mode" onClick={() => (setShape(x), setPoly([]), root.current?.focus({ preventScroll: true }))} data-testid={`board-fog-shape-${x}`}>
-              {label[x]}
-            </button>
-          ))}
-        </div>
-        <div className="board-walls-row">
-          {shape === "brush" && (
-            <label className="board-walls-check">
-              {fs.size}
-              <input type="range" min={8} max={200} step={4} value={size} onChange={(e) => setSize(Number(e.target.value))} />
-            </label>
-          )}
-          {shape === "poly" && (
-            <button type="button" disabled={poly.length < 3} onClick={finish} data-testid="board-fog-finish">
-              {fs.finish}
-            </button>
-          )}
-          {shape === "cells" && grid && <span className="board-walls-text">{fs.cell(cellLabel(grid, cell) ?? `${cell[0]}, ${cell[1]}`)}</span>}
-          {scene && (
-            <>
-              <button
-                type="button"
-                title={fs.playersTitle}
-                onClick={() =>
-                  void host.pickFile("png").then((p) => {
-                    if (!p) return;
-                    setPlayers(scene, p);
-                    if (scene.map && host.fogPicture) setAsk(scene);
-                  })
-                }
-                data-testid="board-fog-players"
-              >
-                {fs.players}
-              </button>
-              {typeof scene.scene.rest[PLAYERS] === "string" && (
-                <button type="button" onClick={() => setPlayers(scene, null)} data-testid="board-fog-players-off">
-                  {fs.playersOff}
-                </button>
-              )}
-              <button type="button" onClick={() => commit(scene, "covered")} data-testid="board-fog-cover-all">
-                {fs.coverAll}
-              </button>
-              <button type="button" onClick={() => commit(scene, "clear")} data-testid="board-fog-reveal-all">
-                {fs.revealAll}
-              </button>
-            </>
-          )}
-          <button type="button" onClick={onDone} data-testid="board-fog-done">
-            {fs.done}
-          </button>
-        </div>
-      </div>
+        <Segmented label={fs.sense} items={senses} value={sense} onPick={setSense} className="board-edit-sense" />
+        <Segmented label={fs.shape} items={shapes} value={shape} onPick={(x) => (setShape(x), setPoly([]), root.current?.focus({ preventScroll: true }))} className="board-edit-shapes" />
+        {shape === "brush" && (
+          <label className="board-edit-size" title={fs.size}>
+            <input type="range" min={8} max={200} step={4} value={size} aria-label={fs.size} onChange={(e) => setSize(Number(e.target.value))} data-testid="board-fog-size" />
+          </label>
+        )}
+      </EditBar>
     </div>
   );
 }

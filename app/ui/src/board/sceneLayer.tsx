@@ -329,7 +329,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   };
 
   // The walls and doors (ADR 0121 item 7, T8): the game master's editor, and what it draws.
-  const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint });
+  const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint, watch });
   wallsDraw.current = walls.draw;
   // The fog (ADR 0121 item 8, T11a): the game master's tools, and what everyone is drawn.
   const fog = useFog({ api, host, writable, scenes, paint, write: (id, scene) => write(id, scene) });

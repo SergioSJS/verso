@@ -47,6 +47,8 @@ type Deps = {
   /** The scene's node written back on its frame. */
   write: (id: string, scene: Scene) => void;
   paint: () => void;
+  /** The board's view, told at each change. */
+  watch: (cb: (v: ViewNow) => void) => () => void;
 };
 
 export type Walls_ = {
@@ -58,7 +60,7 @@ export type Walls_ = {
   verb: { label: string; on: boolean; toggle: () => void } | null;
 };
 
-export function useWalls({ api, host, writable, scenes, write, paint }: Deps): Walls_ {
+export function useWalls({ api, host, writable, scenes, write, paint, watch }: Deps): Walls_ {
   const ws = useMemo(() => wallStrings(host.lang), [host.lang]);
   const [open, setOpen] = useState(false);
   const [played, setPlayed] = useState<ReadonlyMap<string, DoorPlay>>(new Map());
@@ -193,7 +195,7 @@ export function useWalls({ api, host, writable, scenes, write, paint }: Deps): W
     ctx.canvas.dataset["wallsMs"] = ms.toFixed(2);
   };
 
-  const layer = on ? <WallsLayer ws={ws} api={api} scenes={sceneWalls} look={look} paint={paint} commit={commit} served={served} onStart={startAs} onReset={reset} onDone={close} status={host.status} /> : null;
+  const layer = on ? <WallsLayer ws={ws} api={api} scenes={sceneWalls} look={look} paint={paint} commit={commit} served={served} onStart={startAs} onReset={reset} onDone={close} status={host.status} watch={watch} /> : null;
   const tool = can ? <ToolButton label={ws.walls} title={ws.wallsTitle} onClick={toggle} icon={ICO.walls} pressed={on} testId="board-tool-walls" /> : null;
   return { draw, layer, tool, verb: can ? { label: ws.walls, on, toggle } : null };
 }

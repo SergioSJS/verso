@@ -1295,7 +1295,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    only; (5) a scene whose `walls` is a later version or not an object is not
    offered to the editor and is never overwritten; (6) the editor's bar is at
    the foot of the board, at the top on a phone (whose own tools sit at the
-   foot); (7) *Start like this* and *Doors as in the file* are mine, the way
+   foot) — replaced by the redesign of 2026-11-17 below; (7) *Start like this* and *Doors as in the file* are mine, the way
    the file's start is edited at a table; (8) a window of a kind that is not a
    game master's (a co-game-master, built as T9c, is one) is not
    sent `table-doors` by default; (9) the windows of a table with no server
@@ -1303,6 +1303,15 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    editor keeps the state in the file. `[OPEN]` (Status item 19): whether the
    editor offers, by an act of the user with a visible result, to bring an
    old board's top-level `verso.walls` into its scenes.
+
+   **Redesigned 2026-11-17** (the maintainer's approved plan, `editBar.tsx`):
+   the editor's box became a thin bar docked under the board's toolbar — its
+   name, the four modes as one segmented control, a plain count, "⋯" (*Doors
+   as in the file*) and *Done* — with a line under it that says what to do
+   now and shows only the buttons that apply now, a picked wall's or door's
+   own controls in a balloon beside it, and on a phone the same bar in the
+   same order as a sheet at the foot; every key, gesture and write is as
+   before.
 
    **Universal VTT: the source and the terms** (T9, 2026-11-17). The format
    is described on Arkenforge's page *Universal VTT files*
@@ -1742,6 +1751,15 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    window's "Unlock" on a fog item (Excalidraw's context menu) left as it is
    — unlocked, it can be moved (its box only) or deleted (the stroke undone)
    like any element of his.
+
+   **Redesigned 2026-11-17** (the maintainer's approved plan, the walls'
+   `editBar.tsx`): the fog's box became the same docked bar — *Cover |
+   Reveal* as a two-state segmented control with a dark and a light swatch,
+   the shapes as icon buttons, the brush's size only while the brush is on,
+   the count, the map's preparing as a small status, "⋯" (*Cover all*,
+   *Reveal all*, the players' picture) and *Done* — with the line saying
+   what to do now (a phone: a sheet at the foot, the same order); the
+   strokes and what they write are unchanged.
 
 9. **The map picture under fog.** `[DECIDED 2026-11-15] Q6` — **(b) with
    (b2), as recommended** (the maintainer: *"concordo com sua sugestão, so

@@ -84,6 +84,8 @@ test("the game master covers, paints a cell by the keys and reveals all", async 
   await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(2);
   // Drawn for him: the grid's canvas says how long the fog took.
   await expect(page.getByTestId("board-scene-grid")).toHaveAttribute("data-fog-ms", /\d/);
+  // "Reveal all" is rare: behind the bar's ⋯.
+  await page.getByTestId("board-fog-more").click();
   await page.getByTestId("board-fog-reveal-all").click();
   // Reveal all: one item, every one before it dropped.
   await expect.poll(async () => JSON.stringify((await fogOf(app, path)).ops), { timeout: 8000 }).toBe('[["all","reveal"]]');
