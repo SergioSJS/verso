@@ -517,6 +517,8 @@ mod tests_campaign;
 #[cfg(test)]
 mod tests_campaign_grants;
 #[cfg(test)]
+mod tests_co_master;
+#[cfg(test)]
 mod tests_console;
 #[cfg(test)]
 mod tests_dice;

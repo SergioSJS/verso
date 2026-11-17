@@ -338,9 +338,7 @@ fn tell(server: &Server, place: &At, before: &BTreeMap<String, Vec<InitiativeEnt
         // A co-game-master is told the list the game master is told: every
         // change of it, a hidden entry's too (T9c).
         let runs = crate::access::may_client_id(server, &id, Action::Run, &place.root, Kind::Table);
-        if players.contains(&id)
-            && !runs
-            && (closed || before.get(&account) == after.get(&account))
+        if players.contains(&id) && !runs && (closed || before.get(&account) == after.get(&account))
         {
             continue;
         }

@@ -145,7 +145,9 @@ impl At {
         if self.runs {
             Ok(())
         } else {
-            Err(refused("only the game master or a co-game-master runs the table's play"))
+            Err(refused(
+                "only the game master or a co-game-master runs the table's play",
+            ))
         }
     }
 }

@@ -686,9 +686,9 @@ impl AccessFacts {
 #[must_use]
 pub fn may(f: &AccessFacts, who: &Asker, action: Action, t: &Target<'_>) -> Verdict {
     use Action::{
-        Attach, Broadcast, Clear, Create, Delete, DeleteEntry, DeleteFolder, Edit, FogTiles, Invite,
-        InviteNew, ManageAccess, ManageTable, Move, Pause, Play, Rename, Roll, RollSecret, Run,
-        Say, See, SeeSecretBlocks, SeeSecretRolls, SendFile, Share,
+        Attach, Broadcast, Clear, Create, Delete, DeleteEntry, DeleteFolder, Edit, FogTiles,
+        Invite, InviteNew, ManageAccess, ManageTable, Move, Pause, Play, Rename, Roll, RollSecret,
+        Run, Say, See, SeeSecretBlocks, SeeSecretRolls, SendFile, Share,
     };
     use Reason::{
         Credential, NoRight, NoRole, NotAdmin, NotMaster, NotSeen, Phone, ReadOnly, TableClosed,

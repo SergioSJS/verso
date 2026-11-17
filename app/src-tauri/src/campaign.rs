@@ -142,8 +142,10 @@ pub fn access_set(
     Err(no_table())
 }
 
-/// Give players, or take from them, a right at a table: today `files`,
-/// *Send files* (ADR 0113 K.4).
+/// Give players, or take from them, a right at a table (`images`, `files`,
+/// `create_notes`, `create_boards`, ADR 0113 K.6), or the seat `co_master`:
+/// the game master marks a player a co-game-master of the table (ADR 0121
+/// item 22, T9c).
 #[tauri::command]
 #[specta::specta]
 pub fn table_rights_set(
