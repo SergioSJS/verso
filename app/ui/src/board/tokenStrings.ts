@@ -44,6 +44,10 @@ export type TokenStrings = {
   barRefused: string;
   barChanged: string;
   tokens: string;
+  addInitiative: string;
+  addInitiativeTitle: string;
+  initiativeAdded: (name: string) => string;
+  initiativeNot: string;
 };
 
 const pt: TokenStrings = {
@@ -83,6 +87,10 @@ const pt: TokenStrings = {
   barRefused: "Você não edita essa nota: a barra não mudou.",
   barChanged: "A nota mudou enquanto isso: a barra não foi gravada. Tente de novo.",
   tokens: "Tokens",
+  addInitiative: "Pôr na iniciativa",
+  addInitiativeTitle: "Acrescenta este token ao fim da lista de iniciativa da mesa",
+  initiativeAdded: (n) => `${n} entrou na iniciativa.`,
+  initiativeNot: "Não deu para pôr na iniciativa: já está na lista, ou a lista está cheia.",
 };
 
 const en: TokenStrings = {
@@ -122,6 +130,10 @@ const en: TokenStrings = {
   barRefused: "You do not edit that note: the bar did not change.",
   barChanged: "The note changed meanwhile: the bar was not written. Try again.",
   tokens: "Tokens",
+  addInitiative: "Add to initiative",
+  addInitiativeTitle: "Adds this token to the end of the table's initiative list",
+  initiativeAdded: (n) => `${n} joined the initiative.`,
+  initiativeNot: "Could not add it to the initiative: it is on the list already, or the list is full.",
 };
 
 export function tokenStrings(lang: string): TokenStrings {

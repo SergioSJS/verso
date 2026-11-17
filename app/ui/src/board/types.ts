@@ -175,6 +175,9 @@ export type BoardHost = {
    *  not written when the note changed under it (invariant 11). */
   tokens?: {
     master: () => boolean;
+    /** The table's initiative list (ADR 0121 item 12, T6): the game master of a
+     *  server's table adds this board's token to the end of it. Absent outside one. */
+    initiative?: { add: (token: string) => Promise<boolean> };
     resolve: (target: string, from: string) => string | null;
     write: (path: string, edit: (text: string) => string | null) => Promise<"ok" | "refused" | "changed" | "none">;
     /** The token maker (item 19, T4b): whether this window may write a

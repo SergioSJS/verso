@@ -11,6 +11,7 @@
 // is the text it replaces, or nothing is written.
 
 import { may, seat } from "../access";
+import { tableFor } from "../campaign";
 import { commands } from "../bindings";
 import { afterFileChange, flushed, stopped } from "../changes";
 import { fail } from "../errors";
@@ -68,6 +69,17 @@ export function boardTokens(listed: (path: string) => string, board: () => strin
     master: () => {
       const s = seat();
       return s === "master" || (s === "own" && may(board(), "edit"));
+    },
+    // Only the game master of a server's table: the list is that table's, kept on its server.
+    initiative: {
+      add: async (token) => {
+        const table = tableFor(board());
+        if (!table || seat() !== "master") return false;
+        const r = await commands.tableInitiativeEdit(table.root, { kind: "add", note: null, board: board(), token });
+        if (r.status === "ok") return true;
+        if (r.error.kind !== "refused") fail(r.error);
+        return false;
+      },
     },
     resolve: (target, from) => resolveFileByName(target, listed(from)),
     write: async (path, edit) => {

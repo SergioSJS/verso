@@ -156,6 +156,19 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
                     {ts.tokenSettings}
                   </button>
                 )}
+                {master && host.tokens?.initiative && (
+                  <button
+                    type="button"
+                    className="board-outline-act"
+                    title={ts.addInitiativeTitle}
+                    data-testid="board-token-initiative"
+                    onClick={() =>
+                      void host.tokens?.initiative?.add(el.id).then((ok) => host.status(ok ? ts.initiativeAdded(own) : ts.initiativeNot))
+                    }
+                  >
+                    {ts.addInitiative}
+                  </button>
+                )}
               </li>
             );
           })}
