@@ -1532,6 +1532,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    webview encodes WebP (WebKit's canvas may not; then the encoding is done
    in Rust on the device, or the tiles are PNG), and the game master's phone
    decoding an 8,192-pixel picture once.
+   **The edge of what is served** (DECIDED 2026-11-17, the maintainer: *"por linha de visão, nem sempre vai ter grid"*): masking follows the line of sight, not the grid's cells. Built on a **fine internal raster** (about 8 px of the map picture, independent of any grid, never shown): a player is served only fine squares wholly uncovered (fog painted over any part of a square covers it; in T12 a square wholly in sight), and her window draws the exact outline over them, so no pixel past the line leaves the server and no tile is re-cut per move beyond its own changed squares. A vision range per token stays (T12).
    **The tile upload, the masking and the caches** (N-I9), part of T11 and
    of its measuring task:
    - **Who uploads**: `[PROPOSED]` the game master only, from a device
@@ -2488,11 +2489,11 @@ in its item; nothing here is decided until he answers):
 
 | # | To confirm | Where | Before |
 |---|---|---|---|
-| 1 | **The tile format** of a fogged map: tiles cut by the game master's device, WebP lossless / lossy (his doubt about PNG's size), after the server-side encoder is named and its licence checked | item 9 | T11 |
-| 2 | **The painted fog's scope**: one per scene (the author's reading), or per player / party / token like sight | item 8, Q4 | T11 |
-| 3 | **Q4's storage as read from his answer** (painted fog in the scene node, compacted; explored state on the server) — he wrote neither "A" nor "sugestão" | item 8, Q4 | T11 |
-| 4 | **What "Reset fog" restores**: fully covered, or back to how he prepared it | item 8, Q4 | T11 |
-| 5 | **The drawn-dungeon rule**: no fog on a drawn dungeon until its import writes one group per room (cost: 0120's importer, S–M) | item 8, Q13 | T11 |
+| 1 | **The tile format** of a fogged map: tiles cut by the game master's device, WebP lossless / lossy (his doubt about PNG's size), after the server-side encoder is named and its licence checked **2026-11-17**: the maintainer *"não sei"*; the technical default taken (fog research memo `~/.cache/verso-kit/fog-research-2026-11-17.md`): 256-px tiles (a scene may have no grid), the device's lossy/lossless WebP as item 9, the server's partly masked tiles **lossless WebP** (pure-Rust encoder, no C dependency) | item 9 | T11 |
+| 2 | **The painted fog's scope**: one per scene (the author's reading), or per player / party / token like sight **DECIDED 2026-11-17: one painted fog per scene, the same for every player** (the maintainer: *"todos recomendado"*); sight per token is T12's | item 8, Q4 | T11 |
+| 3 | **Q4's storage as read from his answer** (painted fog in the scene node, compacted; explored state on the server) — he wrote neither "A" nor "sugestão" **DECIDED 2026-11-17: as read** — painted fog in the scene node, compacted; the explored state on the server (1 bit per fine square, run-length compressed) | item 8, Q4 | T11 |
+| 4 | **What "Reset fog" restores**: fully covered, or back to how he prepared it **DECIDED 2026-11-17: back to how he prepared it** — the explored memory cleared, his painted fog kept | item 8, Q4 | T11 |
+| 5 | **The drawn-dungeon rule**: no fog on a drawn dungeon until its import writes one group per room (cost: 0120's importer, S–M) **DECIDED 2026-11-17: as proposed** — a drawn dungeon has no fog for now; to play with fog, import it as a picture (Watabou's two pictures) | item 8, Q13 | T11 |
 | 6 | ~~Readers' "new things start hidden" mode: wanted or not~~ **decided 2026-11-16**: a toggle for the game master, built in T5 | item 6 | — |
 | 7 | **Q20's "nor translated"** and the record of which Atlas files a PR read | item 17 | the first PR that reads Atlas's source |
 | 8 | ~~The token maker's visuals~~ **Decided 2026-11-16**: as proposed (round crop, ring, a new file beside the note) | item 19 | T4b |
