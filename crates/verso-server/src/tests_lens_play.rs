@@ -41,6 +41,7 @@ const LEAKS: &[&str] = &[
     "zqgridkey",
     "zqanchorhash",
     "zqsecretmap",
+    "zqunderfog",
 ];
 
 fn scene() -> Value {
@@ -48,7 +49,9 @@ fn scene() -> Value {
         "grid": { "type": "square", "size": 70, "origin": [0, 0], "unit": "ft", "distance": 5, "snap": true, "zqgridkey": 1 },
         "map": "zqsecretmap",
         "anchor": { "size": [800, 600], "box": [0, 0, 800, 600], "hash": "zqanchorhash" },
-        "fog": { "outline": "zqfog" },
+        // The scene's lower right corner covered (ADR 0121 T11a): a card
+        // there never reaches the window either.
+        "fog": { "v": 1, "ops": [["rect", "cover", 600, 400, 200, 200]], "zqfog": 1 },
         "walls": [["zqwall"]] })
 }
 
@@ -64,6 +67,7 @@ fn nodes() -> Vec<Value> {
             "verso": { "token": { "size": 1 } } }),
         json!({ "id": "c-hid", "type": "text", "text": "zqhidtext", "x": 300, "y": 0, "width": 100, "height": 60, "verso": { "secret": true } }),
         json!({ "id": "zqpin", "type": "text", "text": "zqpinboard", "x": 500, "y": 0, "width": 40, "height": 40, "verso": { "secret": true } }),
+        json!({ "id": "zqunder", "type": "text", "text": "zqunderfog", "x": 650, "y": 450, "width": 60, "height": 40 }),
     ]
 }
 

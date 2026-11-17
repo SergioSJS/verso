@@ -321,3 +321,48 @@ fn the_explored_memory_is_kept_told_by_its_new_squares_and_reset_by_the_game_mas
         assert!(text_of(&whole).contains("\"cover\""));
     });
 }
+
+#[test]
+fn the_tracker_follows_the_fog() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        for token in ["t-ana", "t-orc"] {
+            let r = m
+                .owner
+                .call(
+                    "table_initiative_edit",
+                    json!({ "change": { "kind": "add", "note": null, "board": PATH, "token": token } }),
+                )
+                .await;
+            assert!(r.get("ok").is_some(), "{token}: {r}");
+        }
+        let gm = m.owner.call("table_initiative", json!({})).await;
+        for e in gm["ok"]["entries"].as_array().unwrap() {
+            let r = m
+                .owner
+                .call(
+                    "table_initiative_edit",
+                    json!({ "change": { "kind": "show", "id": e["id"], "shown": true } }),
+                )
+                .await;
+            assert!(r.get("ok").is_some(), "{r}");
+        }
+        let gm = m.owner.call("table_initiative", json!({})).await;
+        assert_eq!(gm["ok"]["entries"].as_array().unwrap().len(), 2, "{gm}");
+        // Ana: her own token, never the orc under the fog.
+        let (hers, _) = exchange(
+            &mut m.ana,
+            "table_initiative",
+            json!({}),
+            &["zqorc", "Aberta"],
+        )
+        .await;
+        let names: Vec<&str> = hers["ok"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e["name"].as_str())
+            .collect();
+        assert_eq!(names, ["Heroína"], "{hers}");
+    });
+}

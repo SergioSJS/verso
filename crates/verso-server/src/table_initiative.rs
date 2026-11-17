@@ -20,6 +20,10 @@
 //! - `table_initiative_edit`: add, show/hide, tick, move, remove, clear —
 //!   the game master's, the folder's owner (`ManageTable`).
 //!
+//! The tracker follows the fog (ADR 0121 T11a): a shown entry whose token
+//! lies under the fog of its scene for a player — but her own — is not in
+//! her list, as the board's file has the fog when the list is told.
+//!
 //! The event `table-initiative` carries only the table. A player is sent
 //! it only when what that player is told changed, so a change to a hidden
 //! entry does not ping anyone.
@@ -61,6 +65,8 @@ struct Boards<'a> {
     server: &'a Server,
     key: &'a str,
     seen: HashMap<String, Option<Value>>,
+    /// Each board's fogged scenes (ADR 0121 T11a), read once.
+    fogs: HashMap<String, verso_core::board_fog::Fogs>,
 }
 
 impl<'a> Boards<'a> {
@@ -69,7 +75,33 @@ impl<'a> Boards<'a> {
             server,
             key,
             seen: HashMap::new(),
+            fogs: HashMap::new(),
         }
+    }
+
+    /// Whether the entry's token lies under the fog of a scene of its board
+    /// for a player (ADR 0121 T11a: the tracker follows the fog, Q13's
+    /// test), `own` saying whether its note is hers (never hidden from her).
+    fn fogged(&mut self, row: &Initiative, own: bool) -> bool {
+        if row.board.is_empty() || row.token.is_empty() || own {
+            return false;
+        }
+        let Some(node) = self.node(&row.board, &row.token) else {
+            return false;
+        };
+        let board = self.seen.get(&row.board).cloned().flatten();
+        let fogs = self.fogs.entry(row.board.clone()).or_insert_with(|| {
+            verso_core::board_fog::Fogs::of(
+                board
+                    .as_ref()
+                    .and_then(|b| b.get("nodes"))
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|n| Some((n.get("id")?.as_str()?, n))),
+            )
+        });
+        fogs.hides(&row.token, &node, false)
     }
 
     fn node(&mut self, board: &str, id: &str) -> Option<Value> {
@@ -127,9 +159,16 @@ fn player_view(
     rows: &[Initiative],
 ) -> Vec<InitiativeEntry> {
     let hidden = |p: &str| crate::campaign_serve::is_hidden(server, key, Some(account), p);
+    let view = crate::campaign::veil_for_key(server, key).map(|v| v.view(account));
     let mut boards = Boards::new(server, key);
     let mut out = Vec::new();
     for r in rows.iter().filter(|r| r.shown) {
+        // A token under the fog is not in her list (ADR 0121 T11a), unless
+        // it is hers.
+        let own = view.as_deref().is_some_and(|v| v.moves_token(&r.path));
+        if boards.fogged(r, own) {
+            continue;
+        }
         let face = if !r.board.is_empty() && !hidden(&r.board) {
             boards.face_name(r)
         } else {
