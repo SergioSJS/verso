@@ -87,7 +87,7 @@ fn session(r: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
 
 /// The columns of a path kept here, by table: what a rename moves and a
 /// deletion takes.
-const PATHS: [(&str, &str); 8] = [
+const PATHS: [(&str, &str); 10] = [
     ("table_sessions", "root"),
     ("table_sessions", "path"),
     ("table_next", "root"),
@@ -96,6 +96,8 @@ const PATHS: [(&str, &str); 8] = [
     ("table_initiative", "root"),
     ("table_initiative", "path"),
     ("table_initiative", "board"),
+    ("table_doors", "root"),
+    ("table_doors", "board"),
 ];
 
 /// `from` was renamed or moved to `to`: what is kept of it and under it
@@ -141,7 +143,12 @@ pub(super) fn dropped(tx: &rusqlite::Connection, folder: &str, path: &str) -> R<
 /// The table at `root` was undone (`Db::campaign_drop`): its sessions and
 /// its line go, and what is kept of the files under it.
 pub(super) fn undone(tx: &rusqlite::Connection, folder: &str, root: &str) -> R<()> {
-    for table in ["table_sessions", "table_next", "table_initiative"] {
+    for table in [
+        "table_sessions",
+        "table_next",
+        "table_initiative",
+        "table_doors",
+    ] {
         tx.execute(
             &format!("DELETE FROM {table} WHERE folder = ?1 AND root = ?2"),
             params![folder, root],

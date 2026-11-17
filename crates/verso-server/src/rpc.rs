@@ -828,6 +828,9 @@ pub(crate) async fn command(
         c if crate::campaign_cmds::is_command(c) => {
             crate::campaign_cmds::command(server, who, client, c, args).await // ADR 0110
         }
+        c if crate::table_doors::is_command(c) => {
+            crate::table_doors::command(server, who, client, c, args).await // ADR 0121 T8
+        }
         c if crate::table_initiative::is_command(c) => {
             crate::table_initiative::command(server, who, client, c, args).await // ADR 0121 T6
         }

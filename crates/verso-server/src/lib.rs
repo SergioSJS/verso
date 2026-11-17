@@ -81,6 +81,7 @@ mod static_cache;
 pub mod storage;
 pub mod sync;
 pub mod table;
+pub mod table_doors;
 pub mod table_image;
 pub mod table_initiative;
 pub mod table_look;
@@ -591,6 +592,8 @@ mod tests_signin;
 mod tests_sync;
 #[cfg(test)]
 mod tests_table;
+#[cfg(test)]
+mod tests_table_doors;
 #[cfg(test)]
 mod tests_table_images;
 #[cfg(test)]

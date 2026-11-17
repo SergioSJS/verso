@@ -319,6 +319,9 @@ pub const REFUSED: &[&str] = &[
     "table_lens",
     "table_pin_reveal",
     "table_initiative_edit",
+    // The doors of a table's scenes as played: the game master's alone (ADR 0121 T8).
+    "table_doors",
+    "table_doors_edit",
     "set_folder_settings",
     "set_sync_focuses",
     "trash_empty",

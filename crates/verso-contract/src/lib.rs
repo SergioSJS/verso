@@ -69,6 +69,8 @@ pub use table::{
     TableMember, TablePage, TablePinned, TablePlayback, TablePlayed, TableRemoved, TableRoster,
     TableTime,
 };
+mod table_doors;
+pub use table_doors::{DoorPlay, DoorsChange, TableDoors, TableDoorsChanged};
 mod table_initiative;
 pub use table_initiative::{
     InitiativeChange, InitiativeEntry, TableInitiative, TableInitiativeChanged,

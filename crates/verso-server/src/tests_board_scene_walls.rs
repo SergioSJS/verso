@@ -4,10 +4,17 @@
 
 //! The scene's walls and doors (ADR 0121 item 7, step T8).
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
-use crate::board_sight::{self};
+use crate::access::Level;
+use crate::board_sight::{self, Class, Op};
 use crate::collab_board::tests::put;
+use crate::tests_board_players::{PATH, access, hear, join, seeded, send};
+use crate::tests_campaign::{Mesa, mesa};
+use crate::tests_table_doors::{CANARIES, set};
+use crate::tests_table_play::events;
 
 /// `n` wall segments in the shape the editor writes (`verso.scene.walls`):
 /// every tenth a door, every fortieth a secret one.
@@ -89,4 +96,148 @@ fn measured_walls_four_thousand_segments() {
         .find(|(k, _)| k.starts_with("s\n"))
         .map(|(_, v)| v.len());
     println!("MEASURE the scene as a player is served it: {scene:?} bytes");
+}
+
+/// The scene as the game master draws it into the room: a door the file
+/// starts locked and a secret one (`CANARIES` name them), then `more`.
+fn scene_frame(extra: usize, open: bool) -> Value {
+    let mut segments = vec![
+        json!({ "id": "zqplainwall", "line": [0, 0, 100, 0] }),
+        json!({ "id": "zqlockedwall", "line": [100, 0, 200, 0], "door": { "locked": true } }),
+        json!({ "id": "zqsecretdoor", "line": [200, 0, 300, 0], "door": { "secret": true, "open": open } }),
+    ];
+    for i in 0..extra {
+        segments.push(json!({ "id": format!("zqwall{i:03}"), "line": [0, 50 + i, 100, 50 + i] }));
+    }
+    frame_with(json!({ "version": 1, "segments": segments }))
+}
+
+/// The board in the folder and the game master's room with the scene in it.
+async fn master_draws(m: &mut Mesa) -> yrs::Doc {
+    let board = json!({ "nodes": [scene_frame(0, false)["customData"]["canvas"].clone()], "edges": [], "verso": { "version": 1 } });
+    let made = m
+        .owner
+        .call(
+            "create_file",
+            json!({ "path": PATH, "base64": STANDARD.encode(board.to_string()) }),
+        )
+        .await;
+    assert!(made.get("ok").is_some(), "{made}");
+    let (_, copy, _) = join(&mut m.owner, &[]).await;
+    let updates = [
+        put(&copy.doc, "s", 1, 5, &scene_frame(0, false)),
+        seeded(&copy.doc),
+    ];
+    let seed = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
+    let (sent, _) = send(&mut m.owner, &seed, &[]).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+    copy.doc
+}
+
+#[test]
+fn fifty_wall_edits_and_fifty_door_toggles_send_a_players_shadow_nothing() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let ana_id = m.ana_id.clone();
+        access(&m, &[(&ana_id, Level::Edit)]);
+        let gm = master_draws(&mut m).await;
+        let (joined, ana, _) = join(&mut m.ana, CANARIES).await;
+        assert_eq!(joined["ok"]["kind"], "board", "{joined}");
+        hear(&mut m.ana, 300, CANARIES).await;
+        hear(&mut m.bia, 100, CANARIES).await;
+        // Fifty edits of the walls: a segment added each time.
+        for n in 0..50_i64 {
+            let frame = scene_frame(usize::try_from(n).unwrap() + 1, n % 2 == 0);
+            let (sent, _) = send(&mut m.owner, &put(&gm, "s", 10 + n, 20 + n, &frame), &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+        }
+        // Fifty door toggles, by the command: the table's state, no room message.
+        for n in 0..50 {
+            let r = m
+                .owner
+                .call(
+                    "table_doors_edit",
+                    json!({ "board": PATH, "change": set("zqlockedwall", n % 2 == 0, n % 3 == 0) }),
+                )
+                .await;
+            assert!(r.get("ok").is_some(), "{r}");
+        }
+        // Not one message to the player in the room, nor to the one who only reads.
+        // (The server's own indexing of the folder says its progress to every window; not the board's.)
+        let quiet = |heard: Vec<Value>| -> Vec<Value> {
+            heard
+                .into_iter()
+                .filter(|e| e["event"] != "index-progress")
+                .collect()
+        };
+        let heard = quiet(hear(&mut m.ana, 600, CANARIES).await);
+        assert!(heard.is_empty(), "the player's shadow was sent: {heard:?}");
+        assert!(events(&heard, "collab-update").is_empty());
+        let heard = quiet(hear(&mut m.bia, 300, CANARIES).await);
+        assert!(heard.is_empty(), "{heard:?}");
+        // And her copy still holds the scene as she was served it: no wall.
+        let frame = ana.element("s").expect("the scene");
+        assert!(frame["customData"]["canvas"]["verso"]["scene"]["walls"].is_null());
+        assert!(!ana.has_text("zqsecretdoor") && !ana.has_text("zqlockedwall"));
+    });
+}
+
+#[test]
+fn a_players_wall_put_or_door_toggle_in_the_room_is_refused() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let ana_id = m.ana_id.clone();
+        access(&m, &[(&ana_id, Level::Edit)]);
+        let _ = master_draws(&mut m).await;
+        let (_, ana, _) = join(&mut m.ana, CANARIES).await;
+        // She draws a wall into the scene she was served, and toggles a door in it.
+        for (what, frame) in [
+            ("a wall", scene_frame(1, false)),
+            ("a door", scene_frame(0, true)),
+        ] {
+            let (sent, _) = send(&mut m.ana, &put(&ana.doc, "s", 7, 7, &frame), CANARIES).await;
+            assert!(sent.get("err").is_some(), "{what} was taken: {sent}");
+        }
+        // The game master's file is untouched.
+        let read = m.owner.call("read_text", json!({ "path": PATH })).await;
+        let text = read["ok"]["text"].as_str().unwrap();
+        assert!(
+            text.contains("zqsecretdoor") && !text.contains("zqwall000"),
+            "{text}"
+        );
+    });
+}
+
+#[test]
+fn a_players_wall_put_is_refused_by_the_room_check() {
+    let frame = scene_frame(0, false);
+    let room: board_sight::Entries = [{
+        let mut v = frame.clone();
+        v["id"] = json!("s");
+        v["version"] = json!(1);
+        v["versionNonce"] = json!(1);
+        ("s\n1\n1".to_owned(), v.to_string())
+    }]
+    .into();
+    let lock = |_: &str| None;
+    let sees = |_: &str| true;
+    let sight = board_sight::see(&room, &lock);
+    let disk = std::collections::BTreeMap::<String, Class>::new();
+    let bumped = |f: &Value| {
+        let mut v = f.clone();
+        v["id"] = json!("s");
+        v["version"] = json!(2);
+        v["versionNonce"] = json!(2);
+        Op::Put("s\n2\n2".to_owned(), v.to_string())
+    };
+    for (what, f) in [
+        ("a wall added", scene_frame(1, false)),
+        ("a door opened", scene_frame(0, true)),
+    ] {
+        assert_eq!(
+            board_sight::check(&[bumped(&f)], &room, &sight, &disk, &lock, &sees),
+            Err("a scene is the game master's"),
+            "{what}"
+        );
+    }
 }
