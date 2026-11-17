@@ -243,3 +243,81 @@ fn she_moves_her_own_token_under_the_fog() {
         assert!(r.get("ok").is_some(), "{r}");
     });
 }
+
+#[test]
+fn the_explored_memory_is_kept_told_by_its_new_squares_and_reset_by_the_game_master_alone() {
+    use verso_core::board_fog::Bits;
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let db = &m.r.server.db;
+        let spot = (PATH, "s", "");
+        let mut room = Bits::new(100, 75, false);
+        room.fill(10, 20, 29, true);
+        let new = db.explored_add(&m.id, "", spot, &room).unwrap().unwrap();
+        assert_eq!(new.len(), 10);
+        // The same again: nothing new, nothing told.
+        assert!(
+            db.explored_add(&m.id, "", spot, &room)
+                .unwrap()
+                .unwrap()
+                .is_empty()
+        );
+        room.fill(11, 20, 21, true);
+        assert_eq!(
+            db.explored_add(&m.id, "", spot, &room).unwrap().unwrap(),
+            vec![1120, 1121]
+        );
+        assert_eq!(db.explored_of(&m.id, "", spot).unwrap().unwrap(), room);
+        // Bia, a player, and a co-game-master may not reset it.
+        let ask = |cmd: &str| json!({ "board": PATH, "scene": "s", "cmd": cmd });
+        for cmd in ["table_fog_reset", "table_fog_forget"] {
+            let r = m.bia.call(cmd, ask(cmd)).await;
+            assert_eq!(
+                r["err"]["message"], "only the game master resets the fog",
+                "{r}"
+            );
+        }
+        let ana = m.ana_id.clone();
+        let marked = m
+            .owner
+            .call(
+                "table_rights_set",
+                json!({ "root": "", "accounts": [ana], "right": "co_master", "on": true }),
+            )
+            .await;
+        assert!(marked.get("ok").is_some(), "{marked}");
+        let r = m.ana.call("table_fog_reset", ask("reset")).await;
+        assert_eq!(
+            r["err"]["message"], "only the game master resets the fog",
+            "{r}"
+        );
+        assert!(
+            m.r.server
+                .db
+                .explored_of(&m.id, "", spot)
+                .unwrap()
+                .is_some()
+        );
+        // The game master's reset: back to his painted fog, the memory gone.
+        let r = m.owner.call("table_fog_reset", ask("reset")).await;
+        assert_eq!(r["ok"]["cleared"], 1, "{r}");
+        assert!(
+            m.r.server
+                .db
+                .explored_of(&m.id, "", spot)
+                .unwrap()
+                .is_none()
+        );
+        let r = m
+            .owner
+            .call(
+                "table_fog_forget",
+                json!({ "board": "Livre.md", "scene": "s" }),
+            )
+            .await;
+        assert!(r.get("err").is_some(), "{r}");
+        // The painted fog itself is the file's, untouched.
+        let whole = m.owner.call("read_text", json!({ "path": PATH })).await;
+        assert!(text_of(&whole).contains("\"cover\""));
+    });
+}

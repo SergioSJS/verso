@@ -84,6 +84,7 @@ pub mod storage;
 pub mod sync;
 pub mod table;
 pub mod table_doors;
+pub mod table_fog;
 pub mod table_image;
 pub mod table_initiative;
 pub mod table_look;

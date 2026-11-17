@@ -349,6 +349,91 @@ impl Bits {
     }
 }
 
+/// Numbers written as LEB128 (seven bits a byte, the high bit saying more
+/// follow): the run-length form the server keeps an explored area in, and
+/// the delta a message carries (ADR 0121 Status 3).
+fn put_varint(out: &mut Vec<u8>, mut n: u64) {
+    loop {
+        let b = (n & 0x7f) as u8;
+        n >>= 7;
+        if n == 0 {
+            out.push(b);
+            return;
+        }
+        out.push(b | 0x80);
+    }
+}
+
+fn varints(bytes: &[u8]) -> Option<Vec<u64>> {
+    let mut out = Vec::new();
+    let (mut n, mut shift) = (0_u64, 0_u32);
+    for b in bytes {
+        if shift > 56 {
+            return None;
+        }
+        n |= u64::from(b & 0x7f) << shift;
+        if b & 0x80 == 0 {
+            out.push(n);
+            n = 0;
+            shift = 0;
+        } else {
+            shift += 7;
+        }
+    }
+    (shift == 0).then_some(out)
+}
+
+impl Bits {
+    /// The squares as [`Bits::runs`] in LEB128: what the server's database
+    /// keeps of an explored area (`table_explored`), a few bytes for a
+    /// room-shaped one.
+    #[must_use]
+    pub fn rle(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for n in self.runs() {
+            put_varint(&mut out, u64::from(n));
+        }
+        out
+    }
+
+    /// Bits of [`Bits::rle`]; `None` when it does not read whole.
+    #[must_use]
+    pub fn from_rle(cols: u32, rows: u32, bytes: &[u8]) -> Option<Self> {
+        Self::from_runs(cols, rows, &varints(bytes)?)
+    }
+}
+
+/// The squares newly explored (flat indices, ascending, as
+/// [`Bits::or_new`] gives them) as a message carries them: each the gap from
+/// the one before, in LEB128 — a step of a token is a few bytes.
+#[must_use]
+pub fn delta_bytes(indices: &[u32]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut at = 0_u64;
+    for (k, i) in indices.iter().enumerate() {
+        let i = u64::from(*i);
+        put_varint(&mut out, if k == 0 { i } else { i - at - 1 });
+        at = i;
+    }
+    out
+}
+
+/// The indices of [`delta_bytes`]; `None` when it does not read whole.
+#[must_use]
+pub fn delta_of(bytes: &[u8]) -> Option<Vec<u32>> {
+    let mut out = Vec::new();
+    let mut at: Option<u64> = None;
+    for g in varints(bytes)? {
+        let i = match at {
+            None => g,
+            Some(a) => a.checked_add(g)?.checked_add(1)?,
+        };
+        out.push(u32::try_from(i).ok()?);
+        at = Some(i);
+    }
+    Some(out)
+}
+
 /// A stroke's sense.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {

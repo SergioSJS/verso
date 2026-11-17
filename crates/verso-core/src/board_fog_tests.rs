@@ -242,3 +242,34 @@ fn a_raster_is_painted_once_per_fog_and_box() {
     let c = raster_of(&fog, &[100.0, 200.0, 900.0, 801.0]).unwrap();
     assert!(!Arc::ptr_eq(&a, &c));
 }
+
+#[test]
+fn an_explored_area_is_kept_and_told_in_a_few_bytes() {
+    let mut seen = Bits::new(1024, 1024, false);
+    let mut room = Bits::new(1024, 1024, false);
+    for r in 100..140 {
+        room.fill(r, 200, 260, true);
+    }
+    let new = seen.or_new(&room);
+    assert_eq!(new.len(), 40 * 61);
+    let kept = seen.rle();
+    assert!(kept.len() < 200, "{}", kept.len());
+    assert_eq!(Bits::from_rle(1024, 1024, &kept).unwrap(), seen);
+    assert!(Bits::from_rle(1024, 1024, &kept[..kept.len() - 1]).is_none());
+    let told = delta_bytes(&new);
+    assert!(told.len() < new.len() + 50, "{}", told.len());
+    assert_eq!(delta_of(&told).unwrap(), new);
+    // A token's step: a column of eight new squares, under twenty bytes.
+    let mut step = room.clone();
+    for r in 100..108 {
+        step.fill(r, 261, 261, true);
+    }
+    let fresh = seen.or_new(&step);
+    assert_eq!(fresh.len(), 8);
+    assert!(
+        delta_bytes(&fresh).len() < 20,
+        "{}",
+        delta_bytes(&fresh).len()
+    );
+    assert!(delta_of(&[0x80]).is_none());
+}
