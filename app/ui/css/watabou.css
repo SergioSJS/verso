@@ -14,3 +14,9 @@
 .wb-import-seed input { flex: 1; }
 .wb-import-problem { margin: 0; min-height: 1.2em; font-size: .82rem; color: var(--seal); }
 .wb-import-problem:empty { min-height: 0; }
+/* The Universal VTT import's "players do not see this picture yet" (ADR 0121 item 7). */
+.wb-import-check { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .1rem .5rem; font-size: .85rem; }
+.wb-import-check[hidden] { display: none; }
+.wb-import-check input { width: 1.25rem; height: 1.25rem; margin: 0; }
+.wb-import-check label { min-height: 44px; display: flex; align-items: center; }
+.wb-import-check p { grid-column: 1 / -1; margin: 0; }

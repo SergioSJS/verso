@@ -205,6 +205,12 @@ const pictured = (p: Plan): boolean => (p.kind === "dungeon" && p.json !== null 
 /** The folder the person last imported a map into, in this window. */
 let lastParent: string | null = null;
 
+/** Another import (the Universal VTT one) says where it put its map, so the next
+ *  offer starts there and not in the folder that import made. */
+export function rememberImportParent(parent: string): void {
+  lastParent = parent;
+}
+
 /** Where the import offers to put a map when nothing chose the folder: the
  *  folder of the last import, while it is there — never the folder an
  *  import made, which is where the tab in front is right after one (the

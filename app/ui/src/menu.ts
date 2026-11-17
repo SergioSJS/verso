@@ -44,6 +44,8 @@ import { hasCapability } from "./capabilities";
 import { showWorldWizard } from "./dialogs/worldWizard";
 import { showWatabouImport } from "./watabou/dialog";
 import { showNewMap } from "./watabou/newMap";
+import { showUvttImport } from "./uvtt/dialog";
+import { uw } from "./uvtt/words";
 import { ww } from "./watabou/words";
 import { listAll } from "./tree/tree";
 import { clearSelection, enterSelectMode } from "./tree/selection";
@@ -236,6 +238,8 @@ export function createMenuItems(folder = ""): MenuItem[] {
     ...(notes ? [[t.newBase, () => void newBase(folder), "calendar"] as MenuItem] : []),
     // ADR 0120: a map exported from Watabou's generators.
     ...(notes ? [[ww.command, () => showWatabouImport(folder), "foldedMap"] as MenuItem, [ww.newMap, () => showNewMap(folder), "foldedMap"] as MenuItem] : []),
+    // ADR 0121 item 7: a map exported as Universal VTT, as a board with a scene.
+    ...(notes && boards ? [[uw.command, () => showUvttImport(folder), "foldedMap"] as MenuItem] : []),
     ...(boards ? [[boardText.newBoard, () => void newBoard(folder || settings.boardFolder.trim().replace(/^\/+|\/+$/g, "")), "board"] as MenuItem] : []),
     ...(notes ? [[t.newWebPage, () => newWebPagePrompt(folder), "globe"] as MenuItem] : []),
     // Files from the system through its picker, for whoever cannot drag (A11Y.10).

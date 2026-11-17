@@ -24,7 +24,7 @@ import { LANG } from "../strings";
 import { pictureHash } from "../board/scene";
 
 /** The hash of a file given as base64, as a scene's anchor keeps it. */
-async function hashOfBase64(b64: string): Promise<string | null> {
+export async function hashOfBase64(b64: string): Promise<string | null> {
   try {
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);

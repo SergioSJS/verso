@@ -16,6 +16,8 @@ import { trashStrings } from "./dialogs/trash";
 import { showWorldWizard } from "./dialogs/worldWizard";
 import { defaultImportFolder, showWatabouImport } from "./watabou/dialog";
 import { showNewMap } from "./watabou/newMap";
+import { showUvttImport } from "./uvtt/dialog";
+import { uw } from "./uvtt/words";
 import { ww } from "./watabou/words";
 import { historyFor, openHistory } from "./dialogs/history";
 import { historyStrings } from "./dialogs/historyStrings";
@@ -280,6 +282,8 @@ export function allCommands(all = false): Command[] {
     { id: "import-files", label: imp.command, need: hasFolder, run: () => void importFiles(leaf?.path ? dirOf(leaf.path) : "") },
     // ADR 0120: a map exported from Watabou's generators, as a note and a board.
     { id: "import-watabou", label: ww.command, need: hasFolder, run: () => showWatabouImport(defaultImportFolder(leaf?.path ? dirOf(leaf.path) : "")) },
+    // ADR 0121 item 7: a Universal VTT map (.dd2vtt, .uvtt, .df2vtt), as a board with a scene.
+    { id: "import-uvtt", label: uw.command, need: hasFolder, run: () => showUvttImport(defaultImportFolder(leaf?.path ? dirOf(leaf.path) : "")) },
     { id: "new-generated-map", label: ww.newMap, need: hasFolder, run: () => showNewMap(leaf?.path ? dirOf(leaf.path) : "") },
     { id: "world-wizard", label: t.newWorld, need: hasFolder && hasCapability("campaignBundles"), run: () => showWorldWizard(leaf?.path ? dirOf(leaf.path) : "") },
     { id: "open-console", label: t.openConsole, run: () => openConsole() },

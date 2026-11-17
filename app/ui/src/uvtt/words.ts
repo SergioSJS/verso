@@ -1,0 +1,107 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The words of the Universal VTT import (ADR 0121 item 7, T9), in pt-BR and
+// English (ADR 0035).
+
+import { LANG } from "../strings";
+import type { Why } from "./read";
+
+export type UvttWords = {
+  command: string;
+  title: string;
+  intro: string;
+  choose: string;
+  dropHere: string;
+  where: string;
+  cancel: string;
+  create: string;
+  empty: string;
+  /** What the file is: squares, pixels a square, walls, doors. */
+  summary: (w: number, h: number, cell: number, walls: number, doors: number) => string;
+  lights: (n: number) => string;
+  skipped: (n: number) => string;
+  origin: string;
+  hideLabel: string;
+  hideNote: string;
+  makes: (folder: string, hidden: boolean) => string;
+  tooBig: (name: string, mb: number, most: number) => string;
+  why: Record<Exclude<Why, "tooManyWalls" | "tooBig">, string>;
+  tooManyWalls: (n: number, most: number) => string;
+  exists: string;
+  made: (folder: string) => string;
+  madeHidden: string;
+  hideFailed: string;
+  untitled: string;
+};
+
+const pt: UvttWords = {
+  command: "Importar mapa Universal VTT…",
+  title: "Importar mapa Universal VTT",
+  intro:
+    "Exporte o mapa do Dungeondraft, do DungeonFog ou do Dungeon Alchemist em Universal VTT (.dd2vtt, .df2vtt ou .uvtt), depois escolha ou solte o arquivo aqui. O Verso cria uma pasta com a imagem do mapa e um board com uma cena: a grade do arquivo, as paredes e as portas. O arquivo pode ter até 40 MB; o original não é copiado para a pasta.",
+  choose: "Escolher arquivo…",
+  dropHere: "ou solte o arquivo aqui",
+  where: "Pasta",
+  cancel: "Cancelar",
+  create: "Importar",
+  empty: "Nenhum arquivo escolhido ainda.",
+  summary: (w, h, cell, walls, doors) => `Mapa de ${w} × ${h} quadrados (${cell} px cada), ${walls === 1 ? "1 parede" : `${walls} paredes`} e ${doors === 1 ? "1 porta" : `${doors} portas`}.`,
+  lights: (n) => `${n === 1 ? "1 luz do arquivo não é importada" : `${n} luzes do arquivo não são importadas`}: a iluminação ainda não faz parte do Verso.`,
+  skipped: (n) => `${n === 1 ? "1 porta sem as duas pontas foi ignorada" : `${n} portas sem as duas pontas foram ignoradas`}.`,
+  origin: "A origem do mapa no arquivo não é 0, 0: as paredes foram postas a partir do canto da imagem. Confira-as no editor de paredes.",
+  hideLabel: "Os jogadores ainda não veem esta imagem",
+  hideNote: "A pasta nasce escondida da mesa antes de a imagem ser gravada, então a imagem não chega ao aparelho de nenhum jogador. Você a mostra depois em Acesso.",
+  makes: (folder, hidden) => `Cria a pasta “${folder}” com a imagem do mapa e o board com a cena${hidden ? ", escondida dos jogadores" : ""}.`,
+  tooBig: (name, mb, most) => `${name} tem ${mb} MB e o limite é ${most} MB: um arquivo maior não cabe com folga na memória de um celular.`,
+  why: {
+    notJson: "Este arquivo não é um JSON, então não é um mapa Universal VTT.",
+    notUvtt: "Este JSON não tem a forma de um mapa Universal VTT (falta a resolução do mapa).",
+    noImage: "O arquivo não traz a imagem do mapa.",
+    badImage: "A imagem do arquivo não é PNG nem WebP.",
+    badResolution: "O tamanho do mapa ou os pixels por quadrado do arquivo estão fora do que o Verso aceita.",
+  },
+  tooManyWalls: (n, most) => `O mapa tem ${n.toLocaleString("pt-BR")} segmentos de parede e o limite é ${most.toLocaleString("pt-BR")}: importar só uma parte deixaria buracos por onde um jogador passa. Simplifique as paredes no programa de origem.`,
+  exists: "Já existe algo com esse nome nessa pasta.",
+  made: (folder) => `Mapa importado em “${folder}”.`,
+  madeHidden: " Escondido dos jogadores até você mostrar.",
+  hideFailed: "Não foi possível esconder a pasta dos jogadores, então nada foi gravado.",
+  untitled: "Mapa",
+};
+
+const en: UvttWords = {
+  command: "Import Universal VTT map…",
+  title: "Import Universal VTT map",
+  intro:
+    "Export the map from Dungeondraft, DungeonFog or Dungeon Alchemist as Universal VTT (.dd2vtt, .df2vtt or .uvtt), then choose or drop the file here. Verso makes a folder with the map's picture and a board with a scene: the file's grid, its walls and its doors. The file may be up to 40 MB; the original is not copied into the folder.",
+  choose: "Choose file…",
+  dropHere: "or drop the file here",
+  where: "Folder",
+  cancel: "Cancel",
+  create: "Import",
+  empty: "No file chosen yet.",
+  summary: (w, h, cell, walls, doors) => `Map of ${w} × ${h} squares (${cell} px each), ${walls === 1 ? "1 wall" : `${walls} walls`} and ${doors === 1 ? "1 door" : `${doors} doors`}.`,
+  lights: (n) => `${n === 1 ? "1 light in the file is" : `${n} lights in the file are`} not imported: lighting is not part of Verso yet.`,
+  skipped: (n) => `${n === 1 ? "1 door without its two ends was" : `${n} doors without their two ends were`} left out.`,
+  origin: "The map's origin in the file is not 0, 0: the walls were put from the picture's corner. Check them in the walls editor.",
+  hideLabel: "Players do not see this picture yet",
+  hideNote: "The folder is made hidden from the table before the picture is written, so the picture reaches no player's device. You show it later in Access.",
+  makes: (folder, hidden) => `Creates the folder “${folder}” with the map's picture and the board with the scene${hidden ? ", hidden from the players" : ""}.`,
+  tooBig: (name, mb, most) => `${name} is ${mb} MB and the limit is ${most} MB: a larger file does not fit comfortably in a phone's memory.`,
+  why: {
+    notJson: "This file is not JSON, so it is not a Universal VTT map.",
+    notUvtt: "This JSON does not have the shape of a Universal VTT map (the map's resolution is missing).",
+    noImage: "The file holds no map picture.",
+    badImage: "The file's picture is neither a PNG nor a WebP.",
+    badResolution: "The map's size or the pixels per square in the file are outside what Verso accepts.",
+  },
+  tooManyWalls: (n, most) => `The map has ${n.toLocaleString("en-US")} wall segments and the limit is ${most.toLocaleString("en-US")}: importing only part of them would leave gaps a player walks through. Simplify the walls in the program that made it.`,
+  exists: "Something with that name is already in that folder.",
+  made: (folder) => `Map imported in “${folder}”.`,
+  madeHidden: " Hidden from the players until you show it.",
+  hideFailed: "The folder could not be hidden from the players, so nothing was written.",
+  untitled: "Map",
+};
+
+export const uw: UvttWords = LANG.toLowerCase().startsWith("pt") ? pt : en;
