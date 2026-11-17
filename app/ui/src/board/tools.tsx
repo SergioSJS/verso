@@ -59,6 +59,10 @@ export const ICO = {
   ruler: "M2 11.5 11.5 2l2.5 2.5L4.5 14zM5 8.5l1.5 1.5M7 6.5l1.5 1.5M9 4.5l1.5 1.5",
   /** A floor plan: a map's tracing (ADR 0120). */
   trace: "M2.5 2.5h11v11h-11zM2.5 7.5h5v6M7.5 2.5v2.5M10.5 7.5h3",
+  /** The play view: a screen with a play mark (ADR 0121 item 13). */
+  play: "M2 3.5h12v8H2zM6.5 6l3.5 2-3.5 2zM5 13.5h6",
+  /** Bring everyone here: a crosshair (ADR 0121 item 13). */
+  bring: "M8 1.5v3.5M8 11v3.5M1.5 8H5M11 8h3.5M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3",
 };
 
 export type ToolButtonProps = {

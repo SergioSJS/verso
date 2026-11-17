@@ -37,6 +37,9 @@ export type VerbDeps = {
   /** Hiding from the players (ADR 0121 item 6): "new items hidden" and
    *  "show everything hidden"; none where the board has no secrets. */
   hidden?: PhoneHidden | undefined;
+  /** The play view and "bring everyone here" (ADR 0121 item 13); none where
+   *  the board has no scene. */
+  play?: BoardVerb[] | undefined;
   addText: () => void;
   addImage: () => void;
   addFile: () => void;
@@ -73,6 +76,7 @@ export function boardVerbs(d: VerbDeps): BoardVerb[] {
     if (d.tracing) verbs.push({ id: "tracing", label: d.tracing.label, icon: ICO.trace, run: d.tracing.toggle, pressed: d.tracing.shown });
   }
   if (d.ruler) verbs.push({ id: "ruler", label: d.ruler.label, icon: ICO.ruler, run: d.ruler.toggle, pressed: d.ruler.on });
+  if (d.play) verbs.push(...d.play);
   verbs.push(
     { id: "search", label: s.search, icon: ICO.search, run: d.search },
     { id: "outline", label: s.outline, icon: ICO.outline, run: d.outline, pressed: d.outlineOn },

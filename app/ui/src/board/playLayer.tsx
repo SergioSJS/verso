@@ -1,0 +1,281 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The play view and "Bring everyone here" on the board (ADR 0121 item 13,
+// steps T7a and T7b): the buttons that open the scene, the play view over
+// the board, the game master's action that moves every viewer's camera to a
+// rectangle, and what a viewer does when it comes — the camera glides there
+// (jumps, with reduced motion), waits for a drag in progress, announces it
+// politely without naming the place, and keeps "Back to where I was". The
+// board (`view.tsx`) only places what this returns. What is sent is a
+// rectangle and a number, never an element's id; the server relays it only
+// from the game master (`presence.rs`).
+
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isHidden } from "./hidden";
+import { type El } from "./model";
+import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, fitRect, meets, playScenes, rectOf, sceneNear } from "./play";
+import { PlayView } from "./playView";
+import { type PlayStrings, playStrings } from "./playStrings";
+import { type ViewNow } from "./sceneDraw";
+import { ICO, ToolButton } from "./tools";
+import { type BoardHost, type BoardVerb } from "./types";
+
+type Deps = {
+  api: RefObject<ExcalidrawImperativeAPI | null>;
+  host: BoardHost;
+  writable: boolean;
+  selected: El | undefined;
+  elements: readonly El[];
+  tick: number;
+  live: RefObject<ViewNow>;
+  phone: boolean;
+};
+
+/** Excalidraw's own zoom range. */
+const BOARD_ZOOM: [number, number] = [0.1, 30];
+/** How long a glide takes, and how long a viewer's drag is waited for. */
+const GLIDE_MS = 380;
+const WAIT_MS = 5000;
+
+const reduced = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The camera that shows `rect` in Excalidraw: its zoom held to its range. */
+function boardCamera(rect: { x: number; y: number; width: number; height: number }, w: number, h: number): Cam {
+  const c = cameraAt(rect, w, h);
+  const zoom = Math.min(BOARD_ZOOM[1], Math.max(BOARD_ZOOM[0], c.zoom));
+  return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
+}
+
+export function usePlay({ api, host, writable, selected, elements, tick, live, phone }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[] } {
+  const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
+  const master = writable && (host.tokens?.master() ?? false);
+  const scenes = useMemo(() => playScenes(elements, host.lang, host.strings), [elements, host.lang, host.strings]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [cam, setCam] = useState<Cam | null>(null);
+  const camRef = useRef<Cam | null>(null);
+  camRef.current = cam;
+  const size = useRef({ w: 0, h: 0 });
+  const [sized, setSized] = useState(0);
+  const dragging = useRef(false);
+  const glide = useRef(0);
+  // Where this viewer was before the game master moved them: the way back.
+  const before = useRef<{ kind: "board" | "play"; scene: string | null; cam: Cam } | null>(null);
+  const [moved, setMoved] = useState(false);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
+
+  const shown: PlayScene | undefined = open ? scenes.find((s) => s.id === open) : undefined;
+  // The scene went (made a plain group again, deleted): the play view closes.
+  useEffect(() => {
+    if (open && !shown) setOpen(null);
+  }, [open, shown]);
+
+  const stop = (): void => {
+    if (glide.current) window.cancelAnimationFrame(glide.current);
+    glide.current = 0;
+  };
+  /** Move a camera from one place to another: at once with reduced motion. */
+  const run = (from: Cam, to: Cam, apply: (c: Cam) => void): void => {
+    stop();
+    if (reduced()) {
+      apply(to);
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now: number): void => {
+      const t = (now - t0) / GLIDE_MS;
+      apply(between(from, to, t));
+      glide.current = t < 1 ? window.requestAnimationFrame(step) : 0;
+    };
+    glide.current = window.requestAnimationFrame(step);
+  };
+  useEffect(() => stop, []);
+
+  const onSize = useCallback((w: number, h: number): void => {
+    size.current = { w, h };
+    setSized((n) => n + 1);
+  }, []);
+  const onCam = useCallback((c: Cam): void => {
+    stop();
+    setCam(c);
+  }, []);
+
+  // The play view opens fitted to its scene.
+  useEffect(() => {
+    if (shown && cam === null && size.current.w > 0) setCam(fitRect(shown.box, size.current.w, size.current.h, 0.03));
+  }, [shown, cam, sized]);
+
+  const boardCam = (): Cam => {
+    const s = api.current?.getAppState();
+    return { scrollX: s?.scrollX ?? 0, scrollY: s?.scrollY ?? 0, zoom: s?.zoom?.value ?? 1 };
+  };
+  const setBoard = (c: Cam): void => {
+    api.current?.updateScene({ appState: { scrollX: c.scrollX, scrollY: c.scrollY, zoom: { value: c.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+
+  const openScene = (id?: string): void => {
+    const v = live.current;
+    const near = id ? scenesRef.current.find((s) => s.id === id) : sceneNear(scenesRef.current, v && v.width > 0 ? rectOf(v, v.width, v.height) : null);
+    if (!near) return;
+    stop();
+    setCam(null);
+    setOpen(near.id);
+  };
+  const close = (): void => {
+    stop();
+    setOpen(null);
+    setCam(null);
+    const opener = document.querySelector<HTMLElement>('[data-testid="board-tool-play"]');
+    (opener ?? document.querySelector<HTMLElement>(".excalidraw"))?.focus({ preventScroll: true });
+  };
+
+  // Bring everyone here: the rectangle of what this window shows (or of the
+  // one thing selected on the board), told to the room.
+  const canBring = master && host.room !== undefined;
+  const bring = (): void => {
+    if (!canBring) return;
+    const v = live.current;
+    let view = null as ReturnType<typeof rectOf> | null;
+    if (shown && camRef.current && size.current.w > 0) view = rectOf(camRef.current, size.current.w, size.current.h);
+    else if (v && v.width > 0) view = rectOf(v, v.width, v.height);
+    if (!view) return;
+    // A selected element that is hidden is never the place: where it is would be told.
+    const picked = !shown && selected && !selected.isDeleted ? selected : null;
+    const rect = bringTarget(view, picked ? { x: picked.x, y: picked.y, width: picked.width, height: picked.height } : null, picked ? isHidden(picked) : false);
+    host.room?.bring([rect.x, rect.y, rect.width, rect.height]);
+    host.status(ps.brought);
+  };
+
+  // What a viewer does when the game master brings everyone to `rect`.
+  const arrive = (rect: { x: number; y: number; width: number; height: number }): void => {
+    if (!before.current) {
+      const id = openRef.current;
+      before.current = id && camRef.current ? { kind: "play", scene: id, cam: camRef.current } : { kind: "board", scene: null, cam: boardCam() };
+    }
+    setMoved(true);
+    const go = (): void => {
+      const id = openRef.current;
+      const scene = id ? scenesRef.current.find((s) => s.id === id) : undefined;
+      if (scene && camRef.current && size.current.w > 0) {
+        // The play view follows it when the place is on its scene; else the
+        // board takes the viewer there, and the play view gives way.
+        if (meets(rect, scene.box)) {
+          run(camRef.current, fitRect(rect, size.current.w, size.current.h), setCam);
+          return;
+        }
+        setOpen(null);
+        setCam(null);
+      }
+      const v = live.current;
+      if (!v || v.width <= 0) return;
+      run(boardCam(), boardCamera(rect, v.width, v.height), setBoard);
+    };
+    // A drag in progress is not dropped by the camera (N-M10): the move waits.
+    const began = performance.now();
+    const wait = (): void => {
+      if ((busy(api.current?.getAppState() as never) || dragging.current) && performance.now() - began < WAIT_MS) window.setTimeout(wait, 150);
+      else go();
+    };
+    wait();
+  };
+  const arriveRef = useRef(arrive);
+  arriveRef.current = arrive;
+
+  useEffect(() => {
+    const room = host.room;
+    if (!room) return;
+    const seen = new Map<string, number>();
+    // A bring already in the presence when this window comes is old.
+    for (const [id, p] of room.people()) if (p.bring) seen.set(id, p.bring.n);
+    return room.watchPeople(() => {
+      for (const [id, p] of room.people()) {
+        const b = p.bring;
+        if (!b || seen.get(id) === b.n) continue;
+        seen.set(id, b.n);
+        arriveRef.current({ x: b.rect[0], y: b.rect[1], width: b.rect[2], height: b.rect[3] });
+      }
+    });
+  }, [host.room]);
+
+  const back = (): void => {
+    const b = before.current;
+    before.current = null;
+    setMoved(false);
+    if (!b) return;
+    if (b.kind === "play" && b.scene && scenesRef.current.some((s) => s.id === b.scene)) {
+      if (openRef.current !== b.scene) setOpen(b.scene);
+      setCam(b.cam);
+      return;
+    }
+    if (b.kind === "board") {
+      run(boardCam(), b.cam, setBoard);
+      return;
+    }
+    // It was in a scene that is gone: the board, where it is.
+  };
+  const dismiss = (): void => {
+    before.current = null;
+    setMoved(false);
+  };
+
+  const tools =
+    scenes.length > 0 && !phone ? (
+      <>
+        <ToolButton label={ps.open} title={ps.openTitle} onClick={() => openScene()} icon={ICO.play} testId="board-tool-play" />
+        {canBring && <ToolButton label={ps.bring} title={ps.bringTitle} onClick={bring} icon={ICO.bring} testId="board-tool-bring" />}
+      </>
+    ) : null;
+
+  const panel =
+    scenes.length > 0 ? (
+      <section className="board-play-panel" data-testid="board-play-panel">
+        <h3>{ps.scenes}</h3>
+        <ul aria-label={ps.scenes}>
+          {scenes.map((s) => (
+            <li key={s.id}>
+              <button type="button" className="board-outline-item" onClick={() => openScene(s.id)} data-scene-row={s.id}>
+                {ps.sceneRow(s.name)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
+
+  const verbs = (): BoardVerb[] => {
+    if (scenes.length === 0) return [];
+    const out: BoardVerb[] = [{ id: "play", label: ps.open, icon: ICO.play, run: () => openScene() }];
+    if (canBring) out.push({ id: "bring", label: ps.bring, icon: ICO.bring, run: bring });
+    return out;
+  };
+
+  const dialog = (
+    <>
+      {shown && (
+        <PlayView ps={ps} host={host} scenes={scenes} scene={shown} elements={elements} tick={tick} master={master} cam={cam} onSize={onSize} onCam={onCam} dragging={dragging} onScene={(id) => openScene(id)} onClose={close} onBring={canBring ? bring : undefined} />
+      )}
+      <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
+        <span role="status" aria-live="polite" data-testid="board-bring-said">
+          {moved ? ps.moved : ""}
+        </span>
+        {moved && (
+          <>
+            <button type="button" onClick={back} data-testid="board-bring-back">
+              {ps.back}
+            </button>
+            <button type="button" onClick={dismiss} aria-label={ps.dismiss} title={ps.dismiss} data-testid="board-bring-dismiss">
+              ×
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+  return { tools, dialog, panel, verbs };
+}

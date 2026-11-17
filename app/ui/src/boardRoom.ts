@@ -23,6 +23,7 @@ import { commands } from "./bindings";
 import { type CollabHandlers, fromB64, joinRoom, REMOTE, RoomSession, roomSide, toB64 } from "./collab";
 import { backgroundOf, type CanvasDoc, type El, parseCanvas } from "./board/model";
 import type { BoardPane, BoardPerson as Person, BoardRoomLink } from "./board/types";
+import { type Bring, bringOf } from "./board/play";
 import { type Ruler, rulerOf } from "./board/ruler";
 import { canvasOf, changedElements, entryKey, Layouts, mergeScene, outrankedKeys, parseKey, type Rank, rankOf, resolve, sameSubstance, sendable, unsent } from "./board/roomModel";
 
@@ -40,6 +41,8 @@ const SELF_MADE_MOST = 3;
 const MISSING_MOST = 3;
 /** How often this window's pointer goes out. */
 const POINTER_EVERY = 40;
+/** How long a "bring everyone here" stays in the presence (ms). */
+const BRING_FOR = 4000;
 
 export class BoardSession extends RoomSession implements BoardRoomLink {
   entries!: Y.Map<string>;
@@ -615,6 +618,17 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     send();
   }
 
+  /** Bring everyone here (ADR 0121 item 13, T7b): a rectangle of the board
+   *  and the call's number, a presence put down again after a few seconds
+   *  so that a window that comes later is not moved by an old one. */
+  bring(rect: [number, number, number, number]): void {
+    window.clearTimeout(this.bringTimer);
+    const n = Date.now();
+    this.awareness.setLocalStateField("bring", { rect, n } satisfies Bring);
+    this.bringTimer = window.setTimeout(() => this.awareness.setLocalStateField("bring", null), BRING_FOR);
+  }
+  private bringTimer: number | undefined;
+
   watchPeople(cb: () => void): () => void {
     this.peopleWatchers.add(cb);
     return () => void this.peopleWatchers.delete(cb);
@@ -631,7 +645,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     const out = new Map<string, Person>();
     for (const [id, state] of this.awareness.getStates()) {
       if (id === this.doc.clientID) continue;
-      const s = state as { user?: { name?: string; color?: string; colorLight?: string }; pointer?: Person["pointer"]; button?: "up" | "down"; selected?: string[]; ruler?: unknown };
+      const s = state as { user?: { name?: string; color?: string; colorLight?: string }; pointer?: Person["pointer"]; button?: "up" | "down"; selected?: string[]; ruler?: unknown; bring?: unknown };
       const name = s.user?.name;
       if (!name) continue;
       const stroke = s.user?.color ?? "#b5651d";
@@ -640,6 +654,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       if (s.button === "down" || s.button === "up") person.button = s.button;
       const ruler = rulerOf(s.ruler);
       if (ruler) person.ruler = ruler;
+      const bring = bringOf(s.bring);
+      if (bring) person.bring = bring;
       if (Array.isArray(s.selected)) person.selectedElementIds = Object.fromEntries(s.selected.filter((x) => typeof x === "string").map((x) => [x, true] as const));
       out.set(String(id), person);
     }
@@ -662,6 +678,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     window.clearTimeout(this.canvasTimer);
     window.clearTimeout(this.pointerTimer);
     window.clearTimeout(this.rulerTimer);
+    window.clearTimeout(this.bringTimer);
     this.panes.clear();
     super.leave();
   }

@@ -7,6 +7,7 @@ import { type El } from "./model";
 import type { Layouts } from "./roomModel";
 import { type BoardStrings } from "./strings";
 import type { BoardPreview } from "./hooks";
+import type { Bring } from "./play";
 import type { Ruler } from "./ruler";
 
 /** One of the others on a board edited together, as Excalidraw draws a
@@ -18,6 +19,9 @@ export type BoardPerson = {
   button?: "up" | "down";
   /** The ruler this person is measuring with (ADR 0121 item 3). */
   ruler?: Ruler;
+  /** "Bring everyone here" (ADR 0121 item 13): a rectangle of the board
+   *  this person moved everyone's view to, and the call's number. */
+  bring?: Bring;
   selectedElementIds?: Record<string, true>;
   id: string;
 };
@@ -52,6 +56,10 @@ export type BoardRoomLink = {
   /** This window's ruler, for the others (null: put down). A presence,
    *  never written to the file (ADR 0121 item 3). */
   ruler: (r: Ruler | null) => void;
+  /** Bring everyone here (the game master's; the server relays it from no
+   *  one else): everyone's view to this rectangle `[x, y, width, height]`
+   *  of the board. A presence for a few seconds, never written. */
+  bring: (rect: [number, number, number, number]) => void;
   /** The others on the board now. */
   people: () => Map<string, BoardPerson>;
   /** `cb` is called when the others on the board change; the way to stop. */
