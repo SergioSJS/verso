@@ -2491,3 +2491,14 @@ Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraph *Anotaçõ
 6. **Limpar as anotações dos jogadores** says how many there are, asks (*Apagar …?*), and deletes only the players' ones; his own drawing stays; with none left it is greyed and says so. Level: E.
 7. As a player who only **sees** the board (T10c): while a scene lets players annotate her board draws (not Excalidraw's view mode); a stroke inside the scene is taken, the game master holds it with her as its author; she moves and deletes another player's annotation; the game master's card is refused (the line above); a stroke outside every such scene goes from her board at once and the window says *Você só vê este quadro: fora de uma cena onde os jogadores podem anotar, você não muda nada.*; a text card holding a secret block she is not shown moves, its words kept whole, and a change of its words is refused (*Este cartão tem palavras que você não vê…*); with the switch off her board is read-only again; her token still moves. Level: S, E, A.
 8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 26 says the new part. Level: A.
+
+## Manual fog (lesson 20, ADR 0121 T11a, 2026-11-17)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Névoa* / *Fog*; the tour's table stop. Automated: `e2e/board-fog.spec.mjs`, `test/fog.test.mjs`, the core's `tests/board_fog.rs` and `board_fog_tests.rs`, and the server's canaries in `tests_board_fog.rs` and `tests_lens_play.rs`.
+
+1. On a board with a scene whose map is a picture, **Névoa** (toolbar; on a phone, the ⋯ sheet's Board section) opens the tool. **Cobrir** + **Retângulo**: a drag covers; the file's scene gains `verso.scene.fog` once, when the drag ends; the fog is drawn half transparent. **Revelar**, **Polígono** (taps, *Fechar o polígono*), **Pincel** and **Células** work the same. **Cobrir tudo** / **Revelar tudo** start the scene so. Level: U, E.
+2. With the keyboard alone: Tab to the tool, **Células**, the arrows move the cell, Enter paints it; the bar's summary says how the fog stands. Level: U, E.
+3. A scene with no map picture (a drawn dungeon) has no **Névoa** button (Status 5). Level: E.
+4. As a player on a table of a server: a card, a token and a drawing under the fog are not on the board, nor in the file read or synced, nor in the player window, nor in the initiative list; the covered squares are drawn solid; her own token stays. A reveal brings them back with no reload. Level: S, A.
+5. The first stroke on a scene asks to hide the map's picture (*Esconder a figura* / *Agora não*). Level: U, A.
+6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.

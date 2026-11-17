@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Manual fog (ADR 0121 item 8, step T11a), as lesson 27 teaches it: the game
+// Manual fog (ADR 0121 item 8, step T11a), as lesson 20 teaches it: the game
 // master opens "Fog" on a scene whose map is a picture, covers by dragging a
 // rectangle, paints a grid's cell by the keys, reveals all; each stroke is
 // written once to the scene's `verso.scene.fog`, and drawn half transparent

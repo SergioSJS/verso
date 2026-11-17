@@ -96,6 +96,16 @@ O mestre desenha as **paredes e portas** de uma cena com o botão **Paredes e po
 4. **Num UniVerso, se uma porta está aberta ou trancada não vai para o arquivo**: é da mesa, fica no servidor, e abrir uma porta manda uma mensagem minúscula (uns 150 bytes) em vez da cena inteira. A porta do arquivo só diz como ela **começa**: *Começar assim* grava o estado atual de uma porta no arquivo, e *Portas como no arquivo* faz todas recomeçarem. Numa pasta sem mesa não há servidor para guardar, então o arquivo guarda.
 5. Uma cena feita por uma importação do Watabou já traz suas paredes e portas assim, prontas para editar.
 
+### Névoa
+
+O mestre esconde partes de uma cena com o botão **Névoa** (na barra de ferramentas; no celular, na seção Board da folha ⋯). Ele aparece numa cena cujo mapa é uma **figura**; um calabouço desenhado no próprio board ainda não tem névoa — importe-o como figura (o Watabou exporta a figura com e sem as salas secretas).
+
+1. Escolha **Cobrir** ou **Revelar** e a forma: **Retângulo** (arraste), **Polígono** (um toque ou clique por ponto, *Fechar o polígono* ou **Enter** fecha), **Pincel** (arraste; o tamanho na barra) ou **Células** da grade. **Cobrir tudo** e **Revelar tudo** recomeçam a cena assim. Pelo teclado, em *Células*: as **setas** movem a célula, **Enter** ou **Espaço** a pinta; **Esc** sai.
+2. Você vê a névoa **meio transparente**, com o desenho exato que pintou; cada traço é gravado **uma vez, quando termina**, no nó da cena. A barra diz em palavras como a névoa está (*começa coberta; 3 áreas reveladas*).
+3. **O que um jogador recebe**: a cena é cortada num quadriculado fino (8 unidades, sem relação com a grade). Um quadrado com **qualquer** névoa fica coberto, e **nada que toque um quadrado coberto chega a um jogador** — nem cartão, nem token, nem desenho, nem a seta que aponta para lá: nem no board ao vivo, nem no arquivo, nem na sincronização, nem na janela do jogador, nem na lista de iniciativa. Ele recebe só os quadrados cobertos, nunca os seus traços, e os vê sólidos. O **token dele** continua dele, mesmo dentro da névoa, e ele o move para lá.
+4. **A figura do mapa** de uma cena com névoa não vai aos jogadores (as peças cortadas e mascaradas vêm num próximo passo). No primeiro traço numa cena o Verso pergunta se quer pôr a figura como **Não vê** para a mesa: o arquivo da figura é do modelo de acesso, e quem já a tem no aparelho continua com ela.
+5. Revelar ou cobrir durante o jogo chega aos jogadores como uma mudança pequena do board, sem recarregar. O que eles exploraram fica no servidor, não no arquivo; *Reiniciar a névoa* (com a visão dos tokens, num próximo passo) a devolve a como você a preparou.
+
 ## Esconder dos jogadores
 
 Num UniVerso, o mestre pode esconder do que os jogadores recebem **qualquer coisa do board**: um cartão, um alfinete, um desenho, uma seta. O botão **Escondido dos jogadores** (o cadeado nas ferramentas que aparecem com a seleção) esconde o que está selecionado e, apertado de novo, mostra; o **menu do botão direito** tem o mesmo, como **Esconder dos jogadores** ou **Mostrar aos jogadores**. Um desenho escondido aparece para você com um **contorno tracejado e um cadeado** (não só uma cor), e o leitor de tela diz *Escondido dos jogadores*. Os jogadores não recebem nada dele, nem o traço. Quem pode fazer isto é quem já podia marcar um cartão como secreto.

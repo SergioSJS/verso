@@ -96,6 +96,16 @@ The game master draws a scene's **walls and doors** with the **Walls and doors**
 4. **On a UniVerso, whether a door is open or locked is not written to the file**: it is the table's, kept on the server, and opening a door sends one tiny message (about 150 bytes) instead of the whole scene. The file's door only says how it **starts**: *Start like this* writes a door's current state to the file, and *Doors as in the file* starts them all again. In a folder with no table, there is no server to keep it, so the file keeps it.
 5. A scene made by a Watabou import already has its walls and doors in this form, ready to edit.
 
+### Fog
+
+The game master hides parts of a scene with the **Fog** button (in the toolbar; on a phone, in the Board section of the ⋯ sheet). It shows on a scene whose map is a **picture**; a dungeon drawn on the board itself has no fog yet — import it as a picture (Watabou exports the picture with and without the secret rooms).
+
+1. Choose **Cover** or **Reveal** and the shape: **Rectangle** (drag), **Polygon** (a tap or a click per point, *Close the polygon* or **Enter** closes it), **Brush** (drag; its size in the bar) or the grid's **Cells**. **Cover all** and **Reveal all** start the scene again that way. With the keyboard, in *Cells*: the **arrows** move the cell, **Enter** or **Space** paints it; **Esc** leaves.
+2. You see the fog **half transparent**, in the exact shape you painted; each stroke is written **once, when it ends**, to the scene's node. The bar says in words how the fog stands (*starts covered; 3 areas revealed*).
+3. **What a player is given**: the scene is cut into fine squares (8 units, unrelated to the grid). A square with **any** fog in it is covered, and **nothing that touches a covered square reaches a player** — no card, token, drawing, nor the arrow pointing there: not on the live board, in the file, in the sync, in the player window, nor in the initiative list. They are given only the covered squares, never your strokes, and see them solid. **Their own token** stays theirs, even inside the fog, and they move it there.
+4. **The map's picture** of a scene with fog does not go to the players (its cut and masked tiles come in a later step). On the first stroke on a scene Verso asks whether to set the picture to **Does not see** for the table: the picture's file is the access model's, and whoever already holds it on a device keeps it.
+5. Revealing or covering during play reaches the players as a small change of the board, with no reload. What they explored is kept on the server, not in the file; *Reset fog* (with the tokens' sight, in a later step) takes it back to how you prepared it.
+
 ## Hiding from the players
 
 On a UniVerso the game master can hide **anything on the board** from what the players receive: a card, a pin, a drawing, an arrow. The **Hidden from players** button (the lock in the tools that come with a selection) hides what is selected and, pressed again, shows it; the **right-click menu** has the same, as **Hide from players** or **Show to players**. A hidden drawing shows to you with a **dashed outline and a lock** (not colour alone), and a screen reader says *Hidden from players*. The players receive nothing of it, not even the stroke. Whoever may do this is whoever could already mark a card secret.

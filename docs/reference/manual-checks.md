@@ -58,6 +58,15 @@ in the real app.
 - [ ] **VoiceOver** (A, the Mac): each row is read as a checkbox named after the character; Alt with the arrow keys moves it and says its place; the eye says whether players see the entry; a player's list is read as read-only checks.
 - [ ] **The server before the apps** (A, at the next release): the server's schema moved to 27 (`table_initiative`); update servers first, then apps.
 
+### Manual fog (ADR 0121 T11a, V.55, feat/after-beta3, 2026-11-17)
+
+- [ ] **Two real devices** (A, the Mac as the game master and the phone as a player on a UniVerso table, server updated first: schema 31): paint fog over a room with a card, a token and a drawing in it; the phone loses them at once, with no reload, and draws the covered squares solid; reveal the room: they come back. The player's own token stays drawn inside the fog and moves there.
+- [ ] **The measurement on VM 107** (A, a 4,000-wall scene with a dungeon's fog): a stroke and a reveal; the server's log shows no slow update, and a player's update for a reveal stays near the 1.8 KB measured on the Mac (plus the cards it shows).
+- [ ] **A finger on the phone** (A, 390 × 844 and sideways, as the game master): *Névoa* from the ⋯ sheet; a rectangle by dragging, the brush, a polygon by taps and *Fechar o polígono*; the bar does not cover the map's controls.
+- [ ] **VoiceOver** (A, the Mac): the tool is read as a group named *Névoa da cena*; *Coberto.* / *Revelado.* are announced politely; the bar's summary is read; with *Células*, the arrows move the cell and Enter paints it without a pointer.
+- [ ] **The map picture** (A, a table): the first stroke on a scene asks to hide the picture; *Esconder a figura* sets it to *Não vê* in the Access dialog; a player's tree no longer lists it.
+- [ ] **The server before the apps** (A, at the next release): the server's schema moved to 31 (`table_explored`), and a player's board now carries the fog's squares; update servers first, then apps.
+
 ### Walls and doors (ADR 0121 T8, V.55, feat/after-beta3, 2026-11-17)
 
 - [ ] **The measurement on VM 107** (A, a table on the UniVerso of VM 107 with a 4,000-segment scene, the game master's installed beta): toggle a door ten times; the server's log or a proxy shows one message of about 150 bytes each (the harness measured 149 bytes and 0.43 ms in a debug build on the Mac), and no `collab_update` of the scene. Record the bytes and the time in ADR 0121 item 7, *Measured*.
