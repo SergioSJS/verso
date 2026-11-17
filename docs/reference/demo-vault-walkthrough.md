@@ -2426,6 +2426,17 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Pa
 5. An imported Watabou dungeon or house: each scene already holds its walls and doors in the editor (open it and see them); an old board's top-level `verso.walls` opens as it was and is not rewritten. Level: U.
 6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
 
+## Importing a Universal VTT map (ADR 0121 item 7, T9, 2026-11-17)
+
+Lesson 24 (*Oráculos e Criação de Mundos* / *Oracles and World Building*), the new section *Mapas do Dungeondraft e de outros (Universal VTT)* / *Dungeondraft maps and others (Universal VTT)*; the tour board's lesson card names the command. Automated: `e2e/uvtt-import.spec.mjs` (desktop and phone), `test/uvtt.test.mjs` (the reading, the bound, the board, the order of the import), and the server's canary in `crates/verso-server/src/tests_import_hidden.rs`. The files are made by the tests; no third-party file is in the repository.
+
+1. **Importar mapa Universal VTT…** (the palette, or a folder's **Novo** menu) opens a dialog; drop a `.dd2vtt`, `.uvtt` or `.df2vtt` on it (or **Escolher arquivo…**). It says the map's squares, its walls and doors, that the lights are not imported, and the folder it will make, and **nothing is written** until **Importar**. Level: U, E.
+2. **Importar** makes the folder with the picture as a file (its bytes exactly the file's picture) and a board whose scene has the grid on the file's squares and the walls and doors in the **Paredes e portas** editor (a closed portal a shut door, an open one open); the board's text holds no base64. The same file again makes `Name 2`. Level: U, E.
+3. A file over 40 MB, a file that is not a map, and a map with more than 4,000 wall segments are refused with a sentence and nothing is written. Level: U, E.
+4. **At a table, as the game master**: the box **Os jogadores ainda não veem esta imagem** is there and ticked, and the line "Cria a pasta … escondida dos jogadores" says so; after **Importar** the folder is hidden from the table (open **Acesso…** on the folder), and the status line says it. A player of the table is sent neither the picture nor its name until the folder is shown (the server's canary). Unticked: no access is set. Outside a table the box is not shown. Level: U, E, S.
+5. On a phone (390 x 844): the dialog fits, the box's label is a 44 px target, and **Importar** is reached by Tab and Enter. Level: E.
+6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 24 says the new part. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`, and every door of a deleted table folder in `tests_folder_bin_leaks.rs`; E: `e2e-server/zz-folder-delete.spec.mjs` (Docker); U: `test/folderBin.test.mjs`.

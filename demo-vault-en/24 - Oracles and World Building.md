@@ -104,6 +104,20 @@ The map's frame — the dungeon's, or each floor's of a house — arrives as a *
 
 ---
 
+## 🗺️ Dungeondraft maps and others (Universal VTT)
+
+**Dungeondraft**, **DungeonFog** and **Dungeon Alchemist** export the map as **Universal VTT** (`.dd2vtt`, `.df2vtt` or `.uvtt`): one file with the map's picture, its grid, its walls and its doors. Verso reads it, and only reads it (nothing is written back in the format, and no code from those programs comes with Verso).
+
+1. In the program that made it, export as **Universal VTT**.
+2. In Verso, **Import Universal VTT map…** (`⌘⇧P`, or **New** in a folder's menu). Choose the file or drop it on the dialog. It says what the file is (how many squares, how many walls and doors) and what it will make **before it writes anything**; **Import** writes.
+3. The result is a folder with the **map's picture** as a file (never inside the board) and a **board** with a **scene**: the file's grid on the picture (see *Scenes and their grid* in [[20 - Board and Relations]]), and the walls and doors in the **Walls and doors** editor — a door starts shut or open as the file says. The file's **lights** are not imported (the dialog says so), and the original file is not copied into the folder.
+4. **At a table, the game master has a ticked box: *Players do not see this picture yet*.** The new folder is hidden from the table **before** the picture is written, so the picture reaches no player's device until you show the folder in **Access** (see [[25 - The Table]]). If it cannot be hidden, nothing is written. Untick the box only if the picture may already be seen.
+5. The limit is a file of **40 MB** and **4,000 wall segments**; above that Verso refuses with a message instead of cutting, because a missing wall is a gap a player's token walks through. If the file says the map's origin is not 0, 0, check the walls in the editor.
+
+The format has no terms published by those who made it; Verso reads it from the public description Arkenforge keeps.
+
+---
+
 ## 🙏 Credits
 
 **Settings › Application › Credits and acknowledgements** lists the people and works Verso builds on (such as Fractal, by Igor Téuri and Walter Licínio), the licence notices of the statblock layouts and the free software. **Open** takes you to each one's website in the browser.

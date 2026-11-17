@@ -207,7 +207,7 @@ a tiny message, not the document it belongs to; a drag is judged on release,
 not per pointer move; what is drawn is only what is in view; what is
 projected is projected again only when its input changed. A step that
 measures a cost it could have avoided records the measure and the cheaper
-design (item 7, "Measured" and "As built (T8)", is the first).
+design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" the second).
 
 1. **Storage, and the projection as an allowlist** (B1). A map stays a board
    (Q0 (a)). Everything the layer adds is a field under a node's `verso`
@@ -956,6 +956,115 @@ design (item 7, "Measured" and "As built (T8)", is the first).
    editor keeps the state in the file. `[OPEN]` (Status item 19): whether the
    editor offers, by an act of the user with a visible result, to bring an
    old board's top-level `verso.walls` into its scenes.
+
+   **Universal VTT: the source and the terms** (T9, 2026-11-17). The format
+   is described on Arkenforge's page *Universal VTT files*
+   (`arkenforge.com/universal-vtt-files/`): a JSON with `format`,
+   `resolution` (`map_origin`, `map_size` in squares, `pixels_per_grid`),
+   `line_of_sight` and `objects_line_of_sight` (lists of polylines),
+   `portals` (`position`, `bounds`, `rotation`, `closed`, `freestanding`),
+   `environment`, `lights` and `image` (base64, PNG or WebP). Roll20's help
+   page says it was made by the maker of Wonderdraft and Dungeondraft and
+   that `.dd2vtt`, `.df2vtt` and `.uvtt` are one format named after the tool
+   that wrote them. **No licence, terms of use or permission to implement is
+   published** on that page, and no repository of the specification was
+   found (a search on 2026-11-17). `[OPEN]` for the maintainer: whether
+   reading a format that is publicly described and has no stated terms is
+   accepted. As built it is a reader only: written from the page's field
+   list, **no code, no sample file and no text of any program copied**, the
+   format never written back, and no third-party file in the repository (the
+   tests make their own).
+
+   **Measured (T9, 2026-11-17; a Mac, Node 24, `app/ui/test/uvtt.test.mjs`,
+   "Measured: a large file", run with `--test-reporter=spec`).** A file of
+   38.8 MB (a 29 MiB picture, 3,800 wall segments and 200 portals, the cap
+   of 4,000):
+
+   | What | At 38.8 MB, 4,000 walls |
+   |---|---|
+   | Reading it as built (the picture cut out of the text as a substring, only the rest parsed) | **4.7 ms, no memory taken beyond the file's own text** |
+   | The same file with the whole text parsed (the fallback, for a picture with an escape in it) | about 20 ms, about 44 MB more |
+   | Reading the file's text from disk | about 20 to 26 ms |
+   | The segments after joining the straight pieces | 4,000, the same number the walls' editor holds |
+
+   So the walls are not the cost; the picture is: 40 MB of text in the page,
+   and the same base64 string sent through the contract to be written. The
+   window holds the picture's base64 once and lets it go when the dialog
+   closes. **The bound is a file of 40 MiB** (about a 30 MiB picture, under
+   the 32 MiB that `MAX_IMAGE_BYTES` lets a window send of one file), refused
+   **before** it is read, with the size and the limit in the message; and
+   **4,000 wall segments**, the scene's own bound (Q19), refused with a message
+   rather than cut, because a cut wall is a gap a player's token walks
+   through. Not measured: the phone and VM 107 (`docs/reference/manual-checks.md`);
+   a phone's WebView may hold less than Node does, which is why the bound is
+   a number to lower if the phone says so.
+
+   **As built (T9, 2026-11-17).** *Importar mapa Universal VTT…* (the
+   palette, and a folder's *New* menu beside *Import Watabou map…*; `app/ui/src/uvtt/`:
+   `read.ts` the pure reading, `board.ts` the board, `importUvtt.ts` the
+   import with its commands passed in, `realOps.ts`, `dialog.ts`, `words.ts`
+   both languages). One file, chosen or dropped on the dialog; the dialog
+   says what it is (squares, pixels a square, walls, doors), that its lights
+   are not imported, and what it will make, in which folder, before anything
+   is written. It makes a folder named after the file with **the picture as
+   a file** (`<name>.png` or `.webp`, the bytes as they came, never base64 in
+   the board, 0063) and **a board**: one scene, a group the size of the
+   picture, **its grid on the file's squares** (square, `pixels_per_grid`
+   board units a cell, from the picture's corner) aligned on the picture as
+   the scene's map card, and the sight lines and portals in the scene's own
+   `verso.scene.walls` in the editor's format (a portal a door that starts
+   shut or open as the file says). The picture's hash is kept in the scene's
+   anchor as the Watabou import does.
+
+   **Hidden first** (Status item 14, N-I8). For the game master at a table the
+   dialog shows *Players do not see this picture yet*, **ticked**, and the
+   import, **before it writes any file**, makes the new folder hidden from
+   the table through the one access model (`access_set` on the folder, the
+   whole table *does not see*): a new file takes its folder's access, so the
+   picture is born hidden and no byte of it, no name of it, reaches a
+   player's device, window or the file route until the game master shows the
+   folder in *Access*. If the folder cannot be hidden, **nothing is written**
+   (it fails closed, and the empty folder is left). Unticked, or outside a
+   table, no access is asked. Canaries: `tests_import_hidden.rs` (the server's
+   half: a picture put in a released folder without hiding it first reaches
+   the player by the sync's state and log, its bytes, the listing and the
+   route, the control; hidden first, by none of them nor by an event, until
+   shown; seen failing with the hiding left out), `test/uvtt.test.mjs` (the
+   order folder, hide, picture, board; a failure to hide writes nothing; seen
+   failing with the call removed and with the failure ignored) and
+   `e2e/uvtt-import.spec.mjs` (the same order in the window, the box
+   unticked, a phone).
+
+   **Chosen in the code**, `[PROPOSED]` details taken as proposed, his to
+   change: (1) **the original file is not kept** beside the board (the picture
+   is 3/4 of it, and a second copy of tens of megabytes is the heavier design;
+   0120 keeps Watabou's exports because they are small and its note reads
+   them); (2) the folder holds the picture and the board, no note; (3)
+   hiding is **the folder's**, not the picture's file alone: an access set
+   needs a path that exists, and a file's own set cannot come before the
+   file, so the whole new folder, the board with it, starts hidden and the
+   game master shows it once; (4) the box is offered to the game master at a
+   table only (a player's import is not given a way to hide, since only the
+   game master changes access, and T10 has not given players creation);
+   (5) **more than 4,000 segments are refused**, not cut; (6) lights are
+   counted, dropped and said, as offered; (7) `objects_line_of_sight` is
+   imported as walls of the usual kind (`sight+light`) like `line_of_sight`;
+   the difference between an object's outline and a wall is for the move rule
+   (T10) to make; (8) straight pieces of one polyline are joined and repeated
+   points dropped, so a file's walls take fewer of the 4,000; (9) a portal is
+   the door across its `bounds`, `closed` its starting state (the table's
+   play state is the server's, item 7 above), never locked or secret; its
+   `position`, `rotation` and `freestanding` are not read, and a portal
+   with no two ends is left out and counted; (10) a point is read as `{x, y}`
+   or `[x, y]`; (11) **`map_origin` is not applied** (the format's page does
+   not say whether the walls' squares are counted from it); a non-zero one is
+   said in the dialog so the game master checks the walls in the editor,
+   `[OPEN]` until a real Dungeondraft export with one is seen; (12) the grid's
+   unit is the language's usual (5 ft, 1.5 m), since the format has no unit;
+   the picture's own pixel size is not read, the card is `map_size` times
+   `pixels_per_grid`; (13) only PNG and WebP pictures are accepted, as the
+   format says; (14) the folder's name is the file's, made fit, then "Name
+   2"; the board is opened after the import.
 
 8. **Manual fog.** `[PROPOSED]` tools: the game master covers and reveals
    with rectangle, polygon, brush and cells (room-from-walls once walls
@@ -1945,7 +2054,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
@@ -1965,14 +2074,15 @@ in its item; nothing here is decided until he answers):
 | 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) | items 1, 8, 15 | T12 |
 | 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) | item 8 | T12 |
 | 13 | ~~Unknown non-`verso` node keys (another program's) not served to players — a visible change~~ **Decided 2026-11-16**: not served, an allowlist everywhere failing closed; built (item 1, T0) | item 1 | T0 merges |
-| 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*) | item 7 | T9 |
+| 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*); built in T9 | item 7 | T9 |
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
 | 16 | Lit outlines implying where an unseen light stands: accepted or not (`[OPEN]`) | item 11 | T13 |
 | 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3) | item 5 | T10 |
 | 18 | ~~**The walls' format at the cap**: a door toggle sends the whole scene node, 0.28 MB at 4,000 segments~~ **Decided 2026-11-17: (b)** — a door's open and locked state is play state kept in the server's database per table, a tiny message per toggle; the walls' geometry stays in `verso.scene.walls`, sent on release only (the maintainer, with the rule *every algorithm the lightest and fastest*: "The items", item 7) | item 7 | T8 built |
 | 19 | ~~An old board's top-level `verso.walls`: whether the editor offers to bring it into the scenes~~ **DECIDED 2026-11-17: no** — not worth the work, the app has not been announced yet (the maintainer); an old board keeps its record and its scenes show no walls | item 7 | — |
+| 20 | **The Universal VTT format has no published terms** (Arkenforge's page describes it, states no licence; no repository found): reading it from the page's field list is built (T9); accepted or not (`[OPEN]`). And whether `map_origin` shifts the walls (not applied; said in the dialog when it is not 0, 0) | item 7 | — |
 
-Items 1–10 are the ones the coordinating session named; 11–19 are the
+Items 1–10 are the ones the coordinating session named; 11–20 are the
 second reading's other questions for him.
 
 - **Q0** a scene — a `group` with `verso.scene` plus its play view; a scene
@@ -2081,7 +2191,7 @@ What the second reading
 | N-I5 hidden keys as an activity oracle | item 1 (an equal projection sends nothing); T8's canary; item 14's `revision_of` row |
 | N-I6 readers' shadows' cost; preparing in front of them | item 6 (measuring first in T2; "new things start hidden" decided 2026-11-16, built in T5) |
 | N-I7 roles other than table game master and player | item 22 (the roles table, fail closed); item 6 (the share editor, V.49 `c36fa5e4`, a contradiction recorded) |
-| N-I8 the import puts the map on devices before fog | item 7 (T9's dialog offers to hide the picture first; default `[OPEN]`) |
+| N-I8 the import puts the map on devices before fog | item 7 (T9's dialog offers to hide the picture first, on by default; built, "As built (T9)") |
 | N-I9 tiles from the game master's device | item 9 (who uploads, header checks, counts, the server's encoder and licence, the right fenced, maskings per second, rounding toward covered, client caches by account, link readers); item 14 row |
 | N-I10 the scene node's size | item 7 (T8 and T9 measure first) |
 | N-I11 teleport and "bring everyone here" | item 21 (fires only on a move ending on a point; paused far end `[OPEN]`; destination; one board); item 13 (a rectangle, never an id) |

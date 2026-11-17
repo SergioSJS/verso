@@ -104,6 +104,20 @@ O quadro do mapa — o da masmorra, ou o de cada andar de uma casa — já vem c
 
 ---
 
+## 🗺️ Mapas do Dungeondraft e de outros (Universal VTT)
+
+O **Dungeondraft**, o **DungeonFog** e o **Dungeon Alchemist** exportam o mapa no formato **Universal VTT** (`.dd2vtt`, `.df2vtt` ou `.uvtt`): um arquivo só com a imagem do mapa, a grade, as paredes e as portas. O Verso o lê, e só lê (nada dele é gravado de volta no formato, e nenhum código desses programas vem com o Verso).
+
+1. No programa de origem, exporte em **Universal VTT**.
+2. No Verso, **Importar mapa Universal VTT…** (`⌘⇧P`, ou **Novo** no menu de uma pasta). Escolha o arquivo ou solte-o no diálogo. Ele diz o que o arquivo é (quantos quadrados, quantas paredes e portas) e o que vai criar **antes de escrever qualquer coisa**; **Importar** grava.
+3. O resultado é uma pasta com a **imagem do mapa** como arquivo (nunca dentro do board) e um **board** com uma **cena**: a grade do arquivo sobre a imagem (veja *Cenas e grade* em [[20 - Board e Relações]]), e as paredes e portas no editor **Paredes e portas** — uma porta começa fechada ou aberta como o arquivo diz. As **luzes** do arquivo não são importadas (o diálogo avisa), e o arquivo original não é copiado para a pasta.
+4. **Numa mesa, o mestre tem uma caixa marcada: *Os jogadores ainda não veem esta imagem*.** A pasta nova é escondida da mesa **antes** de a imagem ser gravada, então a imagem não chega ao aparelho de nenhum jogador até você mostrar a pasta em **Acesso** (veja [[25 - A Mesa]]). Se não der para esconder, nada é gravado. Desmarque a caixa só se a imagem já pode ser vista.
+5. O limite é um arquivo de **40 MB** e **4.000 segmentos de parede**; acima disso o Verso recusa com uma mensagem em vez de cortar, porque uma parede que falta é um buraco por onde o token de um jogador passa. Se o arquivo disser que a origem do mapa não é 0, 0, confira as paredes no editor.
+
+O formato não tem termos publicados por quem o criou; o Verso o lê a partir da descrição pública que a Arkenforge mantém.
+
+---
+
 ## 🙏 Créditos
 
 **Ajustes › Aplicação › Créditos e agradecimentos** lista as pessoas e obras de que o Verso parte (como o Fractal, de Igor Téuri e Walter Licínio), os avisos de licença dos layouts de ficha e o software livre. **Abrir** leva ao site de cada um no navegador.
