@@ -260,8 +260,7 @@ fn measured_door_toggle_at_four_thousand_segments() {
         let (mut second, _) = crate::tests_campaign::Win::open(&m.r, &m.admin, &m.id).await;
         hear(&mut second, 300, &[]).await;
         let runs = 200;
-        let change =
-            |n: usize| json!({ "board": PATH, "change": set("w00010", n % 2 == 0, false) });
+        let change = |n: usize| json!({ "board": PATH, "change": set("w00010", n.is_multiple_of(2), false) });
         let request = json!({ "id": 99999, "cmd": "table_doors_edit", "args": change(0) });
         println!(
             "MEASURE door toggle request: {} bytes",
