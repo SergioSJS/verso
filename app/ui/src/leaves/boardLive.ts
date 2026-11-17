@@ -14,6 +14,7 @@
 import { commands } from "../bindings";
 import { type BoardSession, joinBoard, visitBoard } from "../boardRoom";
 import { may } from "../access";
+import { refusedInsideLine } from "../board/annotateStrings";
 import { refusedMoveLine } from "../board/moveStrings";
 import { type CollabHandlers, canCollab, type JoinAnswer, joinBusy, joinPending, type LocalWhy, refusedLine, tableMadeLine } from "../collab";
 import { localSaid } from "../coeditWords";
@@ -95,9 +96,11 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
     remote: () => {},
     // The room took the board's state in again, in place: said once.
     // A token's move refused (ADR 0121 T10): said as the room said it,
-    // blocked or paused, never where.
+    // blocked or paused, never where; a change inside a scene (T10b) never
+    // whose a thing is.
     refused: (why) => {
-      ui.status.textContent = refusedMoveLine(why, document.documentElement.lang) ?? refusedLine();
+      const lang = document.documentElement.lang;
+      ui.status.textContent = refusedMoveLine(why, lang) ?? refusedInsideLine(why, lang) ?? refusedLine();
     },
     local: (why) => void this.boardWentLocal(why),
     live: () => {

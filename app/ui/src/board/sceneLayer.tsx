@@ -14,6 +14,8 @@ import { CaptureUpdateAction, getSceneVersion, newElementWith, restoreElements, 
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { annotates, annotationsIn, withAnnotate } from "./annotations";
+import { annotateStrings } from "./annotateStrings";
 import { isBarePicture } from "./cards";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
 import { type Box, type Drift, type Grid, type Pt, type Scene, alignByClicks, aligned, defaultGrid, driftOf, followMap, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
@@ -461,6 +463,21 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   ) : null;
 
   const shown = open ? scenes.find((s) => s.id === open.id) : undefined;
+  // The players' annotations (ADR 0121 T10b): the switch and the clearing
+  // are who runs the scene's (the game master, a co-game-master; the
+  // folder's owner outside a table). The server judges every change anyway.
+  const runs = writable && (host.tokens ? host.tokens.master() : true);
+  const annotationsOf = (s: Live): string[] => annotationsIn((api.current?.getSceneElements() ?? []) as unknown as El[], s.id, s.box);
+  const clear = (s: Live): void => {
+    const a = api.current;
+    const ids = new Set(annotationsOf(s));
+    if (!a || ids.size === 0) return;
+    a.updateScene({
+      elements: a.getSceneElementsIncludingDeleted().map((e) => (ids.has(e.id) ? newElementWith(e, { isDeleted: true }) : e)),
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+    host.status(annotateStrings(host.lang).cleared(ids.size, s.name));
+  };
   const dialog =
     open && shown ? (
       <SceneDialog
@@ -471,14 +488,28 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         grid={open.grid ?? shown.scene.grid}
         mapWidth={shown.map ? shown.map.box.width : null}
         drift={shown.drift}
+        players={
+          runs
+            ? {
+                as: annotateStrings(host.lang),
+                on: annotates(shown.scene),
+                count: annotationsOf(shown).length,
+                onClear: () => {
+                  setOpen(null);
+                  clear(shown);
+                },
+              }
+            : undefined
+        }
         onClose={() => setOpen(null)}
         onAlign={(grid) => {
           setOpen(null);
           setAligning({ id: shown.id, grid, first: null, bad: false });
         }}
-        onApply={(grid) => {
+        onApply={(grid, annotate) => {
           setOpen(null);
-          void anchored(shown, { ...shown.scene, grid }).then((s) => {
+          const scene = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
+          void anchored(shown, { ...scene, grid }).then((s) => {
             write(shown.id, s);
             host.status(ss.sceneSaved);
           });

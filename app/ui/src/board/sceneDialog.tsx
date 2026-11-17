@@ -6,10 +6,13 @@
 // it starts, units, diagonals, numbers, snapping and look — set by fields,
 // so that a keyboard and a screen reader do all of it; aligning by two
 // clicks on the map is offered beside them, and "Follow the map" / "Keep
-// the grid here" when the scene no longer lies as it was aligned.
+// the grid here" when the scene no longer lies as it was aligned. To the
+// game master, the switch "Players may annotate here" and "Clear the
+// players' annotations" (ADR 0121 T10b).
 
 import { type JSX, useEffect, useRef, useState } from "react";
 import { type Diagonals, type Drift, type Grid, type GridType, defaultGrid, MAX_CELL, MIN_CELL } from "./scene";
+import { type AnnotateStrings } from "./annotateStrings";
 import { type SceneStrings } from "./sceneStrings";
 
 export type SceneDialogProps = {
@@ -20,7 +23,9 @@ export type SceneDialogProps = {
   /** The map picture's width on the board, when the scene has one. */
   mapWidth: number | null;
   drift: Drift;
-  onApply: (grid: Grid | null) => void;
+  /** The players' annotations (T10b): shown only to who runs the scene. */
+  players?: { as: AnnotateStrings; on: boolean; count: number; onClear: () => void };
+  onApply: (grid: Grid | null, annotate: boolean) => void;
   onAlign: (grid: Grid) => void;
   onFollow: () => void;
   onKeep: () => void;
@@ -33,8 +38,10 @@ const num = (s: string, fallback: number): number => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
+export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
   const [type, setType] = useState<GridType | "none">(grid?.type ?? "square");
+  const [annotate, setAnnotate] = useState(players?.on ?? true);
+  const [asking, setAsking] = useState(false);
   const base = grid ?? defaultGrid(lang);
   const [g, setG] = useState<Grid>(base);
   const [across, setAcross] = useState("");
@@ -181,6 +188,33 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, onApply, on
             </>
           )}
         </div>
+        {players && (
+          <fieldset className="board-scene-look" data-testid="board-scene-players">
+            <label className="board-scene-check">
+              <input type="checkbox" checked={annotate} onChange={(e) => setAnnotate(e.target.checked)} aria-describedby={id("annotate-hint")} data-testid="board-scene-annotate" /> {players.as.annotate}
+            </label>
+            <small className="board-scene-hint" id={id("annotate-hint")}>
+              {players.as.annotateHint}
+            </small>
+            {asking ? (
+              <div className="board-export-actions" role="group" aria-label={players.as.clearAsk(players.count)}>
+                <span role="status">{players.as.clearAsk(players.count)}</span>
+                <button type="button" onClick={() => setAsking(false)} data-testid="board-scene-clear-no">
+                  {players.as.clearNo}
+                </button>
+                <button type="button" className="primary" onClick={players.onClear} data-testid="board-scene-clear-yes">
+                  {players.as.clearYes}
+                </button>
+              </div>
+            ) : (
+              <div className="board-export-actions">
+                <button type="button" title={players.as.clearTitle} disabled={players.count === 0} onClick={() => setAsking(true)} data-testid="board-scene-clear">
+                  {players.count === 0 ? players.as.clearNone : players.as.clear(players.count)}
+                </button>
+              </div>
+            )}
+          </fieldset>
+        )}
         <div className="board-export-actions">
           <button type="button" title={ss.unmakeTitle} onClick={onUnmake} data-testid="board-scene-unmake">
             {ss.unmake}
@@ -189,7 +223,7 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, onApply, on
           <button type="button" onClick={onClose}>
             {ss.cancel}
           </button>
-          <button type="button" className="primary" onClick={() => onApply(result())} data-testid="board-scene-apply">
+          <button type="button" className="primary" onClick={() => onApply(result(), annotate)} data-testid="board-scene-apply">
             {ss.apply}
           </button>
         </div>
