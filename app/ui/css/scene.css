@@ -128,3 +128,39 @@ button.board-scene-needs::before { content: "⚠ "; }
   .board-edit-menu { top: auto; bottom: calc(100% + .4rem); left: .5rem; right: .5rem; width: auto; max-width: none; }
   .board-edit-balloon { max-width: calc(100% - 1rem); }
 }
+/* The scene's bar (the game master's): above the scene's top edge, after
+   the name Excalidraw writes there; inside the scene, at the view's top,
+   when that edge is out of the view. Its words always shown: the obvious
+   way to the grid's settings and to the walls shown or not. */
+.board-scene-bar { position: absolute; left: calc(var(--name, 0px) + 10px); bottom: calc(100% + 1px); display: flex; gap: .25rem; pointer-events: auto; white-space: nowrap; }
+.board-scene-badge[data-inside] .board-scene-bar { bottom: auto; }
+.board-scene-bar-btn { display: inline-flex; align-items: center; gap: .3rem; min-height: 1.75rem; padding: .15rem .55rem; border-radius: 6px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); font: .78rem var(--ui); box-shadow: 0 2px 6px -3px oklch(0% 0 0 / .35); cursor: pointer; }
+.board-scene-bar-btn:hover { color: var(--ink); background: var(--paper-3); }
+.board-scene-bar-btn[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); border-color: color-mix(in oklch, var(--seal) 35%, transparent); }
+.board-scene-bar-btn[aria-pressed="false"] svg { opacity: .55; }
+.board-scene-bar-btn svg { width: 14px; height: 14px; flex: none; }
+.board-scene-bar-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+@media (pointer: coarse) { .board-scene-bar-btn { min-height: 2.5rem; padding: .2rem .7rem; } }
+/* A warning about the grid sits under the bar, not over it. */
+.board-scene-badge[data-inside] .board-scene-needs { margin-top: calc(var(--down, 0px) + 6.2rem); }
+/* The line's width in the scene's dialog: a sample over each word. */
+.board-scene-widths button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; min-width: 4.4rem; min-height: 2.6rem; }
+.board-scene-widths button[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); border-color: transparent; }
+.board-scene-width-sample { display: block; width: 2.2rem; background: currentColor; border-radius: 1px; }
+/* The doors as buttons, outside the wall editor (the game master's). */
+.board-doors { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.board-door { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--door); background: oklch(18% 0 0 / .82); color: #fff; pointer-events: auto; cursor: pointer; will-change: transform; }
+.board-door svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.board-door:hover { background: oklch(12% 0 0 / .95); transform-origin: center; }
+.board-door:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (pointer: coarse) { .board-door { width: 32px; height: 32px; } .board-door svg { width: 18px; height: 18px; } }
+@media (pointer: coarse) { .board-door::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; } }
+/* A card entered (a token's bar, a note being read) lifts the cards above
+   Excalidraw's selection canvas: the scene's own layers — the grid, the
+   fog's veil and the walls drawn on its canvas, the scene's bar, the
+   doors — are lifted with them, so they never go under the map card. The
+   tokens stay above the grid (its canvas is cleared over every card that
+   is not the map). */
+.board-cards.has-active ~ .board-scene-grid,
+.board-cards.has-active ~ .board-scene-badges,
+.board-cards.has-active ~ .board-doors { z-index: 3; }

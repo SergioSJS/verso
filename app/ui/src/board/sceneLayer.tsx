@@ -24,8 +24,9 @@ import { type DrawnRuler, drawRulers } from "./rulerDraw";
 import { RulerLayer } from "./rulerLayer";
 import { SceneDialog } from "./sceneDialog";
 import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
+import { lightOf } from "./mapLight";
 import { type SceneStrings, sceneStrings } from "./sceneStrings";
-import { ICO, ToolButton } from "./tools";
+import { BoardIcon, ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
 import { randomId } from "./util";
 import { type Walls_, useWalls } from "./useWalls";
@@ -34,6 +35,20 @@ import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { type Overlay, type View } from "./cards";
 import { type OverBox } from "./overlays";
+
+/** The width of a scene's name as Excalidraw writes it over its frame
+ *  (14 px), so the scene's bar starts after it. */
+const named = new Map<string, number>();
+function nameWidth(name: string): number {
+  const was = named.get(name);
+  if (was !== undefined) return was;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return 0;
+  ctx.font = "14px Assistant, system-ui, sans-serif";
+  const w = Math.ceil(ctx.measureText(name).width);
+  named.set(name, w);
+  return w;
+}
 
 /** The grid's icon: a square of four cells. */
 const GRID_ICON = "M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11";
@@ -118,12 +133,18 @@ type Deps = {
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; ruler: { label: string; on: boolean; toggle: () => void } | null; walls: Walls_["verb"]; fog: Fog_["verb"]; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null } {
+type Switch = { label: string; on: boolean; toggle: () => void };
+/** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
+export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined };
+
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
   hashesRef.current = hashes;
   const [scenes, setScenes] = useState<Live[]>([]);
+  // Each map's mean brightness, for its grid's automatic ink (gridInk.ts).
+  const lightsRef = useRef(new Map<string, number | null>());
   const scenesRef = useRef<Live[]>([]);
   const [open, setOpen] = useState<{ id: string; grid?: Grid } | null>(null);
   const [aligning, setAligning] = useState<{ id: string; grid: Grid; first: Pt | null; bad: boolean } | null>(null);
@@ -160,7 +181,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       }
       const ctx = c.getContext("2d");
       if (!ctx) return;
-      const drawn: Drawn[] = scenesRef.current.filter((s) => s.scene.grid && s.drift === "ok").map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes }));
+      // The board's own ground under a scene whose map cannot be read.
+      const ground = host.dark() ? 0.02 : 0.9;
+      const drawn: Drawn[] = scenesRef.current
+        .filter((s) => s.scene.grid && s.drift === "ok")
+        .map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes, light: (s.map ? lightsRef.current.get(s.map.file) : null) ?? ground }));
       const ms = drawGrids(ctx, drawn, v, dpr);
       c.dataset["drawMs"] = ms.toFixed(2);
       fogDraw.current?.(ctx, v, dpr);
@@ -179,10 +204,33 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       for (const b of Array.from(badges.current?.children ?? []) as HTMLElement[]) {
         const s = scenesRef.current.find((x) => x.id === b.dataset["scene"]);
         if (!s) continue;
-        b.style.transform = `translate(${Math.round((s.box.x + v.scrollX) * v.zoom)}px, ${Math.round((s.box.y + v.scrollY) * v.zoom)}px)`;
+        const bx = Math.round((s.box.x + v.scrollX) * v.zoom);
+        const by = Math.round((s.box.y + v.scrollY) * v.zoom);
+        b.style.transform = `translate(${bx}px, ${by}px)`;
+        // The scene's bar sits above its top edge, after the name; inside
+        // the scene, under the board's toolbars, when that edge is out of
+        // the view; never past the view's left edge.
+        const bar = b.querySelector<HTMLElement>(".board-scene-bar");
+        const name = Number.parseFloat(bar?.style.getPropertyValue("--name") ?? "0") || 0;
+        // Under the board's toolbars (their row is about 60 px high).
+        if (by < 92) {
+          b.dataset["inside"] = "";
+          b.style.setProperty("--down", `${Math.max(0, -by)}px`);
+          if (bar) {
+            bar.style.top = `${Math.max(4, 62 - by)}px`;
+            bar.style.left = `${Math.max(8, 8 - bx)}px`;
+          }
+        } else {
+          delete b.dataset["inside"];
+          b.style.removeProperty("--down");
+          if (bar) {
+            bar.style.top = "";
+            bar.style.left = `${Math.max(name + 10, 8 - bx)}px`;
+          }
+        }
       }
     });
-  }, [live, host.lang]);
+  }, [live, host]);
 
   useEffect(() => watch(() => paint()), [watch, paint]);
   useEffect(() => {
@@ -227,6 +275,19 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     },
     [host],
   );
+  // Each scene's map read once for its brightness: the picture made small
+  // (a bitmap from the file's bytes, never a page's tainted canvas).
+  useEffect(() => {
+    for (const s of scenes) {
+      const f = s.map?.file;
+      if (!f || lightsRef.current.has(f)) continue;
+      lightsRef.current.set(f, null);
+      void lightOf(host.fileSrc(f)).then((l) => {
+        lightsRef.current.set(f, l);
+        paint();
+      });
+    }
+  }, [scenes, host, paint]);
   // The pictures' hashes the anchors name (the drift check), once each;
   // the scenes judged again as each comes in.
   useEffect(() => {
@@ -445,20 +506,43 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   };
   const ruler = canRule ? { label: ss.ruler, on: ruling, toggle: toggleRuler } : null;
 
+  // Who runs the scene: the game master, a co-game-master; the folder's
+  // owner outside a table. The server judges every change anyway.
+  const runs = writable && (host.tokens ? host.tokens.master() : true);
   const sel = selected && data ? selected : undefined;
   const selScene = sel && data?.type === "group" ? scenes.find((s) => s.id === sel.id) : undefined;
   const inScene = sel && scenes.some((s) => within(boxOf(sel), s.box));
+  // The scene a toolbar's "Scene and grid…" opens: the selected one, the
+  // one the selection lies in, else the one nearest the view's middle.
+  const target = (): Live | undefined => {
+    if (selScene) return selScene;
+    const inside = sel ? scenes.find((s) => within(boxOf(sel), s.box)) : undefined;
+    if (inside) return inside;
+    const v = live.current;
+    const cx = v && v.zoom > 0 ? -v.scrollX + v.width / v.zoom / 2 : 0;
+    const cy = v && v.zoom > 0 ? -v.scrollY + v.height / v.zoom / 2 : 0;
+    const far = (s: Live): number => Math.hypot(s.box.x + s.box.width / 2 - cx, s.box.y + s.box.height / 2 - cy);
+    return [...scenes].sort((a, b) => far(a) - far(b))[0];
+  };
   let tools: JSX.Element | null = null;
-  if (writable && sel && data) {
-    if (data.type === "group") {
-      tools = selScene ? (
-        <ToolButton label={ss.sceneSettings} title={ss.sceneSettingsTitle} onClick={() => setOpen({ id: sel.id })} icon={GRID_ICON} pressed testId="board-tool-scene" />
-      ) : (
-        <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => void makeOf(sel.id)} icon={GRID_ICON} testId="board-tool-scene" />
-      );
-    } else if (!inScene && !sel.frameId && isBarePicture(data, host)) {
-      tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => wrap(sel, data)} icon={GRID_ICON} testId="board-tool-scene" />;
-    }
+  if (writable && sel && data && data.type === "group" && !selScene) {
+    tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => void makeOf(sel.id)} icon={GRID_ICON} testId="board-tool-scene" />;
+  } else if (writable && sel && data && !selScene && !inScene && !sel.frameId && isBarePicture(data, host)) {
+    tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => wrap(sel, data)} icon={GRID_ICON} testId="board-tool-scene" />;
+  } else if (runs && scenes.length > 0) {
+    tools = (
+      <ToolButton
+        label={ss.sceneSettings}
+        title={ss.sceneSettingsTitle}
+        onClick={() => {
+          const t = target();
+          if (t) setOpen({ id: t.id });
+        }}
+        icon={GRID_ICON}
+        pressed={selScene !== undefined}
+        testId="board-tool-scene"
+      />
+    );
   }
 
   // Aligning by two clicks: a layer over the board takes them.
@@ -495,6 +579,20 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       <div className="board-scene-badges" ref={badges}>
         {scenes.map((s) => (
           <div key={s.id} className="board-scene-badge" data-scene={s.id}>
+            {runs && (
+              <div className="board-scene-bar" role="toolbar" aria-label={ss.sceneBar(s.name)} style={{ ["--name" as string]: `${nameWidth(s.name)}px` }} data-testid="board-scene-bar">
+                <button type="button" className="board-scene-bar-btn" title={ss.sceneSettingsTitle} onClick={() => setOpen({ id: s.id })} data-testid="board-scene-bar-settings">
+                  <BoardIcon d={GRID_ICON} />
+                  <span>{ss.sceneSettings}</span>
+                </button>
+                {walls.seen && (
+                  <button type="button" className="board-scene-bar-btn" aria-pressed={walls.seen.on} title={ss.wallsShownTitle} onClick={walls.seen.toggle} data-testid="board-scene-bar-walls">
+                    <BoardIcon d={ICO.walls} />
+                    <span>{ss.wallsShown}</span>
+                  </button>
+                )}
+              </div>
+            )}
             {s.scene.grid && <span className="sr-only">{ss.gridOf(s.name, kindOf(ss, s.scene.grid), perCell(s.scene.grid, host.lang))}</span>}
             {s.drift !== "ok" &&
               (writable ? (
@@ -522,7 +620,6 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The players' annotations (ADR 0121 T10b): the switch and the clearing
   // are who runs the scene's (the game master, a co-game-master; the
   // folder's owner outside a table). The server judges every change anyway.
-  const runs = writable && (host.tokens ? host.tokens.master() : true);
   const annotationsOf = (s: Live): string[] => annotationsIn((api.current?.getSceneElements() ?? []) as unknown as El[], s.id, s.box);
   const clear = (s: Live): void => {
     const a = api.current;
@@ -602,9 +699,16 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       ) : null,
     layer,
     dialog,
-    ruler,
-    walls: walls.verb,
-    fog: fog.verb,
+    verbs: {
+      ruler: ruler ?? undefined,
+      walls: walls.verb ?? undefined,
+      fog: fog.verb ?? undefined,
+      scene: runs && scenes.length > 0 ? { label: ss.sceneSettings, run: () => {
+        const t = target();
+        if (t) setOpen({ id: t.id });
+      } } : undefined,
+      wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
+    },
     under,
   };
 }

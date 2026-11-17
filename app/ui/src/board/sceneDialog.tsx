@@ -2,8 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// A scene's settings (ADR 0121 step T1): its grid — type, cell size, where
-// it starts, units, diagonals, numbers, snapping and look — set by fields,
+// A scene's settings (ADR 0121 step T1): its grid — first what a game
+// master changes most (shown or not, the line's width, opacity and colour),
+// then the cell's size (and aligning by clicks), the type and where it
+// starts, the units and diagonals, snapping and numbers — set by fields,
 // so that a keyboard and a screen reader do all of it; aligning by two
 // clicks on the map is offered beside them, and "Follow the map" / "Keep
 // the grid here" when the scene no longer lies as it was aligned. To the
@@ -32,6 +34,13 @@ export type SceneDialogProps = {
   onUnmake: () => void;
   onClose: () => void;
 };
+
+/** The line's widths offered, in the screen's pixels (gridInk.ts). */
+const WIDTHS = [
+  [1, "widthThin"],
+  [2, "widthMedium"],
+  [3, "widthThick"],
+] as const;
 
 const num = (s: string, fallback: number): number => {
   const n = Number(s.replace(",", "."));
@@ -90,100 +99,118 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, on
           </div>
         )}
         <div className="board-scene-grid-fields">
-          {field(
-            "type",
-            ss.gridType,
-            <select id={id("type")} value={type} onChange={(e) => setType(e.target.value as GridType | "none")} data-testid="board-scene-type">
-              <option value="square">{ss.square}</option>
-              <option value="hex-pointy">{ss.hexPointy}</option>
-              <option value="hex-flat">{ss.hexFlat}</option>
-              <option value="none">{ss.noGrid}</option>
-            </select>,
-          )}
           {!gridless && (
-            <>
-              {field("size", ss.cellSize, <input id={id("size")} type="number" inputMode="decimal" min={MIN_CELL} max={MAX_CELL} step="any" value={g.size} onChange={(e) => set("size", num(e.target.value, g.size))} data-testid="board-scene-size" />, ss.cellSizeHint)}
-              <div className="board-scene-pair">
-                {field("ox", ss.originX, <input id={id("ox")} type="number" inputMode="decimal" step="any" value={g.origin[0]} onChange={(e) => set("origin", [num(e.target.value, g.origin[0]), g.origin[1]])} />)}
-                {field("oy", ss.originY, <input id={id("oy")} type="number" inputMode="decimal" step="any" value={g.origin[1]} onChange={(e) => set("origin", [g.origin[0], num(e.target.value, g.origin[1])])} />)}
-              </div>
-              <small className="board-scene-hint">{ss.originHint}</small>
-              {mapWidth !== null ? (
-                <div className="board-scene-pair">
-                  {field("across", ss.across, <input id={id("across")} type="number" inputMode="numeric" min={1} step={1} value={across} onChange={(e) => setAcross(e.target.value)} />)}
-                  <button
-                    type="button"
-                    className="board-scene-fit"
-                    title={ss.acrossTitle}
-                    disabled={!(num(across, 0) >= 1)}
-                    onClick={() => {
-                      const n = Math.round(num(across, 0));
-                      if (n >= 1) set("size", Math.round((mapWidth / n) * 1000) / 1000);
-                    }}
-                  >
-                    {ss.acrossApply}
-                  </button>
+            <fieldset className="board-scene-look">
+              <legend>{ss.look}</legend>
+              <label className="board-scene-check">
+                <input type="checkbox" checked={g.shown} onChange={(e) => set("shown", e.target.checked)} data-testid="board-scene-shown" /> {ss.shown}
+              </label>
+              <div className="board-scene-field" role="group" aria-label={ss.width}>
+                <span>{ss.width}</span>
+                <div className="board-export-row board-scene-widths">
+                  {WIDTHS.map(([w, word]) => (
+                    <button key={w} type="button" aria-pressed={Math.round(g.width) === w} onClick={() => set("width", w)} data-testid={`board-scene-width-${w}`}>
+                      <span className="board-scene-width-sample" style={{ height: `${w}px` }} aria-hidden="true" />
+                      {ss[word]}
+                    </button>
+                  ))}
                 </div>
-              ) : (
-                <small className="board-scene-hint">{ss.noMap}</small>
-              )}
-              <div className="board-export-actions">
-                <button type="button" onClick={() => onAlign({ ...g, type: type as GridType })} data-testid="board-scene-align">
-                  {ss.alignClicks}
-                </button>
               </div>
+              {field("opacity", ss.opacity, <input id={id("opacity")} type="range" min={0.1} max={1} step={0.05} value={g.opacity} onChange={(e) => set("opacity", num(e.target.value, g.opacity))} data-testid="board-scene-opacity" />)}
               <div className="board-scene-pair">
-                {field("distance", ss.distance, <input id={id("distance")} type="number" inputMode="decimal" min={0} step="any" value={g.distance} onChange={(e) => set("distance", Math.max(0, num(e.target.value, g.distance)))} />)}
-                {field("unit", ss.unit, <input id={id("unit")} type="text" maxLength={16} value={g.unit} onChange={(e) => set("unit", e.target.value)} />)}
-              </div>
-              {type === "square" &&
-                field(
-                  "diagonals",
-                  ss.diagonals,
-                  <select id={id("diagonals")} value={g.diagonals} onChange={(e) => set("diagonals", e.target.value as Diagonals)}>
-                    <option value="5-10-5">{ss.diag5105}</option>
-                    <option value="equal">{ss.diagEqual}</option>
-                    <option value="euclid">{ss.diagEuclid}</option>
+                {field(
+                  "color",
+                  ss.color,
+                  <select id={id("color")} value={custom ? "custom" : g.color} onChange={(e) => set("color", e.target.value === "custom" ? "#1f6feb" : e.target.value)} data-testid="board-scene-color">
+                    <option value="auto">{ss.colorAuto}</option>
+                    <option value="dark">{ss.colorDark}</option>
+                    <option value="light">{ss.colorLight}</option>
+                    <option value="custom">{ss.colorCustom}</option>
                   </select>,
                 )}
-              <label className="board-scene-check">
-                <input type="checkbox" checked={g.snap} onChange={(e) => set("snap", e.target.checked)} data-testid="board-scene-snap" /> {ss.snap}
-              </label>
-              <label className="board-scene-check">
-                <input type="checkbox" checked={g.numbers} onChange={(e) => set("numbers", e.target.checked)} /> {ss.numbers}
-              </label>
+                {custom && <input type="color" aria-label={ss.color} value={g.color} onChange={(e) => set("color", e.target.value)} />}
+              </div>
+              {g.color === "auto" && <small className="board-scene-hint">{ss.colorAutoHint}</small>}
+            </fieldset>
+          )}
+          <fieldset className="board-scene-look">
+            <legend>{ss.sizeAndPlace}</legend>
+            {!gridless && (
+              <>
+                {field("size", ss.cellSize, <input id={id("size")} type="number" inputMode="decimal" min={MIN_CELL} max={MAX_CELL} step="any" value={g.size} onChange={(e) => set("size", num(e.target.value, g.size))} data-testid="board-scene-size" />, ss.cellSizeHint)}
+                <div className="board-export-actions">
+                  <button type="button" onClick={() => onAlign({ ...g, type: type as GridType })} data-testid="board-scene-align">
+                    {ss.alignClicks}
+                  </button>
+                </div>
+                {mapWidth !== null ? (
+                  <div className="board-scene-pair">
+                    {field("across", ss.across, <input id={id("across")} type="number" inputMode="numeric" min={1} step={1} value={across} onChange={(e) => setAcross(e.target.value)} />)}
+                    <button
+                      type="button"
+                      className="board-scene-fit"
+                      title={ss.acrossTitle}
+                      disabled={!(num(across, 0) >= 1)}
+                      onClick={() => {
+                        const n = Math.round(num(across, 0));
+                        if (n >= 1) set("size", Math.round((mapWidth / n) * 1000) / 1000);
+                      }}
+                    >
+                      {ss.acrossApply}
+                    </button>
+                  </div>
+                ) : (
+                  <small className="board-scene-hint">{ss.noMap}</small>
+                )}
+              </>
+            )}
+            {field(
+              "type",
+              ss.gridType,
+              <select id={id("type")} value={type} onChange={(e) => setType(e.target.value as GridType | "none")} data-testid="board-scene-type">
+                <option value="square">{ss.square}</option>
+                <option value="hex-pointy">{ss.hexPointy}</option>
+                <option value="hex-flat">{ss.hexFlat}</option>
+                <option value="none">{ss.noGrid}</option>
+              </select>,
+            )}
+            {!gridless && (
+              <>
+                <div className="board-scene-pair">
+                  {field("ox", ss.originX, <input id={id("ox")} type="number" inputMode="decimal" step="any" value={g.origin[0]} onChange={(e) => set("origin", [num(e.target.value, g.origin[0]), g.origin[1]])} />)}
+                  {field("oy", ss.originY, <input id={id("oy")} type="number" inputMode="decimal" step="any" value={g.origin[1]} onChange={(e) => set("origin", [g.origin[0], num(e.target.value, g.origin[1])])} />)}
+                </div>
+                <small className="board-scene-hint">{ss.originHint}</small>
+              </>
+            )}
+          </fieldset>
+          {!gridless && (
+            <>
               <fieldset className="board-scene-look">
-                <legend>{ss.look}</legend>
+                <legend>{ss.measures}</legend>
+                <div className="board-scene-pair">
+                  {field("distance", ss.distance, <input id={id("distance")} type="number" inputMode="decimal" min={0} step="any" value={g.distance} onChange={(e) => set("distance", Math.max(0, num(e.target.value, g.distance)))} />)}
+                  {field("unit", ss.unit, <input id={id("unit")} type="text" maxLength={16} value={g.unit} onChange={(e) => set("unit", e.target.value)} />)}
+                </div>
+                {type === "square" &&
+                  field(
+                    "diagonals",
+                    ss.diagonals,
+                    <select id={id("diagonals")} value={g.diagonals} onChange={(e) => set("diagonals", e.target.value as Diagonals)}>
+                      <option value="5-10-5">{ss.diag5105}</option>
+                      <option value="equal">{ss.diagEqual}</option>
+                      <option value="euclid">{ss.diagEuclid}</option>
+                    </select>,
+                  )}
+              </fieldset>
+              <fieldset className="board-scene-look">
+                <legend>{ss.more}</legend>
                 <label className="board-scene-check">
-                  <input type="checkbox" checked={g.shown} onChange={(e) => set("shown", e.target.checked)} /> {ss.shown}
+                  <input type="checkbox" checked={g.snap} onChange={(e) => set("snap", e.target.checked)} data-testid="board-scene-snap" /> {ss.snap}
                 </label>
-                <div className="board-scene-pair">
-                  {field(
-                    "color",
-                    ss.color,
-                    <select id={id("color")} value={custom ? "custom" : g.color} onChange={(e) => set("color", e.target.value === "custom" ? "#1f6feb" : e.target.value)}>
-                      <option value="auto">{ss.colorAuto}</option>
-                      <option value="dark">{ss.colorDark}</option>
-                      <option value="light">{ss.colorLight}</option>
-                      <option value="custom">{ss.colorCustom}</option>
-                    </select>,
-                  )}
-                  {custom && <input type="color" aria-label={ss.color} value={g.color} onChange={(e) => set("color", e.target.value)} />}
-                </div>
-                <div className="board-scene-pair">
-                  {field("opacity", ss.opacity, <input id={id("opacity")} type="range" min={0.1} max={1} step={0.05} value={g.opacity} onChange={(e) => set("opacity", num(e.target.value, g.opacity))} />)}
-                  {field(
-                    "width",
-                    ss.width,
-                    <select id={id("width")} value={String(g.width)} onChange={(e) => set("width", num(e.target.value, 1))}>
-                      {[1, 2, 3].map((w) => (
-                        <option key={w} value={w}>
-                          {w}
-                        </option>
-                      ))}
-                    </select>,
-                  )}
-                </div>
+                <label className="board-scene-check">
+                  <input type="checkbox" checked={g.numbers} onChange={(e) => set("numbers", e.target.checked)} /> {ss.numbers}
+                </label>
               </fieldset>
             </>
           )}

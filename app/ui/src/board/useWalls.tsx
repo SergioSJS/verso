@@ -26,8 +26,9 @@ import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Scene, sceneOf } from "./scene";
 import { ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
-import { type Played, type Walls, readable, restWith, sameWalls, split, wallsOf, withPlay } from "./walls";
-import { type EditorLook, drawWalls } from "./wallsDraw";
+import { type Played, type Walls, readable, restWith, sameWalls, split, toggleDoor, wallsOf, withPlay } from "./walls";
+import { type EditorLook, drawWalls, drawWallsSeen } from "./wallsDraw";
+import { DoorButtons } from "./doorButtons";
 import { type WallScene, WallsLayer } from "./wallsLayer";
 import { wallStrings } from "./wallsStrings";
 import type { ViewNow } from "./sceneDraw";
@@ -58,11 +59,17 @@ export type Walls_ = {
   tool: JSX.Element | null;
   /** The same as a verb of the phone's ⋯ sheet. */
   verb: { label: string; on: boolean; toggle: () => void } | null;
+  /** "Walls" shown or not outside the editor, in this window (the scene's
+   *  bar and the phone's sheet); none where no wall can be seen. */
+  seen: { on: boolean; toggle: () => void } | null;
 };
 
 export function useWalls({ api, host, writable, scenes, write, paint, watch }: Deps): Walls_ {
   const ws = useMemo(() => wallStrings(host.lang), [host.lang]);
   const [open, setOpen] = useState(false);
+  // The walls and doors drawn outside the editor, for the game master (on
+  // by default; this window's choice, never written).
+  const [shown, setShown] = useState(true);
   const [played, setPlayed] = useState<ReadonlyMap<string, DoorPlay>>(new Map());
   const [served, setServed] = useState(false);
   const look = useRef<EditorLook>(NO_LOOK);
@@ -73,20 +80,24 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
   const editable = useMemo(() => scenes.filter((s) => readable(s.scene.rest["walls"])), [scenes]);
   const can = may && editable.length > 0;
   const on = open && can;
+  const hasWalls = useMemo(() => editable.some((s) => wallsOf(s.scene.rest["walls"]).list.length > 0), [editable]);
+  const seeing = can && !on && shown && hasWalls;
+  const live = on || seeing;
 
-  // The table's keeping of the doors, asked when the editor opens and heard while it is open.
+  // The table's keeping of the doors, asked when the editor opens (or the
+  // walls are shown) and heard while it is.
   useEffect(() => {
-    if (!on) return;
+    if (!live) return;
     const doors = host.doors;
     if (!doors?.can()) {
       setServed(false);
       setPlayed(new Map());
       return;
     }
-    let live = true;
+    let alive = true;
     setServed(true);
     void doors.list().then((l) => {
-      if (live) setPlayed(playMap(l ?? []));
+      if (alive) setPlayed(playMap(l ?? []));
     });
     const stop = doors.heard((c) =>
       setPlayed((was) => {
@@ -98,10 +109,10 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
       }),
     );
     return () => {
-      live = false;
+      alive = false;
       stop();
     };
-  }, [on, host]);
+  }, [live, host]);
 
   /** The walls of each scene as they are played: the file's, with the table's doors. */
   const sceneWalls = useMemo<(WallScene & { list: Walls["list"] })[]>(
@@ -115,7 +126,7 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
     [editable, played, served],
   );
   drawn.current = sceneWalls;
-  useEffect(() => paint(), [sceneWalls, on, paint]);
+  useEffect(() => paint(), [sceneWalls, on, seeing, paint]);
 
   /** The scene as the board holds it now: the edit builds on it, not on a render's copy. */
   const fresh = (id: string): { scene: Scene; walls: Walls } | null => {
@@ -190,12 +201,22 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
 
   const toggle = (): void => setOpen((o) => !o);
   const draw: Walls_["draw"] = (ctx, v, dpr) => {
+    if (seeing) return drawWallsSeen(ctx, drawn.current, v, dpr);
     if (!on) return;
     const ms = drawWalls(ctx, drawn.current, look.current, v, dpr);
     ctx.canvas.dataset["wallsMs"] = ms.toFixed(2);
   };
 
-  const layer = on ? <WallsLayer ws={ws} api={api} scenes={sceneWalls} look={look} paint={paint} commit={commit} served={served} onStart={startAs} onReset={reset} onDone={close} status={host.status} watch={watch} /> : null;
+  /** A door opened or shut outside the editor (its button). */
+  const flip = (scene: string, wall: string): void => {
+    const s = sceneWalls.find((x) => x.id === scene);
+    const w = s?.list.find((x) => x.id === wall);
+    if (!s || !w?.door) return;
+    commit(scene, toggleDoor(s.walls, wall));
+    host.status(w.door.open ? ws.doorShut : ws.doorOpened);
+  };
+  const doors = seeing ? <DoorButtons ws={ws} scenes={sceneWalls} watch={watch} onToggle={flip} /> : null;
+  const layer = on ? <WallsLayer ws={ws} api={api} scenes={sceneWalls} look={look} paint={paint} commit={commit} served={served} onStart={startAs} onReset={reset} onDone={close} status={host.status} watch={watch} /> : doors;
   const tool = can ? <ToolButton label={ws.walls} title={ws.wallsTitle} onClick={toggle} icon={ICO.walls} pressed={on} testId="board-tool-walls" /> : null;
-  return { draw, layer, tool, verb: can ? { label: ws.walls, on, toggle } : null };
+  return { draw, layer, tool, verb: can ? { label: ws.walls, on, toggle } : null, seen: can && hasWalls ? { on: shown, toggle: () => setShown((v) => !v) } : null };
 }
