@@ -340,8 +340,13 @@ pub fn hidden_of(root: &Json) -> Hidden {
 fn fog_of(root: &Json, hidden: &mut Hidden) {
     let holds_fog = nodes_of(root).iter().any(|n| {
         all(n, "verso").any(|v| {
-            all(v, "scene")
-                .any(|s| all(s, "fog").next().is_some() || all(s, "players").next().is_some())
+            // A scene with vision (ADR 0121 T12) is a fogged one: a reader
+            // has no token, so it is covered whole but its node.
+            all(v, "scene").any(|s| {
+                all(s, "fog").next().is_some()
+                    || all(s, "players").next().is_some()
+                    || all(s, "vision").next().is_some()
+            })
         })
     }) || drawn_of(root).into_iter().any(drawn_is_fog);
     if !holds_fog {

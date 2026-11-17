@@ -350,6 +350,67 @@ impl Bits {
     }
 }
 
+impl Bits {
+    /// `self ∨ other`, of the same size (ADR 0121 T12: sights put together).
+    pub fn or(&mut self, other: &Self) {
+        if self.words.len() == other.words.len() {
+            for (a, b) in self.words.iter_mut().zip(&other.words) {
+                *a |= *b;
+            }
+        }
+    }
+
+    /// Every square flipped (`¬self`): the squares beyond its last column
+    /// stay clear.
+    pub fn not(&mut self) {
+        let tail = self.cols % 64;
+        for r in 0..self.rows as usize {
+            let row = &mut self.words[r * self.stride..(r + 1) * self.stride];
+            for w in row.iter_mut() {
+                *w = !*w;
+            }
+            if tail != 0
+                && let Some(last) = row.last_mut()
+            {
+                *last &= (1_u64 << tail) - 1;
+            }
+        }
+    }
+
+    /// The squares of `patch` set, its first at row `r0`, column `c0` of
+    /// `self` (what lies past `self` is left out).
+    pub fn or_at(&mut self, r0: u32, c0: u32, patch: &Self) {
+        for pr in 0..patch.rows {
+            let r = r0 + pr;
+            if r >= self.rows {
+                break;
+            }
+            let row = r as usize * self.stride;
+            for (wi, w) in patch.words[pr as usize * patch.stride..(pr as usize + 1) * patch.stride]
+                .iter()
+                .enumerate()
+            {
+                if *w == 0 {
+                    continue;
+                }
+                let tc = c0 as usize + wi * 64;
+                let (ti, shift) = (tc / 64, tc % 64);
+                if ti < self.stride {
+                    self.words[row + ti] |= *w << shift;
+                }
+                if shift > 0 && ti + 1 < self.stride {
+                    self.words[row + ti + 1] |= *w >> (64 - shift);
+                }
+            }
+            // Nothing past the last column.
+            let tail = self.cols % 64;
+            if tail != 0 {
+                self.words[row + self.stride - 1] &= (1_u64 << tail) - 1;
+            }
+        }
+    }
+}
+
 /// Numbers written as LEB128 (seven bits a byte, the high bit saying more
 /// follow): the run-length form the server keeps an explored area in, and
 /// the delta a message carries (ADR 0121 Status 3).
@@ -846,7 +907,12 @@ pub struct SceneFog {
     pub rect: Rect,
     /// The map node the scene names (`verso.scene.map`).
     pub map: Option<String>,
+    /// The squares covered for the viewer: the painted fog, and in a scene
+    /// with vision (T12) what is neither in sight nor explored.
     pub made: Arc<Made>,
+    /// A scene with vision (ADR 0121 T12): its painted fog and the viewer's
+    /// sight laid on it (`board_vision::seen`).
+    pub seen: Option<Arc<crate::board_vision::Seen>>,
 }
 
 impl SceneFog {
@@ -896,6 +962,13 @@ pub enum Shape {
 }
 
 impl Shape {
+    /// The middle of its bounds.
+    #[must_use]
+    pub fn centre(&self) -> [f64; 2] {
+        let b = self.bounds();
+        [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]
+    }
+
     fn bounds(&self) -> Rect {
         let (pts, h) = match self {
             Self::Outline(p) => (p, 0.0),
@@ -968,9 +1041,15 @@ fn box_outline(p: [f64; 4], turn: &dyn Fn(f64, f64) -> [f64; 2]) -> Vec<[f64; 2]
 /// Whether `shape` (on the board) touches a covered square of `fog`.
 #[must_use]
 pub fn touches(fog: &SceneFog, shape: &Shape) -> bool {
-    let (ra, bits) = (&fog.made.raster, &fog.made.bits);
+    touches_bits(&fog.made.raster, &fog.made.bits, &fog.rect, shape)
+}
+
+/// Whether `shape` touches a set square of `bits`, the squares of the
+/// raster `ra` of a scene of box `rect`.
+#[must_use]
+pub fn touches_bits(ra: &Raster, bits: &Bits, rect: &Rect, shape: &Shape) -> bool {
     let b = shape.bounds();
-    if b[2] < fog.rect[0] || b[0] > fog.rect[2] || b[3] < fog.rect[1] || b[1] > fog.rect[3] {
+    if b[2] < rect[0] || b[0] > rect[2] || b[3] < rect[1] || b[1] > rect[3] {
         return false;
     }
     let rel = |p: &[f64; 2]| [p[0] - ra.x, p[1] - ra.y];
@@ -1071,10 +1150,31 @@ impl Fogs {
         let Some(shape) = shape_of(v) else {
             return !edge;
         };
-        self.scenes
-            .iter()
-            .filter(|s| s.id != id)
-            .any(|s| touches(s, &shape))
+        let token = crate::canvas_token::is_token_value(node.unwrap_or(v));
+        let annotation = crate::board_vision::is_annotation(v);
+        self.scenes.iter().filter(|s| s.id != id).any(|s| {
+            let Some(seen) = &s.seen else {
+                return touches(s, &shape);
+            };
+            // A scene with vision (ADR 0121 T12, Status 11).
+            let ra = &s.made.raster;
+            let r = &s.rect;
+            let c = shape.centre();
+            let home = c[0] >= r[0] && c[0] <= r[2] && c[1] >= r[1] && c[1] <= r[3];
+            if token && home {
+                // A token: its centre's square in sight now, no painted
+                // square touched (explored keeps the map, never a token).
+                let in_sight = crate::board_vision::square_at(ra, c)
+                    .is_some_and(|(col, row)| seen.insight.get(col, row));
+                return !in_sight || touches_bits(ra, &seen.painted.bits, r, &shape);
+            }
+            if annotation {
+                // A players' annotation: wholly in what she is shown.
+                return touches(s, &shape);
+            }
+            // The game master's: wholly in sight now.
+            touches_bits(ra, &seen.strict, r, &shape)
+        })
     }
 }
 

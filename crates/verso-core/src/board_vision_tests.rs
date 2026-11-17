@@ -1,0 +1,408 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use super::*;
+use crate::board_sight::{Class, entries_of_canvas, see_seen};
+use serde_json::json;
+
+/// A scene of 800 × 400 at the origin, a wall across it at x = 400 (with a
+/// door in it from y = 180 to 220 when `door` is `Some(open)`).
+fn scene(door: Option<bool>, extra: Vec<Value>) -> Scene {
+    let mut segs = vec![
+        json!({ "id": "w1", "line": [400, 0, 400, 180] }),
+        json!({ "id": "w2", "line": [400, 220, 400, 400] }),
+    ];
+    if let Some(open) = door {
+        segs.push(json!({ "id": "d1", "line": [400, 180, 400, 220], "door": { "open": open } }));
+    }
+    segs.extend(extra);
+    Scene::of(
+        "s",
+        (0.0, 0.0, 800.0, 400.0),
+        Some(&json!({ "walls": { "segments": segs } })),
+    )
+}
+
+fn raster() -> Raster {
+    Raster::of(&[0.0, 0.0, 800.0, 400.0]).unwrap()
+}
+
+fn whole(o: [f64; 2]) -> Reach {
+    Reach {
+        o,
+        range: None,
+        angle: 360.0,
+        facing: 0.0,
+    }
+}
+
+fn full(p: &Patch) -> Bits {
+    let ra = raster();
+    let mut b = Bits::new(ra.cols, ra.rows, false);
+    p.or_into(&mut b);
+    b
+}
+
+fn sees(b: &Bits, x: f64, y: f64) -> bool {
+    let ra = raster();
+    square_at(&ra, [x, y]).is_some_and(|(c, r)| b.get(c, r))
+}
+
+#[test]
+fn a_wall_stops_sight_and_a_shut_door_too() {
+    let walls = Walls::of(&scene(Some(false), vec![]));
+    let (p, doors) = compute(&walls, &raster(), &whole([200.0, 200.0]), &|_| false);
+    let b = full(&p.unwrap());
+    assert!(sees(&b, 100.0, 100.0));
+    assert!(sees(&b, 390.0, 390.0));
+    assert!(!sees(&b, 404.0, 200.0), "the square on the wall's line");
+    assert!(!sees(&b, 600.0, 200.0), "beyond the shut door");
+    assert!(!sees(&b, 700.0, 50.0));
+    assert_eq!(doors, vec![0], "the shut door bounds the sight");
+    // Open, the floor beyond it is seen through the gap, not beside it.
+    let (p, doors) = compute(&walls, &raster(), &whole([200.0, 200.0]), &|_| true);
+    let b = full(&p.unwrap());
+    assert!(sees(&b, 600.0, 200.0));
+    assert!(!sees(&b, 600.0, 20.0), "behind the wall, not the gap");
+    assert_eq!(doors, vec![0], "the open door is in sight");
+}
+
+#[test]
+fn a_door_out_of_sight_does_not_matter() {
+    // A second room beyond the first wall, its own door far behind it.
+    let walls = Walls::of(&scene(
+        Some(false),
+        vec![
+            json!({ "id": "w3", "line": [600, 0, 600, 180] }),
+            json!({ "id": "w4", "line": [600, 220, 600, 400] }),
+            json!({ "id": "d2", "line": [600, 180, 600, 220], "door": {} }),
+        ],
+    ));
+    let (_, doors) = compute(&walls, &raster(), &whole([200.0, 200.0]), &|_| false);
+    assert_eq!(doors, vec![0], "only the near door: {doors:?}");
+    // Kept: the far door toggled asks nothing again.
+    let reach = whole([200.0, 201.0]);
+    let a = sight_of(&walls, &raster(), &reach, &|_| false);
+    let b = sight_of(&walls, &raster(), &reach, &|d| d == 1);
+    assert!(Arc::ptr_eq(a.as_ref().unwrap(), b.as_ref().unwrap()));
+    let c = sight_of(&walls, &raster(), &reach, &|d| d == 0);
+    assert!(!Arc::ptr_eq(a.as_ref().unwrap(), c.as_ref().unwrap()));
+}
+
+#[test]
+fn only_walls_that_stop_sight_stop_it() {
+    for (blocks, stops) in [
+        ("light", false),
+        ("move", false),
+        ("sight", true),
+        ("sight+light", true),
+        ("zqunknown", true),
+    ] {
+        let s = Scene::of(
+            "s",
+            (0.0, 0.0, 800.0, 400.0),
+            Some(&json!({ "walls": { "segments": [
+                { "id": "w", "line": [400, 0, 400, 400], "blocks": blocks } ] } })),
+        );
+        let walls = Walls::of(&s);
+        let (p, _) = compute(&walls, &raster(), &whole([200.0, 200.0]), &|_| false);
+        let b = full(&p.unwrap());
+        assert_eq!(!sees(&b, 600.0, 200.0), stops, "{blocks}");
+    }
+}
+
+#[test]
+fn range_and_cone_keep_only_whole_squares() {
+    let walls = Walls::of(&scene(None, vec![]));
+    let o = [200.0, 200.0];
+    let mut reach = whole(o);
+    reach.range = Some(100.0);
+    let (p, _) = compute(&walls, &raster(), &reach, &|_| false);
+    let b = full(&p.unwrap());
+    let ra = raster();
+    for r in 0..ra.rows {
+        for c in 0..ra.cols {
+            if b.get(c, r) {
+                let (x0, y0) = (f64::from(c) * 8.0, f64::from(r) * 8.0);
+                for (x, y) in [
+                    (x0, y0),
+                    (x0 + 8.0, y0),
+                    (x0, y0 + 8.0),
+                    (x0 + 8.0, y0 + 8.0),
+                ] {
+                    assert!((x - o[0]).hypot(y - o[1]) <= 100.0 + 1e-9);
+                }
+            }
+        }
+    }
+    assert!(sees(&b, 260.0, 200.0) && !sees(&b, 310.0, 200.0));
+    // A cone of 90 facing east.
+    reach.range = None;
+    reach.angle = 90.0;
+    let (p, _) = compute(&walls, &raster(), &reach, &|_| false);
+    let b = full(&p.unwrap());
+    assert!(sees(&b, 350.0, 200.0));
+    assert!(!sees(&b, 100.0, 200.0), "behind");
+    assert!(!sees(&b, 200.0, 350.0), "beside");
+    assert!(!sees(&b, 202.0, 202.0), "the centre's own square");
+    // Blind: nothing.
+    reach.range = Some(0.0);
+    assert!(compute(&walls, &raster(), &reach, &|_| false).0.is_none());
+}
+
+#[test]
+fn a_wall_through_the_centre_hides_nothing_and_crossing_walls_are_cut() {
+    let walls = Walls::of(&scene(None, vec![]));
+    let (p, _) = compute(&walls, &raster(), &whole([400.0, 100.0]), &|_| false);
+    let b = full(&p.unwrap());
+    assert!(sees(&b, 300.0, 100.0) && sees(&b, 500.0, 100.0));
+    // An X of two walls in the left room: the corner behind it is hidden.
+    let walls = Walls::of(&Scene::of(
+        "s",
+        (0.0, 0.0, 800.0, 400.0),
+        Some(&json!({ "walls": { "segments": [
+            { "id": "a", "line": [300, 100, 500, 300] },
+            { "id": "b", "line": [300, 300, 500, 100] } ] } })),
+    ));
+    assert_eq!(walls.len(), 4, "cut where they cross");
+    let (p, _) = compute(&walls, &raster(), &whole([200.0, 200.0]), &|_| false);
+    let b = full(&p.unwrap());
+    assert!(!sees(&b, 600.0, 200.0));
+    assert!(sees(&b, 100.0, 50.0));
+}
+
+#[test]
+fn settings_and_vision_fail_closed() {
+    assert_eq!(settings_of(&json!({})), None);
+    assert_eq!(
+        settings_of(&json!({ "vision": "x" })),
+        Some(Settings::DEFAULT)
+    );
+    let s = settings_of(&json!({ "vision": { "scope": "party", "live": true, "ghosts": "off" } }))
+        .unwrap();
+    assert_eq!((s.scope, s.live, s.ghosts), (Scope::Party, true, false));
+    let s = settings_of(&json!({ "vision": { "scope": "zq", "ghosts": false } })).unwrap();
+    assert_eq!((s.scope, s.live, s.ghosts), (Scope::Player, false, false));
+    let t = |v: Value| json!({ "verso": { "token": { "vision": v } } });
+    assert_eq!(
+        vision_of(&json!({ "verso": { "token": {} } }), 1.0),
+        Vision::WHOLE
+    );
+    assert_eq!(
+        vision_of(&t(json!({ "range": 30 })), 14.0).range,
+        Some(420.0)
+    );
+    assert_eq!(vision_of(&t(json!({ "range": "far" })), 1.0), Vision::BLIND);
+    assert_eq!(vision_of(&t(json!(3)), 1.0), Vision::BLIND);
+    assert_eq!(
+        scale_of(&json!({ "grid": { "size": 70, "distance": 5 } })),
+        14.0
+    );
+}
+
+/// A board: the scene of [`scene`] with vision, a token of Ana's west of the
+/// wall, a monster east of it, a card east and a card west, an annotation
+/// east, the map node.
+fn board() -> Value {
+    json!({ "nodes": [
+        { "id": "s", "type": "group", "x": 0, "y": 0, "width": 800, "height": 400,
+          "verso": { "scene": { "version": 1, "map": "m", "vision": {},
+            "walls": { "segments": [
+              { "id": "w1", "line": [400, 0, 400, 180] }, { "id": "w2", "line": [400, 220, 400, 400] },
+              { "id": "d1", "line": [400, 180, 400, 220], "door": {} } ] } } } },
+        { "id": "m", "type": "file", "file": "Mapa.png", "x": 0, "y": 0, "width": 800, "height": 400 },
+        { "id": "ana", "type": "file", "file": "Ana.md", "x": 160, "y": 160, "width": 80, "height": 80,
+          "verso": { "token": { "name": "Ana" } } },
+        { "id": "zqmonster", "type": "file", "file": "Monstro.md", "x": 560, "y": 160, "width": 80, "height": 80,
+          "verso": { "token": { "name": "Zqvulto" } } },
+        { "id": "zqcardeast", "type": "text", "text": "zqeast", "x": 600, "y": 300, "width": 40, "height": 40 },
+        { "id": "west", "type": "text", "text": "west", "x": 40, "y": 300, "width": 40, "height": 40 },
+        { "id": "noteeast", "type": "text", "text": "hers", "x": 520, "y": 40, "width": 40, "height": 40,
+          "verso": { "by": "acct-bia" } }
+    ], "edges": [] })
+}
+
+fn vision_scenes(c: &Value) -> Vec<VisionScene> {
+    let nodes: Vec<(String, Value)> = c["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| {
+            (
+                n["id"].as_str().unwrap().to_owned(),
+                json!({ "id": n["id"], "customData": { "canvas": n } }),
+            )
+        })
+        .collect();
+    scenes_of(nodes.iter().map(|(id, v)| {
+        let scene = crate::board_move::Scene::of_node(&v["customData"]["canvas"]).map(Arc::new);
+        (id.as_str(), v, scene)
+    }))
+}
+
+/// Ana's eyes: her token's sight, and `explored`.
+fn eyes(c: &Value, door_open: bool, explored: Option<&Bits>, ghosts: Vec<Ghost>) -> Arc<Eyes> {
+    let scenes = vision_scenes(c);
+    let sc = &scenes[0];
+    let mut insight = Bits::new(sc.raster.cols, sc.raster.rows, false);
+    for t in sc.tokens.iter().filter(|t| t.id == "ana") {
+        if let Some(p) = sc.sight(t, &t.rect, &|_, _| Some(door_open)) {
+            p.or_into(&mut insight);
+        }
+    }
+    let mut e = Eyes::default();
+    e.scenes.insert(
+        "s".to_owned(),
+        Arc::new(SceneView::new(insight, explored, ghosts)),
+    );
+    Arc::new(e)
+}
+
+fn seen_as_ana(c: &Value, e: &Arc<Eyes>) -> (crate::board_sight::Sight, String) {
+    let own = |n: &str| n == "Ana.md";
+    let s = see_seen(&entries_of_canvas(c), &|_| None, &own, e);
+    let text: String = s.shown.values().cloned().collect::<Vec<_>>().join("\n");
+    (s, text)
+}
+
+#[test]
+fn a_token_behind_a_wall_is_never_served() {
+    let c = board();
+    let (s, text) = seen_as_ana(&c, &eyes(&c, false, None, vec![]));
+    assert_eq!(s.class.get("zqmonster"), Some(&Class::Gone));
+    assert_eq!(s.class.get("zqcardeast"), Some(&Class::Gone));
+    assert_eq!(s.class.get("ana"), Some(&Class::Open), "her own");
+    assert_eq!(s.class.get("west"), Some(&Class::Open), "in sight");
+    assert_eq!(
+        s.class.get("m"),
+        Some(&Class::Gone),
+        "the map only as tiles"
+    );
+    assert!(
+        !text.contains("zqvulto") && !text.contains("zqeast"),
+        "{text}"
+    );
+    assert!(s.fogged.contains("zqmonster"), "a change by sight alone");
+    // The door opened: the monster is in sight.
+    let (s, _) = seen_as_ana(&c, &eyes(&c, true, None, vec![]));
+    assert_eq!(s.class.get("zqmonster"), Some(&Class::Open));
+}
+
+#[test]
+fn no_eyes_serve_a_scene_with_vision_covered() {
+    let c = board();
+    let (s, text) = seen_as_ana(&c, &Eyes::none());
+    for id in ["zqmonster", "zqcardeast", "west", "m", "noteeast"] {
+        assert_eq!(s.class.get(id), Some(&Class::Gone), "{id}");
+    }
+    assert_eq!(s.class.get("ana"), Some(&Class::Open));
+    assert_eq!(s.class.get("s"), Some(&Class::Open));
+    assert!(!text.contains("\"sight\""), "{text}");
+    // A reader's projection is served the same.
+    let text = c.to_string();
+    let reader = crate::canvas_secret::project(&text);
+    for word in ["zqvulto", "zqeast", "Mapa.png"] {
+        assert!(!reader.contains(word), "{word}: {reader}");
+    }
+}
+
+#[test]
+fn explored_keeps_the_map_and_annotations_not_tokens_nor_his_cards() {
+    let c = board();
+    let ra = raster();
+    let mut explored = Bits::new(ra.cols, ra.rows, false);
+    // The east room explored whole (as if she had stood there).
+    for r in 0..ra.rows {
+        explored.fill(r, 51, ra.cols - 1, true);
+    }
+    let (s, text) = seen_as_ana(&c, &eyes(&c, false, Some(&explored), vec![]));
+    assert_eq!(
+        s.class.get("zqmonster"),
+        Some(&Class::Gone),
+        "no live token"
+    );
+    assert_eq!(
+        s.class.get("zqcardeast"),
+        Some(&Class::Gone),
+        "nothing that may have changed"
+    );
+    assert_eq!(
+        s.class.get("noteeast"),
+        Some(&Class::Open),
+        "a players' annotation"
+    );
+    // The squares served: the east room uncovered (its map's tiles).
+    let fog = text
+        .lines()
+        .find(|l| l.contains("\"vision\""))
+        .and_then(|l| serde_json::from_str::<Value>(l).ok())
+        .unwrap();
+    let served = &fog["customData"]["canvas"]["verso"]["scene"]["fog"];
+    let start = crate::board_fog::start_of(Some(served), &ra);
+    assert!(!start.get(80, 25), "explored, uncovered");
+    assert!(!start.get(10, 25), "in sight, uncovered");
+    assert!(start.get(50, 2), "the wall's square, covered");
+    assert!(served.get("sight").is_some());
+    let keys: Vec<&String> = fog["customData"]["canvas"]["verso"]["scene"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .collect();
+    assert!(
+        !keys.iter().any(|k| *k == "walls" || *k == "map"),
+        "{keys:?}"
+    );
+}
+
+#[test]
+fn a_ghost_carries_only_its_frozen_face() {
+    let c = board();
+    let face: Map<String, Value> = [("name".to_owned(), json!("Vulto"))].into_iter().collect();
+    let g = Ghost {
+        id: "zqmonster".to_owned(),
+        at: [560.0, 160.0, 80.0, 80.0],
+        face,
+    };
+    let (_, text) = seen_as_ana(&c, &eyes(&c, false, None, vec![g]));
+    let line = text.lines().find(|l| l.contains("\"ghosts\"")).unwrap();
+    assert!(
+        line.contains("Vulto") && !line.contains("Zqvulto") && !line.contains("Monstro"),
+        "{line}"
+    );
+    assert!(!line.contains("bar") && !line.contains("Monstro.md"));
+}
+
+#[test]
+fn a_ghost_face_is_name_picture_and_size_only() {
+    let node = json!({ "file": "Zq.md", "verso": { "token": {
+        "name": "Vulto", "image": "a.webp", "size": 2, "bar": true, "state": "hurt", "vision": { "range": 3 } } } });
+    let f = ghost_face(&node).unwrap();
+    let mut keys: Vec<&String> = f.keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["image", "name", "size"]);
+    assert!(ghost_face(&json!({ "verso": { "token": { "size": 1 } } })).is_none());
+}
+
+#[test]
+fn bits_or_at_and_not() {
+    let mut b = Bits::new(70, 3, false);
+    let mut p = Bits::new(10, 2, false);
+    p.fill(0, 0, 9, true);
+    p.fill(1, 3, 3, true);
+    b.or_at(1, 60, &p);
+    assert!(b.get(60, 1) && b.get(69, 1) && !b.get(59, 1));
+    assert!(b.get(63, 2) && !b.get(62, 2));
+    assert_eq!(b.count(), 11);
+    b.not();
+    assert_eq!(b.count(), 70 * 3 - 11);
+}
+
+#[test]
+fn through_an_open_door_only_its_cone() {
+    let walls = Walls::of(&scene(Some(true), vec![]));
+    let (p, _) = compute(&walls, &raster(), &whole([180.0, 40.0]), &|_| true);
+    let b = full(&p.unwrap());
+    assert!(!sees(&b, 620.0, 200.0));
+    assert!(sees(&b, 620.0, 370.0));
+}

@@ -33,7 +33,13 @@ use serde_json::Value;
 use crate::canvas::Json;
 
 /// The keys of a node's `verso.scene` a reader is served.
-pub const PUBLIC_SCENE_KEYS: [&str; 3] = ["version", "grid", "annotate"];
+pub const PUBLIC_SCENE_KEYS: [&str; 4] = ["version", "grid", "annotate", "vision"];
+
+/// The keys of `verso.scene.vision` a reader is served (ADR 0121 T12, item
+/// 1: settings that shape only the player's own view): the fog's scope,
+/// whether sight follows a drag, ghosts off. Not the tokens' vision, which
+/// lives on the tokens and is never served.
+pub const PUBLIC_VISION_KEYS: [&str; 3] = ["scope", "live", "ghosts"];
 
 /// The scene's switch "Players may annotate here" (ADR 0121 T10b), the
 /// one key of [`PUBLIC_SCENE_KEYS`] that is neither the version nor an
@@ -109,6 +115,8 @@ fn scene_needs_cut(scene: &Json) -> bool {
         || values(scene, ANNOTATE).any(|a| !matches!(a, Json::String(s) if s.value == OFF))
         || values(scene, "grid")
             .any(|g| !matches!(g, Json::Object(_)) || !only(g, &PUBLIC_GRID_KEYS))
+        || values(scene, "vision")
+            .any(|g| !matches!(g, Json::Object(_)) || !only(g, &PUBLIC_VISION_KEYS))
 }
 
 /// Whether the node's `verso.scene` holds anything a reader is not served.
@@ -152,6 +160,9 @@ pub fn cut(node: &mut Json) {
                 for (_, grid) in parts.iter_mut().filter(|(k, _)| k == "grid") {
                     retain(grid, |k, _| PUBLIC_GRID_KEYS.contains(&k));
                 }
+                for (_, vision) in parts.iter_mut().filter(|(k, _)| k == "vision") {
+                    retain(vision, |k, _| PUBLIC_VISION_KEYS.contains(&k));
+                }
             }
         }
     }
@@ -169,6 +180,9 @@ pub fn cut_value(node: &mut Value) {
             scene.retain(|k, v| kept(k, v.is_object(), v.as_str() == Some(OFF)));
             if let Some(Value::Object(grid)) = scene.get_mut("grid") {
                 grid.retain(|k, _| PUBLIC_GRID_KEYS.contains(&k.as_str()));
+            }
+            if let Some(Value::Object(vision)) = scene.get_mut("vision") {
+                vision.retain(|k, _| PUBLIC_VISION_KEYS.contains(&k.as_str()));
             }
         }
         Some(_) => {

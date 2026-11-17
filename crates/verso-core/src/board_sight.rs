@@ -37,6 +37,10 @@ pub struct Sight {
     /// what a change of the fog shows or hides, told as a change of the
     /// room, not as a change of what the player may see.
     pub fogged: BTreeSet<String>,
+    /// What the viewer sees of the scenes with vision (ADR 0121 T12): the
+    /// eyes this sight was made with, so that an edit judged against it
+    /// is judged with the same.
+    pub eyes: Arc<crate::board_vision::Eyes>,
 }
 
 impl Sight {
@@ -319,7 +323,7 @@ pub fn bound(v: &Value, gone: &BTreeSet<String>) -> Option<Value> {
 /// (`None`: they do).
 #[must_use]
 pub fn see(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>) -> Sight {
-    see_as(entries, lock, true, &|_| false)
+    see_as(entries, lock, true, &|_| false, &Arc::default())
 }
 
 /// [`see`] for a player who has tokens: a token of a note `own` says is
@@ -330,7 +334,31 @@ pub fn see_own(
     lock: &dyn Fn(&str) -> Option<String>,
     own: &dyn Fn(&str) -> bool,
 ) -> Sight {
-    see_as(entries, lock, true, own)
+    see_as(entries, lock, true, own, &Arc::default())
+}
+
+/// [`see_own`] for a viewer whose sight of the scenes with vision the
+/// server worked out (`eyes`, ADR 0121 T12). With no eyes a scene with
+/// vision shows nothing but its node.
+#[must_use]
+pub fn see_seen(
+    entries: &Entries,
+    lock: &dyn Fn(&str) -> Option<String>,
+    own: &dyn Fn(&str) -> bool,
+    eyes: &Arc<crate::board_vision::Eyes>,
+) -> Sight {
+    see_as(entries, lock, true, own, eyes)
+}
+
+/// [`classes_of_own`] for a viewer's `eyes` (as [`see_seen`]).
+#[must_use]
+pub fn classes_of_seen(
+    entries: &Entries,
+    lock: &dyn Fn(&str) -> Option<String>,
+    own: &dyn Fn(&str) -> bool,
+    eyes: &Arc<crate::board_vision::Eyes>,
+) -> Sight {
+    see_as(entries, lock, false, own, eyes)
 }
 
 /// [`classes_of`] for a player who has tokens (as [`see_own`]).
@@ -340,7 +368,7 @@ pub fn classes_of_own(
     lock: &dyn Fn(&str) -> Option<String>,
     own: &dyn Fn(&str) -> bool,
 ) -> Sight {
-    see_as(entries, lock, false, own)
+    see_as(entries, lock, false, own, &Arc::default())
 }
 
 /// [`see`] for the classes alone (`Sight::class`, `Sight::shut`): the
@@ -348,7 +376,7 @@ pub fn classes_of_own(
 /// id is to the player, as a file's cards are.
 #[must_use]
 pub fn classes_of(entries: &Entries, lock: &dyn Fn(&str) -> Option<String>) -> Sight {
-    see_as(entries, lock, false, &|_| false)
+    see_as(entries, lock, false, &|_| false, &Arc::default())
 }
 
 /// Whether the element is a token of a note `own` says is the player's.
@@ -387,6 +415,7 @@ fn see_as(
     lock: &dyn Fn(&str) -> Option<String>,
     want_shown: bool,
     own: &dyn Fn(&str) -> bool,
+    eyes: &Arc<crate::board_vision::Eyes>,
 ) -> Sight {
     // Taken apart; an entry that is no element of its key is read as none,
     // and its id is not shown at all (fails closed).
@@ -440,7 +469,7 @@ fn see_as(
     spread(&parsed, &mut gone, &shut);
     // The fog (ADR 0121 item 8, T11a): what touches a covered square of a
     // scene it lies in, and what belongs to that, to a fixed point again.
-    let fogs = crate::board_fog::Fogs::of(parsed.iter().map(|(_, id, v)| (*id, &**v)));
+    let fogs = crate::board_fog::Fogs::of_seen(parsed.iter().map(|(_, id, v)| (*id, &**v)), eyes);
     let mut fogged = BTreeSet::new();
     if !fogs.is_empty() {
         let before = gone.clone();
@@ -455,6 +484,7 @@ fn see_as(
     let mut sight = Sight {
         shut,
         fogged,
+        eyes: Arc::clone(eyes),
         ..Sight::default()
     };
     for id in &ids {
@@ -593,6 +623,18 @@ pub fn shape_canvas_own(
     shape_canvas_seen(canvas, &sight, lock)
 }
 
+/// [`shape_canvas_own`] for a viewer's `eyes` (ADR 0121 T12).
+#[must_use]
+pub fn shape_canvas_eyes(
+    canvas: &Value,
+    lock: &dyn Fn(&str) -> Option<String>,
+    own: &dyn Fn(&str) -> bool,
+    eyes: &Arc<crate::board_vision::Eyes>,
+) -> Value {
+    let sight = classes_of_seen(&entries_of_canvas(canvas), lock, own, eyes);
+    shape_canvas_seen(canvas, &sight, lock)
+}
+
 /// [`shape_canvas`] for a `sight` already made of `canvas`'s own entries
 /// (`see(&entries_of_canvas(canvas), lock)`): the board is judged once.
 #[must_use]
@@ -609,7 +651,7 @@ pub fn shape_canvas_seen(
                 sight.class.get(id).copied().unwrap_or(Class::Gone)
             })
     };
-    let fogs = crate::board_fog::Fogs::of_canvas(canvas);
+    let fogs = crate::board_fog::Fogs::of_canvas_seen(canvas, &sight.eyes);
     if let Some(nodes) = out["nodes"].as_array_mut() {
         let mut kept = Vec::new();
         for n in nodes.drain(..) {

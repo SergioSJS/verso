@@ -74,6 +74,10 @@ pub struct Wall {
     pub line: [f64; 4],
     /// `Some(open)` for a door: how its file starts it.
     pub door: Option<bool>,
+    /// Whether it stops sight (ADR 0121 T12): its `blocks` is `sight+light`
+    /// (absent), `sight`, or a kind this build does not know (fails
+    /// closed); `light` and `move` do not. Every wall blocks a move.
+    pub sight: bool,
     /// The segment's box, for the scan's quick rejection.
     bbox: Rect,
 }
@@ -91,8 +95,16 @@ impl Wall {
             id: id.to_owned(),
             line,
             door,
+            sight: true,
             bbox,
         }
+    }
+
+    /// The wall with whether it stops sight.
+    #[must_use]
+    pub fn seeing(mut self, sight: bool) -> Self {
+        self.sight = sight;
+        self
     }
 }
 
@@ -140,11 +152,13 @@ impl Scene {
                 .get("door")
                 .filter(|d| d.is_object())
                 .map(|d| d.get("open") == Some(&Value::Bool(true)));
-            walls.push(Wall::new(
-                &wid,
-                [x + n[0], y + n[1], x + n[2], y + n[3]],
-                door,
-            ));
+            let sight = !matches!(
+                seg.get("blocks").and_then(Value::as_str),
+                Some("light" | "move")
+            );
+            walls.push(
+                Wall::new(&wid, [x + n[0], y + n[1], x + n[2], y + n[3]], door).seeing(sight),
+            );
         }
         Self {
             id: id.to_owned(),

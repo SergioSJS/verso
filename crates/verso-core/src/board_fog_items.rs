@@ -113,8 +113,20 @@ fn scene_of(v: &Value) -> Option<&Value> {
 
 impl super::Fogs {
     /// The fogged scenes among `els` (an element's id and its JSON: a
-    /// room's entries, or a file's nodes and drawn elements).
+    /// room's entries, or a file's nodes and drawn elements), seen by no
+    /// one: a scene with vision is covered whole (ADR 0121 T12, fails
+    /// closed).
     pub fn of<'a>(els: impl Iterator<Item = (&'a str, &'a Value)>) -> Self {
+        Self::of_seen(els, &crate::board_vision::Eyes::default())
+    }
+
+    /// [`Self::of`] for a viewer whose sight the server worked out
+    /// (`eyes`, ADR 0121 T12): a scene with vision is covered where it is
+    /// painted or neither in sight nor explored.
+    pub fn of_seen<'a>(
+        els: impl Iterator<Item = (&'a str, &'a Value)>,
+        eyes: &crate::board_vision::Eyes,
+    ) -> Self {
         let mut scenes: Vec<(&str, &Value, &Value)> = Vec::new();
         let mut winners: BTreeMap<&str, &Value> = BTreeMap::new();
         for (id, v) in els {
@@ -140,7 +152,12 @@ impl super::Fogs {
             .filter(|(_, _, s)| s.get(PLAYERS).is_some())
             .filter_map(|(_, _, s)| s.get("map").and_then(Value::as_str).map(str::to_owned))
             .collect();
-        if winners.is_empty() && scenes.iter().all(|(_, _, s)| s.get("fog").is_none()) {
+        let vision = |s: &Value| crate::board_vision::settings_of(s).is_some();
+        if winners.is_empty()
+            && scenes
+                .iter()
+                .all(|(_, _, s)| s.get("fog").is_none() && !vision(s))
+        {
             return Self {
                 scenes: Vec::new(),
                 withheld,
@@ -179,7 +196,8 @@ impl super::Fogs {
             let rect = rect_of(p);
             let read = by_scene.remove(id);
             let start = scene.get("fog");
-            if read.is_none() && start.is_none() && !every {
+            let sees = vision(scene);
+            if read.is_none() && start.is_none() && !every && !sees {
                 continue;
             }
             let mut read = read.unwrap_or_default();
@@ -191,18 +209,25 @@ impl super::Fogs {
                 read.items.clear();
             }
             read.items.sort_by(|a, b| (a.n, &a.id).cmp(&(b.n, &b.id)));
-            let Some(made) = made_of(id, &rect, start, read.items) else {
+            let Some(painted) = made_of(id, &rect, start, read.items) else {
                 continue;
+            };
+            let (made, seen) = if sees {
+                let seen = crate::board_vision::seen(eyes.scenes.get(id), &painted);
+                (Arc::clone(&seen.covered), Some(seen))
+            } else {
+                (painted, None)
             };
             let s = SceneFog {
                 id: id.to_owned(),
                 rect,
                 map: scene.get("map").and_then(Value::as_str).map(str::to_owned),
                 made,
+                seen,
             };
             // The same scene twice (the room's versions of its node): each
             // box tested (fails closed).
-            if s.covers() {
+            if s.covers() || s.seen.is_some() {
                 out.push(s);
             }
         }
@@ -215,12 +240,19 @@ impl super::Fogs {
     /// The fogged scenes of a board file: its nodes and its drawn elements.
     #[must_use]
     pub fn of_canvas(canvas: &Value) -> Self {
+        Self::of_canvas_seen(canvas, &crate::board_vision::Eyes::default())
+    }
+
+    /// [`Self::of_canvas`] for a viewer's `eyes` (ADR 0121 T12).
+    #[must_use]
+    pub fn of_canvas_seen(canvas: &Value, eyes: &crate::board_vision::Eyes) -> Self {
         let nodes = canvas["nodes"].as_array().into_iter().flatten();
         let drawn = canvas["verso"]["drawing"].as_array().into_iter().flatten();
-        Self::of(
+        Self::of_seen(
             nodes
                 .chain(drawn)
                 .filter_map(|n| Some((n.get("id")?.as_str()?, n))),
+            eyes,
         )
     }
 }
