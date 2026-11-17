@@ -535,6 +535,8 @@ mod tests_history;
 #[cfg(test)]
 mod tests_http;
 #[cfg(test)]
+mod tests_import_hidden;
+#[cfg(test)]
 mod tests_invite_join;
 #[cfg(test)]
 mod tests_join_big;
