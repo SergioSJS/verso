@@ -241,3 +241,59 @@ fn a_players_wall_put_is_refused_by_the_room_check() {
         );
     }
 }
+
+#[test]
+#[ignore = "a measurement for ADR 0121 item 7 (T8): cargo test -p verso-server measured_door_toggle -- --ignored --nocapture"]
+fn measured_door_toggle_at_four_thousand_segments() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        // The board of 4,000 segments, in the table's folder (the scene's node as the file holds it).
+        let board = json!({ "nodes": [frame_with(walls_of(4000))["customData"]["canvas"].clone()], "edges": [], "verso": { "version": 1 } });
+        let made = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": PATH, "base64": STANDARD.encode(board.to_string()) }),
+            )
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        let (mut second, _) = crate::tests_campaign::Win::open(&m.r, &m.admin, &m.id).await;
+        hear(&mut second, 300, &[]).await;
+        let runs = 200;
+        let change =
+            |n: usize| json!({ "board": PATH, "change": set("w00010", n % 2 == 0, false) });
+        let request = json!({ "id": 99999, "cmd": "table_doors_edit", "args": change(0) });
+        println!(
+            "MEASURE door toggle request: {} bytes",
+            request.to_string().len()
+        );
+        let first = m.owner.call("table_doors_edit", change(0)).await;
+        println!(
+            "MEASURE door toggle answer: {} bytes",
+            first.to_string().len()
+        );
+        let t = std::time::Instant::now();
+        for n in 1..=runs {
+            let r = m.owner.call("table_doors_edit", change(n)).await;
+            assert!(r.get("ok").is_some(), "{r}");
+        }
+        println!(
+            "MEASURE door toggle round trip, asker to server and back: {:?} each (mean of {runs}, this build: debug unless --release)",
+            t.elapsed() / runs as u32
+        );
+        let heard = hear(&mut second, 500, &[]).await;
+        let told = events(&heard, "table-doors");
+        println!(
+            "MEASURE door toggle event to the game master's other window: {} bytes, {} events",
+            told.first().map_or(0, |e| e.to_string().len()),
+            told.len()
+        );
+        // For comparison: what the scene node weighs, which a toggle no longer sends.
+        println!(
+            "MEASURE the scene node a toggle no longer sends: {} bytes",
+            frame_with(walls_of(4000))["customData"]["canvas"]
+                .to_string()
+                .len()
+        );
+    });
+}
