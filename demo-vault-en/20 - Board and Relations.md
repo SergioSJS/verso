@@ -86,6 +86,16 @@ On a scene, the **Open the scene** button (in the toolbar; on a phone, in the Bo
 
 The screen tells a screen reader how many tokens the scene has. The map picture comes whole, not cut into tiles; on a very large map, play on the board.
 
+### Walls and doors
+
+The game master draws a scene's **walls and doors** with the **Walls and doors** button (in the toolbar; on a phone, in the Board section of the ⋯ sheet). The editor is the game master's alone: a player is never given a wall or a door, not even a secret one.
+
+1. **Draw walls**: tap or click to put the first point, then more points to continue the line; each end snaps to the grid's half cells. **Esc** (or *End the line*) ends it. **Place a door** takes its two ends. **Select and move**: tap a wall or a door to pick it, drag an end or the middle; **Open and shut doors**: tap a door. A wall can **block** sight and light, only sight, only light or only movement; a door can be **locked** or **secret**.
+2. With the keyboard: **Tab** to the editor, the **arrows** move a crosshair (**Shift**: a whole cell), **Enter** acts where it is; in *Select*, **Alt** with the arrows moves the picked wall, **E** switches the end the arrows move, **Delete** removes it, **O** opens or shuts the door, **L** locks it, **S** marks it secret. Every button is also there to Tab to.
+3. The walls are kept in the scene's node, written **once, when a click, a key or a drag ends**, never while the pointer moves.
+4. **On a UniVerso, whether a door is open or locked is not written to the file**: it is the table's, kept on the server, and opening a door sends one tiny message (about 150 bytes) instead of the whole scene. The file's door only says how it **starts**: *Start like this* writes a door's current state to the file, and *Doors as in the file* starts them all again. In a folder with no table, there is no server to keep it, so the file keeps it.
+5. A scene made by a Watabou import already has its walls and doors in this form, ready to edit.
+
 ## Hiding from the players
 
 On a UniVerso the game master can hide **anything on the board** from what the players receive: a card, a pin, a drawing, an arrow. The **Hidden from players** button (the lock in the tools that come with a selection) hides what is selected and, pressed again, shows it; the **right-click menu** has the same, as **Hide from players** or **Show to players**. A hidden drawing shows to you with a **dashed outline and a lock** (not colour alone), and a screen reader says *Hidden from players*. The players receive nothing of it, not even the stroke. Whoever may do this is whoever could already mark a card secret.

@@ -198,6 +198,17 @@ Rules that follow from (a):
 
 ### The items
 
+**Standing rule: every algorithm the lightest and fastest.**
+`[DECIDED 2026-11-17]` (the maintainer, deciding Status item 18: *Verso must
+be lighter and faster than Foundry VTT and Roll20*). In every step of this
+layer, of two designs that serve, the one that sends fewer bytes, does less
+work per event and holds less in memory is built: a change of play state is
+a tiny message, not the document it belongs to; a drag is judged on release,
+not per pointer move; what is drawn is only what is in view; what is
+projected is projected again only when its input changed. A step that
+measures a cost it could have avoided records the measure and the cheaper
+design (item 7, "Measured" and "As built (T8)", is the first).
+
 1. **Storage, and the projection as an allowlist** (B1). A map stays a board
    (Q0 (a)). Everything the layer adds is a field under a node's `verso`
    key (the scene's, a token's) or under the top-level `verso` key, on node
@@ -754,6 +765,22 @@ Rules that follow from (a):
    served to a player (item 1). **Every wall blocks a player's token on a
    move, seen or not** (server check, pure geometry; Q14b). The editor is its
    own step (T8), before players move tokens.
+   `[DECIDED 2026-11-17]` **A door's open and locked state is play state,
+   kept in the server's database per table** (Status item 18 (b); the
+   maintainer's rule: every algorithm the lightest and fastest, "The items"
+   above), like the initiative list (item 12) and the explored area: a toggle
+   is one small message (the scene, the wall, open, locked), the scene's node
+   is not sent for it, and `open` and `locked` of the file's door are only
+   how the door **starts** (the default for a door the table has no state
+   for). The walls' geometry, each wall's `blocks`, a door's `secret` mark
+   and the door's existence stay in `verso.scene.walls` in the scene's node,
+   edited in preparation: while the game master draws or drags, the board
+   sends the scene **only on release** (a click, a key, the end of a drag),
+   never per pointer move. Only the game master toggles (a co-game-master,
+   when that role is built, the same); a player is never told a door's state,
+   locked or not, and a secret door is in no answer. Outside a table (a
+   folder with no accounts) there is no server's table to keep the state, so
+   it lives in the file's door as it would have.
    **Universal VTT import.** `[DECIDED 2026-11-15] Q11` — **yes** (the
    maintainer: *"Simmmm por favor! seria foda!"*), after the format's terms
    are checked (the format's source and terms are recorded here when
@@ -806,17 +833,129 @@ Rules that follow from (a):
    time for each player shadow, no byte of it to a player. A Watabou
    dungeon is a few hundred segments (tens of KB per toggle). Not measured:
    VM 107 and the phone (listed in `docs/reference/manual-checks.md`).
-   **The cap's case is hundreds of KB per toggle, the figure that sends the
-   format back to him.** Alternatives, none chosen (`[OPEN]`, item 18 of
-   Status): (a) keep the node and lower `WALLS_MOST` (1,000 segments is
-   about 70 KB a toggle); (b) a door's open and locked state is session
-   state, like the initiative and the explored area (item 1, 0012): kept
-   outside the file (the server's database, a tiny message per toggle), the
-   geometry staying in the node, edited rarely and in preparation; (c) the
-   walls in several entries of the room (one per room or per 250 segments,
-   a toggle sending about 13 KB), which needs an element of the room that
-   is not a node Obsidian shows. Any of them moves `verso.scene.walls`'
-   shape, so it is decided before T11 builds on it.
+   **The cap's case is hundreds of KB per toggle, the figure that sent the
+   format back to him**, and he chose (b) on 2026-11-17 (Status item 18).
+   The alternatives, as he had them: (a) keep the node and lower
+   `WALLS_MOST` (1,000 segments is about 70 KB a toggle); (b) a door's open
+   and locked state is session state, like the initiative and the explored
+   area (item 1, 0012): kept outside the file (the server's database, a tiny
+   message per toggle), the geometry staying in the node, edited rarely and
+   in preparation — **chosen**; (c) the walls in several entries of the room
+   (one per room or per 250 segments, a toggle sending about 13 KB), which
+   needs an element of the room that is not a node Obsidian shows. (b) moved
+   `verso.scene.walls`' shape only in what a door's `open` and `locked`
+   mean (a start, not the play); the cap stays 4,000 segments, because
+   walls are edited rarely and the editor sends the scene on release only.
+
+   **Measured again, after (T8 built, 2026-11-17; the same Mac, `tests_board_scene_walls.rs`,
+   `measured_door_toggle_at_four_thousand_segments`, `--ignored --nocapture`, a
+   debug build), the same 4,000-segment scene in a table's folder.** A door
+   toggled is `table_doors_edit`:
+
+   | What | Before (the node travels) | After (the table keeps it) |
+   |---|---|---|
+   | What the game master's window sends | 209,516 bytes of update | **149 bytes** (the request frame) |
+   | The answer | — | **62 bytes** |
+   | What the game master's other windows are sent | 279,356 bytes (`collab_update` frame) | **149 bytes** (the event, the change itself) |
+   | A player's shadow is re-projected | 6.3 ms release (30 ms debug) per shadow per toggle | **never**: the room is not touched |
+   | The round trip to the server and back | — | **0.43 ms** (mean of 200, debug) |
+   | What a player is told | nothing | nothing (no event, no frame: `tests_table_doors.rs`) |
+
+   About 1,400 times fewer bytes on the wire, no projection, no file
+   write. Not measured: VM 107 and the phone (`docs/reference/manual-checks.md`).
+
+   **As built (T8, 2026-11-17).** The game master's **Walls and doors**
+   editor (`app/ui/src/board/walls.ts` the pure format and edits,
+   `wallsLayer.tsx` the editor, `wallsDraw.ts` its drawing, `wallsStrings.ts`
+   the words in both languages, `useWalls.tsx` its place on the board): draw
+   walls (a chain of points, snapped to the grid's half cells, or whole units
+   with no grid), place a door (two ends), select and move (a wall, or one of
+   its ends), open and shut doors; for the picked wall its kind (`blocks`),
+   door or wall, open, locked, secret, and delete. Every act has a keyboard
+   form (arrows move a crosshair, Shift a whole cell, Enter acts, Alt with the
+   arrows moves the picked wall, E the end, O/L/S/Delete) and a labelled
+   button; on a phone it is a verb of the ⋯ sheet and the buttons are 44 px.
+   Only the game master (the seat the window was told; outside a table,
+   whoever may edit the board) has the button; a player has none. The walls
+   are drawn on the grid's canvas, once a frame, only what is in view, and
+   only while the editor is open. **A change is written once, when a click, a
+   key or a drag ends** (a dragged wall is a ghost until release), and where
+   it belongs (`walls.ts` `split`, a pure function with its tests): the walls'
+   geometry, kinds and a door's `secret` mark to the scene's `verso.scene.walls`
+   in the file; a door's open and locked state, at a table of a server, to the
+   server (below), the file's door left exactly as it was. Outside a table
+   the state is the file's door, as the item first said.
+
+   The table's keeping, as the initiative list's (item 12): schema **28**,
+   `table_doors` (folder, table root, board, scene, wall, open, locked), one
+   row per door ever toggled, a door with no row as its file starts it; at
+   most 20,000 rows per table; the paths follow a rename or a move and go
+   with a deletion or the bin, and the rows go when the table is undone. Two
+   commands through the contract (`crates/verso-contract/src/table_doors.rs`,
+   `crates/verso-server/src/table_doors.rs`): `table_doors` (the board's kept
+   doors) and `table_doors_edit` (`set` a door's open and locked, `forget` one,
+   `reset` the board's), **both the game master's alone** (`ManageTable`): a
+   player's read and change are refused, so no door's state, locked above all,
+   is told to one, and a phone's paired window is refused too. The event
+   `table-doors` carries the change itself to the game master's **other**
+   windows only (a window's seat, not a list of who is a player; never the
+   asker, never a share, never a player), so they show it as it comes without
+   asking. The window side: `app/ui/src/play/doors.ts` (the host), the
+   harness's `tableDoors.ts`, the commands' permissions in `build.rs` and
+   `capabilities/default.json`. *Start like this* writes a door's current
+   state to the file as its start and forgets the table's; *Doors as in the
+   file* forgets every door of the board.
+
+   **Generalising 0120's `verso.walls`** (the amendment to 0120 item 3 that
+   this item records): a Watabou import now writes each scene's own
+   `verso.scene.walls` (`app/ui/src/watabou/sceneWalls.ts`): a dungeon's
+   lines and doors, a house's per floor, relative to the scene's corner, in
+   the editor's format; a door's generator number read as before (a door, a
+   portcullis and a special door shut, an arch or an opening open, a locked
+   and a secret one marked, stairs left out; a house's door and entrance shut,
+   a doorway and an opening open). The import's own record (the top-level
+   `verso.walls`: the generator's numbers, the windows, the floors' boxes,
+   the turned picture's matrix) is **kept as it was** and nothing reads it,
+   so the existing tests and the import's metadata stand. An old board opens
+   as it was and is **not rewritten**: its top-level `verso.walls` stays as
+   read, and its scenes simply have no walls in the editor.
+
+   **Canaries** (a visibility leak is BLOCKING), each seen failing with its
+   check removed: `tests_board_scene_walls.rs`, **fifty wall edits and fifty
+   door toggles by the game master send a player's shadow, and a player who
+   only reads, no message at all**; **a player's wall put or door toggle in
+   the room is refused**, at the room's check and in a real room (the check
+   removed at its four layers: the edit goes through); `tests_table_doors.rs`,
+   **a locked or secret door is in no answer a player gets** (the dashboard,
+   the initiative list, the pins, the log, `read_text`, `read_file_text`,
+   `sync_read`, `table_doors`; the wall ids are the canaries), only the game
+   master reads or changes the doors (the check removed: a player reads a
+   locked door), fifty toggles tell the game master's other window each and
+   a player none (the event to every window: a player hears it), the board's
+   file is not written, the rows follow a renamed board and go with a deleted
+   one, and the table's bound. The window's `walls.test.mjs` shows a toggle
+   never reaching the file (the split removed: the file takes the toggle),
+   and `e2e/board-walls.spec.mjs` the same in the window against the harness
+   (the file written at a table: the spec fails).
+
+   **Chosen in the code**, `[PROPOSED]` details taken as proposed, his to
+   change: (1) the read `table_doors` is refused to a player, not answered
+   empty; (2) the hot path of a toggle reads no file of the folder (the board
+   is judged by the table's veil and its extension), so a row for a board that
+   does not exist is harmless and bounded; (3) opening a locked door unlocks
+   it (the game master's own hand), and locking one shuts it; (4) the walls'
+   cap stays 4,000 segments, since walls are edited rarely and sent on release
+   only; (5) a scene whose `walls` is a later version or not an object is not
+   offered to the editor and is never overwritten; (6) the editor's bar is at
+   the foot of the board, at the top on a phone (whose own tools sit at the
+   foot); (7) *Start like this* and *Doors as in the file* are mine, the way
+   the file's start is edited at a table; (8) a window of a kind that is not a
+   game master's (a co-game-master, when that role is built, is one) is not
+   sent `table-doors` by default; (9) the windows of a table with no server
+   have no table, so the harness and the host answer *no table* and the
+   editor keeps the state in the file. `[OPEN]` (Status item 19): whether the
+   editor offers, by an act of the user with a visible result, to bring an
+   old board's top-level `verso.walls` into its scenes.
 
 8. **Manual fog.** `[PROPOSED]` tools: the game master covers and reveals
    with rectangle, polygon, brush and cells (room-from-walls once walls
@@ -1806,7 +1945,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
@@ -1830,9 +1969,10 @@ in its item; nothing here is decided until he answers):
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
 | 16 | Lit outlines implying where an unseen light stands: accepted or not (`[OPEN]`) | item 11 | T13 |
 | 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3) | item 5 | T10 |
-| 18 | **The walls' format at the cap**: a door toggle sends the whole scene node, 0.28 MB at 4,000 segments (item 7, "Measured"): keep and lower the bound, keep a door's state outside the file, or split the walls into several entries of the room | item 7 | T8's editor, T11 |
+| 18 | ~~**The walls' format at the cap**: a door toggle sends the whole scene node, 0.28 MB at 4,000 segments~~ **Decided 2026-11-17: (b)** — a door's open and locked state is play state kept in the server's database per table, a tiny message per toggle; the walls' geometry stays in `verso.scene.walls`, sent on release only (the maintainer, with the rule *every algorithm the lightest and fastest*: "The items", item 7) | item 7 | T8 built |
+| 19 | An old board's top-level `verso.walls` (the 0120 import's record): whether the editor offers to bring it into the scenes, by an act of the user with a visible result (`[OPEN]`; the import's new boards already carry scene walls) | item 7 | T9, T11 |
 
-Items 1–10 are the ones the coordinating session named; 11–18 are the
+Items 1–10 are the ones the coordinating session named; 11–19 are the
 second reading's other questions for him.
 
 - **Q0** a scene — a `group` with `verso.scene` plus its play view; a scene

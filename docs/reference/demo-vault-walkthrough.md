@@ -2415,6 +2415,17 @@ Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraph *Uma janel
 5. Before any scene is served to that player it says *Esperando o mestre mostrar uma cena…* and opens the scene when it comes. After an hour it says the view ended. Level: U.
 6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 26 says the new part. Level: A.
 
+## Walls and doors (lesson 20, ADR 0121 T8, 2026-11-17)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Paredes e portas* / *Walls and doors*. Automated: `e2e/board-walls.spec.mjs` (desktop and phone), `test/walls.test.mjs`, `test/watabou.test.mjs` and `test/watabouHouse.test.mjs` (the import's scene walls), and the server's canaries in `tests_table_doors.rs` and `tests_board_scene_walls.rs`.
+
+1. On a board with a scene, **Paredes e portas** (toolbar; on a phone, the ⋯ sheet's Board section) opens the editor. **Desenhar paredes**: two clicks or taps make a wall snapped to the grid's half cells; Esc ends the line; the file's scene gains `verso.scene.walls` once per finished gesture, never while the pointer moves. **Pôr porta**, **Selecionar e mover** (drag an end or the middle) and **Abrir e fechar portas** (tap) work the same. Level: U.
+2. With the keyboard alone: Tab to the editor, the arrows move a crosshair (Shift: a whole cell), Enter acts; Alt with the arrows moves the picked wall; **O** opens or shuts, **L** locks, **S** marks secret, Delete removes. Every button is reachable by Tab and each is 44 px on a phone. Level: U.
+3. In a folder with no table, a toggled door's state is written to the file. At a table of a UniVerso, it is **not**: the board's file is unchanged, the game master's other window shows the door's new state, and **Começar assim** / **Portas como no arquivo** write it to the file or forget it. Level: U (the harness plays the server), A (a real one).
+4. A player has no **Paredes e portas** button, and is never sent a wall, a door's state, a secret door or a locked one (the server's canaries). Level: S.
+5. An imported Watabou dungeon or house: each scene already holds its walls and doors in the editor (open it and see them); an old board's top-level `verso.walls` opens as it was and is not rewritten. Level: U.
+6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`, and every door of a deleted table folder in `tests_folder_bin_leaks.rs`; E: `e2e-server/zz-folder-delete.spec.mjs` (Docker); U: `test/folderBin.test.mjs`.

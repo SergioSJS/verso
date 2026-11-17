@@ -58,6 +58,15 @@ in the real app.
 - [ ] **VoiceOver** (A, the Mac): each row is read as a checkbox named after the character; Alt with the arrow keys moves it and says its place; the eye says whether players see the entry; a player's list is read as read-only checks.
 - [ ] **The server before the apps** (A, at the next release): the server's schema moved to 27 (`table_initiative`); update servers first, then apps.
 
+### Walls and doors (ADR 0121 T8, V.55, feat/after-beta3, 2026-11-17)
+
+- [ ] **The measurement on VM 107** (A, a table on the UniVerso of VM 107 with a 4,000-segment scene, the game master's installed beta): toggle a door ten times; the server's log or a proxy shows one message of about 150 bytes each (the harness measured 149 bytes and 0.43 ms in a debug build on the Mac), and no `collab_update` of the scene. Record the bytes and the time in ADR 0121 item 7, *Measured*.
+- [ ] **The measurement on the phone** (A, 390 × 844, the game master's phone on the same table): draw twenty walls and toggle ten doors; nothing stutters (the editor draws only what is in view), and a toggle shows on the Mac's window at once.
+- [ ] **A real second game-master window** (A, the Mac and the phone, both the game master): a door opened on one is shown opened on the other without a reload; a player's phone is told nothing (no event, no wall).
+- [ ] **A finger on the phone** (A, 390 × 844 and sideways): *Paredes e portas* from the ⋯ sheet; tap draws and places; dragging an end or the middle of a wall moves it and writes once on release; the editor's bar (at the top on a phone) does not cover the map's controls and every button is easy to touch.
+- [ ] **VoiceOver** (A, the Mac): the editor is read as a group named *Editor de paredes e portas da cena*; each action is announced politely (*Parede acrescentada*, *Porta aberta*); the picked wall is read with its kind and place.
+- [ ] **The server before the apps** (A, at the next release): the server's schema moved to 28 (`table_doors`); update servers first, then apps.
+
 ### The play view and "Bring everyone here" (ADR 0121 T7a and T7b, V.55, feat/after-beta3, 2026-11-16)
 
 - [ ] **Two real devices** (A, the Mac as the game master and the phone as a player on a UniVerso table, the installed beta): *Trazer todos para cá* on the Mac moves the phone's camera to the same place; the phone says *O mestre moveu a sua visão* and *Voltar para onde eu estava* returns it; a hidden card of the Mac's is nowhere on the phone, at the place or in the play view.

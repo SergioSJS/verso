@@ -86,6 +86,16 @@ Numa cena, o botão **Abrir a cena** (na barra de ferramentas; no celular, na se
 
 A tela diz, para o leitor de tela, quantos tokens a cena tem. A imagem do mapa vem inteira, sem cortar em ladrilhos; num mapa muito grande, jogue pelo board.
 
+### Paredes e portas
+
+O mestre desenha as **paredes e portas** de uma cena com o botão **Paredes e portas** (na barra de ferramentas; no celular, na seção Board da folha ⋯). O editor é só do mestre: um jogador nunca recebe uma parede nem uma porta, nem mesmo a secreta.
+
+1. **Desenhar paredes**: toque ou clique para pôr o primeiro ponto e em outros pontos para continuar a linha; cada ponta se prende às meias células da grade. **Esc** (ou *Terminar a linha*) a termina. **Pôr porta** pede as duas pontas. **Selecionar e mover**: toque numa parede ou porta para escolher, arraste uma ponta ou o meio; **Abrir e fechar portas**: toque numa porta. Uma parede pode **bloquear** visão e luz, só visão, só luz ou só movimento; uma porta pode ser **trancada** ou **secreta**.
+2. Pelo teclado: **Tab** até o editor, as **setas** movem uma mira (**Shift**: uma célula inteira), **Enter** age onde ela está; em *Selecionar*, **Alt** com as setas move a parede escolhida, **E** troca a ponta que as setas movem, **Delete** a apaga, **O** abre ou fecha a porta, **L** tranca, **S** marca secreta. Todos os botões também estão lá para o Tab.
+3. As paredes ficam no nó da cena, gravadas **uma vez, quando um clique, uma tecla ou um arraste termina**, nunca enquanto o ponteiro se move.
+4. **Num UniVerso, se uma porta está aberta ou trancada não vai para o arquivo**: é da mesa, fica no servidor, e abrir uma porta manda uma mensagem minúscula (uns 150 bytes) em vez da cena inteira. A porta do arquivo só diz como ela **começa**: *Começar assim* grava o estado atual de uma porta no arquivo, e *Portas como no arquivo* faz todas recomeçarem. Numa pasta sem mesa não há servidor para guardar, então o arquivo guarda.
+5. Uma cena feita por uma importação do Watabou já traz suas paredes e portas assim, prontas para editar.
+
 ## Esconder dos jogadores
 
 Num UniVerso, o mestre pode esconder do que os jogadores recebem **qualquer coisa do board**: um cartão, um alfinete, um desenho, uma seta. O botão **Escondido dos jogadores** (o cadeado nas ferramentas que aparecem com a seleção) esconde o que está selecionado e, apertado de novo, mostra; o **menu do botão direito** tem o mesmo, como **Esconder dos jogadores** ou **Mostrar aos jogadores**. Um desenho escondido aparece para você com um **contorno tracejado e um cadeado** (não só uma cor), e o leitor de tela diz *Escondido dos jogadores*. Os jogadores não recebem nada dele, nem o traço. Quem pode fazer isto é quem já podia marcar um cartão como secreto.
