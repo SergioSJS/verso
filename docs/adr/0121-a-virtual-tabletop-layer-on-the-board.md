@@ -1062,7 +1062,7 @@ Rules that follow from (a):
     token); the game master orders the list by hand (drag, or keys);
     "clear the checks" starts the list again; rolling initiative stays the
     Table's ordinary dice (0088, 0107); ticking an entry writes nothing to
-    the log. Where the list is kept: `[PROPOSED]` as recommended under Q9
+    the log. Where the list is kept: `[DECIDED 2026-11-16]` (*"No servidor, por mesa"*) as recommended under Q9
     when it was asked — the server's database per table, as the log (0107
     item 5 as decided); for a local folder, outside the tree (0011), as item
     8; "Add to note" for a record — his answer reshaped the tracker and did
@@ -1286,8 +1286,8 @@ Rules that follow from (a):
       encounters, kept area templates, game-system presets beyond 0015,
       sound moods (0116's later items).
 
-19. **The token maker** (Q2, his request; `[PROPOSED]`, his to confirm
-    before T4b). As Atlas has (*"Tokens from images, with a ring, crop,
+19. **The token maker** (Q2, his request; `[DECIDED 2026-11-16]` as
+    proposed, *"Como proposto"*). As Atlas has (*"Tokens from images, with a ring, crop,
     default size"*, the survey): from a picture of the folder (or one
     dropped in), the game master — or a player for their own note — places
     a **round crop** (pan and zoom inside a circle) and a **border** (a ring:
@@ -1355,7 +1355,7 @@ Rules that follow from (a):
     | Role | Sees fog and walls | Edits inside a scene | Moves a token | Uploads tiles | Pauses |
     |---|---|---|---|---|---|
     | The table's game master (the folder's owner, 0110) | yes | yes | any | yes | yes |
-    | A co-game-master (an editor of the folder, served it whole: 0110, 0113 C3) | yes (as today, served the folder whole) | `[DECIDED 2026-11-16]` yes | `[DECIDED 2026-11-16]` any | `[DECIDED 2026-11-16]` no | `[DECIDED 2026-11-16]` no |
+    | A co-game-master — `[DECIDED 2026-11-16]` **a role the game master marks at a table**, beside player (a folder editor at a table stays a player, as 0113's seats say; the first reading, "an editor of the folder", contradicted them and is withdrawn); to build before T10 | yes (as today, served the folder whole) | `[DECIDED 2026-11-16]` yes | `[DECIDED 2026-11-16]` any | `[DECIDED 2026-11-16]` no | `[DECIDED 2026-11-16]` no |
     | A table player | no (item 1) | no (item 5) | their own (`MoveToken`) | no | no |
     | The folder's owner, on a board outside any table | `[DECIDED 2026-11-16]` the game master of its scenes | yes | any | yes | yes |
     | A capped device (the owner's paired phone, 0117) | as its capped role | as its capped role | as its capped role | no | as its capped role |
@@ -1555,8 +1555,8 @@ in its item; nothing here is decided until he answers):
 | 5 | **The drawn-dungeon rule**: no fog on a drawn dungeon until its import writes one group per room (cost: 0120's importer, S–M) | item 8, Q13 | T11 |
 | 6 | ~~Readers' "new things start hidden" mode: wanted or not~~ **decided 2026-11-16**: a toggle for the game master, built in T5 | item 6 | — |
 | 7 | **Q20's "nor translated"** and the record of which Atlas files a PR read | item 17 | the first PR that reads Atlas's source |
-| 8 | **The token maker's visuals** (round crop, ring, where the file goes) | item 19 | T4b |
-| 9 | **Where the initiative list is kept** (the server's database per table; outside the tree locally) | item 12 | T6 |
+| 8 | ~~The token maker's visuals~~ **Decided 2026-11-16**: as proposed (round crop, ring, a new file beside the note) | item 19 | T4b |
+| 9 | ~~Where the initiative list is kept~~ **Decided 2026-11-16**: the server's database per table; outside the tree locally | item 12 | T6 |
 | 10 | **Whether T11–T13 gate the V1 release** (V.55 sits in "What blocks V1 release"; two XL steps and one L–XL) | Order and size; roadmap V.55 | the next release planning |
 | 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) | items 1, 8, 15 | T12 |
 | 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) | item 8 | T12 |
