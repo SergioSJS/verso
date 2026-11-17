@@ -55,6 +55,8 @@ export const ICO = {
   reader: "M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 9.7a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4z",
   close: "M4 4l8 8M12 4l-8 8",
   menu: "M2.5 4h11M2.5 8h11M2.5 12h11",
+  /** The walls and doors editor: a brick wall (ADR 0121 item 7, T8). */
+  walls: "M2.5 3.5h11v9h-11zM2.5 6.5h11M2.5 9.5h11M6.5 3.5v3M10 6.5v3M6.5 9.5v3",
   /** The ruler: a slanted rule with its ticks (ADR 0121 item 3). */
   ruler: "M2 11.5 11.5 2l2.5 2.5L4.5 14zM5 8.5l1.5 1.5M7 6.5l1.5 1.5M9 4.5l1.5 1.5",
   /** A floor plan: a map's tracing (ADR 0120). */

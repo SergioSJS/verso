@@ -31,6 +31,8 @@ export type VerbDeps = {
   /** The ruler (ADR 0121 item 3), for anyone who sees a scene with a grid;
    *  none when no scene has one. */
   ruler?: { label: string; on: boolean; toggle: () => void } | undefined;
+  /** The wall and door editor (ADR 0121 item 7, T8), for the game master. */
+  walls?: { label: string; on: boolean; toggle: () => void } | undefined;
   /** An imported map's tracing (ADR 0120): its name, whether shown, and
    *  the switch; none when the board has none. */
   tracing?: { label: string; shown: boolean; toggle: () => void } | undefined;
@@ -76,6 +78,7 @@ export function boardVerbs(d: VerbDeps): BoardVerb[] {
     if (d.tracing) verbs.push({ id: "tracing", label: d.tracing.label, icon: ICO.trace, run: d.tracing.toggle, pressed: d.tracing.shown });
   }
   if (d.ruler) verbs.push({ id: "ruler", label: d.ruler.label, icon: ICO.ruler, run: d.ruler.toggle, pressed: d.ruler.on });
+  if (d.walls) verbs.push({ id: "walls", label: d.walls.label, icon: ICO.walls, run: d.walls.toggle, pressed: d.walls.on });
   if (d.play) verbs.push(...d.play);
   verbs.push(
     { id: "search", label: s.search, icon: ICO.search, run: d.search },

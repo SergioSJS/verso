@@ -1,0 +1,238 @@
+// The walls and doors of a scene (ADR 0121 item 7, step T8; Status item 18
+// (b)): the format `verso.scene.walls`, what is kept as read, the edits, and
+// above all where a change goes — a door's open and locked state to the
+// table's server (one tiny message), everything else to the file — so a door
+// toggled never sends the scene's whole node (0.28 MB at the 4,000-segment
+// cap). Also the words in both languages and what the editor draws.
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/walls.ts", "src/board/wallsStrings.ts", "src/board/wallsDraw.ts", "src/board/scene.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/walls",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const w = await import("./.bundles/walls/walls.mjs");
+const { wallStrings } = await import("./.bundles/walls/wallsStrings.mjs");
+const { drawWalls } = await import("./.bundles/walls/wallsDraw.mjs");
+const sc = await import("./.bundles/walls/scene.mjs");
+
+const FILE = {
+  version: 1,
+  segments: [
+    { id: "a", line: [0, 0, 100, 0] },
+    { id: "b", line: [100, 0, 200, 0], blocks: "move" },
+    { id: "d", line: [200, 0, 300, 0], door: {} },
+    { id: "l", line: [300, 0, 400, 0], door: { locked: true } },
+    { id: "s", line: [400, 0, 500, 0], door: { secret: true, open: true } },
+    { id: "z", line: [1, 2, 3], whatever: true },
+  ],
+  note: "kept",
+};
+
+describe("The format", () => {
+  test("read as it is, written back as it was: unknown keys and segments kept", () => {
+    const ws = w.wallsOf(FILE);
+    assert.equal(ws.list.length, 5);
+    assert.equal(ws.foreign.length, 1);
+    assert.deepEqual(w.wallsData(ws), { ...FILE, segments: [...FILE.segments.slice(0, 5), FILE.segments[5]] });
+    assert.ok(w.sameWalls(ws, w.wallsOf(w.wallsData(ws))));
+  });
+
+  test("a door's keys are written only when true", () => {
+    const ws = w.wallsOf(FILE);
+    const d = ws.list.find((x) => x.id === "d");
+    assert.deepEqual(w.wallData(d), { id: "d", line: [200, 0, 300, 0], door: {} });
+    assert.deepEqual(w.wallData(ws.list.find((x) => x.id === "s")).door, { open: true, secret: true });
+    assert.deepEqual(w.wallData(ws.list.find((x) => x.id === "b")), { id: "b", line: [100, 0, 200, 0], blocks: "move" });
+  });
+
+  test("nothing there is nothing written; a later version or another shape is left alone", () => {
+    assert.equal(w.wallsData(w.noWalls()), null);
+    assert.deepEqual(w.restWith({ other: 1, walls: { version: 1, segments: [] } }, w.noWalls()), { other: 1 });
+    assert.equal(w.readable(undefined), true);
+    assert.equal(w.readable({ version: 1, segments: [] }), true);
+    assert.equal(w.readable({ segments: [] }), true);
+    assert.equal(w.readable({ version: 2, segments: [] }), false);
+    assert.equal(w.readable([["zqwall"]]), false);
+    assert.equal(w.readable("walls"), false);
+  });
+
+  test("the scene's other keys are kept when walls are written", () => {
+    const rest = { fog: { outline: "x" }, lights: [1] };
+    const out = w.restWith(rest, w.add(w.noWalls(), w.make("k", [0, 0], [50, 0], false)));
+    assert.deepEqual(Object.keys(out).sort(), ["fog", "lights", "walls"]);
+    assert.deepEqual(out.fog, rest.fog);
+    // And through the scene's own writing and reading.
+    const scene = sc.sceneOf({ type: "group", verso: { scene: { grid: { type: "square", size: 50 }, ...out } } }, "en");
+    assert.deepEqual(w.wallsData(w.wallsOf(scene.rest.walls)).segments[0], { id: "k", line: [0, 0, 50, 0] });
+  });
+});
+
+describe("The edits", () => {
+  test("a wall of no length is no wall; a door starts shut; the cap holds", () => {
+    assert.equal(w.make("x", [5, 5], [5, 5], false), null);
+    assert.deepEqual(w.make("x", [0, 0], [5, 0], true).door, { open: false, locked: false, secret: false });
+    let ws = w.noWalls();
+    ws = { ...ws, list: Array.from({ length: w.WALLS_MOST }, (_, i) => w.make(`w${i}`, [0, i], [9, i], false)) };
+    assert.equal(w.add(ws, w.make("more", [0, 0], [1, 1], false)), null);
+  });
+
+  test("opening a locked door unlocks it; a wall is no door", () => {
+    const ws = w.wallsOf(FILE);
+    const t = w.toggleDoor(ws, "l");
+    assert.deepEqual(t.list.find((x) => x.id === "l").door, { open: true, locked: false, secret: false });
+    assert.deepEqual(w.toggleDoor(ws, "a"), ws);
+  });
+
+  test("ends snap to the grid's half cells, or whole units with none; arrows step on the lattice", () => {
+    const g = sc.defaultGrid("en", "square", 50);
+    assert.deepEqual(w.snapWall(g, [26, 74]), [25, 75]);
+    assert.deepEqual(w.snapWall(null, [3.6, 4.2]), [4, 4]);
+    assert.deepEqual(w.stepWall(g, "ArrowRight", false, [25, 25]), [50, 25]);
+    assert.deepEqual(w.stepWall(g, "ArrowDown", true, [25, 25]), [25, 75]);
+    assert.equal(w.stepWall(g, "a", false, [0, 0]), null);
+  });
+
+  test("a wall is found near a point, a door winning a tie; an end near an end", () => {
+    const ws = w.wallsOf({ version: 1, segments: [{ id: "a", line: [0, 0, 100, 0] }, { id: "d", line: [0, 0, 100, 0], door: {} }] });
+    assert.equal(w.wallAt(ws.list, [50, 5], 14).id, "d");
+    assert.equal(w.wallAt(ws.list, [50, 50], 14), null);
+    assert.equal(w.endAt(ws.list[0], [3, 3], 14), 0);
+    assert.equal(w.endAt(ws.list[0], [97, 3], 14), 1);
+    assert.equal(w.endAt(ws.list[0], [50, 3], 14), null);
+  });
+});
+
+describe("Where a change goes", () => {
+  const file = w.wallsOf(FILE);
+  const played = new Map([["l", { open: true, locked: false }]]);
+
+  test("withPlay: a door the table keeps has the table's state, the rest the file's", () => {
+    const eff = w.withPlay(file, played);
+    assert.deepEqual(eff.list.find((x) => x.id === "l").door, { open: true, locked: false, secret: false });
+    assert.deepEqual(eff.list.find((x) => x.id === "d").door, { open: false, locked: false, secret: false });
+    assert.equal(w.withPlay(file, new Map()), file);
+  });
+
+  test("a toggle is the table's alone: the file is not touched", () => {
+    const eff = w.withPlay(file, played);
+    const { file: out, plays } = w.split(file, played, w.toggleDoor(eff, "d"));
+    assert.ok(w.sameWalls(out, file), "the file's walls are as they were");
+    assert.deepEqual(plays, [{ wall: "d", state: { open: true, locked: false } }]);
+  });
+
+  test("locking, unlocking and opening a played door are the table's too", () => {
+    const eff = w.withPlay(file, played);
+    const locked = { ...eff, list: eff.list.map((x) => (x.id === "l" ? { ...x, door: { ...x.door, locked: true, open: false } } : x)) };
+    const r = w.split(file, played, locked);
+    assert.ok(w.sameWalls(r.file, file));
+    assert.deepEqual(r.plays, [{ wall: "l", state: { open: false, locked: true } }]);
+  });
+
+  test("a wall drawn or moved is the file's alone: no message to the table", () => {
+    const eff = w.withPlay(file, played);
+    const moved = w.moveWall(eff, "a", { line: [0, 50, 100, 50] });
+    const r = w.split(file, played, moved);
+    assert.deepEqual(r.plays, []);
+    assert.deepEqual(r.file.list.find((x) => x.id === "a").line, [0, 50, 100, 50]);
+    const added = w.add(eff, w.make("n", [0, 0], [9, 0], false));
+    assert.deepEqual(w.split(file, played, added).plays, []);
+  });
+
+  test("the file keeps each door's own state; the secret mark is the file's", () => {
+    const eff = w.withPlay(file, played);
+    const flipped = { ...eff, list: eff.list.map((x) => (x.id === "d" ? { ...x, door: { open: true, locked: false, secret: true } } : x)) };
+    const r = w.split(file, played, flipped);
+    assert.deepEqual(r.file.list.find((x) => x.id === "d").door, { open: false, locked: false, secret: true });
+    assert.deepEqual(r.plays, [{ wall: "d", state: { open: true, locked: false } }]);
+    assert.deepEqual(r.file.list.find((x) => x.id === "l").door, { open: false, locked: true, secret: false }, "the file's own, not the table's");
+  });
+
+  test("a door made new starts shut in the file with nothing kept; one removed, or made a wall, is forgotten", () => {
+    const eff = w.withPlay(file, played);
+    const fresh = w.add(eff, w.make("n", [0, 0], [9, 0], true));
+    const a = w.split(file, played, fresh);
+    assert.deepEqual(a.plays, []);
+    assert.deepEqual(a.file.list.find((x) => x.id === "n").door, { open: false, locked: false, secret: false });
+    const gone = w.remove(eff, "l");
+    assert.deepEqual(w.split(file, played, gone).plays, [{ wall: "l", state: null }]);
+    const wall = w.asDoor(eff, "l", false);
+    assert.deepEqual(w.split(file, played, wall).plays, [{ wall: "l", state: null }]);
+  });
+
+  test("the message of a toggle is tiny and the scene's node is not (the decision's point, at the cap)", () => {
+    const big = { version: 1, segments: Array.from({ length: w.WALLS_MOST }, (_, i) => ({ id: `w${String(i).padStart(5, "0")}`, line: [i % 80 * 25 + 12.5, Math.floor(i / 80) * 25 + 0.5, i % 80 * 25 + 37.5, Math.floor(i / 80) * 25 + 0.5], ...(i % 10 === 0 ? { door: {} } : {}) })) };
+    const node = JSON.stringify({ type: "group", verso: { scene: { walls: big } } });
+    const ws = w.wallsOf(big);
+    const { plays } = w.split(ws, new Map(), w.toggleDoor(ws, "w00010"));
+    const message = JSON.stringify({ table: "", board: "Cripta.canvas", change: { kind: "set", scene: "k3f9ax", wall: plays[0].wall, ...plays[0].state } });
+    assert.ok(node.length > 200_000, `the node is ${node.length} bytes`);
+    assert.ok(message.length < 140, `the toggle is ${message.length} bytes`);
+  });
+});
+
+describe("An import's walls as a scene's", () => {
+  test("lines and doors relative to the scene's corner; stairs left out; types read as the generator's", () => {
+    const raw = {
+      lines: [[110, 120, 210, 120], "bad", [1, 2]],
+      doors: [
+        { line: [210, 120, 260, 120], type: 1 },
+        { line: [10, 20, 60, 20], type: 2 },
+        { line: [10, 20, 60, 20], type: 3 },
+        { line: [10, 20, 60, 20], type: 6 },
+        { line: [10, 20, 60, 20], type: 7 },
+        { line: [10, 20, 60, 20], type: 4 },
+      ],
+    };
+    const out = w.fromWatabou(raw, [10, 20]);
+    assert.equal(out.length, 6);
+    assert.deepEqual(out[0].line, [100, 100, 200, 100]);
+    assert.deepEqual(out.slice(1).map((x) => x.door), [
+      { open: false, locked: false, secret: false },
+      { open: true, locked: false, secret: false },
+      { open: false, locked: false, secret: true },
+      { open: false, locked: true, secret: false },
+      { open: false, locked: false, secret: false },
+    ]);
+    assert.equal(new Set(out.map((x) => x.id)).size, out.length);
+  });
+
+  test("never more than the cap", () => {
+    const lines = Array.from({ length: w.WALLS_MOST + 50 }, (_, i) => [0, i, 9, i]);
+    assert.equal(w.fromWatabou({ lines }, [0, 0]).length, w.WALLS_MOST);
+  });
+});
+
+describe("The words and the drawing", () => {
+  test("every word in both languages, the same ones", () => {
+    const pt = wallStrings("pt-BR");
+    const en = wallStrings("en");
+    assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
+    for (const k of Object.keys(en)) {
+      if (typeof en[k] === "string") assert.ok(en[k].length > 0 && pt[k].length > 0, k);
+    }
+    assert.notEqual(pt.walls, en.walls);
+    assert.equal(w.describe(w.wallsOf(FILE).list[3], { wall: "wall", door: "door", open: "open", shut: "shut", locked: "locked", secret: "secret", blocks: en.blocks }, (p) => `${p}`), "door, shut, locked: 300,0 → 400,0");
+  });
+
+  test("it draws only what is in view, and says how long it took", () => {
+    let strokes = 0;
+    const ctx = new Proxy({ canvas: { dataset: {} } }, { get: (t, k) => (k in t ? t[k] : k === "stroke" ? () => strokes++ : () => undefined), set: () => true });
+    const scenes = [{ id: "s", box: { x: 0, y: 0, width: 10000, height: 10000 }, list: w.wallsOf(FILE).list }];
+    const look = { scene: null, picked: null, end: null, cursor: null, preview: [], ghost: null };
+    const ms = drawWalls(ctx, scenes, look, { scrollX: 0, scrollY: 0, zoom: 1, width: 1000, height: 800 }, 1);
+    assert.ok(ms >= 0);
+    const inView = strokes;
+    assert.ok(inView > 0);
+    strokes = 0;
+    drawWalls(ctx, scenes, look, { scrollX: -5000, scrollY: -5000, zoom: 1, width: 1000, height: 800 }, 1);
+    assert.equal(strokes, 0, "walls out of view are not drawn");
+  });
+});

@@ -1,0 +1,225 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The wall and door editor (ADR 0121 item 7, step T8), as lesson 20's
+// "Walls and doors" teaches it: the game master draws walls, places doors,
+// picks and moves them, opens and shuts doors, by pointer, touch and
+// keyboard, from a button on a desktop and from the ⋯ sheet on a phone
+// (390 x 844). Outside a table everything is written to the board's file
+// (`verso.scene.walls`); at a table of a server the walls still are, but a
+// door's open and locked state is the server's — one small message per
+// toggle (`window.__harness.doors.sent`), the file untouched — and a player
+// is offered no editor at all. The server's rules and canaries are
+// `crates/verso-server/src/tests_table_doors.rs` and `tests_board_scene_walls.rs`.
+
+import { test, expect } from "./fixtures.mjs";
+
+function layout(value, depth = 0) {
+  const scalar = (v) => v === null || typeof v !== "object";
+  const tab = (n) => "\t".repeat(n);
+  if (Array.isArray(value)) {
+    if (value.every(scalar)) return `[${value.map((v) => layout(v, depth + 1)).join(",")}]`;
+    return `[\n${value.map((v) => tab(depth + 1) + layout(v, depth + 1)).join(",\n")}\n${tab(depth)}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value);
+    if (entries.every(([, v]) => scalar(v))) return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",")}}`;
+    return `{\n${entries.map(([k, v]) => `${tab(depth + 1)}${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",\n")}\n${tab(depth)}}`;
+  }
+  return JSON.stringify(value);
+}
+
+const GRID = { type: "square", size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.7, width: 1 };
+const WALLS = { version: 1, segments: [{ id: "p1", line: [0, 300, 200, 300] }, { id: "d1", line: [200, 300, 300, 300], door: {} }, { id: "d2", line: [300, 300, 400, 300], door: { locked: true } }] };
+const group = (walls) => ({ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1000, height: 2000, verso: { scene: { version: 1, grid: GRID, ...(walls ? { walls } : {}) } } });
+
+const nodeOf = async (app, path) => JSON.parse(await app.file(path)).nodes.find((n) => n.id === "cena");
+const wallsOf = async (app, path) => (await nodeOf(app, path)).verso.scene.walls;
+const bySave = (check) => expect.poll(check, { timeout: 8000 }).toBeTruthy();
+
+/** A point of the board (scene units) on the page. */
+const onPage = (page, x, y) =>
+  page.evaluate(([bx, by]) => {
+    const s = window.__VERSO_TEST__.board.getAppState();
+    const r = document.querySelector(".excalidraw").getBoundingClientRect();
+    return { x: r.left + (bx + s.scrollX) * s.zoom.value, y: r.top + (by + s.scrollY) * s.zoom.value };
+  }, [x, y]);
+
+/** A board point (on the grid's lines) free of the editor's bar: in the upper
+ *  part of the scene on a desktop (the bar is at the foot), the lower on a
+ *  phone (it is at the top). The scene is 1,000 x 2,000 so both are in it. */
+const anchor = (phone) => ({ x: 200, y: phone ? 1300 : 200 });
+
+/** A press at a board point: a tap on a phone, a click on a desktop. */
+async function press(page, phone, x, y) {
+  const p = await onPage(page, x, y);
+  if (phone) await page.touchscreen.tap(p.x, p.y);
+  else await page.mouse.click(p.x, p.y);
+}
+
+async function openBoard(app, path, walls) {
+  await app.writeOutside(path, layout({ nodes: [group(walls)], edges: [] }));
+  await app.folderChanged([path], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+}
+
+/** The editor's button on a desktop, a verb of the ⋯ sheet on a phone. */
+async function openEditor(page, phone) {
+  if (phone) {
+    await page.locator(".pane.focused .phone-title").click();
+    const verb = page.locator('.phone-sheet-board [data-verb="walls"]');
+    await expect(verb).toBeVisible();
+    await verb.click();
+  } else {
+    await page.getByTestId("board-tool-walls").click();
+  }
+  await expect(page.getByTestId("board-walls")).toBeVisible();
+}
+
+const mode = (page, m) => page.getByTestId(`board-walls-mode-${m}`).click();
+const said = (page) => page.getByTestId("board-walls-said");
+const count = (page) => page.getByTestId("board-walls-text");
+
+async function furnishTable(app, query) {
+  await app.open(query);
+  await app.page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+  });
+}
+
+for (const size of [null, { width: 390, height: 844 }]) {
+  test.describe(size ? "on a phone" : "on a desktop", () => {
+    if (size) test.use({ viewport: size, hasTouch: true });
+    const phone = size !== null;
+
+    test("outside a table: a wall drawn, a door placed, picked, moved and toggled — all written to the file", async ({ app, page }) => {
+      await app.open("");
+      await openBoard(app, "Cena.canvas", null);
+      await openEditor(page, phone);
+      await expect(count(page)).toContainText("0 segmentos, 0 portas");
+      // Draw: two taps make a wall (snapped to the grid's half cells), Esc ends the line.
+      const A = anchor(phone);
+      const at = (dx, dy = 0) => [A.x + dx, A.y + dy];
+      await press(page, phone, ...at(0));
+      await expect(said(page)).toHaveText("Ponto 1 posto.");
+      await press(page, phone, ...at(200));
+      await expect(said(page)).toHaveText("Parede acrescentada.");
+      await page.getByTestId("board-walls-finish").click();
+      await bySave(async () => (await wallsOf(app, "Cena.canvas"))?.segments?.length === 1);
+      const w = (await wallsOf(app, "Cena.canvas")).segments[0];
+      expect(w.line).toEqual([A.x, A.y, A.x + 200, A.y]);
+      expect(w.door).toBeUndefined();
+      // A door: its two ends.
+      await mode(page, "door");
+      await press(page, phone, ...at(200));
+      await press(page, phone, ...at(300));
+      await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments.length === 2);
+      const door = (await wallsOf(app, "Cena.canvas")).segments[1];
+      expect(door.door).toEqual({});
+      // Toggle it: outside a table the open state is the file's.
+      await mode(page, "toggle");
+      await press(page, phone, ...at(250));
+      await expect(said(page)).toHaveText("Porta aberta.");
+      await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments[1].door.open === true);
+      // Pick the wall, move it by half a cell with Alt and an arrow; it stays on the lattice.
+      await mode(page, "select");
+      await press(page, phone, ...at(100));
+      await expect(page.getByTestId("board-walls-picked")).toHaveAttribute("data-picked", w.id);
+      await page.getByTestId("board-walls").focus();
+      await page.keyboard.press("Alt+ArrowDown");
+      await bySave(async () => JSON.stringify((await wallsOf(app, "Cena.canvas")).segments[0].line) === JSON.stringify([A.x, A.y + 25, A.x + 200, A.y + 25]));
+      // Delete it.
+      await page.getByTestId("board-walls-delete").click();
+      await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments.length === 1);
+      await page.getByTestId("board-walls-done").click();
+      await expect(page.getByTestId("board-walls")).toHaveCount(0);
+    });
+  });
+}
+
+test("the keyboard alone draws, places a door and opens it", async ({ app, page }) => {
+  await app.open("");
+  await openBoard(app, "Cena.canvas", null);
+  await openEditor(page, false);
+  const layer = page.getByTestId("board-walls");
+  await expect(layer).toBeFocused();
+  // Draw: the crosshair walks with the arrows, Enter places a point, Esc ends.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(said(page)).toHaveText("Parede acrescentada.");
+  await page.keyboard.press("Escape");
+  await bySave(async () => (await wallsOf(app, "Cena.canvas"))?.segments?.length === 1);
+  // Door: two Enters; toggle with the key O on the picked one.
+  await mode(page, "door");
+  await layer.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments.length === 2);
+  await page.keyboard.press("o");
+  await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments[1].door.open === true);
+});
+
+test("a door's state is the server's at a table: one small message per toggle, the file untouched; other windows' changes shown; reset", async ({ app, page }) => {
+  await furnishTable(app, "?vault=empty&table=owner");
+  await openBoard(app, "Mundo/Cena.canvas", WALLS);
+  const before = JSON.stringify(await wallsOf(app, "Mundo/Cena.canvas"));
+  await openEditor(page, false);
+  await expect(page.getByTestId("board-walls-served")).toContainText("servidor da mesa");
+  await expect(count(page)).toContainText("3 segmentos, 2 portas");
+  // Toggle d1 (open) and the locked d2 (opened: unlocked too).
+  await mode(page, "toggle");
+  await press(page, false, 250, 300);
+  await expect(said(page)).toHaveText("Porta aberta.");
+  await press(page, false, 350, 300);
+  await expect(said(page)).toHaveText("Porta aberta.");
+  const sent = () => page.evaluate(() => window.__harness.doors.sent);
+  await expect.poll(sent).toEqual([
+    { board: "Mundo/Cena.canvas", change: { kind: "set", scene: "cena", wall: "d1", open: true, locked: false } },
+    { board: "Mundo/Cena.canvas", change: { kind: "set", scene: "cena", wall: "d2", open: true, locked: false } },
+  ]);
+  // The message is tiny; the file's walls are exactly as they were (a wait for any save).
+  expect(JSON.stringify(await sent()).length).toBeLessThan(600);
+  await page.waitForTimeout(1500);
+  expect(JSON.stringify(await wallsOf(app, "Mundo/Cena.canvas"))).toBe(before);
+  // The editor draws the played state: pick d1, it says open.
+  await mode(page, "select");
+  await press(page, false, 250, 300);
+  await expect(page.getByTestId("board-walls-picked")).toHaveAccessibleName(/porta, Aberta/);
+  // The game master's other window shuts it: told as it comes.
+  await page.evaluate(() => window.__harness.doors.told("Mundo/Cena.canvas", { kind: "set", scene: "cena", wall: "d1", open: false, locked: true }));
+  await expect(page.getByTestId("board-walls-picked")).toHaveAccessibleName(/porta, Fechada, Trancada/);
+  // A wall drawn goes to the file, and sends nothing to the table.
+  const n = (await sent()).length;
+  await mode(page, "draw");
+  await press(page, false, 100, 400);
+  await press(page, false, 300, 400);
+  await bySave(async () => (await wallsOf(app, "Mundo/Cena.canvas")).segments.length === 4);
+  expect((await sent()).length).toBe(n);
+  // The door's played state, kept: "start like this" writes it to the file; reset forgets the table's.
+  await mode(page, "select");
+  await press(page, false, 250, 300);
+  await page.getByTestId("board-walls-start").click();
+  await bySave(async () => {
+    const d = (await wallsOf(app, "Mundo/Cena.canvas")).segments.find((s) => s.id === "d1").door;
+    return d.locked === true && d.open === undefined;
+  });
+  await page.getByTestId("board-walls-reset").click();
+  await expect.poll(async () => (await sent()).at(-1).change).toEqual({ kind: "reset" });
+});
+
+test("a player is offered no wall editor", async ({ app, page }) => {
+  await furnishTable(app, "?vault=empty&table=player");
+  await openBoard(app, "Mundo/Cena.canvas", WALLS);
+  await expect(page.getByTestId("board-tool-ruler")).toBeVisible();
+  await expect(page.getByTestId("board-tool-walls")).toHaveCount(0);
+});
