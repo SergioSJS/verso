@@ -1996,7 +1996,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     `[DECIDED 2026-11-15] Q5b` **when** — **both, configurable** (the
     maintainer: *"ambos, configurável, ah, deveria ser possível mover ou com
     as setas ou com wasd"*): a scene setting chooses **on drop** or **live
-    during the drag** (`[PROPOSED]` on drop by default). Live, the drag's
+    during the drag** (**on drop by default, DECIDED 2026-11-17**; unlimited sight allowed with no forced range, measured on VM 107, a warning to the game master if heavy — decided the same day). Live, the drag's
     positions (a presence, Q14) are fed to the sight function at most 5
     times a second per account (Q19), and the drop is still the one edit.
     **Only judged positions feed sight** (N-B1): a drag position is fed to
@@ -2890,8 +2890,8 @@ in its item; nothing here is decided until he answers):
 | 8 | ~~The token maker's visuals~~ **Decided 2026-11-16**: as proposed (round crop, ring, a new file beside the note) | item 19 | T4b |
 | 9 | ~~Where the initiative list is kept~~ **Decided 2026-11-16**: the server's database per table; outside the tree locally | item 12 | T6 |
 | 10 | ~~Whether T11–T13 gate the V1 release~~ **DECIDED 2026-11-17**: the V1 release waits for every step, T8–T14 (the maintainer: *"precisam sim, todas as tarefas relacionadas tem que estar prontas"*) | Order and size; roadmap V.55 | — |
-| 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) | items 1, 8, 15 | T12 |
-| 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) | item 8 | T12 |
+| 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) **DECIDED 2026-11-17 as written** (the maintainer: *"vamos de recomendado"*): shown = not painted-covered and (in sight or explored); ghosts on by default with a per-scene switch, frozen at the moment a token left sight (id, cell, frozen public face), the game master may remove one ghost (N-M9) | items 1, 8, 15 | T12 |
+| 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) **DECIDED 2026-11-17: the token's memory is inherited** (the memory is the character's; the Access dialog says so) | item 8 | T12 |
 | 13 | ~~Unknown non-`verso` node keys (another program's) not served to players — a visible change~~ **Decided 2026-11-16**: not served, an allowlist everywhere failing closed; built (item 1, T0) | item 1 | T0 merges |
 | 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*); built in T9 | item 7 | T9 |
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
