@@ -444,6 +444,88 @@ Rules that follow from (a):
      concurrency check of invariant 11; the write is refused for an account
      without *Edits* on the note (M7).
 
+   **As built (T4, 2026-11-16).** A token is a note's file card whose
+   `verso.token` holds `size` (cells, 1 to 8), the public face `name` and
+   `image` (a picture's path from the root), `bar` (the players who do not
+   see the note are shown the bar) and `state` (the bar's coarse state,
+   written only with `bar`). Made from a selected note's card in the
+   selection's tools (*Make a token*), set in its dialog (*Token*: size,
+   face, the players' bar, *Make it a card again*), by fields a keyboard
+   and a screen reader use. Drawn round over its box (`board/tokenCard.tsx`;
+   the box itself shows nothing round the circle and keeps no colour):
+   its picture in the decided order — its own, then the note's property
+   for whoever sees the note, then the initials —, its name as this viewer
+   reads it, and its bar: the note's first tracker for whoever sees the
+   note, its value as text (*7/12*), the colour a second sign; for whoever
+   does not, the state's word, only while `bar` is on. Entered (a second
+   click on it), the bar's − and + write that one value into the note
+   (`board/tokenBar.ts`, the tracker's own plan: nothing else of the note
+   touched), refused without *Edits* on it (`may()`) and not written when
+   the note changed since it was read (its revision, invariant 11). Listed
+   in the outline under *Tokens*, each named as the viewer reads it, with
+   its size and state; the game master's rows also say the players' name
+   and *no face*, and open its dialog (the way to it on a phone). Numbered
+   per viewer (`board/token.ts`, `labelsOf`) over what the window was
+   served, never stored. **The projection** (`verso_core::canvas_token`,
+   T4's cut beside `canvas_scene`; the inventory classes `token` as cut):
+   a player is served `verso.token` only as those five keys, each of its
+   own type (`state` only with `bar` on and one of the four words); a
+   token of a note the player does not see is served as its face alone —
+   a locked text node with the token's id, place and size, the face's name
+   as its text, and the cut `verso.token` — and with no face it is
+   **Gone**, with its edges and what is bound to it; by the same function
+   for a reader (`canvas_secret`) and a player (`board_sight::see`,
+   `shape_canvas`), by the veil of a player who only sees a board
+   (`campaign_serve::veil_board`), and at a share's boundary
+   (`share_board`: a token of a file beside the share is its face or
+   nothing, its edges kept in the file on the window's save, the face's
+   picture re-rooted or taken off). **A token is the game master's**: a
+   non-game-master's put or file that makes a token (*"a key of the board
+   only the game master writes"*), or changes, moves or deletes one (*"a
+   token is the game master's"*), is refused (`board_sight::check`,
+   `lay_over`), inside a scene or not, until T10's `MoveToken`. Canaries
+   seen failing first: `board_token_tests.rs` (a faceless token of a hidden
+   note was served Locked, with its id, place and size; a player's move of
+   a token was taken) and `tests_board_tokens.rs` against a real server
+   (the faceless token's id in the room's snapshot, `read_text`, the
+   read-only veil and a share's reader) — Ana who edits (room snapshot and
+   base, the game master's later changes, his selection, `read_text`,
+   history, every command), Bia who only sees (`read_text`, her read-only
+   room, sync bytes and hash, `/f/`, history, every command), a reader of
+   the folder, a read link's visitor, a share's reader; the note released,
+   the token whole —; with the core's `canvas_token` and `canvas_secret`
+   tests, `share_board`'s, `test/token.test.mjs`, `e2e/board-token.spec.mjs`
+   (desktop and 390 × 844) and `e2e-server/board-tokens.spec.mjs` (the game
+   master places a token of a hidden note, the player sees only its face;
+   the note released, the token whole). **Chosen in the code**,
+   `[PROPOSED]` details he confirms: (1) the note's property is
+   `token-image`, a wikilink (`"[[Goblin.webp]]"`, `![[a.png|x]]`) or a
+   path, resolved from the note as an embed is; Verso reads it, never
+   writes it in T4; (2) the coarse states: *unhurt* at the maximum, *hurt*
+   above half, *badly* at half or below, *down* at nothing; (3) the state
+   players are served is kept in the board (`verso.token.state`), written
+   by the game master's window when he applies the dialog with the bar on
+   and when the note's tracker changes while the board is open in his
+   window — never on opening the board (invariant 7) —, so a change made
+   while it is closed reaches the players with the next one made while it
+   is open; (4) the bar is the first `tracker` block of the layout of the
+   note's first statblock, and − and + move it one step; (5) a face-only
+   token is Locked (its id kept, as 0113 H's marker), so a selection of it
+   is relayed; (6) a token is the game master's outside a scene too; (7)
+   its box is `size` cells of the scene's grid (70 units a cell with none),
+   snapped by the scene's own rule (a square grid's corner to a corner —
+   the centre on a cell's centre for an odd size —, a hex grid's centre to
+   a centre); (8) numbering counts by the name the viewer reads (the
+   note's, or the face's), in the board's order, only when two or more
+   share it; the game master's "players:" figure counts the tokens not
+   hidden that have a face name, by that name; (9) the game master's
+   window is the table's game master's seat or, outside a table, whoever
+   may edit the board; (10) the bar's buttons are there only while the
+   token is entered. **Not built**: a touch target that keeps its size at
+   low zoom (item 16; a token is its cells' size at any zoom); the token
+   maker (T4b); players moving their own tokens (T10); a tracker kept in
+   an inherited sheet (the note's own statblock is read).
+
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
    permissões restritas, não faz sentido ficar tudo liberado; o objetivo é
@@ -1266,20 +1348,34 @@ Rules that follow from (a):
 
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
-    written for a table; `[PROPOSED]` where he has not spoken, fail closed:
-    **everyone who is not the game master is treated as a player with no
-    token**.
+    written for a table; `[DECIDED 2026-11-16]` (as proposed) where he has
+    not spoken, fail closed: **everyone who is not the game master is
+    treated as a player with no token**.
 
     | Role | Sees fog and walls | Edits inside a scene | Moves a token | Uploads tiles | Pauses |
     |---|---|---|---|---|---|
     | The table's game master (the folder's owner, 0110) | yes | yes | any | yes | yes |
-    | A co-game-master (an editor of the folder, served it whole: 0110, 0113 C3) | yes (as today, served the folder whole) | `[PROPOSED]` yes | `[PROPOSED]` any | `[PROPOSED]` no | `[PROPOSED]` no |
+    | A co-game-master (an editor of the folder, served it whole: 0110, 0113 C3) | yes (as today, served the folder whole) | `[DECIDED 2026-11-16]` yes | `[DECIDED 2026-11-16]` any | `[DECIDED 2026-11-16]` no | `[DECIDED 2026-11-16]` no |
     | A table player | no (item 1) | no (item 5) | their own (`MoveToken`) | no | no |
-    | The folder's owner, on a board outside any table | `[PROPOSED]` the game master of its scenes | yes | any | yes | yes |
+    | The folder's owner, on a board outside any table | `[DECIDED 2026-11-16]` the game master of its scenes | yes | any | yes | yes |
     | A capped device (the owner's paired phone, 0117) | as its capped role | as its capped role | as its capped role | no | as its capped role |
     | A share's editor (live in a shadow since V.49, `c36fa5e4`) | no | no | none (no table, no sheet) | no | no |
     | A share's reader (0081) | no | no | none | no | no |
     | A link reader (0087, unsigned) | no; a fogged scene from cached masks only, or fully covered (item 9) | no | none | no | no |
+
+    **As built (T4, 2026-11-16).** The table's cells were decided by the
+    maintainer on 2026-11-16 as proposed. **A contradiction recorded, not
+    resolved** (rule zero 3): the co-game-master row's premise, *"an editor
+    of the folder, served it whole: 0110, 0113 C3"*, reads 0113's C3 (a
+    problem that review listed), while 0113's seat table (item 6) decided
+    that an editor of the folder **at a table is a player** who edits what
+    they see, and the server serves them so (`tests_board_walls.rs`, *"not
+    even a folder's editor"*). T4 changes no seat: inside a table a folder
+    editor is a player (served a hidden note's token as its face, refused
+    any token's change); outside a table a folder's editor is served the
+    folder whole, as today, and edits and moves any token there. Which
+    reading the row means is his to say before T10 (moves) and T11 (tiles,
+    pause).
 
 ### Order and size
 
@@ -1300,7 +1396,7 @@ was decided.)
 | T1 | Scenes (a group with `verso.scene`, naming its map node) and their grid: square and hex, alignment, snap, numbers; fail-closed drift record (group box, map node's id and box, picture hash); **inside a scene's box a non-game-master changes nothing** (Q3's refusal half); an equal projection sends nothing (item 1) | M | T0, T0b |
 | T2 | Table players who only see a board in a read-only shadow (Q8; the first reading's T7a): **measuring first** (six shadows on VM 107; the phone joining) | M | — |
 | T3 | Ruler in units, live; Q14's presence rule; **built 2026-11-16** (item 3, "As built") | S | T1; shared with readers after T2 |
-| T4 | Tokens: note cards, the picture from the note's frontmatter, public face, size, snap, bar, per-viewer numbering | L | T1; shared after T2; the roles table (item 22) written |
+| T4 | Tokens: note cards, the picture from the note's frontmatter, public face, size, snap, bar, per-viewer numbering; **built 2026-11-16** (item 4, "As built (T4)") | L | T1; shared after T2; the roles table (item 22) written (decided 2026-11-16) |
 | T4b | The token maker: round crop and border, a new picture file, the note's property set (item 19) | S–M | T4; his confirmation |
 | T5 | Hide a drawn element from players: the flag in `customData.verso.secret` (which `is_secret` already reads), its menu, spec §5.11, tests; with the game master's "New items hidden" toggle (item 6, decided 2026-11-16) and "Show everything hidden"; **built 2026-11-16** (item 6, "As built (T5)") | S–M | T0 |
 | T6 | Initiative: an ordered list with "already acted" checks, shown/hidden entries, public names (Q9, Q15) | S–M | T4 (public face); his word on where it is kept |
@@ -1445,7 +1541,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built") and T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)").
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):

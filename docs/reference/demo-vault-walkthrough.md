@@ -2355,6 +2355,18 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the "A régua" / "The 
 7. On a UniVerso table, the game master measures on a scene a player is served: the player's window draws it; on a scene the player is not served nothing arrives, not even its id. Level: S: `presence.rs`, `tests_board_players.rs`; A with two accounts.
 8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
 
+## Tokens (lesson 20, ADR 0121 T4, 2026-11-16)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), the new part *Tokens*. The browsers' side runs in `e2e/board-token.spec.mjs` (desktop and 390 × 844), the server's in `e2e-server/board-tokens.spec.mjs`; S: `tests_board_tokens.rs`, `board_token_tests.rs`, the core's `canvas_token`; U: `test/token.test.mjs`. Level: U unless said.
+
+1. In a scene with a square grid of 70 and *Encaixar* on, select a note's card that has a statblock with a tracker (Cairn's monster: `hp: 12`, `hp_current: 7`): the selection's tools have *Tornar token* / *Make a token*. Press it: the card is round, one cell in size, its corner on a cell's corner; the *Token* dialog opens. Level: U; E.
+2. In the dialog give a face name (*Vulto*), choose a picture, tick the players' bar, *Aplicar*: the file's node holds `verso.token` `{size, name, image, bar, state}`, `state` *hurt* for 7 of 12; the token shows the picture (none: the note's `token-image`, then its initials) and its bar *7/12*, the value as text. Level: U; E.
+3. Enter the token (click it again once selected) and press − : the note's `hp_current` is 6, nothing else of it changed; with a note you do not edit, the status says the bar did not change. Level: A (the real window writes the note).
+4. Make a second token of the same note: the outline's *Tokens* list says *Goblin 1 · jogadores: Vulto* and *Goblin 2 · sem rosto*; *Voltar a ser um cartão* makes it a card again with no token key left. Level: U; E.
+5. Drag a token inside the scene and let go: it snaps again to the cells; size 2 takes two cells on a side. Level: U.
+6. On a UniVerso table, the game master places a token of a note a player does not see, with a face: the player's board shows the face's name and picture, nowhere the note's name (nor in the file their window reads); a token with no face is not on their board, nor its arrows. The game master releases the note: the token reaches the player whole. Level: E (the server's spec); A with two accounts.
+7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
+
 ## Hiding from the players, and "New items hidden" (lesson 20, ADR 0121 T5, 2026-11-16)
 
 Lesson 20 (*Board e Relações* / *Board and Relations*), the new part *Esconder dos jogadores* / *Hiding from the players*. The browsers' side runs in `e2e/board-hidden.spec.mjs` (desktop and 390 × 844) and the server's in `e2e-server/board-hidden.spec.mjs`. Level: U unless said.

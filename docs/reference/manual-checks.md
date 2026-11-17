@@ -34,6 +34,13 @@ in the real app.
 - [ ] **Two real devices** (A, the Mac and the phone on one synced folder's board, or two accounts on a UniVerso table): the other device sees your ruler as you drag it, in your colour, with its label, and it goes when you press *Pronto*; a player's device draws the game master's ruler on a scene it is served and nothing on one it is not.
 - [ ] **VoiceOver** (A, the Mac): Tab to the ruler; the arrows, Enter, Backspace and Esc are said as the status line reads them; the other person's reading is said a moment after they stop.
 
+### Tokens (ADR 0121 T4, V.55, feat/after-beta3, 2026-11-16)
+
+- [ ] **Two real devices** (A, the Mac as the game master and the phone as a player on a UniVerso table, the installed beta): a token of a note the player does not see, with a face name and picture: the phone shows only the face (long-press, search and the outline never name the note); a token with no face is not on the phone; release the note on the Mac: the phone shows the token whole.
+- [ ] **The bar** (A, the Mac): enter a token whose note has a tracker and press − and +; the note's value changes alone and the note tab open beside it shows it; with the players' bar on, the phone shows the state's word change (*ferido* → *muito ferido*) while the board is open on the Mac.
+- [ ] **A finger on the phone** (A, the maintainer's phone at 390 × 844 and sideways, as the game master): *Tornar token* in the selection's bar; the *Token* dialog's fields and buttons are easy to touch; a token is easy to pick at a low zoom (Not built: a larger touch target than its cells).
+- [ ] **VoiceOver** (A, the Mac): a token is read as *Token Goblin 1, jogadores: Vulto, Current HP: 7 de 12*; the − and + buttons say what they do.
+
 ### Hiding from the players (ADR 0121 T5, V.55, feat/after-beta3, 2026-11-16)
 
 - [ ] **Two real devices** (A, the Mac as the game master and the phone as a player on a UniVerso table, the installed beta): with *Novos itens escondidos* on, draw a long stroke on the Mac while the phone's board is open and watched: nothing of it ever appears on the phone; show it from the right-click menu and it appears; hide it and it goes.

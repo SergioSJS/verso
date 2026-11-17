@@ -1,6 +1,6 @@
-# Verso dialect spec — v0.55
+# Verso dialect spec — v0.56
 
-- Version: v0.55 · 2026-11-16
+- Version: v0.56 · 2026-11-16
 - Source: `docs/BRIEFING.md` §11, §5.2, §4
 - ADRs: [0030](../adr/0030-base-dialect-obsidian-compatible.md) (compatible base),
   [0031](../adr/0031-fixtures-as-contract.md) (fixtures),
@@ -517,7 +517,17 @@ How Verso extends JSON Canvas and persists the board: `DECIDED` on
      `size`, `origin`, `unit`, `distance`, `diagonals`, `numbers`, `snap`,
      `shown`, `color`, `opacity`, `width` —, `map`, the id of its map node,
      and `anchor`, what it was aligned on: `size`, `box`, `hash`; a
-     player is served only `version` and `grid`);
+     player is served only `version` and `grid`), and, on a note's file
+     node, `token` (a token of ADR 0121 T4: `size` in cells, its public
+     face `name` and `image` — a picture's path from the root —, `bar`,
+     whether players who do not see the note are shown its bar, and
+     `state`, the bar's coarse state `unhurt` / `hurt` / `badly` / `down`,
+     written only with `bar`; a player is served only these keys, each of
+     its own type, and a player who does not see the note only the face,
+     as a locked text node, or nothing when it has neither name nor
+     picture). The note's frontmatter property `token-image` (a wikilink
+     or a path) names its token's picture for whoever sees the note; Verso
+     reads it and never writes it in T4;
    - an edge's own `verso`: `relation`, `line` (`curved` or `elbow`),
      `strokeWidth`, `roughness`, `startHead`, `endHead`, `bends`,
      `labelSize`, `labelFont`, `strokeStyle`, `opacity`, `locked`,
@@ -1873,3 +1883,4 @@ the parser was chosen.
 | v0.53 | 2026-11-15 | §5.11 item 6: a pin's `key` and a drawn element's `customData.verso.traced` (and `secret`), for the Watabou import's picture, numbered pins and hidden tracing ([ADR 0120](../adr/0120-maps-from-watabous-generators.md), item 2 revised 2026-11-15). No fixture (a canvas is not parsed by the dialect). No question closed |
 | v0.54 | 2026-11-15 | §5.11 item 5: a group's `verso.scene` — its grid, the map node it names and what it was aligned on ([ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md) T1); a player is served only its `version` and `grid`. No fixture (a canvas is not parsed by the dialect); the guardrail is the core's test of the projection (`canvas_scene`, `canvas_secret`). No question closed |
 | v0.55 | 2026-11-16 | §5.11 item 6: a drawn element's `customData.verso.secret` is also written and taken off by the window ("Hide from players", and the game master's "New items hidden" mode, which is the window's and is not in the file) ([ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md) T5, item 6 decided 2026-11-16). No fixture (a canvas is not parsed by the dialect); the guardrail is the core's and the server's projection tests. No question closed |
+| v0.56 | 2026-11-16 | §5.11 item 5: a note's file node's `verso.token` (`size`, `name`, `image`, `bar`, `state`) and the note's `token-image` property ([ADR 0121](../adr/0121-a-virtual-tabletop-layer-on-the-board.md) T4); a player is served only the token's face, and none of it of a note they do not see but the face. No fixture (a canvas is not parsed by the dialect; the property is an ordinary property); the guardrail is the core's projection tests (`canvas_token`, `canvas_secret`, `board_sight`) and the server's canaries. No question closed |

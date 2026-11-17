@@ -61,7 +61,19 @@ Numa cena com grade, quem vê o board tem uma **Régua** (o botão da régua na 
 
 Ela conta de célula em célula pelo *Cada célula vale* e pelas *Diagonais* da cena: na grade quadrada, 5-10-5 faz toda segunda diagonal custar duas, *Iguais às retas* conta a diagonal como uma e *Distância real* mede a reta; na hexagonal, conta hexágonos. A régua é uma **presença**: os outros no board a veem enquanto você mede, na sua cor, e ela nunca é gravada no arquivo. Num UniVerso um jogador só vê uma régua numa cena que lhe é entregue. Medidas guardadas e gabaritos de área (cone, círculo) vêm depois.
 
-Num UniVerso, dentro de uma cena **só o mestre muda alguma coisa**: um jogador vê a grade, mas não move, apaga nem acrescenta nada lá dentro (mover o próprio token vem com os tokens). O que uma cena guardar para o mestre — névoa e paredes, quando vierem — não chega aos jogadores. No Obsidian, a cena é um grupo comum; os dados ficam na chave `verso` do grupo, que ele ignora.
+Num UniVerso, dentro de uma cena **só o mestre muda alguma coisa**: um jogador vê a grade, mas não move, apaga nem acrescenta nada lá dentro (mover o próprio token vem depois). O que uma cena guardar para o mestre — névoa e paredes, quando vierem — não chega aos jogadores. No Obsidian, a cena é um grupo comum; os dados ficam na chave `verso` do grupo, que ele ignora.
+
+### Tokens
+
+Um **token** é o cartão de uma nota — um personagem, uma criatura — numa cena, desenhado **redondo**, do tamanho de **células** da grade.
+
+1. Selecione o cartão de uma nota e use **Tornar token** (nas ferramentas que aparecem com a seleção). Ele fica do tamanho de uma célula e encaixa na grade; solto de novo dentro da cena, encaixa outra vez.
+2. Em **Token** (o mesmo botão, com o token selecionado) você escolhe o **tamanho** (quantas células de lado), o **rosto público** — um **nome** e uma **imagem** para os jogadores — e se a **barra** aparece para eles. **Voltar a ser um cartão** desfaz.
+3. O token mostra a imagem dele; sem ela, a imagem que a propriedade **`token-image`** da nota indica (por exemplo `token-image: "[[Goblin.webp]]"`); sem nenhuma, as iniciais. Ler a propriedade nunca muda a nota.
+4. A **barra** é o primeiro contador da ficha da nota (os pontos de vida, por exemplo), com o valor escrito (*7/12*) e a cor só como segundo sinal. Entre no token (clique nele de novo quando já estiver selecionado) e use **−** e **+**: o Verso grava esse único valor na nota, se você a edita; se a nota mudou enquanto isso, ele avisa e não grava.
+5. Vários tokens da mesma nota ganham números — *Goblin 1*, *Goblin 2* — e a lista **Tokens** do painel de estrutura mostra todos, com o tamanho e o estado.
+
+Num UniVerso, um jogador que **não vê a nota** recebe só o **rosto público**: o nome e a imagem que você deu, nunca o nome, o caminho, a imagem nem o texto da nota. **Sem nome nem imagem, ele não recebe o token** — nem as setas ligadas nele. Com a barra ligada para os jogadores, eles veem só o estado em quatro passos (**ileso**, **ferido**, **muito ferido**, **caído**), nunca o número; o estado segue a nota enquanto o board está aberto na sua janela. A numeração de cada um conta só os tokens que ele recebe: para você aparece *Goblin 3 · jogadores: Goblin 2*. Quem vê a nota vê o token inteiro, e quando você libera a nota o token chega inteiro. Por enquanto só o mestre muda ou move um token; os jogadores moverem os próprios vem depois. No Obsidian, um token é um cartão de arquivo comum.
 
 ## Esconder dos jogadores
 

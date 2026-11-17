@@ -61,7 +61,19 @@ In a scene with a grid, everyone who sees the board has a **Ruler** (the ruler b
 
 It counts cell to cell by the scene's *Each cell is* and *Diagonals*: on a square grid 5-10-5 makes every second diagonal cost two, *same as straight* counts a diagonal as one and *true distance* measures the straight line; on a hex grid it counts hexes. The ruler is a **presence**: the others on the board see it as you make it, in your colour, and it is never written to the file. On a UniVerso a player sees a ruler only on a scene they are served. Kept measurements and area templates (cone, circle) come later.
 
-On a UniVerso, inside a scene **only the game master changes anything**: a player sees the grid, but moves, deletes or adds nothing in it (moving their own token comes with tokens). What a scene keeps for the game master — fog and walls, when they come — never reaches the players. In Obsidian a scene is an ordinary group; its data is under the group's `verso` key, which Obsidian ignores.
+On a UniVerso, inside a scene **only the game master changes anything**: a player sees the grid, but moves, deletes or adds nothing in it (moving their own token comes later). What a scene keeps for the game master — fog and walls, when they come — never reaches the players. In Obsidian a scene is an ordinary group; its data is under the group's `verso` key, which Obsidian ignores.
+
+### Tokens
+
+A **token** is a note's card — a character, a creature — in a scene, drawn **round**, its size in the grid's **cells**.
+
+1. Select a note's card and use **Make a token** (in the tools that come with the selection). It takes the size of one cell and is held to the grid; let go inside the scene again, it snaps again.
+2. In **Token** (the same button, with the token selected) you choose its **size** (how many cells on a side), its **public face** — a **name** and a **picture** for the players — and whether its **bar** shows to them. **Make it a card again** undoes it.
+3. The token shows its own picture; without one, the picture its note's **`token-image`** property names (for example `token-image: "[[Goblin.webp]]"`); with neither, its initials. Reading the property never changes the note.
+4. The **bar** is the first tracker of the note's statblock (its hit points, say), its value written out (*7/12*), the colour only a second sign. Enter the token (click it again once it is selected) and use **−** and **+**: Verso writes that one value into the note, if you edit the note; if the note changed meanwhile, it says so and writes nothing.
+5. Several tokens of one note are numbered — *Goblin 1*, *Goblin 2* — and the outline's **Tokens** list shows them all, with their size and state.
+
+On a UniVerso, a player who **does not see the note** is given only the **public face**: the name and picture you set, never the note's name, path, picture or text. **With no name and no picture, they are not given the token at all** — nor the arrows tied to it. With the bar on for the players, they see only its state in four steps (**unhurt**, **hurt**, **badly hurt**, **down**), never the number; the state follows the note while the board is open in your window. Each person's numbering counts only the tokens they are given: you see *Goblin 3 · players: Goblin 2*. Whoever sees the note sees the token whole, and once you release the note the token reaches them whole. For now only the game master changes or moves a token; players moving their own comes later. In Obsidian a token is an ordinary file card.
 
 ## Hiding from the players
 
