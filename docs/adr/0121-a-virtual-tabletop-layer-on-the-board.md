@@ -1640,7 +1640,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    whose map is a picture; reset and forget asked as the pause; the tracker
    as the file has the fog; a player's stroke that touches the fog refused
    (*an element they would not see*); the strokes kept as strokes, a
-   rectangle dropping those it covers.
+   rectangle dropping those it covers. (The map withheld whole is replaced
+   by T11b's tiles, item 9's "As built (T11b)".)
 
    **As built (T11a′, 2026-11-17): each fog stroke an item of its own** (the
    maintainer's (b) above). *The item*: a drawn element of the board — in
@@ -1834,6 +1835,122 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    board, not on the picture (a rule of its own, named here). **Not
    reversible**: covering again does not take back what was already served
    or synced; the dialog says so.
+
+   **As built (T11b, 2026-11-17): the map picture under fog, as tiles.**
+   *Measured first* (release build, Apple M3 Max, one core; `fog_tiles_tests.rs`
+   `measured_masking`): a tile's whole serving in part — its mask from the
+   squares, decode, mask, lossless WebP — **0.48 ms for a drawn tile (2,095 a
+   second), 1.18 ms for a painted one (849 a second)**; of it the mask from
+   the squares 0.11 ms, the decode 0.08 / 0.69 ms; a drawn tile kept 452
+   bytes (its PNG 883), masked 462; a painted one kept 64 KB lossless,
+   masked 39 KB; the top level of an 8,192-pixel map on an 8,192-unit
+   scene (1,024 × 1,024 squares) masked in 1.4 ms. VM 107 and the phone:
+   manual checks. *The figure for maskings* (`[PROPOSED]` above): **120 a
+   second per account** (`table_fog_tiles::MASKINGS_PER_SECOND`), a tile past
+   it answered "later" and asked again in a second; masked tiles kept by
+   (folder, board, scene, picture, tile, the mask's SHA-256) in 24 MB, so the
+   same mask asked again decodes nothing.
+   *The core* (`verso_core::fog_tiles`, pure): a tile's header read before
+   anything is decoded (PNG or WebP, not animated, at most 320 KiB, exactly
+   the pixel size of its place in the pyramid); the picture fitted in its map
+   node as the window draws it (`object-fit: contain`); per tile pixel, the
+   fine squares its footprint touches (a square past the scene's raster
+   counts covered; at a coarse level a pixel's footprint is larger, so the
+   edge rounds toward covered); **Clear** — no covered square: served as kept,
+   never decoded; **Covered** — every pixel: not served; **Part** — decoded,
+   the covered pixels made transparent, encoded again as lossless WebP
+   (`image-webp` 0.2.4, pure Rust, MIT OR Apache-2.0, `cargo deny` licences
+   ok; Status 1). A codec that panics on a hostile tile fails closed.
+   *Kept* (`fog_tiles_store`): beside the index, outside the folder (on a
+   server its data directory), a store of its own (`.fogtiles`, the same
+   schema as 0090's tiles) so a board's own map tiles never push them out;
+   keyed by (board, scene) with the picture's SHA-256 as the stamp, 48 scenes
+   kept (the least recently asked go), at most 96 MB a picture; the picture's
+   hash kept by its length and time.
+   *The server* (`table_fog_tiles.rs`): `table_fog_map` (how a scene's map
+   stands for the asker: none, whole — no covered square and no players'
+   picture, or the asker is the game master or a co-game-master —, ready,
+   missing; its fitted box; a name of the tiles made of the picture's hash
+   **and the account**), `table_fog_tiles_get` (at most 32 a call), and the
+   game master's `table_fog_tiles` / `table_fog_tiles_put`
+   (`Action::FogTiles`: his alone, **never a phone**, item 22 — the rule and
+   its vector now refuse a phone; at most 64 tiles a call, the picture at
+   most 8,192 pixels a side and its hash the picture's as it is now). The
+   squares are **the room's** when the board is open — the room's base file
+   with the elements its windows put laid over it by id — else the file's:
+   a cover not yet written is honoured at once. **The right is the board's,
+   fenced**: only the scene's own map node's picture (or its players'
+   picture), only tiles uploaded for that scene, only of that picture's hash
+   now; missing tiles, or tiles of another picture, serve nothing (fails
+   closed). The picture file itself stays the access model's (Q6b): the
+   first stroke's dialog hides the map's picture and, now, the players'
+   picture too.
+   *The game master's device* (`fogTiles.ts`, `fogMapView.tsx`): his window,
+   seeing a scene with a picture and fog (or a players' picture) whose tiles
+   the server lacks, fetches the picture, decodes it once with the browser's
+   decoder (at most 8,192 pixels a side), draws each tile of the pyramid and
+   encodes it: **lossy WebP at quality 0.82 for painted art (a JPEG, WebP or
+   AVIF) where the webview encodes WebP, else PNG**, which the server keeps
+   as lossless WebP (one small tile decoded, never the picture); uploads in
+   batches of 48 or 3 MB; the fog bar says *Preparing … n of N tiles* and
+   when it is ready. Rust on the device (the ADR's first wish) is not taken:
+   a lossy WebP encoder in Rust is AGPL (`zenwebp`, never) or C (`libwebp`),
+   and the desktop's window on a server's folder holds no copy of the
+   picture for its host; the browser's own decoder and encoder serve the
+   desktop, the web and the phone alike (*chosen in the code*).
+   *The player's window*: on the board the tiles are drawn **beneath every
+   card** (her token over the map), the fog's squares over them as in T11a;
+   the level is the zoom's, the coarsest beneath it; a tile is asked again
+   **only when its own squares change** (`tileSig`: the covered squares its
+   box reaches); a scene whose tiles are missing is said (*the map is not
+   prepared by the game master yet: the scene shows covered*) and asked
+   again every 5 seconds. **The client's caches** (item 14's row): tiles
+   are kept only in memory, keyed by the server's name of them, which is
+   made of the picture and the account, and dropped at sign-out (desktop and
+   web) and with the page; the game master is never served tiles (his map is
+   whole). A folder's file over `/f/` carries no validator nor freshness, so
+   a browser asks the server, whose `may()` answers for the account.
+   *The play view* (item 13; the gap the screenshots found): it now draws
+   the fog — her squares solid, his strokes half transparent — over the
+   map, and her map's tiles as the board does, desktop and phone
+   (`playFog.ts`).
+   *Watabou's two pictures* (his answer 2.3; 0120's `[OPEN]` on how the two
+   are told apart answered *the person says which*, *chosen in the code*):
+   `verso.scene.players`, the players' picture's path, set in the fog bar
+   (**Players' picture…**, **No players' picture**); never served (not a
+   public scene key); while it is set the map node is withheld from every
+   player and reader, fog or none (`Fogs::withheld`, the reader's projection
+   too), and the players are served that picture's tiles, masked like any.
+   *Canaries* (item 14): the server's (`tests_board_fog_tiles.rs`): Ana, who
+   edits the board, and Bia, who only sees it, are served no red pixel of
+   the covered half at any level, the clear half served, a wholly covered
+   tile not served; the game master's reveal served at once from the room,
+   his cover taken back at once; the upload refused to a player, and bounded
+   (another picture's hash, too large, a tile of another size, outside the
+   pyramid, not a picture, too many); the players' picture served in place
+   of his. The core's (`tests/board_fog.rs`): a scene with a players'
+   picture serves its map node to no player and no reader (room, file,
+   projection). The end-to-end (`e2e-server/board-fog-tiles.spec.mjs`): his
+   window cuts and uploads by itself; her board and play view hold no red
+   pixel; the picture's file refused. Other paths need no tile canary of
+   their own: the map node is Gone on every path that projects (T11a's
+   canaries), and tiles are served only by these commands, to an account at
+   the table who sees the board — a share's or a link's reader without one
+   is served the scene covered, never a masking (the `[PROPOSED]` above).
+   *Guards seen failing*, each turned off once: the masking (a red pixel
+   served), the room's squares (the reveal not served; the players'
+   picture), the header's size check (a tile of another size kept), the
+   upload's right (a player asked the state), the map node withheld for a
+   players' picture (core: the room's `Fogs::withheld`, the reader's
+   `players` word), the room's base read (the end-to-end found no scene).
+   *Chosen in the code*, `[PROPOSED]`, his to confirm: 120 maskings a second
+   per account and 24 MB of masked tiles; 48 scenes and 96 MB a picture kept;
+   the window's cutting with the browser's codecs (painted art lossy at 0.82
+   where the webview encodes WebP, else PNG kept as lossless WebP) instead of
+   Rust on the device; painted told from drawn by the picture's format; the
+   picture's pixels past its scene's box covered; the players' picture named
+   by the game master (no name convention); the play view's and board's
+   refused move said in a short visible line as well as politely.
 
 10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
     unlimited, `angle`; darkvision, item 11); walls stop it.
@@ -2595,7 +2712,7 @@ was decided.)
 | T11 | Manual fog: **measuring first** (with the tile upload's bounds and maskings per second); painting; reset; the projection on every path (item 14); map tiles cut by the game master's device, uploaded within bounds, masked one at a time, keyed by (board, scene, picture hash); client caches keyed by account; the picture's access; **Watabou's two pictures (with and without secret rooms, his answer 2.3)**; tracker and play view follow fog | XL | T10, T7a; his confirmations before the step (Status) |
 | T11a | The fine raster, the painted fog (cover and reveal by rectangle, polygon, brush, cells), the projection on every read path (item 14) and its canaries, the explored store and its reset, the compiled scene, the tracker and the player window following the fog; **built 2026-11-17** (item 8, "As built (T11a)"; server schema 31) | L | T10, T7a; Status 1–5 decided 2026-11-17 |
 | T11a′ | Each fog stroke an item of its own in the board file under its scene (the maintainer's (b), item 8), never served, written by no player, the squares painted from the items and a stroke more laid on the kept ones; **built 2026-11-17** (item 8, "As built (T11a′)"; no schema change) | M | T11a |
-| T11b | Map tiles cut by the game master's device, uploaded within bounds, masked one at a time on the fine raster, keyed by (board, scene, picture hash); client caches keyed by account; **Watabou's two pictures**; maskings per second measured first | L | T11a |
+| T11b | Map tiles cut by the game master's device, uploaded within bounds, masked one at a time on the fine raster, keyed by (board, scene, picture hash); client caches keyed by account; **Watabou's two pictures**; maskings per second measured first; **built 2026-11-17** (item 9, "As built (T11b)": a masked tile 0.5–1.2 ms, 120 maskings a second per account, lossless WebP from `image-webp`; the play view draws the fog; no schema change) | L | T11a |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight | XL | T11; his confirmation of the combination rule and the ghosts' rules |
 | T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first** | L–XL | T12 |
 | T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules) | M | T10, T11; T12 where vision is on |
@@ -2730,7 +2847,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change; T11b, the map's tiles, next).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken; T12, sight, next).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
