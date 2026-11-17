@@ -523,7 +523,7 @@ Rules that follow from (a):
    may edit the board; (10) the bar's buttons are there only while the
    token is entered. **Not built**: a touch target that keeps its size at
    low zoom (item 16; a token is its cells' size at any zoom); the token
-   maker (T4b); players moving their own tokens (T10); a tracker kept in
+   maker (T4b, built the same day, item 19); players moving their own tokens (T10); a tracker kept in
    an inherited sheet (the note's own statblock is read).
 
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
@@ -1301,6 +1301,62 @@ Rules that follow from (a):
     (invariant 7). Made on the device, in the page; nothing new on the
     server. Starter token packs are not part of it.
 
+    **As built (T4b, 2026-11-16).** In the token's dialog (*Token*, so also
+    from its row in the outline, the way to it on a phone), *Make a token
+    picture…* opens the maker (`board/tokenMakerDialog.tsx`; its pure parts,
+    `board/tokenMaker.ts`): the source is a picture of the folder (the
+    window's file picker), or one chosen from the computer (a file input;
+    a drop onto the dialog too), only read. The crop is a point of the
+    picture and a zoom (1 to 8; 1 = the shorter side across the circle), held
+    so the circle's square stays inside the picture; moved by the arrow keys
+    (a twentieth of what the circle shows; Shift a quarter), zoomed by `+`
+    and `-` (a tenth), by a slider with its own − and + buttons and by the
+    wheel, moved by the pointer's drag; the preview canvas takes the focus
+    and is the keys' target, every control is a labelled field or button.
+    The ring is a width (0 to 20 % of the diameter, 6 by default) and a
+    colour: three swatches that are the theme's own tokens (`--seal`,
+    `--ink`, `--paper`, resolved to `#rrggbb` at the dialog's opening) or a
+    colour input. The preview is the very drawing that is written
+    (`drawToken`: the crop's square clipped to the circle, the ring inside
+    its edge, the corners transparent), with the file's name and the words
+    "the source is left as it is and nothing else in the note changes"
+    before *Make*. *Make* encodes the picture with the browser's own canvas
+    (`toBlob("image/webp", 0.92)`, PNG when the browser answers anything
+    else; no library, no new dependency) and the window
+    (`leaves/boardTokens.ts`, `tokens.maker`) writes it through
+    `create_file` **beside the note**, named `<note> token.webp` (`… token
+    2.webp`, … while a name, in any letter case, is taken; also when it was
+    taken between the choice and the write), never over the source; then
+    sets the note's `token-image` to a wikilink by name
+    (`"[[Goblin token.webp]]"`) by the ordinary property edit
+    (`setNoteProperty`: the note's open tabs saved first, the text read
+    with its revision, written with it — invariant 11 —, only that key's
+    lines changed — invariant 7). Refused with a word (and nothing made)
+    when the person lacks *Edits* on the note or the right to put a new
+    image into it (`may(note, "edit")` and `may(note, "attachImage")`); a
+    property that cannot be written (a `token-image` that is a list) leaves
+    the new picture and says so. Made in the page: nothing is sent to the
+    server. **Chosen in the code**, `[PROPOSED]` details he confirms: (1)
+    the output's side is the crop's source pixels within 128 to 512; (2)
+    the file goes beside the note, not "in a folder he picks" (the
+    alternative of item 19's text is not built); (3) a token's own
+    `image` (the public face's picture, item 4) still comes before the
+    note's property, so the new picture shows for whoever sees the note
+    only while the token has no face picture of its own; (4) the entry
+    points are the token's dialog and its row; the note's properties panel
+    has no natural place for it (a property is a value there) and gets
+    none; (5) only the game master's window offers it, since a token is
+    the game master's until T10 — "a player for their own note" waits
+    for T10, the maker itself already writes only what `may()` allows;
+    (6) the board's round box still draws its own thin ring over the
+    picture's. The reader's keyboard path: no pointer is needed for any
+    step. Tests: `test/tokenMaker.test.mjs` (geometry, drawing, name,
+    link, words), `e2e/board-token-maker.spec.mjs` (desktop and 390 × 844,
+    both browsers: open, keys, ring, a new file beside the note, the
+    property, the source's bytes unchanged, a second make taking a free
+    name, the picture shown; a picture chosen from the computer and Escape;
+    refused when the right is taken away).
+
 20. **Pausing a scene** (Q3b). `[PROPOSED]` design: a switch of the game
     master's on the scene, in the play view and on the board ("Pause the
     scene"). While a scene is paused the server refuses **every player's
@@ -1397,7 +1453,7 @@ was decided.)
 | T2 | Table players who only see a board in a read-only shadow (Q8; the first reading's T7a): **measuring first** (six shadows on VM 107; the phone joining) | M | — |
 | T3 | Ruler in units, live; Q14's presence rule; **built 2026-11-16** (item 3, "As built") | S | T1; shared with readers after T2 |
 | T4 | Tokens: note cards, the picture from the note's frontmatter, public face, size, snap, bar, per-viewer numbering; **built 2026-11-16** (item 4, "As built (T4)") | L | T1; shared after T2; the roles table (item 22) written (decided 2026-11-16) |
-| T4b | The token maker: round crop and border, a new picture file, the note's property set (item 19) | S–M | T4; his confirmation |
+| T4b | The token maker: round crop and border, a new picture file, the note's property set (item 19); **built 2026-11-16** (item 19, "As built (T4b)") | S–M | T4; his confirmation |
 | T5 | Hide a drawn element from players: the flag in `customData.verso.secret` (which `is_secret` already reads), its menu, spec §5.11, tests; with the game master's "New items hidden" toggle (item 6, decided 2026-11-16) and "Show everything hidden"; **built 2026-11-16** (item 6, "As built (T5)") | S–M | T0 |
 | T6 | Initiative: an ordered list with "already acted" checks, shown/hidden entries, public names (Q9, Q15) | S–M | T4 (public face); his word on where it is kept |
 | T7a | The play view ("Open the scene") | M | T1, T4, T2 |

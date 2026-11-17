@@ -41,6 +41,10 @@ in the real app.
 - [ ] **A finger on the phone** (A, the maintainer's phone at 390 × 844 and sideways, as the game master): *Tornar token* in the selection's bar; the *Token* dialog's fields and buttons are easy to touch; a token is easy to pick at a low zoom (Not built: a larger touch target than its cells).
 - [ ] **VoiceOver** (A, the Mac): a token is read as *Token Goblin 1, jogadores: Vulto, Current HP: 7 de 12*; the − and + buttons say what they do.
 
+- [ ] **The token maker on the real phone** (A, the maintainer's phone, 390 × 844 and sideways, the installed beta): *Criar imagem do token…* in the *Token* dialog; drag the picture inside the circle with a finger and zoom with the slider and the − and + buttons; the dialog's *Criar e usar no token* is reachable (not under the board's toolbar); the new picture appears beside the note and the token shows it.
+- [ ] **A large photo** (A, the Mac and the phone): a 12-megapixel photo as the source: the maker opens it without freezing the window, the preview follows the crop, the written file is at most 512 × 512 and small; on the Mac's WKWebView and the phone's browser say whether the file came out as WebP or PNG (a browser that cannot encode WebP writes PNG).
+- [ ] **A picture dropped from the computer** (A, the Mac app): the system's file chooser (*Do computador…*) works in the real window; a drop onto the dialog may not (the WKWebView's drag and drop), which the chooser covers.
+
 ### Hiding from the players (ADR 0121 T5, V.55, feat/after-beta3, 2026-11-16)
 
 - [ ] **Two real devices** (A, the Mac as the game master and the phone as a player on a UniVerso table, the installed beta): with *Novos itens escondidos* on, draw a long stroke on the Mac while the phone's board is open and watched: nothing of it ever appears on the phone; show it from the right-click menu and it appears; hide it and it goes.
