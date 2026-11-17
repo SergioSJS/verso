@@ -185,6 +185,32 @@ fn no_fog_and_a_clear_fog_change_nothing() {
     );
 }
 
+/// Watabou's two pictures (ADR 0121 item 9, T11b): a scene naming a
+/// players' picture withholds its map node (the game master's picture, with
+/// the secret rooms) from every player and reader, fog or none, and the
+/// players' picture's path is never served either.
+#[test]
+fn a_scene_with_a_players_picture_never_serves_its_map_node() {
+    let mut canvas = board(&[]);
+    canvas["nodes"][0]["verso"]["scene"]["players"] = json!("zqjogadores.png");
+    let room = room_of(&canvas);
+    let sight = see(&room, &|_| None);
+    assert_eq!(sight.class.get("m"), Some(&Class::Gone));
+    assert_eq!(sight.class.get("dark"), Some(&Class::Open));
+    let text: String = sight.shown.values().cloned().collect();
+    for word in ["zqmapa", "zqjogadores"] {
+        assert!(!text.contains(word), "{word} served: {text}");
+    }
+    let shaped = shape_canvas(&canvas, &|_| None).to_string();
+    let read = project(&serde_json::to_string_pretty(&canvas).unwrap()).into_owned();
+    for (what, out) in [("the player's file", &shaped), ("a reader", &read)] {
+        for word in ["zqmapa", "zqjogadores"] {
+            assert!(!out.contains(word), "{word} in {what}: {out}");
+        }
+        assert!(out.contains("zqcanary"), "{what}: {out}");
+    }
+}
+
 /// A fog item as the game master's window writes it: an Excalidraw
 /// rectangle, locked, drawn by nobody, the stroke in `customData.verso.fog`.
 fn full_item(id: &str, n: i64, op: &Value) -> Value {

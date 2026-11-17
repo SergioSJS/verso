@@ -343,7 +343,10 @@ fn scene(op: Value) -> SceneFog {
 fn an_element_is_tested_on_its_shape() {
     // Covered: the scene's right half.
     let s = scene(json!(["rect", "cover", 400, 0, 400, 600]));
-    let fogs = Fogs { scenes: vec![s] };
+    let fogs = Fogs {
+        scenes: vec![s],
+        ..Fogs::default()
+    };
     let line = |pts: Value| json!({ "id": "l", "type": "line", "x": 150, "y": 250, "width": 400, "height": 400, "strokeWidth": 2, "points": pts });
     // A diagonal line whose box reaches into the fog, the line itself not.
     assert!(!fogs.hides("l", &line(json!([[0, 0], [300, 20], [340, 400]])), false));
@@ -364,7 +367,10 @@ fn an_element_is_tested_on_its_shape() {
 #[test]
 fn the_map_is_withheld_and_ones_own_token_and_the_scene_are_not() {
     let s = scene(json!(["rect", "cover", 400, 0, 400, 600]));
-    let fogs = Fogs { scenes: vec![s] };
+    let fogs = Fogs {
+        scenes: vec![s],
+        ..Fogs::default()
+    };
     let map =
         json!({ "id": "m", "type": "embeddable", "x": 100, "y": 200, "width": 100, "height": 100 });
     assert!(fogs.hides("m", &map, false));

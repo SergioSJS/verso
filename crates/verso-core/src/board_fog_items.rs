@@ -55,6 +55,14 @@ use super::{
 /// The key of an item's fog that names its scene.
 pub const OF: &str = "of";
 
+/// A scene's players' picture (Watabou's two pictures, ADR 0121 item 9,
+/// T11b): `verso.scene.players`, the path of the picture the players are
+/// served, of the same size and placement as the map node's (the game
+/// master's, with the secret rooms). Never served to a player (not among
+/// `canvas_scene::PUBLIC_SCENE_KEYS`); while it is set the map node is
+/// withheld from players, fog or none.
+pub const PLAYERS: &str = "players";
+
 /// The fog an element carries as an item: its `customData.verso.fog`, or
 /// its own `verso.fog`.
 #[must_use]
@@ -125,8 +133,18 @@ impl super::Fogs {
                 scenes.push((id, v, s));
             }
         }
+        // Watabou's two pictures (item 9, T11b): a scene that names a
+        // players' picture withholds its map node from every player.
+        let withheld: Vec<String> = scenes
+            .iter()
+            .filter(|(_, _, s)| s.get(PLAYERS).is_some())
+            .filter_map(|(_, _, s)| s.get("map").and_then(Value::as_str).map(str::to_owned))
+            .collect();
         if winners.is_empty() && scenes.iter().all(|(_, _, s)| s.get("fog").is_none()) {
-            return Self::default();
+            return Self {
+                scenes: Vec::new(),
+                withheld,
+            };
         }
         let mut by_scene: BTreeMap<&str, Read> = BTreeMap::new();
         let mut every = false;
@@ -188,7 +206,10 @@ impl super::Fogs {
                 out.push(s);
             }
         }
-        Self { scenes: out }
+        Self {
+            scenes: out,
+            withheld,
+        }
     }
 
     /// The fogged scenes of a board file: its nodes and its drawn elements.

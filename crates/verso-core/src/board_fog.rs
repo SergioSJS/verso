@@ -32,9 +32,9 @@
 //! strokes, their order or their history. **What is not served** (Q13): an
 //! element of a scene that touches a covered square, tested on its shape
 //! (a turned box, a stroke's line thickened by its width), not its bounding
-//! box ([`Fogs::hides`]); the map picture of a scene with fog (item 9: only
-//! as tiles, not made yet in T11a — fails closed); never the player's own
-//! token.
+//! box ([`Fogs::hides`]); the map picture of a scene with fog, or of a
+//! scene naming a players' picture (item 9: only as tiles, `fog_tiles`,
+//! T11b); never the player's own token.
 //!
 //! **Light** (the standing rule): the squares are one bit each, a row of
 //! them a few machine words; an element is tested only on the rows it lies
@@ -1031,24 +1031,35 @@ pub fn touches(fog: &SceneFog, shape: &Shape) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct Fogs {
     pub scenes: Vec<SceneFog>,
+    /// The map nodes of scenes that name a players' picture (Watabou's two
+    /// pictures, item 9, T11b): never served to a player, fog or none —
+    /// she is served the players' picture's tiles instead.
+    pub withheld: Vec<String>,
 }
 
 impl Fogs {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.scenes.is_empty()
+        self.scenes.is_empty() && self.withheld.is_empty()
     }
 
     /// Whether the element `v` (id `id`) is not served a player for the fog
     /// (Q13): it touches a covered square of a scene it lies in, by its
-    /// shape; or it is the map picture of a scene with fog (item 9: only as
-    /// tiles, not made in T11a); or, having no place, it is no edge (an
+    /// shape; or it is the map picture of a scene with fog, or of a scene
+    /// naming a players' picture (item 9: served only as tiles, T11b); or,
+    /// having no place, it is no edge (an
     /// edge goes with its ends). A scene's own node is never; nor is a
     /// token of the player's own (`own`: they move it, I3). A fog item is
     /// Gone before this is asked (`canvas_secret::drawn_is_secret`).
     #[must_use]
     pub fn hides(&self, id: &str, v: &Value, own: bool) -> bool {
-        if self.scenes.is_empty() || own {
+        if own {
+            return false;
+        }
+        if self.withheld.iter().any(|m| m == id) {
+            return true;
+        }
+        if self.scenes.is_empty() {
             return false;
         }
         if self.scenes.iter().any(|s| s.map.as_deref() == Some(id)) {

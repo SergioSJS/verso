@@ -338,10 +338,12 @@ pub fn hidden_of(root: &Json) -> Hidden {
 /// projection itself (`board_sight`, the fog's one reading), only when some
 /// scene holds one.
 fn fog_of(root: &Json, hidden: &mut Hidden) {
-    let holds_fog = nodes_of(root)
-        .iter()
-        .any(|n| all(n, "verso").any(|v| all(v, "scene").any(|s| all(s, "fog").next().is_some())))
-        || drawn_of(root).into_iter().any(drawn_is_fog);
+    let holds_fog = nodes_of(root).iter().any(|n| {
+        all(n, "verso").any(|v| {
+            all(v, "scene")
+                .any(|s| all(s, "fog").next().is_some() || all(s, "players").next().is_some())
+        })
+    }) || drawn_of(root).into_iter().any(drawn_is_fog);
     if !holds_fog {
         return;
     }
