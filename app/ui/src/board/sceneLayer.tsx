@@ -594,6 +594,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
               </div>
             )}
             {s.scene.grid && <span className="sr-only">{ss.gridOf(s.name, kindOf(ss, s.scene.grid), perCell(s.scene.grid, host.lang))}</span>}
+            {fogMaps.get(s.id)?.state === "missing" && (
+              <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
+                {fogStrings(host.lang).waiting}
+              </div>
+            )}
             {s.drift !== "ok" &&
               (writable ? (
                 <button type="button" className="board-scene-needs" title={ss.drift[s.drift]} onClick={() => setOpen({ id: s.id })} data-testid="board-scene-needs">

@@ -171,7 +171,16 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
       ctx.drawImage(q.image, sx(b.x), sy(b.y), q.cols * q.step * z, q.rows * q.step * z);
     }
     // Her own tokens: hers to see wherever they stand.
-    for (const t of s.own) ctx.clearRect(sx(t.x), sy(t.y), t.width * z, t.height * z);
+    // Round, as a token is drawn: a square hole showed the board's paper in
+    // its corners.
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "#000";
+    for (const t of s.own) {
+      ctx.beginPath();
+      ctx.ellipse(sx(t.x + t.width / 2), sy(t.y + t.height / 2), (t.width * z) / 2, (t.height * z) / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
     ctx.restore();
   }
   return typeof performance !== "undefined" ? performance.now() - t0 : 0;

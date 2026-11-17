@@ -73,6 +73,7 @@ const pt = {
   failedShort: "O mapa não pôde ser preparado",
   prepared: (s: string) => `O mapa de ${s} está pronto para os jogadores.`,
   prepareFailed: (s: string, why: string) => `O mapa de ${s} não pôde ser preparado para os jogadores: ${why}`,
+  waiting: "O mestre precisa abrir esta cena para preparar o mapa. Ele aparece aqui sozinho quando estiver pronto.",
   missing: (s: string) => `O mapa de ${s} ainda não foi preparado pelo mestre: a cena aparece coberta.`,
   mapOf: (s: string) => `Mapa de ${s}`,
 };
@@ -140,6 +141,7 @@ const en: typeof pt = {
   failedShort: "The map could not be prepared",
   prepared: (s) => `The map of ${s} is ready for the players.`,
   prepareFailed: (s, why) => `The map of ${s} could not be prepared for the players: ${why}`,
+  waiting: "The game master needs to open this scene to prepare the map. It shows here by itself when ready.",
   missing: (s) => `The map of ${s} is not prepared by the game master yet: the scene shows covered.`,
   mapOf: (s) => `Map of ${s}`,
 };
