@@ -88,6 +88,9 @@ pub(crate) struct At {
     /// co-game-master the game master marked at this table (ADR 0121 item
     /// 22, T9c), writing. The rules say it, never a role.
     pub(crate) runs: bool,
+    /// Pauses a scene (`Action::Pause`, ADR 0121 item 20, T10): the game
+    /// master alone, a co-game-master refused.
+    pub(crate) pauses: bool,
     pub(crate) account: String,
     pub(crate) name: String,
     pub(crate) veil: Arc<Veil>,
@@ -195,6 +198,7 @@ pub(crate) fn at(
         return Err(campaign::closed_error());
     }
     let runs = door.may(Action::Run, &root, Kind::Table).allowed();
+    let pauses = door.may(Action::Pause, &root, Kind::Table).allowed();
     Ok(At {
         folder: door.folder,
         key,
@@ -202,6 +206,7 @@ pub(crate) fn at(
         scope,
         master,
         runs,
+        pauses,
         account: who.account.id.clone(),
         name: who.account.name.clone(),
         veil,

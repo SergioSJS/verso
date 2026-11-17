@@ -102,6 +102,8 @@ pub const READ: &[&str] = &[
     "table_dashboard",
     "table_pins",
     "table_initiative",
+    // Whether a scene is paused: every viewer is told (ADR 0121 T10).
+    "table_pauses",
     "collab_awareness",
     "collab_present",
     "set_embed_origins",
@@ -322,6 +324,9 @@ pub const REFUSED: &[&str] = &[
     // The doors of a table's scenes as played: the game master's alone (ADR 0121 T8).
     "table_doors",
     "table_doors_edit",
+    // Pausing a scene: the game master's alone (ADR 0121 T10); reading the
+    // pause is every viewer's, a phone's too.
+    "table_pause_set",
     "set_folder_settings",
     "set_sync_focuses",
     "trash_empty",

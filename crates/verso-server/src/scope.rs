@@ -936,6 +936,10 @@ impl Scope {
             // table `""`, the paths from the share's root, only to the
             // windows that see them) before they pushed.
             "table-play" | "table-shown" | "table-news" | "table-pins" | "table-initiative" => {}
+            // A scene paused (ADR 0121 T10): written for the share by
+            // `table_pause.rs` (table `""`, the board from the share's root,
+            // only to the windows that see it) before it pushed.
+            "table-pause" => {}
             // The table's music and live share (ADR 0116): written for the
             // share by `table_sound.rs` / `table_share.rs` (table `""`, the
             // track's path from the share's root, none when unseen) before

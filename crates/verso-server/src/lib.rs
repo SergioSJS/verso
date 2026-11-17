@@ -86,6 +86,7 @@ pub mod table_image;
 pub mod table_initiative;
 pub mod table_look;
 pub mod table_news;
+pub mod table_pause;
 pub mod table_pins;
 pub mod table_play;
 pub mod table_share;

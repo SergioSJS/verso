@@ -71,6 +71,8 @@ pub use table::{
 };
 mod table_doors;
 pub use table_doors::{DoorPlay, DoorsChange, TableDoors, TableDoorsChanged};
+mod table_pause;
+pub use table_pause::{TablePauseChanged, TablePauses};
 mod table_initiative;
 pub use table_initiative::{
     InitiativeChange, InitiativeEntry, TableInitiative, TableInitiativeChanged,
