@@ -318,3 +318,51 @@ fn watabous_players_picture_is_served_in_place_of_the_game_masters() {
         assert!(!got.to_string().contains("jogadores"));
     });
 }
+
+#[test]
+fn a_co_game_master_is_refused_the_upload_and_its_state() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        picture(&mut m, "zqmapa.png", colour).await;
+        // The game master marks Ana a co-game-master of the table (item 22).
+        let ana = m.ana_id.clone();
+        let marked = m
+            .owner
+            .call(
+                "table_rights_set",
+                json!({ "root": "", "accounts": [ana], "right": "co_master", "on": true }),
+            )
+            .await;
+        assert!(marked.get("ok").is_some(), "{marked}");
+        let state = m.owner.call("table_fog_tiles", args(json!({}))).await;
+        let hash = state["ok"]["hash"].as_str().unwrap_or_default().to_owned();
+        assert!(!hash.is_empty(), "{state}");
+        // A whole, valid upload of the picture as it is: hers is refused…
+        let tiles: Vec<Value> = every()
+            .into_iter()
+            .map(|(l, x, y)| {
+                json!({ "level": l, "x": x, "y": y, "data": STANDARD.encode(cut(l, x, y, colour).unwrap_or_default()) })
+            })
+            .collect();
+        let up = json!({ "hash": hash, "width": 800, "height": 600, "tiles": tiles, "last": true });
+        let got = m
+            .ana
+            .call("table_fog_tiles_put", args(json!({ "upload": up })))
+            .await;
+        assert_eq!(got["err"]["kind"], "refused", "{got}");
+        assert_eq!(
+            got["err"]["message"], "only the game master prepares a map's tiles, from a computer",
+            "{got}"
+        );
+        // …as is asking which picture to cut, and how far it is.
+        let asked = m.ana.call("table_fog_tiles", args(json!({}))).await;
+        assert_eq!(asked["err"]["kind"], "refused", "{asked}");
+        // Nothing of hers was kept: the game master's state holds no tile.
+        let after = m.owner.call("table_fog_tiles", args(json!({}))).await;
+        assert_eq!(after["ok"]["have"], 0, "{after}");
+        assert_eq!(after["ok"]["ready"], false, "{after}");
+        // His own upload is still his.
+        let done = upload(&mut m, colour).await;
+        assert_eq!(done["ok"]["ready"], true, "{done}");
+    });
+}

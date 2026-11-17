@@ -1951,7 +1951,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    edits the board, and Bia, who only sees it, are served no red pixel of
    the covered half at any level, the clear half served, a wholly covered
    tile not served; the game master's reveal served at once from the room,
-   his cover taken back at once; the upload refused to a player, and bounded
+   his cover taken back at once; the upload refused to a player and to a co-game-master (seen failing), and bounded
    (another picture's hash, too large, a tile of another size, outside the
    pyramid, not a picture, too many); the players' picture served in place
    of his. The core's (`tests/board_fog.rs`): a scene with a players'
