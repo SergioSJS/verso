@@ -31,6 +31,12 @@ export class Rooms {
   asServer = false;
   /** A test: the room's join answers after this many ms (a server across a network). */
   joinDelay = 0;
+  /** A test: the next edit is refused with these words (the server's judge),
+   *  only one that puts the element `id` when it is given. */
+  refuseNext: { message: string; id?: string } | null = null;
+  /** A test: the board's rooms made from now on are a player's shadow (the
+   *  server's projection, ADR 0113 H): a refused edit is taken back in place. */
+  shadow = false;
   private readonly rooms = new Map<string, Room>();
   private epochs = 0;
   /** The others' documents and presences, by name. */
@@ -58,6 +64,14 @@ export class Rooms {
       if (!this.up) unavailable();
       const room = this.rooms.get(String(a["path"]));
       if (!room) unavailable();
+      // A test: the server's judge refuses the next edit with these words
+      // (a token's move blocked or paused, ADR 0121 T10).
+      const refusal = this.refuseNext;
+      if (refusal !== null && (refusal.id === undefined || atob(String(a["update"])).includes(`${refusal.id}\n`))) {
+        this.refuseNext = null;
+        const e: ContractError = { kind: "refused", message: refusal.message };
+        throw e;
+      }
       Y.applyUpdate(room.doc, fromBase64(String(a["update"])), "window");
       return null;
     };
@@ -122,6 +136,7 @@ export class Rooms {
     // A board's room holds the file it was made from; the window draws it
     // in (boardRoom.ts).
     if (board) doc.getMap("meta").set("base", this.core.read(path) ?? "");
+    if (board && this.shadow) doc.getMap("meta").set("shadow", true);
     else doc.getText("verso").insert(0, this.core.read(path) ?? "");
     const read = this.core.handlers[board ? "read_text" : "read_note"]!({ path }) as NoteText;
     room = { doc, epoch: `e${++this.epochs}`, revision: read.revision, board, canvas: null, rolls: [] };

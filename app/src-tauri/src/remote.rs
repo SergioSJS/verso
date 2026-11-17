@@ -111,6 +111,8 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "table_initiative_edit"
                 | "table_doors"
                 | "table_doors_edit"
+                | "table_pauses"
+                | "table_pause_set"
         )
 }
 

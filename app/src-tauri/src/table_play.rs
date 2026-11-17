@@ -12,7 +12,7 @@
 use super::*;
 use verso_contract::{
     DoorsChange, InitiativeChange, TableDashboard, TableDoors, TableInitiative, TableLens,
-    TablePins, TableRecap, TableSession, TableShowResult,
+    TablePauses, TablePins, TableRecap, TableSession, TableShowResult,
 };
 
 fn no_table() -> ContractError {
@@ -136,5 +136,27 @@ pub fn table_doors_edit(
     change: DoorsChange,
 ) -> Result<TableDoors, ContractError> {
     let _ = (table, board, change);
+    Err(no_table())
+}
+
+/// The paused scenes of a board of a table (ADR 0121 item 20, T10): every
+/// viewer's to read, kept on the server.
+#[tauri::command]
+#[specta::specta]
+pub fn table_pauses(table: Option<String>, board: String) -> Result<TablePauses, ContractError> {
+    let _ = (table, board);
+    Err(no_table())
+}
+
+/// Pause a scene of a board, or go on (the game master's alone).
+#[tauri::command]
+#[specta::specta]
+pub fn table_pause_set(
+    table: Option<String>,
+    board: String,
+    scene: String,
+    paused: bool,
+) -> Result<TablePauses, ContractError> {
+    let _ = (table, board, scene, paused);
     Err(no_table())
 }

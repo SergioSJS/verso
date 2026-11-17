@@ -835,6 +835,8 @@ macro_rules! commands_for {
                 table_play::table_initiative_edit,
                 table_play::table_doors,
                 table_play::table_doors_edit,
+                table_play::table_pauses,
+                table_play::table_pause_set,
                 server_sign_in::<$runtime>,
                 server_sign_in_page,
                 server_accounts,

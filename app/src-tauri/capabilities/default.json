@@ -204,6 +204,8 @@
     "allow-table-initiative-edit",
     "allow-table-doors",
     "allow-table-doors-edit",
+    "allow-table-pauses",
+    "allow-table-pause-set",
     "allow-campaign-invite",
     "allow-server-sign-in",
     "allow-server-sign-in-page",

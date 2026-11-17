@@ -928,6 +928,13 @@ export const commands = {
 	/**  Change a door's play state: set, forget, reset (the game master's). */
 	tableDoorsEdit: (table: string | null, board: string, change: DoorsChange) => typedError<TableDoors, ContractError>(__TAURI_INVOKE("table_doors_edit", { table, board, change })),
 	/**
+	 *  The paused scenes of a board of a table (ADR 0121 item 20, T10): every
+	 *  viewer's to read, kept on the server.
+	 */
+	tablePauses: (table: string | null, board: string) => typedError<TablePauses, ContractError>(__TAURI_INVOKE("table_pauses", { table, board })),
+	/**  Pause a scene of a board, or go on (the game master's alone). */
+	tablePauseSet: (table: string | null, board: string, scene: string, paused: boolean) => typedError<TablePauses, ContractError>(__TAURI_INVOKE("table_pause_set", { table, board, scene, paused })),
+	/**
 	 *  Sign in to a server through the browser (`gh auth login`'s way): the
 	 *  server gives a code, which the window copies to the clipboard before it
 	 *  opens the server's page (`server_sign_in_page`), where the person
@@ -5429,6 +5436,16 @@ export type TableNewsTold = {
 export type TablePage = {
 	entries: TableEntry[],
 	more: boolean,
+};
+
+/**
+ *  What `table_pauses` and `table_pause_set` answer: the board's paused
+ *  scenes (the scenes' group node ids).
+ */
+export type TablePauses = {
+	table: string,
+	board: string,
+	scenes: string[],
 };
 
 /**

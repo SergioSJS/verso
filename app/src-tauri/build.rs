@@ -196,6 +196,8 @@ fn main() {
         "table_initiative_edit",
         "table_doors",
         "table_doors_edit",
+        "table_pauses",
+        "table_pause_set",
         "server_sign_in",
         "server_sign_in_page",
         "server_accounts",
