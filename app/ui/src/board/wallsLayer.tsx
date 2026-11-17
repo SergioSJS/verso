@@ -242,7 +242,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
     const s = sceneOf(d.scene);
     const w = s?.walls.list.find((x) => x.id === d.wall);
     const g = uiRef.current.ghost;
-    setUi({ ghost: null, picked: d.wall, end: null });
+    setUi({ ghost: null, scene: d.scene, picked: d.wall, end: null });
     if (!s || !w) return;
     if (d.moved && g && (g.line[0] !== w.line[0] || g.line[1] !== w.line[1] || g.line[2] !== w.line[2] || g.line[3] !== w.line[3])) {
       if (g.line[0] === g.line[2] && g.line[1] === g.line[3]) return say(ws.nothingNear);
