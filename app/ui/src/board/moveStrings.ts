@@ -1,0 +1,57 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// What a player's token moves and the scene's pause say (ADR 0121 items 5
+// and 20, step T10), in both of the interface's languages (ADR 0035). A
+// refused move never says where the wall stands (Q14b).
+
+const pt = {
+  blocked: "Bloqueado: o token não pode ir até lá.",
+  paused: "O mestre pausou a cena: nada se move agora.",
+  refused: "A mesa recusou o movimento do token.",
+  pausedBanner: "Cena pausada pelo mestre",
+  pausedBannerMaster: "Cena pausada: só você move",
+  pause: "Pausar a cena",
+  pauseTitle: "Ninguém além de você move ou muda nada dentro da cena até você continuar. Dados, chat e as notas seguem livres.",
+  resume: "Continuar a cena",
+  resumeTitle: "Os jogadores voltam a mover os próprios tokens",
+  pausedSaid: (name: string) => `A cena ${name} foi pausada pelo mestre.`,
+  resumedSaid: (name: string) => `A cena ${name} continua: os tokens voltam a se mover.`,
+  moveToken: (name: string) => `Mover ${name}`,
+  moveHelp: "Setas ou W A S D movem uma casa; num mapa hexagonal Q E Z C vão às casas inclinadas e Shift escolhe a outra de duas. Esc solta o token.",
+  moved: (name: string) => `${name} movido.`,
+  pauseFailed: "Não foi possível pausar ou continuar a cena agora.",
+};
+
+const en: typeof pt = {
+  blocked: "Blocked: the token cannot go there.",
+  paused: "The game master paused the scene: nothing moves now.",
+  refused: "The table refused the token's move.",
+  pausedBanner: "Scene paused by the game master",
+  pausedBannerMaster: "Scene paused: only you move",
+  pause: "Pause the scene",
+  pauseTitle: "Nobody but you moves or changes anything inside the scene until you go on. Dice, chat and notes stay open.",
+  resume: "Go on with the scene",
+  resumeTitle: "The players move their own tokens again",
+  pausedSaid: (name) => `The game master paused the scene ${name}.`,
+  resumedSaid: (name) => `The scene ${name} goes on: tokens move again.`,
+  moveToken: (name) => `Move ${name}`,
+  moveHelp: "Arrows or W A S D move one cell; on a hex map Q E Z C reach the slanted cells and Shift picks the other of two. Esc lets the token go.",
+  moved: (name) => `${name} moved.`,
+  pauseFailed: "The scene could not be paused or resumed now.",
+};
+
+export type MoveStrings = typeof pt;
+
+export function moveStrings(lang: string): MoveStrings {
+  return lang.toLowerCase().startsWith("pt") ? pt : en;
+}
+
+/** What the window says of a refused move: `why` is the room's answer. */
+export function refusedMoveLine(why: string, lang: string): string | null {
+  const s = moveStrings(lang);
+  if (why.startsWith("blocked")) return s.blocked;
+  if (why.startsWith("paused")) return s.paused;
+  return null;
+}

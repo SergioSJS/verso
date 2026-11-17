@@ -219,8 +219,9 @@ export type CollabHandlers = {
    *  sync compared its text from the base (item 9). */
   anew?: () => void;
   /** The room refused an edit of a board and the window took the room's
-   *  state in again, in place: said once per refused change. */
-  refused?: () => void;
+   *  state in again, in place: said once per refused change. `why` is the
+   *  room's answer (a token's move: blocked, paused, ADR 0121 T10). */
+  refused?: (why: string) => void;
   /** Who else is in the note changed. */
   presence?: () => void;
   /** Before going back into the room: what the tab typed out of it is
@@ -275,7 +276,7 @@ function fanOut(holders: Set<CollabHandlers>): CollabHandlers {
     },
     get refused() {
       const hs = some("refused");
-      return hs.length ? () => hs.forEach((h) => h.refused?.()) : undefined;
+      return hs.length ? (why: string) => hs.forEach((h) => h.refused?.(why)) : undefined;
     },
     get presence() {
       const hs = some("presence");
@@ -342,6 +343,7 @@ export abstract class RoomSession {
       async (update) => {
         const r = await commands.collabUpdate(this.path, toB64(update));
         if (r.status === "ok") return "ok";
+        if (r.error.kind !== "unavailable") this.refusal = r.error.message;
         return r.error.kind === "unavailable" ? "unavailable" : "refused";
       },
       // Refused — the person reads only now, the room is gone: what is
@@ -367,7 +369,7 @@ export abstract class RoomSession {
       // A reader's document never sends: whatever lands in it from this
       // window (the disk's text through `fromDisk`) is noted, so the
       // rejoin remakes the editor from the room instead of keeping it.
-      if (origin !== REMOTE && this.reader) {
+      if (origin !== REMOTE && this.reader && !this.movesAlone) {
         this.readerTouched = true;
         return;
       }
@@ -394,6 +396,11 @@ export abstract class RoomSession {
 
   /** A reader's document took a change of this window's own. */
   private readerTouched = false;
+  /** A change of the window's own that goes out though it only reads: a
+   *  move of its own token, which the room judges (ADR 0121 T10). */
+  protected movesAlone = false;
+  /** The room's answer to the last update it refused. */
+  protected refusal = "";
 
   /** Between a refusal and the room's state coming in: nothing is sent. */
   protected rejoining = false;
@@ -631,7 +638,7 @@ export abstract class RoomSession {
       this.rejoining = false;
     }
     this.reborn();
-    this.handlers.refused?.();
+    this.handlers.refused?.(this.refusal);
   }
 
   /** A refusal is being answered: the subclass notes what its holder has

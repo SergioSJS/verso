@@ -71,6 +71,9 @@ export function boardTokens(listed: (path: string) => string, board: () => strin
       const s = seat();
       return runsAt(board()) || (s === "own" && may(board(), "edit"));
     },
+    // A token's place (ADR 0121 T10): who runs the table moves any, a player
+    // the tokens of a note they edit (the server asks `MoveToken`).
+    movable: (note) => runsAt(board()) || (seat() === "own" && may(board(), "edit")) || may(listed(note), "edit"),
     // Only who runs a server's table (the game master, a co-game-master): the list is that table's, kept on its server.
     initiative: {
       add: async (token) => {

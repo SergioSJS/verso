@@ -66,6 +66,10 @@ export const ICO = {
   /** Bring everyone here: a crosshair (ADR 0121 item 13). */
   window: "M1.5 3h8v6h-8zM4 11.5h3M6.5 12.5h8v-6h-3",
   bring: "M8 1.5v3.5M8 11v3.5M1.5 8H5M11 8h3.5M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3",
+  /** Pause the scene: two bars (ADR 0121 item 20). */
+  pause: "M5 3v10M11 3v10",
+  /** Go on with the scene: a play mark. */
+  resume: "M5 3l8 5-8 5z",
 };
 
 export type ToolButtonProps = {

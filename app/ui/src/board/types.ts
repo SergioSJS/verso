@@ -43,8 +43,10 @@ export type BoardRoomLink = {
   /** The pane is up; `drawn`: what it drew, for a room no one drew yet. */
   attach: (pane: BoardPane, drawn: readonly El[]) => void;
   detach: (pane: BoardPane) => void;
-  /** The scene changed; `user`: a person's edit is in it. */
-  scene: (elements: readonly El[], background: string, user: boolean) => void;
+  /** The scene changed; `user`: a person's edit is in it; `dragging`: the
+   *  elements being dragged now (a player's token goes only on its drop,
+   *  ADR 0121 T10). */
+  scene: (elements: readonly El[], background: string, user: boolean, dragging?: Readonly<Record<string, true>>) => void;
   /** What waits to go out, now. */
   push: () => void;
   /** Whether this window's version of an element is still on its way. */
@@ -56,6 +58,10 @@ export type BoardRoomLink = {
   /** This window's ruler, for the others (null: put down). A presence,
    *  never written to the file (ADR 0121 item 3). */
   ruler: (r: Ruler | null) => void;
+  /** A token of the person's own moved to `e`'s place (ADR 0121 T10): put
+   *  into the room at once, even by one who only sees the board, and judged
+   *  there; the answer once the room has it. */
+  moveToken?: (e: El) => Promise<import("./tokenMove").MoveAnswer>;
   /** Bring everyone here (the game master's; the server relays it from no
    *  one else): everyone's view to this rectangle `[x, y, width, height]`
    *  of the board. A presence for a few seconds, never written. */
@@ -183,6 +189,10 @@ export type BoardHost = {
    *  not written when the note changed under it (invariant 11). */
   tokens?: {
     master: () => boolean;
+    /** Whether this person moves the token of the note `note` (ADR 0121
+     *  T10, `MoveToken`): who runs the table moves any; a player the tokens
+     *  of a note they edit. The server judges every move whatever this says. */
+    movable?: (note: string) => boolean;
     /** The table's initiative list (ADR 0121 item 12, T6): the game master of a
      *  server's table adds this board's token to the end of it. Absent outside one. */
     initiative?: { add: (token: string) => Promise<boolean> };
@@ -217,6 +227,17 @@ export type BoardHost = {
     list: () => Promise<DoorPlay[] | null>;
     set: (change: DoorsChange) => Promise<boolean>;
     heard: (run: (change: DoorsChange) => void) => () => void;
+  };
+  /** The paused scenes of the board (ADR 0121 item 20, T10): a table's on a
+   *  server. `there`: the board is at one; `can`: this person pauses (the game
+   *  master); `list` the paused scenes; `set` pause or go on (the scenes
+   *  paused after it, null: not done, said); `heard` every change. */
+  pause?: {
+    there: () => boolean;
+    can: () => boolean;
+    list: () => Promise<string[]>;
+    set: (scene: string, paused: boolean) => Promise<string[] | null>;
+    heard: (run: (scenes: string[]) => void) => () => void;
   };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;

@@ -21,8 +21,9 @@ import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, fitRect
 import { PlayView } from "./playView";
 import { type PlayStrings, playStrings } from "./playStrings";
 import { type ViewNow } from "./sceneDraw";
-import { ICO, ToolButton } from "./tools";
+import { BoardIcon, ICO, ToolButton } from "./tools";
 import { type BoardHost, type BoardVerb } from "./types";
+import { useMoves } from "./useMoves";
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -33,6 +34,10 @@ type Deps = {
   tick: number;
   live: RefObject<ViewNow>;
   phone: boolean;
+  /** The board's own element: its keys move a selected token (T10). */
+  container?: RefObject<HTMLDivElement | null>;
+  /** Set when the person changed the board: what the board then saves. */
+  touched?: { current: boolean };
 };
 
 /** This page is the player window (ADR 0121 T7b'): the lens's page opened for
@@ -58,12 +63,16 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
   return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
 }
 
-export function usePlay({ api, host, writable, selected, elements, tick, live, phone }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[] } {
+export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[] } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
   const windowed = useMemo(windowedAs, []);
   // The player window is never the game master's: whatever the board holds, a hidden thing is not drawn.
   const master = !windowed && writable && (host.tokens?.master() ?? false);
   const scenes = useMemo(() => playScenes(elements, host.lang, host.strings), [elements, host.lang, host.strings]);
+  // Tokens moved by keys and drops, and the scene's pause (ADR 0121 T10):
+  // the player window moves nothing.
+  const mv = useMoves({ api, host, scenes, elements, master, container: windowed ? undefined : container, touched });
+  const movable = windowed ? () => false : mv.movable;
   const [open, setOpen] = useState<string | null>(null);
   const [cam, setCam] = useState<Cam | null>(null);
   const camRef = useRef<Cam | null>(null);
@@ -268,10 +277,24 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     playerWindow.open({ x: r ? r.left : 40, y: r ? r.bottom : 80 }, scene?.id ?? null);
   };
 
+  // The game master pauses the scene in view (the open one in the play view).
+  const pauseScene = (): PlayScene | null => {
+    const v = live.current;
+    return shown ?? sceneNear(scenesRef.current, v && v.width > 0 ? rectOf(v, v.width, v.height) : null);
+  };
+  const near = mv.canPause && !windowed ? pauseScene() : null;
+  const nearPaused = near ? mv.paused.has(near.id) : false;
+  const togglePause = (): void => {
+    const sc = pauseScene();
+    if (sc) mv.togglePause(sc);
+  };
+  const pausedNames = scenes.filter((x) => mv.paused.has(x.id)).map((x) => x.name);
+
   const tools =
     scenes.length > 0 && !phone && !windowed ? (
       <>
         <ToolButton label={ps.open} title={ps.openTitle} onClick={() => openScene()} icon={ICO.play} testId="board-tool-play" />
+        {near && <ToolButton label={nearPaused ? mv.ms.resume : mv.ms.pause} title={nearPaused ? mv.ms.resumeTitle : mv.ms.pauseTitle} onClick={togglePause} icon={nearPaused ? ICO.resume : ICO.pause} testId="board-tool-pause" pressed={nearPaused} />}
         {canBring && <ToolButton label={ps.bring} title={ps.bringTitle} onClick={bring} icon={ICO.bring} testId="board-tool-bring" />}
         {playerWindow && <ToolButton label={ps.window} title={ps.windowTitle} onClick={() => openWindow("board-tool-window")} icon={ICO.window} testId="board-tool-window" />}
       </>
@@ -296,6 +319,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const verbs = (): BoardVerb[] => {
     if (scenes.length === 0 || windowed) return [];
     const out: BoardVerb[] = [{ id: "play", label: ps.open, icon: ICO.play, run: () => openScene() }];
+    if (near) out.push({ id: "pause", label: nearPaused ? mv.ms.resume : mv.ms.pause, icon: nearPaused ? ICO.resume : ICO.pause, run: togglePause });
     if (canBring) out.push({ id: "bring", label: ps.bring, icon: ICO.bring, run: bring });
     if (playerWindow) out.push({ id: "window", label: ps.window, icon: ICO.window, run: () => openWindow("none") });
     return out;
@@ -304,12 +328,43 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const dialog = (
     <>
       {shown && (
-        <PlayView ps={ps} host={host} scenes={scenes} scene={shown} elements={elements} tick={tick} master={master} cam={cam} onSize={onSize} onCam={onCam} dragging={dragging} onScene={(id) => openScene(id)} onClose={close} onBring={canBring ? bring : undefined} onWindow={playerWindow ? () => openWindow("board-play-window") : undefined} windowed={windowed?.name} />
+        <PlayView
+          ps={ps}
+          host={host}
+          scenes={scenes}
+          scene={shown}
+          elements={elements}
+          tick={tick}
+          master={master}
+          cam={cam}
+          onSize={onSize}
+          onCam={onCam}
+          dragging={dragging}
+          onScene={(id) => openScene(id)}
+          onClose={close}
+          onBring={canBring ? bring : undefined}
+          onWindow={playerWindow ? () => openWindow("board-play-window") : undefined}
+          windowed={windowed?.name}
+          moves={{ ms: mv.ms, movable, moveTo: mv.moveTo, step: mv.step, said: mv.said, placed: mv.placed, paused: mv.paused.has(shown.id), onPause: mv.canPause && !windowed ? () => mv.togglePause(shown) : undefined }}
+        />
       )}
       {windowed && !shown && (
         <div className="board-play board-play-wait" role="status" data-testid="board-play-wait">
           <p>{ps.waiting}</p>
         </div>
+      )}
+      {pausedNames.length > 0 && !shown && (
+        <p className="board-pause-note" data-testid="board-pause-note">
+          <BoardIcon d={ICO.pause} />
+          <span>
+            {mv.canPause ? mv.ms.pausedBannerMaster : mv.ms.pausedBanner}: {pausedNames.join(", ")}
+          </span>
+        </p>
+      )}
+      {!shown && (
+        <p className="sr-only" role="status" aria-live="polite" data-testid="board-move-said" data-n={mv.said.n}>
+          {mv.said.text}
+        </p>
       )}
       <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
         <span role="status" aria-live="polite" data-testid="board-bring-said">

@@ -667,7 +667,7 @@ function Board({
         // "new items hidden"): taken at every change, room or not.
         const out = born.outgoing(hideLocal(els, shownTrace.current));
         if (host.room && !readOnly && !reading.current) {
-          host.room.scene(out as unknown as El[], state.viewBackgroundColor, edited.current);
+          host.room.scene(out as unknown as El[], state.viewBackgroundColor, edited.current, state.selectedElementsAreBeingDragged ? (state.selectedElementIds as Record<string, true>) : undefined);
           edited.current = false;
         }
         dropMarkers(els);
@@ -981,7 +981,7 @@ function Board({
   const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone });
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
   const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement });
-  const play = usePlay({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, tick, live: liveRef, phone });
+  const play = usePlay({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, tick, live: liveRef, phone, container, touched });
   const mapTools = (
     <>
     <MapTools

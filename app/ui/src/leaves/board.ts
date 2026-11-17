@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { boardDoors } from "../play/doors";
+import { boardPause } from "../play/scenePause";
 import { boardPins } from "../play/pins";
 import { historyField, isolateHistory, redo, undo } from "@codemirror/commands";
 import { markdown, markdownKeymap } from "@codemirror/lang-markdown";
@@ -392,6 +393,7 @@ export class BoardLeaf extends TextLeaf {
       // A table's secret pins revealed (ADR 0110 item 14).
       pins: boardPins(this.path),
       doors: boardDoors(this.path),
+      pause: boardPause(this.path),
       web: {
         gate: (url) => pictureGate(url),
         approve: (origin) => approveOrigin(origin),

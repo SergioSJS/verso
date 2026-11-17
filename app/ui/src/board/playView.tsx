@@ -13,6 +13,9 @@
 
 import { type JSX, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { type Cam, type PlayScene, fitRect, keyCam, panBy, tokensIn, zoomAt } from "./play";
+import { type MoveStrings } from "./moveStrings";
+import { dropAt } from "./tokenMove";
+import { shownName } from "./token";
 import { type PlayStrings } from "./playStrings";
 import { type El } from "./model";
 import { isHidden } from "./hidden";
@@ -48,7 +51,24 @@ export type PlayViewProps = {
   /** This is the player window (T7b'): whose eyes it shows. It has no way back
    *  to a board, and fills the screen it is on (full screen is its button). */
   windowed?: string | undefined;
+  /** Moving tokens and the pause (ADR 0121 T10): which tokens this viewer
+   *  moves, a drop, a key press, what was said, whether the scene is paused
+   *  and, for the game master, the switch. */
+  moves?: {
+    ms: MoveStrings;
+    movable: (el: El) => boolean;
+    moveTo: (id: string, x: number, y: number) => void;
+    step: (id: string, key: string, shift: boolean) => boolean;
+    said: { text: string; n: number };
+    /** Where a token was just moved, before the drawn elements have it. */
+    placed: ReadonlyMap<string, { x: number; y: number }>;
+    paused: boolean;
+    onPause?: (() => void) | undefined;
+  };
 };
+
+/** How far a token is dragged before it is a drag and not a click (px). */
+const DRAG_FROM = 4;
 
 function IconButton({ label, icon, onClick, testId, title }: { label: string; icon: string; onClick: () => void; testId: string; title?: string }): JSX.Element {
   return (
@@ -58,7 +78,7 @@ function IconButton({ label, icon, onClick, testId, title }: { label: string; ic
   );
 }
 
-export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam, onSize, onCam, dragging, onScene, onClose, onBring, onWindow, windowed }: PlayViewProps): JSX.Element {
+export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam, onSize, onCam, dragging, onScene, onClose, onBring, onWindow, windowed, moves }: PlayViewProps): JSX.Element {
   const [full, setFull] = useState(() => document.fullscreenElement !== null);
   useEffect(() => {
     const sync = (): void => setFull(document.fullscreenElement !== null);
@@ -99,6 +119,56 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
   }, [onSize]);
 
   const labels = useMemo(() => labelsOf(elements), [elements]);
+  // A token dragged (screen px to board units by the zoom), and where one
+  // was let go until the board holds it there (or the room said no).
+  const grab = useRef<{ id: string; x: number; y: number; on: boolean } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
+  const [landed, setLanded] = useState<{ id: string; x: number; y: number } | null>(null);
+  useEffect(() => setLanded(null), [elements, moves?.said.n]);
+  const tokenDown = (e: ReactPointerEvent<HTMLDivElement>, id: string): void => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    grab.current = { id, x: e.clientX, y: e.clientY, on: false };
+    dragging.current = true;
+  };
+  const tokenMove = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    const g = grab.current;
+    const c = camRef.current;
+    if (!g || !c) return;
+    e.stopPropagation();
+    if (!g.on && Math.hypot(e.clientX - g.x, e.clientY - g.y) < DRAG_FROM) return;
+    g.on = true;
+    setDrag({ id: g.id, dx: (e.clientX - g.x) / c.zoom, dy: (e.clientY - g.y) / c.zoom });
+  };
+  const tokenUp = (e: ReactPointerEvent<HTMLDivElement>, el: El): void => {
+    const g = grab.current;
+    grab.current = null;
+    dragging.current = false;
+    e.stopPropagation();
+    if (!g || !g.on || !drag || !moves) {
+      setDrag(null);
+      return;
+    }
+    const from = moves.placed.get(el.id) ?? el;
+    const to = dropAt({ x: from.x + drag.dx, y: from.y + drag.dy, width: el.width, height: el.height }, scene);
+    setDrag(null);
+    setLanded({ id: el.id, ...to });
+    moves.moveTo(el.id, to.x, to.y);
+  };
+  const tokenKey = (e: React.KeyboardEvent<HTMLDivElement>, id: string): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !moves) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      stage.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (moves.step(id, e.key, e.shiftKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
   const tokens = useMemo(() => tokensIn(elements, scene), [elements, scene]);
   const shown = useMemo(() => tokens.filter((t) => master || !isHidden(t.el)), [tokens, master]);
 
@@ -241,6 +311,11 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
         <IconButton label={ps.zoomOut} icon="M3 8h10" onClick={() => zoomBy(1 / 1.25)} testId="board-play-out" />
         <IconButton label={ps.zoomIn} icon="M3 8h10M8 3v10" onClick={() => zoomBy(1.25)} testId="board-play-in" />
         <IconButton label={ps.fit} icon="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3" onClick={() => move(fitRect(scene.box, w, h, 0.03))} testId="board-play-fit" />
+        {moves?.onPause && (
+          <button type="button" className="board-play-btn" aria-pressed={moves.paused} aria-label={moves.paused ? moves.ms.resume : moves.ms.pause} title={moves.paused ? moves.ms.resumeTitle : moves.ms.pauseTitle} onClick={moves.onPause} data-testid="board-play-pause">
+            <BoardIcon d={moves.paused ? ICO.resume : ICO.pause} />
+          </button>
+        )}
         {onBring && <IconButton label={ps.bring} title={ps.bringTitle} icon={ICO.bring} onClick={onBring} testId="board-play-bring" />}
         {onWindow && <IconButton label={ps.window} title={ps.windowTitle} icon={ICO.window} onClick={onWindow} testId="board-play-window" />}
         {windowed !== undefined ? (
@@ -276,8 +351,40 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
         <div className="board-play-world" style={world}>
           {shown.map(({ el, node }) => {
             const hidden = isHidden(el);
+            const mine = moves?.movable(el) ?? false;
+            const d = drag?.id === el.id ? drag : null;
+            const l = landed?.id === el.id ? landed : (moves?.placed.get(el.id) ?? null);
+            const base = moves?.placed.get(el.id) ?? el;
+            const at = { left: l && !d ? l.x : base.x + (d?.dx ?? 0), top: l && !d ? l.y : base.y + (d?.dy ?? 0), width: el.width, height: el.height };
+            const name = labels.own.get(el.id) || shownName(node);
             return (
-              <div key={el.id} className={`board-play-token${hidden ? " is-hidden" : ""}`} style={{ left: el.x, top: el.y, width: el.width, height: el.height }} data-testid="board-play-token" data-token={el.id}>
+              <div
+                key={el.id}
+                className={`board-play-token${hidden ? " is-hidden" : ""}${mine ? " is-mine" : ""}${d ? " is-dragged" : ""}`}
+                style={at}
+                data-testid="board-play-token"
+                data-token={el.id}
+                {...(mine && moves
+                  ? {
+                      tabIndex: 0,
+                      role: "button",
+                      "aria-label": moves.ms.moveToken(name),
+                      "aria-describedby": "board-play-move-help",
+                      "aria-disabled": moves.paused && !master ? true : undefined,
+                      onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => tokenDown(e, el.id),
+                      onPointerMove: tokenMove,
+                      onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => tokenUp(e, el),
+                      onPointerCancel: () => {
+                        grab.current = null;
+                        dragging.current = false;
+                        setDrag(null);
+                      },
+                      onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => tokenKey(e, el.id),
+                      // A picture's own drag would take the pointer away.
+                      onDragStart: (e: React.DragEvent<HTMLDivElement>) => e.preventDefault(),
+                    }
+                  : {})}
+              >
                 <TokenCard id={el.id} node={node} host={host} tick={tick} label={labels.own.get(el.id) ?? ""} players={null} active={false} />
                 {hidden && <span className="sr-only">{ps.hiddenFromPlayers}</span>}
               </div>
@@ -289,6 +396,22 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
         <p className="board-play-note" role="status">
           {ps.noMap}
         </p>
+      )}
+      {moves?.paused && (
+        <p className="board-play-paused" data-testid="board-play-paused">
+          <BoardIcon d={ICO.pause} />
+          <span>{master ? moves.ms.pausedBannerMaster : moves.ms.pausedBanner}</span>
+        </p>
+      )}
+      {moves && (
+        <>
+          <p className="sr-only" id="board-play-move-help">
+            {moves.ms.moveHelp}
+          </p>
+          <p className="sr-only" role="status" aria-live="polite" data-testid="board-play-move-said" data-n={moves.said.n}>
+            {moves.said.text}
+          </p>
+        </>
       )}
       <p className="sr-only" data-testid="board-play-said">
         {ps.tokens(shown.length)}

@@ -1,0 +1,207 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Moving tokens and the scene's pause in a board's window (ADR 0121 items 5
+// and 20, step T10). Who runs the table moves any token; a player the tokens
+// of a note they edit, inside a scene — by a drag in the play view (the drop
+// is the move), by a drag on the board (held until the drop,
+// `boardRoom.ts`), and by keys: in the play view on the token that has the
+// focus, on the board while one token is selected and no text field has the
+// focus. Each move is put into the board's room and judged there; presses
+// go one at a time and a refusal drops those still waiting. The pause is the
+// game master's switch, kept on the server; every viewer is told, in words
+// and an icon, and politely announced.
+
+import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type El, nodeData } from "./model";
+import { type MoveStrings, moveStrings } from "./moveStrings";
+import { type PlayScene } from "./play";
+import { tokenNote, tokenOf } from "./token";
+import { type MoveAnswer, MoveQueue, stepOf } from "./tokenMove";
+import { type BoardHost } from "./types";
+
+type Deps = {
+  api: RefObject<ExcalidrawImperativeAPI | null>;
+  host: BoardHost;
+  scenes: readonly PlayScene[];
+  /** The board's elements as the window last drew them (a moment behind). */
+  elements: readonly El[];
+  /** The window runs the table (or owns a folder with no table). */
+  master: boolean;
+  /** The board's own element, for its keys. */
+  container?: RefObject<HTMLDivElement | null>;
+  /** Set when the person changed the board: a move with no room is saved as
+   *  any edit of theirs. */
+  touched?: { current: boolean } | undefined;
+};
+
+export type Moves = {
+  ms: MoveStrings;
+  paused: ReadonlySet<string>;
+  /** This person pauses (the game master of a server's table). */
+  canPause: boolean;
+  togglePause: (scene: PlayScene) => void;
+  /** What was said last, for a polite live region; `n` changes each time. */
+  said: { text: string; n: number };
+  movable: (el: El) => boolean;
+  /** A drop: the token `id` to (x, y). */
+  moveTo: (id: string, x: number, y: number) => void;
+  /** A key press on the token `id`: whether it was a move key. */
+  step: (id: string, key: string, shift: boolean) => boolean;
+  /** Where a token was just moved, until the drawn elements have it there:
+   *  the play view shows it at once. */
+  placed: ReadonlyMap<string, { x: number; y: number }>;
+};
+
+const centreIn = (e: { x: number; y: number; width: number; height: number }, s: PlayScene): boolean => {
+  const cx = e.x + e.width / 2;
+  const cy = e.y + e.height / 2;
+  return cx >= s.box.x && cy >= s.box.y && cx <= s.box.x + s.box.width && cy <= s.box.y + s.box.height;
+};
+
+/** Whether a key goes to a field that types. */
+const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && t.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']") !== null;
+
+export function useMoves({ api, host, scenes, elements, master, container, touched }: Deps): Moves {
+  const ms = useMemo(() => moveStrings(host.lang), [host.lang]);
+  const [paused, setPaused] = useState<ReadonlySet<string>>(new Set());
+  const [said, setSaid] = useState({ text: "", n: 0 });
+  const say = useCallback((text: string) => setSaid((s) => ({ text, n: s.n + 1 })), []);
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+
+  // The pause: read once, then followed as it changes; a change of a scene
+  // the viewer sees is said.
+  const pause = host.pause;
+  useEffect(() => {
+    if (!pause?.there()) return;
+    let alive = true;
+    const take = (list: string[], tell: boolean): void => {
+      if (!alive) return;
+      const now = new Set(list);
+      if (tell) {
+        for (const s of scenesRef.current) {
+          const was = pausedRef.current.has(s.id);
+          if (was !== now.has(s.id)) say(now.has(s.id) ? ms.pausedSaid(s.name) : ms.resumedSaid(s.name));
+        }
+      }
+      setPaused(now);
+    };
+    void pause.list().then((l) => take(l, false));
+    const stop = pause.heard((l) => take(l, true));
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [pause, ms, say]);
+
+  const canPause = pause?.can() ?? false;
+  const togglePause = (scene: PlayScene): void => {
+    if (!pause || !canPause) return;
+    const on = !pausedRef.current.has(scene.id);
+    void pause.set(scene.id, on).then((list) => {
+      if (list === null) return say(ms.pauseFailed);
+      setPaused(new Set(list));
+      say(on ? ms.pausedSaid(scene.name) : ms.resumedSaid(scene.name));
+    });
+  };
+
+  const sceneOfEl = (e: El): PlayScene | undefined => scenesRef.current.find((s) => centreIn(e, s));
+  const movable = useCallback(
+    (el: El): boolean => {
+      const node = nodeData(el);
+      if (!tokenOf(node) || el.isDeleted) return false;
+      if (master) return true;
+      const note = node ? tokenNote(node) : null;
+      return note !== null && (host.tokens?.movable?.(note) ?? false) && sceneOfEl(el) !== undefined;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [master, host],
+  );
+
+  const [placed, setPlaced] = useState<ReadonlyMap<string, { x: number; y: number }>>(new Map());
+  // A place is let go once the drawn elements have the token there.
+  useEffect(() => {
+    setPlaced((was) => {
+      if (was.size === 0) return was;
+      const next = new Map(was);
+      for (const e of elements) {
+        const p = next.get(e.id);
+        if (p && p.x === e.x && p.y === e.y) next.delete(e.id);
+      }
+      return next.size === was.size ? was : next;
+    });
+  }, [elements]);
+  const told = (a: MoveAnswer): void => {
+    // Refused: the token is where the room has it, as drawn.
+    setPlaced(new Map());
+    say(a === "blocked" ? ms.blocked : a === "paused" ? ms.paused : ms.refused);
+  };
+  const queue = useRef<MoveQueue | null>(null);
+  queue.current ??= new MoveQueue((a) => told(a));
+
+  /** The token `id` to (x, y): put into the room (judged there), or, with no
+   *  room, onto the board as any edit of the game master's. */
+  const send = (id: string, at: (e: El) => { x: number; y: number } | null): Promise<MoveAnswer> | null => {
+    const a = api.current;
+    if (!a) return null;
+    const all = a.getSceneElementsIncludingDeleted();
+    const cur = all.find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined;
+    if (!cur || !movable(cur)) return null;
+    const scene = sceneOfEl(cur);
+    // The pause is the server's to judge; said here at once, nothing sent.
+    if (!master && scene && pausedRef.current.has(scene.id)) return Promise.resolve("paused");
+    const to = at(cur);
+    if (!to || (to.x === cur.x && to.y === cur.y)) return null;
+    const next = newElementWith(cur as never, { x: to.x, y: to.y } as never) as unknown as El;
+    setPlaced((was) => new Map(was).set(id, { x: to.x, y: to.y }));
+    const asked = host.room?.moveToken ? host.room.moveToken(next) : null;
+    if (!asked && touched) touched.current = true;
+    a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: asked ? CaptureUpdateAction.NEVER : CaptureUpdateAction.IMMEDIATELY });
+    return asked ?? Promise.resolve("ok");
+  };
+
+  const moveTo = (id: string, x: number, y: number): void => queue.current?.push(() => send(id, () => ({ x, y })));
+  const step = (id: string, key: string, shift: boolean): boolean => {
+    const a = api.current;
+    const cur = a?.getSceneElements().find((e) => e.id === id) as unknown as El | undefined;
+    if (!cur) return false;
+    const d = stepOf(sceneOfEl(cur)?.grid ?? null, key, shift);
+    if (!d) return false;
+    queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 })));
+    return true;
+  };
+
+  // The board's keys: one token selected, no field typing.
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const movableRef = useRef(movable);
+  movableRef.current = movable;
+  useEffect(() => {
+    const el = container?.current;
+    if (!el) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      const a = api.current;
+      const st = a?.getAppState();
+      if (!a || !st || st.editingTextElement || st.newElement) return;
+      const ids = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+      if (ids.length !== 1) return;
+      const tok = a.getSceneElements().find((x) => x.id === ids[0]) as unknown as El | undefined;
+      if (!tok || !movableRef.current(tok)) return;
+      if (stepRef.current(tok.id, e.key, e.shiftKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    el.addEventListener("keydown", onKey, true);
+    return () => el.removeEventListener("keydown", onKey, true);
+  }, [api, container]);
+
+  return { ms, paused, canPause, togglePause, said, movable, moveTo, step, placed };
+}

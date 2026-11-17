@@ -26,6 +26,9 @@ import type { BoardPane, BoardPerson as Person, BoardRoomLink } from "./board/ty
 import { type Bring, bringOf } from "./board/play";
 import { type Ruler, rulerOf } from "./board/ruler";
 import { canvasOf, changedElements, entryKey, Layouts, mergeScene, outrankedKeys, parseKey, type Rank, rankOf, resolve, sameSubstance, sendable, unsent } from "./board/roomModel";
+import { nodeData } from "./board/model";
+import { isToken } from "./board/token";
+import { answerOf, type MoveAnswer } from "./board/tokenMove";
 
 /** The origin of this window's own changes to the room's document. */
 const LOCAL = "board";
@@ -324,9 +327,10 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   /** The board changed: what it changed goes to the room, in a moment.
    *  `user`: a person's edit is in it (only that leaves something to
    *  write; what the board adjusts by itself rides along). */
-  scene(scene: readonly El[], background: string, user: boolean): void {
+  scene(scene: readonly El[], background: string, user: boolean, dragging?: Readonly<Record<string, true>>): void {
     // Out of the room for good (closed, left): the board is drawn again.
     if (!this.writable || !this.open) return;
+    this.dragging = dragging ?? null;
     if (user) this.edited = true;
     // The room's state is on its way: kept, and sent after it is in.
     if (this.rejoining) {
@@ -359,6 +363,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     if (!p || !this.writable || !this.open) return;
     const held = this.resolved();
     const changed = changedElements(p.scene, this.known).filter((e) => {
+      // A player's token being dragged goes on its drop, never on the way:
+      // the drop is the move the room judges (ADR 0121 T10, item 10).
+      if (this.shadow && this.dragging?.[e.id] && isToken(nodeData(e))) return false;
       const was = held.get(e.id);
       // An element that is what the room told in substance (a version the
       // board bumped by itself): agreed on here, never sent — the server
@@ -531,12 +538,53 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // room (its state was not the room's yet): sent again, though the state
     // is the same.
     this.sentAt = "";
+    // Every move sent was taken.
+    for (const w of this.moveWaiters.splice(0)) w("ok");
     this.canvasSoon();
+  }
+
+  /** The elements being dragged now, as the board last said. */
+  private dragging: Readonly<Record<string, true>> | null = null;
+  /** Who waits for the room's answer to a token's move. */
+  private readonly moveWaiters: ((a: MoveAnswer) => void)[] = [];
+  /** This window moved a token of its own since it last had the room's state:
+   *  one who only sees the board hands the room a file of it too. */
+  private movedToken = false;
+
+  /** A token of the person's own to `e`'s place (ADR 0121 T10): into the
+   *  room at once — by one who only sees the board too, whose window sends
+   *  nothing else — and judged there (the walls, the doors, the bounds, the
+   *  pause). The answer once the room has it: a refusal takes the room's
+   *  state in again, in place, as any. */
+  moveToken(e: El): Promise<MoveAnswer> {
+    if (!this.open || this.rejoining) return Promise.resolve("refused");
+    return new Promise((done) => {
+      this.moveWaiters.push(done);
+      this.edited = true;
+      this.movedToken = true;
+      this.movesAlone = true;
+      try {
+        this.doc.transact(() => {
+          this.put(e);
+          this.known.set(e.id, rankOf(e));
+          this.sentIds.add(e.id);
+          this.meta.set(`edit:${this.doc.clientID}`, ++this.edits);
+        }, LOCAL);
+      } finally {
+        this.movesAlone = false;
+      }
+    });
+  }
+
+  protected override lost(): void {
+    const why = answerOf(this.refusal);
+    for (const w of this.moveWaiters.splice(0)) w(why);
+    super.lost();
   }
 
   /** Hand the room the file, once the state rests, when edits wait. */
   private canvasSoon(): void {
-    if (!this.writable || !this.live || !this.waiting) return;
+    if (!(this.writable || this.movedToken) || !this.live || !this.waiting) return;
     window.clearTimeout(this.canvasTimer);
     this.canvasTimer = window.setTimeout(() => void this.sendCanvas(), CANVAS_AFTER);
   }
@@ -544,7 +592,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   /** The file this window's converter makes of the room's state now. */
   async sendCanvas(): Promise<void> {
     window.clearTimeout(this.canvasTimer);
-    if (!this.writable || !this.live || !this.open || !this.waiting) return;
+    if (!(this.writable || this.movedToken) || !this.live || !this.open || !this.waiting) return;
     const at = toB64(Y.encodeStateVector(this.doc));
     if (at === this.sentAt) return;
     this.sentAt = at;
