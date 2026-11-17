@@ -1,0 +1,245 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Manual fog (ADR 0121 item 8, step T11a), against a real server: a canary
+//! per read path of item 14 that a player has. The scene's right half is
+//! covered: a card, a token of a note Ana does not edit, the map; her own
+//! token stands there too and stays hers. The game master's reveal reaches
+//! her as the room's change — the card comes into her shadow, no rejoin —
+//! and his cover takes it back the same way.
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+use yrs::Doc;
+
+use crate::access::{Level, NodeSet};
+use crate::collab_board::tests::put;
+use crate::tests_board_players::{Copy, PATH, access, edited, exchange, hear, join, seeded, send};
+use crate::tests_campaign::{Mesa, mesa};
+
+/// What only the game master is served while the right half is covered.
+const CANARIES: &[&str] = &["nevoa-oculta", "zqmapa", "zqorc", "zqstroke", "\"cover\""];
+
+fn half() -> Value {
+    json!({ "v": 1, "ops": [["rect", "cover", 400, 0, 400, 600], ["brush", "cover", 9, [450, 50, 700, 80]]] })
+}
+
+fn scene(fog: &Value) -> Value {
+    json!({ "id": "s", "type": "group", "label": "Cripta", "x": 0, "y": 0, "width": 800, "height": 600,
+        "verso": { "scene": { "version": 1, "map": "m", "grid": { "type": "square", "size": 50 }, "fog": fog } } })
+}
+
+fn token(id: &str, file: &str, x: i64, y: i64, name: &str) -> Value {
+    json!({ "id": id, "type": "file", "file": file, "x": x, "y": y, "width": 50, "height": 50,
+        "verso": { "token": { "size": 1, "name": name } } })
+}
+
+fn nodes(fog: &Value) -> Vec<Value> {
+    vec![
+        scene(fog),
+        json!({ "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 800, "height": 600 }),
+        json!({ "id": "dark", "type": "text", "text": "nevoa-oculta", "x": 500, "y": 100, "width": 120, "height": 60 }),
+        json!({ "id": "lit", "type": "text", "text": "aberto", "x": 100, "y": 100, "width": 120, "height": 60 }),
+        token("t-ana", "Livre.md", 600, 300, "Heroína"),
+        token("t-orc", "Aberta.md", 650, 450, "zqorc"),
+    ]
+}
+
+fn file() -> String {
+    json!({ "nodes": nodes(&half()), "edges": [], "verso": { "version": 1 } }).to_string()
+}
+
+fn element(n: &Value, index: &str) -> Value {
+    let mut e = json!({ "type": "embeddable", "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
+        "index": index, "link": "https://verso.invalid/board-node", "customData": { "canvas": n } });
+    if n["type"] == "group" {
+        e["type"] = json!("frame");
+        e["name"] = json!("Cripta");
+    } else {
+        e["frameId"] = json!("s");
+    }
+    e
+}
+
+/// A stroke the game master drew in the covered half.
+fn stroke() -> Value {
+    json!({ "type": "freedraw", "x": 520, "y": 400, "width": 60, "height": 30, "index": "b9",
+        "points": [[0, 0], [60, 30]], "strokeWidth": 2, "customData": { "zqstroke": 1 } })
+}
+
+/// The table: Ana edits the board, Bia only sees it; both edit `Livre.md`
+/// (their token's note); the game master draws the board into its room.
+async fn staged() -> (Mesa, Doc) {
+    let mut m = mesa().await;
+    let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
+    access(&m, &[(&ana_id, Level::Edit)]);
+    let sheet = NodeSet {
+        whole: Level::See,
+        rows: [(ana_id, Level::Edit), (bia_id, Level::Edit)]
+            .into_iter()
+            .collect(),
+    };
+    m.r.server.db.access_put(&m.id, "Livre.md", sheet).unwrap();
+    crate::campaign::forget(&m.r.server, &m.id);
+    let made = m
+        .owner
+        .call(
+            "create_file",
+            json!({ "path": PATH, "base64": STANDARD.encode(file()) }),
+        )
+        .await;
+    assert!(made.get("ok").is_some(), "{made}");
+    let (_, copy, _) = join(&mut m.owner, &[]).await;
+    let mut updates: Vec<Vec<u8>> = nodes(&half())
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let id = n["id"].as_str().unwrap();
+            put(&copy.doc, id, 1, 5, &element(n, &format!("a{i}")))
+        })
+        .collect();
+    updates.push(put(&copy.doc, "pen", 1, 5, &stroke()));
+    updates.push(seeded(&copy.doc));
+    let seed = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
+    let (sent, _) = send(&mut m.owner, &seed, &[]).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+    (m, copy.doc)
+}
+
+fn text_of(read: &Value) -> String {
+    read["ok"]["text"]
+        .as_str()
+        .or_else(|| read["ok"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn nothing_under_the_fog_reaches_a_player_on_any_path() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let whole = m.owner.call("read_text", json!({ "path": PATH })).await;
+        assert!(
+            text_of(&whole).contains("nevoa-oculta"),
+            "the game master's"
+        );
+        // Ana, who edits the board: her shadow (the join, every frame), its
+        // base, the file read and synced.
+        let (_, ana, _) = join(&mut m.ana, CANARIES).await;
+        assert!(ana.element("t-ana").is_some(), "her own token stays hers");
+        assert!(ana.element("lit").is_some() && ana.element("dark").is_none());
+        assert!(ana.element("t-orc").is_none() && ana.element("m").is_none());
+        let s = ana.element("s").expect("the scene");
+        let fog = &s["customData"]["canvas"]["verso"]["scene"]["fog"];
+        assert!(fog["runs"].is_array() && fog.get("ops").is_none(), "{fog}");
+        crate::tests_board_players::clean("her base", &ana.base(), CANARIES);
+        for cmd in ["read_text", "read_file_text"] {
+            let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), CANARIES).await;
+            assert!(text_of(&read).contains("aberto"), "{cmd}: {read}");
+            assert!(text_of(&read).contains("t-ana"), "{cmd}: her token");
+        }
+        // Bia, who only sees it: her read-only shadow, the file, its sync.
+        let (joined, bia, _) = join(&mut m.bia, CANARIES).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        assert!(bia.element("lit").is_some() && bia.element("dark").is_none());
+        for cmd in ["read_text", "read_file_text"] {
+            let (read, _) = exchange(&mut m.bia, cmd, json!({ "path": PATH }), CANARIES).await;
+            assert!(text_of(&read).contains("aberto"), "{cmd}: {read}");
+        }
+        let (piece, _) = exchange(
+            &mut m.bia,
+            "sync_read",
+            json!({ "path": PATH, "offset": 0 }),
+            CANARIES,
+        )
+        .await;
+        let bytes = STANDARD
+            .decode(piece["ok"]["data"].as_str().unwrap_or_default())
+            .unwrap();
+        crate::tests_board_players::clean("sync", &String::from_utf8_lossy(&bytes), CANARIES);
+    });
+}
+
+fn frame(fog: &Value) -> Value {
+    element(&scene(fog), "a0")
+}
+
+#[test]
+fn a_reveal_and_a_cover_reach_her_as_changes_of_the_room() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        let (_, ana, _) = join(&mut m.ana, CANARIES).await;
+        hear(&mut m.ana, 200, CANARIES).await;
+        // The game master reveals the card's corner of the room.
+        let revealed = json!({ "v": 1, "ops": [["rect", "cover", 400, 0, 400, 600], ["rect", "reveal", 480, 80, 200, 120]] });
+        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 2, 9, &frame(&revealed)), &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let heard = hear(
+            &mut m.ana,
+            600,
+            &["zqmapa", "zqorc", "zqstroke", "\"cover\""],
+        )
+        .await;
+        assert!(
+            !heard.iter().any(|e| e["event"] == "collab-closed"),
+            "a reveal closed her shadow: {heard:?}"
+        );
+        let updates: Vec<&Value> = heard
+            .iter()
+            .filter(|e| e["event"] == "collab-update")
+            .collect();
+        let bytes: usize = updates.iter().map(|e| e.to_string().len()).sum();
+        println!(
+            "MEASURE a reveal told a player: {} message(s), {bytes} bytes",
+            updates.len()
+        );
+        assert!(ana.take(&heard) > 0);
+        assert!(
+            ana.has_text("nevoa-oculta"),
+            "the revealed card came to her"
+        );
+        // Covered again: it goes from her shadow, again with no rejoin.
+        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 3, 10, &frame(&half())), &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let heard = hear(
+            &mut m.ana,
+            600,
+            &["zqmapa", "zqorc", "zqstroke", "\"cover\""],
+        )
+        .await;
+        assert!(
+            !heard.iter().any(|e| e["event"] == "collab-closed"),
+            "{heard:?}"
+        );
+        ana.take(&heard);
+        assert!(!ana.has_text("nevoa-oculta"), "covered again");
+        // A stroke of hers into the fog is refused: she would not see it.
+        let mut pen = json!({ "type": "freedraw", "x": 300, "y": 300, "width": 200, "height": 10,
+            "points": [[0, 0], [200, 10]], "strokeWidth": 2, "index": "c1" });
+        pen["id"] = json!("hers");
+        let u = put(&ana.doc, "hers", 1, 3, &pen);
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&ana.doc, 1).as_slice()]).unwrap();
+        let (r, _) = send(&mut m.ana, &u, CANARIES).await;
+        assert!(r.get("err").is_some(), "{r}");
+    });
+}
+
+#[test]
+fn she_moves_her_own_token_under_the_fog() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let (_, ana, _) = join(&mut m.ana, CANARIES).await;
+        let c = Copy {
+            doc: ana.doc,
+            epoch: ana.epoch,
+        };
+        let mut e = c.element("t-ana").expect("her token");
+        e["x"] = json!(650);
+        let u = put(&c.doc, "t-ana", 7, 47, &e);
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&c.doc, 7).as_slice()]).unwrap();
+        let (r, _) = send(&mut m.ana, &u, CANARIES).await;
+        assert!(r.get("ok").is_some(), "{r}");
+    });
+}

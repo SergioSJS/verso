@@ -12,6 +12,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::Arc;
 
 use verso_core::board_move::Play;
 
@@ -36,6 +37,9 @@ pub(super) struct Judge {
     annotator: Option<String>,
     /// The ids the room's check took as her annotations (to be stamped).
     taken: RefCell<BTreeSet<String>>,
+    /// Her view of the table: whose tokens the fog never hides from her
+    /// (ADR 0121 T11a, `Veil::moves_token`), as her shadow was made.
+    view: Arc<Veil>,
 }
 
 impl Judge {
@@ -45,11 +49,12 @@ impl Judge {
     pub(super) fn of(
         server: &Server,
         (client, account, board): (&str, &str, &str),
-        veil: Option<&Veil>,
+        veil: Option<&Arc<Veil>>,
         room: &Entries,
         notes_of: &[(String, String)],
     ) -> Option<Self> {
-        let veil = veil?;
+        let view = Arc::clone(veil?);
+        let veil = view.as_ref();
         let root = veil.table(board)?.root.clone();
         let folder = veil.folder.clone();
         let mut may = BTreeMap::new();
@@ -78,6 +83,7 @@ impl Judge {
             paused,
             annotator: Some(account.to_owned()),
             taken: RefCell::default(),
+            view,
         })
     }
 
@@ -105,6 +111,7 @@ impl Judge {
             paused: &paused,
         };
         let may = |n: &str| self.may(n);
+        let own = |n: &str| self.view.moves_token(n);
         let annotator = self
             .annotator
             .as_deref()
@@ -116,6 +123,7 @@ impl Judge {
             may_move: &may,
             play: &play,
             annotator: annotator.as_ref(),
+            own: &own,
         })
     }
 }
@@ -126,10 +134,11 @@ impl Judge {
 pub(super) fn file_judge(
     server: &Server,
     (client, account, board): (&str, &str, &str),
-    veil: Option<&Veil>,
+    veil: Option<&Arc<Veil>>,
     disk: &serde_json::Value,
 ) -> Option<Judge> {
-    let veil = veil?;
+    let view = Arc::clone(veil?);
+    let veil = view.as_ref();
     let root = veil.table(board)?.root.clone();
     let folder = veil.folder.clone();
     let mut may = BTreeMap::new();
@@ -155,6 +164,7 @@ pub(super) fn file_judge(
         paused,
         annotator: Some(account.to_owned()),
         taken: RefCell::default(),
+        view,
     })
 }
 
@@ -173,6 +183,7 @@ impl Judge {
                     may_move: m.may_move,
                     play: m.play,
                     annotator: m.annotator,
+                    own: m.own,
                 },
                 accepted: &accepted,
                 room,

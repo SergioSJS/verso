@@ -95,6 +95,7 @@ fn checked(
         may_move: &|_| false,
         play,
         annotator: a.as_ref(),
+        own: &|_| false,
     };
     check_with(ops, r, &sight, &disk, lenses, Some(&m))
 }
@@ -288,6 +289,7 @@ fn what_the_check_took_as_hers_is_stamped_with_her_account_and_nothing_else_is()
         may_move: &|_| false,
         play: &Play::FILE,
         annotator: Some(&a),
+        own: &|_| false,
     };
     let sight = see(&r, &|_| None);
     let lenses: crate::board_sight::Lenses<'_> = (&|_| None, &|_| true);

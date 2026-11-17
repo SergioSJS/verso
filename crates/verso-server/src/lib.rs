@@ -490,6 +490,8 @@ mod tests_board_annotations_free;
 #[cfg(test)]
 mod tests_board_bring;
 #[cfg(test)]
+mod tests_board_fog;
+#[cfg(test)]
 mod tests_board_hidden;
 #[cfg(test)]
 mod tests_board_keys;

@@ -187,6 +187,20 @@ impl Veil {
         }
     }
 
+    /// Whether this veil's viewer moves the token of the note at `path` as
+    /// its own (ADR 0121 T10, T11a): it edits the note — the level its row
+    /// gives it at the table, a co-game-master's —, as `MoveToken` answers a
+    /// player. The fog never hides such a token from it (I3). No for the
+    /// public and the players together, and outside a table.
+    #[must_use]
+    pub fn moves_token(&self, path: &str) -> bool {
+        matches!(
+            self.viewer,
+            Viewer::Account(_) | Viewer::Writer(_) | Viewer::Editor(_)
+        ) && self.in_table(path)
+            && self.level(path) >= Level::Edit
+    }
+
     /// Whether this veil's viewer is a co-game-master at the table that
     /// holds `path` (ADR 0121 item 22, T9c): the veil serves such a viewer
     /// the table whole, whatever the sets say.

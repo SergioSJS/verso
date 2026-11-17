@@ -56,6 +56,7 @@ pub mod canvas_token;
 pub mod clients;
 pub mod focuses;
 pub mod history;
+pub mod scene_cache;
 pub mod servers;
 pub mod session;
 pub mod sync;

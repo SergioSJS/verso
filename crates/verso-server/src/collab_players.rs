@@ -63,10 +63,13 @@ use crate::scope::Scope;
 use crate::share_board;
 use crate::state::Server;
 
+#[path = "collab_players_fog.rs"]
+mod fog;
 #[path = "collab_players_moves.rs"]
 mod moves;
 #[path = "collab_players_read.rs"]
 mod read;
+use fog::{disk_classes, file_names_in};
 pub use read::READS_ONLY;
 #[cfg(test)]
 pub use read::held;
@@ -116,7 +119,7 @@ pub struct Shadow {
     sight: Sight,
     /// What the account sees of the file the room was made from: ids the
     /// room may not hold yet.
-    disk: BTreeMap<String, Class>,
+    disk: Sight,
     /// The revision the account is told of the file: a hash of the file as
     /// it is shown them, never the file's own — that one moves when only
     /// what they do not see changes.
@@ -389,45 +392,6 @@ fn saved_for(waiting: bool, now: &Meta, told: &Meta) -> Option<Any> {
     (was != Some(&Any::String(own.clone().into()))).then(|| Any::String(own.into()))
 }
 
-/// The classes of the ids a canvas file holds, for `locks`.
-fn disk_classes(
-    base: &str,
-    lock: &dyn Fn(&str) -> Option<String>,
-) -> (Value, BTreeMap<String, Class>) {
-    // As the player's cut reads a file (fails closed: one that writes a key
-    // twice is an empty board to them).
-    let canvas: Value =
-        board_sight::player_reads(base).unwrap_or_else(|| json!({ "nodes": [], "edges": [] }));
-    let sight = board_sight::classes_of(&board_sight::entries_of_canvas(&canvas), lock);
-    let shaped = board_sight::shape_canvas_seen(&canvas, &sight, lock);
-    (shaped, sight.class)
-}
-
-/// Every string under a `file` key in `json`, wherever it is: the names a
-/// card may name. More than the cards' is harmless (each is only asked of
-/// the folder); fewer would lock the card.
-fn file_names_in(json: &str, out: &mut BTreeSet<String>) {
-    fn walk(v: &Value, out: &mut BTreeSet<String>) {
-        match v {
-            Value::Object(m) => {
-                for (k, x) in m {
-                    match (k.as_str(), x) {
-                        ("file", Value::String(s)) => {
-                            out.insert(s.clone());
-                        }
-                        _ => walk(x, out),
-                    }
-                }
-            }
-            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
-            _ => {}
-        }
-    }
-    if let Ok(v) = serde_json::from_str::<Value>(json) {
-        walk(&v, out);
-    }
-}
-
 /// The key a shadow is kept under: the account, and the share it opened if
 /// it opened one — one account may be in the board through the whole folder
 /// and through a share, and the two see the paths of the room differently —
@@ -572,7 +536,8 @@ fn make(
         Some(t) => t.clone(),
         None => Some(crate::campaign_text::locked_card(&lang)),
     };
-    let mut sight = board_sight::see(&entries, &lock);
+    let own = |n: &str| veil.as_deref().is_some_and(|v| v.moves_token(n));
+    let mut sight = board_sight::see_own(&entries, &lock, &own);
     let mut versions = Versions::default();
     if let Some(rv) = &reads {
         read_cards(&mut sight, &mut |t| {
@@ -580,7 +545,7 @@ fn make(
         });
         renumber(&mut versions, &mut sight);
     }
-    let (mut shaped, disk) = disk_classes(&base, &lock);
+    let (mut shaped, disk) = disk_classes(&base, &lock, &own);
     let plain = |f: &str| match plain_files.get(f) {
         Some(t) => t.clone(),
         None => Some(crate::campaign_text::locked_card(&lang)),
@@ -595,7 +560,7 @@ fn make(
     let shown = if same {
         board_sight::shaped_text_from(&file.text, &shaped)
     } else {
-        board_sight::shaped_text(&file.text, &plain)
+        board_sight::shaped_text_own(&file.text, &plain, &own)
     };
     if let Some(scope) = scope {
         share_board::canvas_out(
@@ -822,9 +787,10 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
                 _ => continue,
             };
             let locks = Locks::of(ws, v.as_deref(), &s.lang).within(s.scope.as_ref());
-            let mut sight = board_sight::see(&entries, &|f| locks.text(f));
+            let own = |n: &str| v.as_deref().is_some_and(|v| v.moves_token(n));
+            let mut sight = board_sight::see_own(&entries, &|f| locks.text(f), &own);
             rooted_at(s.scope.as_ref(), &mut sight);
-            let disk = fresh.then(|| disk_classes(&base, &|f| locks.text(f)));
+            let disk = fresh.then(|| disk_classes(&base, &|f| locks.text(f), &own));
             drop(locks);
             // One who only reads: the text cards as the file serves them.
             if let (true, Some(v)) = (s.read_only, v.as_deref()) {
@@ -867,16 +833,22 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             // (ADR 0121 T1, no activity oracle).
             crate::board_scene::keep_told(&sh.told.0, &mut sight);
         }
-        let moved = sh
-            .sight
-            .class
-            .iter()
-            .any(|(id, c)| sight.class.get(id).is_some_and(|n| n != c))
-            || disk.as_ref().is_some_and(|(_, d)| *d != sh.disk);
+        // What an element is to them changed: closed, but for a change by
+        // the fog alone, told as the room's change (ADR 0121 T11a).
+        let moved = fog::beyond_fog(
+            &sh.sight.class,
+            &sight.class,
+            (&sh.sight.fogged, &sight.fogged),
+        ) || disk.as_ref().is_some_and(|(_, d)| {
+            fog::beyond_fog(&sh.disk.class, &d.class, (&sh.disk.fogged, &d.fogged))
+        });
         if moved {
             closed.extend(sh.clients.iter().cloned());
             r.readers.players.by.remove(&account);
             continue;
+        }
+        if let Some((_, d)) = disk {
+            sh.disk = d;
         }
         let puts: Vec<(String, String)> = sight
             .shown
@@ -958,7 +930,8 @@ pub(super) fn saved(server: &Server, r: &mut Room) {
                 continue;
             }
             let locks = Locks::of(ws, v.as_deref(), &s.lang);
-            let shown = board_sight::shaped_text(&file.text, &|f| locks.text(f));
+            let own = |n: &str| v.as_deref().is_some_and(|v| v.moves_token(n));
+            let shown = board_sight::shaped_text_own(&file.text, &|f| locks.text(f), &own);
             out.push((at.clone(), board_sight::revision_of(&shown)));
         }
         Ok(out)
@@ -1214,7 +1187,7 @@ pub(super) fn update(
         moves::Judge::of(
             server,
             (client, account, &r.path),
-            veil.as_deref(),
+            veil.as_ref(),
             &room_held.0,
             &puts_room,
         )
@@ -1231,7 +1204,7 @@ pub(super) fn update(
                     &ops_room,
                     &room_held.0,
                     &sh.sight,
-                    &sh.disk,
+                    &sh.disk.class,
                     (&|f| locks.text(f), &|f| locks.sees(f)),
                     m,
                 )
@@ -1451,9 +1424,8 @@ pub(super) fn canvas(
         return Ok(());
     };
     let judge = if veiled && scope.is_none() {
-        board_sight::player_reads(&disk.text).and_then(|d| {
-            moves::file_judge(server, (client, &account, &r.path), veil.as_deref(), &d)
-        })
+        board_sight::player_reads(&disk.text)
+            .and_then(|d| moves::file_judge(server, (client, &account, &r.path), veil.as_ref(), &d))
     } else {
         None
     };

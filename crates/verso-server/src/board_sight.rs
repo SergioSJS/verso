@@ -87,11 +87,22 @@ pub fn writes_a_key_twice(text: &str) -> bool {
 /// ([`player_reads`]) is served as an empty board.
 #[must_use]
 pub fn shaped_text(whole: &str, lock: &dyn Fn(&str) -> Option<String>) -> String {
+    shaped_text_own(whole, lock, &|_| false)
+}
+
+/// [`shaped_text`] for a player whose own tokens the fog never hides
+/// (`own`, ADR 0121 T11a).
+#[must_use]
+pub fn shaped_text_own(
+    whole: &str,
+    lock: &dyn Fn(&str) -> Option<String>,
+    own: &dyn Fn(&str) -> bool,
+) -> String {
     use verso_core::canvas::Canvas;
     let (Ok(canvas), Some(value)) = (Canvas::parse(whole), player_reads(whole)) else {
         return EMPTY.to_owned();
     };
-    laid_over(&canvas, &shape_canvas(&value, lock))
+    laid_over(&canvas, &shape_canvas_own(&value, lock, own))
 }
 
 /// [`shaped_text`] for a canvas already shaped: `shaped` is
@@ -224,7 +235,9 @@ pub fn lay_over_with(
     if shared_id_hides(disk, lock) {
         return None;
     }
-    let before = classes_of(&entries_of_canvas(disk), lock);
+    let no_one = |_: &str| false;
+    let own = moves.map_or(&no_one as &dyn Fn(&str) -> bool, |m| m.moves.own);
+    let before = classes_of_own(&entries_of_canvas(disk), lock, own);
     let mut out = disk.clone();
     // The tokens whose move was taken, and the scenes they were judged in
     // (read once, only when a move is asked about).
@@ -366,7 +379,7 @@ pub fn lay_over_with(
     }
     // The net: nothing the window sent changed what an element is to the
     // player, and a file card of theirs names a file they see.
-    let after = classes_of(&entries_of_canvas(&out), lock);
+    let after = classes_of_own(&entries_of_canvas(&out), lock, own);
     for (i, c) in &after.class {
         match before.class.get(i) {
             Some(was) if was != c => return None,
@@ -535,7 +548,7 @@ pub fn check_with(
     moves: Option<&crate::board_moves::Moves<'_>>,
 ) -> Result<(), &'static str> {
     const NOT_YOURS: &str = "an element you do not see";
-    let mut judged_in: Option<Vec<verso_core::board_move::Scene>> = None;
+    let mut judged_in: Option<Vec<std::sync::Arc<verso_core::board_move::Scene>>> = None;
     let unseen =
         |id: &str| sight.unseen(id) || matches!(disk.get(id), Some(Class::Locked | Class::Gone));
     let mut touched: BTreeSet<&str> = BTreeSet::new();
@@ -673,7 +686,9 @@ pub fn check_with(
     }
     // What it changes of what anything is to them: the touched elements
     // are open, nothing else moved, no group opened.
-    let now = see(&after, lock);
+    let no_one = |_: &str| false;
+    let own = moves.map_or(&no_one as &dyn Fn(&str) -> bool, |m| m.own);
+    let now = see_own(&after, lock, own);
     for (id, class) in &now.class {
         if touched.contains(id.as_str()) {
             if *class != Class::Open {

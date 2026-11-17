@@ -38,7 +38,8 @@ fn scene() -> Value {
         "grid": { "type": "hex-pointy", "size": 70, "origin": [35, 35], "unit": "ft", "distance": 5, "snap": true, "zqgridkey": 1 },
         "map": "zqsecretmap",
         "anchor": { "size": [800, 600], "box": [0, 0, 800, 600], "hash": "zqanchorhash" },
-        "fog": { "outline": "zqfog" },
+        // A painted fog that covers nothing (ADR 0121 T11a): served nothing.
+        "fog": { "v": 1, "zqfog": 1 },
         "walls": [["zqwall"]] })
 }
 
@@ -308,8 +309,7 @@ fn a_change_of_what_a_player_is_not_served_of_the_scene_tells_them_nothing() {
         for n in 0..5_i64 {
             let mut frame = json!({ "type": "frame", "x": 0, "y": 0, "width": 800, "height": 600, "index": "a0", "name": "Cripta",
                 "customData": { "canvas": group() } });
-            frame["customData"]["canvas"]["verso"]["scene"]["fog"] =
-                json!({ "outline": format!("zqfog{n}") });
+            frame["customData"]["canvas"]["verso"]["scene"]["fog"] = json!({ "v": 1, "zqfog": n });
             let (sent, _) = send(&mut m.owner, &put(&gm, "s", 10 + n, 20 + n, &frame), &[]).await;
             assert!(sent.get("ok").is_some(), "{sent}");
         }

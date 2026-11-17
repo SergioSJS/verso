@@ -514,15 +514,18 @@ fn read_board_edited(
     if name == "read_text" {
         let mut file = ws.read_text(&path)?;
         let locks = crate::collab::players::Locks::new(ws, &p.veil);
-        file.text = crate::board_sight::shaped_text(&file.text, &|f| locks.text(f));
+        let own = |n: &str| p.veil.moves_token(n);
+        file.text = crate::board_sight::shaped_text_own(&file.text, &|f| locks.text(f), &own);
         file.revision = crate::board_sight::revision_of(&file.text);
         return to(serde_json::to_value(verso_service::convert::text_out(file)));
     }
     let bytes = ws.read_file(&path)?;
     let locks = crate::collab::players::Locks::new(ws, &p.veil);
-    Ok(Value::String(crate::board_sight::shaped_text(
+    let own = |n: &str| p.veil.moves_token(n);
+    Ok(Value::String(crate::board_sight::shaped_text_own(
         &String::from_utf8_lossy(&bytes),
         &|f| locks.text(f),
+        &own,
     )))
 }
 

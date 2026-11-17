@@ -9,6 +9,7 @@
 //! player's edit and the laying over of it.
 //!
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
@@ -350,7 +351,11 @@ fn owned(v: &Value, own: &dyn Fn(&str) -> bool) -> bool {
 
 /// What belongs to the ids in `gone`, to a fixed point: what names one, and
 /// what lies only in a shut group.
-fn spread(parsed: &[(&str, &str, Value)], gone: &mut BTreeSet<String>, shut: &BTreeSet<String>) {
+fn spread(
+    parsed: &[(&str, &str, Arc<Value>)],
+    gone: &mut BTreeSet<String>,
+    shut: &BTreeSet<String>,
+) {
     loop {
         let mut grew = false;
         for (_, id, v) in parsed {
@@ -378,7 +383,7 @@ fn see_as(
 ) -> Sight {
     // Taken apart; an entry that is no element of its key is read as none,
     // and its id is not shown at all (fails closed).
-    let mut parsed: Vec<(&str, &str, Value)> = Vec::new();
+    let mut parsed: Vec<(&str, &str, Arc<Value>)> = Vec::new();
     let mut gone: BTreeSet<String> = BTreeSet::new();
     let mut ids: BTreeSet<String> = BTreeSet::new();
     for (key, json) in entries {
@@ -386,8 +391,10 @@ fn see_as(
             continue;
         };
         ids.insert(id.to_owned());
-        match serde_json::from_str::<Value>(json) {
-            Ok(v) if v.is_object() && v.get("id").and_then(Value::as_str) == Some(id) => {
+        // A scene's node, the heaviest, is parsed once per text
+        // (`scene_cache`).
+        match crate::scene_cache::parsed(json) {
+            Some(v) if v.is_object() && v.get("id").and_then(Value::as_str) == Some(id) => {
                 parsed.push((key, id, v));
             }
             _ => {
@@ -426,7 +433,7 @@ fn see_as(
     spread(&parsed, &mut gone, &shut);
     // The fog (ADR 0121 item 8, T11a): what touches a covered square of a
     // scene it lies in, and what belongs to that, to a fixed point again.
-    let fogs = crate::board_fog::Fogs::of(parsed.iter().map(|(_, id, v)| (*id, v)));
+    let fogs = crate::board_fog::Fogs::of(parsed.iter().map(|(_, id, v)| (*id, &**v)));
     let mut fogged = BTreeSet::new();
     if !fogs.is_empty() {
         let before = gone.clone();
@@ -468,7 +475,7 @@ fn see_as(
                 _ => marker(v, &text, &gone),
             },
             None => {
-                let mut v = v.clone();
+                let mut v = clone_but_walls(v);
                 if let Some(b) = bound(&v, &gone) {
                     v["boundElements"] = b;
                 }
@@ -480,6 +487,38 @@ fn see_as(
         sight.shown.insert((*key).to_owned(), shown.to_string());
     }
     sight
+}
+
+/// A copy of an element but for a scene's walls and painted fog, which no
+/// player is served (`canvas_scene`'s allowlist cuts them anyway): the
+/// scene's node is not copied whole to be cut (up to 0.28 MB).
+fn clone_but_walls(v: &Value) -> Value {
+    fn but(v: &Value, path: &[&str], last: &[&str]) -> Value {
+        let Some(o) = v.as_object() else {
+            return v.clone();
+        };
+        let mut out = Map::new();
+        for (k, x) in o {
+            match path.split_first() {
+                Some((head, rest)) if k == head => {
+                    out.insert(k.clone(), but(x, rest, last));
+                }
+                None if last.contains(&k.as_str()) => {}
+                _ => {
+                    out.insert(k.clone(), x.clone());
+                }
+            }
+        }
+        Value::Object(out)
+    }
+    if v.pointer("/customData/canvas/verso/scene").is_none() {
+        return v.clone();
+    }
+    but(
+        v,
+        &["customData", "canvas", "verso", "scene"],
+        &["walls", "fog"],
+    )
 }
 
 /// A scene's node, cut, given the fog a player is served of it (ADR 0121

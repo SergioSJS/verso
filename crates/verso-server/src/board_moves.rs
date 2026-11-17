@@ -38,6 +38,9 @@ pub struct Moves<'a> {
     /// table player who edits the board, and where the check keeps what it
     /// took of hers. `None`: she annotates nothing (T10's refusal).
     pub annotator: Option<&'a crate::board_annotate::Annotator<'a>>,
+    /// Whether a token's note is hers: the fog never hides it from her (ADR
+    /// 0121 T11a), as her shadow was made (`Veil::moves_token`).
+    pub own: &'a dyn Fn(&str) -> bool,
 }
 
 /// [`Moves`] for a file laid over: also where the room last accepted each
@@ -116,9 +119,12 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
 }
 
 /// The scenes of a room as the judge needs them: each scene node's latest
-/// entry, its box as its element stands now, its walls relative to it.
+/// entry, its box as its element stands now, its walls relative to it —
+/// read once per text of the scene (`verso_core::scene_cache`, ADR 0121
+/// T11a: the 0.28 MB of a scene at 4,000 walls is no longer parsed per
+/// move).
 #[must_use]
-pub fn scenes_of_room(room: &Entries) -> Vec<Scene> {
+pub fn scenes_of_room(room: &Entries) -> Vec<std::sync::Arc<Scene>> {
     let mut latest: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
     for (k, e) in room {
         if let Some((id, v, n)) = key_of(k)
@@ -127,24 +133,10 @@ pub fn scenes_of_room(room: &Entries) -> Vec<Scene> {
             latest.insert(id, (v, n, e));
         }
     }
-    let mut out = Vec::new();
-    for (id, (_, _, json)) in latest {
-        // Only a scene's entry is read whole: the rest is skipped by a look
-        // at its text first.
-        if !json.contains("\"scene\"") {
-            continue;
-        }
-        let Ok(v) = serde_json::from_str::<Value>(json) else {
-            continue;
-        };
-        let Some(n) = node(&v).filter(|n| verso_core::canvas_scene::is_scene_value(n)) else {
-            continue;
-        };
-        let Some(r) = rect(&v) else { continue };
-        let scene = n.get("verso").and_then(|x| x.get("scene"));
-        out.push(Scene::of(id, (r[0], r[1], r[2] - r[0], r[3] - r[1]), scene));
-    }
-    out
+    latest
+        .into_values()
+        .filter_map(|(_, _, json)| verso_core::scene_cache::scene_of_entry(json))
+        .collect()
 }
 
 /// The scenes of a board file.

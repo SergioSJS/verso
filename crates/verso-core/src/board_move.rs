@@ -173,6 +173,14 @@ impl Scene {
     }
 }
 
+/// A scene is itself, so the judge reads a list of scenes or of scenes kept
+/// (`scene_cache`, ADR 0121 T11a) alike.
+impl AsRef<Scene> for Scene {
+    fn as_ref(&self) -> &Scene {
+        self
+    }
+}
+
 /// What the table says of the scenes at the moment of the move: a door's
 /// state as it keeps it, and which scenes are paused.
 pub struct Play<'a> {
@@ -226,10 +234,11 @@ fn inside(inner: &Rect, outer: &Rect) -> bool {
 
 /// The scene a token stands in: the smallest whose box holds its centre.
 #[must_use]
-pub fn scene_at<'s>(scenes: &'s [Scene], token: &Rect) -> Option<&'s Scene> {
+pub fn scene_at<'s, S: AsRef<Scene>>(scenes: &'s [S], token: &Rect) -> Option<&'s Scene> {
     let c = centre(token);
     scenes
         .iter()
+        .map(AsRef::as_ref)
         .filter(|s| contains(&s.rect, c))
         .min_by(|a, b| a.area().total_cmp(&b.area()))
 }
@@ -279,8 +288,8 @@ fn meets(r: &Rect, s: &Rect) -> bool {
 /// [`Refused::Paused`] when its scene is paused; [`Refused::Blocked`] when
 /// it is in no scene, changes size, ends outside its scene, or its path
 /// meets a wall or a shut door.
-pub fn judge_move(
-    scenes: &[Scene],
+pub fn judge_move<S: AsRef<Scene>>(
+    scenes: &[S],
     from: &Rect,
     to: &Rect,
     play: &Play<'_>,
@@ -311,7 +320,11 @@ pub fn judge_move(
         p[0].max(q[0]),
         p[1].max(q[1]),
     ];
-    for s in scenes.iter().filter(|s| meets(&path, &s.rect)) {
+    for s in scenes
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|s| meets(&path, &s.rect))
+    {
         for w in &s.walls {
             if !meets(&path, &w.bbox) {
                 continue;
