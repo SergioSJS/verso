@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-initiative"
+description = "Enables the table_initiative command without any pre-configured scope."
+commands.allow = ["table_initiative"]
+
+[[permission]]
+identifier = "deny-table-initiative"
+description = "Denies the table_initiative command without any pre-configured scope."
+commands.deny = ["table_initiative"]

@@ -192,6 +192,8 @@ fn main() {
         "table_lens",
         "table_pins",
         "table_pin_reveal",
+        "table_initiative",
+        "table_initiative_edit",
         "server_sign_in",
         "server_sign_in_page",
         "server_accounts",

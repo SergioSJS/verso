@@ -11,7 +11,8 @@
 
 use super::*;
 use verso_contract::{
-    TableDashboard, TableLens, TablePins, TableRecap, TableSession, TableShowResult,
+    InitiativeChange, TableDashboard, TableInitiative, TableLens, TablePins, TableRecap,
+    TableSession, TableShowResult,
 };
 
 fn no_table() -> ContractError {
@@ -93,5 +94,26 @@ pub fn table_pin_reveal(
     accounts: Vec<String>,
 ) -> Result<TablePins, ContractError> {
     let _ = (path, pin, accounts);
+    Err(no_table())
+}
+
+/// The table's initiative list as the asker is told it (ADR 0121 item 12):
+/// the game master's whole, a player's only the entries shown.
+#[tauri::command]
+#[specta::specta]
+pub fn table_initiative(table: Option<String>) -> Result<TableInitiative, ContractError> {
+    let _ = table;
+    Err(no_table())
+}
+
+/// Change the table's initiative list: add, show, tick, move, remove, clear
+/// (the game master's).
+#[tauri::command]
+#[specta::specta]
+pub fn table_initiative_edit(
+    table: Option<String>,
+    change: InitiativeChange,
+) -> Result<TableInitiative, ContractError> {
+    let _ = (table, change);
     Err(no_table())
 }

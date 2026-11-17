@@ -107,6 +107,8 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "table_lens"
                 | "table_pins"
                 | "table_pin_reveal"
+                | "table_initiative"
+                | "table_initiative_edit"
         )
 }
 

@@ -200,6 +200,8 @@
     "allow-table-lens",
     "allow-table-pins",
     "allow-table-pin-reveal",
+    "allow-table-initiative",
+    "allow-table-initiative-edit",
     "allow-campaign-invite",
     "allow-server-sign-in",
     "allow-server-sign-in-page",

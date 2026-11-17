@@ -831,6 +831,8 @@ macro_rules! commands_for {
                 table_play::table_lens,
                 table_play::table_pins,
                 table_play::table_pin_reveal,
+                table_play::table_initiative,
+                table_play::table_initiative_edit,
                 server_sign_in::<$runtime>,
                 server_sign_in_page,
                 server_accounts,
@@ -978,6 +980,7 @@ macro_rules! commands_for {
             .typ::<verso_contract::TableShown>()
             .typ::<verso_contract::TableNewsTold>()
             .typ::<verso_contract::TablePinsChanged>()
+            .typ::<verso_contract::TableInitiativeChanged>()
             .typ::<verso_contract::AccessChanged>()
             .typ::<ServerAccount>()
             .typ::<verso_contract::ServerGone>()

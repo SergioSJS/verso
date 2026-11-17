@@ -909,6 +909,16 @@ export const commands = {
 	 */
 	tablePinReveal: (path: string, pin: string, accounts: string[]) => typedError<TablePins, ContractError>(__TAURI_INVOKE("table_pin_reveal", { path, pin, accounts })),
 	/**
+	 *  The table's initiative list as the asker is told it (ADR 0121 item 12):
+	 *  the game master's whole, a player's only the entries shown.
+	 */
+	tableInitiative: (table: string | null) => typedError<TableInitiative, ContractError>(__TAURI_INVOKE("table_initiative", { table })),
+	/**
+	 *  Change the table's initiative list: add, show, tick, move, remove, clear
+	 *  (the game master's).
+	 */
+	tableInitiativeEdit: (table: string | null, change: InitiativeChange) => typedError<TableInitiative, ContractError>(__TAURI_INVOKE("table_initiative_edit", { table, change })),
+	/**
 	 *  Sign in to a server through the browser (`gh auth login`'s way): the
 	 *  server gives a code, which the window copies to the clipboard before it
 	 *  opens the server's page (`server_sign_in_page`), where the person
@@ -3376,6 +3386,46 @@ export type IndexSummary = {
 	unindexed: string | null,
 };
 
+/**  A change of the list, the game master's. */
+export type InitiativeChange = 
+/**
+ *  Add a character: a token of a board (`board` and `token`, the token
+ *  node's id) or a note of the table (`note`), at the end of the list.
+ */
+{ kind: "add"; note: string | null; board: string | null; token: string | null } | 
+/**  Show the entry to the players, or hide it. */
+{ kind: "show"; id: number; shown: boolean } | 
+/**  Tick the entry: it already acted, or not. */
+{ kind: "check"; id: number; acted: boolean } | 
+/**  Put the entry at place `to` (0 is the first). */
+{ kind: "move"; id: number; to: number } | 
+/**  Take the entry off the list. */
+{ kind: "remove"; id: number } | 
+/**  Clear every check: the list starts again. */
+{ kind: "clear" };
+
+/**
+ *  One entry of the list.
+ * 
+ *  To the game master: `id` is the entry's own, `name` its note's name,
+ *  `note` its note as the window names it, `shown` whether players are told
+ *  of it and `seen_as` the name a player would see (the token's public face,
+ *  else the note's name when the player sees the note; `None` when a player
+ *  would see nothing, whatever `shown` says).
+ * 
+ *  To a player: `id` is the entry's place in the player's own list (1, 2,
+ *  3…, never the game master's id), `name` the name the player may see,
+ *  `shown` always true, and `note` and `seen_as` empty.
+ */
+export type InitiativeEntry = {
+	id: number,
+	name: string,
+	acted: boolean,
+	shown: boolean,
+	note: string | null,
+	seen_as: string | null,
+};
+
 /**  Result of an in-app update installation. */
 export type InstallResult = {
 	success: boolean,
@@ -5195,6 +5245,25 @@ export type TableImages = {
 	table: string,
 	images: boolean,
 	files?: boolean,
+};
+
+/**  What `table_initiative` and `table_initiative_edit` answer. */
+export type TableInitiative = {
+	/**  The table, as the window names it (`""` on a share at the table). */
+	table: string,
+	/**  `owner` (the game master) or `player`. */
+	viewer: string,
+	/**  In their order. */
+	entries: InitiativeEntry[],
+};
+
+/**
+ *  The event `table-initiative`: the list this window's person is told of
+ *  changed; the window asks `table_initiative` again. It is sent to a
+ *  player only when what that player is told changed.
+ */
+export type TableInitiativeChanged = {
+	table: string,
 };
 
 /**

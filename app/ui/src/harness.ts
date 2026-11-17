@@ -26,6 +26,7 @@ import { TableSound } from "./harness/tableSound";
 import { installAudioShare } from "./harness/audioShare";
 import { Campaign } from "./harness/campaign";
 import { TablePlay } from "./harness/tablePlay";
+import { TableInitiativeHarness } from "./harness/tableInitiative";
 import { projectBoard } from "./harness/maps";
 import { Versions } from "./harness/history";
 import { SystemNotifications } from "./harness/notifications";
@@ -214,6 +215,7 @@ if (onServer)
 const campaign = new Campaign(core);
 // Playing at a table (ADR 0110 phase 2): the dashboard, sessions, show, lens, pins.
 const play = new TablePlay(core, campaign, table);
+const initiative = new TableInitiativeHarness(core, campaign);
 // A synced folder's table and campaign are the server's while the sync's
 // link is up (ADR 0107 item 9): reached over the link the rooms play, and
 // unavailable with it down, as the host answers; the status says "none".
@@ -233,7 +235,7 @@ if (table) table.roots = () => (campaign.up ? campaign.tables.map((t) => t.root)
 if (table) table.mayImage = (root) => campaign.up && campaign.viewer === "player" && campaign.rightFor(root, "images");
 if (table) table.mayFile = (root) => campaign.up && campaign.viewer === "player" && campaign.rightFor(root, "files");
 campaign.linked = link;
-for (const cmd of ["table_join", "table_leave", "table_look", "table_history", "table_say", "table_send_image", "table_roll", "table_pin", "table_delete", "table_clear", "table_play", "table_sound", "table_time", "table_cannot_play", "campaign_status", "campaign_make", "campaign_unmake", "campaign_settings", "campaign_release", "campaign_release_all", "campaign_secret_name", "campaign_grant", "campaign_invite", "access_get", "access_set", "table_rights_set", "table_dashboard", "table_next_set", "table_session_open", "table_session_close", "table_show", "table_lens", "table_pins", "table_pin_reveal"]) {
+for (const cmd of ["table_join", "table_leave", "table_look", "table_history", "table_say", "table_send_image", "table_roll", "table_pin", "table_delete", "table_clear", "table_play", "table_sound", "table_time", "table_cannot_play", "campaign_status", "campaign_make", "campaign_unmake", "campaign_settings", "campaign_release", "campaign_release_all", "campaign_secret_name", "campaign_grant", "campaign_invite", "access_get", "access_set", "table_rights_set", "table_dashboard", "table_next_set", "table_session_open", "table_session_close", "table_show", "table_lens", "table_pins", "table_pin_reveal", "table_initiative", "table_initiative_edit"]) {
   const own = core.handlers[cmd];
   if (!own) continue;
   const linked = (a: Parameters<typeof own>[0]) => {
@@ -444,6 +446,7 @@ const harness = {
   campaign,
   /** Playing at a table (ADR 0110 phase 2): what the server tells a player's window, for a test. */
   play,
+  initiative,
   /** The files' version histories (ADR 0091). */
   versions,
   /** The window's own sanitizer — the instance main.ts configures, not a
