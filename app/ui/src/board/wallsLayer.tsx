@@ -103,7 +103,11 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
     return ws.at(f.format(p[0] / k), f.format(p[1] / k));
   };
   const kinds = { wall: ws.wall, door: ws.door, open: ws.open, shut: ws.shut, locked: ws.locked, secret: ws.secret, blocks: ws.blocks };
-  const tell = (s: WallScene, w: Wall): string => describe(w, kinds, at(s));
+  const long = (s: WallScene) => (length: number): string => {
+    const f = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+    return s.grid ? ws.cellsLong(f.format(length / s.grid.size)) : ws.unitsLong(f.format(length));
+  };
+  const tell = (s: WallScene, w: Wall): string => describe(w, kinds, long(s));
   const reach = (s: WallScene): number => {
     const z = api.current?.getAppState().zoom.value ?? 1;
     return Math.max(REACH_PX / z, 1);

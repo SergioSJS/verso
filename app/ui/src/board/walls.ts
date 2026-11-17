@@ -205,15 +205,17 @@ export const remove = (ws: Walls, id: string): Walls => ({ ...ws, list: ws.list.
 
 export const add = (ws: Walls, w: Wall): Walls | null => (ws.list.length >= WALLS_MOST ? null : { ...ws, list: [...ws.list, w] });
 
-/** What a wall is, for a status line and a screen reader. */
+/** What a wall is, for a status line and a screen reader: its kind and
+ *  state, and how long it is (`long`, in words: "2 cells") — never its
+ *  coordinates, which say nothing to a person. */
 export type Kinds = { wall: string; door: string; open: string; shut: string; locked: string; secret: string; blocks: Record<Blocks, string> };
-export function describe(w: Wall, k: Kinds, at: (p: Pt) => string): string {
+export function describe(w: Wall, k: Kinds, long: (length: number) => string): string {
   const parts: string[] = [w.door ? k.door : k.wall];
   if (w.door) parts.push(w.door.open ? k.open : k.shut);
   if (w.door?.locked) parts.push(k.locked);
   if (w.door?.secret) parts.push(k.secret);
   if (!w.door && w.blocks !== "sight+light") parts.push(k.blocks[w.blocks]);
-  return `${parts.join(", ")}: ${at([w.line[0], w.line[1]])} → ${at([w.line[2], w.line[3]])}`;
+  return `${parts.join(", ")}, ${long(Math.hypot(w.line[2] - w.line[0], w.line[3] - w.line[1]))}`;
 }
 
 /** The segments of a Watabou import's walls (ADR 0120 item 3: lines and
