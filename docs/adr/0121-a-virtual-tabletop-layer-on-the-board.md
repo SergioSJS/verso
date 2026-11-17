@@ -1824,8 +1824,8 @@ secrecy rests on the one before.
 `[DECIDED 2026-11-15] Q1` **when** — **inside V1** (the maintainer, 1.2: *"B"*; roadmap row V.55). The recommendation was after V1, as its own phase, T0–T7
 first. The top-level part of T0 was a fix of a leak and did not wait for
 this ADR (Context). V1 already carries its blockers and V.43, on which
-T7b' depends. Whether the V1 release waits for all of V.55 (T11–T13 are two
-XL steps and one L–XL) or for an earlier step is his to say (Status).
+T7b' depends. The V1 release waits for all of V.55, T0–T14 (decided by the
+maintainer 2026-11-17, Status item 10).
 
 ### The presence and wall rules
 
@@ -1961,7 +1961,7 @@ in its item; nothing here is decided until he answers):
 | 7 | **Q20's "nor translated"** and the record of which Atlas files a PR read | item 17 | the first PR that reads Atlas's source |
 | 8 | ~~The token maker's visuals~~ **Decided 2026-11-16**: as proposed (round crop, ring, a new file beside the note) | item 19 | T4b |
 | 9 | ~~Where the initiative list is kept~~ **Decided 2026-11-16**: the server's database per table; outside the tree locally | item 12 | T6 |
-| 10 | **Whether T11–T13 gate the V1 release** (V.55 sits in "What blocks V1 release"; two XL steps and one L–XL) | Order and size; roadmap V.55 | the next release planning |
+| 10 | ~~Whether T11–T13 gate the V1 release~~ **DECIDED 2026-11-17**: the V1 release waits for every step, T8–T14 (the maintainer: *"precisam sim, todas as tarefas relacionadas tem que estar prontas"*) | Order and size; roadmap V.55 | — |
 | 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) | items 1, 8, 15 | T12 |
 | 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) | item 8 | T12 |
 | 13 | ~~Unknown non-`verso` node keys (another program's) not served to players — a visible change~~ **Decided 2026-11-16**: not served, an allowlist everywhere failing closed; built (item 1, T0) | item 1 | T0 merges |
