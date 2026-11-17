@@ -94,6 +94,8 @@ pub mod table_pause;
 pub mod table_pins;
 pub mod table_play;
 pub mod table_share;
+pub mod table_sight;
+pub mod table_sight_cmds;
 pub mod table_sound;
 pub mod texts;
 pub mod tls;
@@ -523,6 +525,8 @@ mod tests_board_solo;
 mod tests_board_stress;
 #[cfg(test)]
 mod tests_board_tokens;
+#[cfg(test)]
+mod tests_board_vision;
 #[cfg(test)]
 mod tests_board_walls;
 #[cfg(test)]

@@ -201,6 +201,16 @@ impl Veil {
             && self.level(path) >= Level::Edit
     }
 
+    /// Whether some player of the table moves the token of the note at
+    /// `path` (ADR 0121 T12): the party's tokens, whose sight the scope
+    /// *per party* shares. The most any player's row gives, as the union
+    /// of the players sees it; never a co-game-master's (she runs the
+    /// table, she is no player).
+    #[must_use]
+    pub fn party_moves(&self, path: &str) -> bool {
+        self.in_table(path) && self.union().level(path) >= Level::Edit
+    }
+
     /// Whether this veil's viewer is a co-game-master at the table that
     /// holds `path` (ADR 0121 item 22, T9c): the veil serves such a viewer
     /// the table whole, whatever the sets say.

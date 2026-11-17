@@ -15,25 +15,61 @@
 //! token's note, whether it is theirs (`Veil::moves_token`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
+use verso_core::board_vision::Eyes;
 
-use crate::board_sight::{self, Class, Sight};
+use crate::board_sight::{self, Class, Entries, Sight};
+use crate::campaign::Veil;
+use crate::state::Server;
+use crate::table_sight::Vision;
 
 /// The classes of the ids a canvas file holds, for `lock`, and the file as
-/// the player is served it.
+/// the player is served it, with her `eyes` (ADR 0121 T12).
 pub(super) fn disk_classes(
     base: &str,
     lock: &dyn Fn(&str) -> Option<String>,
     own: &dyn Fn(&str) -> bool,
+    eyes: &Arc<Eyes>,
 ) -> (Value, Sight) {
     // As the player's cut reads a file (fails closed: one that writes a key
     // twice is an empty board to them).
     let canvas: Value =
         board_sight::player_reads(base).unwrap_or_else(|| json!({ "nodes": [], "edges": [] }));
-    let sight = board_sight::classes_of_own(&board_sight::entries_of_canvas(&canvas), lock, own);
+    let sight =
+        board_sight::classes_of_seen(&board_sight::entries_of_canvas(&canvas), lock, own, eyes);
     let shaped = board_sight::shape_canvas_seen(&canvas, &sight, lock);
     (shaped, sight)
+}
+
+/// What `account` (its view of the table, `view`) is shown of the scenes
+/// with vision of the room `(key, path)` (ADR 0121 T12): its units' memory
+/// written, as a shadow is made. No view (a share's window at no table):
+/// none, a scene with vision covered.
+pub(super) fn eyes_of(
+    server: &Server,
+    (key, path): (&str, &str),
+    entries: &Entries,
+    view: Option<&Veil>,
+    account: &str,
+) -> Arc<Eyes> {
+    let vision = Vision::of(server, key, path, entries, view);
+    eyes_with(server, vision.as_ref(), view, account)
+}
+
+/// [`eyes_of`] with the room's scenes with vision read once for every
+/// shadow.
+pub(super) fn eyes_with(
+    server: &Server,
+    vision: Option<&Vision>,
+    view: Option<&Veil>,
+    account: &str,
+) -> Arc<Eyes> {
+    match (vision, view) {
+        (Some(vi), Some(v)) => vi.eyes(server, account, v, true),
+        _ => Eyes::none(),
+    }
 }
 
 /// Every string under a `file` key in `json`, wherever it is: the names a

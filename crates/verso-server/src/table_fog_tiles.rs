@@ -172,7 +172,11 @@ struct Scene {
 
 /// The scene `scene` of the board's elements and its map; `None` when it
 /// is no scene or names no picture map.
-fn scene_of(els: &[(String, Value)], scene: &str) -> Option<Scene> {
+fn scene_of(
+    els: &[(String, Value)],
+    scene: &str,
+    eyes: &verso_core::board_vision::Eyes,
+) -> Option<Scene> {
     let node = els
         .iter()
         .find(|(id, v)| id == scene && scene_value(v).is_some())?;
@@ -187,7 +191,7 @@ fn scene_of(els: &[(String, Value)], scene: &str) -> Option<Scene> {
     let picture = players.unwrap_or(file).to_owned();
     let p = place_of(&map.1)?;
     let r = rect_of(p);
-    let fogs = Fogs::of(els.iter().map(|(id, v)| (id.as_str(), v)));
+    let fogs = Fogs::of_seen(els.iter().map(|(id, v)| (id.as_str(), v)), eyes);
     let mine: Vec<_> = fogs.scenes.iter().filter(|f| f.id == scene).collect();
     let fog = match mine.as_slice() {
         [] => None,
@@ -259,7 +263,14 @@ pub async fn command(
     blocking(move || {
         let board = board_of(&s, &place, &given)?;
         let els = board_now(&s, &place.key, &board)?;
-        let found = scene_of(&els, &scene);
+        // A scene with vision (ADR 0121 T12): masked by the asker's own
+        // sight and memory too; with none, covered (fails closed).
+        let eyes = if whole(&place) {
+            verso_core::board_vision::Eyes::none()
+        } else {
+            crate::table_sight_cmds::eyes_of_place(&s, &place, &board)
+        };
+        let found = scene_of(&els, &scene, &eyes);
         match cmd.as_str() {
             "table_fog_map" => to_value(&map(&s, &place, (&board, &scene), found.as_ref())?),
             "table_fog_tiles_get" => {

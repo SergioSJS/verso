@@ -107,6 +107,9 @@ pub const READ: &[&str] = &[
     // A scene's map under fog, as tiles (ADR 0121 T11b): every viewer's.
     "table_fog_map",
     "table_fog_tiles_get",
+    // A token's sight as its player is served it: the game master's and a
+    // co-game-master's, the server's rule answers (ADR 0121 T12).
+    "table_sight_view",
     "collab_awareness",
     "collab_present",
     "set_embed_origins",
@@ -333,6 +336,14 @@ pub const REFUSED: &[&str] = &[
     // Uploading a scene's tiles: the game master's alone (ADR 0121 T11b).
     "table_fog_tiles",
     "table_fog_tiles_put",
+    // The fog's memory reset, forgotten, its scope changed, a ghost
+    // removed: the game master's alone; a live drag fed to sight: whoever
+    // moves the token (ADR 0121 T12).
+    "table_fog_reset",
+    "table_fog_forget",
+    "table_sight_scope",
+    "table_ghost_remove",
+    "table_sight_drag",
     "set_folder_settings",
     "set_sync_focuses",
     "trash_empty",

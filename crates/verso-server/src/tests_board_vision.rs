@@ -1,0 +1,420 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Token vision (ADR 0121 item 10, step T12), against a real server: the
+//! canaries of item 14's rows a player has. A scene with vision, a wall
+//! across it with a shut door; Ana's token west of it; an orc, a card and a
+//! hidden note's token east. Nothing east reaches her on any path until the
+//! door opens; then what is in sight comes as a change of the room; shut
+//! again, the orc leaves a ghost carrying only the face it had, and what
+//! the game master does to it after never reaches her; explored keeps the
+//! map, never a token or his card; a live drag through the wall feeds
+//! nothing; reset, forget, the scope and a ghost's removal are the game
+//! master's alone (a co-game-master refused, item 22).
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+use yrs::Doc;
+
+use crate::access::{Level, NodeSet};
+use crate::collab_board::tests::put;
+use crate::tests_board_players::{Copy, PATH, access, edited, exchange, hear, join, seeded, send};
+use crate::tests_campaign::{Mesa, mesa};
+
+/// What a player is never served while the door is shut.
+const SHUT: &[&str] = &[
+    "zqorc",
+    "zqleste",
+    "zqmapa",
+    "Barão",
+    "zqwall",
+    "\"segments\"",
+];
+/// What a player is never served at all.
+const NEVER: &[&str] = &[
+    "zqleste",
+    "zqmapa",
+    "Barão",
+    "zqwall",
+    "\"segments\"",
+    "zqrenamed",
+];
+
+fn scene(vision: &Value) -> Value {
+    json!({ "id": "s", "type": "group", "label": "Cripta", "x": 0, "y": 0, "width": 800, "height": 400,
+        "verso": { "scene": { "version": 1, "map": "m", "grid": { "type": "square", "size": 40 },
+            "vision": vision,
+            "walls": { "version": 1, "segments": [
+                { "id": "zqwall1", "line": [400, 0, 400, 180] },
+                { "id": "zqwall2", "line": [400, 220, 400, 400] },
+                { "id": "d1", "line": [400, 180, 400, 220], "door": {} } ] } } } })
+}
+
+fn token(id: &str, file: &str, x: i64, y: i64, name: &str) -> Value {
+    json!({ "id": id, "type": "file", "file": file, "x": x, "y": y, "width": 40, "height": 40,
+        "verso": { "token": { "size": 1, "name": name } } })
+}
+
+fn nodes(vision: &Value) -> Vec<Value> {
+    vec![
+        scene(vision),
+        json!({ "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 800, "height": 400 }),
+        json!({ "id": "dark", "type": "text", "text": "zqleste", "x": 560, "y": 300, "width": 40, "height": 40 }),
+        json!({ "id": "lit", "type": "text", "text": "aberto", "x": 40, "y": 300, "width": 40, "height": 40 }),
+        token("t-ana", "Livre.md", 160, 180, "Heroína"),
+        token("t-orc", "Aberta.md", 600, 180, "zqorc"),
+        token("t-vulto", "Barão Zq.md", 640, 140, "Vulto"),
+    ]
+}
+
+fn element(n: &Value, index: &str) -> Value {
+    let mut e = json!({ "type": "embeddable", "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
+        "index": index, "link": "https://verso.invalid/board-node", "customData": { "canvas": n } });
+    if n["type"] == "group" {
+        e["type"] = json!("frame");
+        e["name"] = json!("Cripta");
+    } else {
+        e["frameId"] = json!("s");
+    }
+    e
+}
+
+/// The table: Ana edits the board, Bia only sees it; both edit `Livre.md`
+/// (their token's note); the game master draws the board into its room.
+async fn staged(vision: Value) -> (Mesa, Doc) {
+    let mut m = mesa().await;
+    let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
+    access(&m, &[(&ana_id, Level::Edit)]);
+    let sheet = NodeSet {
+        whole: Level::See,
+        rows: [(ana_id, Level::Edit), (bia_id, Level::Edit)]
+            .into_iter()
+            .collect(),
+    };
+    m.r.server.db.access_put(&m.id, "Livre.md", sheet).unwrap();
+    crate::campaign::forget(&m.r.server, &m.id);
+    let file = json!({ "nodes": nodes(&vision), "edges": [] }).to_string();
+    let made = m
+        .owner
+        .call(
+            "create_file",
+            json!({ "path": PATH, "base64": STANDARD.encode(file) }),
+        )
+        .await;
+    assert!(made.get("ok").is_some(), "{made}");
+    let (_, copy, _) = join(&mut m.owner, &[]).await;
+    let mut updates: Vec<Vec<u8>> = nodes(&vision)
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let id = n["id"].as_str().unwrap();
+            put(&copy.doc, id, 1, 5, &element(n, &format!("a{i}")))
+        })
+        .collect();
+    updates.push(seeded(&copy.doc));
+    let seed = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
+    let (sent, _) = send(&mut m.owner, &seed, &[]).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+    (m, copy.doc)
+}
+
+fn text_of(read: &Value) -> String {
+    read["ok"]["text"]
+        .as_str()
+        .or_else(|| read["ok"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+async fn door(m: &mut Mesa, open: bool) -> Value {
+    m.owner
+        .call(
+            "table_doors_edit",
+            json!({ "board": PATH, "change": { "kind": "set", "scene": "s", "wall": "d1", "open": open, "locked": false } }),
+        )
+        .await
+}
+
+/// The scene's served fog in her copy.
+fn served_fog(c: &Copy) -> Value {
+    c.element("s").expect("the scene")["customData"]["canvas"]["verso"]["scene"]["fog"].clone()
+}
+
+/// Whether the square at a board point is covered in her served fog.
+fn covered_at(c: &Copy, x: f64, y: f64) -> bool {
+    let ra = verso_core::board_fog::Raster::of(&[0.0, 0.0, 800.0, 400.0]).unwrap();
+    let bits = verso_core::board_fog::start_of(Some(&served_fog(c)), &ra);
+    let (col, row) = verso_core::board_vision::square_at(&ra, [x, y]).unwrap();
+    bits.get(col, row)
+}
+
+#[test]
+fn nothing_behind_a_wall_reaches_a_player_on_any_path() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged(json!({})).await;
+        let whole = m.owner.call("read_text", json!({ "path": PATH })).await;
+        assert!(text_of(&whole).contains("zqleste"), "the game master's");
+        // Ana: her shadow (the join), its base, the file read.
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        assert!(ana.element("t-ana").is_some(), "her own token");
+        assert!(ana.element("lit").is_some(), "her card in sight");
+        for id in ["t-orc", "dark", "t-vulto", "m"] {
+            assert!(ana.element(id).is_none(), "{id} served");
+        }
+        let fog = served_fog(&ana);
+        assert!(fog["bits"].is_string() && fog["sight"].is_string(), "{fog}");
+        assert!(covered_at(&ana, 600.0, 200.0), "beyond the wall");
+        assert!(!covered_at(&ana, 100.0, 100.0), "her room");
+        crate::tests_board_players::clean("her base", &ana.base(), SHUT);
+        for cmd in ["read_text", "read_file_text"] {
+            let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), SHUT).await;
+            assert!(read.get("ok").is_some(), "{cmd}: {read}");
+        }
+        // Bia, who only sees it: her read-only shadow, the file, its sync.
+        let (joined, bia, _) = join(&mut m.bia, SHUT).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        assert!(bia.element("t-ana").is_some() && bia.element("t-orc").is_none());
+        let (piece, _) = exchange(
+            &mut m.bia,
+            "sync_read",
+            json!({ "path": PATH, "offset": 0 }),
+            SHUT,
+        )
+        .await;
+        let bytes = STANDARD
+            .decode(piece["ok"]["data"].as_str().unwrap_or_default())
+            .unwrap_or_default();
+        crate::tests_board_players::clean("sync", &String::from_utf8_lossy(&bytes), SHUT);
+        // The map's tiles: no picture of the scene is served whole.
+        let (map, _) = exchange(
+            &mut m.ana,
+            "table_fog_map",
+            json!({ "board": PATH, "scene": "s" }),
+            SHUT,
+        )
+        .await;
+        assert_ne!(map["ok"]["state"], "whole", "{map}");
+    });
+}
+
+#[test]
+fn a_door_opened_shows_what_is_in_sight_and_shut_leaves_a_ghost_of_its_face_only() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        hear(&mut m.ana, 200, SHUT).await;
+        // Opened: the orc is in sight through the gap; the card beside it,
+        // out of the gap's cone, is not.
+        let r = door(&mut m, true).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let heard = hear(&mut m.ana, 600, NEVER).await;
+        assert!(
+            !heard.iter().any(|e| e["event"] == "collab-closed"),
+            "{heard:?}"
+        );
+        let bytes: usize = heard
+            .iter()
+            .filter(|e| e["event"] == "collab-update")
+            .map(|e| e.to_string().len())
+            .sum();
+        println!("MEASURE a door opened told a player: {bytes} bytes");
+        assert!(ana.take(&heard) > 0);
+        assert!(ana.element("t-orc").is_some(), "the orc in sight");
+        assert!(
+            ana.element("dark").is_none(),
+            "his card out of the gap's cone"
+        );
+        assert!(!covered_at(&ana, 620.0, 200.0));
+        // Shut: the orc goes; a ghost where it stood, its face then.
+        let r = door(&mut m, false).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let heard = hear(&mut m.ana, 600, NEVER).await;
+        ana.take(&heard);
+        assert!(ana.element("t-orc").is_none(), "out of sight");
+        let fog = served_fog(&ana);
+        let ghosts = fog["ghosts"].as_array().cloned().unwrap_or_default();
+        let orc = ghosts.iter().find(|g| g["id"] == "t-orc").expect("a ghost");
+        assert_eq!(orc["face"]["name"], "zqorc");
+        assert_eq!(orc["x"], 600.0);
+        assert!(orc["face"].get("bar").is_none() && !orc.to_string().contains("Aberta"));
+        // Explored keeps the map, never a token: the orc's square uncovered,
+        // the orc not served.
+        assert!(!covered_at(&ana, 620.0, 200.0), "explored");
+        // What the game master does to it now never reaches her: moved and
+        // renamed, the ghost stays as it was.
+        let mut moved = token("t-orc", "Aberta.md", 700, 300, "zqrenamed");
+        moved["verso"]["token"]["bar"] = json!(true);
+        let u = put(&gm, "t-orc", 2, 6, &element(&moved, "a5"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let heard = hear(&mut m.ana, 600, NEVER).await;
+        ana.take(&heard);
+        let fog = served_fog(&ana);
+        let orc = fog["ghosts"]
+            .as_array()
+            .and_then(|g| g.iter().find(|g| g["id"] == "t-orc").cloned())
+            .expect("the ghost stays");
+        assert_eq!(
+            (orc["x"].clone(), orc["face"]["name"].clone()),
+            (json!(600.0), json!("zqorc"))
+        );
+        // The game master removes it (N-M9): gone from her scene.
+        let r = m
+            .owner
+            .call(
+                "table_ghost_remove",
+                json!({ "board": PATH, "scene": "s", "token": "t-orc" }),
+            )
+            .await;
+        assert_eq!(r["ok"]["cleared"], 1, "{r}");
+        let heard = hear(&mut m.ana, 600, NEVER).await;
+        ana.take(&heard);
+        assert!(!served_fog(&ana).to_string().contains("t-orc"));
+    });
+}
+
+#[test]
+fn a_live_drag_through_a_wall_feeds_nothing_and_one_in_her_room_does() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged(json!({ "live": true })).await;
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        hear(&mut m.ana, 200, SHUT).await;
+        let drag = |x: i64, y: i64| json!({ "board": PATH, "token": "t-ana", "x": x, "y": y });
+        // Through the shut door, then past the wall: never taken, nothing
+        // beyond it served.
+        for (x, y) in [(500, 180), (420, 40)] {
+            let (r, _) = exchange(&mut m.ana, "table_sight_drag", drag(x, y), SHUT).await;
+            assert_eq!(r["ok"]["taken"], false, "{r}");
+            let heard = hear(&mut m.ana, 400, SHUT).await;
+            ana.take(&heard);
+            assert!(ana.element("t-orc").is_none());
+        }
+        // Inside her room: taken; her sight follows (the corner square near
+        // the wall is in sight from there).
+        let (r, _) = exchange(&mut m.ana, "table_sight_drag", drag(340, 20), SHUT).await;
+        assert_eq!(r["ok"]["taken"], true, "{r}");
+        // Past the pace (5 a second): not taken.
+        let (r, _) = exchange(&mut m.ana, "table_sight_drag", drag(340, 30), SHUT).await;
+        assert_eq!(r["ok"]["taken"], false, "{r}");
+        // Bia does not move the orc: never taken.
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let orc = json!({ "board": PATH, "token": "t-orc", "x": 600, "y": 100 });
+        let (r, _) = exchange(&mut m.bia, "table_sight_drag", orc, SHUT).await;
+        assert_eq!(r["ok"]["taken"], false, "{r}");
+        let heard = hear(&mut m.ana, 400, SHUT).await;
+        ana.take(&heard);
+        assert!(ana.element("t-orc").is_none());
+    });
+}
+
+#[test]
+fn under_the_party_a_ghost_of_a_hidden_notes_token_carries_no_name_of_the_note() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged(json!({ "scope": "party" })).await;
+        let (_, ana, _) = join(&mut m.ana, NEVER).await;
+        let (_, bia, _) = join(&mut m.bia, NEVER).await;
+        hear(&mut m.ana, 200, NEVER).await;
+        assert!(door(&mut m, true).await.get("ok").is_some());
+        let heard = hear(&mut m.bia, 600, NEVER).await;
+        bia.take(&heard);
+        assert!(door(&mut m, false).await.get("ok").is_some());
+        let heard = hear(&mut m.bia, 600, NEVER).await;
+        bia.take(&heard);
+        hear(&mut m.ana, 600, NEVER).await;
+        // Both share the party's memory: the vulto's ghost by its face.
+        let fog = served_fog(&bia).to_string();
+        assert!(fog.contains("t-vulto") || fog.contains("t-orc"), "{fog}");
+        assert!(!fog.contains("Barão") && !fog.contains("Livre"), "{fog}");
+        drop(ana);
+    });
+}
+
+#[test]
+fn reset_forget_scope_and_ghosts_are_the_game_masters_alone() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged(json!({})).await;
+        let bia = m.bia_id.clone();
+        let r = m
+            .owner
+            .call(
+                "table_rights_set",
+                json!({ "root": "", "accounts": [bia], "right": "co_master", "on": true }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let acts = [
+            ("table_fog_reset", json!({ "board": PATH, "scene": "s" })),
+            ("table_fog_forget", json!({ "board": PATH, "scene": "s" })),
+            (
+                "table_sight_scope",
+                json!({ "board": PATH, "scene": "s", "to": "party" }),
+            ),
+            (
+                "table_ghost_remove",
+                json!({ "board": PATH, "scene": "s", "token": "t-orc" }),
+            ),
+        ];
+        for (cmd, args) in &acts {
+            let r = m.ana.call(cmd, args.clone()).await;
+            assert!(r.get("err").is_some(), "a player's {cmd}: {r}");
+            let r = m.bia.call(cmd, args.clone()).await;
+            assert!(r.get("err").is_some(), "a co-game-master's {cmd}: {r}");
+            let r = m.owner.call(cmd, args.clone()).await;
+            assert!(r.get("ok").is_some(), "the game master's {cmd}: {r}");
+        }
+        // The token view: his and hers (she runs the play), never a player's.
+        let args = json!({ "board": PATH, "scene": "s", "token": "t-ana" });
+        let r = m.ana.call("table_sight_view", args.clone()).await;
+        assert!(r.get("err").is_some(), "{r}");
+        let r = m.owner.call("table_sight_view", args.clone()).await;
+        assert!(
+            r["ok"]["sight"].is_string() && r["ok"]["covered"].is_string(),
+            "{r}"
+        );
+        let r = m.bia.call("table_sight_view", args).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let all = m
+            .owner
+            .call("table_sight_view", json!({ "board": PATH, "scene": "s" }))
+            .await;
+        assert_eq!(all["ok"]["covered"], "", "{all}");
+    });
+}
+
+#[test]
+fn her_own_move_is_taken_and_her_sight_and_memory_follow_it() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged(json!({})).await;
+        assert!(door(&mut m, true).await.get("ok").is_some());
+        let (_, ana, _) = join(&mut m.ana, NEVER).await;
+        hear(&mut m.ana, 200, NEVER).await;
+        assert!(ana.element("t-orc").is_some(), "through the open door");
+        // One cell north, out of the gap's line: judged and taken (her edit
+        // judged with the eyes her sight was made with), the orc out of
+        // sight now, a ghost of it.
+        let mut e = ana.element("t-ana").unwrap();
+        e["y"] = json!(20);
+        let u = put(&ana.doc, "t-ana", 2, 42, &e);
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&ana.doc, 2).as_slice()]).unwrap();
+        let (r, mut heard) = send(&mut m.ana, &u, NEVER).await;
+        assert!(r.get("ok").is_some(), "her move: {r}");
+        heard.extend(hear(&mut m.ana, 600, NEVER).await);
+        assert!(
+            !heard.iter().any(|e| e["event"] == "collab-closed"),
+            "{heard:?}"
+        );
+        ana.take(&heard);
+        let bytes: usize = heard
+            .iter()
+            .filter(|e| e["event"] == "collab-update")
+            .map(|e| e.to_string().len())
+            .sum();
+        println!("MEASURE her one-cell move told her: {bytes} bytes");
+        assert!(ana.element("t-orc").is_none(), "out of her sight now");
+        let fog = served_fog(&ana);
+        assert!(fog["ghosts"].to_string().contains("t-orc"), "{fog}");
+        assert!(!covered_at(&ana, 620.0, 200.0), "explored stays");
+    });
+}

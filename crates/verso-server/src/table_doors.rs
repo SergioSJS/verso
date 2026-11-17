@@ -114,6 +114,9 @@ pub async fn command(
             blocking(move || {
                 let reset = matches!(change, DoorsChange::Reset);
                 edit(&s, &place, &board, &change)?;
+                // Sight (ADR 0121 T12): the players' shadows follow; only the
+                // sights the door touches are computed again.
+                crate::collab::sight_changed(&s, &place.key, &board);
                 tell(&s, &place, (&asker, &given), change);
                 if reset {
                     answer(&s, &place, &board)

@@ -73,6 +73,8 @@ mod table_doors;
 pub use table_doors::{DoorPlay, DoorsChange, TableDoors, TableDoorsChanged};
 mod table_pause;
 pub use table_pause::{TablePauseChanged, TablePauses};
+mod table_sight;
+pub use table_sight::{FogCleared, SightDrag, SightGhost, TableSight};
 mod table_fog_tiles;
 pub use table_fog_tiles::{
     FogMap, FogMapState, FogTile, FogTileAt, FogTilePut, FogTilesState, FogUpload,

@@ -537,7 +537,14 @@ fn make(
         None => Some(crate::campaign_text::locked_card(&lang)),
     };
     let own = |n: &str| veil.as_deref().is_some_and(|v| v.moves_token(n));
-    let mut sight = board_sight::see_own(&entries, &lock, &own);
+    let eyes = fog::eyes_of(
+        server,
+        (&r.key, &r.path),
+        &entries,
+        veil.as_deref(),
+        account,
+    );
+    let mut sight = board_sight::see_seen(&entries, &lock, &own, &eyes);
     let mut versions = Versions::default();
     if let Some(rv) = &reads {
         read_cards(&mut sight, &mut |t| {
@@ -545,7 +552,7 @@ fn make(
         });
         renumber(&mut versions, &mut sight);
     }
-    let (mut shaped, disk) = disk_classes(&base, &lock, &own);
+    let (mut shaped, disk) = disk_classes(&base, &lock, &own, &eyes);
     let plain = |f: &str| match plain_files.get(f) {
         Some(t) => t.clone(),
         None => Some(crate::campaign_text::locked_card(&lang)),
@@ -776,6 +783,8 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
         Some(Any::String(s)) => s.to_string(),
         _ => String::new(),
     };
+    // The scenes with vision (ADR 0121 T12): each account's sight of them.
+    let vision = crate::table_sight::Vision::of(server, &r.key, &r.path, &entries, veil.as_deref());
     let sights = server.service.with_key(&r.key, |ws| {
         let mut out = Vec::new();
         for s in &accounts {
@@ -788,9 +797,10 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             };
             let locks = Locks::of(ws, v.as_deref(), &s.lang).within(s.scope.as_ref());
             let own = |n: &str| v.as_deref().is_some_and(|v| v.moves_token(n));
-            let mut sight = board_sight::see_own(&entries, &|f| locks.text(f), &own);
+            let eyes = fog::eyes_with(server, vision.as_ref(), v.as_deref(), &s.account);
+            let mut sight = board_sight::see_seen(&entries, &|f| locks.text(f), &own, &eyes);
             rooted_at(s.scope.as_ref(), &mut sight);
-            let disk = fresh.then(|| disk_classes(&base, &|f| locks.text(f), &own));
+            let disk = fresh.then(|| disk_classes(&base, &|f| locks.text(f), &own, &eyes));
             drop(locks);
             // One who only reads: the text cards as the file serves them.
             if let (true, Some(v)) = (s.read_only, v.as_deref()) {

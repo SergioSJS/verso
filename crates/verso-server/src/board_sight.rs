@@ -688,7 +688,9 @@ pub fn check_with(
     // are open, nothing else moved, no group opened.
     let no_one = |_: &str| false;
     let own = moves.map_or(&no_one as &dyn Fn(&str) -> bool, |m| m.own);
-    let now = see_own(&after, lock, own);
+    // With the eyes her sight was made with (ADR 0121 T12): a move of
+    // hers changes what she sees once the room has taken it, not here.
+    let now = see_seen(&after, lock, own, &sight.eyes);
     for (id, class) in &now.class {
         if touched.contains(id.as_str()) {
             if *class != Class::Open {

@@ -8,9 +8,8 @@
 //! painted fog is the game master's preparation, in the board's file.
 //!
 //! - `table_fog_reset`: the scene **back to how he prepared it** — the
-//!   explored memory cleared (and, from T12, the ghosts), his painted fog
-//!   kept;
-//! - `table_fog_forget`: the explored memory alone (T12's ghosts stay).
+//!   explored memory and the ghosts cleared, his painted fog kept;
+//! - `table_fog_forget`: the explored memory alone (the ghosts stay).
 //!
 //! Both of the whole scene (every unit of the fog's scope). Neither takes
 //! back what a device already holds; the game master's window says so.
@@ -19,9 +18,8 @@
 //! nor the pause, and the fog's session state is the same kind of act:
 //! *chosen in the code*, `[PROPOSED]`).
 //!
-//! In T11a nothing writes the explored memory yet (no sight: the painted
-//! fog is what is served), so a reset changes nothing a player sees; T12's
-//! sight writes into the store these clear.
+//! T12's sight writes the store these clear; the room's shadows follow at
+//! once (`table_sight_cmds::changed`).
 
 use std::sync::Arc;
 
@@ -81,12 +79,18 @@ pub async fn command(
     let cmd = cmd.to_owned();
     blocking(move || {
         let board = board_of(&s, &place, &given)?;
-        // T12's ghosts go with a reset, not with a forgetting: there are
-        // none yet, so both clear the explored memory alone.
-        let cleared = s
+        // The ghosts go with a reset, not with a forgetting (item 8).
+        let mut cleared = s
             .db
             .explored_clear(&place.folder, &place.root, (&board, &scene), None)
             .map_err(failed)?;
+        if cmd == "table_fog_reset" {
+            cleared += s
+                .db
+                .ghosts_clear(&place.folder, &place.root, (&board, &scene))
+                .map_err(failed)?;
+        }
+        crate::table_sight_cmds::changed(&s, &place, &board, &scene);
         crate::log::info(&format!(
             "{cmd}: {cleared} explored area(s) of a scene of {board} cleared"
         ));

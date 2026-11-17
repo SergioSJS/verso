@@ -681,6 +681,21 @@ const VERDICTS: &[(&str, &str, bool)] = &[
     ("table_initiative", "{}", false),
     ("table_pauses", r#"{"board":"a.canvas"}"#, false),
     (
+        "table_fog_map",
+        r#"{"board":"a.canvas","scene":"s"}"#,
+        false,
+    ),
+    (
+        "table_fog_tiles_get",
+        r#"{"board":"a.canvas","scene":"s","tiles":[]}"#,
+        false,
+    ),
+    (
+        "table_sight_view",
+        r#"{"board":"a.canvas","scene":"s"}"#,
+        false,
+    ),
+    (
         "table_cannot_play",
         r#"{"channel":"music","revision":1}"#,
         false,
@@ -1137,6 +1152,9 @@ fn every_allowlisted_command_has_a_verdict_on_a_chosen_folder() {
         "table_pins",
         "table_initiative",
         "table_pauses",
+        "table_fog_map",
+        "table_fog_tiles_get",
+        "table_sight_view",
         "campaign_status",
         "trash_list",
         "trash_restore",

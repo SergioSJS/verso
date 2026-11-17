@@ -87,3 +87,41 @@ pub fn board_elements(
     };
     Some((base, crate::collab_board::elements(&r.doc)))
 }
+
+/// What the table keeps of a board's sight changed (ADR 0121 T12: a door
+/// toggled, a live drag's place, a reset, the fog's scope): its room's
+/// players' shadows follow, as for a change of the room. Nothing when the
+/// board has no room open.
+pub fn sight_changed(server: &Server, key: &str, path: &str) {
+    let Some(room) = server.rooms.get(key, path) else {
+        return;
+    };
+    let mut r = lock(&room);
+    if r.kind == Kind::Board {
+        players::sync(server, &mut r);
+    }
+}
+
+/// The board's room's entries as they are (`id\nversion\nnonce` → the
+/// element's JSON); `None` when no room of it is open.
+pub fn board_entries(
+    server: &Server,
+    key: &str,
+    path: &str,
+) -> Option<crate::board_sight::Entries> {
+    use yrs::{Map, types::ToJson};
+    let room = server.rooms.get(key, path)?;
+    let r = lock(&room);
+    if r.kind != Kind::Board {
+        return None;
+    }
+    let map = r.doc.get_or_insert_map(crate::collab_board::ELEMENTS);
+    let txn = r.doc.transact();
+    let mut out = crate::board_sight::Entries::new();
+    for (k, v) in map.iter(&txn) {
+        if let yrs::Any::String(s) = v.to_json(&txn) {
+            out.insert(k.to_owned(), s.to_string());
+        }
+    }
+    Some(out)
+}
