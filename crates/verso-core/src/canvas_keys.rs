@@ -118,6 +118,17 @@ pub const EDGE_CANVAS: [&str; 9] = [
     "id", "fromNode", "fromSide", "fromEnd", "toNode", "toSide", "toEnd", "color", "label",
 ];
 
+/// The author of a player's annotation inside a scene (ADR 0121 T10b,
+/// Status 17): the account id the server stamps, from the session, under a
+/// card's `verso` and a drawn element's `customData.verso` — never from the
+/// window. **Classed as never served**: it is in none of the lists above,
+/// so every cut leaves it out (a player is told neither whose an annotation
+/// is nor that it is theirs); the game master and a co-game-master, served
+/// the board whole, read it ("Clear the players' annotations"); a player's
+/// edit that brings it is refused and their honest edit has it laid back.
+/// The window never writes it.
+pub const AUTHOR: &str = "by";
+
 /// Verso's own key on a node, an edge or a drawn element (and in a drawn
 /// element's `customData`): served as an object, its keys classed above.
 pub const VERSO: &str = "verso";
@@ -356,6 +367,15 @@ mod tests {
         assert!(crate::canvas_scene::PUBLIC_SCENE_KEYS.contains(&"grid"));
         assert!(crate::canvas_token::PUBLIC_TOKEN_KEYS.contains(&"name"));
         assert!(!NODE_CANVAS.contains(&VERSO) && !EDGE_CANVAS.contains(&VERSO));
+        // The author is never served: in no list, so no kind classes it
+        // (a node's and an edge's own level serve only JSON Canvas's keys).
+        for kind in [Kind::Node, Kind::Edge, Kind::Drawn] {
+            assert!(!kind.in_verso(AUTHOR));
+        }
+        let mut drawn = serde_json::json!({ "id": "d", "type": "freedraw",
+            "customData": { "verso": { "by": "zqaccount" } } });
+        cut_value(Kind::Drawn, &mut drawn);
+        assert!(!drawn.to_string().contains("zqaccount"));
     }
 
     #[test]
