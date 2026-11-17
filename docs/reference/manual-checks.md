@@ -67,6 +67,15 @@ in the real app.
 - [ ] **The map picture** (A, a table): the first stroke on a scene asks to hide the picture; *Esconder a figura* sets it to *Não vê* in the Access dialog; a player's tree no longer lists it.
 - [ ] **The server before the apps** (A, at the next release): the server's schema moved to 31 (`table_explored`), and a player's board now carries the fog's squares; update servers first, then apps.
 
+### The map under fog as tiles (ADR 0121 T11b, V.55, feat/after-beta3, 2026-11-17)
+
+- [ ] **Two real devices** (A, the Mac as the game master, the phone as a player, server updated first): a painted JPEG map and a drawn PNG map under fog; the Mac's fog bar counts the tiles up and says ready; on the phone the map shows only where no fog lies, on the board and in the play view, at several zooms; the picture does not open from her tree.
+- [ ] **The game master's phone decoding an 8,192-pixel picture once** (A, item 9's "to measure"): open a fogged scene with such a map on the phone as the game master; note the time to cut and whether the tab survives (the upload itself is refused from a phone, item 22: the tiles must come from his computer).
+- [ ] **The measurement on VM 107** (A, 1 core): a player panning a fogged 8,192-pixel map at a frontier; the server's log shows no slow command; the maskings stay under 120 a second per account (measured on the Mac: a painted tile masked in 1.2 ms, a drawn one in 0.5 ms).
+- [ ] **WebKit's WebP** (A, the Mac app): a painted (JPEG) map's tiles go up as PNG kept as lossless WebP when the webview encodes no WebP — note which the server log or the tiles' sizes show.
+- [ ] **Watabou's two pictures** (A): the players' picture chosen in the fog bar; the player never sees a secret room, with fog or after *Revelar tudo*.
+- [ ] **Shared device** (A): sign out as a player, sign in as another; no tile of the first account shows.
+
 ### Walls and doors (ADR 0121 T8, V.55, feat/after-beta3, 2026-11-17)
 
 - [ ] **The measurement on VM 107** (A, a table on the UniVerso of VM 107 with a 4,000-segment scene, the game master's installed beta): toggle a door ten times; the server's log or a proxy shows one message of about 150 bytes each (the harness measured 149 bytes and 0.43 ms in a debug build on the Mac), and no `collab_update` of the scene. Record the bytes and the time in ADR 0121 item 7, *Measured*.
