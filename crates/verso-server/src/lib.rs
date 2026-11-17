@@ -486,6 +486,8 @@ mod tests_audience_second;
 #[cfg(test)]
 mod tests_board_annotations;
 #[cfg(test)]
+mod tests_board_annotations_free;
+#[cfg(test)]
 mod tests_board_bring;
 #[cfg(test)]
 mod tests_board_hidden;

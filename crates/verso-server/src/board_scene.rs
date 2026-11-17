@@ -83,6 +83,12 @@ fn node_of(v: &Value) -> Option<&Value> {
 pub fn scenes_of_room(room: &Entries) -> Vec<(String, Box4)> {
     let mut out = Vec::new();
     for json in room.values() {
+        // A scene's node says `"scene"`: the rest is never parsed (ADR 0121
+        // T10c, measured: the board's every entry read was 2 ms at 4,000
+        // walls and 800 other elements).
+        if !json.contains("\"scene\"") {
+            continue;
+        }
         let Ok(v) = serde_json::from_str::<Value>(json) else {
             continue;
         };

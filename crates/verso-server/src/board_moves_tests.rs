@@ -123,12 +123,22 @@ fn a_window_that_only_sees_sends_moves_and_their_counts_only() {
     let (k, j) = served_move(140, 2);
     let puts = [(k, j)];
     let dels = ["t\n1\n1".to_owned()];
-    assert!(only_moves(&puts, &dels, &["edit:7"], &r));
-    assert!(!only_moves(&puts, &dels, &["background"], &r));
-    assert!(!only_moves(&puts, &["s\n1\n1".to_owned()], &[], &r));
-    assert!(!only_moves(&[], &[], &["edit:7"], &r));
+    assert!(reader_edit(&puts, &dels, &["edit:7"], &r));
+    assert!(!reader_edit(&puts, &dels, &["background"], &r));
+    assert!(!reader_edit(&puts, &["s\n1\n1".to_owned()], &[], &r));
+    assert!(!reader_edit(&[], &[], &["edit:7"], &r));
+    // A put inside a scene is the annotation judge's to answer (T10c): let
+    // through here, refused by the room's check (a scene is the game
+    // master's); outside every scene, nothing but a move.
     let s = scene(json!({}));
-    assert!(!only_moves(&[(key(&s), s.to_string())], &[], &[], &r));
+    assert!(reader_edit(&[(key(&s), s.to_string())], &[], &[], &r));
+    let far = json!({ "id": "far", "type": "freedraw", "x": 5000, "y": 0, "width": 10, "height": 10, "version": 1, "versionNonce": 1 });
+    assert!(!reader_edit(
+        &[(key(&far), far.to_string())],
+        &[],
+        &["edit:7"],
+        &r
+    ));
     // A delete of an entry a put does not outrank is not a move's.
     let (k, j) = served_move(140, 2);
     assert!(!outranked(&[Op::Put(k.clone(), j.clone())], "t\n3\n3"));

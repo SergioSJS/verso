@@ -31,9 +31,8 @@ pub(super) struct Judge {
     /// The paused scenes; `None` when they could not be read: every scene
     /// then counts as paused (fails closed).
     paused: Option<HashSet<String>>,
-    /// The account whose annotations inside a scene are judged (ADR 0121
-    /// T10b): the table player's (one who only sees the board never reaches
-    /// that judge: her edits are only moves, `reader_may`).
+    /// The table player whose annotations inside a scene are judged (ADR
+    /// 0121 T10b; one who only sees the board too, T10c, `reader_may`).
     annotator: Option<String>,
     /// The ids the room's check took as her annotations (to be stamped).
     taken: RefCell<BTreeSet<String>>,

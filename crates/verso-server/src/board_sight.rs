@@ -605,17 +605,12 @@ pub fn check_with(
             if paused {
                 return Err(verso_core::board_move::PAUSED);
             }
-            // A table player's annotation (T10b): what she adds, and what
-            // she added; the rest of the put is judged below as anywhere.
+            // A table player's annotation (T10b): what she adds, and any
+            // player's annotation (T10c); the rest of the put is judged
+            // below as anywhere.
             match moves.and_then(|m| m.annotator) {
                 Some(a) => {
-                    crate::board_annotate::judge(
-                        room,
-                        id,
-                        put.as_ref(),
-                        (&inside, &scenes),
-                        a.account,
-                    )?;
+                    crate::board_annotate::judge(room, id, put.as_ref(), (&inside, &scenes))?;
                     if put.is_some() {
                         a.taken.borrow_mut().insert(id.to_owned());
                     }

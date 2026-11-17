@@ -1,0 +1,276 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! ADR 0121 step T10c (Status 17, two decisions of 2026-11-17), against a
+//! real server: a table player who only sees the board annotates inside a
+//! scene whose switch is on, through her read-only shadow; and the
+//! players' annotations are free among the table's players — any of them
+//! changes, moves or deletes any player's annotation, never the game
+//! master's items, the map, the scene's walls or a token. Her shadow is a
+//! projection: nothing she writes carries what she is not shown, and her
+//! edit never writes the cut words of a text card over the ones she is not
+//! shown.
+
+use serde_json::{Value, json};
+use verso_core::board_move::PAUSED;
+
+use crate::access::Level;
+use crate::board_annotate::{NOT_AN_ANNOTATION, NOT_PLAYERS};
+use crate::board_sight::{INSIDE, TOKEN};
+use crate::collab::players::READS_ONLY;
+use crate::collab_board::tests::put;
+use crate::tests_board_annotations::{
+    attempt, author, drawn, gm_heard, note_card, pause, said, staged, stroke, switch,
+};
+use crate::tests_board_players::{Copy, access, join, send};
+
+/// What Bia, who only sees the board, is never told: whose anything is,
+/// the secret block of Ana's text card.
+const SECRET: &str = "zqhidden";
+
+/// An edit of `id` as the window holds it, at the version above the one it
+/// was shown (a read-only shadow shows versions of its own).
+fn bumped(c: &Copy, id: &str, f: impl Fn(&mut Value)) -> Vec<u8> {
+    let mut e = c
+        .element(id)
+        .unwrap_or_else(|| panic!("{id} not in the copy"));
+    let v = e["version"].as_i64().unwrap_or(1) + 1;
+    f(&mut e);
+    drawn(&c.doc, id, &e, v)
+}
+
+fn text_card(x: i64) -> Value {
+    json!({ "type": "embeddable", "x": x, "y": 300, "width": 200, "height": 100, "index": "b2",
+        "link": "https://verso.invalid/board-node",
+        "customData": { "canvas": { "id": "words", "type": "text",
+            "text": format!("a porta\n> [!secret] {SECRET}\n> do mestre"),
+            "x": x, "y": 300, "width": 200, "height": 100 } } })
+}
+
+fn token() -> Value {
+    json!({ "type": "embeddable", "x": 210, "y": 70, "width": 70, "height": 70, "index": "a2",
+        "frameId": "s", "link": "https://verso.invalid/board-node",
+        "customData": { "canvas": { "id": "tk", "type": "file", "file": "Aberta.md",
+            "x": 210, "y": 70, "width": 70, "height": 70,
+            "verso": { "token": { "size": 1, "name": "Aberta", "bar": false } } } } })
+}
+
+#[test]
+fn a_player_who_only_sees_the_board_annotates_inside_a_scene_and_nothing_else() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
+        access(&m, &[(&ana_id, Level::Edit), (&bia_id, Level::See)]);
+        // The game master's own drawing inside the scene, one outside it,
+        // and a token.
+        for (id, e) in [("g1", stroke(500)), ("g2", stroke(2000))] {
+            let mut e = e;
+            e["id"] = json!(id);
+            let (got, _) = send(&mut m.owner, &put(&gm, id, 1, 9, &e), &[]).await;
+            assert!(got.get("ok").is_some(), "{got}");
+        }
+        let mut tk = token();
+        tk["id"] = json!("tk");
+        let (got, _) = send(&mut m.owner, &put(&gm, "tk", 1, 9, &tk), &[]).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let to_ana: &[&str] = &[&ana_id, &bia_id];
+        let to_bia: &[&str] = &[&ana_id, &bia_id, SECRET];
+        // Ana, who edits, adds a stroke and a text card with a secret block.
+        let (_, ana, _) = join(&mut m.ana, to_ana).await;
+        let (got, _) = send(&mut m.ana, &drawn(&ana.doc, "a1", &stroke(100), 1), to_ana).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let (got, _) = send(
+            &mut m.ana,
+            &drawn(&ana.doc, "words", &text_card(300), 2),
+            to_ana,
+        )
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+
+        // Bia only sees the board: a read-only shadow, and she annotates.
+        let (joined, bia, _) = join(&mut m.bia, to_bia).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        let (got, _) = send(&mut m.bia, &drawn(&bia.doc, "r1", &stroke(200), 1), to_bia).await;
+        assert!(got.get("ok").is_some(), "her stroke: {got}");
+        let held = gm_heard(&mut m, &gm).await;
+        assert_eq!(author(&held["r1"]), Some(bia_id.as_str()));
+        // A note's card of a note she reads, and a text: annotations too.
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            drawn(&c.doc, "r2", &note_card("Aberta.md"), 1)
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "her note's card: {got}");
+
+        // Ana's stroke, moved and then deleted by Bia: free (it keeps Ana).
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "a1", |e| e["x"] = json!(140))
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "Ana's moved: {got}");
+        let held = gm_heard(&mut m, &gm).await;
+        assert_eq!(held["a1"]["x"], 140);
+        assert_eq!(author(&held["a1"]), Some(ana_id.as_str()));
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "a1", |e| e["isDeleted"] = json!(true))
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "Ana's deleted: {got}");
+        let held = gm_heard(&mut m, &gm).await;
+        assert_eq!(held["a1"]["isDeleted"], true);
+        // Ana changes Bia's.
+        let (_, ana, _) = join(&mut m.ana, to_ana).await;
+        let (got, _) = send(
+            &mut m.ana,
+            &bumped(&ana, "r1", |e| e["x"] = json!(240)),
+            to_ana,
+        )
+        .await;
+        assert!(got.get("ok").is_some(), "Bia's, by Ana: {got}");
+
+        // Ana's text card: Bia is shown it without the secret block; she
+        // moves it, and the room keeps its words whole; she changes its
+        // words: refused, never the cut words over the whole.
+        let (_, bia, _) = join(&mut m.bia, to_bia).await;
+        assert!(bia.element("words").is_some());
+        let (got, _) = send(
+            &mut m.bia,
+            &bumped(&bia, "words", |e| e["x"] = json!(320)),
+            to_bia,
+        )
+        .await;
+        assert!(got.get("ok").is_some(), "the card moved: {got}");
+        let held = gm_heard(&mut m, &gm).await;
+        assert_eq!(held["words"]["x"], 320);
+        let words = held["words"]["customData"]["canvas"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(words.contains(SECRET), "the words kept whole: {words}");
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "words", |e| {
+                e["customData"]["canvas"]["text"] = json!("a porta aberta")
+            })
+        })
+        .await;
+        assert_eq!(
+            said(&got),
+            crate::board_annotate::HELD_WORDS,
+            "its words: {got}"
+        );
+
+        // Nothing else of the board: the map, the game master's drawing,
+        // the scene (its walls), a token; a picture's card.
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "m", |e| e["x"] = json!(5))
+        })
+        .await;
+        assert_eq!(said(&got), NOT_PLAYERS, "the map: {got}");
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "g1", |e| e["x"] = json!(520))
+        })
+        .await;
+        assert_eq!(said(&got), NOT_PLAYERS, "his drawing: {got}");
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "s", |e| {
+                e["customData"]["canvas"]["verso"]["scene"]["walls"] =
+                    json!({ "version": 1, "segments": [] });
+            })
+        })
+        .await;
+        assert!(
+            said(&got).starts_with("a scene is the game master's"),
+            "the walls: {got}"
+        );
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "tk", |e| e["width"] = json!(140))
+        })
+        .await;
+        assert_eq!(said(&got), TOKEN, "a token: {got}");
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            drawn(&c.doc, "pic", &note_card("Anexos/aberto.png"), 1)
+        })
+        .await;
+        assert_eq!(said(&got), NOT_AN_ANNOTATION, "{got}");
+        // Outside every scene she changes nothing: a stroke there, his
+        // drawing brought in, an annotation taken out.
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            drawn(&c.doc, "r3", &stroke(2400), 1)
+        })
+        .await;
+        assert_eq!(said(&got), READS_ONLY, "a stroke outside: {got}");
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "g2", |e| e["x"] = json!(300))
+        })
+        .await;
+        assert_eq!(said(&got), READS_ONLY, "brought in: {got}");
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "r1", |e| e["x"] = json!(2400))
+        })
+        .await;
+        assert_eq!(said(&got), READS_ONLY, "taken out: {got}");
+
+        // The pause first, then the switch: hers refused as anyone's.
+        pause(&mut m, true).await;
+        let got = attempt(&mut m.bia, to_bia, |c| drawn(&c.doc, "r4", &stroke(260), 1)).await;
+        assert_eq!(said(&got), PAUSED, "{got}");
+        pause(&mut m, false).await;
+        switch(&mut m, &gm, false, 2).await;
+        let got = attempt(&mut m.bia, to_bia, |c| drawn(&c.doc, "r4", &stroke(260), 1)).await;
+        assert_eq!(said(&got), INSIDE, "the switch off: {got}");
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "r1", |e| e["x"] = json!(250))
+        })
+        .await;
+        assert_eq!(said(&got), INSIDE, "her own, the switch off: {got}");
+        switch(&mut m, &gm, true, 3).await;
+        let got = attempt(&mut m.bia, to_bia, |c| drawn(&c.doc, "r4", &stroke(260), 1)).await;
+        assert!(got.get("ok").is_some(), "on again: {got}");
+    });
+}
+
+#[test]
+fn the_players_annotations_are_free_among_the_tables_players_and_the_game_masters_items_are_not() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
+        let none: &[&str] = &[&ana_id, &bia_id];
+        let mut g = stroke(500);
+        g["id"] = json!("g1");
+        let (got, _) = send(&mut m.owner, &put(&gm, "g1", 1, 9, &g), &[]).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let (_, ana, _) = join(&mut m.ana, none).await;
+        let (got, _) = send(&mut m.ana, &drawn(&ana.doc, "a1", &stroke(100), 1), none).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        // Bia, who edits too, changes and deletes Ana's: taken, Ana's still.
+        let got = attempt(&mut m.bia, none, |c| {
+            bumped(c, "a1", |e| e["y"] = json!(150))
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let got = attempt(&mut m.bia, none, |c| {
+            bumped(c, "a1", |e| e["isDeleted"] = json!(true))
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let held = gm_heard(&mut m, &gm).await;
+        assert_eq!(held["a1"]["isDeleted"], true);
+        assert_eq!(author(&held["a1"]), Some(ana_id.as_str()));
+        // The game master's drawing: refused to each.
+        for win in [&mut m.ana, &mut m.bia] {
+            let got = attempt(win, none, |c| bumped(c, "g1", |e| e["x"] = json!(520))).await;
+            assert_eq!(said(&got), NOT_PLAYERS, "{got}");
+            let got = attempt(win, none, |c| {
+                bumped(c, "g1", |e| e["isDeleted"] = json!(true))
+            })
+            .await;
+            assert_eq!(said(&got), NOT_PLAYERS, "{got}");
+        }
+        // Paused: refused, a player's annotation too.
+        pause(&mut m, true).await;
+        let got = attempt(&mut m.bia, none, |c| {
+            bumped(c, "a1", |e| e["isDeleted"] = json!(false))
+        })
+        .await;
+        assert_eq!(said(&got), PAUSED, "{got}");
+    });
+}

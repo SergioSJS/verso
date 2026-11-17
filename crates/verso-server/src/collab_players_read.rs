@@ -6,7 +6,7 @@
 //! of its room (ADR 0121 item 6, Q8, step T2): what the shadow serves them
 //! of the text cards, the board and its revision — the same as `read_text`
 //! serves them the file — and the one place an edit of theirs would be let
-//! through (`reader_may`, ADR 0121 step T10).
+//! through (`reader_may`, ADR 0121 steps T10 and T10c).
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -22,10 +22,14 @@ pub const READS_ONLY: &str =
 
 /// Whether a window in a read-only shadow may make an edit: only a move of
 /// a token's place (ADR 0121 step T10: a player who only sees the board
-/// moves their own token, `MoveToken`, item 5, Q3) — that move, and
-/// nothing else, is let through here, then judged as every edit is
-/// (`board_sight::check_with`: whose token, the walls, the pause). No
-/// seeding, no removal, no fact but the count of edits.
+/// moves their own token, `MoveToken`, item 5, Q3) and, inside a scene, a
+/// put the annotation judge is asked of (T10c, Status 17: she annotates
+/// there too, `board_annotate::reader_annotates` — what she puts lies in a
+/// scene, of an element new or lying there). Those, and nothing else, are
+/// let through here, then judged as every edit is
+/// (`board_sight::check_with`: whose token, the walls, the pause, the
+/// switch, a player's annotation). No seeding, no removal but of the
+/// entries her puts outrank, no fact but the count of edits.
 pub(super) fn reader_may(
     seeding: bool,
     (puts, dels): (&[(String, String)], &[String]),
@@ -33,7 +37,68 @@ pub(super) fn reader_may(
     room: &Entries,
 ) -> bool {
     let facts: Vec<&str> = facts.iter().map(|(k, _)| k.as_str()).collect();
-    !seeding && crate::board_moves::only_moves(puts, dels, &facts, room)
+    !seeding && crate::board_moves::reader_edit(puts, dels, &facts, room)
+}
+
+/// The puts and the ops of an edit of one who only sees the board.
+type ReaderEdit = (Vec<(String, String)>, Vec<crate::board_sight::Op>);
+
+/// The text of a text card (a room's element), if it is one.
+fn text_of(v: &Value) -> Option<&str> {
+    let n = v.pointer("/customData/canvas")?;
+    (n.get("type").and_then(Value::as_str) == Some("text"))
+        .then(|| n.get("text").and_then(Value::as_str))
+        .flatten()
+}
+
+/// The puts and ops of a window that only sees the board, as the room
+/// judges and takes them (ADR 0121 T10c): a text card she was served cut
+/// (`read_cards`: what she was `told` differs from the room's) has the
+/// room's words laid back when she left the words she was shown as they
+/// were — she moved it, resized it, recoloured it — and is refused
+/// (`board_annotate::HELD_WORDS`) when she changed them: never would her
+/// edit write the cut words over the ones she is not shown. A card whose
+/// words she was shown whole is hers to change as any player's annotation.
+pub(super) fn reader_texts(
+    (puts, ops): ReaderEdit,
+    told: &Entries,
+    room: &Entries,
+) -> Result<ReaderEdit, &'static str> {
+    use crate::board_sight::{Op, key_of, latest_of};
+    let fix = |k: &str, json: String| -> Result<String, &'static str> {
+        let Some((id, _, _)) = key_of(k) else {
+            return Ok(json);
+        };
+        let Ok(mut v) = serde_json::from_str::<Value>(&json) else {
+            return Ok(json);
+        };
+        let (Some(was), Some(shown)) = (latest_of(room, id), latest_of(told, id)) else {
+            return Ok(json);
+        };
+        let (Some(whole), Some(cut)) = (text_of(&was), text_of(&shown)) else {
+            return Ok(json);
+        };
+        if whole == cut || text_of(&v).is_none() {
+            return Ok(json);
+        }
+        if text_of(&v) != Some(cut) {
+            return Err(crate::board_annotate::HELD_WORDS);
+        }
+        v["customData"]["canvas"]["text"] = Value::from(whole);
+        Ok(v.to_string())
+    };
+    let puts = puts
+        .into_iter()
+        .map(|(k, j)| fix(&k, j).map(|j| (k, j)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let ops = ops
+        .into_iter()
+        .map(|o| match o {
+            Op::Put(k, j) => fix(&k, j).map(|j| Op::Put(k, j)),
+            Op::Del(k) => Ok(Op::Del(k)),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((puts, ops))
 }
 
 /// The puts of a window that only sees the board, as the room takes them:

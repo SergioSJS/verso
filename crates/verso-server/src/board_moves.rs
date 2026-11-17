@@ -185,8 +185,10 @@ pub fn file_move(
 }
 
 /// The board file of a window that only sees the board (ADR 0121 item 6,
-/// T10): the disk's, but for the places of the tokens it moved, each judged
-/// ([`file_move`]). Nothing else of theirs is taken — their window was
+/// T10, T10c): the disk's, but for the places of the tokens it moved, each
+/// judged ([`file_move`]), and the players' annotations it changed inside a
+/// scene **as the room has them** (`board_annotate::lay_annotations`: the
+/// room judged them). Nothing else of theirs is taken — their window was
 /// served a projection (a text card's secret blocks left out), never
 /// theirs to write back.
 #[must_use]
@@ -217,6 +219,7 @@ pub fn lay_moves(disk: &Value, theirs: &Value, m: &FileMoves<'_>) -> Value {
             }
         }
     }
+    crate::board_annotate::lay_annotations(disk, theirs, &mut out, m.room);
     out
 }
 
@@ -236,12 +239,14 @@ pub fn outranked(ops: &[crate::board_sight::Op], key: &str) -> bool {
     })
 }
 
-/// Whether every change of a window that only sees the board is a move of
-/// a token's place (ADR 0121 item 6's seam, T10): no seeding, no fact but
-/// its count of edits, no removal, nothing but tokens' `x` and `y`. The
-/// move is then judged as any player's (`board_sight::check_with`).
+/// Whether every change of a window that only sees the board is one it may
+/// send (ADR 0121 item 6's seam): a move of a token's place (T10) or, inside
+/// a scene, a put the annotation judge is asked of (T10c,
+/// `board_annotate::reader_annotates`); no fact but its count of edits, no
+/// removal but of the entries its puts outrank. Each is then judged as any
+/// player's (`board_sight::check_with`).
 #[must_use]
-pub fn only_moves(
+pub fn reader_edit(
     puts: &[(String, String)],
     dels: &[String],
     facts: &[&str],
@@ -251,12 +256,21 @@ pub fn only_moves(
         .iter()
         .map(|(k, v)| crate::board_sight::Op::Put(k.clone(), v.clone()))
         .collect();
-    dels.iter().all(|k| outranked(&ops, k))
-        && facts.iter().all(|k| k.starts_with("edit:"))
-        && !puts.is_empty()
-        && puts
-            .iter()
-            .all(|(k, json)| token_move(room, k, json).is_some())
+    if puts.is_empty()
+        || !facts.iter().all(|k| k.starts_with("edit:"))
+        || !dels.iter().all(|k| outranked(&ops, k))
+    {
+        return false;
+    }
+    // The scenes read only for a put that is no move (a scene's entry is
+    // the board's heaviest).
+    let mut scenes = None;
+    puts.iter().all(|(k, json)| {
+        token_move(room, k, json).is_some() || {
+            let s = scenes.get_or_insert_with(|| crate::board_scene::scenes_of_room(room));
+            crate::board_annotate::reader_annotates(room, k, json, s)
+        }
+    })
 }
 
 #[cfg(test)]

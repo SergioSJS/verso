@@ -6,8 +6,8 @@
 //! against a real server: Ana and Bia edit the board; Ana also reads the
 //! note "Barão Zq", hidden from Bia. Each adds drawings and a note's card
 //! inside the scene; the server stamps the author from the session and
-//! never tells a player whose anything is; only the author changes or
-//! deletes it, the game master anything; the pause and the game master's
+//! never tells a player whose anything is; any table player changes or
+//! deletes any player's annotation (T10c), the game master anything; the pause and the game master's
 //! switch refuse them; a card is shown to each viewer only if that viewer
 //! reads its note — title included. A canary per write path of item 5's
 //! table.
@@ -19,7 +19,7 @@ use verso_core::board_move::PAUSED;
 use yrs::Doc;
 
 use crate::access::{Level, NodeSet};
-use crate::board_annotate::{NOT_AN_ANNOTATION, NOT_YOURS};
+use crate::board_annotate::{NOT_AN_ANNOTATION, NOT_PLAYERS};
 use crate::board_sight::{GM_KEYS, INSIDE};
 use crate::collab_board::{self, tests::put};
 use crate::tests_board_players::{
@@ -28,7 +28,7 @@ use crate::tests_board_players::{
 use crate::tests_campaign::{Mesa, mesa};
 
 /// The hidden note's name and its words: never told Bia.
-const BARAO: &str = "Barão Zq";
+pub(crate) const BARAO: &str = "Barão Zq";
 
 fn scene(annotate: Option<bool>) -> Value {
     let mut s = json!({ "version": 1, "grid": { "type": "square", "size": 70 } });
@@ -49,14 +49,14 @@ fn file() -> String {
         .to_string()
 }
 
-fn frame(annotate: Option<bool>) -> Value {
+pub(crate) fn frame(annotate: Option<bool>) -> Value {
     json!({ "type": "frame", "x": 0, "y": 0, "width": 700, "height": 700, "name": "Cripta",
         "index": "a0", "customData": { "canvas": scene(annotate) } })
 }
 
 /// The table: Ana and Bia edit the board; Ana reads the hidden note; the
 /// game master's window draws the board into its room.
-async fn staged() -> (Mesa, Doc) {
+pub(crate) async fn staged() -> (Mesa, Doc) {
     let mut m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[(&ana_id, Level::Edit), (&bia_id, Level::Edit)]);
@@ -91,12 +91,12 @@ async fn staged() -> (Mesa, Doc) {
     (m, copy.doc)
 }
 
-fn stroke(x: i64) -> Value {
+pub(crate) fn stroke(x: i64) -> Value {
     json!({ "type": "freedraw", "x": x, "y": 100, "width": 40, "height": 30, "index": "b0",
         "points": [[0, 0], [20, 15], [40, 30]] })
 }
 
-fn note_card(file: &str) -> Value {
+pub(crate) fn note_card(file: &str) -> Value {
     json!({ "type": "embeddable", "x": 100, "y": 400, "width": 200, "height": 100, "index": "b1",
         "link": "https://verso.invalid/board-node",
         "customData": { "canvas": { "id": "card", "type": "file", "file": file,
@@ -104,7 +104,7 @@ fn note_card(file: &str) -> Value {
 }
 
 /// A put of `e` as `id` at `version` in the window's copy, with its count.
-fn drawn(doc: &Doc, id: &str, e: &Value, version: i64) -> Vec<u8> {
+pub(crate) fn drawn(doc: &Doc, id: &str, e: &Value, version: i64) -> Vec<u8> {
     let mut e = e.clone();
     e["id"] = json!(id);
     let u = put(doc, id, version, 40 + version, &e);
@@ -112,7 +112,7 @@ fn drawn(doc: &Doc, id: &str, e: &Value, version: i64) -> Vec<u8> {
 }
 
 /// An edit of `id`, as its window holds it, by `f`, at `version`.
-fn changed(c: &Copy, id: &str, version: i64, f: impl Fn(&mut Value)) -> Vec<u8> {
+pub(crate) fn changed(c: &Copy, id: &str, version: i64, f: impl Fn(&mut Value)) -> Vec<u8> {
     let mut e = c
         .element(id)
         .unwrap_or_else(|| panic!("{id} not in the copy"));
@@ -121,7 +121,7 @@ fn changed(c: &Copy, id: &str, version: i64, f: impl Fn(&mut Value)) -> Vec<u8> 
 }
 
 /// Tried as a window makes it after a refusal: the room's state anew first.
-async fn attempt(
+pub(crate) async fn attempt(
     win: &mut crate::tests_campaign::Win,
     canaries: &[&str],
     make: impl Fn(&Copy) -> Vec<u8>,
@@ -130,22 +130,22 @@ async fn attempt(
     send(win, &make(&c), canaries).await.0
 }
 
-fn said(v: &Value) -> &str {
+pub(crate) fn said(v: &Value) -> &str {
     v["err"]["message"].as_str().unwrap_or_default()
 }
 
 /// The game master's copy of the room, after what it heard.
-async fn gm_heard(m: &mut Mesa, gm: &Doc) -> std::collections::HashMap<String, Value> {
+pub(crate) async fn gm_heard(m: &mut Mesa, gm: &Doc) -> std::collections::HashMap<String, Value> {
     let heard = hear(&mut m.owner, 300, &[]).await;
     Copy::take_into(gm, &heard);
     collab_board::elements(gm).into_iter().collect()
 }
 
-fn author(e: &Value) -> Option<&str> {
+pub(crate) fn author(e: &Value) -> Option<&str> {
     crate::board_annotate::author_of(e)
 }
 
-async fn pause(m: &mut Mesa, paused: bool) {
+pub(crate) async fn pause(m: &mut Mesa, paused: bool) {
     let r = m
         .owner
         .call(
@@ -157,7 +157,7 @@ async fn pause(m: &mut Mesa, paused: bool) {
 }
 
 /// The game master's switch, written on the scene's node in his window.
-async fn switch(m: &mut Mesa, gm: &Doc, on: bool, version: i64) {
+pub(crate) async fn switch(m: &mut Mesa, gm: &Doc, on: bool, version: i64) {
     let (got, _) = send(
         &mut m.owner,
         &put(gm, "s", version, 70 + version, &frame(Some(on))),
@@ -168,7 +168,7 @@ async fn switch(m: &mut Mesa, gm: &Doc, on: bool, version: i64) {
 }
 
 #[test]
-fn a_player_annotates_inside_a_scene_and_only_she_and_the_game_master_change_it() {
+fn a_player_annotates_inside_a_scene_and_any_player_changes_it_but_not_the_game_masters() {
     crate::tests::block_on(async {
         let (mut m, gm) = staged().await;
         let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
@@ -200,22 +200,22 @@ fn a_player_annotates_inside_a_scene_and_only_she_and_the_game_master_change_it(
         let marker = bia.element("card").expect("the card's place, locked");
         assert!(!marker.to_string().contains("Barão"), "{marker}");
 
-        // Bia changes or deletes Ana's stroke, or the map: not hers.
+        // Bia moves Ana's stroke: the players' annotations are free among
+        // the table's players (T10c), and it keeps its author. The map is
+        // the game master's.
         let got = attempt(&mut m.bia, to_bia, |c| {
             changed(c, "a1", 2, |e| e["x"] = json!(300))
         })
         .await;
-        assert_eq!(said(&got), NOT_YOURS, "another's stroke: {got}");
-        let got = attempt(&mut m.bia, to_bia, |c| {
-            changed(c, "a1", 2, |e| e["isDeleted"] = json!(true))
-        })
-        .await;
-        assert_eq!(said(&got), NOT_YOURS, "another's stroke deleted: {got}");
+        assert!(got.get("ok").is_some(), "another's stroke: {got}");
+        let held = gm_heard(&mut m, &gm).await;
+        assert_eq!(held["a1"]["x"], 300);
+        assert_eq!(author(&held["a1"]), Some(ana_id.as_str()));
         let got = attempt(&mut m.bia, to_bia, |c| {
             changed(c, "m", 2, |e| e["x"] = json!(5))
         })
         .await;
-        assert_eq!(said(&got), NOT_YOURS, "the map: {got}");
+        assert_eq!(said(&got), NOT_PLAYERS, "the map: {got}");
         // A picture's card is no annotation.
         let got = attempt(&mut m.bia, to_bia, |c| {
             drawn(&c.doc, "pic", &note_card("Anexos/aberto.png"), 1)
@@ -247,7 +247,7 @@ fn a_player_annotates_inside_a_scene_and_only_she_and_the_game_master_change_it(
             changed(c, "b1", 2, |e| e["x"] = json!(410))
         })
         .await;
-        assert_eq!(said(&got), NOT_YOURS, "Bia's: {got}");
+        assert!(got.get("ok").is_some(), "Bia's, free (T10c): {got}");
 
         // The pause refuses an annotation as it refuses a move.
         pause(&mut m, true).await;
@@ -467,8 +467,8 @@ fn every_write_path_of_an_annotation_ends_in_the_rooms_judge() {
         .await;
         assert!(refused(&got), "{got}");
 
-        // One who only sees the board: no annotation in the room, none
-        // through her file.
+        // One who only sees the board annotates too (T10c): her stroke in
+        // the room; through her file, only what the room took.
         access(&m, &[(&ana_id, Level::Edit), (&bia_id, Level::See)]);
         // Her window leaves the shadow it edited in and comes back as a reader.
         let left = m.bia.call("collab_leave", json!({ "path": PATH })).await;
@@ -476,7 +476,7 @@ fn every_write_path_of_an_annotation_ends_in_the_rooms_judge() {
         let (joined, bia, _) = join(&mut m.bia, none).await;
         assert_eq!(joined["ok"]["read_only"], true, "{joined}");
         let (got, _) = send(&mut m.bia, &drawn(&bia.doc, "b2", &stroke(500), 1), none).await;
-        assert_eq!(said(&got), crate::collab::players::READS_ONLY, "{got}");
+        assert!(got.get("ok").is_some(), "{got}");
         let (_, bia, _) = join(&mut m.bia, none).await;
         let mut theirs = canvas_of(&bia.doc);
         theirs["verso"]["drawing"]
@@ -491,7 +491,19 @@ fn every_write_path_of_an_annotation_ends_in_the_rooms_judge() {
         )
         .await;
         assert!(got.get("ok").is_some(), "{got}");
-        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
-        assert!(!disk(&mut m).await.to_string().contains("\"b3\""));
+        let mut written = Value::Null;
+        for _ in 0..40 {
+            written = disk(&mut m).await;
+            if written.to_string().contains("\"b2\"") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        let b2 = written["verso"]["drawing"]
+            .as_array()
+            .and_then(|d| d.iter().find(|e| e["id"] == "b2"))
+            .unwrap_or_else(|| panic!("her stroke, as the room took it: {written}"));
+        assert_eq!(author(b2), Some(bia_id.as_str()));
+        assert!(!written.to_string().contains("\"b3\""), "{written}");
     });
 }

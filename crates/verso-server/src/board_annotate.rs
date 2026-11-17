@@ -2,28 +2,32 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Players' annotations inside a scene (ADR 0121 step T10b, Status item 17,
-//! decided 2026-11-17). Pure: entries and boards in, answers out.
+//! Players' annotations inside a scene (ADR 0121 steps T10b and T10c,
+//! Status item 17, decided 2026-11-17). Pure: entries and boards in,
+//! answers out.
 //!
-//! Inside a scene a table player who edits the board may **add** a drawing
-//! (a free stroke, a rectangle, an ellipse, a diamond, an arrow, a line), a
-//! text, and a note's card; each keeps its **author**, the account id the
-//! server stamps from the session ([`stamp_puts`]; `canvas_keys::AUTHOR`,
-//! never served to a player, never taken from a window). Only its author
-//! changes or deletes it — and the game master and a co-game-master, who
-//! are in the board's whole room and are not judged. Everything else inside
-//! a scene stays refused to a player: the map, walls, tokens (beyond her own
-//! token's move, T10), the game master's items, another player's
-//! annotations. Refused while the scene is paused (item 20, said before
-//! this is asked), and as before T10b while the game master has switched
-//! "Players may annotate here" off (`canvas_scene::annotates`).
+//! Inside a scene a table player — one who edits the board, and one who
+//! only sees it (T10c) — may **add** a drawing (a free stroke, a rectangle,
+//! an ellipse, a diamond, an arrow, a line), a text, and a note's card;
+//! each keeps its **author**, the account id the server stamps from the
+//! session ([`stamp_puts`]; `canvas_keys::AUTHOR`, never served to a
+//! player, never taken from a window). **The players' annotations are free
+//! among the table's players** (T10c): any table player changes, moves or
+//! deletes any of them; the author tells a player's annotation from the
+//! game master's item, not who may change it. The game master and a
+//! co-game-master are in the board's whole room and are not judged.
+//! Everything else inside a scene stays refused to a player: the map,
+//! walls, tokens (beyond her own token's move, T10), the game master's
+//! items. Refused while the scene is paused (item 20, said before this is
+//! asked), and as before T10b while the game master has switched "Players
+//! may annotate here" off (`canvas_scene::annotates`).
 //!
 //! | Write path | Here |
 //! |---|---|
 //! | The room: a put or a deletion inside a scene | [`judge`], from `board_sight::check_with`; the puts taken are stamped by [`stamp_puts`] |
 //! | The file a player's window made (`collab_canvas`, the game master away) | [`file_annotations`]: inside a scene the file takes only what the room took, the room's own version (its author with it) |
-//! | A window that only sees the board | nothing: its edits are only token moves (`reader_may`), its file only tokens' places (`lay_moves`) |
-//! | An offline device's queued edit | the room's path, judged when it arrives (the pause, the switch, the author of that moment) |
+//! | A window that only sees the board | its room edits: [`reader_annotates`] lets through only a put that lies in a scene, of an element new or lying there (`reader_may`), then [`judge`] as anyone's; its file: [`lay_annotations`] on the disk's (`lay_moves`) |
+//! | An offline device's queued edit | the room's path, judged when it arrives (the pause, the switch of that moment) |
 //! | `write_text`, `write_board`, `sync_put`, `history_restore` by a player | refused whole, as before (ADR 0113 H) |
 
 use std::cell::RefCell;
@@ -34,14 +38,24 @@ use verso_core::canvas_keys::AUTHOR;
 
 use crate::board_sight::{Entries, latest_of, node};
 
-/// Why a player's change of something inside a scene she did not add is
-/// refused: never whose it is (the game master's, another player's).
-pub const NOT_YOURS: &str = "not yours: inside a scene a player changes only what she added";
+/// Why a player's change of something inside a scene that no player added
+/// is refused (ADR 0121 T10c): the map, a wall, the game master's drawing.
+/// Never whose it is: inside a scene all that is not the players' is the
+/// game master's anyway.
+pub const NOT_PLAYERS: &str =
+    "not the players': inside a scene players change only what players added";
 
 /// Why a player's put of anything but a drawing, a text or a note's card
 /// inside a scene is refused (a picture, a link, a group, an edge, a pin).
 pub const NOT_AN_ANNOTATION: &str =
     "not an annotation: inside a scene a player adds only a drawing, a text or a note's card";
+
+/// Why the change of the words of a text card by one who only sees the
+/// board is refused when the card holds words she is not shown (a secret
+/// block, a link to a note hidden from her: ADR 0087 item 5,
+/// `campaign_serve::reader_card_text`; ADR 0121 T10c, `reader_texts`).
+pub const HELD_WORDS: &str =
+    "a text card holds words you are not shown: you move it, its words stay";
 
 /// The drawn elements a player may add inside a scene: Excalidraw's strokes,
 /// shapes and text. Not a picture, a frame, an embed.
@@ -149,25 +163,25 @@ fn open(room: &Entries, scene: &str) -> bool {
 }
 
 /// A player's edit of the element `id` inside the scenes `inside` (the
-/// pause already said), by `account`: refused with T10's words when a
-/// scene's switch is off, [`NOT_YOURS`] when what is there lies in a scene
-/// and is not hers, [`NOT_AN_ANNOTATION`] when what she puts is no
-/// drawing, text or note's card. `put` is `None` for a deletion of an entry.
+/// pause already said): refused with T10's words when a scene's switch is
+/// off, [`NOT_PLAYERS`] when what is there lies in a scene and no player
+/// added it (it has no author), [`NOT_AN_ANNOTATION`] when what she puts is
+/// no drawing, text or note's card. Any player's annotation is any table
+/// player's to change (T10c). `put` is `None` for a deletion of an entry.
 pub fn judge(
     room: &Entries,
     id: &str,
     put: Option<&Value>,
     (inside, scenes): (&[&str], &[(String, [f64; 4])]),
-    account: &str,
 ) -> Result<(), &'static str> {
     if inside.iter().any(|s| !open(room, s)) {
         return Err(crate::board_sight::INSIDE);
     }
-    // What is there now, if it lies in a scene: only its author's.
+    // What is there now, if it lies in a scene: only a player's annotation.
     if crate::board_scene::scene_touched(room, id, None, scenes).is_some()
-        && latest_of(room, id).as_ref().and_then(author_of) != Some(account)
+        && latest_of(room, id).as_ref().and_then(author_of).is_none()
     {
-        return Err(NOT_YOURS);
+        return Err(NOT_PLAYERS);
     }
     match put {
         Some(v) if !is_annotation(v) => Err(NOT_AN_ANNOTATION),
@@ -175,9 +189,34 @@ pub fn judge(
     }
 }
 
+/// Whether a put of a window that only sees the board (`reader_may`, ADR
+/// 0121 T10c) is one the annotation judge is asked of: what it puts lies in
+/// a scene, and the element is new to the room or its latest entry lies in
+/// a scene too. Never one outside every scene, nor one brought in from
+/// outside or taken out: outside a scene she changes nothing. [`judge`]
+/// then says whether it is taken (the switch, a player's, the kind), as
+/// for anyone.
+#[must_use]
+pub fn reader_annotates(
+    room: &Entries,
+    key: &str,
+    json: &str,
+    scenes: &[(String, [f64; 4])],
+) -> bool {
+    let Some((id, _, _)) = crate::board_sight::key_of(key) else {
+        return false;
+    };
+    let Ok(v) = serde_json::from_str::<Value>(json) else {
+        return false;
+    };
+    let inside = |e: &Value| crate::board_scene::in_scene(e, scenes);
+    inside(&v) && latest_of(room, id).is_none_or(|was| inside(&was))
+}
+
 /// Who annotates, to the room's check (`board_sight::check_with`): the
-/// account whose annotations are judged, and the ids the check took as
-/// annotations of hers ([`judge`] said yes to a put), for [`stamp_puts`].
+/// table player's account (a new annotation's author), and the ids the
+/// check took as annotations ([`judge`] said yes to a put), for
+/// [`stamp_puts`].
 pub struct Annotator<'a> {
     pub account: &'a str,
     pub taken: &'a RefCell<BTreeSet<String>>,
@@ -186,10 +225,10 @@ pub struct Annotator<'a> {
 /// The puts of a table player's edit, taken, as the room keeps them: each
 /// the check took as an annotation (`taken`, by id) that has no author yet
 /// — a new one, or one she brought into a scene — stamped with `account`.
-/// Her own annotation already has it laid back from the room
-/// (`board_sight::lay_back_puts`), and no other reaches here (the check
-/// refused it). Nothing is read of the room: the check already placed each
-/// put.
+/// A player's annotation she changes (hers or another's, T10c) already has
+/// its author laid back from the room (`board_sight::lay_back_puts`): it
+/// keeps the one who added it. Nothing is read of the room: the check
+/// already placed each put.
 #[must_use]
 pub fn stamp_puts(
     puts: Vec<(String, String)>,
@@ -252,13 +291,39 @@ fn ids_of(list: Option<&Value>) -> Vec<(String, Value)> {
 /// author: the room judged it and stamped it), `out` is given **the room's
 /// version** of it — or loses it, when the room's is deleted — never the
 /// window's: a window cannot write through the file what the room did not
-/// take, nor change another's annotation there. The ids so taken; any
-/// other change inside a scene is left for `changes_inside_but` to refuse.
+/// take. The ids so taken; any other change inside a scene is left for
+/// `changes_inside_but` to refuse.
 pub fn file_annotations(disk: &Value, out: &mut Value, room: &Entries) -> BTreeSet<String> {
-    let mut taken = BTreeSet::new();
+    let found = annotations_changed(disk, out, room);
+    lay_in(out, found)
+}
+
+/// [`file_annotations`] for a window that only sees the board (ADR 0121
+/// T10c, `board_moves::lay_moves`): the changes are read from her file
+/// (`theirs`, made of her projection) and laid, as the room has them, on
+/// `out` — the disk's, with nothing else of hers. The ids so laid.
+pub fn lay_annotations(
+    disk: &Value,
+    theirs: &Value,
+    out: &mut Value,
+    room: &Entries,
+) -> BTreeSet<String> {
+    let found = annotations_changed(disk, theirs, room);
+    lay_in(out, found)
+}
+
+/// One annotation of the room to lay in a file: the list it is kept in
+/// (`nodes`, or `drawing` under `verso`), its id, and the room's version of
+/// it as a file item (`None`: deleted).
+type Found = (&'static str, &'static str, String, Option<Value>);
+
+/// The annotations the file `now` changed from `disk` inside a scene whose
+/// room entry is a player's ([`file_annotations`]), each as the room has it.
+fn annotations_changed(disk: &Value, now: &Value, room: &Entries) -> Vec<Found> {
+    let mut found = Vec::new();
     let scenes = crate::board_scene::scenes_of_canvas(disk);
     if scenes.is_empty() {
-        return taken;
+        return found;
     }
     for (top, inner) in [("nodes", ""), ("verso", "drawing")] {
         let read = |c: &Value| {
@@ -269,14 +334,13 @@ pub fn file_annotations(disk: &Value, out: &mut Value, room: &Entries) -> BTreeS
             }
         };
         let was = read(disk);
-        let now = read(out);
+        let is = read(now);
         let find = |l: &[(String, Value)], id: &str| {
             l.iter().find(|(i, _)| i == id).map(|(_, v)| v.clone())
         };
-        let ids: BTreeSet<String> = was.iter().chain(&now).map(|(i, _)| i.clone()).collect();
-        let mut replace: Vec<(String, Option<Value>)> = Vec::new();
+        let ids: BTreeSet<String> = was.iter().chain(&is).map(|(i, _)| i.clone()).collect();
         for id in ids {
-            let (a, b) = (find(&was, &id), find(&now, &id));
+            let (a, b) = (find(&was, &id), find(&is, &id));
             if let (Some(a), Some(b)) = (&a, &b)
                 && crate::board_scene::alike_but(a, b, &["index"])
             {
@@ -296,16 +360,20 @@ pub fn file_annotations(disk: &Value, out: &mut Value, room: &Entries) -> BTreeS
                 continue;
             }
             let deleted = r.get("isDeleted").and_then(Value::as_bool) == Some(true);
-            replace.push((id.clone(), (!deleted).then(|| file_item(&r, b.as_ref()))));
-            taken.insert(id);
+            let item = (!deleted).then(|| file_item(&r, b.as_ref()));
+            found.push((top, inner, id, item));
         }
-        if replace.is_empty() {
-            continue;
-        }
-        // The list the file keeps them in, made when the window's file had
-        // none (it dropped every one of them).
+    }
+    found
+}
+
+/// `found` laid into `out`: each replaced, added or removed in its list
+/// (made when the file had none: it dropped every one of them).
+fn lay_in(out: &mut Value, found: Vec<Found>) -> BTreeSet<String> {
+    let mut taken = BTreeSet::new();
+    for (top, inner, id, item) in found {
         let Some(o) = out.as_object_mut() else {
-            continue;
+            break;
         };
         let holder = o.entry(top).or_insert_with(|| Value::Array(Vec::new()));
         let list = if inner.is_empty() {
@@ -318,19 +386,18 @@ pub fn file_annotations(disk: &Value, out: &mut Value, room: &Entries) -> BTreeS
         let Some(Value::Array(items)) = list else {
             continue;
         };
-        for (id, item) in replace {
-            let at = items
-                .iter()
-                .position(|v| v.get("id").and_then(Value::as_str) == Some(id.as_str()));
-            match (at, item) {
-                (Some(i), Some(v)) => items[i] = v,
-                (Some(i), None) => {
-                    items.remove(i);
-                }
-                (None, Some(v)) => items.push(v),
-                (None, None) => {}
+        let at = items
+            .iter()
+            .position(|v| v.get("id").and_then(Value::as_str) == Some(id.as_str()));
+        match (at, item) {
+            (Some(i), Some(v)) => items[i] = v,
+            (Some(i), None) => {
+                items.remove(i);
             }
+            (None, Some(v)) => items.push(v),
+            (None, None) => {}
         }
+        taken.insert(id);
     }
     taken
 }

@@ -1204,6 +1204,8 @@ pub(super) fn update(
                 .collect::<Result<Vec<_>, _>>()?;
             (puts, ops)
         }
+        _ if reads => read::reader_texts((puts.clone(), ops.clone()), &sh.told.0, &room_held.0)
+            .map_err(refused)?,
         _ => (puts.clone(), ops.clone()),
     };
     // A table player's token moves, the pause and her annotations (ADR 0121
@@ -1391,8 +1393,8 @@ pub(super) fn canvas(
     let Some(account) = r.readers.players.account_of(client) else {
         return Err(refused("join the board first"));
     };
-    // One that only sees it makes its file of nothing but its tokens'
-    // places (ADR 0121 T2, T10): laid on the disk's below.
+    // One that only sees it makes its file of its tokens' places and the
+    // annotations the room took (ADR 0121 T2, T10, T10c): on the disk's.
     let reads_only = r.readers.players.reads_only(client);
     // A window that sees the whole board and may type makes the file of it
     // itself. One that only reads (a phone as a reader) never will.
@@ -1457,7 +1459,8 @@ pub(super) fn canvas(
     };
     let room_now = read_doc(&r.doc).map(|h| h.0).unwrap_or_default();
     if reads_only {
-        // Only a table player who only sees: the tokens' places, judged.
+        // Only a table player who only sees: the tokens' places, judged,
+        // and the annotations as the room took them (T10c).
         let (Some(j), Some(d)) = (&judge, board_sight::player_reads(&disk.text)) else {
             return Err(refused(READS_ONLY));
         };

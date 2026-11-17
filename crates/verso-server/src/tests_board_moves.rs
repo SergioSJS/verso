@@ -296,7 +296,9 @@ fn a_player_who_only_sees_the_board_moves_her_own_token_and_nothing_else() {
         // A token of a note she does not edit: refused as any player's.
         let got = attempt(&mut m.bia, "t-aberta", (280, 70), 2).await;
         assert_eq!(said(&got), TOKEN, "{got}");
-        // Her move and anything else in one edit: refused whole.
+        // Her move and anything else in one edit: refused whole (a scene's
+        // put is the annotation judge's to answer since T10c: the game
+        // master's).
         let (_, bia, _) = join(&mut m.bia, LEAKS).await;
         let mut scene = bia.element("s").unwrap();
         scene["x"] = json!(5);
@@ -306,7 +308,7 @@ fn a_player_who_only_sees_the_board_moves_her_own_token_and_nothing_else() {
         ])
         .unwrap();
         let (got, _) = send(&mut m.bia, &both, LEAKS).await;
-        assert_eq!(said(&got), crate::collab::players::READS_ONLY, "{got}");
+        assert_eq!(said(&got), "a scene is the game master's", "{got}");
 
         // The game master's window leaves: the file is made of hers, and
         // takes nothing of it but her token's place.
