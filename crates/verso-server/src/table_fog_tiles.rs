@@ -112,32 +112,46 @@ fn file_value(v: &Value) -> Option<&str> {
         .as_str()
 }
 
-/// The board as it is now: its room's elements when it is open, else its
-/// file's nodes and drawn elements. Fails closed: a file that cannot be
-/// read, or that writes a key twice, is refused.
-fn board_now(
-    server: &Server,
-    key: &str,
-    board: &str,
-) -> Result<Vec<(String, Value)>, ContractError> {
-    if let Some(els) = crate::collab::board_elements(server, key, board) {
-        return Ok(els.into_iter().collect());
-    }
-    let path = board.to_owned();
-    let text = server
-        .service
-        .with_key(key, move |ws| Ok(ws.read_text(&path)?.text))?;
-    if crate::board_sight::writes_a_key_twice(&text) {
+/// The elements of a board's file: its nodes and drawn elements, by id.
+/// Fails closed: a file that cannot be read, or that writes a key twice, is
+/// refused.
+fn file_elements(text: &str) -> Result<Vec<(String, Value)>, ContractError> {
+    if crate::board_sight::writes_a_key_twice(text) {
         return Err(refused("this board cannot be read as it is"));
     }
     let canvas: Value =
-        serde_json::from_str(&text).map_err(|_| refused("this board cannot be read as it is"))?;
+        serde_json::from_str(text).map_err(|_| refused("this board cannot be read as it is"))?;
     let nodes = canvas["nodes"].as_array().into_iter().flatten();
     let drawn = canvas["verso"]["drawing"].as_array().into_iter().flatten();
     Ok(nodes
         .chain(drawn)
         .filter_map(|n| Some((n.get("id")?.as_str()?.to_owned(), n.clone())))
         .collect())
+}
+
+/// The board as it is now: when its room is open, the file the room was
+/// made from with the elements its windows put since laid over it by id
+/// (a window puts only what it changed); else its file.
+fn board_now(
+    server: &Server,
+    key: &str,
+    board: &str,
+) -> Result<Vec<(String, Value)>, ContractError> {
+    if let Some((base, els)) = crate::collab::board_elements(server, key, board) {
+        let mut out: Vec<(String, Value)> = if base.is_empty() {
+            Vec::new()
+        } else {
+            file_elements(&base)?
+        };
+        out.retain(|(id, _)| !els.contains_key(id));
+        out.extend(els);
+        return Ok(out);
+    }
+    let path = board.to_owned();
+    let text = server
+        .service
+        .with_key(key, move |ws| Ok(ws.read_text(&path)?.text))?;
+    file_elements(&text)
 }
 
 /// A scene's map as the server reads it now.

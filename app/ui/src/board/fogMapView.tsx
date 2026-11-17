@@ -30,13 +30,18 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
   const ft = host.fogTiles;
   const key = scenes.map((s) => `${s.id}:${s.squares ? "f" : "-"}`).join("|");
   useEffect(() => {
-    if (!ft || master || !ft.there() || scenes.length === 0) {
+    if (!ft || master || scenes.length === 0) {
       setMaps(new Map());
       return;
     }
     let gone = false;
     let timer: number | undefined;
     const ask = async (): Promise<void> => {
+      // The table is known once the folder's state has come: asked again.
+      if (!ft.there()) {
+        timer = window.setTimeout(() => void ask(), 1000);
+        return;
+      }
       const next = new Map<string, FogMap>();
       let missing = false;
       for (const s of scenes) {
@@ -155,12 +160,15 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
   const key = scenes.map((s) => `${s.id}:${s.picture ?? ""}:${s.fogged ? 1 : 0}`).join("|");
   const busy = useRef(false);
   useEffect(() => {
-    if (!ft || !gm || !ft.there() || busy.current) return;
+    if (!ft || !gm || busy.current) return;
     const work = scenes.filter((s) => s.picture && s.fogged);
     if (work.length === 0) return;
     busy.current = true;
     let gone = false;
     const run = async (): Promise<void> => {
+      // The table is known once the folder's state has come.
+      for (let i = 0; i < 30 && !ft.there() && !gone; i++) await new Promise((r) => window.setTimeout(r, 1000));
+      if (!ft.there()) return;
       for (const s of work) {
         if (gone) return;
         try {
