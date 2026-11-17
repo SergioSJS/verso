@@ -1926,3 +1926,13 @@ The commands, their cut per player and the canaries run against a real server in
 3. **See as player from the desktop** (A, the Mac against a UniVerso with `--web`): *Ver como jogador* › a player opens the system's browser on the server's page as that player, the banner shown, nothing editable; after taking that player out of the table the page says the view ended.
 4. **A session over a real evening** (A): open a session, play for a while (rolls, messages, an image), end it: the recap holds what happened since the opening, in order, and the note gets it under *Resumo* only after *Escrever na nota*.
 5. **A pin revealed to one player on the phone** (A): reveal a secret pin to the phone's player: it appears on the phone's board without a reload; untick: it goes.
+
+## Players annotate inside a scene (ADR 0121 item 5, T10b, 2026-11-17)
+
+The room's judge, the author the server stamps, every write path, the card per viewer and the game master's switch and clearing are automated (`tests_board_annotations.rs`, `board_annotate_tests.rs`, `test/annotations.test.mjs`, `e2e/board-annotations.spec.mjs`). What needs the real devices:
+
+1. **Two real devices** (A, the Mac as the game master and the phone as a player who edits the board, on a UniVerso table, the installed beta, **server updated first**): the player draws with a finger and drops a note's card inside a scene; the game master sees them; she cannot move his map or his drawing (the line says so); she moves and deletes her own.
+2. **An arrow on another's drawing** (A): drawn ending on the game master's rectangle it is refused whole; drawn holding Ctrl (⌘ on the Mac) it is taken (Excalidraw does not bind it).
+3. **The switch and the clearing** (A): off on the Mac, her next stroke on the phone is refused and said; **Limpar as anotações dos jogadores** on the Mac takes her strokes off the phone's screen.
+4. **VoiceOver** (A, the Mac): the switch is read with its hint; the clearing's question and its two buttons are read; a refusal is announced.
+5. **VM 107, measured** (A): a player's stroke on a scene of about 4,000 walls (an imported dungeon), the server's time per edit; the Mac's figures are in ADR 0121 item 5's "As built (T10b)".

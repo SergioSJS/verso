@@ -2478,3 +2478,16 @@ Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (i
 9. **This app is a server**: Settings › Turn into a server: a folder there has no delete from the server; it stops being served and its files stay.
 10. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 31 and 33 say the new sections.
 
+
+## Notes on the map: players' annotations inside a scene (lesson 26, ADR 0121 item 5, T10b, 2026-11-17)
+
+Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraph *Anotações no mapa* / *Notes on the map*. Automated: `e2e/board-annotations.spec.mjs` (the harness, desktop and 390 x 844), `test/annotations.test.mjs`, the server's `tests_board_annotations.rs` (a canary per write path, a card per viewer) and `board_annotate_tests.rs`, the core's `canvas_scene` and `canvas_keys` tests.
+
+1. At a table on a server, as a player who **edits** the board: draw a stroke, write a text and drop a note's card inside a scene; each stays, and the game master sees it. Level: S (`tests_board_annotations.rs`), A.
+2. As that player, move or delete the map, a wall's drawing, the game master's text or another player's stroke: refused, and the window says *Dentro da cena você muda só o que você mesmo pôs.* (never whose it is); her own stroke moves and goes. Level: S, E (the refusal's words), A.
+3. A card of a note the second player does not read: she sees the locked card, never its name; the first player and the game master see the note. Level: S, A.
+4. The game master pauses the scene: a new stroke is refused as paused; going on, it is taken. Level: S, A.
+5. The game master's **Cena e grade…** dialog: **Jogadores podem anotar aqui** is ticked; unticked and applied, a player's stroke inside the scene is refused (*Dentro desta cena só o mestre muda algo agora.*), and the file's scene says `"annotate": "off"`; ticked again, the key goes. Level: E, S.
+6. **Limpar as anotações dos jogadores** says how many there are, asks (*Apagar …?*), and deletes only the players' ones; his own drawing stays; with none left it is greyed and says so. Level: E.
+7. As a player who only **sees** the board: she annotates nothing (the board is in view mode for her); her token still moves. Level: S, A.
+8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 26 says the new part. Level: A.
