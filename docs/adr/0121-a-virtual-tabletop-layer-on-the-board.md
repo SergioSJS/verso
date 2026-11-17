@@ -602,6 +602,101 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    presence (Q14); the drop, or a key press, is the edit the server accepts
    or refuses (walls, Q14b; the pause, item 20).
 
+   **As built (T10, 2026-11-17).** **The one judge** is
+   `verso_core::board_move::judge_move` (pure, no IO; the same code in the
+   app-as-server): a token's box goes from its last accepted place to a new
+   one of the same size; taken when the token's centre lies in a scene (the
+   smallest, if scenes overlap), the scene is not paused, the new box lies
+   inside that scene's box (half a unit of slack) and the straight segment
+   between the two centres touches **no wall** of any scene it passes over —
+   every wall of whatever kind (`sight+light`, `sight`, `light`, `move`, a
+   kind this build does not know), seen or not; a door blocks while it is
+   shut as the table keeps it (`table_doors`, item 7), else as its file
+   starts it. Touching a wall's end counts (the joints leave no gap); the
+   start point does not, so a token the game master left on a wall's line
+   can step off it. A refusal is one of two words, `blocked: the token cannot
+   go there` or `paused: the game master paused the scene` — no place, no
+   wall id. **Tokens never block tokens**: the judge is not told of tokens.
+   A move to where the token already is is no move. Every write path of the
+   table, with its canary (`tests_board_moves.rs` against a real server,
+   `board_moves_tests.rs` pure, `crates/verso-core/tests/board_move.rs`):
+
+   | Write path | As built | Canary |
+   |---|---|---|
+   | The room: a drop, a key press | `board_sight::check_with` reads a put as a move (`board_moves::token_move`: only `x`/`y` and Excalidraw's versions changed, the keys she was never served laid back, the older entries it outranks taken away with it), asks `MoveToken` of the token's note, then `judge_move`; anything else of a token stays *"a token is the game master's"* | one cell taken; through the wall and the shut door *blocked*; the door opened by the game master, taken; out of the scene, a token outside any scene *blocked*; another's note's token, more than the place: refused |
+   | The file a player's window made of its shadow (`collab_canvas`, the game master away) | `lay_over_with` judges each token whose place the file changed **from the place the room last accepted** (`file_move`); refused, the disk's place; `changes_inside_but` lets only judged moves through | a place the room never accepted (back through a shut door) not written; the place the room accepted written |
+   | A window that only sees the board | its room edits pass `reader_may` only when every change is a token's place (no seeding, no removal but the outranked entries, no fact but its count of edits) and are then judged as above; taken, the move is put into the room **at a version above the room's** (her shadow counts versions of its own, item 6's `renumber`) and removes nothing of the room's (`outrank`); its file is the disk's with the tokens' places laid on, judged (`lay_moves`) | her token moved and the room's winner though the game master's hidden edits ran the room's versions ahead; another's refused; her move with a scene's change refused whole; her file changes nothing but her token's place |
+   | An offline device's queued move | the room's path, judged when it arrives, against the doors and pause of that moment | a move made with the door shut and sent once it was opened: taken; the other way: *blocked* |
+   | `write_text`, `write_board`, a device's `sync_put` of a board, `history_restore` by a player | refused whole, as before T10 (ADR 0113 H: a board is never written whole by a player), so no place reaches the file unjudged | each answers an error |
+   | A player's `verso mcp` | it writes the device's folder, which reaches the server only as `sync_put` (refused) | — (the row above) |
+   | A conflict copy | not a move (a new file, the game master's) | — |
+
+   **Who moves** (`Action::MoveToken`, 0113 section B amended): asked of the
+   token's **note**, it is the note's *Edits* with a credential that writes;
+   a capped device (a phone paired as a reader, a read token) and a visitor
+   move nothing. Only a table player's shadow is judged so: a share's window
+   at no table moves no token (item 22). The game master and a
+   co-game-master are in the board's whole room and are not judged. The
+   connection lets a table player who only sees the board send
+   `collab_update` and `collab_canvas` (`rpc_collab.rs`); her room refuses
+   all but her moves.
+
+   **The window** (`board/tokenMove.ts` pure, `board/useMoves.ts`,
+   `board/moveStrings.ts`, `boardRoom.ts` `moveToken`): in the play view a
+   token the viewer moves is a button (Tab, *Move …*), the arrows or
+   `W A S D` move it one cell, a drag drops it snapped as T4 snaps it, Esc
+   gives the keys back to the map; on the board the same keys move a token
+   while exactly one is selected and no text field has the focus
+   (Excalidraw's own nudge is not used for it). A key press is one cell;
+   presses go **one at a time** (the next waits for the room's answer) and a
+   refusal drops those waiting (at most eight wait). A player's drag of a
+   token on the board is **held until the drop** (the room is sent only the
+   drop; no drag is relayed), and the play view's drag is the window's own.
+   A refusal comes back with the room's words and is said politely (*Blocked:
+   the token cannot go there.*); the token returns to the room's place. The
+   play view shows a moved token where it went at once, before the board's
+   elements (drawn a moment later) have it there. End-to-end:
+   `e2e/board-token-moves.spec.mjs` (the harness, desktop and 390 × 844, a
+   refusal played by the harness's room as a player's shadow) and
+   `e2e-server/board-token-moves.spec.mjs` (a game master and a player who
+   only sees the board, against a real server).
+
+   **Measured (2026-11-17, a Mac, release builds).** The judge at the
+   scene's bound of **4,000 walls** (`board_move.rs`,
+   `measured_judge_at_four_thousand_walls`): **a one-cell move 4.2 µs** (a
+   bounded scan: every wall's box rejected before the exact test, nothing
+   allocated), a long drop refused at the first wall 55 ns; reading the
+   scene's 4,000 walls into the judge 0.37 ms, parsing the scene's 208 KB of
+   JSON 1.35 ms. The room's whole check of one move, 4,000 walls and 300
+   other cards (`board_moves_tests.rs`, `measured_move_at_four_thousand_walls`):
+   **5.7 ms**, of which reading the scene's walls from its entry (the 208 KB
+   parsed) is **1.4 ms** and the judge 4 µs; the rest (about 4.3 ms) is
+   what every player's edit taken already costs, before T10 too: the room's
+   entries read and the projection compared after the edit (`see`). So the
+   walls' scan is not the cost; reading the scene's JSON is, and only an
+   edit that moves a token reads it. A spatial index (a grid of buckets) would bring the scan from
+   4 µs to well under one, and is not built: it would have to be built per
+   move or cached per scene version, for a saving of microseconds against a
+   millisecond. Not measured: VM 107 and the phone (manual checks).
+
+   **Chosen in the code**, `[PROPOSED]` details his to change: (1) a token
+   moves only while its centre is in a scene; outside every scene a token
+   stays the game master's (item 4's (6)); (2) its new box must lie inside
+   the scene's box (not only its centre); (3) on a hex grid the arrows and
+   `W A S D` go to the neighbour nearest the key's direction, and of two as
+   near the one clockwise (Shift: the other), `Q E Z C` the slanted ones;
+   on a square grid `Q E Z C` do nothing (item 16 named the keys as
+   `[PROPOSED]`); (4) a player who only sees the board moves her token in the
+   play view (the board is in Excalidraw's view mode for her: nothing is
+   selected there); (5) a room no window drew in yet (the game master has
+   not opened the board) holds no token to move: her move is refused until
+   one does; (6) the pause is checked in the window too, so a player's move
+   in a paused scene is said at once and not sent; (7) a co-game-master is
+   not refused by the pause (the decided text says *the game master moves
+   anything* and that she *moves any token*; whether the pause stops her is
+   his to say); (8) on the board the game master's arrow keys also move a
+   selected token by a cell rather than Excalidraw's pixel nudge.
+
 6. **Readers follow the board live.** `[DECIDED 2026-11-15] Q8` — **(a)**
    (the maintainer: *"A"*): table players who only *see* a board join a
    **read-only shadow** of its room (0113 H's shadow, every edit refused but
@@ -655,7 +750,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
      (*typing* needs *Edit*) and by the room (`READS_ONLY`, in
      `collab_players::update` and `canvas`); **the seam for T10** is
      `reader_may` in `collab_players_read.rs`, where an own token's
-     `MoveToken` will be let through (not built). A rule change re-judges
+     `MoveToken` is let through (built in T10, item 5's "As built (T10)"). A rule change re-judges
      the windows (`collab_readers::veil_changed`): given *Edits*, the window
      is closed and joins a shadow it edits; taken back to *Sees*, a
      read-only one. Unchanged, as Q8 said and the second reading asked
@@ -1827,6 +1922,46 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     pause; the module gets a name other than `pause.rs`, which already
     exists in `verso-server` as a test hook.
 
+    **As built (T10, 2026-11-17).** `crates/verso-server/src/table_pause.rs`
+    and `db/table_pause.rs` (schema **30**, `table_pauses`: folder, table root,
+    board, scene; one row per paused scene, at most 2,000 per table; the paths
+    follow a rename or a move and go with a deletion, the bin and an undone
+    table, as the doors' do). Two commands through the contract
+    (`crates/verso-contract/src/table_pause.rs`): `table_pauses` (the board's
+    paused scenes) for **anyone at the table who sees the board**, and
+    `table_pause_set` for **the game master alone** (`Action::Pause`; a
+    co-game-master and a phone are refused, a paired phone not even offered
+    it). The event `table-pause` carries the board's paused scenes to every
+    other window at the table whose person sees the board (the game master's
+    every window, a co-game-master's, a player's while the table is open to
+    them; the board's path as a share's window names it), and to no window of
+    a person who does not see the board. The room's judge reads the paused
+    scenes from the database at each player's edit that touches a token or a
+    scene; a read that fails takes every scene for paused (fails closed).
+    While paused, a player's move is refused with `paused: …`, and so is any
+    other edit of theirs inside the scene (instead of *"inside a scene only
+    the game master changes anything"*): one answer. Dice, chat, notes, a
+    player's own sheet and a token's bar (a write to the note) go through
+    other doors and are not touched. A player's drag of a token is held in
+    her window until the drop (`boardRoom.ts`), so no drag of hers is relayed,
+    paused or not, and nothing feeds sight (T12) but a judged drop.
+
+    **Every viewer is told** (item 16): in the play view, a line at its foot
+    with the two bars and *Scene paused by the game master* (*Scene paused:
+    only you move* to him), the token marked `aria-disabled`; on the board, a
+    note at the top with the icon and the paused scenes' names; a change
+    announced politely (*The game master paused the scene Cripta.* / *The
+    scene Cripta goes on: tokens move again.*); a refused move announced. The
+    game master's switch (*Pause the scene* / *Go on with the scene*,
+    `aria-pressed`) is in the play view's bar, in the board's toolbar for the
+    scene in view, and in the phone's ⋯ sheet. Outside a server's table there
+    is no pause (the host's stub answers *no table*). Canaries
+    (`tests_board_moves.rs`): the pause told to the game master's player and
+    to one who only sees the board (event and read), her move refused as
+    paused, her own `table_pause_set` refused, the game master's move taken
+    while paused, her move taken again once it goes on; the vectors refuse
+    `pause` to everyone but the game master.
+
 21. **Teleport between scenes** (Q17's answer to levels and roofs).
     `[PROPOSED]` design: the game master places two points and links them —
     in two scenes of the board (two floors, a cave and its exit), or two
@@ -1917,6 +2052,16 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     sees does not name them); the pins' reveal and the session stay the game
     master's. T10's judge asks `Run`, not the room's kind.
 
+    **As built (T10, 2026-11-17).** The room a window joins is decided by the
+    rules (`Door::co_master_at`, `Run`): a co-game-master is in the board's
+    whole room, as the game master is, and her moves are not judged; a player
+    is in a shadow, and every move of hers is (`MoveToken` asked of the note,
+    then `judge_move`). `table_pause_set` asks `Pause`: she is refused it, and
+    is offered no switch. Whether the pause also stops **her** moves is not
+    decided (item 20 says *"the game master moves anything"*, this item that
+    she *"moves any token"*): built as not stopping her, item 5's "Chosen in
+    the code" (7), his to say.
+
 ### Order and size
 
 Sizes are the author's estimate (S days, M about a week, L two to three
@@ -1946,7 +2091,7 @@ was decided.)
 | T8 | Wall and door editor: **measuring the node's size first** (4,000 segments; a door toggled; VM 107 and the phone); canary: fifty wall edits, zero messages to a player's shadow | S–M | T1, T0 |
 | T9 | Universal VTT import into a new scene with walls (lights dropped): **measuring the node's size first**; the dialog offers "players do not see this picture yet" before the file is written | S–M | T1, T0 |
 | T9c | The co-game-master: a role the game master marks at a table (item 22, decided 2026-11-16) — sees the board whole, edits inside a scene, moves any token; no tiles, no pause; through the one access model (0113) and its one dialog; **built 2026-11-17** (item 22, "As built (T9c)"; server schema 29) | M | T4; before T10 |
-| T10 | Players move only their tokens (`MoveToken`, only `x`/`y`, inside the scene it started in), by drag or by arrows / `W A S D`; every wall blocks; **every write path ends in one judge in `verso-core`** (item 5's table, a canary per row); the pause | M | T2, T4, T8 |
+| T10 | Players move only their tokens (`MoveToken`, only `x`/`y`, inside the scene it started in), by drag or by arrows / `W A S D`; every wall blocks; **every write path ends in one judge in `verso-core`** (item 5's table, a canary per row); the pause; **built 2026-11-17** (item 5, "As built (T10)"; item 20, "As built (T10)"; server schema 30); players drawing inside a scene stays refused (Status 17, T10b) | M | T2, T4, T8 |
 | T11 | Manual fog: **measuring first** (with the tile upload's bounds and maskings per second); painting; reset; the projection on every path (item 14); map tiles cut by the game master's device, uploaded within bounds, masked one at a time, keyed by (board, scene, picture hash); client caches keyed by account; the picture's access; **Watabou's two pictures (with and without secret rooms, his answer 2.3)**; tracker and play view follow fog | XL | T10, T7a; his confirmations before the step (Status) |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight | XL | T11; his confirmation of the combination rule and the ghosts' rules |
 | T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first** | L–XL | T12 |
@@ -2082,7 +2227,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):

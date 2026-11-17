@@ -2449,6 +2449,20 @@ Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraph *Co-mestre
 6. Phone (390 x 844): the switch sits in the player's detail under their row, its row is at least 44 px, no sideways scroll; Tab, Space. Level: U (`e2e-server/table-co-master.spec.mjs`).
 7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 26 says the new part. Level: A.
 
+## Moving your token and pausing the scene (lesson 26, ADR 0121 items 5 and 20, T10, 2026-11-17)
+
+Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraphs *Mover o seu token* / *Moving your token* and *Pausar a cena* / *Pausing the scene*. Automated: `e2e/board-token-moves.spec.mjs` (the harness, desktop and 390 x 844), `test/tokenMove.test.mjs`, the server's `tests_board_moves.rs` (a canary per write path) and `board_moves_tests.rs`, the core's `tests/board_move.rs`, the shared vectors (`move-token`).
+
+1. Open the board of a scene with a token of a note you edit, **Abrir a cena**: the token is a button (*Mover …*); Tab reaches it, **→** or **D** moves it one cell, **Esc** gives the keys back to the map. Level: U, E.
+2. Drag the token a cell and a bit: it lands snapped on the next cell; the file follows (no table: the game master's edit). Level: E.
+3. On a hex grid: **Q E Z C** reach the slanted cells, **Shift** with an arrow picks the other neighbour. Level: U (`tokenMove.test.mjs`).
+4. On the board, select the token alone and press the arrows or **W A S D**: one cell a press (no pixel nudge). Level: E.
+5. At a table on a server, as a player who edits her sheet: move her token in the scene; through a wall or a shut door the move is refused and the window says *Bloqueado: o token não pode ir até lá.*, never where; the game master opens the door and the same move goes. Level: S (`tests_board_moves.rs`), A.
+6. As a player who only **sees** the board: her token moves in the scene's screen; nothing else of the board does. Level: S, A.
+7. As the game master, **Pausar a cena** (the scene's screen, the toolbar, the ⋯ sheet on a phone): the player's window shows *Cena pausada pelo mestre* beside two bars and hears it; her move is refused at once; dice, chat and her sheet still work; **Continuar a cena** gives the moves back. Level: E (the harness), S, A.
+8. A note's **Acesso** dialog says *Quem edita esta nota move os tokens dela dentro das cenas…*. Level: U.
+9. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 26 says the new parts. Level: A.
+
 ## Deleting a folder from the server, the folder trash and restoring it (ADR 0123, V.57, 2026-11-15)
 
 Lessons 31 (*Deleting the folder from the server*, *The folder trash*) and 33 (item 7). Level: A, on a UniVerso with an owner account, a second account as editor, an admin, and a device syncing the folder; S: `tests_folder_bin.rs`, and every door of a deleted table folder in `tests_folder_bin_leaks.rs`; E: `e2e-server/zz-folder-delete.spec.mjs` (Docker); U: `test/folderBin.test.mjs`.

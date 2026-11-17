@@ -10,6 +10,9 @@
   seat table: the game master may mark a player a **co-game-master** at one
   table, a seat beside player (item 3's "Amended 2026-11-17", the seat table
   and "As built, T9c" below).
+  **Amended 2026-11-17 (0121 T10):** section B gains the action
+  **`MoveToken`** (a token's place, inside a scene, asked of the token's
+  note: the note's *Edits*), its row in the table, and "As built, T10" below.
 - Source: the maintainer's live test of a table on 2026-10-24 (his report is
   quoted in Context), the read-only audit made the same day at his request
   ([review 2026-10-24](../review/2026-10-24-permissions-audit.md), on
@@ -222,6 +225,7 @@ action = See | Edit | Attach | Create | Move | Delete
        | Rename | Say | Roll | RollSecret | SeeSecretRolls | DeleteEntry | Clear | SendFile
        | ManageAccess | ManageTable | Share | Invite
        | Run | Pause | FogTiles                         // 0121 T9c: the play on a board; the game master's alone: pause, tiles
+       | MoveToken                                      // 0121 T10: a token's place, asked of its note
 ```
 
 **The seat** (`seat(who, table)`), derived from the role, never from the
@@ -282,6 +286,7 @@ it, or when the table shows it (0110 "Chosen in the code" (5)).
 | Delete an entry, clear the table | — | yes | only their own message or file | no |
 | SendFile (chat) | — | cap Write | image: right *Images*; other: right *Files*; ∧ cap Write (K.6) | no |
 | ManageAccess, ManageTable | — | cap Write ∧ not a phone (as built) | no | no |
+| Move a token (its place only, inside a scene; asked of the token's **note**; amended 2026-11-17, 0121 T10) | = Edit(note) | cap Write | Edit(note) ∧ cap Write (a player who only sees the board included; the room then judges the walls, the scene's bounds and the pause) | no |
 | Share, Invite | owner ∧ cap Write (Invite of a person with no account: the admin, 0081 item 4; *2026-11-14:* or, on a UniVerso, an owner the admin lets make folders, to read — [0117](0117-this-app-is-a-universo-server.md) D7 (e), `access::invites_new`) | owner | no | no |
 
 **Amended 2026-10-31: outside a table, only the folder's owner deletes.**
@@ -1525,3 +1530,34 @@ the one model; there is no second permission path.
   set: the vectors already refuse her both.
 - **Tests** (`tests_co_master.rs`, each seen failing with its check removed;
   `access::rules`, `access::vectors`).
+
+### As built, T10: a player moves their own token (2026-11-17, `feat/after-beta3`)
+
+The amendment 0121 recorded in this ADR's head (item 5, `[PROPOSED]` *how
+"their own token" is told*, built as proposed): **`MoveToken`**, a new action
+of the one table (section B's new row), answered by `may()`:
+
+- **Asked of the token's note**, it is the note's *Edits* with a credential
+  that writes (`rules.rs`: `Edit | MoveToken => edit(level)`): the account
+  that may edit a character's sheet moves its tokens, whatever its right on
+  the board — a player who only *sees* the board writes the token's place,
+  and nothing else of it. Two players who both edit a note both move its
+  tokens. A capped device counts as capped (a phone paired as a reader, a
+  read token: `Credential`); a visitor never moves; the game master and a
+  co-game-master have *Edits* on every note of an open table.
+- **The vectors** (`access/vectors.rs`, `app/ui/test/access-vectors.json`,
+  regenerated): the action `move-token`, its expectation written by hand in
+  `expected()` as `edit`'s.
+- **Where it is asked**: the board's room, for a table player's shadow, of
+  each token a put moves (`collab_players_moves.rs`, `may_client_id`), then
+  the judge (`verso_core::board_move`: walls, doors, the scene's bounds, the
+  pause; 0121 item 5's "As built (T10)").
+- **Shown in the Access dialog**: a note's dialog says *Whoever edits this
+  note moves its tokens inside scenes, even on a board they only see: only
+  the token's place, never through a wall nor while the scene is paused*
+  (pt-BR and EN, `accessStrings.ts`).
+- **Section H is unchanged for the whole file**: a player's `write_text`,
+  `write_board`, `sync_put` and `history_restore` of a board are refused as
+  before; the only new write of a player who only sees a board is the place
+  of a token of theirs, in the room.
+

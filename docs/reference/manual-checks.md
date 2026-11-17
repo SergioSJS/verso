@@ -1846,6 +1846,16 @@ The game master marks a player a co-game-master of one table (lesson 26); the se
 2. **VoiceOver** (A, the Mac): the switch is read as "Ana is a co-game master of the table"; Space toggles it; the *Co-mestre* badge beside the name is read once.
 3. **A real fog or a pause** (A, after T10 and T11 are built): the co-game-master's tiles upload and the scene's pause are refused (the vectors already say so; check the buttons are not offered).
 
+## Players move their tokens; the pause (ADR 0121 items 5 and 20, T10, 2026-11-17)
+
+The judge, every write path, the pause's commands and the window's keys are automated (`tests_board_moves.rs`, `board_moves_tests.rs`, `crates/verso-core/tests/board_move.rs`, `test/tokenMove.test.mjs`, `e2e/board-token-moves.spec.mjs`). What needs the real devices:
+
+1. **Two real devices** (A, the Mac as the game master and the phone as a player on a UniVerso table, the installed beta, **server updated first: schema 30**): the player moves her sheet's token by touch in the scene's screen and by a keyboard on the Mac; a move through a wall is refused and said; the game master opens a door and the move goes; the game master's board shows the move only on the drop.
+2. **The pause on both** (A): the game master pauses on the Mac; the phone shows the line with the two bars at once, her drag and keys are refused, dice and chat still work; going on gives the moves back.
+3. **VoiceOver** (A, the Mac): the token is read as *Mover …* with its help; a refused move and a pause are announced politely; the pause switch is read with its state.
+4. **VM 107 and the phone, measured** (A): a one-cell move on a scene of about 4,000 walls (an imported dungeon), the round trip and the server's time; the Mac's figures are in ADR 0121 item 5's "Measured".
+5. **A player who only sees the board** (A): her token moves in the scene's screen; on the board itself (view mode) she moves nothing.
+
 ## A server's folder picked in the app: its copy on the device (2026-11-15)
 
 The maintainer's decision of 2026-11-15 (ADR 0079 item 14, revised): picking a UniVerso's folder in the app makes a copy on the device, synced, that opens offline. The question, the size, the progress, the second pick and the server down run in the browser harness (`e2e/server-copy.spec.mjs`); the copy's download and its first sync run against a real server in the host's tests (`app/src-tauri/src/server_copy/tests.rs`). What only a device in hand can try:
