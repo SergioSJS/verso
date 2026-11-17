@@ -70,7 +70,7 @@ test("a player moves her own token by keys, a wall refuses it, the game master's
     // Her scene's screen: the token is hers to move.
     await ana.page.getByTestId("board-tool-play").click();
     const token = ana.page.locator('[data-testid="board-play-token"][data-token="t-ana"]');
-    await expect(token).toHaveAccessibleName("Mover Heroína", { timeout: 30_000 });
+    await expect(token).toHaveAccessibleName("Mover Ficha", { timeout: 30_000 });
     await token.focus();
     await ana.page.keyboard.press("ArrowLeft");
     await expect.poll(() => xOf(gm), { timeout: 30_000 }).toBe(140);
