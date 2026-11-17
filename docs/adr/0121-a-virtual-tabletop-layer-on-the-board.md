@@ -1761,6 +1761,27 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    what to do now (a phone: a sheet at the foot, the same order); the
    strokes and what they write are unchanged.
 
+   **As built (fix, 2026-11-17): a player's own token on every read path**
+   (found by QA on a real `verso serve`: after a reload her own token at
+   the fog's edge was gone). The room judged the fog with her tokens
+   exempt (I3), but a player who only *reads* the board was served
+   everything else through the reader's projection
+   (`canvas_secret::project`), which judged the fog for nobody. The core's
+   reader projection now takes the same `own` predicate
+   (`canvas_secret::project_own`, `Workspace::reader_read_text_own`,
+   `reader_read_file_own`, `reader_view_own`), and every such path passes
+   `Veil::moves_token`: `read_text` and `read_file_text`
+   (`campaign_serve::read_veiled`), her read-only shadow's base and
+   revision (`collab_players_read::reader_file`), the file synced to her
+   device and the hash its log tells (`readers::reader_view_in`,
+   `readers::read`), and the search's excerpt. A note the whole table
+   edits (`whole: "edit"`, no row) counts as hers, as item 5 says
+   (`NodeSet::of`: her row, else the whole table's). Canaries against a
+   real server (`tests_board_fog.rs`), each seen failing first:
+   `a_players_own_token_touching_the_fog_stays_served_in_her_read_only_shadow`,
+   `…_in_the_board_she_reads`, `…_in_the_board_she_syncs`, and
+   `a_note_the_whole_table_edits_makes_its_token_every_players_own_under_the_fog`.
+
 9. **The map picture under fog.** `[DECIDED 2026-11-15] Q6` — **(b) with
    (b2), as recommended** (the maintainer: *"concordo com sua sugestão, so
    nao sei se png seria o melhor formato, ja que fica grande"*). (a), served

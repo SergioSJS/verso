@@ -566,15 +566,17 @@ fn read_veiled(ws: &mut Workspace, p: &Player, name: &str, args: &Value) -> Resu
             }
             Ok(v)
         }
+        // A board's token of a note she edits is hers: the fog never hides
+        // it (ADR 0121 item 8, I3), whatever path reads the board.
         "read_text" => {
-            let mut file = ws.reader_read_text(&path)?;
+            let mut file = ws.reader_read_text_own(&path, &|n| veil.moves_token(n))?;
             if let Some(shown) = served(ws, &file.path, &file.text) {
                 file.text = shown;
             }
             to(serde_json::to_value(verso_service::convert::text_out(file)))
         }
         _ => {
-            let bytes = ws.reader_read_file(&path)?;
+            let bytes = ws.reader_read_file_own(&path, &|n| veil.moves_token(n))?;
             let mut text = String::from_utf8_lossy(&bytes).into_owned();
             if (is_note(&path) || is_board(&path))
                 && let Some(shown) = served(ws, &path, &text)
@@ -787,7 +789,7 @@ fn search(ws: &mut Workspace, p: &Player, files: &HashSet<String>, args: &Value,
             kept.push(hit);
             continue;
         }
-        let Ok(file) = ws.reader_read_text(&path) else {
+        let Ok(file) = ws.reader_read_text_own(&path, &|n| veil.moves_token(n)) else {
             continue;
         };
         let text = veil_text(ws, veil, files, &path, &file.text);
