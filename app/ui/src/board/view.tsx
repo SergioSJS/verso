@@ -1054,7 +1054,7 @@ function Board({
       web: Boolean(host.web),
       looseOn,
       outlineOn: showOutline,
-      ruler: scenes.ruler ?? undefined, walls: scenes.walls ?? undefined,
+      ruler: scenes.ruler ?? undefined, walls: scenes.walls ?? undefined, fog: scenes.fog ?? undefined,
       hidden: hid.verbs(),
       play: play.verbs(),
       tracing: tracing === "none" ? undefined : { label: ms.tracing, shown: tracing === "shown", toggle: () => mapAct.showTracing(tracing !== "shown") },

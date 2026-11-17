@@ -33,6 +33,8 @@ export type VerbDeps = {
   ruler?: { label: string; on: boolean; toggle: () => void } | undefined;
   /** The wall and door editor (ADR 0121 item 7, T8), for the game master. */
   walls?: { label: string; on: boolean; toggle: () => void } | undefined;
+  /** The manual fog (ADR 0121 item 8, T11a), for the game master. */
+  fog?: { label: string; on: boolean; toggle: () => void } | undefined;
   /** An imported map's tracing (ADR 0120): its name, whether shown, and
    *  the switch; none when the board has none. */
   tracing?: { label: string; shown: boolean; toggle: () => void } | undefined;
@@ -79,6 +81,7 @@ export function boardVerbs(d: VerbDeps): BoardVerb[] {
   }
   if (d.ruler) verbs.push({ id: "ruler", label: d.ruler.label, icon: ICO.ruler, run: d.ruler.toggle, pressed: d.ruler.on });
   if (d.walls) verbs.push({ id: "walls", label: d.walls.label, icon: ICO.walls, run: d.walls.toggle, pressed: d.walls.on });
+  if (d.fog) verbs.push({ id: "fog", label: d.fog.label, icon: ICO.fog, run: d.fog.toggle, pressed: d.fog.on });
   if (d.play) verbs.push(...d.play);
   verbs.push(
     { id: "search", label: s.search, icon: ICO.search, run: d.search },

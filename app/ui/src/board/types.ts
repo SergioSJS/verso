@@ -234,6 +234,10 @@ export type BoardHost = {
     set: (change: DoorsChange) => Promise<boolean>;
     heard: (run: (change: DoorsChange) => void) => () => void;
   };
+  /** The manual fog (ADR 0121 item 8, T11a, Q6b): the map's picture of a
+   *  scene with fog set to "Does not see" for the table through the one
+   *  access model (false: not done, said). Absent where nobody hides. */
+  fogPicture?: { hide: (path: string) => Promise<boolean> };
   /** The paused scenes of the board (ADR 0121 item 20, T10): a table's on a
    *  server. `there`: the board is at one; `can`: this person pauses (the game
    *  master); `list` the paused scenes; `set` pause or go on (the scenes

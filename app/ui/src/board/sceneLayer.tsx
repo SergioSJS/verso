@@ -29,6 +29,7 @@ import { ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
 import { randomId } from "./util";
 import { type Walls_, useWalls } from "./useWalls";
+import { type Fog_, useFog } from "./useFog";
 
 /** The grid's icon: a square of four cells. */
 const GRID_ICON = "M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11";
@@ -109,7 +110,7 @@ type Deps = {
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; ruler: { label: string; on: boolean; toggle: () => void } | null; walls: Walls_["verb"] } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; ruler: { label: string; on: boolean; toggle: () => void } | null; walls: Walls_["verb"]; fog: Fog_["verb"] } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
@@ -129,6 +130,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const frame = useRef(0);
   // The wall and door editor draws on this canvas too (`useWalls.tsx`).
   const wallsDraw = useRef<Walls_["draw"] | null>(null);
+  // And the fog (`useFog.tsx`), under the walls.
+  const fogDraw = useRef<Fog_["draw"] | null>(null);
 
   // The grid and the badges, drawn for the view now; once a frame at most.
   const paint = useCallback((): void => {
@@ -152,6 +155,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const drawn: Drawn[] = scenesRef.current.filter((s) => s.scene.grid && s.drift === "ok").map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes }));
       const ms = drawGrids(ctx, drawn, v, dpr);
       c.dataset["drawMs"] = ms.toFixed(2);
+      fogDraw.current?.(ctx, v, dpr);
       wallsDraw.current?.(ctx, v, dpr);
       const rulers: DrawnRuler[] = [];
       const add = (r: Ruler, color: string): void => {
@@ -324,6 +328,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The walls and doors (ADR 0121 item 7, T8): the game master's editor, and what it draws.
   const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint });
   wallsDraw.current = walls.draw;
+  // The fog (ADR 0121 item 8, T11a): the game master's tools, and what everyone is drawn.
+  const fog = useFog({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint });
+  fogDraw.current = fog.draw;
 
   const liveOf = (id: string): Live | undefined => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current).find((s) => s.id === id);
 
@@ -457,6 +464,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           </div>
         ))}
       </div>
+      <div className="sr-only" role="status" aria-live="polite" data-testid="board-fog-status">
+        {fog.said}
+      </div>
+      {fog.layer}
       {walls.layer}
       {alignLayer}
     </>
@@ -536,10 +547,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const rulerButton = ruler && !phone ? <ToolButton label={ruler.label} title={ss.rulerTitle} onClick={ruler.toggle} icon={ICO.ruler} pressed={ruler.on} testId="board-tool-ruler" /> : null;
   return {
     tools:
-      tools || rulerButton || walls.tool ? (
+      tools || rulerButton || walls.tool || fog.tool ? (
         <>
           {rulerButton}
           {phone ? null : walls.tool}
+          {phone ? null : fog.tool}
           {tools}
         </>
       ) : null,
@@ -547,6 +559,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     dialog,
     ruler,
     walls: walls.verb,
+    fog: fog.verb,
   };
 }
 

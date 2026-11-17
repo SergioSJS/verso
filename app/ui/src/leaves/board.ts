@@ -394,6 +394,8 @@ export class BoardLeaf extends TextLeaf {
       pins: boardPins(this.path),
       doors: boardDoors(this.path),
       pause: boardPause(this.path),
+      // The fog's map picture set to "Does not see" (ADR 0121 T11a, Q6b), as the import does.
+      fogPicture: { hide: async (path) => (await commands.accessSet([listed(path)], { kind: "set", set: { whole: "none", rows: [] }, secret_name: null })).status === "ok" },
       web: {
         gate: (url) => pictureGate(url),
         approve: (origin) => approveOrigin(origin),
