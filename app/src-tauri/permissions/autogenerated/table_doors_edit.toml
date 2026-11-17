@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-doors-edit"
+description = "Enables the table_doors_edit command without any pre-configured scope."
+commands.allow = ["table_doors_edit"]
+
+[[permission]]
+identifier = "deny-table-doors-edit"
+description = "Denies the table_doors_edit command without any pre-configured scope."
+commands.deny = ["table_doors_edit"]

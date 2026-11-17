@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import type { MapInfo } from "../bindings";
+import type { DoorPlay, DoorsChange, MapInfo } from "../bindings";
 import { type El } from "./model";
 import type { Layouts } from "./roomModel";
 import { type BoardStrings } from "./strings";
@@ -201,6 +201,22 @@ export type BoardHost = {
       name: (note: string, ext: "webp" | "png") => string;
       make: (note: string, bytes: Uint8Array, ext: "webp" | "png") => Promise<{ status: "ok"; file: string; linked: boolean } | { status: "refused" | "failed" }>;
     };
+  };
+  /** The doors of the board's scenes as they are played (ADR 0121 item 7,
+   *  T8; Status item 18 (b)): the game master of a server's table has them
+   *  kept on the server, per table, a toggle one small message; the file's
+   *  door says only how it starts. `list` is the doors whose state is kept
+   *  (null: the table cannot be reached), `set` a change (false: not kept,
+   *  said), `heard` the game master's other windows' changes, as they come.
+   *  Where `can` says no (outside a table, for anyone else) the board keeps
+   *  a door's state in its file. */
+  doors?: {
+    /** Whether the doors are the server's now: this window is the game
+     *  master's at a table of a server. */
+    can: () => boolean;
+    list: () => Promise<DoorPlay[] | null>;
+    set: (change: DoorsChange) => Promise<boolean>;
+    heard: (run: (change: DoorsChange) => void) => () => void;
   };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;

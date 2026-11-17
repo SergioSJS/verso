@@ -919,6 +919,13 @@ export const commands = {
 	 */
 	tableInitiativeEdit: (table: string | null, change: InitiativeChange) => typedError<TableInitiative, ContractError>(__TAURI_INVOKE("table_initiative_edit", { table, change })),
 	/**
+	 *  The doors of a board of a table as the table keeps them (ADR 0121 item 7,
+	 *  T8): the game master's alone, kept on the server.
+	 */
+	tableDoors: (table: string | null, board: string) => typedError<TableDoors, ContractError>(__TAURI_INVOKE("table_doors", { table, board })),
+	/**  Change a door's play state: set, forget, reset (the game master's). */
+	tableDoorsEdit: (table: string | null, board: string, change: DoorsChange) => typedError<TableDoors, ContractError>(__TAURI_INVOKE("table_doors_edit", { table, board, change })),
+	/**
 	 *  Sign in to a server through the browser (`gh auth login`'s way): the
 	 *  server gives a code, which the window copies to the clipboard before it
 	 *  opens the server's page (`server_sign_in_page`), where the person
@@ -2726,6 +2733,29 @@ export type DiceTermRoll = {
 	kept: number[],
 	dropped: number[],
 };
+
+/**
+ *  One door's play state: the scene (the group's node id) and the wall (its
+ *  id inside the scene's `walls`) it belongs to.
+ */
+export type DoorPlay = {
+	scene: string,
+	wall: string,
+	open: boolean,
+	locked: boolean,
+};
+
+/**  A change of the doors' play state, the game master's. */
+export type DoorsChange = 
+/**  Keep this door open or shut, locked or not. */
+{ kind: "set"; scene: string; wall: string; open: boolean; locked: boolean } | 
+/**
+ *  Forget this door's state (it goes back to its file's, or the wall was
+ *  deleted).
+ */
+{ kind: "forget"; scene: string; wall: string } | 
+/**  Forget every door of the board: all start again as the file has them. */
+{ kind: "reset" };
 
 /**  One resolved link of the vault, for the graph. */
 export type Edge = {
@@ -5169,6 +5199,27 @@ export type TableDashboard = {
 	 *  asker sees them.
 	 */
 	group: string[],
+};
+
+/**
+ *  What `table_doors` answers: the doors of the board whose state the table
+ *  keeps. A door not listed is as its file starts it.
+ */
+export type TableDoors = {
+	table: string,
+	board: string,
+	doors: DoorPlay[],
+};
+
+/**
+ *  The event `table-doors`: a door of this board changed; the game master's
+ *  other windows apply it as it comes (no asking again). Sent to the game
+ *  master's windows only, never to a player.
+ */
+export type TableDoorsChanged = {
+	table: string,
+	board: string,
+	change: DoorsChange,
 };
 
 /**

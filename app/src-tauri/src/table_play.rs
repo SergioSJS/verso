@@ -11,8 +11,8 @@
 
 use super::*;
 use verso_contract::{
-    InitiativeChange, TableDashboard, TableInitiative, TableLens, TablePins, TableRecap,
-    TableSession, TableShowResult,
+    DoorsChange, InitiativeChange, TableDashboard, TableDoors, TableInitiative, TableLens,
+    TablePins, TableRecap, TableSession, TableShowResult,
 };
 
 fn no_table() -> ContractError {
@@ -115,5 +115,26 @@ pub fn table_initiative_edit(
     change: InitiativeChange,
 ) -> Result<TableInitiative, ContractError> {
     let _ = (table, change);
+    Err(no_table())
+}
+
+/// The doors of a board of a table as the table keeps them (ADR 0121 item 7,
+/// T8): the game master's alone, kept on the server.
+#[tauri::command]
+#[specta::specta]
+pub fn table_doors(table: Option<String>, board: String) -> Result<TableDoors, ContractError> {
+    let _ = (table, board);
+    Err(no_table())
+}
+
+/// Change a door's play state: set, forget, reset (the game master's).
+#[tauri::command]
+#[specta::specta]
+pub fn table_doors_edit(
+    table: Option<String>,
+    board: String,
+    change: DoorsChange,
+) -> Result<TableDoors, ContractError> {
+    let _ = (table, board, change);
     Err(no_table())
 }

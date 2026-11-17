@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import { boardDoors } from "../play/doors";
 import { boardPins } from "../play/pins";
 import { historyField, isolateHistory, redo, undo } from "@codemirror/commands";
 import { markdown, markdownKeymap } from "@codemirror/lang-markdown";
@@ -390,6 +391,7 @@ export class BoardLeaf extends TextLeaf {
       secret: { served, project: (json) => commands.projectBoard(json) },
       // A table's secret pins revealed (ADR 0110 item 14).
       pins: boardPins(this.path),
+      doors: boardDoors(this.path),
       web: {
         gate: (url) => pictureGate(url),
         approve: (origin) => approveOrigin(origin),
