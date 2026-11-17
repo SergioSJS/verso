@@ -11,8 +11,9 @@
 
 use super::*;
 use verso_contract::{
-    DoorsChange, InitiativeChange, TableDashboard, TableDoors, TableInitiative, TableLens,
-    TablePauses, TablePins, TableRecap, TableSession, TableShowResult,
+    DoorsChange, FogMap, FogTile, FogTileAt, FogTilesState, FogUpload, InitiativeChange,
+    TableDashboard, TableDoors, TableInitiative, TableLens, TablePauses, TablePins, TableRecap,
+    TableSession, TableShowResult,
 };
 
 fn no_table() -> ContractError {
@@ -158,5 +159,57 @@ pub fn table_pause_set(
     paused: bool,
 ) -> Result<TablePauses, ContractError> {
     let _ = (table, board, scene, paused);
+    Err(no_table())
+}
+
+/// A scene's map as a player is served it under fog (ADR 0121 item 9,
+/// T11b): its size and place, and whether its tiles are there.
+#[tauri::command]
+#[specta::specta]
+pub fn table_fog_map(
+    table: Option<String>,
+    board: String,
+    scene: String,
+) -> Result<FogMap, ContractError> {
+    let _ = (table, board, scene);
+    Err(no_table())
+}
+
+/// Tiles of a scene's map, each masked by the fog on the server.
+#[tauri::command]
+#[specta::specta]
+pub fn table_fog_tiles_get(
+    table: Option<String>,
+    board: String,
+    scene: String,
+    tiles: Vec<FogTileAt>,
+) -> Result<Vec<FogTile>, ContractError> {
+    let _ = (table, board, scene, tiles);
+    Err(no_table())
+}
+
+/// What the server keeps of a scene's tiles (the game master's alone).
+#[tauri::command]
+#[specta::specta]
+pub fn table_fog_tiles(
+    table: Option<String>,
+    board: String,
+    scene: String,
+) -> Result<FogTilesState, ContractError> {
+    let _ = (table, board, scene);
+    Err(no_table())
+}
+
+/// Upload tiles of a scene's picture his device cut (the game master's
+/// alone, never a co-game-master's or a phone's).
+#[tauri::command]
+#[specta::specta]
+pub fn table_fog_tiles_put(
+    table: Option<String>,
+    board: String,
+    scene: String,
+    upload: FogUpload,
+) -> Result<FogTilesState, ContractError> {
+    let _ = (table, board, scene, upload);
     Err(no_table())
 }

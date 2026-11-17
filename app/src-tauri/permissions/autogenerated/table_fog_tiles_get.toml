@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-fog-tiles-get"
+description = "Enables the table_fog_tiles_get command without any pre-configured scope."
+commands.allow = ["table_fog_tiles_get"]
+
+[[permission]]
+identifier = "deny-table-fog-tiles-get"
+description = "Denies the table_fog_tiles_get command without any pre-configured scope."
+commands.deny = ["table_fog_tiles_get"]

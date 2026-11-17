@@ -935,6 +935,20 @@ export const commands = {
 	/**  Pause a scene of a board, or go on (the game master's alone). */
 	tablePauseSet: (table: string | null, board: string, scene: string, paused: boolean) => typedError<TablePauses, ContractError>(__TAURI_INVOKE("table_pause_set", { table, board, scene, paused })),
 	/**
+	 *  A scene's map as a player is served it under fog (ADR 0121 item 9,
+	 *  T11b): its size and place, and whether its tiles are there.
+	 */
+	tableFogMap: (table: string | null, board: string, scene: string) => typedError<FogMap, ContractError>(__TAURI_INVOKE("table_fog_map", { table, board, scene })),
+	/**  Tiles of a scene's map, each masked by the fog on the server. */
+	tableFogTilesGet: (table: string | null, board: string, scene: string, tiles: FogTileAt[]) => typedError<FogTile[], ContractError>(__TAURI_INVOKE("table_fog_tiles_get", { table, board, scene, tiles })),
+	/**  What the server keeps of a scene's tiles (the game master's alone). */
+	tableFogTiles: (table: string | null, board: string, scene: string) => typedError<FogTilesState, ContractError>(__TAURI_INVOKE("table_fog_tiles", { table, board, scene })),
+	/**
+	 *  Upload tiles of a scene's picture his device cut (the game master's
+	 *  alone, never a co-game-master's or a phone's).
+	 */
+	tableFogTilesPut: (table: string | null, board: string, scene: string, upload: FogUpload) => typedError<FogTilesState, ContractError>(__TAURI_INVOKE("table_fog_tiles_put", { table, board, scene, upload })),
+	/**
 	 *  Sign in to a server through the browser (`gh auth login`'s way): the
 	 *  server gives a code, which the window copies to the clipboard before it
 	 *  opens the server's page (`server_sign_in_page`), where the person
@@ -3053,6 +3067,108 @@ export type FocusesSummary_Serialize = {
 	read_only_code?: ReadOnlyReasonCode | null,
 	/**  The revision stamp for optimistic concurrency (Invariants 9 & 11). */
 	stamp: string | null,
+};
+
+/**
+ *  A scene's map as tiles (`table_fog_map`): the picture's size, its
+ *  pyramid, and where it lies on the board (fitted in its map node).
+ */
+export type FogMap = {
+	state: FogMapState,
+	width: number,
+	height: number,
+	levels: number,
+	tile: number,
+	/**  The fitted picture's box on the board. */
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+	/**  What tells these tiles from another picture's: the window's cache key. */
+	picture: string,
+};
+
+/**  How a scene's map stands for the asker (`table_fog_map`). */
+export type FogMapState = 
+/**  The scene has no picture map. */
+"none" | 
+/**
+ *  Its map node is served as it is (no fog, no players' picture, or the
+ *  asker sees the board whole).
+ */
+"whole" | 
+/**  Served as tiles, every one kept. */
+"ready" | 
+/**
+ *  To be served as tiles, but they are not all there (not cut yet, or
+ *  cut from another picture): the scene is drawn covered whole until
+ *  the game master's window cuts them.
+ */
+"missing";
+
+/**  A tile as served (`table_fog_tiles_get`). */
+export type FogTile = {
+	level: number,
+	x: number,
+	y: number,
+	/**
+	 *  The tile as WebP, base64; `None` when it is not served (wholly under
+	 *  fog, missing, or asked again later).
+	 */
+	data: string | null,
+	/**  Not masked now (the asker's maskings a second are spent): ask again. */
+	later: boolean,
+};
+
+/**  A tile asked for: its level and place in the pyramid. */
+export type FogTileAt = {
+	level: number,
+	x: number,
+	y: number,
+};
+
+/**  One tile uploaded: its place and its bytes (WebP or PNG), base64. */
+export type FogTilePut = {
+	level: number,
+	x: number,
+	y: number,
+	data: string,
+};
+
+/**
+ *  What the server keeps of a scene's tiles (`table_fog_tiles`, the game
+ *  master's): which picture is to be cut, and how far the tiles are.
+ */
+export type FogTilesState = {
+	/**
+	 *  The picture to cut, a path of the folder as the window names it;
+	 *  empty when the scene has no picture map.
+	 */
+	picture: string,
+	/**  The picture's SHA-256: the upload names it. */
+	hash: string,
+	/**
+	 *  The players are served the scene as tiles (fog, or a players'
+	 *  picture): the tiles are needed.
+	 */
+	needed: boolean,
+	/**  Every tile of that picture is kept. */
+	ready: boolean,
+	have: number,
+	total: number,
+};
+
+/**
+ *  Tiles uploaded together (`table_fog_tiles_put`): the picture they were
+ *  cut from (its hash, as `table_fog_tiles` named it, and its size), the
+ *  tiles, and whether these are the last.
+ */
+export type FogUpload = {
+	hash: string,
+	width: number,
+	height: number,
+	tiles: FogTilePut[],
+	last: boolean,
 };
 
 /**

@@ -113,6 +113,10 @@ pub(crate) fn forwards(cmd: &str) -> bool {
                 | "table_doors_edit"
                 | "table_pauses"
                 | "table_pause_set"
+                | "table_fog_map"
+                | "table_fog_tiles_get"
+                | "table_fog_tiles"
+                | "table_fog_tiles_put"
         )
 }
 
