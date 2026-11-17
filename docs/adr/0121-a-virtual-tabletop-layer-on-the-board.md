@@ -226,6 +226,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    |---|---|
    | `verso.scene.grid` | whole |
    | `verso.scene` settings that shape only the player's own view (`[PROPOSED]`: the fog scope, Q4; when sight updates, Q5b; ghosts on or off, Q18) | whole |
+   | `verso.scene.annotate`, the game master's switch "Players may annotate here" (T10b, Status 17) | only as `"off"` (absent: on) |
+   | an annotation's author, `verso.by` of a card and `customData.verso.by` of a drawn element (T10b) | nothing (never "yours" either) |
    | `verso.scene.walls` (and 0120's top-level `walls`) | nothing (a move check, item 7, never sends them) |
    | `verso.scene.fog` | before the scene has vision: the present covered area as one merged outline, never the shapes, their order or their history. **Once the scene has vision** (T12): **one outline only — the area this player may see** (painted fog, sight and explored memory already combined on the server), **never the painted fog's own outline** (N-B4) |
    | `verso.scene.map` and the drift record (Q0) | nothing (the map reaches a player only as tiles, item 9) |
@@ -550,7 +552,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    right on the board. Built in two halves: **the refusal in T1** (inside a
    scene's box a non-game-master changes nothing: a few lines in `check`,
    no new right), **the exception in T10** (`MoveToken`). Players drawing
-   inside a scene is not granted by his answer: `[OPEN]` for him, if wanted.
+   inside a scene is not granted by his answer: `[OPEN]` for him, if wanted
+   (**decided 2026-11-17, Status 17: wanted; built in T10b**, "As built
+   (T10b)" below).
    - `[PROPOSED]` **how "their own token" is told**: the account that may
      edit the token's note (the character sheet granted to its player, 0110
      item 12 as amended; 0113 grants), with no owner field and no new store
@@ -695,6 +699,140 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    not refused by the pause (the decided text says *the game master moves
    anything* and that she *moves any token*; **DECIDED 2026-11-17: the pause does not stop her**, the maintainer: *"sim"*, so she helps run the scene); (8) on the board the game master's arrow keys also move a
    selected token by a cell rather than Excalidraw's pixel nudge.
+
+   **As built (T10b, 2026-11-17): players' annotations inside a scene**
+   (Status 17, decided by the maintainer 2026-11-17, *"sim"*). The rule of
+   this item now reads: **inside a scene a non-game-master writes only the
+   position of their own tokens, and — while the game master lets players
+   annotate there — what they added**. `crates/verso-server/src/board_annotate.rs`
+   (pure), called by `board_sight::check_with` where T1's refusal stood:
+
+   - **What a player may add** inside a scene: a drawn stroke, shape or
+     text (`freedraw`, `rectangle`, `ellipse`, `diamond`, `arrow`, `line`,
+     `text`), a text card, and a card of a note (a `.md` file). Anything
+     else put there — a picture's card, a link, an embed, a group, an edge,
+     a pin, a map, a token, a scene — is refused *not an annotation*. A card
+     of a note she does not see is refused as anywhere on the board.
+   - **The author** is the account id, **stamped by the server from the
+     session** on what the room's check took as hers (`stamp_puts`, after
+     `lay_back_puts`; the check records the ids it took, so the stamp reads
+     nothing of the room): `verso.by` of a card's node, `customData.verso.by`
+     of a drawn element (`canvas_keys::AUTHOR`). It is classed **never
+     served** (in no list of `canvas_keys`, so every cut leaves it out): a
+     player is told neither whose an annotation is nor that one is hers;
+     the game master and a co-game-master, served the board whole, read it
+     (and so does a folder's editor outside a table, served the folder
+     whole, as today). A window that writes it is refused (*a key of the
+     board only the game master writes*), and her honest edit has it laid
+     back from the room.
+   - **Who changes it**: what lies in a scene (any of its entries in the
+     room) is changed or deleted only by the account its latest entry names
+     as author; the game master's items (no author) and another player's
+     are refused with **one** answer, *not yours: inside a scene a player
+     changes only what she added* — never whose. An element of hers brought
+     into a scene from outside is hers there (she could change it outside
+     already, K.6). The game master and a co-game-master are in the board's
+     whole room and are not judged.
+   - **The pause** (item 20) is said first, as for a move; **the switch**
+     `verso.scene.annotate` (one of the scene's public keys,
+     `canvas_scene::PUBLIC_SCENE_KEYS`; absent is on, `"off"` is off, any
+     other value off and not served) off answers T10's words, *inside a
+     scene only the game master changes anything*, her own annotation
+     included. `"off"` and not `false`: the projection takes a `false` for
+     an absent key (Excalidraw's `locked: false`), so a player's window
+     would never have been told the switch went off (found by the canary).
+   - **Who annotates** (*Chosen in the code*, `[PROPOSED]`, his to change):
+     a **table player who edits the board** (a shadow that edits). A player
+     who only *sees* it annotates nothing — her board is in Excalidraw's
+     view mode, and T10 gave her `MoveToken` alone, through the play view;
+     annotating is an edit of the board, which *Sees* does not grant. A
+     share's editor (no table) annotates nothing, as item 22's table says.
+
+   | Write path | As built | Canary (`tests_board_annotations.rs` against a real server; `board_annotate_tests.rs` pure) |
+   |---|---|---|
+   | The room: a put or a deletion inside a scene | `check_with` → `board_annotate::judge` (the pause first), then the rest of the check as anywhere; taken puts stamped | her stroke and her note's card taken, the game master holding her account as author; another's stroke changed or deleted, the map moved: *not yours*; a picture's card: *not an annotation*; her own forged author: refused; paused: *paused*; the switch off: T10's words, her own stroke too; on again: taken |
+   | The file a player's window made (`collab_canvas`, the game master away) | `lay_over_with` → `file_annotations`: for each card or drawn element the file changed inside a scene whose room entry has an author, **the room's version** (with its author) — or none, when the room's is deleted — never the window's; `changes_inside_but` refuses anything else | her and Bia's strokes written with their authors; Bia's stroke as the room took it, though Ana's file moved it; the map moved in her file: the file refused |
+   | A window that only sees the board | `reader_may` (only token moves) and `lay_moves` (only tokens' places), as in T10 | her stroke: *you only see this board*; her file with a stroke: nothing written |
+   | An offline device's queued edit | the room's path, judged at arrival | a stroke made before the pause and sent during it: *paused*; made while the switch was off, sent once on: taken |
+   | `write_text`, `write_board`, `sync_put`, `history_restore` by a player | refused whole (0113 H) | each answers an error |
+   | A player's `verso mcp` | reaches the server only as `sync_put` (refused) | — |
+
+   **A note's card is served each viewer only if she reads the note** —
+   checked, not built: the room's projection (`board_sight::see` with the
+   viewer's lock), a read-only shadow's and `read_text`'s already serve a
+   card of a note hidden from the viewer as the locked card (*the words
+   every veiled card has*: same id, place and size, never the path, the
+   name or the text). Canary (`a_card_is_served_each_viewer_only_if_she_reads_its_note_on_every_read_path`):
+   Ana lays a card of a note only she reads; Bia, editing and then only
+   seeing the board, is never told its name or text, by the room, by her
+   read-only shadow or by `read_text`; Ana reads the note on the card but
+   not her own author. Not new and left as is: a text card's own words (a
+   `[[link]]` typed in it) are shown whole to who edits the board, as
+   anywhere (ADR 0087 item 5).
+
+   **The window** (`board/annotations.ts` pure, `board/annotateStrings.ts`,
+   `sceneDialog.tsx`, `sceneLayer.tsx`): the scene's dialog (**Scene and
+   grid…**) shows who runs the scene (the game master, a co-game-master; the
+   folder's owner outside a table) **Players may annotate here** (a checkbox,
+   on by default, its hint read as its description; applied with the grid)
+   and **Clear the players' annotations**, which counts the scene's elements
+   with an author (and the text bound to one), asks first in the dialog
+   (*Delete the players' N annotations from this scene?* — Keep / Delete),
+   deletes only those in one step of the history, and says how many went;
+   with none it is greyed and says so. A refused change inside a scene is
+   said politely in the tab's status: *Inside the scene you change only what
+   you put there yourself.*, *Inside the scene players put only drawings,
+   text and note cards.*, *Inside this scene only the game master changes
+   anything now.* End-to-end: `e2e/board-annotations.spec.mjs` (the
+   harness, desktop and 390 × 844) and `e2e-server/board-annotations.spec.mjs`
+   (a game master and a player who edits the board against a real server:
+   Excalidraw's own rectangle tool, his card refused, the pause, the switch,
+   the clearing).
+
+   **Measured (2026-11-17, a Mac, release builds;
+   `board_annotate_tests.rs`, `measured_annotation_at_four_thousand_walls`).**
+   A scene of **4,000 walls**, 300 cards outside it and 500 players'
+   strokes inside it: the room's whole check of a 60-point stroke **12.0
+   ms**, against **11.7 ms** for the same check of a stroke outside every
+   scene (what every player's edit costs, before T10b too: the room's
+   entries read and the projection compared); of it **the annotation's
+   judge 58 µs** and **the stamp 12 µs**. The first build re-read the
+   scenes for the stamp and parsed the scene's 208 KB entry for the switch
+   (2 ms and 1.4 ms more); the built one stamps the ids the check already
+   took and parses the scene only when one of its entries says `annotate`.
+   **Message size**: a player is sent nothing more (the author is cut); the
+   game master's update of a stroke carries the author, **+40 bytes** for a
+   7-character id and +49 for the server's 16-character ids (574 → 614
+   bytes for a 60-point stroke). Not measured: VM 107 and the phone (manual
+   checks).
+
+   **Guards seen failing** (each turned off once, the tests then failing):
+   the stamp (four tests), the author check (three), the switch (two), the
+   kinds (two), the file taking the window's version instead of the room's
+   (two), the pause for annotations (three); the window's author reading
+   (`test/annotations.test.mjs`).
+
+   **Chosen in the code**, `[PROPOSED]` details his to change: (1) who
+   annotates: a table player who edits the board, not one who only sees it
+   (above); (2) the author is served to nobody but those served the board
+   whole — a player's window does not know which annotations are hers and
+   learns it only by a refusal (the lightest: nothing new is revealed); (3)
+   the kinds: no picture's card or image (a picture dropped in a scene
+   would read as a map), no link or embed, no edge between cards; (4) an
+   arrow bound to an element not hers changes that element too (Excalidraw
+   writes the binding on both) and is refused whole — the lesson says to
+   hold Ctrl (⌘) while drawing it, which Excalidraw takes as "do not bind";
+   (5) an element of hers brought into a scene from outside becomes hers
+   there; (6) the switch off refuses her own annotations too (*"off = T10's
+   refusal"*), they stay on the map; (7) the switch's value is `"off"`, not
+   `false` (above); (8) the clearing is in the scene's dialog only (no
+   toolbar button), and on a phone where that dialog is; (9) the window
+   does not check the pause or the switch before sending a stroke (T10's
+   moves do, chosen (6)): a stroke begun while paused is refused at its
+   first frame and taken back, and what she drew during that round trip is
+   sent again once the room's state is in, judged then — taken if the game
+   master went on meanwhile (seen in the server's end-to-end test, which
+   waits for her board to settle).
 
 6. **Readers follow the board live.** `[DECIDED 2026-11-15] Q8` — **(a)**
    (the maintainer: *"A"*): table players who only *see* a board join a
@@ -2091,7 +2229,7 @@ was decided.)
 | T9 | Universal VTT import into a new scene with walls (lights dropped): **measuring the node's size first**; the dialog offers "players do not see this picture yet" before the file is written | S–M | T1, T0 |
 | T9c | The co-game-master: a role the game master marks at a table (item 22, decided 2026-11-16) — sees the board whole, edits inside a scene, moves any token; no tiles, no pause; through the one access model (0113) and its one dialog; **built 2026-11-17** (item 22, "As built (T9c)"; server schema 29) | M | T4; before T10 |
 | T10 | Players move only their tokens (`MoveToken`, only `x`/`y`, inside the scene it started in), by drag or by arrows / `W A S D`; every wall blocks; **every write path ends in one judge in `verso-core`** (item 5's table, a canary per row); the pause; **built 2026-11-17** (item 5, "As built (T10)"; item 20, "As built (T10)"; server schema 30); players drawing inside a scene stays refused (Status 17, T10b) | M | T2, T4, T8 |
-| T10b | Players' annotations inside a scene (Status 17, decided 2026-11-17): drawings, text and a note's card, author kept, only author and game master change them, every viewer sees them, a card only to who may read its note, refused while paused, the per-scene switch (on by default) and the clear action | M | T10 |
+| T10b | Players' annotations inside a scene (Status 17, decided 2026-11-17): drawings, text and a note's card, author kept, only author and game master change them, every viewer sees them, a card only to who may read its note, refused while paused, the per-scene switch (on by default) and the clear action; **built 2026-11-17** (item 5, "As built (T10b)": the author stamped by the server and never served to a player, one judge `board_annotate` on the room's check and the file laid over, a canary per write path, the switch `verso.scene.annotate`, the check measured at 4,000 walls) | M | T10 |
 | T11 | Manual fog: **measuring first** (with the tile upload's bounds and maskings per second); painting; reset; the projection on every path (item 14); map tiles cut by the game master's device, uploaded within bounds, masked one at a time, keyed by (board, scene, picture hash); client caches keyed by account; the picture's access; **Watabou's two pictures (with and without secret rooms, his answer 2.3)**; tracker and play view follow fog | XL | T10, T7a; his confirmations before the step (Status) |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight | XL | T11; his confirmation of the combination rule and the ghosts' rules |
 | T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first** | L–XL | T12 |
@@ -2227,7 +2365,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: a player who only sees the board does not annotate, and the author is served to nobody but those served the board whole).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
@@ -2250,7 +2388,7 @@ in its item; nothing here is decided until he answers):
 | 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*); built in T9 | item 7 | T9 |
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
 | 16 | Lit outlines implying where an unseen light stands: accepted or not (`[OPEN]`) | item 11 | T13 |
-| 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3). **2026-11-17 the maintainer**: *"pode ser interessante o jogador escrever ou desenhar pra lembrar ou arrastar uma nota pra cima, pense a respeito"* **DECIDED 2026-11-17: wanted, as proposed** (his answer *"sim"*): inside a scene a player may add drawings, text and a note's card; each keeps its author, and only the author and the game master (and a co-game-master) change or delete it; every viewer of the scene sees it; a note's card is shown to each viewer only if that viewer may read the note (title included); refused while the scene is paused; a game master's per-scene switch "Players may annotate here", on by default, and a "clear the players' annotations" action; the map, walls, tokens and the game master's items stay refused to players | item 5 | T10b |
+| 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3). **2026-11-17 the maintainer**: *"pode ser interessante o jogador escrever ou desenhar pra lembrar ou arrastar uma nota pra cima, pense a respeito"* **DECIDED 2026-11-17: wanted, as proposed** (his answer *"sim"*): inside a scene a player may add drawings, text and a note's card; each keeps its author, and only the author and the game master (and a co-game-master) change or delete it; every viewer of the scene sees it; a note's card is shown to each viewer only if that viewer may read the note (title included); refused while the scene is paused; a game master's per-scene switch "Players may annotate here", on by default, and a "clear the players' annotations" action; the map, walls, tokens and the game master's items stay refused to players. **Built 2026-11-17** (item 5, "As built (T10b)"); `[PROPOSED]` in the code, his to confirm: only a player who edits the board annotates (not one who only sees it), and no player is told which annotations are hers | item 5 | T10b |
 | 18 | ~~**The walls' format at the cap**: a door toggle sends the whole scene node, 0.28 MB at 4,000 segments~~ **Decided 2026-11-17: (b)** — a door's open and locked state is play state kept in the server's database per table, a tiny message per toggle; the walls' geometry stays in `verso.scene.walls`, sent on release only (the maintainer, with the rule *every algorithm the lightest and fastest*: "The items", item 7) | item 7 | T8 built |
 | 19 | ~~An old board's top-level `verso.walls`: whether the editor offers to bring it into the scenes~~ **DECIDED 2026-11-17: no** — not worth the work, the app has not been announced yet (the maintainer); an old board keeps its record and its scenes show no walls | item 7 | — |
 | 20 | **The Universal VTT format has no published terms** (Arkenforge's page describes it, states no licence; no repository found): reading it from the page's field list is built (T9); ~~accepted or not~~ **DECIDED 2026-11-17: accepted** (the maintainer: *"sim"*). Still `[OPEN]`: whether `map_origin` shifts the walls (not applied; said in the dialog when it is not 0, 0) | item 7 | — |
