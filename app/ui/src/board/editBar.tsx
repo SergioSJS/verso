@@ -191,7 +191,9 @@ export function EditBar({ icon, title, children, count, countTestId, status, mor
     const root = el?.closest(".excalidraw");
     if (!el || !root) return;
     const place = (): void => {
-      const bar = root.querySelector(".App-menu_top");
+      // The tools' island itself: the top row's left column grows with
+      // Excalidraw's shape properties while something is selected.
+      const bar = root.querySelector(".App-menu_top .App-toolbar") ?? root.querySelector(".App-menu_top .shapes-section");
       const top = bar ? bar.getBoundingClientRect().bottom - root.getBoundingClientRect().top : 0;
       if (top > 0) el.style.setProperty("--edit-top", `${Math.round(top + 6)}px`);
     };

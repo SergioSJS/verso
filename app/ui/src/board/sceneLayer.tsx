@@ -50,6 +50,13 @@ function nameWidth(name: string): number {
   return w;
 }
 
+/** A map that cannot be read here (a player's, served as tiles): taken as
+ *  a game map usually is, dark. */
+const DARK_MAP = 0.06;
+/** The pen's first colour on a board with a map scene: an orange that
+ *  stands out over dark and light maps (Excalidraw's own palette). */
+const SCENE_INK = "#f08c00";
+
 /** The grid's icon: a square of four cells. */
 const GRID_ICON = "M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11";
 
@@ -185,7 +192,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const ground = host.dark() ? 0.02 : 0.9;
       const drawn: Drawn[] = scenesRef.current
         .filter((s) => s.scene.grid && s.drift === "ok")
-        .map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes, light: (s.map ? lightsRef.current.get(s.map.file) : null) ?? ground }));
+        .map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes, light: s.map ? (lightsRef.current.get(s.map.file) ?? DARK_MAP) : ground }));
       const ms = drawGrids(ctx, drawn, v, dpr);
       c.dataset["drawMs"] = ms.toFixed(2);
       fogDraw.current?.(ctx, v, dpr);
@@ -304,7 +311,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The scene follows the board's elements; a drag that ends in a gridded
   // scene snaps what was dragged; Excalidraw's own grid is off while a
   // scene draws one.
-  const seen = useRef({ version: -1, dragging: false, ids: new Set<string>(), first: true, hashes: hashes });
+  const seen = useRef({ version: -1, dragging: false, ids: new Set<string>(), first: true, hashes: hashes, inked: false });
   useEffect(() => {
     const a = api.current;
     if (!ready || !a) return;
@@ -316,6 +323,13 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         s.hashes = hashesRef.current;
         const next = livesOf(els as unknown as El[], host, hashesRef.current);
         setScenes(next);
+        // A stroke drawn on a dark map in Excalidraw's black vanishes: on a
+        // board with a scene on a map, the pen starts in a colour seen over
+        // dark and light maps alike (only while it is still the default).
+        if (!s.inked && next.some((x) => x.map)) {
+          s.inked = true;
+          if (state.currentItemStrokeColor === "#1e1e1e") window.setTimeout(() => a.updateScene({ appState: { currentItemStrokeColor: SCENE_INK } as never, captureUpdate: CaptureUpdateAction.NEVER }), 0);
+        }
         if (next.some((x) => x.scene.grid?.shown) && state.gridModeEnabled) {
           window.setTimeout(() => a.updateScene({ appState: { gridModeEnabled: false } as never, captureUpdate: CaptureUpdateAction.NEVER }), 0);
         }

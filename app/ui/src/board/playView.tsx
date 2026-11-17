@@ -423,9 +423,9 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
           })}
         </div>
       </div>
-      {!scene.map && (
+      {!scene.map && fogMap?.state !== "ready" && (
         <p className="board-play-note" role="status">
-          {ps.noMap}
+          {fogMap?.state === "missing" ? ps.mapPreparing : ps.noMap}
         </p>
       )}
       {moves?.paused && (
