@@ -309,8 +309,14 @@ fn map(
         y,
         w,
         h,
-        // A short name of the tiles, never the picture's path.
-        picture: hash.chars().take(16).collect(),
+        // A short name of these tiles for this account, never the picture's
+        // path: the window's cache is keyed by it, so tiles one account was
+        // served are never shown to another on the same device (item 14).
+        picture: Sha256::digest(format!("{hash}\0{}", place.account))
+            .iter()
+            .take(8)
+            .map(|b| format!("{b:02x}"))
+            .collect(),
     })
 }
 
