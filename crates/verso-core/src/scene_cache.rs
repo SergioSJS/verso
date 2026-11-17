@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn a_big_scene_is_parsed_once_per_text() {
-        let a = scene_text(1000, 0.0);
+        let a = scene_text(1000, 10.0);
         assert!(a.len() >= BIG);
         let one = compiled(&a).unwrap();
         let two = compiled(&a.clone()).unwrap();
@@ -139,11 +139,12 @@ mod tests {
         let s = scene_of_entry(&a).unwrap();
         assert_eq!(s.walls.len(), 1000);
         assert!(Arc::ptr_eq(&s, &scene_of_entry(&a).unwrap()));
-        // Moved: another text, made again, its walls where it is now.
+        // Moved: another text of the same length, made again, its walls
+        // where it is now.
         let b = scene_text(1000, 50.0);
         let moved = scene_of_entry(&b).unwrap();
         assert!((moved.walls[0].line[0] - 50.0).abs() < 1e-9);
-        assert!((s.walls[0].line[0]).abs() < 1e-9);
+        assert!((s.walls[0].line[0] - 10.0).abs() < 1e-9);
     }
 
     #[test]

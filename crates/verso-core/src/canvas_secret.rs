@@ -352,7 +352,7 @@ fn fog_of(root: &Json, hidden: &mut Hidden) {
             .filter_map(|n| Some((n.get("id")?.as_str()?, n))),
     );
     for f in &fogs.scenes {
-        let served = crate::board_fog::served(&f.made.0, &f.made.1).to_string();
+        let served = f.made.served.to_string();
         hidden.fog_served.push((f.id.clone(), served));
     }
 }

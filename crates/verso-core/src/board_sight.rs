@@ -529,10 +529,7 @@ fn serve_fog(fogs: &crate::board_fog::Fogs, id: &str, node: Option<&mut Value>) 
         return;
     };
     if let Some(scene) = n.pointer_mut("/verso/scene").and_then(Value::as_object_mut) {
-        scene.insert(
-            "fog".to_owned(),
-            crate::board_fog::served(&f.made.0, &f.made.1),
-        );
+        scene.insert("fog".to_owned(), f.made.served.clone());
     }
 }
 

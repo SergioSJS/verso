@@ -270,6 +270,54 @@ impl Bits {
         }
     }
 
+    /// The squares packed row after row, eight to a byte, the first in the
+    /// lowest bit (no padding between rows).
+    #[must_use]
+    pub fn packed(&self) -> Vec<u8> {
+        let total = self.cols as usize * self.rows as usize;
+        let mut out = vec![0_u8; total.div_ceil(8)];
+        let mut i = 0;
+        for r in 0..self.rows {
+            for c in 0..self.cols {
+                if self.get(c, r) {
+                    out[i / 8] |= 1 << (i % 8);
+                }
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// Bits of [`Bits::packed`]; `None` when there are too few bytes.
+    #[must_use]
+    pub fn from_packed(cols: u32, rows: u32, bytes: &[u8]) -> Option<Self> {
+        let total = cols as usize * rows as usize;
+        if bytes.len() < total.div_ceil(8) {
+            return None;
+        }
+        let mut b = Self::new(cols, rows, false);
+        let mut i = 0;
+        for r in 0..rows {
+            let mut start: Option<u32> = None;
+            for c in 0..cols {
+                let on = bytes[i / 8] >> (i % 8) & 1 == 1;
+                i += 1;
+                match (on, start) {
+                    (true, None) => start = Some(c),
+                    (false, Some(s)) => {
+                        b.fill(r, s, c - 1, true);
+                        start = None;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(s) = start {
+                b.fill(r, s, cols - 1, true);
+            }
+        }
+        Some(b)
+    }
+
     /// `self` with every square of `other` cleared (`self ∧ ¬other`): the
     /// covered squares an explored area does not hold. Of the same size.
     pub fn clear_where(&mut self, other: &Self) {
@@ -353,12 +401,8 @@ fn read(fog: &Value) -> Option<Painted> {
     };
     // A fog as a player is served it ([`served`]) reads as the squares it
     // is: the projection of a projection is itself.
-    let squares = if o.contains_key("runs") {
-        Some(fog)
-    } else {
-        o.get("mask")
-    };
-    let mask = match squares {
+    let mask = match o.get("mask") {
+        _ if o.contains_key("bits") => Some(served_mask(o)?),
         None | Some(Value::Null) => None,
         Some(m) => {
             let step = m.get("step").and_then(num).filter(|s| *s > 0.0)?;
@@ -693,23 +737,57 @@ pub fn paint(fog: &Value, rect: &Rect) -> Option<(Raster, Bits)> {
 }
 
 /// What a scene's fog is served to a player as (item 1, before the scene has
-/// vision): the squares and which are covered, never the strokes.
+/// vision): the squares and which are covered, never the strokes — the
+/// bits ([`Bits::packed`]) deflated (zlib) in base64, the lightest form
+/// measured (`tests/board_fog.rs`).
 #[must_use]
 pub fn served(ra: &Raster, bits: &Bits) -> Value {
-    json!({ "v": 1, "step": ra.step, "cols": ra.cols, "rows": ra.rows, "runs": bits.runs() })
+    use base64::Engine;
+    let z = miniz_oxide::deflate::compress_to_vec_zlib(&bits.packed(), 6);
+    let b64 = base64::engine::general_purpose::STANDARD.encode(z);
+    json!({ "v": 1, "step": ra.step, "cols": ra.cols, "rows": ra.rows, "bits": b64 })
+}
+
+/// The squares of a fog as a player is served it ([`served`]), as a
+/// mask's step, columns and runs; `None` when it does not read whole.
+fn served_mask(o: &serde_json::Map<String, Value>) -> Option<(f64, u32, Vec<u64>)> {
+    use base64::Engine;
+    let step = o.get("step").and_then(num).filter(|s| *s > 0.0)?;
+    let cols = u32::try_from(o.get("cols")?.as_u64()?).ok()?;
+    let rows = u32::try_from(o.get("rows")?.as_u64()?).ok()?;
+    if cols == 0 || rows == 0 || cols > MOST_SIDE || rows > MOST_SIDE {
+        return None;
+    }
+    let z = base64::engine::general_purpose::STANDARD
+        .decode(o.get("bits")?.as_str()?)
+        .ok()?;
+    // Never more than the squares' bytes (a deflated bomb stops there).
+    let want = (cols as usize * rows as usize).div_ceil(8);
+    let bytes = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&z, want).ok()?;
+    let bits = Bits::from_packed(cols, rows, &bytes)?;
+    Some((step, cols, bits.runs().into_iter().map(u64::from).collect()))
+}
+
+/// A scene's fog painted: its raster, its squares, and the fog a player is
+/// served of it ([`served`], made once with them).
+#[derive(Debug, Clone)]
+pub struct Made {
+    pub raster: Raster,
+    pub bits: Bits,
+    pub served: Value,
 }
 
 /// Rasters made, kept by the fog's text and the scene's box: a player's
 /// projection is made again on every change of the board, the fog rarely.
-static MADE: Mutex<Vec<Made>> = Mutex::new(Vec::new());
-/// One raster kept: the fog's text, the box's bits, the raster.
-type Made = (String, [u64; 4], Arc<(Raster, Bits)>);
+static MADE: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+/// One raster kept: the fog's text, the box's bits, what was made.
+type Kept = (String, [u64; 4], Arc<Made>);
 /// How many are kept (each at most 128 KiB).
 const KEPT: usize = 32;
 
 /// [`paint`], kept: the same fog on the same box is painted once.
 #[must_use]
-pub fn raster_of(fog: &Value, rect: &Rect) -> Option<Arc<(Raster, Bits)>> {
+pub fn raster_of(fog: &Value, rect: &Rect) -> Option<Arc<Made>> {
     let text = fog.to_string();
     let at = rect.map(f64::to_bits);
     if let Ok(mut m) = MADE.lock()
@@ -720,7 +798,13 @@ pub fn raster_of(fog: &Value, rect: &Rect) -> Option<Arc<(Raster, Bits)>> {
         m.push(hit);
         return Some(out);
     }
-    let made = Arc::new(paint(fog, rect)?);
+    let (raster, bits) = paint(fog, rect)?;
+    let served = served(&raster, &bits);
+    let made = Arc::new(Made {
+        raster,
+        bits,
+        served,
+    });
     if let Ok(mut m) = MADE.lock() {
         if m.len() >= KEPT {
             m.remove(0);
@@ -737,14 +821,14 @@ pub struct SceneFog {
     pub rect: Rect,
     /// The map node the scene names (`verso.scene.map`).
     pub map: Option<String>,
-    pub made: Arc<(Raster, Bits)>,
+    pub made: Arc<Made>,
 }
 
 impl SceneFog {
     /// Whether some square is covered.
     #[must_use]
     pub fn covers(&self) -> bool {
-        self.made.1.any()
+        self.made.bits.any()
     }
 }
 
@@ -875,7 +959,7 @@ fn box_outline(p: [f64; 4], turn: &dyn Fn(f64, f64) -> [f64; 2]) -> Vec<[f64; 2]
 /// Whether `shape` (on the board) touches a covered square of `fog`.
 #[must_use]
 pub fn touches(fog: &SceneFog, shape: &Shape) -> bool {
-    let (ra, bits) = (&fog.made.0, &fog.made.1);
+    let (ra, bits) = (&fog.made.raster, &fog.made.bits);
     let b = shape.bounds();
     if b[2] < fog.rect[0] || b[0] > fog.rect[2] || b[3] < fog.rect[1] || b[1] > fog.rect[3] {
         return false;

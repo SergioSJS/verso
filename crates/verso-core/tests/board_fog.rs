@@ -63,7 +63,7 @@ fn the_room_serves_nothing_under_the_fog() {
         assert!(sight.fogged.contains(id), "{id}");
     }
     // The scene is served its squares, never the strokes.
-    assert!(text.contains("\"runs\""), "{text}");
+    assert!(text.contains("\"bits\""), "{text}");
     assert!(
         !text.contains("\"ops\"") && !text.contains("\"cover\""),
         "{text}"
@@ -95,7 +95,7 @@ fn a_board_file_and_a_readers_projection_serve_nothing_under_the_fog() {
         assert!(!read.contains(word), "{word} reached a reader: {read}");
     }
     assert!(
-        read.contains("aberto") && read.contains("\"runs\""),
+        read.contains("aberto") && read.contains("\"bits\""),
         "{read}"
     );
     assert!(!read.contains("\"ops\""), "{read}");
@@ -143,5 +143,113 @@ fn no_fog_and_a_clear_fog_change_nothing() {
         c.class.get("m"),
         Some(&Class::Open),
         "the map is served when nothing is covered"
+    );
+}
+
+/// The fog's costs at the bounds (ADR 0121 item 15, T11a's measuring task):
+/// an 8,192-unit scene (1,024 × 1,024 squares) prepared as a dungeon is —
+/// all covered, 300 rooms revealed, 60 polygons, 60 brush strokes of 40
+/// points — painted cold and kept; a stroke more; the fog stored, the fog
+/// served; and the projection of 800 elements tested against it. Run with
+/// `cargo test -p verso-core --release --test board_fog measured -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement for ADR 0121 T11a: cargo test -p verso-core --release --test board_fog measured -- --ignored --nocapture"]
+fn measured_fog_on_an_eight_thousand_unit_scene() {
+    use std::time::Instant;
+    use verso_core::board_fog::{Fogs, paint, served};
+    let mut ops = Vec::new();
+    for i in 0..300 {
+        let (x, y) = ((i % 20) * 400 + 20, (i / 20) * 520 + 20);
+        ops.push(json!(["rect", "reveal", x, y, 300, 260]));
+    }
+    for i in 0..60 {
+        let (cx, cy) = (
+            f64::from(i % 10) * 800.0 + 300.0,
+            f64::from(i / 10) * 1300.0 + 400.0,
+        );
+        let pts: Vec<f64> = (0..20)
+            .flat_map(|k| {
+                let a = f64::from(k) * std::f64::consts::TAU / 20.0;
+                let r = if k % 2 == 0 { 180.0 } else { 90.0 };
+                [cx + r * a.cos(), cy + r * a.sin()]
+            })
+            .collect();
+        ops.push(json!([
+            "poly",
+            if i % 2 == 0 { "cover" } else { "reveal" },
+            pts
+        ]));
+    }
+    for i in 0..60 {
+        let pts: Vec<f64> = (0..40)
+            .flat_map(|k| {
+                [
+                    f64::from(i * 130 + k * 6),
+                    f64::from(200 + i * 120 + (k * 7) % 50),
+                ]
+            })
+            .collect();
+        ops.push(json!(["brush", "reveal", 40, pts]));
+    }
+    let fog = json!({ "v": 1, "base": "covered", "ops": ops });
+    let rect = [0.0, 0.0, 8192.0, 8192.0];
+    let t = Instant::now();
+    let (ra, bits) = paint(&fog, &rect).unwrap();
+    let cold = t.elapsed();
+    let mut more = fog.clone();
+    more["ops"].as_array_mut().unwrap().push(json!([
+        "brush",
+        "reveal",
+        40,
+        [100, 100, 400, 300, 800, 200]
+    ]));
+    let t = Instant::now();
+    let _ = paint(&more, &rect).unwrap();
+    let again = t.elapsed();
+    let mut one = json!({ "v": 1, "base": "covered", "ops": [] });
+    one["ops"].as_array_mut().unwrap().push(json!([
+        "brush",
+        "reveal",
+        40,
+        [100, 100, 400, 300, 800, 200]
+    ]));
+    let t = Instant::now();
+    let _ = paint(&one, &rect).unwrap();
+    let stroke = t.elapsed();
+    let t = Instant::now();
+    let s = served(&ra, &bits);
+    let serve = t.elapsed();
+    let stored = fog.to_string().len();
+    let served_bytes = s.to_string().len();
+    let runs = bits.runs().len();
+    let runs_bytes = serde_json::to_string(&bits.runs()).unwrap().len();
+    // 800 elements across the scene, a scene node holding the fog.
+    let scene = json!({ "id": "s", "x": 0, "y": 0, "width": 8192, "height": 8192,
+        "customData": { "canvas": { "id": "s", "type": "group", "verso": { "scene": { "fog": fog } } } } });
+    let fogs = Fogs::of(std::iter::once(("s", &scene)));
+    let els: Vec<Value> = (0..800)
+        .map(|i| {
+            let (x, y) = (f64::from(i % 40) * 200.0, f64::from(i / 40) * 400.0);
+            if i % 3 == 0 {
+                json!({ "id": format!("l{i}"), "type": "line", "x": x, "y": y, "width": 150, "height": 90, "strokeWidth": 2,
+                    "points": [[0, 0], [70, 40], [150, 90]] })
+            } else {
+                json!({ "id": format!("c{i}"), "type": "embeddable", "x": x, "y": y, "width": 140, "height": 80, "angle": if i % 5 == 0 { 0.4 } else { 0.0 } })
+            }
+        })
+        .collect();
+    let t = Instant::now();
+    let hidden = els
+        .iter()
+        .filter(|e| fogs.hides(e["id"].as_str().unwrap(), e, false))
+        .count();
+    let tested = t.elapsed();
+    println!(
+        "MEASURE fog on an 8,192-unit scene ({}×{} squares of {}): painted cold {cold:?} ({} strokes), {} squares covered; with a stroke more {again:?}; one stroke alone on it {stroke:?}; the fog stored {stored} bytes, served {served_bytes} bytes deflated, made in {serve:?} (as {runs} runs it was {runs_bytes} bytes); 800 elements tested {tested:?} ({hidden} hidden)",
+        ra.cols,
+        ra.rows,
+        ra.step,
+        fog["ops"].as_array().unwrap().len(),
+        bits.count()
     );
 }

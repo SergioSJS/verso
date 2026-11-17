@@ -133,7 +133,7 @@ fn nothing_under_the_fog_reaches_a_player_on_any_path() {
         assert!(ana.element("t-orc").is_none() && ana.element("m").is_none());
         let s = ana.element("s").expect("the scene");
         let fog = &s["customData"]["canvas"]["verso"]["scene"]["fog"];
-        assert!(fog["runs"].is_array() && fog.get("ops").is_none(), "{fog}");
+        assert!(fog["bits"].is_string() && fog.get("ops").is_none(), "{fog}");
         crate::tests_board_players::clean("her base", &ana.base(), CANARIES);
         for cmd in ["read_text", "read_file_text"] {
             let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), CANARIES).await;

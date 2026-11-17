@@ -152,6 +152,13 @@ fn runs_go_and_come_back() {
     // And so does the fog as a player is served it.
     let (_, served_again) = painted(&s);
     assert_eq!(served_again, b);
+    assert_eq!(Bits::from_packed(ra.cols, ra.rows, &b.packed()).unwrap(), b);
+    // Served bits that do not read whole: the scene covered whole.
+    for odd in [json!("x"), json!("eJzLSM3JyQcABiwCFQ==")] {
+        let mut bad = s.clone();
+        bad["bits"] = odd;
+        assert_eq!(painted(&bad).1.count(), 100 * 75);
+    }
 }
 
 #[test]

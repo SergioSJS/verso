@@ -39,6 +39,14 @@ regex = "1"
 # PNG one row at a time and encoding the tiles: pure Rust, MIT OR Apache-2.0,
 # already in the tree through Tauri (muda) — no new crate, no new licence.
 png = "0.18"
+# The fog a player is served (ADR 0121 T11a): a scene's fine squares, one
+# bit each, deflated — measured 3.8 KB where the run-length list was 67 KB on
+# an 8,192-unit dungeon (`tests/board_fog.rs`, "measured"). Both already in
+# the tree (miniz_oxide through png above, base64 through verso-server and
+# Tauri), same licences (MIT OR Zlib OR Apache-2.0; MIT OR Apache-2.0): no
+# new crate, no new licence.
+miniz_oxide = "0.8"
+base64 = "0.22"
 
 [dev-dependencies]
 tempfile = "3.27"
