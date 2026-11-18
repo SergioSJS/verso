@@ -45,41 +45,52 @@
 /* Over Excalidraw's floating toolbars on a phone: the dialog's buttons are reachable, its box scrolls. */
 .board-token-dialog { z-index: 100; }
 
-/* A selected token's panel (tokenPanel.tsx), in place of Excalidraw's
-   shape properties, which are hidden while a token is selected: at the
-   board's foot on the left, above the zoom (never over the scene's bar
-   or the toolbars at the top), a list of what a token is and does. */
+/* A selected token's HUD (tokenPanel.tsx), in place of Excalidraw's
+   shape properties, which are hidden while a token is selected: small
+   round buttons standing round the token (panelPlace.ts places them), its
+   hit points a pill above it; a slim strip at the pane's foot where the
+   ring does not fit. The box itself takes no pointer: a press between its
+   buttons reaches the token and the map under it. */
 .board-main { position: relative; }
 .board-canvas[data-token-selected] .excalidraw .selected-shape-actions-container,
 .board-canvas[data-token-selected] .excalidraw .mobile-shape-actions { display: none !important; }
-.board-token-panel { position: absolute; bottom: 4.4rem; left: .75rem; z-index: 6; width: 15.5rem; max-height: calc(100% - 10.5rem); overflow-y: auto; display: flex; flex-direction: column; gap: .5rem; padding: .7rem .75rem .75rem; border-radius: 10px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .45); font: .84rem var(--ui); }
-.board-token-panel-name { margin: 0; font: 600 1rem var(--ui); overflow-wrap: anywhere; }
-.board-token-panel button { min-height: 2rem; padding: .25rem .6rem; border-radius: 6px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); font: inherit; cursor: pointer; text-align: left; }
-.board-token-panel button:hover:not(:disabled) { color: var(--ink); background: var(--paper-3); }
-.board-token-panel button:disabled { opacity: .45; cursor: default; }
-.board-token-panel button:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
-.board-token-panel button[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); border-color: transparent; }
-.board-token-panel button.is-danger { color: oklch(52% 0.17 28); }
-.board-token-panel-open { align-self: flex-start; color: var(--seal) !important; }
-.board-token-panel-row { display: grid; grid-template-columns: 4.6rem 1fr auto; align-items: center; gap: .4rem; }
-.board-token-panel-label { color: var(--ink-3); font-size: .78rem; }
-.board-token-panel-bar { position: relative; height: 1.5rem; border-radius: 6px; background: color-mix(in oklch, var(--ink) 14%, transparent); overflow: hidden; display: grid; place-items: center; }
-.board-token-panel-fill { position: absolute; left: 0; top: 0; bottom: 0; background: oklch(62% 0.13 150 / .55); }
-.board-token-panel-value { position: relative; font-weight: 650; font-variant-numeric: tabular-nums; }
-.board-token-panel-steps { display: inline-flex; gap: .25rem; }
-.board-token-panel-steps button { min-width: 2rem; padding: 0; text-align: center; font-weight: 700; }
-.board-token-panel-face { overflow-wrap: anywhere; }
-.board-token-panel-set { padding: .15rem .45rem !important; min-height: 1.7rem !important; font-size: .78rem !important; }
-.board-token-panel-face.is-none { color: var(--ink-3); font-style: italic; }
-.board-token-panel-acts { display: flex; flex-direction: column; gap: .3rem; padding-top: .35rem; border-top: 1px solid var(--hair); }
-.board-token-panel-hint { margin: 0; color: var(--ink-3); font-size: .78rem; }
-/* A phone: a sheet over the foot of the board, the same order. */
-@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  .board-token-panel { top: auto; bottom: .6rem; left: .5rem; right: .5rem; width: auto; max-height: 55%; }
-  .board-token-panel button { min-height: 2.75rem; }
-  .board-token-panel-steps button { min-width: 2.75rem; }
-  .board-token-panel-acts { display: grid; grid-template-columns: 1fr 1fr; }
-}
+.board-token-hud { --hud: 32px; position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; color: var(--ink); font: .84rem var(--ui); will-change: transform; }
+.board-token-hud.is-play { z-index: 32; }
+.board-token-hud:not([data-mode]), .board-token-hud[data-mode="none"] { visibility: hidden; }
+.board-token-hud-col, .board-token-hud-pill { position: absolute; left: 0; top: 0; pointer-events: auto; }
+.board-token-hud-col { display: flex; flex-direction: column; gap: 6px; }
+.board-token-hud .vtt-btn.board-token-hud-btn { width: var(--hud); min-width: var(--hud); height: var(--hud); min-height: var(--hud); padding: 0; border-radius: 50%; color: var(--ink); background: var(--paper); border-color: color-mix(in oklch, var(--ink) 18%, var(--hair)); box-shadow: 0 2px 8px -3px oklch(0% 0 0 / .5); }
+.board-token-hud .vtt-btn.board-token-hud-btn[aria-pressed="true"], .board-token-hud .vtt-btn.board-token-hud-btn[aria-expanded="true"] { color: var(--seal); background: var(--seal-wash); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
+.board-token-hud-badge { display: grid; place-items: center; width: var(--hud); height: var(--hud); border-radius: 50%; color: var(--ink-2); background: color-mix(in oklch, var(--paper) 82%, var(--ink)); border: 1px dashed color-mix(in oklch, var(--ink) 35%, transparent); pointer-events: auto; }
+.board-token-hud-pill { display: inline-flex; align-items: center; gap: 2px; height: var(--hud); padding: 0 3px; border-radius: 999px; background: var(--paper); border: 1px solid color-mix(in oklch, var(--ink) 18%, var(--hair)); box-shadow: 0 2px 8px -3px oklch(0% 0 0 / .5); white-space: nowrap; }
+.board-token-hud-pill button { display: grid; place-items: center; width: calc(var(--hud) - 6px); height: calc(var(--hud) - 6px); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.board-token-hud-pill button:hover { background: var(--paper-3, var(--paper-2)); }
+.board-token-hud-pill button:focus-visible { outline: 2px solid var(--seal); outline-offset: 0; }
+.board-token-hud-val { position: relative; display: grid; place-items: center; min-width: 3.6rem; height: calc(var(--hud) - 10px); padding: 0 .45rem; border-radius: 999px; overflow: hidden; background: color-mix(in oklch, var(--ink) 12%, transparent); }
+.board-token-hud-val .vtt-pill-num { font-size: .8rem; }
+.board-token-hud-close { display: none !important; }
+/* The ⋯ menu, beside its button, away from the token where it fits
+   (panelPlace.ts `placeMenu` sets where). */
+.board-token-hud .vtt-menu.board-token-hud-menu { left: var(--hud-mx, calc(100% + 6px)); top: var(--hud-my, 0); bottom: var(--hud-mb, auto); right: auto; width: 14rem; min-width: 0; max-width: calc(100vw - 16px); }
+.board-token-hud-name { font-weight: 650; color: var(--ink) !important; overflow-wrap: anywhere; }
+.vtt-menu-item.is-danger { color: oklch(52% 0.17 28); }
+.board-token-hud-size { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: .3rem; padding: .2rem .35rem .2rem .6rem; font: .85rem var(--ui); }
+.board-token-hud-size .vtt-pill-step { width: 1.9rem; height: 1.9rem; }
+.board-token-hud-size-value { min-width: 4.2rem; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.board-token-hud-ask { padding: .2rem .4rem .35rem; }
+.board-token-hud-ask p { margin: 0 0 .5rem; font: .85rem var(--ui); color: var(--ink); max-width: 15rem; }
+.board-token-hud-ask div { display: flex; justify-content: flex-end; gap: .35rem; }
+/* The strip: one row at the pane's foot, the same buttons in the same order. */
+.board-token-hud[data-mode="strip"] { z-index: 40; left: .5rem; right: .5rem; top: auto; bottom: .6rem; transform: none !important; width: auto !important; height: auto !important; display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 999px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .45); pointer-events: auto; }
+.board-token-hud[data-mode="strip"] :is(.board-token-hud-col, .board-token-hud-pill) { position: relative; transform: none !important; }
+.board-token-hud[data-mode="strip"] .board-token-hud-col { flex-direction: row; }
+.board-token-hud[data-mode="strip"] .board-token-hud-col[data-hud="right"] { margin-left: auto; }
+.board-token-hud[data-mode="strip"] .board-token-hud-close { display: inline-flex !important; width: var(--hud); min-width: var(--hud); height: var(--hud); border-radius: 50%; padding: 0; }
+.board-token-hud[data-mode="strip"] .vtt-menu.board-token-hud-menu { top: auto; bottom: calc(100% + 10px); left: auto; right: 0; }
+.board-token-hud[data-mode="strip"] .board-token-hud-col[data-hud="right"] { position: static; }
+/* A phone's board: the strip over Excalidraw's own toolbar at the foot. */
+@media (max-width: 760px) { .board-token-hud[data-mode="strip"]:not(.is-play) { bottom: 4.1rem; } }
+@media (pointer: coarse) { .board-token-hud { --hud: 44px; } .board-token-hud-size .vtt-pill-step { width: 2.75rem; height: 2.75rem; } }
 
 /* "Token ou cartão?" for notes dropped on a scene (ADR 0121 P1-6). */
 .board-drop-ask-box { width: min(28rem, 100%); }

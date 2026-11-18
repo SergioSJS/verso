@@ -18,11 +18,10 @@
 // the server served this viewer — so it never shows a player more than the
 // board does; it writes nothing a board's edit could not.
 
-import { type JSX, type KeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type JSX, type KeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Cam, type PlayScene, keyCam, panBy, tokensIn, zoomAt } from "./play";
 import { DOUBLE, DRAG_FROM, hitPlay } from "./playHit";
 import { holdOn, keepIn } from "./playCam";
-import { placePanel } from "./panelPlace";
 import { BAR_FORMS } from "./playBar";
 import { type MoveStrings } from "./moveStrings";
 import { dropAt } from "./tokenMove";
@@ -45,6 +44,7 @@ import { MoveNotice } from "./moveNotice";
 import { PlayBar } from "./playBar";
 import { type PlayTok, PlayPlates, PlayTokenWorld } from "./playTokens";
 import { type PanelExtra } from "./tokenLayer";
+import { applyHud } from "./tokenPanel";
 import { type FogPlay } from "./useFog";
 import { type WallsPlay } from "./useWalls";
 import { ICO, BoardIcon } from "./tools";
@@ -461,13 +461,22 @@ export function PlayView(p: PlayViewProps): JSX.Element {
 
   const world = cam ? { transform: `translate(${cam.scrollX * cam.zoom}px, ${cam.scrollY * cam.zoom}px) scale(${cam.zoom})` } : { visibility: "hidden" as const };
   const selTok = sel ? toks.find((t) => t.el.id === sel) : undefined;
-  // The panel beside the selected token (a sheet at a phone's foot).
-  const panelStyle = ((): React.CSSProperties | undefined => {
-    if (!selTok || !cam || p.phone) return undefined;
-    const at = placePanel({ left: (selTok.at.left + cam.scrollX) * cam.zoom, top: (selTok.at.top + cam.scrollY) * cam.zoom, width: selTok.at.width * cam.zoom, height: selTok.at.height * cam.zoom }, w, h);
-    return { left: at.left, top: at.top, bottom: "auto" };
-  })();
-  const panel = selTok && p.panelFor ? p.panelFor(selTok.el.id, { aside: true, onClose: () => setSel(null), style: panelStyle, className: p.phone ? "is-sheet is-play" : "is-play", fogged: selTok.fogged }) : null;
+  // The HUD round the selected token (a strip at the foot where it does not fit).
+  const hud = useRef<HTMLElement | null>(null);
+  const selRef = useRef(selTok);
+  selRef.current = selTok;
+  const placeHudNow = useCallback((): void => {
+    const t = selRef.current;
+    const c = camRef.current;
+    if (!t || !c) return;
+    applyHud(hud.current, { left: (t.at.left + c.scrollX) * c.zoom, top: (t.at.top + c.scrollY) * c.zoom, width: t.at.width * c.zoom, height: t.at.height * c.zoom }, size.current.w, size.current.h);
+  }, []);
+  useLayoutEffect(placeHudNow, [cam, selTok?.at.left, selTok?.at.top, selTok?.at.width, selTok?.at.height, w, h, placeHudNow]);
+  const letGo = (): void => {
+    setSel(null);
+    stage.current?.focus({ preventScroll: true });
+  };
+  const panel = selTok && p.panelFor ? p.panelFor(selTok.el.id, { aside: true, onClose: letGo, className: "is-play", fogged: selTok.fogged, panelRef: (e) => void (hud.current = e), place: placeHudNow }) : null;
   const shownCount = toks.length;
   return (
     <div className={`board-play${master ? "" : " is-player"}${p.phone ? " is-phone" : ""}`} ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={ps.title(scene.name)} data-testid="board-play" data-scene={scene.id} data-mode="play" onKeyDown={onKey}>

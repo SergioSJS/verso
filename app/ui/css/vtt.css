@@ -38,24 +38,6 @@
   .vtt-menu-item { min-height: 2.75rem; }
 }
 
-/* The token's panel: a compact card, its acts a row of icons and words. */
-.board-token-panel { width: 16.5rem; gap: .55rem; }
-.board-token-panel-head { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
-.board-token-panel-head .board-token-panel-name { flex: 1 1 auto; min-width: 0; }
-.board-token-panel-x { margin-left: auto; }
-.board-token-panel-fog { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border-radius: 999px; background: color-mix(in oklch, var(--ink) 10%, transparent); color: var(--ink-2); font: 600 .72rem var(--ui); }
-.board-token-panel-fog .vtt-ico { width: 13px; height: 13px; }
-.board-token-panel .board-token-panel-acts { display: flex; flex-flow: row wrap; gap: .3rem; padding-top: 0; border-top: 0; }
-.board-token-panel .board-token-panel-acts .vtt-btn { flex: 1 1 auto; justify-content: flex-start; }
-.board-token-panel button.vtt-btn { text-align: left; min-height: 2rem; padding: .2rem .55rem; }
-.board-token-panel button.vtt-btn.is-compact { padding: 0; }
-.board-token-panel .vtt-pill-step { padding: 0; }
-.board-token-panel-face-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .4rem; }
-.board-token-panel-danger { display: flex; justify-content: flex-end; padding-top: .45rem; border-top: 1px solid var(--hair); }
-/* Play: beside the selected token; a sheet at a phone's foot. */
-.board-token-panel.is-play { position: absolute; z-index: 32; bottom: auto; max-height: calc(100% - 4rem); }
-.board-token-panel.is-sheet { left: .5rem !important; right: .5rem; top: auto !important; bottom: .6rem !important; width: auto; max-height: 60%; }
-@media (pointer: coarse) { .board-token-panel button.vtt-btn { min-height: 2.75rem; } }
 
 /* Play's stage: the tokens never take the pointer (the stage hits them by
    their padded circle); their plates are drawn at one size on the screen. */

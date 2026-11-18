@@ -24,6 +24,7 @@
 //   phone has no read-only line, a floating bar and "Meu token" (D9, D10).
 
 import { test, expect } from "./fixtures.mjs";
+import { hudRound } from "./hud.mjs";
 
 const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
 // A second door right beside the token (zqnear): on a phone at a low zoom a
@@ -165,7 +166,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
     if (size) test.use({ viewport: size, hasTouch: true });
     const phone = size !== null;
 
-    test("a click selects a token and shows its panel; Esc lets it go and stays; Preparar leaves", async ({ app, page }) => {
+    test("a click selects a token and shows its panel; Esc lets it go and stays; Preparar leaves", async ({ app, page }, info) => {
       await app.open("");
       await openBoard(app);
       if (phone) await app.boardVerb("play", "board-scene-bar-play");
@@ -182,16 +183,11 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(panel).toBeVisible();
       await expect(panel).toContainText("Heroina");
       await expect(t).toHaveAttribute("aria-pressed", "true");
-      if (phone) {
-        // A sheet at the foot, with its way out.
-        const box = await panel.boundingBox();
-        expect(box.y + box.height).toBeGreaterThan(844 * 0.8);
-        await panel.getByTestId("board-token-panel-close").click();
-        await expect(panel).toBeHidden();
-      } else {
-        await page.keyboard.press("Escape");
-        await expect(panel).toBeHidden();
-      }
+      // Round the token, on a phone too (the ring fits): Esc lets it go.
+      await hudRound(page, t, '[data-testid="board-play-stage"]', play);
+      if (process.env.SHOTS && phone && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/hud-play-phone.png` });
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
       await expect(play).toBeVisible();
       // A token smaller than a fingertip on screen is still hit (44 px on touch, 28 with a mouse).
       await page.getByTestId("board-play-stage").focus();
@@ -251,7 +247,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
         await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
         await expect(t).toHaveAttribute("aria-pressed", "true");
         await expect(near).toHaveAttribute("data-state", nearWas);
-        await page.getByTestId("board-token-panel-close").click();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("board-play").getByTestId("board-token-panel")).toHaveCount(0);
         // A tap on the door, no token near: it opens.
         const d = await door.boundingBox();
         expect(d.width).toBeLessThanOrEqual(34);
@@ -337,8 +334,14 @@ test.describe("a token taken off the board", () => {
     await page.getByTestId("board-scene-bar-play").click();
     const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
     await expect(tok).toBeVisible();
-    await tok.click();
-    await expect(page.getByTestId("board-token-panel")).toBeVisible();
+    // A click where the token is (the stage takes the pointer and hits it).
+    const click = async () => {
+      const b = await tok.boundingBox();
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    };
+    await click();
+    const play = page.getByTestId("board-play");
+    await expect(play.getByTestId("board-token-panel")).toBeVisible();
     await page.keyboard.press("Delete");
     await page.keyboard.press("Backspace");
     // A focus left on the board under Play deletes nothing either.
@@ -348,8 +351,15 @@ test.describe("a token taken off the board", () => {
     expect(await live(page, "t1")).toBe(true);
     await expect(page.getByTestId("board-token-gone")).toHaveCount(0);
     // The panel's verb, in Play.
-    await tok.click();
-    await page.getByTestId("board-token-panel-remove").click();
+    await click();
+    // Tirar do board, last in the ⋯ menu, asks first.
+    await play.getByTestId("board-token-panel-menu").click();
+    await play.getByTestId("board-token-panel-remove").click();
+    await expect(play.getByTestId("board-token-panel-menu-list")).toContainText("Tirar Heroina do board?");
+    await play.getByTestId("board-token-panel-remove-no").click();
+    expect(await live(page, "t1")).toBe(true);
+    await play.getByTestId("board-token-panel-remove").click();
+    await play.getByTestId("board-token-panel-remove-yes").click();
     await expect.poll(() => live(page, "t1")).toBe(false);
     const line = page.getByTestId("board-token-gone");
     await expect(line).toBeVisible();

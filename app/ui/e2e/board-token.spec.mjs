@@ -11,6 +11,7 @@
 // again. Also at a phone's size (390 × 844).
 
 import { test, expect } from "./fixtures.mjs";
+import { hudRound } from "./hud.mjs";
 
 function layout(value, depth = 0) {
   const scalar = (v) => v === null || typeof v !== "object";
@@ -114,16 +115,93 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-token-panel-value")).toHaveText("7 / 12");
       await expect(page.getByTestId("board-token-panel-open")).toBeVisible();
       await expect(page.locator(".excalidraw .selected-shape-actions-container .selected-shape-actions")).toBeHidden();
-      // The size, one step up: two cells on a side, held to the grid.
-      await panel.getByRole("button", { name: "Aumentar uma célula" }).click();
+      // The size, one step up from the ⋯ menu: two cells on a side, held to the grid.
+      await page.getByTestId("board-token-panel-menu").click();
+      await panel.getByRole("menuitem", { name: "Aumentar uma célula" }).click();
       await expect.poll(async () => (await nodeOf(app, "g1"))?.verso?.token?.size ?? null, { timeout: 8000 }).toBe(2);
       expect((await nodeOf(app, "g1")).width).toBe(140);
+      await expect(page.getByTestId("board-token-panel-size")).toHaveText(/2/);
+      await page.getByTestId("board-token-panel-menu").click();
+      await expect(page.getByTestId("board-token-panel-menu-list")).toHaveCount(0);
       // The bar: one less, written to the note's one value.
       await page.getByTestId("board-token-panel-less").click();
       await expect.poll(async () => (await app.file("Goblin.md")).includes("hp_current: 6"), { timeout: 8000 }).toBe(true);
       // A card that is not a token keeps no token panel.
       await app.select("g2");
       await expect(panel).toHaveCount(0);
+    });
+  });
+}
+
+for (const size of [null, { width: 390, height: 844 }]) {
+  test.describe(size ? "the HUD on a phone" : "the HUD on a desktop", () => {
+    if (size) test.use({ viewport: size, hasTouch: true });
+
+    test("a click on a token: round buttons beside it, its hit points above, following the view; a strip when it cannot fit", async ({ app, page }) => {
+      await app.open("");
+      await openBoard(app);
+      const dialog = await makeToken(app, page, "g1");
+      await page.getByTestId("board-token-apply").click();
+      await expect(dialog).toBeHidden();
+      await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: {} } }));
+      // The token in the middle of the pane at 100 %.
+      await page.evaluate(() => {
+        const a = window.__VERSO_TEST__.board;
+        const s = a.getAppState();
+        const e = a.getSceneElements().find((x) => x.id === "g1");
+        a.updateScene({ appState: { zoom: { value: 1 }, scrollX: s.width / 2 - (e.x + e.width / 2), scrollY: s.height / 2 - (e.y + e.height / 2) } });
+      });
+      await page.waitForTimeout(150);
+      const c = await app.centerOf("g1");
+      if (size) await page.touchscreen.tap(c.x, c.y);
+      else await page.mouse.click(c.x, c.y);
+      const token = page.locator('[data-testid="board-token"][data-token="g1"]');
+      const hud = page.getByTestId("board-token-panel");
+      await expect(hud).toBeVisible();
+      await expect(page.getByTestId("board-token-panel-value")).toHaveText("7 / 12");
+      const before = await hudRound(page, token, ".board-canvas");
+      // The game master's: Esconder / Ficha on the left, ⋯ on the right.
+      expect(before.filter((q) => q.side === "left").length).toBeGreaterThanOrEqual(1);
+      expect(before.filter((q) => q.side === "right").length).toBe(1);
+      await expect(page.getByTestId("board-token-panel-menu")).toHaveAttribute("aria-label", "Mais ações do token");
+      await expect(page.getByTestId("board-token-panel-open")).toHaveAttribute("aria-label", "Ficha");
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hud-board-${size ? "phone" : "desktop"}.png` });
+      // The view moves: the HUD with it, round the token still.
+      await page.evaluate(() => {
+        const a = window.__VERSO_TEST__.board;
+        const s = a.getAppState();
+        a.updateScene({ appState: { scrollX: s.scrollX - 40, scrollY: s.scrollY + 30 } });
+      });
+      await expect.poll(async () => Math.round((await page.getByTestId("board-token-panel-open").boundingBox()).x - before.find((q) => q.label === "Ficha").x)).toBe(-40);
+      await hudRound(page, token, ".board-canvas");
+      // The ⋯ menu, in its order, Tirar do board last; a click leaves the board the keys.
+      await page.getByTestId("board-token-panel-menu").click();
+      const menu = page.getByTestId("board-token-panel-menu-list");
+      await expect(menu).toBeVisible();
+      const ids = await menu.evaluate((m) => [...m.querySelectorAll("[data-testid]")].map((e) => e.dataset.testid));
+      expect(ids.filter((i) => ["board-token-panel-settings", "board-token-panel-size-less", "board-token-panel-size-more", "board-token-panel-remove"].includes(i))).toEqual(["board-token-panel-settings", "board-token-panel-size-less", "board-token-panel-size-more", "board-token-panel-remove"]);
+      expect(ids[ids.length - 1]).toBe("board-token-panel-remove");
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hud-board-menu-${size ? "phone" : "desktop"}.png` });
+      await page.getByTestId("board-token-panel-menu").click();
+      await expect(menu).toHaveCount(0);
+      // Zoomed in until the token is wider than the pane: one strip at the foot, one row.
+      await page.evaluate(() => {
+        const a = window.__VERSO_TEST__.board;
+        const s = a.getAppState();
+        const e = a.getSceneElements().find((x) => x.id === "g1");
+        const z = (s.width * 1.2) / e.width;
+        a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / 2 / z - (e.x + e.width / 2), scrollY: s.height / 2 / z - (e.y + e.height / 2) } });
+      });
+      await expect(hud).toHaveAttribute("data-mode", "strip");
+      const strip = await hud.boundingBox();
+      const pane = await page.locator(".board-canvas").boundingBox();
+      // At the foot (on a phone's board, over Excalidraw's own toolbar there).
+      expect(strip.y + strip.height).toBeGreaterThan(pane.y + pane.height - (size ? 90 : 40));
+      expect(strip.height).toBeLessThan(70);
+      await expect(page.getByTestId("board-token-panel-close")).toBeVisible();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hud-board-strip-${size ? "phone" : "desktop"}.png` });
+      await page.getByTestId("board-token-panel-close").click();
+      await expect(hud).toHaveCount(0);
     });
   });
 }
@@ -234,7 +312,9 @@ test("two tokens of one note: the first the sheet's hit points, the second its o
   await app.boardReady();
   await app.select("g2");
   const panel = page.getByTestId("board-token-panel");
-  await expect(panel).toContainText("PV deste token");
+  const pill = panel.locator('[data-hud="pill"]');
+  await expect(pill).toHaveAttribute("title", "PV deste token");
+  await expect(pill).toHaveAttribute("aria-label", /^PV deste token: 12 \/ 12$/);
   await expect(page.getByTestId("board-token-panel-value")).toHaveText("12 / 12");
   await page.getByTestId("board-token-panel-less").click();
   await page.getByTestId("board-token-panel-less").click();
@@ -247,7 +327,7 @@ test("two tokens of one note: the first the sheet's hit points, the second its o
   await expect.poll(async () => (await nodeOf(app, "g2"))?.verso?.token?.state ?? null, { timeout: 8000 }).toBe("hurt");
   // The first token: the sheet's.
   await app.select("g1");
-  await expect(panel).toContainText("PV da ficha");
+  await expect(pill).toHaveAttribute("title", "PV da ficha");
   await expect(page.getByTestId("board-token-panel-value")).toHaveText("7 / 12");
   await expect(page.locator('[data-testid="board-token"][data-token="g1"]')).toHaveAttribute("aria-label", /7 de 12/);
 });

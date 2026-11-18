@@ -2,26 +2,32 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// A selected token's panel (ADR 0121 item 4; P0-2), the same on the board
-// (Prepare) and in the play view (Play): in place of Excalidraw's shape
-// properties (stroke, fill, line width…, which mean nothing for a token;
-// css/token.css hides them while a token is selected), what a token is: its
-// name, its bar as one pill (− value +), its sheet, and for who runs the
-// scene its size, its public face, hiding it, the initiative, its settings,
-// its picture, and — apart, last and red — taking it off the board. A
-// player is shown only what she may do: her sheet, her bar, how she moves.
-// Every control is an icon and a short word (vttUi.tsx). The server judges
-// every write whatever this shows.
+// A selected token's HUD (ADR 0121 item 4; the maintainer, 2026-11-18: "eu
+// clico no token e fica um card gigante ocupando a tela", then "quando
+// clica no token aparecem botões flutuantes em volta"), the same on the
+// board (Prepare) and in Play: small round icon buttons standing round the
+// token, never over it, its centre left free to drag it. On its left the
+// game master's Esconder / Mostrar and the sheet (Ficha); on its right ⋯,
+// a small menu with Ajustes, Imagem, Tamanho − / +, Iniciativa and, last
+// and asked first, Tirar do board; its hit points a small pill above it
+// (− value +). A player is shown only what she may do: her sheet, and her
+// hit points when she edits the note. Where the ring does not fit, one slim
+// strip at the pane's foot (panelPlace.ts). Its place follows the view
+// without drawing React again (`applyHud`, called by the board's `watch`
+// and by Play's camera). A click on a button leaves the keyboard focus
+// where it was, so the arrows keep moving the token; the buttons are still
+// reached by Tab. Every write is judged by the server whatever this shows.
 
-import { type CSSProperties, type JSX, type KeyboardEvent, type Ref, useMemo } from "react";
+import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
+import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
 import { MAX_SIZE, MIN_SIZE, type Token, ownHp, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
 import { type BoardHost } from "./types";
-import { Ico, VttButton, VttStepper } from "./vttUi";
+import { Ico, VttButton } from "./vttUi";
 
 export type TokenPanelProps = {
   ts: TokenStrings;
@@ -35,10 +41,10 @@ export type TokenPanelProps = {
   tick: number;
   /** Who runs the scene: the game master's verbs. */
   master: boolean;
-  /** Whether this window may move the token. */
+  /** Whether this window may move the token (a player: she edits its note). */
   movable: boolean;
   hidden: boolean;
-  /** Under the game master's painted fog (said beside the name). */
+  /** Under the game master's painted fog (a badge beside the token). */
   fogged?: boolean;
   onSize: (n: number) => void;
   onSettings: () => void;
@@ -52,29 +58,81 @@ export type TokenPanelProps = {
   onOwnHp?: (current: number, max: number) => void;
   /** The sheet opened beside (Play keeps the table); else in place. */
   aside?: boolean;
-  /** The panel's way out (Play, a phone's sheet). */
+  /** The HUD's way out: Esc, the strip's ×. */
   onClose?: () => void;
-  /** Where the panel lies (Play: beside the token). */
-  style?: CSSProperties;
   className?: string;
-  /** The panel's element: the board places it beside its token as the view
-   *  moves, without drawing React again (the gate's D3). */
+  /** The HUD's element: placed round its token as the view moves. */
   panelRef?: Ref<HTMLElement> | undefined;
+  /** Place the HUD now (after it drew: a pill that came, a menu opened). */
+  place?: (() => void) | undefined;
 };
 
 /** A bar of hit points, by its key (the sheet's own label may be in
  *  another language than the window's). */
 const HP = /^(hp|hp_current|current_hp|pv|pv_atual|vida|health)$/i;
 
-/** A finger's window: the hint about the arrows is not said there. */
-const coarse = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
-
-// Excalidraw takes Enter and Space on the canvas: kept for the panel's buttons.
-const keep = (e: KeyboardEvent<HTMLElement>): void => {
-  if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+let fingerQuery: MediaQueryList | null | undefined;
+/** A finger's window: 44 px buttons. */
+const finger = (): boolean => {
+  if (fingerQuery === undefined) fingerQuery = typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
+  return fingerQuery?.matches === true;
 };
 
-export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onHide, onRemove, shared = false, onOwnHp, aside, onClose, style, className, panelRef }: TokenPanelProps): JSX.Element {
+/** The pill's size, measured once per drawing of the HUD (never per frame). */
+const pillSize = new WeakMap<HTMLElement, { width: number; height: number }>();
+
+/** The HUD `root` placed round the token whose box on screen is `tok`, in a
+ *  pane `w` × `h`: styles written straight on the elements, no React. */
+export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: number, h: number): void {
+  if (!root) return;
+  const btn = finger() ? 44 : 32;
+  const left = root.querySelector<HTMLElement>(':scope > [data-hud="left"]');
+  const right = root.querySelector<HTMLElement>(':scope > [data-hud="right"]');
+  const pill = root.querySelector<HTMLElement>(':scope > [data-hud="pill"]');
+  let ps: { width: number; height: number } | null = null;
+  if (pill) {
+    ps = pillSize.get(pill) ?? null;
+    if (!ps) {
+      ps = { width: Math.ceil(pill.offsetWidth), height: Math.ceil(pill.offsetHeight) || btn };
+      // Not laid out (the board's own under Play): measured when it is.
+      if (ps.width > 0) pillSize.set(pill, ps);
+    }
+  }
+  const sizes: HudSizes = { btn, left: left ? left.querySelectorAll(":scope > .board-token-hud-btn").length : 0, right: right ? right.querySelectorAll(":scope > .board-token-hud-btn").length : 0, pill: ps };
+  const at = tok ? placeHud(tok, w, h, sizes) : ({ mode: "none" } as const);
+  if (root.dataset["mode"] !== at.mode) root.dataset["mode"] = at.mode;
+  if (at.mode !== "ring") {
+    root.style.transform = "";
+    root.style.width = "";
+    root.style.height = "";
+    for (const e of [left, right, pill]) if (e) e.style.transform = "";
+    return;
+  }
+  const { box } = at;
+  root.style.transform = `translate(${Math.round(box.left)}px, ${Math.round(box.top)}px)`;
+  const bw = `${Math.round(box.width)}px`;
+  const bh = `${Math.round(box.height)}px`;
+  if (root.style.width !== bw) root.style.width = bw;
+  if (root.style.height !== bh) root.style.height = bh;
+  const put = (e: HTMLElement | null, p: { x: number; y: number } | null): void => {
+    if (e && p) e.style.transform = `translate(${Math.round(p.x - box.left)}px, ${Math.round(p.y - box.top)}px)`;
+  };
+  put(left, at.left);
+  put(right, at.right);
+  put(pill, at.pill);
+  // The ⋯ menu's place, read by its CSS when it opens.
+  root.style.setProperty("--hud-mx", `${Math.round(at.menu.left)}px`);
+  root.style.setProperty("--hud-my", at.menu.up ? "auto" : `${Math.round(at.menu.top)}px`);
+  root.style.setProperty("--hud-mb", at.menu.up ? `${Math.round(at.menu.top)}px` : "auto");
+}
+
+/** Keys that move a token (tokenMove.ts `keyDirection`): inside the ⋯ menu
+ *  they are the menu's, never a move. */
+const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
+
+type Menu = "closed" | "open" | "ask";
+
+export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onHide, onRemove, shared = false, onOwnHp, aside, onClose, className, panelRef, place }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const seen = note !== null && host.exists(note);
   const text = useFileText(host, note ?? "", tick, seen);
@@ -94,82 +152,200 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
     if (done === "refused") host.status(ts.barRefused);
     else if (done === "changed") host.status(ts.barChanged);
   };
-  const fill = bar && bar.max > 0 ? bar.current / bar.max : 0;
+  const fill = bar && bar.max > 0 ? Math.max(0, Math.min(1, bar.current / bar.max)) : 0;
+  // A player sees her hit points only when she edits the note (she moves it).
+  const showBar = bar !== null && (master || movable);
+  const stepper = showBar && host.tokens !== undefined && (!shared || onOwnHp !== undefined);
+
+  const [menu, setMenu] = useState<Menu>("closed");
+  const menuBox = useRef<HTMLDivElement>(null);
+  const moreBtn = useRef<HTMLDivElement>(null);
+  const rootEl = useRef<HTMLElement | null>(null);
+  // Placed again after each drawing: a pill that came with the note's text,
+  // its width changed, the menu opened.
+  useLayoutEffect(() => {
+    const pill = rootEl.current?.querySelector<HTMLElement>(':scope > [data-hud="pill"]');
+    if (pill) pillSize.delete(pill);
+    place?.();
+  });
+  // The menu closes on a press outside it (its own button toggles it).
+  useEffect(() => {
+    if (menu === "closed") return;
+    const away = (e: PointerEvent): void => {
+      const t = e.target as Node;
+      if (menuBox.current?.contains(t) || moreBtn.current?.contains(t)) return;
+      setMenu("closed");
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [menu]);
+  const focusMore = (): void => moreBtn.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  const closeMenu = (): void => {
+    const inside = menuBox.current?.contains(document.activeElement) === true;
+    setMenu("closed");
+    if (inside) focusMore();
+  };
+  const items = (): HTMLElement[] => Array.from(menuBox.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+  // Opened by a key, the menu takes the focus; by a click it leaves it.
+  const openMenu = (byKey: boolean): void => {
+    setMenu((m) => (m === "closed" ? "open" : "closed"));
+    if (byKey) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true }));
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLElement>): void => {
+    // Excalidraw takes Enter and Space on the canvas: kept for the buttons.
+    if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (menu !== "closed") closeMenu();
+      else onClose?.();
+    }
+  };
+  const menuKey = (e: KeyboardEvent<HTMLDivElement>): void => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const list = items();
+      const at = list.indexOf(document.activeElement as HTMLElement);
+      const next = list[(at + (e.key === "ArrowDown" ? 1 : list.length - 1)) % Math.max(1, list.length)];
+      next?.focus({ preventScroll: true });
+    }
+    // Inside the menu a move key is the menu's, never the token's.
+    if (MOVE_KEY.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+  const run = (f: () => void): void => {
+    setMenu("closed");
+    f();
+  };
+  const btnCls = "board-token-hud-btn";
   return (
-    <section ref={panelRef} className={`board-token-panel${className ? ` ${className}` : ""}`} style={style} aria-label={ps.panel(name)} onKeyDown={keep} onPointerDown={(e) => e.stopPropagation()} data-testid="board-token-panel">
-      <header className="board-token-panel-head">
-        <h3 className="board-token-panel-name">{name}</h3>
+    <section
+      ref={(e) => {
+        rootEl.current = e;
+        if (typeof panelRef === "function") panelRef(e);
+        else if (panelRef) (panelRef as { current: HTMLElement | null }).current = e;
+      }}
+      className={`board-token-panel board-token-hud${className ? ` ${className}` : ""}`}
+      aria-label={ps.panel(name)}
+      onKeyDown={onKey}
+      onPointerDown={(e) => e.stopPropagation()}
+      // A click leaves the keyboard's focus where it was (the board, the
+      // stage): the arrows keep moving the token.
+      onMouseDown={(e) => {
+        if (!(e.target instanceof HTMLElement) || !e.target.closest("input, select, textarea")) e.preventDefault();
+      }}
+      data-testid="board-token-panel"
+    >
+      <h3 className="sr-only">{name}</h3>
+      <div className="board-token-hud-col" data-hud="left">
+        {master && onHide && (
+          <VttButton icon={hidden ? "eyeOff" : "eye"} label={hidden ? ps.show : ps.hide} title={hidden ? ps.showTitle : ps.hideTitle} pressed={hidden} compact onClick={onHide} className={btnCls} testId="board-token-panel-hide" />
+        )}
+        {seen && <VttButton icon="note" label={ps.noteShort} title={aside ? ps.noteAsideTitle : ps.openNoteTitle} compact onClick={() => host.openFile(note, aside === true)} className={btnCls} testId="board-token-panel-open" />}
         {fogged && (
-          <span className="board-token-panel-fog" title={ps.underFogTitle} data-testid="board-token-panel-fog">
+          <span className="board-token-hud-btn board-token-hud-badge" role="img" aria-label={ps.underFog} title={ps.underFogTitle} data-testid="board-token-panel-fog">
             <Ico d="M2 5.5c2-1.5 4 1.5 6 0s4-1.5 6 0M2 9c2-1.5 4 1.5 6 0s4-1.5 6 0M2 12.5c2-1.5 4 1.5 6 0s4-1.5 6 0" />
-            {ps.underFog}
           </span>
         )}
-        {hidden && master && (
-          <span className="board-token-panel-fog" title={ps.hideTitle}>
-            <Ico name="eyeOff" />
-            {ps.hiddenShort}
-          </span>
-        )}
-        {onClose && <VttButton icon="close" label={ps.close} compact onClick={onClose} className="board-token-panel-x" testId="board-token-panel-close" />}
-      </header>
-      {bar ? (
-        host.tokens && (!shared || onOwnHp) ? (
-          <VttStepper
-            label={hpLabel(bar)}
-            value={`${bar.current} / ${bar.max}`}
-            less={ts.barLess(hpLabel(bar))}
-            more={ts.barMore(hpLabel(bar))}
-            onLess={() => void step(-1)}
-            onMore={() => void step(1)}
-            fill={fill}
-            testIds={{ less: "board-token-panel-less", more: "board-token-panel-more", value: "board-token-panel-value" }}
-          />
-        ) : (
-          <div className="vtt-pill" role="group" aria-label={ts.barOf(bar.label, bar.current, bar.max)}>
-            <span className="vtt-pill-label">{hpLabel(bar)}</span>
-            <span className="vtt-pill-value" data-testid="board-token-panel-value">
-              <span className="vtt-pill-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%` }} />
-              <span className="vtt-pill-num">
-                {bar.current} / {bar.max}
-              </span>
-            </span>
-          </div>
-        )
-      ) : seen && master ? (
-        <p className="board-token-panel-hint">{ps.noBar}</p>
-      ) : null}
-      <div className="board-token-panel-acts" role="group">
-        {seen && <VttButton icon="note" label={ps.noteShort} title={aside ? ps.noteAsideTitle : ps.openNoteTitle} onClick={() => host.openFile(note, aside === true)} testId="board-token-panel-open" />}
-        {master && onHide && <VttButton icon={hidden ? "eyeOff" : "eye"} label={hidden ? ps.hiddenShort : ps.hideShort} title={ps.hideTitle} pressed={hidden} onClick={onHide} testId="board-token-panel-hide" />}
-        {master && onInitiative && <VttButton icon="list" label={ps.initiativeShort} title={ts.addInitiativeTitle} onClick={onInitiative} testId="board-token-panel-initiative" />}
-        {master && <VttButton icon="gear" label={ps.settingsShort} title={ps.settingsTitle} onClick={onSettings} testId="board-token-panel-settings" />}
-        {master && onMaker && <VttButton icon="image" label={ps.makerShort} title={ps.maker} onClick={onMaker} testId="board-token-panel-maker" />}
       </div>
-      {master && (
-        <>
-          <VttStepper
-            label={ps.size}
-            value={ts.cells(token.size)}
-            less={ps.sizeLess}
-            more={ps.sizeMore}
-            onLess={() => onSize(token.size - 1)}
-            onMore={() => onSize(token.size + 1)}
-            lessOff={token.size <= MIN_SIZE}
-            moreOff={token.size >= MAX_SIZE}
-            testIds={{ value: "board-token-panel-size" }}
-          />
-          <div className="board-token-panel-face-row">
-            <span className="board-token-panel-label">{ps.faceShort}</span>
-            <span className={`board-token-panel-face${token.name ? "" : " is-none"}`}>{token.name || ps.noFace}</span>
-            <VttButton icon="edit" label={ps.setFace} title={ps.setFaceTitle} compact onClick={onSettings} testId="board-token-panel-face" />
-          </div>
-          <div className="board-token-panel-danger">
-            <VttButton icon="trash" label={ps.remove} title={ps.removeTitle} danger onClick={onRemove} testId="board-token-panel-remove" />
-          </div>
-        </>
+      {showBar && bar && (
+        <div className="board-token-hud-pill" data-hud="pill" role="group" aria-label={`${hpLabel(bar)}: ${bar.current} / ${bar.max}`} title={hpLabel(bar)}>
+          {stepper && (
+            <button type="button" aria-label={ts.barLess(hpLabel(bar))} title={ts.barLess(hpLabel(bar))} onClick={() => void step(-1)} data-testid="board-token-panel-less">
+              <Ico name="minus" />
+            </button>
+          )}
+          <span className="board-token-hud-val" data-testid="board-token-panel-value">
+            <span className="vtt-pill-fill" style={{ width: `${Math.round(fill * 100)}%` }} />
+            <span className="vtt-pill-num">
+              {bar.current} / {bar.max}
+            </span>
+          </span>
+          {stepper && (
+            <button type="button" aria-label={ts.barMore(hpLabel(bar))} title={ts.barMore(hpLabel(bar))} onClick={() => void step(1)} data-testid="board-token-panel-more">
+              <Ico name="plus" />
+            </button>
+          )}
+        </div>
       )}
-      {!master && <p className="board-token-panel-hint">{movable ? (coarse() ? ps.moveTouch : ps.move) : ps.noMove}</p>}
+      {master && (
+        <div className="board-token-hud-col" data-hud="right" ref={moreBtn}>
+          <button type="button" className={`vtt-btn is-compact ${btnCls}`} aria-label={ps.more} title={ps.more} aria-haspopup="menu" aria-expanded={menu !== "closed"} onClick={(e) => openMenu(e.detail === 0)} data-testid="board-token-panel-menu">
+            <Ico name="more" />
+          </button>
+          {menu !== "closed" && (
+            <div className="vtt-menu board-token-hud-menu" role="menu" aria-label={ps.more} ref={menuBox} onKeyDown={menuKey} data-testid="board-token-panel-menu-list">
+              <p className="vtt-menu-note board-token-hud-name" role="presentation">
+                {name}
+              </p>
+              {menu === "ask" ? (
+                <div className="board-token-hud-ask" role="group" aria-label={ps.removeAsk(name)}>
+                  <p>{ps.removeAsk(name)}</p>
+                  <div>
+                    <button type="button" role="menuitem" className="vtt-btn" onClick={() => setMenu("open")} data-testid="board-token-panel-remove-no">
+                      {ps.removeNo}
+                    </button>
+                    <button type="button" role="menuitem" className="vtt-btn is-danger" onClick={() => run(onRemove)} data-testid="board-token-panel-remove-yes">
+                      <Ico name="trash" />
+                      {ps.removeYes}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {seen && !bar && <p className="vtt-menu-note">{ps.noBar}</p>}
+                  <button type="button" role="menuitem" className="vtt-menu-item" title={ps.settingsTitle} onClick={() => run(onSettings)} data-testid="board-token-panel-settings">
+                    <Ico name="gear" />
+                    <span>{ps.settingsShort}</span>
+                  </button>
+                  {onMaker && (
+                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.maker} onClick={() => run(onMaker)} data-testid="board-token-panel-maker">
+                      <Ico name="image" />
+                      <span>{ps.makerShort}</span>
+                    </button>
+                  )}
+                  <div className="board-token-hud-size" role="group" aria-label={`${ps.size}: ${ts.cells(token.size)}`}>
+                    <span>{ps.size}</span>
+                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeLess} title={ps.sizeLess} disabled={token.size <= MIN_SIZE} onClick={() => onSize(token.size - 1)} data-testid="board-token-panel-size-less">
+                      <Ico name="minus" />
+                    </button>
+                    <span className="board-token-hud-size-value" data-testid="board-token-panel-size">
+                      {ts.cells(token.size)}
+                    </span>
+                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeMore} title={ps.sizeMore} disabled={token.size >= MAX_SIZE} onClick={() => onSize(token.size + 1)} data-testid="board-token-panel-size-more">
+                      <Ico name="plus" />
+                    </button>
+                  </div>
+                  {onInitiative && (
+                    <button type="button" role="menuitem" className="vtt-menu-item" title={ts.addInitiativeTitle} onClick={() => run(onInitiative)} data-testid="board-token-panel-initiative">
+                      <Ico name="list" />
+                      <span>{ps.initiativeShort}</span>
+                    </button>
+                  )}
+                  <hr className="vtt-menu-sep" role="separator" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="vtt-menu-item is-danger"
+                    title={ps.removeTitle}
+                    onClick={(e) => {
+                      setMenu("ask");
+                      if (e.detail === 0) window.requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true }));
+                    }}
+                    data-testid="board-token-panel-remove"
+                  >
+                    <Ico name="trash" />
+                    <span>{ps.remove}</span>
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {onClose && <VttButton icon="close" label={ps.close} compact onClick={onClose} className="board-token-hud-close" testId="board-token-panel-close" />}
     </section>
   );
 }

@@ -59,11 +59,13 @@ async function openBoard(app, page, query = "") {
 
 async function openMaker(app, page) {
   await app.select("g1");
-  // A card becomes a token by the selection's tool; a token's settings are its panel's.
-  const settings = page.getByTestId("board-token-panel-settings");
-  await expect(settings.or(page.getByTestId("board-tool-token"))).toBeVisible();
-  if (await settings.isVisible()) await settings.click();
-  else await page.getByTestId("board-tool-token").click();
+  // A card becomes a token by the selection's tool; a token's settings are its HUD's ⋯.
+  const more = page.getByTestId("board-token-panel-menu");
+  await expect(more.or(page.getByTestId("board-tool-token"))).toBeVisible();
+  if (await more.isVisible()) {
+    await more.click();
+    await page.getByTestId("board-token-panel-settings").click();
+  } else await page.getByTestId("board-tool-token").click();
   await expect(page.getByTestId("board-token-dialog")).toBeVisible();
   await page.getByTestId("board-token-make").click();
   const maker = page.getByTestId("board-token-maker");

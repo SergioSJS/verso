@@ -86,18 +86,24 @@ describe("A door in Play (the gate's D1)", () => {
   });
 });
 
-describe("A token's panel beside it (the gate's D3)", () => {
-  test("goes right of the token, clear of its plate", () => {
-    const at = pp.placePanel({ left: 100, top: 200, width: 32, height: 32 }, 1500, 1000);
-    assert.equal(at.left, 100 + 32 + 60);
-    assert.equal(at.top, 200);
+describe("A token's HUD round it (the gate's D3; its card replaced, 2026-11-18)", () => {
+  const S = { btn: 32, left: 2, right: 1, pill: { width: 110, height: 32 } };
+  test("its columns right beside the token, the pill above it", () => {
+    const at = pp.placeHud({ left: 100, top: 200, width: 32, height: 32 }, 1500, 1000, S);
+    assert.equal(at.mode, "ring");
+    assert.equal(at.left.x, 100 - 6 - 32);
+    assert.equal(at.right.x, 100 + 32 + 6);
+    assert.equal(at.pill.y, 200 - 6 - 32);
   });
-  test("goes left where the right would leave the pane, and stays 8 px inside", () => {
-    const at = pp.placePanel({ left: 1400, top: 990, width: 32, height: 32 }, 1500, 1000);
-    assert.ok(at.left + 264 <= 1400, "left of the token");
-    assert.ok(at.top >= 8 && at.top <= 1000 - 380);
-    const tight = pp.placePanel({ left: 100, top: 10, width: 32, height: 32 }, 300, 500);
-    assert.ok(tight.left >= 8 && tight.left + 264 <= 300 - 8 + 1);
+  test("near the pane's corner it goes to the other side, and stays 8 px inside", () => {
+    const at = pp.placeHud({ left: 1440, top: 950, width: 32, height: 32 }, 1500, 1000, S);
+    assert.equal(at.mode, "ring");
+    assert.ok(at.right.x + 32 <= 1440 && at.left.x + 32 <= 1440, "left of the token");
+    assert.ok(at.left.y >= 8 && at.left.y + 70 <= 1000 - 8);
+    const tight = pp.placeHud({ left: 100, top: 10, width: 32, height: 32 }, 300, 500, S);
+    assert.equal(tight.mode, "ring");
+    assert.ok(tight.pill.y >= 10 + 32, "the pill below, with no room above");
+    assert.ok(tight.pill.x >= 8 && tight.pill.x + 110 <= 300 - 8);
   });
 });
 

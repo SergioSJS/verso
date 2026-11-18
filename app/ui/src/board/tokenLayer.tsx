@@ -14,7 +14,7 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { type CSSProperties, type JSX, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type JSX, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./model";
 import { type Box, sceneOf } from "./scene";
 import { tokenBox } from "./tokenPlace";
@@ -24,7 +24,7 @@ import { hearBarStates } from "./tokenCard";
 import { type DropChoice, useDropAsk } from "./dropAsk";
 import { useTokenGone } from "./tokenGone";
 import { TokenMaker } from "./tokenMakerDialog";
-import { TokenPanel } from "./tokenPanel";
+import { TokenPanel, applyHud } from "./tokenPanel";
 import { tokenPanelStrings } from "./tokenPanelStrings";
 import { flagged } from "./maps";
 import { type MakerStrings, makerStrings } from "./tokenMakerStrings";
@@ -32,7 +32,6 @@ import { type TokenStrings, tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
 import { type View } from "./cards";
 import { type Watch } from "./mapsView";
-import { placePanel } from "./panelPlace";
 import { tokenVisionOf, withTokenVision } from "./vision";
 import { TokenVisionFields } from "./visionFields";
 import { type VisionStrings, visionStrings } from "./visionStrings";
@@ -71,12 +70,13 @@ type Deps = {
   /** The board's view as it moves, and now: the panel beside its token. */
   watch?: Watch | undefined;
   view?: RefObject<View> | undefined;
-  /** A phone's board: the panel is a sheet at its foot. */
+  /** A phone's board (its HUD is placed again when the pane changes). */
   phone?: boolean | undefined;
 };
 
-/** Where and how the play view shows a token's panel. */
-export type PanelExtra = { aside?: boolean; onClose?: () => void; style?: CSSProperties; className?: string | undefined; fogged?: boolean; panelRef?: (e: HTMLElement | null) => void };
+/** Where and how the play view shows a token's HUD: `place` puts it
+ *  round its token now (after it drew). */
+export type PanelExtra = { aside?: boolean; onClose?: () => void; className?: string | undefined; fogged?: boolean; panelRef?: (e: HTMLElement | null) => void; place?: () => void };
 
 export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
@@ -227,15 +227,15 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         }}
         aside={extra.aside}
         onClose={extra.onClose}
-        style={extra.style}
         className={extra.className}
         panelRef={extra.panelRef}
+        place={extra.place}
       />
     );
   };
-  // The selected token's panel, in place of Excalidraw's shape properties,
-  // beside the token (the gate's D3: it lay at the board's foot, up to
-  // 900 px from it); it follows the view without drawing React again.
+  // The selected token's HUD, in place of Excalidraw's shape properties,
+  // round the token (the gate's D3, then the maintainer's 2026-11-18: no
+  // card over the map); it follows the view without drawing React again.
   const panelEl = useRef<HTMLElement | null>(null);
   // And a ring round it, the accent's 2 px circle as in Play (the gate's D19).
   const ringEl = useRef<HTMLSpanElement | null>(null);
@@ -253,11 +253,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       ring.style.width = `${Math.round(box.width + 8)}px`;
       ring.style.height = `${Math.round(box.height + 8)}px`;
     }
-    if (!el || phone) return;
-    const at = placePanel(box, v.width, v.height);
-    el.style.left = `${Math.round(at.left)}px`;
-    el.style.top = `${Math.round(at.top)}px`;
-    el.style.bottom = "auto";
+    applyHud(el, box, v.width, v.height);
   };
   const placeRef = useRef(placeAt);
   placeRef.current = placeAt;
@@ -266,7 +262,12 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   useLayoutEffect(() => {
     if (view?.current) placeRef.current(view.current);
   }, [selBox?.x, selBox?.y, selBox?.width, selBox?.height, phone]);
-  const tokenPanel = sel && data && selToken ? panelFor(sel.id, { panelRef: (e) => void (panelEl.current = e), className: phone ? undefined : "is-beside" }) : null;
+  // Esc on the HUD (or the strip's ×) lets the token go, the keys back on the board.
+  const letGo = (): void => {
+    api.current?.updateScene({ appState: { selectedElementIds: {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
+    panelEl.current?.closest(".board-main")?.querySelector<HTMLElement>(".board-canvas .excalidraw")?.focus({ preventScroll: true });
+  };
+  const tokenPanel = sel && data && selToken ? panelFor(sel.id, { panelRef: (e) => void (panelEl.current = e), onClose: letGo, place: () => view?.current && placeRef.current(view.current) }) : null;
   const list = useMemo(() => tokensOf(elements), [elements]);
   const panel =
     list.length > 0 ? (

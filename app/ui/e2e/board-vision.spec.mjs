@@ -168,6 +168,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await furnish(app, "owner");
       await openBoard(app, [scene(), MAP, HERO]);
       await app.select("t1");
+      await page.getByTestId("board-token-panel-menu").click();
       await page.getByTestId("board-token-panel-settings").click();
       const dialog = page.getByTestId("board-token-dialog");
       await expect(dialog).toBeVisible();
@@ -178,6 +179,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-token-apply").click();
       await expect.poll(async () => (await nodeOf(app, "t1")).verso.token.vision, { timeout: 8000 }).toEqual({ range: 30, angle: 90, facing: 180 });
       await app.select("t1");
+      await page.getByTestId("board-token-panel-menu").click();
       await page.getByTestId("board-token-panel-settings").click();
       await page.getByTestId("board-token-vision-range").fill("");
       await page.getByTestId("board-token-vision-angle").fill("360");
