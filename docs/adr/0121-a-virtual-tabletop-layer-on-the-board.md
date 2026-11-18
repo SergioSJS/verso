@@ -579,6 +579,13 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    board*; a player is shown her note, her bar and how she moves it. Every
    write is judged by the server as before.
 
+   `[DECIDED 2026-11-17]` **(b) a token's bar is changed in its panel and a
+   token is never "entered"** (the maintainer, answering the redesign's
+   question (b), item 13's "Prepare and Play"): the decided "a click on the
+   bar edits the note's tracker" stands, through the panel; T4's chosen (10)
+   "the bar's buttons are there only while the token is entered" is
+   replaced.
+
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
    permissões restritas, não faz sentido ficar tudo liberado; o objetivo é
@@ -2564,6 +2571,34 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     waits for a scene) and `e2e-server/board-play-window.spec.mjs` (a real
     server: the game master opens the window for Bruno, it shows his scene
     with nothing hidden anywhere in the page, a bring moves it).
+
+    **Prepare and Play (the table's redesign, 2026-11-17).** A design review
+    (`~/.cache/verso-kit/fable-vtt-direction-2026-11-17.md`, after the
+    real-server QA of the same day) found that playing happened inside a
+    drawing editor: a token is an Excalidraw embeddable, so a click opened
+    shape properties, a selection drew resize handles, a second click
+    "entered" it and lifted the cards over the grid, the fog and the walls.
+    Its direction: **two named modes of the same board** — *Preparar*, the
+    board as it is (build the scene, its grid, walls, fog, tokens), and
+    *Jogar*, this play view made the table, where only game objects answer
+    the pointer (tokens, door buttons, the empty map) — and one fixed order
+    of layers on both. Four questions were the maintainer's, **answered on
+    2026-11-17**:
+    - **(a) A table player opens a board with a scene straight into Jogar.**
+      `[DECIDED 2026-11-17]` (the maintainer: *"sim"*).
+    - **(b) A token's bar is changed in its panel, and a token is never
+      "entered".** `[DECIDED 2026-11-17]` (*"sim"*); item 4's decided text,
+      "a click on the bar edits the note's tracker", is kept by the panel;
+      only the mechanism of item 4's "As built (T4)" (10) changes.
+    - **(c) A note dropped inside a scene: Verso asks each time "token or
+      card?"** (a small choice at the drop, remembered for that drop only).
+      `[DECIDED 2026-11-17]` (not the review's "a token at once").
+    - **(d) No initiative strip in Jogar.** `[DECIDED 2026-11-17]` (the
+      maintainer: initiative is of low priority; nothing is added to it or
+      polished now). The list stays in the Table panel (Q9).
+    Also changed, as-built text rather than a decision: *"Esc gives the
+    board back"* (T7a) becomes *"Esc lets go of the tool, then the
+    selection, and never leaves Jogar"* (a stray key lost the table).
 
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
