@@ -3048,6 +3048,20 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     Jogar (Régua, Paredes, Névoa) opens on the board and returns to Jogar on
     Done; the wheel, Ctrl/⌘ with the wheel and a pinch zoom in every tool and
     in Jogar; the ruler's bar is one line.
+    **Short of room (the real round of 2026-11-18, final shots).** The game
+    master's where line never ends in an ellipsis that hides every name: its
+    words *Nesta cena:* / *Em outra:* give way to an icon each, then the line
+    becomes one chip (*2 aqui · 1 fora*) that opens the list of names, each
+    a way there; only then do the bar's icons go behind ⋯. A phone's bar
+    starts as the chip (no longer the names behind ⋯), and has no chip while
+    nobody is listed. The player window hides the pane's tabs and its board
+    host does not isolate its layers, so no chrome of the app paints over
+    Jogar's bar. A selected token's HP pill keeps clear of the other tokens
+    and their name plates (it slides along its token, else goes below it and
+    below its own plate), and its columns keep a gap from its own plate. On
+    a phone, the game master's *Vendo como* keeps the token's name on its
+    bar beside *Ver tudo* (*Vendo como* gives way first, the name is
+    shortened last); the ghost count stays on the line under it.
     **The player window and the map**: *Ver como jogador* and the lens are
     served the map as that player is (`table_fog_map`, `table_fog_tiles_get`,
     `table_pauses`, the initiative), with its fog; a map that cannot be

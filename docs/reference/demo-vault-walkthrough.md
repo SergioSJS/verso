@@ -2615,6 +2615,15 @@ In a copy of the test world on a server's table, the game master in one window a
 8. With Régua, Paredes, Névoa or Teleporte on, the plain mouse wheel zooms the board around the pointer, as in Jogar; with none on, the wheel pans as Excalidraw does. With the right panel open, the board's search is not over the map; ⌘F (Ctrl+F) brings it back. Level: H (`e2e/board-table-bar.spec.mjs`), A.
 9. In Portuguese, open a statblock of each built-in layout: every field is labelled in Portuguese (*PV atuais*, *CA*, *Deslocamento*); the Ironsworn layout uses the TriEditora terms. Level: H.
 
+## The final shots' fixes: the player window's bar, the where chip, the HUD by the plates, Vendo como on a phone (lesson 20, ADR 0121 items 4 and 13, 2026-11-18)
+
+At a server's table, the game master in one window (1500 × 1000, then a phone at 390 × 844) and two players:
+
+1. Open the player window (`/v/<token>`) on a board with two scenes: its bar shows the scene's menu and *Vendo como …* whole; no tab (*Cripta dos Sussu… ×*) is drawn over it. Level: H (`e2e/board-play-window.spec.mjs`, `e2e-server/board-play-window.spec.mjs`), A.
+2. In Jogar with the right panel open at 1500 px, with players in this and other scenes: the bar's line shows every name, with an icon in place of *Nesta cena:* / *Em outra:* when short of room; narrower, it is one chip (*1 aqui · 2 fora*) whose list names each player, a click on a name taking you there. On a phone the bar shows the chip, its list a sheet. Level: H (`e2e/board-where.spec.mjs`, `test/where.test.mjs`), A.
+3. On a phone in Jogar, select a token with a neighbour one cell up and right: the HP pill never covers the neighbour or its name plate (it moves along its token, or under it), and the HUD's buttons keep a gap from the token's own plate (*Goblin 1 / PV atuais*). Level: H (`e2e/board-play-crowd.spec.mjs`, `test/tokenHud.test.mjs`), A.
+4. On a phone as game master, tap a token in a vision scene: *Vendo como* keeps the token's name on its bar beside *Ver tudo*, shortened if long; the ghost count is on the line under it. Level: H (`e2e/board-play-crowd.spec.mjs`), A.
+
 ## Jogar draws the scene's drawings and annotations (lesson 20, ADR 0121 item 13, P1-3, 2026-11-18)
 
 At a table on a server, the game master in one window and a player (Ana, who edits the board) in a second one:
