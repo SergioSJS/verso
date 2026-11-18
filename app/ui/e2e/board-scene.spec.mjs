@@ -170,3 +170,56 @@ test(`a big scene is drawn in bounded time (measured${size ? ", phone size" : ""
   process.stdout.write(`${said}\n`);
   for (const t of times) expect(t).toBeLessThan(250);
 });
+
+// A scene's map stays where its grid and walls were drawn on it (the
+// maintainer's test of 2026-11-18: dragged 160 px in Preparar). A press on
+// it selects it and never drags it; an arrow key does not nudge it; a drag
+// of a selection holding it carries the rest and leaves the map.
+test.describe("a scene's map is never dragged", () => {
+  const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0] }, map: "foto", anchor: { size: [800, 600], box: [0, 0, 800, 600] } };
+  const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };
+  const at = async (app, id) => {
+    const e = (await app.scene()).find((x) => x.id === id);
+    return [e.x, e.y];
+  };
+  const selected = (app) => app.page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds));
+
+  test("a drag on the map selects it and leaves it in place", async ({ app, page }) => {
+    await openBoard(app, [group, MAP, CARD]);
+    const from = await app.toPage(500, 400);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 160, from.y + 40, { steps: 10 });
+    await page.mouse.up();
+    expect(await selected(app)).toEqual(["foto"]);
+    expect(await at(app, "foto")).toEqual([0, 0]);
+    // A card over the map is still dragged as before.
+    const card = await app.centerOf("nota");
+    await page.mouse.move(card.x, card.y);
+    await page.mouse.down();
+    await page.mouse.move(card.x + 100, card.y, { steps: 10 });
+    await page.mouse.up();
+    await expect.poll(async () => (await at(app, "nota"))[0]).not.toBe(CARD.x);
+    expect(await at(app, "foto")).toEqual([0, 0]);
+  });
+
+  test("an arrow key does not nudge the map; a selection holding it is dragged without it", async ({ app, page }) => {
+    await openBoard(app, [group, MAP, CARD]);
+    await app.select("foto");
+    await page.locator(".board-canvas .excalidraw").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Shift+ArrowDown");
+    expect(await at(app, "foto")).toEqual([0, 0]);
+    await app.select("foto", "nota");
+    const card = await app.centerOf("nota");
+    await page.mouse.move(card.x, card.y);
+    await page.mouse.down();
+    await page.mouse.move(card.x + 100, card.y + 50, { steps: 10 });
+    await page.mouse.up();
+    await expect.poll(async () => (await at(app, "nota"))[0]).not.toBe(CARD.x);
+    expect(await at(app, "foto")).toEqual([0, 0]);
+    // Saved so: the map's node where it was.
+    await bySave(async () => (await nodeOf(app, "nota")).x !== CARD.x);
+    expect([(await nodeOf(app, "foto")).x, (await nodeOf(app, "foto")).y]).toEqual([0, 0]);
+  });
+});

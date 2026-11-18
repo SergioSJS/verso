@@ -24,13 +24,18 @@
 //   on a token selects it (its panel) and never drags it: a player's drag
 //   on the board was never sent (the real-server QA, 2026-11-17, M1); she
 //   moves her token in Play, or by the arrows, both judged by the server;
+// - in any window a map card inside a scene is never dragged, nudged by an
+//   arrow key or carried by a selection's drag (pressHit.ts): it moves only
+//   by the scene dialog's align tools (the maintainer's test, 2026-11-18);
 // - a double click on a token opens its note beside the board.
 
 import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { isBarePicture } from "./cards";
 import { type El, isMap, isNode, nodeData } from "./model";
+import { isMapInScene, topHit, withoutMaps } from "./pressHit";
 import { sceneOf } from "./scene";
 import { isToken, tokenNote } from "./token";
 import { type BoardHost } from "./types";
@@ -40,6 +45,10 @@ const inside = (e: { x: number; y: number; width: number; height: number }, f: {
   const cy = e.y + e.height / 2;
   return cx >= f.x && cy >= f.y && cx <= f.x + f.width && cy <= f.y + f.height;
 };
+
+/** Where a key is typed, not a command of the board's. */
+export const typing = (t: EventTarget | null): boolean =>
+  t instanceof HTMLElement && (t.isContentEditable || !!t.closest(".board-card-editor") || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button", "range"].includes(t.type)));
 
 /** What the guard does to an element: never entered; also no handles. */
 export function guardOf(e: El, els: readonly El[], host: BoardHost): { enter: boolean; handles: boolean } {
@@ -100,27 +109,95 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
     return blockEnter ? null : entered;
   };
 
-  // A press on a token by a window that does not run the scene: selected,
-  // never dragged (its own listener, before Excalidraw's).
+  // A press on a token by a window that does not run the scene, and a
+  // press on a map card inside a scene by any window: selected, never
+  // dragged (its own listener, before Excalidraw's). A drag of a selection
+  // that holds such a map leaves the map behind. A finger kept from
+  // Excalidraw is handed to it after all when a second one comes down: a
+  // pinch that starts on the map still zooms.
   useEffect(() => {
     const el = container.current;
     if (!el) return;
+    const ours = new WeakSet<Event>();
+    let held: { id: number; x: number; y: number; target: EventTarget } | null = null;
+    const replay = (h: { id: number; x: number; y: number; target: EventTarget }): void => {
+      const ev = new PointerEvent("pointerdown", { pointerId: h.id, pointerType: "touch", isPrimary: true, clientX: h.x, clientY: h.y, button: 0, buttons: 1, bubbles: true, cancelable: true, composed: true });
+      ours.add(ev);
+      h.target.dispatchEvent(ev);
+    };
     const down = (e: PointerEvent): void => {
-      if (runsRef.current || (e.button !== 0 && e.pointerType === "mouse")) return;
+      if (ours.has(e) || (e.button !== 0 && e.pointerType === "mouse")) return;
       const a = api.current;
       if (!a || !(e.target instanceof HTMLCanvasElement)) return;
+      if (e.pointerType === "touch" && held && held.id !== e.pointerId) {
+        const h = held;
+        held = null;
+        replay(h);
+        return;
+      }
       const st = a.getAppState();
       if (st.activeTool.type !== "selection") return;
       const p = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, st);
-      const hit = [...els()].reverse().find((x) => x.type === "embeddable" && isToken(nodeData(x)) && p.x >= x.x && p.x <= x.x + x.width && p.y >= x.y && p.y <= x.y + x.height);
-      if (!hit) return;
+      const all = els();
+      const token = runsRef.current ? undefined : [...all].reverse().find((x) => x.type === "embeddable" && isToken(nodeData(x)) && p.x >= x.x && p.x <= x.x + x.width && p.y >= x.y && p.y <= x.y + x.height);
+      const top = token ? undefined : topHit(all, p);
+      const map = top && isMapInScene(top, all, host.lang) ? top : undefined;
+      const hit = token ?? map;
+      if (!hit) {
+        // A selection dragged or pressed: its maps inside a scene let go first.
+        const ids = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+        const kept = withoutMaps(ids, all, host.lang);
+        if (kept) flushSync(() => a.updateScene({ appState: { selectedElementIds: Object.fromEntries(kept.map((k) => [k, true])) } as never, captureUpdate: CaptureUpdateAction.NEVER }));
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
-      a.updateScene({ appState: { selectedElementIds: { [hit.id]: true }, croppingElementId: hit.id } as never, captureUpdate: CaptureUpdateAction.NEVER });
+      if (e.pointerType === "touch") held = { id: e.pointerId, x: e.clientX, y: e.clientY, target: e.target };
+      // ⇧ adds the map to the selection, or takes it out, as Excalidraw would.
+      const was = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+      const next = map && e.shiftKey ? (was.includes(hit.id) ? was.filter((k) => k !== hit.id) : [...was, hit.id]) : [hit.id];
+      a.updateScene({ appState: { selectedElementIds: Object.fromEntries(next.map((k) => [k, true])), croppingElementId: next.length === 1 ? next[0] : null } as never, captureUpdate: CaptureUpdateAction.NEVER });
+    };
+    const move = (e: PointerEvent): void => {
+      if (held && held.id === e.pointerId) held = { ...held, x: e.clientX, y: e.clientY };
+    };
+    const up = (e: PointerEvent): void => {
+      if (held && held.id === e.pointerId) held = null;
+    };
+    // An arrow key nudges what is selected: never a map inside a scene.
+    const key = (e: KeyboardEvent): void => {
+      if (!e.key.startsWith("Arrow") || typing(e.target)) return;
+      const a = api.current;
+      if (!a) return;
+      const st = a.getAppState();
+      if (st.editingTextElement) return;
+      const ids = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+      if (ids.length === 0) return;
+      const all = els();
+      const byId = new Map(all.map((x) => [x.id, x] as const));
+      const maps = ids.filter((id) => isMapInScene(byId.get(id), all, host.lang));
+      if (maps.length === 0) return;
+      if (maps.length === ids.length) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const kept = ids.filter((id) => !maps.includes(id));
+      flushSync(() => a.updateScene({ appState: { selectedElementIds: Object.fromEntries(kept.map((k) => [k, true])) } as never, captureUpdate: CaptureUpdateAction.NEVER }));
     };
     el.addEventListener("pointerdown", down, true);
-    return () => el.removeEventListener("pointerdown", down, true);
-  }, [api, container]);
+    el.addEventListener("pointermove", move, true);
+    el.addEventListener("pointerup", up, true);
+    el.addEventListener("pointercancel", up, true);
+    el.addEventListener("keydown", key, true);
+    return () => {
+      el.removeEventListener("pointerdown", down, true);
+      el.removeEventListener("pointermove", move, true);
+      el.removeEventListener("pointerup", up, true);
+      el.removeEventListener("pointercancel", up, true);
+      el.removeEventListener("keydown", key, true);
+    };
+  }, [api, container, host]);
 
   const dblclick = (hit: El): boolean => {
     const n = nodeData(hit);
