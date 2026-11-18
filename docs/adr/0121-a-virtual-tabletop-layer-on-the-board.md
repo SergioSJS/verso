@@ -353,6 +353,34 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    share, `share_board::text_in`) are a writer's and were not changed. Not
    built: T0b (the projection's move to `verso-core`).
 
+   **As built (polish on a real map, 2026-11-17).** The maintainer's first
+   real map (2048 × 1536, square grid of 64) showed the `auto` look as a
+   thick double white line. Now the grid is one line, no halo
+   (`app/ui/src/board/gridInk.ts`): `auto` is white over a dark map and
+   near-black over a light one, the map's mean relative luminance read once
+   per picture at 24 × 24 from its bytes (`mapLight.ts`; a map a window
+   cannot read, a player's served as tiles, counts as dark), at the least
+   opacity that keeps the line at 3:1 against that mean, never under the
+   scene's own `opacity`. *Chosen in the code* — a reading of item 16's
+   "grid contrast over any map at the 3:1 floor": the floor is held against
+   the map's **mean** colour, not against every pixel of it (which only a
+   halo could do, and the halo is what was refused); `[PROPOSED]` for the
+   maintainer. `width` counts the screen's pixels on a screen of up to two
+   pixels a point (scaled past it), 1 being one device pixel; straight
+   lines are put on a pixel's middle, crisp at any zoom; a new grid's
+   `opacity` is 0.35. The scene's dialog is ordered by what a game master
+   changes most (shown, *Fina / Média / Grossa*, opacity, colour, then the
+   cell and aligning by clicks, the type and start, measures, snapping and
+   numbers), and a **scene bar** (*Cena e grade…*, *Paredes*) sits above
+   the scene's corner after its name for who runs it, under the board's
+   toolbars when that edge is out of view; *Cena e grade…* is also a
+   toolbar button whenever the board has a scene, and a phone's sheet verb.
+   The drift check: the picture's SHA-256 is computed in plain code where
+   `crypto.subtle` is missing (a window over plain HTTP; the same digest),
+   and a hash that could not be computed (null) no longer counts as
+   another picture — it hid the grid of an untouched scene (*Chosen in the
+   code*, reverses T1's "fails closed" for that one case).
+
 3. **Ruler.** `[PROPOSED]` Measure in the grid's units around corners,
    shared live as a presence (as the laser is), never written; kept
    measurements and area templates (line, cone, circle) later, as drawn
@@ -538,6 +566,18 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    low zoom (item 16; a token is its cells' size at any zoom); the token
    maker (T4b, built the same day, item 19); players moving their own tokens (T10); a tracker kept in
    an inherited sheet (the note's own statblock is read).
+
+   **As built (the token's panel, 2026-11-17).** A selected token no longer
+   shows Excalidraw's shape properties (stroke, fill, line width: nothing a
+   token has); `app/ui/src/board/tokenPanel.tsx` stands in their place (at
+   the board's foot on the left, a sheet at a phone's foot): the name and
+   *Abrir a nota*, the bar (labelled *PV* / *HP* when its key is a hit
+   points key, else the sheet's label) with − and +, and for who runs the
+   scene the size in cells (− +), the name for who does not see the note
+   with *Definir…*, *Pôr na iniciativa*, hiding it from the players (the
+   card's secret mark), *Ajustes do token…*, the token maker and *Tirar do
+   board*; a player is shown her note, her bar and how she moves it. Every
+   write is judged by the server as before.
 
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
@@ -1422,6 +1462,19 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    format says; (14) the folder's name is the file's, made fit, then "Name
    2"; the board is opened after the import.
 
+   **As built (the walls outside the editor, 2026-11-17).** The game
+   master's window (who may open the editor) draws the walls and doors
+   outside it too (`wallsDraw.ts` `drawWallsSeen`: thin cyan walls, a door
+   thicker in its state's colour, dotted or dashed as in the editor), with a
+   round button on each door's middle (`doorButtons.tsx`: its state as an
+   icon and as words — shut, open, locked, secret) that opens a shut door
+   (a locked one is unlocked, as the editor's toggle) or shuts an open one,
+   through the same write as the editor (the table's server at a table, the
+   file elsewhere). On by default; *Paredes* on the scene's bar (a phone:
+   *Mostrar paredes*) hides them in this window only, never written.
+   Nothing a player is served changed. A wall is said by its kind, state
+   and length in cells, never by coordinates.
+
 8. **Manual fog.** `[PROPOSED]` tools: the game master covers and reveals
    with rectangle, polygon, brush and cells (room-from-walls once walls
    exist), "cover all", "reveal all"; half-transparent to the game master,
@@ -1761,6 +1814,27 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    what to do now (a phone: a sheet at the foot, the same order); the
    strokes and what they write are unchanged.
 
+   **As built (fix, 2026-11-17): a player's own token on every read path**
+   (found by QA on a real `verso serve`: after a reload her own token at
+   the fog's edge was gone). The room judged the fog with her tokens
+   exempt (I3), but a player who only *reads* the board was served
+   everything else through the reader's projection
+   (`canvas_secret::project`), which judged the fog for nobody. The core's
+   reader projection now takes the same `own` predicate
+   (`canvas_secret::project_own`, `Workspace::reader_read_text_own`,
+   `reader_read_file_own`, `reader_view_own`), and every such path passes
+   `Veil::moves_token`: `read_text` and `read_file_text`
+   (`campaign_serve::read_veiled`), her read-only shadow's base and
+   revision (`collab_players_read::reader_file`), the file synced to her
+   device and the hash its log tells (`readers::reader_view_in`,
+   `readers::read`), and the search's excerpt. A note the whole table
+   edits (`whole: "edit"`, no row) counts as hers, as item 5 says
+   (`NodeSet::of`: her row, else the whole table's). Canaries against a
+   real server (`tests_board_fog.rs`), each seen failing first:
+   `a_players_own_token_touching_the_fog_stays_served_in_her_read_only_shadow`,
+   `…_in_the_board_she_reads`, `…_in_the_board_she_syncs`, and
+   `a_note_the_whole_table_edits_makes_its_token_every_players_own_under_the_fog`.
+
 9. **The map picture under fog.** `[DECIDED 2026-11-15] Q6` — **(b) with
    (b2), as recommended** (the maintainer: *"concordo com sua sugestão, so
    nao sei se png seria o melhor formato, ja que fica grande"*). (a), served
@@ -1977,6 +2051,22 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    picture's pixels past its scene's box covered; the players' picture named
    by the game master (no name convention); the play view's and board's
    refused move said in a short visible line as well as politely.
+
+   **As built (tiles in parts, 2026-11-17).** The game master's window sent
+   every tile of the test map (65, PNG) in one `table_fog_tiles_put` of
+   3.1 MB, which the server refuses past 1 MB a message
+   (`inflight::SMALL`), and a player saw black. `cutPicture` now hands a
+   part over before the tile that would carry it past 880 kB of base64;
+   measured against a real `verso serve`: 16 parts, the largest 795 kB,
+   ready 2.2 s after the game master opened the board; the player's map
+   drawn from its tiles 1.2 s after she opened it. Only the game master's
+   own window cuts (a co-game-master's was refused, item 22, and showed
+   the server's English words; a failure now says what to do, the server's
+   words go to the log). A player whose map's tiles are missing is told so
+   on the scene and in the play view; her own token under fog is cut out
+   round. The game master's fog is hatched with a light edge. The scene's
+   canvas (grid, fog, walls) stays above the map card while a card is
+   entered (the cards' layer rose over it).
 
 10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
     unlimited, `angle`; darkvision, item 11); walls stop it.

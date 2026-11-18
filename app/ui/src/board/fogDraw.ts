@@ -6,7 +6,8 @@
 // canvas, once per frame and only when the view or the fog changed:
 //
 // - to the game master, his strokes as he painted them, half transparent
-//   (he sees the map under them), on a canvas of the view's size;
+//   (he sees the map under them), hatched and with a light edge so that
+//   what is covered is told from a dark map, on a canvas of the view's size;
 // - to a player, the squares she is served, solid, as one small picture
 //   (a pixel a square) scaled to the scene — never a shape per square.
 //   Under them she was served nothing anyway: the fog drawn is the edge of
@@ -23,9 +24,71 @@ export type FogDrawn =
 
 const FOG = "rgb(28,30,40)";
 /** How opaque the game master's fog is: he sees the map through it. */
-const GM_ALPHA = 0.55;
+const GM_ALPHA = 0.58;
+/** The game master's fog is told from a dark map by more than its shade:
+ *  light diagonal hatching inside, and a light edge round it. */
+const HATCH = "rgba(214,222,255,0.2)";
+const EDGE = "rgba(251,191,36,0.95)";
 
 let off: HTMLCanvasElement | null = null;
+let rim: HTMLCanvasElement | null = null;
+let hatch: { dpr: number; pattern: CanvasPattern } | null = null;
+
+/** Diagonal lines every 12 points, as a pattern. */
+function hatchOf(c: CanvasRenderingContext2D, dpr: number): CanvasPattern | null {
+  if (hatch && hatch.dpr === dpr) return hatch.pattern;
+  const n = Math.max(1, Math.round(12 * dpr));
+  const t = document.createElement("canvas");
+  t.width = n;
+  t.height = n;
+  const g = t.getContext("2d");
+  if (!g) return null;
+  g.strokeStyle = HATCH;
+  g.lineWidth = Math.max(1, dpr);
+  g.beginPath();
+  g.moveTo(-1, n + 1);
+  g.lineTo(n + 1, -1);
+  g.stroke();
+  const p = c.createPattern(t, "repeat");
+  if (p) hatch = { dpr, pattern: p };
+  return p;
+}
+
+/** The game master's fog (composed on `mask`) drawn on `ctx`: the veil,
+ *  hatched, then a light edge just outside it. */
+function gmFog(ctx: CanvasRenderingContext2D, mask: HTMLCanvasElement, dpr: number): void {
+  const m = mask.getContext("2d");
+  const p = m ? hatchOf(m, dpr) : null;
+  if (m && p) {
+    m.save();
+    m.globalCompositeOperation = "source-atop";
+    m.fillStyle = p;
+    m.fillRect(0, 0, mask.width, mask.height);
+    m.restore();
+  }
+  ctx.save();
+  ctx.globalAlpha = GM_ALPHA;
+  ctx.drawImage(mask, 0, 0);
+  ctx.restore();
+  rim ??= document.createElement("canvas");
+  if (rim.width !== mask.width || rim.height !== mask.height) {
+    rim.width = mask.width;
+    rim.height = mask.height;
+  }
+  const r = rim.getContext("2d");
+  if (!r) return;
+  const d = Math.max(1, Math.round(1.5 * dpr));
+  r.clearRect(0, 0, rim.width, rim.height);
+  r.globalCompositeOperation = "source-over";
+  for (const [x, y] of [[d, 0], [-d, 0], [0, d], [0, -d]] as const) r.drawImage(mask, x, y);
+  r.globalCompositeOperation = "destination-out";
+  r.drawImage(mask, 0, 0);
+  r.globalCompositeOperation = "source-in";
+  r.fillStyle = EDGE;
+  r.fillRect(0, 0, rim.width, rim.height);
+  r.globalCompositeOperation = "source-over";
+  ctx.drawImage(rim, 0, 0);
+}
 
 function path(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => number, Y: (y: number) => number, z: number): void {
   c.beginPath();
@@ -91,10 +154,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
         path(c, o, X, Y, z);
       }
       c.restore();
-      ctx.save();
-      ctx.globalAlpha = GM_ALPHA;
-      ctx.drawImage(off, 0, 0);
-      ctx.restore();
+      gmFog(ctx, off, dpr);
       continue;
     }
     ctx.save();
@@ -111,7 +171,16 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
       ctx.drawImage(q.image, sx(b.x), sy(b.y), q.cols * q.step * z, q.rows * q.step * z);
     }
     // Her own tokens: hers to see wherever they stand.
-    for (const t of s.own) ctx.clearRect(sx(t.x), sy(t.y), t.width * z, t.height * z);
+    // Round, as a token is drawn: a square hole showed the board's paper in
+    // its corners.
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "#000";
+    for (const t of s.own) {
+      ctx.beginPath();
+      ctx.ellipse(sx(t.x + t.width / 2), sy(t.y + t.height / 2), (t.width * z) / 2, (t.height * z) / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
     ctx.restore();
   }
   return typeof performance !== "undefined" ? performance.now() - t0 : 0;

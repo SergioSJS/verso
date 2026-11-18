@@ -20,6 +20,7 @@ import { type PlayStrings } from "./playStrings";
 import { type El } from "./model";
 import { isHidden } from "./hidden";
 import { drawGrids } from "./sceneDraw";
+import { lightOf } from "./mapLight";
 import { drawFogs } from "./fogDraw";
 import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
@@ -136,6 +137,13 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
   // was let go until the board holds it there (or the room said no).
   const grab = useRef<{ id: string; x: number; y: number; on: boolean } | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
+  // The map's brightness, for the grid's automatic ink (gridInk.ts).
+  const [light, setLight] = useState<number | null>(null);
+  const mapFile = scene.map?.file ?? null;
+  useEffect(() => {
+    setLight(null);
+    if (mapFile && host.exists(mapFile)) void lightOf(host.fileSrc(mapFile)).then(setLight);
+  }, [mapFile, host]);
   const [landed, setLanded] = useState<{ id: string; x: number; y: number } | null>(null);
   useEffect(() => setLanded(null), [elements, moves?.said.n]);
   const tokenDown = (e: ReactPointerEvent<HTMLDivElement>, id: string): void => {
@@ -214,14 +222,14 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
       }
       const ctx = c.getContext("2d");
       if (!ctx) return;
-      drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [] }] : [], { ...cam, width: w, height: h }, dpr);
+      drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [], light: light ?? (host.dark() ? 0.02 : 0.9) }] : [], { ...cam, width: w, height: h }, dpr);
       if (pf.drawn) drawFogs(ctx, [pf.drawn], { ...cam, width: w, height: h }, dpr);
     });
     return () => {
       if (frame.current) window.cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-  }, [cam, scene, size.current.w, size.current.h, pf.drawn]);
+  }, [cam, scene, size.current.w, size.current.h, pf.drawn, light]);
 
   const move = (next: Cam): void => onCam(next);
   const onKey = (e: React.KeyboardEvent): void => {
@@ -433,9 +441,9 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
           ))}
         </div>
       </div>
-      {!scene.map && (
+      {!scene.map && fogMap?.state !== "ready" && (
         <p className="board-play-note" role="status">
-          {ps.noMap}
+          {fogMap?.state === "missing" ? ps.mapPreparing : ps.noMap}
         </p>
       )}
       {moves?.paused && (

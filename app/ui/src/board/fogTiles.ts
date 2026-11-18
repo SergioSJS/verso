@@ -175,6 +175,13 @@ const toBase64 = (blob: Blob): Promise<string> =>
 
 const encode = (c: HTMLCanvasElement, type: string, quality?: number): Promise<Blob | null> => new Promise((resolve) => c.toBlob(resolve, type, quality));
 
+/** The most of tiles' base64 in one upload: the server takes 1 MiB a
+ *  message (`verso-server::inflight::SMALL`); the rest is the message's
+ *  JSON (the scene, the hash, the sizes). */
+export const PUT_MOST = 880_000;
+/** A tile's own JSON round its bytes (`{"level":…,"x":…,"y":…,"data":""}`). */
+const TILE_OVERHEAD = 64;
+
 /** One tile cut: its place and its bytes (WebP or PNG) in base64. */
 export type CutTile = { level: number; x: number; y: number; data: string };
 
@@ -184,7 +191,8 @@ export type CutTile = { level: number; x: number; y: number; data: string };
  *  {@link PAINTED_QUALITY} for painted art where the webview encodes WebP,
  *  else PNG (a drawn map, or a webview that encodes no WebP: the server
  *  keeps a PNG tile as lossless WebP). `each` is given the tiles a few at a
- *  time, coarsest level last. Refused past {@link SIDE_MOST}. */
+ *  time, never more than {@link PUT_MOST} of base64 at once, coarsest level
+ *  last. Refused past {@link SIDE_MOST}. */
 export async function cutPicture(
   blob: Blob,
   painted: boolean,
@@ -221,14 +229,17 @@ export async function cutPicture(
           if (!out || out.type !== "image/webp") out = await encode(c, "image/png");
           if (!out) throw new Error("encode");
           const data = await toBase64(out);
-          batch.push({ level, x, y, data });
-          bytes += data.length;
-          done++;
-          if (batch.length >= 48 || bytes > 3_000_000) {
+          // Each upload stays under the server's 1 MB a message (a
+          // command's arguments, `verso-server::inflight::SMALL`): sent
+          // before the tile that would carry it past.
+          if (batch.length > 0 && (batch.length >= 48 || bytes + data.length + TILE_OVERHEAD > PUT_MOST)) {
             await each(batch, done, total);
             batch = [];
             bytes = 0;
           }
+          batch.push({ level, x, y, data });
+          bytes += data.length + TILE_OVERHEAD;
+          done++;
         }
       }
     }

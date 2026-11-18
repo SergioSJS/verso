@@ -175,7 +175,9 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
       }),
     [paintable, fogs],
   );
-  const upload = useFogUpload(host, uploads, gm, fs);
+  // Only the game master himself cuts the tiles (a co-game-master's window
+  // is refused by the server: item 22): told by who may pause the scene.
+  const upload = useFogUpload(host, uploads, gm && (host.pause ? host.pause.can() : true), fs);
 
   const draw: Fog_["draw"] = (ctx, v, dpr) => {
     const ms = drawFogs(ctx, drawn.current, v, dpr);

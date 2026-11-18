@@ -471,3 +471,108 @@ fn the_tracker_follows_the_fog() {
         assert_eq!(names, ["Heroína"], "{hers}");
     });
 }
+
+/// Bia only reads the board and edits `Livre.md`, the note of the token
+/// `t-ana` that stands under the fog: it is her own token too, and no read
+/// path a player who only reads a board has may hide it (I3; fix of
+/// 2026-11-17: the reader's projection judged the fog without her, and a
+/// reload drew her board without her token).
+async fn her_own_token_in(m: &mut Mesa, path: &str) {
+    match path {
+        "shadow" => {
+            let (joined, bia, _) = join(&mut m.bia, CANARIES).await;
+            assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+            assert!(bia.element("t-ana").is_some(), "her shadow: her own token");
+            assert!(
+                bia.base().contains("t-ana"),
+                "her shadow's base: {}",
+                bia.base()
+            );
+        }
+        "read" => {
+            for cmd in ["read_text", "read_file_text"] {
+                let (read, _) = exchange(&mut m.bia, cmd, json!({ "path": PATH }), CANARIES).await;
+                assert!(text_of(&read).contains("t-ana"), "{cmd}: {read}");
+            }
+        }
+        _ => {
+            let (state, _) = exchange(&mut m.bia, "sync_state", json!({}), CANARIES).await;
+            let listed = state["ok"]["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["path"] == PATH)
+                .cloned()
+                .unwrap();
+            let (piece, _) = exchange(
+                &mut m.bia,
+                "sync_read",
+                json!({ "path": PATH, "offset": 0 }),
+                CANARIES,
+            )
+            .await;
+            let bytes = STANDARD
+                .decode(piece["ok"]["data"].as_str().unwrap_or_default())
+                .unwrap();
+            let text = String::from_utf8(bytes).unwrap();
+            assert!(text.contains("t-ana"), "sync_read: {text}");
+            assert_eq!(listed["hash"], crate::sync::sha256(text.as_bytes()));
+        }
+    }
+}
+
+#[test]
+fn a_players_own_token_touching_the_fog_stays_served_in_her_read_only_shadow() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        her_own_token_in(&mut m, "shadow").await;
+    });
+}
+
+#[test]
+fn a_players_own_token_touching_the_fog_stays_served_in_the_board_she_reads() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        her_own_token_in(&mut m, "read").await;
+    });
+}
+
+#[test]
+fn a_players_own_token_touching_the_fog_stays_served_in_the_board_she_syncs() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        her_own_token_in(&mut m, "sync").await;
+    });
+}
+
+/// ADR 0121 item 5 ("two players who both edit a note both move its
+/// tokens"): a note the whole table edits (`access_set` with `whole:
+/// "edit"` and no row of a player) makes every player its token's mover,
+/// as a row of hers does; the fog never hides it from either.
+#[test]
+fn a_note_the_whole_table_edits_makes_its_token_every_players_own_under_the_fog() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let done = m
+            .owner
+            .call(
+                "access_set",
+                json!({ "paths": ["Livre.md"], "change": { "kind": "set",
+                    "set": { "whole": "edit", "rows": [] }, "secret_name": null } }),
+            )
+            .await;
+        assert_eq!(done["ok"]["changed"], 1, "{done}");
+        // Ana, who edits the board: her shadow and the file read.
+        let (_, ana, _) = join(&mut m.ana, CANARIES).await;
+        assert!(
+            ana.element("t-ana").is_some(),
+            "Ana's shadow: her own token"
+        );
+        let (read, _) = exchange(&mut m.ana, "read_text", json!({ "path": PATH }), CANARIES).await;
+        assert!(text_of(&read).contains("t-ana"), "Ana's read: {read}");
+        // Bia, who only reads it: every read path.
+        for path in ["shadow", "read", "sync"] {
+            her_own_token_in(&mut m, path).await;
+        }
+    });
+}

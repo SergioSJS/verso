@@ -1,0 +1,66 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The words of a selected token's panel (ADR 0121 item 4), in both
+// languages (ADR 0035).
+
+const pt = {
+  panel: (name: string) => `Token: ${name}`,
+  openNote: "Abrir a nota",
+  openNoteTitle: "Abre a nota deste token (a ficha)",
+  bar: "Barra",
+  noBar: "A nota não tem barra (nenhum contador na ficha).",
+  size: "Tamanho",
+  sizeLess: "Diminuir uma célula",
+  sizeMore: "Aumentar uma célula",
+  hp: "PV",
+  face: "Para quem não vê a nota",
+  noFace: "—",
+  setFace: "Definir…",
+  setFaceTitle: "O nome e a imagem que os jogadores que não veem a nota recebem (sem eles, esses jogadores não veem o token)",
+  settings: "Ajustes do token…",
+  settingsTitle: "O tamanho, o rosto público (nome e imagem) e a barra que os jogadores veem",
+  maker: "Fazer a imagem…",
+  hide: "Esconder dos jogadores",
+  hideTitle: "Nenhum jogador recebe este token enquanto estiver escondido",
+  hidden: "Escondido dos jogadores",
+  remove: "Tirar do board",
+  removeTitle: "Apaga o token deste board; a nota continua na pasta",
+  removed: (name: string) => `${name} saiu do board.`,
+  move: "Arraste o token para movê-lo (ou setas na vista de jogo).",
+  noMove: "Só o mestre e quem edita a nota movem este token.",
+};
+
+const en: typeof pt = {
+  panel: (name) => `Token: ${name}`,
+  openNote: "Open the note",
+  openNoteTitle: "Opens this token's note (the sheet)",
+  bar: "Bar",
+  noBar: "The note has no bar (no tracker in its sheet).",
+  size: "Size",
+  sizeLess: "One cell smaller",
+  sizeMore: "One cell bigger",
+  hp: "HP",
+  face: "For who does not see the note",
+  noFace: "—",
+  setFace: "Set…",
+  setFaceTitle: "The name and picture players who do not see the note are given (without them, those players do not see the token)",
+  settings: "Token settings…",
+  settingsTitle: "The size, the public face (name and picture) and the bar the players see",
+  maker: "Make its picture…",
+  hide: "Hide from the players",
+  hideTitle: "No player is sent this token while it is hidden",
+  hidden: "Hidden from the players",
+  remove: "Take off the board",
+  removeTitle: "Deletes the token from this board; the note stays in the folder",
+  removed: (name) => `${name} left the board.`,
+  move: "Drag the token to move it (or the arrows in the play view).",
+  noMove: "Only the game master and whoever edits the note move this token.",
+};
+
+export type TokenPanelStrings = typeof pt;
+
+export function tokenPanelStrings(lang: string): TokenPanelStrings {
+  return lang.toLowerCase().startsWith("pt") ? pt : en;
+}

@@ -7,6 +7,9 @@
 
 import type { Blocks } from "./walls";
 
+/** A door as the game master sees it outside the editor. */
+export type DoorSeen = "open" | "shut" | "locked" | "secret";
+
 /** What the line under the bar says, by the moment. */
 export type Hint = "draw" | "drawMore" | "door" | "doorMore" | "select" | "picked" | "toggle";
 
@@ -59,6 +62,8 @@ const pt = {
   doorTitle: "Porta",
   count: (walls: number, doors: number) => `${walls} parede${walls === 1 ? "" : "s"}, ${doors} porta${doors === 1 ? "" : "s"}`,
   at: (x: string, y: string) => `(${x}, ${y})`,
+  cellsLong: (n: string) => (n === "1" ? "1 célula" : `${n} células`),
+  unitsLong: (n: string) => `${n} unidades`,
   placed: (n: number) => `Ponto ${n} posto.`,
   addedWall: "Parede acrescentada.",
   addedDoor: "Porta posta.",
@@ -83,6 +88,11 @@ const pt = {
   endA: "As setas movem a ponta A.",
   endB: "As setas movem a ponta B.",
   endNone: "As setas movem a mira.",
+  /** A door's button outside the editor (only the game master's window). */
+  doorsGroup: "Portas da cena: clique numa para abrir ou fechar",
+  doorSeen: (state: DoorSeen, n: number) =>
+    `Porta ${n}, ${state === "open" ? "aberta: fechar" : state === "locked" ? "trancada: destrancar e abrir" : state === "secret" ? "secreta e fechada: abrir" : "fechada: abrir"}`,
+  doorSecretOpen: (n: number) => `Porta ${n}, secreta e aberta: fechar`,
 };
 
 const en: typeof pt = {
@@ -133,6 +143,8 @@ const en: typeof pt = {
   doorTitle: "Door",
   count: (walls, doors) => `${walls} wall${walls === 1 ? "" : "s"}, ${doors} door${doors === 1 ? "" : "s"}`,
   at: (x, y) => `(${x}, ${y})`,
+  cellsLong: (n) => (n === "1" ? "1 cell" : `${n} cells`),
+  unitsLong: (n) => `${n} units`,
   placed: (n) => `Point ${n} placed.`,
   addedWall: "Wall added.",
   addedDoor: "Door placed.",
@@ -157,6 +169,9 @@ const en: typeof pt = {
   endA: "Arrows move end A.",
   endB: "Arrows move end B.",
   endNone: "Arrows move the crosshair.",
+  doorsGroup: "The scene's doors: click one to open or shut it",
+  doorSeen: (state, n) => `Door ${n}, ${state === "open" ? "open: shut it" : state === "locked" ? "locked: unlock and open it" : state === "secret" ? "secret and shut: open it" : "shut: open it"}`,
+  doorSecretOpen: (n) => `Door ${n}, secret and open: shut it`,
 };
 
 export type WallStrings = typeof pt;

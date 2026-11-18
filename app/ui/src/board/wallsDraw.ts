@@ -120,3 +120,49 @@ export function drawWalls(ctx: CanvasRenderingContext2D, scenes: readonly (Walls
   ctx.restore();
   return (typeof performance !== "undefined" ? performance.now() : 0) - t0;
 }
+
+/** A door's colour by its state, outside the editor (its button carries
+ *  the same state as an icon and words: not by colour alone). */
+export const DOOR_SEEN = { open: "#22c55e", shut: "#f97316", locked: "#ef4444", secret: "#a78bfa" } as const;
+const WALL_SEEN = "#22d3ee";
+const SHADE = "rgba(0,0,0,0.5)";
+
+/** The walls and doors as the game master sees them outside the editor
+ *  (ADR 0121 item 7): thin lines, a wall cyan, a door thicker in its
+ *  state's colour; dotted where a wall lets sight through, dashed where it
+ *  only stops movement; each line on a thin dark edge so it reads over a
+ *  light map too. Drawn only in the game master's window (a player is
+ *  never sent a wall). */
+export function drawWallsSeen(ctx: CanvasRenderingContext2D, scenes: readonly WallsDrawn[], v: ViewNow, dpr: number): void {
+  const z = v.zoom;
+  if (v.width <= 0 || z <= 0) return;
+  const X = (x: number): number => (x + v.scrollX) * z * dpr;
+  const Y = (y: number): number => (y + v.scrollY) * z * dpr;
+  const vx0 = -v.scrollX;
+  const vy0 = -v.scrollY;
+  const vx1 = vx0 + v.width / z;
+  const vy1 = vy0 + v.height / z;
+  const px = Math.max(1, dpr / 2);
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const s of scenes) {
+    for (const w of s.list) {
+      const [x1, y1, x2, y2] = [s.box.x + w.line[0], s.box.y + w.line[1], s.box.x + w.line[2], s.box.y + w.line[3]];
+      if (Math.max(x1, x2) < vx0 || Math.min(x1, x2) > vx1 || Math.max(y1, y2) < vy0 || Math.min(y1, y2) > vy1) continue;
+      const d = w.door;
+      const core = d ? 4 : 2;
+      const ink = d ? DOOR_SEEN[d.secret && !d.open ? "secret" : d.open ? "open" : d.locked ? "locked" : "shut"] : WALL_SEEN;
+      const dash = d ? (d.open ? [6, 4] : []) : w.blocks === "sight+light" ? [] : w.blocks === "move" ? [8, 5] : [2, 4];
+      for (const [color, width] of [[SHADE, core + 2], [ink, core]] as const) {
+        ctx.beginPath();
+        ctx.setLineDash(dash.map((x) => x * px));
+        ctx.lineWidth = Math.round(width * px);
+        ctx.strokeStyle = color;
+        ctx.moveTo(X(x1), Y(y1));
+        ctx.lineTo(X(x2), Y(y2));
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}

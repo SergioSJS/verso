@@ -51,6 +51,16 @@ enum Served {
 
 /// `text` as a reader is served the file `served` says it is.
 fn shown(served: Served, text: &str) -> std::borrow::Cow<'_, str> {
+    shown_own(served, text, &|_| false)
+}
+
+/// [`shown`] for a player who has tokens: a board's token of a note `own`
+/// says is theirs is never hidden by the fog (ADR 0121 item 8, I3).
+fn shown_own<'t>(
+    served: Served,
+    text: &'t str,
+    own: &dyn Fn(&str) -> bool,
+) -> std::borrow::Cow<'t, str> {
     use std::borrow::Cow;
     match served {
         Served::Note => {
@@ -61,13 +71,17 @@ fn shown(served: Served, text: &str) -> std::borrow::Cow<'_, str> {
                 Cow::Owned(secrets.project(text).into_owned())
             }
         }
-        Served::Board => crate::canvas_secret::project(text),
+        Served::Board => crate::canvas_secret::project_own(text, own),
         Served::Either => {
             let first = shown(Served::Note, text);
             // A file that only might be a board is judged as one only when
             // it reads as one: a text that mentions a secret stays a text.
             match crate::canvas::Canvas::parse(&first) {
-                Ok(canvas) if !canvas.hidden().is_empty() => Cow::Owned(canvas.projected().write()),
+                Ok(canvas)
+                    if !crate::canvas_secret::hidden_of_own(&canvas.root, own).is_empty() =>
+                {
+                    Cow::Owned(canvas.projected_own(own).write())
+                }
                 _ => first,
             }
         }
@@ -133,11 +147,24 @@ impl Workspace {
     /// secret pins. `None` when a reader is served the file as it is.
     #[must_use]
     pub fn reader_view(&self, relative: &str, text: &str) -> Option<String> {
+        self.reader_view_own(relative, text, &|_| false)
+    }
+
+    /// [`Self::reader_view`] for a player who has tokens: a board's token of
+    /// a note `own` says is theirs is never hidden by the fog (ADR 0121
+    /// item 8, I3).
+    #[must_use]
+    pub fn reader_view_own(
+        &self,
+        relative: &str,
+        text: &str,
+        own: &dyn Fn(&str) -> bool,
+    ) -> Option<String> {
         let key = self.confined(relative).ok()?;
         let served = self.served_as(relative, &key)?;
-        match shown(served, text) {
+        match shown_own(served, text, own) {
             std::borrow::Cow::Borrowed(_) => None,
-            std::borrow::Cow::Owned(own) => Some(own),
+            std::borrow::Cow::Owned(projected) => Some(projected),
         }
     }
 
@@ -348,6 +375,16 @@ impl Workspace {
     /// [`Self::read_text`] as a reader receives it: a note's projection, a
     /// board without its secret pins.
     pub fn reader_read_text(&mut self, relative: &str) -> Result<TextFile, CoreError> {
+        self.reader_read_text_own(relative, &|_| false)
+    }
+
+    /// [`Self::reader_read_text`] for a player who has tokens (as
+    /// [`Self::reader_view_own`]).
+    pub fn reader_read_text_own(
+        &mut self,
+        relative: &str,
+        own: &dyn Fn(&str) -> bool,
+    ) -> Result<TextFile, CoreError> {
         let key = self.entry_key(relative)?;
         let Some(served) = self.served_as(relative, &key) else {
             return self.read_text(relative);
@@ -358,7 +395,7 @@ impl Workspace {
             .map_err(CoreError::Confined)?;
         let (bytes, stamp) = self.root.read(handle).map_err(CoreError::Read)?;
         let text = String::from_utf8(bytes).map_err(|_| CoreError::NotText)?;
-        let shown = match shown(served, &text) {
+        let shown = match shown_own(served, &text, own) {
             std::borrow::Cow::Borrowed(_) => {
                 return Ok(TextFile {
                     path: key,
@@ -367,7 +404,7 @@ impl Workspace {
                     warnings: Vec::new(),
                 });
             }
-            std::borrow::Cow::Owned(own) => own,
+            std::borrow::Cow::Owned(projected) => projected,
         };
         let revision = self.reader_revision(&key, &shown, &stamp)?;
         Ok(TextFile {
@@ -382,6 +419,16 @@ impl Workspace {
     /// projection's. A note whose bytes are not UTF-8 is projected from
     /// its lossy text, which a reader only views (`read_file_text`).
     pub fn reader_read_file(&mut self, relative: &str) -> Result<Vec<u8>, CoreError> {
+        self.reader_read_file_own(relative, &|_| false)
+    }
+
+    /// [`Self::reader_read_file`] for a player who has tokens (as
+    /// [`Self::reader_view_own`]).
+    pub fn reader_read_file_own(
+        &mut self,
+        relative: &str,
+        own: &dyn Fn(&str) -> bool,
+    ) -> Result<Vec<u8>, CoreError> {
         let bytes = self.read_file(relative)?;
         // By the name asked and by the name confinement reads.
         let confined = self.confined(relative)?;
@@ -389,9 +436,9 @@ impl Workspace {
             return Ok(bytes);
         };
         let text = String::from_utf8_lossy(&bytes);
-        Ok(match shown(served, &text) {
+        Ok(match shown_own(served, &text, own) {
             std::borrow::Cow::Borrowed(_) => bytes,
-            std::borrow::Cow::Owned(own) => own.into_bytes(),
+            std::borrow::Cow::Owned(projected) => projected.into_bytes(),
         })
     }
 

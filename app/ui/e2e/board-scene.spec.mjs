@@ -125,6 +125,31 @@ test("a scene whose map moved inside it says so, and follows the map when asked"
   await expect(needs).toHaveCount(0);
 });
 
+test("the scene's bar opens its settings, ordered by what is changed most; the toolbar has it too (2026-11-17)", async ({ app, page }) => {
+  const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0], color: "auto", opacity: 0.35, width: 1 }, map: "foto" };
+  const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };
+  await openBoard(app, [group, MAP]);
+  const bar = page.getByTestId("board-scene-bar");
+  await expect(bar).toBeVisible();
+  await expect(bar).toHaveAccessibleName("Cena Cripta");
+  await page.getByTestId("board-scene-bar-settings").click();
+  const dialog = page.getByTestId("board-scene-dialog");
+  await expect(dialog).toBeVisible();
+  // The look first: shown, the width in words, opacity, colour; the cell after.
+  const legends = await dialog.locator("legend").allTextContents();
+  expect(legends.slice(0, 2)).toEqual(["Aparência", "Tamanho e posição"]);
+  await expect(page.getByTestId("board-scene-shown")).toBeFocused();
+  await expect(page.getByTestId("board-scene-width-1")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("board-scene-width-3").click();
+  await page.getByTestId("board-scene-apply").click();
+  await bySave(async () => (await nodeOf(app, "cena")).verso.scene.grid.width === 3);
+  // Nothing selected: the toolbar's "Cena e grade…" opens the scene in view.
+  await app.select();
+  await page.getByTestId("board-tool-scene").click();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("board-scene-width-3")).toHaveAttribute("aria-pressed", "true");
+});
+
 for (const size of [null, { width: 390, height: 844 }])
 test(`a big scene is drawn in bounded time (measured${size ? ", phone size" : ""})`, async ({ app, page }) => {
   if (size) await page.setViewportSize(size);

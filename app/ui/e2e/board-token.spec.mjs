@@ -101,5 +101,29 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect.poll(async () => (await nodeOf(app, "g2"))?.verso?.token ?? null, { timeout: 8000 }).toBeNull();
       await expect(page.locator('[data-token="g2"]')).toHaveCount(0);
     });
+
+    test("a selected token shows its own panel, not Excalidraw's stroke and fill (2026-11-17)", async ({ app, page }) => {
+      await openBoard(app);
+      const dialog = await makeToken(app, page, "g1");
+      await page.getByTestId("board-token-apply").click();
+      await expect(dialog).toBeHidden();
+      await app.select("g1");
+      const panel = page.getByTestId("board-token-panel");
+      await expect(panel).toBeVisible();
+      await expect(panel).toContainText("Goblin");
+      await expect(page.getByTestId("board-token-panel-value")).toHaveText("7 / 12");
+      await expect(page.getByTestId("board-token-panel-open")).toBeVisible();
+      await expect(page.locator(".excalidraw .selected-shape-actions-container .selected-shape-actions")).toBeHidden();
+      // The size, one step up: two cells on a side, held to the grid.
+      await panel.getByRole("button", { name: "Aumentar uma célula" }).click();
+      await expect.poll(async () => (await nodeOf(app, "g1"))?.verso?.token?.size ?? null, { timeout: 8000 }).toBe(2);
+      expect((await nodeOf(app, "g1")).width).toBe(140);
+      // The bar: one less, written to the note's one value.
+      await page.getByTestId("board-token-panel-less").click();
+      await expect.poll(async () => (await app.file("Goblin.md")).includes("hp_current: 6"), { timeout: 8000 }).toBe(true);
+      // A card that is not a token keeps no token panel.
+      await app.select("g2");
+      await expect(panel).toHaveCount(0);
+    });
   });
 }

@@ -33,6 +33,10 @@ export type VerbDeps = {
   ruler?: { label: string; on: boolean; toggle: () => void } | undefined;
   /** The wall and door editor (ADR 0121 item 7, T8), for the game master. */
   walls?: { label: string; on: boolean; toggle: () => void } | undefined;
+  /** The scene's settings ("Scene and grid…") and the walls shown or not
+   *  outside the editor, for who runs a scene. */
+  scene?: { label: string; run: () => void } | undefined;
+  wallsShown?: { label: string; on: boolean; toggle: () => void } | undefined;
   /** The manual fog (ADR 0121 item 8, T11a), for the game master. */
   fog?: { label: string; on: boolean; toggle: () => void } | undefined;
   /** An imported map's tracing (ADR 0120): its name, whether shown, and
@@ -80,7 +84,9 @@ export function boardVerbs(d: VerbDeps): BoardVerb[] {
     if (d.tracing) verbs.push({ id: "tracing", label: d.tracing.label, icon: ICO.trace, run: d.tracing.toggle, pressed: d.tracing.shown });
   }
   if (d.ruler) verbs.push({ id: "ruler", label: d.ruler.label, icon: ICO.ruler, run: d.ruler.toggle, pressed: d.ruler.on });
+  if (d.scene) verbs.push({ id: "scene", label: d.scene.label, icon: ICO.grid, run: d.scene.run });
   if (d.walls) verbs.push({ id: "walls", label: d.walls.label, icon: ICO.walls, run: d.walls.toggle, pressed: d.walls.on });
+  if (d.wallsShown) verbs.push({ id: "walls-shown", label: d.wallsShown.label, icon: ICO.walls, run: d.wallsShown.toggle, pressed: d.wallsShown.on });
   if (d.fog) verbs.push({ id: "fog", label: d.fog.label, icon: ICO.fog, run: d.fog.toggle, pressed: d.fog.on });
   if (d.play) verbs.push(...d.play);
   verbs.push(

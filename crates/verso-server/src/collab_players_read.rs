@@ -229,14 +229,16 @@ pub(super) struct ReaderView {
 }
 
 /// The board file `text` at `path` as `read_text` serves a player who only
-/// reads it: the reader's projection, then the veil.
+/// reads it: the reader's projection — a token of a note they edit kept,
+/// whatever the fog (ADR 0121 item 8, I3) —, then the veil.
 pub(super) fn reader_file(
     ws: &mut verso_core::Workspace,
     veil: &crate::campaign::Veil,
     path: &str,
     text: &str,
 ) -> String {
-    let projected = verso_core::canvas_secret::project(text).into_owned();
+    let own = |n: &str| veil.moves_token(n);
+    let projected = verso_core::canvas_secret::project_own(text, &own).into_owned();
     crate::campaign_serve::device_text(ws, veil, path, &projected).unwrap_or(projected)
 }
 

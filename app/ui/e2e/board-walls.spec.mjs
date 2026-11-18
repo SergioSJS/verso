@@ -225,4 +225,34 @@ test("a player is offered no wall editor", async ({ app, page }) => {
   await openBoard(app, "Mundo/Cena.canvas", WALLS);
   await expect(page.getByTestId("board-tool-ruler")).toBeVisible();
   await expect(page.getByTestId("board-tool-walls")).toHaveCount(0);
+  // Nor the walls drawn outside the editor, nor a door to click, nor the scene's bar.
+  await expect(page.locator(".board-door")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar")).toHaveCount(0);
+});
+
+test("outside the editor the game master sees the doors, clicks one open, and hides the walls from the scene's bar (2026-11-17)", async ({ app, page }) => {
+  await app.open("?vault=empty");
+  await openBoard(app, "Cena.canvas", WALLS);
+  const doors = page.locator(".board-door");
+  await expect(doors).toHaveCount(2);
+  await expect(page.locator('.board-door[data-door="d1"]')).toHaveAttribute("data-state", "shut");
+  await expect(page.locator('.board-door[data-door="d2"]')).toHaveAttribute("data-state", "locked");
+  await expect(page.locator('.board-door[data-door="d1"]')).toHaveAccessibleName(/Porta 1, fechada: abrir/);
+  await page.locator('.board-door[data-door="d1"]').click();
+  await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments.find((w) => w.id === "d1").door?.open === true);
+  await expect(page.locator('.board-door[data-door="d1"]')).toHaveAttribute("data-state", "open");
+  // A locked door is unlocked by opening it, as in the editor.
+  await page.locator('.board-door[data-door="d2"]').click();
+  await bySave(async () => {
+    const d = (await wallsOf(app, "Cena.canvas")).segments.find((w) => w.id === "d2").door;
+    return d?.open === true && !d.locked;
+  });
+  // The scene's bar: "Paredes" hides them in this window, and shows them again.
+  const toggle = page.getByTestId("board-scene-bar-walls");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(doors).toHaveCount(0);
+  await toggle.click();
+  await expect(doors).toHaveCount(2);
 });

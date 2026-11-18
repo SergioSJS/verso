@@ -169,7 +169,7 @@ describe("The scene in the file", () => {
   });
 });
 
-describe("Drift: the scene says it needs aligning again (fails closed)", () => {
+describe("Drift: the scene says it needs aligning again", () => {
   const group = { x: 100, y: 100, width: 800, height: 600 };
   const map = { x: 100, y: 100, width: 800, height: 600 };
   const hash = "cd".repeat(32);
@@ -186,7 +186,20 @@ describe("Drift: the scene says it needs aligning again (fails closed)", () => {
     assert.equal(sc.driftOf(scene, group, { ...map, width: 700 }, hash), "moved");
     assert.equal(sc.driftOf(scene, group, null, hash), "gone");
     assert.equal(sc.driftOf(scene, group, map, "ef".repeat(32)), "picture");
-    assert.equal(sc.driftOf(scene, group, map, null), "picture", "a picture that cannot be read is not the one aligned on");
+  });
+  test("a picture whose hash could not be computed says nothing: the grid is not hidden for it (2026-11-17)", () => {
+    assert.equal(sc.driftOf(scene, group, map, null), "ok");
+  });
+  test("the picture's hash without crypto.subtle (a window over plain HTTP) is the same digest", async () => {
+    const bytes = new TextEncoder().encode("Cripta dos Sussurros").buffer;
+    const withSubtle = await sc.pictureHash(bytes);
+    const was = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+    Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true });
+    try {
+      assert.equal(await sc.pictureHash(bytes), withSubtle);
+    } finally {
+      Object.defineProperty(globalThis, "crypto", was);
+    }
   });
   test("follow the map: the grid moved and scaled with it", () => {
     const now = { x: 150, y: 120, width: 400, height: 300 };

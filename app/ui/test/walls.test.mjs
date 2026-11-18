@@ -227,7 +227,7 @@ describe("The words and the drawing", () => {
     }
     assert.match(pt.hint("draw", false), /^Clique para pôr o primeiro ponto\. Esc termina a linha\.$/);
     assert.match(en.hint("draw", true), /^Tap /);
-    assert.equal(w.describe(w.wallsOf(FILE).list[3], { wall: "wall", door: "door", open: "open", shut: "shut", locked: "locked", secret: "secret", blocks: en.blocks }, (p) => `${p}`), "door, shut, locked: 300,0 → 400,0");
+    assert.equal(w.describe(w.wallsOf(FILE).list[3], { wall: "wall", door: "door", open: "open", shut: "shut", locked: "locked", secret: "secret", blocks: en.blocks }, (n) => `${n / 50} cells`), "door, shut, locked, 2 cells", "no coordinates: the kind, the state and the length");
   });
 
   test("it draws only what is in view, and says how long it took", () => {

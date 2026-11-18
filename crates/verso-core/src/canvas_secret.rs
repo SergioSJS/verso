@@ -291,6 +291,14 @@ impl Hidden {
 /// What the root of a canvas hides.
 #[must_use]
 pub fn hidden_of(root: &Json) -> Hidden {
+    hidden_of_own(root, &|_| false)
+}
+
+/// [`hidden_of`] for a player who has tokens: a token of a note `own` says
+/// is theirs is never hidden by the fog (ADR 0121 item 8, I3), as
+/// `board_sight::see_own` judges it.
+#[must_use]
+pub fn hidden_of_own(root: &Json, own: &dyn Fn(&str) -> bool) -> Hidden {
     let nodes = nodes_of(root);
     let mut hidden = Hidden::default();
     let mut open: BTreeSet<&str> = BTreeSet::new();
@@ -330,14 +338,14 @@ pub fn hidden_of(root: &Json) -> Hidden {
             .any(|d| needs_cut(Kind::Drawn, d));
     hidden.keys = holds_unserved_key(root) || scenes || items;
     hidden.drawn = drawn_of(root).into_iter().any(drawn_is_secret);
-    fog_of(root, &mut hidden);
+    fog_of(root, &mut hidden, own);
     hidden
 }
 
 /// What the fog hides of `root` (ADR 0121 T11a): read by the player's
 /// projection itself (`board_sight`, the fog's one reading), only when some
 /// scene holds one.
-fn fog_of(root: &Json, hidden: &mut Hidden) {
+fn fog_of(root: &Json, hidden: &mut Hidden, own: &dyn Fn(&str) -> bool) {
     let holds_fog = nodes_of(root).iter().any(|n| {
         all(n, "verso").any(|v| {
             // A scene with vision (ADR 0121 T12) is a fogged one: a reader
@@ -361,8 +369,11 @@ fn fog_of(root: &Json, hidden: &mut Hidden) {
         hidden.fog_unreadable = true;
         return;
     };
-    let sight =
-        crate::board_sight::classes_of(&crate::board_sight::entries_of_canvas(&value), &|_| None);
+    let sight = crate::board_sight::classes_of_own(
+        &crate::board_sight::entries_of_canvas(&value),
+        &|_| None,
+        own,
+    );
     hidden.fogged = sight.fogged;
     let fogs = crate::board_fog::Fogs::of_canvas(&value);
     for f in &fogs.scenes {
@@ -572,7 +583,14 @@ impl Canvas {
     /// what belongs to them. Unchanged when it has none.
     #[must_use]
     pub fn projected(&self) -> Self {
-        let hidden = self.hidden();
+        self.projected_own(&|_| false)
+    }
+
+    /// [`Self::projected`] for a player who has tokens (as
+    /// [`hidden_of_own`]): their own tokens stay, whatever the fog.
+    #[must_use]
+    pub fn projected_own(&self, own: &dyn Fn(&str) -> bool) -> Self {
+        let hidden = hidden_of_own(&self.root, own);
         if hidden.is_empty() {
             return self.clone();
         }
@@ -602,12 +620,19 @@ fn may_hold_secret(text: &str) -> bool {
 /// a reader is not served.
 #[must_use]
 pub fn project(text: &str) -> Cow<'_, str> {
+    project_own(text, &|_| false)
+}
+
+/// [`project`] for a player who has tokens: a token of a note `own` says is
+/// theirs is never hidden by the fog (ADR 0121 item 8, I3).
+#[must_use]
+pub fn project_own<'t>(text: &'t str, own: &dyn Fn(&str) -> bool) -> Cow<'t, str> {
     match Canvas::parse(text) {
         Ok(canvas) => {
-            if canvas.hidden().is_empty() {
+            if hidden_of_own(&canvas.root, own).is_empty() {
                 Cow::Borrowed(text)
             } else {
-                Cow::Owned(canvas.projected().write())
+                Cow::Owned(canvas.projected_own(own).write())
             }
         }
         Err(_) if may_hold_secret(text) => Cow::Borrowed(EMPTY),

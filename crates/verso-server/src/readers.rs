@@ -257,7 +257,9 @@ pub fn reader_view_in(
     }
     let bytes = ws.read_file(p)?;
     let text = String::from_utf8_lossy(&bytes);
-    let projected = ws.reader_view(p, &text);
+    // A board's token of a note the viewer edits is theirs: the fog never
+    // hides it (ADR 0121 item 8, I3).
+    let projected = ws.reader_view_own(p, &text, &|n| veil.is_some_and(|v| v.moves_token(n)));
     let shown = match veil {
         Some(v) => {
             crate::campaign_serve::device_text(ws, v, p, projected.as_deref().unwrap_or(&text))
@@ -299,7 +301,8 @@ pub fn read(
             )
             .into());
         }
-        let bytes = ws.reader_read_file(&p)?;
+        let own = |n: &str| veil.as_deref().is_some_and(|v| v.moves_token(n));
+        let bytes = ws.reader_read_file_own(&p, &own)?;
         match &veil {
             Some(v) => crate::campaign_serve::device_bytes(ws, v, &p, bytes),
             None => Ok(bytes),

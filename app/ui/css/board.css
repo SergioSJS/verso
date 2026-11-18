@@ -324,3 +324,8 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 .board-card-gate-actions { display: flex; gap: .5rem; }
 .board-card-slot.is-active .board-card-page-frame > iframe { pointer-events: auto; }
 .board-card-interact[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); }
+/* Excalidraw's hint under its toolbar ("to move the canvas, hold…"): a
+   small pill on the paper, not grey words over a map, and never in the
+   way of a click. */
+.board-canvas .excalidraw .HintViewer { align-items: center; }
+.board-canvas .excalidraw .HintViewer > span { width: max-content; max-width: min(46rem, calc(100vw - 2rem)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: .1rem .55rem; border-radius: 999px; background: color-mix(in oklch, var(--paper) 88%, transparent); color: var(--ink-3); box-shadow: 0 1px 4px -2px oklch(0% 0 0 / .3); }

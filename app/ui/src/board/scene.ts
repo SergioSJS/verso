@@ -29,11 +29,13 @@
 // Any other key of the scene (a later step's fog or walls) is kept as read.
 
 import type { Affine } from "../watabou/picture";
+import { sha256 } from "../web/offline/sha256";
 
 export type GridType = "square" | "hex-pointy" | "hex-flat";
 export type Diagonals = "5-10-5" | "equal" | "euclid";
-/** How the lines are drawn: `auto` two tones (dark over a light halo), so
- *  they show over any map; or one colour. */
+/** How the lines are drawn: `auto` one colour chosen against the map's
+ *  mean brightness, never under the 3:1 floor against it (gridInk.ts); or
+ *  one colour. */
 export type GridColor = "auto" | "dark" | "light" | string;
 
 export type Grid = {
@@ -77,7 +79,7 @@ const round = (n: number): number => Math.round(n * 1000) / 1000;
  *  Portuguese, 5 ft in English (ADR 0121 item 2). */
 export function defaultGrid(lang: string, type: GridType = "square", size = 50): Grid {
   const pt = lang.toLowerCase().startsWith("pt");
-  return { type, size, origin: [0, 0], unit: pt ? "m" : "ft", distance: pt ? 1.5 : 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.7, width: 1 };
+  return { type, size, origin: [0, 0], unit: pt ? "m" : "ft", distance: pt ? 1.5 : 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.35, width: 1 };
 }
 
 function gridOf(v: unknown, lang: string): Grid | null {
@@ -371,7 +373,7 @@ export function aligned(scene: Scene, group: Box, map: { id: string; box: Box } 
 /** Whether the scene still lies as it was aligned: `ok`; `resized` (the
  *  group); `moved` (its map card, inside it); `gone` (the map card is not
  *  there); `picture` (the picture's bytes are not those it was aligned on).
- *  `hash` is the picture's now, or undefined while it is not known. A
+ *  `hash` is the picture's now, or undefined (null) while it is not known (could not be read). A
  *  scene with no grid or no anchor has nothing to drift from. */
 export type Drift = "ok" | "resized" | "moved" | "gone" | "picture";
 export function driftOf(scene: Scene, group: Box, map: Box | null, hash?: string | null): Drift {
@@ -383,7 +385,9 @@ export function driftOf(scene: Scene, group: Box, map: Box | null, hash?: string
     if (!map || !a.box) return "gone";
     const [x, y, w, h] = a.box;
     if (!near(x, map.x - group.x) || !near(y, map.y - group.y) || !near(w, map.width) || !near(h, map.height)) return "moved";
-    if (a.hash && hash !== undefined && hash !== a.hash) return "picture";
+    // A hash that could not be computed (null) says nothing: the grid is
+    // never hidden for it.
+    if (a.hash && typeof hash === "string" && hash !== a.hash) return "picture";
   }
   return "ok";
 }
@@ -405,6 +409,10 @@ export function followMap(scene: Scene, group: Box, map: { id: string; box: Box 
 
 /** A picture's bytes' hash, as the anchor keeps it: SHA-256, hex. */
 export async function pictureHash(bytes: ArrayBuffer): Promise<string> {
+  // `crypto.subtle` exists only in a secure context: a window served over
+  // plain HTTP (a server's usual first setup) hashes in plain code, the
+  // same digest (ADR 0073 item 6).
+  if (!globalThis.crypto?.subtle) return sha256(new Uint8Array(bytes));
   const d = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
 }
