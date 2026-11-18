@@ -12,7 +12,9 @@
 //   and hatched); her text equivalent made only of what was served (item
 //   16); and, in a scene whose sight follows the drag, her drag's places
 //   told to the server at most 5 a second, the end at the drop;
-// - to the game master, the players' sight outlined; a token clicked shows
+// - to the game master, the players' sight outlined — smooth, along the
+//   line of sight (decided 2026-11-18; `sightShape.ts` from the walls and
+//   tokens this window holds, the served squares saying whose); a token clicked shows
 //   only that token's sight as its player is served it, with its ghosts (a
 //   docked bar: "Seeing as …", each ghost removable, "See all"; Esc or a
 //   click on the ground goes back) — a view only, asked again a moment
@@ -33,9 +35,11 @@ import { BoardIcon } from "./tools";
 import { type BoardHost } from "./types";
 import type { TableSight } from "../bindings";
 import type { FogExtra } from "./useFog";
-import { soloElements } from "./solo";
+import { partyOf, sceneTokens, soloElements } from "./solo";
+import { type Rect, type SightToken, outlineOf } from "./sightShape";
 import { type Ghost, Pace, ghostsOf, viewGhosts, viewWhy, visionOf } from "./vision";
-import { outlineImage, viewerImage } from "./visionDraw";
+import { type ShapeSet, outlineImage, shapesPainter, viewerImage } from "./visionDraw";
+import { whoOf } from "./visionWho";
 import { type VisionStrings, visionStrings } from "./visionStrings";
 
 /** An eye: the token view's icon. */
@@ -78,6 +82,7 @@ export type Vision_ = {
 };
 
 type Picture = { box: Box; cols: number; rows: number; step: number; image: CanvasImageSource };
+const NO_SHAPES: ShapeSet[] = [];
 type Placed = Ghost & { at: Box };
 
 const centreIn = (e: { x: number; y: number; width: number; height: number }, b: Box): boolean => {
@@ -85,6 +90,32 @@ const centreIn = (e: { x: number; y: number; width: number; height: number }, b:
   const cy = e.y + e.height / 2;
   return cx >= b.x && cy >= b.y && cx <= b.x + b.width && cy <= b.y + b.height;
 };
+
+const rectOf = (e: { x: number; y: number; width: number; height: number }): Rect => [Math.min(e.x, e.x + e.width), Math.min(e.y, e.y + e.height), Math.max(e.x, e.x + e.width), Math.max(e.y, e.y + e.height)];
+
+/** The doors of a scene as played (the table's, `useWalls`' map): wall id → open. */
+function openDoors(doors: unknown, scene: string): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  if (doors instanceof Map)
+    for (const d of doors.values() as Iterable<unknown>)
+      if (typeof d === "object" && d !== null && (d as { scene?: unknown }).scene === scene) out.set(String((d as { wall?: unknown }).wall), (d as { open?: unknown }).open === true);
+  return out;
+}
+
+/** The tokens whose sight the players' outline of scene `s` may be made of:
+ *  those whose centre lies in it and in no smaller scene with vision (the
+ *  core's rule); at a table not those no player sees through (`who: "gm"`),
+ *  in solo play the party's only (whose sight the host outlines). */
+function outlineTokens(els: readonly El[], s: VisionScene, seeing: readonly VisionScene[], solo: boolean): SightToken[] {
+  const area = (b: Box): number => b.width * b.height;
+  const home = (e: El): boolean => !seeing.some((o) => o.id !== s.id && area(o.box) < area(s.box) && centreIn(e, o.box));
+  let list = sceneTokens(els, s.box).filter((t) => home(t.el));
+  if (solo) {
+    const party = new Set(partyOf(list));
+    list = list.filter((t) => party.has(t.el.id));
+  } else list = list.filter((t) => whoOf(t.token).kind !== "gm");
+  return list.map((t) => ({ id: t.el.id, rect: rectOf(t.el), has: "vision" in t.token.rest, vision: t.token.rest["vision"] }));
+}
 
 export function useVision({ api, host, writable, scenes, selected, data, editing, ready, paint, doors }: Deps): Vision_ {
   const vs = useMemo(() => visionStrings(host.lang), [host.lang]);
@@ -181,25 +212,47 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   }, [viewKey]);
 
   // The players' sight, outlined for the game master (every player's at once).
+  // Smooth (decided 2026-11-18): each scene's shapes swept here from its
+  // walls, doors and tokens, the served squares saying which tokens are the
+  // players'; a served square no shape holds is drawn as a square. Made
+  // again only when the room, the doors or the tokens change, a moment
+  // after they stop; never per pointer move.
   const [outlined, setOutlined] = useState(true);
-  const [outlines, setOutlines] = useState<Picture[]>([]);
+  const [outlines, setOutlines] = useState<{ pics: Picture[]; shapes: ShapeSet[] }>({ pics: [], shapes: [] });
   const outlineKey = runs && outlined ? seeing.map((s) => s.id).join("\n") : "";
   useEffect(() => {
     if (!outlineKey || (!sight && !solo)) {
-      setOutlines((o) => (o.length ? [] : o));
+      setOutlines((o) => (o.pics.length || o.shapes.length ? { pics: [], shapes: [] } : o));
       return;
     }
     let gone = false;
     const t = window.setTimeout(() => {
       void (async () => {
-        const out: Picture[] = [];
+        const pics: Picture[] = [];
+        const shapes: ShapeSet[] = [];
         for (const s of seeing) {
           const r = await look(s, null);
           const bits = r && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
-          const image = r && bits ? outlineImage(r.cols, r.rows, bits) : null;
-          if (r && image) out.push({ box: s.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image });
+          if (!r || !bits) continue;
+          const els = sceneEls();
+          const el = els.find((e) => e.id === s.id && !e.isDeleted);
+          const step = r.step ?? 8;
+          const made = el
+            ? outlineOf({
+                rect: rectOf(el),
+                origin: [el.x, el.y],
+                scene: (nodeData(el)?.["verso"] as Record<string, unknown> | undefined)?.["scene"],
+                open: openDoors(doors, s.id),
+                tokens: outlineTokens(els, s, seeing, solo),
+                sight: bits,
+                raster: { x: rectOf(el)[0], y: rectOf(el)[1], step, cols: r.cols, rows: r.rows },
+              })
+            : { regions: [], residual: bits };
+          if (made.regions.length > 0) shapes.push({ box: s.box, regions: made.regions });
+          const image = made.residual ? outlineImage(r.cols, r.rows, made.residual) : null;
+          if (image) pics.push({ box: s.box, cols: r.cols, rows: r.rows, step, image });
         }
-        if (!gone) setOutlines(out);
+        if (!gone) setOutlines({ pics, shapes });
       })();
     }, 300);
     return () => {
@@ -228,7 +281,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
 
   // Her text equivalent: the tokens she was served in the scene, and the ghosts.
   const said = useMemo(() => {
-    if (gm) return outlines.length > 0 ? seeing.map((s) => vs.playersSight(s.name)).join(" ") : "";
+    if (gm) return outlines.pics.length + outlines.shapes.length > 0 ? seeing.map((s) => vs.playersSight(s.name)).join(" ") : "";
     const els = (api.current?.getSceneElements() ?? []) as unknown as El[];
     const labels = labelsOf(els);
     return served
@@ -240,7 +293,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         return vs.inSight(s.name, names, ghosts.map((g) => g.name || vs.noName));
       })
       .join(" ");
-  }, [gm, served, outlines.length, seeing, vs, api]);
+  }, [gm, served, outlines, seeing, vs, api]);
 
   // A player's live drag on the board (a scene whose sight follows it).
   const liveScenes = useRef<readonly VisionScene[]>([]);
@@ -333,9 +386,13 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
 
   // Drawn: the token's view, or the players' sight; the ghosts placed.
   const ghostsBox = useRef<HTMLDivElement>(null);
-  const pics = view?.pic ? [view.pic] : view ? [] : outlines;
+  const pics = view?.pic ? [view.pic] : view ? [] : outlines.pics;
   const picsRef = useRef(pics);
   picsRef.current = pics;
+  const shapes = view ? NO_SHAPES : outlines.shapes;
+  const shapesRef = useRef(shapes);
+  shapesRef.current = shapes;
+  const painter = useMemo(() => shapesPainter(), []);
   useEffect(() => paint(), [view, outlines, paint, placed.length]);
   const draw: Vision_["draw"] = (ctx, v, dpr) => {
     const z = v.zoom * dpr;
@@ -351,6 +408,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       ctx.drawImage(p.image, sx(p.box.x), sy(p.box.y), p.cols * p.step * z, p.rows * p.step * z);
       ctx.restore();
     }
+    painter(ctx, shapesRef.current, v, dpr);
     for (const el of Array.from(ghostsBox.current?.children ?? []) as HTMLElement[]) {
       const [x, y, w, h] = ["x", "y", "w", "h"].map((k) => Number(el.dataset[k]));
       el.style.transform = `translate(${Math.round((x! + v.scrollX) * v.zoom)}px, ${Math.round((y! + v.scrollY) * v.zoom)}px)`;
@@ -382,7 +440,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const layer =
     seeing.length > 0 || told ? (
       <>
-        <div className="board-vision-ghosts" ref={ghostsBox}>
+        <div className="board-vision-ghosts" ref={ghostsBox} data-sight-shapes={outlines.shapes.reduce((n, x) => n + x.regions.length, 0)} data-sight-squares={outlines.pics.length}>
           {placed.map((g) => (
             <GhostMark key={`${g.at.x},${g.at.y}:${g.id}`} g={g} host={host} vs={vs} />
           ))}

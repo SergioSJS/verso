@@ -217,3 +217,238 @@ describe("why a token view shows nothing (2026-11-18)", () => {
     }
   });
 });
+
+// The players' sight drawn smooth for the game master (decided 2026-11-18):
+// the core's sweep ported (`sightShape.ts`), the tokens chosen by the
+// served squares, and its cost at 4,000 walls measured.
+await esbuild.build({
+  entryPoints: ["src/board/sightShape.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/vision",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const sh = await import("./.bundles/vision/sightShape.mjs");
+
+/** The core's raster of a box (`board_fog::Raster::of`). */
+const rasterOf = ([x0, y0, x1, y1]) => {
+  const step = Math.max(8, Math.ceil(Math.max(x1 - x0, y1 - y0) / 1024));
+  const side = (l) => Math.min(Math.max(Math.ceil(l / step), 1), 1024);
+  return { x: x0, y: y0, step, cols: side(x1 - x0), rows: side(y1 - y0) };
+};
+/** Point in polygon (even-odd), flat x, y pairs. */
+const inPoly = (poly, x, y) => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [poly[i], poly[i + 1], poly[j], poly[j + 1]];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+/** The served squares of some tokens, as the core makes them: each one's
+ *  squares wholly in sight put together. */
+const served = (walls, ra, list, open = () => false) => {
+  const all = new Uint8Array(ra.cols * ra.rows);
+  for (const t of list) {
+    const poly = sh.sweep(walls, t.ox, t.oy, [walls.rect[0] - 1, walls.rect[1] - 1, walls.rect[2] + 1, walls.rect[3] + 1].map((v, i) => (t.range === null ? v : i < 2 ? Math.max(v, (i ? t.oy : t.ox) - t.range - 2) : Math.min(v, (i === 3 ? t.oy : t.ox) + t.range + 2))), open);
+    const p = sh.squaresIn(poly, ra, { ox: t.ox, oy: t.oy, range: t.range, angle: t.angle ?? 360, facing: t.facing ?? 0 });
+    if (p) for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) if (p.whole[r * p.cols + c]) all[(r + p.r0) * ra.cols + c + p.c0] = 1;
+  }
+  return all;
+};
+const tok = (id, ox, oy, vision) => ({ id, rect: [ox - 25, oy - 25, ox + 25, oy + 25], has: vision !== undefined, vision });
+
+describe("the players' sight drawn smooth (2026-11-18)", () => {
+  const rect = [0, 0, 400, 200];
+  // A wall down the middle with a door in it, closed.
+  const scene = { walls: { segments: [
+    { id: "a", line: [200, 0, 200, 80] },
+    { id: "d", line: [200, 80, 200, 120], door: {} },
+    { id: "b", line: [200, 120, 200, 200] },
+    { id: "glass", line: [100, 0, 100, 60], blocks: "light" },
+  ] } };
+
+  test("a wall stops the sweep, a door shut too, open not; a wall of light does not", () => {
+    const w = sh.wallsFrom(rect, [0, 0], scene);
+    assert.equal(w.doors.length, 1);
+    const box = [-1, -1, 401, 201];
+    const shut = sh.sweep(w, 50, 100, box, () => false);
+    assert.ok(inPoly(shut, 150, 100) && inPoly(shut, 100, 20), "this side seen, past the glass too");
+    assert.ok(!inPoly(shut, 300, 100), "past the shut door not seen");
+    const open = sh.sweep(w, 50, 100, box, () => true);
+    assert.ok(inPoly(open, 300, 100), "through the open door");
+    assert.ok(!inPoly(open, 300, 10), "but not round the wall");
+    // Outside the box, nothing (fails closed).
+    assert.equal(sh.sweep(w, 500, 100, box, () => false).length, 0);
+  });
+
+  test("the squares wholly in sight stop short of the wall; the range and the cone cut them", () => {
+    const w = sh.wallsFrom(rect, [0, 0], scene);
+    const ra = rasterOf(rect);
+    const poly = sh.sweep(w, 50, 100, [-1, -1, 401, 201], () => false);
+    const p = sh.squaresIn(poly, ra, { ox: 50, oy: 100, range: null, angle: 360, facing: 0 });
+    const at = (x, y) => p.whole[(Math.floor(y / 8) - p.r0) * p.cols + Math.floor(x / 8) - p.c0] ?? 0;
+    assert.equal(at(190, 100), 1);
+    assert.equal(at(201, 100), 0, "the square the wall runs along is not whole");
+    assert.equal(p.c0 + p.cols - 1, 25, "nothing past the wall");
+    const r = sh.squaresIn(poly, ra, { ox: 50, oy: 100, range: 40, angle: 360, facing: 0 });
+    const ar = (x, y) => r.whole[(Math.floor(y / 8) - r.r0) * r.cols + Math.floor(x / 8) - r.c0] ?? 0;
+    assert.equal(ar(60, 100), 1);
+    assert.equal(ar(120, 100), 0, "past the range");
+    const c = sh.squaresIn(poly, ra, { ox: 50, oy: 100, range: null, angle: 90, facing: 0 });
+    const ac = (x, y) => c.whole[(Math.floor(y / 8) - c.r0) * c.cols + Math.floor(x / 8) - c.c0] ?? 0;
+    assert.equal(ac(150, 100), 1, "ahead, east");
+    assert.equal(ac(20, 100), 0, "behind");
+  });
+
+  test("a token's vision and the grid's scale read as the core reads them", () => {
+    assert.deepEqual(sh.reachOf(false, undefined, 14), { range: null, angle: 360, facing: 0 });
+    assert.equal(sh.reachOf(true, null, 14), null, "a vision that is no object sees nothing");
+    assert.equal(sh.reachOf(true, { range: "x" }, 14), null);
+    assert.equal(sh.reachOf(true, { range: 0 }, 14), null, "off is a range of 0");
+    assert.equal(sh.reachOf(true, { angle: 0 }, 14), null);
+    assert.deepEqual(sh.reachOf(true, { range: 18, angle: 400, facing: 90, who: "players" }, 70 / 1.5), { range: 18 * (70 / 1.5), angle: 360, facing: 90 });
+    assert.equal(sh.scaleOf({ grid: { size: 70, distance: 1.5 } }), 70 / 1.5);
+    assert.equal(sh.scaleOf({ grid: { size: 70 } }), 1, "no distance: one unit a unit, as the core");
+    assert.equal(sh.scaleOf({}), 1);
+  });
+
+  test("the served squares choose whose shapes are drawn; what no shape holds is left as squares", () => {
+    const w = sh.wallsFrom(rect, [0, 0], scene);
+    const ra = rasterOf(rect);
+    const tokens = [tok("bia", 50, 100, { range: 140 }), tok("orc", 300, 100, { range: 140 })];
+    const bia = served(w, ra, [{ ox: 50, oy: 100, range: 140 }]);
+    const base = { rect, origin: [0, 0], scene, open: new Map(), tokens, raster: ra };
+    const one = sh.outlineOf({ ...base, sight: bia });
+    assert.deepEqual(one.tokens, ["bia"], "the orc's sight is no player's");
+    assert.equal(one.residual, null);
+    assert.equal(one.regions[0].range, 140);
+    // Both sides served (the orc a player's too): both shapes.
+    const both = served(w, ra, [{ ox: 50, oy: 100, range: 140 }, { ox: 300, oy: 100, range: 140 }]);
+    assert.deepEqual(sh.outlineOf({ ...base, sight: both }).tokens, ["bia", "orc"]);
+    // A served square no token here explains (a token the window does not
+    // hold yet): kept as a square.
+    const odd = bia.slice();
+    odd[ra.cols * 2 + 45] = 1;
+    const r = sh.outlineOf({ ...base, sight: odd });
+    assert.deepEqual(r.tokens, ["bia"]);
+    assert.deepEqual([...r.residual.keys()].filter((k) => r.residual[k]), [ra.cols * 2 + 45]);
+    // The door opened at the table: the window sweeps with it open.
+    const opened = served(w, ra, [{ ox: 50, oy: 100, range: 300 }], () => true);
+    const o = sh.outlineOf({ ...base, tokens: [tok("bia", 50, 100, { range: 300 })], open: new Map([["d", true]]), sight: opened });
+    assert.deepEqual(o.tokens, ["bia"]);
+    assert.equal(o.residual, null);
+    assert.ok(inPoly(o.regions[0].poly, 300, 100));
+  });
+
+  test("measured: 4,000 walls and five tokens, each redraw's sweep and choice (the core's T12 dungeon)", () => {
+    const CELL = 70;
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const segs = [];
+    const push = (line, door) => segs.push(door ? { id: `w${segs.length}`, line, door: {} } : { id: `w${segs.length}`, line });
+    for (let k = 0; k <= 10; k++) {
+      const at = k * 10 * CELL;
+      for (let c = 0; c < 100; c++) {
+        const door = k > 0 && k < 10 && c % 10 === 5;
+        push([c * CELL, at, (c + 1) * CELL, at], door);
+        push([at, c * CELL, at, (c + 1) * CELL], door);
+      }
+    }
+    for (let rx = 0; rx < 10; rx++)
+      for (let ry = 0; ry < 10; ry++) {
+        const [cx, cy] = [(rx * 10 + 5) * CELL, (ry * 10 + 3) * CELL];
+        const pts = Array.from({ length: 16 }, (_, i) => {
+          const t = (i / 16) * 2 * Math.PI;
+          const r = CELL * (0.6 + 0.5 * rnd());
+          return [cx + r * Math.cos(t), cy + r * Math.sin(t)];
+        });
+        for (let i = 0; i < 16; i++) push([...pts[i], ...pts[(i + 1) % 16]], false);
+      }
+    while (segs.length < 4000) {
+      const [x, y] = [rnd() * 7000, rnd() * 7000];
+      push([x, y, x + 20, y + 10], false);
+    }
+    assert.equal(segs.length, 4000);
+    const big = [0, 0, 7000, 7000];
+    const ra = rasterOf(big);
+    const sceneOf = () => ({ grid: { size: CELL, distance: 1.5 }, walls: { segments: segs } });
+    // Four players' tokens at 12 cells (18 m), one unlimited, and a monster.
+    const at = [[2.5, 6.5], [13.5, 6.5], [25.5, 26.5], [55.5, 45.5], [74.5, 77.5]];
+    const tokens = at.map(([c, r], i) => tok(`p${i}`, c * CELL, r * CELL, i === 4 ? {} : { range: 18 }));
+    tokens.push(tok("orc", 33.5 * CELL, 63.5 * CELL, { range: 18 }));
+    const w0 = sh.wallsFrom(big, [0, 0], sceneOf());
+    const sight = served(w0, ra, at.map(([c, r], i) => ({ ox: c * CELL, oy: r * CELL, range: i === 4 ? null : 12 * CELL })));
+    const times = [];
+    let scene = sceneOf();
+    let out = null;
+    const cold = performance.now();
+    out = sh.outlineOf({ rect: big, origin: [0, 0], scene, open: new Map(), tokens, sight, raster: ra });
+    const first = performance.now() - cold;
+    for (let k = 0; k < 20; k++) {
+      const t0 = performance.now();
+      out = sh.outlineOf({ rect: big, origin: [0, 0], scene, open: new Map(), tokens, sight, raster: ra });
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    // One token moved a cell: only its sight swept again.
+    const moved = [];
+    for (let k = 0; k < 20; k++) {
+      const ts = tokens.map((t, i) => (i === 0 ? tok("p0", (2.5 + (k % 2)) * CELL, 6.5 * CELL, { range: 18 }) : t));
+      const sightNow = served(w0, ra, at.map(([c, r], i) => ({ ox: (i === 0 ? c + (k % 2) : c) * CELL, oy: r * CELL, range: i === 4 ? null : 12 * CELL })));
+      const t0 = performance.now();
+      const o = sh.outlineOf({ rect: big, origin: [0, 0], scene, open: new Map(), tokens: ts, sight: sightNow, raster: ra });
+      moved.push(performance.now() - t0);
+      assert.equal(o.tokens.length, 5);
+    }
+    moved.sort((a, b) => a - b);
+    // A new scene object each time (nothing kept): every sight swept.
+    const fresh = [];
+    for (let k = 0; k < 10; k++) {
+      const t0 = performance.now();
+      sh.outlineOf({ rect: big, origin: [0, 0], scene: sceneOf(), open: new Map(), tokens, sight, raster: ra });
+      fresh.push(performance.now() - t0);
+    }
+    fresh.sort((a, b) => a - b);
+    // The walls read again (a scene edited: a new object).
+    const r0 = performance.now();
+    sh.wallsFrom(big, [0, 0], sceneOf());
+    const read = performance.now() - r0;
+    assert.deepEqual(out.tokens, ["p0", "p1", "p2", "p3", "p4"], "the monster is not the players'");
+    assert.equal(out.residual, null, "every served square is in a shape");
+    const vertices = out.regions.reduce((n, r) => n + r.poly.length / 2, 0);
+    console.log(`# smooth outline, 4,000 walls, 6 tokens (5 the players', one unlimited): first ${first.toFixed(2)} ms; nothing kept ${fresh[5].toFixed(2)} ms (walls read ${read.toFixed(2)} ms of it); one token moved ${moved[10].toFixed(2)} ms (worst ${moved[19].toFixed(2)}); nothing moved ${times[10].toFixed(2)} ms; ${vertices} vertices drawn`);
+    // Generous bound against a slow machine; the figures are logged above.
+    assert.ok(fresh[5] < 250, `median ${fresh[5]} ms`);
+  });
+
+  test("measured: 4,000 short walls outdoors, three tokens, one unlimited (the worst case)", () => {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const segs = Array.from({ length: 4000 }, (_, i) => {
+      const [x, y, t, l] = [rnd() * 7000, rnd() * 7000, rnd() * 2 * Math.PI, 20 + rnd() * 60];
+      return { id: `o${i}`, line: [x, y, x + l * Math.cos(t), y + l * Math.sin(t)] };
+    });
+    const big = [0, 0, 7000, 7000];
+    const ra = rasterOf(big);
+    const sceneOf = () => ({ grid: { size: 70, distance: 1.5 }, walls: { segments: segs } });
+    const at = [[3500, 3500, null], [1200, 5000, 840], [5600, 1300, 840]];
+    const tokens = at.map(([x, y, r], i) => tok(`p${i}`, x, y, r === null ? {} : { range: 18 }));
+    const sight = served(sh.wallsFrom(big, [0, 0], sceneOf()), ra, at.map(([ox, oy, range]) => ({ ox, oy, range })));
+    const fresh = [];
+    let out = null;
+    for (let k = 0; k < 10; k++) {
+      const t0 = performance.now();
+      out = sh.outlineOf({ rect: big, origin: [0, 0], scene: sceneOf(), open: new Map(), tokens, sight, raster: ra });
+      fresh.push(performance.now() - t0);
+    }
+    fresh.sort((a, b) => a - b);
+    assert.deepEqual(out.tokens, ["p0", "p1", "p2"]);
+    assert.equal(out.residual, null);
+    const vertices = out.regions.reduce((n, r) => n + r.poly.length / 2, 0);
+    console.log(`# smooth outline outdoors, 4,000 short walls, 3 tokens (one unlimited): nothing kept median ${fresh[5].toFixed(2)} ms, worst ${fresh[9].toFixed(2)} ms; ${vertices} vertices drawn`);
+    assert.ok(fresh[5] < 500, `median ${fresh[5]} ms`);
+  });
+});
