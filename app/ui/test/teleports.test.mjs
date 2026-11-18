@@ -111,3 +111,45 @@ test("a player is never served a point's `to` (the scene's allowlist, canvas_sce
   assert.ok(point);
   assert.deepEqual([...point[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort(), ["at", "id", "shown"]);
 });
+
+// After a teleport (2026-11-18, the maintainer's real-server test): the move
+// a window asked is let go once the room put the token anywhere else, though
+// a player's shadow brings the landing at her move's very version; and the
+// game master's token view draws only the tokens the token sees.
+await esbuild.build({
+  entryPoints: ["src/board/moveAsked.ts", "src/board/seeingAs.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/teleportView",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const asked = await import("./.bundles/teleportView/moveAsked.mjs");
+const seeing = await import("./.bundles/teleportView/seeingAs.mjs");
+
+describe("the view after a teleport", () => {
+  const step = { x: 576, y: 384, version: 7, before: [[576, 320]] };
+  test("a landing from the room wins over the step asked, at the same version", () => {
+    assert.equal(asked.releases(step, { x: 3456, y: 512, version: 7 }), true);
+    assert.equal(asked.releases(step, { x: 3456, y: 512, version: 3 }), true);
+  });
+  test("the step asked is held while the token is drawn where it stood, and let go once it is there", () => {
+    assert.equal(asked.releases(step, { x: 576, y: 320, version: 6 }), false);
+    assert.equal(asked.releases(step, { x: 576, y: 384, version: 7 }), true);
+    assert.equal(asked.releases(step, { x: 576, y: 320, version: 8 }), true);
+  });
+  test("seeing as a token: only a token whose centre's square is in its sight, never a hidden one, the token itself always", () => {
+    // A scene at (100, 100), squares of 10: the token's sight is the square (2, 1) alone.
+    const bits = new Uint8Array(5 * 4);
+    bits[1 * 5 + 2] = 1;
+    const s = { token: "bia", scene: "s", box: { x: 100, y: 100, width: 50, height: 40 }, cols: 5, rows: 4, step: 10, bits };
+    const at = (left, top) => ({ left, top, width: 10, height: 10 });
+    assert.equal(seeing.seenBy(s, { id: "gob", hidden: false, at: at(120, 110) }), true);
+    assert.equal(seeing.seenBy(s, { id: "gob", hidden: false, at: at(130, 110) }), false);
+    assert.equal(seeing.seenBy(s, { id: "gob", hidden: true, at: at(120, 110) }), false);
+    assert.equal(seeing.seenBy(s, { id: "gob", hidden: false, at: at(500, 500) }), false);
+    assert.equal(seeing.seenBy(s, { id: "bia", hidden: false, at: at(500, 500) }), true);
+    assert.equal(seeing.seenBy({ ...s, bits: null }, { id: "gob", hidden: false, at: at(120, 110) }), false);
+  });
+});

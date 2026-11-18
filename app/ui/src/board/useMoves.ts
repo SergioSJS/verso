@@ -26,6 +26,7 @@ import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { answered } from "./glide";
+import { type Asked, releases } from "./moveAsked";
 import { type El, nodeData } from "./model";
 import { moveFree } from "./moveFree";
 import { type JudgeScene, type Rect, judgeMove, judgeScene, sceneAt } from "./moveJudge";
@@ -198,16 +199,24 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     [master, host],
   );
 
-  const [placed, setPlaced] = useState<ReadonlyMap<string, { x: number; y: number; version: number }>>(new Map());
-  // A place is let go once the drawn elements have the token there, or a
-  // later version of it (the room put it elsewhere: a teleport, T14).
+  const [placed, setPlaced] = useState<ReadonlyMap<string, Asked>>(new Map());
+  const elementsRef = useRef(elements);
+  elementsRef.current = elements;
+  // A place is let go once the drawn elements have the token there, a later
+  // version of it, or the token anywhere it was not before the move was
+  // asked: the room put it elsewhere (a teleport, T14). A player's shadow
+  // counts versions of its own (`renumber` on the server), so the landing
+  // may come at the very version her move had: where it is decides, and a
+  // landing from the room always wins over the place she asked (the
+  // maintainer's real-server test of 2026-11-18: her token stayed drawn on
+  // the stairs in the Cripta, and "Meu token" went there, until a reload).
   useEffect(() => {
     setPlaced((was) => {
       if (was.size === 0) return was;
       const next = new Map(was);
       for (const e of elements) {
         const p = next.get(e.id);
-        if (p && ((p.x === e.x && p.y === e.y) || versionOf(e) > p.version)) next.delete(e.id);
+        if (p && releases(p, e)) next.delete(e.id);
       }
       return next.size === was.size ? was : next;
     });
@@ -261,7 +270,17 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     const dest = to;
     last.current = { id, at: performance.now() };
     const next = newElementWith(cur as never, { x: dest.x, y: dest.y } as never) as unknown as El;
-    setPlaced((was) => new Map(was).set(id, { x: dest.x, y: dest.y, version: versionOf(next) }));
+    // Where it stood when asked: the board's own, and the drawn elements'
+    // (a moment behind, so a step queued after another is not let go early).
+    const drawn = elementsRef.current.find((e) => e.id === id);
+    const before: [number, number][] = [[cur.x, cur.y]];
+    if (drawn && (drawn.x !== cur.x || drawn.y !== cur.y)) before.push([drawn.x, drawn.y]);
+    setPlaced((was) => {
+      // Still waiting for an earlier ask: where that one put it counts as before too.
+      const prior = was.get(id);
+      const from = prior ? [...before, [prior.x, prior.y] as [number, number], ...prior.before] : before;
+      return new Map(was).set(id, { x: dest.x, y: dest.y, version: versionOf(next), before: from.slice(0, 8) });
+    });
     const asked = host.room?.moveToken ? host.room.moveToken(next) : null;
     if (!asked && touched) touched.current = true;
     a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: asked ? CaptureUpdateAction.NEVER : CaptureUpdateAction.IMMEDIATELY });

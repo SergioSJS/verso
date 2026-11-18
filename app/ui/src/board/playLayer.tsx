@@ -454,6 +454,15 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   // Play the scene it arrived in opens, the camera on it at the same zoom;
   // on the board the view goes there (only for the token this window moved).
   const centredOn = (b: Box, zoom: number, w: number, h: number): Cam => ({ zoom, scrollX: w / (2 * zoom) - (b.x + b.width / 2), scrollY: h / (2 * zoom) - (b.y + b.height / 2) });
+  // His view "Seeing as" a token follows it as hers does (2026-11-18).
+  const seeingAs = master && sp?.seeing.viewing ? (sp.seeing.sees?.token ?? selected?.id ?? null) : null;
+  // A selected token that left the open scene is followed there: its
+  // selection stays (her own token; the one he moved or sees as).
+  const follows = (id: string): boolean => {
+    const e = elementsRef.current.find((x) => x.id === id && !x.isDeleted);
+    if (!e || windowed) return false;
+    return master ? mv.lastMoved() === id || seeingAs === id : movable(e);
+  };
   const followNote = useTeleportFollow({
     elements,
     scenes,
@@ -463,6 +472,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     movable: mv.movable,
     lastMoved: mv.lastMoved,
     selected: selected?.id ?? null,
+    seeingAs,
     lang: host.lang,
     toScene: (id, box) => {
       const c = camRef.current;
@@ -666,6 +676,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           fog={sp?.fog}
           vision={sp?.vision}
           seeing={master ? sp?.seeing : undefined}
+          follows={follows}
           explore={explore}
           panelFor={windowed ? undefined : panelFor}
           onSelect={(id) => api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER })}

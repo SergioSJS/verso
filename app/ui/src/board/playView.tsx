@@ -60,6 +60,7 @@ import { teleportStrings } from "./teleportStrings";
 import { pointsOnBoard } from "./useTeleports";
 import { cardAt, notesIn } from "./playCards";
 import { PlayNotes } from "./playNotes";
+import { type Sees, seenBy } from "./seeingAs";
 
 export type PlayViewProps = {
   ps: PlayStrings;
@@ -103,7 +104,10 @@ export type PlayViewProps = {
   vision?: ((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | undefined;
   /** The game master's token view (T12) as Jogar shows it: its chip
    *  ("Vendo como Bia · Ver tudo"), and whether one is shown. */
-  seeing?: { chip: JSX.Element | null; viewing: boolean; again: () => void } | undefined;
+  seeing?: { chip: JSX.Element | null; viewing: boolean; again: () => void; sees?: Sees | null | undefined } | undefined;
+  /** A selected token that left the scene is kept selected when the view
+   *  follows it (her own token, or the one his view is "Seeing as"). */
+  follows?: ((id: string) => boolean) | undefined;
   /** Explorar (solo play): the party's view in a scene with vision. */
   explore?: boolean | undefined;
   /** A token's panel, the board's own. */
@@ -213,21 +217,25 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const shownBy = soloOn ? se.seen : null;
   const ghosts = soloOn ? se.ghosts : pf.ghosts;
   const painted = p.fog?.painted(scene.id) ?? null;
+  // His token view ("Vendo como Bia"): only the tokens that token sees.
+  const sees = master && p.seeing?.viewing ? (p.seeing.sees ?? null) : null;
   // What this viewer sees of the tokens, where, and in what state.
   const toks: PlayTok[] = useMemo(
     () =>
       tokens
         .filter((t) => (master || !isHidden(t.el)) && (!shownBy || shownBy.has(t.el.id) || t.el.id === sel))
-        .map(({ el, node }) => {
+        .flatMap(({ el, node }) => {
           const d = drag?.id === el.id ? drag : null;
           const l = landed?.id === el.id ? landed : (moves?.placed.get(el.id) ?? null);
           const base = moves?.placed.get(el.id) ?? el;
           const at = { left: l && !d ? l.x : base.x + (d?.dx ?? 0), top: l && !d ? l.y : base.y + (d?.dy ?? 0), width: el.width, height: el.height };
           const name = labels.own.get(el.id) || shownName(node);
           const fogged = master && painted !== null && coveredAt(painted, at.left + at.width / 2 - scene.box.x, at.top + at.height / 2 - scene.box.y);
-          return { el, node, at, name, label: labels.own.get(el.id) ?? "", hidden: isHidden(el), mine: moves?.movable(el) ?? false, fogged, dragged: d !== null, selected: sel === el.id, shared: labels.shared.has(el.id) };
+          const hidden = isHidden(el);
+          if (sees && !seenBy(sees, { id: el.id, hidden, at })) return [];
+          return [{ el, node, at, name, label: labels.own.get(el.id) ?? "", hidden, mine: moves?.movable(el) ?? false, fogged, dragged: d !== null, selected: sel === el.id, shared: labels.shared.has(el.id) }];
         }),
-    [tokens, master, drag, landed, moves, labels, painted, scene.box, sel, shownBy],
+    [tokens, master, drag, landed, moves, labels, painted, scene.box, sel, shownBy, sees],
   );
   const toksRef = useRef(toks);
   toksRef.current = toks;
@@ -239,9 +247,12 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     const id = cardAt(cardsRef.current.map((c) => ({ id: c.el.id, x: c.el.x, y: c.el.y, width: c.el.width, height: c.el.height })), x, y);
     return id === null ? null : (cardsRef.current.find((c) => c.el.id === id)?.file ?? null);
   };
-  // A selection that left (the token gone, hidden, out of the scene) goes.
+  // A selection that left (the token gone, hidden, out of the scene) goes,
+  // unless the view follows it to its new scene (a teleport, item 21).
+  const followsRef = useRef(p.follows);
+  followsRef.current = p.follows;
   useEffect(() => {
-    if (sel && !toks.some((t) => t.el.id === sel)) setSel(null);
+    if (sel && !toks.some((t) => t.el.id === sel) && !(followsRef.current?.(sel) ?? false)) setSel(null);
   }, [toks, sel, setSel]);
 
   // The door buttons follow the camera (they are placed in screen pixels).

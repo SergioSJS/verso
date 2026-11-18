@@ -5,9 +5,12 @@
 // The view follows a teleported token (ADR 0121 item 21: "the player's play
 // view follows it to the other scene"). In Play, when a token of this
 // viewer's — one she moves, or the one this window just moved (the game
-// master moves every token: only the one he moved takes his view) — leaves
+// master moves every token: only the one he moved, or the one his view is
+// "Seeing as", takes his view) — leaves
 // the open scene for another, that scene opens and the camera goes to the
-// token (a glide; at once with reduced motion), and a polite line says
+// token, centred on it at the landing (a glide; at once with reduced
+// motion; the maintainer, 2026-11-18: "no teleporte o token deve mover e a
+// tela tb centralizada no token"), and a polite line says
 // "Ana chegou a Torre", the scene's name as the viewer is served it. On the
 // board (Prepare) the view follows only the token this window moved. A
 // token is watched by the scene its centre lies in (the smallest), each
@@ -36,6 +39,9 @@ type Deps = {
   lastMoved: () => string | null;
   /** The element selected on the board (a drag of hers there). */
   selected: string | null;
+  /** The token the game master's view is "Seeing as" (its view follows it
+   *  as it would hers, decided 2026-11-18). */
+  seeingAs?: string | null | undefined;
   lang: string;
   /** Play goes to `scene`, the camera on the token's box. */
   toScene: (scene: string, box: Box) => void;
@@ -64,7 +70,7 @@ export function useTeleportFollow(d: Deps): JSX.Element {
   const [said, setSaid] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    const { elements, scenes, open, master, windowed, movable, lastMoved, selected, toScene, toBox } = dref.current;
+    const { elements, scenes, open, master, windowed, movable, lastMoved, selected, seeingAs, toScene, toBox } = dref.current;
     const seen = new Set<string>();
     for (const e of elements) {
       const node = e.isDeleted ? null : nodeData(e);
@@ -74,7 +80,7 @@ export function useTeleportFollow(d: Deps): JSX.Element {
       const was = where.current.get(e.id);
       where.current.set(e.id, now);
       if (was === undefined || now === null || now === was || windowed) continue;
-      const moved = lastMoved() === e.id;
+      const moved = lastMoved() === e.id || (seeingAs !== undefined && seeingAs !== null && seeingAs === e.id);
       const mine = open !== null ? was === open && (moved || (!master && movable(e))) : moved || (!master && selected === e.id && movable(e));
       if (!mine) continue;
       const scene = scenes.find((s) => s.id === now);

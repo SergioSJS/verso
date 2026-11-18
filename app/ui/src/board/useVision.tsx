@@ -40,6 +40,7 @@ import { type Rect, type SightToken, outlineOf } from "./sightShape";
 import { type Ghost, Pace, ghostsOf, viewGhosts, viewWhy, visionOf } from "./vision";
 import { type ShapeSet, drawMask, outlineImage, shapesPainter, viewerImage } from "./visionDraw";
 import { whoOf } from "./visionWho";
+import { type Sees } from "./seeingAs";
 import { type VisionStrings, visionStrings } from "./visionStrings";
 
 /** An eye: the token view's icon. */
@@ -79,6 +80,8 @@ export type Vision_ = {
   sightToggle: { label: string; title: string; on: boolean; run: () => void } | null;
   /** A token clicked again (Jogar): its view comes back after "Ver tudo". */
   again: () => void;
+  /** What the token view shows: Jogar draws only the tokens it sees. */
+  sees: Sees | null;
 };
 
 type Picture = { box: Box; cols: number; rows: number; step: number; image: CanvasImageSource };
@@ -160,15 +163,43 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   };
 
   // The game master's token view: the selected token, in a scene with vision.
-  const tok = selected && data && tokenOf(data) ? selected : undefined;
+  // A token he has just put on the board (a note dropped, its card made a
+  // token) is selected by the board, but never takes his view: the view he
+  // had stays (2026-11-18), until he picks a token himself.
+  const picked = selected && data && tokenOf(data) ? selected : undefined;
+  const [fresh, setFresh] = useState<{ id: string; keep: string | null } | null>(null);
+  const viewingNow = useRef<string | null>(null);
+  useEffect(() => {
+    const a = api.current;
+    if (!ready || !a || !runs) return;
+    let prev: readonly { id: string }[] = a.getSceneElements();
+    let last: string | null = null;
+    return a.onChange((els, st) => {
+      const ids = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+      const one = ids.length === 1 ? ids[0]! : null;
+      if (one !== last) {
+        // Only when the selection changes: one look at the elements before.
+        if (one !== null && !prev.some((e) => e.id === one)) setFresh({ id: one, keep: viewingNow.current });
+        else setFresh(null);
+        last = one;
+      }
+      prev = els;
+    });
+  }, [ready, api, runs]);
+  const held = fresh && picked?.id === fresh.id ? fresh.keep : undefined;
+  const heldEl = held ? (sceneEls().find((e) => e.id === held && !e.isDeleted) ?? undefined) : undefined;
+  const heldData = heldEl ? nodeData(heldEl) : null;
+  const tok = held === undefined ? picked : heldEl && heldData && tokenOf(heldData) ? heldEl : undefined;
+  const tokData = held === undefined ? data : heldData;
   const [dismissed, setDismissed] = useState<string | null>(null);
   useEffect(() => {
     if (!tok) setDismissed(null);
   }, [tok?.id]);
   const inScene = tok ? seeing.find((s) => centreIn(tok, s.box)) : undefined;
   const viewing = runs && !editing && tok && inScene && dismissed !== tok.id ? { token: tok.id, scene: inScene } : null;
-  const name = tok && data ? (labelsOf((api.current?.getSceneElements() ?? []) as unknown as El[]).own.get(tok.id) || shownName(data) || vs.noName) : "";
-  const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; ghosts: Ghost[]; why: "blind" | null } | null>(null);
+  viewingNow.current = viewing?.token ?? null;
+  const name = tok && tokData ? (labelsOf((api.current?.getSceneElements() ?? []) as unknown as El[]).own.get(tok.id) || shownName(tokData) || vs.noName) : "";
+  const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; ghosts: Ghost[]; why: "blind" | null; sees: Sees | null } | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
   const viewKey = viewing ? `${viewing.token}\n${viewing.scene.id}` : "";
@@ -191,7 +222,8 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       const sq = r && got && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
       if (gone) return;
       const why = r && got ? viewWhy(sq) : null;
-      setView({ token, scene: scene.id, pic: r && got ? { box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image: got.image } : null, ghosts, why });
+      const sees: Sees | null = r && got ? { token, scene: scene.id, box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, bits: sq } : null;
+      setView({ token, scene: scene.id, pic: r && got ? { box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image: got.image } : null, ghosts, why, sees });
       if (!r) setTold(vs.failed);
       else if (first) setTold(vs.viewSaid(name, ghosts.length));
     };
@@ -453,7 +485,15 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   // Jogar draws the same chip in its own layer (the board's is hidden there),
   // and the players' sight toggle sits on its bar.
   const sightToggle = runs && seeing.length > 0 ? { label: vs.sightToggle, title: vs.sightToggleTitle, on: outlined, run: () => setOutlined((o) => !o) } : null;
-  return { draw, layer, said, extra, chip: bar, viewing: viewing !== null && view !== null, sightToggle, again: () => setDismissed(null) };
+  const again = (): void => {
+    setDismissed(null);
+    setFresh(null);
+  };
+  // What the view shows, only while it is the token's shown now (a view of
+  // another token or scene still on its way shows nothing of the tokens but
+  // the token itself).
+  const sees: Sees | null = viewing && view ? (view.token === viewing.token && view.scene === viewing.scene.id && view.sees ? view.sees : { token: viewing.token, scene: viewing.scene.id, box: viewing.scene.box, cols: 0, rows: 0, step: 0, bits: null }) : null;
+  return { draw, layer, said, extra, chip: bar, viewing: viewing !== null && view !== null, sightToggle, again, sees };
 }
 
 /** A ghost: its frozen face faded, a clock for "last seen", the words in

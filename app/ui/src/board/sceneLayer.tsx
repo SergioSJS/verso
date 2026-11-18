@@ -143,7 +143,7 @@ export type PlayTool = "ruler" | "walls" | "fog";
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "chip" | "viewing" | "sightToggle" | "again">; tool: (id: PlayTool, then?: () => void) => void };
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "chip" | "viewing" | "sightToggle" | "again" | "sees">; tool: (id: PlayTool, then?: () => void) => void };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -754,7 +754,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), vision: (ctx, v, dpr) => visionDraw.current?.(ctx, v, dpr), seeing: { chip: vision.chip, viewing: vision.viewing, sightToggle: vision.sightToggle, again: vision.again }, editing: () => {
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), vision: (ctx, v, dpr) => visionDraw.current?.(ctx, v, dpr), seeing: { chip: vision.chip, viewing: vision.viewing, sightToggle: vision.sightToggle, again: vision.again, sees: vision.sees }, editing: () => {
       if (walls.verb?.on) walls.verb.toggle();
       if (fog.verb?.on) fog.verb.toggle();
       if (ruling) toggleRuler();

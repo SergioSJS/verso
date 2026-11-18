@@ -22,6 +22,7 @@ import {
   Footer,
   getFormFactor,
   getSceneVersion,
+  hashElementsVersion,
   MainMenu,
   newElementWith,
   restoreElements,
@@ -676,6 +677,10 @@ function Board({
       // changed: a view that moves changes none of them.
       const key = [
         getSceneVersion(els as never),
+        // A change at the same versions counts too: a player's shadow tells
+        // her the room's winner at a version of its own (a teleport's
+        // landing came at her move's very version, 2026-11-18).
+        hashElementsVersion(els as never),
         state.newElement?.id ?? "",
         state.multiElement?.id ?? "",
         state.editingTextElement?.id ?? "",

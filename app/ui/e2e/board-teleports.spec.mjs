@@ -106,6 +106,28 @@ async function openPlay(page, phone) {
   await expect(page.getByTestId("board-play")).toBeVisible();
 }
 
+/** How far (CSS px) the token `id` is drawn from the board box at (x, y),
+ *  by the stage's camera; and from the stage's middle. */
+const drawnOff = (page, id, x, y) =>
+  page.evaluate(([tid, bx, by]) => {
+    const stage = document.querySelector('[data-testid="board-play-stage"]');
+    const tok = document.querySelector(`[data-testid="board-play-token"][data-token="${tid}"]`);
+    if (!stage || !tok) return { at: 9999, mid: 9999 };
+    const z = Number(stage.dataset.zoom);
+    const [sx, sy] = stage.dataset.scroll.split(",").map(Number);
+    const s = stage.getBoundingClientRect();
+    const t = tok.getBoundingClientRect();
+    const at = Math.max(Math.abs(t.left - (s.left + (bx + sx) * z)), Math.abs(t.top - (s.top + (by + sy) * z)));
+    const mid = Math.max(Math.abs(t.left + t.width / 2 - (s.left + s.width / 2)), Math.abs(t.top + t.height / 2 - (s.top + s.height / 2)));
+    return { at: Math.round(at), mid: Math.round(mid) };
+  }, [id, x, y]);
+
+/** "ok" when the token `id` is drawn at (x, y) and the stage's middle is on it. */
+const landedAt = async (page, id, x, y) => {
+  const o = await drawnOff(page, id, x, y);
+  return o.at <= 3 && o.mid <= 4 ? "ok" : `drawn ${o.at} px off its place, ${o.mid} px off the middle`;
+};
+
 const t1 = (page) => page.evaluate(() => {
   const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === "t1");
   return e ? [e.x, e.y] : null;
@@ -129,12 +151,14 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(said(page)).toHaveText("Primeiro ponto posto em Cripta. Agora o ponto aonde ele leva.");
       await expect(page.getByTestId("board-teleports")).toHaveAttribute("data-pending", "1");
       if (!phone) {
-        // The board zooms meanwhile (Ctrl and the wheel over the tool's layer).
+        // The board zooms meanwhile (Ctrl and the wheel over the tool's
+        // layer, a pinch's small step: since 63f2c365 it zooms about the
+        // pointer at Play's rate, a notch of 120 being more than threefold).
         const z0 = await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().zoom.value);
         const mid = await onPage(page, 850, 350);
         await page.mouse.move(mid.x, mid.y);
         await page.keyboard.down("Control");
-        await page.mouse.wheel(0, -120);
+        await page.mouse.wheel(0, -20);
         await page.keyboard.up("Control");
         await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().zoom.value)).not.toBe(z0);
         await expect(page.getByTestId("board-teleports")).toHaveAttribute("data-pending", "1");
@@ -285,6 +309,56 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou a Torre");
       await expect.poll(() => page.getByTestId("board-play-grid").getAttribute("data-teleports")).toBe("1");
       await expect(page.getByTestId("board-play-teleports")).toHaveText("1 ponto de teleporte em Torre.");
+      // Her token is drawn at the landing, the view centred on it (decided
+      // 2026-11-18: "no teleporte o token deve mover e a tela tb centralizada
+      // no token"), though the shadow's version of it is no higher than her
+      // move's: the landing from the room wins over the step she asked.
+      await expect.poll(() => landedAt(page, "t1", 1210, 210), { timeout: 8000 }).toBe("ok");
+      // "Meu token" goes to it there.
+      if (await page.getByTestId("board-play-mine").isVisible()) {
+        await page.getByTestId("board-play-mine").click();
+        await page.waitForTimeout(500);
+        expect(await landedAt(page, "t1", 1210, 210)).toBe("ok");
+      }
+    });
+
+    test("the game master seeing as a token: only what it sees is drawn, and its teleport takes his view there, centred on it", async ({ app, page }) => {
+      // Solo play in a folder of this computer: the host's sight (the
+      // harness's, a disc of 120 units round the token).
+      await app.open("?vault=empty");
+      const gob = { id: "t-gob", type: "file", file: "Goblin.md", x: 490, y: 420, width: 70, height: 70, verso: { token: { size: 1, name: "Goblin" } } };
+      await openBoard(app, "Cena.canvas", [cripta({ teleports: LINKED_CRIPTA, vision: {} }), torre({ teleports: LINKED_TORRE, vision: {} }), hero(""), gob], ["Heroina.md", "Goblin.md"]);
+      await page.evaluate(() => {
+        const a = window.__VERSO_TEST__.board;
+        const st = a.getAppState();
+        const zoom = Math.min(st.width / 800, st.height / 800);
+        a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - 350, scrollY: st.height / (2 * zoom) - 350 } });
+      });
+      await openPlay(page, phone);
+      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+      // Explorar off: he sees every token.
+      if (!(await page.getByTestId("board-play-explore").first().isVisible())) await page.getByTestId("board-play-more").click();
+      const explore = page.getByTestId("board-play-explore").first();
+      await expect(explore).toHaveAttribute("aria-pressed", "true");
+      await explore.click();
+      const tokOf = (id) => page.locator(`[data-testid="board-play-token"][data-token="${id}"]`);
+      await expect(tokOf("t-gob")).toBeVisible();
+      // Seeing as Heroina: the goblin, out of her sight, is not drawn.
+      const b = await tokOf("t1").boundingBox();
+      if (phone) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await expect(page.getByTestId("board-play").getByTestId("board-vision-view")).toContainText(/Vendo como Heroina/);
+      await expect(tokOf("t-gob")).toHaveCount(0);
+      await expect(tokOf("t1")).toBeVisible();
+      // Moved onto the point by someone else (the room's change): his view
+      // goes with the token he sees as, centred on it at the landing.
+      await page.evaluate(() => {
+        const a = window.__VERSO_TEST__.board;
+        a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === "t1" ? { ...e, x: 1210, y: 210, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)) });
+      });
+      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
+      await expect(page.getByTestId("board-play").getByTestId("board-vision-view")).toContainText(/Vendo como Heroina/);
+      await expect.poll(() => landedAt(page, "t1", 1210, 210), { timeout: 8000 }).toBe("ok");
     });
   });
 }
