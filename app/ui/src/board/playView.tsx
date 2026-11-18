@@ -60,6 +60,7 @@ import { teleportStrings } from "./teleportStrings";
 import { pointsOnBoard } from "./useTeleports";
 import { cardAt, notesIn } from "./playCards";
 import { PlayNotes } from "./playNotes";
+import { wheelFactor } from "./boardNav";
 import { type Sees, seenBy } from "./seeingAs";
 
 export type PlayViewProps = {
@@ -551,7 +552,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       if (!c) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      onCam(zoomAt(c, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - r.left, e.clientY - r.top));
+      // One notch at most a notch's step, Ctrl (⌘) or not (boardNav.ts).
+      onCam(zoomAt(c, wheelFactor(e), e.clientX - r.left, e.clientY - r.top));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     // Safari's trackpad pinch comes as gesture events, not as a wheel: they

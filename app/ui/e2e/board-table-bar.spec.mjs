@@ -12,6 +12,7 @@
 // tools are one at a time and the ruler's bar is the other tools' one;
 // with each tool on, the wheel, alone or with ⌘ or Ctrl, zooms the board
 // about the pointer as it zooms Play (the real-server round of 2026-11-18),
+// one notch at most a notch's step (with Ctrl it was 3.3×),
 // and with none it is Excalidraw's own; on a phone the first icons and ⋯ (a
 // sheet) with the rest, in the same order.
 
@@ -188,7 +189,8 @@ test("with each tool on, the wheel zooms the board about the pointer, alone or w
     await page.getByTestId(tool).click();
     await expect(page.getByTestId(layer)).toBeVisible();
     await page.mouse.move(mid.x, mid.y);
-    for (const [key, dy] of [[null, -200], [null, 200], ["Control", -30], ["Meta", -30]]) {
+    // A mouse's notch (120) with Ctrl or ⌘: one notch's step, never the 3.3× it was.
+    for (const [key, dy] of [[null, -200], [null, 200], ["Control", -30], ["Meta", -30], ["Control", -120], ["Meta", 120]]) {
       // From a zoom of 1 each time, far from Excalidraw's bounds.
       await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 1 } } }));
       await expect.poll(async () => (await view(page)).zoom).toBe(1);
@@ -199,6 +201,10 @@ test("with each tool on, the wheel zooms the board about the pointer, alone or w
       if (key) await page.keyboard.up(key);
       const message = `${tool} ${key ?? "wheel"} ${dy}`;
       await expect.poll(async () => Math.sign((await view(page)).zoom - was.zoom), { message }).toBe(dy < 0 ? 1 : -1);
+      if (key && Math.abs(dy) === 120) {
+        const ratio = (await view(page)).zoom / was.zoom;
+        expect(Math.max(ratio, 1 / ratio), message).toBeLessThan(1.25);
+      }
       // About the pointer: the board's point under it stays.
       const after = await under();
       expect(Math.abs(after.x - before.x), message).toBeLessThan(1);

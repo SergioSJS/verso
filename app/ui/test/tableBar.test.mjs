@@ -100,6 +100,17 @@ describe("the wheel through a tool's layer zooms, as in Play", () => {
     assert.equal(w(-3, { deltaMode: 1 }), w(-48));
     assert.equal(w(-1, { deltaMode: 2 }), w(-400));
   });
+  test("one event zooms at most one notch of the wheel, Ctrl or ⌘ held or not (a notch with Ctrl was 3.3×)", () => {
+    const notch = Math.exp(120 * 0.0016);
+    assert.equal(w(-120), notch);
+    assert.equal(w(-120, { ctrlKey: true }), notch);
+    assert.equal(w(-120, { metaKey: true }), notch);
+    assert.ok(Math.abs(w(120, { ctrlKey: true }) - 1 / notch) < 1e-12);
+    assert.equal(w(-1, { deltaMode: 2, ctrlKey: true }), notch);
+    assert.ok(notch < 1.25);
+    // A trackpad's pinch, many small events: as fine as before.
+    assert.equal(w(-4, { ctrlKey: true }), Math.exp(0.04));
+  });
   test("the board's point under the pointer stays under it", () => {
     const start = { zoom: 1, scrollX: -30, scrollY: 40 };
     const at = { x: 220, y: 140 };

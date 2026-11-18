@@ -41,12 +41,20 @@ export function pinchView(start: { zoom: number; scrollX: number; scrollY: numbe
   return { zoom, scrollX: to.x / zoom - bx, scrollY: to.y / zoom - by };
 }
 
-/** How much a wheel's turn zooms, as Play's stage does (`playView.tsx`):
+/** The most one wheel event zooms by, in or out: one notch of a mouse's
+ *  wheel (120 pixels) at the plain wheel's rate, about 1.21×. A mouse's
+ *  notch with Ctrl or ⌘ held came at the pinch's finer rate as 3.3× (63f2c365);
+ *  a trackpad's pinch sends many small events and stays under it. */
+export const WHEEL_STEP = 120 * 0.0016;
+
+/** How much a wheel's turn zooms, here and on Play's stage (`playView.tsx`):
  *  a pinch (Ctrl, or ⌘) by its finer steps, a wheel by its notches; lines
- *  and pages counted in pixels first. Above 1 zooms in. */
+ *  and pages counted in pixels first; one event never more than
+ *  `WHEEL_STEP`. Above 1 zooms in. */
 export function wheelFactor(e: { deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean }): number {
   const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
-  return Math.exp(-dy * (e.ctrlKey || e.metaKey ? 0.01 : 0.0016));
+  const step = -dy * (e.ctrlKey || e.metaKey ? 0.01 : 0.0016);
+  return Math.exp(Math.max(-WHEEL_STEP, Math.min(WHEEL_STEP, step)));
 }
 
 /** Listens on Excalidraw's own element (`root`, `.excalidraw`), before any

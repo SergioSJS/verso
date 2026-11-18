@@ -109,11 +109,11 @@ for (const size of [null, { width: 390, height: 844 }]) {
         await expect(phud).toBeVisible();
         if ((await phud.getAttribute("data-mode")) === "ring") await hudRound(page, ptok, '[data-testid="board-play-stage"]', play);
         if (SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${SHOTS}/hud-play-${i}-${kind}.png` });
-        // Smaller: the wheel with Ctrl, as a pinch.
+        // Smaller: the wheel with Ctrl, as a pinch (a notch at most a notch's step: six of them).
         const st = await page.getByTestId("board-play-stage").boundingBox();
         await page.mouse.move(st.x + st.width / 2, st.y + st.height / 2);
         await page.keyboard.down("Control");
-        await page.mouse.wheel(0, 240);
+        for (let n = 0; n < 6; n++) await page.mouse.wheel(0, 240);
         await page.keyboard.up("Control");
         await page.waitForTimeout(200);
       }
