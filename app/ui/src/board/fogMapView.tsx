@@ -22,9 +22,21 @@ import { type BoardHost } from "./types";
  *  change for a player (the squares served, or none). */
 export type FogScene = { id: string; name: string; squares: Squares | null };
 
+/** What a scene's map stands as when the server could not be asked or
+ *  refused: not "no map" (that is an answer), only a map not known. Told by
+ *  identity (`fogMapUnknown`); drawn as none. */
+const UNKNOWN: FogMap = { state: "none", width: 0, height: 0, levels: 0, tile: 0, x: 0, y: 0, w: 0, h: 0, picture: "" };
+
+/** Whether the scene's map could not be loaded (refused or unreachable),
+ *  which is not the scene having no picture. */
+export function fogMapUnknown(m: FogMap | undefined): boolean {
+  return m === UNKNOWN;
+}
+
 /** How each scene's map stands for this player: asked once a scene is
- *  seen, again when its fog comes or goes, and every few seconds while its
- *  tiles are missing (the game master's window is making them). */
+ *  seen, again when its fog comes or goes, every few seconds while its
+ *  tiles are missing (the game master's window is making them), and every
+ *  little while when the server refused or could not be reached. */
 export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master: boolean): ReadonlyMap<string, FogMap> {
   const [maps, setMaps] = useState<ReadonlyMap<string, FogMap>>(new Map());
   const ft = host.fogTiles;
@@ -44,18 +56,23 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
       }
       const next = new Map<string, FogMap>();
       let missing = false;
+      let failed = false;
       for (const s of scenes) {
         try {
           const m = await ft.map(s.id);
           next.set(s.id, m);
           missing ||= m.state === "missing";
         } catch {
-          // Refused or unreachable: no tiles, the scene drawn as served.
+          // Refused or unreachable: no tiles, the scene drawn as served, and
+          // said as not loaded, never as having no map.
+          next.set(s.id, UNKNOWN);
+          failed = true;
         }
       }
       if (gone) return;
       setMaps(next);
       if (missing) timer = window.setTimeout(() => void ask(), 5000);
+      else if (failed) timer = window.setTimeout(() => void ask(), 15000);
     };
     void ask();
     return () => {

@@ -35,7 +35,7 @@ import { lightOf } from "./mapLight";
 import { drawFogs } from "./fogDraw";
 import { drawWallsSeen } from "./wallsDraw";
 import { DoorButtons, doorsOf } from "./doorButtons";
-import { FogMapTiles, useFogMaps } from "./fogMapView";
+import { FogMapTiles, fogMapUnknown, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { usePlayFog } from "./playFog";
 import { soloScene, useSoloExplore } from "./useSolo";
@@ -574,7 +574,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       )}
       {!scene.map && fogMap?.state !== "ready" && (
         <p className="board-play-note" role="status">
-          {fogMap?.state === "missing" ? ps.mapPreparing : ps.noMap}
+          {fogMapUnknown(fogMap) ? ps.mapUnavailable : fogMap?.state === "missing" ? ps.mapPreparing : ps.noMap}
         </p>
       )}
       {moves?.paused && (
