@@ -111,7 +111,10 @@ test("the game master sees where everyone is, live, goes there, and calls", asyn
     { board: "Mundo/Cena.canvas", scene: "cripta", who: "acc-bia", rect: false },
     { board: "Mundo/Cena.canvas", scene: "cripta", who: null, rect: true },
   ]);
-  // A name takes him there: the other board, Play on its scene.
+  // A name takes him there: the other board, Play on its scene. The Table
+  // panel put away first: the bar's row (one icon longer since ＋ Token,
+  // 2026-11-18) leaves the line too little room beside it for Bruno's name.
+  await page.evaluate(() => document.body.classList.add("no-right"));
   await page.getByTestId("board-play-where-else").getByRole("button", { name: "Bruno (Outro › Salão)" }).click();
   await expect(page.getByRole("toolbar", { name: "Cena: Salão" })).toBeVisible();
 });
