@@ -2015,3 +2015,11 @@ Built and measured from Chromium on a real `verso serve` (VM 104, a link of abou
 
 1. **The first open on the Mac app** (A, unticked): the installed beta as game master over the network to a UniVerso, a board with two large maps: the time from Enter in the quick open to the grid and to each map, on a first visit and with the module cached; about 3 s to the maps is the figure to expect (the remaining 1.9–2.5 s to the elements is the module and the mount).
 2. **The same on a phone over the LAN** (A, a real phone, unticked): the board opens, each map appears as its picture comes, the page is not reclaimed by the system, and a player's fogged maps fill in.
+
+## The table's camera and the edge of sight on the Mac (lesson 20, ADR 0121 items 9, 10 and 13, 2026-11-18)
+
+Built and tested in Docker (WebKit and Chromium); what only a device shows:
+
+1. **A trackpad and a mouse on the Mac app** (A, unticked): in Jogar and with Paredes on, two fingers pan with their inertia, a pinch zooms about the pointer, a mouse's wheel zooms; Safari's own pinch (gesture events) still zooms in Jogar. The trackpad is told from the wheel by the event's fields; a mouse that sends a trackpad's fields would pan.
+2. **800 % by a door on the Mac app** (A, unticked): the map stays under the walls while zooming and after, and is sharp (WKWebView's layers, which the Docker WebKit does not share).
+3. **The sight with the token at a server's table** (A, unticked): a player's own key step, and the game master watching another player's step: the sight lands with the token.

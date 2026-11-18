@@ -2635,6 +2635,111 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     it was 0.28); every pixel of a covered or explored square, and the pixel
     round it, is still solid.
 
+    **As built (the camera, the map locked, the straight edge, the sight
+    with the token, 2026-11-18;** items 9, 10 and 13; the maintainer's four
+    reports from the Mac app in solo play, the Torre at x = 2304**).**
+    *(1) Pan anywhere.* A table tool's layer took the press, so Excalidraw's
+    pans (Space held, the middle button, its hand tool) never reached the
+    board over a scene, and Jogar panned only with a plain drag off a token.
+    Now Space held with a drag, and the middle button, pan in Jogar wherever
+    the press is, a token too (`playView.tsx`); over every tool's layer
+    (walls, ruler, fog, teleports, the grid's alignment) Space, the middle
+    button and Excalidraw's hand tool pan the board (`boardNav.ts`), a pin
+    never takes a press while Space is held; Space as a tool's key (act at
+    the keyboard's cursor) is told to the layer on its release, when no pan
+    was made, so holding it never places a wall. `[DECIDED 2026-11-18]`
+    (the maintainer, "como Figma") **the wheel**: in Jogar and over every
+    table tool a trackpad's two fingers pan; a pinch (Ctrl with the wheel,
+    as macOS sends it), a mouse's wheel and Ctrl/⌘ with any wheel zoom about
+    the pointer. One function, `boardNav.ts` `wheelView`; a trackpad is told
+    from a wheel by the event's own fields (`fromTrackpad`: a sideways part,
+    `wheelDeltaY` = −3 × `deltaY` in WebKit and Chromium against a multiple
+    of 120 a notch, Firefox's lines, a fraction with no older field), unit
+    tested over written sequences of each browser's events (no device was
+    recorded: a manual check). Off a tool the board's wheel stays
+    Excalidraw's.
+    *(2) The map locked to its walls at every zoom.* The cause on the board:
+    a picture alone was laid out over its element's box grown by the
+    stroke's cover (half the stroke and a unit each side, `cards.tsx`), so
+    a map stood up to a unit and a half off its walls, grid and fog — 30
+    pixels at 2000 %, the maintainer's shot; it grew with the zoom and went
+    away zooming out. Now the picture is laid out at its element's own box
+    and the cover round it is the card's paper. And WebKit (the Mac app's
+    engine; Chromium never did it) drew a picture card under a large CSS
+    `zoom` squeezed across: at 800 % the map's drawn wall across showed 34
+    pixels thick, crisp, where it is 96 — the pixel test found it before and
+    after the box fix, its layout boxes all exact. A picture alone is now
+    laid out at the size it is seen, in the screen's pixels with no CSS
+    zoom (it has no text to keep sharp), and a card past 4,096 pixels is no
+    layer of its own (`is-huge`). In Jogar the canvases (grid,
+    fog, walls, teleport discs) were drawn on the next animation frame while
+    the map, tokens, cards and plates moved with the commit: they are drawn
+    in the same commit now, before paint (the door buttons with them); and
+    the map and a player's tiles are placed in the stage's own pixels, not
+    scaled by a transform (WebKit paints a scaled layer once and stretches
+    it), with `object-fit: contain` as the board draws it. The board lays the
+    original over a picture's 800-pixel copy once the copy would be
+    stretched by the card's own width (a 1,400-wide map from 57 %, where it
+    was 190 % for every card). Pixel test (`e2e/board-camera.spec.mjs`,
+    WebKit and Chromium in Docker): the map's drawn wall against the cyan
+    wall line at 100, 300 and 800 % in Jogar and 100, 300, 800 and 2000 %
+    on the board, within 1.5 px, along both walls, and the drawn wall as
+    wide as the zoom makes it, near the map's corner (x = 100 of 1,400):
+    before, the board failed from 300 % in WebKit and Chromium (the drawn
+    wall 3.5 px off its wall line; 1.3 units, growing with the zoom), and
+    the copy was drawn at 100 %; after, every zoom passes in both.
+    *(3) The straight edge of sight* (`sightEdge.ts`; "essa visão de escada
+    não dá pra ser linha reta?"). A player's picture may show nothing her
+    squares in sight do not hold (her tiles are masked by squares, as
+    before), so her edge runs along **chords** of the squares' staircase:
+    each run replaced by the longest line that stays in her squares (a
+    closed region) within 1.5 squares of every corner it skips (a corridor
+    seen through a door is never cut off), the corners cut twice; between a
+    chord and the staircase she is drawn what lies beyond (solid next to
+    covered, dimmed next to explored), and every pixel of a covered square
+    and the pixel round it stays solid, nothing outside her squares in
+    sight changes (unit tested over random layers). No contract or server
+    change: the served outline the gate asked about was weighed and not
+    built — with tiles masked by squares a served polygon could only be
+    drawn shrunk inside her squares, which the chords already are, so it
+    would add a contract field for no straighter line. The game master's
+    token view and solo Explorar draw the edge along the true sight swept
+    in the window (`sightShape.ts` `edgeShapesOf`, the core's sweep, cut by
+    the range's disc and the cone) over the squares answered; a square in
+    sight no polygon holds keeps the chords. *Measured* (node, M3 Max, the
+    picture's build, before → after): a room of 50 × 50 squares and a sight
+    of 11, 0.34 → 3.3 ms; 200 × 200 and 60, 2.2 → 9.7 ms; 512 × 512 and 105,
+    9.3 → 23.9 ms — once per change of the served squares, never per
+    frame. Straightness (the edge's farthest point from a line, at four
+    levels of its fade): a run-and-step staircase (slope 0.15) 0.33 → 0.07
+    of a square, slope 0.4 0.14 → 0.09, slope 0.75 0.19 → 0.18. Per frame nothing changes: one
+    picture, one `drawImage`.
+    *(4) The sight lands with the token* ("o contorno vai na frente, depois
+    o token"). A new sight picture fades in from the one before over the
+    tokens' glide (`visionDraw.ts` `drawMask` with a key, `glide.ts`
+    `glidingUntil` and `ease`): the two mixed exactly (each at its share,
+    added), ending when the last token on its way lands, at least a glide's
+    140 ms, never computed again per frame; with reduced motion at once.
+    The same path draws a player's fog, the game master's token view and
+    solo Explorar, on the board and in Jogar, so a player's own step and a
+    remote viewer's move fade alike. Solo play asks the host at once, one
+    ask at a time with the last change asked next (it waited 120 ms), and
+    writes each element's JSON once per version (a frame of 4,000 walls was
+    written again at every step). Sampled every 20 ms on the page's clock
+    (solo, a key step, the token's way done against the sight's): before,
+    0.33 against 0 at 60 ms, 0.93 against 0 at 120 ms (the sight came
+    after a 120 ms wait and then all at once); after, 0.26/0.26, 0.60/0.60,
+    0.89/0.89, both whole at 160 ms (WebKit and Chromium). A frame of
+    Jogar's canvases (Chromium in Docker, 1156 × 855, software drawing):
+    0.2 ms at rest, 2.3 ms while a sight fades (two pictures and their mix,
+    for a glide's 140 ms).
+    *(5) Gate B2 in solo Explorar.* Explorar drew the teleport points over
+    the veil as the game master sees them; now the party is drawn what a
+    player is served (`SceneFog::shows_point`): a point shown to the
+    players, on a square not covered — in sight or explored — under the
+    fog, never a hidden one (`solo.ts` `explorePoints`, from the squares
+    the host answered; a canary over every square, `test/solo.test.mjs`).
+
 11. **Dynamic lighting** (light sources, darkness, darkvision, time of day).
     `[DECIDED 2026-11-15] Q10` — **(b), planned together** (the maintainer:
     *"B"*); it is step T13, after vision. `[PROPOSED]` design:
