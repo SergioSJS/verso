@@ -88,6 +88,10 @@ const alphaAt = (page, bx, by) =>
 const calls = (page, cmd) => page.evaluate((c) => window.__harness.sight.calls.filter(([k]) => k === c).map(([, a]) => a), cmd);
 const nodeOf = async (app, id) => JSON.parse(await app.file(PATH)).nodes.find((n) => n.id === id);
 
+// "Cena e grade…": the board's tools on a desktop; on a phone, whose canvas
+// has no such button (a verb of the ⋯ sheet), the scene's own bar.
+const sceneButton = (page) => page.getByTestId((page.viewportSize()?.width ?? 1280) <= 640 ? "board-scene-bar-settings" : "board-tool-scene");
+
 for (const size of [null, { width: 390, height: 844 }]) {
   test.describe(size ? "on a phone" : "on a desktop", () => {
     if (size) test.use({ viewport: size, hasTouch: true });
@@ -129,7 +133,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await furnish(app, "owner");
       await openBoard(app, [scene(), MAP, HERO]);
       await app.select("cena");
-      await page.getByTestId("board-tool-scene").click();
+      await sceneButton(page).click();
       await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
       await page.getByTestId("board-scene-vision-on").check();
       await page.getByTestId("board-scene-vision-scope").selectOption("party");
@@ -138,7 +142,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       expect(await calls(page, "table_sight_scope")).toEqual([]);
       // Per token, live, no ghosts: who gains what is said before anything changes.
       await app.select("cena");
-      await page.getByTestId("board-tool-scene").click();
+      await sceneButton(page).click();
       await page.getByTestId("board-scene-vision-scope").selectOption("token");
       await page.getByTestId("board-scene-vision-live").check();
       await page.getByTestId("board-scene-vision-ghosts").uncheck();
@@ -151,7 +155,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       expect((await calls(page, "table_sight_scope")).map((a) => a.to)).toEqual(["token"]);
       // Off: the key goes.
       await app.select("cena");
-      await page.getByTestId("board-tool-scene").click();
+      await sceneButton(page).click();
       await page.getByTestId("board-scene-vision-on").uncheck();
       await page.getByTestId("board-scene-apply").click();
       await expect.poll(async () => (await nodeOf(app, "cena")).verso.scene.vision, { timeout: 8000 }).toBeUndefined();

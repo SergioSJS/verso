@@ -52,9 +52,13 @@ async function openBoard(app) {
 const fileOf = async (app) => JSON.parse(await app.file("Cena.canvas"));
 const bySave = async (check) => expect.poll(check, { timeout: 8000 }).toBeTruthy();
 
+// "Cena e grade…": the board's tools on a desktop; on a phone, whose canvas
+// has no such button (a verb of the ⋯ sheet), the scene's own bar.
+const sceneButton = (page) => page.getByTestId((page.viewportSize()?.width ?? 1280) <= 640 ? "board-scene-bar-settings" : "board-tool-scene");
+
 async function sceneDialog(app, page) {
   await app.select("cena");
-  await page.getByTestId("board-tool-scene").click();
+  await sceneButton(page).click();
   const dialog = page.getByTestId("board-scene-dialog");
   await expect(dialog).toBeVisible();
   return dialog;
