@@ -109,3 +109,16 @@
   .board-play-title { flex: 1 1 0; min-width: 0; }
   .board-play-acts { flex-wrap: nowrap; }
 }
+/* On a board with a scene, Excalidraw's line of hints under its toolbar lay
+   over the scene's bar and the map (the QA's m1): not shown there. */
+.board-canvas:has(.board-scene-bar, .board-scene-bar-player) .excalidraw .HintViewer { display: none; }
+/* A door's button keeps its round size wherever it is mounted (the window's
+   touch rule gives every button 44 px of height, which made Play's ovals). */
+.board-door { min-width: 0; min-height: 0; box-sizing: border-box; }
+@media (pointer: coarse) { .board-play .board-door { width: 34px; height: 34px; min-height: 0 !important; } }
+/* On a phone the pause is said at the top, under Play's bar: the token's
+   sheet at the foot never hides it. */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .board-play-stage { order: 2; }
+  .board-play-paused { order: 1; border-top: 0; border-bottom: 1px solid var(--ink-3); }
+}

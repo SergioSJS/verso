@@ -436,8 +436,10 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   // The panel beside the selected token (a sheet at a phone's foot).
   const panelStyle = ((): React.CSSProperties | undefined => {
     if (!selTok || !cam || p.phone) return undefined;
-    const sx = (selTok.at.left + selTok.at.width + cam.scrollX) * cam.zoom + 14;
-    const lx = (selTok.at.left + cam.scrollX) * cam.zoom - 14;
+    // Clear of the token's name plate (up to 9rem wide, centred under it).
+    const gap = Math.max(14, 76 - (selTok.at.width * cam.zoom) / 2);
+    const sx = (selTok.at.left + selTok.at.width + cam.scrollX) * cam.zoom + gap;
+    const lx = (selTok.at.left + cam.scrollX) * cam.zoom - gap;
     const sy = (selTok.at.top + cam.scrollY) * cam.zoom;
     const width = 264;
     const left = sx + width < w - 8 ? sx : Math.max(8, lx - width);
@@ -472,8 +474,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         }
         grid={p.grid}
         pause={moves?.onPause ? { on: moves.paused, toggle: moves.onPause, label: moves.paused ? moves.ms.resume : moves.ms.pause, title: moves.paused ? moves.ms.resumeTitle : moves.ms.pauseTitle } : undefined}
-        bring={p.onBring ? { label: ps.bring, title: ps.bringTitle, run: p.onBring } : undefined}
-        window={p.onWindow ? { label: ps.window, title: ps.windowTitle, run: p.onWindow } : undefined}
+        bring={p.onBring ? { label: ps.bringShort, title: ps.bringTitle, run: p.onBring } : undefined}
+        window={p.onWindow ? { label: ps.windowShort, title: ps.windowTitle, run: p.onWindow } : undefined}
         zoom={{ in: () => zoomBy(1.25), out: () => zoomBy(1 / 1.25), fit }}
         full={p.windowed !== undefined ? { on: full, toggle: toggleFull } : undefined}
       />

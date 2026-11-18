@@ -144,13 +144,28 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
 
   // Play opens where the board was looking when that lies on the scene (the
   // same middle, the same zoom: one place seen two ways), else fitted.
-  const from = useRef<{ x: number; y: number; zoom: number } | null>(null);
+  const from = useRef<{ x: number; y: number; zoom: number | null; side?: number } | null>(null);
   useEffect(() => {
     if (!shown || cam !== null || size.current.w <= 0) return;
     const f = from.current;
     from.current = null;
     const { w, h } = size.current;
-    setCam(f ? { zoom: f.zoom, scrollX: w / (2 * f.zoom) - f.x, scrollY: h / (2 * f.zoom) - f.y } : fitRect(shown.box, w, h, 0.03));
+    const fit = fitRect(shown.box, w, h, 0.03);
+    // A zoom of null: near a player's own token (a few cells round it).
+    // (Her token at least 44 px across, a finger's size, on a phone too.)
+    const zoom = f ? (f.zoom ?? Math.min(1.5, Math.max(fit.zoom * 2.5, 44 / Math.max(1, f.side ?? 64)))) : fit.zoom;
+    let c = f ? { zoom, scrollX: w / (2 * zoom) - f.x, scrollY: h / (2 * zoom) - f.y } : fit;
+    // Near her token, the view stays on the scene where the scene is wider
+    // than the screen (no band of the board's paper above or beside it).
+    if (f && f.zoom === null) {
+      const b = shown.box;
+      const vw = w / zoom;
+      const vh = h / zoom;
+      const x0 = vw < b.width ? Math.min(Math.max(-c.scrollX, b.x), b.x + b.width - vw) : -c.scrollX;
+      const y0 = vh < b.height ? Math.min(Math.max(-c.scrollY, b.y), b.y + b.height - vh) : -c.scrollY;
+      c = { zoom, scrollX: -x0, scrollY: -y0 };
+    }
+    setCam(c);
   }, [shown, cam, sized]);
 
   const boardCam = (): Cam => {
@@ -333,6 +348,9 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     const mine = scenes.find((sc) => tokensIn(elements, sc).some((t) => mv.movable(t.el)));
     left.current = true;
     openScene((mine ?? scenes[0])?.id);
+    // The camera on her token (decided (a): "camera on his token").
+    const tok = mine ? tokensIn(elements, mine).find((t) => mv.movable(t.el)) : undefined;
+    if (tok) from.current = { x: tok.el.x + tok.el.width / 2, y: tok.el.y + tok.el.height / 2, zoom: null, side: tok.el.width };
   }, [player, scenes, open]);
 
   // What Play adds to each scene's bar on the board.
