@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/token.ts", "src/board/dropAskStrings.ts", "src/board/doneLine.ts", "src/board/fogStrings.ts", "src/board/wallsStrings.ts"],
+  entryPoints: ["src/board/token.ts", "src/board/dropAskStrings.ts", "src/board/doneLine.ts", "src/board/fogStrings.ts", "src/board/wallsStrings.ts", "src/board/tokenFace.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -22,6 +22,7 @@ const { dropAskStrings } = await import("./.bundles/tokenGone/dropAskStrings.mjs
 const done = await import("./.bundles/tokenGone/doneLine.mjs");
 const { fogStrings } = await import("./.bundles/tokenGone/fogStrings.mjs");
 const { wallStrings } = await import("./.bundles/tokenGone/wallsStrings.mjs");
+const { newTokenFor } = await import("./.bundles/tokenGone/tokenFace.mjs");
 
 const el = (id, deleted = false) => ({ id, type: "embeddable", x: 0, y: 0, width: 70, height: 70, isDeleted: deleted, customData: { canvas: { id, type: "file", file: "Ana.md", x: 0, y: 0, width: 70, height: 70, verso: { token: { size: 1 } } } } });
 
@@ -99,6 +100,17 @@ describe("A finished action's line in the status bar (2026-11-18)", () => {
   });
 });
 
+describe("Who edits a note, for the name filled in (the gate of 2026-11-18)", () => {
+  test("only a player who edits it: a grant with no editors, or a read-only one, fills nothing", () => {
+    assert.equal(tk.playerEditsNote({ grant: { kind: "group" }, edits: ["acc-ana"] }), true);
+    assert.equal(tk.playerEditsNote({ grant: { kind: "none" }, edits: ["acc-ana"] }), true);
+    assert.equal(tk.playerEditsNote({ grant: { kind: "group" }, edits: [] }), false);
+    assert.equal(tk.playerEditsNote({ grant: { kind: "player", account: "acc-ana" } }), false);
+    assert.equal(tk.playerEditsNote({ grant: { kind: "none" }, sees: ["acc-ana"] }), false);
+    assert.equal(tk.playerEditsNote(undefined), false);
+  });
+});
+
 describe("A new token's public name (ADR 0121 Q12, decided 2026-11-18)", () => {
   const edits = (note) => note === "Mundo/Ana.md";
   test("a note a player edits: the note's name; one no player edits, or no table: none", () => {
@@ -110,5 +122,28 @@ describe("A new token's public name (ADR 0121 Q12, decided 2026-11-18)", () => {
   test("written as the face's name; an emptied name is not written, so nothing fills it again", () => {
     assert.deepEqual(tk.tokenData(tk.newToken("Mundo/Ana.md", edits)), { size: 1, name: "Ana" });
     assert.deepEqual(tk.tokenData({ ...tk.newToken("Mundo/Ana.md", edits), name: "" }), { size: 1 });
+  });
+});
+
+describe("A new token's public picture (the gate of 2026-11-18: Bia seen as \"B\")", () => {
+  const files = new Map([
+    ["Mundo/Bia.md", '---\ntoken-image: "[[Bia token.png]]"\n---\n# Bia\n'],
+    ["Mundo/Goblin.md", '---\ntoken-image: "[[Goblin.png]]"\n---\n# Goblin\n'],
+    ["Mundo/Caio.md", "# Caio\n"],
+    ["Mundo/Bia token.png", ""],
+    ["Mundo/Goblin.png", ""],
+  ]);
+  const host = {
+    fileText: async (p) => files.get(p) ?? null,
+    exists: (p) => files.has(p),
+    tokens: { playerEdits: (n) => n !== "Mundo/Goblin.md", resolve: (t, from) => (files.has(`Mundo/${t}`) ? `Mundo/${t}` : null) },
+  };
+  test("a note a player edits: its name and its token-image as the public face", async () => {
+    assert.deepEqual(await newTokenFor(host, "Mundo/Bia.md"), { size: 1, name: "Bia", image: "Mundo/Bia token.png", rest: {} });
+  });
+  test("no picture named, or no player edits it: no picture (a monster stays hidden)", async () => {
+    assert.deepEqual(await newTokenFor(host, "Mundo/Caio.md"), { size: 1, name: "Caio", rest: {} });
+    assert.deepEqual(await newTokenFor(host, "Mundo/Goblin.md"), { size: 1, rest: {} });
+    assert.deepEqual(await newTokenFor({ ...host, tokens: undefined }, "Mundo/Bia.md"), { size: 1, rest: {} });
   });
 });

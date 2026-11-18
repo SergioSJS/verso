@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **A player character's token** is made with its sheet's token picture as its public picture too, so players who cannot read the sheet see the picture instead of an initial; a note the table only reads no longer gets a public name.
 - **Fixed:** *Where everyone is* names the scene first, and its board only when it is another, so the scene is no longer cut; the drop's question says *Token, card or pin?* when it offers a pin; its buttons, the call's *Back* and close, and a removed token's *Undo* show the app's icons; a door's "Door shut." line goes away at your next action.
 - **A map picture kept from the players in a scene with token vision:** turning vision on, or opening Play on such a scene whose map the table can still open in the folder, asks to hide the picture ("Does not see" for the table); until it is hidden, Prepare shows a warning with **Hide the picture**.
 - **A teleport point whose other end is in a paused scene:** a point the players see now leaves the token where it was and says "Tower is paused by the game master"; a hidden point lets the token stand on it, saying nothing. **Fixed:** the game master's token no longer teleports when he nudges it onto a point in Prepare, drags it with Alt or moves it with *Free move*: only a move judged by the walls in Play teleports.

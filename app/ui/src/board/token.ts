@@ -115,6 +115,15 @@ export function tokenNote(node: CanvasNode): string | null {
 /** A note's own name, from its path. */
 export const noteName = (path: string): string => (path.split("/").pop() ?? path).replace(/\.md$/i, "");
 
+/** Whether a player of the table EDITS the note, by what the server told
+ *  the game master of it (`CampaignNote.edits`): the only answer that fills
+ *  a new token's public name. A grant read alone (an older server's, or a
+ *  stale one) says nothing: a note the table merely reads must not have
+ *  its file name made public by accident (the gate of 2026-11-18). */
+export function playerEditsNote(state: { edits?: readonly string[] | undefined } | undefined): boolean {
+  return (state?.edits?.length ?? 0) > 0;
+}
+
 /** The token a note's card is made, by a drop, ＋ Token or Tornar token:
  *  one cell, and for a note a player of the table edits (a player
  *  character's sheet) the public face's name filled with the note's name

@@ -11,6 +11,7 @@
 // returns. Only the game master's window makes or changes a token: the
 // server refuses anyone else's (`board_sight::check`).
 
+import { newTokenFor } from "./tokenFace";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -19,7 +20,7 @@ import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./mod
 import { type Box, type Grid, sceneOf } from "./scene";
 import { tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
-import { type BarState, type Token, canBeToken, labelsOf, newToken, noteName, tokenNote, tokenOf, tokensOf, withOwnHp, withToken } from "./token";
+import { type BarState, type Token, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withOwnHp, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
 import { sayDone } from "./doneLine";
 import { type DropChoice, useDropAsk } from "./dropAsk";
@@ -148,9 +149,12 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
           label={ts.makeToken}
           title={ts.makeTokenTitle}
           onClick={() => {
-            write(sel.id, newToken(String(data.file), host.tokens?.playerEdits), true);
-            sayDone(host.status, ts.tokenMade(noteName(String(data.file))));
-            setOpen(sel.id);
+            const file = String(data.file);
+            void newTokenFor(host, file).then((face) => {
+              write(sel.id, face, true);
+              sayDone(host.status, ts.tokenMade(noteName(file)));
+              setOpen(sel.id);
+            });
           }}
           icon={TOKEN_ICON}
           testId="board-tool-token"

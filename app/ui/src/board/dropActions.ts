@@ -12,6 +12,7 @@
 // Dropped on Jogar's stage, the point is read through Jogar's camera and
 // asked the same; only who runs the scene puts anything there (2026-11-18).
 
+import { newTokenFor } from "./tokenFace";
 import type { ClipboardEvent, DragEvent, RefObject } from "react";
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import { sayDone } from "./doneLine";
@@ -20,7 +21,7 @@ import { stagePoint } from "./playAdd";
 import { dropAskStrings } from "./dropAskStrings";
 import { imageFileName } from "./imageRoute";
 import { mapAt } from "./maps";
-import { newToken, noteName, withToken } from "./token";
+import { noteName, withToken } from "./token";
 import { asNewToken, sceneAtPoint } from "./tokenPlace";
 import { tokenStrings } from "./tokenStrings";
 import { type CanvasNode, type El, newNode } from "./model";
@@ -107,9 +108,12 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
       return;
     }
     const step = (d: Dropped): number => (choice === "token" ? (sceneAtPoint(now, d, host.lang)?.grid?.size ?? 70) : 32);
+    // Each token's public face, read from its note first (tokenFace.ts).
+    const faces = choice === "token" ? await Promise.all(items.map((d) => newTokenFor(host, d.path))) : [];
     const nodes = items.map((d, i) => {
       const node = newNode("file", d.path, [d.x + i * step(d), d.y], randomId());
-      return choice === "token" ? withToken(asNewToken(node, now, host.lang), newToken(d.path, host.tokens?.playerEdits)) : node;
+      const face = faces[i];
+      return face ? withToken(asNewToken(node, now, host.lang), face) : node;
     });
     add(nodes);
     if (choice === "token") {

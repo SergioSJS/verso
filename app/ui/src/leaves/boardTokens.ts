@@ -22,7 +22,7 @@ import { opening } from "../opening";
 import { setNoteProperty } from "../organize/frontmatter";
 import { dirOf } from "../paths";
 import { resolveFileByName } from "../resolve";
-import { TOKEN_PROPERTY } from "../board/token";
+import { TOKEN_PROPERTY, playerEditsNote } from "../board/token";
 import { baseOf, tokenFileName, tokenLink } from "../board/tokenMaker";
 import type { BoardHost } from "../board/types";
 
@@ -79,14 +79,11 @@ export function boardTokens(listed: (path: string) => string, board: () => strin
     // A token's place (ADR 0121 T10): who runs the table moves any, a player
     // the tokens of a note they edit (the server asks `MoveToken`).
     movable: (note) => runsAt(board()) || (seat() === "own" && may(board(), "edit")) || may(listed(note), "edit"),
-    // A note a player of the table edits (ADR 0121 Q12, decided 2026-11-18):
-    // what the server told the game master of it (who edits it, or an older
-    // server's grant). Any other window cannot tell: no.
-    playerEdits: (note) => {
-      if (tableViewer() !== "owner") return false;
-      const s = noteState(listed(note));
-      return s !== undefined && ((s.edits?.length ?? 0) > 0 || s.grant.kind === "group" || s.grant.kind === "player");
-    },
+    // A note a player of the table EDITS (ADR 0121 Q12, decided 2026-11-18):
+    // who edits it, as the server told the game master; a grant alone, read
+    // only or an older server's, fills nothing (the gate of 2026-11-18).
+    // Any other window cannot tell: no.
+    playerEdits: (note) => tableViewer() === "owner" && playerEditsNote(noteState(listed(note))),
     // Only who runs a server's table (the game master, a co-game-master): the list is that table's, kept on its server.
     initiative: {
       add: async (token) => {

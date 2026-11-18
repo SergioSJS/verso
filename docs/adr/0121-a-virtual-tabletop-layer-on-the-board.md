@@ -630,14 +630,32 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    given `verso.token.name` = the note's name when a player of the table
    edits the note (`board/token.ts`, `newToken`); the game master's window
    knows it from what the server told it of the note (`campaign_status`:
-   the players who edit it, or an older server's grant to the table or to a
-   player; `host.tokens.playerEdits`, `leaves/boardTokens.ts`). Any other
+   the players who edit it; `host.tokens.playerEdits`,
+   `leaves/boardTokens.ts`; an older server's grant alone fills nothing
+   since the gate of 2026-11-18, below). Any other
    window (a co-game-master's, a player's, a folder with no table) fills
    nothing. Only when the token is made: *Ajustes do token* with the name
    cleared writes no `name` (as before), and nothing fills it again.
    `test/tokenGone.test.mjs` and `e2e/board-token-name.spec.mjs` (Ana's
    sheet, which Bia edits, dropped: "Ana"; the goblin: none; cleared, still
    clear applied again and with the board read again).
+
+   **As built (the gate's fixes, 2026-11-18).** *Only who edits.* The
+   prefill counted a note's grant (`group`, `player`, the ADR 0110 store)
+   as "a player edits it"; a grant can be stale or an older server's, and a
+   note the table merely reads would have its file name made public by
+   accident. Now only `CampaignNote.edits` fills it (`playerEditsNote`,
+   `board/token.ts`); no `edits`, no name. *The public picture.* Ana saw
+   Bia's token as "B" though `Bia token.png` was in her tree (f07): the
+   token's public face had the prefilled name and no `image`, and the
+   picture lived only in Bia's sheet's `token-image`, which a player who
+   does not see the sheet is rightly never served (Q12). *Chosen in the
+   code*, `[PROPOSED]`, his to confirm: a token made with its public name
+   (a note a player edits) is also given the note's `token-image` picture
+   as its public `image` (`board/tokenFace.ts`); the picture keeps its own
+   access, and the game master clears it in *Ajustes do token* as he clears
+   the name. Nothing of a hidden note is served. `test/tokenGone.test.mjs`,
+   `e2e/board-token-name.spec.mjs`.
 
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm

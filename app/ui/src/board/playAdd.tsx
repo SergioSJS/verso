@@ -12,6 +12,7 @@
 //   cartão?" as on the board (dropActions.ts): `stagePoint` reads where the
 //   drop fell on the board through Jogar's camera.
 
+import { newTokenFor } from "./tokenFace";
 import { CaptureUpdateAction, restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject } from "react";
@@ -20,7 +21,7 @@ import { type El, newNode, toElements } from "./model";
 import { type Cam, type PlayScene, tokensIn } from "./play";
 import { boardPoint, spotFor, viewMiddle } from "./playCards";
 import { type PlayStrings } from "./playStrings";
-import { newToken, noteName, tokenSide, withToken } from "./token";
+import { noteName, tokenSide, withToken } from "./token";
 import { asNewToken, NEW_TOKEN } from "./tokenPlace";
 import { tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
@@ -50,19 +51,21 @@ type Deps = {
 
 /** "＋ Token": a note picked, its token at the middle of Jogar's view. */
 export function addTokenFromPicker({ api, host, ps, touched, focus }: Deps, scene: PlayScene, cam: Cam, w: number, h: number): void {
-  void host.pickFile().then((path) => {
+  void host.pickFile().then(async (path) => {
     if (!path) return;
     if (ext(path) !== "md") {
       host.status(ps.addTokenNote);
       return;
     }
+    // Its public face read from the note first (tokenFace.ts).
+    const face = await newTokenFor(host, path);
     const a = api.current;
     if (!a) return;
     const els = a.getSceneElements() as unknown as El[];
     const side = tokenSide(NEW_TOKEN.size, scene.grid);
     const taken = tokensIn(els, scene).map((t) => ({ x: t.el.x, y: t.el.y, width: t.el.width, height: t.el.height }));
     const at = spotFor(viewMiddle(cam, w, h), side, scene.box, taken);
-    const node = withToken(asNewToken(newNode("file", path, [at.x, at.y], randomId()), els, host.lang), newToken(path, host.tokens?.playerEdits));
+    const node = withToken(asNewToken(newNode("file", path, [at.x, at.y], randomId()), els, host.lang), face);
     const made = restoreElements(toElements({ nodes: [node], edges: [] }) as never, null, { refreshDimensions: false });
     if (made.length === 0) return;
     if (touched) touched.current = true;
