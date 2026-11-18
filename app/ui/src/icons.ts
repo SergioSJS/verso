@@ -148,7 +148,7 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 /** The path of `name`, empty for a name the set lacks. */
-const pathOf = (name: string): string => (PATHS as Record<string, string>)[name] ?? "";
+export const pathOf = (name: string): string => (PATHS as Record<string, string>)[name] ?? "";
 
 /** A decorative line icon drawn by CSS — a mask over the text color — not
  *  an inline `<svg>`: every row of the file tree carries one, and thousands

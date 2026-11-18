@@ -28,8 +28,19 @@ const pt = {
   remove: "Tirar do board",
   removeTitle: "Apaga o token deste board; a nota continua na pasta",
   removed: (name: string) => `${name} saiu do board.`,
-  move: "Arraste o token para movê-lo (ou setas na vista de jogo).",
+  move: "Em Jogar, arraste o token para movê-lo (ou setas, com ele em foco).",
   noMove: "Só o mestre e quem edita a nota movem este token.",
+  noteShort: "Ficha",
+  noteAsideTitle: "Abre a nota deste token (a ficha) ao lado da mesa",
+  hideShort: "Esconder",
+  hiddenShort: "Escondido",
+  settingsShort: "Ajustes",
+  makerShort: "Imagem",
+  initiativeShort: "Iniciativa",
+  faceShort: "Rosto público",
+  close: "Fechar o painel (Esc)",
+  underFog: "sob névoa",
+  underFogTitle: "Coberto pela névoa: os jogadores não veem este token",
 };
 
 const en: typeof pt = {
@@ -55,8 +66,19 @@ const en: typeof pt = {
   remove: "Take off the board",
   removeTitle: "Deletes the token from this board; the note stays in the folder",
   removed: (name) => `${name} left the board.`,
-  move: "Drag the token to move it (or the arrows in the play view).",
+  move: "In Play, drag the token to move it (or the arrows, with it focused).",
   noMove: "Only the game master and whoever edits the note move this token.",
+  noteShort: "Sheet",
+  noteAsideTitle: "Opens this token's note (the sheet) beside the table",
+  hideShort: "Hide",
+  hiddenShort: "Hidden",
+  settingsShort: "Settings",
+  makerShort: "Picture",
+  initiativeShort: "Initiative",
+  faceShort: "Public face",
+  close: "Close the panel (Esc)",
+  underFog: "under fog",
+  underFogTitle: "Covered by the fog: the players do not see this token",
 };
 
 export type TokenPanelStrings = typeof pt;

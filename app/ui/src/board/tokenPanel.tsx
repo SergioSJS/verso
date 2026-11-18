@@ -2,17 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// A selected token's panel (ADR 0121 item 4): in place of Excalidraw's
-// shape properties (stroke, fill, line width…, which mean nothing for a
-// token; css/token.css hides them while a token is selected), what a token
-// is: its name and its note (opened), its bar (the note's first tracker,
-// its value as text, a step down and up), and for who runs the scene its
-// size in cells, its public name, the initiative, the token maker, hiding
-// it from the players, its settings and taking it off the board. A player
-// is shown only what she may do: open her note, change her bar, move it.
-// The server judges every write whatever this shows.
+// A selected token's panel (ADR 0121 item 4; P0-2), the same on the board
+// (Prepare) and in the play view (Play): in place of Excalidraw's shape
+// properties (stroke, fill, line width…, which mean nothing for a token;
+// css/token.css hides them while a token is selected), what a token is: its
+// name, its bar as one pill (− value +), its sheet, and for who runs the
+// scene its size, its public face, hiding it, the initiative, its settings,
+// its picture, and — apart, last and red — taking it off the board. A
+// player is shown only what she may do: her sheet, her bar, how she moves.
+// Every control is an icon and a short word (vttUi.tsx). The server judges
+// every write whatever this shows.
 
-import { type JSX, type KeyboardEvent, useMemo } from "react";
+import { type CSSProperties, type JSX, type KeyboardEvent, useMemo } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { MAX_SIZE, MIN_SIZE, type Token, tokenNote } from "./token";
@@ -20,6 +21,7 @@ import { noteBar, withBar } from "./tokenBar";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
 import { type BoardHost } from "./types";
+import { Ico, VttButton, VttStepper } from "./vttUi";
 
 export type TokenPanelProps = {
   ts: TokenStrings;
@@ -36,12 +38,21 @@ export type TokenPanelProps = {
   /** Whether this window may move the token. */
   movable: boolean;
   hidden: boolean;
+  /** Under the game master's painted fog (said beside the name). */
+  fogged?: boolean;
   onSize: (n: number) => void;
   onSettings: () => void;
   onMaker: (() => void) | null;
   onInitiative: (() => void) | null;
   onHide: (() => void) | null;
   onRemove: () => void;
+  /** The sheet opened beside (Play keeps the table); else in place. */
+  aside?: boolean;
+  /** The panel's way out (Play, a phone's sheet). */
+  onClose?: () => void;
+  /** Where the panel lies (Play: beside the token). */
+  style?: CSSProperties;
+  className?: string;
 };
 
 /** A bar of hit points, by its key (the sheet's own label may be in
@@ -53,7 +64,7 @@ const keep = (e: KeyboardEvent<HTMLElement>): void => {
   if (e.key === "Enter" || e.key === " ") e.stopPropagation();
 };
 
-export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, onSize, onSettings, onMaker, onInitiative, onHide, onRemove }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onHide, onRemove, aside, onClose, style, className }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const seen = note !== null && host.exists(note);
   const text = useFileText(host, note ?? "", tick, seen);
@@ -64,83 +75,78 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
     if (done === "refused") host.status(ts.barRefused);
     else if (done === "changed") host.status(ts.barChanged);
   };
-  const fill = bar && bar.max > 0 ? Math.max(0, Math.min(1, bar.current / bar.max)) : 0;
+  const fill = bar && bar.max > 0 ? bar.current / bar.max : 0;
   return (
-    <section className="board-token-panel" aria-label={ps.panel(name)} onKeyDown={keep} onPointerDown={(e) => e.stopPropagation()} data-testid="board-token-panel">
-      <h3 className="board-token-panel-name">{name}</h3>
-      {seen && (
-        <button type="button" className="board-token-panel-open" title={ps.openNoteTitle} onClick={() => host.openFile(note, false)} data-testid="board-token-panel-open">
-          {ps.openNote}
-        </button>
-      )}
+    <section className={`board-token-panel${className ? ` ${className}` : ""}`} style={style} aria-label={ps.panel(name)} onKeyDown={keep} onPointerDown={(e) => e.stopPropagation()} data-testid="board-token-panel">
+      <header className="board-token-panel-head">
+        <h3 className="board-token-panel-name">{name}</h3>
+        {fogged && (
+          <span className="board-token-panel-fog" title={ps.underFogTitle} data-testid="board-token-panel-fog">
+            <Ico d="M2 5.5c2-1.5 4 1.5 6 0s4-1.5 6 0M2 9c2-1.5 4 1.5 6 0s4-1.5 6 0M2 12.5c2-1.5 4 1.5 6 0s4-1.5 6 0" />
+            {ps.underFog}
+          </span>
+        )}
+        {hidden && master && (
+          <span className="board-token-panel-fog" title={ps.hideTitle}>
+            <Ico name="eyeOff" />
+            {ps.hiddenShort}
+          </span>
+        )}
+        {onClose && <VttButton icon="close" label={ps.close} compact onClick={onClose} className="board-token-panel-x" testId="board-token-panel-close" />}
+      </header>
       {bar ? (
-        <div className="board-token-panel-row" role="group" aria-label={ts.barOf(bar.label, bar.current, bar.max)}>
-          <span className="board-token-panel-label">{HP.test(bar.key) ? ps.hp : bar.label || ps.bar}</span>
-          <div className="board-token-panel-bar">
-            <span className="board-token-panel-fill" style={{ width: `${Math.round(fill * 100)}%` }} />
-            <span className="board-token-panel-value" data-testid="board-token-panel-value">
-              {bar.current} / {bar.max}
+        host.tokens ? (
+          <VttStepper
+            label={HP.test(bar.key) ? ps.hp : bar.label || ps.bar}
+            value={`${bar.current} / ${bar.max}`}
+            less={ts.barLess(bar.label)}
+            more={ts.barMore(bar.label)}
+            onLess={() => void step(-1)}
+            onMore={() => void step(1)}
+            fill={fill}
+            testIds={{ less: "board-token-panel-less", more: "board-token-panel-more", value: "board-token-panel-value" }}
+          />
+        ) : (
+          <div className="vtt-pill" role="group" aria-label={ts.barOf(bar.label, bar.current, bar.max)}>
+            <span className="vtt-pill-label">{HP.test(bar.key) ? ps.hp : bar.label || ps.bar}</span>
+            <span className="vtt-pill-value" data-testid="board-token-panel-value">
+              <span className="vtt-pill-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%` }} />
+              <span className="vtt-pill-num">
+                {bar.current} / {bar.max}
+              </span>
             </span>
           </div>
-          {host.tokens && (
-            <span className="board-token-panel-steps">
-              <button type="button" aria-label={ts.barLess(bar.label)} title={ts.barLess(bar.label)} onClick={() => void step(-1)} data-testid="board-token-panel-less">
-                −
-              </button>
-              <button type="button" aria-label={ts.barMore(bar.label)} title={ts.barMore(bar.label)} onClick={() => void step(1)} data-testid="board-token-panel-more">
-                +
-              </button>
-            </span>
-          )}
-        </div>
+        )
       ) : seen && master ? (
         <p className="board-token-panel-hint">{ps.noBar}</p>
       ) : null}
+      <div className="board-token-panel-acts" role="group">
+        {seen && <VttButton icon="note" label={ps.noteShort} title={aside ? ps.noteAsideTitle : ps.openNoteTitle} onClick={() => host.openFile(note, aside === true)} testId="board-token-panel-open" />}
+        {master && onHide && <VttButton icon={hidden ? "eyeOff" : "eye"} label={hidden ? ps.hiddenShort : ps.hideShort} title={ps.hideTitle} pressed={hidden} onClick={onHide} testId="board-token-panel-hide" />}
+        {master && onInitiative && <VttButton icon="list" label={ps.initiativeShort} title={ts.addInitiativeTitle} onClick={onInitiative} testId="board-token-panel-initiative" />}
+        {master && <VttButton icon="gear" label={ps.settingsShort} title={ps.settingsTitle} onClick={onSettings} testId="board-token-panel-settings" />}
+        {master && onMaker && <VttButton icon="image" label={ps.makerShort} title={ps.maker} onClick={onMaker} testId="board-token-panel-maker" />}
+      </div>
       {master && (
         <>
-          <div className="board-token-panel-row" role="group" aria-label={`${ps.size}: ${ts.cells(token.size)}`}>
-            <span className="board-token-panel-label">{ps.size}</span>
-            <span className="board-token-panel-value" data-testid="board-token-panel-size">
-              {ts.cells(token.size)}
-            </span>
-            <span className="board-token-panel-steps">
-              <button type="button" aria-label={ps.sizeLess} title={ps.sizeLess} disabled={token.size <= MIN_SIZE} onClick={() => onSize(token.size - 1)}>
-                −
-              </button>
-              <button type="button" aria-label={ps.sizeMore} title={ps.sizeMore} disabled={token.size >= MAX_SIZE} onClick={() => onSize(token.size + 1)}>
-                +
-              </button>
-            </span>
-          </div>
-          <div className="board-token-panel-row">
-            <span className="board-token-panel-label">{ps.face}</span>
+          <VttStepper
+            label={ps.size}
+            value={ts.cells(token.size)}
+            less={ps.sizeLess}
+            more={ps.sizeMore}
+            onLess={() => onSize(token.size - 1)}
+            onMore={() => onSize(token.size + 1)}
+            lessOff={token.size <= MIN_SIZE}
+            moreOff={token.size >= MAX_SIZE}
+            testIds={{ value: "board-token-panel-size" }}
+          />
+          <div className="board-token-panel-face-row">
+            <span className="board-token-panel-label">{ps.faceShort}</span>
             <span className={`board-token-panel-face${token.name ? "" : " is-none"}`}>{token.name || ps.noFace}</span>
-            <button type="button" className="board-token-panel-set" title={ps.setFaceTitle} onClick={onSettings} data-testid="board-token-panel-face">
-              {ps.setFace}
-            </button>
+            <VttButton icon="edit" label={ps.setFace} title={ps.setFaceTitle} compact onClick={onSettings} testId="board-token-panel-face" />
           </div>
-          <div className="board-token-panel-acts">
-            {onInitiative && (
-              <button type="button" title={ts.addInitiativeTitle} onClick={onInitiative} data-testid="board-token-panel-initiative">
-                {ts.addInitiative}
-              </button>
-            )}
-            {onHide && (
-              <button type="button" aria-pressed={hidden} title={ps.hideTitle} onClick={onHide} data-testid="board-token-panel-hide">
-                {hidden ? ps.hidden : ps.hide}
-              </button>
-            )}
-            <button type="button" title={ps.settingsTitle} onClick={onSettings} data-testid="board-token-panel-settings">
-              {ps.settings}
-            </button>
-            {onMaker && (
-              <button type="button" onClick={onMaker} data-testid="board-token-panel-maker">
-                {ps.maker}
-              </button>
-            )}
-            <button type="button" className="is-danger" title={ps.removeTitle} onClick={onRemove} data-testid="board-token-panel-remove">
-              {ps.remove}
-            </button>
+          <div className="board-token-panel-danger">
+            <VttButton icon="trash" label={ps.remove} title={ps.removeTitle} danger onClick={onRemove} testId="board-token-panel-remove" />
           </div>
         </>
       )}

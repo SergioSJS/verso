@@ -17,6 +17,7 @@
 
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { Ico } from "./vttUi";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented } from "./editBar";
 import { type Box, type Grid, type Pt } from "./scene";
@@ -500,14 +501,17 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
           {shown.w.door ? (
             <>
               <button type="button" className="board-edit-btn" onClick={flip} aria-pressed={shown.w.door.open} data-testid="board-walls-open">
+                <Ico d={EDIT_ICO.toggle} />
                 {shown.w.door.open ? ws.shutAction : ws.openAction}
               </button>
               <label className="board-edit-check">
                 <input type="checkbox" checked={shown.w.door.locked} onChange={lock} data-testid="board-walls-locked" />
+                <Ico name={shown.w.door.locked ? "lock" : "unlock"} />
                 {ws.locked}
               </label>
               <label className="board-edit-check" title={ws.secretTitle}>
                 <input type="checkbox" checked={shown.w.door.secret} onChange={secret} data-testid="board-walls-secret" />
+                <Ico name="eyeOff" />
                 {ws.secret}
               </label>
             </>
@@ -524,14 +528,17 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
             </label>
           )}
           <button type="button" className="board-edit-btn" onClick={() => patch({ door: shown.w.door ? null : { open: false, locked: false, secret: false } }, ws.changed)} data-testid="board-walls-isdoor">
+            <Ico d={shown.w.door ? EDIT_ICO.draw : EDIT_ICO.door} />
             {shown.w.door ? ws.toWall : ws.toDoor}
           </button>
           {served && shown.w.door && (
             <button type="button" className="board-edit-btn" onClick={() => onStart(shown.s.id, shown.w.id)} title={ws.startNowTitle} data-testid="board-walls-start">
+              <Ico name="history" />
               {ws.startNow}
             </button>
           )}
           <button type="button" className="board-edit-btn is-danger" onClick={del} data-testid="board-walls-delete">
+            <Ico name="trash" />
             {ws.remove}
           </button>
         </div>

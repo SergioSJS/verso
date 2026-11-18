@@ -14,6 +14,7 @@
 
 import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BoardIcon } from "./tools";
+import { Ico } from "./vttUi";
 
 /** The bar's icons (16 × 16 strokes, as `ICO` in `tools.tsx`). */
 export const EDIT_ICO = {
@@ -221,6 +222,7 @@ export function EditBar({ icon, title, children, count, countTestId, status, mor
         ) : null}
         {more}
         <button type="button" className="board-edit-btn board-edit-done" onClick={onDone} data-testid={doneTestId}>
+          <Ico name="check" />
           {doneLabel}
         </button>
       </div>
