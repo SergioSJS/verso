@@ -2600,6 +2600,77 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     board back"* (T7a) becomes *"Esc lets go of the tool, then the
     selection, and never leaves Jogar"* (a stray key lost the table).
 
+    **As built (P0, 2026-11-17).** *P0-1, nothing of Excalidraw on a
+    token or a map* (`board/tokenGuard.ts`): a token, a map card and a bare
+    picture are never entered (an entered one is let go at once and the
+    board never takes it as entered, so the card layer's z flip no longer
+    happens for them); a selected token, and a map or picture card inside a
+    scene, show no resize or rotation handle and cannot be resized or
+    rotated. The mechanism is Excalidraw's own and was confirmed in its
+    source: while `appState.croppingElementId` names an element that is not
+    an Excalidraw image, the interactive renderer draws no transform handles
+    and `maybeHandleResize` returns before any resize or rotation, while a
+    drag still moves the element; the guard keeps it naming the one
+    selected token (its "leave the crop" hint hidden). It is held by
+    `e2e/board-play-mode.spec.mjs` (the state named, a second click not
+    entering, a drag from the south-east handle's place changing nothing),
+    which fails if a later Excalidraw changes it. The bar's − and + left
+    the token card (they lived only in the entered state); a double click
+    on a token opens its note beside the board. *Chosen in the code*: (q)
+    for a window that does not run the scene (a player, a reader) a press on
+    a token on the board selects it (its panel) and **never drags it** — the
+    lightest of the QA's two ways (M1: a player's drag on the board sent
+    nothing and left her window wrong): she moves it in Jogar, or by the
+    arrows with it selected, both judged by the server as before; (r) a map
+    card outside a scene keeps its handles (ADR 0090's maps are arranged on
+    the board), one inside a scene does not (its grid is aligned on it).
+    *P0-2 and P0-3, Jogar runs a turn* (`board/playView.tsx`,
+    `playTokens.tsx`, `playHit.ts`): one handler on the stage hits a token
+    by its circle padded to 28 px with a mouse and 44 px with a finger at
+    any zoom, the nearest centre winning; a click selects (a ring in the
+    accent and, not by colour alone, the name plate made solid) and shows
+    the board's own `TokenPanel` beside the token (a sheet with × at a
+    phone's foot); a drag of a token this viewer moves moves it without
+    selecting, a press on anything else pans; a second click within 380 ms
+    or Enter opens the note beside the table (`openFile` aside); Esc lets go
+    of the selection and never leaves Jogar. Name plate and bar are drawn
+    at one screen size under each token, hidden under 34 px of token. The
+    selection is told to the board (the game master's token view of T12
+    follows it). *P0-4, doors and walls in Jogar* for the game master and a
+    co-game-master: `useWalls` hands Jogar the walls as played, the door
+    toggle and the same "Walls" switch; the walls are drawn on a canvas over
+    the tokens, `DoorButtons` follow Jogar's camera; nothing of it is
+    mounted for a player (the canary in `e2e/board-play-mode.spec.mjs`: her
+    Jogar has no door element, no switch, and no word of a wall, a secret
+    door or a hidden token). *P0-5, named entry* (`board/sceneBar.tsx`,
+    `playBar.tsx`): the scene's bar reads *▶ Jogar · Grade… · Paredes ·
+    (show walls) · Névoa · Pausar · Régua* (bring and player window as
+    icons), an icon and a word each (`board/vttUi.tsx`, the app's icon set,
+    at the maintainer's word *"cadê ícones?"*); the play, pause, bring,
+    window, walls, fog, ruler, scene and token-settings icons left the
+    board's top-right toolbar (*Fazer uma cena* and *Tornar token* stay
+    there: they act on a selection). Jogar's bar: *Preparar* (a player:
+    *Ver o board*) · *Paredes* · *Névoa* · *Grade…* · *Pausar* · *Trazer
+    todos* · *Janela dos jogadores* · zoom; on a phone the first five as
+    icons, the rest behind *Mais* in the same order. Jogar opens at the
+    board's camera (the same middle and zoom) when the scene is in view,
+    else fitted, and *Preparar* hands its camera back. *P0-6* the decided
+    (a): a table player (`tokens.seat()` is "player" at a table) opening a
+    board with a scene lands in Jogar on the scene of a token she moves,
+    else the first, once per board opened; one line of help the first time
+    (this browser's memory only). *P0-7*: the game master's veil at one
+    fixed strength (0.62) with a stronger hatch, on the board and in Jogar;
+    in Jogar a token under his painted fog is dimmed, outlined dashed and
+    said *sob névoa* (plate, panel, screen reader), the bar says the count
+    (*3 áreas cobertas*) beside *Névoa*, whose menu reveals or covers it
+    all (P1-1's shapes in Jogar are not built). Also: a co-game-master is
+    told by a seat flag (`tokens.seat()`), no longer by `pause.can()`; the
+    fog's invisible strokes are no longer drawn into the copies of drawings
+    laid over each card (the QA's M7: a player's stroke drawn in the wrong
+    place on the game master's phone). Not built (P1): Jogar's ruler,
+    drawings and annotations, quick fog shapes, the card plane split, the
+    note-dropped question of (c).
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden

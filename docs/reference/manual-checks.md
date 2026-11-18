@@ -1965,3 +1965,13 @@ The room's judge, the author the server stamps, every write path, the card per v
 4. **VoiceOver** (A, the Mac): the switch is read with its hint; the clearing's question and its two buttons are read; a refusal is announced.
 5. **VM 107, measured** (A): a player's stroke on a scene of about 4,000 walls (an imported dungeon), the server's time per edit; the Mac's figures are in ADR 0121 item 5's "As built (T10b)".
 6. **A player who only sees the board** (A, T10c; the phone or the Windows app as a reader of the board): with a scene that lets players annotate her board draws there with a finger or the mouse; a stroke outside the scene goes at once and the line says so; switched off by the game master, her board is read-only again; she still moves her token in the play view.
+
+## Prepare and Play (ADR 0121 item 13, the redesign's P0, 2026-11-17)
+
+The harness specs (`e2e/board-play-mode.spec.mjs`, `e2e/board-play.spec.mjs`, `e2e/board-token-moves.spec.mjs`, Docker) and a real `verso serve` driven from a Linux browser (VM 104) cover the web. What only real devices and the installed app can show:
+
+1. **The installed beta as game master against a UniVerso over plain HTTP** (A, the Mac): the scene's bar with words and icons; ten clicks on tokens at 50 % zoom, no handles and no Excalidraw panel, the grid, fog and walls never hidden; ▶ Jogar at the same place; Preparar back at the same place.
+2. **A player's phone** (A, a real phone at 390 × 844 and landscape): the board opens in Jogar; her token dragged with one finger five times out of five; a pinch zooms; a tap on her token gives the sheet with HP and *Ficha*; the pause banner above the bottom bar.
+3. **The game master's phone** (A): Jogar's bar with Preparar, Paredes, Névoa, Grade, Pausar as icons and the rest behind *Mais*; a door opened with a finger; *Revelar tudo* from the fog menu reaches the player.
+4. **WebKit (Safari, the Mac app's WKWebView)** (A): the token guard (no handles, never entered) holds there as in Chromium.
+5. **VoiceOver** (A, the Mac): Play's bar buttons read their words; a token is read with its name and *sob névoa* / *escondido dos jogadores*; the panel's buttons are read; Esc only lets the selection go.
