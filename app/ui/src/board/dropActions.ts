@@ -14,6 +14,7 @@
 
 import type { ClipboardEvent, DragEvent, RefObject } from "react";
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import { sayDone } from "./doneLine";
 import { type DropChoice } from "./dropAsk";
 import { stagePoint } from "./playAdd";
 import { dropAskStrings } from "./dropAskStrings";
@@ -112,7 +113,7 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
     });
     add(nodes);
     if (choice === "token") {
-      host.status(nodes.length === 1 ? tokenStrings(host.lang).tokenMade(noteName(first.path)) : dropAskStrings(host.lang).madeMany(nodes.length));
+      sayDone(host.status, nodes.length === 1 ? tokenStrings(host.lang).tokenMade(noteName(first.path)) : dropAskStrings(host.lang).madeMany(nodes.length));
     }
   };
   // A note put on a scene: its question, once for the drop (P1-6).

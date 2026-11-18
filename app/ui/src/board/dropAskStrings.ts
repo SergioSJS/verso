@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // The words of the question asked when notes are dropped on a scene
-// (ADR 0121 P1-6) and of the line said when a token leaves the board, in
-// both languages (ADR 0035).
+// (ADR 0121 P1-6), of the line said when a token leaves the board and of
+// an undo's notice, in both languages (ADR 0035).
 
 const pt = {
   title: "Token ou cartão?",
@@ -24,6 +24,9 @@ const pt = {
   undoTitle: "Põe de volta no board o que acabou de sair",
   back: (names: readonly string[]) => (names.length === 1 ? `${names[0]} voltou ao board.` : `${names.length} tokens voltaram ao board.`),
   undone: (names: readonly string[]) => (names.length === 1 ? `Desfeito: ${names[0]}` : `Desfeito: ${names.length} tokens`),
+  /** An undo, and a redo, of anything else: the status bar's line. */
+  undoneAny: "Desfeito.",
+  redone: "Refeito.",
   /** A note dropped on Jogar by who does not run the scene. */
   playOnly: "Em Jogar só quem conduz a cena põe notas nela.",
   /** Something else than a note dropped on Jogar. */
@@ -46,6 +49,8 @@ const en: typeof pt = {
   undoTitle: "Puts back on the board what just left it",
   back: (names) => (names.length === 1 ? `${names[0]} is back on the board.` : `${names.length} tokens are back on the board.`),
   undone: (names) => (names.length === 1 ? `Undone: ${names[0]}` : `Undone: ${names.length} tokens`),
+  undoneAny: "Undone.",
+  redone: "Redone.",
   playOnly: "In Play only who runs the scene puts notes on it.",
   playNotesOnly: "In Play only notes go on the scene (as a token or a card); other files go on the board, in Prepare.",
 };

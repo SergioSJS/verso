@@ -255,6 +255,13 @@ test.describe("a note dropped on a scene", () => {
     expect([n.width, n.height]).toEqual([70, 70]);
     expect([n.x % 70, n.y % 70]).toEqual([0, 0]);
     await expect(page.locator('[data-testid="board-token"]')).toHaveCount(1);
+    // What the status bar says from here on (a save's "Salvo." comes and goes).
+    await page.evaluate(() => {
+      const bar = document.getElementById("status");
+      window.__said = [bar.textContent];
+      new MutationObserver(() => window.__said.push(bar.textContent)).observe(bar, { childList: true, characterData: true, subtree: true });
+    });
+    const said = () => page.evaluate(() => window.__said);
     // One step of the history: ⌘Z takes the whole drop back.
     await page.locator(".board-canvas .excalidraw").focus();
     await app.key("Mod+z");
@@ -264,6 +271,19 @@ test.describe("a note dropped on a scene", () => {
     const line = page.getByTestId("board-token-gone");
     await expect(line).toHaveText("Desfeito: Ana");
     await expect(line.getByRole("button")).toHaveCount(0);
+    // The status bar says it too, in place of "Ana virou um token." (it
+    // stayed there after the undo, the maintainer's test of 2026-11-18).
+    await expect.poll(said).toContain("Desfeito: Ana");
+    await expect(page.locator("#status")).not.toHaveText(/virou um token/);
+    // ⇧⌘Z: the token back, and the status bar says the redo.
+    await app.key("Mod+Shift+z");
+    await expect.poll(async () => (await anaNodes(app)).length, { timeout: 8000 }).toBe(1);
+    await expect.poll(said).toContain("Refeito.");
+    await expect(page.locator("#status")).not.toHaveText("Desfeito: Ana");
+    // The next key puts the finished line away.
+    await page.evaluate(() => (document.getElementById("status").textContent = "Refeito."));
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#status")).toHaveText("");
   });
 
   test("Cartão puts a plain card; Esc puts nothing", async ({ app, page }) => {

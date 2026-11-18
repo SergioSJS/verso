@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/token.ts", "src/board/dropAskStrings.ts"],
+  entryPoints: ["src/board/token.ts", "src/board/dropAskStrings.ts", "src/board/doneLine.ts", "src/board/fogStrings.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -19,6 +19,8 @@ await esbuild.build({
 });
 const tk = await import("./.bundles/tokenGone/token.mjs");
 const { dropAskStrings } = await import("./.bundles/tokenGone/dropAskStrings.mjs");
+const done = await import("./.bundles/tokenGone/doneLine.mjs");
+const { fogStrings } = await import("./.bundles/tokenGone/fogStrings.mjs");
 
 const el = (id, deleted = false) => ({ id, type: "embeddable", x: 0, y: 0, width: 70, height: 70, isDeleted: deleted, customData: { canvas: { id, type: "file", file: "Ana.md", x: 0, y: 0, width: 70, height: 70, verso: { token: { size: 1 } } } } });
 
@@ -55,3 +57,33 @@ describe("The line's words", () => {
     assert.equal(pt.undone(["A", "B"]), "Desfeito: 2 tokens");
   });
 });
+
+describe("A finished action's line in the status bar (2026-11-18)", () => {
+  const bar = (text) => ({ textContent: text });
+  test("a line said as done is put away; any other words stay", () => {
+    let shown = "";
+    done.sayDone((t) => (shown = t), "Esqueleto virou um token.");
+    assert.equal(shown, "Esqueleto virou um token.");
+    const b = bar(shown);
+    done.putAwayDone(b);
+    assert.equal(b.textContent, "");
+    const kept = bar("A conexão caiu e a nota foi relida do servidor.");
+    done.putAwayDone(kept);
+    assert.equal(kept.textContent, "A conexão caiu e a nota foi relida do servidor.");
+    done.putAwayDone(null);
+  });
+  test("the fog's lines and the undo's notices are done lines, in both languages", () => {
+    for (const lang of ["pt-BR", "en"]) {
+      const f = fogStrings(lang);
+      const d = dropAskStrings(lang);
+      for (const t of [f.revealed, f.covered, f.allRevealed("Cripta"), f.allCovered("Cripta"), d.undoneAny, d.redone, d.undone(["Esqueleto 2"]), d.undone(["A", "B"])]) assert.ok(done.isDoneLine(t), t);
+      assert.ok(!done.isDoneLine(""));
+      assert.ok(!done.isDoneLine(f.full));
+    }
+    assert.equal(dropAskStrings("pt").undoneAny, "Desfeito.");
+    assert.equal(dropAskStrings("pt").redone, "Refeito.");
+    assert.equal(dropAskStrings("en").undoneAny, "Undone.");
+    assert.equal(dropAskStrings("en").redone, "Redone.");
+  });
+});
+

@@ -15,6 +15,7 @@
 import { CaptureUpdateAction, restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject } from "react";
+import { sayDone } from "./doneLine";
 import { type El, newNode, toElements } from "./model";
 import { type Cam, type PlayScene, tokensIn } from "./play";
 import { boardPoint, spotFor, viewMiddle } from "./playCards";
@@ -66,7 +67,7 @@ export function addTokenFromPicker({ api, host, ps, touched, focus }: Deps, scen
     if (made.length === 0) return;
     if (touched) touched.current = true;
     a.updateScene({ elements: [...a.getSceneElementsIncludingDeleted(), ...made], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-    host.status(tokenStrings(host.lang).tokenMade(noteName(path)));
+    sayDone(host.status, tokenStrings(host.lang).tokenMade(noteName(path)));
     focus?.();
   });
 }

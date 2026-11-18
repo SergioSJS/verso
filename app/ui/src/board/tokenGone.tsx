@@ -15,13 +15,19 @@
 // token just dropped, then ⌘Z: the maintainer's test of 2026-11-18 heard
 // "Esqueleto 2 saiu do board · Desfazer") was not taken off the board: the
 // line says "Desfeito: Esqueleto 2", with no Desfazer (⇧⌘Z redoes).
+// An undo or a redo of the board also says so in the status bar, in place
+// of a finished action's line ("Esqueleto virou um token." stayed there
+// after "Desfeito: Esqueleto 2"), and that line goes at the next press or
+// key (`doneLine.ts`).
 
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { putAwayDone, sayDone } from "./doneLine";
 import { dropAskStrings } from "./dropAskStrings";
 import { type El } from "./model";
 import { goneTokens, tokensOf } from "./token";
+import { typing } from "./tokenGuard";
 import { MAC } from "../platform";
 import { undoCommandOf } from "../undoKey";
 
@@ -29,27 +35,67 @@ import { undoCommandOf } from "../undoKey";
  *  change is taken as that undo's (ms). */
 const UNDO_MS = 1500;
 let undoneAt = -Infinity;
+/** An undo or a redo asked (not of a field typed in): its notice is due
+ *  when a board changes. */
+let noticeAt = -Infinity;
+let noticeRedo = false;
 let hearing = false;
+const MODIFIER = /^(Shift|Control|Alt|Meta|CapsLock|Fn)$/;
+const statusBar = (): HTMLElement | null => document.getElementById("status");
+/** Whether a key may be a board's undo: not one typed in a field (its own
+ *  undo). The board takes it from wherever the focus is; its notice is said
+ *  only if a board open here changes just after. */
+const onBoard = (t: EventTarget | null): boolean => !typing(t);
 /** An undo asked of the board, by its key (Jogar's ⌘Z sends the same key to
- *  the board) or by Excalidraw's own button: noted, never stopped. */
+ *  the board) or by Excalidraw's own button: noted, never stopped. A redo
+ *  too, for its notice. Any other press or key puts a finished action's
+ *  line away. */
 function hearUndo(): void {
   if (hearing || typeof document === "undefined") return;
   hearing = true;
   document.addEventListener(
     "keydown",
     (e) => {
-      if (undoCommandOf(e, MAC) === "undo") undoneAt = performance.now();
+      const cmd = undoCommandOf(e, MAC);
+      if (cmd === "undo") undoneAt = performance.now();
+      if (cmd && onBoard(e.target)) {
+        noticeAt = performance.now();
+        noticeRedo = cmd === "redo";
+      }
+      if (!MODIFIER.test(e.key)) putAwayDone(statusBar());
     },
     true,
   );
   document.addEventListener(
     "pointerdown",
     (e) => {
-      if (e.target instanceof Element && e.target.closest('[data-testid="button-undo"]')) undoneAt = performance.now();
+      const t = e.target instanceof Element ? e.target : null;
+      if (t?.closest('[data-testid="button-undo"]')) {
+        undoneAt = performance.now();
+        noticeAt = undoneAt;
+        noticeRedo = false;
+      } else if (t?.closest('[data-testid="button-redo"]')) {
+        noticeAt = performance.now();
+        noticeRedo = true;
+      }
+      putAwayDone(statusBar());
     },
     true,
   );
 }
+
+/** Whether the board's change seen now is an undo's or a redo's, for its
+ *  notice: once per undo or redo. */
+export function takeNotice(now = performance.now()): "undo" | "redo" | null {
+  if (now - noticeAt > UNDO_MS) return null;
+  noticeAt = -Infinity;
+  return noticeRedo ? "redo" : "undo";
+}
+
+/** What tells one state of the board's elements from the next: a change
+ *  raises a version, so twice the versions moves by two or more where a
+ *  deletion (or its undoing) moves the flag by one. */
+export const stamp = (els: readonly El[]): number => els.reduce((n, e) => n + 2 * (typeof e.version === "number" ? e.version : 0) + (e.isDeleted ? 1 : 0), els.length);
 
 /** Whether the change seen now is an undo's: once per undo. */
 export function takeUndo(now = performance.now()): boolean {
@@ -76,6 +122,9 @@ type Deps = {
 export function useTokenGone({ api, elements, nameOf, master, lang, status, touched }: Deps): JSX.Element | null {
   const ds = useMemo(() => dropAskStrings(lang), [lang]);
   const live = useRef<Map<string, string> | null>(null);
+  const stamped = useRef<number | null>(null);
+  const statusRef = useRef(status);
+  statusRef.current = status;
   const [gone, setGone] = useState<{ ids: string[]; names: string[]; undone?: boolean } | null>(null);
   const nameRef = useRef(nameOf);
   nameRef.current = nameOf;
@@ -84,13 +133,25 @@ export function useTokenGone({ api, elements, nameOf, master, lang, status, touc
     const now = new Map(tokensOf(elements).map(({ el }) => [el.id, nameRef.current(el.id)] as const));
     const before = live.current;
     live.current = now;
+    const prior = stamped.current;
+    stamped.current = stamp(elements);
     if (!before) return;
+    // The elements changed just after an undo or a redo: its notice, in
+    // place of the status bar's line (a finished action's said before).
+    const notice = prior !== stamped.current ? takeNotice() : null;
     const out = goneTokens(before, elements);
     // Tokens taken away just after an undo: that undo's.
-    if (out.ids.length > 0 && master) setGone(takeUndo() ? { ...out, undone: true } : out);
+    if (out.ids.length > 0 && master) {
+      const undone = takeUndo();
+      setGone(undone ? { ...out, undone: true } : out);
+      if (undone) sayDone(statusRef.current, ds.undone(out.names));
+      else if (notice) sayDone(statusRef.current, notice === "redo" ? ds.redone : ds.undoneAny);
+      return;
+    }
+    if (notice) sayDone(statusRef.current, notice === "redo" ? ds.redone : ds.undoneAny);
     // Put back by other means (⌘Z): the line has nothing left to undo.
-    else setGone((was) => (was && was.ids.some((id) => now.has(id)) ? null : was));
-  }, [elements, master]);
+    setGone((was) => (was && was.ids.some((id) => now.has(id)) ? null : was));
+  }, [elements, master, ds]);
 
   const held = useRef(false);
   const timer = useRef<number | undefined>(undefined);
@@ -122,7 +183,7 @@ export function useTokenGone({ api, elements, nameOf, master, lang, status, touc
       elements: a.getSceneElementsIncludingDeleted().map((e) => (ids.has(e.id) && e.isDeleted ? newElementWith(e, { isDeleted: false }) : e)),
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
-    status(ds.back(g.names));
+    sayDone(status, ds.back(g.names));
   };
 
   if (!gone) return null;

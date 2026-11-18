@@ -21,6 +21,7 @@ import { tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
 import { type BarState, type Token, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withOwnHp, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
+import { sayDone } from "./doneLine";
 import { type DropChoice, useDropAsk } from "./dropAsk";
 import { useTokenGone } from "./tokenGone";
 import { TokenMaker } from "./tokenMakerDialog";
@@ -148,7 +149,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
           title={ts.makeTokenTitle}
           onClick={() => {
             write(sel.id, { size: 1, rest: {} }, true);
-            host.status(ts.tokenMade(noteName(String(data.file))));
+            sayDone(host.status, ts.tokenMade(noteName(String(data.file))));
             setOpen(sel.id);
           }}
           icon={TOKEN_ICON}
