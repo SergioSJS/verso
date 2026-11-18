@@ -28,6 +28,12 @@ export type BarState = (typeof STATES)[number];
 /** The keys of `verso.token` the board writes (each served by the core). */
 export const TOKEN_KEYS = ["size", "name", "image", "bar", "state"] as const;
 
+/** The keys of `verso.token` the board writes that no one but the game
+ *  master is served (the core's `canvas_token::HELD_TOKEN_KEYS`), kept in
+ *  the token's `rest`: a further token's own hit points, its sight, the
+ *  solo party mark, and which trackers its bars show. */
+export const HELD_KEYS = ["hp", "vision", "party", "tracker", "tracker2"] as const;
+
 /** The note's property that names its token's picture (ADR 0121 item 4,
  *  N-M3: a name less likely to be taken than `token:`). */
 export const TOKEN_PROPERTY = "token-image";
@@ -259,6 +265,39 @@ export function goneTokens(before: ReadonlyMap<string, string>, now: readonly El
     names.push(before.get(e.id) ?? "");
   }
   return { ids, names };
+}
+
+/** Which of the note's trackers a token's bars show (the maintainer's
+ *  request of 2026-11-18), the game master's display setting, never served
+ *  to anyone else (`HELD_KEYS`): `main` a tracker's key, `null` no bar,
+ *  absent the note's first tracker; `second` a second, small bar's key. */
+export type BarChoice = { main?: string | null; second?: string };
+
+const MAX_KEY = 200;
+const keyOf = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" && v.length <= MAX_KEY ? v : undefined);
+
+/** The token's bars, as written (`tracker`: a key, or `false` for none;
+ *  `tracker2`: a key). */
+export function barChoice(t: Token): BarChoice {
+  const out: BarChoice = {};
+  const main = t.rest["tracker"];
+  if (main === false) out.main = null;
+  else if (keyOf(main)) out.main = keyOf(main)!;
+  const second = keyOf(t.rest["tracker2"]);
+  if (second && out.main !== null) out.second = second;
+  return out;
+}
+
+/** The token with its bars set: `tracker` left out for the first tracker,
+ *  `tracker2` left out for no second bar (or with no first bar). */
+export function withBarChoice(t: Token, c: BarChoice): Token {
+  const rest = { ...t.rest };
+  delete rest["tracker"];
+  delete rest["tracker2"];
+  if (c.main === null) rest["tracker"] = false;
+  else if (keyOf(c.main)) rest["tracker"] = c.main;
+  if (c.main !== null && keyOf(c.second) && c.second !== c.main) rest["tracker2"] = c.second;
+  return { ...t, rest };
 }
 
 /** A tracker found in a note: its numbers and the key a click writes. */

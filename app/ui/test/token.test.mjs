@@ -62,6 +62,19 @@ describe("A token's data", () => {
     assert.deepEqual([...states[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]), [...tk.STATES]);
   });
 
+  test("every other key it writes there is one the core classes as the game master's alone", () => {
+    const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_token.rs", import.meta.url), "utf8");
+    const listOf = (name) => [...new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    const held = listOf("HELD_TOKEN_KEYS");
+    assert.deepEqual([...tk.HELD_KEYS].sort(), [...held].sort());
+    for (const k of held) assert.ok(!listOf("PUBLIC_TOKEN_KEYS").includes(k), `${k} both served and held`);
+    // A token with every setting the board writes: each key classed.
+    let t = { size: 2, name: "Vulto", image: "a.png", bar: true, state: "hurt", rest: { hp: { current: 3 }, vision: { range: 6 }, party: true } };
+    t = tk.withBarChoice(t, { main: "mana", second: "sanidade" });
+    const classed = new Set([...listOf("PUBLIC_TOKEN_KEYS"), ...held]);
+    for (const k of Object.keys(tk.tokenData(t))) assert.ok(classed.has(k), `verso.token.${k} is not classed by the core`);
+  });
+
   test("its box shows nothing round the circle, and keeps no colour of the box", () => {
     const n = card("t", "Goblin.md", { size: 1 }, { color: "4" });
     const e = model.nodeElement(n);
@@ -141,6 +154,49 @@ describe("Its bar", () => {
     assert.equal(bar.withBar(NOTE, 7), null, "nothing to change");
     assert.equal(bar.noteBar("# sem ficha\n"), null);
     assert.equal(bar.withBar("# sem ficha\n", 3), null);
+  });
+});
+
+describe("Which bars it shows (the maintainer's request of 2026-11-18)", () => {
+  // A sheet of three trackers: Vida (health), Estresse (stress), Relógio (clock).
+  const SHEET = "# Feiticeira\n\n```statblock\nlayout: facts-trackers\nname: Feiticeira\nhealth: 5\nhealth_max: 8\nstress: 2\nstress_max: 6\nclock: 1\nclock_size: 4\n```\n";
+  const t0 = { size: 1, rest: {} };
+
+  test("the choice is written in the token, the first tracker by leaving it out", () => {
+    assert.deepEqual(tk.barChoice(t0), {});
+    const mana = tk.withBarChoice(t0, { main: "stress", second: "clock" });
+    assert.deepEqual(tk.tokenData(mana), { size: 1, tracker: "stress", tracker2: "clock" });
+    assert.deepEqual(tk.barChoice(tk.tokenOf(card("x", "F.md", tk.tokenData(mana)))), { main: "stress", second: "clock" });
+    // None: `false`, and no second bar with it.
+    const none = tk.withBarChoice(mana, { main: null, second: "clock" });
+    assert.deepEqual(tk.tokenData(none), { size: 1, tracker: false });
+    assert.deepEqual(tk.barChoice(none), { main: null });
+    // Back to the first: both keys gone; a second bar equal to the main one is none.
+    assert.deepEqual(tk.tokenData(tk.withBarChoice(none, {})), { size: 1 });
+    assert.deepEqual(tk.tokenData(tk.withBarChoice(t0, { main: "stress", second: "stress" })), { size: 1, tracker: "stress" });
+    // Odd values read as the first tracker, never a throw.
+    for (const odd of [true, 3, "", "  ", "x".repeat(201), { k: 1 }]) assert.deepEqual(tk.barChoice({ size: 1, rest: { tracker: odd, tracker2: odd } }), {});
+  });
+
+  test("every tracker of the sheet, in its order, each with its own name", () => {
+    const all = bar.noteBars(SHEET);
+    assert.deepEqual(all.map((b) => [b.key, b.current, b.max]), [["health", 5, 8], ["stress", 2, 6], ["clock", 1, 4]]);
+    for (const b of all) assert.ok(b.label.trim() !== "" && b.label !== b.key, `${b.key} has its sheet's name`);
+    assert.deepEqual(bar.noteBars("# sem ficha\n"), []);
+  });
+
+  test("the bar shown: the chosen one, none, the first when absent, none for a key the sheet lost", () => {
+    assert.equal(bar.noteBar(SHEET).key, "health");
+    assert.equal(bar.noteBar(SHEET, "stress").key, "stress");
+    assert.equal(bar.noteBar(SHEET, null), null);
+    assert.equal(bar.noteBar(SHEET, "zqgone"), null);
+  });
+
+  test("a step writes the chosen tracker alone", () => {
+    assert.equal(bar.withBar(SHEET, 3, "stress"), SHEET.replace("stress: 2", "stress: 3"));
+    assert.equal(bar.withBar(SHEET, 99, "clock"), SHEET.replace("clock: 1", "clock: 4"), "bounded by its own maximum");
+    assert.equal(bar.withBar(SHEET, 4), SHEET.replace("health: 5", "health: 4"), "the first, with no key");
+    assert.equal(bar.withBar(SHEET, 3, "zqgone"), null);
   });
 });
 
