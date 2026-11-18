@@ -105,6 +105,8 @@ test release.
 
 - **A hidden token, and a token's bar.** A token hidden from the players now shows the game master an eye-slash badge and a dimmed dashed ring, on the board and in Play. The token settings' buttons have icons with their words. Its bar is now chosen in its settings: "Bar" lists the sheet's trackers by name (the first by default, or None), with an optional small second bar; the bar shows the tracker's name in the token's buttons and in Play. In Play, the token's ⋯ has "Move freely" for the game master.
 
+- **Play keeps the game master's notes.** The board's note cards in the scene are drawn there, read-only, between the fog and the tokens; a click or Enter opens the note beside, and Play stays. ⌘P (and the search, the tree) opens a note beside Play instead of leaving it. Tokens without leaving Play: drag a note from the file tree onto the scene (asked *Token or card?*), or **＋ Add a token** on the bar picks a note and puts its token in the middle of the view; ⌘Z in Play takes it back.
+
 ## 0.9.0-beta.4 — 2026-11-16
 
 - **The English tutorial has English screenshots.** The server lesson's three pictures (first start, approving a device, the app connected) were the Portuguese ones in both vaults; `node scripts/demo-vault.mjs shots` now makes the English ones in Docker, from the window in English, so they are made again after any change to those screens.

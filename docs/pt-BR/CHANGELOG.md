@@ -105,6 +105,8 @@ versão de teste.
 
 - **Um token escondido, e a barra de um token.** Um token escondido dos jogadores agora mostra ao mestre um selo de olho riscado e um anel tracejado esmaecido, no board e em Jogar. Os botões dos Ajustes do token têm ícone e nome. A barra do token agora é escolhida nos ajustes: "Barra" lista os contadores da ficha pelo nome (o primeiro por padrão, ou Nenhuma), com uma segunda barra pequena opcional; a barra mostra o nome do contador nos botões do token e em Jogar. Em Jogar, o ⋯ do token tem "Mover livre" para o mestre.
 
+- **Jogar mantém as notas do mestre.** Os cartões de nota do board que estão na cena aparecem ali, só para leitura, entre a névoa e os tokens; um clique ou Enter abre a nota ao lado, e Jogar continua. ⌘P (e a busca, a árvore) abre a nota ao lado de Jogar em vez de sair dele. Tokens sem sair de Jogar: arraste uma nota da árvore de arquivos para a cena (pergunta *Token ou cartão?*), ou **＋ Adicionar token**, na barra, escolhe uma nota e põe o token dela no meio da vista; ⌘Z em Jogar desfaz.
+
 ## 0.9.0-beta.4 — 2026-11-16
 
 - **O tutorial em inglês tem capturas de tela em inglês.** As três imagens da lição do servidor (primeiro acesso, aprovar um aparelho, o app conectado) eram as em português nos dois cofres; `node scripts/demo-vault.mjs shots` agora faz as em inglês no Docker, a partir da janela em inglês, para serem refeitas depois de qualquer mudança nessas telas.
