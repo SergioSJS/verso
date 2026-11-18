@@ -139,3 +139,22 @@ test("a refusal in the status bar is known in either language, any other line is
   assert.equal(isRefusedMoveLine(""), false);
   assert.equal(isRefusedMoveLine("Porta aberta."), false);
 });
+
+describe("a shown point's far end paused (ADR 0121 Status 15, decided 2026-11-18)", () => {
+  test("the room's words name the scene; an older plain pause stays plain", () => {
+    assert.equal(m.answerOf("paused there: s-torre"), "there:s-torre");
+    assert.equal(m.answerOf("paused: the game master paused the scene"), "paused");
+    assert.equal(m.answerOf("paused there: "), "paused");
+  });
+  test("said with the scene's name in both languages, and put away as a refused move's line", () => {
+    assert.equal(moveStrings("pt-BR").pausedThere("Torre"), "Torre está pausada pelo mestre.");
+    assert.equal(moveStrings("en").pausedThere("Tower"), "Tower is paused by the game master.");
+    assert.equal(isRefusedMoveLine("Torre está pausada pelo mestre."), true);
+    assert.equal(isRefusedMoveLine(" está pausada pelo mestre."), false);
+  });
+  test("the window's word is the core's", async () => {
+    const { readFileSync } = await import("node:fs");
+    const rust = readFileSync(new URL("../../../crates/verso-core/src/board_move.rs", import.meta.url), "utf8");
+    assert.match(rust, new RegExp(`pub const PAUSED_THERE: &str = "${m.PAUSED_THERE}";`));
+  });
+});

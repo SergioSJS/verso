@@ -31,11 +31,11 @@
   "points": { "s-a": 9, "s-b": 3, "s-c": 0 },
   "cases": [
     { "name": "onto a point in one scene: to its pair, in the smallest scene holding it", "to": [70, 70, 140, 140],
-      "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "rect": [1560, 560, 1630, 630] } },
+      "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "shown": true, "rect": [1560, 560, 1630, 630] } },
     { "name": "the pair leads back (a later move onto it fires)", "to": [1560, 560, 1630, 630],
-      "landing": { "point": "tp-b1", "to": "tp-a1", "scene": "s-a", "rect": [70, 70, 140, 140] } },
+      "landing": { "point": "tp-b1", "to": "tp-a1", "scene": "s-a", "shown": false, "rect": [70, 70, 140, 140] } },
     { "name": "two places of one scene", "to": [280, 70, 350, 140],
-      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "rect": [280, 490, 350, 560] } },
+      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "shown": false, "rect": [280, 490, 350, 560] } },
     { "name": "an arrival only leads nowhere", "to": [280, 490, 350, 560], "landing": null },
     { "name": "a point leading to no point", "to": [490, 70, 560, 140], "landing": null },
     { "name": "a point leading out of every scene", "to": [490, 280, 560, 350], "landing": null },
@@ -44,9 +44,9 @@
     { "name": "no point under the box", "to": [140, 70, 210, 140], "landing": null },
     { "name": "a point on the right edge is out", "to": [35, 35, 105, 105], "landing": null },
     { "name": "a point on the left and top edges is in", "to": [105, 105, 175, 175],
-      "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "rect": [1560, 560, 1630, 630] } },
+      "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "shown": true, "rect": [1560, 560, 1630, 630] } },
     { "name": "two points as near: the smaller id, the token's size kept", "to": [280, 70, 420, 210],
-      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "rect": [245, 455, 385, 595] } },
+      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "shown": false, "rect": [245, 455, 385, 595] } },
     { "name": "entries with no id or no place are no points", "to": [0, 0, 70, 70], "landing": null }
   ]
 }

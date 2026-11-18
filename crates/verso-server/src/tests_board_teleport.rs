@@ -270,17 +270,43 @@ fn the_far_end_paused_or_unseen_refuses_plainly_and_the_token_stays() {
         assert!(refused(&got), "{got}");
         assert_eq!(said(&got), BLOCKED, "{got}");
         assert_eq!(gm_at(&mut m, &gm).await, at(70, 140));
-        // The crypt paused: blocked, never "paused" (that would tell her a
-        // point is there); the token stays.
+        // The crypt paused, behind a hidden point (Status 15, decided
+        // 2026-11-18): the token stands on the point, no teleport, and no
+        // word of a point or a pause reaches her.
         pause(&mut m, "crypt", true).await;
         let (got, _) = step(&mut m.ana, (70, 350), 2).await;
-        assert_eq!(said(&got), BLOCKED, "{got}");
-        assert_eq!(gm_at(&mut m, &gm).await, at(70, 140));
-        // Going on: the same move lands in the crypt.
+        assert!(got.get("ok").is_some(), "{got}");
+        assert!(!got.to_string().contains("paused"), "{got}");
+        assert_eq!(gm_at(&mut m, &gm).await, at(70, 350));
+        // Going on: a move onto the point again lands in the crypt.
         pause(&mut m, "crypt", false).await;
-        let (got, _) = step(&mut m.ana, (70, 350), 2).await;
+        let (got, _) = step(&mut m.ana, (70, 280), 3).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let (got, _) = step(&mut m.ana, (70, 350), 4).await;
         assert!(got.get("ok").is_some(), "{got}");
         assert_eq!(gm_at(&mut m, &gm).await, at(2070, 70));
+    });
+}
+
+/// Status 15, decided 2026-11-18: a SHOWN point whose far end's scene is
+/// paused refuses the move, naming that scene; the token stays.
+#[test]
+fn a_shown_point_to_a_paused_scene_says_which_and_the_token_stays() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(Value::Null).await;
+        pause(&mut m, "cellar", true).await;
+        let (got, _) = step(&mut m.ana, (210, 70), 2).await;
+        assert!(refused(&got), "{got}");
+        assert_eq!(
+            said(&got),
+            format!("{}cellar", verso_core::board_move::PAUSED_THERE),
+            "{got}"
+        );
+        assert_eq!(gm_at(&mut m, &gm).await, at(70, 140));
+        pause(&mut m, "cellar", false).await;
+        let (got, _) = step(&mut m.ana, (210, 70), 2).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        assert_eq!(gm_at(&mut m, &gm).await, at(1210, 210));
     });
 }
 

@@ -33,7 +33,7 @@ import { type JudgeScene, type Rect, judgeMove, judgeScene, sceneAt } from "./mo
 import { type MoveStrings, moveStrings } from "./moveStrings";
 import { type PlayScene } from "./play";
 import { tokenNote, tokenOf } from "./token";
-import { type TpScene, landingAfter, pointsOf } from "./teleports";
+import { type TpScene, moveFar, pointsOf } from "./teleports";
 import { type MoveAnswer, MoveQueue, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
 
@@ -224,6 +224,11 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   const told = (a: MoveAnswer): void => {
     // Refused: the token is where the room has it, as drawn.
     setPlaced(new Map());
+    if (a.startsWith("there:")) {
+      // A shown point's far end paused: its scene by the name this window has.
+      const id = a.slice("there:".length);
+      return say(ms.pausedThere(scenesRef.current.find((x) => x.id === id)?.name ?? ms.pausedThereUnknown));
+    }
     say(a === "blocked" ? ms.blocked : a === "paused" ? ms.paused : ms.refused);
   };
   const last = useRef<{ id: string; at: number } | null>(null);
@@ -264,8 +269,12 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
         const j = judgeMove(scenes, from, box, { door: (s, w) => doors.get(doorKey(s, w)), paused: () => false });
         if (j !== "ok") return answer(id, Promise.resolve("blocked"));
       }
-      const l = landingAfter(scenes, from, box);
-      if (l) to = { x: l.rect[0], y: l.rect[1] };
+      // Only a judged move teleports (a Jogar move under walls): a nudge in
+      // Preparar, an Alt-drag or Mover livre sets the token down on the
+      // point (the gate of 2026-11-18). Its far end paused: as the server.
+      const far = moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s));
+      if (far?.kind === "paused") return answer(id, Promise.resolve<MoveAnswer>(`there:${far.scene}`));
+      if (far?.kind === "lands") to = { x: far.rect[0], y: far.rect[1] };
     }
     const dest = to;
     last.current = { id, at: performance.now() };

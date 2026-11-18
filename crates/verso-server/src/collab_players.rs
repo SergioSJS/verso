@@ -1226,6 +1226,11 @@ pub(super) fn update(
                 "board room {}: an edit from account {account} refused: {why}",
                 r.path
             ));
+            // A shown point's far end paused: the scene named (Status 15).
+            if why == verso_core::board_move::PAUSED_THERE {
+                let scene = moves::paused_there(judge.as_ref(), &ops_room, &room_held.0);
+                return Err(refused(&format!("{why}{}", scene.unwrap_or_default())));
+            }
             return Err(refused(why));
         }
     }

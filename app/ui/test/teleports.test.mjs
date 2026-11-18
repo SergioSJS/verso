@@ -102,6 +102,28 @@ describe("the move's judge (the core's vectors)", () => {
   });
 });
 
+describe("a judged move onto a point (Status 15 and the gate of 2026-11-18)", () => {
+  const v = core("board_teleport_vectors.json");
+  const scenes = scenesOf(v.nodes);
+  const shown = v.cases.find((c) => c.landing?.shown === true);
+  const hidden = v.cases.find((c) => c.landing && c.landing.shown === false);
+  const from = (to) => [to[0] - 70, to[1], to[2] - 70, to[3]];
+  const none = () => false;
+  test("only a judged move teleports: Preparar, Alt-drag and Mover livre set the token down on the point", () => {
+    assert.ok(shown && hidden);
+    assert.equal(tp.moveFar(false, scenes, from(shown.to), shown.to, none), null);
+    assert.deepEqual(tp.moveFar(true, scenes, from(shown.to), shown.to, none), { kind: "lands", rect: shown.landing.rect });
+  });
+  test("its far end paused: a shown point names the scene, a hidden one lets the token stand", () => {
+    const paused = (s) => s === shown.landing.scene || s === hidden.landing.scene;
+    assert.deepEqual(tp.moveFar(true, scenes, from(shown.to), shown.to, paused), { kind: "paused", scene: shown.landing.scene });
+    const stands = tp.moveFar(true, scenes, from(hidden.to), hidden.to, paused);
+    assert.deepEqual(stands, { kind: "stands" });
+    // No point id, no scene, no "paused" in what a hidden point answers.
+    assert.ok(!/tp-|paused|s-/.test(JSON.stringify(stands)));
+  });
+});
+
 test("a player is never served a point's `to` (the scene's allowlist, canvas_scene.rs)", () => {
   const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_scene.rs", import.meta.url), "utf8");
   const scene = /pub const PUBLIC_SCENE_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);

@@ -94,7 +94,7 @@ impl Judge {
         }
     }
 
-    fn paused(&self, scene: &str) -> bool {
+    pub(super) fn paused(&self, scene: &str) -> bool {
         self.paused.as_ref().is_none_or(|p| p.contains(scene))
     }
 
@@ -231,12 +231,35 @@ pub(super) fn landed(
         };
         let s = scenes.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
         if let Some(l) = verso_core::board_teleport::landing_after(s, &from, &to)
+            && !judge.is_some_and(|j| j.paused(&l.scene))
             && let Some((id, _, _)) = crate::board_sight::key_of(k)
         {
             out.insert(id.to_owned(), [l.rect[0], l.rect[1]]);
         }
     }
     out
+}
+
+/// The scene a refused edit's move onto a shown teleport point would have
+/// landed in, paused (ADR 0121 Status 15, decided 2026-11-18): what the
+/// window is told after `board_move::PAUSED_THERE`. Read as [`landed`]
+/// reads the moves; the first such.
+pub(super) fn paused_there(
+    judge: Option<&Judge>,
+    ops: &[crate::board_sight::Op],
+    room: &Entries,
+) -> Option<String> {
+    let judge = judge?;
+    let s = crate::board_moves::scenes_of_room(room);
+    ops.iter().find_map(|op| {
+        let crate::board_sight::Op::Put(k, json) = op else {
+            return None;
+        };
+        let (_, from, to) = token_move(room, k, json)?;
+        verso_core::board_teleport::landing_after(&s, &from, &to)
+            .filter(|l| l.shown && judge.paused(&l.scene))
+            .map(|l| l.scene)
+    })
 }
 
 /// A board number as JSON: a whole one stays one.

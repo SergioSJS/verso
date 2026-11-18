@@ -107,6 +107,12 @@ pub struct Landing {
     pub scene: String,
     /// The token's box there: its size, centred on the point.
     pub rect: Rect,
+    /// Whether the point the move ended on is shown to players. Its far
+    /// end's scene paused (ADR 0121 Status 15, decided 2026-11-18): a shown
+    /// point refuses the move, saying which scene is paused
+    /// (`board_move::PAUSED_THERE`); a hidden one lets the token stand on
+    /// it, no teleport and no word.
+    pub shown: bool,
 }
 
 /// Whether the box `r` holds the point `p`: left and top edges in, right
@@ -160,6 +166,7 @@ pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect) -> Option<Landing> {
     let (hw, hh) = ((to[2] - to[0]) / 2.0, (to[3] - to[1]) / 2.0);
     Some(Landing {
         point: from.id.clone(),
+        shown: from.shown,
         to: end.id.clone(),
         scene: scene.id.clone(),
         rect: [

@@ -23,7 +23,7 @@ import { type Rect, sceneAt } from "./moveJudge";
 
 export type Point = { id: string; at: [number, number]; to: string | null; shown: boolean };
 export type TpScene = { id: string; rect: Rect; points: readonly Point[] };
-export type Landing = { point: string; to: string; scene: string; rect: Rect };
+export type Landing = { point: string; to: string; scene: string; shown: boolean; rect: Rect };
 
 /** How many points of one scene are read (as the core). */
 export const POINTS_MOST = 200;
@@ -78,11 +78,32 @@ export function landing(scenes: readonly TpScene[], to: Rect): Landing | null {
   const hh = (to[3] - to[1]) / 2;
   const scene = sceneAt(scenes, [end.at[0], end.at[1], end.at[0], end.at[1]]);
   if (!scene) return null;
-  return { point: best.id, to: end.id, scene: scene.id, rect: [end.at[0] - hw, end.at[1] - hh, end.at[0] + hw, end.at[1] + hh] };
+  return { point: best.id, to: end.id, scene: scene.id, shown: best.shown, rect: [end.at[0] - hw, end.at[1] - hh, end.at[0] + hw, end.at[1] + hh] };
 }
 
 /** `landing` of a move from `from` to `to`: none when the box stays put. */
 export function landingAfter(scenes: readonly TpScene[], from: Rect, to: Rect): Landing | null {
   if (from.every((v, i) => Math.abs(v - to[i]!) < 1e-6)) return null;
   return landing(scenes, to);
+}
+
+/** What a judged move onto a point does (as the server: ADR 0121 Status
+ *  15, decided 2026-11-18): it lands at the far end; or, the far end's
+ *  scene paused, a shown point refuses the move naming that scene and a
+ *  hidden one lets the token stand on it (no teleport, no word). Null: a
+ *  plain move. */
+export type Far = { kind: "lands"; rect: Rect } | { kind: "paused"; scene: string } | { kind: "stands" } | null;
+
+export function farEnd(l: Landing | null, paused: (scene: string) => boolean): Far {
+  if (!l) return null;
+  if (!paused(l.scene)) return { kind: "lands", rect: l.rect };
+  return l.shown ? { kind: "paused", scene: l.scene } : { kind: "stands" };
+}
+
+/** A move of the game master's window (or solo play) from `from` to `to`:
+ *  only a judged one (Jogar, under walls) teleports (the gate of
+ *  2026-11-18: a nudge in Preparar, an Alt-drag or Mover livre sets the
+ *  token down on the point). */
+export function moveFar(judged: boolean, scenes: readonly TpScene[], from: Rect, to: Rect, paused: (scene: string) => boolean): Far {
+  return judged ? farEnd(landingAfter(scenes, from, to), paused) : null;
 }

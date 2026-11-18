@@ -23,12 +23,18 @@ import { type Box, type Grid, snapBox } from "./scene";
 /** A cell where a scene has no grid (the token's own default, T4). */
 export const NO_GRID_CELL = 70;
 
-/** What the room answered of a move. */
-export type MoveAnswer = "ok" | "blocked" | "paused" | "refused";
+/** What the room answered of a move: `there:<scene id>` is a move onto a
+ *  shown teleport point whose far end's scene is paused (ADR 0121 Status
+ *  15, decided 2026-11-18). */
+export type MoveAnswer = "ok" | "blocked" | "paused" | "refused" | `there:${string}`;
+
+/** The room's words before the paused far end's scene id (`board_move::PAUSED_THERE`). */
+export const PAUSED_THERE = "paused there: ";
 
 /** The answer a refusal's message is (the room's words, `board_move.rs`). */
 export function answerOf(message: string): MoveAnswer {
   if (message.startsWith("blocked")) return "blocked";
+  if (message.startsWith(PAUSED_THERE) && message.length > PAUSED_THERE.length) return `there:${message.slice(PAUSED_THERE.length)}`;
   if (message.startsWith("paused")) return "paused";
   return "refused";
 }

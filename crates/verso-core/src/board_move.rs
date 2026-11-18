@@ -54,6 +54,13 @@ pub enum Refused {
 pub const BLOCKED: &str = "blocked: the token cannot go there";
 /// What the room tells a window of a move refused by the pause.
 pub const PAUSED: &str = "paused: the game master paused the scene";
+/// What the room tells a window of a move onto a shown teleport point whose
+/// far end's scene is paused (ADR 0121 Status 15, decided 2026-11-18),
+/// followed by that scene's id: the token stays, and she is told which
+/// scene is paused. A hidden point is never answered so: the token stands
+/// on it (`board_teleport::Landing::shown`). Starts as [`PAUSED`] does, so
+/// an older window says its plain "paused".
+pub const PAUSED_THERE: &str = "paused there: ";
 
 impl Refused {
     /// The answer as the window is told it.

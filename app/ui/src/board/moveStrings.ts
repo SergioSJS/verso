@@ -9,6 +9,8 @@
 const pt = {
   blocked: "Bloqueado: o token não pode ir até lá.",
   paused: "O mestre pausou a cena: nada se move agora.",
+  pausedThere: (scene: string) => `${scene} está pausada pelo mestre.`,
+  pausedThereUnknown: "A cena",
   refused: "A mesa recusou o movimento do token.",
   pausedBanner: "Cena pausada pelo mestre",
   pausedBannerMaster: "Cena pausada: só você move",
@@ -27,6 +29,8 @@ const pt = {
 const en: typeof pt = {
   blocked: "Blocked: the token cannot go there.",
   paused: "The game master paused the scene: nothing moves now.",
+  pausedThere: (scene) => `${scene} is paused by the game master.`,
+  pausedThereUnknown: "The scene",
   refused: "The table refused the token's move.",
   pausedBanner: "Scene paused by the game master",
   pausedBannerMaster: "Scene paused: only you move",
@@ -59,5 +63,5 @@ export function refusedMoveLine(why: string, lang: string): string | null {
 /** Whether `text` is a refused move's line, in either language: the
  *  status bar's copy of it is put away with the notice. */
 export function isRefusedMoveLine(text: string): boolean {
-  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused);
+  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused || (text.endsWith(s.pausedThere("")) && text.length > s.pausedThere("").length));
 }

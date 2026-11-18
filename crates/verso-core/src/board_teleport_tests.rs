@@ -59,6 +59,7 @@ fn the_shared_vectors_land_where_they_say() {
                 assert_eq!(got.point, want["point"], "{name}");
                 assert_eq!(got.to, want["to"], "{name}");
                 assert_eq!(got.scene, want["scene"], "{name}");
+                assert_eq!(got.shown, want["shown"], "{name}");
                 let r = rect(&want["rect"]);
                 for (g, w) in got.rect.iter().zip(r) {
                     assert!((g - w).abs() < 1e-9, "{name}: {:?}", got.rect);
