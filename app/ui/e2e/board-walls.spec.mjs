@@ -223,6 +223,10 @@ test("a door's state is the server's at a table: one small message per toggle, t
 test("a player is offered no wall editor", async ({ app, page }) => {
   await furnishTable(app, "?vault=empty&table=player");
   await openBoard(app, "Mundo/Cena.canvas", WALLS);
+  // She lands in Play (decided 2026-11-17): no door there either; then her board.
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  await expect(page.locator(".board-door")).toHaveCount(0);
+  await page.getByTestId("board-play-prepare").click();
   await expect(page.getByTestId("board-scene-bar-ruler")).toBeVisible();
   await expect(page.getByTestId("board-scene-bar-walls-edit")).toHaveCount(0);
   // Nor the walls drawn outside the editor, nor a door to click, nor the scene's bar.
