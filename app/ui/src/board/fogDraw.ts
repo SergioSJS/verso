@@ -9,7 +9,8 @@
 //   (he sees the map under them), hatched and with a light edge so that
 //   what is covered is told from a dark map, on a canvas of the view's size;
 // - to a player, the squares she is served, solid, as one small picture
-//   (a pixel a square) scaled to the scene — never a shape per square.
+//   (a few pixels a square, its edge soft: `softMask.ts`) scaled to the
+//   scene — never a shape per square.
 //   Under them she was served nothing anyway: the fog drawn is the edge of
 //   what reached her. Her own tokens stay drawn (I3).
 //
@@ -23,6 +24,7 @@
 import type { FogOp, Painted } from "./fog";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
+import { drawMask } from "./visionDraw";
 
 /** A scene's fog as the canvas draws it. */
 export type FogDrawn =
@@ -237,8 +239,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
       ctx.fillRect(sx(b.x), sy(b.y), b.width * z, b.height * z);
     } else {
       const q = s.squares;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(q.image, sx(b.x), sy(b.y), q.cols * q.step * z, q.rows * q.step * z);
+      drawMask(ctx, q.image, sx(b.x), sy(b.y), q.cols * q.step * z, q.rows * q.step * z);
     }
     // Her own tokens: hers to see wherever they stand.
     // Round, as a token is drawn: a square hole showed the board's paper in
@@ -254,24 +255,4 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
     ctx.restore();
   }
   return typeof performance !== "undefined" ? performance.now() - t0 : 0;
-}
-
-/** The small picture of a player's squares: a pixel a square, the covered
- *  ones the fog's colour, the rest clear. */
-export function squaresImage(cols: number, rows: number, squares: Uint8Array): HTMLCanvasElement | null {
-  const c = document.createElement("canvas");
-  c.width = cols;
-  c.height = rows;
-  const g = c.getContext("2d");
-  if (!g) return null;
-  const img = g.createImageData(cols, rows);
-  for (let i = 0; i < squares.length; i++) {
-    if (!squares[i]) continue;
-    img.data[i * 4] = 28;
-    img.data[i * 4 + 1] = 30;
-    img.data[i * 4 + 2] = 40;
-    img.data[i * 4 + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  return c;
 }

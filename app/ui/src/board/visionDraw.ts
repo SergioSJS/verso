@@ -10,14 +10,17 @@
 // - a viewer's squares (a player's served fog, the game master's token
 //   view): covered solid; explored and remembered dimmed **and hatched**;
 //   in sight clear. A few pixels a square, so the hatch reads at any zoom;
+//   each edge drawn soft on its clear side and the picture scaled smoothly
+//   (the maintainer, 2026-11-18: "todo quadriculado"; `softMask.ts`), what
+//   was served covered never lighter;
 // - the players' sight for the game master (decided 2026-11-18): drawn
 //   smooth, along the line of sight (`sightShape.ts`), a light tint over it
 //   and a strong line along its edge (the line the cue that is no colour);
 //   any served square no shape holds as a square, the tint and line the same.
 
-import { CLEAR, COVERED, edgesOf, layerOf } from "./vision";
+import { edgesOf, layerOf } from "./vision";
 import { bitsOf } from "./fog";
-import { squaresImage } from "./fogDraw";
+import { softPixels } from "./softMask";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import type { Region } from "./sightShape";
@@ -41,32 +44,36 @@ function canvas(w: number, h: number): { c: HTMLCanvasElement; g: CanvasRenderin
   return { c, g, img: g.createImageData(w, h) };
 }
 
-/** The picture of a viewer's squares (see `layerOf`). */
+/** The pictures drawn soft (`softMask.ts`): one pixel of edge round them. */
+const soft = new WeakSet<CanvasImageSource>();
+
+/** The picture of a viewer's squares (see `layerOf`): covered solid,
+ *  explored dimmed and hatched, each edge soft on its clear side. */
 export function layerImage(cols: number, rows: number, layer: Uint8Array): HTMLCanvasElement | null {
-  const k = pixelsOf(cols, rows);
-  const made = canvas(cols * k, rows * k);
-  if (!made) return null;
-  const { c, g, img } = made;
-  const d = img.data;
-  const w = cols * k;
-  for (let r = 0; r < rows; r++)
-    for (let q = 0; q < cols; q++) {
-      const kind = layer[r * cols + q]!;
-      if (kind === CLEAR) continue;
-      for (let y = 0; y < k; y++)
-        for (let x = 0; x < k; x++) {
-          const px = q * k + x;
-          const py = r * k + y;
-          const o = (py * w + px) * 4;
-          d[o] = 28;
-          d[o + 1] = 30;
-          d[o + 2] = 40;
-          // Explored: half transparent, with a diagonal hatch every k pixels.
-          d[o + 3] = kind === COVERED ? 255 : (px + py) % k === 0 ? 235 : 120;
-        }
-    }
-  g.putImageData(img, 0, 0);
+  const { width, height, data } = softPixels(cols, rows, layer, pixelsOf(cols, rows));
+  const c = document.createElement("canvas");
+  c.width = width;
+  c.height = height;
+  const g = c.getContext("2d");
+  if (!g) return null;
+  g.putImageData(new ImageData(data, width, height), 0, 0);
+  soft.add(c);
   return c;
+}
+
+/** A viewer's picture drawn over the scene's squares (x, y, w, h on the
+ *  canvas): a soft one scaled smoothly, its edge pixel left out; any other
+ *  as before, square by square. */
+export function drawMask(ctx: CanvasRenderingContext2D, image: CanvasImageSource, x: number, y: number, w: number, h: number): void {
+  if (soft.has(image)) {
+    const c = image as HTMLCanvasElement;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "low";
+    ctx.drawImage(c, 1, 1, c.width - 2, c.height - 2, x, y, w, h);
+    return;
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(image, x, y, w, h);
 }
 
 /** The picture of the players' sight: a light tint, a line on its edge. */
@@ -104,13 +111,9 @@ export async function viewerImage(cols: number, rows: number, covered: string, s
   const total = cols * rows;
   const cov = covered === "" ? new Uint8Array(total) : await bitsOf(covered, total);
   if (!cov) return null;
-  if (!vision) {
-    // No vision: T11's picture, a pixel a square.
-    const image = squaresImage(cols, rows, cov);
-    return image ? { image, covered: cov } : null;
-  }
-  const s = sight ? await bitsOf(sight, total) : null;
-  const image = layerImage(cols, rows, layerOf(cov, s));
+  // No vision: covered or clear (T11's squares); with it, explored too.
+  const s = vision && sight ? await bitsOf(sight, total) : null;
+  const image = layerImage(cols, rows, vision ? layerOf(cov, s) : cov);
   return image ? { image, covered: cov } : null;
 }
 

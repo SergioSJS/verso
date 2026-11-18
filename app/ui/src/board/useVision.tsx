@@ -38,7 +38,7 @@ import type { FogExtra } from "./useFog";
 import { partyOf, sceneTokens, soloElements } from "./solo";
 import { type Rect, type SightToken, outlineOf } from "./sightShape";
 import { type Ghost, Pace, ghostsOf, viewGhosts, viewWhy, visionOf } from "./vision";
-import { type ShapeSet, outlineImage, shapesPainter, viewerImage } from "./visionDraw";
+import { type ShapeSet, drawMask, outlineImage, shapesPainter, viewerImage } from "./visionDraw";
 import { whoOf } from "./visionWho";
 import { type VisionStrings, visionStrings } from "./visionStrings";
 
@@ -404,8 +404,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       ctx.beginPath();
       ctx.rect(sx(p.box.x), sy(p.box.y), p.box.width * z, p.box.height * z);
       ctx.clip();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(p.image, sx(p.box.x), sy(p.box.y), p.cols * p.step * z, p.rows * p.step * z);
+      drawMask(ctx, p.image, sx(p.box.x), sy(p.box.y), p.cols * p.step * z, p.rows * p.step * z);
       ctx.restore();
     }
     painter(ctx, shapesRef.current, v, dpr);

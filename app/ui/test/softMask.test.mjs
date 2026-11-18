@@ -1,0 +1,125 @@
+// A viewer's squares drawn with a soft edge (softMask.ts; the maintainer,
+// 2026-11-18: "o raio de visão está todo quadriculado"): what was served
+// covered is never drawn lighter — every pixel of a covered square, and the
+// pixel round it (what smoothing mixes in), stays solid; explored stays at
+// least dimmed, its hatch kept; the feather falls on the clear side only,
+// about a square wide, and clear far from any edge stays clear.
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/softMask.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/softMask",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const soft = await import("./.bundles/softMask/softMask.mjs");
+
+/** A layer drawn by a seeded pseudo-random walk: blobs of each kind. */
+function layerOf(cols, rows, seed) {
+  let s = seed;
+  const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const L = new Uint8Array(cols * rows).fill(1);
+  for (let n = 0; n < 6; n++) {
+    const cx = rnd() * cols;
+    const cy = rnd() * rows;
+    const r = 2 + rnd() * 6;
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d < r) L[y * cols + x] = 0;
+        else if (d < r * 1.7 && L[y * cols + x] === 1) L[y * cols + x] = 2;
+      }
+  }
+  // A few lone squares of each kind: the hardest edges.
+  for (let n = 0; n < 8; n++) L[Math.floor(rnd() * cols * rows)] = n % 3;
+  return L;
+}
+
+const alphaOf = (pic, x, y) => pic.data[((y + 1) * pic.width + x + 1) * 4 + 3];
+
+describe("a viewer's squares drawn soft", () => {
+  for (const k of [4, 2]) {
+    test(`never lighter where covered or explored, the feather on the clear side (${k} pixels a square)`, () => {
+      for (const seed of [1, 7, 42, 99]) {
+        const [cols, rows] = [37, 23];
+        const L = layerOf(cols, rows, seed);
+        const pic = soft.softPixels(cols, rows, L, k);
+        assert.equal(pic.width, cols * k + 2);
+        assert.equal(pic.height, rows * k + 2);
+        const W = cols * k;
+        const H = rows * k;
+        const kind = (x, y) => L[Math.floor(y / k) * cols + Math.floor(x / k)];
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < W; x++) {
+            const a = alphaOf(pic, x, y);
+            // The pixel and the ring round it: what a smooth scale mixes.
+            let most = 0;
+            for (let dy = -1; dy <= 1; dy++)
+              for (let dx = -1; dx <= 1; dx++) {
+                const xx = x + dx;
+                const yy = y + dy;
+                if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+                const v = kind(xx, yy);
+                most = Math.max(most, v === 1 ? 255 : v === 2 ? 120 : 0);
+              }
+            assert.ok(a >= most, `seed ${seed} pixel ${x},${y}: ${a} < ${most}`);
+            if (kind(x, y) === 2 && (x + y) % k === 0) assert.ok(a >= 235, `hatch at ${x},${y}: ${a}`);
+            // Clear two squares away from anything served covered or explored: clear.
+            let far = true;
+            const q = Math.floor(x / k);
+            const r = Math.floor(y / k);
+            for (let dr = -2; dr <= 2 && far; dr++)
+              for (let dq = -2; dq <= 2; dq++) {
+                const qq = Math.min(cols - 1, Math.max(0, q + dq));
+                const rr = Math.min(rows - 1, Math.max(0, r + dr));
+                if (L[rr * cols + qq] !== 0) {
+                  far = false;
+                  break;
+                }
+              }
+            if (far) assert.equal(a, 0, `far clear at ${x},${y}`);
+          }
+      }
+    });
+  }
+
+  test("a straight edge fades over about a square, beginning a pixel past it", () => {
+    // Covered left of column 5, clear right of it.
+    const [cols, rows] = [10, 5];
+    const L = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) for (let q = 0; q < 5; q++) L[r * cols + q] = 1;
+    const pic = soft.softPixels(cols, rows, L, 4);
+    const row = Array.from({ length: 10 * 4 }, (_, x) => alphaOf(pic, x, 8));
+    assert.deepEqual(row.slice(0, 21), new Array(21).fill(255));
+    // A tent of two pixels each side over the edge grown by three: 227,
+    // 170, 85, 28, then clear — a square (four pixels) of feather.
+    assert.deepEqual(row.slice(21, 25), [227, 170, 85, 28]);
+    assert.deepEqual(row.slice(25), new Array(15).fill(0));
+    for (let x = 20; x < 25; x++) assert.ok(row[x] >= row[x + 1], "it only fades");
+  });
+
+  test("the edge is copied one pixel out, so smoothing never mixes the outside in", () => {
+    const L = new Uint8Array([1, 0, 2, 1]);
+    const pic = soft.softPixels(2, 2, L, 4);
+    const at = (x, y) => pic.data[(y * pic.width + x) * 4 + 3];
+    for (let y = 1; y < pic.height - 1; y++) {
+      assert.equal(at(0, y), at(1, y));
+      assert.equal(at(pic.width - 1, y), at(pic.width - 2, y));
+    }
+    for (let x = 0; x < pic.width; x++) {
+      assert.equal(at(x, 0), at(x, 1));
+      assert.equal(at(x, pic.height - 1), at(x, pic.height - 2));
+    }
+  });
+
+  test("a square all of one kind round it is one value: all covered solid, all clear empty", () => {
+    assert.deepEqual(Array.from(soft.patchOf((1 << 25) - 1, 4)), new Array(16).fill(255));
+    assert.deepEqual(Array.from(soft.patchOf(0, 4)), new Array(16).fill(0));
+  });
+});
