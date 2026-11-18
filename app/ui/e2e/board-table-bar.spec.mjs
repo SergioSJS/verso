@@ -188,7 +188,10 @@ test("with each tool on, the wheel zooms the board about the pointer, alone or w
     await page.getByTestId(tool).click();
     await expect(page.getByTestId(layer)).toBeVisible();
     await page.mouse.move(mid.x, mid.y);
-    for (const [key, dy] of [[null, -200], [null, 200], ["Control", -100], ["Meta", -100]]) {
+    for (const [key, dy] of [[null, -200], [null, 200], ["Control", -30], ["Meta", -30]]) {
+      // From a zoom of 1 each time, far from Excalidraw's bounds.
+      await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 1 } } }));
+      await expect.poll(async () => (await view(page)).zoom).toBe(1);
       was = await view(page);
       const before = await under();
       if (key) await page.keyboard.down(key);
