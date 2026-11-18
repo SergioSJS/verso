@@ -207,13 +207,19 @@ export function thin(points: readonly [number, number][], r: number): number[] {
 /** The squares of a served fog, one byte each (1: covered), row after row;
  *  null when they do not read (the window then covers the scene whole). */
 export async function squaresOf(s: Served): Promise<Uint8Array | null> {
+  return bitsOf(s.bits, s.cols * s.rows);
+}
+
+/** `total` squares packed as a served fog packs them (eight a byte, the
+ *  first square the lowest bit, deflated, base64), one byte each; null when
+ *  they do not read. The squares in sight (T12) are packed the same. */
+export async function bitsOf(bits: string, total: number): Promise<Uint8Array | null> {
   try {
-    const bin = atob(s.bits);
+    const bin = atob(bits);
     const z = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) z[i] = bin.charCodeAt(i);
     const stream = new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"));
     const packed = new Uint8Array(await new Response(stream).arrayBuffer());
-    const total = s.cols * s.rows;
     if (packed.length * 8 < total) return null;
     const out = new Uint8Array(total);
     for (let i = 0; i < total; i++) out[i] = (packed[i >> 3]! >> (i & 7)) & 1;
