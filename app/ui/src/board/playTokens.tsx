@@ -11,8 +11,10 @@
 // solid). The pointer never reaches these: the stage hits a token by its
 // padded circle (playHit.ts). The keyboard does: Tab walks the tokens,
 // Enter opens a token's sheet, the arrows move one this viewer moves.
+// A token's move is drawn gliding, its plate and ring with it (glide.ts).
 
-import { type JSX, type KeyboardEvent, memo } from "react";
+import { type JSX, type KeyboardEvent, memo, useEffect, useLayoutEffect, useRef } from "react";
+import { Glides } from "./glide";
 import { type Cam } from "./play";
 import { BAR_FROM, barShown, plateShown } from "./playHit";
 import { type PlayStrings } from "./playStrings";
@@ -35,12 +37,51 @@ export type PlayTok = {
   shared: boolean;
 };
 
-export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocus, onKey }: { toks: readonly PlayTok[]; host: BoardHost; tick: number; ps: PlayStrings; moveLabel: (name: string) => string; paused: boolean; onFocus: (id: string) => void; onKey: (e: KeyboardEvent<HTMLDivElement>, id: string) => void }): JSX.Element {
+/** The play view's tokens gliding: the tokens in the scene's units, their
+ *  plates and rings in screen pixels (`plateZoom`). */
+const glides = new Glides();
+let plateZoom = 1;
+const one = (): number => 1;
+const zoomNow = (): number => plateZoom;
+
+/** A ref that has `glides` move the element showing the token `id`. */
+const glideRef =
+  (id: string, scale: () => number) =>
+  (el: HTMLElement | null): (() => void) | undefined =>
+    el ? glides.show(id, el, scale) : undefined;
+
+export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocus, onKey, said }: { toks: readonly PlayTok[]; host: BoardHost; tick: number; ps: PlayStrings; moveLabel: (name: string) => string; paused: boolean; onFocus: (id: string) => void; onKey: (e: KeyboardEvent<HTMLDivElement>, id: string) => void; /** Changes when a move is refused (useMoves's `said.n`). */ said?: number | undefined }): JSX.Element {
+  // Where each token is: a change since the last render glides (dragged
+  // ones are drawn under the pointer).
+  useLayoutEffect(() => {
+    for (const t of toks) glides.place(t.el.id, t.at.left, t.at.top, Math.max(t.at.width, t.at.height), t.dragged);
+    glides.keep(new Set(toks.map((t) => t.el.id)));
+  }, [toks]);
+  // Something said (a refusal): a step leaning toward its cell comes back.
+  const saidWas = useRef(said);
+  useEffect(() => {
+    if (said !== saidWas.current) glides.refused();
+    saidWas.current = said;
+  }, [said]);
+  const refs = useRef(new Map<string, ReturnType<typeof glideRef>>());
+  const refOf = (id: string): ReturnType<typeof glideRef> => {
+    let r = refs.current.get(id);
+    if (!r) refs.current.set(id, (r = glideRef(id, one)));
+    return r;
+  };
+  const key = (e: KeyboardEvent<HTMLDivElement>, id: string): void => {
+    // A step key: its move leans toward the cell until the room took it
+    // (with no room nothing judges it: it goes at once).
+    if (host.room?.moveToken) glides.expect(id);
+    onKey(e, id);
+    if (!e.defaultPrevented || e.key === "Enter") glides.unexpect(id);
+  };
   return (
     <>
       {toks.map((t) => (
         <div
           key={t.el.id}
+          ref={refOf(t.el.id)}
           className={`board-play-token${t.hidden ? " is-hidden" : ""}${t.mine ? " is-mine" : ""}${t.dragged ? " is-dragged" : ""}${t.fogged ? " is-fogged" : ""}${t.selected ? " is-selected" : ""}`}
           style={t.at}
           data-testid="board-play-token"
@@ -52,7 +93,7 @@ export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocu
           aria-describedby={t.mine ? "board-play-move-help" : undefined}
           aria-disabled={t.mine && paused ? true : undefined}
           onFocus={() => onFocus(t.el.id)}
-          onKeyDown={(e) => onKey(e, t.el.id)}
+          onKeyDown={(e) => key(e, t.el.id)}
         >
           <TokenCard id={t.el.id} node={t.node} host={host} tick={tick} label={t.label} players={null} active={false} shared={t.shared} />
           {t.hidden && <span className="sr-only">{ps.hiddenFromPlayers}</span>}
@@ -69,10 +110,15 @@ const Plate = memo(function Plate({ t, host, tick, ps, x, y, side }: { t: PlayTo
   // (the gate's D4: at the board's 50 % no token said whose it was).
   const bar = barShown(side, 1, t.selected);
   const small = side < BAR_FROM;
+  const id = t.el.id;
+  const ring = useRef<ReturnType<typeof glideRef>>(null);
+  ring.current ??= glideRef(id, zoomNow);
+  const plate = useRef<ReturnType<typeof glideRef>>(null);
+  plate.current ??= glideRef(id, zoomNow);
   return (
     <>
-      {t.selected && <span className="board-play-ring" style={{ left: x, top: y, width: side + 8, height: side + 8 }} aria-hidden="true" />}
-      <span className={`board-play-plate${t.selected ? " is-selected" : ""}${small ? " is-small" : ""}`} style={{ left: x, top: y + side / 2 + 3, ...(small ? { maxWidth: Math.max(64, 3 * side) } : {}) }} aria-hidden="true" data-testid="board-play-plate">
+      {t.selected && <span className="board-play-ring" ref={ring.current} style={{ left: x, top: y, width: side + 8, height: side + 8 }} aria-hidden="true" />}
+      <span ref={plate.current} className={`board-play-plate${t.selected ? " is-selected" : ""}${small ? " is-small" : ""}`} style={{ left: x, top: y + side / 2 + 3, ...(small ? { maxWidth: Math.max(64, 3 * side) } : {}) }} aria-hidden="true" data-testid="board-play-plate">
         <span className="board-play-plate-name" style={small ? { maxWidth: Math.max(64, 3 * side) } : undefined}>
           {face.name || ps.hiddenFromPlayers}
           {t.fogged && <em> · {ps.underFog}</em>}
@@ -90,6 +136,7 @@ const Plate = memo(function Plate({ t, host, tick, ps, x, y, side }: { t: PlayTo
 
 /** The plates and the ring, in screen pixels for the camera now. */
 export function PlayPlates({ toks, cam, host, tick, ps }: { toks: readonly PlayTok[]; cam: Cam; host: BoardHost; tick: number; ps: PlayStrings }): JSX.Element {
+  plateZoom = cam.zoom;
   return (
     <div className="board-play-plates" aria-hidden="true">
       {toks.map((t) => {

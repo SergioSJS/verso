@@ -536,7 +536,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         </div>
         <canvas className="board-play-grid" ref={canvas} aria-hidden="true" data-testid="board-play-grid" />
         <div className="board-play-world" style={world}>
-          <PlayTokenWorld toks={toks} host={host} tick={tick} ps={ps} moveLabel={(n) => moves?.ms.moveToken(n) ?? n} paused={moves?.paused === true && !master} onFocus={(id) => setSel(id)} onKey={tokenKey} />
+          <PlayTokenWorld toks={toks} host={host} tick={tick} ps={ps} moveLabel={(n) => moves?.ms.moveToken(n) ?? n} paused={moves?.paused === true && !master} onFocus={(id) => setSel(id)} onKey={tokenKey} said={moves?.said.n} />
           {ghosts.map((g) => (
             <GhostMark key={g.id} g={g} host={host} vs={vs} style={{ left: scene.box.x + g.x, top: scene.box.y + g.y, width: g.w, height: g.h }} />
           ))}

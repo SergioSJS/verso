@@ -12,6 +12,8 @@ import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El
 import { PageCard } from "./page";
 import { isToken, labelsOf } from "./token";
 import { TokenCard } from "./tokenCard";
+import { Glides } from "./glide";
+import { keyDirection } from "./tokenMove";
 import { type BoardStrings } from "./strings";
 import { BoardIcon, ICO, OpenIcon, SwapIcon } from "./tools";
 import { BoardHost, CardEditing } from "./types";
@@ -505,6 +507,14 @@ export const LAYOUT_ZOOM = 0.75;
  *  that reach into it, as one vector picture placed in scene units. */
 export type Overlay = { x: number; y: number; svg: string };
 
+/** The board's tokens gliding (glide.ts): a key's step, another viewer's
+ *  move, an undo. Only the card Verso draws glides; Excalidraw's own box
+ *  and selection are where the token is. A step of this window's waits
+ *  longer for the room here (`HOLD`): the board is not told of a refusal,
+ *  only shown the token back. */
+const HOLD = 250;
+const boardGlides = new Glides(HOLD);
+
 /** The cards, drawn by Verso over Excalidraw's canvas — not inside
  * Excalidraw's own embeddable boxes. Those are scaled with a CSS transform,
  * and WebKit paints a transformed layer once and then stretches the
@@ -573,6 +583,51 @@ export function CardLayer({
   const master = host.tokens?.master() ?? false;
   const keep = useRef({ editing, active });
   keep.current = { editing, active };
+  // The tokens: a change of place glides, but while a pointer drags (the
+  // board's own drag is drawn under it) or for a picture drawn turned.
+  const zoomRef = useRef(z);
+  zoomRef.current = z;
+  const hostRef = useRef(host);
+  hostRef.current = host;
+  useLayoutEffect(() => {
+    const ids = new Set<string>();
+    for (const e of cards) {
+      const node = nodeData(e);
+      if (!node || !isToken(node)) continue;
+      ids.add(e.id);
+      boardGlides.place(e.id, e.x, e.y, Math.max(e.width, e.height), typeof e.angle === "number" && e.angle !== 0);
+    }
+    boardGlides.keep(ids);
+  }, [cards]);
+  useEffect(() => {
+    const down = (): void => boardGlides.setDragging(true);
+    const up = (): void => boardGlides.setDragging(false);
+    // A step key on the board (useMoves moves the token selected): its
+    // move leans toward the cell until the room took it (with no room
+    // nothing judges it).
+    const key = (e: KeyboardEvent): void => {
+      if (!hostRef.current.room?.moveToken || e.ctrlKey || e.metaKey || e.altKey || !keyDirection(e.key, true)) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && t.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;
+      boardGlides.expect("*");
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, []);
+  const glideRefs = useRef(new Map<string, (el: HTMLElement | null) => (() => void) | undefined>());
+  const glideRef = (id: string): ((el: HTMLElement | null) => (() => void) | undefined) => {
+    let r = glideRefs.current.get(id);
+    if (!r) glideRefs.current.set(id, (r = (el) => (el ? boardGlides.show(id, el, () => zoomRef.current) : undefined)));
+    return r;
+  };
   // The wheel inside an entered card scrolls the card. Excalidraw pans the
   // board for a wheel on any <canvas>, and a PDF's pages are canvases: the
   // event stops at the layer, before Excalidraw's own listener on its root.
@@ -674,6 +729,7 @@ export function CardLayer({
           return (
             <div
               key={e.id}
+              ref={token ? glideRef(e.id) : undefined}
               data-card={e.id}
               className={`board-card-slot${active === e.id ? " is-active" : ""}`}
               style={{
