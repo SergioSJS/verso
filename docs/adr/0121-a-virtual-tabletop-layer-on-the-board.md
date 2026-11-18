@@ -2675,6 +2675,61 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     drawings and annotations, quick fog shapes, the card plane split, the
     note-dropped question of (c).
 
+    **As built (the acceptance gate's fixes, 2026-11-17).** The gate
+    (`~/.cache/verso-kit/fable-vtt-gate-2026-11-17.md`) found P0 not ready
+    for the maintainer's test; its must-fix list D1–D10 and the minors
+    D11–D19 (but the initiative) were built as it prescribed, checked on a
+    real `verso serve` over plain HTTP with a game master and a player on a
+    desktop and a 390 × 844 phone, light and dark. *D1*: in Jogar the stage
+    decides what a press hits — a token by its padded circle first, then a
+    door by its button's radius (never under 11 px; 14 mouse, 22 touch;
+    `playHit.ts` `hitDoor`/`hitPlay`), else the map; the door buttons take
+    no pointer there (they stay for the keyboard) and are sized
+    `clamp(12, 0.55 × cell × zoom, 22 mouse / 34 touch)` px on the board and
+    in Jogar alike (`doorButtons.tsx`). *D2*: Jogar never opens with a cell
+    under 32 px (`playCam.ts` `openCam`); when that raises the zoom it
+    centres on the tokens players move — *chosen in the code*: the game
+    master's window does not know whose token a note is, so it takes the
+    tokens that are not hidden and not under his painted fog, else every
+    token, else the scene — held on the scene. *D3*: the token's panel is
+    placed beside its token on the board as in Jogar (`panelPlace.ts`), on
+    the board by the board's view watcher without a React render; a phone
+    keeps the sheet. *D4*: the plate names a token from 20 px of token, its
+    bar from 34 px or when selected. *D5*: one table bar (`playBar.tsx`,
+    `sceneBar.tsx` gone) docked as a row above the canvas and the stage, in
+    both modes, its first verb ▶ Jogar or Preparar, never wrapping: from
+    900 px of pane an icon and a word, from 560 px icons only, under it the
+    first four and *Mais* (a bar whose words still overflow steps down a
+    form); the zoom left it for three buttons at the stage's bottom right
+    (behind *Mais* on a narrow pane); the fog count stays only in the
+    *Névoa* menu; Jogar and Preparar hand each other the same scroll and
+    zoom (measured: a token 0.25 px apart). *D6*: *Pintar a névoa…*, *Cobrir
+    tudo*, a separator, *Revelar tudo…* asked through the app's question
+    (Cancel focused). *D7*: a fogged token at 0.9 opacity, no grey. *D8*:
+    `useFog`'s `edit` takes a callback told when the editor closes; Jogar
+    opens again on that scene at the board's camera. *D9*: the leaf's
+    read-only line is not shown in Jogar and has padding on a board; a
+    player's bar on a phone floats at the stage's top right (44 px
+    buttons). *D10*: *Meu token* (a player's second verb) glides to her
+    token at no less than 44 px; a drop within 48 px of the stage's edge
+    glides the camera so the token sits 96 px inside (held on the scene);
+    she lands on her tokens' box grown by four cells, her token 36 to 96 px.
+    Minors: a refused move's line goes at the next drag or step (D11); the
+    board's pause note is lifted by the pane's width, read from the board's
+    view (D12; a CSS container query was not used: it would make the board
+    a containing block for the player window's fixed layer); the help line
+    is one wide box (D13; no arrows hint on touch); opening a sheet drops
+    the panel and keeps the token in view when the stage narrows (D14); a
+    picture not decoded after 400 ms says *Carregando o mapa…* at screen
+    size (D15); no walls canvas is mounted for a player (D16); a locked
+    door's button unlocks first and opens on the second click (D17); the
+    bar's steps are named by the visible label (*PV: menos um*, D18); a
+    selected token on the board has a 2 px accent ring (D19). Found on the
+    way: Excalidraw's own narrow-layout buttons set themselves visible
+    through Jogar in a split (now hidden), and the board's panel for the
+    token Jogar selected was mounted under Jogar too (now hidden). Not
+    done: Q1 (tokens of one note sharing HP) waits for the maintainer.
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden

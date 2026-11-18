@@ -2552,3 +2552,17 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Pr
 7. A token under the game master's painted fog in Play: dimmed, dashed, its plate says *sob névoa*, its panel too. Level: H.
 8. As a table player (another browser) opening the board: straight into Play on her token's scene, a help line once; no wall, no door button, no hidden token, nothing under the fog; **Ver o board** leaves and Play is not forced again; on the board a press on her token shows its panel and a drag does not move it. Level: H.
 9. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 20 and 26 say the new parts. Level: A.
+
+## The table after the acceptance gate (lessons 20 and 26, ADR 0121 item 13, the gate's D1–D19, 2026-11-17)
+
+Lesson 20's grid, token, *Preparar e Jogar*, walls and fog subsections, and lesson 26's *Mover o seu token* (*Meu token*). Automated: `e2e/board-play-mode.spec.mjs` (desktop and 390 × 844), `e2e/board-fog.spec.mjs` (Play's fog menu), `test/playHit.test.mjs` (door hits, the panel's place, Play's camera). Done on a real `verso serve` over HTTP with the game master and a player (desktop and phone, light and dark).
+
+1. A board with a scene, as its game master, at a 1500, 1156 and 578 px pane (a sheet beside): one bar docked above the map, one row, never over the map; words and icons, then icons only, then (a phone) four and *Mais* in the same order; every verb reachable. Level: H.
+2. Click each token on the board at 50 %: the panel opens beside it (within 90 px), inside the pane, with a round 2 px ring; pan the board: the panel follows. Level: H.
+3. **▶ Jogar** and **Preparar**: a token stays at the same place on screen (under 2 px) in both directions, in a split too. Level: H.
+4. In Play at 50 % the five tokens show their names; a bar only under the selected one (and from 34 px of token). Tokens under the game master's fog are clearly visible, dashed and said *sob névoa*. Level: H.
+5. **Névoa**: *Pintar a névoa…* first, *Cobrir tudo*, a line, *Revelar tudo…* last; it asks *Revelar a cena inteira para os jogadores?*, Cancel focused; Esc changes nothing, *Revelar tudo* reveals. *Pintar a névoa…* › a rectangle › *Concluir* comes back to Jogar on the same scene. Level: H.
+6. A locked door's button: the first click says *Porta destrancada (ainda fechada)*, the second opens it. Level: H.
+7. The game master on a phone (390 × 844): Jogar opens with 32 px cells or more and the players' tokens on screen; *Mais* › *Ver a cena toda*: a tap on each token selects it and no door changes; a tap on a door with no token near toggles it; the door buttons are 12 to 34 px as the zoom goes. Level: H; on a real phone (WebKit): A.
+8. A player on a phone: no *Você só lê esta pasta.* line in Jogar, the map starts right under the tabs, a floating bar *Ver o board · Meu token · Mais* (44 px each); five drags toward the edge keep her token at least 48 px inside; after a pan away, *Meu token* brings it to the middle. A refused move's *Bloqueado* goes at the next drag. Level: H; on a real phone: A.
+9. A large map on a slow link: *Carregando o mapa…* on its card until the picture is decoded. Level: A.

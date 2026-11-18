@@ -1975,3 +1975,10 @@ The harness specs (`e2e/board-play-mode.spec.mjs`, `e2e/board-play.spec.mjs`, `e
 3. **The game master's phone** (A): Jogar's bar with Preparar, Paredes, Névoa, Grade, Pausar as icons and the rest behind *Mais*; a door opened with a finger; *Revelar tudo* from the fog menu reaches the player.
 4. **WebKit (Safari, the Mac app's WKWebView)** (A): the token guard (no handles, never entered) holds there as in Chromium.
 5. **VoiceOver** (A, the Mac): Play's bar buttons read their words; a token is read with its name and *sob névoa* / *escondido dos jogadores*; the panel's buttons are read; Esc only lets the selection go.
+
+## The table after the acceptance gate (ADR 0121 item 13, the gate's D1–D19, 2026-11-17)
+
+Run on a real `verso serve` over HTTP from Chromium on VM 104 (game master and player, desktop and 390 × 844, light and dark); `e2e/board-play-mode.spec.mjs` and `e2e/board-fog.spec.mjs` hold the rest. What only a device shows:
+
+1. **The installed beta on the Mac as game master** (A): the docked bar at 1500 px, a split and a narrow window; ▶ Jogar and Preparar without the map moving; the token panel beside a token on the board; a locked door unlocked, then opened.
+2. **A real phone, WebKit** (A): the game master's Jogar opens with 32 px cells; taps on monsters near doors never toggle a door; the player's floating bar (*Ver o board · Meu token · Mais*) under the notch, and her camera following her token near the edge.
