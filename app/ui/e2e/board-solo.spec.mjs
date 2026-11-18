@@ -71,7 +71,7 @@ test.describe("solo play in a folder of this computer", () => {
     await openBoard(app, [scene({ vision: {} }), MAP, ANA, GOB], false);
     await page.getByTestId("board-scene-bar-play").click();
     const play = page.getByTestId("board-play");
-    const explore = play.getByTestId("board-play-explore");
+    const explore = page.getByTestId("board-play-explore");
     await expect(explore).toHaveAttribute("aria-pressed", "true");
     await expect.poll(async () => (await calls(page, "board_solo_sight")).some((a) => a.explore === true && a.token === null)).toBe(true);
     await expect(play.locator('[data-testid="board-play-token"][data-token="t-ana"]')).toBeVisible();

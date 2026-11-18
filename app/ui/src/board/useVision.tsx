@@ -73,6 +73,8 @@ export type Vision_ = {
   viewing: boolean;
   /** The players' sight outlined, on or off (the game master's). */
   sightToggle: { label: string; title: string; on: boolean; run: () => void } | null;
+  /** A token clicked again (Jogar): its view comes back after "Ver tudo". */
+  again: () => void;
 };
 
 type Picture = { box: Box; cols: number; rows: number; step: number; image: CanvasImageSource };
@@ -394,7 +396,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   // Jogar draws the same chip in its own layer (the board's is hidden there),
   // and the players' sight toggle sits on its bar.
   const sightToggle = runs && seeing.length > 0 ? { label: vs.sightToggle, title: vs.sightToggleTitle, on: outlined, run: () => setOutlined((o) => !o) } : null;
-  return { draw, layer, said, extra, chip: bar, viewing: viewing !== null && view !== null, sightToggle };
+  return { draw, layer, said, extra, chip: bar, viewing: viewing !== null && view !== null, sightToggle, again: () => setDismissed(null) };
 }
 
 /** A ghost: its frozen face faded, a clock for "last seen", the words in

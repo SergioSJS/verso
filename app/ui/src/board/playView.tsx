@@ -94,7 +94,7 @@ export type PlayViewProps = {
   vision?: ((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | undefined;
   /** The game master's token view (T12) as Jogar shows it: its chip
    *  ("Vendo como Bia · Ver tudo"), and whether one is shown. */
-  seeing?: { chip: JSX.Element | null; viewing: boolean } | undefined;
+  seeing?: { chip: JSX.Element | null; viewing: boolean; again: () => void } | undefined;
   /** Explorar (solo play): the party's view in a scene with vision. */
   explore?: boolean | undefined;
   /** A token's panel, the board's own. */
@@ -459,6 +459,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     }
     lastTap.current = { id: g.id, at: t, x: e.clientX, y: e.clientY };
     setSel(g.id);
+    // A click on a token shows its view again, also after "Ver tudo".
+    p.seeing?.again();
   };
   const cancel = (e: ReactPointerEvent<HTMLDivElement>): void => {
     pointers.current.delete(e.pointerId);

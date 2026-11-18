@@ -260,12 +260,17 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(chip).toBeVisible();
       await expect(chip).toContainText(/Vendo como Heroin|Seeing as Heroin/);
       await expect.poll(async () => (await calls(page, "table_sight_view")).some((a) => a.token === "t1")).toBe(true);
-      const sight = play.getByTestId("board-play-sight");
-      await expect(sight).toHaveAttribute("aria-pressed", "true");
-      await sight.click();
-      await expect(sight).toHaveAttribute("aria-pressed", "false");
+      // The players' sight: a switch on the bar (on a phone, behind Mais).
+      if (!phone) {
+        const sight = page.getByTestId("board-play-sight");
+        await expect(sight).toHaveAttribute("aria-pressed", "true");
+        await sight.click();
+        await expect(sight).toHaveAttribute("aria-pressed", "false");
+      }
       await play.getByTestId("board-vision-see-all").click();
       await expect(play.getByTestId("board-vision-view")).toHaveCount(0);
+      // Not a double click (that opens the sheet beside the table).
+      await page.waitForTimeout(500);
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
       await expect(play.getByTestId("board-vision-view")).toBeVisible();
       await page.keyboard.press("Escape");

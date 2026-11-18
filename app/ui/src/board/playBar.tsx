@@ -113,9 +113,6 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   if (p.mine) entries.push({ id: "mine", d: ICO.bring, label: p.mine.label, title: p.mine.title, run: p.mine.run, testId: "board-play-mine" });
   if (p.walls) entries.push({ id: "walls", d: ICO.walls, label: p.walls.label, title: p.walls.title, run: p.walls.run, pressed: p.walls.on, testId: play ? "board-play-walls" : "board-scene-bar-walls-edit" });
   if (p.seen) entries.push({ id: "seen", icon: p.seen.on ? "eye" : "eyeOff", label: p.seen.label, title: p.seen.title, run: p.seen.run, pressed: p.seen.on, testId: "board-scene-bar-walls" });
-  if (p.explore) entries.push({ id: "explore", icon: "eye", label: p.explore.label, title: p.explore.title, run: p.explore.run, pressed: p.explore.on, testId: "board-play-explore" });
-  if (p.visionOn) entries.push({ id: "visionOn", icon: "eye", label: p.visionOn.label, title: p.visionOn.title, run: p.visionOn.run, testId: play ? "board-play-vision-on" : "board-scene-bar-vision-on" });
-  if (p.sight) entries.push({ id: "sight", icon: "eye", label: p.sight.label, title: p.sight.title, run: p.sight.run, pressed: p.sight.on, testId: play ? "board-play-sight" : "board-scene-bar-sight" });
   if (p.fog) entries.push({ id: "fog", d: ICO.fog, label: p.fog.label, title: p.fog.title, run: p.fog.run, pressed: p.fog.on, testId: "board-scene-bar-fog" });
   if (p.fogPlay)
     entries.push({
@@ -137,6 +134,9 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
     });
   if (p.grid) entries.push({ id: "grid", d: ICO.grid, label: p.grid.label, title: p.grid.title, run: p.grid.run, testId: play ? "board-play-grid-settings" : "board-scene-bar-settings" });
   if (p.pause) entries.push({ id: "pause", d: p.pause.on ? ICO.resume : ICO.pause, label: p.pause.label, title: p.pause.title, run: p.pause.run, pressed: p.pause.on, testId: `${pre}-pause` });
+  if (p.explore) entries.push({ id: "explore", icon: "eye", label: p.explore.label, title: p.explore.title, run: p.explore.run, pressed: p.explore.on, testId: "board-play-explore" });
+  if (p.visionOn) entries.push({ id: "visionOn", icon: "eye", label: p.visionOn.label, title: p.visionOn.title, run: p.visionOn.run, testId: play ? "board-play-vision-on" : "board-scene-bar-vision-on" });
+  if (p.sight) entries.push({ id: "sight", icon: "eye", label: p.sight.label, title: p.sight.title, run: p.sight.run, pressed: p.sight.on, testId: play ? "board-play-sight" : "board-scene-bar-sight" });
   if (p.ruler) entries.push({ id: "ruler", d: ICO.ruler, label: p.ruler.label, title: p.ruler.title, run: p.ruler.run, pressed: p.ruler.on, testId: `${pre}-ruler` });
   if (p.bring) entries.push({ id: "bring", d: ICO.bring, label: p.bring.label, title: p.bring.title, run: p.bring.run, testId: `${pre}-bring` });
   if (p.window) entries.push({ id: "window", d: ICO.window, label: p.window.label, title: p.window.title, run: p.window.run, testId: `${pre}-window` });
