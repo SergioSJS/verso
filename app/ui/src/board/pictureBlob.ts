@@ -30,12 +30,24 @@ let fetched = 0;
 /** The bytes of the picture at `src`, null when it cannot be read; one
  *  download shared by every ask while it is held. */
 export function pictureBlob(src: string): Promise<Blob | null> {
+  return pictureBlobBy(src, () => download(src));
+}
+
+/** One download of `src` by the window; null when it cannot be read. */
+export function download(src: string): Promise<Blob | null> {
+  return fetch(src)
+    .then((r) => (r.ok ? r.blob() : null))
+    .catch(() => null);
+}
+
+/** The same, the download made by `download` when none is held: the copy's
+ *  worker downloads a picture itself (`pictureCopy.ts`), and whoever asks
+ *  meanwhile shares that download. */
+export function pictureBlobBy(src: string, download: () => Promise<Blob | null>): Promise<Blob | null> {
   let h = held.get(src);
   if (!h) {
     fetched++;
-    const blob = fetch(src)
-      .then((r) => (r.ok ? r.blob() : null))
-      .catch(() => null);
+    const blob = download();
     const made: Held = { blob, timer: undefined };
     h = made;
     held.set(src, made);

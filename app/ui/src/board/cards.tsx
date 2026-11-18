@@ -19,6 +19,7 @@ import { BoardIcon, ICO, OpenIcon, SwapIcon } from "./tools";
 import { BoardHost, CardEditing } from "./types";
 import { ext, IMAGE, kindOf } from "../paths";
 import { sharpFactor } from "./sharp";
+import { openStep } from "./openTimes";
 import { audioTarget } from "../audio/state";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
@@ -208,9 +209,10 @@ export function Card({
     return () => window.clearTimeout(t);
   }, [picture, file, epoch, tries]);
   const pictureLoaded = useCallback((): void => {
+    openStep(`map:${file}`);
     broken.current = false;
     setDecoded(true);
-  }, []);
+  }, [file]);
   useEffect(() => {
     if (!picture || !pictureShouldRestart(broken.current)) return;
     window.clearTimeout(retryTimer.current);

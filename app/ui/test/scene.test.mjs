@@ -201,6 +201,23 @@ describe("Drift: the scene says it needs aligning again", () => {
       Object.defineProperty(globalThis, "crypto", was);
     }
   });
+  test("a picture of several parts hashed without crypto.subtle, the window let go between parts: the same digest (2026-11-18)", async () => {
+    const bytes = new Uint8Array(300 * 1024 + 7);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 31 + 7) & 255;
+    const withSubtle = await sc.pictureHash(bytes.buffer);
+    const was = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+    Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true });
+    let turns = 0;
+    const tick = setInterval(() => turns++, 0);
+    try {
+      assert.equal(await sc.pictureHash(bytes.buffer), withSubtle);
+    } finally {
+      clearInterval(tick);
+      Object.defineProperty(globalThis, "crypto", was);
+    }
+    // Other work ran while it hashed: it never held the window whole.
+    assert.ok(turns > 0);
+  });
   test("follow the map: the grid moved and scaled with it", () => {
     const now = { x: 150, y: 120, width: 400, height: 300 };
     const g = { ...scene, grid: grid("square", 50, [10, 20]) };

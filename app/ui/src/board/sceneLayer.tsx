@@ -26,6 +26,8 @@ import { SceneDialog } from "./sceneDialog";
 import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
 import { lightOf } from "./mapLight";
 import { pictureBlob } from "./pictureBlob";
+import { pictureSample } from "./pictureCopy";
+import { openStep } from "./openTimes";
 import { type SceneStrings, sceneStrings } from "./sceneStrings";
 import { BoardIcon, ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
@@ -207,6 +209,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         .filter((s) => s.scene.grid && s.drift === "ok")
         .map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes, light: s.map ? (lightsRef.current.get(s.map.file) ?? DARK_MAP) : ground }));
       const ms = drawGrids(ctx, drawn, v, dpr);
+      if (drawn.length > 0) openStep("grid");
       c.dataset["drawMs"] = ms.toFixed(2);
       if (tpDraw.current && !tpDraw.current.over) tpDraw.current.draw(ctx, v, dpr);
       fogDraw.current?.(ctx, v, dpr);
@@ -276,10 +279,18 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const was = asked.current.get(file);
       if (was) return was;
       // The bytes the card's copy and the brightness read too: one download.
-      const p = pictureBlob(host.fileSrc(file))
+      // Hashed once the card's copy is made: the map drawn first, its check
+      // after (the grid is drawn meanwhile, an unknown hash says nothing).
+      const src = host.fileSrc(file);
+      const p = (pictureSample(src) ?? Promise.resolve(null))
+        .then(() => pictureBlob(src))
         .then((b) => (b ? b.arrayBuffer() : Promise.reject(new Error("unread"))))
         .then(pictureHash)
-        .catch(() => null);
+        .catch(() => null)
+        .then((h) => {
+          openStep(`hash:${file}`);
+          return h;
+        });
       asked.current.set(file, p);
       void p.then((h) => setHashes((m) => new Map(m).set(file, h)));
       return p;
@@ -329,6 +340,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         s.hashes = hashesRef.current;
         const next = livesOf(els as unknown as El[], host, hashesRef.current);
         setScenes(next);
+        // Drawn at the next frame, not after the render the new scenes
+        // bring: the grid comes with the board's first frame (measured
+        // 2026-11-18: 0.3 s later otherwise, behind the cards' render).
+        scenesRef.current = next;
+        paint();
         // A stroke drawn on a dark map in Excalidraw's black vanishes: on a
         // board with a scene on a map, the pen starts in a colour seen over
         // dark and light maps alike (only while it is still the default).
@@ -367,7 +383,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       offUp();
     };
     // `snap` reads the latest scenes through its ref.
-  }, [ready, api, host, writable]);
+  }, [ready, api, host, writable, paint]);
 
   const snap = (ids: readonly string[]): void => {
     const a = api.current;

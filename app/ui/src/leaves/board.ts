@@ -20,10 +20,12 @@ import { classHighlighter } from "@lezer/highlight";
 import { Strikethrough, Table, TaskList } from "@lezer/markdown";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { EditorView } from "codemirror";
-import { commands, type ContractError, type NoteText, type Written } from "../bindings";
+import { commands, type ContractError, type MapInfo, type NoteText, type Written } from "../bindings";
 import { boardPathFor, readDrawing, toBoard } from "../board/convert";
 import { listedPath } from "../board/model";
-import { pictureBlob } from "../board/pictureBlob";
+import { askMapsEarly, takeEarlyMap } from "../board/mapsEarly";
+import { pictureCopy } from "../board/pictureCopy";
+import { openStep } from "../board/openTimes";
 import { linkTo, withRelation } from "../board/relation";
 import { type BoardHandle, type BoardHost, type CardEditing, type SavedView } from "../board/types";
 import { afterFileChange } from "../changes";
@@ -174,6 +176,10 @@ export class BoardLeaf extends TextLeaf {
   /** What a retry must not drop: the board drawn, or the text typed, since it began. */
   touchedSince = (): boolean => this.torn || this.textEdited || this.pendingBoard !== null || this.dirty;
   private async loadBoard(path: string, force: boolean, retry: boolean): Promise<void> {
+    openStep("load");
+    // The board's module, a first time, downloads while the file is read and
+    // the room joined: it is what the board waits for longest.
+    if (this.showing === "board" && !this.board) loadBoardModule().catch(() => undefined);
     // What the tab shows before a retry: put back if the person draws or
     // types while the join is on its way (the retry reads the disk's text in
     // first, which must not stand over what they did).
@@ -192,18 +198,22 @@ export class BoardLeaf extends TextLeaf {
       this.textBase = was.textBase;
     };
     await super.load(path, force, retry);
+    openStep("read");
     if (this.path !== path) return;
     // Drawn while the disk's text was read in: the read stands over nothing.
     if (retry && (this.retryBailed || this.touchedSince())) return putBack();
     this.access.update();
     this.pendingBoard = null;
     const text = this.editor.state.doc.toString();
+    // Its maps asked for now, while the board is still to be drawn.
+    if (this.showing === "board" && !this.board) askMapsEarly(text, { open: openMap, exists: (p) => listedPath(p, [allNotes, allFiles]) !== undefined, src: (p) => convertFileSrc(listedHere(p), "verso"), size: (p) => allEntries.get(listedHere(p))?.size ?? null, after: loadBoardModule() });
     this.textBase = text;
     this.hold(this.revision, text);
     this.textEdited = false;
     const laid = await commands.boardText(text);
     this.layoutKept = laid.status !== "ok" || laid.data === text;
     await this.joinBoardRoom(path, text, retry ? this.touchedSince : undefined);
+    openStep("joined");
     if (this.path !== path) return;
     if (retry && this.room === null && this.touchedSince()) return putBack();
     if (this.showing === "board") await this.showBoard();
@@ -281,6 +291,7 @@ export class BoardLeaf extends TextLeaf {
     } else {
       this.boardHost.replaceChildren(h("p", "board-loading", boardText.loading));
       const mod = await loadBoardModule();
+      openStep("module");
       if (this.board) return void this.showBoard();
       const mount = h("div", "board-mount");
       // In a room: the room's elements, or — no window drew it in yet — the
@@ -289,6 +300,7 @@ export class BoardLeaf extends TextLeaf {
       const handle = room
         ? mod.mountBoard(mount, this.hostApi(), this.roomInitial(room), room.seeded ? ordered(room.resolved().values()) : undefined)
         : mod.mountBoard(mount, this.hostApi(), text);
+      openStep("mounted");
       if (handle) {
         this.board = handle;
         liveBoards.add(handle);
@@ -385,11 +397,8 @@ export class BoardLeaf extends TextLeaf {
       // Maps (ADR 0090): a large picture is cut into tiles by the core, and
       // the board as a reader is served it is the core's projection.
       maps: {
-        open: async (path) => {
-          const r = await commands.mapOpen(listed(path));
-          if (r.status !== "ok") throw new Error(r.error.message);
-          return r.data;
-        },
+        // The first ask may have been made as the file was read.
+        open: (path) => takeEarlyMap(path) ?? openMap(path),
         tile: async (path, level, x, y) => {
           const r = await commands.mapTile(listed(path), level, x, y);
           return r.status === "ok" ? r.data : null;
@@ -1106,92 +1115,6 @@ export function cardEditor(host: HTMLElement, path: string, onExit: () => void, 
  *  ADR 0057): callouts, math, diagrams; images and files resolved from
  *  `source` as the note's own embeds are, sized as written; embedded notes
  *  one level deep; links that open what they name. */
-/* Pictures on a board are drawn from copies the size a card shows them
- * (ADR 0057): a photograph of 1920 px drawn into a card of 400 cost a frame
- * each time the view moved over it, and was decoded again and again. The
- * copy is made once per picture, off the main thread; the original is laid
- * over it when the board is zoomed in close (`.is-close`). */
-export const PICTURE_COPY = 800;
-export const pictureCopies = new Map<string, Promise<string | null>>();
-const pictureWaiting = new Map<number, (out: Blob | null) => void>();
-let pictureIds = 0;
-/** The worker that makes the copies: made the first time a card needs a
- *  copy, not as the window's script loads — a page left while it loads
- *  (a link followed, an address typed) had WebKit refuse the worker's
- *  `blob:` script, reported as the page's error (2026-10-12). A worker
- *  whose script cannot load answers every copy waiting with none, the
- *  original drawn instead, and none is made again. */
-let pictureWorkerMade: Worker | null | undefined;
-function pictureWorker(): Worker | null {
-  if (pictureWorkerMade !== undefined) return pictureWorkerMade;
-  try {
-    const code = `self.onmessage = async (e) => {
-      const { id, blob, width } = e.data;
-      try {
-        const full = await createImageBitmap(blob);
-        if (full.width <= width) { full.close(); self.postMessage({ id, out: null }); return; }
-        const small = await createImageBitmap(full, { resizeWidth: width, resizeHeight: Math.max(1, Math.round(full.height * width / full.width)), resizeQuality: "high" });
-        full.close();
-        const c = new OffscreenCanvas(small.width, small.height);
-        c.getContext("2d").drawImage(small, 0, 0);
-        small.close();
-        const out = await c.convertToBlob({ type: blob.type === "image/png" ? "image/png" : "image/jpeg", quality: 0.92 });
-        self.postMessage({ id, out });
-      } catch { self.postMessage({ id, out: null }); }
-    };`;
-    const worker = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
-    worker.addEventListener("message", (e: MessageEvent<{ id: number; out: Blob | null }>) => {
-      pictureWaiting.get(e.data.id)?.(e.data.out);
-      pictureWaiting.delete(e.data.id);
-    });
-    worker.addEventListener("error", (e) => {
-      e.preventDefault();
-      worker.terminate();
-      pictureWorkerMade = null;
-      for (const done of pictureWaiting.values()) done(null);
-      pictureWaiting.clear();
-    });
-    pictureWorkerMade = worker;
-  } catch {
-    pictureWorkerMade = null;
-  }
-  return pictureWorkerMade;
-}
-/** The copy of the picture at `src` for a card, as an address; null when
- *  the picture is small enough, or not one a copy is made of (a drawing, an
- *  animation), and the original is drawn. */
-export function pictureCopy(src: string): Promise<string | null> {
-  let made = pictureCopies.get(src);
-  if (!made) {
-    made = (async () => {
-      const worker = pictureWorker();
-      if (!worker) return null;
-      try {
-        // The bytes the map's hash and brightness read too: one download.
-        const blob = await pictureBlob(src);
-        // A file not arrived yet (sync): not remembered, asked for again.
-        if (!blob) {
-          pictureCopies.delete(src);
-          return null;
-        }
-        if (!/^image\/(jpeg|png|webp|bmp|avif)$/.test(blob.type)) return null;
-        const id = ++pictureIds;
-        const out = await new Promise<Blob | null>((resolve) => {
-          // Its script failed to load meanwhile: no copy.
-          if (pictureWorkerMade !== worker) return resolve(null);
-          pictureWaiting.set(id, resolve);
-          worker.postMessage({ id, blob, width: PICTURE_COPY });
-        });
-        return out ? URL.createObjectURL(out) : null;
-      } catch {
-        pictureCopies.delete(src);
-        return null;
-      }
-    })();
-    pictureCopies.set(src, made);
-  }
-  return made;
-}
 /** A picture of a card: its copy, and the original over it for a close
  *  view; the original alone when there is no copy. */
 export async function cardPicture(src: string, alt: string): Promise<HTMLElement> {
@@ -1324,6 +1247,15 @@ export async function renderReading(el: HTMLElement, html: string, source: strin
   await pictures;
 }
 
+/** A path as the folder lists it (its case), or as given. */
+const listedHere = (path: string): string => listedPath(path, [allNotes, allFiles]) ?? path;
+/** How the core draws the map picture at `path` (ADR 0090 item 4). */
+async function openMap(path: string): Promise<MapInfo> {
+  const r = await commands.mapOpen(listedHere(path));
+  if (r.status !== "ok") throw new Error(r.error.message);
+  return r.data;
+}
+
 /** The board's module — React and Excalidraw — loaded once, on the first
  *  board opened. Its fonts and styles are the app's own (ADR 0050): the
  *  asset path is set before the module looks for them. */
@@ -1349,10 +1281,9 @@ export function loadBoardModule(): Promise<typeof import("../board/view")> {
       css.dataset["boardCss"] = "";
       document.head.append(css);
     }
-    boardModule = import("../board/view").then(async (mod) => {
-      await mod.completeLocale(LANG);
-      return mod;
-    });
+    // Excalidraw's words and the board's module downloaded together: the
+    // words no longer wait for the module to have run.
+    boardModule = Promise.all([import("../board/view"), import("../board/boardLocale").then((l) => l.completeLocale(LANG))]).then(([mod]) => mod);
   }
   return boardModule;
 }

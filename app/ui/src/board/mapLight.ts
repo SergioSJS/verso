@@ -6,10 +6,13 @@
 // (gridInk.ts): the picture read once from its bytes (a bitmap, never a
 // page's tainted canvas) at 24 × 24 pixels. Kept per address for the
 // window's life; the bytes are the ones the card's copy and the anchor's
-// hash read too (`pictureBlob`): one download.
+// hash read too (`pictureBlob`): one download. A picture the card's copy
+// is made of is not decoded again: the copy's worker kept the 24 × 24
+// sample (`pictureSample`).
 
 import { meanLuminance } from "./gridInk";
 import { pictureBlob } from "./pictureBlob";
+import { pictureSample } from "./pictureCopy";
 
 const asked = new Map<string, Promise<number | null>>();
 
@@ -24,6 +27,8 @@ export function lightOf(src: string): Promise<number | null> {
 
 async function read(src: string): Promise<number | null> {
   try {
+    const kept = await pictureSample(src);
+    if (kept) return meanLuminance(kept);
     const blob = await pictureBlob(src);
     if (!blob) return null;
     const bmp = await createImageBitmap(blob, { resizeWidth: 24, resizeHeight: 24, resizeQuality: "low" });

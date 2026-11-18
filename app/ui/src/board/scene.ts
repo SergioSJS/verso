@@ -29,7 +29,7 @@
 // Any other key of the scene (a later step's fog or walls) is kept as read.
 
 import type { Affine } from "../watabou/picture";
-import { sha256 } from "../web/offline/sha256";
+import { Sha256 } from "../web/offline/sha256";
 
 export type GridType = "square" | "hex-pointy" | "hex-flat";
 export type Diagonals = "5-10-5" | "equal" | "euclid";
@@ -407,12 +407,32 @@ export function followMap(scene: Scene, group: Box, map: { id: string; box: Box 
   return aligned({ ...scene, grid }, group, map, hash);
 }
 
+/** How much of a picture is hashed in plain code before the window is let
+ *  go for a moment (about 15 ms of a laptop's time). */
+const HASH_PART = 128 * 1024;
+
+/** A moment the window has nothing else to do (a task's turn where the
+ *  browser cannot say). */
+const idle = (): Promise<void> =>
+  new Promise((r) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => r(), { timeout: 250 }) : setTimeout(r, 0)));
+
 /** A picture's bytes' hash, as the anchor keeps it: SHA-256, hex. */
 export async function pictureHash(bytes: ArrayBuffer): Promise<string> {
   // `crypto.subtle` exists only in a secure context: a window served over
   // plain HTTP (a server's usual first setup) hashes in plain code, the
   // same digest (ADR 0073 item 6).
-  if (!globalThis.crypto?.subtle) return sha256(new Uint8Array(bytes));
+  // Measured 2026-11-18: a map of 4.8 MB took 0.7 s of plain code, which
+  // held the window still while the board's maps were being drawn. It is
+  // read a part at a time, the window free between parts.
+  if (!globalThis.crypto?.subtle) {
+    const h = new Sha256();
+    const all = new Uint8Array(bytes);
+    for (let at = 0; at < all.length; at += HASH_PART) {
+      if (at > 0) await idle();
+      h.update(all.subarray(at, at + HASH_PART));
+    }
+    return h.hex();
+  }
   const d = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
 }

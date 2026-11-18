@@ -80,7 +80,6 @@ import {
   type Crop,
   type El
 } from "./model";
-import { PT_BR } from "./ptBR";
 import { type BoardState, remeasureTargets, remoteScene, stateOver } from "./roomModel";
 import { relationKeyOk } from "./relation";
 import { InsertMenu, TopRightTools } from "./tools";
@@ -92,35 +91,11 @@ import { prettyKeys } from "../keyNames";
 import { MAC } from "../platform";
 import { fold } from "../text";
 import { type Spot, fitNow, margined, movedOff, randomId } from "./util";
+import { openStep } from "./openTimes";
 
 /** A Mac, as Excalidraw tells one: its keys differ there (⌘⌥ for ⌃⇧). */
 
 const SAVE_DELAY = 700;
-
-/** With the window in Portuguese, Verso's words for Excalidraw's labels
- *  (`ptBR.ts`): the ones its pt-BR leaves out, in place of the English it
- *  falls back to, and the ones Verso says otherwise — the tutorial names
- *  them as Verso does. Excalidraw is pinned at an exact build in
- *  package.json: its English and its pt-BR are these modules, hashed files
- *  of its build. */
-export async function completeLocale(lang: string): Promise<void> {
-  if (!lang.toLowerCase().startsWith("pt")) return;
-  const modules = (await Promise.all([
-    // @ts-expect-error — a module of the package's build, without types.
-    import("../../node_modules/@excalidraw/excalidraw/dist/prod/locales/en-APPZPZFQ.js"),
-    // @ts-expect-error — a module of the package's build, without types.
-    import("../../node_modules/@excalidraw/excalidraw/dist/prod/locales/pt-BR-CZDV62R3.js"),
-  ])) as Record<string, unknown>[];
-  for (const [path, text] of Object.entries(PT_BR)) {
-    const parts = path.split(".");
-    const last = parts[parts.length - 1];
-    for (const m of modules) {
-      let at: Record<string, unknown> | undefined = ((m["default"] ?? m) as Record<string, unknown>)[parts[0] ?? ""] as Record<string, unknown> | undefined;
-      for (const part of parts.slice(1, -1)) at = at?.[part] as Record<string, unknown> | undefined;
-      if (at && typeof at === "object" && last) at[last] = text;
-    }
-  }
-}
 
 export type Api = ExcalidrawImperativeAPI;
 
@@ -1291,6 +1266,7 @@ function Board({
                   a.updateScene({ appState: { scrollX: last.scrollX, scrollY: last.scrollY, zoom: { value: last.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
                 } else if (el && el.clientWidth > 0 && el.clientHeight > 0) fitted.current = fitNow(a);
                 viewReady.current = true;
+                openStep("fit");
                 // The card layer starts from the scene and the view as they
                 // are: Excalidraw says nothing until something changes.
                 setLayerHost(container.current?.querySelector<HTMLElement>(".excalidraw") ?? null);
