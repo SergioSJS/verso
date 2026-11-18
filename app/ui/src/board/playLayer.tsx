@@ -173,6 +173,9 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     return { scrollX: s?.scrollX ?? 0, scrollY: s?.scrollY ?? 0, zoom: s?.zoom?.value ?? 1 };
   };
   const setBoard = (c: Cam): void => {
+    // The view is set on purpose (Play's camera handed back, a bring): the
+    // board no longer fits itself to its pane when the pane settles.
+    if (touched) touched.current = true;
     api.current?.updateScene({ appState: { scrollX: c.scrollX, scrollY: c.scrollY, zoom: { value: c.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
   };
 

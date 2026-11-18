@@ -492,10 +492,17 @@ function Board({
     const el = container.current;
     if (!el) return;
     let wait: number | undefined;
+    // Only a size that really changed brings the board back whole (the
+    // observer's first call, at mount, came late on a busy machine and
+    // undid a view set meanwhile — Play's camera handed back, a bring).
+    let was = { w: el.clientWidth, h: el.clientHeight };
     const watch = new ResizeObserver(() => {
       window.clearTimeout(wait);
       wait = window.setTimeout(() => {
         const a = api.current;
+        const now = { w: el.clientWidth, h: el.clientHeight };
+        if (now.w === was.w && now.h === was.h) return;
+        was = now;
         if (!a || touched.current || restoredView.current || el.clientWidth === 0 || el.clientHeight === 0) return;
         a.refresh();
         fit(a);
