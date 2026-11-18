@@ -71,7 +71,7 @@ import { fromDisk, lineSeparator } from "./text";
 import { readOnlyText } from "./readOnlyText";
 import { TextLeaf } from "./textfile";
 import { dataHost, fileText, openData, renderCode } from "./boardData";
-import { asset } from "../version";
+import { asset, fromRoot } from "../version";
 import { methods } from "../methods";
 import type { BoardSession } from "../boardRoom";
 import { atTable, may, seat } from "../access";
@@ -1332,7 +1332,7 @@ export function loadBoardModule(): Promise<typeof import("../board/view")> {
     } as unknown as typeof FontFace;
     local.prototype = Face.prototype;
     window.FontFace = local;
-    (window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = new URL("excalidraw/", document.baseURI).href;
+    (window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = fromRoot("excalidraw/");
     if (!document.querySelector("link[data-board-css]")) {
       const css = document.createElement("link");
       css.rel = "stylesheet";

@@ -13,7 +13,7 @@ import { EventBus, PDFFindController, PDFLinkService, PDFViewer, SpreadMode } fr
 import { clampPage } from "./pdfSpec";
 import { icon } from "./icons";
 import { note } from "./report";
-import { asset } from "./version";
+import { asset, fromRoot } from "./version";
 
 GlobalWorkerOptions.workerSrc = new URL(asset("pdf.worker.min.mjs"), document.baseURI).href;
 
@@ -251,7 +251,7 @@ export class PdfView {
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
       const data = new Uint8Array(await res.arrayBuffer());
       if (token !== this.token) return;
-      const task = getDocument({ data, cMapUrl: new URL("cmaps/", document.baseURI).href, cMapPacked: true, standardFontDataUrl: new URL("standard_fonts/", document.baseURI).href });
+      const task = getDocument({ data, cMapUrl: fromRoot("cmaps/"), cMapPacked: true, standardFontDataUrl: fromRoot("standard_fonts/") });
       this.task = task;
       const doc = await task.promise;
       if (token !== this.token) return void task.destroy();
@@ -475,7 +475,7 @@ export async function pdfCover(url: string, width: number): Promise<string | nul
     const res = await fetch(url);
     if (!res.ok) return null;
     const data = new Uint8Array(await res.arrayBuffer());
-    const task = getDocument({ data, cMapUrl: new URL("cmaps/", document.baseURI).href, cMapPacked: true, standardFontDataUrl: new URL("standard_fonts/", document.baseURI).href });
+    const task = getDocument({ data, cMapUrl: fromRoot("cmaps/"), cMapPacked: true, standardFontDataUrl: fromRoot("standard_fonts/") });
     try {
       const doc = await task.promise;
       const page = await doc.getPage(1);

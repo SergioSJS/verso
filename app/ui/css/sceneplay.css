@@ -51,6 +51,18 @@
    and says whose eyes it shows; a bar of large buttons for a TV and a finger. While
    no scene is served it says it waits. */
 html[data-play-window] .board-play { position: fixed; inset: 0; z-index: 9999; }
+/* The app's chrome is not part of that screen: the page's frame (ribbon, side
+   bars, dividers, the tabs and the status bar) goes, and the work area is the
+   whole page. `.work` contains its layout for its container queries, which
+   made it the box a fixed child is placed in: the stage ran under the right
+   column and the frame stood over it (the real-server round of 2026-11-18). */
+html[data-play-window] body > .ribbon,
+html[data-play-window] body > aside.side,
+html[data-play-window] body > .side-divider,
+html[data-play-window] body > aside.right,
+html[data-play-window] .work > .spaces,
+html[data-play-window] .work > .status-bar { display: none !important; }
+html[data-play-window] body > .work { position: fixed; inset: 0; z-index: 9998; container-type: normal; }
 html[data-play-window] .board-play-as { color: var(--ink-3); font-size: .95rem; white-space: nowrap; }
 html[data-play-window] .board-play-wait { display: grid; place-items: center; text-align: center; font-size: 1.4rem; color: var(--ink-3); }
 html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed; }

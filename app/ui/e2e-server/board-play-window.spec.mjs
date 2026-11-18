@@ -111,6 +111,14 @@ test("the game master opens the player window for Bruno: his scene, nothing hidd
   await gm.context().addInitScript(() => {
     window.__VERSO_TEST__ = {};
   });
+  // Every file the windows ask for by a name with a file's extension comes
+  // back as that file, never as the window's page (`/v/excalidraw/index.css`
+  // was answered text/html).
+  const htmlForAsset = [];
+  gm.context().on("response", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (/\.(css|js|mjs|json|map|woff2?|ttf|png|svg|ico|mp3|wasm)$/i.test(path) && (r.headers()["content-type"] ?? "").startsWith("text/html")) htmlForAsset.push(path);
+  });
   try {
     await signedIn(gm, ADMIN.email, ADMIN.password);
     const folder = await api(gm, "POST", "/api/folders", { name: "Janela" });
@@ -150,6 +158,36 @@ test("the game master opens the player window for Bruno: his scene, nothing hidd
     await expect(window2.getByTestId("board-play-token")).toHaveCount(1);
     const html = await window2.content();
     for (const leak of ["zqhid", "zqescondido", "Barao"]) expect(html, leak).not.toContain(leak);
+
+    // The screen is the scene's alone: the play view covers the whole page, and
+    // no part of the app's frame (the right column, the tabs, the status bar)
+    // stands over the stage (the real-server round of 2026-11-18: the stage ran
+    // under the right column).
+    const vp = window2.viewportSize();
+    const box = await window2.locator(".board-play").boundingBox();
+    expect(box).toEqual({ x: 0, y: 0, width: vp.width, height: vp.height });
+    const sb = await stage.boundingBox();
+    expect(Math.round(sb.x + sb.width)).toBe(vp.width);
+    const onTop = await window2.evaluate(({ x0, y0, x1, y1 }) =>
+      [[x0 + 4, y0 + 4], [x1 - 4, y0 + 4], [x0 + 4, y1 - 4], [x1 - 4, y1 - 4], [(x0 + x1) / 2, (y0 + y1) / 2]].map(([x, y]) => {
+        const e = document.elementFromPoint(x, y);
+        return e?.closest(".board-play") ? "play" : `${e?.tagName}.${e?.className}`;
+      }), { x0: sb.x, y0: sb.y, x1: sb.x + sb.width, y1: sb.y + sb.height });
+    expect(onTop).toEqual(["play", "play", "play", "play", "play"]);
+    for (const chrome of ["aside.right", ".work > .spaces", ".work > .status-bar", "#ribbon"]) await expect(window2.locator(chrome)).toBeHidden();
+    // Its board's styles are a stylesheet, from the site's root, not the page
+    // answered in their place under /v/.
+    const css = await window2.evaluate(() => {
+      const link = document.querySelector("link[data-board-css]");
+      let rules = 0;
+      try {
+        rules = link?.sheet?.cssRules.length ?? 0;
+      } catch {}
+      return { path: link ? new URL(link.href).pathname : null, rules };
+    });
+    expect(css.path).toBe("/excalidraw/index.css");
+    expect(css.rules).toBeGreaterThan(0);
+    expect(htmlForAsset, "an asset answered with a page").toEqual([]);
 
     // Bring everyone here: the window's camera goes to the place the game master was looking at.
     const zoom = async () => Number(await stage.getAttribute("data-zoom"));

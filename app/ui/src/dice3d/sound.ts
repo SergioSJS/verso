@@ -14,6 +14,7 @@
 
 import { audioContext, clockWatch, keepWarm, logLine, warnOnce, whenContext } from "./audio";
 import { ownOutput } from "./ownOutput";
+import { fromRoot } from "../version";
 
 /** The die materials that have their own recordings; the rest are plastic. */
 export type SoundMaterial = "plastic" | "wood" | "metal";
@@ -59,7 +60,7 @@ export type SoundKit = {
   hit: (kind: HitKind, material: SoundMaterial, speed: number, at?: number) => "played" | "silent" | "lost" | "late";
 };
 
-const base = (): string => new URL("dice-sounds/", document.baseURI).href;
+const base = (): string => fromRoot("dice-sounds/");
 
 /** The recordings' bytes, fetched at idle with no audio context at all (so
  *  no gesture is needed); a context decodes them once a gesture made it. */

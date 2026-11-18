@@ -562,12 +562,24 @@ pub fn router(server: Arc<Server>) -> Router {
         .route("/invite/{token}", page())
         .route("/reset/{token}", page())
         .route("/signin-link/{token}", page())
-        .route("/r/{token}", page())
-        .route("/v/{token}", page())
+        // A token is never a file's name: `/v/maplibre-gl.css`, a name
+        // relative to the page, is a miss, not the page again.
+        .route("/r/{token}", page().layer(middleware::from_fn(not_a_file)))
+        .route("/v/{token}", page().layer(middleware::from_fn(not_a_file)))
         // Where to report a vulnerability (RFC 9116; ADR 0083 item 15).
         .route("/.well-known/security.txt", get(crate::security_txt::serve))
         .fallback_service(static_files);
     guarded(router, server)
+}
+
+/// `404` for a path that names a file (`crate::static_cache::names_a_file`)
+/// where only a page is: a stylesheet asked for beside the player window's
+/// page (`/v/excalidraw.css`) is never answered with the page.
+async fn not_a_file(request: Request, next: Next) -> Response {
+    if crate::static_cache::names_a_file(request.uri().path()) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    next.run(request).await
 }
 
 /// The layers every route of every server has, from the outside in: the
