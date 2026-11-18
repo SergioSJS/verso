@@ -140,3 +140,14 @@
    "Vendo como Bia · Ver tudo", drawn over the stage at its top. */
 .board-play-vision { position: absolute; inset: 0; z-index: 32; pointer-events: none; }
 .board-play-vision .board-vision-view { --edit-top: .6rem; }
+/* On a phone "Vendo como" keeps whose view it is (the real round of
+   2026-11-18: "Nenhum fantasma · Ver tudo" and no name): the title stays
+   on the bar beside "Ver tudo", "Vendo como" gives way first, the token's
+   name last (editBar.tsx `who`); the count stays on the line under it. */
+@container board-edit (max-width: 640px) {
+  .board-vision-view .board-edit-bar { flex-wrap: nowrap; }
+  .board-vision-view .board-edit-title { display: inline-flex; flex: 1 1 0; min-width: 0; }
+  .board-vision-view .board-edit-name.has-who { display: flex; min-width: 0; }
+  .board-vision-view .board-edit-lead { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--ink-2); font-weight: 500; }
+  .board-vision-view .board-edit-who { flex: 0 1 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

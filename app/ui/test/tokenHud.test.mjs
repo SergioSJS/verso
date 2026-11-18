@@ -183,6 +183,70 @@ describe("The token's HUD, placed", () => {
   });
 });
 
+describe("The token's HUD clear of the plates (the real round of 2026-11-18 on a phone)", () => {
+  // A phone's sizes: 44 px buttons, a pill of a label, −, value, +.
+  const PH = { btn: 44, left: 2, right: 1, pill: { width: 165, height: 44 } };
+  const PLAYER = { btn: 44, left: 1, right: 0, pill: { width: 165, height: 44 } };
+  const W2 = 390;
+  const H2 = 844;
+  const box = (left, top, width, height) => ({ left, top, width, height });
+  const meets = (r, b) => r.x < b.left + b.width && r.x + r.w > b.left && r.y < b.top + b.height && r.y + r.h > b.top;
+
+  test("the pill slides along its token, off a neighbour's plate (\"Ana\" was cut to \"na\")", () => {
+    // Bia at 177..213; Ana to her upper right, her plate under her.
+    const t = tok(177, 375, 36);
+    const ana = box(261, 290, 41, 41);
+    const anaPlate = box(262, 334, 36, 16);
+    const own = box(178, 414, 34, 16);
+    const plain = placeHud(t, W2, H2, PLAYER);
+    const before = rects(plain, PLAYER).find((r) => r.name === "pill");
+    assert.ok(meets(before, anaPlate) || meets(before, ana), "the case of the shot: the centred pill meets Ana");
+    const at = placeHud(t, W2, H2, PLAYER, [], { own, others: [ana, anaPlate] });
+    const p = rects(at, PLAYER).find((r) => r.name === "pill");
+    assert.equal(meets(p, anaPlate), false, "clear of Ana's plate");
+    assert.equal(meets(p, ana), false, "clear of Ana");
+    // Still over its own token's middle, and not over its token.
+    assert.ok(p.x <= 195 && p.x + p.w >= 195);
+    assert.equal(overlaps(p, t), false);
+    assert.ok(inside(p, W2, H2));
+  });
+
+  test("with no room beside it above, the pill goes below the token and below its own plate", () => {
+    const t = tok(177, 375, 36);
+    const own = box(160, 414, 70, 30);
+    // A wall of other tokens above.
+    const others = [box(8, 300, 374, 60)];
+    const at = placeHud(t, W2, H2, PLAYER, [], { own, others });
+    const p = rects(at, PLAYER).find((r) => r.name === "pill");
+    assert.ok(p.y >= own.top + own.height, "under its own plate");
+    for (const o of others) assert.equal(meets(p, o), false);
+  });
+
+  test("where nothing is clear the pill stays where it was (never off its token)", () => {
+    const t = tok(177, 375, 36);
+    const all = [box(0, 0, 390, 844)];
+    const plain = rects(placeHud(t, W2, H2, PLAYER), PLAYER).find((r) => r.name === "pill");
+    const p = rects(placeHud(t, W2, H2, PLAYER, [], { own: null, others: all }), PLAYER).find((r) => r.name === "pill");
+    assert.deepEqual(p, plain);
+  });
+
+  test("a column clears its own token's plate by a gap (the sheet's button touched \"Goblin 1 / PV atuais\")", () => {
+    // Goblin 1: a small token, a column of two taller than it, a plate wider than it.
+    const t = tok(200, 640, 36);
+    const own = box(180, 679, 76, 34);
+    const plain = rects(placeHud(t, W2, H2, PH), PH);
+    const near = (r) => r.x < own.left + own.width + 6 && r.x + r.w + 6 > own.left && r.y < own.top + own.height + 6 && r.y + r.h + 6 > own.top;
+    assert.ok(plain.some((r) => r.name !== "pill" && near(r)), "the case of the shot: a column at the plate");
+    const at = placeHud(t, W2, H2, PH, [], { own, others: [] });
+    assert.equal(at.mode, "ring");
+    for (const r of rects(at, PH)) {
+      assert.equal(near(r), false, `${r.name} a gap from the plate`);
+      assert.equal(overlaps(r, t), false, r.name);
+      assert.ok(inside(r, W2, H2), r.name);
+    }
+  });
+});
+
 describe("The HUD's words", () => {
   test("in both languages, the same keys", () => {
     const pt = tokenPanelStrings("pt-BR");

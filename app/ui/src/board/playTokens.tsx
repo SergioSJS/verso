@@ -118,7 +118,7 @@ const Plate = memo(function Plate({ t, host, tick, ps, x, y, side }: { t: PlayTo
   return (
     <>
       {t.selected && <span className="board-play-ring" ref={ring.current} style={{ left: x, top: y, width: side + 8, height: side + 8 }} aria-hidden="true" />}
-      <span ref={plate.current} className={`board-play-plate${t.selected ? " is-selected" : ""}${small ? " is-small" : ""}`} style={{ left: x, top: y + side / 2 + 3, ...(small ? { maxWidth: Math.max(64, 3 * side) } : {}) }} aria-hidden="true" data-testid="board-play-plate">
+      <span ref={plate.current} className={`board-play-plate${t.selected ? " is-selected" : ""}${small ? " is-small" : ""}`} style={{ left: x, top: y + side / 2 + 3, ...(small ? { maxWidth: Math.max(64, 3 * side) } : {}) }} aria-hidden="true" data-testid="board-play-plate" data-token={id} data-side={Math.round(side)}>
         <span className="board-play-plate-name" style={small ? { maxWidth: Math.max(64, 3 * side) } : undefined}>
           {face.name || ps.hiddenFromPlayers}
           {t.fogged && <em> · {ps.underFog}</em>}

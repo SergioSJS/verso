@@ -16,6 +16,11 @@
 // column): the pill clears the columns as well as the token. Nor over a bar
 // lying on the pane's top (the table bar, a tool's bar and its hint, "Vendo
 // como"): a part that would is put under it, the pill below the token.
+// Nor over the plates of names under the tokens (the real round of
+// 2026-11-18 on a phone: the pill cut "Ana" to "na", the sheet's button
+// touched "Goblin 1 / PV atuais"): a column is moved out past its own
+// token's plate, and the pill slides along its token (still over its
+// middle), else goes below, to clear the other tokens and their plates.
 
 /** A token's box on the screen, in the pane's pixels. */
 export type ScreenBox = { left: number; top: number; width: number; height: number };
@@ -44,11 +49,17 @@ export type HudPlace =
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(v, hi));
 
+/** What the HUD keeps clear of on the stage, in the pane's pixels: its own
+ *  token's plate (`own`), and the other tokens and their plates (`others`). */
+export type HudAvoid = { own: ScreenBox | null; others: readonly ScreenBox[] };
+
+const meets = (a: ScreenBox, b: ScreenBox, m = 0): boolean => a.left < b.left + b.width + m && a.left + a.width + m > b.left && a.top < b.top + b.height + m && a.top + a.height + m > b.top;
+
 /** The HUD's place for a token whose box on screen is `tok`, in a pane
  *  `w` × `h`, clear of `bands` (bars lying on the pane's top, in the pane's
- *  pixels: no part goes over one, nor above it). Every place is in the
- *  pane's pixels. */
-export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, bands: readonly ScreenBox[] = []): HudPlace {
+ *  pixels: no part goes over one, nor above it) and, where it can be, of
+ *  the plates and tokens in `avoid`. Every place is in the pane's pixels. */
+export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, bands: readonly ScreenBox[] = [], avoid: HudAvoid = { own: null, others: [] }): HudPlace {
   const { btn } = s;
   const g = HUD_GAP;
   const inset = HUD_INSET;
@@ -83,9 +94,25 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
     if (ch > h - inset - top) return null;
     return clamp(cy - ch / 2, top, h - inset - ch);
   };
-  const ly = lx !== null ? colY(s.left, lx) : 0;
-  const ry = rx !== null ? colY(s.right, rx) : 0;
+  let ly = lx !== null ? colY(s.left, lx) : 0;
+  let ry = rx !== null ? colY(s.right, rx) : 0;
   if (ly === null || ry === null) return { mode: "strip" };
+  // A column that would touch its token's plate (a plate wider than the
+  // token, a column taller than it) moves out past the plate, a gap away;
+  // else, where it cannot, up above the plate.
+  const own = avoid.own;
+  if (own) {
+    const out = (x: number, y: number, n: number): { x: number; y: number } => {
+      const col = { left: x, top: y, width: btn, height: colH(n) };
+      if (!meets(col, own, g - 1)) return { x, y };
+      const away = x + btn / 2 < cx ? Math.min(x, own.left - g - btn) : Math.max(x, own.left + own.width + g);
+      if (fitsX(away)) return { x: away, y: colY(n, away) ?? y };
+      const up = own.top - g - colH(n);
+      return up >= topAt(x, x + btn) ? { x, y: up } : { x, y };
+    };
+    if (lx !== null) ({ x: lx, y: ly } = out(lx, ly, s.left));
+    if (rx !== null) ({ x: rx, y: ry } = out(rx, ry, s.right));
+  }
   const left = lx !== null ? { x: lx, y: ly } : null;
   const right = rx !== null ? { x: rx, y: ry } : null;
   const cols: ScreenBox[] = [];
@@ -98,16 +125,36 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
     if (pw > w - 2 * inset) return { mode: "strip" };
     const x = clamp(cx - pw / 2, inset, w - inset - pw);
     // Above the token and above every column under the pill's span (a
-    // column of two is taller than a small token); else below them all.
-    const under = cols.filter((c) => c.left < x + pw && c.left + c.width > x);
-    const upper = Math.min(tok.top, ...under.map((c) => c.top));
-    const lower = Math.max(tok.top + tok.height, ...under.map((c) => c.top + c.height));
-    const top = topAt(x, x + pw);
-    const above = upper - g - ph;
-    const below = Math.max(lower + g, top);
-    const y = above >= top ? above : below + ph <= h - inset ? below : null;
+    // column of two is taller than a small token); else below them all
+    // (and below its own plate).
+    const spots = (px: number): { above: number | null; below: number | null } => {
+      const under = cols.filter((c) => c.left < px + pw && c.left + c.width > px);
+      const plate = own && own.left < px + pw && own.left + own.width > px ? [own.top + own.height] : [];
+      const upper = Math.min(tok.top, ...under.map((c) => c.top));
+      const lower = Math.max(tok.top + tok.height, ...under.map((c) => c.top + c.height), ...plate);
+      const top = topAt(px, px + pw);
+      const above = upper - g - ph;
+      const below = Math.max(lower + g, top);
+      return { above: above >= top ? above : null, below: below + ph <= h - inset ? below : null };
+    };
+    const first = spots(x);
+    const y = first.above ?? first.below;
     if (y === null) return { mode: "strip" };
     pill = { x, y };
+    // Over another token or its plate: slid along its token (its middle
+    // still under the pill), above first, then below; else where it was.
+    const clear = (p: ScreenBox): boolean => !avoid.others.some((o) => meets(p, o, 2));
+    if (avoid.others.length > 0 && !clear({ left: x, top: y, width: pw, height: ph })) {
+      const m = Math.min(tok.width / 2, 12);
+      const xs = [x, ...avoid.others.flatMap((o) => [o.left - g - pw, o.left + o.width + g])]
+        .map((v) => clamp(v, inset, w - inset - pw))
+        .filter((v) => v <= cx - m && v + pw >= cx + m)
+        .sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+      const found = (["above", "below"] as const)
+        .flatMap((side) => xs.map((px) => ({ x: px, y: spots(px)[side] })))
+        .find((c): c is Pt2 => c.y !== null && clear({ left: c.x, top: c.y, width: pw, height: ph }));
+      if (found) pill = found;
+    }
   }
   const parts: ScreenBox[] = [...cols];
   if (pill && s.pill) parts.push({ left: pill.x, top: pill.y, width: s.pill.width, height: s.pill.height });

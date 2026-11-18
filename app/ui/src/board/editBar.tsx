@@ -165,6 +165,10 @@ type BarProps = {
   /** The tool's icon and name, at the bar's start. */
   icon: string;
   title: string;
+  /** The name inside `title` that must stay when the bar is short ("Vendo
+   *  como" a token, on a phone: whose view matters more than the count):
+   *  the words before it give way first, it is shortened last. */
+  who?: string | undefined;
   /** The modes and the tool's own controls, in order. */
   children: ReactNode;
   /** A plain count ("37 walls, 5 doors"). */
@@ -185,7 +189,7 @@ type BarProps = {
 
 /** The bar and its line. Its pointer and keys are its own: the editor's
  *  layer under it does not paint or move for them. */
-export function EditBar({ icon, title, children, count, countTestId, status, more, doneLabel, doneTestId, onDone, hint, chips, ask }: BarProps): JSX.Element {
+export function EditBar({ icon, title, who, children, count, countTestId, status, more, doneLabel, doneTestId, onDone, hint, chips, ask }: BarProps): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   // Docked under the board's own toolbar, wherever it ends.
   useLayoutEffect(() => {
@@ -210,7 +214,16 @@ export function EditBar({ icon, title, children, count, countTestId, status, mor
           <span className="icon">
             <BoardIcon d={icon} />
           </span>
-          <span className="board-edit-name">{title}</span>
+          {who && title.endsWith(who) ? (
+            <span className="board-edit-name has-who" title={title}>
+              <span className="board-edit-lead">{title.slice(0, title.length - who.length)}</span>
+              <span className="board-edit-who" data-testid="board-edit-who">
+                {who}
+              </span>
+            </span>
+          ) : (
+            <span className="board-edit-name">{title}</span>
+          )}
         </span>
         {children}
         <span className="board-edit-count" data-testid={countTestId}>

@@ -455,6 +455,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         <EditBar
           icon={EYE}
           title={vs.seeingAs(name)}
+          who={name}
           count={vs.ghostCount(view.ghosts.length)}
           countTestId="board-vision-ghosts"
           more={null}

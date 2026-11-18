@@ -23,7 +23,7 @@
 import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
-import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
+import { type HudAvoid, type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
 import { moveFree } from "./moveFree";
 import { MAX_SIZE, MIN_SIZE, type Token, barChoice, ownHp, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
@@ -123,6 +123,42 @@ function barsOver(root: HTMLElement, w: number, h: number): ScreenBox[] {
   return bands;
 }
 
+/** A plate's size, kept while its words and its class are the same (read
+ *  once, not per frame as the view pans). */
+const plateSize = new WeakMap<HTMLElement, { key: string; width: number; height: number }>();
+
+/** Play's plates of names (playTokens.tsx) and their tokens, in the stage's
+ *  pixels as the HUD is placed: the plate under its own token `tok`, and
+ *  the others. Read from the plates' own place (their style, no layout)
+ *  and their size. */
+function platesAround(root: HTMLElement, tok: ScreenBox): HudAvoid {
+  const layer = root.parentElement?.querySelector(".board-play-plates");
+  if (!layer) return { own: null, others: [] };
+  let own: ScreenBox | null = null;
+  const others: ScreenBox[] = [];
+  for (const e of Array.from(layer.querySelectorAll<HTMLElement>(":scope > .board-play-plate"))) {
+    const x = parseFloat(e.style.left);
+    const y = parseFloat(e.style.top);
+    const side = Number(e.dataset["side"] ?? 0);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const key = `${e.className}|${e.style.maxWidth}|${e.textContent ?? ""}`;
+    let size = plateSize.get(e);
+    if (!size || size.key !== key) {
+      size = { key, width: e.offsetWidth, height: e.offsetHeight };
+      plateSize.set(e, size);
+    }
+    const plate = { left: x - size.width / 2, top: y, width: size.width, height: size.height };
+    // Its own: centred under the token, 3 px below it (playTokens.tsx).
+    if (Math.abs(x - (tok.left + tok.width / 2)) < 2 && Math.abs(y - (tok.top + tok.height + 3)) < 2) {
+      own = plate;
+      continue;
+    }
+    others.push(plate);
+    if (side > 0) others.push({ left: x - side / 2, top: y - 3 - side, width: side, height: side });
+  }
+  return { own, others };
+}
+
 /** The HUD `root` placed round the token whose box on screen is `tok`, in a
  *  pane `w` × `h`: styles written straight on the elements, no React. */
 export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: number, h: number): void {
@@ -141,7 +177,7 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
     }
   }
   const sizes: HudSizes = { btn, left: left ? left.querySelectorAll(":scope > .board-token-hud-btn").length : 0, right: right ? right.querySelectorAll(":scope > .board-token-hud-btn").length : 0, pill: ps };
-  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h)) : ({ mode: "none" } as const);
+  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h), platesAround(root, tok)) : ({ mode: "none" } as const);
   if (root.dataset["mode"] !== at.mode) root.dataset["mode"] = at.mode;
   if (at.mode !== "ring") {
     root.style.transform = "";
