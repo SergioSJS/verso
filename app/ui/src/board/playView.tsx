@@ -303,7 +303,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         const fogNow = soloOn ? se.drawn : pf.drawn;
         if (fogNow && !p.seeing?.viewing) drawFogs(ctx, [fogNow], v, dpr);
         p.vision?.(ctx, v, dpr);
-        if (master) ctx.canvas.dataset["teleports"] = String(drawTeleports(ctx, tpPoints, v, dpr, { master, only: scene.id }));
+        if (master) ctx.canvas.dataset["teleports"] = String(drawTeleports(ctx, tpPoints, v, dpr, { master, only: scene.id, cell: () => scene.grid?.size }));
       }
       const tctx = top.current?.getContext("2d");
       if (tctx) {

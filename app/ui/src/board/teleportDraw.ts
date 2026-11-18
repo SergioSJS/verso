@@ -9,7 +9,9 @@
 // it (not colour alone); a thin line joins two linked points of one scene,
 // an arrow at the arrival when it is one-way; a point whose pair is in
 // another scene carries that scene's name ("→ Torre", "↔ Torre" both ways,
-// "← Cripta" for an arrival). A player is drawn only the points she is
+// "← Cripta" for an arrival), beside the footprint a token standing on the
+// point has (a cell of its scene), so that the token never hides it
+// (2026-11-18: "ripta dos Sussurros" under a token). A player is drawn only the points she is
 // served (the shown ones, with no destination): the disc alone.
 
 import { type BoardPoint } from "./teleportEdit";
@@ -33,10 +35,18 @@ const stairs = (): Path2D | null => {
   return glyph;
 };
 
+/** Where a point's name goes, in screen pixels from the point's centre:
+ *  right of the disc, and right of a token standing on the point (`half`:
+ *  half its scene's cell, on the screen), its middle on the point's row. */
+export function labelAt(r: number, half: number, gap: number): number {
+  return Math.max(r, half) + gap;
+}
+
 /** The points of the board drawn for the view: `master` draws every point
  *  with its links and names, else only the shown ones as discs. `only`
- *  keeps one scene's (Play). How many were drawn. */
-export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly BoardPoint[], v: ViewNow, dpr: number, opts: { master: boolean; only?: string | undefined; look?: TpLook | undefined }): number {
+ *  keeps one scene's (Play); `cell` gives a scene's cell (board units), the
+ *  footprint a token on a point covers. How many were drawn. */
+export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly BoardPoint[], v: ViewNow, dpr: number, opts: { master: boolean; only?: string | undefined; look?: TpLook | undefined; cell?: ((scene: string) => number | undefined) | undefined }): number {
   const z = v.zoom;
   if (v.width <= 0 || z <= 0) return 0;
   const look = opts.look ?? NO_TP_LOOK;
@@ -151,7 +161,8 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
     const text = `${mark} ${q.sceneName}`;
     ctx.font = `600 ${12 * dpr}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     const tw = ctx.measureText(text).width;
-    const [lx, ly, ph, pw] = [sx + r + 5 * dpr, sy - 9 * dpr, 18 * dpr, tw + 10 * dpr];
+    const half = ((opts.cell?.(p.scene) ?? 0) * z * dpr) / 2;
+    const [lx, ly, ph, pw] = [sx + labelAt(r, half, 5 * dpr), sy - 9 * dpr, 18 * dpr, tw + 10 * dpr];
     ctx.beginPath();
     ctx.roundRect?.(lx, ly, pw, ph, 5 * dpr);
     if (!ctx.roundRect) ctx.rect(lx, ly, pw, ph);

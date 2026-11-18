@@ -70,7 +70,7 @@ export function useTeleports({ api, host, runs, scenes, fresh, writeMany, paint,
   useEffect(() => paint(), [points, on, paint]);
 
   const draw: Teleports_["draw"] = (ctx, v, dpr) => {
-    const n = drawTeleports(ctx, pointsRef.current, v, dpr, { master: runs, look: on ? look.current : undefined });
+    const n = drawTeleports(ctx, pointsRef.current, v, dpr, { master: runs, look: on ? look.current : undefined, cell: (id) => scenes.find((s) => s.id === id)?.scene.grid?.size });
     ctx.canvas.dataset["teleports"] = String(n);
   };
   const edit = (f: (scenes: readonly TpSource[]) => Changed): void => {
