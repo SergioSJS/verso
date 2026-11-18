@@ -67,6 +67,16 @@ in the real app.
 - [ ] **The map picture** (A, a table): the first stroke on a scene asks to hide the picture; *Esconder a figura* sets it to *Não vê* in the Access dialog; a player's tree no longer lists it.
 - [ ] **The server before the apps** (A, at the next release): the server's schema moved to 31 (`table_explored`), and a player's board now carries the fog's squares; update servers first, then apps.
 
+### Token vision (ADR 0121 T12, V.55, feat/after-beta3, 2026-11-17)
+
+- [ ] **The server before the apps** (A, at the next release): the server's schema moved to 32 (`table_ghosts`), and a player's board now carries her sight and ghosts in the scene's fog; update servers first, then apps.
+- [ ] **Two real devices** (A, the Mac as the game master, the phone as a player on a UniVerso table): turn *Token vision* on in a scene with walls and a shut door, the player's token on one side, a monster on the other; the phone sees only her room; the game master opens the door: the monster comes into her board at once, with no reload; he shuts it: the monster goes and a faded ghost with *Last seen* stays where it stood; he moves the monster and renames it: her ghost does not change.
+- [ ] **The measurement on VM 107** (A, 1 core, 1 GB; a 4,000-wall scene, 6, 12 and 24 cells and unlimited): a player's one-cell move and a door toggle with several players; the server's log shows no slow update. The Mac measured a sight in 17–72 µs at 6–24 cells and 0.66 ms unlimited in a dungeon, 1.2 ms unlimited outdoors; 20 tokens' sights cold 0.66 ms (12 cells) and 12.5 ms (unlimited); a door toggle recomputing 2 of 20 sights in 61 µs (12 cells) and 1.3 ms (unlimited). Record VM 107's figures in ADR 0121 item 10's "As built (T12)"; if unlimited sight is heavy there, the game master is warned (decided 2026-11-17).
+- [ ] **Live sight on the phone** (A, a scene with *Sight follows the drag*): drag the player's token along a corridor; her sight follows a few times a second; dragged through a wall or a shut door, nothing beyond it shows while dragging.
+- [ ] **The phone drawing it** (A, 390 × 844): pan and zoom a scene with a large explored area and several ghosts; nothing stutters (one small picture drawn per frame of view), the dimmed explored area and the ghosts' clock are readable.
+- [ ] **The game master's token view** (A, the Mac and the phone): click a player's token: only its sight, explored and ghosts show; *See all*, Esc or the ground bring the whole scene back; *Remove ghost* removes it from the players' boards too.
+- [ ] **VoiceOver** (A, the Mac, as a player): the scene's sentence says what is in sight and what was last seen, made only of what was served.
+
 ### The map under fog as tiles (ADR 0121 T11b, V.55, feat/after-beta3, 2026-11-17)
 
 - [ ] **Two real devices** (A, the Mac as the game master, the phone as a player, server updated first): a painted JPEG map and a drawn PNG map under fog; the Mac's fog bar counts the tiles up and says ready; on the phone the map shows only where no fog lies, on the board and in the play view, at several zooms; the picture does not open from her tree.

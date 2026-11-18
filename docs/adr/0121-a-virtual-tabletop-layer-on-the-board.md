@@ -2039,6 +2039,168 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     again; the fog drawn by the player's window from that mask on a layer of
     its own, only the part in view.
 
+    **As built (T12, 2026-11-17): token vision.** *Measured first*
+    (release build, Apple M3 Max, one core; `crates/verso-core/tests/board_vision.rs`,
+    ignored tests run by hand; a dungeon of 100 × 100 cells of 70 units —
+    rooms walled cell by cell, 180 doors, a pillar of 16 sides in each room,
+    4,000 segments — and an outdoor scene of 4,000 short segments, one token
+    stepping a cell at a time, 200 steps): the walls read into sight's
+    buckets once per walls' text, **0.58 ms** (dungeon) and 0.66 ms
+    (outdoor); **a sight at 6, 12 and 24 cells 17, 32 and 72 µs** in the
+    dungeon (worst 36, 71, 121 µs), 32, 70 and 152 µs outdoors; **unlimited
+    0.66 ms** in the dungeon and **1.16 ms** outdoors (worst 1.34 ms); the
+    squares a step adds to explored written as a delta of 372–383 bytes in
+    the dungeon, 423–868 outdoors; **the served squares the scene's node
+    carries 1.4–1.6 KB** in the dungeon, 5–19 KB outdoors (19 KB unlimited,
+    the fragmented worst case); **tiles masked again per step 1.7–2.2** in
+    the dungeon, 4.7–16.4 outdoors (256-unit tiles). **A door toggled with
+    20 tokens**: 2 of the 20 sights computed again, in **61 µs** at 12
+    cells and 1.3 ms unlimited; their 20 sights cold 0.66 ms (12 cells) and
+    12.5 ms (unlimited), put together and served 0.85 ms (6 KB); all kept,
+    1–2 µs. Against a real server (`tests_board_vision.rs`, debug build): a
+    player's one-cell move told her **1,376 bytes**, a door opened 1,912
+    bytes. VM 107 and the phone: manual checks.
+
+    *The core* (`verso_core::board_vision`, `board_vision_sweep.rs`, pure):
+    a scene has vision when its `verso.scene.vision` is set (`{"scope":
+    "player"|"party"|"token", "live": true, "ghosts": "off"}`; absent keys:
+    per player, on drop, ghosts on); a token's vision is its
+    `verso.token.vision` (`range` in the grid's units — `distance` units a
+    cell of `size` — absent for unlimited; `angle`, 360 when absent;
+    `facing`, 0 east, 90 south). The walls that stop sight are read once
+    per walls' text, cut where they cross, put in buckets (at most 64 a
+    side); the sight is an **angular sweep** over the walls in range and
+    the range's box, the nearest wall found once per interval between two
+    ends' angles, at its middle (no wall compared at an end); **the squares
+    wholly in sight** are those of the fine raster (T11a's) whose centre is
+    inside the polygon and that no edge of it touches, then inside the
+    range's disc and the cone (N-B4). A sight is **kept** by the walls'
+    hash, the raster, the place and the vision, and **the state of the doors
+    that matter to it** — a shut door its outline lies on, an open door some
+    of which is in sight — so a door toggled computes again only the sights
+    it touches (512 kept, 24 MB at most). Triangular expansion stays in
+    reserve. `darkvision` is T13's seam: read there, ignored here.
+
+    *The projection* (Status 11 as decided: shown = not painted-covered and
+    (in sight or explored)): `Fogs::of_seen` lays a viewer's `Eyes` (per
+    scene: the squares in sight now, in sight or explored, her ghosts) on
+    the painted fog: the scene's node is served the squares covered to her
+    (painted, or neither in sight nor explored — her map's tiles masked by
+    the same, item 9), with `"sight"` (her squares in sight now, the same
+    encoding) and `"ghosts"`; **a token** (not her own) is served only while
+    its centre's square is in sight now and it touches no painted square;
+    **his other items** only while they lie wholly in sight now; **a players'
+    annotation** (T10b's author stamp) while it lies wholly in what she is
+    shown. The scene's `vision` is served cut to its three settings
+    (`canvas_scene::PUBLIC_VISION_KEYS`); a token's never. **With no eyes**
+    — every path that does not ask the server for them — a scene with
+    vision is covered whole but its node and her own tokens (fails closed),
+    the reader's projection too (`canvas_secret`'s fog pass now holds a
+    scene with vision).
+
+    *The server* (`table_sight.rs`, `table_sight_cmds.rs`, schema **32**
+    `table_ghosts`): each viewer's eyes are made from the room's entries by
+    the scope's units — `p:<account>` (her tokens: those of notes she
+    edits), `party` (the tokens of notes any player edits), `t:<token>` (each
+    of her tokens; **a sheet granted later inherits its token's memory**,
+    Status 12, the Access dialog says so) — their explored areas
+    (`table_explored`) and ghosts. Memory is written only as a room's
+    shadows are made or follow a change (never on a read path), a square
+    only when wholly in sight. **A ghost** is made when a token served to a
+    unit (centre in sight, no painted square, not secret, with a face)
+    leaves that sight while it exists and is not secret: its id, its box
+    then and its face then (name, picture, size); it goes when its place is
+    in sight again, by *Reset fog*, or by the game master's hand. Every path
+    with eyes: the room's shadow and the read-only shadow (so the player
+    window, item 13), her edit's check (judged with the eyes her sight was
+    made with: a move changes what she sees once taken), and the tiles. **The
+    shadows follow** a door toggled, a live drag's place, a reset, a
+    forgetting, a change of scope, a ghost removed (`collab::sight_changed`).
+    **Live** (Q5b): `table_sight_drag`, at most 5 a second per account,
+    feeds a place only when the move from the room's accepted place to it
+    passes `judge_move` (walls, bounds, the pause; N-B1), answered only
+    `taken`; a place stands 3 seconds without another, or until the drag
+    ends. Commands, all through the contract
+    (`verso_contract::table_sight`), Tauri commands, permissions, the
+    harness: `table_fog_reset` (now clears the ghosts too) and
+    `table_fog_forget`, `table_sight_scope` (the memories merged as the
+    dialog says: to per party the union of all; to per player each player
+    every memory she was served; to per token each token its own and its
+    players'; nothing taken away), `table_ghost_remove` — **the game
+    master's alone** (`Action::Pause`; a co-game-master refused, item 22) —
+    and `table_sight_view` (his token view, or every player's sight; the
+    game master's and a co-game-master's).
+
+    *The window* (`board/vision.ts`, `visionDraw.ts`, `useVision.tsx`,
+    `visionFields.tsx`, `visionStrings.ts`, `play/sightHost.ts`): a player's
+    covered squares solid, her explored squares dimmed and hatched (not by
+    colour alone), her ghosts faded with a clock and *Last seen*, drawn from
+    one small picture of the served squares on the fog's own layer, only the
+    part in view, again only on a fog message or a view change, on the
+    board and in the play view, desktop and phone; her scene's sentence made
+    only of what was served (*in sight A and B. Last seen: Orc*). The game
+    master's *Token vision* in the scene's settings (who shares sight —
+    asked first, saying who gains what, the table told before the setting is
+    written — live, ghosts), a token's range, angle and facing (a note, never
+    a refusal, for unlimited sight on a scene of 1,000 walls or more), *Reset
+    fog* and *Forget explored* in the fog bar's ⋯ (asked first: devices keep
+    what they hold), the players' sight outlined (hidden and shown again),
+    and **his token view**: a token clicked shows only its sight as its
+    player is served it, its ghosts each removable, until Esc, the ground or
+    *See all*. A live scene's drag sends its place at most 5 a second. Lesson
+    20 in both vaults; `e2e/board-vision.spec.mjs` (desktop and 390 × 844).
+
+    *Canaries* (item 14's rows; `tests_board_vision.rs` against a real
+    server, `board_vision_tests.rs` in the core): a token, a card and the map
+    behind a wall are in no room message, base, `read_text`,
+    `read_file_text`, sync, read-only shadow, nor served whole as a map;
+    opened, only what is in the gap's cone comes, as a change of the room;
+    shut, the token goes and **its ghost carries only its face then** —
+    moved, renamed and given a bar after, nothing of it reaches her; **explored
+    keeps the map, not the token**; **a live drag through a shut door or past
+    a wall is never taken** and serves nothing beyond it, and another's token
+    is never hers to drag; under per party a ghost of a hidden note's token
+    carries no name of the note; her own move is taken and her sight and
+    memory follow; reset, forget, scope and a ghost's removal refused to a
+    player and to a co-game-master; no eyes, nothing but the node (the
+    reader's projection too).
+    *Guards seen failing*, each turned off once: a token's centre in sight,
+    explored never showing a token, his items wholly in sight, the reader's
+    projection holding a scene with vision, the live drag judged, a door
+    toggled making the shadows follow, her edit judged with her eyes, the
+    ghost's face cut, the doors that matter in a kept sight, and the scope
+    and ghost removal the game master's.
+
+    *Chosen in the code*, `[PROPOSED]`, his to confirm: (1) **the outline is
+    served as squares** (her squares in sight, 8 units), not as a polygon: a
+    polygon would carry the walls' shape under his painted fog and weighs up
+    to 30 KB unlimited; (2) **the scene's node carries her whole served
+    squares** at each change (1.4 KB a step in the dungeon, up to 19 KB
+    outdoors unlimited), the explored delta kept only on the server's side
+    (372–868 bytes a step written); a delta channel to the window is not
+    built; (3) a token shown by its centre's square (a token against a wall
+    would never be wholly in sight), his items only wholly in sight now
+    (item 15: nothing that may have changed), a players' annotation in
+    explored too; (4) a token with no `vision` sees all around without
+    limit, a range of 0 nothing, a vision it cannot read nothing; a
+    `vision` of a scene it cannot read is per player, on drop, ghosts off for
+    anything but absent; (5) walls of kind `light` and `move` do not stop
+    sight, an unknown kind does; a wall through a token's centre stops
+    nothing; (6) a ghost is always served its frozen face, never the note's
+    present face to one who reads the note; which tokens a unit was served
+    is kept in memory, so after a restart the first departure leaves no
+    ghost; (7) the token view of a token per player shows the memory of the
+    first player who moves it; (8) the read paths that ask no eyes —
+    `read_text`, `read_file_text`, sync, history, share and link readers,
+    the index, `board_preview` — serve a scene with vision covered whole,
+    and a player's file laid over while the game master is away (her
+    window's `collab_canvas`) is judged without eyes, so an annotation of
+    hers in a scene with vision is refused on that path (the room's path
+    takes it); (9) a change of scope merges by union and keeps the old
+    units' rows; (10) reset, forget, scope and a ghost's removal asked as the
+    pause; a live place stands 3 seconds; (11) the window's heavy-sight note
+    from 1,000 walls with unlimited range (VM 107 not measured yet).
+
 11. **Dynamic lighting** (light sources, darkness, darkvision, time of day).
     `[DECIDED 2026-11-15] Q10` — **(b), planned together** (the maintainer:
     *"B"*); it is step T13, after vision. `[PROPOSED]` design:
@@ -2739,7 +2901,7 @@ was decided.)
 | T11a | The fine raster, the painted fog (cover and reveal by rectangle, polygon, brush, cells), the projection on every read path (item 14) and its canaries, the explored store and its reset, the compiled scene, the tracker and the player window following the fog; **built 2026-11-17** (item 8, "As built (T11a)"; server schema 31) | L | T10, T7a; Status 1–5 decided 2026-11-17 |
 | T11a′ | Each fog stroke an item of its own in the board file under its scene (the maintainer's (b), item 8), never served, written by no player, the squares painted from the items and a stroke more laid on the kept ones; **built 2026-11-17** (item 8, "As built (T11a′)"; no schema change) | M | T11a |
 | T11b | Map tiles cut by the game master's device, uploaded within bounds, masked one at a time on the fine raster, keyed by (board, scene, picture hash); client caches keyed by account; **Watabou's two pictures**; maskings per second measured first; **built 2026-11-17** (item 9, "As built (T11b)": a masked tile 0.5–1.2 ms, 120 maskings a second per account, lossless WebP from `image-webp`; the play view draws the fog; no schema change) | L | T11a |
-| T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight | XL | T11; his confirmation of the combination rule and the ghosts' rules |
+| T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight; **built 2026-11-17** (item 10, "As built (T12)": a sight 17–72 µs at 6–24 cells and 0.66–1.16 ms unlimited at 4,000 walls, a door recomputing only the sights it touches; server schema 32) | XL | T11; his confirmation of the combination rule and the ghosts' rules (Status 11, 12: decided 2026-11-17) |
 | T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first** | L–XL | T12 |
 | T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules) | M | T10, T11; T12 where vision is on |
 
@@ -2873,7 +3035,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken; T12, sight, next).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
@@ -2890,8 +3052,8 @@ in its item; nothing here is decided until he answers):
 | 8 | ~~The token maker's visuals~~ **Decided 2026-11-16**: as proposed (round crop, ring, a new file beside the note) | item 19 | T4b |
 | 9 | ~~Where the initiative list is kept~~ **Decided 2026-11-16**: the server's database per table; outside the tree locally | item 12 | T6 |
 | 10 | ~~Whether T11–T13 gate the V1 release~~ **DECIDED 2026-11-17**: the V1 release waits for every step, T8–T14 (the maintainer: *"precisam sim, todas as tarefas relacionadas tem que estar prontas"*) | Order and size; roadmap V.55 | — |
-| 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) **DECIDED 2026-11-17 as written** (the maintainer: *"vamos de recomendado"*): shown = not painted-covered and (in sight or explored); ghosts on by default with a per-scene switch, frozen at the moment a token left sight (id, cell, frozen public face), the game master may remove one ghost (N-M9) | items 1, 8, 15 | T12 |
-| 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) **DECIDED 2026-11-17: the token's memory is inherited** (the memory is the character's; the Access dialog says so) | item 8 | T12 |
+| 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) **DECIDED 2026-11-17 as written** (the maintainer: *"vamos de recomendado"*): shown = not painted-covered and (in sight or explored); ghosts on by default with a per-scene switch, frozen at the moment a token left sight (id, cell, frozen public face), the game master may remove one ghost (N-M9). **Built 2026-11-17** (item 10, "As built (T12)") | items 1, 8, 15 | T12 |
+| 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) **DECIDED 2026-11-17: the token's memory is inherited** (the memory is the character's; the Access dialog says so). **Built 2026-11-17** (the unit `t:<token>`; item 10, "As built (T12)") | item 8 | T12 |
 | 13 | ~~Unknown non-`verso` node keys (another program's) not served to players — a visible change~~ **Decided 2026-11-16**: not served, an allowlist everywhere failing closed; built (item 1, T0) | item 1 | T0 merges |
 | 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*); built in T9 | item 7 | T9 |
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
