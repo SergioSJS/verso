@@ -602,6 +602,16 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    *glides* from cell to cell (keys, other players' moves, a refused step
    coming back; `glide.ts`), instant with reduced motion.
 
+   **As built (the HUD's layout and the undo, 2026-11-18).** The HP pill
+   goes above the token and every column under its span, else below them, so
+   it never lies over a button (it did when the token was smaller than its
+   column: half of it on a desktop, nearly all on a phone); a bar lying on
+   the pane's top (the table bar where it floats, a tool's bar and hint,
+   Vendo como, Excalidraw's tools) keeps the columns under it and the pill
+   below the token. The bars' places are read at most every 400 ms, never
+   per frame. A token taken away within 1.5 s of an undo (its key, Jogar's
+   ⌘Z, Excalidraw's button) says "Desfeito", with no *Desfazer*.
+
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
    permissões restritas, não faz sentido ficar tudo liberado; o objetivo é
@@ -2110,6 +2120,24 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    canvas (grid, fog, walls) stays above the map card while a card is
    entered (the cards' layer rose over it).
 
+   **As built (the tiles for a vision scene, one download a picture,
+   2026-11-18).** The game master's window cuts tiles for every scene the
+   server says `needed` (`table_fog_tiles`; one predicate, the server's: a
+   scene with vision that was never painted is included, which the window's
+   own reading of the fog it drew had left out, so its players saw no map);
+   the scene's fog, vision and players' picture only say when to ask again,
+   and a change while it works is looked at again once done. One download
+   per picture is shared by the card's copy, the anchor's hash, the grid
+   ink's brightness and the cut (`pictureBlob.ts`: one read per address,
+   shared while held, let go 20 s after the last ask and at sign-out, a
+   failed read not held). *Measured* on the first open of the test map:
+   22.83 MB in 6 downloads before, 7.61 MB in 2 after. `Cache-Control:
+   no-store` on `/f/` is left as it is (the maintainer's call). The fog
+   tool's first stroke asks to hide the map's picture only when it is not
+   already *Does not see* for every player (read through `access_get`;
+   unknown is asked). The map's loading notice is a readable notice in the
+   middle of its card at the screen's size, whatever the zoom.
+
 10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
     unlimited, `angle`; darkvision, item 11); walls stop it.
     `[DECIDED 2026-11-15] Q5` where sight is computed — **(a), on the
@@ -2468,6 +2496,18 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     side only; **every pixel of a served covered square, and the pixel
     round it, stays solid** (nothing covered is drawn lighter), what is
     served is unchanged. *Measured*: 0.4–2.3 ms per mask build.
+
+    **As built (the teleport view fixes, 2026-11-18).** "Vendo como" a token
+    in Jogar draws only the tokens that token sees (its centre's square in
+    the sight shown, never a hidden one, the token itself always;
+    `seeingAs.ts`, the server's rule). A token the game master has just put
+    on the board is selected but does not take his view. *The soft edge* is
+    a bell blur on both sides of each kind's squares, a square wide, read
+    through a soft step, so the edge runs along the middle of the staircase
+    and a round one (a token's range, a wall's shadow) no longer steps a
+    whole fine square at a time (0.05 of a square, 4 pixels a square, where
+    it was 0.28); every pixel of a covered or explored square, and the pixel
+    round it, is still solid.
 
 11. **Dynamic lighting** (light sources, darkness, darkvision, time of day).
     `[DECIDED 2026-11-15] Q10` — **(b), planned together** (the maintainer:
@@ -3014,6 +3054,25 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     text cards. Tests: `test/playCards.test.mjs`,
     `e2e/board-play-notes.spec.mjs` (desktop, a player, 390 × 844).
 
+    **As built (the fix wave, 2026-11-18).** *Where everyone is*: out of Jogar
+    a player's window says the scene its bar names, so a player in *Ver o
+    board* counts for the game master's line as in that scene, not *Em
+    outra*; a player called to a scene while her token stands in another is
+    told *Seu token está em <cena>: aqui você só vê o que o mestre mostrar*,
+    the name as she is served it. *The player window* (396731bb) asks for its
+    own files (the board's styles and fonts, PDF maps and fonts, dice
+    textures and sounds) from the site's root (`fromRoot` in `version.ts`;
+    at `/v/<token>` the relative name had come back as the page, so the board
+    drew with no styles), the server answers 404, never the page, to a name
+    with a file's extension that names no file, and the window hides the
+    app's frame so the play view covers the whole page. *The wheel* (63f2c365)
+    with Régua, Paredes, Névoa or Teleporte on: the plain wheel, Ctrl or ⌘
+    with it and a pinch zoom the board about the pointer at Jogar's rate;
+    with none on, the wheel stays Excalidraw's own. The board's search island
+    stays out of the map's way while the right panel is open (⌘F brings it
+    back). Every built-in statblock layout labels its fields in Portuguese,
+    with a test.
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden
@@ -3375,6 +3434,14 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     *Chosen in the code*: the co-game-master has the tool; Prepare only; a
     point is put on release, never under a second finger; the game master's
     view follows only his own moves.
+
+    `[DECIDED 2026-11-18]` (the maintainer: *"no teleporte o token deve mover
+    e a tela tb centralizada no token"*): on a teleport the token is drawn at
+    the landing, and the view of whoever controls it opens the other scene
+    centred on the token there; so does the game master's view when it is
+    "Vendo como" that token, its selection kept. A landing from the room
+    always wins over the place the move asked for, even at the same version
+    (a player's shadow numbers versions itself).
 
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
