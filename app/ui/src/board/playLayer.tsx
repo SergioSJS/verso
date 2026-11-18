@@ -41,6 +41,8 @@ import { turnVisionOn } from "./visionQuick";
 import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
 import { addTokenFromPicker } from "./playAdd";
+import { guardedOf, useMapGuard } from "./mapPicture";
+import { PLAYERS } from "./fog";
 import { MAC } from "../platform";
 
 type Deps = {
@@ -563,6 +565,28 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           },
         }
       : undefined;
+  // The map picture of a scene with vision or fog, kept from the players
+  // (the gate's B1): asked when vision is turned on and when Jogar opens on
+  // one, a chip in Preparar while one is readable (mapPicture.tsx).
+  const restOf = (id: string): Record<string, unknown> | undefined => {
+    const f = elements.find((e) => e.id === id && !e.isDeleted);
+    return f ? sceneOf(nodeData(f), host.lang)?.rest : undefined;
+  };
+  const sceneIds = useMemo(() => new Set(scenes.map((s) => s.id)), [scenes]);
+  const visionIds = useMemo(() => new Set(scenes.filter((s) => hasVision(s.id)).map((s) => s.id)), [scenes, elements]);
+  const guarded = useMemo(
+    () =>
+      guardedOf(
+        scenes,
+        (id) => visionIds.has(id) || (sp?.fog?.painted(id) ?? null) !== null,
+        (id) => {
+          const p = restOf(id)?.[PLAYERS];
+          return typeof p === "string" ? p : null;
+        },
+      ),
+    [scenes, elements, visionIds, sp?.fog],
+  );
+  const guard = useMapGuard({ host, active: master && !windowed && host.sight?.there() === true, guarded, scenes: sceneIds, vision: visionIds, open: shown?.id ?? null, raised: pausedNames.length > 0 });
   // The same bar, the same order, in both modes (D5; the icons of 2026-11-18).
   const modes = master ? { play: (id: string) => () => openScene(id), prepare: close } : { play: (id: string) => () => openScene(id), prepare: close, player: true };
   const callAll = wh.callAll ? { label: wh.callAll.label, title: wh.callAll.title, run: wh.callAll.run } : undefined;
@@ -703,6 +727,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       {!shown && (
         <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
       )}
+      {guard.chip}
+      {guard.box}
       {wh.notice}
       {followNote}
       <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">

@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **A map picture kept from the players in a scene with token vision:** turning vision on, or opening Play on such a scene whose map the table can still open in the folder, asks to hide the picture ("Does not see" for the table); until it is hidden, Prepare shows a warning with **Hide the picture**.
 - **A teleport point whose other end is in a paused scene:** a point the players see now leaves the token where it was and says "Tower is paused by the game master"; a hidden point lets the token stand on it, saying nothing. **Fixed:** the game master's token no longer teleports when he nudges it onto a point in Prepare, drags it with Alt or moves it with *Free move*: only a move judged by the walls in Play teleports.
 - **Fixed:** a player is no longer sent the place of a teleport point the game master shows to the players while it stands where she cannot see: a shown point reaches her only in sight, explored, or uncovered by the fog.
 - **A player's drawing refused for reaching outside her sight now says why:** "You can only draw where you can see: what reached outside your sight was dropped." An undo or redo on a board now shows in the status bar ("Undone: Skeleton 2", "Undone.", "Redone."), and a finished action's line goes away at the next action. At a table, a token made from a note a player edits (her character's sheet) gets the note's name as its public name; the game master can clear it and it stays cleared; monsters get none.

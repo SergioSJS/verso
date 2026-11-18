@@ -151,3 +151,14 @@
   .board-vision-view .board-edit-lead { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--ink-2); font-weight: 500; }
   .board-vision-view .board-edit-who { flex: 0 1 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* The map picture's guard (ADR 0121 item 9, the gate's B1, mapPicture.tsx):
+   its question over Preparar and Jogar alike, and the chip that stays in
+   Preparar while the players can still open a scene's map picture. */
+.board-map-guard-ask, .board-map-guard-chip { position: absolute; z-index: 45; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .6rem; padding: .55rem .75rem; border-radius: 10px; border: 1px solid color-mix(in oklch, var(--seal) 40%, var(--ink-3)); background: var(--paper); color: var(--ink); font: .84rem/1.35 var(--ui); box-shadow: 0 10px 30px -12px oklch(0% 0 0 / .5); }
+.board-map-guard-ask { left: 50%; bottom: 1rem; transform: translateX(-50%); width: min(40rem, calc(100% - 1.5rem)); background: var(--seal-wash); }
+.board-map-guard-acts { display: flex; gap: .4rem; margin-left: auto; }
+.board-map-guard-chip { left: .75rem; bottom: .9rem; z-index: 34; max-width: min(30rem, calc(100% - 1.5rem)); padding: .35rem .5rem .35rem .65rem; border-color: oklch(62% 0.15 65); background: color-mix(in oklch, oklch(82% 0.14 80) 35%, var(--paper)); }
+.board-map-guard-chip.is-raised { bottom: 4.2rem; }
+.board-map-guard-chip .vtt-ico { color: oklch(52% 0.15 60); }
+.board-map-guard-text { flex: 1 1 12rem; min-width: 0; }

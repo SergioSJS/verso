@@ -250,8 +250,10 @@ export type BoardHost = {
    *  scene with fog set to "Does not see" for the table through the one
    *  access model (false: not done, said). Absent where nobody hides.
    *  `hidden`: whether the picture is "Does not see" for every player
-   *  already (then the first stroke asks nothing); false when unknown. */
-  fogPicture?: { hide: (path: string) => Promise<boolean>; hidden?: (path: string) => Promise<boolean> };
+   *  already (then the first stroke asks nothing); false when unknown.
+   *  `changed`: told when the table's access may have changed (a hide, a
+   *  release); returns its undo. */
+  fogPicture?: { hide: (path: string) => Promise<boolean>; hidden?: (path: string) => Promise<boolean>; changed?: (then: () => void) => () => void };
   /** A fogged map's tiles (ADR 0121 item 9, T11b): a table's on a server.
    *  A player's `map` and `tiles` (masked on the server); the game master's
    *  `state` and `put` (his device cuts and uploads). Each throws when the

@@ -1,0 +1,62 @@
+// The map picture of a scene with vision or fog kept from the players (ADR
+// 0121 item 9, Q6b; the gate of 2026-11-18, B1), the parts with no DOM:
+// which scenes are guarded and with which pictures, which of them the
+// players can still read, which scenes were just given vision, and the
+// words in both languages.
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/mapPictureModel.ts", "src/board/mapPictureStrings.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/mapPicture",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const m = await import("./.bundles/mapPicture/mapPictureModel.mjs");
+const { mapGuardStrings } = await import("./.bundles/mapPicture/mapPictureStrings.mjs");
+
+const scenes = [
+  { id: "cripta", name: "Cripta", map: { file: "Mapas/Cripta.png" } },
+  { id: "torre", name: "Torre", map: { file: "Mapas/Torre.png" } },
+  { id: "praia", name: "Praia", map: null },
+  { id: "vila", name: "Vila", map: { file: "Mapas/Vila.png" } },
+];
+
+describe("The map picture's guard", () => {
+  test("a scene with vision or fog and a map is guarded, with its players' picture", () => {
+    const covers = (id) => id !== "vila";
+    const players = (id) => (id === "torre" ? "Mapas/Torre jogadores.png" : null);
+    assert.deepEqual(m.guardedOf(scenes, covers, players), [
+      { id: "cripta", name: "Cripta", paths: ["Mapas/Cripta.png"] },
+      { id: "torre", name: "Torre", paths: ["Mapas/Torre.png", "Mapas/Torre jogadores.png"] },
+    ]);
+  });
+  test("readable: a picture the players can still open; unknown is not counted", () => {
+    const g = m.guardedOf(scenes, () => true, () => null);
+    const hidden = new Map([["Mapas/Cripta.png", false], ["Mapas/Torre.png", true]]);
+    assert.deepEqual(m.readableOf(g, hidden).map((x) => x.id), ["cripta"]);
+    assert.deepEqual(m.readableOf(g, new Map()), []);
+  });
+  test("vision just turned on: a scene there before without it; none on the first look, none for a scene new to the board", () => {
+    const was = (scenes, vision) => ({ scenes: new Set(scenes), vision: new Set(vision) });
+    assert.deepEqual(m.turnedOn(null, new Set(["cripta"])), []);
+    assert.deepEqual(m.turnedOn(was(["cripta", "torre"], ["cripta"]), new Set(["cripta", "torre"])), ["torre"]);
+    assert.deepEqual(m.turnedOn(was(["cripta"], ["cripta"]), new Set()), []);
+    // The board read after a first look with nothing in it: no scene was there.
+    assert.deepEqual(m.turnedOn(was([], []), new Set(["cripta"])), []);
+  });
+  test("the words name the scene, in both languages", () => {
+    const pt = mapGuardStrings("pt-BR");
+    const en = mapGuardStrings("en");
+    assert.match(pt.ask("Cripta"), /^Em Cripta .*escondê-la deles agora\?/);
+    assert.match(en.ask("Crypt"), /^In Crypt .*hide it from them now\?/);
+    assert.equal(pt.warn("Cripta, Torre"), "Os jogadores ainda abrem a figura do mapa de Cripta, Torre na pasta.");
+    assert.equal(en.warn("Crypt"), "Players can still open the map picture of Crypt in the folder.");
+    assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
+  });
+});

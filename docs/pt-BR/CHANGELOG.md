@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **A figura do mapa longe dos jogadores numa cena com visão dos tokens:** ligar a visão, ou abrir Jogar numa cena assim cujo mapa a mesa ainda abre na pasta, pergunta se deve esconder a figura (“Não vê” para a mesa); enquanto ela não for escondida, Preparar mostra um aviso com **Esconder a figura**.
 - **Um ponto de teleporte cujo outro lado está numa cena pausada:** um ponto que os jogadores veem agora deixa o token onde estava e avisa "Torre está pausada pelo mestre"; um ponto escondido deixa o token parado em cima dele, sem dizer nada. **Corrigido:** o token do mestre não se teleporta mais quando ele o empurra para um ponto em Preparar, arrasta com Alt ou move com *Mover livre*: só um movimento julgado pelas paredes no Jogar teleporta.
 - **Corrigido:** a jogadora não recebe mais o lugar de um ponto de teleporte que o mestre mostra aos jogadores enquanto ele está onde ela não enxerga: um ponto visível só chega a ela à vista, explorado ou descoberto pela névoa.
 - **O desenho de uma jogadora recusado por passar da visão dela agora diz o porquê:** "Você só pode desenhar onde enxerga: o que saía da sua visão foi descartado." Desfazer ou refazer no quadro agora aparece na barra de status ("Desfeito: Esqueleto 2", "Desfeito.", "Refeito."), e a linha de uma ação terminada some na ação seguinte. Numa mesa, o token feito de uma nota que um jogador edita (a ficha do personagem) recebe o nome da nota como nome público; o mestre pode apagá-lo e ele continua vazio; monstros não recebem nenhum.

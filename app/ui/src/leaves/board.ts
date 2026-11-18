@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import { listen } from "@tauri-apps/api/event";
 import { boardDoors } from "../play/doors";
 import { boardPause } from "../play/scenePause";
 import { boardWhere } from "../play/where";
@@ -422,6 +423,11 @@ export class BoardLeaf extends TextLeaf {
           const got = await commands.accessGet([listed(path)]);
           const set = got.status === "ok" ? got.data[0]?.set : undefined;
           return set !== undefined && set.whole === "none" && set.rows.every((r) => r.level === "none");
+        },
+        // The access heard changing (campaign.ts hears the same events).
+        changed: (then) => {
+          const stops = ["access-changed", "campaign-changed"].map((name) => listen(name, () => then()));
+          return () => void Promise.all(stops).then((fs) => fs.forEach((f) => f()));
         },
       },
       web: {

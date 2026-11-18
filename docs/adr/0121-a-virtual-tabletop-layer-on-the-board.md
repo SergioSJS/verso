@@ -2241,6 +2241,29 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     `[DECIDED 2026-11-15] Q5b` **when** — **both, configurable** (the
     maintainer: *"ambos, configurável, ah, deveria ser possível mover ou com
     as setas ou com wasd"*): a scene setting chooses **on drop** or **live
+   **As built (the gate's B1, 2026-11-18): the picture of a scene with
+   vision.** The question "hide the map's picture?" was asked only by the
+   fog tool's first stroke; since vision alone covers a scene (Status 11,
+   2026-11-18) nobody paints fog, so a table made from a folder whose maps
+   the table sees left the whole picture readable in her tree while the
+   board served her masked tiles. Checked first on the QA server
+   (`192.168.3.150:7344`, read only): there the player's `GET
+   /f/<folder>/Mapas/Cripta dos Sussurros.png` answered 404, the picture's
+   own access being "Does not see" already (set earlier) though the scene
+   has `vision: {}` and no fog; a fresh table would not have been. The
+   same mechanism, no second server rule (one `may()` answer): the
+   picture's access is set "Does not see" for the table through
+   `host.fogPicture` (`board/mapPicture.tsx`, `mapPictureModel.ts`). The
+   game master at a table on a server is asked when any change of the board
+   gives a scene vision (the quick switch, the scene's dialog) and when he
+   opens Jogar on a scene with vision or painted fog whose map picture (or
+   players' picture) the table can still open (*Agora não* keeps it, not
+   asked again on opening it until the board is opened again); in Preparar
+   a chip stays while one is readable, with *Esconder a figura*. Who sees a
+   picture is asked again when the access changes (`access-changed`,
+   `campaign-changed`). `test/mapPicture.test.mjs`,
+   `e2e/board-map-picture.spec.mjs`.
+
     during the drag** (**on drop by default, DECIDED 2026-11-17**; unlimited sight allowed with no forced range, measured on VM 107, a warning to the game master if heavy — decided the same day). Live, the drag's
     positions (a presence, Q14) are fed to the sight function at most 5
     times a second per account (Q19), and the drop is still the one edit.
