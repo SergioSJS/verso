@@ -286,6 +286,10 @@ pub const REFUSED: &[&str] = &[
     "read_link_revoke",
     "read_link_secrets",
     "log_read",
+    // Solo play's sight (ADR 0121 item 10, no server): the app's own, over
+    // a folder of this computer; never a phone's, whose sight is a table's.
+    "board_solo_sight",
+    "board_solo_clear",
     "table_clear",
     "table_play",
     "table_sound",

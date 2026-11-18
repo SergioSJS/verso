@@ -371,7 +371,7 @@ fn a_question_on_a_connection_closed_between_questions_fails_at_once() {
 /// answers pings — it reads, and its WebSocket answers on its own — or
 /// reads nothing more, as a server whose machine went away without
 /// closing the connection.
-fn a_server_that(answers: bool) -> verso_core::servers::ServerLogin {
+pub(super) fn a_server_that(answers: bool) -> verso_core::servers::ServerLogin {
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;
 

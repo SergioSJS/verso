@@ -216,6 +216,8 @@
     "allow-table-ghost-remove",
     "allow-table-sight-view",
     "allow-table-sight-drag",
+    "allow-board-solo-sight",
+    "allow-board-solo-clear",
     "allow-campaign-invite",
     "allow-server-sign-in",
     "allow-server-sign-in-page",

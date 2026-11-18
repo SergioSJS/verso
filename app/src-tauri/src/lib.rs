@@ -88,6 +88,7 @@ mod server_copy;
 mod session;
 mod shared;
 mod shares;
+mod solo;
 mod storage;
 mod sync;
 mod sync_commands;
@@ -847,6 +848,8 @@ macro_rules! commands_for {
                 table_play::table_ghost_remove,
                 table_play::table_sight_view,
                 table_play::table_sight_drag,
+                solo::board_solo_sight::<$runtime>,
+                solo::board_solo_clear::<$runtime>,
                 server_sign_in::<$runtime>,
                 server_sign_in_page,
                 server_accounts,
@@ -1429,6 +1432,8 @@ mod tests_pick;
 mod tests_remote;
 #[cfg(test)]
 mod tests_shares;
+#[cfg(test)]
+mod tests_solo;
 #[cfg(test)]
 mod tests_sync;
 #[cfg(test)]

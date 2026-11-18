@@ -208,6 +208,8 @@ fn main() {
         "table_ghost_remove",
         "table_sight_view",
         "table_sight_drag",
+        "board_solo_sight",
+        "board_solo_clear",
         "server_sign_in",
         "server_sign_in_page",
         "server_accounts",

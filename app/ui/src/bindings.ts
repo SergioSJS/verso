@@ -980,6 +980,23 @@ export const commands = {
 	 */
 	tableSightDrag: (table: string | null, board: string, token: string, x: number | null, y: number | null, end: boolean | null) => typedError<SightDrag, ContractError>(__TAURI_INVOKE("table_sight_drag", { table, board, token, x, y, end })),
 	/**
+	 *  A scene's view in solo play (ADR 0121 item 10, no server): `elements`
+	 *  is the scene's elements as the window holds them (a JSON array: its
+	 *  frame, its tokens' cards, its fog items; 4 MB and 20,000 at most).
+	 *  `explore` is the party's view with what it explored written; without it
+	 *  and with no `token`, the party's outline, nothing written; a `token`,
+	 *  that token's view, nothing written. `path` is a board of the open
+	 *  folder. Refused on a window on a server's folder.
+	 */
+	boardSoloSight: (path: string, scene: string, elements: string, token: string | null, explore: boolean) => typedError<SoloSight, ContractError>(__TAURI_INVOKE("board_solo_sight", { path, scene, elements, token, explore })),
+	/**
+	 *  A scene's solo memory cleared (ADR 0121 item 10, no server): `reset`
+	 *  lets go of what was explored and the ghosts, `forget` of what was
+	 *  explored only, `ghost` of one token's ghost. How many kept things went.
+	 *  Refused on a window on a server's folder.
+	 */
+	boardSoloClear: (path: string, scene: string, clear: SoloClear) => typedError<number, ContractError>(__TAURI_INVOKE("board_solo_clear", { path, scene, clear })),
+	/**
 	 *  Sign in to a server through the browser (`gh auth login`'s way): the
 	 *  server gives a code, which the window copies to the clipboard before it
 	 *  opens the server's page (`server_sign_in_page`), where the person
@@ -5150,6 +5167,39 @@ export type Skipped = {
 export type SkippedPick = {
 	name: string,
 	reason: PickSkip,
+};
+
+/**  What `board_solo_clear` lets go of a scene's memory. */
+export type SoloClear = 
+/**  What was explored and the ghosts. */
+{ kind: "reset" } | 
+/**  What was explored only. */
+{ kind: "forget" } | 
+/**  The ghost of one token. */
+{ kind: "ghost"; token: string };
+
+/**
+ *  What `board_solo_sight` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner, `cols` × `rows`), as
+ *  the bits of a served fog — packed eight to a byte, the first square in
+ *  the lowest bit, deflated (zlib) in base64 — the ghosts, and the tokens
+ *  to draw.
+ */
+export type SoloSight = {
+	scene: string,
+	step: number | null,
+	cols: number,
+	rows: number,
+	/**  The squares covered: painted, or neither in sight nor explored. */
+	covered: string,
+	/**  The squares in sight now. */
+	sight: string,
+	ghosts: SightGhost[],
+	/**
+	 *  The ids of the tokens to draw: the party's always (in a token's
+	 *  view of one not of the party, that token), others while in sight.
+	 */
+	seen: string[],
 };
 
 /**  One thing that crossed. */
