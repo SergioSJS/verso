@@ -261,7 +261,6 @@ test("the co-game-master switch in the table's players list (09)", async ({ app,
   const dialog = page.getByRole("dialog", { name: /^Mesa da pasta/ });
   await expect(dialog).toBeVisible();
   const t = dialog.getByRole("table", { name: "Jogadores da mesa e o que cada um pode fazer" });
-  await t.getByRole("button", { name: /^Bia tem \d de 4 direitos/ }).click();
   const sw = dialog.getByRole("switch", { name: "Bia é co-mestre da mesa" });
   await expect(sw).toBeVisible();
   await sw.focus();
