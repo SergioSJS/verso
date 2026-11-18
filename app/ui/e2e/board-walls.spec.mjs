@@ -74,7 +74,7 @@ async function openEditor(page, phone) {
     await expect(verb).toBeVisible();
     await verb.click();
   } else {
-    await page.getByTestId("board-tool-walls").click();
+    await page.getByTestId("board-scene-bar-walls-edit").click();
   }
   await expect(page.getByTestId("board-walls")).toBeVisible();
 }
@@ -223,8 +223,8 @@ test("a door's state is the server's at a table: one small message per toggle, t
 test("a player is offered no wall editor", async ({ app, page }) => {
   await furnishTable(app, "?vault=empty&table=player");
   await openBoard(app, "Mundo/Cena.canvas", WALLS);
-  await expect(page.getByTestId("board-tool-ruler")).toBeVisible();
-  await expect(page.getByTestId("board-tool-walls")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-ruler")).toBeVisible();
+  await expect(page.getByTestId("board-scene-bar-walls-edit")).toHaveCount(0);
   // Nor the walls drawn outside the editor, nor a door to click, nor the scene's bar.
   await expect(page.locator(".board-door")).toHaveCount(0);
   await expect(page.getByTestId("board-scene-bar")).toHaveCount(0);

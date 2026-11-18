@@ -62,7 +62,7 @@ async function openBoard(app, path, map) {
 test("the game master covers, paints a cell by the keys and reveals all", async ({ app, page }) => {
   const path = "Cena.canvas";
   await openBoard(app, path, true);
-  await page.getByTestId("board-tool-fog").click();
+  await page.getByTestId("board-scene-bar-fog").click();
   await expect(page.getByTestId("board-fog")).toBeVisible();
   await page.getByTestId("board-fog-cover").click();
   await page.getByTestId("board-fog-shape-rect").click();
@@ -95,8 +95,8 @@ test("the game master covers, paints a cell by the keys and reveals all", async 
 
 test("a scene with no map picture is offered no fog", async ({ app, page }) => {
   await openBoard(app, "Cena.canvas", false);
-  await expect(page.getByTestId("board-tool-walls")).toBeVisible();
-  await expect(page.getByTestId("board-tool-fog")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-walls-edit")).toBeVisible();
+  await expect(page.getByTestId("board-scene-bar-fog")).toHaveCount(0);
 });
 
 /** A player's squares of the scene: its right half covered (50 units each). */
@@ -137,6 +137,9 @@ test("a player's own drawing in a fogged scene is drawn over the map's tiles, no
   await app.folderChanged(["Mundo/Cena.canvas"], true);
   await app.quickOpen("Cena");
   await app.boardReady();
+  // A table player lands in Play (decided 2026-11-17); this is her board.
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  await page.getByTestId("board-play-prepare").click();
   await app.settledView();
   // The tiles are drawn beneath the cards, above Excalidraw's own drawing…
   const slot = page.locator(".board-fog-map-slot").filter({ has: page.getByTestId("board-fog-map") });

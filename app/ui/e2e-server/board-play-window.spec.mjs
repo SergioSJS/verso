@@ -130,7 +130,7 @@ test("the game master opens the player window for Bruno: his scene, nothing hidd
 
     // The game master looks at the corner of the scene he wants the screen on.
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: -1900, scrollY: -1400, zoom: { value: 1 } } }));
-    const button = gm.getByTestId("board-tool-window");
+    const button = gm.getByTestId("board-scene-bar-window");
     await expect(button).toBeVisible({ timeout: 30_000 });
     const [window2] = await Promise.all([gm.context().waitForEvent("page", { timeout: 30_000 }), (async () => {
       await button.click();
@@ -145,7 +145,7 @@ test("the game master opens the player window for Bruno: his scene, nothing hidd
     const stage = window2.getByTestId("board-play-stage");
     await expect(stage).toBeVisible({ timeout: 60_000 });
     await expect(window2.getByTestId("board-play-as")).toHaveText("Vendo como Bruno");
-    await expect(window2.getByTestId("board-play-close")).toHaveCount(0);
+    await expect(window2.getByTestId("board-play-prepare")).toHaveCount(0);
     await expect(window2.getByTestId("board-play-full")).toBeVisible();
     await expect(window2.getByTestId("board-play-token")).toHaveCount(1);
     const html = await window2.content();
@@ -156,7 +156,7 @@ test("the game master opens the player window for Bruno: his scene, nothing hidd
     const scroll = async () => (await stage.getAttribute("data-scroll")).split(",").map(Number);
     const z0 = await zoom();
     const s0 = await scroll();
-    await gm.getByTestId("board-tool-bring").click();
+    await gm.getByTestId("board-scene-bar-bring").click();
     await expect(window2.getByTestId("board-bring-said")).toHaveText("O mestre moveu a sua visão.", { timeout: 20_000 });
     await expect.poll(async () => (await zoom()) > z0 * 1.2 && Math.abs((await scroll())[0] - s0[0]) > 50, { timeout: 15_000 }).toBe(true);
     const html2 = await window2.content();

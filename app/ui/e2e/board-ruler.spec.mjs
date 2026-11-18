@@ -72,7 +72,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
         await expect(verb).toBeVisible();
         await verb.click();
       } else {
-        await page.getByTestId("board-tool-ruler").click();
+        await page.getByTestId("board-scene-bar-ruler").click();
       }
       const layer = page.getByTestId("board-ruler");
       await expect(layer).toBeVisible();
@@ -121,13 +121,13 @@ for (const size of [null, { width: 390, height: 844 }]) {
 
 test("a board with no scene has no ruler", async ({ app, page }) => {
   await openBoard(app, [CARD]);
-  await expect(page.getByTestId("board-tool-ruler")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-ruler")).toHaveCount(0);
 });
 
 test("a ruler is told to the room as a scene and points, put down with Done, and a friend's is drawn", async ({ app, page }) => {
   await openBoard(app, [GROUP, CARD], { live: true });
   await app.settledView();
-  await page.getByTestId("board-tool-ruler").click();
+  await page.getByTestId("board-scene-bar-ruler").click();
   const a = await onPage(page, 125, 125);
   const b = await onPage(page, 275, 125);
   await page.mouse.move(a.x, a.y);

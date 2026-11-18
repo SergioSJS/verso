@@ -1,0 +1,196 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Prepare and Play (ADR 0121, the table's redesign, P0), against the harness:
+// - on the board a token is never "entered" and Excalidraw draws no resize or
+//   rotation handle for it: the mechanism (its `croppingElementId` naming the
+//   token) is held here, so a later Excalidraw that changes it fails this
+//   spec, not a game; a drag from where a corner handle would be resizes
+//   nothing;
+// - in Play a click selects a token and shows its panel, a second click soon
+//   after opens its sheet beside the table, Esc lets go of the selection and
+//   never leaves Play, Preparar does; a token far smaller than a finger is
+//   still hit by one;
+// - a table player opens the board straight into Play, and her Play has no
+//   door, no wall and no hidden token (the canary of P0-4);
+// - on a phone Play's bar keeps its verbs (the rest behind "Mais", in the same
+//   order) and a token's panel is a sheet with its way out.
+
+import { test, expect } from "./fixtures.mjs";
+
+const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
+const WALLS = { version: 1, segments: [{ id: "zqwall", line: [700, 0, 700, 1000] }, { id: "zqdoor", line: [700, 420, 700, 490], door: { secret: true } }] };
+const GROUP = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, grid: GRID, walls: WALLS } } };
+const NOTE = "---\ntipo: personagem\n---\n# Heroína\n";
+const GOB = "---\ntipo: criatura\n---\n# Zqgoblin\n";
+
+const board = (dir) => ({
+  nodes: [
+    GROUP,
+    { id: "t1", type: "file", file: `${dir}Heroina.md`, x: 140, y: 140, width: 70, height: 70, verso: { token: { size: 1, name: "Heroína" } } },
+    { id: "zqhidden", type: "file", file: `${dir}Goblin.md`, x: 980, y: 420, width: 70, height: 70, color: "1", verso: { token: { size: 1 }, secret: true } },
+  ],
+  edges: [],
+});
+
+function layout(value, depth = 0) {
+  const scalar = (v) => v === null || typeof v !== "object";
+  const tab = (n) => "\t".repeat(n);
+  if (Array.isArray(value)) {
+    if (value.every(scalar)) return `[${value.map((v) => layout(v, depth + 1)).join(",")}]`;
+    return `[\n${value.map((v) => tab(depth + 1) + layout(v, depth + 1)).join(",\n")}\n${tab(depth)}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value);
+    if (entries.every(([, v]) => scalar(v))) return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",")}}`;
+    return `{\n${entries.map(([k, v]) => `${tab(depth + 1)}${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",\n")}\n${tab(depth)}}`;
+  }
+  return JSON.stringify(value);
+}
+
+async function openBoard(app, dir = "") {
+  await app.writeOutside(`${dir}Heroina.md`, NOTE);
+  await app.writeOutside(`${dir}Goblin.md`, GOB);
+  await app.writeOutside(`${dir}Cena.canvas`, layout(board(dir)));
+  await app.folderChanged([`${dir}Heroina.md`, `${dir}Goblin.md`, `${dir}Cena.canvas`], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+}
+
+async function furnishTable(app, who) {
+  await app.open(`?vault=empty&table=${who}`);
+  await app.page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    c.notes.set("Mundo/Heroina.md", { path: "Mundo/Heroina.md", released: true, secret_name: false, grant: { kind: "group" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+  });
+}
+
+const state = (page) =>
+  page.evaluate(() => {
+    const s = window.__VERSO_TEST__.board.getAppState();
+    const t = window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1");
+    return { cropping: s.croppingElementId ?? null, entered: s.activeEmbeddable?.state === "active", w: t.width, h: t.height, angle: t.angle, selected: Object.keys(s.selectedElementIds) };
+  });
+
+test.describe("on the board (Prepare)", () => {
+  test("a token is never entered, and shows no handle: a drag from a corner resizes nothing", async ({ app, page }, info) => {
+    test.skip(info.project.name !== "chromium" && info.project.name !== "webkit", "a mouse's handles");
+    await app.open("");
+    await openBoard(app);
+    const c = await app.centerOf("t1");
+    await page.mouse.click(c.x, c.y);
+    await expect.poll(() => state(page)).toMatchObject({ cropping: "t1", entered: false, selected: ["t1"] });
+    await expect(page.getByTestId("board-token-panel")).toBeVisible();
+    // Excalidraw's shape properties never show for a token.
+    await expect(page.locator(".board-canvas .selected-shape-actions-container")).toBeHidden();
+    // A second click, as Excalidraw enters an embeddable: still not entered.
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(200);
+    expect((await state(page)).entered).toBe(false);
+    // Where the south-east handle would be: a drag there resizes nothing.
+    const v = await app.view();
+    const corner = await app.toPage(140 + 70 + 6 / v.zoom, 140 + 70 + 6 / v.zoom);
+    await page.mouse.move(corner.x, corner.y);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 60, corner.y + 60, { steps: 5 });
+    await page.mouse.up();
+    const after = await state(page);
+    expect([after.w, after.h, after.angle]).toEqual([70, 70, 0]);
+    // A double click opens the token's sheet beside the board.
+    await page.mouse.dblclick(c.x, c.y);
+    await expect(page.locator(".leaf:not([hidden])", { hasText: "Heroína" }).first()).toBeVisible();
+  });
+});
+
+for (const size of [null, { width: 390, height: 844 }]) {
+  test.describe(size ? "Play on a phone" : "Play on a desktop", () => {
+    if (size) test.use({ viewport: size, hasTouch: true });
+    const phone = size !== null;
+
+    test("a click selects a token and shows its panel; Esc lets it go and stays; Preparar leaves", async ({ app, page }) => {
+      await app.open("");
+      await openBoard(app);
+      if (phone) await app.boardVerb("play", "board-scene-bar-play");
+      else await page.getByTestId("board-scene-bar-play").click();
+      const play = page.getByTestId("board-play");
+      await expect(play).toBeVisible();
+      await expect(page.getByTestId("board-play-prepare")).toBeVisible();
+      // No Excalidraw over Play: its toolbar is under it.
+      const t = page.locator('[data-testid="board-play-token"][data-token="t1"]');
+      const b = await t.boundingBox();
+      if (phone) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      const panel = play.getByTestId("board-token-panel");
+      await expect(panel).toBeVisible();
+      await expect(panel).toContainText("Heroina");
+      await expect(t).toHaveAttribute("aria-pressed", "true");
+      if (phone) {
+        // A sheet at the foot, with its way out.
+        const box = await panel.boundingBox();
+        expect(box.y + box.height).toBeGreaterThan(844 * 0.8);
+        await panel.getByTestId("board-token-panel-close").click();
+        await expect(panel).toBeHidden();
+      } else {
+        await page.keyboard.press("Escape");
+        await expect(panel).toBeHidden();
+      }
+      await expect(play).toBeVisible();
+      // A token smaller than a fingertip on screen is still hit (44 px on touch, 28 with a mouse).
+      await page.getByTestId("board-play-stage").focus();
+      const z = async () => Number(await page.getByTestId("board-play-stage").getAttribute("data-zoom"));
+      for (let i = 0; i < 12 && (await z()) * 70 > 12; i++) await page.keyboard.press("-");
+      const small = await t.boundingBox();
+      expect(small.width).toBeLessThan(16);
+      const off = { x: small.x + small.width / 2 + 11, y: small.y + small.height / 2 };
+      if (phone) await page.touchscreen.tap(off.x, off.y);
+      else await page.mouse.click(off.x, off.y);
+      await expect(panel).toBeVisible();
+      // Preparar gives the board back.
+      await page.getByTestId("board-play-prepare").click();
+      await expect(play).toBeHidden();
+    });
+
+    test("the game master's Play has the walls switch, the doors and the quick fog verbs", async ({ app, page }) => {
+      await furnishTable(app, "owner");
+      await openBoard(app, "Mundo/");
+      if (phone) await app.boardVerb("play", "board-scene-bar-play");
+      else await page.getByTestId("board-scene-bar-play").click();
+      await expect(page.getByTestId("board-play")).toBeVisible();
+      await expect(page.getByTestId("board-play-walls")).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator(".board-play .board-door")).toHaveCount(1);
+      await page.getByTestId("board-play-walls").click();
+      await expect(page.locator(".board-play .board-door")).toHaveCount(0);
+      await page.getByTestId("board-play-walls").click();
+      await expect(page.locator(".board-play .board-door")).toHaveCount(1);
+      // The hidden token: drawn for him, dimmed, said.
+      await expect(page.locator('[data-testid="board-play-token"][data-token="zqhidden"]')).toHaveClass(/is-hidden/);
+      await expect(page.getByTestId("board-play-pause")).toBeVisible();
+    });
+
+    test("a table player lands in Play; nothing of a wall, a door or a hidden token is in its page", async ({ app, page }) => {
+      await furnishTable(app, "player");
+      await openBoard(app, "Mundo/");
+      const play = page.getByTestId("board-play");
+      await expect(play).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId("board-play-prepare")).toHaveAccessibleName(/Ver o board/);
+      await expect(page.locator('[data-testid="board-play-token"][data-token="t1"]')).toBeVisible();
+      // The canary: no door, no wall's switch, no hidden token, no word of them.
+      await expect(page.locator(".board-play .board-door, .board-play [data-door]")).toHaveCount(0);
+      await expect(page.getByTestId("board-play-walls")).toHaveCount(0);
+      await expect(page.getByTestId("board-play-fog")).toHaveCount(0);
+      await expect(play.locator('[data-token="zqhidden"]')).toHaveCount(0);
+      const html = await play.evaluate((e) => e.outerHTML);
+      for (const w of ["zqwall", "zqdoor", "zqhidden", "Zqgoblin"]) expect(html).not.toContain(w);
+      // "Ver o board" leaves, and Play is not forced on her again.
+      await page.getByTestId("board-play-prepare").click();
+      await expect(play).toBeHidden();
+      await page.waitForTimeout(500);
+      await expect(play).toBeHidden();
+    });
+  });
+}

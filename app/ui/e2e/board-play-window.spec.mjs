@@ -81,10 +81,10 @@ test("the window opens the scene by itself, with no way back to a board, saying 
   const vp = page.viewportSize();
   expect(Math.round(box.width)).toBe(vp.width);
   expect(Math.round(box.height)).toBe(vp.height);
-  await expect(page.getByTestId("board-play-close")).toHaveCount(0);
-  await expect(page.getByTestId("board-tool-play")).toHaveCount(0);
-  await expect(page.getByTestId("board-tool-bring")).toHaveCount(0);
-  await expect(page.getByTestId("board-tool-window")).toHaveCount(0);
+  await expect(page.getByTestId("board-play-prepare")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-play")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-bring")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-window")).toHaveCount(0);
   await expect(page.getByTestId("board-play-bring")).toHaveCount(0);
   // Esc gives nothing back: there is no board to give.
   await page.getByTestId("board-play-stage").focus();
@@ -155,7 +155,7 @@ test("a plain board window (not the player window) keeps its own play view and i
   await app.quickOpen("Cena");
   await app.boardReady();
   await expect(page.getByTestId("board-play")).toHaveCount(0);
-  await expect(page.getByTestId("board-tool-play")).toBeVisible();
+  await expect(page.getByTestId("board-scene-bar-play")).toBeVisible();
   // Outside a table on a server there is no player to choose: no button for it.
-  await expect(page.getByTestId("board-tool-window")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-window")).toHaveCount(0);
 });

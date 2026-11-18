@@ -108,7 +108,7 @@ test("a player annotates inside a scene, never the game master's items, and his 
 
     // His switch off, in the scene's dialog: refused with T10's words.
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
-    await gm.getByTestId("board-tool-scene").click();
+    await gm.getByTestId("board-scene-bar-settings").click();
     await gm.getByTestId("board-scene-annotate").uncheck();
     await gm.getByTestId("board-scene-apply").click();
     await expect
@@ -121,7 +121,7 @@ test("a player annotates inside a scene, never the game master's items, and his 
 
     // He clears the players' annotations: hers leaves her board.
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
-    await gm.getByTestId("board-tool-scene").click();
+    await gm.getByTestId("board-scene-bar-settings").click();
     await expect(gm.getByTestId("board-scene-clear")).toHaveText("Limpar 1 anotação dos jogadores");
     await gm.getByTestId("board-scene-clear").click();
     await gm.getByTestId("board-scene-clear-yes").click();
@@ -171,7 +171,7 @@ test("a player who only sees the board annotates inside the scene, and nothing o
     expect((await rectangles(gm)).length).toBe(1);
     // His switch off: her board is read-only again.
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
-    await gm.getByTestId("board-tool-scene").click();
+    await gm.getByTestId("board-scene-bar-settings").click();
     await gm.getByTestId("board-scene-annotate").uncheck();
     await gm.getByTestId("board-scene-apply").click();
     await expect.poll(() => bia.page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled), { timeout: 30_000 }).toBe(true);

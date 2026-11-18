@@ -113,7 +113,7 @@ test("a player is served a fogged map only as tiles, never a pixel under the fog
     const ok = await ana.page.evaluate(async (id) => (await fetch(`/f/${encodeURIComponent(id)}/mapa.png`)).status, folder.id);
     expect(ok).not.toBe(200);
     // And her play view: the fog drawn over the same tiles, still no red.
-    await ana.page.getByTestId("board-tool-play").click();
+    await ana.page.getByTestId("board-scene-bar-play").click();
     await expect(ana.page.getByTestId("board-play")).toBeVisible();
     await expect(ana.page.locator('[data-testid="board-play"] [data-testid="board-fog-map"]')).toBeVisible({ timeout: 30_000 });
     await expect.poll(async () => (await pixels(ana.page, '[data-testid="board-play"]')).green, { timeout: 30_000 }).toBeGreaterThan(1_000);

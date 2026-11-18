@@ -143,9 +143,9 @@ test("the scene's bar opens its settings, ordered by what is changed most; the t
   await page.getByTestId("board-scene-width-3").click();
   await page.getByTestId("board-scene-apply").click();
   await bySave(async () => (await nodeOf(app, "cena")).verso.scene.grid.width === 3);
-  // Nothing selected: the toolbar's "Cena e grade…" opens the scene in view.
+  // Nothing selected: the scene's bar's "Grade…" opens the scene.
   await app.select();
-  await page.getByTestId("board-tool-scene").click();
+  await page.getByTestId("board-scene-bar-settings").click();
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId("board-scene-width-3")).toHaveAttribute("aria-pressed", "true");
 });

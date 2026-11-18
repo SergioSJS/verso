@@ -132,13 +132,13 @@ test("the game master brings a player to a place and nothing hidden is told; the
     await expect.poll(async () => (await scene(bruno.page)).map((e) => e.id).includes("t-face"), { timeout: 30_000 }).toBe(true);
 
     // The player has no button to bring everyone; the game master has.
-    await expect(bruno.page.getByTestId("board-tool-bring")).toHaveCount(0);
-    await expect(gm.getByTestId("board-tool-bring")).toBeVisible();
+    await expect(bruno.page.getByTestId("board-scene-bar-bring")).toHaveCount(0);
+    await expect(gm.getByTestId("board-scene-bar-bring")).toBeVisible();
 
     // The game master looks at a far corner of the scene and brings everyone there.
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: -1900, scrollY: -1400, zoom: { value: 1 } } }));
     const home = await view(bruno.page);
-    await gm.getByTestId("board-tool-bring").click();
+    await gm.getByTestId("board-scene-bar-bring").click();
     await expect(bruno.page.getByTestId("board-bring-said")).toHaveText("O mestre moveu a sua visão.", { timeout: 15_000 });
     await expect
       .poll(
@@ -163,7 +163,7 @@ test("the game master brings a player to a place and nothing hidden is told; the
     await expect.poll(async () => Math.abs((await view(bruno.page)).x - home.x) < 1, { timeout: 15_000 }).toBe(true);
 
     // The play view of each is what the board serves each: the hidden card and the note's name are never there for Bruno.
-    await bruno.page.getByTestId("board-tool-play").click();
+    await bruno.page.getByTestId("board-scene-bar-play").click();
     await expect(bruno.page.getByTestId("board-play")).toBeVisible();
     await expect(bruno.page.getByTestId("board-play-token")).toHaveCount(1);
     expect(await bruno.page.getByTestId("board-play").innerText()).not.toContain("Barao");

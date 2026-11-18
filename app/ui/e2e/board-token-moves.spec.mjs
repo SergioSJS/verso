@@ -48,13 +48,15 @@ async function openBoard(app, dir = "") {
 }
 
 async function openScene(page, phone) {
+  // A table player is already there (she lands in Play).
+  if (await page.getByTestId("board-play").isVisible()) return;
   if (phone) {
     await page.locator(".pane.focused .phone-title").click();
     const verb = page.locator('.phone-sheet-board [data-verb="play"]');
     await expect(verb).toBeVisible();
     await verb.click();
   } else {
-    await page.getByTestId("board-tool-play").click();
+    await page.getByTestId("board-scene-bar-play").click();
   }
   await expect(page.getByTestId("board-play")).toBeVisible();
 }
@@ -153,14 +155,14 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect.poll(() => tokenX(page)).toBe(210);
       // On the board, the note says it with the names of the scenes.
       await page.keyboard.press("Escape");
-      await page.getByTestId("board-play-close").click();
+      await page.getByTestId("board-play-prepare").click();
       await expect(page.getByTestId("board-pause-note")).toContainText("Cripta");
       if (phone) {
         await page.locator(".pane.focused .phone-title").click();
         await expect(page.locator('.phone-sheet-board [data-verb="pause"]')).toBeVisible();
         await page.locator('.phone-sheet-board [data-verb="pause"]').click();
       } else {
-        await page.getByTestId("board-tool-pause").click();
+        await page.getByTestId("board-scene-bar-pause").click();
       }
       await expect(page.getByTestId("board-pause-note")).toHaveCount(0);
     });
@@ -168,7 +170,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
     test("a player is told the scene is paused and her move is refused at once, and moves again after", async ({ app, page }) => {
       await furnishTable(app, "?vault=empty&table=player");
       await openBoard(app, "Mundo/");
-      await openScene(page, phone);
+      // A table player lands in Play (decided 2026-11-17).
+      await expect(page.getByTestId("board-play")).toBeVisible();
       await expect(page.getByTestId("board-play-pause")).toHaveCount(0);
       await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", ["cena"], "Mundo"));
       await expect(page.getByTestId("board-play-paused")).toHaveText("Cena pausada pelo mestre");

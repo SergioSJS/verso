@@ -90,7 +90,7 @@ const nodeOf = async (app, id) => JSON.parse(await app.file(PATH)).nodes.find((n
 
 // "Cena e grade…": the board's tools on a desktop; on a phone, whose canvas
 // has no such button (a verb of the ⋯ sheet), the scene's own bar.
-const sceneButton = (page) => page.getByTestId((page.viewportSize()?.width ?? 1280) <= 640 ? "board-scene-bar-settings" : "board-tool-scene");
+const sceneButton = (page) => page.getByTestId("board-scene-bar-settings");
 
 for (const size of [null, { width: 390, height: 844 }]) {
   test.describe(size ? "on a phone" : "on a desktop", () => {
@@ -107,6 +107,9 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const s = scene({ vision: {}, fog });
       delete s.verso.scene.map;
       await openBoard(app, [s, HERO]);
+      // A table player lands in Play (decided 2026-11-17); this is her board.
+      await expect(page.getByTestId("board-play")).toBeVisible();
+      await page.getByTestId("board-play-prepare").click();
       await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.9 }, scrollX: 10, scrollY: 10 } }));
       const ghost = page.getByTestId("board-ghost");
       await expect(ghost).toHaveCount(1);
@@ -126,7 +129,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-fog-status")).toContainText(/à vista Heroin|in sight Heroin/);
       // Nothing of the game master's.
       await expect(page.getByTestId("board-vision-view")).toHaveCount(0);
-      await expect(page.getByTestId("board-tool-fog")).toHaveCount(0);
+      await expect(page.getByTestId("board-scene-bar-fog")).toHaveCount(0);
     });
 
     test("the game master's scene settings write the vision; a new scope is asked and told to the table first", async ({ app, page }) => {
@@ -165,7 +168,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await furnish(app, "owner");
       await openBoard(app, [scene(), MAP, HERO]);
       await app.select("t1");
-      await page.getByTestId("board-tool-token").click();
+      await page.getByTestId("board-token-panel-settings").click();
       const dialog = page.getByTestId("board-token-dialog");
       await expect(dialog).toBeVisible();
       await expect(dialog.getByTestId("board-token-vision")).toContainText(/Alcance \(ft\)|Range \(ft\)/);
@@ -175,7 +178,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-token-apply").click();
       await expect.poll(async () => (await nodeOf(app, "t1")).verso.token.vision, { timeout: 8000 }).toEqual({ range: 30, angle: 90, facing: 180 });
       await app.select("t1");
-      await page.getByTestId("board-tool-token").click();
+      await page.getByTestId("board-token-panel-settings").click();
       await page.getByTestId("board-token-vision-range").fill("");
       await page.getByTestId("board-token-vision-angle").fill("360");
       await page.getByTestId("board-token-apply").click();
@@ -190,7 +193,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
         await page.locator(".pane.focused .phone-title").click();
         await page.locator('.phone-sheet-board [data-verb="fog"]').click();
       } else {
-        await page.getByTestId("board-tool-fog").click();
+        await page.getByTestId("board-scene-bar-fog").click();
       }
       await expect(page.getByTestId("board-fog")).toBeVisible();
       await page.getByTestId("board-fog-more").click();

@@ -65,7 +65,7 @@ async function openScene(page, phone) {
     await expect(verb).toBeVisible();
     await verb.click();
   } else {
-    await page.getByTestId("board-tool-play").click();
+    await page.getByTestId("board-scene-bar-play").click();
   }
   await expect(page.getByTestId("board-play")).toBeVisible();
 }
@@ -82,7 +82,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
   test.describe(size ? "on a phone" : "on a desktop", () => {
     if (size) test.use({ viewport: size, hasTouch: true });
 
-    test("the scene opens on its own screen: map, grid, tokens; keys move it; Esc closes; the file is never touched", async ({ app, page }) => {
+    test("Play opens on its own screen: map, grid, tokens; keys move it; Esc stays; Preparar gives the board back where Play was; the file is never touched", async ({ app, page }) => {
       await openBoard(app);
       const before = await app.file(BOARD);
       await openScene(page, size !== null);
@@ -93,9 +93,12 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-play-token")).toHaveCount(2);
       await expect(page.locator('[data-testid="board-play-token"].is-hidden')).toContainText("escondido dos jogadores");
       await expect(page.getByTestId("board-play-said")).toHaveText("2 tokens na cena");
-      // Opened fitted to the scene: the whole scene is in view.
-      const z0 = await zoom(page);
+      // Opened where the board was looking (or fitted); 0 fits the whole scene.
+      await stage(page).focus();
+      await page.keyboard.press("0");
       const box = await stage(page).boundingBox();
+      await expect.poll(async () => 1400 * (await zoom(page))).toBeLessThanOrEqual(box.width + 1);
+      const z0 = await zoom(page);
       expect(1400 * z0).toBeLessThanOrEqual(box.width + 1);
       expect(1000 * z0).toBeLessThanOrEqual(box.height + 1);
       // The keys, with the stage focused: zoom, move, fit again.
@@ -107,9 +110,11 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect.poll(async () => (await scroll(page))[0]).toBeLessThan(x0);
       await page.keyboard.press("0");
       await expect.poll(() => zoom(page)).toBeCloseTo(z0, 3);
-      // The buttons do the same, by a finger or a click.
+      // The buttons do the same, by a finger or a click (on a phone behind "Mais").
+      if (size) await page.getByTestId("board-play-more").click();
       await page.getByTestId("board-play-in").click();
       await expect.poll(() => zoom(page)).toBeGreaterThan(z0);
+      if (size) await page.getByTestId("board-play-more").click();
       await page.getByTestId("board-play-fit").click();
       await expect.poll(() => zoom(page)).toBeCloseTo(z0, 3);
       // A drag moves the map.
@@ -120,9 +125,20 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.mouse.move(c.x + 40, c.y + 30, { steps: 4 });
       await page.mouse.up();
       await expect.poll(async () => (await scroll(page))[0]).toBeGreaterThan(s0[0]);
-      // Esc gives the board back; its file is as it was.
+      // Esc never leaves Play (a stray key would lose the table).
       await page.keyboard.press("Escape");
+      await expect(page.getByTestId("board-play")).toBeVisible();
+      // Preparar gives the board back, looking where Play was: the same middle.
+      const [sx, sy] = await scroll(page);
+      const z1 = await zoom(page);
+      const mid = { x: box.width / (2 * z1) - sx, y: box.height / (2 * z1) - sy };
+      await page.getByTestId("board-play-prepare").click();
       await expect(page.getByTestId("board-play")).toBeHidden();
+      const b = await boardView(page);
+      const vw = await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().width);
+      const vh = await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().height);
+      expect(Math.abs(vw / (2 * b.z) - b.x - mid.x)).toBeLessThan(2);
+      expect(Math.abs(vh / (2 * b.z) - b.y - mid.y)).toBeLessThan(2);
       expect(await app.file(BOARD)).toBe(before);
     });
   });
@@ -134,13 +150,13 @@ test("a board with no scene has no play view", async ({ app, page }) => {
   await app.folderChanged([BOARD], true);
   await app.quickOpen("Cena");
   await app.boardReady();
-  await expect(page.getByTestId("board-tool-play")).toHaveCount(0);
-  await expect(page.getByTestId("board-tool-bring")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-play")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-bring")).toHaveCount(0);
 });
 
 test("the game master brings everyone here: a rectangle and a number, never an id, put down again", async ({ app, page }) => {
   await openBoard(app, { live: true });
-  await page.getByTestId("board-tool-bring").click();
+  await page.getByTestId("board-scene-bar-bring").click();
   const sent = await page.evaluate(() => window.__VERSO_TEST__.boardRoom.awareness.getLocalState().bring);
   expect(Object.keys(sent).sort()).toEqual(["n", "rect"]);
   expect(sent.rect).toHaveLength(4);
@@ -151,12 +167,12 @@ test("the game master brings everyone here: a rectangle and a number, never an i
   await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.boardRoom.awareness.getLocalState().bring ?? null), { timeout: 8000 }).toBeNull();
   // The selected element is the place, a hidden one never.
   await app.select("g1");
-  await page.getByTestId("board-tool-bring").click();
+  await page.getByTestId("board-scene-bar-bring").click();
   const one = await page.evaluate(() => window.__VERSO_TEST__.boardRoom.awareness.getLocalState().bring.rect);
   expect(one[2]).toBeLessThan(400);
   expect(one[0]).toBeLessThan(140);
   await app.select("g2");
-  await page.getByTestId("board-tool-bring").click();
+  await page.getByTestId("board-scene-bar-bring").click();
   const hid = await page.evaluate(() => window.__VERSO_TEST__.boardRoom.awareness.getLocalState().bring.rect);
   expect(hid[0] + hid[2]).toBeGreaterThan(0);
   expect(hid[2]).toBeGreaterThan(400);

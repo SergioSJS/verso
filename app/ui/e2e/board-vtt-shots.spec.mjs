@@ -138,7 +138,7 @@ async function openScene(page, phone) {
     await expect(verb).toBeVisible();
     await verb.click();
   } else {
-    await page.getByTestId("board-tool-play").click();
+    await page.getByTestId("board-scene-bar-play").click();
   }
   await expect(page.getByTestId("board-play")).toBeVisible();
 }
@@ -149,7 +149,7 @@ test("the game master's board: the map, the grid, the walls and doors, three tok
   await expect(page.getByTestId("board-token").first()).toBeVisible();
   await shot(page, "01-gm-board");
   // The wall and door editor, which draws the walls and the doors in colour.
-  await page.getByTestId("board-tool-walls").click();
+  await page.getByTestId("board-scene-bar-walls-edit").click();
   await expect(page.getByTestId("board-walls")).toBeVisible();
   await page.waitForTimeout(400);
   await shot(page, "01b-gm-walls-editor");
@@ -181,7 +181,7 @@ test("the game master's board: the map, the grid, the walls and doors, three tok
 test("the game master paints fog: a rectangle and a brush, the Fog panel open (02)", async ({ app, page }) => {
   await furnish(app, "owner", [ANA, BIA, GOBLIN]);
   await fit(app);
-  await page.getByTestId("board-tool-fog").click();
+  await page.getByTestId("board-scene-bar-fog").click();
   await expect(page.getByTestId("board-fog")).toBeVisible();
   await page.getByTestId("board-fog-cover").click();
   await page.getByTestId("board-fog-shape-rect").click();
@@ -229,7 +229,7 @@ test("the scene dialog: players may annotate here, and the grid options (07)", a
   await furnish(app, "owner", [ANA, BIA, GOBLIN]);
   await fit(app);
   await app.select("cena");
-  await page.getByTestId("board-tool-scene").click();
+  await page.getByTestId("board-scene-bar-settings").click();
   const dialog = page.getByTestId("board-scene-dialog");
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId("board-scene-annotate")).toBeChecked();
