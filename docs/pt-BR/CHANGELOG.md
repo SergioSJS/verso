@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **O Jogar agora desenha os desenhos e as anotações dos jogadores dentro da cena** (formas, traços, setas, texto), só para ver, sob a névoa; o jogador também vê ali os cartões das notas que pode ler. Um clique da roda com Ctrl/⌘ não aproxima mais de três vezes de uma só vez.
 - **Jogo solo, sem servidor.** Numa pasta deste computador a visão dos tokens da mesa funciona também (lição 20): **Visão dos tokens** na barra de uma cena com tokens liga num clique (os tokens do grupo enxergam 12 quadrados; as paredes barram a visão); **Jogar** abre em **Explorar** — só o que o grupo vê, a névoa se abrindo conforme os tokens andam e lembrada fora da pasta — e **Explorar** desligado mostra tudo para preparar. Um clique num token mostra o que aquele token vê, com **Vendo como Bia · Ver tudo**, em Jogar também (também na mesa de um servidor, onde faltava). **Visão dos jogadores** é um botão da barra. Quando um token não vê nada, a linha diz.
 - **Quem vê por um token** se escolhe nos Ajustes dele: quem edita a nota, todos os jogadores da mesa, jogadores escolhidos ou só o mestre; e **Este token dá visão**, com o alcance.
 - **Um token selecionado mostra botões redondos em volta**, não um cartão por cima do mapa: esconder ou mostrar e a ficha à esquerda, **⋯** à direita (ajustes, imagem, tamanho, iniciativa, tirar do board — com pergunta), a vida em cima. As setas e W A S D movem o token selecionado um quadrado por toque, onde quer que esteja o foco.

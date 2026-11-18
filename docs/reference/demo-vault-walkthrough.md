@@ -2614,3 +2614,10 @@ In a copy of the test world on a server's table, the game master in one window a
 7. Open the player window (`/v/<token>`): the board has its styles, the scene covers the whole page with nothing of the app over it, and no file comes back as a page. Level: H (`e2e-server/board-play-window.spec.mjs`), A.
 8. With Régua, Paredes, Névoa or Teleporte on, the plain mouse wheel zooms the board around the pointer, as in Jogar; with none on, the wheel pans as Excalidraw does. With the right panel open, the board's search is not over the map; ⌘F (Ctrl+F) brings it back. Level: H (`e2e/board-table-bar.spec.mjs`), A.
 9. In Portuguese, open a statblock of each built-in layout: every field is labelled in Portuguese (*PV atuais*, *CA*, *Deslocamento*); the Ironsworn layout uses the TriEditora terms. Level: H.
+
+## Jogar draws the scene's drawings and annotations (lesson 20, ADR 0121 item 13, P1-3, 2026-11-18)
+
+At a table on a server, the game master in one window and a player (Ana, who edits the board) in a second one:
+
+1. As Ana, on the board, draw a rectangle inside a scene, then open **Jogar** in both windows: both show the rectangle, read-only (a drag on it pans, nothing selects); in Ana's window the fog covers it where her sight does not reach. Draw a stroke and a text as the game master too: they show in Jogar the same way, a hidden one dimmed and only to him. Level: H (`test/playCards.test.mjs`, `e2e/board-play-drawings.spec.mjs`), A.
+2. On the board and in Jogar, turn the wheel with Ctrl (⌘) held, one notch: the zoom moves about one step (about 1.21×), never three at once. Level: H (`test/boardNav.test.mjs`), A (a real mouse wheel).

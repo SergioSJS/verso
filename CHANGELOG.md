@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Jogar draws the drawings and the players' annotations inside the scene** (shapes, strokes, arrows, text), read-only, under the fog; a player also sees the note cards she may read there. One Ctrl/⌘ wheel notch no longer zooms more than three times at once.
 - **Solo play, with no server.** In a folder of this computer the table's token vision works too (lesson 20): **Token vision** on the bar of a scene with tokens turns it on in one click (the party's tokens see 12 squares; walls stop sight); **Play** opens in **Explore** — only what the party sees, the fog opening as the tokens move and remembered outside the folder — and **Explore** off shows everything to prepare. A click on a token shows what that token sees, with **Seeing as Bia · See all**, in Play too (also at a server's table, where it was missing). **Players' sight** is a switch on the bar. When a token sees nothing, the line says so.
 - **Who sees through a token** is chosen in its settings: who edits the note, every player at the table, chosen players, or only the game master; and **This token gives sight**, with its range.
 - **A selected token shows round buttons around it**, not a card over the map: hide or show and the sheet on the left, **⋯** on the right (settings, picture, size, initiative, take off the board — asked first), the HP above it. The arrows and W A S D move a selected token one square a press, wherever the focus is.

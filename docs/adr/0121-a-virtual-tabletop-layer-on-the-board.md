@@ -2883,8 +2883,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     fog's invisible strokes are no longer drawn into the copies of drawings
     laid over each card (the QA's M7: a player's stroke drawn in the wrong
     place on the game master's phone). Not built (P1): Jogar's ruler,
-    drawings and annotations, quick fog shapes, the card plane split, the
-    note-dropped question of (c).
+    quick fog shapes, the card plane split, the note-dropped question of (c).
 
     **As built (the acceptance gate's fixes, 2026-11-17).** The gate
     (`~/.cache/verso-kit/fable-vtt-gate-2026-11-17.md`) found P0 not ready
@@ -3036,8 +3035,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     never dragged (a press pans) or edited; a click, or Enter or Space,
     opens the note beside and Jogar stays; one hidden from the players is
     dimmed, dashed and said (`board/playCards.ts`, `playNotes.tsx`). A
-    player is drawn none: (b) stands for her, and Jogar's annotations stay
-    not built. A note opened while a board is in Jogar (the quick switcher,
+    player is drawn the note cards her board holds (a note she may not read
+    reaches her as the locked card, never drawn in Jogar; a hidden one
+    never). A note opened while a board is in Jogar (the quick switcher,
     the search, the tree, Jogar's own open beside) goes to the pane beside
     it, never over it; a board still takes the place (a call). Jogar's keys
     pass the app's hotkeys on, and ⌘Z / ⇧⌘Z are the board's history for who
@@ -3053,6 +3053,23 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     Jogar's ⌘Z is the board's whole history; only `.md` notes are drawn, not
     text cards. Tests: `test/playCards.test.mjs`,
     `e2e/board-play-notes.spec.mjs` (desktop, a player, 390 × 844).
+
+    *As built (P1-3, 2026-11-18).* Jogar draws the drawn elements inside the
+    open scene — the players' annotations (T10b, T10c) and the game
+    master's drawings: strokes, shapes, lines, arrows, text, with the text
+    bound to one — read-only, as one picture (`exportToSvg`, as
+    `overlays.ts`) between the grid and the fog, so a player's fog covers
+    what lies under it. It is made again only when an element's id or
+    version, the theme or a dimming changes, never for a pan or zoom. It
+    takes no pointer (a drag pans). Never a card's element, an edge or its
+    label, a fog stroke, a tracing, an invisible element. A hidden drawing
+    is the game master's alone, dimmed (not in his token view). A player's
+    window draws only what its board holds. Chosen in the code: not clipped
+    to the scene's box; pictures and text cards not drawn; drawing in Jogar
+    stays P2 (P2-1) (`board/playDrawings.tsx`, `playCards.ts` `drawingsIn`;
+    `test/playCards.test.mjs`, `e2e/board-play-drawings.spec.mjs`). One
+    Ctrl/⌘ wheel notch zooms at most one plain notch (≈1.21×, `boardNav.ts`
+    `wheelFactor`), on the board and in Jogar.
 
     **As built (the fix wave, 2026-11-18).** *Where everyone is*: out of Jogar
     a player's window says the scene its bar names, so a player in *Ver o
