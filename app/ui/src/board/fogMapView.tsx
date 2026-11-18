@@ -77,6 +77,16 @@ export function FogMapTiles({ host, map, scene, view, scale, label }: { host: Bo
   const [, setTick] = useState(0);
   const asking = useRef(new Set<string>());
   const later = useRef<number | undefined>(undefined);
+  // Mounted: a tile that comes after the view moved on is still drawn (a
+  // request is not dropped when the wanted list is worked out again, which
+  // happens at every render; only an unmounted view hears nothing).
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const board = ft?.board ?? "";
   const top = map.levels - 1;
   const level = levelFor(map, scale);
@@ -89,7 +99,6 @@ export function FogMapTiles({ host, map, scene, view, scale, label }: { host: Bo
     if (!ft || map.state !== "ready") return;
     const need = wanted.filter((w) => heldTile(w.key) === undefined && !asking.current.has(w.key));
     if (need.length === 0) return;
-    let gone = false;
     for (let i = 0; i < need.length; i += 32) {
       const part = need.slice(i, i + 32);
       for (const w of part) asking.current.add(w.key);
@@ -105,7 +114,7 @@ export function FogMapTiles({ host, map, scene, view, scale, label }: { host: Bo
             // is not asked again until its squares change.
             else keepTile(w.key, g?.data ? `data:image/webp;base64,${g.data}` : "");
           }
-          if (gone) return;
+          if (!mounted.current) return;
           setTick((n) => n + 1);
           if (again) {
             window.clearTimeout(later.current);
@@ -117,9 +126,6 @@ export function FogMapTiles({ host, map, scene, view, scale, label }: { host: Bo
         },
       );
     }
-    return () => {
-      gone = true;
-    };
   }, [ft, map.state, wanted, scene.id]);
   useEffect(() => () => window.clearTimeout(later.current), []);
   if (map.state !== "ready") return null;
