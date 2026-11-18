@@ -1,0 +1,255 @@
+// The edge of sight drawn straight (sightEdge.ts; the maintainer,
+// 2026-11-18: "essa visão de escada não dá pra ser linha reta?"), and the
+// sight faded with the token's glide (visionDraw.ts `fadeAt`; "o contorno
+// vai na frente, depois o token"):
+// - a player's edge runs along chords of her squares in sight: every chord
+//   lies in those squares (a closed region), every pixel of a covered
+//   square and the pixel round it stays solid, explored never lighter, and
+//   nothing outside the squares in sight is drawn lighter than before;
+// - a diagonal edge is a line, not a staircase (its residual from a line
+//   well under the staircase's);
+// - with the window's own sweep (the game master, solo play) the edge lies
+//   on the true line within a pixel;
+// - a fade lands when the last token on its way lands, never before;
+// - the cost, before and after, printed.
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/sightEdge.ts", "src/board/softMask.ts", "src/board/visionDraw.ts", "src/board/glide.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/sightEdge",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const edge = await import("./.bundles/sightEdge/sightEdge.mjs");
+const soft = await import("./.bundles/sightEdge/softMask.mjs");
+const vd = await import("./.bundles/sightEdge/visionDraw.mjs");
+const glide = await import("./.bundles/sightEdge/glide.mjs");
+
+const alphaOf = (pic, x, y) => pic.data[((y + 1) * pic.width + x + 1) * 4 + 3];
+
+/** A layer: in sight (0) below a line of slope `m` through (0, c), covered
+ *  (1) above it, explored (2) in a band just above when `band`. */
+function slope(cols, rows, m, c, band = 0) {
+  const L = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++)
+    for (let q = 0; q < cols; q++) {
+      // Wholly in sight: the square's top corners below the line (y down: larger y is below).
+      const top = Math.min(r, r);
+      const inSight = top >= m * q + c && top >= m * (q + 1) + c;
+      const ex = band > 0 && !inSight && r + 1 >= m * (q + 0.5) + c - band;
+      L[r * cols + q] = inSight ? 0 : ex ? 2 : 1;
+    }
+  return L;
+}
+
+/** Per column of pixels, where the clear part begins (the first row from
+ *  the top whose alpha falls under half), in squares. */
+function edgeRows(pic, cols, rows, k, level = 128) {
+  const out = [];
+  for (let X = 0; X < cols * k; X++) {
+    let y = null;
+    for (let Y = 1; Y < rows * k; Y++) {
+      const a0 = alphaOf(pic, X, Y - 1);
+      const a1 = alphaOf(pic, X, Y);
+      if (a0 >= level && a1 < level) {
+        // Where the level falls between the two pixels' middles.
+        y = (Y - 0.5 + (a0 - level) / (a0 - a1)) / k;
+        break;
+      }
+    }
+    out.push([(X + 0.5) / k, y]);
+  }
+  return out;
+}
+
+/** How far points lie from their least-squares line, at most. */
+function residual(pts) {
+  const n = pts.length;
+  const mx = pts.reduce((s, p) => s + p[0], 0) / n;
+  const my = pts.reduce((s, p) => s + p[1], 0) / n;
+  let sxy = 0;
+  let sxx = 0;
+  for (const [x, y] of pts) {
+    sxy += (x - mx) * (y - my);
+    sxx += (x - mx) ** 2;
+  }
+  const b = sxy / sxx;
+  return Math.max(...pts.map(([x, y]) => Math.abs(y - (my + b * (x - mx)))));
+}
+
+describe("a player's edge of sight along chords", () => {
+  test("the outline of the squares: one square, two that touch at a corner", () => {
+    const one = new Uint8Array(9);
+    one[4] = 1;
+    const l = edge.loopsOf(3, 3, one);
+    assert.equal(l.length, 1);
+    assert.deepEqual(Array.from(l[0]).length, 8);
+    const two = new Uint8Array([1, 0, 0, 1]);
+    // In a 2 × 2 raster, past which a square is the edge's own: two regions.
+    assert.equal(edge.loopsOf(2, 2, two).length, 2);
+  });
+  test("a chord never crosses a square not in sight", () => {
+    const on = new Uint8Array([1, 1, 1, 1, 0, 1, 1, 1, 1]);
+    assert.equal(edge.insideOn(3, 3, on, 0, 0, 3, 3), false);
+    assert.equal(edge.insideOn(3, 3, on, 0, 0, 3, 0), true);
+    // Touching the hole at a corner only: inside the closed region.
+    assert.equal(edge.insideOn(3, 3, on, 0, 2, 1, 1), true);
+  });
+  test("every chord lies in the squares in sight, and a staircase becomes a few long lines", () => {
+    for (const m of [0.25, 0.4, 0.75, 1, 1.6]) {
+      const cols = 40;
+      const rows = 60;
+      const L = slope(cols, rows, m, 3);
+      const on = Uint8Array.from(L, (v) => (v === 0 ? 1 : 0));
+      for (const loop of edge.loopsOf(cols, rows, on)) {
+        const ch = edge.chordsOf(cols, rows, on, loop, false);
+        const n = ch.length / 2;
+        for (let i = 0, j = n - 1; i < n; j = i++) assert.ok(edge.insideOn(cols, rows, on, ch[2 * j], ch[2 * j + 1], ch[2 * i], ch[2 * i + 1]), `slope ${m}`);
+        // Each chord's two corners cut twice: four points a chord.
+        assert.ok(n < loop.length / 2 / 3, `slope ${m}: ${n} chords for ${loop.length / 2} corners`);
+      }
+    }
+  });
+  test("never lighter where covered (and the pixel round it) or explored; nothing outside the squares in sight changes", () => {
+    let s = 7;
+    const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    for (const k of [4, 2]) {
+      for (let seed = 0; seed < 6; seed++) {
+        const cols = 30;
+        const rows = 24;
+        const L = new Uint8Array(cols * rows).fill(1);
+        for (let n = 0; n < 5; n++) {
+          const cx = rnd() * cols;
+          const cy = rnd() * rows;
+          const r = 3 + rnd() * 7;
+          for (let y = 0; y < rows; y++)
+            for (let x = 0; x < cols; x++) {
+              const d = Math.hypot(x - cx, y - cy);
+              if (d < r) L[y * cols + x] = 0;
+              else if (d < r * 1.5 && L[y * cols + x] === 1) L[y * cols + x] = 2;
+            }
+        }
+        const before = soft.softPixels(cols, rows, L, k);
+        const after = soft.softPixels(cols, rows, L, k);
+        edge.straightEdge(after, cols, rows, L, k, null);
+        for (let Y = 0; Y < rows * k; Y++)
+          for (let X = 0; X < cols * k; X++) {
+            const q = Math.floor(X / k);
+            const r = Math.floor(Y / k);
+            const v = L[r * cols + q];
+            const a = alphaOf(after, X, Y);
+            if (v !== 0) assert.equal(a, alphaOf(before, X, Y), `k ${k} (${X}, ${Y}) not in sight changed`);
+            if (v === 1) assert.equal(a, 255);
+            let ring = false;
+            for (let dy = -1; dy <= 1; dy++)
+              for (let dx = -1; dx <= 1; dx++) {
+                const qq = Math.floor((X + dx) / k);
+                const rr = Math.floor((Y + dy) / k);
+                if (qq >= 0 && rr >= 0 && qq < cols && rr < rows && L[rr * cols + qq] === 1) ring = true;
+              }
+            if (ring) assert.equal(a, 255, `k ${k} (${X}, ${Y}) round a covered square`);
+          }
+      }
+    }
+  });
+  test("a diagonal edge is a line, not a staircase", () => {
+    const cols = 48;
+    const rows = 48;
+    const k = 4;
+    for (const m of [0.15, 0.4, 0.75]) {
+      const L = slope(cols, rows, m, 4);
+      const stair = soft.softPixels(cols, rows, L, k);
+      const line = soft.softPixels(cols, rows, L, k);
+      edge.straightEdge(line, cols, rows, L, k, null);
+      const inner = (pts) => pts.filter(([x, y]) => y !== null && x > 6 && x < cols - 8 && y > 2 && y < rows - 4);
+      // Every level of the fade, its faint outer part too (where a
+      // staircase shows), as straight as a line.
+      const levels = [24, 64, 128, 208];
+      const at = (pic) => levels.map((lv) => residual(inner(edgeRows(pic, cols, rows, k, lv))));
+      const rs = at(stair);
+      const rl = at(line);
+      console.log(`slope ${m}: from a line at alpha ${levels.join(", ")}: the staircase ${rs.map((v) => v.toFixed(2)).join(", ")} squares; the chords ${rl.map((v) => v.toFixed(2)).join(", ")}`);
+      // The faint outer part of the fade shows the steps; a chord is a line.
+      assert.ok(Math.max(...rl) < 0.2, `slope ${m}: ${rl}`);
+      assert.ok(Math.max(...rl) <= Math.max(...rs) + 0.01, `slope ${m}: ${rl} against ${rs}`);
+      // A long run and a step, the staircase the maintainer saw: a quarter.
+      if (m < 0.2) assert.ok(Math.max(...rl) < Math.max(...rs) / 3, `slope ${m}: ${rl} against ${rs}`);
+    }
+  });
+});
+
+describe("the edge along the window's own sweep (game master, solo)", () => {
+  test("the edge lies on the true line, within a pixel", () => {
+    const cols = 40;
+    const rows = 40;
+    const k = 4;
+    const m = 0.5;
+    const c = 6;
+    const L = slope(cols, rows, m, c);
+    // The true sight: everything below y = m x + c (a polygon, far corners).
+    const poly = Float64Array.from([-5, m * -5 + c, 50, m * 50 + c, 50, 50, -5, 50]);
+    const pic = soft.softPixels(cols, rows, L, k);
+    edge.straightEdge(pic, cols, rows, L, k, [{ poly, o: [20, 39], range: null, angle: 360, facing: 0 }]);
+    for (const [x, y] of edgeRows(pic, cols, rows, k)) {
+      if (x < 2 || x > cols - 2) continue;
+      assert.ok(Math.abs(y - (m * x + c)) <= 1.5 / k, `at ${x}: ${y} against ${m * x + c}`);
+    }
+  });
+});
+
+describe("the sight fades with the token's glide", () => {
+  test("it lands when the last token on its way lands, never before", () => {
+    const t0 = 1000;
+    assert.equal(vd.fadeAt(t0, t0, 0), 0);
+    // Nothing gliding: a glide's own time.
+    assert.ok(vd.fadeAt(t0, t0 + glide.GLIDE_MS - 1, 0) < 1);
+    assert.equal(vd.fadeAt(t0, t0 + glide.GLIDE_MS, 0), 1);
+    // A token lands at t0 + 230: half-way at the middle, whole only then.
+    const until = t0 + 230;
+    assert.ok(Math.abs(vd.fadeAt(t0, t0 + 115, until) - 0.5) < 1e-9);
+    assert.ok(vd.fadeAt(t0, t0 + 200, until) < 1);
+    assert.equal(vd.fadeAt(t0, until, until), 1);
+    // The token's own ease: a glide from rest to rest.
+    assert.equal(glide.ease(0.5), 0.5);
+    assert.ok(glide.ease(0.25) < 0.25);
+  });
+});
+
+describe("what it costs", () => {
+  test("a picture's build, before and after (printed)", () => {
+    const cases = [
+      { name: "a room, 50 × 50 squares, a sight of 11", cols: 50, rows: 50, r: 11 },
+      { name: "a hall, 200 × 200 squares, a sight of 60", cols: 200, rows: 200, r: 60 },
+      { name: "a dungeon, 512 × 512 squares, a sight of 105", cols: 512, rows: 512, r: 105 },
+    ];
+    for (const cs of cases) {
+      const { cols, rows, r } = cs;
+      const L = new Uint8Array(cols * rows);
+      for (let y = 0; y < rows; y++)
+        for (let x = 0; x < cols; x++) {
+          const d = Math.hypot(x - cols / 2, y - rows / 2);
+          // A wall's shadow cuts the disc on its right: a diagonal edge.
+          const shadow = x > cols / 2 + 3 && y < rows / 2 + (x - cols / 2) * 0.6 - 4;
+          L[y * cols + x] = d < r && !shadow ? 0 : d < r * 1.3 ? 2 : 1;
+        }
+      const k = vd.pixelsOf(cols, rows);
+      const time = (f) => {
+        f();
+        const runs = 5;
+        const t = performance.now();
+        for (let i = 0; i < runs; i++) f();
+        return (performance.now() - t) / runs;
+      };
+      const before = time(() => soft.softPixels(cols, rows, L, k));
+      const after = time(() => edge.straightEdge(soft.softPixels(cols, rows, L, k), cols, rows, L, k, null));
+      console.log(`${cs.name}: the picture ${before.toFixed(2)} ms before, ${after.toFixed(2)} ms with the straight edge`);
+      assert.ok(after < 120, cs.name);
+    }
+  });
+});

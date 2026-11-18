@@ -47,8 +47,25 @@ export function soloElements(els: readonly El[], scene: string, box: Box): strin
     if (isFogItem(e)) return itemOf(e)?.of === scene;
     return centreIn(e, box) && tokenOf(nodeData(e)) !== null;
   });
-  return JSON.stringify(out);
+  // Each element written once per version (a scene's frame holds its
+  // walls, thousands of them: written again only when it changes, not at
+  // every token's step).
+  const parts = out.map((e) => {
+    if (typeof e["version"] !== "number" || typeof e["versionNonce"] !== "number") return JSON.stringify(e);
+    const key = `${e.id}\u0000${String(e["version"])}\u0000${String(e["versionNonce"])}`;
+    let j = written.get(key);
+    if (j === undefined) {
+      j = JSON.stringify(e);
+      if (written.size >= WRITTEN_MOST) written.clear();
+      written.set(key, j);
+    }
+    return j;
+  });
+  return `[${parts.join(",")}]`;
 }
+
+const written = new Map<string, string>();
+const WRITTEN_MOST = 4096;
 
 /** Whether a token is marked as the party's. */
 export const isParty = (t: Token): boolean => t.rest["party"] === true;
@@ -88,4 +105,25 @@ export function quickVision(tokens: readonly { el: { id: string }; token: Token 
     if (next !== t.token) out.set(t.el.id, next);
   }
   return out;
+}
+
+/** A scene's squares as solo Explorar answers them: its raster and the
+ *  squares covered to the party (neither in sight, nor explored, painted
+ *  or never painted in a scene with vision). */
+export type ExploreSquares = { x: number; y: number; step: number; cols: number; rows: number; covered: Uint8Array };
+
+/** The teleport points solo Explorar draws (ADR 0121 item 21, gate B2; the
+ *  core's `SceneFog::shows_point`, what a player is served): those of
+ *  `scene` shown to the players and standing on a square that is not
+ *  covered — in sight, or explored. A point off the raster is not drawn. */
+export function explorePoints<P extends { x: number; y: number; scene: string; shown: boolean }>(points: readonly P[], scene: string, sq: ExploreSquares): P[] {
+  return points.filter((p) => {
+    if (p.scene !== scene || !p.shown) return false;
+    const c = (p.x - sq.x) / sq.step;
+    const r = (p.y - sq.y) / sq.step;
+    if (!(Number.isFinite(c) && Number.isFinite(r)) || c < 0 || r < 0) return false;
+    const q = Math.floor(c);
+    const w = Math.floor(r);
+    return q < sq.cols && w < sq.rows && sq.covered[w * sq.cols + q] !== 1;
+  });
 }

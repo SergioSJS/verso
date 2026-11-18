@@ -152,13 +152,13 @@ function patternAt(cols: number, colsOf: Uint8Array, q: number, r: number): numb
 /** The fog's colour (fogDraw.ts `FOG`). */
 const RGB = [28, 30, 40] as const;
 /** Explored: half transparent, and a diagonal hatch every `k` pixels. */
-const DIM = 120;
-const HATCH = 235;
+export const DIM = 120;
+export const HATCH = 235;
 
 /** A pixel as the picture's 32 bits hold it (bytes R, G, B, A in memory). */
 const LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 const px = (a: number): number => (a === 0 ? 0 : LITTLE ? ((a << 24) | (RGB[2] << 16) | (RGB[1] << 8) | RGB[0]) >>> 0 : ((RGB[0] << 24) | (RGB[1] << 16) | (RGB[2] << 8) | a) >>> 0);
-const PX = Array.from({ length: 256 }, (_, a) => px(a));
+export const PX = Array.from({ length: 256 }, (_, a) => px(a));
 
 /** A viewer's picture: RGBA of `(cols·k + 2) × (rows·k + 2)` pixels, its
  *  edge copied one pixel out. `layer` per square: 0 clear, 1 covered, 2
@@ -230,12 +230,17 @@ export function softPixels(cols: number, rows: number, layer: Uint8Array, k: num
       q++;
     }
   }
-  // The edge copied one pixel out: the columns, then the rows (corners too).
+  padEdge(out, PW, PH);
+  return { width: PW, height: PH, data };
+}
+
+/** The picture's edge copied one pixel out: the columns, then the rows
+ *  (corners too). */
+export function padEdge(out: Uint32Array, PW: number, PH: number): void {
   for (let y = 1; y < PH - 1; y++) {
     out[y * PW] = out[y * PW + 1]!;
     out[y * PW + PW - 1] = out[y * PW + PW - 2]!;
   }
   out.copyWithin(0, PW, 2 * PW);
   out.copyWithin((PH - 1) * PW, (PH - 2) * PW, (PH - 1) * PW);
-  return { width: PW, height: PH, data };
 }

@@ -56,3 +56,27 @@ describe("the quick switch", () => {
     assert.equal(s.quickRange(null), null);
   });
 });
+
+// Gate B2 in solo Explorar (the core's `SceneFog::shows_point`): the party
+// is drawn the teleport points a player is served — shown, on a square in
+// sight or explored; never one on a covered square, a hidden one, another
+// scene's, or one off the raster. A canary over every square.
+describe("the teleport points solo Explorar draws", () => {
+  const sq = { x: 100, y: 50, step: 8, cols: 10, rows: 5, covered: new Uint8Array(50) };
+  // Covered: the right half.
+  for (let r = 0; r < 5; r++) for (let c = 5; c < 10; c++) sq.covered[r * 10 + c] = 1;
+  const pt = (id, x, y, shown = true, scene = "cena") => ({ id, x, y, scene, shown });
+  test("shown and not covered only", () => {
+    const pts = [pt("open", 104, 54), pt("fog", 150, 54), pt("hidden", 104, 60, false), pt("other", 104, 54, true, "torre"), pt("off", 99, 54), pt("past", 181, 54)];
+    assert.deepEqual(s.explorePoints(pts, "cena", sq).map((p) => p.id), ["open"]);
+  });
+  test("a canary: no point on a covered square is ever drawn", () => {
+    const all = [];
+    for (let y = 50; y < 90; y += 1.5) for (let x = 100; x < 180; x += 1.5) all.push(pt(`${x},${y}`, x, y));
+    for (const p of s.explorePoints(all, "cena", sq)) {
+      const c = Math.floor((p.x - sq.x) / sq.step);
+      const r = Math.floor((p.y - sq.y) / sq.step);
+      assert.equal(sq.covered[r * sq.cols + c], 0, `${p.id} drawn on a covered square`);
+    }
+  });
+});

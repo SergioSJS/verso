@@ -91,6 +91,32 @@ export function answered(id: string, ok: boolean): void {
   for (const g of all) g.answer(id, ok);
 }
 
+/** Until when some token is drawn on its way (`performance.now()` time),
+ *  in every view: what changes with a token's place (its sight) lands with
+ *  it, never ahead (the maintainer, 2026-11-18: "o contorno vai na frente,
+ *  depois o token"). A lean waiting for the room counts to the end of its
+ *  wait and the glide after it. */
+export function glidingUntil(): number {
+  let end = 0;
+  for (const g of all) end = Math.max(end, g.until());
+  return end;
+}
+
+/** Since when the tokens on their way now set out (`performance.now()`
+ *  time; Infinity when none is): a fade beside them starts with them. */
+export function glidingSince(t: number): number {
+  let since = Infinity;
+  for (const g of all) since = Math.min(since, g.since(t));
+  return since;
+}
+
+/** The ease a token glides with from rest to rest (`segAt`'s cubic with no
+ *  speed at either end): what a fade beside it follows. */
+export const ease = (u: number): number => {
+  const x = Math.min(1, Math.max(0, u));
+  return x * x * (3 - 2 * x);
+};
+
 /** The tokens of one view, drawn gliding. */
 export class Glides {
   private states = new Map<string, State>();
@@ -163,6 +189,26 @@ export class Glides {
     // Drawn where it was at once, before the page is painted.
     this.apply(id, t);
     this.run();
+  }
+
+  /** Until when a token of this view is drawn on its way. */
+  until(): number {
+    let end = 0;
+    for (const st of this.states.values()) {
+      if (st.seg) end = Math.max(end, st.seg.t0 + st.seg.d);
+      if (st.lean) end = Math.max(end, st.lean.since + (told ? HOLD_MS.told : this.hold) + GLIDE_MS);
+    }
+    return end;
+  }
+
+  /** Since when a token of this view still on its way at `t` set out. */
+  since(t: number): number {
+    let since = Infinity;
+    for (const st of this.states.values()) {
+      if (st.lean) since = Math.min(since, st.lean.since);
+      else if (st.seg && st.seg.t0 + st.seg.d > t) since = Math.min(since, st.seg.t0);
+    }
+    return since;
   }
 
   /** The tokens no longer shown are forgotten. */

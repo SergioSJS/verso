@@ -21,6 +21,8 @@
 import { edgesOf, layerOf } from "./vision";
 import { bitsOf } from "./fog";
 import { softPixels } from "./softMask";
+import { type EdgeShape, straightEdge } from "./sightEdge";
+import { ease, GLIDE_MS, glidingSince, glidingUntil } from "./glide";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import type { Region } from "./sightShape";
@@ -49,8 +51,13 @@ const soft = new WeakSet<CanvasImageSource>();
 
 /** The picture of a viewer's squares (see `layerOf`): covered solid,
  *  explored dimmed and hatched, each edge soft on its clear side. */
-export function layerImage(cols: number, rows: number, layer: Uint8Array): HTMLCanvasElement | null {
-  const { width, height, data } = softPixels(cols, rows, layer, pixelsOf(cols, rows));
+export function layerImage(cols: number, rows: number, layer: Uint8Array, edge?: { shapes: readonly EdgeShape[] | null }): HTMLCanvasElement | null {
+  const k = pixelsOf(cols, rows);
+  const pic = softPixels(cols, rows, layer, k);
+  // The edge of sight straight (sightEdge.ts): along chords of the squares
+  // in sight, or along the true sight where the window sweeps it.
+  if (edge) straightEdge(pic, cols, rows, layer, k, edge.shapes);
+  const { width, height, data } = pic;
   const c = document.createElement("canvas");
   c.width = width;
   c.height = height;
@@ -61,10 +68,25 @@ export function layerImage(cols: number, rows: number, layer: Uint8Array): HTMLC
   return c;
 }
 
-/** A viewer's picture drawn over the scene's squares (x, y, w, h on the
- *  canvas): a soft one scaled smoothly, its edge pixel left out; any other
- *  as before, square by square. */
-export function drawMask(ctx: CanvasRenderingContext2D, image: CanvasImageSource, x: number, y: number, w: number, h: number): void {
+/** A sight changed is faded from the one before over a token's glide, and
+ *  lands with it (the maintainer, 2026-11-18: "o contorno vai na frente,
+ *  depois o token"): per canvas and `key` (a scene), the picture drawn
+ *  before and since when. Not computed again per frame: two pictures mixed. */
+type Fade = { from: CanvasImageSource | null; to: CanvasImageSource; t0: number; u: number; seen: number };
+const fades = new WeakMap<object, Map<string, Fade>>();
+const mid = new Set<Fade>();
+/** A picture not drawn for this long is not faded from (a view left). */
+const STALE_MS = 600;
+let scratch: HTMLCanvasElement | null = null;
+
+const reducedMotion = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/** Whether some sight is still fading: its canvas is drawn again next frame. */
+export function fading(): boolean {
+  return mid.size > 0;
+}
+
+function plain(ctx: CanvasRenderingContext2D, image: CanvasImageSource, x: number, y: number, w: number, h: number): void {
   if (soft.has(image)) {
     const c = image as HTMLCanvasElement;
     ctx.imageSmoothingEnabled = true;
@@ -74,6 +96,65 @@ export function drawMask(ctx: CanvasRenderingContext2D, image: CanvasImageSource
   }
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(image, x, y, w, h);
+}
+
+/** How far a fade begun at `t0` is at `t`: the token glide's ease, ending
+ *  when the last token on its way lands (at least a glide's time). */
+export function fadeAt(t0: number, t: number, until: number): number {
+  const end = Math.max(t0 + GLIDE_MS, until);
+  return ease((t - t0) / (end - t0));
+}
+
+/** A viewer's picture drawn over the scene's squares (x, y, w, h on the
+ *  canvas): a soft one scaled smoothly, its edge pixel left out; any other
+ *  as before, square by square. With a `key`, a new picture for the same
+ *  key fades in from the one before (see `Fade`). */
+export function drawMask(ctx: CanvasRenderingContext2D, image: CanvasImageSource, x: number, y: number, w: number, h: number, key?: string): void {
+  if (key === undefined) return plain(ctx, image, x, y, w, h);
+  const t = typeof performance !== "undefined" ? performance.now() : Date.now();
+  let byKey = fades.get(ctx.canvas);
+  if (!byKey) fades.set(ctx.canvas, (byKey = new Map()));
+  let f = byKey.get(key);
+  if (!f || t - f.seen > STALE_MS || reducedMotion()) {
+    if (f) mid.delete(f);
+    f = { from: null, to: image, t0: t, u: 1, seen: t };
+    byKey.set(key, f);
+  } else if (f.to !== image) {
+    mid.delete(f);
+    // Mid-fade, it goes on from whichever picture shows more.
+    // Begun with the tokens on their way (a picture that comes a moment
+    // after the step is as far on as the token), else now.
+    f = { from: f.u >= 0.5 || !f.from ? f.to : f.from, to: image, t0: Math.min(t, glidingSince(t)), u: 0, seen: t };
+    byKey.set(key, f);
+  }
+  f.seen = t;
+  if (f.from && f.u < 1) f.u = Math.max(f.u, fadeAt(f.t0, t, glidingUntil()));
+  if (!f.from || f.u >= 1) {
+    mid.delete(f);
+    f.from = null;
+    return plain(ctx, image, x, y, w, h);
+  }
+  mid.add(f);
+  // The two mixed exactly (their colour is one): each at its share, added.
+  const cw = ctx.canvas.width;
+  const ch = ctx.canvas.height;
+  scratch ??= document.createElement("canvas");
+  if (scratch.width !== cw || scratch.height !== ch) {
+    scratch.width = cw;
+    scratch.height = ch;
+  }
+  const g = scratch.getContext("2d");
+  if (!g) return plain(ctx, image, x, y, w, h);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = "source-over";
+  g.globalAlpha = 1;
+  g.clearRect(0, 0, cw, ch);
+  g.globalAlpha = 1 - f.u;
+  plain(g, f.from, x, y, w, h);
+  g.globalCompositeOperation = "lighter";
+  g.globalAlpha = f.u;
+  plain(g, image, x, y, w, h);
+  ctx.drawImage(scratch, 0, 0);
 }
 
 /** The picture of the players' sight: a light tint, a line on its edge. */
@@ -107,13 +188,13 @@ export function outlineImage(cols: number, rows: number, sight: Uint8Array): HTM
 
 /** A viewer's squares decoded and drawn: the covered bits, and the sight's
  *  in a scene with vision (`vision`), as one picture. Null: not read. */
-export async function viewerImage(cols: number, rows: number, covered: string, sight: string | null, vision: boolean): Promise<{ image: HTMLCanvasElement; covered: Uint8Array } | null> {
+export async function viewerImage(cols: number, rows: number, covered: string, sight: string | null, vision: boolean, shapes: readonly EdgeShape[] | null = null): Promise<{ image: HTMLCanvasElement; covered: Uint8Array } | null> {
   const total = cols * rows;
   const cov = covered === "" ? new Uint8Array(total) : await bitsOf(covered, total);
   if (!cov) return null;
   // No vision: covered or clear (T11's squares); with it, explored too.
   const s = vision && sight ? await bitsOf(sight, total) : null;
-  const image = layerImage(cols, rows, vision ? layerOf(cov, s) : cov);
+  const image = layerImage(cols, rows, vision ? layerOf(cov, s) : cov, vision && s ? { shapes } : undefined);
   return image ? { image, covered: cov } : null;
 }
 

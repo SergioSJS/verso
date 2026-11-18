@@ -641,3 +641,20 @@ export function outlineOf(i: OutlineIn): Outline {
     }
   return { regions, tokens, residual };
 }
+
+/** The window's own sweep of a scene's sight as the edge draws it
+ *  (`sightEdge.ts`, the game master's token view and solo play): the
+ *  shapes of `tokens` whose squares lie in `sight` (the squares answered),
+ *  in the raster's squares. Empty when none is the answer's. */
+export function edgeShapesOf(i: OutlineIn): { poly: Float64Array; o: [number, number]; range: number | null; angle: number; facing: number }[] {
+  const ra = i.raster;
+  const s = ra.step;
+  return outlineOf(i).regions.map((r) => {
+    const poly = new Float64Array(r.poly.length);
+    for (let k = 0; k < r.poly.length; k += 2) {
+      poly[k] = (r.poly[k]! - ra.x) / s;
+      poly[k + 1] = (r.poly[k + 1]! - ra.y) / s;
+    }
+    return { poly, o: [(r.o[0] - ra.x) / s, (r.o[1] - ra.y) / s], range: r.range === null ? null : r.range / s, angle: r.angle, facing: r.facing };
+  });
+}

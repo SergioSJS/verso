@@ -36,7 +36,7 @@ import { type BoardHost } from "./types";
 import type { TableSight } from "../bindings";
 import type { FogExtra } from "./useFog";
 import { partyOf, sceneTokens, soloElements } from "./solo";
-import { type Rect, type SightToken, outlineOf } from "./sightShape";
+import { type Rect, type SightToken, edgeShapesOf, outlineOf } from "./sightShape";
 import { type Ghost, Pace, ghostsOf, viewGhosts, viewWhy, visionOf } from "./vision";
 import { type ShapeSet, drawMask, outlineImage, shapesPainter, viewerImage } from "./visionDraw";
 import { whoOf } from "./visionWho";
@@ -162,6 +162,20 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     host.status(words);
   };
 
+  /** The true sight of some tokens of a scene, swept here (its walls, its
+   *  doors as played), for the edge of a view: those whose squares lie in
+   *  the answer's `bits`. */
+  const shapesFor = (s: VisionScene, r: { cols: number; rows: number; step?: number | null }, bits: Uint8Array, only: readonly string[]): ReturnType<typeof edgeShapesOf> | null => {
+    const els = sceneEls();
+    const el = els.find((e) => e.id === s.id && !e.isDeleted);
+    if (!el) return null;
+    const rect = rectOf(el);
+    const tokens = sceneTokens(els, s.box)
+      .filter((t) => only.includes(t.el.id))
+      .map((t) => ({ id: t.el.id, rect: rectOf(t.el), has: "vision" in t.token.rest, vision: t.token.rest["vision"] }));
+    return edgeShapesOf({ rect, origin: [el.x, el.y], scene: (nodeData(el)?.["verso"] as Record<string, unknown> | undefined)?.["scene"], open: openDoors(doors, s.id), tokens, sight: bits, raster: { x: rect[0], y: rect[1], step: r.step ?? 8, cols: r.cols, rows: r.rows } });
+  };
+
   // The game master's token view: the selected token, in a scene with vision.
   // A token he has just put on the board (a note dropped, its card made a
   // token) is selected by the board, but never takes his view: the view he
@@ -214,21 +228,25 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     const ask = async (): Promise<void> => {
       const r = await look(scene, token);
       if (gone) return;
-      const got = r ? await viewerImage(r.cols, r.rows, r.covered, r.sight || null, true) : null;
+      const sq = r && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
+      if (gone) return;
+      // The edge along the true sight: this window holds the walls, and
+      // sweeps the token's sight as the core does (sightEdge.ts).
+      const got = r ? await viewerImage(r.cols, r.rows, r.covered, r.sight || null, true, sq ? shapesFor(scene, r, sq, [token]) : null) : null;
       if (gone) return;
       const ghosts = r ? viewGhosts(r.ghosts) : [];
       const first = viewRef.current?.token !== token;
       // Why the view may show nothing: no sight (his painted fog never hides it).
-      const sq = r && got && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
-      if (gone) return;
       const why = r && got ? viewWhy(sq) : null;
       const sees: Sees | null = r && got ? { token, scene: scene.id, box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, bits: sq } : null;
       setView({ token, scene: scene.id, pic: r && got ? { box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image: got.image } : null, ghosts, why, sees });
       if (!r) setTold(vs.failed);
       else if (first) setTold(vs.viewSaid(name, ghosts.length));
     };
-    // A new token at once; the room's changes a moment after they stop.
-    const t = window.setTimeout(() => void ask(), viewRef.current?.token === token ? 300 : 0);
+    // A new token at once; the room's changes a moment after they stop (in
+    // solo play the host answers at once: a step's sight lands with the
+    // token, `visionDraw.ts`'s fade).
+    const t = window.setTimeout(() => void ask(), viewRef.current?.token === token ? (solo ? 30 : 300) : 0);
     return () => {
       gone = true;
       window.clearTimeout(t);
@@ -436,7 +454,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       ctx.beginPath();
       ctx.rect(sx(p.box.x), sy(p.box.y), p.box.width * z, p.box.height * z);
       ctx.clip();
-      drawMask(ctx, p.image, sx(p.box.x), sy(p.box.y), p.cols * p.step * z, p.rows * p.step * z);
+      drawMask(ctx, p.image, sx(p.box.x), sy(p.box.y), p.cols * p.step * z, p.rows * p.step * z, `vision:${p.box.x},${p.box.y}`);
       ctx.restore();
     }
     painter(ctx, shapesRef.current, v, dpr);
