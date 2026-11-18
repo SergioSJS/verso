@@ -114,6 +114,10 @@ pub const SERVER_READS: &[(&str, &str)] = &[
         "the pins of a board revealed to the reader, their place and the file and key they point at; no note's text (ADR 0110 phase 2)",
     ),
     (
+        "table_here",
+        "nothing: the window says where it plays (a board it sees, a scene id), kept in memory and listed only to who runs the table's play (ADR 0121 item 13)",
+    ),
+    (
         "table_share_listen",
         "the game master's live share, which carries no note and no file (ADR 0116 item 21)",
     ),
