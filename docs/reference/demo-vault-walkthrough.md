@@ -2566,3 +2566,17 @@ Lesson 20's grid, token, *Preparar e Jogar*, walls and fog subsections, and less
 7. The game master on a phone (390 × 844): Jogar opens with 32 px cells or more and the players' tokens on screen; *Mais* › *Ver a cena toda*: a tap on each token selects it and no door changes; a tap on a door with no token near toggles it; the door buttons are 12 to 34 px as the zoom goes. Level: H; on a real phone (WebKit): A.
 8. A player on a phone: no *Você só lê esta pasta.* line in Jogar, the map starts right under the tabs, a floating bar *Ver o board · Meu token · Mais* (44 px each); five drags toward the edge keep her token at least 48 px inside; after a pan away, *Meu token* brings it to the middle. A refused move's *Bloqueado* goes at the next drag. Level: H; on a real phone: A.
 9. A large map on a slow link: *Carregando o mapa…* on its card until the picture is decoded. Level: A.
+
+## Solo play, the token view in Jogar, the token's buttons (ADR 0121 items 10 and 13, 2026-11-18)
+
+In a copy of the test world (*Mesa de Teste RPG*), a folder of this computer with no table:
+
+1. *Cripta dos Sussurros*, the scene's bar: **Visão dos tokens** (the scene had no vision). The line says *Visão dos tokens ligada: Ana e Bia enxergam 18 m.*; ⌘Z takes it back and the button returns. Level: H.
+2. **▶ Jogar**: **Explorar** is pressed; the map is covered but Ana's and Bia's room; the Goblins and the Esqueleto are not drawn. Drag Ana through the door: the corridor opens, the room she left stays dimmed and hatched. Level: H, A.
+3. **Explorar** off: everything shows, the painted fog hatched as before. On again: the explored squares are still there (also after quitting the app and opening the board again). Level: A.
+4. In Jogar click Bia: *Vendo como Bia · Ver tudo* at the top, only her sight clear; Esc goes back. Paint *Cobrir tudo*, click Bia again: the chip says what she sees lies under the fog you painted. Level: H.
+5. Click a token: round buttons around it (left Esconder, Ficha; right ⋯), the HP pill above; nothing covers the token; the arrows and W A S D move it one cell a press; ⋯ › Tirar do board asks, then *Ana saiu do board · Desfazer* puts it back. Level: H.
+6. Drag *Personagens/Ana.md* from the tree onto the scene: *Token ou cartão?*, Token; one ⌘Z removes it. Drag *Ana.md* to another folder in the tree: *Movido para … · Desfazer*; Desfazer (or ⌘Z) moves it back. Level: H, A.
+7. Drag the map card in Preparar: it does not move (selected, no handles). Level: H.
+8. The second Goblin's ⋯ › HP: −2 on it leaves the first Goblin's *PV da ficha* unchanged; its pill says *PV deste token*. Level: H.
+9. On a server's table (`verso serve`, game master and a player): turn *Visão dos tokens* on in **Cena e grade…** with the player connected — her sight appears without signing in again; a token's **Ajustes** › *Quem vê por este token* › *Jogadores escolhidos* without her: she no longer sees through it. Level: H (server suite), A.

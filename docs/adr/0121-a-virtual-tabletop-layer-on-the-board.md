@@ -2298,6 +2298,117 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     pause; a live place stands 3 seconds; (11) the window's heavy-sight note
     from 1,000 walls with unlimited range (VM 107 not measured yet).
 
+    **Who sees through a token.** `[DECIDED 2026-11-18]` (the maintainer,
+    testing as game master: token vision configurable on the token by the
+    game master): the token's `verso.token.vision.who` — absent, the note's
+    editors (the rule until now); `"players"`, every player of the table;
+    `"gm"`, no player; an array of account ids, those players only. Kept in
+    the token's `vision`, never served (`canvas_token`'s allowlist). **As
+    built (2026-11-18)**: `board_vision::through_of` reads it (anything it
+    cannot read is the game master's alone, fails closed); the server's
+    sight per viewer, the players' outline and the token view's memory
+    follow it; under *per party* a token of chosen players keeps a memory of
+    its own, seen only by them, never merged into the party's by a change of
+    scope. The token's dialog: *Este token dá visão* (off is `range: 0`,
+    which the core already reads as seeing nothing; on again gives 12 cells
+    in the grid's units) and *Quem vê por este token* (Quem edita a nota /
+    Todos os jogadores da mesa / Jogadores escolhidos, a checkbox per player
+    of the table / Só o mestre). Canaries (`tests_board_vision_who.rs`, the
+    three scopes): a player not in the list never receives that token's
+    sight, the card in it, a token in it nor a ghost it makes; `"gm"` gives
+    no player sight and his token view still works; `"players"` gives every
+    player its sight. Guards seen failing: the old rule, the outline by the
+    old rule, a chosen token's sight given to the party. Sight per step
+    measured unchanged (12 cells 26 µs, unlimited 0.63 ms in the dungeon).
+
+    **As built (2026-11-18): vision turned on while sessions are open.** On
+    the QA server a scene given vision answered *"no scene with vision on
+    this board"* until both sessions signed in again. Cause: a room no
+    window of the whole board had drawn into (players first, the game
+    master's window on a folder synced from his Mac, or the room made again
+    after the file changed on disk) held no elements, and every sight path
+    read only the room. Now an unseeded room's scenes are read from the file
+    it was made from with what the room took since laid over it
+    (`collab_players_fog::vision_entries`), for a player's join, her view
+    following the room and `collab::board_entries`. Canaries
+    (`tests_board_vision_turned.rs`): vision turned on through the room and
+    by a device's `sync_put`, nobody joining again — the token view, the
+    outline and her sight answer. Two leaks found on the same real server
+    and closed: a player's board kept drawing elements the room took away
+    whole (`boardRoom.pullNow` returned early; now the board deletes them,
+    nothing sent back), and her server-side copy kept her own echoed
+    versions of an element no longer shown (now every key of it goes,
+    `collab_players_fog::dels_of`); each canary seen failing.
+
+    **The token view in Jogar** (2026-11-18, the maintainer: as game master
+    in Jogar a click on Bia showed only her panel): T12 built the token
+    view on the board only, and P0 made Jogar the table. Now a click on a
+    token in Jogar shows its sight there with its chip *Vendo como Bia ·
+    Ver tudo* in Jogar's own layer (the board's lay under the hidden
+    canvas); the painted veil is not drawn under a token view (its squares
+    hold the painted fog already); the chip says why a view shows nothing —
+    the token sees nothing (its range), or what it sees lies under the fog
+    he painted, which wins over sight (Status 11; the QA world's *cover
+    all* did exactly that). *Visão dos jogadores*, the players' sight
+    outlined, is a switch on the table's bar in both modes.
+
+    **Solo and local play.** `[DECIDED 2026-11-18]` (the maintainer:
+    *"Deveria funcionar sem servidor. E se eu tiver jogando solo?"*; and
+    *"mesmo se tiver servidor, eu como mestre vou usar o app local enquanto
+    os jogadores batem no servidor"*, *"pra mim tem que funcionar local
+    TAMBÉM"*): token vision works in a folder of this computer with no
+    table — the same pure sight in the app's host (Q5's *"the same code in
+    the app-as-server"*), the explored squares and ghosts kept outside the
+    folder as item 8 says for a local folder; at a table, whether the game
+    master's window is on the server's folder, on a folder of his computer
+    synced with it, or on the web, the server judges and the window shows
+    what it serves (the host's solo commands are never asked there). No
+    accepted decision is contradicted: the player is the game master, so
+    the window holding the whole scene shows him no more than he has.
+    **As built (2026-11-18).** *The core* (`verso_core::board_solo`, pure):
+    from the scene's elements as the window holds them (its frame, tokens
+    and fog strokes — nothing else of the board is sent), a scene id, an
+    optional token and a memory: *explore* (the party's sight, the memory
+    written), a token's view, or the party's outline (nothing written). The
+    rules are the server's (Status 11; ghosts as item 10; doors as the file
+    starts them, a local folder keeping a door's state in its file).
+    *The store*: `verso_index::play`, a key→blob SQLite beside the index
+    (`<index>.play`, 0600, as the fog's tiles), keyed (board, scene); not a
+    cache — written synchronously, not excluded from backup, since it holds
+    the only copy of what was explored. *The host*: `board_solo_sight`
+    (path, scene, elements, token, explore) and `board_solo_clear` (reset,
+    forget, one ghost), in `app/src-tauri/src/solo.rs`, `build.rs` and the
+    capability; refused on a window on a server's folder, never forwarded
+    to a server, refused to a paired phone (`local::allow`); bounded at 4 MB
+    and 20,000 elements. *The window*: in Jogar a scene with vision opens in
+    **Explorar** — only what the party sees, the rest covered, explored
+    dimmed and hatched, the tokens out of sight not drawn, asked of the host
+    a moment after the scene's tokens or fog change — and *Explorar* off
+    shows everything, to prepare; the token view, the outline, reset,
+    forget and a ghost removed as at a table. **The quick switch**:
+    *Visão dos tokens* on the table's bar of a scene with tokens and no
+    vision writes, as one step of the board's history, the scene's vision
+    and, for the party's tokens with none, a range of 12 cells in the grid's
+    units (18 m at 1.5 m), the party marked. *Measured* (release, M3 Max,
+    one core, a call end to end — the elements read, sight, memory, the
+    answer): the test world (2048 × 1536, 40 walls, 5 tokens) 0.12 ms a
+    call (worst 0.38 ms, first 0.99 ms); T12's dungeon of 4,000 walls 1.30
+    ms at 12 cells and 1.59 ms unlimited (worst 2.42 ms); the answer 112 B
+    and 2.2 KB, the memory 716 B. VM 107 and the phone: manual checks.
+    *Chosen in the code*, `[PROPOSED]`, his to change: (1) **the party** is
+    the scene's tokens marked `verso.token.party: true` (*Do grupo* in the
+    token's dialog, solo play only), and when none is marked every token
+    with no public name (a game master names publicly what players must not
+    know by its note: the monsters); a server ignores the mark (`who`
+    decides there); (2) a token outside the party is drawn in Explorar
+    while its centre's square is in sight, touching no painted square and
+    not secret — no public face needed — and a ghost's face is its public
+    face, else its note's file name; (3) Explorar is on by default when a
+    scene has vision, per window, not kept; (4) a scene whose size changed
+    drops its explored squares; a board renamed starts with no memory; (5)
+    reset forgets the tokens last seen too; (6) a folder synced with a
+    server but at no table plays solo.
+
 11. **Dynamic lighting** (light sources, darkness, darkvision, time of day).
     `[DECIDED 2026-11-15] Q10` — **(b), planned together** (the maintainer:
     *"B"*); it is step T13, after vision. `[PROPOSED]` design:
@@ -2729,6 +2840,55 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     through Jogar in a split (now hidden), and the board's panel for the
     token Jogar selected was mounted under Jogar too (now hidden). Not
     done: Q1 (tokens of one note sharing HP) waits for the maintainer.
+
+    **As built (the maintainer's test of 2026-11-18).** The installed app
+    on a local folder, then the QA server, as game master:
+    - *A note dropped on a scene* asks **Token ou cartão?** (P1-6, decided
+      (c), as asked): Token (focused), Cartão, Alfinete (offered only when a
+      map card lies under the drop), Cancelar; a real dialog (focus kept
+      inside, Esc cancels, focus back where it was); asked once for several
+      notes, added as one undo step; a choice leaves the focus on the board,
+      so one ⌘Z takes it back. Asked for a drag from the file tree, the
+      folder page, the table's files and Inserir › Nota ou arquivo (the
+      phone's Arquivo). Only a game master's window asks; outside every
+      scene a note is pinned on a map, else a card, as before.
+    - *A scene's map is never dragged* in Preparar: a press whose topmost
+      hit is the scene's map (or a map card inside a scene) selects it with
+      no handles and starts no drag; the arrows never nudge it; taken out of
+      a multi-selection before a drag. It moves only through the scene
+      dialog's alignment.
+    - *A token taken off the board says so*: "Ana saiu do board ·
+      Desfazer" (gender-neutral; several: "N tokens saíram do board"), over
+      Jogar too, 8 s, held while hovered; Desfazer puts it back as one step.
+      Any deletion counts (the HUD, Delete, a cut, another window). In Jogar
+      Delete, Backspace and ⌘X delete nothing.
+    - *Several tokens of one note* (Q1 of the gate; he did not answer, so the
+      gate's recommendation is the default, **chosen in the code, his to
+      change**): the first token of a note in the board's order reads and
+      writes the note's tracker; each further one keeps its own
+      `verso.token.hp: {current}` (from the tracker's maximum, bounded by
+      it), written as a board edit; the HP pill says *PV da ficha* or *PV
+      deste token*; the coarse state served to players follows each
+      token's own HP; `hp` is never served (the allowlist). Removing the
+      first token makes the next one read the note.
+    - *The token's HUD* (his words: *"fazer igual no Foundry: quando clica
+      no token aparecem botões flutuantes em volta"*, after *"um card
+      gigante ocupando a tela"*): the panel became round buttons around the
+      token — left Esconder/Mostrar and Ficha, right ⋯ (Ajustes, Imagem,
+      Tamanho, Iniciativa where offered, then Tirar do board, asked first),
+      the HP pill (− value +) above or below — 32 px (44 px on touch), each
+      with its title and label, the token's centre left free to drag,
+      flipped at the pane's edges, a one-row strip at the foot when the ring
+      cannot fit; a player sees Ficha and her own HP. Our own design from
+      the pattern's public description; nothing of Foundry's.
+    - *Keys*: once a token is selected by a click, on the board or in Jogar,
+      the arrows and W A S D move it a cell a press through the judged move,
+      wherever the focus is in the board or Jogar (never in a text field);
+      a click on a HUD button leaves the keys working.
+    - *Painting fog* shows the shape under the pointer during the drag
+      (rectangle, brush, polygon) and writes on release; the committed fog
+      is composed once per view, so a pointer move costs 0.2 ms of frame
+      work instead of 13 ms (150 strokes, Docker Chromium).
 
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
