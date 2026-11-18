@@ -589,6 +589,19 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    "the bar's buttons are there only while the token is entered" is
    replaced.
 
+   **As built (the maintainer's requests of 2026-11-18).** (A) *A hidden
+   token* shows the game master an eye-slash badge and a dimmed dashed ring,
+   on the board and in Jogar. (C) *The token settings' buttons* carry an
+   icon and their words (`tokenDialog.tsx`). (F) *Which tracker a token's
+   bar shows* is chosen in its settings: `verso.token.tracker` and
+   `verso.token.tracker2` (absent = the sheet's first tracker, `false` =
+   none; the second bar is display only, small); both keys are the game
+   master's (`canvas_token::HELD_TOKEN_KEYS`, never served to a player);
+   *Nenhuma* turns off the players' coarse bar too; the bar shows the
+   tracker's name in the token's buttons and in Jogar. The token's move
+   *glides* from cell to cell (keys, other players' moves, a refused step
+   coming back; `glide.ts`), instant with reduced motion.
+
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
    permissões restritas, não faz sentido ficar tudo liberado; o objetivo é
@@ -998,6 +1011,17 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    and no "is a player's" marker is served (above); (7) the refusal of a
    game master's item reads *not the players'* (the old *not yours* still
    read by the window, for a server of T10b).
+
+   `[DECIDED 2026-11-18]` **The game master's own moves in Jogar are judged
+   by the walls** (the maintainer's report of 2026-11-18). In Jogar the game
+   master's key moves and plain drags are judged by the walls like a
+   player's (doors as played, the scene's bounds), refused with the same
+   notice; holding Alt/⌥ while dragging, or the switch *Mover livre* (the
+   token's ⋯ in Jogar, this window's), lets him pass walls. On the board
+   (Preparar) his Excalidraw drags stay free. Players are unchanged: the
+   server judges every move of theirs. *As built*: `board/moveJudge.ts`
+   mirrors `judge_move` (27 µs a move); it applies to a co-game-master, solo
+   play and a folder with no table.
 
 6. **Readers follow the board live.** `[DECIDED 2026-11-15] Q8` — **(a)**
    (the maintainer: *"A"*): table players who only *see* a board join a
@@ -1494,11 +1518,10 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    vision** (item 10), **DECIDED 2026-11-18 by the maintainer, replacing 2026-11-17** (the maintainer: *"a névoa pintada vencer a visão não faz sentido"*): a reader is shown what is in sight now,
    what was explored, and what the painted fog leaves revealed — painted
    cover never hides what a token sees; it matters only where no token sees
-   nor explored. A scene with vision he never painted starts covered, so
-   out of sight only what he painted revealed is shown (*chosen in the
-   code*, `[PROPOSED]`, his to confirm: otherwise turning vision on with no
-   painted fog would show the whole map, and *Explorar* with the quick
-   switch would show everything). In a scene without vision the painted
+   nor explored. A scene with vision he never painted is covered out of
+   sight: a consequence of that rule (shown = in sight now, or explored, or
+   what he painted revealed; unpainted, unexplored and out of sight =
+   hidden), not a separate choice. In a scene without vision the painted
    fog works as before.
    `[DECIDED 2026-11-15] Q13` **what "under fog" means for an element** (B2)
    — **as recommended** (the maintainer: *"sua sugestão"*). The first
@@ -2426,6 +2449,26 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     reset forgets the tokens last seen too; (6) a folder synced with a
     server but at no table plays solo.
 
+    **As built (2026-11-18): the outline smooth, the edge soft** (the
+    maintainer: *"o raio de visão está todo quadriculado"*). (1) *The game
+    master's outline of the players' sight* is drawn along the line of sight
+    (`app/ui/src/board/sightShape.ts`, a port of the core's sweep, line for
+    line: the walls read as the core reads them, the doors as played; the
+    shape cut by the range's disc and the cone). Which tokens are the
+    players' is the server's to say, so the squares served choose them (a
+    token whose squares wholly in sight lie in the players' served sight;
+    at a table a token whose `who` is `gm` never; in solo play only the
+    party's); **a served square no shape holds is still drawn as a square**,
+    so the outline never shows less than the players are served. Players
+    still see exactly the squares they are served. *Measured* (node, M3 Max,
+    4,000 walls and six tokens): 1.5 ms a redraw when one token moved a
+    cell, 5.9–6.7 ms with nothing kept. (2) *The soft edge* is drawn only
+    (`softMask.ts`): a player's fog, the token view and solo Explorar grow
+    each kind's squares and blur them by about a fine square on the clear
+    side only; **every pixel of a served covered square, and the pixel
+    round it, stays solid** (nothing covered is drawn lighter), what is
+    served is unchanged. *Measured*: 0.4–2.3 ms per mask build.
+
 11. **Dynamic lighting** (light sources, darkness, darkvision, time of day).
     `[DECIDED 2026-11-15] Q10` — **(b), planned together** (the maintainer:
     *"B"*); it is step T13, after vision. `[PROPOSED]` design:
@@ -2907,6 +2950,44 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       is composed once per view, so a pointer move costs 0.2 ms of frame
       work instead of 13 ms (150 strokes, Docker Chromium).
 
+    **As built (2026-11-18): where everyone is, and the call** (the
+    maintainer: *"tem que ser possivel invocar o jogador pra ver o mapa
+    certo"*). A window at a server's table says which board and scene it
+    plays (`table_here`, kept in memory, gone with the window); the game
+    master and a co-game-master are told live (`table_where`, the event
+    `table-where`): in the Table panel and as one line in Play's bar ("Nesta
+    cena: Ana, Bia - Em outra: Bruno (Torre)"); a click on a name goes to
+    that board and scene. **Call** (a named player), **Chamar todos** and a
+    token's **Chamar para cá** (`table_summon`, the event `table-summon`)
+    bring players to the scene the game master is playing, whichever board
+    they are on; a called window opens it on its own token, says *"O mestre
+    te chamou para <cena>"* and offers *Voltar*. *Chosen in the code*, not
+    decided by the maintainer: the game master and a co-game-master never
+    report their place; one entry per account; *go there* centres on the
+    tokens whose note that player edits (`campaign_status` edits), else on
+    Play's opening; *Chamar para cá* calls the note's editors, else everyone
+    who sees the board, and says so; the Table panel's Call needs a scene
+    open in Jogar; a call waits up to 8 s for its scene to load; the player
+    window (the lens) refuses all three commands.
+    **The table bar as icons** (the maintainer: *"faz mais sentido serem
+    apenas ícones com hover rápido mostrando o que é"*): one row, the same
+    order in Prepare and Play, icons only, in four groups — the mode
+    (Jogar · Preparar), the tools (Régua, Paredes, Névoa, Grade, Teleporte),
+    the switches (walls and doors shown, the players' sight, the pause,
+    Explorar; the state is the icon pressed) and the session (Meu token,
+    Trazer todos, Chamar todos, Janela do jogador, ⋯) — each named by a
+    tooltip of ours after 200 ms (at once for the keyboard; Esc puts it
+    away); where the row is short the rest go behind ⋯ in the same order,
+    a sheet on a phone. **One tool is open at a time**; a tool clicked in
+    Jogar (Régua, Paredes, Névoa) opens on the board and returns to Jogar on
+    Done; the wheel, Ctrl/⌘ with the wheel and a pinch zoom in every tool and
+    in Jogar; the ruler's bar is one line.
+    **The player window and the map**: *Ver como jogador* and the lens are
+    served the map as that player is (`table_fog_map`, `table_fog_tiles_get`,
+    `table_pauses`, the initiative), with its fog; a map that cannot be
+    loaded is said ("The map could not be loaded"), no longer told as "this
+    scene has no map picture".
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden
@@ -3228,6 +3309,47 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     - Where vision is on, the arrival computes sight there (T12), so T14
       needs T12 for such scenes.
 
+    **As built (T14, 2026-11-18).** *The data* is not the pin node above
+    (`[PROPOSED]`) but a list in the scene's own record,
+    `verso.scene.teleports` = `[{id, at, to?, shown?}]` (*chosen in the
+    code*): the judge reads it in the same cached pass as the walls, and the
+    scene allowlist keeps it from players. *The landing rule*
+    (`board_teleport.rs`): a move whose end box holds a point that has a
+    `to` lands at the pair (the nearest to the box's centre, then the
+    smaller id); at most 200 points a scene; an ambiguous `to` or one to
+    itself is none; never on an arrival, so no loop. *On the server*: a far
+    end whose scene is paused is a plain "blocked" (Status 15; *chosen in
+    the code*: "paused" would tell her a hidden point is there; his to
+    change); a far end in a scene she does not see is blocked; the room is
+    told the destination as a new entry, and her window and her sight follow
+    through the sync; a file never teleports. A player is served only the
+    points shown to her, `{id, at, shown}`, never `to`. The game master's
+    and solo windows teleport their own moves (`teleports.ts` mirrors the
+    core, with shared test vectors). *Measured*: 0.39 ms to read the points
+    at 4,000 walls and 200 points, 0.18 µs a landing, 3.9 µs judge and
+    landing together. Across boards: later.
+    *The words in the window.* The game master's tool *Teleporte*, a tool of
+    Prepare on the table bar (one tool at a time), opens a one-line bar. A
+    click in a scene puts the first point, at its cell's centre when the grid
+    snaps. A second click puts its pair in the same scene or another; the
+    board pans and zooms freely between the clicks. Both scenes are written
+    in one change, one step of the history. A link is two-way unless *Só
+    ida* is on, and its points are shown to the players when *Visível aos
+    jogadores* is on. A point nearer than a quarter cell to a wall or door
+    segment is refused in words, as is one on another point or in a scene
+    holding 200. Esc gives up a half-made link. A picked point can be shown
+    or hidden, made one-way or both ways, linked again, or removed. The
+    points are drawn at one screen size, on the board and in Jogar, under the
+    tokens and never answering the pointer; hidden ones dimmed with a dashed
+    ring and a struck eye for who runs the scene; pairs named (→, ↔, ←).
+    Other windows draw only the points served, as discs under their fog. In
+    Jogar, when a viewer's own token (or the token that window moved in the
+    last few seconds) arrives in another scene, that scene opens and the
+    camera glides to the token; a polite line says "Ana chegou a Torre".
+    *Chosen in the code*: the co-game-master has the tool; Prepare only; a
+    point is put on release, never under a second finger; the game master's
+    view follows only his own moves.
+
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
     written for a table; `[DECIDED 2026-11-16]` (as proposed) where he has
@@ -3335,7 +3457,7 @@ was decided.)
 | T11b | Map tiles cut by the game master's device, uploaded within bounds, masked one at a time on the fine raster, keyed by (board, scene, picture hash); client caches keyed by account; **Watabou's two pictures**; maskings per second measured first; **built 2026-11-17** (item 9, "As built (T11b)": a masked tile 0.5–1.2 ms, 120 maskings a second per account, lossless WebP from `image-webp`; the play view draws the fog; no schema change) | L | T11a |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight; **built 2026-11-17** (item 10, "As built (T12)": a sight 17–72 µs at 6–24 cells and 0.66–1.16 ms unlimited at 4,000 walls, a door recomputing only the sights it touches; server schema 32) | XL | T11; his confirmation of the combination rule and the ghosts' rules (Status 11, 12: decided 2026-11-17) |
 | T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first** | L–XL | T12 |
-| T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules) | M | T10, T11; T12 where vision is on |
+| T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules); **built 2026-11-18** (item 21, "As built (T14)": the points in the scene's record, the landing on the core and the server, the Teleporte tool, the drawing, the view following; across boards later; no schema change) | M | T10, T11; T12 where vision is on |
 
 T0 to T9 can each ship alone (T0b right after T0; T4b, T7b' and T7b after
 the step they extend); none is free of secrecy work: T3 and T4 depend on
@@ -3467,7 +3589,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 still `[OPEN]`). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
@@ -3484,11 +3606,11 @@ in its item; nothing here is decided until he answers):
 | 8 | ~~The token maker's visuals~~ **Decided 2026-11-16**: as proposed (round crop, ring, a new file beside the note) | item 19 | T4b |
 | 9 | ~~Where the initiative list is kept~~ **Decided 2026-11-16**: the server's database per table; outside the tree locally | item 12 | T6 |
 | 10 | ~~Whether T11–T13 gate the V1 release~~ **DECIDED 2026-11-17**: the V1 release waits for every step, T8–T14 (the maintainer: *"precisam sim, todas as tarefas relacionadas tem que estar prontas"*) | Order and size; roadmap V.55 | — |
-| 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) **DECIDED 2026-11-17 as written** (the maintainer: *"vamos de recomendado"*): shown = not painted-covered and (in sight or explored) — the combination since replaced, below; ghosts on by default with a per-scene switch, frozen at the moment a token left sight (id, cell, frozen public face), the game master may remove one ghost (N-M9). **The combination DECIDED 2026-11-18 by the maintainer, replacing 2026-11-17** (the maintainer: *"a névoa pintada vencer a visão não faz sentido"*): in a scene with vision **shown = in sight now, or explored, or what the painted fog leaves revealed**; painted cover does not hide what a token sees, it covers only what no token sees nor explored; a scene without vision unchanged. *Chosen in the code*, `[PROPOSED]`, his to confirm: a scene with vision he never painted starts covered (out of sight only what he painted revealed is shown); a token and his items are still shown only by sight now (explored and revealed areas show the map). **Built 2026-11-17** (item 10, "As built (T12)"); **the 2026-11-18 rule built the same day** (`board_vision::covered_of`; item 10, "The projection") | items 1, 8, 15 | T12 |
+| 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) **DECIDED 2026-11-17 as written** (the maintainer: *"vamos de recomendado"*): shown = not painted-covered and (in sight or explored) — the combination since replaced, below; ghosts on by default with a per-scene switch, frozen at the moment a token left sight (id, cell, frozen public face), the game master may remove one ghost (N-M9). **The combination DECIDED 2026-11-18 by the maintainer, replacing 2026-11-17** (the maintainer: *"a névoa pintada vencer a visão não faz sentido"*): in a scene with vision **shown = in sight now, or explored, or what the painted fog leaves revealed**; painted cover does not hide what a token sees, it covers only what no token sees nor explored; a scene without vision unchanged. A scene with vision he never painted starts covered out of sight: a consequence of the 2026-11-18 rule (shown = in sight now, or explored, or what he painted revealed; unpainted, unexplored and out of sight = hidden), not a separate choice. *Chosen in the code*, `[PROPOSED]`, his to confirm: a token and his items are still shown only by sight now (explored and revealed areas show the map). **Built 2026-11-17** (item 10, "As built (T12)"); **the 2026-11-18 rule built the same day** (`board_vision::covered_of`; item 10, "The projection") | items 1, 8, 15 | T12 |
 | 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) **DECIDED 2026-11-17: the token's memory is inherited** (the memory is the character's; the Access dialog says so). **Built 2026-11-17** (the unit `t:<token>`; item 10, "As built (T12)") | item 8 | T12 |
 | 13 | ~~Unknown non-`verso` node keys (another program's) not served to players — a visible change~~ **Decided 2026-11-16**: not served, an allowlist everywhere failing closed; built (item 1, T0) | item 1 | T0 merges |
 | 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*); built in T9 | item 7 | T9 |
-| 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`) | item 21 | T14 |
+| 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport (`[OPEN]`). **Built meanwhile (T14, 2026-11-18), chosen in the code, his to change:** plain "blocked" ("paused" would tell her a hidden point is there) | item 21 | T14 |
 | 16 | Lit outlines implying where an unseen light stands: accepted or not (`[OPEN]`) | item 11 | T13 |
 | 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3). **2026-11-17 the maintainer**: *"pode ser interessante o jogador escrever ou desenhar pra lembrar ou arrastar uma nota pra cima, pense a respeito"* **DECIDED 2026-11-17: wanted, as proposed** (his answer *"sim"*): inside a scene a player may add drawings, text and a note's card; each keeps its author, and only the author and the game master (and a co-game-master) change or delete it; every viewer of the scene sees it; a note's card is shown to each viewer only if that viewer may read the note (title included); refused while the scene is paused; a game master's per-scene switch "Players may annotate here", on by default, and a "clear the players' annotations" action; the map, walls, tokens and the game master's items stay refused to players. **Built 2026-11-17** (item 5, "As built (T10b)"); **DECIDED 2026-11-17 (the maintainer, *"aceito sua recomendação"*): a table player who only sees the board annotates too, inside a scene whose switch is on** (the switch is the game master's grant; she only adds and changes her own); **DECIDED 2026-11-17 (the maintainer, *"os desenhos pode deixar liberado, é um saco só o dono conseguir ajustar, às vezes a pessoa até esquece que fez"*): players' annotations are free among the table's players** — any table player changes, moves or deletes any player's annotation (drawings, text, a note's card) inside a scene whose switch is on; the game master's own items, the map, walls and tokens stay refused; the pause and the switch still apply; the server's stamp now tells a player's annotation from the game master's item, not who may change it; so no "which are hers" marker is needed. **Both built 2026-11-17** (item 5, "As built (T10c)"; no marker served) | item 5 | T10b, T10c |
 | 18 | ~~**The walls' format at the cap**: a door toggle sends the whole scene node, 0.28 MB at 4,000 segments~~ **Decided 2026-11-17: (b)** — a door's open and locked state is play state kept in the server's database per table, a tiny message per toggle; the walls' geometry stays in `verso.scene.walls`, sent on release only (the maintainer, with the rule *every algorithm the lightest and fastest*: "The items", item 7) | item 7 | T8 built |
