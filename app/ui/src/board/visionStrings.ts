@@ -81,7 +81,6 @@ const pt = {
   viewEnded: "Vendo tudo de novo.",
   // The token view in Jogar: why nothing shows (2026-11-18, the maintainer's test).
   blind: (name: string) => `${name} não vê nada: confira o alcance em Ajustes do token.`,
-  underPaint: (name: string) => `O que ${name} vê está sob a névoa que você pintou, e a névoa pintada vence a visão: revele a área em Névoa.`,
   sightToggle: "Visão dos jogadores",
   // Solo play (2026-11-18): Explorar, and the quick switch.
   explore: "Explorar",
@@ -167,7 +166,6 @@ const en: typeof pt = {
   viewSaid: (name, ghosts) => `Seeing only what ${name} sees${ghosts ? `; ${ghosts === 1 ? "1 ghost" : `${ghosts} ghosts`}` : ""}.`,
   viewEnded: "Seeing all again.",
   blind: (name) => `${name} sees nothing: check the range in the token's settings.`,
-  underPaint: (name) => `What ${name} sees is under the fog you painted, and painted fog wins over sight: reveal the area with Fog.`,
   sightToggle: "Players' sight",
   explore: "Explore",
   exploreTitle: "On: only what the party's tokens see, and the fog opens as they move. Off: see everything, to prepare",

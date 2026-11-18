@@ -201,18 +201,17 @@ test("the keys the window writes are the core's (verso.scene.vision, verso.token
 
 describe("why a token view shows nothing (2026-11-18)", () => {
   const u8 = (a) => Uint8Array.from(a);
-  test("no square in sight is blind; nine in ten under painted fog is painted; else nothing to say", () => {
-    assert.equal(v.viewWhy(u8([0, 0, 1]), null), "blind");
-    assert.equal(v.viewWhy(u8([0, 0, 1]), u8([0, 0, 0])), "blind");
-    assert.equal(v.viewWhy(u8([1, 1, 1, 1, 1, 1, 1, 1, 1, 0]), u8([1, 1, 1, 1, 1, 1, 1, 1, 1, 1])), "painted");
-    assert.equal(v.viewWhy(u8([1, 1, 1, 1, 1, 1, 1, 1, 0, 0]), u8([1, 1, 1, 1, 1, 1, 1, 1, 1, 1])), null);
-    assert.equal(v.viewWhy(u8([0, 0]), u8([1, 1])), null);
+  test("no square in sight is blind; else nothing to say, painted or not (decided 2026-11-18)", () => {
+    assert.equal(v.viewWhy(null), "blind");
+    assert.equal(v.viewWhy(u8([0, 0, 0])), "blind");
+    assert.equal(v.viewWhy(u8([1, 1, 1, 1, 1, 1, 1, 1, 1, 1])), null);
+    assert.equal(v.viewWhy(u8([0, 0, 1])), null);
   });
   test("both languages name the token and the way out", () => {
     for (const lang of ["pt", "en"]) {
       const s = words.visionStrings(lang);
       assert.match(s.blind("Bia"), /Bia/);
-      assert.match(s.underPaint("Bia"), /Bia/);
+      assert.equal("underPaint" in s, false, "painted fog no longer wins over sight");
       assert.ok(s.sightToggle && s.sightToggleTitle);
     }
   });

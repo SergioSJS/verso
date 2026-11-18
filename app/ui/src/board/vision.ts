@@ -218,19 +218,10 @@ export class Pace {
 }
 
 /** Why a token view may show nothing (the maintainer's test, 2026-11-18):
- *  "blind" when the token sees no square, "painted" when nine in ten of
- *  the squares it sees lie under the game master's painted fog (which wins
- *  over sight, Status 11), else null. `covered` and `sight` are the view's
- *  squares, one byte each. */
-export function viewWhy(covered: Uint8Array, sight: Uint8Array | null): "blind" | "painted" | null {
-  let seen = 0;
-  let under = 0;
-  if (sight)
-    for (let i = 0; i < sight.length; i++)
-      if (sight[i]) {
-        seen++;
-        if (covered[i]) under++;
-      }
-  if (seen === 0) return "blind";
-  return under * 10 >= seen * 9 ? "painted" : null;
+ *  "blind" when the token sees no square, else null. His painted fog never
+ *  hides what a token sees (Status 11, decided 2026-11-18), so there is no
+ *  other reason. `sight` is the view's squares, one byte each. */
+export function viewWhy(sight: Uint8Array | null): "blind" | null {
+  if (sight) for (let i = 0; i < sight.length; i++) if (sight[i]) return null;
+  return "blind";
 }

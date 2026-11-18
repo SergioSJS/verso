@@ -168,7 +168,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const inScene = tok ? seeing.find((s) => centreIn(tok, s.box)) : undefined;
   const viewing = runs && !editing && tok && inScene && dismissed !== tok.id ? { token: tok.id, scene: inScene } : null;
   const name = tok && data ? (labelsOf((api.current?.getSceneElements() ?? []) as unknown as El[]).own.get(tok.id) || shownName(data) || vs.noName) : "";
-  const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; ghosts: Ghost[]; why: "blind" | "painted" | null } | null>(null);
+  const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; ghosts: Ghost[]; why: "blind" | null } | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
   const viewKey = viewing ? `${viewing.token}\n${viewing.scene.id}` : "";
@@ -187,10 +187,10 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       if (gone) return;
       const ghosts = r ? viewGhosts(r.ghosts) : [];
       const first = viewRef.current?.token !== token;
-      // Why the view may show nothing: no sight, or sight under his painted fog.
+      // Why the view may show nothing: no sight (his painted fog never hides it).
       const sq = r && got && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
       if (gone) return;
-      const why = r && got ? viewWhy(got.covered, sq) : null;
+      const why = r && got ? viewWhy(sq) : null;
       setView({ token, scene: scene.id, pic: r && got ? { box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image: got.image } : null, ghosts, why });
       if (!r) setTold(vs.failed);
       else if (first) setTold(vs.viewSaid(name, ghosts.length));
@@ -429,7 +429,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
           doneLabel={vs.seeAll}
           doneTestId="board-vision-see-all"
           onDone={() => setDismissed(viewing.token)}
-          hint={view.why === "blind" ? vs.blind(name) : view.why === "painted" ? vs.underPaint(name) : tap ? vs.viewHintTap : vs.viewHint}
+          hint={view.why === "blind" ? vs.blind(name) : tap ? vs.viewHintTap : vs.viewHint}
           chips={master ? view.ghosts.map((g) => ({ label: vs.removeGhost(g.name || vs.noName), run: () => removeGhost(g), testId: `board-vision-ghost-remove-${g.id}` })) : []}
         >
           {null}
