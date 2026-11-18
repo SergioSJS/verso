@@ -88,6 +88,8 @@ test("the game master sees where everyone is, live, goes there, and calls", asyn
   await expect(page.getByTestId("board-play-where-here")).toHaveText("Nesta cena: Bia");
   // Another board's scene read from its file; one out of any scene.
   await expect(page.getByTestId("board-play-where-else")).toHaveText("· Em outra: Bruno (Outro › Salão), Caio (fora de cena)");
+  // Cut by a narrow row, the whole line is still its tooltip and its name.
+  await expect(page.getByTestId("board-play-where")).toHaveAttribute("title", "Nesta cena: Bia · Em outra: Bruno (Outro › Salão), Caio (fora de cena)");
   // The game master's window never says where it plays (the server would not list it).
   expect(await page.evaluate(() => window.__harness.where.said.length)).toBe(0);
 

@@ -31,8 +31,11 @@ export function WhereLineView({ line }: { line: WhereLine }): JSX.Element {
       </span>
     );
   };
+  // The whole line in words: its tooltip, and its name, when the row cuts it.
+  const words = (ns: readonly WhereName[]): string => ns.map((n) => (n.where === null ? n.name : ws.elseItem(n.name, n.where))).join(", ");
+  const full = `${ws.here}: ${line.here.length > 0 ? words(line.here) : ws.nobodyHere}${line.elsewhere.length > 0 ? ` · ${ws.elsewhere}: ${words(line.elsewhere)}` : ""}`;
   return (
-    <span className="board-play-where" role="group" aria-label={ws.lineLabel} data-testid="board-play-where">
+    <span className="board-play-where" role="group" aria-label={`${ws.lineLabel}. ${full}`} title={full} data-testid="board-play-where">
       <span className="board-play-where-part" data-testid="board-play-where-here">
         <span className="board-play-where-key">{ws.here}:</span> {line.here.length > 0 ? line.here.map(name) : ws.nobodyHere}
       </span>

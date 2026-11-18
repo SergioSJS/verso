@@ -113,6 +113,15 @@ test("the bar is one row of icons in groups, in both modes; tooltips come fast; 
   expect(grouped(playing)).toBe(true);
   expect(playing.slice(0, 2).map((b) => b.id)).toEqual(["board-play-play", "board-play-prepare"]);
   await expect(page.getByTestId("board-play-play")).toHaveAttribute("aria-pressed", "true");
+  // Play's first help lies under the bar: it yields while a tooltip is shown.
+  const help = page.getByTestId("board-play-help");
+  if (await help.count()) {
+    await page.getByTestId("board-play-prepare").hover();
+    await expect(tip).toBeVisible({ timeout: 2000 });
+    await expect(help).toBeHidden();
+    await page.mouse.move(700, 700);
+    await expect(help).toBeVisible();
+  }
   // The same groups in the same order, the same tools in the same place:
   // the bar does not move between modes (Play adds "Chamar todos").
   const runs = (l) => l.map((b) => b.group).filter((g, i, all) => i === 0 || all[i - 1] !== g);

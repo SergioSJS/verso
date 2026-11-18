@@ -59,3 +59,11 @@
 .board-edit-chip.has-icon { display: inline-flex; align-items: center; gap: .3rem; }
 .board-edit-chip .vtt-ico { width: 13px; height: 13px; }
 .board-edit-chip:disabled { opacity: .45; cursor: default; }
+
+/* The game master's line of where everyone is takes the room the title does
+   not need (2026-11-18: the scene names were cut while the title had space);
+   the title yields first, the line keeps its full words as its tooltip. */
+.board-table-bar:has(.board-play-where) .board-play-title { flex: 0 3 auto; min-width: 4rem; }
+.board-table-bar .board-play-where { flex: 1 1 auto; min-width: 0; margin-left: .6rem; }
+/* Play's one-time help lies under the bar: it yields while a tooltip is shown. */
+body:has(> .bar-tip) .board-play-help { visibility: hidden; }
