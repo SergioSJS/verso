@@ -131,17 +131,65 @@ impl<'a> Boards<'a> {
     }
 }
 
-/// The list as the game master is told it.
+/// The name the player `account` is told of the entry, `None` when the
+/// player is told nothing of it: the token's public face on a board the
+/// player sees, else the note's file name when the player sees the note;
+/// nothing for a token under the fog (ADR 0121 T11a), unless it is hers.
+/// One rule for the player's list and for the game master's `seen_as`.
+fn told_name(
+    server: &Server,
+    (key, account): (&str, &str),
+    view: Option<&crate::campaign::Veil>,
+    boards: &mut Boards,
+    r: &Initiative,
+) -> Option<String> {
+    let hidden = |p: &str| crate::campaign_serve::is_hidden(server, key, Some(account), p);
+    let own = view.is_some_and(|v| v.moves_token(&r.path));
+    if boards.fogged(r, own) {
+        return None;
+    }
+    let face = if !r.board.is_empty() && !hidden(&r.board) {
+        boards.face_name(r)
+    } else {
+        None
+    };
+    face.or_else(|| (!hidden(&r.path)).then(|| stem(&r.path)))
+}
+
+/// The list as the game master is told it. `seen_as` is what a player
+/// would be told of the entry, whatever `shown` says: the name of the
+/// first player of the table (by account id) who is told one, `None` when
+/// none is. A co-game-master is no player here (she runs the table). With
+/// no player seated yet there is none to ask, and it is the token's face.
 fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<InitiativeEntry> {
     let mut boards = Boards::new(server, &place.key);
+    let veil = crate::campaign::veil_for_key(server, &place.key);
+    let mut accounts: Vec<String> =
+        crate::campaign_cmds::players_in(server, &place.folder, &place.root)
+            .map(|ps| ps.into_iter().map(|p| p.id).collect())
+            .unwrap_or_default();
+    accounts.sort();
     rows.iter()
-        .map(|r| InitiativeEntry {
-            id: u32::try_from(r.id).unwrap_or(u32::MAX),
-            name: stem(&r.path),
-            acted: r.acted,
-            shown: r.shown,
-            note: place.rel(&r.path),
-            seen_as: boards.face_name(r),
+        .map(|r| {
+            let seen_as = if accounts.is_empty() {
+                boards.face_name(r)
+            } else {
+                accounts.iter().find_map(|a| {
+                    let view = veil.as_ref().map(|v| v.view(a));
+                    if view.as_ref().is_some_and(|v| v.runs(&r.path)) {
+                        return None;
+                    }
+                    told_name(server, (&place.key, a), view.as_deref(), &mut boards, r)
+                })
+            };
+            InitiativeEntry {
+                id: u32::try_from(r.id).unwrap_or(u32::MAX),
+                name: stem(&r.path),
+                acted: r.acted,
+                shown: r.shown,
+                note: place.rel(&r.path),
+                seen_as,
+            }
         })
         .collect()
 }
@@ -153,23 +201,13 @@ fn player_view(
     (key, account): (&str, &str),
     rows: &[Initiative],
 ) -> Vec<InitiativeEntry> {
-    let hidden = |p: &str| crate::campaign_serve::is_hidden(server, key, Some(account), p);
     let view = crate::campaign::veil_for_key(server, key).map(|v| v.view(account));
     let mut boards = Boards::new(server, key);
     let mut out = Vec::new();
     for r in rows.iter().filter(|r| r.shown) {
         // A token under the fog is not in her list (ADR 0121 T11a), unless
         // it is hers.
-        let own = view.as_deref().is_some_and(|v| v.moves_token(&r.path));
-        if boards.fogged(r, own) {
-            continue;
-        }
-        let face = if !r.board.is_empty() && !hidden(&r.board) {
-            boards.face_name(r)
-        } else {
-            None
-        };
-        let Some(name) = face.or_else(|| (!hidden(&r.path)).then(|| stem(&r.path))) else {
+        let Some(name) = told_name(server, (key, account), view.as_deref(), &mut boards, r) else {
             continue;
         };
         out.push(InitiativeEntry {
