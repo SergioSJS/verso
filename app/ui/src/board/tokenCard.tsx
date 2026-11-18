@@ -15,7 +15,7 @@
 import { type JSX, memo, useEffect, useMemo, useState } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
-import { type BarState, STATE_FILL, coarseState, initials, isFaceOnly, notePicture, pictureOf, tokenNote, tokenOf } from "./token";
+import { type BarState, STATE_FILL, coarseState, initials, isFaceOnly, notePicture, ownHp, pictureOf, tokenNote, tokenOf } from "./token";
 import { noteBar } from "./tokenBar";
 import { tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
@@ -30,8 +30,11 @@ export function hearBarStates(host: BoardHost, run: ((id: string, state: BarStat
 }
 
 /** What a token shows this viewer (its picture, name, bar and the words
- *  for it), for the board's card and the play view's plate alike. */
-export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick: number, label: string, players: string | null) {
+ *  for it), for the board's card and the play view's plate alike. A
+ *  further token of a note (`shared`, token.ts `labelsOf`) shows the note's
+ *  tracker at its own value to the game master, and to anyone else only
+ *  the coarse state it is served (its own value never is). */
+export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick: number, label: string, players: string | null, shared = false) {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const token = tokenOf(node) ?? { size: 1, rest: {} };
   const note = tokenNote(node);
@@ -45,22 +48,27 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
     const path = host.tokens?.resolve(target, note) ?? (host.exists(target) ? target : null);
     return path && host.exists(path) ? path : null;
   }, [noteText, note, host]);
-  const bar = useMemo(() => (noteText ? noteBar(noteText) : null), [noteText]);
+  const sheet = useMemo(() => (noteText ? noteBar(noteText) : null), [noteText]);
+  const own = shared && sheet ? ownHp(token, sheet.max) : null;
+  const master = host.tokens?.master() ?? false;
+  const bar = useMemo(() => (!sheet || !shared ? sheet : master && own !== null ? { ...sheet, current: own } : null), [sheet, shared, master, own]);
   const picture = pictureOf(token, seen ? fromNote : null);
   const [broken, setBroken] = useState<string | null>(null);
   const shownPicture = picture && broken !== picture ? picture : null;
   const state: BarState | null = bar ? coarseState(bar.current, bar.max) : token.bar && token.state ? token.state : null;
+  // The coarse state served to the players follows this token's own
+  // value for a further token of a note, the note's otherwise.
   useEffect(() => {
     if (bar) heard.get(host)?.(id, coarseState(bar.current, bar.max));
-  }, [bar, host, id]);
+  }, [bar?.current, bar?.max, host, id]);
   const name = label || (isFaceOnly(node) ? ts.hiddenToken : "");
   const barText = bar ? ts.barOf(bar.label, bar.current, bar.max) : state ? ts.barState(ts.state[state]) : null;
   const said = [ts.token(name), players ? ts.players(players) : null, barText].filter(Boolean).join(", ");
   return { ts, token, note, bar, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
 }
 
-function TokenCardOf({ id, node, host, tick, label, players }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean }): JSX.Element {
-  const { ts, bar, picture: shownPicture, setBroken, state, name, said, fill } = useTokenFace(id, node, host, tick, label, players);
+function TokenCardOf({ id, node, host, tick, label, players, shared }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean; shared?: boolean }): JSX.Element {
+  const { ts, bar, picture: shownPicture, setBroken, state, name, said, fill } = useTokenFace(id, node, host, tick, label, players, shared);
   return (
     <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined}>
       {shownPicture ? (

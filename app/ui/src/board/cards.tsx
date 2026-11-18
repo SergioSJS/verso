@@ -687,7 +687,7 @@ export function CardLayer({
             >
               <div className="board-card-box" style={box}>
                 {token ? (
-                  <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} />
+                  <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} shared={labels.shared.has(e.id)} />
                 ) : (
                 <MemoCard
                   zoom={laidOut ? z : 1}

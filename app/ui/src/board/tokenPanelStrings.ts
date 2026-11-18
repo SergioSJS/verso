@@ -15,6 +15,12 @@ const pt = {
   sizeLess: "Diminuir uma célula",
   sizeMore: "Aumentar uma célula",
   hp: "PV",
+  /** Whose hit points the bar is: the note's (its first token on the
+   *  board) or this token's own (a further token of the note). */
+  hpSheet: "PV da ficha",
+  hpToken: "PV deste token",
+  barSheet: (label: string) => `${label} da ficha`,
+  barToken: (label: string) => `${label} deste token`,
   face: "Para quem não vê a nota",
   noFace: "—",
   setFace: "Definir…",
@@ -53,6 +59,10 @@ const en: typeof pt = {
   sizeLess: "One cell smaller",
   sizeMore: "One cell bigger",
   hp: "HP",
+  hpSheet: "HP (sheet)",
+  hpToken: "HP (this token)",
+  barSheet: (label) => `${label} (sheet)`,
+  barToken: (label) => `${label} (this token)`,
   face: "For who does not see the note",
   noFace: "—",
   setFace: "Set…",

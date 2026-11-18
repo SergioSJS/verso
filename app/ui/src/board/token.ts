@@ -192,6 +192,10 @@ export type TokenLabels = {
   /** What a player who does not see the notes reads (the game master's
    *  "players: Goblin 2"): numbered over the faces of the tokens not hidden. */
   players: Map<string, string>;
+  /** The further tokens of a note: every token of it after the first in
+   *  the board's order. The first reads the note's tracker; each further
+   *  one keeps its own hit points on itself (`ownHp`). */
+  shared: Set<string>;
 };
 
 /** The tokens of the board, in its order (the elements' `index`, as Excalidraw keeps them). */
@@ -212,7 +216,35 @@ export function labelsOf(els: readonly El[]): TokenLabels {
   const own = numbered(all.map((t) => ({ id: t.el.id, name: shownName(t.node) })));
   const faces = all.filter((t) => !isSecret(t.node) && t.token.name);
   const players = numbered(faces.map((t) => ({ id: t.el.id, name: t.token.name ?? "" })));
-  return { own, players };
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const t of all) {
+    const note = tokenNote(t.node);
+    if (note === null) continue;
+    if (seen.has(note)) shared.add(t.el.id);
+    else seen.add(note);
+  }
+  return { own, players, shared };
+}
+
+const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** A further token's own hit points (`verso.token.hp.current`, kept in
+ *  `rest`), bounded by the note's tracker's maximum; the maximum while it
+ *  has none of its own yet. Never served to a player (the core's allowlist
+ *  of `canvas_token` leaves the key out). */
+export function ownHp(t: Token, max: number): number {
+  const hp = t.rest["hp"];
+  const v = isRecord(hp) ? hp["current"] : undefined;
+  const top = Math.max(0, Math.round(max));
+  return isNumber(v) ? Math.max(0, Math.min(top, Math.round(v))) : top;
+}
+
+/** The token with its own hit points set (bounded by `max`). */
+export function withOwnHp(t: Token, current: number, max: number): Token {
+  const hp = isRecord(t.rest["hp"]) ? t.rest["hp"] : {};
+  const value = Math.max(0, Math.min(Math.max(0, Math.round(max)), Math.round(current)));
+  return { ...t, rest: { ...t.rest, hp: { ...hp, current: value } } };
 }
 
 /** The tokens of `before` (id to name) that `now` holds deleted: taken off

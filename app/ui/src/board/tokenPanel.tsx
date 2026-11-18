@@ -16,7 +16,7 @@
 import { type CSSProperties, type JSX, type KeyboardEvent, type Ref, useMemo } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
-import { MAX_SIZE, MIN_SIZE, type Token, tokenNote } from "./token";
+import { MAX_SIZE, MIN_SIZE, type Token, ownHp, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
@@ -46,6 +46,10 @@ export type TokenPanelProps = {
   onInitiative: (() => void) | null;
   onHide: (() => void) | null;
   onRemove: () => void;
+  /** A further token of its note (token.ts `labelsOf`): its bar is its own
+   *  hit points, written on the token (`onOwnHp`), not the note's. */
+  shared?: boolean;
+  onOwnHp?: (current: number, max: number) => void;
   /** The sheet opened beside (Play keeps the table); else in place. */
   aside?: boolean;
   /** The panel's way out (Play, a phone's sheet). */
@@ -70,12 +74,21 @@ const keep = (e: KeyboardEvent<HTMLElement>): void => {
   if (e.key === "Enter" || e.key === " ") e.stopPropagation();
 };
 
-export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onHide, onRemove, aside, onClose, style, className, panelRef }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onHide, onRemove, shared = false, onOwnHp, aside, onClose, style, className, panelRef }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const seen = note !== null && host.exists(note);
   const text = useFileText(host, note ?? "", tick, seen);
-  const bar = useMemo(() => (typeof text === "string" ? noteBar(text) : null), [text]);
+  const sheet = useMemo(() => (typeof text === "string" ? noteBar(text) : null), [text]);
+  // A further token's own value is the game master's: anyone else is
+  // never served it (the core's allowlist), and sees no number for it.
+  const own = shared ? ownHp(token, sheet?.max ?? 0) : null;
+  const bar = sheet && shared ? (master ? { ...sheet, current: own ?? sheet.max } : null) : sheet;
+  const hpLabel = (b: NonNullable<typeof bar>): string => (HP.test(b.key) ? (shared ? ps.hpToken : ps.hpSheet) : shared ? ps.barToken(b.label || ps.bar) : ps.barSheet(b.label || ps.bar));
   const step = async (by: number): Promise<void> => {
+    if (shared) {
+      if (bar && onOwnHp) onOwnHp(bar.current + by, bar.max);
+      return;
+    }
     if (!bar || !note || !host.tokens) return;
     const done = await host.tokens.write(note, (t) => withBar(t, (noteBar(t)?.current ?? bar.current) + by));
     if (done === "refused") host.status(ts.barRefused);
@@ -101,12 +114,12 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
         {onClose && <VttButton icon="close" label={ps.close} compact onClick={onClose} className="board-token-panel-x" testId="board-token-panel-close" />}
       </header>
       {bar ? (
-        host.tokens ? (
+        host.tokens && (!shared || onOwnHp) ? (
           <VttStepper
-            label={HP.test(bar.key) ? ps.hp : bar.label || ps.bar}
+            label={hpLabel(bar)}
             value={`${bar.current} / ${bar.max}`}
-            less={ts.barLess(HP.test(bar.key) ? ps.hp : bar.label || ps.bar)}
-            more={ts.barMore(HP.test(bar.key) ? ps.hp : bar.label || ps.bar)}
+            less={ts.barLess(hpLabel(bar))}
+            more={ts.barMore(hpLabel(bar))}
             onLess={() => void step(-1)}
             onMore={() => void step(1)}
             fill={fill}
@@ -114,7 +127,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
           />
         ) : (
           <div className="vtt-pill" role="group" aria-label={ts.barOf(bar.label, bar.current, bar.max)}>
-            <span className="vtt-pill-label">{HP.test(bar.key) ? ps.hp : bar.label || ps.bar}</span>
+            <span className="vtt-pill-label">{hpLabel(bar)}</span>
             <span className="vtt-pill-value" data-testid="board-token-panel-value">
               <span className="vtt-pill-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%` }} />
               <span className="vtt-pill-num">

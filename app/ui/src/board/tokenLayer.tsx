@@ -19,7 +19,7 @@ import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./mod
 import { type Box, sceneOf } from "./scene";
 import { tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
-import { type BarState, type Token, MAX_SIZE, MIN_SIZE, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withToken } from "./token";
+import { type BarState, type Token, MAX_SIZE, MIN_SIZE, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withOwnHp, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
 import { type DropChoice, useDropAsk } from "./dropAsk";
 import { useTokenGone } from "./tokenGone";
@@ -124,7 +124,9 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       states.current.set(id, { first: was?.first ?? state, now: state });
       const { master: gm, elements: els } = live.current;
       if (!gm || !was || was.first === state) return;
-      const el = els.find((e) => e.id === id);
+      // The scene as it is now, not the list of a moment ago: a further
+      // token's own value just written is kept (its `rest`).
+      const el = (api.current?.getSceneElements().find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined) ?? els.find((e) => e.id === id);
       const t = el ? tokenOf(nodeData(el)) : null;
       if (t?.bar && t.state !== state) live.current.write(id, { ...t, state }, false, "quiet");
     });
@@ -209,6 +211,16 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         onMaker={node.type === "file" && host.tokens?.maker ? () => setMaking(id) : null}
         onInitiative={host.tokens?.initiative ? () => void host.tokens?.initiative?.add(id).then((ok) => host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot)) : null}
         onHide={host.secret ? () => flag(id, (n) => flagged(n, { secret: !isSecret(n) })) : null}
+        shared={labels.shared.has(id)}
+        onOwnHp={
+          master
+            ? (current, max) =>
+                flag(id, (n) => {
+                  const t = tokenOf(n);
+                  return t ? withToken(n, withOwnHp(t, current, max)) : n;
+                })
+            : undefined
+        }
         onRemove={() => {
           remove(id);
           extra.onClose?.();

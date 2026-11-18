@@ -202,7 +202,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           const at = { left: l && !d ? l.x : base.x + (d?.dx ?? 0), top: l && !d ? l.y : base.y + (d?.dy ?? 0), width: el.width, height: el.height };
           const name = labels.own.get(el.id) || shownName(node);
           const fogged = master && painted !== null && coveredAt(painted, at.left + at.width / 2 - scene.box.x, at.top + at.height / 2 - scene.box.y);
-          return { el, node, at, name, label: labels.own.get(el.id) ?? "", hidden: isHidden(el), mine: moves?.movable(el) ?? false, fogged, dragged: d !== null, selected: sel === el.id };
+          return { el, node, at, name, label: labels.own.get(el.id) ?? "", hidden: isHidden(el), mine: moves?.movable(el) ?? false, fogged, dragged: d !== null, selected: sel === el.id, shared: labels.shared.has(el.id) };
         }),
     [tokens, master, drag, landed, moves, labels, painted, scene.box, sel],
   );

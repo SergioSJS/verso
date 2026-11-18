@@ -31,6 +31,8 @@ export type PlayTok = {
   fogged: boolean;
   dragged: boolean;
   selected: boolean;
+  /** A further token of its note: its own hit points (token.ts `labelsOf`). */
+  shared: boolean;
 };
 
 export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocus, onKey }: { toks: readonly PlayTok[]; host: BoardHost; tick: number; ps: PlayStrings; moveLabel: (name: string) => string; paused: boolean; onFocus: (id: string) => void; onKey: (e: KeyboardEvent<HTMLDivElement>, id: string) => void }): JSX.Element {
@@ -52,7 +54,7 @@ export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocu
           onFocus={() => onFocus(t.el.id)}
           onKeyDown={(e) => onKey(e, t.el.id)}
         >
-          <TokenCard id={t.el.id} node={t.node} host={host} tick={tick} label={t.label} players={null} active={false} />
+          <TokenCard id={t.el.id} node={t.node} host={host} tick={tick} label={t.label} players={null} active={false} shared={t.shared} />
           {t.hidden && <span className="sr-only">{ps.hiddenFromPlayers}</span>}
           {t.fogged && <span className="sr-only">{ps.underFog}</span>}
         </div>
@@ -62,7 +64,7 @@ export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocu
 }
 
 const Plate = memo(function Plate({ t, host, tick, ps, x, y, side }: { t: PlayTok; host: BoardHost; tick: number; ps: PlayStrings; x: number; y: number; side: number }): JSX.Element {
-  const face = useTokenFace(t.el.id, t.node, host, tick, t.label, null);
+  const face = useTokenFace(t.el.id, t.node, host, tick, t.label, null, t.shared);
   // Under BAR_FROM the plate says the name only, its width a few tokens'
   // (the gate's D4: at the board's 50 % no token said whose it was).
   const bar = barShown(side, 1, t.selected);

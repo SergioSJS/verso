@@ -218,3 +218,36 @@ test.describe("a note dropped on a scene", () => {
     await expect.poll(async () => (await anaNodes(app))[0]?.verso?.pin ?? null, { timeout: 8000 }).toBe(true);
   });
 });
+
+// Two tokens of one note (the maintainer's test of 2026-11-18: −2 on one
+// Goblin showed on both). The first in the board's order reads the note's
+// tracker; the second keeps its own hit points on itself, from the
+// tracker's maximum, and says so.
+test("two tokens of one note: the first the sheet's hit points, the second its own", async ({ app, page }) => {
+  await app.open("");
+  await app.writeOutside("Goblin.md", NOTE);
+  const g1 = { ...ONE, width: 70, height: 70, verso: { token: { size: 1 } } };
+  const g2 = { ...TWO, width: 70, height: 70, verso: { token: { size: 1, bar: true } } };
+  await app.writeOutside("Cena.canvas", layout({ nodes: [SCENE, g1, g2], edges: [] }));
+  await app.folderChanged(["Goblin.md", "Cena.canvas"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.select("g2");
+  const panel = page.getByTestId("board-token-panel");
+  await expect(panel).toContainText("PV deste token");
+  await expect(page.getByTestId("board-token-panel-value")).toHaveText("12 / 12");
+  await page.getByTestId("board-token-panel-less").click();
+  await page.getByTestId("board-token-panel-less").click();
+  await expect(page.getByTestId("board-token-panel-value")).toHaveText("10 / 12");
+  // Written on the token, one board edit each; the note untouched.
+  await expect.poll(async () => (await nodeOf(app, "g2"))?.verso?.token?.hp ?? null, { timeout: 8000 }).toEqual({ current: 10 });
+  expect(await app.file("Goblin.md")).toContain("hp_current: 7");
+  await expect(page.locator('[data-testid="board-token"][data-token="g2"]')).toHaveAttribute("aria-label", /10 de 12/);
+  // The players' coarse state follows this token's own value.
+  await expect.poll(async () => (await nodeOf(app, "g2"))?.verso?.token?.state ?? null, { timeout: 8000 }).toBe("hurt");
+  // The first token: the sheet's.
+  await app.select("g1");
+  await expect(panel).toContainText("PV da ficha");
+  await expect(page.getByTestId("board-token-panel-value")).toHaveText("7 / 12");
+  await expect(page.locator('[data-testid="board-token"][data-token="g1"]')).toHaveAttribute("aria-label", /7 de 12/);
+});
