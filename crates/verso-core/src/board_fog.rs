@@ -865,10 +865,16 @@ pub fn paint(fog: Option<&Value>, strokes: &[&Stroke], rect: &Rect) -> Option<(R
 /// measured (`tests/board_fog.rs`).
 #[must_use]
 pub fn served(ra: &Raster, bits: &Bits) -> Value {
+    json!({ "v": 1, "step": ra.step, "cols": ra.cols, "rows": ra.rows, "bits": bits_text(bits) })
+}
+
+/// Squares as a served fog carries them ([`served`]'s `bits`): packed
+/// ([`Bits::packed`]), deflated (zlib) in base64.
+#[must_use]
+pub fn bits_text(bits: &Bits) -> String {
     use base64::Engine;
     let z = miniz_oxide::deflate::compress_to_vec_zlib(&bits.packed(), 6);
-    let b64 = base64::engine::general_purpose::STANDARD.encode(z);
-    json!({ "v": 1, "step": ra.step, "cols": ra.cols, "rows": ra.rows, "bits": b64 })
+    base64::engine::general_purpose::STANDARD.encode(z)
 }
 
 /// The squares of a fog as a player is served it ([`served`]), as a

@@ -49,7 +49,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use base64::Engine;
 use serde_json::{Map, Value, json};
 
 use crate::board_fog::{Bits, Made, Raster, Rect, place_of, rect_of, served};
@@ -575,11 +574,6 @@ pub struct Seen {
     pub insight: Bits,
 }
 
-fn deflated(bits: &Bits) -> String {
-    let z = miniz_oxide::deflate::compress_to_vec_zlib(&bits.packed(), 6);
-    base64::engine::general_purpose::STANDARD.encode(z)
-}
-
 /// The viewer's `view` (none: covered whole) laid on the scene's `painted`
 /// squares; kept with the view, so a projection made again for every
 /// change of the board does not make it again.
@@ -612,7 +606,10 @@ pub fn seen(view: Option<&Arc<SceneView>>, painted: &Arc<Made>) -> Arc<Seen> {
     let mut out = served(&ra, &covered);
     if let Some(o) = out.as_object_mut() {
         if insight.any() {
-            o.insert("sight".to_owned(), json!(deflated(&insight)));
+            o.insert(
+                "sight".to_owned(),
+                json!(crate::board_fog::bits_text(&insight)),
+            );
         }
         if !ghosts.is_empty() {
             o.insert(
