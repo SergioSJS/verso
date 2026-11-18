@@ -3307,6 +3307,18 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     - drawn faded with a "last seen" mark, not told by colour alone; listed
       as "last seen" in the player's text equivalent (item 16);
     - the game master may turn ghosts off per scene.
+    **As built (the gate's fixes, 2026-11-18).** *Onde estão* said "Bruno
+    Cripta dos Sussurros › C…": the board came first and the ellipsis cut
+    the scene, the one useful word. A place is now the scene first, then
+    its board only when it is not the board the game master is on
+    (`placeWords`, the panel's list and Jogar's line alike). The drop's
+    question names the choices it shows (*Token, cartão ou alfinete?* on a
+    map, *Token ou cartão?* elsewhere), and its choices and *Cancelar*, the
+    call's and the bring's *Voltar* and close, and the removed token's
+    *Desfazer* carry the app's icons (`vttUi.tsx`'s `Ico`), never a bare ×.
+    A door's line (*Porta aberta.*, *Porta fechada.*, unlocked) is said as a
+    finished action's (`doneLine.ts`): the next press or key puts it away.
+
 
 16. **Accessibility and languages** (0035; I11). Requirements per step:
     - **T1** grid: hex keys — six neighbours, mapped to the keys (`Q W E A S

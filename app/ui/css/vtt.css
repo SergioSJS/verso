@@ -162,3 +162,8 @@
 .board-map-guard-chip.is-raised { bottom: 4.2rem; }
 .board-map-guard-chip .vtt-ico { color: oklch(52% 0.15 60); }
 .board-map-guard-text { flex: 1 1 12rem; min-width: 0; }
+
+/* The notices' buttons with the app's icons (the gate of 2026-11-18): the
+   call's and the bring's Voltar and their close. */
+.board-bring-note.is-on button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+.board-bring-note.is-on button .vtt-ico { width: 16px; height: 16px; flex: none; }

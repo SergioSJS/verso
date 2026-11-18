@@ -54,14 +54,18 @@ describe("the game master's line", () => {
   test("with no scene open, nobody is in it", () => {
     assert.equal(m.splitPlaces(people, "Mundo/Mapa.canvas", null).here.length, 0);
   });
-  test("a place in words: board › scene, the board alone, or out of any scene", () => {
+  test("a place in words: the scene first, then its board; the board alone, or out of any scene", () => {
     const names = (b, sc) => (b === "Mundo/Torre.canvas" && sc === "t" ? "Topo" : null);
-    assert.equal(m.placeWords(people[1], names, "fora de cena"), "Torre › Topo");
+    // The gate of 2026-11-18: "Bruno Cripta dos Sussurros › C…" cut the scene.
+    assert.equal(m.placeWords(people[1], names, "fora de cena"), "Topo · Torre");
+    assert.ok(m.placeWords(people[1], names, "x", null).startsWith("Topo"));
     assert.equal(m.placeWords(people[0], names, "fora de cena"), "Mapa");
     assert.equal(m.placeWords(people[3], names, "fora de cena"), "fora de cena");
     // In the board the line is drawn in: the scene's name alone.
     assert.equal(m.placeWords(people[4], () => "Salão", "x", "Mundo/Mapa.canvas"), "Salão");
-    assert.equal(m.placeWords(people[1], names, "x", "Mundo/Mapa.canvas"), "Torre › Topo");
+    assert.equal(m.placeWords(people[1], names, "x", "Mundo/Mapa.canvas"), "Topo · Torre");
+    // The board the game master is on: the scene's name alone, its board not said.
+    assert.equal(m.placeWords(people[1], names, "x", "Mundo/Torre.canvas"), "Topo");
   });
   test("a board's name has no folder and no .canvas", () => {
     assert.equal(m.boardName("A/B/Cena Um.canvas"), "Cena Um");

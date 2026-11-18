@@ -10,6 +10,8 @@
 
 import { type JSX, type KeyboardEvent, type Ref, useEffect, useMemo, useRef, useState } from "react";
 import { dropAskStrings } from "./dropAskStrings";
+import { type IconName } from "../icons";
+import { Ico } from "./vttUi";
 
 export type DropChoice = "token" | "card" | "pin";
 
@@ -82,12 +84,17 @@ function DropAskDialog({ lang, names, pinnable, onDone }: { lang: string; names:
     e.preventDefault();
     all[next]?.focus();
   };
-  const choice = (c: DropChoice, label: string, hint: string, ref?: Ref<HTMLButtonElement>, primary = false): JSX.Element => (
+  // Each choice with the app's icon, as the HUD and the token dialog (the gate of 2026-11-18).
+  const choice = (c: DropChoice, icon: IconName, label: string, hint: string, ref?: Ref<HTMLButtonElement>, primary = false): JSX.Element => (
     <button type="button" ref={ref} className={`board-drop-ask-choice${primary ? " primary" : ""}`} onClick={() => done(c)} aria-describedby={`board-drop-ask-${c}-hint`} data-testid={`board-drop-ask-${c}`}>
-      <span>{label}</span>
-      <small id={`board-drop-ask-${c}-hint`}>{hint}</small>
+      <Ico name={icon} />
+      <span className="board-drop-ask-words">
+        <span>{label}</span>
+        <small id={`board-drop-ask-${c}-hint`}>{hint}</small>
+      </span>
     </button>
   );
+  const title = pinnable ? ds.titlePin : ds.title;
   return (
     <div
       className="board-export board-drop-ask"
@@ -98,16 +105,17 @@ function DropAskDialog({ lang, names, pinnable, onDone }: { lang: string; names:
       onKeyDown={key}
     >
       <div className="board-export-box board-drop-ask-box" role="dialog" aria-modal="true" aria-labelledby="board-drop-ask-title" aria-describedby="board-drop-ask-lead" ref={box} data-testid="board-drop-ask">
-        <h2 id="board-drop-ask-title">{ds.title}</h2>
+        <h2 id="board-drop-ask-title">{title}</h2>
         <p id="board-drop-ask-lead">{ds.lead(names)}</p>
-        <div className="board-drop-ask-choices" role="group" aria-label={ds.title}>
-          {choice("token", ds.token, ds.tokenHint, first, true)}
-          {choice("card", ds.card, ds.cardHint)}
-          {pinnable && choice("pin", ds.pin, ds.pinHint)}
+        <div className="board-drop-ask-choices" role="group" aria-label={title}>
+          {choice("token", "user", ds.token, ds.tokenHint, first, true)}
+          {choice("card", "note", ds.card, ds.cardHint)}
+          {pinnable && choice("pin", "pin", ds.pin, ds.pinHint)}
         </div>
         <div className="board-export-actions">
           <span className="board-export-gap" />
-          <button type="button" onClick={() => done(null)} data-testid="board-drop-ask-cancel">
+          <button type="button" className="board-drop-ask-cancel" onClick={() => done(null)} data-testid="board-drop-ask-cancel">
+            <Ico name="close" />
             {ds.cancel}
           </button>
         </div>

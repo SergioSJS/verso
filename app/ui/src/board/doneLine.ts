@@ -12,6 +12,7 @@
 
 import { dropAskStrings } from "./dropAskStrings";
 import { fogStrings } from "./fogStrings";
+import { wallStrings } from "./wallsStrings";
 
 /** The last finished action's line said through `sayDone`. */
 let said = "";
@@ -35,6 +36,10 @@ const FOG = LANGS.flatMap((l) => {
   const f = fogStrings(l);
   return [(t: string) => t === f.covered || t === f.revealed, shaped(f.allCovered), shaped(f.allRevealed)];
 });
+/** A door's lines (opened, shut, unlocked; `useWalls.tsx`, the walls'
+ *  editor): put away by the next action too (the gate of 2026-11-18:
+ *  "Porta fechada." stood while a note was being dropped). */
+const DOORS = new Set(LANGS.flatMap((l) => [wallStrings(l).doorOpened, wallStrings(l).doorShut, wallStrings(l).doorUnlocked]));
 /** The undo's and the redo's notices. */
 const NOTICES = new Set(LANGS.flatMap((l) => [dropAskStrings(l).undoneAny, dropAskStrings(l).redone]));
 const UNDONE = LANGS.map((l) => shaped((s) => dropAskStrings(l).undone([s])));
@@ -42,7 +47,7 @@ const UNDONE = LANGS.map((l) => shaped((s) => dropAskStrings(l).undone([s])));
 /** Whether `text` is a finished action's line, or an undo's notice. */
 export function isDoneLine(text: string): boolean {
   if (text === "") return false;
-  return text === said || NOTICES.has(text) || UNDONE.some((f) => f(text)) || FOG.some((f) => f(text));
+  return text === said || NOTICES.has(text) || DOORS.has(text) || UNDONE.some((f) => f(text)) || FOG.some((f) => f(text));
 }
 
 /** The status bar's finished line put away (any other words stay). */

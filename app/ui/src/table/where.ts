@@ -5,7 +5,7 @@
 // "Where everyone is", in the Table panel (ADR 0121 item 13; the maintainer,
 // 2026-11-18: when the party splits, "tem que ser possível invocar o jogador
 // pra ver o mapa certo"): the game master's and a co-game-master's section,
-// never a player's. Each player → board › scene, or "out of any scene",
+// never a player's. Each player → scene · board, or "out of any scene",
 // live (the server's `table-where`, no polling); a name takes him there (the
 // board, Play on that scene, the camera on that player's token as his window
 // knows it); "Call" brings one player to the scene he is playing, "Call
@@ -85,7 +85,8 @@ export class WhereSection {
   private row(p: TablePlace): HTMLLIElement {
     const li = h("li", "table-where-row");
     li.dataset["who"] = p.by_id;
-    const where = placeWords(p, sceneName, ws.out);
+    // The scene first; its board only when it is not the one played here.
+    const where = placeWords(p, sceneName, ws.out, placeNow()?.board ?? null);
     const name = h("button", "ghost table-where-go");
     name.type = "button";
     name.append(icon("compass", ""), h("span", "table-where-name", p.name), h("span", "table-where-place", where));

@@ -7,7 +7,9 @@
 // an undo's notice, in both languages (ADR 0035).
 
 const pt = {
+  /** The question, naming the choices shown (a pin only on a map). */
   title: "Token ou cartão?",
+  titlePin: "Token, cartão ou alfinete?",
   /** What is being dropped: one note by its name, or how many. */
   lead: (names: readonly string[]) => (names.length === 1 ? `Colocar «${names[0]}» nesta cena como:` : `Colocar ${names.length} notas nesta cena como:`),
   token: "Token",
@@ -35,6 +37,7 @@ const pt = {
 
 const en: typeof pt = {
   title: "Token or card?",
+  titlePin: "Token, card or pin?",
   lead: (names) => (names.length === 1 ? `Put “${names[0]}” on this scene as:` : `Put ${names.length} notes on this scene as:`),
   token: "Token",
   tokenHint: "Round, one cell in size, held to the scene's cells",

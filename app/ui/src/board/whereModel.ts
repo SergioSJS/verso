@@ -45,14 +45,16 @@ export function splitPlaces(people: readonly TablePlace[], board: string, scene:
   return { here, elsewhere };
 }
 
-/** Where a person is, in words: "Board › Scene", the board alone, or out
- *  of any scene. `sceneName` answers null for a scene not known. */
-export function placeWords(p: TablePlace, sceneName: (board: string, scene: string) => string | null, out: string, from?: string): string {
+/** Where a person is, in words: the scene first, then its board ("Scene ·
+ *  Board") only when it is not `from`, the board the game master is on
+ *  (the gate of 2026-11-18: "Bruno Cripta dos Sussurros › C…" cut the
+ *  scene, the one useful word); the board alone; or out of any scene.
+ *  `sceneName` answers null for a scene not known. */
+export function placeWords(p: TablePlace, sceneName: (board: string, scene: string) => string | null, out: string, from?: string | null): string {
   if (p.board === null) return out;
   const scene = p.scene === null ? null : sceneName(p.board, p.scene);
-  // In the board the line is drawn in, the scene's name alone.
-  if (from !== undefined && p.board === from) return scene ?? boardName(p.board);
-  return scene ? `${boardName(p.board)} › ${scene}` : boardName(p.board);
+  if (from !== undefined && from !== null && p.board === from) return scene ?? boardName(p.board);
+  return scene ? `${scene} · ${boardName(p.board)}` : boardName(p.board);
 }
 
 /** A rectangle round a box, as "Bring everyone here" takes a selection: a

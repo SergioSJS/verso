@@ -42,6 +42,7 @@ import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
 import { addTokenFromPicker } from "./playAdd";
 import { guardedOf, useMapGuard } from "./mapPicture";
+import { Ico } from "./vttUi";
 import { PLAYERS } from "./fog";
 import { MAC } from "../platform";
 
@@ -738,10 +739,11 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         {moved && (
           <>
             <button type="button" onClick={back} data-testid="board-bring-back">
+              <Ico name="arrowLeft" />
               {ps.back}
             </button>
             <button type="button" onClick={dismiss} aria-label={ps.dismiss} title={ps.dismiss} data-testid="board-bring-dismiss">
-              ×
+              <Ico name="close" />
             </button>
           </>
         )}

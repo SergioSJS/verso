@@ -115,8 +115,12 @@
 .board-drop-ask-box { width: min(28rem, 100%); }
 .board-drop-ask-box p { margin: 0 0 .7rem; color: var(--ink-2); }
 .board-drop-ask-choices { display: flex; flex-direction: column; gap: .45rem; margin-bottom: .8rem; }
-.board-drop-ask-choice { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-height: 2.75rem; padding: .45rem .75rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.board-drop-ask-choice { display: flex; flex-direction: row; align-items: center; gap: .65rem; min-height: 2.75rem; padding: .45rem .75rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .board-drop-ask-choice span { font-weight: 650; }
+.board-drop-ask-words { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-width: 0; }
+.board-drop-ask-choice > .vtt-ico, .board-drop-ask-cancel > .vtt-ico { width: 18px; height: 18px; flex: none; color: var(--ink-2); }
+.board-drop-ask-choice.primary > .vtt-ico { color: var(--seal); }
+.board-drop-ask-cancel { display: inline-flex; align-items: center; gap: .4rem; }
 .board-drop-ask-choice small { color: var(--ink-3); font-size: .8rem; }
 .board-drop-ask-choice:hover { background: var(--paper-3); }
 .board-drop-ask-choice.primary { border-color: var(--seal); box-shadow: inset 3px 0 0 var(--seal); }
@@ -126,7 +130,7 @@
    and over Play (z-index above .board-play's 30 and its dialogs' 45). */
 .board-token-gone { position: absolute; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 46; display: flex; align-items: center; gap: .35rem; max-width: calc(100% - 32px); padding: .4rem .5rem .4rem .9rem; border: 1px solid var(--hair); border-left: 4px solid var(--brass); border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 36px -12px oklch(0% 0 0 / .35); font: .92rem var(--ui); }
 .board-token-gone span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.board-token-gone button { min-height: 2.75rem; padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
+.board-token-gone button { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
 .board-token-gone button:hover { background: var(--paper-3); }
 .board-token-gone button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {

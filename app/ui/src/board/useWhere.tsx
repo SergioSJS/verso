@@ -30,6 +30,7 @@ import { tokenNote } from "./token";
 import { type BoardHost, type PlayAt } from "./types";
 import { placeWords, roundBox, splitPlaces } from "./whereModel";
 import { type WhereStrings, whereStrings } from "../play/whereStrings";
+import { Ico } from "./vttUi";
 
 /** How long a request waits for the board to hold its scene. */
 const WAIT_MS = 8000;
@@ -209,11 +210,12 @@ export function useWhere({ host, scenes, elements, open, looking = null, master,
       </span>
       {called.back && (
         <button type="button" onClick={back} title={ws.backTitle} data-testid="board-called-back">
+          <Ico name="arrowLeft" />
           {ws.back}
         </button>
       )}
       <button type="button" onClick={() => setCalled(null)} aria-label={ws.dismiss} title={ws.dismiss} data-testid="board-called-dismiss">
-        ×
+        <Ico name="close" />
       </button>
     </div>
   ) : null;

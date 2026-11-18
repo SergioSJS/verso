@@ -28,6 +28,7 @@ import { dropAskStrings } from "./dropAskStrings";
 import { type El } from "./model";
 import { goneTokens, tokensOf } from "./token";
 import { typing } from "./tokenGuard";
+import { Ico } from "./vttUi";
 import { MAC } from "../platform";
 import { undoCommandOf } from "../undoKey";
 
@@ -204,6 +205,7 @@ export function useTokenGone({ api, elements, nameOf, master, lang, status, touc
         <>
           <span aria-hidden="true"> · </span>
           <button type="button" onClick={undo} title={ds.undoTitle} data-testid="board-token-gone-undo">
+            <Ico name="undo" />
             {ds.undo}
           </button>
         </>

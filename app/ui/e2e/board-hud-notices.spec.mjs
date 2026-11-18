@@ -157,10 +157,15 @@ test("a refused step's line goes with the next step, in the status bar too; and 
   await expect(said).toHaveAttribute("data-shown", "0");
   await expect(status).toHaveText("");
   await page.mouse.up();
-  // Any other words in the status bar stay (a press with no step after it).
-  await page.evaluate(() => void (document.getElementById("status").textContent = "Porta aberta."));
+  // A door's line is a finished action's: the next press puts it away (the
+  // gate of 2026-11-18: "Porta fechada." stood while a note was dropped).
+  await page.evaluate(() => void (document.getElementById("status").textContent = "Porta fechada."));
   await status.click();
-  await expect(status).toHaveText("Porta aberta.");
+  await expect(status).toHaveText("");
+  // Any other words in the status bar stay (a press with no step after it).
+  await page.evaluate(() => void (document.getElementById("status").textContent = "A conexão caiu e a nota foi relida do servidor."));
+  await status.click();
+  await expect(status).toHaveText("A conexão caiu e a nota foi relida do servidor.");
 
   // Refused once more, then a tool opened from Play's bar: no refusal over
   // the board, and no tooltip of a button that came under the still pointer.

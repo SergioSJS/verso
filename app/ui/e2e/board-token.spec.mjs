@@ -247,6 +247,8 @@ test.describe("a note dropped on a scene", () => {
     await expect(page.getByTestId("board-drop-ask-token")).toBeFocused();
     // No map under the drop: no pin offered.
     await expect(page.getByTestId("board-drop-ask-pin")).toHaveCount(0);
+    // Every button with the app's icon (the gate of 2026-11-18).
+    for (const id of ["token", "card", "cancel"]) await expect(page.getByTestId(`board-drop-ask-${id}`).locator("svg.vtt-ico")).toHaveCount(1);
     await page.keyboard.press("Enter");
     await expect(ask).toBeHidden();
     await expect.poll(async () => (await anaNodes(app)).length, { timeout: 8000 }).toBe(1);
@@ -313,6 +315,9 @@ test.describe("a note dropped on a scene", () => {
     await openWith(app, [SCENE, MAP, FAR]);
     await dropAna(app, page, 245, 245);
     await expect(page.getByTestId("board-drop-ask-pin")).toBeVisible();
+    // Three choices: the title names the three, each with its icon.
+    await expect(page.getByRole("dialog", { name: "Token, cartão ou alfinete?" })).toBeVisible();
+    await expect(page.getByTestId("board-drop-ask-pin").locator("svg.vtt-ico")).toHaveCount(1);
     // Tab stays in the box: from Cancelar it comes back to Token.
     await page.getByTestId("board-drop-ask-cancel").focus();
     await page.keyboard.press("Tab");

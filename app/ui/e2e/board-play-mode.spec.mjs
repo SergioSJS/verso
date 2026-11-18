@@ -413,6 +413,8 @@ test.describe("a token taken off the board", () => {
     await expect(line).toBeVisible();
     await expect(line).toHaveAttribute("role", "status");
     await expect(line).toContainText("Heroina saiu do board");
+    // Desfazer with the app's icon (the gate of 2026-11-18).
+    await expect(line.getByRole("button", { name: "Desfazer" }).locator("svg.vtt-ico")).toHaveCount(1);
     await line.getByRole("button", { name: "Desfazer" }).click();
     await expect.poll(() => live(page, "t1")).toBe(true);
     await expect(line).toHaveCount(0);

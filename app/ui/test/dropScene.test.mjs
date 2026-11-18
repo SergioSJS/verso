@@ -82,6 +82,9 @@ describe("The question's words", () => {
     assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
     assert.equal(pt.title, "Token ou cartão?");
     assert.equal(en.title, "Token or card?");
+    // On a map a pin is offered too: the title names the three (the gate of 2026-11-18).
+    assert.equal(pt.titlePin, "Token, cartão ou alfinete?");
+    assert.equal(en.titlePin, "Token, card or pin?");
     assert.deepEqual([pt.token, pt.card, pt.pin, pt.cancel], ["Token", "Cartão", "Alfinete", "Cancelar"]);
     assert.deepEqual([en.token, en.card, en.pin, en.cancel], ["Token", "Card", "Pin", "Cancel"]);
     assert.equal(pt.lead(["Ana"]), "Colocar «Ana» nesta cena como:");

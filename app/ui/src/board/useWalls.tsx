@@ -33,6 +33,7 @@ import { type WallScene, WallsLayer } from "./wallsLayer";
 import { wallStrings } from "./wallsStrings";
 import type { ViewNow } from "./sceneDraw";
 import { doorKey, playMap } from "../play/doors";
+import { sayDone } from "./doneLine";
 
 const NO_LOOK: EditorLook = { scene: null, picked: null, end: null, cursor: null, preview: [], ghost: null };
 
@@ -224,11 +225,12 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
     // A locked door is unlocked first; the next click opens it.
     if (w.door.locked && !w.door.open) {
       commit(scene, unlockDoor(s.walls, wall));
-      host.status(ws.doorUnlocked);
+      sayDone(host.status, ws.doorUnlocked);
       return;
     }
     commit(scene, toggleDoor(s.walls, wall));
-    host.status(w.door.open ? ws.doorShut : ws.doorOpened);
+    // A finished action's line: the next press or key puts it away (doneLine.ts).
+    sayDone(host.status, w.door.open ? ws.doorShut : ws.doorOpened);
   };
   const doors = seeing ? <DoorButtons ws={ws} scenes={sceneWalls} watch={watch} onToggle={flip} /> : null;
   const layer = on ? <WallsLayer ws={ws} api={api} scenes={sceneWalls} look={look} paint={paint} commit={commit} served={served} onStart={startAs} onReset={reset} onDone={close} status={host.status} watch={watch} /> : doors;

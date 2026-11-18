@@ -87,9 +87,9 @@ test("the game master sees where everyone is, live, goes there, and calls", asyn
   await page.evaluate((p) => window.__harness.where.told(p, "Mundo"), PEOPLE);
   await expect(page.getByTestId("board-play-where-here")).toHaveText("Nesta cena: Bia");
   // Another board's scene read from its file; one out of any scene.
-  await expect(page.getByTestId("board-play-where-else")).toHaveText("· Em outra: Bruno (Outro › Salão), Caio (fora de cena)");
+  await expect(page.getByTestId("board-play-where-else")).toHaveText("· Em outra: Bruno (Salão · Outro), Caio (fora de cena)");
   // Cut by a narrow row, the whole line is still its tooltip and its name.
-  await expect(page.getByTestId("board-play-where")).toHaveAttribute("title", "Nesta cena: Bia · Em outra: Bruno (Outro › Salão), Caio (fora de cena)");
+  await expect(page.getByTestId("board-play-where")).toHaveAttribute("title", "Nesta cena: Bia · Em outra: Bruno (Salão · Outro), Caio (fora de cena)");
   // The game master's window never says where it plays (the server would not list it).
   expect(await page.evaluate(() => window.__harness.where.said.length)).toBe(0);
 
@@ -97,12 +97,12 @@ test("the game master sees where everyone is, live, goes there, and calls", asyn
   const list = await openTable(app);
   await expect(list).toBeVisible();
   await expect(list.locator(".table-where-row")).toHaveCount(3);
-  await expect(list.locator('.table-where-row[data-who="acc-bia"] .table-where-place')).toHaveText("Cena › Cripta");
+  await expect(list.locator('.table-where-row[data-who="acc-bia"] .table-where-place')).toHaveText("Cripta");
   await expect(list.locator('.table-where-row[data-who="acc-caio"] .table-where-place')).toHaveText("fora de cena");
   await expect(list.locator('.table-where-row[data-who="acc-caio"] .table-where-go')).toBeDisabled();
   // Live: Bia moves to the tower.
   await page.evaluate((p) => window.__harness.where.told([{ ...p[0], scene: "torre" }, p[1], p[2]], "Mundo"), PEOPLE);
-  await expect(list.locator('.table-where-row[data-who="acc-bia"] .table-where-place')).toHaveText("Cena › Torre");
+  await expect(list.locator('.table-where-row[data-who="acc-bia"] .table-where-place')).toHaveText("Torre");
   // With the panel open the line may have become its chip (short of room): either says it.
   await expect(page.locator('[data-testid="board-play-where-here"], [data-testid="board-play-where-chip"]').first()).toHaveText(/^(Nesta cena: ninguém|0 aqui · 3 fora)$/);
   // Calling Bia from the panel: to the scene he plays; and everyone from the bar.
@@ -116,7 +116,7 @@ test("the game master sees where everyone is, live, goes there, and calls", asyn
   // panel put away first: the bar's row (one icon longer since ＋ Token,
   // 2026-11-18) leaves the line too little room beside it for Bruno's name.
   await page.evaluate(() => document.body.classList.add("no-right"));
-  await page.getByTestId("board-play-where-else").getByRole("button", { name: "Bruno (Outro › Salão)" }).click();
+  await page.getByTestId("board-play-where-else").getByRole("button", { name: "Bruno (Salão · Outro)" }).click();
   await expect(page.getByRole("toolbar", { name: "Cena: Salão" })).toBeVisible();
 });
 
@@ -151,6 +151,10 @@ test("a player's window says where it plays, and the call opens the scene with a
   await expect(page.getByTestId("board-called-said")).toHaveText("O mestre te chamou para Salão.");
   await expect(page.getByRole("toolbar", { name: "Cena: Salão" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual({ table: "Mundo", board: "Mundo/Outro.canvas", scene: "sala" });
+  // Voltar and the close with the app's icons (the gate of 2026-11-18), never a bare ×.
+  await expect(page.getByTestId("board-called-back").locator("svg.vtt-ico")).toHaveCount(1);
+  await expect(page.getByTestId("board-called-dismiss").locator("svg.vtt-ico")).toHaveCount(1);
+  await expect(page.getByTestId("board-called-dismiss")).not.toHaveText("×");
   // Back: the board and scene she was in.
   await page.getByTestId("board-called-back").click();
   await expect(page.locator("[data-testid='board-play-scene']:visible")).toHaveValue(scene);
@@ -276,7 +280,7 @@ test.describe("on a phone", () => {
     await expect(menu).toBeInViewport();
     await expect(menu).toContainText("Nesta cena");
     await expect(menu.getByTestId("board-play-where-item-acc-bia")).toHaveText("Bia");
-    await expect(menu.getByTestId("board-play-where-item-acc-bruno")).toHaveText("Bruno (Outro › Salão)");
+    await expect(menu.getByTestId("board-play-where-item-acc-bruno")).toHaveText("Bruno (Salão · Outro)");
     await expect(menu.getByTestId("board-play-where-item-acc-caio")).toHaveText("Caio (fora de cena)");
     if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/where-chip-phone.png` });
     await menu.getByTestId("board-play-where-item-acc-bruno").click();

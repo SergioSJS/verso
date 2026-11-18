@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/token.ts", "src/board/dropAskStrings.ts", "src/board/doneLine.ts", "src/board/fogStrings.ts"],
+  entryPoints: ["src/board/token.ts", "src/board/dropAskStrings.ts", "src/board/doneLine.ts", "src/board/fogStrings.ts", "src/board/wallsStrings.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -21,6 +21,7 @@ const tk = await import("./.bundles/tokenGone/token.mjs");
 const { dropAskStrings } = await import("./.bundles/tokenGone/dropAskStrings.mjs");
 const done = await import("./.bundles/tokenGone/doneLine.mjs");
 const { fogStrings } = await import("./.bundles/tokenGone/fogStrings.mjs");
+const { wallStrings } = await import("./.bundles/tokenGone/wallsStrings.mjs");
 
 const el = (id, deleted = false) => ({ id, type: "embeddable", x: 0, y: 0, width: 70, height: 70, isDeleted: deleted, customData: { canvas: { id, type: "file", file: "Ana.md", x: 0, y: 0, width: 70, height: 70, verso: { token: { size: 1 } } } } });
 
@@ -84,6 +85,17 @@ describe("A finished action's line in the status bar (2026-11-18)", () => {
     assert.equal(dropAskStrings("pt").redone, "Refeito.");
     assert.equal(dropAskStrings("en").undoneAny, "Undone.");
     assert.equal(dropAskStrings("en").redone, "Redone.");
+  });
+  test("a door's lines are done lines: the next action puts \"Porta fechada.\" away (the gate of 2026-11-18)", () => {
+    for (const lang of ["pt-BR", "en"]) {
+      const w = wallStrings(lang);
+      for (const t of [w.doorOpened, w.doorShut, w.doorUnlocked]) {
+        assert.ok(done.isDoneLine(t), t);
+        const b = bar(t);
+        done.putAwayDone(b);
+        assert.equal(b.textContent, "", t);
+      }
+    }
   });
 });
 
