@@ -15,7 +15,9 @@
 //            a time, each its own small bar under this one while open
 //   switches the walls shown, the players' sight, the pause, Explorar:
 //            on or off, said by the icon pressed, never by changing words
-//   session  Trazer todos · Chamar todos · Janela do jogador · ⋯
+//   session  Trazer todos · Chamar todos · Janela do jogador · in Jogar
+//            ＋ Token (a note picked, its token at the view's middle;
+//            2026-11-18, last so the others keep their place) · ⋯
 // The game master's line of where the players are sits between the title
 // and the icons. It never wraps: where the row is short the first icons
 // stay and the rest go behind ⋯ in the same order (on a phone ⋯ is a
@@ -56,6 +58,8 @@ export type PlayBarProps = {
   walls?: Toggle | undefined;
   fog?: Toggle | undefined;
   grid?: Act | undefined;
+  /** Jogar's "＋ Token": a note picked, its token at the view's middle. */
+  addToken?: Act | undefined;
   /** Tools given by other parts of the board, after these (the teleport points). */
   tools?: readonly BarTool[] | undefined;
   /** The switches. */
@@ -140,6 +144,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   if (p.bring) entries.push({ id: "bring", group: "session", d: ICO.bring, label: p.bring.label, desc: p.bring.title, run: p.bring.run, testId: `${pre}-bring` });
   if (p.callAll) entries.push({ id: "callAll", group: "session", icon: "bell", label: p.callAll.label, desc: p.callAll.title, run: p.callAll.run, testId: `${pre}-call-all` });
   if (p.window) entries.push({ id: "window", group: "session", d: ICO.window, label: p.window.label, desc: p.window.title, run: p.window.run, testId: `${pre}-window` });
+  if (p.addToken) entries.push({ id: "addToken", group: "session", icon: "plus", label: p.addToken.label, desc: p.addToken.title, run: p.addToken.run, testId: "board-play-add-token" });
   if (p.full) entries.push({ id: "full", group: "session", icon: "maximize", label: p.full.on ? ps.exitFullscreen : ps.fullscreen, desc: "F", run: p.full.toggle, pressed: p.full.on, testId: "board-play-full" });
 
   const { row, rest } = split(entries, shown);

@@ -210,8 +210,9 @@ export function dropTargetAt(x: number, y: number): DropTarget | null {
     if (folderEl && folderEl.dataset["folder"] !== drag.path) return { folder: folderEl.dataset["folder"] ?? "", el: folderEl };
     if (at.closest("#tree-root")) return { folder: "", el: ui.treeRoot };
     // On a board's canvas: a file becomes a card there. A folder is no
-    // card, and a card being edited takes what its note's text would.
-    if (at.closest(".board-canvas") && !at.closest(".board-card-slot.is-active") && !allFolders.includes(drag.path)) {
+    // card, and a card being edited takes what its note's text would. On
+    // Jogar's stage a note is asked "Token ou cartão?" as on the board.
+    if (at.closest(".board-canvas, .board-play-stage") && !at.closest(".board-card-slot.is-active") && !allFolders.includes(drag.path)) {
       const leafEl = at.closest<HTMLElement>(".leaf");
       const leaf = spaces.flatMap((sp) => sp.layout.panes().flatMap((pn) => pn.leaves)).find((l) => l.el === leafEl);
       if (leaf instanceof BoardLeaf && leaf.path !== drag.path) return { board: leaf };

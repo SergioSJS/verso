@@ -40,6 +40,8 @@ import { visionStrings } from "./visionStrings";
 import { turnVisionOn } from "./visionQuick";
 import { type Land, useWhere } from "./useWhere";
 import { useTeleportFollow } from "./teleportFollow";
+import { addTokenFromPicker } from "./playAdd";
+import { MAC } from "../platform";
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -555,6 +557,14 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const window_ = playerWindow ? (testId: string) => ({ label: ps.windowShort, title: ps.windowTitle, run: () => openWindow(testId) }) : undefined;
   const fogAll = (id: string) => (sp?.fog ? { cover: () => sp.fog?.all(id, "cover"), reveal: () => revealAll(id) } : undefined);
   const wallsSeen = (sw: { on: boolean; toggle: () => void } | null | undefined) => (sw ? { label: ps.wallsShown, title: ps.wallsTitle, on: sw.on, run: sw.toggle } : undefined);
+  // "＋ Token" (2026-11-18): who runs the scene puts a note's token at the middle of Jogar's view.
+  const addToken = (sc: PlayScene) => (master ? { label: ps.addToken, title: ps.addTokenTitle, run: () => camRef.current && size.current.w > 0 && addTokenFromPicker({ api, host, ps, touched, focus: focusStage }, sc, camRef.current, size.current.w, size.current.h) } : undefined);
+  const focusStage = (): void => container?.current?.closest(".board-main")?.querySelector<HTMLElement>(".board-play-stage")?.focus({ preventScroll: true });
+  // ⌘Z in Jogar: the board's own history, as its keys would run it on the board.
+  const history = (redo: boolean): void => {
+    const ex = container?.current?.querySelector<HTMLElement>(".excalidraw");
+    ex?.dispatchEvent(new KeyboardEvent("keydown", { key: redo ? "Z" : "z", code: "KeyZ", shiftKey: redo, metaKey: MAC, ctrlKey: !MAC, bubbles: true, cancelable: true }));
+  };
   let bar: JSX.Element | null = null;
   if (shown && !windowed) {
     const b = sp?.bar(shown.id);
@@ -577,6 +587,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         walls={runs && b?.walls ? { label: ss.barWalls, title: ps.wallsEditPlay, on: false, run: () => toolFrom("walls", shown.id) } : undefined}
         fog={runs && sp.fog ? { label: ss.barFog, title: ps.fogEditTitle, on: false, run: () => toolFrom("fog", shown.id) } : undefined}
         grid={runs ? { label: ps.grid, title: ps.gridTitle, run: () => sp.settings(shown.id) } : undefined}
+        addToken={addToken(shown)}
         seen={wallsSeen(sp?.walls?.seen)}
         sight={master && sp?.seeing.sightToggle ? sp.seeing.sightToggle : undefined}
         pause={pauseOf(shown)}
@@ -658,6 +669,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           explore={explore}
           panelFor={windowed ? undefined : panelFor}
           onSelect={(id) => api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER })}
+          history={master ? history : undefined}
           windowed={windowed?.name}
           moves={{ ms: mv.ms, movable, moveTo: mv.moveTo, step: mv.step, said: mv.said, placed: mv.placed, paused: mv.paused.has(shown.id), onPause: mv.canPause && !windowed ? () => mv.togglePause(shown) : undefined }}
         />

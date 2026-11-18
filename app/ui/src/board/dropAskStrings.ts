@@ -23,6 +23,10 @@ const pt = {
   undo: "Desfazer",
   undoTitle: "Põe de volta no board o que acabou de sair",
   back: (names: readonly string[]) => (names.length === 1 ? `${names[0]} voltou ao board.` : `${names.length} tokens voltaram ao board.`),
+  /** A note dropped on Jogar by who does not run the scene. */
+  playOnly: "Em Jogar só quem conduz a cena põe notas nela.",
+  /** Something else than a note dropped on Jogar. */
+  playNotesOnly: "Em Jogar só notas entram na cena (viram token ou cartão); outros arquivos vão no board, em Preparar.",
 };
 
 const en: typeof pt = {
@@ -40,6 +44,8 @@ const en: typeof pt = {
   undo: "Undo",
   undoTitle: "Puts back on the board what just left it",
   back: (names) => (names.length === 1 ? `${names[0]} is back on the board.` : `${names.length} tokens are back on the board.`),
+  playOnly: "In Play only who runs the scene puts notes on it.",
+  playNotesOnly: "In Play only notes go on the scene (as a token or a card); other files go on the board, in Prepare.",
 };
 
 export type DropAskStrings = typeof pt;
