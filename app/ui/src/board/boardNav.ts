@@ -8,12 +8,16 @@
 // doors, the fog, and any later one) lies over the board as a layer that
 // takes the pointer; Excalidraw answers a wheel only over its own canvas,
 // so the layers moved the view by the wheel themselves and never zoomed.
-// Now a wheel over a tool's layer is handed to Excalidraw's canvas, as if
-// it had come there: the board zooms and pans exactly as without a tool
-// (its own mouse or trackpad rule, Ctrl or ⌘, a pinch sent as Ctrl and the
-// wheel). Two fingers on a tool's layer (a phone, a tablet) zoom and pan
-// the board; the tool's own stroke under the first finger is cancelled.
-// Safari's own pinch (gesture events) Excalidraw hears on the document.
+// A wheel over a tool's layer then went to Excalidraw's canvas, where a
+// plain wheel pans; the maintainer still could not zoom with the wheel in
+// those tools (the real-server round of 2026-11-18). Now, while a tool is
+// on, the wheel zooms about the pointer as it does in Play (`playView.tsx`,
+// the same rate): the plain wheel, Ctrl or ⌘ with it, and a trackpad's
+// pinch (a wheel with Ctrl). With no tool on, the board's wheel is
+// Excalidraw's own. Two fingers on a tool's layer (a phone, a tablet) zoom
+// and pan the board; the tool's own stroke under the first finger is
+// cancelled. Safari's own pinch (gesture events) Excalidraw hears on the
+// document.
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
@@ -28,30 +32,6 @@ const HANDED = Symbol("handed");
 
 const inTool = (t: EventTarget | null): boolean => t instanceof Element && t.closest(TOOL_LAYERS) !== null && t.closest(OWN) === null;
 
-/** A wheel event like `e`, for another target. */
-export function wheelLike(e: WheelEvent): WheelEvent {
-  const w = new WheelEvent("wheel", {
-    bubbles: true,
-    cancelable: true,
-    composed: true,
-    deltaX: e.deltaX,
-    deltaY: e.deltaY,
-    deltaZ: e.deltaZ,
-    deltaMode: e.deltaMode,
-    clientX: e.clientX,
-    clientY: e.clientY,
-    screenX: e.screenX,
-    screenY: e.screenY,
-    ctrlKey: e.ctrlKey,
-    metaKey: e.metaKey,
-    shiftKey: e.shiftKey,
-    altKey: e.altKey,
-    buttons: e.buttons,
-  });
-  (w as unknown as Record<symbol, boolean>)[HANDED] = true;
-  return w;
-}
-
 /** The view after a pinch: the board point under the fingers' first middle
  *  stays under their middle now, the zoom scaled by how far they spread. */
 export function pinchView(start: { zoom: number; scrollX: number; scrollY: number }, from: { x: number; y: number; d: number }, to: { x: number; y: number; d: number }): { zoom: number; scrollX: number; scrollY: number } {
@@ -61,24 +41,37 @@ export function pinchView(start: { zoom: number; scrollX: number; scrollY: numbe
   return { zoom, scrollX: to.x / zoom - bx, scrollY: to.y / zoom - by };
 }
 
+/** How much a wheel's turn zooms, as Play's stage does (`playView.tsx`):
+ *  a pinch (Ctrl, or ⌘) by its finer steps, a wheel by its notches; lines
+ *  and pages counted in pixels first. Above 1 zooms in. */
+export function wheelFactor(e: { deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean }): number {
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+  return Math.exp(-dy * (e.ctrlKey || e.metaKey ? 0.01 : 0.0016));
+}
+
 /** Listens on Excalidraw's own element (`root`, `.excalidraw`), before any
  *  layer does; returns the way to stop. */
 export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI | null): () => void {
-  const wheel = (e: WheelEvent): void => {
-    if ((e as unknown as Record<symbol, boolean>)[HANDED] || !inTool(e.target)) return;
-    const canvas = root.querySelector<HTMLCanvasElement>("canvas.excalidraw__canvas.interactive");
-    if (!canvas) return;
-    e.preventDefault();
-    e.stopPropagation();
-    canvas.dispatchEvent(wheelLike(e));
-  };
-  // Two fingers on a tool's layer.
-  const fingers = new Map<number, { x: number; y: number }>();
-  let pinch: { start: { zoom: number; scrollX: number; scrollY: number }; from: { x: number; y: number; d: number } } | null = null;
   const local = (p: { x: number; y: number }): { x: number; y: number } => {
     const r = root.getBoundingClientRect();
     return { x: p.x - r.left, y: p.y - r.top };
   };
+  const wheel = (e: WheelEvent): void => {
+    if ((e as unknown as Record<symbol, boolean>)[HANDED] || !inTool(e.target)) return;
+    const a = api();
+    if (!a) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // About the pointer: the board's point under it stays under it.
+    const st = a.getAppState();
+    const p = local({ x: e.clientX, y: e.clientY });
+    const v = pinchView({ zoom: st.zoom.value, scrollX: st.scrollX, scrollY: st.scrollY }, { ...p, d: 1 }, { ...p, d: wheelFactor(e) });
+    if (v.zoom === st.zoom.value) return;
+    a.updateScene({ appState: { zoom: { value: v.zoom }, scrollX: v.scrollX, scrollY: v.scrollY } as never });
+  };
+  // Two fingers on a tool's layer.
+  const fingers = new Map<number, { x: number; y: number }>();
+  let pinch: { start: { zoom: number; scrollX: number; scrollY: number }; from: { x: number; y: number; d: number } } | null = null;
   const span = (): { x: number; y: number; d: number } | null => {
     const [a, b] = [...fingers.values()];
     if (!a || !b) return null;

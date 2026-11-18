@@ -86,3 +86,26 @@ describe("a pinch through a tool's layer", () => {
     assert.equal(nav.pinchView({ zoom: 20, scrollX: 0, scrollY: 0 }, { x: 0, y: 0, d: 10 }, { x: 0, y: 0, d: 100 }).zoom, 30);
   });
 });
+
+describe("the wheel through a tool's layer zooms, as in Play", () => {
+  const w = (deltaY, more = {}) => nav.wheelFactor({ deltaY, deltaMode: 0, ctrlKey: false, metaKey: false, ...more });
+  test("up zooms in, down zooms out, by Play's rate", () => {
+    assert.ok(w(-100) > 1 && w(100) < 1);
+    assert.equal(w(-100), Math.exp(0.16));
+    assert.equal(w(0), 1);
+  });
+  test("Ctrl or ⌘ (a trackpad's pinch) by the finer steps; lines and pages counted in pixels", () => {
+    assert.equal(w(-10, { ctrlKey: true }), Math.exp(0.1));
+    assert.equal(w(-10, { metaKey: true }), Math.exp(0.1));
+    assert.equal(w(-3, { deltaMode: 1 }), w(-48));
+    assert.equal(w(-1, { deltaMode: 2 }), w(-400));
+  });
+  test("the board's point under the pointer stays under it", () => {
+    const start = { zoom: 1, scrollX: -30, scrollY: 40 };
+    const at = { x: 220, y: 140 };
+    const v = nav.pinchView(start, { ...at, d: 1 }, { ...at, d: w(-200) });
+    assert.ok(v.zoom > 1);
+    assert.ok(Math.abs((at.x / v.zoom - v.scrollX) - (at.x / start.zoom - start.scrollX)) < 1e-9);
+    assert.ok(Math.abs((at.y / v.zoom - v.scrollY) - (at.y / start.zoom - start.scrollY)) < 1e-9);
+  });
+});

@@ -10,8 +10,9 @@
 // between; a tooltip after about 200 ms, at once for the keyboard; the
 // switches say their state by aria-pressed and keep their names; the
 // tools are one at a time and the ruler's bar is the other tools' one;
-// with each tool on, the wheel and ⌘ or Ctrl with the wheel move or zoom
-// the board, and they zoom Play; on a phone the first icons and ⋯ (a
+// with each tool on, the wheel, alone or with ⌘ or Ctrl, zooms the board
+// about the pointer as it zooms Play (the real-server round of 2026-11-18),
+// and with none it is Excalidraw's own; on a phone the first icons and ⋯ (a
 // sheet) with the rest, in the same order.
 
 import { test, expect } from "./fixtures.mjs";
@@ -167,24 +168,38 @@ test("the tools are one at a time: Paredes closes Régua, Névoa closes Paredes;
   await expect(page.locator(".board-edit-bar")).toHaveCount(1);
 });
 
-test("with each tool on, the wheel moves the board and Ctrl or ⌘ with the wheel zooms it; Play zooms by the wheel", async ({ app, page }) => {
+test("with each tool on, the wheel zooms the board about the pointer, alone or with Ctrl or ⌘, as Play does; with none, it pans", async ({ app, page }) => {
   await furnish(app);
   const at = await page.locator(".excalidraw").boundingBox();
   const mid = { x: at.x + at.width / 2, y: at.y + at.height / 2 + 40 };
-  for (const [tool, layer] of [["board-scene-bar-ruler", "board-ruler"], ["board-scene-bar-walls-edit", "board-walls"], ["board-scene-bar-fog", "board-fog"]]) {
+  // The board's point under the pointer.
+  const under = async () => {
+    const v = await view(page);
+    return { x: (mid.x - at.x) / v.zoom - v.x, y: (mid.y - at.y) / v.zoom - v.y };
+  };
+  // No tool on: the wheel alone is Excalidraw's own, it moves the board and does not zoom.
+  await page.mouse.move(mid.x, mid.y);
+  let was = await view(page);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(async () => JSON.stringify(await view(page))).not.toBe(JSON.stringify(was));
+  expect((await view(page)).zoom).toBe(was.zoom);
+  // Each tool on (the real-server round of 2026-11-18: the wheel only panned there).
+  for (const [tool, layer] of [["board-scene-bar-ruler", "board-ruler"], ["board-scene-bar-walls-edit", "board-walls"], ["board-scene-bar-fog", "board-fog"], ["board-scene-bar-teleports", "board-teleports"]]) {
     await page.getByTestId(tool).click();
     await expect(page.getByTestId(layer)).toBeVisible();
     await page.mouse.move(mid.x, mid.y);
-    // The wheel alone: the board moves (a trackpad's pan, Excalidraw's own rule).
-    let was = await view(page);
-    await page.mouse.wheel(0, 120);
-    await expect.poll(async () => JSON.stringify(await view(page))).not.toBe(JSON.stringify(was));
-    for (const key of ["Control", "Meta"]) {
+    for (const [key, dy] of [[null, -200], [null, 200], ["Control", -100], ["Meta", -100]]) {
       was = await view(page);
-      await page.keyboard.down(key);
-      await page.mouse.wheel(0, -200);
-      await page.keyboard.up(key);
-      await expect.poll(async () => (await view(page)).zoom, { message: `${tool} ${key}` }).not.toBe(was.zoom);
+      const before = await under();
+      if (key) await page.keyboard.down(key);
+      await page.mouse.wheel(0, dy);
+      if (key) await page.keyboard.up(key);
+      const message = `${tool} ${key ?? "wheel"} ${dy}`;
+      await expect.poll(async () => Math.sign((await view(page)).zoom - was.zoom), { message }).toBe(dy < 0 ? 1 : -1);
+      // About the pointer: the board's point under it stays.
+      const after = await under();
+      expect(Math.abs(after.x - before.x), message).toBeLessThan(1);
+      expect(Math.abs(after.y - before.y), message).toBeLessThan(1);
     }
     // The tool stayed on through it all.
     await expect(page.getByTestId(layer)).toBeVisible();
