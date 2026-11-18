@@ -132,8 +132,8 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
           {seen && bars.length === 0 && typeof text === "string" && <p className="board-token-hint">{ts.noTrackers}</p>}
           {bars.length > 0 && (
             <>
-              <label className="board-scene-field" htmlFor="token-bar-key">
-                <span>{ts.barPick}</span>
+              <div className="board-scene-field">
+                <label htmlFor="token-bar-key">{ts.barPick}</label>
                 <select id="token-bar-key" value={mainKey} onChange={(e) => setChoice({ main: e.target.value === NONE ? null : e.target.value, ...(choice.second && e.target.value !== choice.second ? { second: choice.second } : {}) })} aria-describedby="token-bar-key-hint" data-testid="board-token-bar-key">
                   {bars.map((b) => (
                     <option key={b.key} value={b.key}>
@@ -144,9 +144,9 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
                   <option value={NONE}>{ts.barNone}</option>
                 </select>
                 <small id="token-bar-key-hint">{ts.barPickHint}</small>
-              </label>
-              <label className="board-scene-field" htmlFor="token-bar2-key">
-                <span>{ts.bar2Pick}</span>
+              </div>
+              <div className="board-scene-field">
+                <label htmlFor="token-bar2-key">{ts.bar2Pick}</label>
                 <select id="token-bar2-key" value={choice.second ?? ""} disabled={none} onChange={(e) => setChoice({ ...(choice.main !== undefined ? { main: choice.main } : {}), ...(e.target.value ? { second: e.target.value } : {}) })} data-testid="board-token-bar2-key">
                   <option value="">{ts.barNone}</option>
                   {bars
@@ -158,7 +158,7 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
                     ))}
                   {missing(choice.second) && choice.second && <option value={choice.second}>{ts.barMissing(choice.second)}</option>}
                 </select>
-              </label>
+              </div>
             </>
           )}
           <label className="board-scene-check">

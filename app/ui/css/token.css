@@ -83,6 +83,7 @@
 .board-token-hud-state { margin-left: auto; font-size: .78rem; color: var(--ink-3); }
 .board-token-hud-menu [role="menuitemcheckbox"][aria-checked="true"], .board-token-hud-menu [role="menuitemcheckbox"][aria-checked="true"] .board-token-hud-state { color: var(--seal); }
 /* The token's settings: its buttons an icon with their words, as the HUD's. */
+.board-token-dialog .board-scene-field > label { color: var(--ink-2); }
 .board-token-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .board-token-dialog-actions.is-foot { margin-top: 1rem; }
 .board-token-dialog .vtt-btn { min-height: 2.25rem; font-size: .85rem; }
