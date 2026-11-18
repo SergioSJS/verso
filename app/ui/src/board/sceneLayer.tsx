@@ -29,8 +29,9 @@ import { type SceneStrings, sceneStrings } from "./sceneStrings";
 import { BoardIcon, ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
 import { randomId } from "./util";
-import { type Walls_, useWalls } from "./useWalls";
-import { type FogExtra, type Fog_, useFog } from "./useFog";
+import { type Walls_, type WallsPlay, useWalls } from "./useWalls";
+import { type PlayBar, SceneBar } from "./sceneBar";
+import { type FogExtra, type FogPlay, type Fog_, useFog } from "./useFog";
 import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
 import { visionStrings } from "./visionStrings";
@@ -138,7 +139,13 @@ type Deps = {
    *  drawn again over their tiles), and how to ask for them again. */
   fogBoxes: RefObject<readonly OverBox[]>;
   reoverlay: (els: readonly ExcalidrawElement[]) => void;
+  /** What the play view adds to each scene's bar (▶ Jogar, the pause…). */
+  playBar: { current: ((scene: string) => PlayBar | null) | null };
 };
+
+/** What the play view takes from the scenes: the doors and walls, the quick
+ *  fog, the scene's dialog, and the board's editors put away. */
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -147,7 +154,7 @@ type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
 export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, playBar }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
@@ -556,21 +563,6 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => void makeOf(sel.id)} icon={GRID_ICON} testId="board-tool-scene" />;
   } else if (writable && sel && data && !selScene && !inScene && !sel.frameId && isBarePicture(data, host)) {
     tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => wrap(sel, data)} icon={GRID_ICON} testId="board-tool-scene" />;
-  } else if (runs && scenes.length > 0 && !phone) {
-    // (A phone's is a verb of the ⋯ sheet: its canvas keeps only what acts on a selection.)
-    tools = (
-      <ToolButton
-        label={ss.sceneSettings}
-        title={ss.sceneSettingsTitle}
-        onClick={() => {
-          const t = target();
-          if (t) setOpen({ id: t.id });
-        }}
-        icon={GRID_ICON}
-        pressed={selScene !== undefined}
-        testId="board-tool-scene"
-      />
-    );
   }
 
   // Aligning by two clicks: a layer over the board takes them.
@@ -607,20 +599,20 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       <div className="board-scene-badges" ref={badges}>
         {scenes.map((s) => (
           <div key={s.id} className="board-scene-badge" data-scene={s.id}>
-            {runs && (
-              <div className="board-scene-bar" role="toolbar" aria-label={ss.sceneBar(s.name)} style={{ ["--name" as string]: `${nameWidth(s.name)}px` }} data-testid="board-scene-bar">
-                <button type="button" className="board-scene-bar-btn" title={ss.sceneSettingsTitle} onClick={() => setOpen({ id: s.id })} data-testid="board-scene-bar-settings">
-                  <BoardIcon d={GRID_ICON} />
-                  <span>{ss.sceneSettings}</span>
-                </button>
-                {walls.seen && (
-                  <button type="button" className="board-scene-bar-btn" aria-pressed={walls.seen.on} title={ss.wallsShownTitle} onClick={walls.seen.toggle} data-testid="board-scene-bar-walls">
-                    <BoardIcon d={ICO.walls} />
-                    <span>{ss.wallsShown}</span>
-                  </button>
-                )}
-              </div>
-            )}
+            <SceneBar
+              ss={ss}
+              id={s.id}
+              name={s.name}
+              runs={runs}
+              phone={phone}
+              nameWidth={nameWidth(s.name)}
+              settings={() => setOpen({ id: s.id })}
+              walls={walls.verb}
+              seen={walls.seen}
+              fog={fog.verb}
+              ruler={canRule && measurable.some((m) => m.id === s.id) ? { on: ruling, toggle: toggleRuler, title: ss.rulerTitle } : null}
+              play={playBar}
+            />
             {s.scene.grid && <span className="sr-only">{ss.gridOf(s.name, kindOf(ss, s.scene.grid), perCell(s.scene.grid, host.lang))}</span>}
             {fogMaps.get(s.id)?.state === "missing" && (
               <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
@@ -738,19 +730,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       />
     ) : null;
 
-  // The ruler's button, in the toolbar for everyone who sees a scene (a
-  // phone's is a verb of the ⋯ sheet, phoneVerbs.ts).
-  const rulerButton = ruler && !phone ? <ToolButton label={ruler.label} title={ss.rulerTitle} onClick={ruler.toggle} icon={ICO.ruler} pressed={ruler.on} testId="board-tool-ruler" /> : null;
+  // The ruler, the walls, the fog and the scene's settings live on the
+  // scene's bar (sceneBar.tsx) and a phone's ⋯ sheet, not in the toolbar.
   return {
-    tools:
-      tools || rulerButton || walls.tool || fog.tool ? (
-        <>
-          {rulerButton}
-          {phone ? null : walls.tool}
-          {phone ? null : fog.tool}
-          {tools}
-        </>
-      ) : null,
+    tools,
     layer,
     dialog,
     verbs: {
@@ -764,6 +747,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
     },
     under,
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), vision: (ctx, v, dpr) => visionDraw.current?.(ctx, v, dpr), editing: () => {
+      if (walls.verb?.on) walls.verb.toggle();
+      if (fog.verb?.on) fog.verb.toggle();
+      if (ruling) toggleRuler();
+    } },
   };
 }
 

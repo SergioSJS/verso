@@ -2,35 +2,50 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The play view (ADR 0121 item 13, step T7a): "Open the scene". A scene's
-// map, its grid and its tokens on a screen of their own, with nothing to
-// edit — pan by drag or arrows, zoom by wheel, pinch, + and −, the whole
-// scene by 0 — light enough for a phone and a TV. It draws only what the
-// board's window already holds (the elements the server served to this
-// viewer; the game master's own: hidden things shown dimmed and said), so
-// it can never show a player more than the board does. The camera is the
-// caller's (`usePlay`), so "bring everyone here" can move it.
+// Play (ADR 0121 item 13; the table's redesign, P0): a scene as the table,
+// over the board in the same window — the board is Prepare, this is Play.
+// Only game objects answer the pointer: a token (by its padded circle,
+// playHit.ts), a door's button (the game master's), the empty map (pan).
+// A click selects a token and shows its panel (the board's own,
+// tokenPanel.tsx); a drag moves it without selecting first; a double click
+// or Enter opens its sheet beside the table; Esc drops the selection and
+// never leaves Play (Preparar, or "Ver o board", does). The layers, bottom
+// to top and never moved by a selection: the map (the game master's
+// picture, a player's masked tiles), the grid, the fog (his veil hatched,
+// her squares), the tokens (his under the veil dimmed and said "under
+// fog"), the walls and doors (his alone), the plates and the ring, then
+// the bars and panels. It draws only what the board's window holds — what
+// the server served this viewer — so it never shows a player more than the
+// board does; it writes nothing a board's edit could not.
 
-import { type JSX, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type JSX, type KeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Cam, type PlayScene, fitRect, keyCam, panBy, tokensIn, zoomAt } from "./play";
+import { DOUBLE, DRAG_FROM, hitToken } from "./playHit";
 import { type MoveStrings } from "./moveStrings";
 import { dropAt } from "./tokenMove";
-import { shownName } from "./token";
+import { shownName, labelsOf, tokenNote } from "./token";
 import { type PlayStrings } from "./playStrings";
 import { type El } from "./model";
 import { isHidden } from "./hidden";
-import { drawGrids } from "./sceneDraw";
+import { coveredAt } from "./fog";
+import { drawGrids, type ViewNow } from "./sceneDraw";
 import { lightOf } from "./mapLight";
 import { drawFogs } from "./fogDraw";
+import { drawWallsSeen } from "./wallsDraw";
+import { DoorButtons } from "./doorButtons";
 import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { usePlayFog } from "./playFog";
 import { GhostMark, useSightDrag } from "./useVision";
 import { visionStrings } from "./visionStrings";
 import { MoveNotice } from "./moveNotice";
-import { labelsOf } from "./token";
-import { TokenCard } from "./tokenCard";
+import { PlayBar } from "./playBar";
+import { type PlayTok, PlayPlates, PlayTokenWorld } from "./playTokens";
+import { type PanelExtra } from "./tokenLayer";
+import { type FogPlay } from "./useFog";
+import { type WallsPlay } from "./useWalls";
 import { ICO, BoardIcon } from "./tools";
+import { type IconName } from "../icons";
 import { type BoardHost } from "./types";
 
 export type PlayViewProps = {
@@ -43,50 +58,58 @@ export type PlayViewProps = {
   /** The game master's window: hidden things are drawn (dimmed, and said). */
   master: boolean;
   cam: Cam | null;
-  /** The viewport's size, told when it is known or changes. */
   onSize: (w: number, h: number) => void;
-  /** The viewer moved the camera (a drag, a key, a wheel); the first one is
-   *  the fit the view opens with. */
   onCam: (c: Cam) => void;
   /** The viewer is dragging: a camera move the room asks for waits. */
   dragging: { current: boolean };
   onScene: (id: string) => void;
-  onClose: () => void;
-  /** "Bring everyone here" (the game master of a room only): the view as it is. */
+  /** A phone's window: the bar's verbs behind "Mais", the panel a sheet. */
+  phone: boolean;
+  /** Preparar (the board, at the same place) or "Ver o board"; none in the player window. */
+  prepare?: { label: string; title: string; icon: IconName; run: () => void } | undefined;
   onBring?: (() => void) | undefined;
-  /** The game master's "Player window" (the lens's page for a screen). */
   onWindow?: (() => void) | undefined;
-  /** This is the player window (T7b'): whose eyes it shows. It has no way back
-   *  to a board, and fills the screen it is on (full screen is its button). */
+  /** This is the player window (T7b'): whose eyes it shows. */
   windowed?: string | undefined;
-  /** Moving tokens and the pause (ADR 0121 T10): which tokens this viewer
-   *  moves, a drop, a key press, what was said, whether the scene is paused
-   *  and, for the game master, the switch. */
   moves?: {
     ms: MoveStrings;
     movable: (el: El) => boolean;
     moveTo: (id: string, x: number, y: number) => void;
     step: (id: string, key: string, shift: boolean) => boolean;
     said: { text: string; n: number };
-    /** Where a token was just moved, before the drawn elements have it. */
     placed: ReadonlyMap<string, { x: number; y: number }>;
     paused: boolean;
     onPause?: (() => void) | undefined;
   };
+  /** The game master's (and a co-game-master's) doors and walls. */
+  walls?: WallsPlay | null | undefined;
+  /** The game master's quick fog. */
+  fog?: FogPlay | null | undefined;
+  /** The scene's dialog (Grade…), for who runs the scene. */
+  grid?: (() => void) | undefined;
+  /** Token vision drawn as the board draws it (the game master's sight views). */
+  vision?: ((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | undefined;
+  /** A token's panel, the board's own. */
+  panelFor?: ((id: string, extra?: PanelExtra) => JSX.Element | null) | undefined;
+  /** The selection told to the board (the game master's token view follows it). */
+  onSelect?: ((id: string | null) => void) | undefined;
 };
 
-/** How far a token is dragged before it is a drag and not a click (px). */
-const DRAG_FROM = 4;
+const coarse = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
-function IconButton({ label, icon, onClick, testId, title }: { label: string; icon: string; onClick: () => void; testId: string; title?: string }): JSX.Element {
-  return (
-    <button type="button" className="board-play-btn" aria-label={label} title={title ?? label} onClick={onClick} data-testid={testId}>
-      <BoardIcon d={icon} />
-    </button>
-  );
-}
+/** The help line, said once per viewer (this browser's memory; nothing
+ *  depends on it). */
+const HELP_KEY = "verso.play.help";
+const helpSeen = (): boolean => {
+  try {
+    return localStorage.getItem(HELP_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 
-export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam, onSize, onCam, dragging, onScene, onClose, onBring, onWindow, windowed, moves }: PlayViewProps): JSX.Element {
+export function PlayView(p: PlayViewProps): JSX.Element {
+  const { ps, host, scene, elements, tick, master, cam, onSize, onCam, dragging, moves } = p;
   const [full, setFull] = useState(() => document.fullscreenElement !== null);
   useEffect(() => {
     const sync = (): void => setFull(document.fullscreenElement !== null);
@@ -100,17 +123,27 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const top = useRef<HTMLCanvasElement>(null);
   const size = useRef({ w: 0, h: 0 });
   const camRef = useRef(cam);
   camRef.current = cam;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<number | null>(null);
+  const [sel, setSelState] = useState<string | null>(null);
+  const setSel = useCallback(
+    (id: string | null): void => {
+      setSelState(id);
+      p.onSelect?.(id);
+    },
+    [p.onSelect],
+  );
+  const [help, setHelp] = useState(() => p.windowed === undefined && !helpSeen());
 
   useEffect(() => {
     root.current?.focus();
   }, []);
 
-  // The viewport's size, told up; the camera opens fitted to the scene.
+  // The viewport's size, told up; the camera opens on the scene.
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
@@ -127,17 +160,12 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
   }, [onSize]);
 
   const labels = useMemo(() => labelsOf(elements), [elements]);
-  // The fog and a player's map as tiles (ADR 0121 T11a, T11b), as the board
-  // draws them; in a scene with vision (T12) the explored squares dimmed,
-  // the ghosts, and a live drag's places told.
   const pf = usePlayFog(scene, elements, host.lang);
   const vs = useMemo(() => visionStrings(host.lang), [host.lang]);
   const sightDrag = useSightDrag(host, pf.live && !master);
-  // A token dragged (screen px to board units by the zoom), and where one
-  // was let go until the board holds it there (or the room said no).
-  const grab = useRef<{ id: string; x: number; y: number; on: boolean } | null>(null);
+  const grab = useRef<{ id: string | null; x: number; y: number; on: boolean; pan: boolean } | null>(null);
+  const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
-  // The map's brightness, for the grid's automatic ink (gridInk.ts).
   const [light, setLight] = useState<number | null>(null);
   const mapFile = scene.map?.file ?? null;
   useEffect(() => {
@@ -146,135 +174,171 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
   }, [mapFile, host]);
   const [landed, setLanded] = useState<{ id: string; x: number; y: number } | null>(null);
   useEffect(() => setLanded(null), [elements, moves?.said.n]);
-  const tokenDown = (e: ReactPointerEvent<HTMLDivElement>, id: string): void => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    grab.current = { id, x: e.clientX, y: e.clientY, on: false };
-    dragging.current = true;
-  };
-  const tokenMove = (e: ReactPointerEvent<HTMLDivElement>): void => {
-    const g = grab.current;
-    const c = camRef.current;
-    if (!g || !c) return;
-    e.stopPropagation();
-    if (!g.on && Math.hypot(e.clientX - g.x, e.clientY - g.y) < DRAG_FROM) return;
-    g.on = true;
-    const d = { id: g.id, dx: (e.clientX - g.x) / c.zoom, dy: (e.clientY - g.y) / c.zoom };
-    setDrag(d);
-    // Live sight (T12): the would-be place, paced, in a scene that asks for it.
-    const el = elements.find((x) => x.id === g.id);
-    const from = el ? (moves?.placed.get(el.id) ?? el) : null;
-    if (el && from) {
-      const to = dropAt({ x: from.x + d.dx, y: from.y + d.dy, width: el.width, height: el.height }, scene);
-      sightDrag.feed(el.id, to.x, to.y);
-    }
-  };
-  const tokenUp = (e: ReactPointerEvent<HTMLDivElement>, el: El): void => {
-    const g = grab.current;
-    grab.current = null;
-    sightDrag.end();
-    dragging.current = false;
-    e.stopPropagation();
-    if (!g || !g.on || !drag || !moves) {
-      setDrag(null);
-      return;
-    }
-    const from = moves.placed.get(el.id) ?? el;
-    const to = dropAt({ x: from.x + drag.dx, y: from.y + drag.dy, width: el.width, height: el.height }, scene);
-    setDrag(null);
-    setLanded({ id: el.id, ...to });
-    moves.moveTo(el.id, to.x, to.y);
-  };
-  const tokenKey = (e: React.KeyboardEvent<HTMLDivElement>, id: string): void => {
-    if (e.ctrlKey || e.metaKey || e.altKey || !moves) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      stage.current?.focus({ preventScroll: true });
-      return;
-    }
-    if (moves.step(id, e.key, e.shiftKey)) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
+
   const fogScene = useMemo(() => ({ id: scene.id, name: scene.name, squares: pf.squares }), [scene.id, scene.name, pf.squares]);
   const fogMap = useFogMaps(host, [fogScene], master).get(scene.id);
   const tokens = useMemo(() => tokensIn(elements, scene), [elements, scene]);
-  const shown = useMemo(() => tokens.filter((t) => master || !isHidden(t.el)), [tokens, master]);
+  const painted = p.fog?.painted(scene.id) ?? null;
+  // What this viewer sees of the tokens, where, and in what state.
+  const toks: PlayTok[] = useMemo(
+    () =>
+      tokens
+        .filter((t) => master || !isHidden(t.el))
+        .map(({ el, node }) => {
+          const d = drag?.id === el.id ? drag : null;
+          const l = landed?.id === el.id ? landed : (moves?.placed.get(el.id) ?? null);
+          const base = moves?.placed.get(el.id) ?? el;
+          const at = { left: l && !d ? l.x : base.x + (d?.dx ?? 0), top: l && !d ? l.y : base.y + (d?.dy ?? 0), width: el.width, height: el.height };
+          const name = labels.own.get(el.id) || shownName(node);
+          const fogged = master && painted !== null && coveredAt(painted, at.left + at.width / 2 - scene.box.x, at.top + at.height / 2 - scene.box.y);
+          return { el, node, at, name, label: labels.own.get(el.id) ?? "", hidden: isHidden(el), mine: moves?.movable(el) ?? false, fogged, dragged: d !== null, selected: sel === el.id };
+        }),
+    [tokens, master, drag, landed, moves, labels, painted, scene.box, sel],
+  );
+  const toksRef = useRef(toks);
+  toksRef.current = toks;
+  // A selection that left (the token gone, hidden, out of the scene) goes.
+  useEffect(() => {
+    if (sel && !toks.some((t) => t.el.id === sel)) setSel(null);
+  }, [toks, sel, setSel]);
 
-  // The grid, drawn for the camera now: once a frame at most.
+  // The door buttons follow the camera (they are placed in screen pixels).
+  const watchers = useRef(new Set<(v: ViewNow) => void>());
+  const viewNow = (): ViewNow | null => (cam && size.current.w > 0 ? { ...cam, width: size.current.w, height: size.current.h } : null);
+  const watch = useCallback((cb: (v: ViewNow) => void) => {
+    watchers.current.add(cb);
+    const c = camRef.current;
+    if (c && size.current.w > 0) cb({ ...c, width: size.current.w, height: size.current.h });
+    return () => {
+      watchers.current.delete(cb);
+    };
+  }, []);
+  const wallsOn = p.walls?.seen.on === true;
+  const wallScenes = useMemo(() => (p.walls ? p.walls.scenes.filter((s) => s.id === scene.id) : []), [p.walls, scene.id]);
+
+  // The canvases, drawn for the camera now: once a frame at most. Under the
+  // tokens the grid, the fog and token vision; over them the walls.
   const frame = useRef(0);
   useEffect(() => {
     if (frame.current) window.cancelAnimationFrame(frame.current);
     frame.current = window.requestAnimationFrame(() => {
       frame.current = 0;
-      const c = canvas.current;
-      const { w, h } = size.current;
-      if (!c || !cam || w === 0) return;
+      const v = viewNow();
+      if (!v) return;
+      for (const cb of watchers.current) cb(v);
       const dpr = window.devicePixelRatio || 1;
-      const pw = Math.round(w * dpr);
-      const ph = Math.round(h * dpr);
-      if (c.width !== pw || c.height !== ph) {
-        c.width = pw;
-        c.height = ph;
+      for (const c of [canvas.current, top.current]) {
+        if (!c) continue;
+        const pw = Math.round(v.width * dpr);
+        const ph = Math.round(v.height * dpr);
+        if (c.width !== pw || c.height !== ph) {
+          c.width = pw;
+          c.height = ph;
+        }
       }
-      const ctx = c.getContext("2d");
-      if (!ctx) return;
-      drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [], light: light ?? (host.dark() ? 0.02 : 0.9) }] : [], { ...cam, width: w, height: h }, dpr);
-      if (pf.drawn) drawFogs(ctx, [pf.drawn], { ...cam, width: w, height: h }, dpr);
+      const ctx = canvas.current?.getContext("2d");
+      if (ctx) {
+        drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [], light: light ?? (host.dark() ? 0.02 : 0.9) }] : [], v, dpr);
+        if (pf.drawn) drawFogs(ctx, [pf.drawn], v, dpr);
+        p.vision?.(ctx, v, dpr);
+      }
+      const tctx = top.current?.getContext("2d");
+      if (tctx) {
+        tctx.clearRect(0, 0, tctx.canvas.width, tctx.canvas.height);
+        if (wallsOn && wallScenes.length > 0) drawWallsSeen(tctx, wallScenes, v, dpr);
+      }
     });
     return () => {
       if (frame.current) window.cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-  }, [cam, scene, size.current.w, size.current.h, pf.drawn, light]);
+  }, [cam, scene, size.current.w, size.current.h, pf.drawn, light, wallsOn, wallScenes, p.vision, tick]);
 
   const move = (next: Cam): void => onCam(next);
-  const onKey = (e: React.KeyboardEvent): void => {
+  const { w, h } = size.current;
+  const fit = (): void => move(fitRect(scene.box, size.current.w, size.current.h, 0.03));
+  const zoomBy = (f: number): void => {
+    const c = camRef.current;
+    if (c) move(zoomAt(c, f, size.current.w / 2, size.current.h / 2));
+  };
+
+  const openSheet = (id: string): void => {
+    const t = toksRef.current.find((x) => x.el.id === id);
+    const note = t ? tokenNote(t.node) : null;
+    if (note && host.exists(note)) host.openFile(note, true);
+  };
+
+  const onKey = (e: KeyboardEvent): void => {
     e.stopPropagation();
     if (e.key === "Escape") {
-      // The player window has no board to give back (the browser's own Esc leaves full screen).
-      if (windowed !== undefined) return;
-      e.preventDefault();
-      onClose();
+      // The tool first (none in P0), then the selection; Play itself stays.
+      if (sel) {
+        e.preventDefault();
+        setSel(null);
+        stage.current?.focus({ preventScroll: true });
+      }
       return;
     }
-    if ((e.key === "f" || e.key === "F") && windowed !== undefined && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if ((e.key === "f" || e.key === "F") && p.windowed !== undefined && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       toggleFull();
       return;
     }
     const c = camRef.current;
     if (!c || e.ctrlKey || e.metaKey || e.altKey) return;
-    const { w, h } = size.current;
     if (e.key === "0") {
       e.preventDefault();
-      move(fitRect(scene.box, w, h, 0.03));
+      fit();
       return;
     }
-    // Arrows move the map only while the stage itself has the focus (a
-    // button or the scene's menu keeps its own keys).
-    const target = e.target as HTMLElement;
-    if (target !== stage.current && target.tagName !== "DIV") return;
-    const next = keyCam(c, e.key, e.shiftKey, w, h);
+    // Arrows move the map only while the stage itself has the focus.
+    if (e.target !== stage.current) return;
+    const next = keyCam(c, e.key, e.shiftKey, size.current.w, size.current.h);
     if (next) {
       e.preventDefault();
       move(next);
     }
   };
+  const tokenKey = (e: KeyboardEvent<HTMLDivElement>, id: string): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      openSheet(id);
+      return;
+    }
+    if (e.key === "Escape") return;
+    if (moves && toksRef.current.find((t) => t.el.id === id)?.mine && moves.step(id, e.key, e.shiftKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
 
+  // The stage's pointer: a token by its padded circle, else the map.
+  const boardAt = (e: { clientX: number; clientY: number }): { x: number; y: number } | null => {
+    const c = camRef.current;
+    const r = stage.current?.getBoundingClientRect();
+    if (!c || !r) return null;
+    return { x: (e.clientX - r.left) / c.zoom - c.scrollX, y: (e.clientY - r.top) / c.zoom - c.scrollY };
+  };
   const down = (e: ReactPointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dragging.current = true;
     stage.current?.focus({ preventScroll: true });
+    setHelp(false);
     if (pointers.current.size === 2) {
+      grab.current = null;
+      setDrag(null);
       const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
       pinch.current = Math.hypot(a.x - b.x, a.y - b.y);
+      return;
     }
+    const c = camRef.current;
+    const at = boardAt(e);
+    const hit = c && at ? hitToken(toksRef.current.map((t) => ({ id: t.el.id, x: t.at.left, y: t.at.top, width: t.at.width, height: t.at.height })), at.x, at.y, c.zoom, e.pointerType === "touch" || coarse()) : null;
+    grab.current = { id: hit, x: e.clientX, y: e.clientY, on: false, pan: false };
   };
   const moved = (e: ReactPointerEvent<HTMLDivElement>): void => {
     const was = pointers.current.get(e.pointerId);
@@ -290,15 +354,69 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
       pinch.current = d;
       return;
     }
+    const g = grab.current;
+    if (!g) return;
+    if (!g.on && Math.hypot(now.x - g.x, now.y - g.y) < DRAG_FROM) return;
+    const tok = g.id ? toksRef.current.find((t) => t.el.id === g.id) : undefined;
+    // A token this viewer moves is dragged; anything else pans the map.
+    if (tok?.mine && moves && !g.pan) {
+      g.on = true;
+      const d = { id: tok.el.id, dx: (now.x - g.x) / c.zoom, dy: (now.y - g.y) / c.zoom };
+      setDrag(d);
+      const from = moves.placed.get(tok.el.id) ?? tok.el;
+      const to = dropAt({ x: from.x + d.dx, y: from.y + d.dy, width: tok.el.width, height: tok.el.height }, scene);
+      sightDrag.feed(tok.el.id, to.x, to.y);
+      return;
+    }
+    g.on = true;
+    g.pan = true;
     move(panBy(c, now.x - was.x, now.y - was.y));
   };
   const up = (e: ReactPointerEvent<HTMLDivElement>): void => {
     pointers.current.delete(e.pointerId);
     if (pointers.current.size < 2) pinch.current = null;
     if (pointers.current.size === 0) dragging.current = false;
+    const g = grab.current;
+    grab.current = null;
+    if (!g || pointers.current.size > 0) return;
+    if (g.on && !g.pan && g.id && drag && moves) {
+      sightDrag.end();
+      const tok = toksRef.current.find((t) => t.el.id === g.id);
+      setDrag(null);
+      if (!tok) return;
+      const from = moves.placed.get(tok.el.id) ?? tok.el;
+      const to = dropAt({ x: from.x + drag.dx, y: from.y + drag.dy, width: tok.el.width, height: tok.el.height }, scene);
+      setLanded({ id: tok.el.id, ...to });
+      moves.moveTo(tok.el.id, to.x, to.y);
+      return;
+    }
+    setDrag(null);
+    if (g.on) return;
+    // A click: a token is selected (a second one soon after opens its
+    // sheet beside the table); the empty map lets go of the selection.
+    if (!g.id) {
+      setSel(null);
+      return;
+    }
+    const t = performance.now();
+    const last = lastTap.current;
+    if (last && last.id === g.id && t - last.at < DOUBLE.ms && Math.hypot(e.clientX - last.x, e.clientY - last.y) < DOUBLE.px) {
+      lastTap.current = null;
+      openSheet(g.id);
+      return;
+    }
+    lastTap.current = { id: g.id, at: t, x: e.clientX, y: e.clientY };
+    setSel(g.id);
   };
-  // A wheel zooms about the pointer. A listener of its own, not React's:
-  // React's wheel is passive, and the page would scroll under the map.
+  const cancel = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    pointers.current.delete(e.pointerId);
+    sightDrag.end();
+    grab.current = null;
+    pinch.current = null;
+    if (pointers.current.size === 0) dragging.current = false;
+    setDrag(null);
+  };
+  // A wheel zooms about the pointer (a listener of its own: React's is passive).
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
@@ -307,59 +425,58 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
       if (!c) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      move(zoomAt(c, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - r.left, e.clientY - r.top));
+      onCam(zoomAt(c, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - r.left, e.clientY - r.top));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [onCam]);
 
   const world = cam ? { transform: `translate(${cam.scrollX * cam.zoom}px, ${cam.scrollY * cam.zoom}px) scale(${cam.zoom})` } : { visibility: "hidden" as const };
-  const { w, h } = size.current;
-  const zoomBy = (f: number): void => {
-    const c = camRef.current;
-    if (c) move(zoomAt(c, f, w / 2, h / 2));
-  };
+  const selTok = sel ? toks.find((t) => t.el.id === sel) : undefined;
+  // The panel beside the selected token (a sheet at a phone's foot).
+  const panelStyle = ((): React.CSSProperties | undefined => {
+    if (!selTok || !cam || p.phone) return undefined;
+    const sx = (selTok.at.left + selTok.at.width + cam.scrollX) * cam.zoom + 14;
+    const lx = (selTok.at.left + cam.scrollX) * cam.zoom - 14;
+    const sy = (selTok.at.top + cam.scrollY) * cam.zoom;
+    const width = 264;
+    const left = sx + width < w - 8 ? sx : Math.max(8, lx - width);
+    return { left, top: Math.max(8, Math.min(sy, h - 320)), bottom: "auto" };
+  })();
+  const panel = selTok && p.panelFor ? p.panelFor(selTok.el.id, { aside: true, onClose: () => setSel(null), style: panelStyle, className: p.phone ? "is-sheet is-play" : "is-play", fogged: selTok.fogged }) : null;
+  const shownCount = toks.length;
   return (
-    <div className="board-play" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={ps.title(scene.name)} data-testid="board-play" data-scene={scene.id} onKeyDown={onKey}>
-      <div className="board-play-bar">
-        <h2 className="board-play-title">{ps.title(scene.name)}</h2>
-        {windowed !== undefined && (
-          <span className="board-play-as" data-testid="board-play-as">
-            {ps.asPlayer(windowed)}
-          </span>
-        )}
-        {scenes.length > 1 && (
-          <label className="board-play-scenes">
-            <span className="sr-only">{ps.scene}</span>
-            <select value={scene.id} onChange={(e) => onScene(e.target.value)} data-testid="board-play-scene">
-              {scenes.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <span className="board-play-spacer" />
-        <IconButton label={ps.zoomOut} icon="M3 8h10" onClick={() => zoomBy(1 / 1.25)} testId="board-play-out" />
-        <IconButton label={ps.zoomIn} icon="M3 8h10M8 3v10" onClick={() => zoomBy(1.25)} testId="board-play-in" />
-        <IconButton label={ps.fit} icon="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3" onClick={() => move(fitRect(scene.box, w, h, 0.03))} testId="board-play-fit" />
-        {moves?.onPause && (
-          <button type="button" className="board-play-btn" aria-pressed={moves.paused} aria-label={moves.paused ? moves.ms.resume : moves.ms.pause} title={moves.paused ? moves.ms.resumeTitle : moves.ms.pauseTitle} onClick={moves.onPause} data-testid="board-play-pause">
-            <BoardIcon d={moves.paused ? ICO.resume : ICO.pause} />
-          </button>
-        )}
-        {onBring && <IconButton label={ps.bring} title={ps.bringTitle} icon={ICO.bring} onClick={onBring} testId="board-play-bring" />}
-        {onWindow && <IconButton label={ps.window} title={ps.windowTitle} icon={ICO.window} onClick={onWindow} testId="board-play-window" />}
-        {windowed !== undefined ? (
-          <button type="button" className="board-play-btn board-play-full" aria-pressed={full} aria-label={full ? ps.exitFullscreen : ps.fullscreen} title={`${full ? ps.exitFullscreen : ps.fullscreen} (F)`} onClick={toggleFull} data-testid="board-play-full">
-            <BoardIcon d={full ? "M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5l4-4M6.5 9.5l-4 4" : "M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5l4.5-4.5"} />
-          </button>
-        ) : (
-          <IconButton label={ps.close} title={ps.closeTitle} icon={ICO.close} onClick={onClose} testId="board-play-close" />
-        )}
-      </div>
+    <div className="board-play" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={ps.title(scene.name)} data-testid="board-play" data-scene={scene.id} data-mode="play" onKeyDown={onKey}>
+      <PlayBar
+        ps={ps}
+        title={ps.title(scene.name)}
+        scenes={p.scenes}
+        scene={scene.id}
+        onScene={p.onScene}
+        phone={p.phone}
+        windowed={p.windowed}
+        prepare={p.prepare}
+        walls={p.walls ? p.walls.seen : undefined}
+        fog={
+          p.fog
+            ? {
+                count: p.fog.countOf(scene.id),
+                cover: () => p.fog?.all(scene.id, "cover"),
+                reveal: () => p.fog?.all(scene.id, "reveal"),
+                edit: () => {
+                  p.prepare?.run();
+                  p.fog?.edit();
+                },
+              }
+            : undefined
+        }
+        grid={p.grid}
+        pause={moves?.onPause ? { on: moves.paused, toggle: moves.onPause, label: moves.paused ? moves.ms.resume : moves.ms.pause, title: moves.paused ? moves.ms.resumeTitle : moves.ms.pauseTitle } : undefined}
+        bring={p.onBring ? { label: ps.bring, title: ps.bringTitle, run: p.onBring } : undefined}
+        window={p.onWindow ? { label: ps.window, title: ps.windowTitle, run: p.onWindow } : undefined}
+        zoom={{ in: () => zoomBy(1.25), out: () => zoomBy(1 / 1.25), fit }}
+        full={p.windowed !== undefined ? { on: full, toggle: toggleFull } : undefined}
+      />
       <div
         className="board-play-stage"
         ref={stage}
@@ -372,21 +489,14 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
         onPointerDown={down}
         onPointerMove={moved}
         onPointerUp={up}
-        onPointerCancel={up}
+        onPointerCancel={cancel}
       >
         <div className="board-play-world" style={world}>
           {scene.map ? (
             <img className="board-play-map" src={host.fileSrc(scene.map.file)} alt="" draggable={false} decoding="async" style={{ left: scene.map.box.x, top: scene.map.box.y, width: scene.map.box.width, height: scene.map.box.height }} data-testid="board-play-map" />
           ) : fogMap?.state === "ready" && cam && cam.zoom > 0 ? (
             <div className="board-fog-map-slot" style={{ left: fogMap.x, top: fogMap.y, width: fogMap.w, height: fogMap.h }}>
-              <FogMapTiles
-                host={host}
-                map={fogMap}
-                scene={fogScene}
-                view={[-cam.scrollX, -cam.scrollY, -cam.scrollX + size.current.w / cam.zoom, -cam.scrollY + size.current.h / cam.zoom]}
-                scale={cam.zoom * (window.devicePixelRatio || 1)}
-                label={fogStrings(host.lang).mapOf(scene.name)}
-              />
+              <FogMapTiles host={host} map={fogMap} scene={fogScene} view={[-cam.scrollX, -cam.scrollY, -cam.scrollX + w / cam.zoom, -cam.scrollY + h / cam.zoom]} scale={cam.zoom * (window.devicePixelRatio || 1)} label={fogStrings(host.lang).mapOf(scene.name)} />
             </div>
           ) : (
             <div className="board-play-blank" style={{ left: scene.box.x, top: scene.box.y, width: scene.box.width, height: scene.box.height }} />
@@ -394,53 +504,34 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
         </div>
         <canvas className="board-play-grid" ref={canvas} aria-hidden="true" data-testid="board-play-grid" />
         <div className="board-play-world" style={world}>
-          {shown.map(({ el, node }) => {
-            const hidden = isHidden(el);
-            const mine = moves?.movable(el) ?? false;
-            const d = drag?.id === el.id ? drag : null;
-            const l = landed?.id === el.id ? landed : (moves?.placed.get(el.id) ?? null);
-            const base = moves?.placed.get(el.id) ?? el;
-            const at = { left: l && !d ? l.x : base.x + (d?.dx ?? 0), top: l && !d ? l.y : base.y + (d?.dy ?? 0), width: el.width, height: el.height };
-            const name = labels.own.get(el.id) || shownName(node);
-            return (
-              <div
-                key={el.id}
-                className={`board-play-token${hidden ? " is-hidden" : ""}${mine ? " is-mine" : ""}${d ? " is-dragged" : ""}`}
-                style={at}
-                data-testid="board-play-token"
-                data-token={el.id}
-                {...(mine && moves
-                  ? {
-                      tabIndex: 0,
-                      role: "button",
-                      "aria-label": moves.ms.moveToken(name),
-                      "aria-describedby": "board-play-move-help",
-                      "aria-disabled": moves.paused && !master ? true : undefined,
-                      onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => tokenDown(e, el.id),
-                      onPointerMove: tokenMove,
-                      onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => tokenUp(e, el),
-                      onPointerCancel: () => {
-                        sightDrag.end();
-                        grab.current = null;
-                        dragging.current = false;
-                        setDrag(null);
-                      },
-                      onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => tokenKey(e, el.id),
-                      // A picture's own drag would take the pointer away.
-                      onDragStart: (e: React.DragEvent<HTMLDivElement>) => e.preventDefault(),
-                    }
-                  : {})}
-              >
-                <TokenCard id={el.id} node={node} host={host} tick={tick} label={labels.own.get(el.id) ?? ""} players={null} active={false} />
-                {hidden && <span className="sr-only">{ps.hiddenFromPlayers}</span>}
-              </div>
-            );
-          })}
+          <PlayTokenWorld toks={toks} host={host} tick={tick} ps={ps} moveLabel={(n) => moves?.ms.moveToken(n) ?? n} paused={moves?.paused === true && !master} onFocus={(id) => setSel(id)} onKey={tokenKey} />
           {pf.ghosts.map((g) => (
             <GhostMark key={g.id} g={g} host={host} vs={vs} style={{ left: scene.box.x + g.x, top: scene.box.y + g.y, width: g.w, height: g.h }} />
           ))}
         </div>
+        <canvas className="board-play-grid board-play-walls" ref={top} aria-hidden="true" />
+        {cam && <PlayPlates toks={toks} cam={cam} host={host} tick={tick} ps={ps} />}
+        {p.walls && wallsOn && wallScenes.length > 0 && <DoorButtons ws={p.walls.ws} scenes={wallScenes} watch={watch} onToggle={p.walls.flip} />}
       </div>
+      {panel}
+      {help && (
+        <p className="board-play-help" role="note" data-testid="board-play-help">
+          <span>{master ? ps.helpMaster : ps.help}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setHelp(false);
+              try {
+                localStorage.setItem(HELP_KEY, "1");
+              } catch {
+                // Not kept here: said again next time.
+              }
+            }}
+          >
+            {ps.dismissHelp}
+          </button>
+        </p>
+      )}
       {!scene.map && fogMap?.state !== "ready" && (
         <p className="board-play-note" role="status">
           {fogMap?.state === "missing" ? ps.mapPreparing : ps.noMap}
@@ -460,9 +551,10 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
           <MoveNotice said={moves.said} ms={moves.ms} testId="board-play-move-said" />
         </>
       )}
-      <p className="sr-only" data-testid="board-play-said">
-        {ps.tokens(shown.length)}
-        {pf.ghosts.length > 0 ? ` ${vs.inSight(scene.name, shown.map(({ el, node }) => labels.own.get(el.id) || shownName(node) || vs.noName), pf.ghosts.map((g) => g.name || vs.noName))}` : ""}
+      <p className="sr-only" role="status" aria-live="polite" data-testid="board-play-said">
+        {ps.tokens(shownCount)}
+        {selTok ? ` ${ps.selected(selTok.name)}.` : ""}
+        {pf.ghosts.length > 0 ? ` ${vs.inSight(scene.name, toks.map((t) => t.name || vs.noName), pf.ghosts.map((g) => g.name || vs.noName))}` : ""}
       </p>
     </div>
   );

@@ -189,6 +189,48 @@ export function counts(p: Painted): { covered: boolean; covers: number; reveals:
   return { covered: p.base === "covered", covers: p.ops.filter((o) => o[1] === "cover").length, reveals: p.ops.filter((o) => o[1] === "reveal").length };
 }
 
+/** Whether the point (x, y), relative to the scene's corner, lies under
+ *  the game master's painted fog: the strokes replayed in their order over
+ *  the base, the last one that holds the point deciding (ADR 0121 P0-7: a
+ *  token under the veil is dimmed and said "under fog" in his window). */
+export function coveredAt(p: Painted, x: number, y: number): boolean {
+  let on = p.base === "covered";
+  for (const o of p.ops) if (inOp(o, x, y)) on = o[1] === "cover";
+  return on;
+}
+
+function inOp(o: FogOp, x: number, y: number): boolean {
+  if (o[0] === "rect") {
+    const [, , rx, ry, w, h] = o;
+    return x >= Math.min(rx, rx + w) && x <= Math.max(rx, rx + w) && y >= Math.min(ry, ry + h) && y <= Math.max(ry, ry + h);
+  }
+  if (o[0] === "poly") {
+    // Even-odd, as the canvas fills it.
+    const pts = o[2];
+    let inside = false;
+    for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+      const xi = pts[i]!;
+      const yi = pts[i + 1]!;
+      const xj = pts[j]!;
+      const yj = pts[j + 1]!;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  const [, , r, pts] = o;
+  if (pts.length === 2) return Math.hypot(x - pts[0]!, y - pts[1]!) <= r;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const ax = pts[i]!;
+    const ay = pts[i + 1]!;
+    const dx = pts[i + 2]! - ax;
+    const dy = pts[i + 3]! - ay;
+    const l = dx * dx + dy * dy;
+    const t = l > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0;
+    if (Math.hypot(x - (ax + t * dx), y - (ay + t * dy)) <= r) return true;
+  }
+  return false;
+}
+
 /** A brush's points thinned: a point nearer than a quarter of the radius
  *  to the last one kept adds nothing to the stroke. */
 export function thin(points: readonly [number, number][], r: number): number[] {

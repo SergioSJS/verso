@@ -196,6 +196,11 @@ export type BoardHost = {
    *  not written when the note changed under it (invariant 11). */
   tokens?: {
     master: () => boolean;
+    /** The seat itself (ADR 0121 item 22): the table's game master, a
+     *  co-game-master he marked, a player; outside a table the folder's
+     *  owner, or a player of it. What only the game master himself does (the
+     *  pause, the map's tiles) asks this, never a stand-in. */
+    seat?: () => "master" | "co-master" | "player" | "owner";
     /** Whether this person moves the token of the note `note` (ADR 0121
      *  T10, `MoveToken`): who runs the table moves any; a player the tokens
      *  of a note they edit. The server judges every move whatever this says. */

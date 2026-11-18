@@ -75,6 +75,17 @@ export type Fog_ = {
   said: string;
   /** A player's squares of each fogged scene, as the tiles need them. */
   squares: ReadonlyMap<string, Squares>;
+  /** The play view's quick fog (ADR 0121 P0, the game master's): a scene's
+   *  painted fog (a token under it is dimmed), its count in words, cover
+   *  or reveal it all, and the full editor (on the board). */
+  play: FogPlay | null;
+};
+
+export type FogPlay = {
+  painted: (scene: string) => Painted | null;
+  countOf: (scene: string) => string;
+  all: (scene: string, sense: Sense) => void;
+  edit: () => void;
 };
 
 type Decoded = { cols: number; rows: number; step: number; image: CanvasImageSource; covered: Uint8Array } | null;
@@ -177,7 +188,8 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   );
   // Only the game master himself cuts the tiles (a co-game-master's window
   // is refused by the server: item 22): told by who may pause the scene.
-  const upload = useFogUpload(host, uploads, gm && (host.pause ? host.pause.can() : true), fs);
+  // A co-game-master's window is refused by the server (item 22): told by the seat itself.
+  const upload = useFogUpload(host, uploads, gm && (host.tokens?.seat ? host.tokens.seat() === "master" : true), fs);
 
   const draw: Fog_["draw"] = (ctx, v, dpr) => {
     const ms = drawFogs(ctx, drawn.current, v, dpr);
@@ -261,7 +273,23 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   };
   const layer = on ? <FogLayer fs={fs} api={api} host={host} scenes={paintable} put={put} preview={preview} paint={paint} countOf={countOf} status={upload.short} setPlayers={setPlayers} extra={extra} onDone={() => setOpen(false)} /> : null;
   const tool = can ? <ToolButton label={fs.fog} title={fs.fogTitle} onClick={toggle} icon={ICO.fog} pressed={on} testId="board-tool-fog" /> : null;
-  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares };
+  const play: FogPlay | null = can
+    ? {
+        painted: (id) => {
+          const f = fogs.find((x) => x.s.id === id)?.fog;
+          return f && f.kind === "painted" ? f : null;
+        },
+        countOf,
+        all: (id, sense) => {
+          const s = paintable.find((x) => x.id === id);
+          if (!s) return;
+          if (put(s, ["all", sense]) === "full") return host.status(fs.full);
+          host.status(sense === "cover" ? fs.allCovered(s.name) : fs.allRevealed(s.name));
+        },
+        edit: () => setOpen(true),
+      }
+    : null;
+  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares, play };
 }
 
 type LayerProps = {

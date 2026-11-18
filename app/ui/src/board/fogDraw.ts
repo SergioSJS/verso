@@ -23,11 +23,12 @@ export type FogDrawn =
   | { box: Box; squares: { cols: number; rows: number; step: number; image: CanvasImageSource } | null; own: readonly Box[] };
 
 const FOG = "rgb(28,30,40)";
-/** How opaque the game master's fog is: he sees the map through it. */
-const GM_ALPHA = 0.58;
+/** How opaque the game master's fog is: he sees the map through it — one
+ *  fixed strength, the same on the board and in Play (ADR 0121 P0-7). */
+const GM_ALPHA = 0.62;
 /** The game master's fog is told from a dark map by more than its shade:
  *  light diagonal hatching inside, and a light edge round it. */
-const HATCH = "rgba(214,222,255,0.2)";
+const HATCH = "rgba(214,222,255,0.42)";
 const EDGE = "rgba(251,191,36,0.95)";
 
 let off: HTMLCanvasElement | null = null;

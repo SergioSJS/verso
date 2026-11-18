@@ -64,7 +64,14 @@ export type Walls_ = {
   /** "Walls" shown or not outside the editor, in this window (the scene's
    *  bar and the phone's sheet); none where no wall can be seen. */
   seen: { on: boolean; toggle: () => void } | null;
+  /** The doors and walls in the play view (ADR 0121 P0-4), for the game
+   *  master and a co-game-master only: the walls as played, a door's
+   *  toggle, and the same "Walls" switch. Never for a player (the walls are
+   *  not served to one). */
+  play: WallsPlay | null;
 };
+
+export type WallsPlay = { scenes: readonly (WallScene & { list: Walls["list"] })[]; flip: (scene: string, wall: string) => void; seen: { on: boolean; toggle: () => void }; ws: ReturnType<typeof wallStrings> };
 
 export function useWalls({ api, host, writable, scenes, write, paint, watch }: Deps): Walls_ {
   const ws = useMemo(() => wallStrings(host.lang), [host.lang]);
@@ -220,5 +227,6 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
   const doors = seeing ? <DoorButtons ws={ws} scenes={sceneWalls} watch={watch} onToggle={flip} /> : null;
   const layer = on ? <WallsLayer ws={ws} api={api} scenes={sceneWalls} look={look} paint={paint} commit={commit} served={served} onStart={startAs} onReset={reset} onDone={close} status={host.status} watch={watch} /> : doors;
   const tool = can ? <ToolButton label={ws.walls} title={ws.wallsTitle} onClick={toggle} icon={ICO.walls} pressed={on} testId="board-tool-walls" /> : null;
-  return { draw, layer, tool, verb: can ? { label: ws.walls, on, toggle } : null, played, seen: can && hasWalls ? { on: shown, toggle: () => setShown((v) => !v) } : null };
+  const seenSwitch = can && hasWalls ? { on: shown, toggle: () => setShown((v) => !v) } : null;
+  return { draw, layer, tool, verb: can ? { label: ws.walls, on, toggle } : null, played, seen: seenSwitch, play: seenSwitch ? { scenes: sceneWalls, flip, seen: seenSwitch, ws } : null };
 }

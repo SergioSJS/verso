@@ -17,12 +17,15 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isHidden } from "./hidden";
 import { type El } from "./model";
-import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, fitRect, meets, playScenes, rectOf, sceneNear } from "./play";
+import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, fitRect, meets, playScenes, rectOf, sceneNear, tokensIn } from "./play";
+import { type PlayBar } from "./sceneBar";
+import { type ScenesPlay } from "./sceneLayer";
+import { type PanelExtra } from "./tokenLayer";
 import { PlayView } from "./playView";
 import { type PlayStrings, playStrings } from "./playStrings";
 import { type ViewNow } from "./sceneDraw";
 import { MoveNotice } from "./moveNotice";
-import { BoardIcon, ICO, ToolButton } from "./tools";
+import { BoardIcon, ICO } from "./tools";
 import { type BoardHost, type BoardVerb } from "./types";
 import { useMoves } from "./useMoves";
 
@@ -39,6 +42,13 @@ type Deps = {
   container?: RefObject<HTMLDivElement | null>;
   /** Set when the person changed the board: what the board then saves. */
   touched?: { current: boolean };
+  /** What the scenes give Play (doors, quick fog, the grid's dialog, token
+   *  vision, the board's editors put away). */
+  sp?: ScenesPlay;
+  /** A token's panel, the board's own. */
+  panelFor?: (id: string, extra?: PanelExtra) => JSX.Element | null;
+  /** What Play adds to each scene's bar on the board, set here. */
+  playBar?: { current: ((scene: string) => PlayBar | null) | null };
 };
 
 /** This page is the player window (ADR 0121 T7b'): the lens's page opened for
@@ -64,7 +74,7 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
   return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
 }
 
-export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[] } {
+export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched, sp, panelFor, playBar }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[]; playing: boolean } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
   const windowed = useMemo(windowedAs, []);
   // The player window is never the game master's: whatever the board holds, a hidden thing is not drawn.
@@ -132,9 +142,15 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     setCam(c);
   }, []);
 
-  // The play view opens fitted to its scene.
+  // Play opens where the board was looking when that lies on the scene (the
+  // same middle, the same zoom: one place seen two ways), else fitted.
+  const from = useRef<{ x: number; y: number; zoom: number } | null>(null);
   useEffect(() => {
-    if (shown && cam === null && size.current.w > 0) setCam(fitRect(shown.box, size.current.w, size.current.h, 0.03));
+    if (!shown || cam !== null || size.current.w <= 0) return;
+    const f = from.current;
+    from.current = null;
+    const { w, h } = size.current;
+    setCam(f ? { zoom: f.zoom, scrollX: w / (2 * f.zoom) - f.x, scrollY: h / (2 * f.zoom) - f.y } : fitRect(shown.box, w, h, 0.03));
   }, [shown, cam, sized]);
 
   const boardCam = (): Cam => {
@@ -150,14 +166,26 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     const near = id ? scenesRef.current.find((s) => s.id === id) : sceneNear(scenesRef.current, v && v.width > 0 ? rectOf(v, v.width, v.height) : null);
     if (!near) return;
     stop();
+    sp?.editing();
+    const view = v && v.width > 0 ? rectOf(v, v.width, v.height) : null;
+    from.current = view && v && meets(view, near.box) && view.width < near.box.width * 3 ? { x: view.x + view.width / 2, y: view.y + view.height / 2, zoom: v.zoom } : null;
     setCam(null);
     setOpen(near.id);
   };
+  /** Preparar: the board again, at the place Play was looking. */
   const close = (): void => {
     stop();
+    const c = camRef.current;
+    const v = live.current;
+    if (c && size.current.w > 0 && v && v.width > 0) {
+      const mid = { x: size.current.w / (2 * c.zoom) - c.scrollX, y: size.current.h / (2 * c.zoom) - c.scrollY };
+      const zoom = Math.min(BOARD_ZOOM[1], Math.max(BOARD_ZOOM[0], c.zoom));
+      setBoard({ zoom, scrollX: v.width / (2 * zoom) - mid.x, scrollY: v.height / (2 * zoom) - mid.y });
+    }
     setOpen(null);
     setCam(null);
-    const opener = document.querySelector<HTMLElement>('[data-testid="board-tool-play"]');
+    left.current = true;
+    const opener = document.querySelector<HTMLElement>('[data-testid="board-scene-bar-play"]');
     (opener ?? document.querySelector<HTMLElement>(".excalidraw"))?.focus({ preventScroll: true });
   };
 
@@ -291,15 +319,37 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   };
   const pausedNames = scenes.filter((x) => mv.paused.has(x.id)).map((x) => x.name);
 
-  const tools =
-    scenes.length > 0 && !phone && !windowed ? (
-      <>
-        <ToolButton label={ps.open} title={ps.openTitle} onClick={() => openScene()} icon={ICO.play} testId="board-tool-play" />
-        {near && <ToolButton label={nearPaused ? mv.ms.resume : mv.ms.pause} title={nearPaused ? mv.ms.resumeTitle : mv.ms.pauseTitle} onClick={togglePause} icon={nearPaused ? ICO.resume : ICO.pause} testId="board-tool-pause" pressed={nearPaused} />}
-        {canBring && <ToolButton label={ps.bring} title={ps.bringTitle} onClick={bring} icon={ICO.bring} testId="board-tool-bring" />}
-        {playerWindow && <ToolButton label={ps.window} title={ps.windowTitle} onClick={() => openWindow("board-tool-window")} icon={ICO.window} testId="board-tool-window" />}
-      </>
-    ) : null;
+  // The table's verbs left the board's toolbar for the scene's bar (sceneBar.tsx).
+  const tools = null;
+
+  // A table player opens a board with a scene straight into Play (ADR 0121
+  // item 13, decided 2026-11-17 (a)), on the scene of her token, else the
+  // first; once per board opened: "Ver o board" leaves, and Play is not
+  // forced on her again until she opens the board again.
+  const left = useRef(false);
+  const player = !windowed && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true;
+  useEffect(() => {
+    if (!player || left.current || open || scenes.length === 0) return;
+    const mine = scenes.find((sc) => tokensIn(elements, sc).some((t) => mv.movable(t.el)));
+    left.current = true;
+    openScene((mine ?? scenes[0])?.id);
+  }, [player, scenes, open]);
+
+  // What Play adds to each scene's bar on the board.
+  if (playBar)
+    playBar.current = windowed
+      ? null
+      : (id: string) => {
+          const sc = scenesRef.current.find((x) => x.id === id);
+          if (!sc) return null;
+          const on = mv.paused.has(id);
+          return {
+            play: () => openScene(id),
+            pause: mv.canPause ? { on, toggle: () => mv.togglePause(sc), label: on ? mv.ms.resume : mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle } : undefined,
+            bring: canBring ? { run: bring, label: ps.bring, title: ps.bringTitle } : undefined,
+            window: playerWindow ? { run: () => openWindow("board-scene-bar-window"), label: ps.window, title: ps.windowTitle } : undefined,
+          };
+        };
 
   const panel =
     scenes.length > 0 && !windowed ? (
@@ -342,7 +392,14 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           onCam={onCam}
           dragging={dragging}
           onScene={(id) => openScene(id)}
-          onClose={close}
+          phone={phone}
+          prepare={windowed ? undefined : master ? { label: ps.prepare, title: ps.prepareTitle, icon: "edit", run: close } : { label: ps.seeBoard, title: ps.seeBoardTitle, icon: "board", run: close }}
+          walls={sp?.walls}
+          fog={sp?.fog}
+          grid={master && sp ? () => sp.settings(shown.id) : undefined}
+          vision={sp?.vision}
+          panelFor={windowed ? undefined : panelFor}
+          onSelect={(id) => api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER })}
           onBring={canBring ? bring : undefined}
           onWindow={playerWindow ? () => openWindow("board-play-window") : undefined}
           windowed={windowed?.name}
@@ -382,5 +439,5 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       </div>
     </>
   );
-  return { tools, dialog, panel, verbs };
+  return { tools, dialog, panel, verbs, playing: shown !== undefined };
 }

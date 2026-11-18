@@ -11,7 +11,7 @@
 // is the text it replaces, or nothing is written.
 
 import { may, seat } from "../access";
-import { tableFor } from "../campaign";
+import { coMasterAt, tableFor } from "../campaign";
 import { runsAt } from "../play/runs";
 import { commands } from "../bindings";
 import { afterFileChange, flushed, stopped } from "../changes";
@@ -70,6 +70,11 @@ export function boardTokens(listed: (path: string) => string, board: () => strin
     master: () => {
       const s = seat();
       return runsAt(board()) || (s === "own" && may(board(), "edit"));
+    },
+    seat: () => {
+      const s = seat();
+      if (tableFor(board())) return s === "master" ? "master" : coMasterAt(board()) ? "co-master" : "player";
+      return s === "own" && may(board(), "edit") ? "owner" : s === "master" ? "master" : "player";
     },
     // A token's place (ADR 0121 T10): who runs the table moves any, a player
     // the tokens of a note they edit (the server asks `MoveToken`).
