@@ -1991,3 +1991,12 @@ Built and tested with the host's Rust tests (`cargo test -p verso-app`: solo sig
 2. **The Mac app as game master on a folder synced with a UniVerso, players in browsers** (A): Jogar's token view, *Visão dos jogadores*, doors, pause and fog from the desktop app, the server judging; Explorar is not offered there.
 3. **⌘Z after a tree move in the Mac app** (native Edit menu) and **Ctrl+Z on Windows (WebView2)** (A).
 4. **VM 107 and a phone**: solo sight's time per move on a 1-core machine (measured on the Mac: 0.12 ms a call on the test world, 1.3–1.6 ms on a 4,000-wall dungeon); the token's buttons at 44 px on a real phone (A).
+
+## The night's table work: pinch, where everyone is, Call, teleports (ADR 0121 items 10, 13 and 21, T14, 2026-11-18)
+
+Built and tested with the browser harness, the host's tests and the server suite; what only a device shows:
+
+1. **A trackpad pinch in the installed Mac app** (A): in Jogar and with each tool on (Régua, Paredes, Névoa, Grade, Teleporte), a pinch zooms the board in Safari's WKWebView as it does in Chromium.
+2. **The desktop app as game master at a server's table** (A): its Table panel and Jogar's bar receive where each player is playing live; **Chamar**, **Chamar todos** and **Chamar para cá** reach players on a browser and on a phone.
+3. **A phone player receiving a call** (A, a real phone): her window opens the scene on her token with *O mestre te chamou para …* and **Voltar**.
+4. **Teleport with the real Mac app, solo** (A): the Teleporte tool on a folder of this computer, a token ending its move on a shown point arrives at its pair in the other scene and the view glides to it; the glide with *Reduce motion* on.
