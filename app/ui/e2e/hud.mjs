@@ -52,5 +52,18 @@ export async function hudRound(page, token, pane, scope = page) {
     expect(q.x + q.w <= t.x + 0.5 || q.x >= t.x + t.width - 0.5, "beside the token").toBe(true);
     expect(Math.min(Math.abs(q.x + q.w - t.x), Math.abs(q.x - (t.x + t.width)))).toBeLessThanOrEqual(2 * (finger ? 44 : 32) + 14);
   }
+  // No part over another (the maintainer's test of 2026-11-18: the pill
+  // covered "Esconder dos jogadores"), nor over a bar on the pane (the table
+  // bar, a tool's bar or its hint, Excalidraw's tools).
+  const meet = (a, b) => a.x < b.x + b.w - 0.5 && a.x + a.w > b.x + 0.5 && a.y < b.y + b.h - 0.5 && a.y + a.h > b.y + 0.5;
+  for (const a of parts) for (const b of parts) if (a !== b) expect(meet(a, b), `${JSON.stringify(a)} over ${JSON.stringify(b)}`).toBe(false);
+  const bars = await page.evaluate((inPlay) =>
+    [...document.querySelectorAll(".board-table-bar, .board-edit-bar, .board-edit-hint, .excalidraw .App-toolbar-container")]
+      .filter((e) => !(inPlay && e.closest(".board-canvas")))
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0)
+      .map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })),
+  scope !== page);
+  for (const q of parts) for (const b of bars) expect(meet(q, b), `${JSON.stringify(q)} over the bar ${JSON.stringify(b)}`).toBe(false);
   return parts;
 }

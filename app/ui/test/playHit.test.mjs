@@ -88,12 +88,14 @@ describe("A door in Play (the gate's D1)", () => {
 
 describe("A token's HUD round it (the gate's D3; its card replaced, 2026-11-18)", () => {
   const S = { btn: 32, left: 2, right: 1, pill: { width: 110, height: 32 } };
-  test("its columns right beside the token, the pill above it", () => {
+  test("its columns right beside the token, the pill above it and above the column of two (2026-11-18: it lay over Esconder)", () => {
     const at = pp.placeHud({ left: 100, top: 200, width: 32, height: 32 }, 1500, 1000, S);
     assert.equal(at.mode, "ring");
     assert.equal(at.left.x, 100 - 6 - 32);
     assert.equal(at.right.x, 100 + 32 + 6);
-    assert.equal(at.pill.y, 200 - 6 - 32);
+    // The column of two (70 px) centred on a token of 32 rises 19 px over it.
+    assert.equal(at.left.y, 216 - 35);
+    assert.equal(at.pill.y, 216 - 35 - 6 - 32);
   });
   test("near the pane's corner it goes to the other side, and stays 8 px inside", () => {
     const at = pp.placeHud({ left: 1440, top: 950, width: 32, height: 32 }, 1500, 1000, S);

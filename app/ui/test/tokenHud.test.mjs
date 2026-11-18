@@ -110,6 +110,71 @@ describe("The token's HUD, placed", () => {
     assert.equal(placeHud(tok(700, 400), W, H, { btn: 32, left: 0, right: 0, pill: null }).mode, "none");
   });
 
+  // The maintainer's test of 2026-11-18: the pill lay over "Esconder dos
+  // jogadores", half of it on a desktop, nearly all on a phone, whenever the
+  // token was smaller than its column of two.
+  const PHONE = { btn: 44, left: 2, right: 1, pill: { width: 168, height: 44 } };
+  const meet = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  test("a token smaller than its column: the pill above the column, no part over another (desktop and phone)", () => {
+    for (const [s, w, h, t] of [
+      [GM, W, H, tok(700, 400, 40)],
+      [PHONE, 390, 844, tok(170, 400, 36)],
+    ]) {
+      const at = placeHud(t, w, h, s);
+      assert.equal(at.mode, "ring");
+      const rs = rects(at, s);
+      const pill = rs.find((r) => r.name === "pill");
+      const left = rs.find((r) => r.name === "left");
+      assert.ok(left.y < t.top, "the column of two rises over the token's top");
+      assert.ok(pill.y + pill.h <= left.y, "the pill above it");
+      for (const a of rs) for (const b of rs) if (a !== b) assert.equal(meet(a, b), false, `${a.name} over ${b.name}`);
+    }
+  });
+
+  test("at every size, place and zoom: no part over another, over the token, out of the pane or over a bar", () => {
+    const bar = { left: 300, top: 0, width: 340, height: 70 };
+    let rings = 0;
+    for (const [s, w, h, bands] of [
+      [GM, W, H, []],
+      [GM, W, H, [{ left: 0, top: 0, width: W, height: 44 }, bar]],
+      [PHONE, 390, 844, []],
+      [PHONE, 390, 844, [{ left: 0, top: 0, width: 390, height: 84 }]],
+    ]) {
+      for (const side of [12, 24, 40, 70, 120, 260]) {
+        for (let x = -side / 2; x < w; x += 37) {
+          for (let y = -side / 2; y < h; y += 41) {
+            const t = tok(x, y, side);
+            const at = placeHud(t, w, h, s, bands);
+            if (at.mode !== "ring") continue;
+            rings++;
+            const rs = rects(at, s);
+            for (const a of rs) {
+              assert.equal(overlaps(a, t), false, `${a.name} over the token ${JSON.stringify(t)}`);
+              assert.ok(inside(a, w, h), `${a.name} out of the pane`);
+              for (const b of bands) assert.equal(meet(a, { x: b.left, y: b.top, w: b.width, h: b.height }), false, `${a.name} over a bar at ${JSON.stringify(t)}`);
+              for (const b of rs) if (a !== b) assert.equal(meet(a, b), false, `${a.name} over ${b.name} at ${JSON.stringify(t)}`);
+            }
+          }
+        }
+      }
+    }
+    assert.ok(rings > 1000, `${rings} rings`);
+  });
+
+  test("under a bar on the pane's top (Alt-drag to the top): the columns under it, the pill below the token", () => {
+    const band = { left: 0, top: 0, width: W, height: 48 };
+    const t = tok(700, 40, 40);
+    const at = placeHud(t, W, H, GM, [band]);
+    assert.equal(at.mode, "ring");
+    const rs = rects(at, GM);
+    for (const r of rs) assert.ok(r.y >= 48, `${r.name} under the bar`);
+    const pill = rs.find((r) => r.name === "pill");
+    assert.ok(pill.y >= t.top + t.height, "the pill below the token");
+    // A bar to one side does not move a pill that is clear of it.
+    const free = placeHud(tok(700, 400, 40), W, H, GM, [{ left: 0, top: 0, width: 200, height: 48 }]);
+    assert.deepEqual(free, placeHud(tok(700, 400, 40), W, H, GM));
+  });
+
   test("a player: her sheet on the left, no ⋯; her pill when she edits the note", () => {
     const at = placeHud(tok(700, 400), W, H, { btn: 32, left: 1, right: 0, pill: { width: 110, height: 32 } });
     assert.equal(at.mode, "ring");

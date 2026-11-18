@@ -89,6 +89,40 @@ const finger = (): boolean => {
 /** The pill's size, measured once per drawing of the HUD (never per frame). */
 const pillSize = new WeakMap<HTMLElement, { width: number; height: number }>();
 
+/** The bars that lie on the pane's top, which the HUD keeps clear of: the
+ *  table bar where it floats (a player's phone), a tool's bar and its hint,
+ *  "Vendo como" (an EditBar too), Excalidraw's own tools on the board. */
+const BARS = ".board-table-bar, .board-edit-bar, .board-edit-hint, .excalidraw .App-toolbar-container";
+/** How long the bars' places are kept before they are read again (ms):
+ *  never read per frame, where the view pans. */
+const BARS_MS = 400;
+const barsKept = new WeakMap<HTMLElement, { at: number; w: number; h: number; bands: ScreenBox[] }>();
+
+/** The bars over the top half of the HUD's pane, in the pane's pixels. */
+function barsOver(root: HTMLElement, w: number, h: number): ScreenBox[] {
+  const kept = barsKept.get(root);
+  const now = performance.now();
+  if (kept && kept.w === w && kept.h === h && now - kept.at < BARS_MS) return kept.bands;
+  const pane = (root.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+  const bands: ScreenBox[] = [];
+  if (pane) {
+    const scope = root.closest(".board-root") ?? root.parentElement ?? document;
+    // In Play the board's own tools lie under Play, unseen.
+    const play = root.closest(".board-play") !== null;
+    for (const e of Array.from(scope.querySelectorAll<HTMLElement>(BARS))) {
+      if (root.contains(e) || (play && e.closest(".board-canvas") !== null)) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      const b = { left: r.left - pane.left, top: r.top - pane.top, width: r.width, height: r.height };
+      // Lying on the pane, in its top half: a bar above the pane is not over it.
+      if (b.top + b.height <= 0 || b.top >= h / 2 || b.left >= w || b.left + b.width <= 0) continue;
+      bands.push(b);
+    }
+  }
+  barsKept.set(root, { at: now, w, h, bands });
+  return bands;
+}
+
 /** The HUD `root` placed round the token whose box on screen is `tok`, in a
  *  pane `w` × `h`: styles written straight on the elements, no React. */
 export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: number, h: number): void {
@@ -107,7 +141,7 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
     }
   }
   const sizes: HudSizes = { btn, left: left ? left.querySelectorAll(":scope > .board-token-hud-btn").length : 0, right: right ? right.querySelectorAll(":scope > .board-token-hud-btn").length : 0, pill: ps };
-  const at = tok ? placeHud(tok, w, h, sizes) : ({ mode: "none" } as const);
+  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h)) : ({ mode: "none" } as const);
   if (root.dataset["mode"] !== at.mode) root.dataset["mode"] = at.mode;
   if (at.mode !== "ring") {
     root.style.transform = "";
@@ -181,6 +215,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
   useLayoutEffect(() => {
     const pill = rootEl.current?.querySelector<HTMLElement>(':scope > [data-hud="pill"]');
     if (pill) pillSize.delete(pill);
+    if (rootEl.current) barsKept.delete(rootEl.current);
     place?.();
   });
   // The menu closes on a press outside it (its own button toggles it).
