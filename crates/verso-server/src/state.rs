@@ -374,6 +374,9 @@ pub struct Server {
     pub campaigns: crate::campaign::Cache,
     /// The windows at each folder's table (ADR 0107).
     pub tables: crate::table::Tables,
+    /// Where each player's window plays at a table (ADR 0121 item 13), in
+    /// memory only.
+    pub places: crate::table_where::Places,
     /// The game masters' view-only pages of a table as a player sees it
     /// (ADR 0110 item 13), in memory only.
     pub lenses: crate::lens::Lenses,
@@ -502,6 +505,7 @@ impl Server {
             rooms: crate::collab::Rooms::default(),
             campaigns: crate::campaign::Cache::default(),
             tables: crate::table::Tables::default(),
+            places: crate::table_where::Places::default(),
             lenses: crate::lens::Lenses::default(),
             sounds: crate::table_sound::Sounds::default(),
             relay: crate::audio_relay::Relay::default(),

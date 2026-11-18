@@ -104,6 +104,9 @@ pub const READ: &[&str] = &[
     "table_initiative",
     // Whether a scene is paused: every viewer is told (ADR 0121 T10).
     "table_pauses",
+    // Where this window plays at a table (ADR 0121 item 13): every viewer
+    // says it, a phone too; nothing of anyone else is answered.
+    "table_here",
     // A scene's map under fog, as tiles (ADR 0121 T11b): every viewer's.
     "table_fog_map",
     "table_fog_tiles_get",
@@ -337,6 +340,10 @@ pub const REFUSED: &[&str] = &[
     // Pausing a scene: the game master's alone (ADR 0121 T10); reading the
     // pause is every viewer's, a phone's too.
     "table_pause_set",
+    // Where everyone is, and calling a player to a scene: who runs the
+    // table's play (ADR 0121 item 13), never from a phone.
+    "table_where",
+    "table_summon",
     // Uploading a scene's tiles: the game master's alone (ADR 0121 T11b).
     "table_fog_tiles",
     "table_fog_tiles_put",

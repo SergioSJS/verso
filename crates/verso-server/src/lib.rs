@@ -97,6 +97,7 @@ pub mod table_share;
 pub mod table_sight;
 pub mod table_sight_cmds;
 pub mod table_sound;
+pub mod table_where;
 pub mod texts;
 pub mod tls;
 pub mod transfers;
@@ -637,6 +638,8 @@ mod tests_table_share;
 mod tests_table_sound;
 #[cfg(test)]
 mod tests_table_token_picture;
+#[cfg(test)]
+mod tests_table_where;
 #[cfg(test)]
 mod tests_threats;
 #[cfg(test)]

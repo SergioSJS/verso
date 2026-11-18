@@ -935,6 +935,18 @@ export const commands = {
 	/**  Pause a scene of a board, or go on (the game master's alone). */
 	tablePauseSet: (table: string | null, board: string, scene: string, paused: boolean) => typedError<TablePauses, ContractError>(__TAURI_INVOKE("table_pause_set", { table, board, scene, paused })),
 	/**
+	 *  Where this window plays at a table (ADR 0121 item 13): a board and the
+	 *  scene its play view shows, said by the window when it changes.
+	 */
+	tableHere: (table: string | null, board: string | null, scene: string | null) => typedError<null, ContractError>(__TAURI_INVOKE("table_here", { table, board, scene })),
+	/**  Where each player of the table plays (who runs the table's play). */
+	tableWhere: (table: string | null) => typedError<TableWhere, ContractError>(__TAURI_INVOKE("table_where", { table })),
+	/**
+	 *  Call a player (`who`, an account; none: every player) to a board's scene
+	 *  (who runs the table's play).
+	 */
+	tableSummon: (table: string | null, board: string, scene: string, who: string | null, rect: (number | null)[] | null) => typedError<TableSummoned, ContractError>(__TAURI_INVOKE("table_summon", { table, board, scene, who, rect })),
+	/**
 	 *  A scene's map as a player is served it under fog (ADR 0121 item 9,
 	 *  T11b): its size and place, and whether its tiles are there.
 	 */
@@ -5735,6 +5747,21 @@ export type TablePinsChanged = {
 };
 
 /**
+ *  One person at the table and where their window is playing: a board and
+ *  the scene open in its play view. No board: "out of any scene" (at the
+ *  table, on no board of it).
+ */
+export type TablePlace = {
+	/**  The person's account. */
+	by_id: string,
+	name: string,
+	/**  The board, as the asking window names it. */
+	board: string | null,
+	/**  The scene's group node id, when the play view is open on one. */
+	scene: string | null,
+};
+
+/**
  *  One channel's playback, as one window may know it (event
  *  `table-playback`, `TableJoin.playback`, the answer of the controls).
  *  The server stamps `anchor_ms` with its own clock and grows `revision`
@@ -5895,11 +5922,51 @@ export type TableSight = {
 };
 
 /**
+ *  The event `table-summon`: the game master calls this window to a board's
+ *  scene. Sent only to a player's window that sees the board; it carries no
+ *  name and nothing of the board — the window reads the scene's name from
+ *  what it is served.
+ */
+export type TableSummon = {
+	table: string,
+	/**  The board, as this window names it. */
+	board: string,
+	/**  The scene's group node id. */
+	scene: string,
+	/**
+	 *  A rectangle of the board `[x, y, width, height]` the camera shows when
+	 *  the window has no token of its own in the scene.
+	 */
+	rect: (number | null)[] | null,
+	/**  A number per call, so a window applies each call once. */
+	n: number,
+};
+
+/**
+ *  What `table_summon` answers: how many windows were told, and the names
+ *  of the players called who do not see the board (not told).
+ */
+export type TableSummoned = {
+	reached: number,
+	unseen: string[],
+};
+
+/**
  *  The server's clock (`table_time`), Unix milliseconds: the window keeps
  *  its offset from it, as NTP does (ADR 0116 item 10).
  */
 export type TableTime = {
 	now_ms: number | null,
+};
+
+/**
+ *  What `table_where` answers: the players of the table and where each
+ *  plays (their most recent window's place). The game master's and a
+ *  co-game-master's own windows are never listed.
+ */
+export type TableWhere = {
+	table: string,
+	people: TablePlace[],
 };
 
 /**  A tag and the notes that carry it. */

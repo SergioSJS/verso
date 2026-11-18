@@ -302,6 +302,18 @@ fn member_clients(server: &Server, folder: &str, table: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The windows at `table` of `folder`, each with its account and name.
+pub(crate) fn seated(server: &Server, folder: &str, table: &str) -> Vec<(String, String, String)> {
+    lock(&server.tables.map)
+        .get(&key_of(folder, table))
+        .map(|m| {
+            m.iter()
+                .map(|(c, x)| (c.clone(), x.account.clone(), x.name.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub(crate) fn is_member(server: &Server, folder: &str, table: &str, client: &str) -> bool {
     lock(&server.tables.map)
         .get(&key_of(folder, table))
@@ -369,6 +381,8 @@ fn tell_roster(server: &Server, folder: &str, table: &str) {
         members,
     };
     tell_all(server, (folder, table), "table-roster", &payload);
+    // Who runs the play hears where everyone is again (ADR 0121 item 13).
+    crate::table_where::roster_changed(server, folder, table);
 }
 
 /// The window `client` left: out of every table it was at, or of the
@@ -377,6 +391,8 @@ pub fn gone(server: &Server, client: &str) {
     // Its live shares first: they end because it went (ADR 0116 item 16),
     // whatever its leaving does to the tables.
     crate::table_share::gone(server, client);
+    // Where it played goes with it (ADR 0121 item 13).
+    crate::table_where::gone(server, client);
     leave(server, client, None);
 }
 

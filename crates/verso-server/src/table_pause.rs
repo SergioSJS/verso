@@ -54,7 +54,7 @@ const NOT_YOURS: &str = "only the game master pauses a scene";
 
 /// The board the window named, as a path of the folder: a board of this
 /// table the asker sees (one they do not see is not there to them).
-fn board_of(server: &Server, place: &At, given: &str) -> Result<String, ContractError> {
+pub(crate) fn board_of(server: &Server, place: &At, given: &str) -> Result<String, ContractError> {
     let full = place.full(given)?;
     let here = place
         .veil

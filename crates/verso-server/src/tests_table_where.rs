@@ -1,0 +1,223 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Where everyone is and the game master's call (ADR 0121 item 13), against
+//! a running server: only who runs the play reads the list and hears it
+//! change, and calls; a call reaches only the named player, only when she
+//! sees the board, and carries no name (a visibility leak is BLOCKING).
+
+use serde_json::{Value, json};
+
+use crate::access::{Level, NodeSet};
+use crate::tests::block_on;
+use crate::tests_campaign::{Mesa, mesa};
+use crate::tests_table_play::events;
+
+const BOARD: &str = "Tabuleiro.canvas";
+
+/// The table, with its board seen by Ana and not by Bia.
+async fn staged() -> Mesa {
+    let m = mesa().await;
+    let set = NodeSet {
+        whole: Level::None,
+        rows: [(m.ana_id.clone(), Level::See)].into_iter().collect(),
+    };
+    m.r.server.db.access_put(&m.id, BOARD, set).unwrap();
+    crate::campaign::forget(&m.r.server, &m.id);
+    m
+}
+
+async fn mark(m: &mut Mesa, who: &str, on: bool) {
+    let r = m
+        .owner
+        .call(
+            "table_rights_set",
+            json!({ "root": "", "accounts": [who], "right": "co_master", "on": on }),
+        )
+        .await;
+    assert!(r.get("ok").is_some(), "{r}");
+}
+
+fn refused(r: &Value) -> bool {
+    r["err"]["kind"] == "refused"
+}
+
+/// The last `table-where` among `heard`.
+fn last_where(heard: &[Value]) -> Value {
+    events(heard, "table-where")
+        .last()
+        .map(|e| e["payload"].clone())
+        .unwrap_or(Value::Null)
+}
+
+fn summon(who: Option<&str>) -> Value {
+    json!({ "board": BOARD, "scene": "s", "who": who, "rect": [10.0, 20.0, 300.0, 200.0] })
+}
+
+#[test]
+fn a_player_neither_lists_nor_calls_and_a_co_game_master_does() {
+    block_on(async {
+        let mut m = staged().await;
+        let (ana, bia) = (m.ana_id.clone(), m.bia_id.clone());
+        let r = m.ana.call("table_where", json!({})).await;
+        assert!(refused(&r), "{r}");
+        let r = m.ana.call("table_summon", summon(Some(&bia))).await;
+        assert!(refused(&r), "{r}");
+        let r = m.owner.call("table_where", json!({})).await;
+        assert_eq!(r["ok"]["people"], json!([]), "{r}");
+        mark(&mut m, &bia, true).await;
+        let _ = m.bia.hear(300).await;
+        let r = m.bia.call("table_where", json!({})).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let r = m.bia.call("table_summon", summon(Some(&ana))).await;
+        assert_eq!(r["ok"]["reached"], 1, "{r}");
+        // A co-game-master is not called: she is not a player.
+        let r = m.owner.call("table_summon", summon(Some(&bia))).await;
+        assert!(refused(&r), "{r}");
+        // Nor anyone who is not a player of the table.
+        let r = m.owner.call("table_summon", summon(Some("ninguem"))).await;
+        assert!(refused(&r), "{r}");
+    });
+}
+
+#[test]
+fn where_everyone_is_reaches_only_who_runs_the_play_and_goes_with_the_window() {
+    block_on(async {
+        let mut m = staged().await;
+        let (ana, bia) = (m.ana_id.clone(), m.bia_id.clone());
+        // A board she does not see is not there to her.
+        let r = m
+            .bia
+            .call("table_here", json!({ "board": BOARD, "scene": "s" }))
+            .await;
+        assert!(refused(&r), "{r}");
+        let r = m
+            .ana
+            .call("table_here", json!({ "board": "Nada.canvas" }))
+            .await;
+        assert!(refused(&r), "{r}");
+        // A scene with no board, or a scene id that is not one.
+        let r = m.ana.call("table_here", json!({ "scene": "s" })).await;
+        assert!(refused(&r), "{r}");
+        let r = m
+            .ana
+            .call("table_here", json!({ "board": BOARD, "scene": "a\nb" }))
+            .await;
+        assert!(refused(&r), "{r}");
+        // At the table and said nothing: listed out of any scene.
+        let r = m
+            .bia
+            .call("table_join", json!({ "color": null, "styles": null }))
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let heard = m.owner.hear(500).await;
+        let w = last_where(&heard);
+        assert_eq!(
+            w["people"],
+            json!([{ "by_id": bia, "name": "Bia", "board": null, "scene": null }]),
+            "{w}"
+        );
+        // Ana plays the board's scene: the game master hears it, Bia not.
+        let r = m
+            .ana
+            .call("table_here", json!({ "board": BOARD, "scene": "s" }))
+            .await;
+        assert_eq!(r["ok"], Value::Null, "{r}");
+        let heard = m.owner.hear(500).await;
+        let w = last_where(&heard);
+        assert_eq!(
+            w["people"],
+            json!([
+                { "by_id": ana, "name": "Ana", "board": BOARD, "scene": "s" },
+                { "by_id": bia, "name": "Bia", "board": null, "scene": null },
+            ]),
+            "{w}"
+        );
+        assert!(events(&m.bia.hear(300).await, "table-where").is_empty());
+        // The same place again is not told again.
+        let r = m
+            .ana
+            .call("table_here", json!({ "board": BOARD, "scene": "s" }))
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        assert!(events(&m.owner.hear(300).await, "table-where").is_empty());
+        // Bia marked a co-game-master: she hears it, and is not listed.
+        mark(&mut m, &bia, true).await;
+        let _ = m.bia.hear(300).await;
+        let _ = m.owner.hear(300).await;
+        let r = m.ana.call("table_here", json!({ "board": BOARD })).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let want = json!([{ "by_id": ana, "name": "Ana", "board": BOARD, "scene": null }]);
+        for win in [&mut m.owner, &mut m.bia] {
+            let w = last_where(&win.hear(500).await);
+            assert_eq!(w["people"], want, "{w}");
+        }
+        assert!(events(&m.ana.hear(300).await, "table-where").is_empty());
+        // Her window goes: so does her place.
+        m.ana.ws.close(None).await.unwrap();
+        let w = last_where(&m.owner.hear(1500).await);
+        assert_eq!(w["people"], json!([]), "{w}");
+        let r = m.owner.call("table_where", json!({})).await;
+        assert_eq!(r["ok"]["people"], json!([]), "{r}");
+    });
+}
+
+#[test]
+fn a_call_reaches_only_the_named_player_who_sees_the_board_and_carries_no_name() {
+    block_on(async {
+        let mut m = staged().await;
+        let (ana, bia) = (m.ana_id.clone(), m.bia_id.clone());
+        let r = m.owner.call("table_summon", summon(Some(&ana))).await;
+        assert_eq!(r["ok"], json!({ "reached": 1, "unseen": [] }), "{r}");
+        let heard = m.ana.hear(500).await;
+        let calls = events(&heard, "table-summon");
+        assert_eq!(calls.len(), 1, "{heard:?}");
+        let p = &calls[0]["payload"];
+        let n = p["n"].as_u64().unwrap();
+        assert_eq!(
+            *p,
+            json!({ "table": "", "board": BOARD, "scene": "s", "rect": [10.0, 20.0, 300.0, 200.0], "n": n })
+        );
+        let text = calls[0].to_string();
+        for name in ["Ana", "Bia", "Sérgio", "admin"] {
+            assert!(!text.contains(name), "{name} in {text}");
+        }
+        assert!(events(&m.bia.hear(300).await, "table-summon").is_empty());
+        // Bia does not see the board: not told, named back.
+        let r = m.owner.call("table_summon", summon(Some(&bia))).await;
+        assert_eq!(r["ok"], json!({ "reached": 0, "unseen": ["Bia"] }), "{r}");
+        assert!(events(&m.bia.hear(300).await, "table-summon").is_empty());
+        // Everyone: Ana's window alone, Bia named back; the game master's
+        // own window is not called.
+        let r = m.owner.call("table_summon", summon(None)).await;
+        assert_eq!(r["ok"], json!({ "reached": 1, "unseen": ["Bia"] }), "{r}");
+        let calls = m.ana.hear(500).await;
+        let calls = events(&calls, "table-summon");
+        assert_eq!(calls.len(), 1);
+        assert!(calls[0]["payload"]["n"].as_u64().unwrap() > n);
+        assert!(events(&m.bia.hear(300).await, "table-summon").is_empty());
+        assert!(events(&m.owner.hear(300).await, "table-summon").is_empty());
+        // A rectangle that is not one, a board not of the table, a scene
+        // that is not one: refused.
+        for args in [
+            json!({ "board": BOARD, "scene": "s", "who": ana, "rect": [0.0, 0.0, 0.0, 10.0] }),
+            json!({ "board": BOARD, "scene": "s", "who": ana, "rect": [0.0, 0.0, 10.0] }),
+            json!({ "board": "../x.canvas", "scene": "s", "who": ana, "rect": null }),
+            json!({ "board": BOARD, "scene": "", "who": ana, "rect": null }),
+        ] {
+            let r = m.owner.call("table_summon", args.clone()).await;
+            assert!(refused(&r), "{args}: {r}");
+        }
+        // A board nobody sees (none there): nobody is told.
+        let r = m
+            .owner
+            .call(
+                "table_summon",
+                json!({ "board": "Nada.canvas", "scene": "s", "who": ana, "rect": null }),
+            )
+            .await;
+        assert_eq!(r["ok"]["reached"], 0, "{r}");
+        assert!(events(&m.ana.hear(300).await, "table-summon").is_empty());
+    });
+}

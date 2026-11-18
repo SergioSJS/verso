@@ -838,6 +838,9 @@ macro_rules! commands_for {
                 table_play::table_doors_edit,
                 table_play::table_pauses,
                 table_play::table_pause_set,
+                table_play::table_here,
+                table_play::table_where,
+                table_play::table_summon,
                 table_play::table_fog_map,
                 table_play::table_fog_tiles_get,
                 table_play::table_fog_tiles,
@@ -985,6 +988,7 @@ macro_rules! commands_for {
             .typ::<CollabRoll>()
             .typ::<CollabOracle>()
             .typ::<verso_contract::TableEntry>()
+            .typ::<verso_contract::TableSummon>()
             .typ::<verso_contract::TableMember>()
             .typ::<verso_contract::TableRoster>()
             .typ::<verso_contract::TableImages>()

@@ -834,6 +834,9 @@ pub(crate) async fn command(
         c if crate::table_pause::is_command(c) => {
             crate::table_pause::command(server, who, client, c, args).await // ADR 0121 T10
         }
+        c if crate::table_where::is_command(c) => {
+            crate::table_where::command(server, who, client, c, args).await // ADR 0121 item 13
+        }
         c if crate::table_fog::is_command(c) => {
             crate::table_fog::command(server, who, client, c, args).await // ADR 0121 T11a
         }

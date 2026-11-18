@@ -13,7 +13,8 @@ use super::*;
 use verso_contract::{
     DoorsChange, FogCleared, FogMap, FogTile, FogTileAt, FogTilesState, FogUpload,
     InitiativeChange, SightDrag, TableDashboard, TableDoors, TableInitiative, TableLens,
-    TablePauses, TablePins, TableRecap, TableSession, TableShowResult, TableSight,
+    TablePauses, TablePins, TableRecap, TableSession, TableShowResult, TableSight, TableSummoned,
+    TableWhere,
 };
 
 fn no_table() -> ContractError {
@@ -159,6 +160,42 @@ pub fn table_pause_set(
     paused: bool,
 ) -> Result<TablePauses, ContractError> {
     let _ = (table, board, scene, paused);
+    Err(no_table())
+}
+
+/// Where this window plays at a table (ADR 0121 item 13): a board and the
+/// scene its play view shows, said by the window when it changes.
+#[tauri::command]
+#[specta::specta]
+pub fn table_here(
+    table: Option<String>,
+    board: Option<String>,
+    scene: Option<String>,
+) -> Result<(), ContractError> {
+    let _ = (table, board, scene);
+    Err(no_table())
+}
+
+/// Where each player of the table plays (who runs the table's play).
+#[tauri::command]
+#[specta::specta]
+pub fn table_where(table: Option<String>) -> Result<TableWhere, ContractError> {
+    let _ = table;
+    Err(no_table())
+}
+
+/// Call a player (`who`, an account; none: every player) to a board's scene
+/// (who runs the table's play).
+#[tauri::command]
+#[specta::specta]
+pub fn table_summon(
+    table: Option<String>,
+    board: String,
+    scene: String,
+    who: Option<String>,
+    rect: Option<Vec<f64>>,
+) -> Result<TableSummoned, ContractError> {
+    let _ = (table, board, scene, who, rect);
     Err(no_table())
 }
 

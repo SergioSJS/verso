@@ -940,6 +940,12 @@ impl Scope {
             // `table_pause.rs` (table `""`, the board from the share's root,
             // only to the windows that see it) before it pushed.
             "table-pause" => {}
+            // Where everyone is and the game master's call (ADR 0121 item
+            // 13): written for the share by `table_where.rs` (table `""`,
+            // boards from the share's root, none outside it), `table-where`
+            // only to a window that runs the play, `table-summon` only to a
+            // player's window that sees the board, before they pushed.
+            "table-where" | "table-summon" => {}
             // The table's music and live share (ADR 0116): written for the
             // share by `table_sound.rs` / `table_share.rs` (table `""`, the
             // track's path from the share's root, none when unseen) before
