@@ -61,3 +61,34 @@ export function roundBox(b: { x: number; y: number; width: number; height: numbe
   const m = Math.max(b.width, b.height) * 0.25 + 20;
   return [b.x - m, b.y - m, b.width + 2 * m, b.height + 2 * m];
 }
+
+/** The forms of the game master's line, widest first (2026-11-18: at
+ *  1500 px with the right panel open the line was cut to "Nesta cena: …"
+ *  and every name was gone): the words "In this scene:" / "Elsewhere:"
+ *  with the names; the names with an icon in place of those words; one
+ *  chip, "2 here · 1 away", that opens the list. Never an ellipsis that
+ *  hides every name. */
+export const WHERE_FORMS = ["full", "bare", "chip"] as const;
+export type WhereForm = (typeof WHERE_FORMS)[number];
+
+/** The form after `form` when its words overflow its room; the chip is the
+ *  last (it does not shrink: the bar's icons go behind ⋯ for it). */
+export function narrowerForm(form: WhereForm, overflows: boolean): WhereForm {
+  if (!overflows) return form;
+  return WHERE_FORMS[Math.min(WHERE_FORMS.indexOf(form) + 1, WHERE_FORMS.length - 1)]!;
+}
+
+/** The form a narrow bar (a phone) starts in: the chip, the names one tap away. */
+export function firstForm(narrow: boolean): WhereForm {
+  return narrow ? "chip" : "full";
+}
+
+/** The chip's list, in the line's order: a heading per part, each name
+ *  under it ("nobody" when no one is in this scene). */
+export function whereEntries<N extends { id: string }>(here: readonly N[], elsewhere: readonly N[]): ({ kind: "head"; part: "here" | "elsewhere" } | { kind: "nobody" } | { kind: "name"; part: "here" | "elsewhere"; n: N })[] {
+  return [
+    { kind: "head", part: "here" },
+    ...(here.length > 0 ? here.map((n) => ({ kind: "name" as const, part: "here" as const, n })) : [{ kind: "nobody" as const }]),
+    ...(elsewhere.length > 0 ? [{ kind: "head" as const, part: "elsewhere" as const }, ...elsewhere.map((n) => ({ kind: "name" as const, part: "elsewhere" as const, n }))] : []),
+  ];
+}

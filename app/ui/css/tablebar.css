@@ -67,3 +67,20 @@
 .board-table-bar .board-play-where { flex: 1 1 auto; min-width: 0; margin-left: .6rem; }
 /* Play's one-time help lies under the bar: it yields while a tooltip is shown. */
 body:has(> .bar-tip) .board-play-help { visibility: hidden; }
+/* Short of room the line never hides every name (the real round of
+   2026-11-18: "Nesta cena: …"): its words give way to an icon each, then
+   the line becomes one chip that opens the names (whereLine.tsx). */
+.board-play-where-key.is-icon { display: inline-flex; vertical-align: -3px; color: var(--ink-3); }
+.board-play-where-key.is-icon .vtt-ico { width: 15px; height: 15px; }
+.board-play-where-wrap { flex: none; margin-left: .4rem; }
+.tbar-btn.is-chip { display: inline-flex; align-items: center; gap: .35rem; width: auto; padding: 0 .55rem; border-color: var(--hair); border-radius: 999px; background: var(--paper-2, var(--paper)); color: var(--ink); font: 600 .8rem var(--ui); white-space: nowrap; }
+.tbar-btn.is-chip .vtt-ico { width: 16px; height: 16px; color: var(--ink-2); }
+.tbar-btn.is-chip[aria-expanded="true"] { background: var(--paper-3, var(--paper-2)); border-color: var(--ink-3); }
+.board-play-where-wrap .tbar-menu:not(.is-sheet) { left: 0; right: auto; }
+@media (pointer: coarse) { .tbar-btn.is-chip { width: auto; } }
+/* A phone's bar: the scene's menu yields before an icon goes behind ⋯. */
+.board-table-bar.is-narrow .board-play-scenes { flex: 0 1 auto; min-width: 4.5rem; }
+.board-table-bar.is-narrow .board-play-scenes select { width: 100%; min-width: 0; }
+.board-table-bar.is-narrow .board-play-where-wrap { margin-left: 0; }
+/* In the chip's list a name out of any scene is said like the others, not as a heading. */
+.board-play-where-wrap .vtt-menu-note[data-testid^="board-play-where-item-"] { border-bottom: 0; margin: 0; padding: .35rem .6rem .35rem 2.15rem; color: var(--ink-3); font-size: .85rem; }

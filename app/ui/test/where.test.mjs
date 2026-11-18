@@ -73,6 +73,34 @@ test("a token's call gives the box round it, as a selection's bring", () => {
   assert.deepEqual(m.roundBox({ x: 100, y: 200, width: 70, height: 70 }), [100 - 37.5, 200 - 37.5, 145, 145]);
 });
 
+describe("the line short of room (the real round of 2026-11-18: \"Nesta cena: …\" and no name)", () => {
+  test("it gives way in order: the words to icons, then one chip; the chip is the last", () => {
+    assert.deepEqual(m.WHERE_FORMS, ["full", "bare", "chip"]);
+    assert.equal(m.narrowerForm("full", true), "bare");
+    assert.equal(m.narrowerForm("bare", true), "chip");
+    assert.equal(m.narrowerForm("chip", true), "chip");
+    // Words that fit keep their form.
+    assert.equal(m.narrowerForm("full", false), "full");
+    assert.equal(m.narrowerForm("bare", false), "bare");
+  });
+  test("a phone's bar starts as the chip, a wide one with every word", () => {
+    assert.equal(m.firstForm(true), "chip");
+    assert.equal(m.firstForm(false), "full");
+  });
+  test("the chip's list: this scene's names under its heading, then elsewhere's; nobody said", () => {
+    const n = (id) => ({ id });
+    const kinds = (es) => es.map((e) => (e.kind === "name" ? `${e.part}:${e.n.id}` : e.kind === "head" ? `#${e.part}` : "-"));
+    assert.deepEqual(kinds(m.whereEntries([n("a"), n("b")], [n("c")])), ["#here", "here:a", "here:b", "#elsewhere", "elsewhere:c"]);
+    assert.deepEqual(kinds(m.whereEntries([], [n("c")])), ["#here", "-", "#elsewhere", "elsewhere:c"]);
+    assert.deepEqual(kinds(m.whereEntries([n("a")], [])), ["#here", "here:a"]);
+  });
+  test("the chip's words, in both languages", () => {
+    assert.equal(s.whereStrings("pt-BR").chip(1, 2), "1 aqui · 2 fora");
+    assert.equal(s.whereStrings("en").chip(1, 2), "1 here · 2 away");
+    assert.match(s.whereStrings("pt-BR").chipLabel(1, 2), /^Onde estão os jogadores: 1 nesta cena, 2 em outra/);
+  });
+});
+
 describe("the words", () => {
   const pt = s.whereStrings("pt-BR");
   const en = s.whereStrings("en");

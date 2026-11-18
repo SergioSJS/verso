@@ -43,6 +43,8 @@ const pt = {
   dismiss: "Dispensar",
   hereItem: (name: string) => `Nesta cena: ${name}`,
   elseItem: (name: string, where: string) => `${name} (${where})`,
+  chip: (here: number, away: number) => `${here} aqui · ${away} fora`,
+  chipLabel: (here: number, away: number) => `Onde estão os jogadores: ${here} nesta cena, ${away} em outra. Abre a lista com os nomes`,
 };
 
 const en: typeof pt = {
@@ -73,6 +75,8 @@ const en: typeof pt = {
   dismiss: "Dismiss",
   hereItem: (name: string) => `In this scene: ${name}`,
   elseItem: (name: string, where: string) => `${name} (${where})`,
+  chip: (here: number, away: number) => `${here} here · ${away} away`,
+  chipLabel: (here: number, away: number) => `Where the players are: ${here} in this scene, ${away} elsewhere. Opens the list of names`,
 };
 
 export type WhereStrings = typeof pt;

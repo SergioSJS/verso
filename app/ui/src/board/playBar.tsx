@@ -19,18 +19,22 @@
 //            ＋ Token (a note picked, its token at the view's middle;
 //            2026-11-18, last so the others keep their place) · ⋯
 // The game master's line of where the players are sits between the title
-// and the icons. It never wraps: where the row is short the first icons
+// and the icons. It never wraps and never hides every name: short of room
+// its words "Nesta cena:" / "Em outra:" become icons, then the line one
+// chip ("2 aqui · 1 fora") that opens the names (whereLine.tsx; a phone
+// starts there). Only then, where the row is still short, the first icons
 // stay and the rest go behind ⋯ in the same order (on a phone ⋯ is a
 // sheet). ⋯ also holds the rare actions: token vision turned on, the fog
 // covered or revealed all (asked first).
 
-import { type JSX, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type PlayStrings } from "./playStrings";
 import { ICO } from "./tools";
 import { type IconName } from "../icons";
 import { Ico } from "./vttUi";
 import { type WhereLine } from "./useWhere";
-import { WhereLineView, whereItems } from "./whereLine";
+import { WhereLineView, whereItems, whereWords } from "./whereLine";
+import { type WhereForm, firstForm, narrowerForm } from "./whereModel";
 import { type BarEntry, type BarTool, type MenuItem, asItem, dividers, split } from "./barModel";
 import { useBarTip } from "./barTip";
 
@@ -75,7 +79,7 @@ export type PlayBarProps = {
   visionOn?: Act | undefined;
   /** Behind ⋯: the fog covered or revealed all (reveal asks first). */
   fogAll?: { cover: () => void; reveal: () => void } | undefined;
-  /** Where the players are: the game master's one line (behind ⋯ on a narrow bar). */
+  /** Where the players are: the game master's one line (a chip where it has no room, and on a phone). */
   where?: WhereLine | undefined;
   /** Play's zoom, shown here only behind ⋯ on a narrow pane. */
   zoom?: { in: () => void; out: () => void; fit: () => void } | undefined;
@@ -84,8 +88,8 @@ export type PlayBarProps = {
   sheet?: boolean | undefined;
 };
 
-/** The pane's width under which the bar is narrow: the line of where the
- *  players are and Play's zoom go behind ⋯. */
+/** The pane's width under which the bar is narrow: Play's zoom goes behind
+ *  ⋯ and the line of where the players are starts as its chip. */
 export const BAR_FORMS = { icons: 560 } as const;
 
 export function PlayBar(p: PlayBarProps): JSX.Element {
@@ -97,6 +101,10 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   // How many icons stay on the row; the rest go behind ⋯.
   const [shown, setShown] = useState(Infinity);
   const [menu, setMenu] = useState(false);
+  const [whereOpen, setWhereOpen] = useState(false);
+  // The where line's form: its widest that fits (whereModel.ts).
+  const [form, setForm] = useState<WhereForm>("full");
+  const whereBox = useRef<HTMLSpanElement>(null);
   const { bind, tip } = useBarTip();
   // The pane's width (the bar's parent), read as it changes.
   useLayoutEffect(() => {
@@ -109,6 +117,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
       was = w;
       setWidth(w);
       setShown(Infinity);
+      setForm(firstForm(w > 0 && w < BAR_FORMS.icons));
     };
     read();
     const watch = new ResizeObserver(read);
@@ -116,6 +125,13 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
     return () => watch.disconnect();
   }, []);
   const narrow = width > 0 && width < BAR_FORMS.icons;
+  // On a phone a chip with nobody to list is a slot taken from the icons.
+  const where = p.where && !(narrow && p.where.here.length + p.where.elsewhere.length === 0) ? p.where : undefined;
+  // New words (a player came, went, moved): the widest form is tried again.
+  const words = where ? whereWords(where) : "";
+  useLayoutEffect(() => {
+    setForm(firstForm(narrow));
+  }, [words, narrow]);
 
   const on = ps.stateOn;
   const off = ps.stateOff;
@@ -149,10 +165,16 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
 
   const { row, rest } = split(entries, shown);
   const cut = dividers(row);
-  // Words that do not fit in a row: one icon less, until they do.
+  // The where line first: its words cut, it takes its next form (labels to
+  // icons, then the chip). Then the row: one icon less, until it fits.
   useLayoutEffect(() => {
     const el = bar.current;
     if (!el || width <= 0) return;
+    const line = whereBox.current;
+    if (where && form !== "chip" && line && line.scrollWidth > line.clientWidth + 1) {
+      setForm(narrowerForm(form, true));
+      return;
+    }
     if (el.scrollWidth > el.clientWidth + 1 && row.length > 2) setShown(row.length - 1);
   });
 
@@ -174,7 +196,6 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const items: MenuItem[] = [...rest.map(asItem)];
   if (own.length > 0) items.push(...(items.length > 0 ? [sep("own-sep")] : []), ...own);
   if (zooms.length > 0) items.push(...(items.length > 0 ? [sep("zoom-sep")] : []), ...zooms);
-  if (p.where && narrow) items.push(...(whereItems(p.where) as MenuItem[]));
 
   const stateOf = (e: BarEntry): string | undefined => (e.group === "toggles" ? (e.id === "pause" ? (e.pressed ? ps.statePaused : ps.stateRunning) : e.pressed ? on : off) : undefined);
   const button = (e: BarEntry): JSX.Element => (
@@ -216,7 +237,34 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
           {ps.asPlayer(p.windowed)}
         </span>
       )}
-      {p.where && !narrow ? <WhereLineView line={p.where} /> : <span className="board-play-spacer" />}
+      {where && form !== "chip" ? (
+        <WhereLineView line={where} form={form} boxRef={whereBox} />
+      ) : where ? (
+        <>
+          <BarMore
+            ps={ps}
+            items={whereItems(where)}
+            open={whereOpen}
+            setOpen={setWhereOpen}
+            sheet={p.sheet === true}
+            testId="board-play-where-chip"
+            tip={bind("where", where.ws.lineLabel, words)}
+            label={where.ws.chipLabel(where.here.length, where.elsewhere.length)}
+            menuLabel={where.ws.lineLabel}
+            className="board-play-where-wrap"
+            divider={false}
+            trigger={
+              <>
+                <Ico name="users" />
+                <span className="board-play-where-count">{where.ws.chip(where.here.length, where.elsewhere.length)}</span>
+              </>
+            }
+          />
+          <span className="board-play-spacer" />
+        </>
+      ) : (
+        <span className="board-play-spacer" />
+      )}
       <span className="board-play-acts tbar-row">
         {modes.length > 0 && (
           <span className="tbar-mode" role="group" aria-label={ps.modeGroup} data-testid={`${pre}-mode`}>
@@ -236,23 +284,24 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   );
 }
 
-/** ⋯: a menu under it, or a sheet at the foot on a phone. Esc or a press
- *  outside closes it; the focus goes back to ⋯. */
-function BarMore({ ps, items, open, setOpen, sheet, testId, tip }: { ps: PlayStrings; items: readonly MenuItem[]; open: boolean; setOpen: (v: boolean) => void; sheet: boolean; testId: string; tip: ReturnType<ReturnType<typeof useBarTip>["bind"]> }): JSX.Element {
+/** ⋯ (or the where chip, `trigger`): a menu under it, or a sheet at the
+ *  foot on a phone. Esc or a press outside closes it; the focus goes back
+ *  to its button. */
+function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label, menuLabel, className, divider = true }: { ps: PlayStrings; items: readonly MenuItem[]; open: boolean; setOpen: (v: boolean) => void; sheet: boolean; testId: string; tip: ReturnType<ReturnType<typeof useBarTip>["bind"]>; trigger?: ReactNode; label?: string; menuLabel?: string; className?: string; divider?: boolean }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const away = (e: PointerEvent): void => {
-      if (box.current && !box.current.contains(e.target as Node) && !trigger.current?.contains(e.target as Node)) setOpen(false);
+      if (box.current && !box.current.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
   }, [open, setOpen]);
   const close = (): void => {
     setOpen(false);
-    trigger.current?.focus();
+    button.current?.focus();
   };
   const onKey = (e: ReactKey): void => {
     if (e.key === "Escape") {
@@ -269,20 +318,20 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip }: { ps: PlayStr
     all[(at + step + all.length) % all.length]?.focus();
   };
   return (
-    <span className="tbar-slot tbar-more-wrap" onKeyDown={onKey}>
-      <span className="tbar-div" aria-hidden="true" />
-      <button ref={trigger} type="button" className="tbar-btn is-more" aria-label={ps.more} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={testId} {...tip}>
-        <Ico name="more" />
+    <span className={`tbar-slot tbar-more-wrap${className ? ` ${className}` : ""}`} onKeyDown={onKey}>
+      {divider && <span className="tbar-div" aria-hidden="true" />}
+      <button ref={button} type="button" className={`tbar-btn ${trigger ? "is-chip" : "is-more"}`} aria-label={label ?? ps.more} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={testId} {...tip}>
+        {trigger ?? <Ico name="more" />}
       </button>
       {open && (
         <>
           {sheet && <div className="tbar-sheet-veil" aria-hidden="true" />}
-          <div ref={box} className={`vtt-menu tbar-menu${sheet ? " is-sheet" : ""}`} role="menu" aria-label={ps.more} data-testid={`${testId}-menu`}>
+          <div ref={box} className={`vtt-menu tbar-menu${sheet ? " is-sheet" : ""}`} role="menu" aria-label={menuLabel ?? ps.more} data-testid={`${testId}-menu`}>
             {items.map((it) =>
               it.sep ? (
                 <hr key={it.id} className="vtt-menu-sep" role="separator" />
               ) : it.note ? (
-                <p key={it.id} className="vtt-menu-note" role="presentation">
+                <p key={it.id} className="vtt-menu-note" role="presentation" data-testid={it.testId}>
                   {it.label}
                 </p>
               ) : (
@@ -292,6 +341,7 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip }: { ps: PlayStr
                   role="menuitem"
                   className="vtt-menu-item"
                   aria-pressed={it.pressed}
+                  title={it.title}
                   data-testid={it.testId}
                   data-group={it.group}
                   onClick={() => {

@@ -35,8 +35,8 @@ export type BarEntry = {
   testId: string;
 };
 
-/** An item that lives only behind ⋯ (rare actions, a narrow bar's names). */
-export type MenuItem = { id: string; icon?: IconName; d?: string; label: string; desc?: string | undefined; run: () => void; pressed?: boolean | undefined; testId?: string; note?: boolean; sep?: boolean; group?: BarGroup };
+/** An item that lives only behind ⋯ (rare actions), or in the where chip's list. */
+export type MenuItem = { id: string; icon?: IconName; d?: string; label: string; desc?: string | undefined; title?: string | undefined; run: () => void; pressed?: boolean | undefined; testId?: string; note?: boolean; sep?: boolean; group?: BarGroup };
 
 /** The entries in the bar's order: by group, then as given. */
 export function ordered(entries: readonly BarEntry[]): BarEntry[] {

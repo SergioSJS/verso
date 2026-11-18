@@ -103,7 +103,8 @@ test("the game master sees where everyone is, live, goes there, and calls", asyn
   // Live: Bia moves to the tower.
   await page.evaluate((p) => window.__harness.where.told([{ ...p[0], scene: "torre" }, p[1], p[2]], "Mundo"), PEOPLE);
   await expect(list.locator('.table-where-row[data-who="acc-bia"] .table-where-place')).toHaveText("Cena › Torre");
-  await expect(page.getByTestId("board-play-where-here")).toHaveText("Nesta cena: ninguém");
+  // With the panel open the line may have become its chip (short of room): either says it.
+  await expect(page.locator('[data-testid="board-play-where-here"], [data-testid="board-play-where-chip"]').first()).toHaveText(/^(Nesta cena: ninguém|0 aqui · 3 fora)$/);
   // Calling Bia from the panel: to the scene he plays; and everyone from the bar.
   await list.getByRole("button", { name: "Chamar Bia para a cena que você está jogando" }).click();
   await page.getByTestId("board-play-call-all").click();
@@ -204,9 +205,57 @@ test("a called player whose token is in another scene is told so", async ({ app,
   await expect(page.getByTestId("board-called-mine")).toHaveCount(0);
 });
 
+/** Every name of the line seen whole, or the line a chip (the real round of
+ *  2026-11-18: "Nesta cena: …" and every name gone). */
+async function noNameCut(page) {
+  const chip = page.getByTestId("board-play-where-chip");
+  if (await chip.count()) return "chip";
+  const line = page.getByTestId("board-play-where");
+  const cut = await line.evaluate((e) => {
+    const box = e.getBoundingClientRect();
+    const names = [...e.querySelectorAll(".board-play-where-name")].map((n) => n.getBoundingClientRect());
+    return { over: e.scrollWidth > e.clientWidth + 1, out: names.filter((r) => r.right > box.right + 0.5 || r.width < 1).length };
+  });
+  expect(cut, "a name cut off the line").toEqual({ over: false, out: 0 });
+  return await line.getAttribute("data-form");
+}
+
+test("at 1500 px with the Table panel open the line keeps every name: icons for its words, then a chip that lists them", async ({ app, page }, info) => {
+  await furnish(app, "?vault=empty&table=owner");
+  await openBoard(app, "Cena");
+  await page.getByTestId("board-scene-bar-play").click();
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  await page.getByTestId("board-play-scene").selectOption("cripta");
+  await page.evaluate((p) => window.__harness.where.told(p, "Mundo"), PEOPLE);
+  // The panel put away: every word fits.
+  await page.evaluate(() => document.body.classList.add("no-right"));
+  await expect(page.getByTestId("board-play-where")).toHaveAttribute("data-form", "full");
+  expect(await noNameCut(page)).toBe("full");
+  // The panel open (the shot of the real round): no name is cut.
+  await openTable(app);
+  await expect.poll(() => noNameCut(page)).not.toBe("full");
+  if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/where-1500-panel.png` });
+  // Narrower still (a sheet beside the board): the chip, its count, its list.
+  await page.setViewportSize({ width: 1100, height: 1000 });
+  const chip = page.getByTestId("board-play-where-chip");
+  await expect(chip).toBeVisible();
+  await expect(chip).toHaveText("1 aqui · 2 fora");
+  await expect(chip).toHaveAttribute("aria-label", /^Onde estão os jogadores: 1 nesta cena, 2 em outra/);
+  await chip.click();
+  const menu = page.getByTestId("board-play-where-chip-menu");
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText("Nesta cena");
+  await expect(menu.getByTestId("board-play-where-item-acc-bia")).toHaveText("Bia");
+  await expect(menu.getByTestId("board-play-where-item-acc-caio")).toHaveText("Caio (fora de cena)");
+  if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/where-chip-open.png` });
+  // A name takes him there.
+  await menu.getByTestId("board-play-where-item-acc-bruno").click();
+  await expect(page.getByRole("toolbar", { name: "Cena: Salão" })).toBeVisible();
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  test("the game master's line is behind the bar's More, in the same order", async ({ app, page }) => {
+  test("the game master's line is a chip on the bar: who is here and away at a glance, the names one tap away", async ({ app, page }, info) => {
     await furnish(app, "?vault=empty&table=owner");
     await openBoard(app, "Cena");
     await page.locator(".pane.focused .phone-title").click();
@@ -215,11 +264,23 @@ test.describe("on a phone", () => {
     await page.getByTestId("board-play-scene").selectOption("cripta");
     await page.evaluate((p) => window.__harness.where.told(p, "Mundo"), PEOPLE);
     await expect(page.getByTestId("board-play-where")).toHaveCount(0);
+    const chip = page.getByTestId("board-play-where-chip");
+    await expect(chip).toBeInViewport({ ratio: 1 });
+    await expect(chip).toHaveText("1 aqui · 2 fora");
+    // Not behind More any more.
     await page.getByTestId("board-play-more").click();
-    const menu = page.getByTestId("board-play-more-menu");
-    await expect(menu).toContainText("Nesta cena: Bia");
-    await expect(menu).toContainText("Bruno (Outro › Salão)");
-    await expect(menu).toContainText("Caio (fora de cena)");
+    await expect(page.getByTestId("board-play-more-menu")).not.toContainText("Bruno");
+    await page.keyboard.press("Escape");
+    await chip.click();
+    const menu = page.getByTestId("board-play-where-chip-menu");
+    await expect(menu).toBeInViewport();
+    await expect(menu).toContainText("Nesta cena");
+    await expect(menu.getByTestId("board-play-where-item-acc-bia")).toHaveText("Bia");
+    await expect(menu.getByTestId("board-play-where-item-acc-bruno")).toHaveText("Bruno (Outro › Salão)");
+    await expect(menu.getByTestId("board-play-where-item-acc-caio")).toHaveText("Caio (fora de cena)");
+    if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/where-chip-phone.png` });
+    await menu.getByTestId("board-play-where-item-acc-bruno").click();
+    await expect(page.getByRole("toolbar", { name: "Cena: Salão" })).toBeVisible();
   });
 
   test("a called player whose token is in another scene is told so, on a phone too", async ({ app, page }) => {
