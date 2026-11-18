@@ -45,20 +45,31 @@ function DropAskDialog({ lang, names, pinnable, onDone }: { lang: string; names:
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const back = useRef<Element | null>(null);
+  const board = useRef<HTMLElement | null>(null);
+  const chose = useRef(false);
   useEffect(() => {
     back.current = document.activeElement;
+    board.current = box.current?.closest(".board-main, .leaf")?.querySelector<HTMLElement>(".board-canvas .excalidraw") ?? null;
     first.current?.focus();
     return () => {
-      const was = back.current;
-      if (was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
+      // Answered, the board has the keys: one ⌘Z takes what was put back
+      // (the maintainer's test of 2026-11-18: the focus went back to the
+      // file tree the note was dragged from, and ⌘Z did nothing there).
+      // Cancelled, the focus goes back where it was.
+      const was = chose.current && board.current?.isConnected ? board.current : back.current;
+      if (was instanceof HTMLElement && was.isConnected && !(chose.current && was.contains(document.activeElement))) was.focus({ preventScroll: true });
     };
   }, []);
+  const done = (c: DropChoice | null): void => {
+    chose.current = c !== null;
+    onDone(c);
+  };
   // Tab stays inside the box.
   const key = (e: KeyboardEvent<HTMLDivElement>): void => {
     e.stopPropagation();
     if (e.key === "Escape") {
       e.preventDefault();
-      onDone(null);
+      done(null);
       return;
     }
     if (e.key !== "Tab") return;
@@ -70,7 +81,7 @@ function DropAskDialog({ lang, names, pinnable, onDone }: { lang: string; names:
     all[next]?.focus();
   };
   const choice = (c: DropChoice, label: string, hint: string, ref?: Ref<HTMLButtonElement>, primary = false): JSX.Element => (
-    <button type="button" ref={ref} className={`board-drop-ask-choice${primary ? " primary" : ""}`} onClick={() => onDone(c)} aria-describedby={`board-drop-ask-${c}-hint`} data-testid={`board-drop-ask-${c}`}>
+    <button type="button" ref={ref} className={`board-drop-ask-choice${primary ? " primary" : ""}`} onClick={() => done(c)} aria-describedby={`board-drop-ask-${c}-hint`} data-testid={`board-drop-ask-${c}`}>
       <span>{label}</span>
       <small id={`board-drop-ask-${c}-hint`}>{hint}</small>
     </button>
@@ -79,7 +90,7 @@ function DropAskDialog({ lang, names, pinnable, onDone }: { lang: string; names:
     <div
       className="board-export board-drop-ask"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onDone(null);
+        if (e.target === e.currentTarget) done(null);
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={key}
@@ -94,7 +105,7 @@ function DropAskDialog({ lang, names, pinnable, onDone }: { lang: string; names:
         </div>
         <div className="board-export-actions">
           <span className="board-export-gap" />
-          <button type="button" onClick={() => onDone(null)} data-testid="board-drop-ask-cancel">
+          <button type="button" onClick={() => done(null)} data-testid="board-drop-ask-cancel">
             {ds.cancel}
           </button>
         </div>

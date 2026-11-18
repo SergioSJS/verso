@@ -110,22 +110,25 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
       host.status(nodes.length === 1 ? tokenStrings(host.lang).tokenMade(noteName(first.path)) : dropAskStrings(host.lang).madeMany(nodes.length));
     }
   };
+  // A note put on a scene: its question, once for the drop (P1-6).
+  // Answers whether it was asked (the note waits for the answer).
+  const asked = (path: string, x: number, y: number): boolean => {
+    if (ext(path) !== "md" || !ask() || !sceneAtPoint(sceneEls(), { x, y }, host.lang)) return false;
+    const st = stair.current!;
+    if (!st.batch) {
+      const batch: Dropped[] = [];
+      st.batch = batch;
+      window.setTimeout(() => {
+        if (stair.current?.batch === batch) stair.current.batch = undefined;
+        void answer(batch);
+      }, 0);
+    }
+    st.batch.push({ path, x, y });
+    return true;
+  };
   const addPath = async (path: string, clientX?: number, clientY?: number, nth = 0): Promise<void> => {
     const [x, y] = sceneAt(clientX, clientY);
-    // A note dropped on a scene: its question, once for the drop (P1-6).
-    if (ext(path) === "md" && ask() && sceneAtPoint(sceneEls(), { x, y }, host.lang)) {
-      const st = stair.current!;
-      if (!st.batch) {
-        const batch: Dropped[] = [];
-        st.batch = batch;
-        window.setTimeout(() => {
-          if (stair.current?.batch === batch) stair.current.batch = undefined;
-          void answer(batch);
-        }, 0);
-      }
-      st.batch.push({ path, x, y });
-      return;
-    }
+    if (asked(path, x, y)) return;
     // A note dropped on a map is pinned there (ADR 0090 item 3).
     const onMap = ext(path) === "md" ? mapAt((api.current?.getSceneElements() ?? []) as unknown as El[], x, y) : undefined;
     const target = onMap ? byId(onMap.id) : undefined;
@@ -142,6 +145,13 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
       [node.width, node.height] = size;
     }
     add(node);
+  };
+  // A file chosen in Insert's picker (the desktop's Insert › Nota ou
+  // arquivo, the phone's Arquivo): at the view's middle, a card — or, a
+  // note whose middle lies on a scene, asked as a drop is.
+  const addPicked = (path: string): void => {
+    const [x, y] = center();
+    if (!asked(path, x, y)) add(newNode("file", path, [x, y], randomId()));
   };
   // A text card put where something was dropped (a roll block from the table).
   const addTextAt = (text: string, clientX?: number, clientY?: number): void => {
@@ -187,5 +197,5 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
     const at = "dataTransfer" in ev ? ev : null;
     void takeFiles(Array.from(list), at?.clientX, at?.clientY);
   };
-  return { sceneAt, addPath, addTextAt, takeFiles, onFiles };
+  return { sceneAt, addPath, addPicked, addTextAt, takeFiles, onFiles };
 }

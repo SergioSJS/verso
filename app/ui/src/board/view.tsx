@@ -779,7 +779,7 @@ function Board({
 
   const addFile = async (): Promise<void> => {
     const path = await host.pickFile();
-    if (path) add(newNode("file", path, center(), randomId()));
+    if (path) drop.addPicked(path);
   };
   const stair = useRef({ busy: 0, next: 0 });
   const drop = dropActions({ api, host, center, add, byId: (id) => byId(id), pin: (...a) => mapAct.pin(...a), stair, touched, ask: () => tok.ask });
