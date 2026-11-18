@@ -87,3 +87,16 @@ describe("A finished action's line in the status bar (2026-11-18)", () => {
   });
 });
 
+describe("A new token's public name (ADR 0121 Q12, decided 2026-11-18)", () => {
+  const edits = (note) => note === "Mundo/Ana.md";
+  test("a note a player edits: the note's name; one no player edits, or no table: none", () => {
+    assert.deepEqual(tk.newToken("Mundo/Ana.md", edits), { size: 1, name: "Ana", rest: {} });
+    assert.deepEqual(tk.newToken("Mundo/Goblin.md", edits), { size: 1, rest: {} });
+    assert.deepEqual(tk.newToken("Mundo/Ana.md"), { size: 1, rest: {} });
+    assert.deepEqual(tk.newToken("Mundo/Ana.md", () => false), { size: 1, rest: {} });
+  });
+  test("written as the face's name; an emptied name is not written, so nothing fills it again", () => {
+    assert.deepEqual(tk.tokenData(tk.newToken("Mundo/Ana.md", edits)), { size: 1, name: "Ana" });
+    assert.deepEqual(tk.tokenData({ ...tk.newToken("Mundo/Ana.md", edits), name: "" }), { size: 1 });
+  });
+});

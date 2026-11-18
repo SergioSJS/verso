@@ -10,8 +10,8 @@
 // with the concurrency check of invariant 11: the text it was planned on
 // is the text it replaces, or nothing is written.
 
-import { may, seat } from "../access";
-import { coMasterAt, tableFor } from "../campaign";
+import { may, seat, tableViewer } from "../access";
+import { coMasterAt, noteState, tableFor } from "../campaign";
 import { runsAt } from "../play/runs";
 import { commands } from "../bindings";
 import { afterFileChange, flushed, stopped } from "../changes";
@@ -79,6 +79,14 @@ export function boardTokens(listed: (path: string) => string, board: () => strin
     // A token's place (ADR 0121 T10): who runs the table moves any, a player
     // the tokens of a note they edit (the server asks `MoveToken`).
     movable: (note) => runsAt(board()) || (seat() === "own" && may(board(), "edit")) || may(listed(note), "edit"),
+    // A note a player of the table edits (ADR 0121 Q12, decided 2026-11-18):
+    // what the server told the game master of it (who edits it, or an older
+    // server's grant). Any other window cannot tell: no.
+    playerEdits: (note) => {
+      if (tableViewer() !== "owner") return false;
+      const s = noteState(listed(note));
+      return s !== undefined && ((s.edits?.length ?? 0) > 0 || s.grant.kind === "group" || s.grant.kind === "player");
+    },
     // Only who runs a server's table (the game master, a co-game-master): the list is that table's, kept on its server.
     initiative: {
       add: async (token) => {

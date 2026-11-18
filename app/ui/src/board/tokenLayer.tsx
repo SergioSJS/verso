@@ -19,7 +19,7 @@ import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./mod
 import { type Box, type Grid, sceneOf } from "./scene";
 import { tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
-import { type BarState, type Token, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withOwnHp, withToken } from "./token";
+import { type BarState, type Token, canBeToken, labelsOf, newToken, noteName, tokenNote, tokenOf, tokensOf, withOwnHp, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
 import { sayDone } from "./doneLine";
 import { type DropChoice, useDropAsk } from "./dropAsk";
@@ -148,7 +148,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
           label={ts.makeToken}
           title={ts.makeTokenTitle}
           onClick={() => {
-            write(sel.id, { size: 1, rest: {} }, true);
+            write(sel.id, newToken(String(data.file), host.tokens?.playerEdits), true);
             sayDone(host.status, ts.tokenMade(noteName(String(data.file))));
             setOpen(sel.id);
           }}

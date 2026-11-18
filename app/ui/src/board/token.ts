@@ -115,6 +115,17 @@ export function tokenNote(node: CanvasNode): string | null {
 /** A note's own name, from its path. */
 export const noteName = (path: string): string => (path.split("/").pop() ?? path).replace(/\.md$/i, "");
 
+/** The token a note's card is made, by a drop, ＋ Token or Tornar token:
+ *  one cell, and for a note a player of the table edits (a player
+ *  character's sheet) the public face's name filled with the note's name
+ *  (ADR 0121 Q12, decided by the maintainer 2026-11-18). A note no player
+ *  edits gets none (a monster stays hidden as before). Only when it is
+ *  made: a name the game master clears stays clear. Without
+ *  `playerEdits` (no table, or a window that cannot tell), none. */
+export function newToken(note: string, playerEdits?: (note: string) => boolean): Token {
+  return playerEdits?.(note) === true ? { size: 1, name: noteName(note), rest: {} } : { size: 1, rest: {} };
+}
+
 /** What a viewer reads as the token's name: the note's, for whoever sees
  *  it; the face's otherwise; empty when there is none. */
 export function shownName(node: CanvasNode): string {

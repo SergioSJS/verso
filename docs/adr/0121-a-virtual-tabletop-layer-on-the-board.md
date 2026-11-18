@@ -488,6 +488,18 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
      concurrency check of invariant 11; the write is refused for an account
      without *Edits* on the note (M7).
 
+   `[DECIDED 2026-11-18]` **A player character's token is made with its
+   public name** (the maintainer, 2026-11-18, as relayed: *"when a token is
+   created — by a drop, ＋ Token, or Board › Token — from a note that a
+   player can edit (a player character's sheet), its public name
+   (`verso.token.name`) is filled with the note's name. The GM can clear it
+   in Ajustes do token, and an emptied name stays empty; never refill it. A
+   note no player edits gets no prefill (monsters stay hidden as today)."*).
+   Where the window cannot know who edits the note it uses the table's
+   roles if it sees them, otherwise it fills nothing. The rest of Q12
+   stands: a token with no face is still Gone for whoever does not see its
+   note.
+
    **As built (T4, 2026-11-16).** A token is a note's file card whose
    `verso.token` holds `size` (cells, 1 to 8), the public face `name` and
    `image` (a picture's path from the root), `bar` (the players who do not
@@ -611,6 +623,21 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    below the token. The bars' places are read at most every 400 ms, never
    per frame. A token taken away within 1.5 s of an undo (its key, Jogar's
    ⌘Z, Excalidraw's button) says "Desfeito", with no *Desfazer*.
+
+   **As built (the public name of a player's token, 2026-11-18).** Q12's
+   decision of 2026-11-18: a token made by a drop on a scene (in Preparar or
+   Jogar), by Jogar's ＋ Token or by *Tornar token* on a note's card is
+   given `verso.token.name` = the note's name when a player of the table
+   edits the note (`board/token.ts`, `newToken`); the game master's window
+   knows it from what the server told it of the note (`campaign_status`:
+   the players who edit it, or an older server's grant to the table or to a
+   player; `host.tokens.playerEdits`, `leaves/boardTokens.ts`). Any other
+   window (a co-game-master's, a player's, a folder with no table) fills
+   nothing. Only when the token is made: *Ajustes do token* with the name
+   cleared writes no `name` (as before), and nothing fills it again.
+   `test/tokenGone.test.mjs` and `e2e/board-token-name.spec.mjs` (Ana's
+   sheet, which Bia edits, dropped: "Ana"; the goblin: none; cleared, still
+   clear applied again and with the board read again).
 
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
@@ -3759,7 +3786,9 @@ second reading's other questions for him.
 - **Q10** lighting — planned together (T13); lights never served raw.
 - **Q11** Universal VTT — yes; pictures written out, lights dropped.
 - **Q12** a hidden note's token — its public face; no face = Gone; coarse
-  bar off by default; per-viewer numbering.
+  bar off by default; per-viewer numbering. **2026-11-18**: a new token of a
+  note a player edits is made with the note's name as its public name;
+  cleared by the game master, it stays clear.
 - **Q13** under fog — wholly outside the fog to be served; the scene-border
   rule and the drawn-dungeon rule `[PROPOSED]`.
 - **Q14** presence — relayed only while both ends and the element are seen.

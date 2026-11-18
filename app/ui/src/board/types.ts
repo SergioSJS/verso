@@ -206,6 +206,11 @@ export type BoardHost = {
      *  T10, `MoveToken`): who runs the table moves any; a player the tokens
      *  of a note they edit. The server judges every move whatever this says. */
     movable?: (note: string) => boolean;
+    /** Whether a player of the table edits the note `note` (a player
+     *  character's sheet), as the table told the game master: a token made
+     *  of it takes the note's name as its public face (ADR 0121 Q12,
+     *  decided 2026-11-18). Absent, or false where the window cannot tell. */
+    playerEdits?: (note: string) => boolean;
     /** The table's initiative list (ADR 0121 item 12, T6): the game master of a
      *  server's table adds this board's token to the end of it. Absent outside one. */
     initiative?: { add: (token: string) => Promise<boolean> };

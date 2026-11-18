@@ -20,7 +20,7 @@ import { stagePoint } from "./playAdd";
 import { dropAskStrings } from "./dropAskStrings";
 import { imageFileName } from "./imageRoute";
 import { mapAt } from "./maps";
-import { noteName } from "./token";
+import { newToken, noteName, withToken } from "./token";
 import { asNewToken, sceneAtPoint } from "./tokenPlace";
 import { tokenStrings } from "./tokenStrings";
 import { type CanvasNode, type El, newNode } from "./model";
@@ -109,7 +109,7 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
     const step = (d: Dropped): number => (choice === "token" ? (sceneAtPoint(now, d, host.lang)?.grid?.size ?? 70) : 32);
     const nodes = items.map((d, i) => {
       const node = newNode("file", d.path, [d.x + i * step(d), d.y], randomId());
-      return choice === "token" ? asNewToken(node, now, host.lang) : node;
+      return choice === "token" ? withToken(asNewToken(node, now, host.lang), newToken(d.path, host.tokens?.playerEdits)) : node;
     });
     add(nodes);
     if (choice === "token") {
