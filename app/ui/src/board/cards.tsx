@@ -722,7 +722,9 @@ export function CardLayer({
           const box = {
             width: `${w}px`,
             height: `${h}px`,
-            ...(laidOut ? { zoom: z } : { transform: `scale(${z})`, transformOrigin: "0 0" }),
+            // Scaled: what keeps the screen's size inside undoes it (the
+            // loading notice, maps.css).
+            ...(laidOut ? { zoom: z } : { transform: `scale(${z})`, transformOrigin: "0 0", "--card-unscale": 1 / z }),
           } as CSSProperties;
           const angle = typeof e.angle === "number" && e.angle !== 0 ? e.angle : 0;
           const over = angle ? undefined : overlays.get(e.id);
