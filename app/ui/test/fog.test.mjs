@@ -69,6 +69,22 @@ describe("the painted fog's items", () => {
     const pts = Array.from({ length: 41 }, (_, i) => [i, 0]);
     assert.deepEqual(fog.thin(pts, 40), [0, 0, 10, 0, 20, 0, 30, 0, 40, 0]);
   });
+  test("a brush being dragged is thinned point by point, as the whole stroke would be on release", () => {
+    // A wandering stroke of 500 moves (the maintainer's "está meio travado":
+    // the preview thinned the whole stroke again on every move).
+    const pts = Array.from({ length: 500 }, (_, i) => [Math.round(200 + 150 * Math.cos(i / 17) + (i % 7)), Math.round(200 + 90 * Math.sin(i / 11) - (i % 5))]);
+    for (const r of [8, 40, 120]) {
+      const kept = [pts[0][0], pts[0][1]];
+      let last = pts[0];
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i];
+        last = fog.thinOn(kept, last, p, r);
+        // The preview: what was kept, the pointer's own point at its end.
+        const whole = fog.thin(pts.slice(0, i + 1), r);
+        assert.deepEqual(last === p ? kept : [...kept, p[0], p[1]], whole, `radius ${r}, move ${i}`);
+      }
+    }
+  });
 });
 
 describe("the squares a player is served", () => {

@@ -12,6 +12,13 @@
 //   (a pixel a square) scaled to the scene — never a shape per square.
 //   Under them she was served nothing anyway: the fog drawn is the edge of
 //   what reached her. Her own tokens stay drawn (I3).
+//
+// While he drags a stroke (a rectangle, the brush, a polygon's sides) the
+// shape is drawn live under the pointer (the maintainer's test of
+// 2026-11-18: "clico e arrasto e não aparece a pré-seleção"), over his fog
+// as it was: that fog, composed once for the view (hatch and edge), is kept
+// and only copied while the view stays, so a pointer's move redraws no
+// stroke of before ("está meio travado"). The stroke is written on release.
 
 import type { FogOp, Painted } from "./fog";
 import type { Box } from "./scene";
@@ -33,6 +40,10 @@ const EDGE = "rgba(251,191,36,0.95)";
 
 let off: HTMLCanvasElement | null = null;
 let rim: HTMLCanvasElement | null = null;
+/** His fog composed for a view, per canvas drawn on and scene: copied while
+ *  the view, the canvas and the strokes stay (a drag's frames). */
+type Kept = { painted: Painted; key: string; image: HTMLCanvasElement };
+const kept = new WeakMap<HTMLCanvasElement, Map<string, Kept>>();
 let hatch: { dpr: number; pattern: CanvasPattern } | null = null;
 
 /** Diagonal lines every 12 points, as a pattern. */
@@ -53,6 +64,36 @@ function hatchOf(c: CanvasRenderingContext2D, dpr: number): CanvasPattern | null
   const p = c.createPattern(t, "repeat");
   if (p) hatch = { dpr, pattern: p };
   return p;
+}
+
+/** The shape being painted, live (a preview, not his fog yet): the fog's
+ *  shade for a cover, a light one for a reveal, and a dashed edge round it. */
+function previewShape(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => number, Y: (y: number) => number, z: number, dpr: number): void {
+  const cover = o[1] === "cover";
+  c.save();
+  c.globalCompositeOperation = "source-over";
+  c.fillStyle = cover ? "rgba(28,30,40,0.55)" : "rgba(255,255,255,0.32)";
+  c.strokeStyle = cover ? "rgba(28,30,40,0.55)" : "rgba(255,255,255,0.32)";
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  path(c, o, X, Y, z);
+  if (o[0] !== "brush") {
+    c.setLineDash([6 * dpr, 4 * dpr]);
+    c.lineWidth = Math.max(1, 2 * dpr);
+    c.strokeStyle = EDGE;
+    c.beginPath();
+    if (o[0] === "rect") c.rect(X(o[2]), Y(o[3]), o[4] * z, o[5] * z);
+    else {
+      const pts = o[2];
+      for (let i = 0; i < pts.length; i += 2) {
+        if (i === 0) c.moveTo(X(pts[0]!), Y(pts[1]!));
+        else c.lineTo(X(pts[i]!), Y(pts[i + 1]!));
+      }
+      c.closePath();
+    }
+    c.stroke();
+  }
+  c.restore();
 }
 
 /** The game master's fog (composed on `mask`) drawn on `ctx`: the veil,
@@ -129,33 +170,61 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
     if (!inView(s.box)) continue;
     const b = s.box;
     if ("painted" in s) {
-      // His strokes, composed on a canvas of their own: a reveal takes fog
-      // away from what is under it there, never the grid's lines.
-      off ??= document.createElement("canvas");
-      if (off.width !== ctx.canvas.width || off.height !== ctx.canvas.height) {
-        off.width = ctx.canvas.width;
-        off.height = ctx.canvas.height;
-      }
-      const c = off.getContext("2d");
-      if (!c) continue;
-      c.clearRect(0, 0, off.width, off.height);
-      c.save();
-      c.beginPath();
-      c.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
-      c.clip();
-      c.fillStyle = FOG;
-      c.strokeStyle = FOG;
-      c.lineCap = "round";
-      c.lineJoin = "round";
-      if (s.painted.base === "covered") c.fillRect(sx(b.x), sy(b.y), b.width * z, b.height * z);
       const X = (x: number): number => sx(b.x + x);
       const Y = (y: number): number => sy(b.y + y);
-      for (const o of s.preview ? [...s.painted.ops, s.preview] : s.painted.ops) {
-        c.globalCompositeOperation = o[1] === "reveal" ? "destination-out" : "source-over";
-        path(c, o, X, Y, z);
+      // His strokes, composed once for this view on a canvas of their own
+      // (a reveal takes fog away from what is under it there, never the
+      // grid's lines), then only copied while nothing of it changes.
+      const W = ctx.canvas.width;
+      const H = ctx.canvas.height;
+      const key = `${b.x},${b.y},${b.width},${b.height}|${v.scrollX},${v.scrollY},${v.zoom}|${W}x${H}@${dpr}`;
+      let mine = kept.get(ctx.canvas);
+      if (!mine) kept.set(ctx.canvas, (mine = new Map()));
+      const sid = `${b.x},${b.y},${b.width},${b.height}`;
+      let k = mine.get(sid);
+      if (!k || k.painted !== s.painted || k.key !== key) {
+        off ??= document.createElement("canvas");
+        if (off.width !== W || off.height !== H) {
+          off.width = W;
+          off.height = H;
+        }
+        const c = off.getContext("2d");
+        const image = k?.image ?? document.createElement("canvas");
+        if (image.width !== W || image.height !== H) {
+          image.width = W;
+          image.height = H;
+        }
+        const g = image.getContext("2d");
+        if (!c || !g) continue;
+        c.clearRect(0, 0, W, H);
+        c.save();
+        c.beginPath();
+        c.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
+        c.clip();
+        c.fillStyle = FOG;
+        c.strokeStyle = FOG;
+        c.lineCap = "round";
+        c.lineJoin = "round";
+        if (s.painted.base === "covered") c.fillRect(sx(b.x), sy(b.y), b.width * z, b.height * z);
+        for (const o of s.painted.ops) {
+          c.globalCompositeOperation = o[1] === "reveal" ? "destination-out" : "source-over";
+          path(c, o, X, Y, z);
+        }
+        c.restore();
+        g.clearRect(0, 0, W, H);
+        gmFog(g, off, dpr);
+        k = { painted: s.painted, key, image };
+        mine.set(sid, k);
       }
-      c.restore();
-      gmFog(ctx, off, dpr);
+      ctx.drawImage(k.image, 0, 0);
+      if (s.preview) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx(b.x), sy(b.y), b.width * z, b.height * z);
+        ctx.clip();
+        previewShape(ctx, s.preview, X, Y, z, dpr);
+        ctx.restore();
+      }
       continue;
     }
     ctx.save();

@@ -246,6 +246,16 @@ export function thin(points: readonly [number, number][], r: number): number[] {
   return out;
 }
 
+/** One more point of a brush stroke being dragged, thinned as `thin` would
+ *  (kept a quarter of the brush from the last kept): pushed on `kept` when
+ *  kept; the last kept point returned. A drag's preview adds each point
+ *  once, never thinning the whole stroke again. */
+export function thinOn(kept: number[], last: [number, number], p: [number, number], r: number): [number, number] {
+  if (Math.hypot(p[0] - last[0], p[1] - last[1]) < r / 4) return last;
+  kept.push(p[0], p[1]);
+  return p;
+}
+
 /** The squares of a served fog, one byte each (1: covered), row after row;
  *  null when they do not read (the window then covers the scene whole). */
 export async function squaresOf(s: Served): Promise<Uint8Array | null> {

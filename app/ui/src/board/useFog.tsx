@@ -26,7 +26,7 @@
 import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, PLAYERS, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, stroke, thin, unreadOf } from "./fog";
+import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, PLAYERS, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, stroke, thin, thinOn, unreadOf } from "./fog";
 import { type FogDrawn, drawFogs } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
@@ -111,6 +111,9 @@ function itemsOf(els: readonly El[]): { items: FogItem[]; bad: Set<string> } {
 
 const tenth = (n: number): number => Math.round(n * 10) / 10;
 
+/** A scene with no fog yet, its first stroke being dragged over it. */
+const NO_FOG: Painted = { kind: "painted", base: "clear", ops: [] };
+
 export function useFog({ api, host, writable, scenes, paint, write, extra }: Deps): Fog_ {
   const fs = useMemo(() => fogStrings(host.lang), [host.lang]);
   const [open, setOpen] = useState(false);
@@ -168,9 +171,15 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     return out;
   };
 
+  // The scenes' fog as last drawn by React; the stroke being dragged is
+  // read when the canvas is drawn (`draw`), never through a render.
+  const drawnOf = useRef<readonly string[]>([]);
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
+  drawnOf.current = fogs.flatMap(({ s, fog }) => (fog && (fog.kind === "painted" || decoded.get(servedKey(fog, s.scene.rest)) !== undefined) ? [s.id] : []));
   drawn.current = fogs.flatMap(({ s, fog }): FogDrawn[] => {
     if (!fog) return [];
-    if (fog.kind === "painted") return [{ box: s.box, painted: fog, preview: preview.current?.scene === s.id ? preview.current.op : null }];
+    if (fog.kind === "painted") return [{ box: s.box, painted: fog, preview: null }];
     const d = decoded.get(servedKey(fog, s.scene.rest));
     return d === undefined ? [] : [{ box: s.box, squares: d, own: own(s.box) }];
   });
@@ -202,7 +211,13 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   const upload = useFogUpload(host, uploads, gm && (host.tokens?.seat ? host.tokens.seat() === "master" : true), fs);
 
   const draw: Fog_["draw"] = (ctx, v, dpr) => {
-    const ms = drawFogs(ctx, drawn.current, v, dpr);
+    const p = preview.current;
+    const ids = drawnOf.current;
+    let list = p ? drawn.current.map((d, i) => ("painted" in d && ids[i] === p.scene ? { ...d, preview: p.op } : d)) : drawn.current;
+    // A scene's first stroke: no fog yet to draw it over.
+    const bare = p && !ids.includes(p.scene) ? scenesRef.current.find((x) => x.id === p.scene) : undefined;
+    if (p && bare) list = [...list, { box: bare.box, painted: NO_FOG, preview: p.op }];
+    const ms = drawFogs(ctx, list, v, dpr);
     ctx.canvas.dataset["fogMs"] = ms.toFixed(2);
   };
 
@@ -332,7 +347,9 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   const [ask, setAsk] = useState<FogSource | null>(null);
   const [told, setTold] = useState("");
   const root = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ start: Pt; points: Pt[] } | null>(null);
+  // A stroke being dragged: its points, and the brush's thinned as they
+  // come (the preview never thins the whole stroke again on a move).
+  const drag = useRef<{ start: Pt; points: Pt[]; thin: number[]; last: Pt } | null>(null);
   useEffect(() => root.current?.focus({ preventScroll: true }), []);
 
   const scene = scenes.find((s) => s.id === target) ?? scenes[0];
@@ -384,17 +401,24 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
       if (g) commit(s, cellOp(s, g, cellAt(g, rel(s, p))));
       return;
     }
-    drag.current = { start: rel(s, p), points: [rel(s, p)] };
+    const r = rel(s, p);
+    drag.current = { start: r, points: [r], thin: [r[0], r[1]], last: r };
   };
   const strokeOf = (s: FogSource, d: { start: Pt; points: Pt[] }, end: Pt): FogOp =>
     shape === "brush" ? ["brush", sense, size, thin(d.points, size)] : ["rect", sense, Math.min(d.start[0], end[0]), Math.min(d.start[1], end[1]), Math.abs(end[0] - d.start[0]), Math.abs(end[1] - d.start[1])];
   const onMove = (e: ReactPointer): void => {
     const d = drag.current;
+    if (!d || !scene) return;
     const p = at(e);
-    if (!d || !p || !scene) return;
+    if (!p) return;
     const r = rel(scene, p);
     d.points.push(r);
-    setPreview(scene, strokeOf(scene, d, r));
+    if (shape !== "brush") return setPreview(scene, strokeOf(scene, d, r));
+    // The brush: a point kept a quarter of its size from the last one (as
+    // `thin` keeps them on release), the pointer's own as the end.
+    d.last = thinOn(d.thin, d.last, r, size);
+    const end = d.last === r ? [] : [r[0], r[1]];
+    setPreview(scene, ["brush", sense, size, [...d.thin, ...end]]);
   };
   const onUp = (e: ReactPointer): void => {
     const d = drag.current;

@@ -132,6 +132,71 @@ test("in Play: paint first, reveal all last and asked; painting comes back to Pl
   await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cena");
 });
 
+/** The fog canvas's pixel under a point of the board: its alpha (0–255)
+ *  and whether it is the preview's dark shade. */
+const fogPixel = (page, x, y) =>
+  page.evaluate(([bx, by]) => {
+    const s = window.__VERSO_TEST__.board.getAppState();
+    const r = document.querySelector(".excalidraw").getBoundingClientRect();
+    const c = document.querySelector('[data-testid="board-scene-grid"]');
+    const cr = c.getBoundingClientRect();
+    const px = Math.round((r.left + (bx + s.scrollX) * s.zoom.value - cr.left) * (c.width / cr.width));
+    const py = Math.round((r.top + (by + s.scrollY) * s.zoom.value - cr.top) * (c.height / cr.height));
+    const d = c.getContext("2d").getImageData(px, py, 1, 1).data;
+    return { a: d[3], dark: d[0] < 120 && d[1] < 120 && d[2] < 140 };
+  }, [x, y]);
+
+// The maintainer's test of 2026-11-18: "clico e arrasto e não aparece a
+// pré-seleção". While a rectangle, the brush or a polygon is dragged, its
+// shape is drawn under the pointer; it is written once, on release.
+test("the shape being painted is drawn live under the pointer, mid-drag, and written on release only", async ({ app, page }, info) => {
+  const path = "Cena.canvas";
+  await openBoard(app, path, true);
+  await page.getByTestId("board-scene-bar-fog").click();
+  await expect(page.getByTestId("board-fog")).toBeVisible();
+  await page.getByTestId("board-fog-cover").click();
+  await page.getByTestId("board-fog-shape-rect").click();
+  // A cell's middle, off the grid's lines: clear before.
+  expect((await fogPixel(page, 225, 175)).a).toBe(0);
+  const a = await onPage(page, 100, 100);
+  const b = await onPage(page, 300, 250);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 6 });
+  // Mid-drag: the rectangle drawn under the pointer, nothing written yet.
+  await expect.poll(async () => (await fogPixel(page, 225, 175)).a).toBeGreaterThan(60);
+  expect((await fogPixel(page, 225, 175)).dark).toBe(true);
+  expect((await fogPixel(page, 425, 375)).a).toBe(0);
+  expect((await fogOf(app, path)).ops).toEqual([]);
+  if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/fog-rect-mid-drag.png` });
+  // It follows the pointer: a larger rectangle now covers a farther cell.
+  const c = await onPage(page, 450, 400);
+  await page.mouse.move(c.x, c.y, { steps: 3 });
+  await expect.poll(async () => (await fogPixel(page, 425, 375)).a).toBeGreaterThan(60);
+  await page.mouse.up();
+  await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(1);
+  const [op] = (await fogOf(app, path)).ops;
+  expect(op.slice(0, 2)).toEqual(["rect", "cover"]);
+  op.slice(2).forEach((n, i) => expect(Math.abs(n - [100, 100, 350, 300][i])).toBeLessThan(2));
+  // Kept drawn once written (his veil now).
+  await expect.poll(async () => (await fogPixel(page, 225, 175)).a).toBeGreaterThan(60);
+  // The brush, mid-drag, too.
+  const ask = page.getByTestId("board-fog-ask");
+  if (await ask.isVisible()) await ask.getByRole("button").nth(1).click();
+  await page.getByTestId("board-fog-shape-brush").click();
+  expect((await fogPixel(page, 625, 625)).a).toBe(0);
+  const p0 = await onPage(page, 575, 625);
+  const p1 = await onPage(page, 725, 625);
+  await page.mouse.move(p0.x, p0.y);
+  await page.mouse.down();
+  await page.mouse.move(p1.x, p1.y, { steps: 8 });
+  await expect.poll(async () => (await fogPixel(page, 625, 625)).a).toBeGreaterThan(60);
+  if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/fog-brush-mid-drag.png` });
+  expect((await fogOf(app, path)).ops.length).toBe(1);
+  await page.mouse.up();
+  await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(2);
+});
+
 test("a scene with no map picture is offered no fog", async ({ app, page }) => {
   await openBoard(app, "Cena.canvas", false);
   await expect(page.getByTestId("board-scene-bar-walls-edit")).toBeVisible();
