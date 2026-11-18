@@ -302,6 +302,95 @@ for (const size of [null, { width: 390, height: 844 }]) {
   });
 }
 
+// The keys move the selected token (the maintainer's test of 2026-11-18:
+// "WASD e/ou setas não está movendo o token" after a click on a token in
+// Play): once a token is selected by a click, on the board or in Play, the
+// arrows and W A S D move it one cell a press, wherever the focus is in the
+// board or Play, the HUD's buttons included; a click on a HUD button leaves
+// the keys working; Excalidraw's own nudge never runs (exactly one cell).
+const at = (page) => page.evaluate(() => { const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === "t1"); return { x: e.x, y: e.y }; });
+/** Each key one cell, away from the door beside the token (zqnear, x 215). */
+async function eightKeys(page) {
+  const steps = [["ArrowLeft", 70, 140], ["ArrowRight", 140, 140], ["ArrowUp", 140, 70], ["ArrowDown", 140, 140], ["a", 70, 140], ["d", 140, 140], ["w", 140, 70], ["s", 140, 140]];
+  for (const [key, x, y] of steps) {
+    await page.keyboard.press(key);
+    await expect.poll(() => at(page), { message: key }).toEqual({ x, y });
+  }
+}
+
+test.describe("the keys move a token selected by a click", () => {
+  test("on the board: the arrows and W A S D one cell a press, after a click on a HUD button too", async ({ app, page }) => {
+    await app.open("");
+    await openBoard(app);
+    const c = await app.centerOf("t1");
+    await page.mouse.click(c.x, c.y);
+    await expect(page.getByTestId("board-token-panel")).toBeVisible();
+    await eightKeys(page);
+    // A click on the HUD's ⋯ (twice: open, closed) leaves the keys on the board.
+    await page.getByTestId("board-token-panel-menu").click();
+    await page.getByTestId("board-token-panel-menu").click();
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => at(page)).toEqual({ x: 70, y: 140 });
+    // A HUD button reached by Tab keeps the arrows too.
+    await page.getByTestId("board-token-panel-open").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => at(page)).toEqual({ x: 140, y: 140 });
+    // Inside the ⋯ menu the arrows are the menu's.
+    await page.getByTestId("board-token-panel-menu").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("board-token-panel-settings")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(200);
+    expect(await at(page)).toEqual({ x: 140, y: 140 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("board-token-panel-menu-list")).toHaveCount(0);
+  });
+
+  test("in Play, the game master: a click, then each key one cell; the map does not move; the HUD round the token", async ({ app, page }, info) => {
+    await app.open("");
+    await openBoard(app);
+    await page.getByTestId("board-scene-bar-play").click();
+    const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
+    await expect(tok).toBeVisible();
+    const b = await tok.boundingBox();
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    const play = page.getByTestId("board-play");
+    await expect(play.getByTestId("board-token-panel")).toBeVisible();
+    await hudRound(page, tok, '[data-testid="board-play-stage"]', play);
+    if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/hud-play-desktop.png` });
+    const stage = page.getByTestId("board-play-stage");
+    const scroll = await stage.getAttribute("data-scroll");
+    await eightKeys(page);
+    expect(await stage.getAttribute("data-scroll")).toBe(scroll);
+    // After a click on the HUD's ⋯, the keys still move it.
+    await play.getByTestId("board-token-panel-menu").click();
+    await play.getByTestId("board-token-panel-menu").click();
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(() => at(page)).toEqual({ x: 140, y: 70 });
+    // Esc lets it go: the arrows move the map again, not the token.
+    await page.keyboard.press("Escape");
+    await expect(play.getByTestId("board-token-panel")).toHaveCount(0);
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => stage.getAttribute("data-scroll")).not.toBe(scroll);
+    expect(await at(page)).toEqual({ x: 140, y: 70 });
+  });
+
+  test("in Play, a table player: a click on her token, then each key one cell; her HUD only her sheet", async ({ app, page }) => {
+    await furnishTable(app, "player");
+    await openBoard(app, "Mundo/");
+    await expect(page.getByTestId("board-play")).toBeVisible({ timeout: 10_000 });
+    const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
+    const b = await tok.boundingBox();
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    const play = page.getByTestId("board-play");
+    await expect(play.getByTestId("board-token-panel")).toBeVisible();
+    await expect(play.getByTestId("board-token-panel-menu")).toHaveCount(0);
+    await expect(play.getByTestId("board-token-panel-hide")).toHaveCount(0);
+    await hudRound(page, tok, '[data-testid="board-play-stage"]', play);
+    await eightKeys(page);
+  });
+});
+
 // A token taken off the board says so, with its Desfazer (the maintainer's
 // test of 2026-11-18: a character's token vanished): by the Delete key in
 // Preparar or the panel's "Tirar do board" in Play alike, one line over the

@@ -45,6 +45,7 @@ import { PlayBar } from "./playBar";
 import { type PlayTok, PlayPlates, PlayTokenWorld } from "./playTokens";
 import { type PanelExtra } from "./tokenLayer";
 import { applyHud } from "./tokenPanel";
+import { typing } from "./tokenGuard";
 import { type FogPlay } from "./useFog";
 import { type WallsPlay } from "./useWalls";
 import { ICO, BoardIcon } from "./tools";
@@ -299,14 +300,24 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       toggleFull();
       return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // A selected token this viewer moves: the arrows and W A S D move it one
+    // cell, wherever the focus is in Play (the stage after a click, the
+    // HUD's buttons), never while a field types (the maintainer's test of
+    // 2026-11-18: after a click they moved the map, or nothing).
+    if (sel && moves && !typing(e.target) && toksRef.current.find((t) => t.el.id === sel)?.mine && moves.step(sel, e.key, e.shiftKey)) {
+      setHush((n) => n + 1);
+      e.preventDefault();
+      return;
+    }
     const c = camRef.current;
-    if (!c || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!c) return;
     if (e.key === "0") {
       e.preventDefault();
       fit();
       return;
     }
-    // Arrows move the map only while the stage itself has the focus.
+    // Else the arrows move the map, while the stage itself has the focus.
     if (e.target !== stage.current) return;
     const next = keyCam(c, e.key, e.shiftKey, size.current.w, size.current.h);
     if (next) {

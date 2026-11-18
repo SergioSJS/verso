@@ -177,7 +177,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     return true;
   };
 
-  // The board's keys: one token selected, no field typing.
+  // The board's keys: one token selected, no field typing; on the board
+  // itself or on its token's HUD (a sibling of the board, tokenPanel.tsx:
+  // a button reached by Tab keeps the arrows), never in Play, which moves
+  // its own selection (playView.tsx). Excalidraw's own nudge never runs.
   const stepRef = useRef(step);
   stepRef.current = step;
   const movableRef = useRef(movable);
@@ -185,8 +188,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   useEffect(() => {
     const el = container?.current;
     if (!el) return;
+    const at = el.closest<HTMLElement>(".board-main") ?? el;
+    const ours = (t: EventTarget | null): boolean => t instanceof Node && (el.contains(t) || (t instanceof Element && t.closest(".board-token-hud") !== null && t.closest('.board-play, [role="menu"]') === null));
     const onKey = (e: KeyboardEvent): void => {
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !ours(e.target)) return;
       const a = api.current;
       const st = a?.getAppState();
       if (!a || !st || st.editingTextElement || st.newElement) return;
@@ -199,8 +204,8 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
         e.stopPropagation();
       }
     };
-    el.addEventListener("keydown", onKey, true);
-    return () => el.removeEventListener("keydown", onKey, true);
+    at.addEventListener("keydown", onKey, true);
+    return () => at.removeEventListener("keydown", onKey, true);
   }, [api, container]);
 
   return { ms, paused, canPause, togglePause, said, movable, moveTo, step, placed };
