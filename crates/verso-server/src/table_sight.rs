@@ -19,8 +19,8 @@
 //!   made or follow a change (`write`), never on a read path; a square is
 //!   explored only when wholly in sight (N-B4).
 //! - **A ghost** is made when a token served to a unit (in its sight, its
-//!   centre's square; touching no painted square; not secret; with a public
-//!   face) leaves that sight while it still exists and is not secret: its
+//!   centre's square, painted or not — Status 11 as decided 2026-11-18; not
+//!   secret; with a public face) leaves that sight while it still exists and is not secret: its
 //!   id, its box then, its face then. It goes when its place comes into
 //!   sight again, by a reset, or by the game master's hand.
 //! - **The scopes' units**: `p:<account>` (per player), `party`, `t:<token
@@ -40,7 +40,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
-use verso_core::board_fog::{Bits, Fogs, Made, shape_of, touches_bits};
+use verso_core::board_fog::{Bits, Fogs, Made};
 use verso_core::board_move::{Rect, rect_of};
 use verso_core::board_vision::{
     Eyes, Ghost, Patch, SceneView, Scope, Through, TokenAt, VisionScene,
@@ -231,25 +231,17 @@ impl Vision {
     }
 
     /// Whether the token is served where it stands to one whose sight is
-    /// `insight`: its centre's square in sight, no painted square touched,
-    /// not secret, with a face (a ghost carries no more).
+    /// `insight`: its centre's square in sight, painted or not (Status 11
+    /// as decided 2026-11-18), not secret, with a face (a ghost carries no
+    /// more).
     fn served(&self, sc: &VisionScene, t: &TokenAt, insight: &Bits) -> bool {
         if t.secret || t.face.is_none() {
             return false;
         }
         let at = self.place(t);
         let c = [(at[0] + at[2]) / 2.0, (at[1] + at[3]) / 2.0];
-        let in_sight = sc
-            .square_at(c)
-            .is_some_and(|(col, row)| insight.get(col, row));
-        if !in_sight {
-            return false;
-        }
-        let Some(painted) = self.painted.get(&sc.id) else {
-            return true;
-        };
-        let place = serde_json::json!({ "x": at[0], "y": at[1], "width": at[2] - at[0], "height": at[3] - at[1] });
-        shape_of(&place).is_none_or(|sh| !touches_bits(&sc.raster, &painted.bits, &sc.rect, &sh))
+        sc.square_at(c)
+            .is_some_and(|(col, row)| insight.get(col, row))
     }
 
     /// A unit of a scene's scope, its tokens `tokens`, worked out now; its
@@ -558,13 +550,14 @@ impl Vision {
     }
 
     /// The squares covered to a viewer whose view of `scene` is `v`: the
-    /// scene's painted squares, and what `v` neither sees nor explored.
+    /// scene's painted squares `v` neither sees nor explored (Status 11, as
+    /// decided 2026-11-18).
     pub(crate) fn covered_of(&self, scene: &str, v: &SceneView) -> Option<Bits> {
         let painted = self.painted.get(scene)?;
-        let mut c = v.shown.clone();
-        c.not();
-        c.or(&painted.bits);
-        Some(c)
+        Some(verso_core::board_vision::covered_of(
+            &painted.bits,
+            &v.shown,
+        ))
     }
 
     /// Every player's sight of a scene put together (the game master sees

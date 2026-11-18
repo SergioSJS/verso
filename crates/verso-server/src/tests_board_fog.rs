@@ -55,7 +55,7 @@ fn half() -> Vec<(&'static str, Value)> {
     ]
 }
 
-fn scene() -> Value {
+pub(crate) fn scene() -> Value {
     json!({ "id": "s", "type": "group", "label": "Cripta", "x": 0, "y": 0, "width": 800, "height": 600,
         "verso": { "scene": { "version": 1, "map": "m", "grid": { "type": "square", "size": 50 } } } })
 }
@@ -88,7 +88,7 @@ fn file() -> String {
         .to_string()
 }
 
-fn element(n: &Value, index: &str) -> Value {
+pub(crate) fn element(n: &Value, index: &str) -> Value {
     let mut e = json!({ "type": "embeddable", "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
         "index": index, "link": "https://verso.invalid/board-node", "customData": { "canvas": n } });
     if n["type"] == "group" {

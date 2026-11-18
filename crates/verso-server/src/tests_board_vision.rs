@@ -499,3 +499,77 @@ fn her_own_token_out_of_sight_in_a_vision_scene_stays_served_after_a_reload() {
         assert_eq!(listed["hash"], crate::sync::sha256(text.as_bytes()));
     });
 }
+
+/// Status 11 as decided 2026-11-18 (the maintainer: *"a névoa pintada
+/// vencer a visão não faz sentido"*): his painted "cover all" over the
+/// scene; what Ana's token sees is served all the same — her room, her
+/// card, and through the opened door the orc — while what she neither sees
+/// nor explored stays covered; his token view tells the same.
+#[test]
+fn painted_cover_does_not_hide_what_her_token_sees() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        let all = json!({ "id": "zqfog1", "type": "rectangle", "x": 0, "y": 0, "width": 8, "height": 8,
+            "locked": true, "opacity": 0, "index": "c1",
+            "customData": { "verso": { "fog": { "of": "s", "n": 1, "op": ["all", "cover"] } } } });
+        let u = put(&gm, "zqfog1", 1, 30, &all);
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        assert!(!covered_at(&ana, 100.0, 100.0), "her room, under the paint");
+        assert!(covered_at(&ana, 600.0, 100.0), "painted, unseen: covered");
+        assert!(ana.element("lit").is_some(), "his card in her sight");
+        assert!(ana.element("t-orc").is_none() && ana.element("dark").is_none());
+        let view = m
+            .owner
+            .call(
+                "table_sight_view",
+                json!({ "board": PATH, "scene": "s", "token": "t-ana" }),
+            )
+            .await;
+        let ra = verso_core::board_fog::Raster::of(&[0.0, 0.0, 800.0, 400.0]).unwrap();
+        let covered = |v: &Value| {
+            let b = verso_core::board_fog::start_of(
+                Some(
+                    &json!({ "v": 1, "step": ra.step, "cols": ra.cols, "rows": ra.rows, "bits": v["ok"]["covered"] }),
+                ),
+                &ra,
+            );
+            let (c, r) = verso_core::board_vision::square_at(&ra, [100.0, 100.0]).unwrap();
+            b.get(c, r)
+        };
+        assert!(!covered(&view), "his token view: her room shown ({view})");
+        // The door opened: the orc, under the paint, in her sight.
+        let r = door(&mut m, true).await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let heard = hear(&mut m.ana, 600, NEVER).await;
+        ana.take(&heard);
+        assert!(
+            ana.element("t-orc").is_some(),
+            "the orc in sight under the paint"
+        );
+        assert!(!covered_at(&ana, 620.0, 200.0));
+    });
+}
+
+/// What he painted revealed is served out of sight — the map, never a
+/// token nor his card there; a scene with vision he never painted stays
+/// covered out of sight (`nothing_behind_a_wall_reaches_a_player_on_any_path`).
+#[test]
+fn what_he_revealed_is_served_out_of_sight_the_map_only() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        let reveal = json!({ "id": "zqfog1", "type": "rectangle", "x": 0, "y": 0, "width": 8, "height": 8,
+            "locked": true, "opacity": 0, "index": "c1",
+            "customData": { "verso": { "fog": { "of": "s", "n": 1, "op": ["rect", "reveal", 408, 0, 392, 400] } } } });
+        let u = put(&gm, "zqfog1", 1, 30, &reveal);
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        assert!(!covered_at(&ana, 600.0, 100.0), "revealed, out of sight");
+        for id in ["t-orc", "dark", "t-vulto", "m"] {
+            assert!(ana.element(id).is_none(), "{id}: sight only");
+        }
+        crate::tests_board_players::clean("her base", &ana.base(), SHUT);
+    });
+}

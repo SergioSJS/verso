@@ -366,3 +366,82 @@ fn a_co_game_master_is_refused_the_upload_and_its_state() {
         assert_eq!(done["ok"]["ready"], true, "{done}");
     });
 }
+
+/// Status 11 as decided 2026-11-18 (the maintainer: *"a névoa pintada
+/// vencer a visão não faz sentido"*): in a scene with vision the tiles
+/// follow sight through his painted fog. The right half painted, the scene
+/// given vision, Ana's token (in the painted half) seeing 80 units around:
+/// the red under the paint in her sight is served; a tile wholly painted
+/// and unseen is not; the left half, never revealed in a scene with vision,
+/// not either — until he reveals it, then served out of her sight.
+#[test]
+fn with_vision_the_tiles_follow_sight_through_the_painted_fog() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        picture(&mut m, "zqmapa.png", colour).await;
+        let done = upload(&mut m, colour).await;
+        assert_eq!(done["ok"]["ready"], true, "{done}");
+        let mut s = crate::tests_board_fog::scene();
+        s["verso"]["scene"]["vision"] = json!({});
+        let ana = json!({ "id": "t-ana", "type": "file", "file": "Livre.md", "x": 600, "y": 300, "width": 50, "height": 50,
+            "verso": { "token": { "size": 1, "name": "Heroína", "vision": { "range": 80 } } } });
+        let u = yrs::merge_updates_v1(
+            [
+                put(&gm, "s", 2, 6, &crate::tests_board_fog::element(&s, "a0")),
+                put(
+                    &gm,
+                    "t-ana",
+                    2,
+                    6,
+                    &crate::tests_board_fog::element(&ana, "a4"),
+                ),
+            ]
+            .iter()
+            .map(Vec::as_slice),
+        )
+        .unwrap();
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let (_, _ana, _) = join(&mut m.ana, &[]).await;
+        let tiles_of = |got: &Value| got["ok"].as_array().cloned().unwrap_or_default();
+        let at = |tiles: &[Value], l: u64, x: u64, y: u64| {
+            tiles
+                .iter()
+                .find(|t| t["level"] == l && t["x"] == x && t["y"] == y)
+                .cloned()
+                .unwrap_or_default()
+        };
+        let got = m
+            .ana
+            .call("table_fog_tiles_get", args(json!({ "tiles": asked() })))
+            .await;
+        let (red, green, _) = pixels(&got);
+        let tiles = tiles_of(&got);
+        assert!(red > 10_000, "in sight under the paint: served ({red})");
+        assert!(red < 60_000, "only what she sees ({red})");
+        assert_eq!(green, 0, "never revealed, out of sight");
+        assert!(at(&tiles, 0, 2, 1)["data"].is_string(), "her sight's tile");
+        assert!(
+            at(&tiles, 0, 3, 0)["data"].is_null() && at(&tiles, 0, 0, 0)["data"].is_null(),
+            "wholly covered and unseen: blank"
+        );
+        // He reveals the left half: served, out of her sight.
+        let reveal = put(
+            &gm,
+            "zqfog3",
+            1,
+            9,
+            &fog_item(3, json!(["rect", "reveal", 0, 0, 400, 600])),
+        );
+        let (sent, _) = send(&mut m.owner, &reveal, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let got = m
+            .ana
+            .call("table_fog_tiles_get", args(json!({ "tiles": asked() })))
+            .await;
+        let (red2, green, _) = pixels(&got);
+        assert!(green > 100_000, "revealed: served ({green})");
+        assert_eq!(red2, red, "the painted half as before");
+        assert!(at(&tiles_of(&got), 0, 3, 0)["data"].is_null());
+    });
+}
