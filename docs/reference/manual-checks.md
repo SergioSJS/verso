@@ -2000,3 +2000,11 @@ Built and tested with the browser harness, the host's tests and the server suite
 2. **The desktop app as game master at a server's table** (A): its Table panel and Jogar's bar receive where each player is playing live; **Chamar**, **Chamar todos** and **Chamar para cá** reach players on a browser and on a phone.
 3. **A phone player receiving a call** (A, a real phone): her window opens the scene on her token with *O mestre te chamou para …* and **Voltar**.
 4. **Teleport with the real Mac app, solo** (A): the Teleporte tool on a folder of this computer, a token ending its move on a shown point arrives at its pair in the other scene and the view glides to it; the glide with *Reduce motion* on.
+
+## The fix wave: the map's first open, teleport view (ADR 0121 items 9 and 21, 2026-11-18)
+
+Built and tested with the browser harness, the server suite and a real `verso serve` from Chromium; what only a device shows:
+
+1. **The map's first open time on the Mac app** (A, unticked): the installed beta as game master on a scene with a large map and token vision never painted, over the network to a UniVerso: the time from opening the board to the player seeing her map, and the bytes downloaded for the picture (measured in Chromium: 22.83 MB in 6 downloads before, 7.61 MB in 2 after).
+2. **The same on a phone** (A, a real phone as game master, unticked): the picture downloaded once and the tiles cut without the page stalling or the system reclaiming it.
+3. **A teleport on the Mac app and on a phone** (A, unticked): the player's token drawn at the landing and the view centred on it in the WKWebView.
