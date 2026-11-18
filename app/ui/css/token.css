@@ -91,3 +91,14 @@
 .board-drop-ask-choice:hover { background: var(--paper-3); }
 .board-drop-ask-choice.primary { border-color: var(--seal); box-shadow: inset 3px 0 0 var(--seal); }
 .board-drop-ask-choice:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+
+/* A token taken off the board: one line with its Desfazer, over the board
+   and over Play (z-index above .board-play's 30 and its dialogs' 45). */
+.board-token-gone { position: absolute; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 46; display: flex; align-items: center; gap: .35rem; max-width: calc(100% - 32px); padding: .4rem .5rem .4rem .9rem; border: 1px solid var(--hair); border-left: 4px solid var(--brass); border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 36px -12px oklch(0% 0 0 / .35); font: .92rem var(--ui); }
+.board-token-gone span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.board-token-gone button { min-height: 2.75rem; padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
+.board-token-gone button:hover { background: var(--paper-3); }
+.board-token-gone button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .board-token-gone { bottom: 5.5rem; }
+}

@@ -215,5 +215,19 @@ export function labelsOf(els: readonly El[]): TokenLabels {
   return { own, players };
 }
 
+/** The tokens of `before` (id to name) that `now` holds deleted: taken off
+ *  the board since. One absent from `now` is not counted (the board's file
+ *  read again, another board loaded). */
+export function goneTokens(before: ReadonlyMap<string, string>, now: readonly El[]): { ids: string[]; names: string[] } {
+  const ids: string[] = [];
+  const names: string[] = [];
+  for (const e of now) {
+    if (!e.isDeleted || !before.has(e.id)) continue;
+    ids.push(e.id);
+    names.push(before.get(e.id) ?? "");
+  }
+  return { ids, names };
+}
+
 /** A tracker found in a note: its numbers and the key a click writes. */
 export type NoteBar = { current: number; max: number; label: string; key: string; bad: boolean };

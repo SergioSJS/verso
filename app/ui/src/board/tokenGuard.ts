@@ -27,6 +27,7 @@
 // - in any window a map card inside a scene is never dragged, nudged by an
 //   arrow key or carried by a selection's drag (pressHit.ts): it moves only
 //   by the scene dialog's align tools (the maintainer's test, 2026-11-18);
+// - while Play is open no key deletes or cuts anything from the board;
 // - a double click on a token opens its note beside the board.
 
 import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
@@ -164,8 +165,24 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
     const up = (e: PointerEvent): void => {
       if (held && held.id === e.pointerId) held = null;
     };
+    // While Play is open nothing is deleted from the board by a key, nor
+    // cut: Delete takes a token off in Preparar only (the maintainer's
+    // test, 2026-11-18). Play's own keys never reach Excalidraw; this holds
+    // a focus left on the board under it.
+    const playing = (): boolean => el.closest(".board-main")?.hasAttribute("data-playing") ?? false;
+    const cut = (e: ClipboardEvent): void => {
+      if (playing() && el.contains(document.activeElement) && !typing(document.activeElement)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     // An arrow key nudges what is selected: never a map inside a scene.
     const key = (e: KeyboardEvent): void => {
+      if ((e.key === "Delete" || e.key === "Backspace" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "x")) && playing() && !typing(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (!e.key.startsWith("Arrow") || typing(e.target)) return;
       const a = api.current;
       if (!a) return;
@@ -190,7 +207,9 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
     el.addEventListener("pointerup", up, true);
     el.addEventListener("pointercancel", up, true);
     el.addEventListener("keydown", key, true);
+    document.addEventListener("cut", cut, true);
     return () => {
+      document.removeEventListener("cut", cut, true);
       el.removeEventListener("pointerdown", down, true);
       el.removeEventListener("pointermove", move, true);
       el.removeEventListener("pointerup", up, true);

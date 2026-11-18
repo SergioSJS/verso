@@ -304,3 +304,60 @@ for (const size of [null, { width: 390, height: 844 }]) {
     });
   });
 }
+
+// A token taken off the board says so, with its Desfazer (the maintainer's
+// test of 2026-11-18: a character's token vanished): by the Delete key in
+// Preparar or the panel's "Tirar do board" in Play alike, one line over the
+// board and over Play; Desfazer puts it back in one step. In Play no key
+// deletes anything.
+test.describe("a token taken off the board", () => {
+  const live = (page, id) => page.evaluate((i) => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === i), id);
+
+  test("Delete in Preparar: the line, then Desfazer puts it back", async ({ app, page }) => {
+    await app.open("");
+    await openBoard(app);
+    const c = await app.centerOf("t1");
+    await page.mouse.click(c.x, c.y);
+    await expect(page.getByTestId("board-token-panel")).toBeVisible();
+    await page.keyboard.press("Delete");
+    await expect.poll(() => live(page, "t1")).toBe(false);
+    const line = page.getByTestId("board-token-gone");
+    await expect(line).toBeVisible();
+    await expect(line).toHaveAttribute("role", "status");
+    await expect(line).toContainText("Heroina saiu do board");
+    await line.getByRole("button", { name: "Desfazer" }).click();
+    await expect.poll(() => live(page, "t1")).toBe(true);
+    await expect(line).toHaveCount(0);
+    await expect.poll(async () => JSON.parse(await app.file("Cena.canvas")).nodes.some((n) => n.id === "t1"), { timeout: 8000 }).toBe(true);
+  });
+
+  test("in Play Delete and Backspace take nothing off; the panel's Tirar do board does, said over Play, and comes back", async ({ app, page }) => {
+    await app.open("");
+    await openBoard(app);
+    await page.getByTestId("board-scene-bar-play").click();
+    const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
+    await expect(tok).toBeVisible();
+    await tok.click();
+    await expect(page.getByTestId("board-token-panel")).toBeVisible();
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("Backspace");
+    // A focus left on the board under Play deletes nothing either.
+    await page.locator(".board-canvas .excalidraw").focus();
+    await page.keyboard.press("Delete");
+    await page.waitForTimeout(400);
+    expect(await live(page, "t1")).toBe(true);
+    await expect(page.getByTestId("board-token-gone")).toHaveCount(0);
+    // The panel's verb, in Play.
+    await tok.click();
+    await page.getByTestId("board-token-panel-remove").click();
+    await expect.poll(() => live(page, "t1")).toBe(false);
+    const line = page.getByTestId("board-token-gone");
+    await expect(line).toBeVisible();
+    // Over Play, not under it: the line is what lies at its own middle.
+    const box = await line.boundingBox();
+    expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="board-token-gone"]'), [box.x + box.width / 2, box.y + box.height / 2])).toBe(true);
+    await line.getByRole("button", { name: "Desfazer" }).click();
+    await expect(tok).toBeVisible();
+    await expect(page.getByTestId("board-play")).toBeVisible();
+  });
+});

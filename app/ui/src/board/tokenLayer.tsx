@@ -22,6 +22,7 @@ import { ToolButton } from "./tools";
 import { type BarState, type Token, MAX_SIZE, MIN_SIZE, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
 import { type DropChoice, useDropAsk } from "./dropAsk";
+import { useTokenGone } from "./tokenGone";
 import { TokenMaker } from "./tokenMakerDialog";
 import { TokenPanel } from "./tokenPanel";
 import { tokenPanelStrings } from "./tokenPanelStrings";
@@ -153,6 +154,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
 
   const labels = useMemo(() => labelsOf(elements), [elements]);
   const ps = useMemo(() => tokenPanelStrings(host.lang), [host.lang]);
+  // A token taken off the board, by whatever means: said, with its Desfazer.
+  const gone = useTokenGone({ api, elements, nameOf: (id) => labels.own.get(id) || ts.hiddenToken, master, lang: host.lang, status: host.status, touched });
   /** The token's node changed by `f`, one step of the history. */
   const flag = (id: string, f: (n: CanvasNode) => CanvasNode): void => {
     const a = api.current;
@@ -166,7 +169,9 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
   };
-  const remove = (id: string, name: string): void => {
+  /** A token off the board, one step; said by the line with its Desfazer
+   *  (tokenGone.tsx), as a token deleted by the Delete key is. */
+  const remove = (id: string): void => {
     const a = api.current;
     if (!a) return;
     touched.current = true;
@@ -175,7 +180,6 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       appState: { selectedElementIds: {} } as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
-    host.status(ps.removed(name));
   };
   /** A token's panel (tokenPanel.tsx) for the element `id`: on the board
    *  for its selection, in the play view for the token clicked there. */
@@ -206,7 +210,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         onInitiative={host.tokens?.initiative ? () => void host.tokens?.initiative?.add(id).then((ok) => host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot)) : null}
         onHide={host.secret ? () => flag(id, (n) => flagged(n, { secret: !isSecret(n) })) : null}
         onRemove={() => {
-          remove(id, name);
+          remove(id);
           extra.onClose?.();
         }}
         aside={extra.aside}
@@ -333,8 +337,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       </>
     ) : null;
   const ring = tokenPanel ? <span className="board-token-ring" ref={ringEl} aria-hidden="true" data-testid="board-token-ring" /> : null;
-  const shown = tokenPanel || dialog || maker || asker.dialog;
-  return { tools, dialog: shown ? <>{ring}{tokenPanel}{dialog}{!dialog && maker}{asker.dialog}</> : null, panel, picked: tokenPanel !== null, panelFor, ask: master ? asker.ask : null };
+  const shown = tokenPanel || dialog || maker || asker.dialog || gone;
+  return { tools, dialog: shown ? <>{ring}{tokenPanel}{dialog}{!dialog && maker}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null, panelFor, ask: master ? asker.ask : null };
 }
 
 function TokenDialog({ ts, ms, onMake, vision, host, name, token, onApply, onUnmake, onClose }: { ts: TokenStrings; ms: MakerStrings; onMake: (() => void) | null; vision: { vs: VisionStrings; unit: string; walls: number }; host: BoardHost; name: string; token: Token; onApply: (t: Token) => void; onUnmake: () => void; onClose: () => void }): JSX.Element {
