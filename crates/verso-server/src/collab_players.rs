@@ -1229,6 +1229,8 @@ pub(super) fn update(
             return Err(refused(why));
         }
     }
+    // Her moves onto a teleport point (ADR 0121 T14), read as judged.
+    let landed = moves::landed(judge.as_ref(), &ops_room, &room_held.0);
     // Taken: into the shadow, and — the player's own — into the room.
     let taken = super::decode(bytes)?;
     if !matches!(
@@ -1287,6 +1289,7 @@ pub(super) fn update(
     } else {
         (puts_room, dels)
     };
+    let puts_room = moves::teleported(puts_room, &room_held.0, &landed);
     let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &facts_put) else {
         return Ok(false);
     };

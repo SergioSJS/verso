@@ -206,3 +206,92 @@ pub(super) fn stamped(
         None => puts,
     }
 }
+
+/// Where each of a table player's judged moves onto a teleport point lands
+/// (ADR 0121 item 21, T14), by the token's id: the far end's corner. Read
+/// from the room as it was when the edit was judged (`room`), for the puts
+/// the check judged (`ops`); with no judge (a share's window, a seeding),
+/// none — only a table player's moves are hers to teleport.
+pub(super) fn landed(
+    judge: Option<&Judge>,
+    ops: &[crate::board_sight::Op],
+    room: &Entries,
+) -> BTreeMap<String, [f64; 2]> {
+    let mut out = BTreeMap::new();
+    if judge.is_none() {
+        return out;
+    }
+    let mut scenes = None;
+    for op in ops {
+        let crate::board_sight::Op::Put(k, json) = op else {
+            continue;
+        };
+        let Some((_, from, to)) = token_move(room, k, json) else {
+            continue;
+        };
+        let s = scenes.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
+        if let Some(l) = verso_core::board_teleport::landing_after(s, &from, &to)
+            && let Some((id, _, _)) = crate::board_sight::key_of(k)
+        {
+            out.insert(id.to_owned(), [l.rect[0], l.rect[1]]);
+        }
+    }
+    out
+}
+
+/// A board number as JSON: a whole one stays one.
+fn number(x: f64) -> serde_json::Value {
+    if x.fract() == 0.0 && x.abs() < 9.0e15 {
+        serde_json::Value::from(x as i64)
+    } else {
+        serde_json::Value::from(x)
+    }
+}
+
+/// The puts as the room takes them once its teleports are made (ADR 0121
+/// T14): a token `landed` names is put at the far end as a new entry, a
+/// version above both hers and the room's (`id\nversion\nnonce`, as
+/// `collab_players_read::outrank`), so the room's winner is the far end and
+/// her shadow is told it through `sync` — her window gets the token in the
+/// other scene, and never sees the far end before the move is taken. The
+/// room's own write is never judged again: an arrival on a point never
+/// fires.
+pub(super) fn teleported(
+    puts: Vec<(String, String)>,
+    room: &Entries,
+    landed: &BTreeMap<String, [f64; 2]>,
+) -> Vec<(String, String)> {
+    if landed.is_empty() {
+        return puts;
+    }
+    puts.into_iter()
+        .map(|(k, json)| {
+            let Some((id, v, n)) = crate::collab_board::parse_key(&k) else {
+                return (k, json);
+            };
+            let Some(at) = landed.get(id) else {
+                return (k, json);
+            };
+            let Ok(serde_json::Value::Object(mut e)) =
+                serde_json::from_str::<serde_json::Value>(&json)
+            else {
+                return (k, json);
+            };
+            let top = room
+                .keys()
+                .filter_map(|rk| crate::collab_board::parse_key(rk))
+                .filter(|(i, _, _)| *i == id)
+                .map(|(_, rv, _)| rv)
+                .max()
+                .unwrap_or(0);
+            let version = v.max(top) + 1;
+            e.insert("x".to_owned(), number(at[0]));
+            e.insert("y".to_owned(), number(at[1]));
+            e.insert("version".to_owned(), serde_json::Value::from(version));
+            (
+                format!("{id}\n{version}\n{n}"),
+                serde_json::Value::Object(e).to_string(),
+            )
+        })
+        .collect()
+}

@@ -13,6 +13,7 @@
 //! | The file a player's window made of its shadow (`collab_canvas`) | `board_sight::lay_over_with` judges each token whose place changed, from the place the room last accepted |
 //! | The file of a window that only sees the board | [`lay_moves`]: the tokens' places only, judged, the rest the disk's |
 //! | A device's move that arrives late | the room's path, judged at arrival |
+//! | A move onto a teleport point (ADR 0121 T14) | the room's alone: `check_with` refuses it plainly when the far end is paused or unseen, `collab_players_moves::teleported` puts the token at the far end; [`file_move`] never takes it from a file |
 //!
 //! **What a move is** (N-B2): a put of a token's element that changes only
 //! its `x` and `y` (and the versions Excalidraw keeps), of a token whose
@@ -173,6 +174,11 @@ pub fn file_move(
     let from = (m.accepted)(id).unwrap_or(was);
     let to = rect_of(x, y, was[2] - was[0], was[3] - was[1]);
     judge_move(scenes, &from, &to, m.moves.play).ok()?;
+    // A move onto a teleport point is the room's to make (ADR 0121 T14):
+    // never taken from a file, which would leave the token on the point.
+    if verso_core::board_teleport::landing_after(scenes, &from, &to).is_some() {
+        return None;
+    }
     Some((theirs["x"].clone(), theirs["y"].clone()))
 }
 

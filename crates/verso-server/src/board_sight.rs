@@ -593,6 +593,16 @@ pub fn check_with(
             let scenes = judged_in.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
             verso_core::board_move::judge_move(scenes, &from, &to, m.play)
                 .map_err(verso_core::board_move::Refused::words)?;
+            // A move onto a teleport point (ADR 0121 item 21, T14): its far
+            // end paused, or a scene she does not see, refuses it with the
+            // plain answer — "paused" would tell her a hidden point is
+            // there. Taken, the room puts it at the far end
+            // (`collab_players_moves::teleported`).
+            if let Some(l) = verso_core::board_teleport::landing_after(scenes, &from, &to)
+                && ((m.play.paused)(&l.scene) || unseen(&l.scene))
+            {
+                return Err(verso_core::board_move::BLOCKED);
+            }
             let v: Value = serde_json::from_str(json).map_err(|_| "an element that is no JSON")?;
             let same = |name: &str, want: i64| {
                 v.get(name)
