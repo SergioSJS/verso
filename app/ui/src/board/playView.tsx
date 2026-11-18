@@ -79,7 +79,8 @@ export type PlayViewProps = {
   moves?: {
     ms: MoveStrings;
     movable: (el: El) => boolean;
-    moveTo: (id: string, x: number, y: number) => void;
+    /** `free`: Alt held, the game master's drop passes the walls. */
+    moveTo: (id: string, x: number, y: number, free?: boolean) => void;
     step: (id: string, key: string, shift: boolean) => boolean;
     said: { text: string; n: number };
     placed: ReadonlyMap<string, { x: number; y: number }>;
@@ -430,7 +431,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       const from = moves.placed.get(tok.el.id) ?? tok.el;
       const to = dropAt({ x: from.x + drag.dx, y: from.y + drag.dy, width: tok.el.width, height: tok.el.height }, scene);
       setLanded({ id: tok.el.id, ...to });
-      moves.moveTo(tok.el.id, to.x, to.y);
+      moves.moveTo(tok.el.id, to.x, to.y, e.altKey);
       // A player's token dropped near the stage's edge brings the camera (D10).
       const c = camRef.current;
       if (!master && c) {

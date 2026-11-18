@@ -1,0 +1,113 @@
+// Teleport points and the move's judge in the window (ADR 0121 items 5 and
+// 21, step T14; the maintainer's report of 2026-11-18): teleports.ts and
+// moveJudge.ts mirror the core (`board_teleport`, `board_move::judge_move`)
+// on the very vectors the Rust tests read, and the scene's allowlist never
+// serves a point's `to` (canvas_scene.rs).
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/teleports.ts", "src/board/moveJudge.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/teleports",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const tp = await import("./.bundles/teleports/teleports.mjs");
+const mj = await import("./.bundles/teleports/moveJudge.mjs");
+
+const core = (name) => JSON.parse(readFileSync(new URL(`../../../crates/verso-core/src/${name}`, import.meta.url), "utf8"));
+const scenesOf = (nodes) =>
+  nodes
+    .filter((n) => n.verso?.scene)
+    .map((n) => ({ ...mj.judgeScene(n.id, n.x, n.y, n.width ?? 0, n.height ?? 0, n.verso.scene), points: tp.pointsOf(n.verso.scene, n.x, n.y) }));
+
+describe("teleports (the core's vectors)", () => {
+  const v = core("board_teleport_vectors.json");
+  const scenes = scenesOf(v.nodes);
+
+  test("the points read with their scene, as the core reads them", () => {
+    for (const s of scenes) assert.equal(s.points.length, v.points[s.id], s.id);
+    const b = scenes.find((s) => s.id === "s-b");
+    assert.deepEqual(b.points[0], { id: "tp-b1", at: [1595, 595], to: "tp-a1", shown: false });
+    assert.equal(scenes.find((s) => s.id === "s-a").points[0].shown, true);
+  });
+
+  for (const c of v.cases) {
+    test(c.name, () => assert.deepEqual(tp.landing(scenes, c.to), c.landing));
+  }
+
+  test("no move lands nowhere; a scene reads at most POINTS_MOST", () => {
+    const at = [1560, 560, 1630, 630];
+    assert.equal(tp.landingAfter(scenes, at, at), null);
+    assert.notEqual(tp.landingAfter(scenes, [0, 0, 70, 70], [70, 70, 140, 140]), null);
+    const many = Array.from({ length: tp.POINTS_MOST + 5 }, (_, i) => ({ id: `p${i}`, at: [i, 0] }));
+    assert.equal(tp.pointsOf({ teleports: many }, 0, 0).length, tp.POINTS_MOST);
+  });
+});
+
+describe("the move's judge (the core's vectors)", () => {
+  const v = core("board_move_vectors.json");
+  const scenes = scenesOf(v.nodes);
+
+  test("the walls read as the core reads them", () => {
+    for (const s of scenes) assert.equal(s.walls.length, v.walls[s.id], s.id);
+  });
+
+  for (const c of v.cases) {
+    test(c.name, () => {
+      const [w, h] = c.size ?? [70, 70];
+      const from = [c.from[0], c.from[1], c.from[0] + 70, c.from[1] + 70];
+      const to = [c.to[0], c.to[1], c.to[0] + w, c.to[1] + h];
+      const doors = c.doors ?? [];
+      const play = {
+        door: (s, wall) => doors.find((d) => d[0] === s && d[1] === wall)?.[2],
+        paused: (s) => (c.paused ?? []).includes(s),
+      };
+      assert.equal(mj.judgeMove(scenes, from, to, play), c.answer);
+    });
+  }
+
+  test("measured at the bound: 4,000 walls and 200 points", () => {
+    const segs = Array.from({ length: 4000 }, (_, i) => {
+      const cx = (i % 63) * 110 + 5;
+      const cy = Math.floor(i / 63) * 110 + 5;
+      return { id: `w${i}`, line: [cx, cy, cx + 60, cy + 30], ...(i % 10 === 0 ? { door: {} } : {}) };
+    });
+    const pts = Array.from({ length: 200 }, (_, i) => ({ id: `tp-${i}`, at: [(i % 20) * 350 + 35, Math.floor(i / 20) * 700 + 35], to: `tp-${(i + 1) % 200}` }));
+    const scene = { version: 1, walls: { version: 1, segments: segs }, teleports: pts };
+    let t = performance.now();
+    let s;
+    for (let i = 0; i < 50; i++) s = [{ ...mj.judgeScene("s", 0, 0, 7000, 7000, scene), points: tp.pointsOf(scene, 0, 0) }];
+    const read = (performance.now() - t) / 50;
+    const reps = 20000;
+    t = performance.now();
+    let taken = 0;
+    for (let i = 0; i < reps; i++) {
+      const x = (i % 50) * 110 + 70;
+      const to = [x + 70, 3000, x + 140, 3070];
+      if (mj.judgeMove(s, [x, 3000, x + 70, 3070], to) === "ok") {
+        taken++;
+        tp.landingAfter(s, [x, 3000, x + 70, 3070], to);
+      }
+    }
+    const each = ((performance.now() - t) / reps) * 1000;
+    console.log(`MEASURE the window's judge at 4,000 walls + 200 points: read ${read.toFixed(2)} ms; a one-cell move judged and its landing asked ${each.toFixed(1)} µs (${taken} of ${reps} taken)`);
+    assert.ok(each < 1000, `${each} µs a move`);
+  });
+});
+
+test("a player is never served a point's `to` (the scene's allowlist, canvas_scene.rs)", () => {
+  const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_scene.rs", import.meta.url), "utf8");
+  const scene = /pub const PUBLIC_SCENE_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+  assert.ok(scene && /TELEPORTS/.test(scene[1]));
+  assert.match(rust, /pub const TELEPORTS: &str = "teleports";/);
+  const point = /pub const PUBLIC_POINT_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+  assert.ok(point);
+  assert.deepEqual([...point[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort(), ["at", "id", "shown"]);
+});

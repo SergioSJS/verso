@@ -12,14 +12,27 @@
 // go one at a time and a refusal drops those still waiting. The pause is the
 // game master's switch, kept on the server; every viewer is told, in words
 // and an icon, and politely announced.
+//
+// The moves no server judges (ADR 0121 T14 and the maintainer's report of
+// 2026-11-18) — the game master's, a co-game-master's, solo play, a folder
+// with no table — are judged here: in Jogar his key moves and drops by the
+// walls as a player's (moveJudge.ts; the doors as the table plays them, the
+// scene's bounds), unless he holds Alt or turns "Mover livre" on
+// (moveFree.ts); on the board his moves stay free. A move that ends on a
+// teleport point lands at its pair (teleports.ts), one step of the board's
+// history. A player's move is the server's to judge and to teleport.
 
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { answered } from "./glide";
 import { type El, nodeData } from "./model";
+import { moveFree } from "./moveFree";
+import { type JudgeScene, type Rect, judgeMove, judgeScene, sceneAt } from "./moveJudge";
 import { type MoveStrings, moveStrings } from "./moveStrings";
 import { type PlayScene } from "./play";
 import { tokenNote, tokenOf } from "./token";
+import { type TpScene, landingAfter, pointsOf } from "./teleports";
 import { type MoveAnswer, MoveQueue, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
 
@@ -47,14 +60,45 @@ export type Moves = {
   /** What was said last, for a polite live region; `n` changes each time. */
   said: { text: string; n: number };
   movable: (el: El) => boolean;
-  /** A drop: the token `id` to (x, y). */
-  moveTo: (id: string, x: number, y: number) => void;
+  /** A drop in Jogar: the token `id` to (x, y); `free` (Alt held) lets
+   *  the game master's drop pass the walls. */
+  moveTo: (id: string, x: number, y: number, free?: boolean) => void;
   /** A key press on the token `id`: whether it was a move key. */
   step: (id: string, key: string, shift: boolean) => boolean;
   /** Where a token was just moved, until the drawn elements have it there:
    *  the play view shows it at once. */
   placed: ReadonlyMap<string, { x: number; y: number }>;
 };
+
+type Played = JudgeScene & TpScene;
+
+/** Each scene read once per record and box (its walls and points). */
+const read = new WeakMap<object, { at: string; scene: Played }>();
+
+/** The board's scenes as the judge and the teleports read them. */
+function scenesOf(all: readonly El[]): Played[] {
+  const out: Played[] = [];
+  for (const e of all) {
+    if (e.isDeleted) continue;
+    const verso = (nodeData(e) as { verso?: unknown } | null)?.verso;
+    const sc = verso && typeof verso === "object" ? (verso as Record<string, unknown>)["scene"] : undefined;
+    if (!sc || typeof sc !== "object") continue;
+    const at = `${e.id} ${e.x} ${e.y} ${e.width} ${e.height}`;
+    const kept = read.get(sc);
+    if (kept?.at === at) {
+      out.push(kept.scene);
+      continue;
+    }
+    const scene = { ...judgeScene(e.id, e.x, e.y, e.width, e.height, sc), points: pointsOf(sc, e.x, e.y) };
+    read.set(sc, { at, scene });
+    out.push(scene);
+  }
+  return out;
+}
+
+const versionOf = (e: El): number => (typeof e["version"] === "number" ? e["version"] : 0);
+
+const doorKey = (scene: string, wall: string): string => `${scene}\n${wall}`;
 
 const centreIn = (e: { x: number; y: number; width: number; height: number }, s: PlayScene): boolean => {
   const cx = e.x + e.width / 2;
@@ -100,6 +144,30 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     };
   }, [pause, ms, say]);
 
+  // The doors as the table plays them, for the game master's judged moves
+  // (none kept: each door as its file starts it).
+  const doorsRef = useRef<ReadonlyMap<string, boolean>>(new Map());
+  const doorsApi = host.doors;
+  useEffect(() => {
+    doorsRef.current = new Map();
+    if (!master || !doorsApi?.can()) return;
+    let alive = true;
+    void doorsApi.list().then((l) => {
+      if (alive && l) doorsRef.current = new Map(l.map((d) => [doorKey(d.scene, d.wall), d.open]));
+    });
+    const stop = doorsApi.heard((c) => {
+      const next = new Map(doorsRef.current);
+      if (c.kind === "reset") next.clear();
+      else if (c.kind === "forget") next.delete(doorKey(c.scene, c.wall));
+      else next.set(doorKey(c.scene, c.wall), c.open);
+      doorsRef.current = next;
+    });
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [master, doorsApi]);
+
   const canPause = pause?.can() ?? false;
   const togglePause = (scene: PlayScene): void => {
     if (!pause || !canPause) return;
@@ -124,15 +192,16 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     [master, host],
   );
 
-  const [placed, setPlaced] = useState<ReadonlyMap<string, { x: number; y: number }>>(new Map());
-  // A place is let go once the drawn elements have the token there.
+  const [placed, setPlaced] = useState<ReadonlyMap<string, { x: number; y: number; version: number }>>(new Map());
+  // A place is let go once the drawn elements have the token there, or a
+  // later version of it (the room put it elsewhere: a teleport, T14).
   useEffect(() => {
     setPlaced((was) => {
       if (was.size === 0) return was;
       const next = new Map(was);
       for (const e of elements) {
         const p = next.get(e.id);
-        if (p && p.x === e.x && p.y === e.y) next.delete(e.id);
+        if (p && ((p.x === e.x && p.y === e.y) || versionOf(e) > p.version)) next.delete(e.id);
       }
       return next.size === was.size ? was : next;
     });
@@ -145,9 +214,20 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   const queue = useRef<MoveQueue | null>(null);
   queue.current ??= new MoveQueue((a) => told(a));
 
+  /** The room's answer, told the glide too (the lean waits for it). */
+  const answer = (id: string, p: Promise<MoveAnswer>): Promise<MoveAnswer> => {
+    void p.then(
+      (a) => answered(id, a === "ok"),
+      () => answered(id, false),
+    );
+    return p;
+  };
+
   /** The token `id` to (x, y): put into the room (judged there), or, with no
-   *  room, onto the board as any edit of the game master's. */
-  const send = (id: string, at: (e: El) => { x: number; y: number } | null): Promise<MoveAnswer> | null => {
+   *  room, onto the board as any edit of the game master's. A master's move
+   *  is judged here when `judged` (Jogar, not free), and lands at the pair
+   *  of a teleport point it ends on. */
+  const send = (id: string, at: (e: El) => { x: number; y: number } | null, judged: boolean): Promise<MoveAnswer> | null => {
     const a = api.current;
     if (!a) return null;
     const all = a.getSceneElementsIncludingDeleted();
@@ -155,34 +235,52 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     if (!cur || !movable(cur)) return null;
     const scene = sceneOfEl(cur);
     // The pause is the server's to judge; said here at once, nothing sent.
-    if (!master && scene && pausedRef.current.has(scene.id)) return Promise.resolve("paused");
-    const to = at(cur);
+    if (!master && scene && pausedRef.current.has(scene.id)) return answer(id, Promise.resolve("paused"));
+    let to = at(cur);
     if (!to || (to.x === cur.x && to.y === cur.y)) return null;
-    const next = newElementWith(cur as never, { x: to.x, y: to.y } as never) as unknown as El;
-    setPlaced((was) => new Map(was).set(id, { x: to.x, y: to.y }));
+    if (master) {
+      const scenes = scenesOf(all as unknown as readonly El[]);
+      const from: Rect = [cur.x, cur.y, cur.x + cur.width, cur.y + cur.height];
+      const box: Rect = [to.x, to.y, to.x + cur.width, to.y + cur.height];
+      // A token in no scene is his to place anywhere.
+      if (judged && sceneAt(scenes, from)) {
+        const doors = doorsRef.current;
+        const j = judgeMove(scenes, from, box, { door: (s, w) => doors.get(doorKey(s, w)), paused: () => false });
+        if (j !== "ok") return answer(id, Promise.resolve("blocked"));
+      }
+      const l = landingAfter(scenes, from, box);
+      if (l) to = { x: l.rect[0], y: l.rect[1] };
+    }
+    const dest = to;
+    const next = newElementWith(cur as never, { x: dest.x, y: dest.y } as never) as unknown as El;
+    setPlaced((was) => new Map(was).set(id, { x: dest.x, y: dest.y, version: versionOf(next) }));
     const asked = host.room?.moveToken ? host.room.moveToken(next) : null;
     if (!asked && touched) touched.current = true;
     a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: asked ? CaptureUpdateAction.NEVER : CaptureUpdateAction.IMMEDIATELY });
-    return asked ?? Promise.resolve("ok");
+    return answer(id, asked ?? Promise.resolve<MoveAnswer>("ok"));
   };
 
-  const moveTo = (id: string, x: number, y: number): void => queue.current?.push(() => send(id, () => ({ x, y })));
-  const step = (id: string, key: string, shift: boolean): boolean => {
+  /** Whether the game master's moves in Jogar are judged by the walls now. */
+  const judging = (free: boolean): boolean => master && !free && !moveFree.on();
+  const moveTo = (id: string, x: number, y: number, free = false): void => queue.current?.push(() => send(id, () => ({ x, y }), judging(free)));
+  /** A key press: in Jogar (`play`) judged as a drop, on the board free. */
+  const stepWith = (id: string, key: string, shift: boolean, play: boolean): boolean => {
     const a = api.current;
     const cur = a?.getSceneElements().find((e) => e.id === id) as unknown as El | undefined;
     if (!cur) return false;
     const d = stepOf(sceneOfEl(cur)?.grid ?? null, key, shift);
     if (!d) return false;
-    queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 })));
+    queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), play && judging(false)));
     return true;
   };
+  const step = (id: string, key: string, shift: boolean): boolean => stepWith(id, key, shift, true);
 
   // The board's keys: one token selected, no field typing; on the board
   // itself or on its token's HUD (a sibling of the board, tokenPanel.tsx:
   // a button reached by Tab keeps the arrows), never in Play, which moves
   // its own selection (playView.tsx). Excalidraw's own nudge never runs.
-  const stepRef = useRef(step);
-  stepRef.current = step;
+  const stepRef = useRef(stepWith);
+  stepRef.current = stepWith;
   const movableRef = useRef(movable);
   movableRef.current = movable;
   useEffect(() => {
@@ -199,7 +297,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       if (ids.length !== 1) return;
       const tok = a.getSceneElements().find((x) => x.id === ids[0]) as unknown as El | undefined;
       if (!tok || !movableRef.current(tok)) return;
-      if (stepRef.current(tok.id, e.key, e.shiftKey)) {
+      if (stepRef.current(tok.id, e.key, e.shiftKey, false)) {
         e.preventDefault();
         e.stopPropagation();
       }
