@@ -463,12 +463,6 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
         setUi({ ghost: null });
       }}
       onKeyDown={onKey}
-      onWheel={(e) => {
-        const a = api.current;
-        if (!a) return;
-        const st = a.getAppState();
-        a.updateScene({ appState: { scrollX: st.scrollX - e.deltaX / st.zoom.value, scrollY: st.scrollY - e.deltaY / st.zoom.value } as never });
-      }}
     >
       <span id="board-walls-help" className="sr-only">
         {ws.help}

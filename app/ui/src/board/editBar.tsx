@@ -15,6 +15,7 @@
 import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BoardIcon } from "./tools";
 import { Ico } from "./vttUi";
+import { type IconName } from "../icons";
 
 /** The bar's icons (16 × 16 strokes, as `ICO` in `tools.tsx`). */
 export const EDIT_ICO = {
@@ -158,7 +159,7 @@ export function MoreMenu({ label, items, testId }: { label: string; items: reado
   );
 }
 
-export type Chip = { label: string; title?: string; run: () => void; testId: string };
+export type Chip = { label: string; title?: string; run: () => void; testId: string; icon?: IconName; disabled?: boolean };
 
 type BarProps = {
   /** The tool's icon and name, at the bar's start. */
@@ -233,7 +234,8 @@ export function EditBar({ icon, title, children, count, countTestId, status, mor
           </span>
           <span className="board-edit-hint-text">{hint}</span>
           {chips.map((c) => (
-            <button key={c.testId} type="button" className="board-edit-chip" title={c.title} onClick={c.run} data-testid={c.testId}>
+            <button key={c.testId} type="button" className={`board-edit-chip${c.icon ? " has-icon" : ""}`} title={c.title} onClick={c.run} disabled={c.disabled} data-testid={c.testId}>
+              {c.icon && <Ico name={c.icon} />}
               {c.label}
             </button>
           ))}

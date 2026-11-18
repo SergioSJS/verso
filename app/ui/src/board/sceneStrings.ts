@@ -102,6 +102,8 @@ const pt = {
   rulerBack: "Tirar o último ponto",
   rulerClear: "Limpar",
   rulerDone: "Pronto",
+  rulerHint: "Arraste para medir; um toque acrescenta um ponto",
+  rulerNone: "Nenhuma medida",
   rulerOf: (name: string, total: string) => `${name} mede ${total}`,
 };
 
@@ -202,6 +204,8 @@ const en: typeof pt = {
   rulerBack: "Remove the last point",
   rulerClear: "Clear",
   rulerDone: "Done",
+  rulerHint: "Drag to measure; a tap adds a point",
+  rulerNone: "No measure",
   rulerOf: (name, total) => `${name} is measuring ${total}`,
 };
 

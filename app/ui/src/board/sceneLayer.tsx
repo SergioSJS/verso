@@ -38,6 +38,9 @@ import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { type Overlay, type View } from "./cards";
 import { type OverBox } from "./overlays";
+import { type BarTool } from "./barModel";
+import { navThrough } from "./boardNav";
+import { useOneTool } from "./useOneTool";
 
 /** A map that cannot be read here (a player's, served as tiles): taken as
  *  a game map usually is, dark. */
@@ -130,12 +133,15 @@ type BarSwitch = { on: boolean; toggle: () => void };
 /** What the table's bar takes from the scenes in Prepare (playBar.tsx,
  *  docked above the board): who runs the scene, the walls' and the fog's
  *  editors, the walls shown or not, the ruler on a scene it measures. */
-export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch | null; seen: BarSwitch | null; fog: BarSwitch | null; ruler: BarSwitch | null };
+export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch | null; seen: BarSwitch | null; fog: BarSwitch | null; ruler: BarSwitch | null; tools: readonly BarTool[] };
+
+/** A tool of the bar opened from Play (it comes back to Play when closed). */
+export type PlayTool = "ruler" | "walls" | "fog";
 
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "chip" | "viewing" | "sightToggle" | "again"> };
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "chip" | "viewing" | "sightToggle" | "again">; tool: (id: PlayTool, then?: () => void) => void };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -517,6 +523,30 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   };
   const ruler = canRule ? { label: ss.ruler, on: ruling, toggle: toggleRuler } : null;
 
+  // The tools one at a time (2026-11-18): opening one closes the other,
+  // whichever way it was opened; one opened from Play comes back to Play.
+  // A later tool (the teleport points) joins this list and the bar's `tools`.
+  const extraTools: BarTool[] = [];
+  const one = useOneTool([
+    { id: "ruler", on: ruling, close: () => (setRuling(false), setMine(null)) },
+    { id: "walls", on: walls.verb?.on === true, close: () => walls.verb?.toggle() },
+    { id: "fog", on: fog.verb?.on === true, close: () => fog.verb?.toggle() },
+    { id: "grid", on: open !== null || aligning !== null, close: () => (setOpen(null), setAligning(null)) },
+    ...extraTools.map((t) => ({ id: t.id, on: t.on, close: t.toggle })),
+  ]);
+  const toolFromPlay = (id: PlayTool, then?: () => void): void => {
+    const t = id === "ruler" ? ruler : id === "walls" ? walls.verb : fog.verb;
+    if (!t) return;
+    if (then) one.back(id, then);
+    if (!t.on) t.toggle();
+  };
+  // A wheel and two fingers over a tool's layer move the board (boardNav.ts).
+  useEffect(() => {
+    const root = canvas.current?.closest<HTMLElement>(".excalidraw");
+    if (!ready || !root) return;
+    return navThrough(root, () => api.current);
+  }, [ready, api]);
+
   // Who runs the scene: the game master, a co-game-master; the folder's
   // owner outside a table. The server judges every change anyway.
   const runs = writable && (host.tokens ? host.tokens.master() : true);
@@ -714,7 +744,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       if (walls.verb?.on) walls.verb.toggle();
       if (fog.verb?.on) fog.verb.toggle();
       if (ruling) toggleRuler();
-    }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null }) },
+    }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }), tool: toolFromPlay },
   };
 }
 

@@ -483,7 +483,40 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       onCam(zoomAt(c, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - r.left, e.clientY - r.top));
     };
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
+    // Safari's trackpad pinch comes as gesture events, not as a wheel: they
+    // zoom the stage, and never reach the board's own listener on the
+    // document (it zoomed the hidden board instead; the maintainer's report
+    // of 2026-11-18).
+    let from: { cam: Cam; x: number; y: number } | null = null;
+    type Gesture = Event & { scale?: number; clientX?: number; clientY?: number };
+    const gStart = (e: Event): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      const c = camRef.current;
+      const g = e as Gesture;
+      const r = el.getBoundingClientRect();
+      from = c ? { cam: c, x: (g.clientX ?? r.left + r.width / 2) - r.left, y: (g.clientY ?? r.top + r.height / 2) - r.top } : null;
+    };
+    const gChange = (e: Event): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      const s = (e as Gesture).scale;
+      if (from && typeof s === "number" && s > 0) onCam(zoomAt(from.cam, s, from.x, from.y));
+    };
+    const gEnd = (e: Event): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      from = null;
+    };
+    el.addEventListener("gesturestart", gStart);
+    el.addEventListener("gesturechange", gChange);
+    el.addEventListener("gestureend", gEnd);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("gesturestart", gStart);
+      el.removeEventListener("gesturechange", gChange);
+      el.removeEventListener("gestureend", gEnd);
+    };
   }, [onCam]);
 
   const world = cam ? { transform: `translate(${cam.scrollX * cam.zoom}px, ${cam.scrollY * cam.zoom}px) scale(${cam.zoom})` } : { visibility: "hidden" as const };

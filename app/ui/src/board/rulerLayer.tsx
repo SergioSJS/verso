@@ -8,7 +8,9 @@
 // (arrows move the last point, Enter fixes it, Backspace takes it back, Esc
 // clears; reachable with Tab, announced by a status line). The points are
 // the centres of cells of the scene the first one lies in. A pinch or a
-// wheel is the board's: two fingers move the view, never the ruler.
+// wheel is the board's (boardNav.ts): two fingers move the view, never the
+// ruler. Its bar is the other tools' one (editBar.tsx, 2026-11-18): the
+// name, the reading, Pronto, and one short line with its two buttons.
 
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -16,6 +18,8 @@ import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPoi
 import { RULER_POINTS_MOST, type Ruler, reading, snapToCell, stepKey } from "./ruler";
 import { type Box, type Grid, type Pt } from "./scene";
 import { type SceneStrings } from "./sceneStrings";
+import { EditBar } from "./editBar";
+import { ICO } from "./tools";
 
 /** A scene the ruler may measure on. */
 export type RulerScene = { id: string; box: Box; grid: Grid };
@@ -211,33 +215,30 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
         down.current = null;
       }}
       onKeyDown={onKey}
-      onWheel={(e) => {
-        const a = api.current;
-        if (!a) return;
-        const st = a.getAppState();
-        a.updateScene({ appState: { scrollX: st.scrollX - e.deltaX / st.zoom.value, scrollY: st.scrollY - e.deltaY / st.zoom.value } as never });
-      }}
     >
-      <div className="board-ruler-bar" onPointerDown={(e) => e.stopPropagation()}>
-        <span id="board-ruler-help" className="sr-only">
-          {ss.rulerStart}
-        </span>
-        <span className="board-ruler-help" aria-hidden="true" data-testid="board-ruler-text">
-          {shown || ss.rulerStart}
-        </span>
-        <span className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-said">
-          {said}
-        </span>
-        <button type="button" onClick={back} disabled={!mine} data-testid="board-ruler-back">
-          {ss.rulerBack}
-        </button>
-        <button type="button" onClick={() => put(null, true)} disabled={!mine} data-testid="board-ruler-clear">
-          {ss.rulerClear}
-        </button>
-        <button type="button" onClick={onDone} data-testid="board-ruler-done">
-          {ss.rulerDone}
-        </button>
-      </div>
+      <span id="board-ruler-help" className="sr-only">
+        {ss.rulerStart}
+      </span>
+      <span className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-said">
+        {said}
+      </span>
+      <EditBar
+        icon={ICO.ruler}
+        title={ss.ruler}
+        count={shown || ss.rulerNone}
+        countTestId="board-ruler-text"
+        more={null}
+        doneLabel={ss.rulerDone}
+        doneTestId="board-ruler-done"
+        onDone={onDone}
+        hint={ss.rulerHint}
+        chips={[
+          { label: ss.rulerBack, icon: "undo", run: back, testId: "board-ruler-back", disabled: !mine },
+          { label: ss.rulerClear, icon: "trash", run: () => put(null, true), testId: "board-ruler-clear", disabled: !mine },
+        ]}
+      >
+        {null}
+      </EditBar>
     </div>
   );
 }
