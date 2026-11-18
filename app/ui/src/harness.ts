@@ -31,6 +31,7 @@ import { TableDoorsHarness } from "./harness/tableDoors";
 import { TablePauseHarness } from "./harness/tablePause";
 import { FogTilesHarness } from "./harness/fogTiles";
 import { TableSightHarness } from "./harness/tableSight";
+import { SoloHarness } from "./harness/solo";
 import { projectBoard } from "./harness/maps";
 import { Versions } from "./harness/history";
 import { SystemNotifications } from "./harness/notifications";
@@ -224,6 +225,7 @@ const doors = new TableDoorsHarness(core, campaign);
 const pauses = new TablePauseHarness(core, campaign);
 new FogTilesHarness(core, campaign);
 const sight = new TableSightHarness(core, campaign);
+const solo = new SoloHarness(core, campaign);
 // A synced folder's table and campaign are the server's while the sync's
 // link is up (ADR 0107 item 9): reached over the link the rooms play, and
 // unavailable with it down, as the host answers; the status says "none".
@@ -461,6 +463,7 @@ const harness = {
   pauses,
   /** Token vision (ADR 0121 T12): the ghosts a scene holds and what was asked, for a test. */
   sight,
+  solo,
   /** The files' version histories (ADR 0091). */
   versions,
   /** The window's own sanitizer — the instance main.ts configures, not a

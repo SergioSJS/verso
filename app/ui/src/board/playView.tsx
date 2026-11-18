@@ -38,6 +38,7 @@ import { DoorButtons, doorsOf } from "./doorButtons";
 import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { usePlayFog } from "./playFog";
+import { soloScene, useSoloExplore } from "./useSolo";
 import { GhostMark, useSightDrag } from "./useVision";
 import { visionStrings } from "./visionStrings";
 import { MoveNotice } from "./moveNotice";
@@ -94,6 +95,8 @@ export type PlayViewProps = {
   /** The game master's token view (T12) as Jogar shows it: its chip
    *  ("Vendo como Bia · Ver tudo"), and whether one is shown. */
   seeing?: { chip: JSX.Element | null; viewing: boolean } | undefined;
+  /** Explorar (solo play): the party's view in a scene with vision. */
+  explore?: boolean | undefined;
   /** A token's panel, the board's own. */
   panelFor?: ((id: string, extra?: PanelExtra) => JSX.Element | null) | undefined;
   /** The selection told to the board (the game master's token view follows it). */
@@ -193,12 +196,17 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const fogScene = useMemo(() => ({ id: scene.id, name: scene.name, squares: pf.squares }), [scene.id, scene.name, pf.squares]);
   const fogMap = useFogMaps(host, [fogScene], master).get(scene.id);
   const tokens = useMemo(() => tokensIn(elements, scene), [elements, scene]);
+  // Explorar (solo play): the party's view, from the host; off: see all.
+  const soloOn = master && p.explore === true && soloScene(host, scene, elements, host.lang);
+  const se = useSoloExplore(host, scene, elements, soloOn);
+  const shownBy = soloOn ? se.seen : null;
+  const ghosts = soloOn ? se.ghosts : pf.ghosts;
   const painted = p.fog?.painted(scene.id) ?? null;
   // What this viewer sees of the tokens, where, and in what state.
   const toks: PlayTok[] = useMemo(
     () =>
       tokens
-        .filter((t) => master || !isHidden(t.el))
+        .filter((t) => (master || !isHidden(t.el)) && (!shownBy || shownBy.has(t.el.id) || t.el.id === sel))
         .map(({ el, node }) => {
           const d = drag?.id === el.id ? drag : null;
           const l = landed?.id === el.id ? landed : (moves?.placed.get(el.id) ?? null);
@@ -208,7 +216,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           const fogged = master && painted !== null && coveredAt(painted, at.left + at.width / 2 - scene.box.x, at.top + at.height / 2 - scene.box.y);
           return { el, node, at, name, label: labels.own.get(el.id) ?? "", hidden: isHidden(el), mine: moves?.movable(el) ?? false, fogged, dragged: d !== null, selected: sel === el.id, shared: labels.shared.has(el.id) };
         }),
-    [tokens, master, drag, landed, moves, labels, painted, scene.box, sel],
+    [tokens, master, drag, landed, moves, labels, painted, scene.box, sel, shownBy],
   );
   const toksRef = useRef(toks);
   toksRef.current = toks;
@@ -255,7 +263,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       if (ctx) {
         drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [], light: light ?? (host.dark() ? 0.02 : 0.9) }] : [], v, dpr);
         // A token view draws its own squares (his painted fog among them).
-        if (pf.drawn && !p.seeing?.viewing) drawFogs(ctx, [pf.drawn], v, dpr);
+        const fogNow = soloOn ? se.drawn : pf.drawn;
+        if (fogNow && !p.seeing?.viewing) drawFogs(ctx, [fogNow], v, dpr);
         p.vision?.(ctx, v, dpr);
       }
       const tctx = top.current?.getContext("2d");
@@ -268,7 +277,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       if (frame.current) window.cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-  }, [cam, scene, size.current.w, size.current.h, pf.drawn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick]);
+  }, [cam, scene, size.current.w, size.current.h, pf.drawn, se.drawn, soloOn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick]);
 
   const move = (next: Cam): void => onCam(next);
   const { w, h } = size.current;
@@ -526,7 +535,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         <canvas className="board-play-grid" ref={canvas} aria-hidden="true" data-testid="board-play-grid" />
         <div className="board-play-world" style={world}>
           <PlayTokenWorld toks={toks} host={host} tick={tick} ps={ps} moveLabel={(n) => moves?.ms.moveToken(n) ?? n} paused={moves?.paused === true && !master} onFocus={(id) => setSel(id)} onKey={tokenKey} />
-          {pf.ghosts.map((g) => (
+          {ghosts.map((g) => (
             <GhostMark key={g.id} g={g} host={host} vs={vs} style={{ left: scene.box.x + g.x, top: scene.box.y + g.y, width: g.w, height: g.h }} />
           ))}
         </div>
@@ -583,7 +592,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       <p className="sr-only" role="status" aria-live="polite" data-testid="board-play-said">
         {ps.tokens(shownCount)}
         {selTok ? ` ${ps.selected(selTok.name)}.` : ""}
-        {pf.ghosts.length > 0 ? ` ${vs.inSight(scene.name, toks.map((t) => t.name || vs.noName), pf.ghosts.map((g) => g.name || vs.noName))}` : ""}
+        {ghosts.length > 0 ? ` ${vs.inSight(scene.name, toks.map((t) => t.name || vs.noName), ghosts.map((g) => g.name || vs.noName))}` : ""}
       </p>
     </div>
   );

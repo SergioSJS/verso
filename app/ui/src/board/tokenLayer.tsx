@@ -33,6 +33,7 @@ import { type BoardHost } from "./types";
 import { type View } from "./cards";
 import { type Watch } from "./mapsView";
 import { TokenVisionFields } from "./visionFields";
+import { isParty, withParty } from "./solo";
 import { type VisionStrings, visionStrings } from "./visionStrings";
 import { wallsOf } from "./walls";
 
@@ -423,6 +424,11 @@ function TokenDialog({ ts, ms, onMake, vision, host, name, token, onApply, onUnm
           <small>{ts.barHint}</small>
         </fieldset>
         <TokenVisionFields vs={vision.vs} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} grid={vision.grid} players={host.players?.() ?? []} />
+        {host.solo?.there() === true && (
+          <label className="board-scene-check" title={vision.vs.partyHint}>
+            <input type="checkbox" checked={isParty(t)} onChange={(e) => setT((w) => withParty(w, e.target.checked))} data-testid="board-token-party" /> {vision.vs.party}
+          </label>
+        )}
         <div className="board-export-actions">
           <button type="button" onClick={onUnmake} data-testid="board-token-unmake">
             {ts.unmake}

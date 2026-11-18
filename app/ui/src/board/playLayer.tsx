@@ -33,6 +33,11 @@ import { MoveNotice } from "./moveNotice";
 import { BoardIcon, ICO } from "./tools";
 import { type BoardHost, type BoardVerb } from "./types";
 import { useMoves } from "./useMoves";
+import { nodeData } from "./model";
+import { sceneOf } from "./scene";
+import { visionOf } from "./vision";
+import { visionStrings } from "./visionStrings";
+import { turnVisionOn } from "./visionQuick";
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -98,6 +103,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const mv = useMoves({ api, host, scenes, elements, master, container: windowed ? undefined : container, touched });
   const movable = windowed ? () => false : mv.movable;
   const [open, setOpen] = useState<string | null>(null);
+  // Explorar (solo play, ADR 0121 item 10, 2026-11-18): on by default.
+  const [explore, setExplore] = useState(true);
   const [cam, setCam] = useState<Cam | null>(null);
   const camRef = useRef<Cam | null>(null);
   camRef.current = cam;
@@ -464,6 +471,28 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   // One bar, docked above the canvas and the stage alike (D5); the player
   // window's own is drawn by Play itself.
   const scenesShort = scenes.map((x) => ({ id: x.id, name: x.name }));
+  // Token vision on the bars: Explorar (solo play) and the quick switch.
+  const vsw = visionStrings(host.lang);
+  const hasVision = (id: string): boolean => {
+    const f = elements.find((e) => e.id === id && !e.isDeleted);
+    const rest = f ? sceneOf(nodeData(f), host.lang)?.rest : undefined;
+    return rest !== undefined && visionOf(rest) !== null;
+  };
+  const exploreOf = (s: PlayScene) => (master && host.solo?.there() === true && hasVision(s.id) ? { label: vsw.explore, title: vsw.exploreTitle, on: explore, run: () => setExplore((e) => !e) } : undefined);
+  const visionOnOf = (s: PlayScene) =>
+    master && !hasVision(s.id) && tokensIn(elements, s).length > 0
+      ? {
+          label: vsw.quickOn,
+          title: vsw.quickOnTitle,
+          run: () => {
+            const a = api.current;
+            const r = a ? turnVisionOn(a, s.id, s.box, host.lang) : null;
+            if (!r) return;
+            if (touched) touched.current = true;
+            host.status(vsw.quickDone(r.names, r.range === null ? "" : `${r.range.toLocaleString(host.lang)} ${r.unit}`.trim()));
+          },
+        }
+      : undefined;
   let bar: JSX.Element | null = null;
   if (shown && !windowed) {
     bar = (
@@ -480,6 +509,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         mine={hasMine ? { label: ps.mine, title: ps.mineTitle, run: toMine } : undefined}
         walls={sp?.walls ? { label: ps.walls, title: ps.wallsTitle, on: sp.walls.seen.on, run: sp.walls.seen.toggle } : undefined}
         sight={master && sp?.seeing.sightToggle ? sp.seeing.sightToggle : undefined}
+        explore={exploreOf(shown)}
+        visionOn={visionOnOf(shown)}
         fogPlay={sp?.fog ? { count: sp.fog.countOf(shown.id), cover: () => sp.fog?.all(shown.id, "cover"), reveal: () => revealAll(shown.id), edit: () => paintFog(shown.id) } : undefined}
         grid={master && sp ? { label: ps.grid, title: ps.gridTitle, run: () => sp.settings(shown.id) } : undefined}
         pause={pauseOf(shown)}
@@ -506,6 +537,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         seen={b.runs && b.seen ? { label: b.seen.on ? ss.barWallsHide : ss.barWallsShow, title: ss.wallsShownTitle, on: b.seen.on, run: b.seen.toggle } : undefined}
         fog={b.runs && b.fog ? { label: ss.barFog, title: ss.barFogTitle, on: b.fog.on, run: b.fog.toggle } : undefined}
         sight={b.runs && sp.seeing.sightToggle ? sp.seeing.sightToggle : undefined}
+        visionOn={b.runs ? visionOnOf(barScene) : undefined}
         grid={b.runs ? { label: ss.barGrid, title: ss.sceneSettingsTitle, run: () => sp.settings(barScene.id) } : undefined}
         pause={pauseOf(barScene)}
         ruler={b.ruler ? { label: ss.ruler, title: ss.rulerTitle, on: b.ruler.on, run: b.ruler.toggle } : undefined}
@@ -546,6 +578,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           fog={sp?.fog}
           vision={sp?.vision}
           seeing={master ? sp?.seeing : undefined}
+          explore={explore}
           panelFor={windowed ? undefined : panelFor}
           onSelect={(id) => api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER })}
           windowed={windowed?.name}

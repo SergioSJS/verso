@@ -31,7 +31,9 @@ import type { ViewNow } from "./sceneDraw";
 import { initials, labelsOf, shownName, tokenNote, tokenOf } from "./token";
 import { BoardIcon } from "./tools";
 import { type BoardHost } from "./types";
+import type { TableSight } from "../bindings";
 import type { FogExtra } from "./useFog";
+import { soloElements } from "./solo";
 import { type Ghost, Pace, ghostsOf, viewGhosts, viewWhy, visionOf } from "./vision";
 import { outlineImage, viewerImage } from "./visionDraw";
 import { type VisionStrings, visionStrings } from "./visionStrings";
@@ -87,8 +89,35 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const sight = host.sight;
   const gm = writable && host.tokens?.master() === true;
   const there = sight?.there() ?? false;
-  const runs = gm && there && (sight?.runs() ?? false);
-  const master = gm && there && (sight?.master() ?? false);
+  // Solo play (2026-11-18): a folder of this computer at no table; the host
+  // works out the sight, and its owner is the game master and the party.
+  const solo = !there && gm && host.solo?.there() === true;
+  const runs = gm && ((there && (sight?.runs() ?? false)) || solo);
+  const master = gm && ((there && (sight?.master() ?? false)) || solo);
+  const sceneEls = (): El[] => (api.current?.getSceneElements() ?? []) as unknown as El[];
+  /** A token's view (or, with none, the players' / the party's sight) of a
+   *  scene: the server's at a table, the host's in solo play. */
+  const look = async (s: VisionScene, token: string | null): Promise<Pick<TableSight, "cols" | "rows" | "step" | "covered" | "sight" | "ghosts"> | null> => {
+    if (there && sight) return sight.view(s.id, token);
+    if (solo && host.solo) return host.solo.sight(s.id, soloElements(sceneEls(), s.id, s.box), token, false);
+    return null;
+  };
+  // In solo play the views follow the tokens as they move (a server's
+  // room tells its own changes through `scenes`).
+  const [moved, setMoved] = useState(0);
+  useEffect(() => {
+    const a = api.current;
+    if (!ready || !a || !solo) return;
+    let was = "";
+    return a.onChange((els) => {
+      let sig = "";
+      for (const e of els) if (!e.isDeleted && e.type === "embeddable" && tokenOf(nodeData(e as unknown as El))) sig += `${e.id}:${Math.round(e.x)},${Math.round(e.y)};`;
+      if (sig !== was) {
+        was = sig;
+        setMoved((n) => n + 1);
+      }
+    });
+  }, [ready, api, solo]);
   const seeing = useMemo(() => scenes.filter((s) => visionOf(s.scene.rest) !== null), [scenes]);
   const [told, setTold] = useState("");
   const [tick, setTick] = useState(0);
@@ -111,7 +140,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   viewRef.current = view;
   const viewKey = viewing ? `${viewing.token}\n${viewing.scene.id}` : "";
   useEffect(() => {
-    if (!viewing || !sight) {
+    if (!viewing || (!sight && !solo)) {
       if (viewRef.current) setTold(vs.viewEnded);
       setView(null);
       return;
@@ -119,7 +148,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     let gone = false;
     const { token, scene } = viewing;
     const ask = async (): Promise<void> => {
-      const r = await sight.view(scene.id, token);
+      const r = await look(scene, token);
       if (gone) return;
       const got = r ? await viewerImage(r.cols, r.rows, r.covered, r.sight || null, true) : null;
       if (gone) return;
@@ -139,7 +168,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       gone = true;
       window.clearTimeout(t);
     };
-  }, [viewKey, scenes, doors, tick]);
+  }, [viewKey, scenes, doors, tick, moved]);
   useEffect(() => {
     if (!viewing) return;
     const key = (e: KeyboardEvent): void => {
@@ -154,7 +183,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const [outlines, setOutlines] = useState<Picture[]>([]);
   const outlineKey = runs && outlined ? seeing.map((s) => s.id).join("\n") : "";
   useEffect(() => {
-    if (!outlineKey || !sight) {
+    if (!outlineKey || (!sight && !solo)) {
       setOutlines((o) => (o.length ? [] : o));
       return;
     }
@@ -163,7 +192,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       void (async () => {
         const out: Picture[] = [];
         for (const s of seeing) {
-          const r = await sight.view(s.id, null);
+          const r = await look(s, null);
           const bits = r && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
           const image = r && bits ? outlineImage(r.cols, r.rows, bits) : null;
           if (r && image) out.push({ box: s.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image });
@@ -175,7 +204,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       gone = true;
       window.clearTimeout(t);
     };
-  }, [outlineKey, scenes, doors, tick]);
+  }, [outlineKey, scenes, doors, tick, moved]);
 
   // A player's ghosts, from what she was served.
   const served = useMemo(
@@ -253,8 +282,12 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const [asking, setAsking] = useState<{ kind: "reset" | "forget"; scene: string; name: string } | null>(null);
   const clear = (q: { kind: "reset" | "forget"; scene: string; name: string }): void => {
     setAsking(null);
-    if (!sight) return;
-    void (q.kind === "reset" ? sight.reset(q.scene) : sight.forget(q.scene)).then((n) => {
+    const done =
+      there && sight ? (q.kind === "reset" ? sight.reset(q.scene) : sight.forget(q.scene)) : solo && host.solo ? host.solo.clear(q.scene, { kind: q.kind }) : null;
+    if (!done) return;
+    void done.then((n) => {
+      // Jogar's Explorar asks again for what it draws.
+      if (solo) setMoved((x) => x + 1);
       say(n === null ? vs.failed : q.kind === "reset" ? vs.resetDone(q.name) : vs.forgetDone(q.name));
       setTick((x) => x + 1);
     });
@@ -262,7 +295,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const extra: FogExtra = (id) => {
     const s = scenes.find((x) => x.id === id);
     const more: MoreItem[] = [];
-    if (!s || !there || !runs) return { more, ask: null };
+    if (!s || !(there || solo) || !runs) return { more, ask: null };
     if (master) {
       more.push(
         { label: vs.reset, title: vs.resetTitle, run: () => setAsking({ kind: "reset", scene: s.id, name: s.name }), testId: "board-fog-reset" },
@@ -286,9 +319,11 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   };
 
   const removeGhost = (g: Ghost): void => {
-    if (!sight || !view) return;
+    if (!view) return;
     const who = g.name || vs.noName;
-    void sight.ghostRemove(view.scene, g.id).then((ok) => {
+    const done = there && sight ? sight.ghostRemove(view.scene, g.id) : solo && host.solo ? host.solo.clear(view.scene, { kind: "ghost", token: g.id }).then((n) => n !== null) : null;
+    if (!done) return;
+    void done.then((ok) => {
       say(ok ? vs.ghostRemoved(who) : vs.failed);
       setTick((x) => x + 1);
     });
