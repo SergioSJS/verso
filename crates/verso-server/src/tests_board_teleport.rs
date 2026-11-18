@@ -261,28 +261,44 @@ fn her_move_onto_a_point_lands_at_its_pair_and_a_two_way_link_never_loops() {
     });
 }
 
+/// Her answer without its request's number: what tells one answer from
+/// another.
+fn answer_of(v: &Value) -> String {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        o.remove("id");
+    }
+    v.to_string()
+}
+
 #[test]
-fn the_far_end_paused_or_unseen_refuses_plainly_and_the_token_stays() {
+fn a_hidden_point_whose_teleport_cannot_happen_is_a_plain_move() {
     crate::tests::block_on(async {
         let (mut m, gm) = staged(Value::Null).await;
-        // The vault is the game master's secret: blocked, not "not yours".
-        let (got, _) = step(&mut m.ana, (70, 490), 2).await;
-        assert!(refused(&got), "{got}");
-        assert_eq!(said(&got), BLOCKED, "{got}");
-        assert_eq!(gm_at(&mut m, &gm).await, at(70, 140));
+        // An ordinary square first: the answer to compare with.
+        let (plain, _) = step(&mut m.ana, (70, 210), 2).await;
+        assert!(plain.get("ok").is_some(), "{plain}");
+        // The vault is the game master's secret, behind a HIDDEN point: no
+        // refusal, no word — the token stands on the point, and her answer
+        // is byte for byte an ordinary square's (any other would tell her a
+        // point is there; the coordinator's word of 2026-11-18).
+        let (got, _) = step(&mut m.ana, (70, 490), 3).await;
+        assert_eq!(answer_of(&got), answer_of(&plain), "{got}");
+        for word in ["zqtp", "blocked", "paused", "vault", "Cofre"] {
+            assert!(!got.to_string().contains(word), "{word}: {got}");
+        }
+        assert_eq!(gm_at(&mut m, &gm).await, at(70, 490));
         // The crypt paused, behind a hidden point (Status 15, decided
-        // 2026-11-18): the token stands on the point, no teleport, and no
-        // word of a point or a pause reaches her.
+        // 2026-11-18): the same — it stands on the point.
         pause(&mut m, "crypt", true).await;
-        let (got, _) = step(&mut m.ana, (70, 350), 2).await;
-        assert!(got.get("ok").is_some(), "{got}");
-        assert!(!got.to_string().contains("paused"), "{got}");
+        let (got, _) = step(&mut m.ana, (70, 350), 4).await;
+        assert_eq!(answer_of(&got), answer_of(&plain), "{got}");
         assert_eq!(gm_at(&mut m, &gm).await, at(70, 350));
         // Going on: a move onto the point again lands in the crypt.
         pause(&mut m, "crypt", false).await;
-        let (got, _) = step(&mut m.ana, (70, 280), 3).await;
+        let (got, _) = step(&mut m.ana, (70, 280), 5).await;
         assert!(got.get("ok").is_some(), "{got}");
-        let (got, _) = step(&mut m.ana, (70, 350), 4).await;
+        let (got, _) = step(&mut m.ana, (70, 350), 6).await;
         assert!(got.get("ok").is_some(), "{got}");
         assert_eq!(gm_at(&mut m, &gm).await, at(2070, 70));
     });

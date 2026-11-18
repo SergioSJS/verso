@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** um ponto de teleporte escondido cujo outro lado não pode ser alcançado agora responde ao movimento da jogadora exatamente como uma casa comum (o token fica em cima dele), então nada conta a ela que há um ponto ali.
 - **O token de um personagem de jogador** é criado também com a imagem de token da ficha como imagem pública, então quem não lê a ficha vê a imagem em vez de uma inicial; uma nota que a mesa só lê não ganha mais nome público.
 - **Corrigido:** *Onde estão* diz a cena primeiro, e o board só quando é outro, então a cena não é mais cortada; a pergunta ao soltar uma nota diz *Token, cartão ou alfinete?* quando oferece o alfinete; os botões dela, o *Voltar* e o fechar do chamado e o *Desfazer* de um token removido mostram os ícones do app; a linha "Porta fechada." de uma porta some na sua próxima ação.
 - **A figura do mapa longe dos jogadores numa cena com visão dos tokens:** ligar a visão, ou abrir Jogar numa cena assim cujo mapa a mesa ainda abre na pasta, pergunta se deve esconder a figura (“Não vê” para a mesa); enquanto ela não for escondida, Preparar mostra um aviso com **Esconder a figura**.

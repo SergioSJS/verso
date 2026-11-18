@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** a hidden teleport point whose other end cannot be reached now answers a player's move exactly as an ordinary square does (the token stands on it), so nothing tells her a point is there.
 - **A player character's token** is made with its sheet's token picture as its public picture too, so players who cannot read the sheet see the picture instead of an initial; a note the table only reads no longer gets a public name.
 - **Fixed:** *Where everyone is* names the scene first, and its board only when it is another, so the scene is no longer cut; the drop's question says *Token, card or pin?* when it offers a pin; its buttons, the call's *Back* and close, and a removed token's *Undo* show the app's icons; a door's "Door shut." line goes away at your next action.
 - **A map picture kept from the players in a scene with token vision:** turning vision on, or opening Play on such a scene whose map the table can still open in the folder, asks to hide the picture ("Does not see" for the table); until it is hidden, Prepare shows a warning with **Hide the picture**.

@@ -114,13 +114,14 @@ describe("a judged move onto a point (Status 15 and the gate of 2026-11-18)", ()
     assert.equal(tp.moveFar(false, scenes, from(shown.to), shown.to, none), null);
     assert.deepEqual(tp.moveFar(true, scenes, from(shown.to), shown.to, none), { kind: "lands", rect: shown.landing.rect });
   });
-  test("its far end paused: a shown point names the scene, a hidden one lets the token stand", () => {
+  test("its far end paused: a shown point names the scene; a hidden one answers as an ordinary square", () => {
     const paused = (s) => s === shown.landing.scene || s === hidden.landing.scene;
     assert.deepEqual(tp.moveFar(true, scenes, from(shown.to), shown.to, paused), { kind: "paused", scene: shown.landing.scene });
+    // A hidden point whose teleport cannot happen: byte for byte a plain move's answer.
     const stands = tp.moveFar(true, scenes, from(hidden.to), hidden.to, paused);
-    assert.deepEqual(stands, { kind: "stands" });
-    // No point id, no scene, no "paused" in what a hidden point answers.
-    assert.ok(!/tp-|paused|s-/.test(JSON.stringify(stands)));
+    const plain = tp.moveFar(true, scenes, [0, 630, 70, 700], [70, 630, 140, 700], paused);
+    assert.equal(tp.landing(scenes, [70, 630, 140, 700]), null, "an ordinary square");
+    assert.equal(JSON.stringify(stands), JSON.stringify(plain));
   });
 });
 

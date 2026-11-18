@@ -593,19 +593,23 @@ pub fn check_with(
             let scenes = judged_in.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
             verso_core::board_move::judge_move(scenes, &from, &to, m.play)
                 .map_err(verso_core::board_move::Refused::words)?;
-            // A move onto a teleport point (ADR 0121 item 21, T14): a far
-            // end in a scene she does not see refuses it with the plain
-            // answer. Its far end paused (Status 15, decided 2026-11-18): a
-            // shown point refuses it, the scene named
-            // (`collab_players::refused_move`); a hidden point lets the
-            // token stand on it, no teleport and no word
-            // (`collab_players_moves::landed` leaves it). Taken, the room
-            // puts it at the far end (`collab_players_moves::teleported`).
-            if let Some(l) = verso_core::board_teleport::landing_after(scenes, &from, &to) {
+            // A move onto a teleport point (ADR 0121 item 21, T14) whose
+            // teleport cannot happen, for any reason (Status 15, decided
+            // 2026-11-18; the far end unseen, the coordinator's word of the
+            // same day): only a SHOWN point explains a refusal — its far end
+            // in a scene she does not see, the plain answer; paused, the
+            // scene named (`collab_players.rs`). A HIDDEN point is a plain
+            // move onto its square, no refusal and no word: any answer
+            // would tell her a point is there (`collab_players_moves::landed`
+            // leaves it). Taken, the room puts it at the far end
+            // (`collab_players_moves::teleported`).
+            if let Some(l) = verso_core::board_teleport::landing_after(scenes, &from, &to)
+                && l.shown
+            {
                 if unseen(&l.scene) {
                     return Err(verso_core::board_move::BLOCKED);
                 }
-                if l.shown && (m.play.paused)(&l.scene) {
+                if (m.play.paused)(&l.scene) {
                     return Err(verso_core::board_move::PAUSED_THERE);
                 }
             }

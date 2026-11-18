@@ -1235,7 +1235,10 @@ pub(super) fn update(
         }
     }
     // Her moves onto a teleport point (ADR 0121 T14), read as judged.
-    let landed = moves::landed(judge.as_ref(), &ops_room, &room_held.0);
+    let unseen = |id: &str| {
+        sh.sight.unseen(id) || matches!(sh.disk.class.get(id), Some(Class::Locked | Class::Gone))
+    };
+    let landed = moves::landed(judge.as_ref(), &ops_room, &room_held.0, &unseen);
     // Taken: into the shadow, and — the player's own — into the room.
     let taken = super::decode(bytes)?;
     if !matches!(

@@ -208,7 +208,9 @@ pub(super) fn stamped(
 }
 
 /// Where each of a table player's judged moves onto a teleport point lands
-/// (ADR 0121 item 21, T14), by the token's id: the far end's corner. Read
+/// (ADR 0121 item 21, T14), by the token's id: the far end's corner; none
+/// whose far end is paused or in a scene she does not see (`unseen`, as the
+/// check reads it), the token then standing on the point. Read
 /// from the room as it was when the edit was judged (`room`), for the puts
 /// the check judged (`ops`); with no judge (a share's window, a seeding),
 /// none — only a table player's moves are hers to teleport.
@@ -216,6 +218,7 @@ pub(super) fn landed(
     judge: Option<&Judge>,
     ops: &[crate::board_sight::Op],
     room: &Entries,
+    unseen: &dyn Fn(&str) -> bool,
 ) -> BTreeMap<String, [f64; 2]> {
     let mut out = BTreeMap::new();
     if judge.is_none() {
@@ -231,7 +234,10 @@ pub(super) fn landed(
         };
         let s = scenes.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
         if let Some(l) = verso_core::board_teleport::landing_after(s, &from, &to)
+            // Its teleport cannot happen (a hidden point; a shown one was
+            // refused by the check): the token stands on the point.
             && !judge.is_some_and(|j| j.paused(&l.scene))
+            && !unseen(&l.scene)
             && let Some((id, _, _)) = crate::board_sight::key_of(k)
         {
             out.insert(id.to_owned(), [l.rect[0], l.rect[1]]);

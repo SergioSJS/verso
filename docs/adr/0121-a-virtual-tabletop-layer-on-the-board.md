@@ -3633,8 +3633,15 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     the window names it as its own scenes name it, *"Torre está pausada
     pelo mestre."*; an older window reads it as its plain "paused"); a
     **hidden** point is taken as a plain move, the room does not teleport it
-    (`landed`), and nothing in the answer names a point or a pause. A far
-    end in a scene she does not see stays a plain "blocked". The core's
+    (`landed`), and nothing in the answer names a point or a pause. **A
+    hidden point whose teleport cannot happen for any reason** (its far end
+    paused, or in a scene she does not see; the coordinator's word of
+    2026-11-18: a "blocked" there told her a hidden point was there) is a
+    plain move onto its square: no refusal, no word, and her answer byte
+    for byte an ordinary square's (`landed` takes the check's `unseen`; the
+    window's `farEnd` answers null, as for a plain move). Only a shown
+    point explains a refusal: its far end unseen, "blocked"; paused, the
+    scene named. The core's
     `Landing` carries whether its point is shown (the shared vectors too);
     the window's judge (`teleports.ts`, `moveFar`) gives the same three
     answers for the game master's and solo play's moves. The game master's

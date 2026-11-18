@@ -89,15 +89,16 @@ export function landingAfter(scenes: readonly TpScene[], from: Rect, to: Rect): 
 
 /** What a judged move onto a point does (as the server: ADR 0121 Status
  *  15, decided 2026-11-18): it lands at the far end; or, the far end's
- *  scene paused, a shown point refuses the move naming that scene and a
- *  hidden one lets the token stand on it (no teleport, no word). Null: a
- *  plain move. */
-export type Far = { kind: "lands"; rect: Rect } | { kind: "paused"; scene: string } | { kind: "stands" } | null;
+ *  scene paused, a shown point refuses the move naming that scene. A
+ *  hidden point whose teleport cannot happen is a plain move onto its
+ *  square, the same answer as an ordinary square's (null): only a shown
+ *  point explains a refusal. Null: a plain move. */
+export type Far = { kind: "lands"; rect: Rect } | { kind: "paused"; scene: string } | null;
 
 export function farEnd(l: Landing | null, paused: (scene: string) => boolean): Far {
   if (!l) return null;
   if (!paused(l.scene)) return { kind: "lands", rect: l.rect };
-  return l.shown ? { kind: "paused", scene: l.scene } : { kind: "stands" };
+  return l.shown ? { kind: "paused", scene: l.scene } : null;
 }
 
 /** A move of the game master's window (or solo play) from `from` to `to`:
