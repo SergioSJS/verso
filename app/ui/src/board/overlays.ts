@@ -85,7 +85,10 @@ export function useOverlays(
         let aboveBounds: [number, number, number, number] | null = null;
         for (let j = i + 1; j < els.length; j++) {
           const o = els[j]!;
-          if (o.type === "embeddable" || o.type === "iframe" || o.type === "frame" || o.type === "magicframe") continue;
+          // A fog stroke (an invisible item) is never drawn: in the picture
+          // it only widened the box — six copies over a scene's cards, drawn
+          // in the wrong place on a phone (the real-server QA, M7).
+          if (o.type === "embeddable" || o.type === "iframe" || o.type === "frame" || o.type === "magicframe" || isFogItem(o)) continue;
           const [ox0, oy0, ox1, oy1] = bounds[j]!;
           if (ox1 < cx0 || ox0 > cx1 || oy1 < cy0 || oy0 > cy1) continue;
           above.push(o);
