@@ -239,7 +239,10 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
 
    `[PROPOSED]` **How painted fog and sight combine** (N-B4; his to confirm
    before T12): a cell or element is shown to a player when it is **not
-   covered by the painted fog and (in sight or explored)**.
+   covered by the painted fog and (in sight or explored)**. **DECIDED 2026-11-18 by the maintainer, replacing 2026-11-17** (the maintainer: *"a névoa pintada vencer a visão não faz sentido"*):
+   **shown = in sight now, or explored, or what his painted fog leaves
+   revealed** — painted cover does not hide what a token sees; it covers
+   only what no token sees nor explored (Status 11; item 10).
 
    **An equal projection sends nothing** (N-I5): a change that leaves an
    element's projection equal produces **no message, no new version and no
@@ -1487,7 +1490,16 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    exist), "cover all", "reveal all"; half-transparent to the game master,
    solid to players, "view as a player" (0110 item 13). **Fog applies to
    every reader who is not the game master**: table players, share readers
-   and editors, link readers (every role: item 22).
+   and editors, link readers (every role: item 22). **In a scene with
+   vision** (item 10), **DECIDED 2026-11-18 by the maintainer, replacing 2026-11-17** (the maintainer: *"a névoa pintada vencer a visão não faz sentido"*): a reader is shown what is in sight now,
+   what was explored, and what the painted fog leaves revealed — painted
+   cover never hides what a token sees; it matters only where no token sees
+   nor explored. A scene with vision he never painted starts covered, so
+   out of sight only what he painted revealed is shown (*chosen in the
+   code*, `[PROPOSED]`, his to confirm: otherwise turning vision on with no
+   painted fog would show the whole map, and *Explorar* with the quick
+   switch would show everything). In a scene without vision the painted
+   fog works as before.
    `[DECIDED 2026-11-15] Q13` **what "under fog" means for an element** (B2)
    — **as recommended** (the maintainer: *"sua sugestão"*). The first
    draft's *"wholly under fog is Gone"* served whole everything only partly
@@ -2178,15 +2190,20 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     it touches (512 kept, 24 MB at most). Triangular expansion stays in
     reserve. `darkvision` is T13's seam: read there, ignored here.
 
-    *The projection* (Status 11 as decided: shown = not painted-covered and
-    (in sight or explored)): `Fogs::of_seen` lays a viewer's `Eyes` (per
+    *The projection* (Status 11 as decided 2026-11-17: shown = not
+    painted-covered and (in sight or explored); DECIDED 2026-11-18 by the maintainer, replacing 2026-11-17 (the maintainer: *"a névoa pintada vencer a visão não faz sentido"*): shown = in sight now, or explored, or
+    not painted-covered; built the same day, `board_vision::covered_of`):
+    `Fogs::of_seen` lays a viewer's `Eyes` (per
     scene: the squares in sight now, in sight or explored, her ghosts) on
     the painted fog: the scene's node is served the squares covered to her
-    (painted, or neither in sight nor explored — her map's tiles masked by
-    the same, item 9), with `"sight"` (her squares in sight now, the same
+    (painted and neither in sight nor explored — her map's tiles masked by
+    the same, item 9; a scene with vision never painted starts covered, item
+    8), with `"sight"` (her squares in sight now, the same
     encoding) and `"ghosts"`; **a token** (not her own) is served only while
-    its centre's square is in sight now and it touches no painted square;
-    **his other items** only while they lie wholly in sight now; **a players'
+    its centre's square is in sight now, painted or not (an area he
+    revealed, like explored, shows the map, never a token);
+    **his other items** only while they lie wholly in sight now, painted or
+    not; **a players'
     annotation** (T10b's author stamp) while it lies wholly in what she is
     shown. The scene's `vision` is served cut to its three settings
     (`canvas_scene::PUBLIC_VISION_KEYS`); a token's never. **With no eyes**
@@ -2204,7 +2221,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     (`table_explored`) and ghosts. Memory is written only as a room's
     shadows are made or follow a change (never on a read path), a square
     only when wholly in sight. **A ghost** is made when a token served to a
-    unit (centre in sight, no painted square, not secret, with a face)
+    unit (centre in sight, painted or not since 2026-11-18, not secret, with a face)
     leaves that sight while it exists and is not secret: its id, its box
     then and its face then (name, picture, size); it goes when its place is
     in sight again, by *Reset fog*, or by the game master's hand. Every path
@@ -2347,9 +2364,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     Ver tudo* in Jogar's own layer (the board's lay under the hidden
     canvas); the painted veil is not drawn under a token view (its squares
     hold the painted fog already); the chip says why a view shows nothing —
-    the token sees nothing (its range), or what it sees lies under the fog
-    he painted, which wins over sight (Status 11; the QA world's *cover
-    all* did exactly that). *Visão dos jogadores*, the players' sight
+    the token sees nothing (its range); its second reason, *what it sees
+    lies under the fog he painted, which wins over sight* (the QA world's
+    *cover all* did exactly that), went with Status 11 as DECIDED 2026-11-18 by the maintainer, replacing 2026-11-17 (the maintainer: *"a névoa pintada vencer a visão não faz sentido"*): his painted fog no longer hides what a token sees. *Visão dos jogadores*, the players' sight
     outlined, is a switch on the table's bar in both modes.
 
     **Solo and local play.** `[DECIDED 2026-11-18]` (the maintainer:
@@ -2370,7 +2387,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     and fog strokes — nothing else of the board is sent), a scene id, an
     optional token and a memory: *explore* (the party's sight, the memory
     written), a token's view, or the party's outline (nothing written). The
-    rules are the server's (Status 11; ghosts as item 10; doors as the file
+    rules are the server's (Status 11 as decided 2026-11-18: covered is painted and neither in sight nor explored; ghosts as item 10; doors as the file
     starts them, a local folder keeping a door's state in its file).
     *The store*: `verso_index::play`, a key→blob SQLite beside the index
     (`<index>.play`, 0600, as the fog's tiles), keyed (board, scene); not a
@@ -2401,7 +2418,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     with no public name (a game master names publicly what players must not
     know by its note: the monsters); a server ignores the mark (`who`
     decides there); (2) a token outside the party is drawn in Explorar
-    while its centre's square is in sight, touching no painted square and
+    while its centre's square is in sight, painted or not (2026-11-18), and
     not secret — no public face needed — and a ghost's face is its public
     face, else its note's file name; (3) Explorar is on by default when a
     scene has vision, per window, not kept; (4) a scene whose size changed
@@ -3467,7 +3484,7 @@ in its item; nothing here is decided until he answers):
 | 8 | ~~The token maker's visuals~~ **Decided 2026-11-16**: as proposed (round crop, ring, a new file beside the note) | item 19 | T4b |
 | 9 | ~~Where the initiative list is kept~~ **Decided 2026-11-16**: the server's database per table; outside the tree locally | item 12 | T6 |
 | 10 | ~~Whether T11–T13 gate the V1 release~~ **DECIDED 2026-11-17**: the V1 release waits for every step, T8–T14 (the maintainer: *"precisam sim, todas as tarefas relacionadas tem que estar prontas"*) | Order and size; roadmap V.55 | — |
-| 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) **DECIDED 2026-11-17 as written** (the maintainer: *"vamos de recomendado"*): shown = not painted-covered and (in sight or explored); ghosts on by default with a per-scene switch, frozen at the moment a token left sight (id, cell, frozen public face), the game master may remove one ghost (N-M9). **Built 2026-11-17** (item 10, "As built (T12)") | items 1, 8, 15 | T12 |
+| 11 | How painted fog and sight combine (shown = not painted-covered and (in sight or explored)) and the ghosts' rules (id, cell, frozen public face; scope changes) **DECIDED 2026-11-17 as written** (the maintainer: *"vamos de recomendado"*): shown = not painted-covered and (in sight or explored) — the combination since replaced, below; ghosts on by default with a per-scene switch, frozen at the moment a token left sight (id, cell, frozen public face), the game master may remove one ghost (N-M9). **The combination DECIDED 2026-11-18 by the maintainer, replacing 2026-11-17** (the maintainer: *"a névoa pintada vencer a visão não faz sentido"*): in a scene with vision **shown = in sight now, or explored, or what the painted fog leaves revealed**; painted cover does not hide what a token sees, it covers only what no token sees nor explored; a scene without vision unchanged. *Chosen in the code*, `[PROPOSED]`, his to confirm: a scene with vision he never painted starts covered (out of sight only what he painted revealed is shown); a token and his items are still shown only by sight now (explored and revealed areas show the map). **Built 2026-11-17** (item 10, "As built (T12)"); **the 2026-11-18 rule built the same day** (`board_vision::covered_of`; item 10, "The projection") | items 1, 8, 15 | T12 |
 | 12 | What a later grant of a sheet inherits under *per token* (the token's memory, or nothing) (`[OPEN]`) **DECIDED 2026-11-17: the token's memory is inherited** (the memory is the character's; the Access dialog says so). **Built 2026-11-17** (the unit `t:<token>`; item 10, "As built (T12)") | item 8 | T12 |
 | 13 | ~~Unknown non-`verso` node keys (another program's) not served to players — a visible change~~ **Decided 2026-11-16**: not served, an allowlist everywhere failing closed; built (item 1, T0) | item 1 | T0 merges |
 | 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*); built in T9 | item 7 | T9 |
