@@ -1,0 +1,65 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Where a token goes (ADR 0121 item 4): the scene whose box holds a point,
+// and a token's box there — its side in cells of the scene's grid, centred
+// on the point and snapped to the grid when the scene snaps. The same for
+// "Tornar token" on a card (tokenLayer.tsx) and for a note dropped on a
+// scene and made a token at once (dropActions.ts). Pure: no Excalidraw.
+
+import { type CanvasNode, type El, nodeData } from "./model";
+import { type Box, type Grid, sceneOf, snapBox } from "./scene";
+import { type Token, tokenSide, withToken } from "./token";
+
+type Frame = { type: string; isDeleted?: boolean; x: number; y: number; width: number; height: number };
+
+const within = (p: { x: number; y: number }, b: Box): boolean => p.x >= b.x && p.y >= b.y && p.x <= b.x + b.width && p.y <= b.y + b.height;
+
+/** The scene frame whose box holds the point (the first in the board's
+ *  order), with its grid when it has one; null outside every scene. */
+export function sceneAtPoint(els: readonly Frame[], p: { x: number; y: number }, lang: string): { id: string; grid: Grid | null; box: Box } | null {
+  for (const f of els) {
+    if (f.isDeleted || f.type !== "frame") continue;
+    const sc = sceneOf(nodeData(f as unknown as El), lang);
+    const box = { x: f.x, y: f.y, width: f.width, height: f.height };
+    if (sc && within(p, box)) return { id: String((f as unknown as El).id), grid: sc.grid, box };
+  }
+  return null;
+}
+
+/** The grid of the scene whose box holds the point, if it has one. */
+export function gridAt(els: readonly Frame[], p: { x: number; y: number }, lang: string): { grid: Grid; box: Box } | null {
+  for (const f of els) {
+    if (f.isDeleted || f.type !== "frame") continue;
+    const sc = sceneOf(nodeData(f as unknown as El), lang);
+    const box = { x: f.x, y: f.y, width: f.width, height: f.height };
+    if (sc?.grid && within(p, box)) return { grid: sc.grid, box };
+  }
+  return null;
+}
+
+/** A token's box of `size` cells centred on `centre`: held to the cells of
+ *  the scene's grid there when it snaps (rounded to the hundredth). */
+export function tokenBox(els: readonly Frame[], centre: { x: number; y: number }, size: number, lang: string): Box {
+  const at = gridAt(els, centre, lang);
+  const side = tokenSide(size, at?.grid ?? null);
+  let box = { x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side };
+  if (at?.grid.snap) {
+    const to = snapBox(at.grid, { ...box, x: box.x - at.box.x, y: box.y - at.box.y });
+    box = { ...box, x: Math.round((to.x + at.box.x) * 100) / 100, y: Math.round((to.y + at.box.y) * 100) / 100 };
+  }
+  return box;
+}
+
+/** The token "Tornar token" makes: one cell, no face yet. */
+export const NEW_TOKEN: Token = { size: 1, rest: {} };
+
+/** A note's card made a token where it lies, as "Tornar token" makes it:
+ *  marked a token of one cell, its box sized and snapped to the scene's
+ *  grid about the card's centre. */
+export function asNewToken(node: CanvasNode, els: readonly Frame[], lang: string): CanvasNode {
+  const centre = { x: node.x + node.width / 2, y: node.y + node.height / 2 };
+  const box = tokenBox(els, centre, NEW_TOKEN.size, lang);
+  return { ...withToken(node, { ...NEW_TOKEN, rest: {} }), ...box };
+}

@@ -7,11 +7,18 @@
 // shown by a file card, a note dropped on a map is pinned there (ADR 0090),
 // and a text card is put where a roll block was dropped. Each is one change of
 // the scene. The staircase counter is a ref the component holds (hook rules).
+// Notes dropped on a scene are asked "Token ou cartão?" once for the drop
+// (ADR 0121 P1-6): a token made at once (one change), a card, or a pin.
 
 import type { ClipboardEvent, DragEvent, RefObject } from "react";
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import { type DropChoice } from "./dropAsk";
+import { dropAskStrings } from "./dropAskStrings";
 import { imageFileName } from "./imageRoute";
 import { mapAt } from "./maps";
+import { noteName } from "./token";
+import { asNewToken, sceneAtPoint } from "./tokenPlace";
+import { tokenStrings } from "./tokenStrings";
 import { type CanvasNode, type El, newNode } from "./model";
 import { ext, IMAGE } from "../paths";
 import { audioTarget } from "../audio/state";
@@ -23,17 +30,24 @@ export type DropDeps = {
   api: RefObject<Api | null>;
   host: BoardHost;
   center: () => [number, number];
-  add: (node: CanvasNode) => void;
+  /** Put cards on the board, one change of the scene for them all. */
+  add: (node: CanvasNode | CanvasNode[]) => void;
   byId: (id: string) => El | undefined;
   /** Pin a note on a map (the map commands, built after these). */
   pin: (path: string, at: [number, number], target: never) => void;
   /** Where the staircase of several files stands (kept across renders). */
-  stair: RefObject<{ busy: number; next: number }>;
+  stair: RefObject<{ busy: number; next: number; batch?: Dropped[] }>;
+  /** The question for notes dropped on a scene (tokenLayer.tsx), when this
+   *  window makes tokens; null otherwise (a card or a pin, as before). */
+  ask: () => ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null;
   /** The user acted on the board: the view is theirs from now on. */
   touched: RefObject<boolean>;
 };
 
-export function dropActions({ api, host, center, add, byId, pin, stair, touched }: DropDeps) {
+/** A note dropped on a scene, waiting for the drop's answer. */
+type Dropped = { path: string; x: number; y: number };
+
+export function dropActions({ api, host, center, add, byId, pin, stair, touched, ask }: DropDeps) {
   const s = host.strings;
   // A picture or PDF dropped or pasted from outside is copied into the
   // folder (beside the board, in the attachments folder) and shown by a
@@ -63,8 +77,55 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched 
       img.src = host.fileSrc(path);
     });
   };
+  const sceneEls = (): El[] => (api.current?.getSceneElements() ?? []) as unknown as El[];
+  // The notes of one drop (the file list hands them one by one, in one
+  // task) asked once, then put where they fell, a step apart: a cell of
+  // the scene's grid for tokens, so that they do not snap onto one cell.
+  const answer = async (items: Dropped[]): Promise<void> => {
+    const q = ask();
+    const first = items[0];
+    if (!q || !first) return;
+    const els = sceneEls();
+    const onMap = mapAt(els, first.x, first.y);
+    const choice = await q(items.map((d) => noteName(d.path)), onMap !== undefined);
+    if (!choice) return;
+    touched.current = true;
+    const now = sceneEls();
+    if (choice === "pin") {
+      items.forEach((d, i) => {
+        const m = mapAt(now, d.x, d.y);
+        const target = m ? byId(m.id) : undefined;
+        if (target) pin(d.path, [d.x + i * 32, d.y + i * 32], target as never);
+        else add(newNode("file", d.path, [d.x + i * 32, d.y + i * 32], randomId()));
+      });
+      return;
+    }
+    const step = (d: Dropped): number => (choice === "token" ? (sceneAtPoint(now, d, host.lang)?.grid?.size ?? 70) : 32);
+    const nodes = items.map((d, i) => {
+      const node = newNode("file", d.path, [d.x + i * step(d), d.y], randomId());
+      return choice === "token" ? asNewToken(node, now, host.lang) : node;
+    });
+    add(nodes);
+    if (choice === "token") {
+      host.status(nodes.length === 1 ? tokenStrings(host.lang).tokenMade(noteName(first.path)) : dropAskStrings(host.lang).madeMany(nodes.length));
+    }
+  };
   const addPath = async (path: string, clientX?: number, clientY?: number, nth = 0): Promise<void> => {
     const [x, y] = sceneAt(clientX, clientY);
+    // A note dropped on a scene: its question, once for the drop (P1-6).
+    if (ext(path) === "md" && ask() && sceneAtPoint(sceneEls(), { x, y }, host.lang)) {
+      const st = stair.current!;
+      if (!st.batch) {
+        const batch: Dropped[] = [];
+        st.batch = batch;
+        window.setTimeout(() => {
+          if (stair.current?.batch === batch) stair.current.batch = undefined;
+          void answer(batch);
+        }, 0);
+      }
+      st.batch.push({ path, x, y });
+      return;
+    }
     // A note dropped on a map is pinned there (ADR 0090 item 3).
     const onMap = ext(path) === "md" ? mapAt((api.current?.getSceneElements() ?? []) as unknown as El[], x, y) : undefined;
     const target = onMap ? byId(onMap.id) : undefined;

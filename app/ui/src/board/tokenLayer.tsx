@@ -16,10 +16,12 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type CSSProperties, type JSX, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./model";
-import { type Box, type Grid, sceneOf, snapBox } from "./scene";
+import { type Box, sceneOf } from "./scene";
+import { tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
-import { type BarState, type Token, MAX_SIZE, MIN_SIZE, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokenSide, tokensOf, withToken } from "./token";
+import { type BarState, type Token, MAX_SIZE, MIN_SIZE, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
+import { type DropChoice, useDropAsk } from "./dropAsk";
 import { TokenMaker } from "./tokenMakerDialog";
 import { TokenPanel } from "./tokenPanel";
 import { tokenPanelStrings } from "./tokenPanelStrings";
@@ -42,17 +44,6 @@ const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 
 const asEl = (e: ExcalidrawElement): El => e as unknown as El;
 const within = (p: { x: number; y: number }, b: Box): boolean => p.x >= b.x && p.y >= b.y && p.x <= b.x + b.width && p.y <= b.y + b.height;
-
-/** The grid of the scene whose box holds the point, if it has one. */
-function gridAt(els: readonly ExcalidrawElement[], p: { x: number; y: number }, lang: string): { grid: Grid; box: Box } | null {
-  for (const f of els) {
-    if (f.isDeleted || f.type !== "frame") continue;
-    const sc = sceneOf(nodeData(asEl(f)), lang);
-    const box = { x: f.x, y: f.y, width: f.width, height: f.height };
-    if (sc?.grid && within(p, box)) return { grid: sc.grid, box };
-  }
-  return null;
-}
 
 /** The unit and the walls of the scene whose box holds the point, for a
  *  token's vision (T12): its grid's unit ("" with none), its walls. */
@@ -86,9 +77,11 @@ type Deps = {
 /** Where and how the play view shows a token's panel. */
 export type PanelExtra = { aside?: boolean; onClose?: () => void; style?: CSSProperties; className?: string | undefined; fogged?: boolean; panelRef?: (e: HTMLElement | null) => void };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
+  // Notes dropped on a scene: "Token ou cartão?" (P1-6), asked by the window that makes tokens.
+  const asker = useDropAsk(host.lang);
   const [open, setOpen] = useState<string | null>(null);
   // The token maker (item 19), over the token's dialog, which keeps what was typed in it.
   const [making, setMaking] = useState<string | null>(null);
@@ -113,14 +106,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         const drawn = nodeElement(canvas);
         const look = { strokeColor: drawn.strokeColor, backgroundColor: drawn.backgroundColor };
         if (!place || !t) return newElementWith(e, { customData: { ...(e.customData ?? {}), canvas }, ...look } as never);
-        const centre = { x: e.x + e.width / 2, y: e.y + e.height / 2 };
-        const at = gridAt(a.getSceneElements(), centre, host.lang);
-        const side = tokenSide(t.size, at?.grid ?? null);
-        let box = { x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side };
-        if (at?.grid.snap) {
-          const to = snapBox(at.grid, { ...box, x: box.x - at.box.x, y: box.y - at.box.y });
-          box = { ...box, x: Math.round((to.x + at.box.x) * 100) / 100, y: Math.round((to.y + at.box.y) * 100) / 100 };
-        }
+        const box = tokenBox(a.getSceneElements(), { x: e.x + e.width / 2, y: e.y + e.height / 2 }, t.size, host.lang);
         return newElementWith(e, { ...box, customData: { ...(e.customData ?? {}), canvas }, ...look } as never);
       }),
       captureUpdate: capture === "now" ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.NEVER,
@@ -347,7 +333,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       </>
     ) : null;
   const ring = tokenPanel ? <span className="board-token-ring" ref={ringEl} aria-hidden="true" data-testid="board-token-ring" /> : null;
-  return { tools, dialog: tokenPanel || dialog || maker ? <>{ring}{tokenPanel}{dialog}{!dialog && maker}</> : null, panel, picked: tokenPanel !== null, panelFor };
+  const shown = tokenPanel || dialog || maker || asker.dialog;
+  return { tools, dialog: shown ? <>{ring}{tokenPanel}{dialog}{!dialog && maker}{asker.dialog}</> : null, panel, picked: tokenPanel !== null, panelFor, ask: master ? asker.ask : null };
 }
 
 function TokenDialog({ ts, ms, onMake, vision, host, name, token, onApply, onUnmake, onClose }: { ts: TokenStrings; ms: MakerStrings; onMake: (() => void) | null; vision: { vs: VisionStrings; unit: string; walls: number }; host: BoardHost; name: string; token: Token; onApply: (t: Token) => void; onUnmake: () => void; onClose: () => void }): JSX.Element {

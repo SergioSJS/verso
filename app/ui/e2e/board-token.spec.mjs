@@ -127,3 +127,94 @@ for (const size of [null, { width: 390, height: 844 }]) {
     });
   });
 }
+
+// A note dropped on a scene (ADR 0121 P1-6, the maintainer's test of
+// 2026-11-18: a note dropped on the scene's map became a pin). Asked "Token
+// ou cartão?": a token at once, held to the cells, one step of ⌘Z; Esc puts
+// nothing; outside every scene a card, unasked; on a scene's map the pin
+// is a choice.
+test.describe("a note dropped on a scene", () => {
+  const ANA = "# Ana\n";
+  const FAR = { id: "longe", type: "text", text: "Longe", x: 1100, y: 300, width: 200, height: 60 };
+  const MAP = { id: "mapa", type: "file", file: "Mapa.png", x: 0, y: 0, width: 700, height: 700, verso: { map: true } };
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEgAF/QualzQAAAABJRU5ErkJggg==";
+  async function openWith(app, nodes) {
+    await app.open("");
+    await app.page.evaluate((b) => window.__harness.core.put("Mapa.png", Uint8Array.from(atob(b), (c) => c.charCodeAt(0))), PNG);
+    await app.writeOutside("Ana.md", ANA);
+    await app.writeOutside("Cena.canvas", layout({ nodes, edges: [] }));
+    await app.folderChanged(["Ana.md", "Cena.canvas"], true);
+    await expect(app.page.locator("#notes")).toContainText("Cena.canvas");
+    await app.quickOpen("Cena");
+    await app.boardReady();
+  }
+  async function dropAna(app, page, x, y) {
+    const row = page.locator('#notes li[data-path="Ana.md"]');
+    await row.scrollIntoViewIfNeeded();
+    const from = await row.boundingBox();
+    const to = await app.toPage(x, y);
+    await page.mouse.move(from.x + 20, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    await page.mouse.up();
+  }
+  const anaNodes = async (app) => (await nodesOf(app)).filter((n) => n.file === "Ana.md");
+
+  test("asked Token ou cartão?, Token focused: a token of one cell held to the cells, undone in one step", async ({ app, page }) => {
+    await openWith(app, [SCENE, FAR]);
+    await dropAna(app, page, 245, 245);
+    const ask = page.getByRole("dialog", { name: "Token ou cartão?" });
+    await expect(ask).toBeVisible();
+    await expect(ask).toContainText("Colocar «Ana» nesta cena como:");
+    await expect(page.getByTestId("board-drop-ask-token")).toBeFocused();
+    // No map under the drop: no pin offered.
+    await expect(page.getByTestId("board-drop-ask-pin")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(ask).toBeHidden();
+    await expect.poll(async () => (await anaNodes(app)).length, { timeout: 8000 }).toBe(1);
+    const [n] = await anaNodes(app);
+    expect(n.verso.token).toEqual({ size: 1 });
+    expect([n.width, n.height]).toEqual([70, 70]);
+    expect([n.x % 70, n.y % 70]).toEqual([0, 0]);
+    await expect(page.locator('[data-testid="board-token"]')).toHaveCount(1);
+    // One step of the history: ⌘Z takes the whole drop back.
+    await page.locator(".board-canvas .excalidraw").focus();
+    await app.key("Mod+z");
+    await expect.poll(async () => (await anaNodes(app)).length, { timeout: 8000 }).toBe(0);
+  });
+
+  test("Cartão puts a plain card; Esc puts nothing", async ({ app, page }) => {
+    await openWith(app, [SCENE, FAR]);
+    await dropAna(app, page, 245, 245);
+    await expect(page.getByTestId("board-drop-ask")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("board-drop-ask")).toBeHidden();
+    await page.waitForTimeout(400);
+    expect(await anaNodes(app)).toHaveLength(0);
+    await dropAna(app, page, 245, 245);
+    await page.getByTestId("board-drop-ask-card").click();
+    await expect.poll(async () => (await anaNodes(app)).length, { timeout: 8000 }).toBe(1);
+    expect((await anaNodes(app))[0].verso?.token).toBeUndefined();
+    expect((await anaNodes(app))[0].verso?.pin).toBeUndefined();
+  });
+
+  test("outside every scene a card, unasked", async ({ app, page }) => {
+    await openWith(app, [SCENE, FAR]);
+    await dropAna(app, page, 1200, 450);
+    await expect.poll(async () => (await anaNodes(app)).length, { timeout: 8000 }).toBe(1);
+    await expect(page.getByTestId("board-drop-ask")).toHaveCount(0);
+    expect((await anaNodes(app))[0].verso?.token).toBeUndefined();
+  });
+
+  test("on the scene's map Alfinete is offered and pins the note, as before", async ({ app, page }) => {
+    await openWith(app, [SCENE, MAP, FAR]);
+    await dropAna(app, page, 245, 245);
+    await expect(page.getByTestId("board-drop-ask-pin")).toBeVisible();
+    // Tab stays in the box: from Cancelar it comes back to Token.
+    await page.getByTestId("board-drop-ask-cancel").focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByTestId("board-drop-ask-token")).toBeFocused();
+    await page.getByTestId("board-drop-ask-pin").click();
+    await expect.poll(async () => (await anaNodes(app))[0]?.verso?.pin ?? null, { timeout: 8000 }).toBe(true);
+  });
+});

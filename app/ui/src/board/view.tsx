@@ -760,16 +760,16 @@ function Board({
   const writable = (t: EventTarget | null): boolean =>
     t instanceof HTMLElement && (t.isContentEditable || !!t.closest(".board-card-editor") || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button", "range"].includes(t.type)));
 
-  const add = (node: CanvasNode): void => {
+  const add = (node: CanvasNode | CanvasNode[]): void => {
     const a = api.current;
     if (!a) return;
     touched.current = true;
     focusBoard();
-    const [el] = restoreElements(toElements({ nodes: [node], edges: [] }) as never, null, { refreshDimensions: false });
-    if (!el) return;
+    const els = restoreElements(toElements({ nodes: ([] as CanvasNode[]).concat(node), edges: [] }) as never, null, { refreshDimensions: false });
+    if (els.length === 0) return;
     a.updateScene({
-      elements: [...a.getSceneElementsIncludingDeleted(), el],
-      appState: { selectedElementIds: { [el.id]: true } } as never,
+      elements: [...a.getSceneElementsIncludingDeleted(), ...els],
+      appState: { selectedElementIds: Object.fromEntries(els.map((e) => [e.id, true])) } as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
   };
@@ -779,7 +779,7 @@ function Board({
     if (path) add(newNode("file", path, center(), randomId()));
   };
   const stair = useRef({ busy: 0, next: 0 });
-  const drop = dropActions({ api, host, center, add, byId: (id) => byId(id), pin: (...a) => mapAct.pin(...a), stair, touched });
+  const drop = dropActions({ api, host, center, add, byId: (id) => byId(id), pin: (...a) => mapAct.pin(...a), stair, touched, ask: () => tok.ask });
   const { sceneAt, addPath, takeFiles, onFiles } = drop;
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const textCard = textCardActions({ api, host, locked: () => readOnly || asReader !== null, add, sceneAt, lastTap, touched });
