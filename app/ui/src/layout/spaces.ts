@@ -219,8 +219,21 @@ export function openNote(path: string, aside: boolean, fresh = false, preview = 
   if (afterRestore(() => void openNote(path, aside, fresh, preview))) return null;
   document.body.classList.remove("side-open");
   let pane = paneToOpenIn();
-  if (aside) pane = layout().split(pane, "row");
+  const beside = besidePlay(pane, path);
+  if (beside) pane = beside;
+  else if (aside) pane = layout().split(pane, "row");
   return pane.open(path, false, fresh, preview && !aside && !fresh);
+}
+/** A board in Jogar (ADR 0121 item 13) is never replaced by a note that
+ *  opens (the quick switcher, the search, the tree): its pane hands the
+ *  note to the pane beside it — another of the workspace not in Jogar, else
+ *  a new one — as Jogar's own "open beside" does (the maintainer,
+ *  2026-11-18). A board still takes its place (a call, "go there"). */
+function besidePlay(pane: Pane, path: string): Pane | null {
+  const playing = (p: Pane): boolean => p.active?.el.querySelector(".board-main[data-playing]") != null;
+  if (!playing(pane) || pane.active?.path === path || /\.canvas$/i.test(path)) return null;
+  const l = layout();
+  return l.panes().find((p) => p !== pane && !playing(p)) ?? l.split(pane, "row");
 }
 export function openFolder(path: string, preview = false): void {
   if (afterRestore(() => openFolder(path, preview))) return;
