@@ -5,12 +5,17 @@
 // Token vision's fields (ADR 0121 item 10, T12), the game master's: in a
 // scene's settings the switch, who shares sight (with the question that
 // says who gains what before the scope changes), live or on drop, and the
-// ghosts; in a token's dialog its range, angle and facing. Every field a
-// real control with its label, for the keyboard and a screen reader.
+// ghosts; in a token's dialog whether it gives sight, its range, angle and
+// facing, and who sees through it (decided 2026-11-18: the note's editors,
+// every player, chosen players, the game master alone). Every field a real
+// control with its label, for the keyboard and a screen reader.
 
 import { type JSX, useState } from "react";
-import { type SceneVision, type Scope, type TokenVision, DEFAULT_VISION, SCOPES, fieldNumber, heavy } from "./vision";
+import type { Grid } from "./scene";
+import type { Token } from "./token";
+import { type SceneVision, type Scope, type TokenVision, DEFAULT_VISION, SCOPES, fieldNumber, heavy, tokenVisionOf, withTokenVision } from "./vision";
 import { type VisionStrings } from "./visionStrings";
+import { type Who, WHO_KINDS, chosenOf, onRange, sightOn, toggled, whoOf, withSight, withWho } from "./visionWho";
 
 export type SceneVisionProps = {
   vs: VisionStrings;
@@ -81,16 +86,77 @@ export function ScopeAsk({ vs, to, onYes, onNo }: { vs: VisionStrings; to: Scope
 
 export type TokenVisionProps = {
   vs: VisionStrings;
-  value: TokenVision;
-  onChange: (v: TokenVision) => void;
+  token: Token;
+  onChange: (t: Token) => void;
   /** The scene grid's unit ("ft", "m"), or "" with no grid. */
   unit: string;
   /** The walls of the token's scene, for the heavy note. */
   walls: number;
+  /** The scene's grid, for the range a token is given when turned on. */
+  grid: Pick<Grid, "size" | "distance"> | null;
+  /** The table's players, for "Chosen players" (none outside a table). */
+  players: readonly { id: string; name: string }[];
 };
 
+/** A token's sight (the game master's): on or off, its range, angle and
+ *  facing (an empty range is unlimited), and who sees through it. */
+export function TokenVisionFields({ vs, token, onChange, unit, walls, grid, players }: TokenVisionProps): JSX.Element {
+  const on = sightOn(token);
+  const who = whoOf(token);
+  const start = onRange(grid);
+  return (
+    <fieldset className="board-scene-look" data-testid="board-token-vision">
+      <legend>{vs.tokenVision}</legend>
+      <small className="board-token-hint">{vs.tokenVisionHint}</small>
+      <label className="board-scene-check">
+        <input type="checkbox" checked={on} onChange={(e) => onChange(withSight(token, e.target.checked, start))} aria-describedby="token-vision-on-hint" data-testid="board-token-vision-on" /> {vs.sees}
+      </label>
+      <small className="board-scene-hint" id="token-vision-on-hint">
+        {vs.seesHint(`${start} ${unit || vs.unitsNone}`)}
+      </small>
+      {on && (
+        <>
+          <TokenReach key={String(on)} vs={vs} value={tokenVisionOf(token)} onChange={(v) => onChange(withWho(withTokenVision(token, v), who))} unit={unit} walls={walls} />
+          <fieldset className="board-scene-look" data-testid="board-token-vision-who">
+            <legend>{vs.who}</legend>
+            <small className="board-token-hint">{vs.whoHint}</small>
+            {WHO_KINDS.map((k) => (
+              <label key={k} className="board-scene-check">
+                <input
+                  type="radio"
+                  name="token-vision-who"
+                  value={k}
+                  checked={who.kind === k}
+                  onChange={() => onChange(withWho(token, k === "chosen" ? { kind: "chosen", ids: chosenOf(who) } : ({ kind: k } as Who)))}
+                  data-testid={`board-token-vision-who-${k}`}
+                />{" "}
+                {vs.whos[k]}
+              </label>
+            ))}
+            {who.kind === "chosen" && (
+              <div className="board-token-chosen" role="group" aria-label={vs.whos.chosen} data-testid="board-token-vision-chosen">
+                {players.length === 0 && <small className="board-token-hint">{vs.chosenNone}</small>}
+                {players.map((p) => (
+                  <label key={p.id} className="board-scene-check">
+                    <input type="checkbox" checked={who.ids.includes(p.id)} onChange={(e) => onChange(withWho(token, toggled(who, p.id, e.target.checked)))} data-testid={`board-token-vision-chosen-${p.id}`} /> {p.name}
+                  </label>
+                ))}
+                {players.length > 0 && who.ids.length === 0 && (
+                  <small className="board-token-hint" role="note">
+                    {vs.chosenNobody}
+                  </small>
+                )}
+              </div>
+            )}
+          </fieldset>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 /** A token's range, angle and facing: empty range is unlimited. */
-export function TokenVisionFields({ vs, value, onChange, unit, walls }: TokenVisionProps): JSX.Element {
+function TokenReach({ vs, value, onChange, unit, walls }: { vs: VisionStrings; value: TokenVision; onChange: (v: TokenVision) => void; unit: string; walls: number }): JSX.Element {
   const [range, setRange] = useState(value.range === null ? "" : String(value.range));
   const [angle, setAngle] = useState(String(value.angle));
   const [facing, setFacing] = useState(String(value.facing));
@@ -105,9 +171,7 @@ export function TokenVisionFields({ vs, value, onChange, unit, walls }: TokenVis
     });
   };
   return (
-    <fieldset className="board-scene-look" data-testid="board-token-vision">
-      <legend>{vs.tokenVision}</legend>
-      <small className="board-token-hint">{vs.tokenVisionHint}</small>
+    <>
       <label className="board-scene-field" htmlFor="token-vision-range">
         <span>{vs.range(unit || vs.unitsNone)}</span>
         <input
@@ -139,6 +203,6 @@ export function TokenVisionFields({ vs, value, onChange, unit, walls }: TokenVis
           {vs.heavy}
         </p>
       )}
-    </fieldset>
+    </>
   );
 }

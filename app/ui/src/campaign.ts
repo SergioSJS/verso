@@ -83,6 +83,15 @@ export function tablePlayers(): { id: string; name: string }[] {
   return status.players.map((p) => ({ id: p.id, name: p.name }));
 }
 
+/** The players of the table that holds `path` (an older server that does
+ *  not say where each plays: every player of the folder); none outside a
+ *  table. */
+export function tablePlayersAt(path: string): { id: string; name: string }[] {
+  const t = tableFor(path);
+  if (!t) return [];
+  return status.players.filter((p) => !p.roots || p.roots.length === 0 || p.roots.includes(t.root)).map((p) => ({ id: p.id, name: p.name }));
+}
+
 const names = (ids: string[]): string => {
   const list = ids.map((id) => status.players.find((p) => p.id === id)?.name ?? "").filter((n) => n !== "");
   try {

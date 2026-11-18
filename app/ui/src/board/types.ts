@@ -286,6 +286,9 @@ export type BoardHost = {
   };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;
+  /** The players of the board's table as its game master knows them, for
+   *  who sees through a token (ADR 0121 item 10); none outside a table. */
+  players?: () => { id: string; name: string }[];
   /** A table's secret pins (ADR 0110 item 14): to a player, the pins the
    *  game master revealed to them alone, drawn over the board (the server's
    *  answer, `table_pins`) and asked again when `heard` runs its callback; to
