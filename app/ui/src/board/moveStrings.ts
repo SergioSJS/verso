@@ -55,3 +55,9 @@ export function refusedMoveLine(why: string, lang: string): string | null {
   if (why.startsWith("paused")) return s.paused;
   return null;
 }
+
+/** Whether `text` is a refused move's line, in either language: the
+ *  status bar's copy of it is put away with the notice. */
+export function isRefusedMoveLine(text: string): boolean {
+  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused);
+}

@@ -19,7 +19,7 @@ await esbuild.build({
   logLevel: "error",
 });
 const m = await import("./.bundles/tokenMove/tokenMove.mjs");
-const { moveStrings, refusedMoveLine } = await import("./.bundles/tokenMove/moveStrings.mjs");
+const { moveStrings, refusedMoveLine, isRefusedMoveLine } = await import("./.bundles/tokenMove/moveStrings.mjs");
 
 const grid = (type, size = 70) => ({ type, size, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 1, width: 1 });
 const near = (a, b) => assert.ok(Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9, `${a} vs ${b}`);
@@ -132,4 +132,10 @@ test("the words, in both languages, never say where", () => {
   assert.equal(refusedMoveLine("blocked: the token cannot go there", "pt-BR"), pt.blocked);
   assert.equal(refusedMoveLine("paused: the game master paused the scene", "en"), en.paused);
   assert.equal(refusedMoveLine("a token is the game master's", "en"), null);
+});
+
+test("a refusal in the status bar is known in either language, any other line is not (it is put away with the notice)", () => {
+  for (const s of [moveStrings("pt-BR"), moveStrings("en")]) for (const k of ["blocked", "paused", "refused"]) assert.equal(isRefusedMoveLine(s[k]), true, s[k]);
+  assert.equal(isRefusedMoveLine(""), false);
+  assert.equal(isRefusedMoveLine("Porta aberta."), false);
 });

@@ -10,7 +10,11 @@
 // window. Esc, a press or leaving puts it away (WCAG 1.4.13). The
 // browser's own `title` is not used: it comes after a second and would
 // say the name twice; the button's name is its `aria-label`, and while the
-// tip is shown the line is its description.
+// tip is shown the line is its description. Only a pointer that moved onto
+// a button shows its tip (the maintainer's test of 2026-11-18: Jogar gave
+// way to Preparar under a resting pointer, and "Paredes" came up over the
+// Névoa tool just opened): a button that slid under a still pointer, as the
+// bar changed, says nothing.
 
 import { type FocusEvent, type JSX, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -18,10 +22,28 @@ import { createPortal } from "react-dom";
 /** How long a mouse rests before the tip shows (ms). */
 export const TIP_MS = 200;
 
+/** Whether the pointer's last move went anywhere: the browser also says a
+ *  pointer is over a button that slid under it, with no move. */
+let travelled = false;
+let lastAt: { x: number; y: number } | null = null;
+let heard = false;
+function hearPointer(): void {
+  if (heard || typeof document === "undefined") return;
+  heard = true;
+  document.addEventListener(
+    "pointermove",
+    (e) => {
+      travelled = lastAt === null || lastAt.x !== e.clientX || lastAt.y !== e.clientY;
+      lastAt = { x: e.clientX, y: e.clientY };
+    },
+    true,
+  );
+}
+
 type Tip = { id: string; label: string; desc?: string | undefined; state?: string | undefined; x: number; y: number; up: boolean };
 
 export type TipProps = {
-  onPointerEnter: (e: PointerEvent<HTMLElement>) => void;
+  onPointerMove: (e: PointerEvent<HTMLElement>) => void;
   onPointerLeave: () => void;
   onPointerDown: () => void;
   onFocus: (e: FocusEvent<HTMLElement>) => void;
@@ -35,6 +57,7 @@ export function useBarTip(): { bind: (key: string, label: string, desc?: string,
   const [tip, setTip] = useState<Tip | null>(null);
   const timer = useRef(0);
   const id = useRef(`bar-tip-${++seq}`);
+  hearPointer();
   const hide = useCallback((): void => {
     window.clearTimeout(timer.current);
     timer.current = 0;
@@ -56,11 +79,15 @@ export function useBarTip(): { bind: (key: string, label: string, desc?: string,
     setTip({ id: key, label, desc, state, x: r.left + r.width / 2, y: up ? r.top - 6 : r.bottom + 6, up });
   };
   const bind = (key: string, label: string, desc?: string, state?: string): TipProps => ({
-    onPointerEnter: (e) => {
-      if (e.pointerType === "touch") return;
+    // Started by a move over the button (not by its coming under a still
+    // pointer), once: its tip, or one under way, stays.
+    onPointerMove: (e) => {
+      if (e.pointerType === "touch" || !travelled || timer.current !== 0 || tip?.id === key) return;
       const el = e.currentTarget;
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => show(el, key, label, desc, state), TIP_MS);
+      timer.current = window.setTimeout(() => {
+        timer.current = 0;
+        show(el, key, label, desc, state);
+      }, TIP_MS);
     },
     onPointerLeave: hide,
     onPointerDown: hide,
