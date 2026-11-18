@@ -49,6 +49,7 @@ pub mod board_fog;
 pub mod board_move;
 pub mod board_sight;
 pub mod board_solo;
+pub mod board_teleport;
 pub mod board_vision;
 pub mod canvas;
 pub mod canvas_keys;

@@ -1,0 +1,52 @@
+{
+  "about": "ADR 0121 item 21, step T14: the teleport's vectors, read by crates/verso-core/src/board_teleport_tests.rs and app/ui/test/teleports.test.mjs alike, so the window's mirror (board/teleports.ts) lands where the server does.",
+  "nodes": [
+    { "id": "s-a", "type": "group", "x": 0, "y": 0, "width": 700, "height": 700,
+      "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 70 },
+        "teleports": [
+          { "id": "tp-a1", "at": [105, 105], "to": "tp-b1", "shown": true },
+          { "id": "tp-a2", "at": [315, 105], "to": "tp-a3" },
+          { "id": "tp-a3", "at": [315, 525] },
+          { "id": "tp-bad", "at": [525, 105], "to": "tp-none" },
+          { "id": "tp-a4", "at": [525, 315], "to": "tp-out" },
+          { "id": "tp-a5", "at": [105, 315], "to": "tp-dup" },
+          { "id": "tp-dup", "at": [105, 595] },
+          { "id": "tp-a6", "at": [385, 175], "to": "tp-b1" },
+          { "id": "tp-self", "at": [595, 595], "to": "tp-self" },
+          { "id": "zq-noat", "to": "tp-a1" },
+          { "at": [1, 2], "to": "tp-a1" },
+          { "id": "tp-odd", "at": ["x", 1], "to": "tp-a1" },
+          { "id": "tp-odd2", "at": [1, 2, 3], "to": "tp-a1" }
+        ] } } },
+    { "id": "s-b", "type": "group", "x": 1000, "y": 0, "width": 700, "height": 700,
+      "verso": { "scene": { "version": 1,
+        "teleports": [
+          { "id": "tp-b1", "at": [595, 595], "to": "tp-a1" },
+          { "id": "tp-dup", "at": [105, 105] },
+          { "id": "tp-out", "at": [1000, 1000] }
+        ] } } },
+    { "id": "s-c", "type": "group", "x": 1400, "y": 300, "width": 300, "height": 300,
+      "verso": { "scene": { "version": 1 } } }
+  ],
+  "points": { "s-a": 9, "s-b": 3, "s-c": 0 },
+  "cases": [
+    { "name": "onto a point in one scene: to its pair, in the smallest scene holding it", "to": [70, 70, 140, 140],
+      "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "rect": [1560, 560, 1630, 630] } },
+    { "name": "the pair leads back (a later move onto it fires)", "to": [1560, 560, 1630, 630],
+      "landing": { "point": "tp-b1", "to": "tp-a1", "scene": "s-a", "rect": [70, 70, 140, 140] } },
+    { "name": "two places of one scene", "to": [280, 70, 350, 140],
+      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "rect": [280, 490, 350, 560] } },
+    { "name": "an arrival only leads nowhere", "to": [280, 490, 350, 560], "landing": null },
+    { "name": "a point leading to no point", "to": [490, 70, 560, 140], "landing": null },
+    { "name": "a point leading out of every scene", "to": [490, 280, 560, 350], "landing": null },
+    { "name": "a point leading to an id written twice", "to": [70, 280, 140, 350], "landing": null },
+    { "name": "a point leading to itself", "to": [560, 560, 630, 630], "landing": null },
+    { "name": "no point under the box", "to": [140, 70, 210, 140], "landing": null },
+    { "name": "a point on the right edge is out", "to": [35, 35, 105, 105], "landing": null },
+    { "name": "a point on the left and top edges is in", "to": [105, 105, 175, 175],
+      "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "rect": [1560, 560, 1630, 630] } },
+    { "name": "two points as near: the smaller id, the token's size kept", "to": [280, 70, 420, 210],
+      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "rect": [245, 455, 385, 595] } },
+    { "name": "entries with no id or no place are no points", "to": [0, 0, 70, 70], "landing": null }
+  ]
+}

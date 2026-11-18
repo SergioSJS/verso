@@ -108,13 +108,14 @@ impl Wall {
     }
 }
 
-/// A scene as the judge needs it: its id, its box on the board and its
-/// walls in board coordinates.
+/// A scene as the judge needs it: its id, its box on the board, its walls
+/// and its teleport points (ADR 0121 item 21, T14) in board coordinates.
 #[derive(Debug, Clone)]
 pub struct Scene {
     pub id: String,
     pub rect: Rect,
     pub walls: Vec<Wall>,
+    pub points: Vec<crate::board_teleport::Point>,
 }
 
 fn finite(v: &Value) -> Option<f64> {
@@ -127,7 +128,8 @@ impl Scene {
     /// to the group's corner. Every segment with a line of four numbers is
     /// a wall, whatever else it says (fails closed: a kind this build does
     /// not know still blocks); a `door` object makes it a door, open when
-    /// its `open` is `true`.
+    /// its `open` is `true`. Its teleport points are read beside them
+    /// (`board_teleport::points_of`).
     #[must_use]
     pub fn of(id: &str, (x, y, w, h): (f64, f64, f64, f64), scene: Option<&Value>) -> Self {
         let rect = [x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)];
@@ -164,6 +166,7 @@ impl Scene {
             id: id.to_owned(),
             rect,
             walls,
+            points: crate::board_teleport::points_of(scene, x, y),
         }
     }
 
@@ -354,4 +357,69 @@ pub fn judge_move<S: AsRef<Scene>>(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod vectors {
+    //! The judge's shared vectors (`board_move_vectors.json`): the window's
+    //! mirror (`app/ui/src/board/moveJudge.ts`) reads the same file.
+    use super::*;
+
+    #[test]
+    fn the_shared_vectors_are_judged_as_they_say() {
+        let v: Value = serde_json::from_str(include_str!("board_move_vectors.json")).unwrap();
+        let scenes: Vec<Scene> = v["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Scene::of_node)
+            .collect();
+        for s in &scenes {
+            assert_eq!(s.walls.len() as u64, v["walls"][&s.id].as_u64().unwrap());
+        }
+        let n = |x: &Value| x.as_f64().unwrap();
+        for case in v["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let (w, h) = case
+                .get("size")
+                .map_or((70.0, 70.0), |s| (n(&s[0]), n(&s[1])));
+            let from = rect_of(n(&case["from"][0]), n(&case["from"][1]), 70.0, 70.0);
+            let to = rect_of(n(&case["to"][0]), n(&case["to"][1]), w, h);
+            let doors: Vec<(String, String, bool)> = case["doors"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|d| {
+                    (
+                        d[0].as_str().unwrap().to_owned(),
+                        d[1].as_str().unwrap().to_owned(),
+                        d[2].as_bool().unwrap(),
+                    )
+                })
+                .collect();
+            let paused: Vec<&str> = case["paused"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let door = |s: &str, w: &str| {
+                doors
+                    .iter()
+                    .find(|(ds, dw, _)| ds == s && dw == w)
+                    .map(|d| d.2)
+            };
+            let pause = |s: &str| paused.contains(&s);
+            let play = Play {
+                door: &door,
+                paused: &pause,
+            };
+            let got = match judge_move(&scenes, &from, &to, &play) {
+                Ok(()) => "ok",
+                Err(Refused::Blocked) => "blocked",
+                Err(Refused::Paused) => "paused",
+            };
+            assert_eq!(got, case["answer"], "{name}");
+        }
+    }
 }

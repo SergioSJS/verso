@@ -1,0 +1,184 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The teleport's landing (ADR 0121 item 21, step T14): the shared vectors
+//! (`board_teleport_vectors.json`, the window's mirror reads them too), the
+//! points read with the scene (also through `scene_cache`), and a
+//! measurement at the bound of 4,000 walls and 200 points.
+
+use serde_json::{Value, json};
+
+use super::*;
+use crate::board_move::{Play, judge_move, rect_of};
+
+const VECTORS: &str = include_str!("board_teleport_vectors.json");
+
+fn vectors() -> Value {
+    serde_json::from_str(VECTORS).unwrap()
+}
+
+fn scenes(v: &Value) -> Vec<Scene> {
+    v["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Scene::of_node)
+        .collect()
+}
+
+fn rect(v: &Value) -> Rect {
+    let n: Vec<f64> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_f64().unwrap())
+        .collect();
+    [n[0], n[1], n[2], n[3]]
+}
+
+#[test]
+fn the_shared_vectors_land_where_they_say() {
+    let v = vectors();
+    let s = scenes(&v);
+    for sc in &s {
+        assert_eq!(
+            sc.points.len() as u64,
+            v["points"][&sc.id].as_u64().unwrap(),
+            "{}",
+            sc.id
+        );
+    }
+    for case in v["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let got = landing(&s, &rect(&case["to"]));
+        match case["landing"].as_object() {
+            None => assert_eq!(got, None, "{name}"),
+            Some(want) => {
+                let got = got.unwrap_or_else(|| panic!("{name}: no landing"));
+                assert_eq!(got.point, want["point"], "{name}");
+                assert_eq!(got.to, want["to"], "{name}");
+                assert_eq!(got.scene, want["scene"], "{name}");
+                let r = rect(&want["rect"]);
+                for (g, w) in got.rect.iter().zip(r) {
+                    assert!((g - w).abs() < 1e-9, "{name}: {:?}", got.rect);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn points_are_read_relative_to_the_scene_and_hidden_unless_shown() {
+    let v = vectors();
+    let s = scenes(&v);
+    let b = s.iter().find(|x| x.id == "s-b").unwrap();
+    let p = &b.points[0];
+    assert_eq!(p.at, [1595.0, 595.0]);
+    assert_eq!(p.to.as_deref(), Some("tp-a1"));
+    assert!(!p.shown);
+    let a = s.iter().find(|x| x.id == "s-a").unwrap();
+    assert!(a.points[0].shown);
+    assert!(a.points.iter().all(|p| !p.id.starts_with("zq")));
+    // A scene of more than the bound reads the first POINTS_MOST.
+    let many: Vec<Value> = (0..POINTS_MOST + 5)
+        .map(|i| json!({ "id": format!("p{i}"), "at": [i, 0] }))
+        .collect();
+    let big = points_of(Some(&json!({ "teleports": many })), 0.0, 0.0);
+    assert_eq!(big.len(), POINTS_MOST);
+    assert!(points_of(Some(&json!({ "teleports": "zq" })), 0.0, 0.0).is_empty());
+    assert!(points_of(None, 0.0, 0.0).is_empty());
+}
+
+#[test]
+fn the_kept_scene_holds_its_points() {
+    let v = vectors();
+    let n = &v["nodes"][1];
+    let el = json!({ "id": "s-b", "type": "frame", "x": 1000, "y": 0, "width": 700, "height": 700,
+        "customData": { "canvas": n } })
+    .to_string();
+    let kept = crate::scene_cache::scene_of_entry(&el).unwrap();
+    assert_eq!(kept.points.len(), 3);
+    assert_eq!(kept.points[0].at, [1595.0, 595.0]);
+}
+
+#[test]
+fn a_move_taken_then_landed_never_lands_again_on_arrival() {
+    // The judge first (walls still block on the way to a point), then the
+    // landing; the arrival is the teleport's own write, not a move.
+    let mut v = vectors();
+    v["nodes"][0]["verso"]["scene"]["walls"] =
+        json!({ "version": 1, "segments": [{ "id": "w", "line": [175, 0, 175, 700] }] });
+    let s = scenes(&v);
+    // From east of the wall onto tp-a1 west of it: blocked, no teleport.
+    let from = rect_of(210.0, 70.0, 70.0, 70.0);
+    let to = rect_of(70.0, 70.0, 70.0, 70.0);
+    assert!(judge_move(&s, &from, &to, &Play::FILE).is_err());
+    // From beside it, on the same side: taken, and it lands at tp-b1.
+    let from = rect_of(70.0, 140.0, 70.0, 70.0);
+    assert!(judge_move(&s, &from, &to, &Play::FILE).is_ok());
+    let l = landing(&s, &to).unwrap();
+    assert_eq!(l.to, "tp-b1");
+    // The arrival is no move: standing on tp-b1, nothing fires.
+    assert_eq!(landing_after(&s, &l.rect, &l.rect), None);
+    assert_eq!(landing_after(&s, &from, &to), Some(l));
+}
+
+/// The landing at the bound: a scene of 4,000 walls and 200 points, read
+/// once, then a one-cell move judged and its landing asked. Run with
+/// `cargo test -p verso-core --release --lib board_teleport -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement, run by hand"]
+fn measured_landing_at_four_thousand_walls_and_two_hundred_points() {
+    let segs: Vec<Value> = (0..4000)
+        .map(|i| {
+            let (cx, cy) = (
+                f64::from(i % 63) * 110.0 + 5.0,
+                f64::from(i / 63) * 110.0 + 5.0,
+            );
+            json!({ "id": format!("w{i}"), "line": [cx, cy, cx + 60.0, cy + 30.0] })
+        })
+        .collect();
+    let pts: Vec<Value> = (0..200)
+        .map(|i| {
+            json!({ "id": format!("tp-{i}"), "at": [f64::from(i % 20) * 350.0 + 35.0, f64::from(i / 20) * 700.0 + 35.0],
+                "to": format!("tp-{}", (i + 1) % 200) })
+        })
+        .collect();
+    let node = json!({ "id": "s", "x": 0, "y": 0, "width": 7000, "height": 7000,
+        "verso": { "scene": { "version": 1, "walls": { "version": 1, "segments": segs }, "teleports": pts } } });
+    let text = node.to_string();
+    let n = 500;
+    let t = std::time::Instant::now();
+    let mut scene = None;
+    for _ in 0..n {
+        scene = Scene::of_node(&node);
+    }
+    let read = t.elapsed() / n;
+    let s = vec![scene.unwrap()];
+    assert_eq!(s[0].points.len(), 200);
+    let reps = 20_000_u32;
+    let t = std::time::Instant::now();
+    let mut fired = 0;
+    for i in 0..reps {
+        let x = f64::from(i % 50) * 70.0;
+        if landing(&s, &rect_of(x, 0.0, 70.0, 70.0)).is_some() {
+            fired += 1;
+        }
+    }
+    let land = t.elapsed() / reps;
+    let t = std::time::Instant::now();
+    for i in 0..reps {
+        let x = f64::from(i % 50) * 110.0 + 70.0;
+        let to = rect_of(x + 70.0, 3000.0, 70.0, 70.0);
+        if judge_move(&s, &rect_of(x, 3000.0, 70.0, 70.0), &to, &Play::FILE).is_ok() {
+            let _ = landing(&s, &to);
+        }
+    }
+    let both = t.elapsed() / reps;
+    println!(
+        "4,000 walls + 200 points ({} bytes): read into the scene {read:?}; a landing asked {land:?} \
+         ({fired} of {reps} fired); a one-cell move judged and its landing asked {both:?}",
+        text.len()
+    );
+}

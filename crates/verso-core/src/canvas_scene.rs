@@ -27,13 +27,28 @@
 //! board), and anything else. A `scene` or `grid` that is no object is left
 //! out whole. Every value of a key written twice counts, as `canvas_secret`
 //! reads.
+//!
+//! **Teleport points** (ADR 0121 item 21, step T14, `board_teleport`): the
+//! scene's `teleports` are served only as the points the game master shows
+//! (`"shown": true`), each cut to [`PUBLIC_POINT_KEYS`] — its id, its place
+//! and that it is shown; where a point leads (`to`) and a hidden point never
+//! (item 1's row, item 14's: a player learns the destination only by
+//! arriving). A point that is not an object with a string id and a place of
+//! two numbers is left out (fails closed).
 
 use serde_json::Value;
 
 use crate::canvas::Json;
 
 /// The keys of a node's `verso.scene` a reader is served.
-pub const PUBLIC_SCENE_KEYS: [&str; 4] = ["version", "grid", "annotate", "vision"];
+pub const PUBLIC_SCENE_KEYS: [&str; 5] = ["version", "grid", "annotate", "vision", TELEPORTS];
+
+/// The scene's teleport points (ADR 0121 T14): served as the shown ones
+/// only, each cut to [`PUBLIC_POINT_KEYS`].
+pub const TELEPORTS: &str = "teleports";
+
+/// The keys of a shown teleport point a reader is served: never `to`.
+pub const PUBLIC_POINT_KEYS: [&str; 3] = ["id", "at", "shown"];
 
 /// The keys of `verso.scene.vision` a reader is served (ADR 0121 T12, item
 /// 1: settings that shape only the player's own view): the fog's scope,
@@ -59,16 +74,61 @@ pub fn annotates(scene: Option<&Value>) -> bool {
     scene.and_then(|s| s.get(ANNOTATE)).is_none()
 }
 
+/// What a value of `verso.scene` is, to [`kept`].
+#[derive(Clone, Copy)]
+struct Shape {
+    object: bool,
+    array: bool,
+    off: bool,
+}
+
 /// Whether a value of `verso.scene` at `key` is served as it is: the
-/// version whatever it is, the switch only as [`OFF`], the rest only as an
-/// object (its own allowlist cuts it).
-fn kept(key: &str, object: bool, off: bool) -> bool {
+/// version whatever it is, the switch only as [`OFF`], the points only as
+/// a list, the rest only as an object (their own allowlists cut them).
+fn kept(key: &str, v: Shape) -> bool {
     PUBLIC_SCENE_KEYS.contains(&key)
         && match key {
             "version" => true,
-            ANNOTATE => off,
-            _ => object,
+            ANNOTATE => v.off,
+            TELEPORTS => v.array,
+            _ => v.object,
         }
+}
+
+fn shape_of(v: &Json) -> Shape {
+    Shape {
+        object: matches!(v, Json::Object(_)),
+        array: matches!(v, Json::Array(_)),
+        off: matches!(v, Json::String(s) if s.value == OFF),
+    }
+}
+
+/// Whether a teleport point is served (shown, with a string id and a place
+/// of two numbers): every value of a key written twice counts.
+fn point_served(p: &Json) -> bool {
+    matches!(p, Json::Object(_))
+        && values(p, "shown").count() > 0
+        && values(p, "shown").all(|v| matches!(v, Json::Bool(true)))
+        && values(p, "id").count() == 1
+        && values(p, "id").all(|v| matches!(v, Json::String(_)))
+        && values(p, "at").count() == 1
+        && values(p, "at").all(
+            |v| matches!(v, Json::Array(a) if a.len() == 2 && a.iter().all(|n| matches!(n, Json::Number(_)))),
+        )
+}
+
+/// Whether a served point holds only what a reader is served.
+fn point_clean(p: &Json) -> bool {
+    point_served(p) && only(p, &PUBLIC_POINT_KEYS)
+}
+
+/// [`point_served`] for a point read by serde.
+fn point_served_value(p: &Value) -> bool {
+    p.get("shown") == Some(&Value::Bool(true))
+        && p.get("id").is_some_and(Value::is_string)
+        && p.get("at").and_then(Value::as_array).is_some_and(|a| {
+            a.len() == 2 && a.iter().all(|n| n.as_f64().is_some_and(f64::is_finite))
+        })
 }
 
 /// The keys of `verso.scene.grid` a reader is served.
@@ -117,6 +177,10 @@ fn scene_needs_cut(scene: &Json) -> bool {
             .any(|g| !matches!(g, Json::Object(_)) || !only(g, &PUBLIC_GRID_KEYS))
         || values(scene, "vision")
             .any(|g| !matches!(g, Json::Object(_)) || !only(g, &PUBLIC_VISION_KEYS))
+        || values(scene, TELEPORTS).any(|t| match t {
+            Json::Array(points) => !points.iter().all(point_clean),
+            _ => true,
+        })
 }
 
 /// Whether the node's `verso.scene` holds anything a reader is not served.
@@ -149,19 +213,21 @@ pub fn cut(node: &mut Json) {
             if k != "scene" {
                 continue;
             }
-            retain(scene, |k, v| {
-                kept(
-                    k,
-                    matches!(v, Json::Object(_)),
-                    matches!(v, Json::String(s) if s.value == OFF),
-                )
-            });
+            retain(scene, |k, v| kept(k, shape_of(v)));
             if let Json::Object(parts) = scene {
                 for (_, grid) in parts.iter_mut().filter(|(k, _)| k == "grid") {
                     retain(grid, |k, _| PUBLIC_GRID_KEYS.contains(&k));
                 }
                 for (_, vision) in parts.iter_mut().filter(|(k, _)| k == "vision") {
                     retain(vision, |k, _| PUBLIC_VISION_KEYS.contains(&k));
+                }
+                for (_, points) in parts.iter_mut().filter(|(k, _)| k == TELEPORTS) {
+                    if let Json::Array(list) = points {
+                        list.retain(point_served);
+                        for p in list.iter_mut() {
+                            retain(p, |k, _| PUBLIC_POINT_KEYS.contains(&k));
+                        }
+                    }
                 }
             }
         }
@@ -177,12 +243,29 @@ pub fn cut_value(node: &mut Value) {
     match verso.get_mut("scene") {
         None => {}
         Some(Value::Object(scene)) => {
-            scene.retain(|k, v| kept(k, v.is_object(), v.as_str() == Some(OFF)));
+            scene.retain(|k, v| {
+                kept(
+                    k,
+                    Shape {
+                        object: v.is_object(),
+                        array: v.is_array(),
+                        off: v.as_str() == Some(OFF),
+                    },
+                )
+            });
             if let Some(Value::Object(grid)) = scene.get_mut("grid") {
                 grid.retain(|k, _| PUBLIC_GRID_KEYS.contains(&k.as_str()));
             }
             if let Some(Value::Object(vision)) = scene.get_mut("vision") {
                 vision.retain(|k, _| PUBLIC_VISION_KEYS.contains(&k.as_str()));
+            }
+            if let Some(Value::Array(points)) = scene.get_mut(TELEPORTS) {
+                points.retain(point_served_value);
+                for p in points.iter_mut() {
+                    if let Value::Object(o) = p {
+                        o.retain(|k, _| PUBLIC_POINT_KEYS.contains(&k.as_str()));
+                    }
+                }
             }
         }
         Some(_) => {
@@ -298,6 +381,57 @@ mod tests {
         assert!(!annotates(v["nodes"][0].pointer("/verso/scene")));
         cut_value(&mut v["nodes"][0]);
         assert!(!v.to_string().contains("zqodd"), "{v}");
+    }
+
+    #[test]
+    fn only_shown_points_are_served_and_never_where_they_lead() {
+        let text = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1,"teleports":[
+            {"id":"tp-shown","at":[35,35],"to":"zqdest","shown":true,"zqnote":"x"},
+            {"id":"zqhidden","at":[105,35],"to":"tp-shown"},
+            {"id":"zqoff","at":[105,105],"shown":false},
+            {"id":"zqodd","at":"x","shown":true},
+            {"id":"zqtwice","at":[1,1],"shown":true,"shown":false},
+            "zqstring",
+            {"id":"tp-arrival","at":[175,35],"shown":true}]}}}]}"#;
+        let mut n = node0(text);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        assert!(!needs_cut(&n));
+        let served = with_node0(text, n);
+        for word in [
+            "zqdest", "zqhidden", "zqoff", "zqodd", "zqtwice", "zqstring", "zqnote", "\"to\"",
+        ] {
+            assert!(!served.contains(word), "{word} served: {served}");
+        }
+        assert!(
+            served.contains("tp-shown") && served.contains("tp-arrival"),
+            "{served}"
+        );
+        let mut v: Value = serde_json::from_str(
+            text.replace("\"shown\":true,\"shown\":false", "\"shown\":false")
+                .as_str(),
+        )
+        .unwrap();
+        cut_value(&mut v["nodes"][0]);
+        let pts = &v["nodes"][0]["verso"]["scene"]["teleports"];
+        assert_eq!(
+            pts,
+            &serde_json::json!([{ "id": "tp-shown", "at": [35, 35], "shown": true },
+                { "id": "tp-arrival", "at": [175, 35], "shown": true }])
+        );
+        // Not a list: left out whole.
+        let mut odd = serde_json::json!({ "verso": { "scene": { "teleports": { "zqodd": 1 } } } });
+        cut_value(&mut odd);
+        assert!(odd["verso"]["scene"].get("teleports").is_none(), "{odd}");
+        let odd =
+            r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"teleports":"zqodd"}}}]}"#;
+        let mut n = node0(odd);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        assert!(!with_node0(odd, n).contains("zqodd"));
+        // Only shown points, as served: no cut.
+        let fine = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"teleports":[{"id":"a","at":[1,2],"shown":true}]}}}]}"#;
+        assert!(!needs_cut(&node0(fine)));
     }
 
     #[test]
