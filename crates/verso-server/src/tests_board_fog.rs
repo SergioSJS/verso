@@ -284,7 +284,12 @@ fn a_reveal_and_a_cover_reach_her_as_changes_of_the_room() {
         let u = put(&ana.doc, "hers", 1, 3, &pen);
         let u = yrs::merge_updates_v1([u.as_slice(), edited(&ana.doc, 1).as_slice()]).unwrap();
         let (r, _) = send(&mut m.ana, &u, CANARIES).await;
-        assert!(r.get("err").is_some(), "{r}");
+        // Said as that, so her window tells her why (2026-11-18).
+        assert_eq!(
+            r["err"]["message"],
+            crate::board_sight::OUTSIDE_SIGHT,
+            "{r}"
+        );
     });
 }
 

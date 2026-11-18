@@ -6,7 +6,8 @@
 // T10c), in both of the interface's languages (ADR 0035): the game master's
 // switch and his "clear" action in the scene's dialog, and the room's
 // refusals of a player's change inside a scene. A refusal never says which
-// player a thing is of: the players' annotations are free among them
+// player a thing is of, nor where a thing she drew met the fog or the edge
+// of her sight: the players' annotations are free among them
 // (T10c), and what is not theirs inside a scene is the game master's.
 
 const pt = {
@@ -24,6 +25,7 @@ const pt = {
   heldWords: "Este cartão tem palavras que você não vê: você o move, as palavras ficam.",
   notAnAnnotation: "Dentro da cena os jogadores põem só desenhos, textos e cartões de notas.",
   inside: "Dentro desta cena só o mestre muda algo agora.",
+  outsideSight: "Você só pode desenhar onde enxerga: o que saía da sua visão foi descartado.",
 };
 
 const en: typeof pt = {
@@ -41,6 +43,7 @@ const en: typeof pt = {
   heldWords: "This card holds words you are not shown: you move it, its words stay.",
   notAnAnnotation: "Inside the scene players put only drawings, text and note cards.",
   inside: "Inside this scene only the game master changes anything now.",
+  outsideSight: "You can only draw where you can see: what reached outside your sight was dropped.",
 };
 
 export type AnnotateStrings = typeof pt;
@@ -59,5 +62,8 @@ export function refusedInsideLine(why: string, lang: string): string | null {
   if (why.startsWith("a text card holds words")) return s.heldWords;
   if (why.startsWith("not an annotation")) return s.notAnAnnotation;
   if (why.startsWith("inside a scene")) return s.inside;
+  // Into the fog or out of her sight (2026-11-18): only what her view
+  // already shows her, never where.
+  if (why.startsWith("outside your sight")) return s.outsideSight;
   return null;
 }

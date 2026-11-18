@@ -703,6 +703,12 @@ pub fn check_with(
     let now = see_seen(&after, lock, own, &sight.eyes);
     for (id, class) in &now.class {
         if touched.contains(id.as_str()) {
+            // Hers, gone for the fog or her sight alone: said as that, so
+            // her window says why (the maintainer's test of 2026-11-18);
+            // nothing of where or what else it touched.
+            if *class == Class::Gone && now.fogged.contains(id.as_str()) {
+                return Err(OUTSIDE_SIGHT);
+            }
             if *class != Class::Open {
                 return Err("an element they would not see");
             }
@@ -715,6 +721,12 @@ pub fn check_with(
     }
     Ok(())
 }
+
+/// Why a player's edit is refused when what she drew or moved would lie,
+/// in part, where the fog or her sight hides (ADR 0121 T10b, T11a, T12):
+/// it tells her only what her own view already shows her, never where nor
+/// what is there. Her window words it (`annotateStrings.ts`).
+pub const OUTSIDE_SIGHT: &str = "outside your sight: drawn where you do not see";
 
 /// Why a player's edit that brings a key they are not served is refused.
 pub const GM_KEYS: &str = "a key of the board only the game master writes";

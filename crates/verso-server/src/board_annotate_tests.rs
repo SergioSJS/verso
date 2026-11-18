@@ -13,7 +13,7 @@ use verso_core::board_move::{PAUSED, Play};
 
 use super::*;
 use crate::board_moves::Moves;
-use crate::board_sight::{GM_KEYS, INSIDE, Op, check_with, see};
+use crate::board_sight::{GM_KEYS, INSIDE, OUTSIDE_SIGHT, Op, check_with, see};
 
 const ANA: &str = "acc-ana";
 const BIA: &str = "acc-bia";
@@ -265,6 +265,38 @@ fn the_pause_and_the_switch_refuse_every_annotation() {
         checked(&off, &[put(&stroke("far", 2000, 1, None))], Some(ANA), &f),
         Ok(())
     );
+}
+
+/// An item of the scene's painted fog: `op` over the scene `s`.
+fn fog(id: &str, n: i64, op: Value) -> Value {
+    json!({ "id": id, "type": "rectangle", "x": 0, "y": 0, "width": 8, "height": 8, "index": format!("c{n}"),
+        "locked": true, "opacity": 0, "version": 1, "versionNonce": 1,
+        "customData": { "verso": { "fog": { "of": "s", "n": n, "op": op } } } })
+}
+
+#[test]
+fn an_annotation_reaching_into_the_fog_is_refused_as_outside_her_sight() {
+    // The right half covered (the maintainer's test of 2026-11-18: her
+    // stroke into the dark was refused with the room's generic words).
+    let r = room(&[
+        scene(None),
+        map(),
+        fog("zqfog", 1, json!(["rect", "cover", 400, 0, 300, 700])),
+    ]);
+    let f = Play::FILE;
+    assert_eq!(
+        checked(&r, &[put(&stroke("lit", 100, 1, None))], Some(ANA), &f),
+        Ok(())
+    );
+    // Wholly in the fog, or reaching into it from where she sees.
+    for x in [500, 380] {
+        assert_eq!(
+            checked(&r, &[put(&stroke("dark", x, 1, None))], Some(ANA), &f),
+            Err(OUTSIDE_SIGHT)
+        );
+    }
+    // The reason says nothing of where, nor of what lies there.
+    assert!(!OUTSIDE_SIGHT.contains(char::is_numeric));
 }
 
 #[test]

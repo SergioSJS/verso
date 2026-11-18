@@ -78,6 +78,10 @@ test("the room's refusals inside a scene, said in both languages, never whose", 
     assert.equal(refusedInsideLine("not an annotation: inside a scene a player adds only a drawing, a text or a note's card", lang), s.notAnAnnotation);
     assert.equal(refusedInsideLine("inside a scene only the game master changes anything", lang), s.inside);
     assert.equal(refusedInsideLine("blocked: the token cannot go there", lang), null);
+    // Into the fog or out of her sight: why, and nothing of where (2026-11-18).
+    assert.equal(refusedInsideLine("outside your sight: drawn where you do not see", lang), s.outsideSight);
+    assert.doesNotMatch(s.outsideSight, /\d/);
+    assert.notEqual(s.outsideSight, refusedInsideLine("an element they would not see", lang));
     for (const k of ["notPlayers", "notAnAnnotation", "inside", "outside", "heldWords"]) assert.doesNotMatch(s[k], /mestre pôs|game master's|outro jogador|another player|você mesmo|yourself/);
   }
   const keys = (o) => Object.keys(o).sort();

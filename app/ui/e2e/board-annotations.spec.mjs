@@ -130,6 +130,8 @@ test("in a player's room a refused change inside a scene is said, never whose it
   for (const [message, said] of [
     ["not the players': inside a scene players change only what players added", "Dentro da cena os jogadores mudam só o que os jogadores puseram."],
     ["inside a scene only the game master changes anything", "Dentro desta cena só o mestre muda algo agora."],
+    // Into the fog or out of her sight (2026-11-18): why, never where.
+    ["outside your sight: drawn where you do not see", "Você só pode desenhar onde enxerga: o que saía da sua visão foi descartado."],
   ]) {
     await page.evaluate((m) => (window.__harness.rooms.refuseNext = { message: m, id: "mestre" }), message);
     // The game master's stroke moved, in one change.
