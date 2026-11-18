@@ -156,6 +156,54 @@ test("a player's window says where it plays, and the call opens the scene with a
   await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual(start);
 });
 
+// The maintainer's test of 2026-11-18: Ana in "Ver o board" on the scene he
+// played was listed "Em outra: Ana (Cripta dos Sussurros)". Out of Play her
+// window says the scene its bar names; his line puts her in this scene.
+test("a player's window out of Play says the scene its bar names: the game master's line has her in this scene", async ({ app, page }) => {
+  await furnish(app, "?vault=empty&table=player");
+  await openBoard(app, "Cena");
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  await page.getByTestId("board-play-prepare").click();
+  await expect(page.getByTestId("board-play")).toHaveCount(0);
+  const bar = page.getByTestId("board-scene-bar-scene");
+  await expect(bar).toBeVisible();
+  const named = await bar.inputValue();
+  expect(named).not.toBe("");
+  await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual({ table: "Mundo", board: "Mundo/Cena.canvas", scene: named });
+  // The bar on another scene: the window says so.
+  const other = named === "cripta" ? "torre" : "cripta";
+  await bar.selectOption(other);
+  await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual({ table: "Mundo", board: "Mundo/Cena.canvas", scene: other });
+});
+
+test("the game master's line: a player on his board and scene is in this scene, wherever her window looks from", async ({ app, page }) => {
+  await furnish(app, "?vault=empty&table=owner");
+  await openBoard(app, "Cena");
+  await page.getByTestId("board-scene-bar-play").click();
+  await page.getByTestId("board-play-scene").selectOption("cripta");
+  await page.evaluate(() => window.__harness.where.told([{ by_id: "acc-ana", name: "Ana", board: "Mundo/Cena.canvas", scene: "cripta" }], "Mundo"));
+  await expect(page.getByTestId("board-play-where-here")).toHaveText("Nesta cena: Ana");
+  await expect(page.getByTestId("board-play-where-else")).toHaveCount(0);
+});
+
+// The maintainer's test of 2026-11-18: Bruno, called to Torre while his
+// token stood in Cripta, saw a black screen and no word of why.
+test("a called player whose token is in another scene is told so", async ({ app, page }, info) => {
+  await furnish(app, "?vault=empty&table=player");
+  await openBoard(app, "Cena");
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  // Her token stands in Torre; she is called to Cripta.
+  await page.evaluate(() => window.__harness.where.summoned("Mundo/Cena.canvas", "cripta", null, "Mundo"));
+  await expect(page.getByTestId("board-called-said")).toContainText("O mestre te chamou para Cripta.");
+  await expect(page.getByTestId("board-called-mine")).toHaveText("Seu token está em Torre: aqui você só vê o que o mestre mostrar.");
+  if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/summon-token-elsewhere-desktop.png` });
+  // Called to the scene her token is in: no such line.
+  await page.getByTestId("board-called-dismiss").click();
+  await page.evaluate(() => window.__harness.where.summoned("Mundo/Cena.canvas", "torre", null, "Mundo"));
+  await expect(page.getByTestId("board-called-said")).toHaveText("O mestre te chamou para Torre.");
+  await expect(page.getByTestId("board-called-mine")).toHaveCount(0);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test("the game master's line is behind the bar's More, in the same order", async ({ app, page }) => {
@@ -172,5 +220,15 @@ test.describe("on a phone", () => {
     await expect(menu).toContainText("Nesta cena: Bia");
     await expect(menu).toContainText("Bruno (Outro › Salão)");
     await expect(menu).toContainText("Caio (fora de cena)");
+  });
+
+  test("a called player whose token is in another scene is told so, on a phone too", async ({ app, page }) => {
+    await furnish(app, "?vault=empty&table=player");
+    await openBoard(app, "Cena");
+    await expect(page.getByTestId("board-play")).toBeVisible();
+    await page.evaluate(() => window.__harness.where.summoned("Mundo/Cena.canvas", "cripta", null, "Mundo"));
+    await expect(page.getByTestId("board-called-mine")).toHaveText("Seu token está em Torre: aqui você só vê o que o mestre mostrar.");
+    await expect(page.getByTestId("board-called-note")).toBeInViewport({ ratio: 1 });
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/summon-token-elsewhere-phone.png` });
   });
 });

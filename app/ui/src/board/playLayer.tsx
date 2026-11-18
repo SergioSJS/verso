@@ -391,8 +391,24 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     setCam(null);
     setOpen(id);
   };
+  // The board's scene the bar names in Prepare: the one nearest the view's middle.
+  const [nearId, setNearId] = useState<string | null>(null);
+  // And whether the pane is narrow (the pause note lifts over its tools).
+  const [narrowPane, setNarrowPane] = useState(false);
+  useEffect(
+    () =>
+      watch
+        ? watch((v) => {
+            setNearId(sceneNear(scenesRef.current, v.width > 0 ? rectOf(v, v.width, v.height) : null)?.id ?? null);
+            setNarrowPane(v.width > 0 && v.width < 760);
+          })
+        : undefined,
+    [watch],
+  );
   const playView = (): Box | null => (shown && camRef.current && size.current.w > 0 ? rectOf(camRef.current, size.current.w, size.current.h) : null);
-  const wh = useWhere({ host, scenes, elements, open: shown?.id ?? null, master, windowed: windowed !== null, movable: mv.movable, land: landAt, view: playView, container });
+  // Out of Play ("Ver o board"), this window is where its bar's scene is.
+  const looking = (scenes.find((x) => x.id === nearId) ?? scenes[0])?.id ?? null;
+  const wh = useWhere({ host, scenes, elements, open: shown?.id ?? null, looking, master, windowed: windowed !== null, movable: mv.movable, land: landAt, view: playView, container });
   const player = !windowed && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true;
   useEffect(() => {
     if (!player || left.current || open || scenes.length === 0 || wh.waiting()) return;
@@ -490,20 +506,6 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     },
   });
 
-  // The board's scene the bar names in Prepare: the one nearest the view's middle.
-  const [nearId, setNearId] = useState<string | null>(null);
-  // And whether the pane is narrow (the pause note lifts over its tools).
-  const [narrowPane, setNarrowPane] = useState(false);
-  useEffect(
-    () =>
-      watch
-        ? watch((v) => {
-            setNearId(sceneNear(scenesRef.current, v.width > 0 ? rectOf(v, v.width, v.height) : null)?.id ?? null);
-            setNarrowPane(v.width > 0 && v.width < 760);
-          })
-        : undefined,
-    [watch],
-  );
   const barScene = shown ?? scenes.find((x) => x.id === nearId) ?? scenes[0];
   const toScene = (id: string): void => {
     const sc = scenesRef.current.find((x) => x.id === id);

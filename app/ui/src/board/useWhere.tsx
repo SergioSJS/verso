@@ -6,14 +6,19 @@
 // maintainer, 2026-11-18: when the party splits, "tem que ser possível
 // invocar o jogador pra ver o mapa certo"):
 //
-// - the window says where it plays (the board, the scene open in Play), and
-//   that it left when the board goes;
+// - the window says where it plays (the board, the scene open in Play, else
+//   the scene its bar names on the board: "Ver o board" on the scene the
+//   game master plays is "In this scene", the maintainer's test of
+//   2026-11-18), and that it left when the board goes;
 // - a request to play a scene of this board (the game master's call, his
 //   "go there") is taken once the board holds the scene: Play opens on it,
 //   the camera on the viewer's own token there (a call), or on the token
 //   of the player he went to, else the place given, else Play's own;
 // - a called player is told "The game master called you to <scene>", the
-//   scene's name read from what she is served, with "Back";
+//   scene's name read from what she is served, with "Back"; and, when her
+//   token stands in another scene, so (the maintainer's test of 2026-11-18:
+//   a black screen and no word): "Your token is in <scene>: here you only
+//   see what the game master shows";
 // - the game master's bar carries one line, "In this scene: … · Elsewhere:
 //   …", each name taking him there, and "Call everyone".
 
@@ -42,6 +47,9 @@ type Deps = {
   elements: readonly El[];
   /** The scene open in Play. */
   open: string | null;
+  /** Out of Play, the scene the board's bar names (the one nearest the
+   *  view's middle): where this window says it is. */
+  looking?: string | null | undefined;
   /** This window runs the play (the line, the calls). */
   master: boolean;
   /** The player window (the lens's page): it says nothing and takes no request. */
@@ -68,7 +76,7 @@ function landOn(boxes: readonly Box[]): Land {
   return box ? { kind: "token", box, side: Math.min(...boxes.map((b) => Math.min(b.width, b.height))) } : null;
 }
 
-export function useWhere({ host, scenes, elements, open, master, windowed, movable, land, view, container }: Deps): {
+export function useWhere({ host, scenes, elements, open, looking = null, master, windowed, movable, land, view, container }: Deps): {
   line: WhereLine | null;
   notice: JSX.Element | null;
   callAll: { label: string; title: string; run: () => void } | undefined;
@@ -76,20 +84,21 @@ export function useWhere({ host, scenes, elements, open, master, windowed, movab
 } {
   const ws = useMemo(() => whereStrings(host.lang), [host.lang]);
   const w = windowed ? undefined : host.where;
-  const [called, setCalled] = useState<{ name: string | null; back: PlayAt["back"] } | null>(null);
+  const [called, setCalled] = useState<{ name: string | null; back: PlayAt["back"]; mineIn: string | null } | null>(null);
   const [tick, setTick] = useState(0);
   const deps = useRef({ scenes, elements, movable, land });
   deps.current = { scenes, elements, movable, land };
 
   // Where this window plays, said when it changes; and that it left.
+  const here = open ?? looking;
   useEffect(() => {
-    if (w) w.here(open);
-  }, [w, open]);
+    if (w) w.here(here);
+  }, [w, here]);
   useEffect(() => () => w?.gone(), [w]);
   // A board in a tab chosen again plays here again (another tab's board said
   // where it played meanwhile).
-  const openNow = useRef(open);
-  openNow.current = open;
+  const openNow = useRef(here);
+  openNow.current = here;
   useEffect(() => {
     const el = container?.current;
     if (!w || !el || typeof IntersectionObserver === "undefined") return;
@@ -136,7 +145,12 @@ export function useWhere({ host, scenes, elements, open, master, windowed, movab
     }
     deps.current.land(sc ? sc.id : null, at);
     w.here(sc ? sc.id : null);
-    if (r.called) setCalled({ name: sc?.name ?? null, back: r.back });
+    if (r.called) {
+      // Her token in another scene (none in this one): which, as she is served it.
+      const mine = (x: PlayScene): boolean => tokensIn(els, x).some((t) => deps.current.movable(t.el));
+      const mineIn = sc && !mine(sc) ? (all.find((x) => x.id !== sc.id && mine(x))?.name ?? null) : null;
+      setCalled({ name: sc?.name ?? null, back: r.back, mineIn });
+    }
     return undefined;
   }, [w, tick, scenes]);
 
@@ -184,6 +198,14 @@ export function useWhere({ host, scenes, elements, open, master, windowed, movab
     <div className="board-bring-note is-on board-called-note" data-testid="board-called-note">
       <span role="status" aria-live="polite" data-testid="board-called-said">
         {ws.summoned(called.name)}
+        {called.mineIn !== null && (
+          <>
+            {" "}
+            <span className="board-called-mine" data-testid="board-called-mine">
+              {ws.tokenElsewhere(called.mineIn)}
+            </span>
+          </>
+        )}
       </span>
       {called.back && (
         <button type="button" onClick={back} title={ws.backTitle} data-testid="board-called-back">

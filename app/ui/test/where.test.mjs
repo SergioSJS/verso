@@ -85,4 +85,8 @@ describe("the words", () => {
     assert.equal(pt.summoned("Cripta"), "O mestre te chamou para Cripta.");
     assert.equal(en.summoned(null), "The game master called you.");
   });
+  test("a called player whose token stands in another scene is told so (no black screen without a word)", () => {
+    assert.equal(pt.tokenElsewhere("Cripta"), "Seu token está em Cripta: aqui você só vê o que o mestre mostrar.");
+    assert.equal(en.tokenElsewhere("Cripta"), "Your token is in Cripta: here you only see what the game master shows.");
+  });
 });
