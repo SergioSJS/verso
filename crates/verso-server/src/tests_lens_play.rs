@@ -25,6 +25,7 @@ use crate::tests_board_players::{
     PATH, access, awareness, exchange, hear, join, refused, seeded, send,
 };
 use crate::tests_campaign::{Mesa, Win, mesa};
+use verso_core::fog_tiles::{TILE, tile_size, webp};
 
 /// What only the game master is served.
 const LEAKS: &[&str] = &[
@@ -319,6 +320,129 @@ fn the_player_window_hears_no_canary_over_every_command() {
             for cmd in crate::tests_secret::every_command() {
                 let _ = exchange(&mut win, &cmd, args.clone(), LEAKS).await;
             }
+        }
+    });
+}
+
+/// The canary: the right half (x >= 400) is red, the left half green.
+fn paint(x: u32) -> [u8; 3] {
+    if x >= 400 { [255, 0, 0] } else { [0, 160, 40] }
+}
+
+/// A tile of the 800 x 600 picture as a device cuts it, lossless WebP.
+fn cut(level: u32, tx: u32, ty: u32) -> Vec<u8> {
+    let (w, h) = tile_size(800, 600, (level, tx, ty)).unwrap_or((1, 1));
+    let mut data = Vec::new();
+    for _ in 0..h {
+        for i in 0..w {
+            let [r, g, b] = paint((tx * TILE + i) << level);
+            data.extend_from_slice(&[r, g, b, 255]);
+        }
+    }
+    webp(w, h, &data).unwrap_or_default()
+}
+
+fn every() -> Vec<(u32, u32, u32)> {
+    let mut out = Vec::new();
+    for level in 0..3 {
+        for y in 0..3 {
+            for x in 0..4 {
+                if tile_size(800, 600, (level, x, y)).is_some() {
+                    out.push((level, x, y));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn fog_args(extra: Value) -> Value {
+    let mut a = json!({ "table": null, "board": PATH, "scene": "s" });
+    if let (Some(a), Some(e)) = (a.as_object_mut(), extra.as_object()) {
+        a.extend(e.clone());
+    }
+    a
+}
+
+/// The game master's device cuts the map `zqmapa.png` and uploads its tiles.
+async fn prepared(m: &mut Mesa) {
+    let made = m
+        .owner
+        .call(
+            "create_file",
+            json!({ "path": "zqmapa.png", "base64": STANDARD.encode(cut(0, 0, 0)) }),
+        )
+        .await;
+    assert!(made.get("ok").is_some(), "{made}");
+    let state = m.owner.call("table_fog_tiles", fog_args(json!({}))).await;
+    let hash = state["ok"]["hash"].as_str().unwrap_or_default().to_owned();
+    assert!(!hash.is_empty(), "{state}");
+    let tiles: Vec<Value> = every()
+        .into_iter()
+        .map(|(l, x, y)| json!({ "level": l, "x": x, "y": y, "data": STANDARD.encode(cut(l, x, y)) }))
+        .collect();
+    let up = json!({ "hash": hash, "width": 800, "height": 600, "tiles": tiles, "last": true });
+    let done = m
+        .owner
+        .call("table_fog_tiles_put", fog_args(json!({ "upload": up })))
+        .await;
+    assert_eq!(done["ok"]["ready"], true, "{done}");
+}
+
+#[test]
+fn the_player_window_is_served_the_map_as_the_player_and_may_not_cut_it() {
+    block_on(async {
+        let (mut m, _gm) = crate::tests_board_fog::staged().await;
+        prepared(&mut m).await;
+        let (_, _ana, _) = join(&mut m.ana, &[]).await;
+        let mut win = window(&mut m, true).await;
+        let asked = json!(
+            every()
+                .into_iter()
+                .map(|(l, x, y)| json!({ "level": l, "x": x, "y": y }))
+                .collect::<Vec<_>>()
+        );
+        // The map stands as it does for Ana (ready, never the game master's
+        // "whole"), and the tiles are hers, byte for byte.
+        let hers = m.ana.call("table_fog_map", fog_args(json!({}))).await;
+        let its = win.call("table_fog_map", fog_args(json!({}))).await;
+        assert_eq!(hers["ok"]["state"], "ready", "{hers}");
+        assert_eq!(its["ok"], hers["ok"], "the window's map is Ana's: {its}");
+        let ask = fog_args(json!({ "tiles": asked }));
+        let hers = m.ana.call("table_fog_tiles_get", ask.clone()).await;
+        let its = win.call("table_fog_tiles_get", ask).await;
+        assert!(
+            hers["ok"].as_array().is_some_and(|t| !t.is_empty()),
+            "{hers}"
+        );
+        assert_eq!(its["ok"], hers["ok"], "the window's tiles are Ana's");
+        // Masked as hers: a tile wholly under the fog is not served.
+        let covered = its["ok"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|t| t["level"] == 0 && t["x"] == 3 && t["y"] == 0 && t["data"].is_null());
+        assert!(covered, "{its}");
+        // Whether a scene is paused, as Ana is told, and her initiative.
+        for cmd in ["table_pauses", "table_initiative"] {
+            let args = json!({ "table": null, "board": PATH });
+            let hers = m.ana.call(cmd, args.clone()).await;
+            let its = win.call(cmd, args).await;
+            assert!(hers.get("ok").is_some(), "{cmd}: {hers}");
+            assert_eq!(its["ok"], hers["ok"], "{cmd}: {its}");
+        }
+        // The cutting, the upload and every write stay out of its reach.
+        for (cmd, args) in [
+            ("table_fog_tiles", fog_args(json!({}))),
+            ("table_fog_tiles_put", fog_args(json!({ "upload": {} }))),
+            ("table_pause_set", fog_args(json!({ "paused": true }))),
+            ("table_fog_reset", fog_args(json!({}))),
+            ("table_here", json!({ "board": PATH, "scene": "s" })),
+            ("table_sight_view", fog_args(json!({ "token": "t-open" }))),
+            ("table_doors", json!({ "table": null, "board": PATH })),
+        ] {
+            let (answer, _) = exchange(&mut win, cmd, args, &[]).await;
+            assert!(refused(&answer), "{cmd}: {answer}");
         }
     });
 }

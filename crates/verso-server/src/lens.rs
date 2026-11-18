@@ -300,12 +300,30 @@ pub async fn ws(
 
 /// Whether the page may call `cmd`: what a read link's page may, and the
 /// table's own reads, which answer the player as the player.
+///
+/// The player window's Play view draws from these too: a scene's map under
+/// fog as tiles (`table_fog_map`, `table_fog_tiles_get`, masked by what the
+/// chosen player is served, byte for byte as she is), whether a scene is
+/// paused (`table_pauses`) and the initiative list as she is told it
+/// (`table_initiative`). Left out on purpose: `table_fog_tiles` and
+/// `table_fog_tiles_put` (the game master's cutting and upload), `table_here`
+/// (the window is no one at the table), `table_sight_view` and `table_doors`
+/// (the game master's and a co-game-master's), `table_join` and
+/// `table_history` (the table's log, which a lens does not follow), and every
+/// write.
 #[must_use]
 pub fn allowed(cmd: &str) -> bool {
     crate::visit::allowed(cmd)
         || matches!(
             cmd,
-            "campaign_status" | "campaign_access" | "table_dashboard" | "table_pins"
+            "campaign_status"
+                | "campaign_access"
+                | "table_dashboard"
+                | "table_pins"
+                | "table_initiative"
+                | "table_pauses"
+                | "table_fog_map"
+                | "table_fog_tiles_get"
         )
 }
 
