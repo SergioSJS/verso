@@ -36,6 +36,18 @@ use crate::canvas::Json;
 /// The keys of a node's `verso.token` a player is served.
 pub const PUBLIC_TOKEN_KEYS: [&str; 5] = ["size", "name", "image", "bar", "state"];
 
+/// The keys of a node's `verso.token` the board writes that **no one but the
+/// game master is served** (ADR 0121 item 1, the T0 rule: every key the
+/// board writes is classed, and one not in [`PUBLIC_TOKEN_KEYS`] is cut):
+/// a further token's own hit points (`hp`, item 13's 2026-11-18 note), its
+/// sight (`vision`, item 10), the solo party mark (`party`), and which of
+/// the note's trackers its bars show (`tracker`: a tracker's key, or
+/// `false` for no bar; `tracker2`: a second, small bar; the maintainer's
+/// request of 2026-11-18) — the game master's display setting: a player's
+/// own token shows her note's first tracker, a public token only the coarse
+/// `state` the game master's window writes from the chosen tracker (Q12).
+pub const HELD_TOKEN_KEYS: [&str; 5] = ["hp", "vision", "party", "tracker", "tracker2"];
+
 /// The coarse states of a token's bar a player who does not see its note
 /// may be served (ADR 0121 Q12): unhurt, hurt, badly hurt, down.
 pub const STATES: [&str; 4] = ["unhurt", "hurt", "badly", "down"];
@@ -263,6 +275,52 @@ mod tests {
         let mut n = node0(&twice);
         cut(&mut n);
         assert!(!written(&twice, n).contains("\"state\""));
+    }
+
+    #[test]
+    fn the_held_keys_are_classed_apart_and_never_served() {
+        for k in HELD_TOKEN_KEYS {
+            assert!(!PUBLIC_TOKEN_KEYS.contains(&k), "{k} both served and held");
+        }
+        // The bars' choice (2026-11-18): a tracker's key, no bar, a second bar.
+        let chosen = r#"{"nodes":[
+            {"id":"t","type":"file","file":"Feiticeira.md","x":0,"y":0,"width":70,"height":70,
+             "verso":{"token":{"size":1,"name":"Vulto","bar":true,"state":"hurt",
+                "tracker":"zqmana","tracker2":"zqsanidade","hp":{"current":3},"party":true,"vision":{"range":6}}}}
+        ]}"#;
+        let none = chosen.replace("\"zqmana\"", "false");
+        for text in [chosen, none.as_str()] {
+            let mut n = node0(text);
+            assert!(needs_cut(&n));
+            cut(&mut n);
+            assert!(!needs_cut(&n));
+            let shown = written(text, n);
+            for gone in [
+                "zqmana",
+                "zqsanidade",
+                "\"tracker",
+                "\"hp\"",
+                "\"party\"",
+                "\"vision\"",
+            ] {
+                assert!(!shown.contains(gone), "{gone} served: {shown}");
+            }
+            assert!(shown.contains("\"state\":\"hurt\""), "{shown}");
+            let mut v: Value = serde_json::from_str(text).unwrap();
+            cut_value(&mut v["nodes"][0]);
+            let mut keys: Vec<&String> = v["nodes"][0]["verso"]["token"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect();
+            keys.sort();
+            assert_eq!(keys, ["bar", "name", "size", "state"]);
+            // Nor in the face a player who does not see the note is served.
+            let v: Value = serde_json::from_str(text).unwrap();
+            let face = face_value(&v["nodes"][0]).unwrap();
+            let node = face_node(&v["nodes"][0], &face).to_string();
+            assert!(!node.contains("tracker") && !node.contains("zq"), "{node}");
+        }
     }
 
     #[test]
