@@ -193,6 +193,12 @@ export function toggleDoor(ws: Walls, id: string): Walls {
   return { ...ws, list: ws.list.map((w) => (w.id === id && w.door ? { ...w, door: { ...w.door, open: !w.door.open, locked: false } } : w)) };
 }
 
+/** A locked door unlocked, still shut (a door's button: one click unlocks,
+ *  the next opens; the gate's D17). */
+export function unlockDoor(ws: Walls, id: string): Walls {
+  return { ...ws, list: ws.list.map((w) => (w.id === id && w.door ? { ...w, door: { ...w.door, locked: false } } : w)) };
+}
+
 /** Moves a wall (both ends) or one of its ends (0 or 1) to the point(s). */
 export function moveWall(ws: Walls, id: string, to: { line: Line }): Walls {
   return edit(ws, id, { line: to.line.map(r2) as Line });

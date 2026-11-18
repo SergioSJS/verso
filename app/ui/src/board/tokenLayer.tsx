@@ -14,7 +14,7 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { type CSSProperties, type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type JSX, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./model";
 import { type Box, type Grid, sceneOf, snapBox } from "./scene";
 import { ToolButton } from "./tools";
@@ -27,6 +27,9 @@ import { flagged } from "./maps";
 import { type MakerStrings, makerStrings } from "./tokenMakerStrings";
 import { type TokenStrings, tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
+import { type View } from "./cards";
+import { type Watch } from "./mapsView";
+import { placePanel } from "./panelPlace";
 import { tokenVisionOf, withTokenVision } from "./vision";
 import { TokenVisionFields } from "./visionFields";
 import { type VisionStrings, visionStrings } from "./visionStrings";
@@ -73,12 +76,17 @@ type Deps = {
   onFocus: (id: string) => void;
   /** The board's tick: a note's text read again (the bar). */
   tick: number;
+  /** The board's view as it moves, and now: the panel beside its token. */
+  watch?: Watch | undefined;
+  view?: RefObject<View> | undefined;
+  /** A phone's board: the panel is a sheet at its foot. */
+  phone?: boolean | undefined;
 };
 
 /** Where and how the play view shows a token's panel. */
-export type PanelExtra = { aside?: boolean; onClose?: () => void; style?: CSSProperties; className?: string; fogged?: boolean };
+export type PanelExtra = { aside?: boolean; onClose?: () => void; style?: CSSProperties; className?: string | undefined; fogged?: boolean; panelRef?: (e: HTMLElement | null) => void };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   const [open, setOpen] = useState<string | null>(null);
@@ -219,11 +227,44 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         onClose={extra.onClose}
         style={extra.style}
         className={extra.className}
+        panelRef={extra.panelRef}
       />
     );
   };
-  // The selected token's panel, in place of Excalidraw's shape properties.
-  const tokenPanel = sel && data && selToken ? panelFor(sel.id) : null;
+  // The selected token's panel, in place of Excalidraw's shape properties,
+  // beside the token (the gate's D3: it lay at the board's foot, up to
+  // 900 px from it); it follows the view without drawing React again.
+  const panelEl = useRef<HTMLElement | null>(null);
+  // And a ring round it, the accent's 2 px circle as in Play (the gate's D19).
+  const ringEl = useRef<HTMLSpanElement | null>(null);
+  const selBox = sel && selToken ? { x: sel.x, y: sel.y, width: sel.width, height: sel.height } : null;
+  const selBoxRef = useRef(selBox);
+  selBoxRef.current = selBox;
+  const placeAt = (v: View): void => {
+    const el = panelEl.current;
+    const b = selBoxRef.current;
+    if (!b || v.width <= 0) return;
+    const box = { left: (b.x + v.scrollX) * v.zoom, top: (b.y + v.scrollY) * v.zoom, width: b.width * v.zoom, height: b.height * v.zoom };
+    const ring = ringEl.current;
+    if (ring) {
+      ring.style.transform = `translate(${Math.round(box.left - 4)}px, ${Math.round(box.top - 4)}px)`;
+      ring.style.width = `${Math.round(box.width + 8)}px`;
+      ring.style.height = `${Math.round(box.height + 8)}px`;
+    }
+    if (!el || phone) return;
+    const at = placePanel(box, v.width, v.height);
+    el.style.left = `${Math.round(at.left)}px`;
+    el.style.top = `${Math.round(at.top)}px`;
+    el.style.bottom = "auto";
+  };
+  const placeRef = useRef(placeAt);
+  placeRef.current = placeAt;
+  const shownId = selBox ? sel?.id : undefined;
+  useLayoutEffect(() => (watch && shownId ? watch((v) => placeRef.current(v)) : undefined), [watch, shownId]);
+  useLayoutEffect(() => {
+    if (view?.current) placeRef.current(view.current);
+  }, [selBox?.x, selBox?.y, selBox?.width, selBox?.height, phone]);
+  const tokenPanel = sel && data && selToken ? panelFor(sel.id, { panelRef: (e) => void (panelEl.current = e), className: phone ? undefined : "is-beside" }) : null;
   const list = useMemo(() => tokensOf(elements), [elements]);
   const panel =
     list.length > 0 ? (
@@ -305,7 +346,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       {maker}
       </>
     ) : null;
-  return { tools, dialog: tokenPanel || dialog || maker ? <>{tokenPanel}{dialog}{!dialog && maker}</> : null, panel, picked: tokenPanel !== null, panelFor };
+  const ring = tokenPanel ? <span className="board-token-ring" ref={ringEl} aria-hidden="true" data-testid="board-token-ring" /> : null;
+  return { tools, dialog: tokenPanel || dialog || maker ? <>{ring}{tokenPanel}{dialog}{!dialog && maker}</> : null, panel, picked: tokenPanel !== null, panelFor };
 }
 
 function TokenDialog({ ts, ms, onMake, vision, host, name, token, onApply, onUnmake, onClose }: { ts: TokenStrings; ms: MakerStrings; onMake: (() => void) | null; vision: { vs: VisionStrings; unit: string; walls: number }; host: BoardHost; name: string; token: Token; onApply: (t: Token) => void; onUnmake: () => void; onClose: () => void }): JSX.Element {

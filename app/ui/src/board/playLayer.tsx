@@ -16,10 +16,15 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isHidden } from "./hidden";
+import { coveredAt } from "./fog";
 import { type El } from "./model";
-import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, fitRect, meets, playScenes, rectOf, sceneNear, tokensIn } from "./play";
-import { type PlayBar } from "./sceneBar";
+import { type Cam, type PlayScene, between, boxOf, bringTarget, busy, cameraAt, fitRect, meets, playScenes, rectOf, sceneNear, tokensIn, zoomAt } from "./play";
 import { type ScenesPlay } from "./sceneLayer";
+import { PlayBar } from "./playBar";
+import { keepIn, landCam, mineCam, openCam } from "./playCam";
+import { type Box } from "./scene";
+import { type Watch } from "./mapsView";
+import { ask } from "../dialog";
 import { type PanelExtra } from "./tokenLayer";
 import { PlayView } from "./playView";
 import { type PlayStrings, playStrings } from "./playStrings";
@@ -47,8 +52,8 @@ type Deps = {
   sp?: ScenesPlay;
   /** A token's panel, the board's own. */
   panelFor?: (id: string, extra?: PanelExtra) => JSX.Element | null;
-  /** What Play adds to each scene's bar on the board, set here. */
-  playBar?: { current: ((scene: string) => PlayBar | null) | null };
+  /** The board's view as it moves: the bar names the scene nearest its middle. */
+  watch?: Watch;
 };
 
 /** This page is the player window (ADR 0121 T7b'): the lens's page opened for
@@ -65,6 +70,14 @@ const BOARD_ZOOM: [number, number] = [0.1, 30];
 const GLIDE_MS = 380;
 const WAIT_MS = 5000;
 
+/** The box round some boxes; null for none. */
+function boundsOf(bs: readonly Box[]): Box | null {
+  if (bs.length === 0) return null;
+  const x = Math.min(...bs.map((b) => b.x));
+  const y = Math.min(...bs.map((b) => b.y));
+  return { x, y, width: Math.max(...bs.map((b) => b.x + b.width)) - x, height: Math.max(...bs.map((b) => b.y + b.height)) - y };
+}
+
 const reduced = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The camera that shows `rect` in Excalidraw: its zoom held to its range. */
@@ -74,7 +87,7 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
   return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
 }
 
-export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched, sp, panelFor, playBar }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[]; playing: boolean } {
+export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched, sp, panelFor, watch }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[]; playing: boolean; bar: JSX.Element | null } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
   const windowed = useMemo(windowedAs, []);
   // The player window is never the game master's: whatever the board holds, a hidden thing is not drawn.
@@ -99,6 +112,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   openRef.current = open;
   const scenesRef = useRef(scenes);
   scenesRef.current = scenes;
+  const elementsRef = useRef(elements);
+  elementsRef.current = elements;
 
   const shown: PlayScene | undefined = open ? scenes.find((s) => s.id === open) : undefined;
   // The scene went (made a plain group again, deleted): the play view closes.
@@ -142,30 +157,27 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     setCam(c);
   }, []);
 
-  // Play opens where the board was looking when that lies on the scene (the
-  // same middle, the same zoom: one place seen two ways), else fitted.
-  const from = useRef<{ x: number; y: number; zoom: number | null; side?: number } | null>(null);
+  // Play opens where the board was looking when that lies on the scene —
+  // the same scroll and zoom, the stage and the canvas starting at the same
+  // place under the one docked bar (the gate's D5: no jump) — else fitted;
+  // never with a cell under 32 px (D2). A player lands round her tokens (D10).
+  const from = useRef<{ kind: "board"; cam: Cam } | { kind: "token"; box: Box; side: number } | null>(null);
   useEffect(() => {
     if (!shown || cam !== null || size.current.w <= 0) return;
     const f = from.current;
     from.current = null;
     const { w, h } = size.current;
-    const fit = fitRect(shown.box, w, h, 0.03);
-    // A zoom of null: near a player's own token (a few cells round it).
-    // (Her token at least 44 px across, a finger's size, on a phone too.)
-    const zoom = f ? (f.zoom ?? Math.min(1.5, Math.max(fit.zoom * 2.5, 44 / Math.max(1, f.side ?? 64)))) : fit.zoom;
-    let c = f ? { zoom, scrollX: w / (2 * zoom) - f.x, scrollY: h / (2 * zoom) - f.y } : fit;
-    // Near her token, the view stays on the scene where the scene is wider
-    // than the screen (no band of the board's paper above or beside it).
-    if (f && f.zoom === null) {
-      const b = shown.box;
-      const vw = w / zoom;
-      const vh = h / zoom;
-      const x0 = vw < b.width ? Math.min(Math.max(-c.scrollX, b.x), b.x + b.width - vw) : -c.scrollX;
-      const y0 = vh < b.height ? Math.min(Math.max(-c.scrollY, b.y), b.y + b.height - vh) : -c.scrollY;
-      c = { zoom, scrollX: -x0, scrollY: -y0 };
+    if (f?.kind === "token") {
+      setCam(landCam(f.box, f.side, shown.grid?.size ?? f.side, shown.box, w, h));
+      return;
     }
-    setCam(c);
+    const toks = tokensIn(elementsRef.current, shown).map((t) => boxOf(t.el));
+    // The tokens players move are not known to his window; they stand where
+    // the fog is open and are not hidden, where the monsters wait under it.
+    const painted = sp?.fog?.painted(shown.id) ?? null;
+    const clear = (b: Box): boolean => !painted || !coveredAt(painted, b.x + b.width / 2 - shown.box.x, b.y + b.height / 2 - shown.box.y);
+    const players = tokensIn(elementsRef.current, shown).filter((t) => !isHidden(t.el) && clear(boxOf(t.el))).map((t) => boxOf(t.el));
+    setCam(openCam(f ? f.cam : fitRect(shown.box, w, h, 0.03), shown.box, shown.grid?.size ?? null, players, toks, w, h));
   }, [shown, cam, sized]);
 
   const boardCam = (): Cam => {
@@ -186,19 +198,23 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     stop();
     sp?.editing();
     const view = v && v.width > 0 ? rectOf(v, v.width, v.height) : null;
-    from.current = view && v && meets(view, near.box) && view.width < near.box.width * 3 ? { x: view.x + view.width / 2, y: view.y + view.height / 2, zoom: v.zoom } : null;
+    from.current = view && v && meets(view, near.box) && view.width < near.box.width * 3 ? { kind: "board", cam: { scrollX: v.scrollX, scrollY: v.scrollY, zoom: v.zoom } } : null;
     setCam(null);
     setOpen(near.id);
   };
-  /** Preparar: the board again, at the place Play was looking. */
+  /** Preparar: the board again, at the place Play was looking (the same
+   *  scroll and zoom: the canvas starts where the stage did). */
   const close = (): void => {
     stop();
     const c = camRef.current;
     const v = live.current;
     if (c && size.current.w > 0 && v && v.width > 0) {
-      const mid = { x: size.current.w / (2 * c.zoom) - c.scrollX, y: size.current.h / (2 * c.zoom) - c.scrollY };
       const zoom = Math.min(BOARD_ZOOM[1], Math.max(BOARD_ZOOM[0], c.zoom));
-      setBoard({ zoom, scrollX: v.width / (2 * zoom) - mid.x, scrollY: v.height / (2 * zoom) - mid.y });
+      if (zoom === c.zoom) setBoard(c);
+      else {
+        const mid = { x: size.current.w / (2 * c.zoom) - c.scrollX, y: size.current.h / (2 * c.zoom) - c.scrollY };
+        setBoard({ zoom, scrollX: v.width / (2 * zoom) - mid.x, scrollY: v.height / (2 * zoom) - mid.y });
+      }
     }
     setOpen(null);
     setCam(null);
@@ -352,25 +368,10 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     left.current = true;
     openScene((mine ?? scenes[0])?.id);
     // The camera on her token (decided (a): "camera on his token").
-    const tok = mine ? tokensIn(elements, mine).find((t) => mv.movable(t.el)) : undefined;
-    if (tok) from.current = { x: tok.el.x + tok.el.width / 2, y: tok.el.y + tok.el.height / 2, zoom: null, side: tok.el.width };
+    const own = mine ? tokensIn(elements, mine).filter((t) => mv.movable(t.el)).map((t) => boxOf(t.el)) : [];
+    const box = boundsOf(own);
+    if (box) from.current = { kind: "token", box, side: Math.min(...own.map((b) => Math.min(b.width, b.height))) };
   }, [player, scenes, open]);
-
-  // What Play adds to each scene's bar on the board.
-  if (playBar)
-    playBar.current = windowed
-      ? null
-      : (id: string) => {
-          const sc = scenesRef.current.find((x) => x.id === id);
-          if (!sc) return null;
-          const on = mv.paused.has(id);
-          return {
-            play: () => openScene(id),
-            pause: mv.canPause ? { on, toggle: () => mv.togglePause(sc), label: on ? mv.ms.resume : mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle } : undefined,
-            bring: canBring ? { run: bring, label: ps.bring, title: ps.bringTitle } : undefined,
-            window: playerWindow ? { run: () => openWindow("board-scene-bar-window"), label: ps.window, title: ps.windowTitle } : undefined,
-          };
-        };
 
   const panel =
     scenes.length > 0 && !windowed ? (
@@ -388,6 +389,129 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       </section>
     ) : null;
 
+  // The camera moved by a glide (at once with reduced motion).
+  const glideTo = (to: Cam): void => {
+    const c = camRef.current;
+    if (c) run(c, to, setCam);
+    else setCam(to);
+  };
+  const zoomBy = (f: number): void => {
+    const c = camRef.current;
+    if (c && size.current.w > 0) onCam(zoomAt(c, f, size.current.w / 2, size.current.h / 2));
+  };
+  const fitShown = (): void => {
+    if (shown && size.current.w > 0) onCam(fitRect(shown.box, size.current.w, size.current.h, 0.03));
+  };
+  const zoom = { in: () => zoomBy(1.25), out: () => zoomBy(1 / 1.25), fit: fitShown };
+  // "Meu token": her first token in the scene, where it is now.
+  const herToken = (): Box | null => {
+    if (!shown || master || windowed) return null;
+    const t = tokensIn(elements, shown).find((x) => movable(x.el));
+    if (!t) return null;
+    const at = mv.placed.get(t.el.id) ?? t.el;
+    return { x: at.x, y: at.y, width: t.el.width, height: t.el.height };
+  };
+  const hasMine = herToken() !== null;
+  const toMine = (): void => {
+    const b = herToken();
+    const c = camRef.current;
+    if (b && c && size.current.w > 0) glideTo(mineCam(c, b, size.current.w, size.current.h));
+  };
+
+  // The board's scene the bar names in Prepare: the one nearest the view's middle.
+  const [nearId, setNearId] = useState<string | null>(null);
+  // And whether the pane is narrow (the pause note lifts over its tools).
+  const [narrowPane, setNarrowPane] = useState(false);
+  useEffect(
+    () =>
+      watch
+        ? watch((v) => {
+            setNearId(sceneNear(scenesRef.current, v.width > 0 ? rectOf(v, v.width, v.height) : null)?.id ?? null);
+            setNarrowPane(v.width > 0 && v.width < 760);
+          })
+        : undefined,
+    [watch],
+  );
+  const barScene = shown ?? scenes.find((x) => x.id === nearId) ?? scenes[0];
+  const toScene = (id: string): void => {
+    const sc = scenesRef.current.find((x) => x.id === id);
+    const v = live.current;
+    if (!sc || !v || v.width <= 0) return;
+    setNearId(id);
+    run(boardCam(), boardCamera(sc.box, v.width, v.height), setBoard);
+  };
+  // The fog painted from Play comes back to Play on the same scene (D8).
+  const openSceneRef = useRef(openScene);
+  openSceneRef.current = openScene;
+  const paintFog = (id: string): void => {
+    close();
+    sp?.fog?.edit(() => {
+      if (scenesRef.current.some((x) => x.id === id)) openSceneRef.current(id);
+    });
+  };
+  const revealAll = (id: string): void => {
+    void ask(ps.fogRevealAsk, { yes: ps.fogRevealYes, no: ps.cancel }).then((yes) => {
+      if (yes) sp?.fog?.all(id, "reveal");
+    });
+  };
+  const pauseOf = (sc: PlayScene): { on: boolean; run: () => void; label: string; title: string } | undefined => {
+    if (!mv.canPause || windowed) return undefined;
+    const on = mv.paused.has(sc.id);
+    return { on, run: () => mv.togglePause(sc), label: on ? mv.ms.resume : mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle };
+  };
+  const bring_ = canBring ? { label: ps.bringShort, title: ps.bringTitle, run: bring } : undefined;
+  const playerClass = master ? undefined : `is-player${phone ? " is-phone" : ""}`;
+  // One bar, docked above the canvas and the stage alike (D5); the player
+  // window's own is drawn by Play itself.
+  const scenesShort = scenes.map((x) => ({ id: x.id, name: x.name }));
+  let bar: JSX.Element | null = null;
+  if (shown && !windowed) {
+    bar = (
+      <PlayBar
+        ps={ps}
+        mode="play"
+        title={ps.title(shown.name)}
+        scenes={scenesShort}
+        scene={shown.id}
+        onScene={(id) => openScene(id)}
+        testId="board-play-bar"
+        className={playerClass}
+        first={master ? { label: ps.prepare, title: ps.prepareTitle, icon: "edit", run: close, testId: "board-play-prepare" } : { label: ps.seeBoard, title: ps.seeBoardTitle, icon: "board", run: close, testId: "board-play-prepare" }}
+        mine={hasMine ? { label: ps.mine, title: ps.mineTitle, run: toMine } : undefined}
+        walls={sp?.walls ? { label: ps.walls, title: ps.wallsTitle, on: sp.walls.seen.on, run: sp.walls.seen.toggle } : undefined}
+        fogPlay={sp?.fog ? { count: sp.fog.countOf(shown.id), cover: () => sp.fog?.all(shown.id, "cover"), reveal: () => revealAll(shown.id), edit: () => paintFog(shown.id) } : undefined}
+        grid={master && sp ? { label: ps.grid, title: ps.gridTitle, run: () => sp.settings(shown.id) } : undefined}
+        pause={pauseOf(shown)}
+        bring={bring_}
+        window={playerWindow ? { label: ps.windowShort, title: ps.windowTitle, run: () => openWindow("board-play-window") } : undefined}
+        zoom={zoom}
+      />
+    );
+  } else if (barScene && !windowed && sp) {
+    const b = sp.bar(barScene.id);
+    const ss = b.ss;
+    bar = (
+      <PlayBar
+        ps={ps}
+        mode="prepare"
+        title={ps.title(barScene.name)}
+        scenes={scenesShort}
+        scene={barScene.id}
+        onScene={toScene}
+        testId={b.runs ? "board-scene-bar" : "board-scene-bar-player"}
+        className={b.runs ? undefined : "is-player"}
+        first={{ label: ss.barPlay, title: ss.barPlayTitle, d: ICO.resume, primary: true, run: () => openScene(barScene.id), testId: "board-scene-bar-play" }}
+        walls={b.runs && b.walls ? { label: ss.barWalls, title: ss.barWallsTitle, on: b.walls.on, run: b.walls.toggle } : undefined}
+        seen={b.runs && b.seen ? { label: b.seen.on ? ss.barWallsHide : ss.barWallsShow, title: ss.wallsShownTitle, on: b.seen.on, run: b.seen.toggle } : undefined}
+        fog={b.runs && b.fog ? { label: ss.barFog, title: ss.barFogTitle, on: b.fog.on, run: b.fog.toggle } : undefined}
+        grid={b.runs ? { label: ss.barGrid, title: ss.sceneSettingsTitle, run: () => sp.settings(barScene.id) } : undefined}
+        pause={pauseOf(barScene)}
+        ruler={b.ruler ? { label: ss.ruler, title: ss.rulerTitle, on: b.ruler.on, run: b.ruler.toggle } : undefined}
+        bring={b.runs ? bring_ : undefined}
+        window={b.runs && playerWindow ? { label: ps.windowShort, title: ps.windowTitle, run: () => openWindow("board-scene-bar-window") } : undefined}
+      />
+    );
+  }
   const verbs = (): BoardVerb[] => {
     if (scenes.length === 0 || windowed) return [];
     const out: BoardVerb[] = [{ id: "play", label: ps.open, icon: ICO.play, run: () => openScene() }];
@@ -414,15 +538,13 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           dragging={dragging}
           onScene={(id) => openScene(id)}
           phone={phone}
-          prepare={windowed ? undefined : master ? { label: ps.prepare, title: ps.prepareTitle, icon: "edit", run: close } : { label: ps.seeBoard, title: ps.seeBoardTitle, icon: "board", run: close }}
+          zoom={zoom}
+          glide={glideTo}
           walls={sp?.walls}
           fog={sp?.fog}
-          grid={master && sp ? () => sp.settings(shown.id) : undefined}
           vision={sp?.vision}
           panelFor={windowed ? undefined : panelFor}
           onSelect={(id) => api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER })}
-          onBring={canBring ? bring : undefined}
-          onWindow={playerWindow ? () => openWindow("board-play-window") : undefined}
           windowed={windowed?.name}
           moves={{ ms: mv.ms, movable, moveTo: mv.moveTo, step: mv.step, said: mv.said, placed: mv.placed, paused: mv.paused.has(shown.id), onPause: mv.canPause && !windowed ? () => mv.togglePause(shown) : undefined }}
         />
@@ -433,7 +555,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         </div>
       )}
       {pausedNames.length > 0 && !shown && (
-        <p className="board-pause-note" data-testid="board-pause-note">
+        <p className={`board-pause-note${narrowPane ? " is-narrow" : ""}`} data-testid="board-pause-note">
           <BoardIcon d={ICO.pause} />
           <span>
             {mv.canPause ? mv.ms.pausedBannerMaster : mv.ms.pausedBanner}: {pausedNames.join(", ")}
@@ -460,5 +582,5 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       </div>
     </>
   );
-  return { tools, dialog, panel, verbs, playing: shown !== undefined };
+  return { tools, dialog, panel, verbs, playing: shown !== undefined, bar };
 }

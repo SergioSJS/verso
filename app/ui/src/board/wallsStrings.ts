@@ -70,6 +70,7 @@ const pt = {
   removed: "Apagada.",
   moved: "Movida.",
   doorOpened: "Porta aberta.",
+  doorUnlocked: "Porta destrancada (ainda fechada).",
   doorShut: "Porta fechada.",
   changed: "Alterada.",
   nothingNear: "Nada perto: ponto fora de uma parede.",
@@ -91,7 +92,7 @@ const pt = {
   /** A door's button outside the editor (only the game master's window). */
   doorsGroup: "Portas da cena: clique numa para abrir ou fechar",
   doorSeen: (state: DoorSeen, n: number) =>
-    `Porta ${n}, ${state === "open" ? "aberta: fechar" : state === "locked" ? "trancada: destrancar e abrir" : state === "secret" ? "secreta e fechada: abrir" : "fechada: abrir"}`,
+    `Porta ${n}, ${state === "open" ? "aberta: fechar" : state === "locked" ? "trancada: destrancar" : state === "secret" ? "secreta e fechada: abrir" : "fechada: abrir"}`,
   doorSecretOpen: (n: number) => `Porta ${n}, secreta e aberta: fechar`,
 };
 
@@ -151,6 +152,7 @@ const en: typeof pt = {
   removed: "Deleted.",
   moved: "Moved.",
   doorOpened: "Door opened.",
+  doorUnlocked: "Door unlocked (still shut).",
   doorShut: "Door shut.",
   changed: "Changed.",
   nothingNear: "Nothing near: that point is not on a wall.",
@@ -170,7 +172,7 @@ const en: typeof pt = {
   endB: "Arrows move end B.",
   endNone: "Arrows move the crosshair.",
   doorsGroup: "The scene's doors: click one to open or shut it",
-  doorSeen: (state, n) => `Door ${n}, ${state === "open" ? "open: shut it" : state === "locked" ? "locked: unlock and open it" : state === "secret" ? "secret and shut: open it" : "shut: open it"}`,
+  doorSeen: (state, n) => `Door ${n}, ${state === "open" ? "open: shut it" : state === "locked" ? "locked: unlock it" : state === "secret" ? "secret and shut: open it" : "shut: open it"}`,
   doorSecretOpen: (n) => `Door ${n}, secret and open: shut it`,
 };
 

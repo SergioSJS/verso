@@ -26,7 +26,7 @@ import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Scene, sceneOf } from "./scene";
 import { ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
-import { type Played, type Walls, readable, restWith, sameWalls, split, toggleDoor, wallsOf, withPlay } from "./walls";
+import { type Played, type Walls, readable, restWith, sameWalls, split, toggleDoor, unlockDoor, wallsOf, withPlay } from "./walls";
 import { type EditorLook, drawWalls, drawWallsSeen } from "./wallsDraw";
 import { DoorButtons } from "./doorButtons";
 import { type WallScene, WallsLayer } from "./wallsLayer";
@@ -221,6 +221,12 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
     const s = sceneWalls.find((x) => x.id === scene);
     const w = s?.list.find((x) => x.id === wall);
     if (!s || !w?.door) return;
+    // A locked door is unlocked first; the next click opens it.
+    if (w.door.locked && !w.door.open) {
+      commit(scene, unlockDoor(s.walls, wall));
+      host.status(ws.doorUnlocked);
+      return;
+    }
     commit(scene, toggleDoor(s.walls, wall));
     host.status(w.door.open ? ws.doorShut : ws.doorOpened);
   };

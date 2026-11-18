@@ -38,12 +38,6 @@
   .vtt-menu-item { min-height: 2.75rem; }
 }
 
-/* The scene's bar on the board: one row of worded buttons, ▶ Jogar first. */
-.board-scene-bar { gap: .3rem; align-items: center; padding: .2rem; border-radius: 10px; background: color-mix(in oklch, var(--paper) 82%, transparent); box-shadow: 0 4px 14px -8px oklch(0% 0 0 / .45); }
-.board-scene-bar .vtt-btn { min-height: 1.85rem; box-shadow: none; }
-.board-scene-bar .vtt-btn.is-compact { width: 1.85rem; min-width: 1.85rem; }
-@media (pointer: coarse) { .board-scene-bar .vtt-btn { min-height: 2.5rem; } .board-scene-bar .vtt-btn.is-compact { width: 2.5rem; } }
-
 /* The token's panel: a compact card, its acts a row of icons and words. */
 .board-token-panel { width: 16.5rem; gap: .55rem; }
 .board-token-panel-head { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
@@ -68,7 +62,7 @@
 .board-play .board-play-token, .board-play .board-play-token.is-mine { pointer-events: none; }
 .board-play-world .board-token-name, .board-play-world .board-token-bar { display: none; }
 .board-play-token:focus-visible { outline: 3px solid var(--seal); outline-offset: 3px; border-radius: 50%; }
-.board-play-token.is-fogged { opacity: .5; filter: grayscale(.6); }
+.board-play-token.is-fogged { opacity: .9; filter: none; }
 .board-play-token.is-fogged::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px dashed rgb(214 222 255 / .9); }
 .board-play-walls { z-index: 1; }
 .board-play-plates { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -83,9 +77,13 @@
 .board-play-plate-bar.is-badly .board-play-plate-fill { background: oklch(60% 0.17 35); }
 .board-play-plate-value { position: relative; font: 700 8px/1 var(--ui); color: #fff; text-shadow: 0 0 2px #000; }
 .board-play-ring { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--seal); box-shadow: 0 0 0 2px color-mix(in oklch, var(--paper) 80%, transparent); }
-.board-play-acts, .board-play-zoom { display: inline-flex; align-items: center; gap: .3rem; flex-wrap: wrap; }
-.board-play-zoom { padding-left: .3rem; border-left: 1px solid var(--hair); }
-.board-play-help { position: absolute; left: 50%; top: 4rem; transform: translateX(-50%); z-index: 33; display: flex; align-items: center; gap: .7rem; max-width: calc(100% - 2rem); margin: 0; padding: .45rem .5rem .45rem .9rem; border-radius: 10px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .5); font: .88rem var(--ui); }
+.board-play-acts { display: inline-flex; align-items: center; gap: .3rem; flex-wrap: nowrap; }
+/* Play's zoom: three buttons at the stage's foot on the right (the gate's
+   D5: they left the bar; behind its "Mais" on a narrow pane). */
+.board-play-zoom { position: absolute; right: .6rem; bottom: .6rem; z-index: 31; display: flex; flex-direction: column; gap: .3rem; }
+.board-play-zoom .vtt-btn { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; box-shadow: 0 2px 8px -4px oklch(0% 0 0 / .45); }
+@media (pointer: coarse) { .board-play-zoom .vtt-btn { width: 2.75rem; min-width: 2.75rem; height: 2.75rem; } }
+.board-play-help { position: absolute; left: 50%; top: .8rem; transform: translateX(-50%); z-index: 33; display: flex; align-items: center; gap: .7rem; width: min(92vw, 30rem); max-width: calc(100% - 2rem); box-sizing: border-box; margin: 0; padding: .45rem .5rem .45rem .9rem; border-radius: 10px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .5); font: .88rem var(--ui); }
 .board-play-help button { min-height: 2rem; padding: 0 .7rem; border-radius: 7px; border: 1px solid var(--hair); background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
 /* The dialogs a table opens from Play (the grid, a token's settings, the
    token maker) lie over it. */
@@ -97,6 +95,7 @@
   .board-play-bar { flex-wrap: nowrap; }
   .board-play-title { flex: 1 1 auto; font-size: .95rem; }
   .board-play-help { top: auto; bottom: 1rem; }
+  .board-play-help span { flex: 1 1 auto; }
   .board-play .board-move-notice { bottom: 5.5rem; }
 }
 .board-play-count { color: var(--ink-3); font: .75rem var(--ui); white-space: nowrap; }
@@ -105,20 +104,49 @@
 /* While Play is open the board under it is not drawn at all: nothing of
    Excalidraw (its phone toolbar is fixed to the window) shows over the table. */
 .board-main[data-playing] > .board-canvas { visibility: hidden; }
+/* Excalidraw's own buttons set themselves visible again (its narrow
+   layout's undo, copy, delete row showed through the stage in a split). */
+.board-main[data-playing] > .board-canvas * { visibility: hidden !important; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .board-play-title { flex: 1 1 0; min-width: 0; }
   .board-play-acts { flex-wrap: nowrap; }
 }
 /* On a board with a scene, Excalidraw's line of hints under its toolbar lay
    over the scene's bar and the map (the QA's m1): not shown there. */
-.board-canvas:has(.board-scene-bar, .board-scene-bar-player) .excalidraw .HintViewer { display: none; }
+.board-root:has(> .board-table-bar) .board-canvas .excalidraw .HintViewer { display: none; }
 /* A door's button keeps its round size wherever it is mounted (the window's
    touch rule gives every button 44 px of height, which made Play's ovals). */
 .board-door { min-width: 0; min-height: 0; box-sizing: border-box; }
-@media (pointer: coarse) { .board-play .board-door { width: 34px; height: 34px; min-height: 0 !important; } }
+@media (pointer: coarse) { .board-play .board-door { min-height: 0 !important; } }
+/* In Play the stage decides what a press hits — a token first, then a door
+   (board/playHit.ts; the gate's D1): the buttons stay, for the keyboard. */
+.board-play .board-door { pointer-events: none; }
 /* On a phone the pause is said at the top, under Play's bar: the token's
    sheet at the foot never hides it. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .board-play-stage { order: 2; }
   .board-play-paused { order: 1; border-top: 0; border-bottom: 1px solid var(--ink-3); }
 }
+
+/* The table's bar (the gate's D5): one row docked above the board's canvas
+   and Play's stage alike, the same height in both modes, never wrapping
+   (playBar.tsx picks words, icons, or four and "Mais" by the pane's width). */
+.board-table-bar { position: relative; z-index: 34; flex: none; height: 2.75rem; box-sizing: border-box; padding: 0 .6rem; gap: .35rem; }
+.board-table-bar .board-play-title { flex: 0 1 auto; min-width: 4rem; font-size: .98rem; }
+.board-table-bar .board-play-scenes select { min-height: 2rem; max-width: 14rem; }
+.board-table-bar .board-play-acts { flex: none; }
+.board-table-bar .board-play-title { flex: 1 1 auto; min-width: 2.5rem; }
+.board-table-bar.is-prepare .vtt-btn { min-height: 2rem; }
+@media (pointer: coarse) { .board-table-bar { height: 3.4rem; } .board-table-bar .board-play-scenes select { min-height: 2.75rem; } }
+.vtt-menu-sep { margin: .25rem .2rem; border: 0; border-top: 1px solid var(--hair); }
+/* A player on a phone: the bar floats over the stage's top right, the map
+   starts under the tabs (the gate's D9); the tab already names the board. */
+.board-table-bar.is-play.is-player.is-phone { position: absolute; top: .4rem; right: .4rem; height: auto; padding: 0; border: 0; background: none; }
+.board-table-bar.is-play.is-player.is-phone :is(.board-play-title, .board-play-spacer, .board-play-scenes) { display: none; }
+.board-table-bar.is-play.is-player.is-phone .vtt-btn { box-shadow: 0 2px 10px -4px oklch(0% 0 0 / .5); }
+.board-play.is-player.is-phone .board-play-paused { padding-right: 10rem; }
+/* The board's selected token: the accent's 2 px circle, as in Play (D19). */
+.board-token-ring { position: absolute; left: 0; top: 0; z-index: 5; border-radius: 50%; border: 2px solid var(--seal); box-shadow: 0 0 0 2px color-mix(in oklch, var(--paper) 80%, transparent); pointer-events: none; will-change: transform; }
+.board-table-bar.is-play.is-player.is-phone .vtt-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+/* While Play is open the board's own panel and ring for the same token are not drawn (Play has its own). */
+.board-main[data-playing] > :is(.board-token-panel, .board-token-ring) { display: none; }

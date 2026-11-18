@@ -19,8 +19,11 @@
 // board does; it writes nothing a board's edit could not.
 
 import { type JSX, type KeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Cam, type PlayScene, fitRect, keyCam, panBy, tokensIn, zoomAt } from "./play";
-import { DOUBLE, DRAG_FROM, hitToken } from "./playHit";
+import { type Cam, type PlayScene, keyCam, panBy, tokensIn, zoomAt } from "./play";
+import { DOUBLE, DRAG_FROM, hitPlay } from "./playHit";
+import { holdOn, keepIn } from "./playCam";
+import { placePanel } from "./panelPlace";
+import { BAR_FORMS } from "./playBar";
 import { type MoveStrings } from "./moveStrings";
 import { dropAt } from "./tokenMove";
 import { shownName, labelsOf, tokenNote } from "./token";
@@ -32,7 +35,7 @@ import { drawGrids, type ViewNow } from "./sceneDraw";
 import { lightOf } from "./mapLight";
 import { drawFogs } from "./fogDraw";
 import { drawWallsSeen } from "./wallsDraw";
-import { DoorButtons } from "./doorButtons";
+import { DoorButtons, doorsOf } from "./doorButtons";
 import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { usePlayFog } from "./playFog";
@@ -45,7 +48,7 @@ import { type PanelExtra } from "./tokenLayer";
 import { type FogPlay } from "./useFog";
 import { type WallsPlay } from "./useWalls";
 import { ICO, BoardIcon } from "./tools";
-import { type IconName } from "../icons";
+import { VttButton } from "./vttUi";
 import { type BoardHost } from "./types";
 
 export type PlayViewProps = {
@@ -63,12 +66,12 @@ export type PlayViewProps = {
   /** The viewer is dragging: a camera move the room asks for waits. */
   dragging: { current: boolean };
   onScene: (id: string) => void;
-  /** A phone's window: the bar's verbs behind "Mais", the panel a sheet. */
+  /** A phone's window: the token's panel a sheet. */
   phone: boolean;
-  /** Preparar (the board, at the same place) or "Ver o board"; none in the player window. */
-  prepare?: { label: string; title: string; icon: IconName; run: () => void } | undefined;
-  onBring?: (() => void) | undefined;
-  onWindow?: (() => void) | undefined;
+  /** The zoom: on the stage's corner (behind the bar's "Mais" when narrow). */
+  zoom: { in: () => void; out: () => void; fit: () => void };
+  /** The camera glided to a place (a token kept in view). */
+  glide: (c: Cam) => void;
   /** This is the player window (T7b'): whose eyes it shows. */
   windowed?: string | undefined;
   moves?: {
@@ -85,8 +88,6 @@ export type PlayViewProps = {
   walls?: WallsPlay | null | undefined;
   /** The game master's quick fog. */
   fog?: FogPlay | null | undefined;
-  /** The scene's dialog (Grade…), for who runs the scene. */
-  grid?: (() => void) | undefined;
   /** Token vision drawn as the board draws it (the game master's sight views). */
   vision?: ((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | undefined;
   /** A token's panel, the board's own. */
@@ -143,6 +144,9 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     root.current?.focus();
   }, []);
 
+  // The token kept in view when the stage narrows (a sheet opened beside,
+  // the gate's D14): the last opened, else none.
+  const keep = useRef<string | null>(null);
   // The viewport's size, told up; the camera opens on the scene.
   useEffect(() => {
     const el = stage.current;
@@ -150,8 +154,15 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     const read = (): void => {
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) return;
+      const was = size.current;
       size.current = { w: r.width, h: r.height };
       onSize(r.width, r.height);
+      const c = camRef.current;
+      const t = keep.current ? toksRef.current.find((x) => x.el.id === keep.current) : undefined;
+      if (c && t && was.w > 0 && (was.w !== r.width || was.h !== r.height)) {
+        const to = keepIn(c, { x: t.at.left, y: t.at.top, width: t.at.width, height: t.at.height }, r.width, r.height);
+        if (to) onCam(to);
+      }
     };
     read();
     const watch = new ResizeObserver(read);
@@ -163,7 +174,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const pf = usePlayFog(scene, elements, host.lang);
   const vs = useMemo(() => visionStrings(host.lang), [host.lang]);
   const sightDrag = useSightDrag(host, pf.live && !master);
-  const grab = useRef<{ id: string | null; x: number; y: number; on: boolean; pan: boolean } | null>(null);
+  const grab = useRef<{ id: string | null; door: { scene: string; wall: string } | null; x: number; y: number; on: boolean; pan: boolean } | null>(null);
   const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const [light, setLight] = useState<number | null>(null);
@@ -256,17 +267,21 @@ export function PlayView(p: PlayViewProps): JSX.Element {
 
   const move = (next: Cam): void => onCam(next);
   const { w, h } = size.current;
-  const fit = (): void => move(fitRect(scene.box, size.current.w, size.current.h, 0.03));
-  const zoomBy = (f: number): void => {
-    const c = camRef.current;
-    if (c) move(zoomAt(c, f, size.current.w / 2, size.current.h / 2));
-  };
+  const fit = p.zoom.fit;
 
+  // The sheet beside the table: the panel goes (the narrowed stage would
+  // leave it over nothing) and the token is kept in view.
   const openSheet = (id: string): void => {
     const t = toksRef.current.find((x) => x.el.id === id);
     const note = t ? tokenNote(t.node) : null;
-    if (note && host.exists(note)) host.openFile(note, true);
+    if (note && host.exists(note)) {
+      keep.current = id;
+      setSel(null);
+      host.openFile(note, true);
+    }
   };
+  // A refused move's line goes when a drag starts or a move is accepted (D11).
+  const [hush, setHush] = useState(0);
 
   const onKey = (e: KeyboardEvent): void => {
     e.stopPropagation();
@@ -309,6 +324,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     }
     if (e.key === "Escape") return;
     if (moves && toksRef.current.find((t) => t.el.id === id)?.mine && moves.step(id, e.key, e.shiftKey)) {
+      setHush((n) => n + 1);
       e.preventDefault();
       e.stopPropagation();
     }
@@ -337,8 +353,10 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     }
     const c = camRef.current;
     const at = boardAt(e);
-    const hit = c && at ? hitToken(toksRef.current.map((t) => ({ id: t.el.id, x: t.at.left, y: t.at.top, width: t.at.width, height: t.at.height })), at.x, at.y, c.zoom, e.pointerType === "touch" || coarse()) : null;
-    grab.current = { id: hit, x: e.clientX, y: e.clientY, on: false, pan: false };
+    // A token first, then a door (the game master's), else the map (D1).
+    const doors = wallsOn ? doorsOf(wallScenes).map((d) => ({ scene: d.s.id, wall: d.w.id, x: d.x, y: d.y })) : [];
+    const hit = c && at ? hitPlay(toksRef.current.map((t) => ({ id: t.el.id, x: t.at.left, y: t.at.top, width: t.at.width, height: t.at.height })), doors, at.x, at.y, c.zoom, e.pointerType === "touch" || coarse()) : null;
+    grab.current = { id: hit && "token" in hit ? hit.token : null, door: hit && "door" in hit ? hit.door : null, x: e.clientX, y: e.clientY, on: false, pan: false };
   };
   const moved = (e: ReactPointerEvent<HTMLDivElement>): void => {
     const was = pointers.current.get(e.pointerId);
@@ -360,6 +378,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     const tok = g.id ? toksRef.current.find((t) => t.el.id === g.id) : undefined;
     // A token this viewer moves is dragged; anything else pans the map.
     if (tok?.mine && moves && !g.pan) {
+      if (!g.on) setHush((n) => n + 1);
       g.on = true;
       const d = { id: tok.el.id, dx: (now.x - g.x) / c.zoom, dy: (now.y - g.y) / c.zoom };
       setDrag(d);
@@ -388,6 +407,14 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       const to = dropAt({ x: from.x + drag.dx, y: from.y + drag.dy, width: tok.el.width, height: tok.el.height }, scene);
       setLanded({ id: tok.el.id, ...to });
       moves.moveTo(tok.el.id, to.x, to.y);
+      // A player's token dropped near the stage's edge brings the camera (D10).
+      const c = camRef.current;
+      if (!master && c) {
+        keep.current = tok.el.id;
+        const next = keepIn(c, { x: to.x, y: to.y, width: tok.el.width, height: tok.el.height }, size.current.w, size.current.h);
+        // Held on the scene: no band of the board's paper beside it.
+        if (next) p.glide(holdOn(next, scene.box, size.current.w, size.current.h));
+      }
       return;
     }
     setDrag(null);
@@ -395,7 +422,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     // A click: a token is selected (a second one soon after opens its
     // sheet beside the table); the empty map lets go of the selection.
     if (!g.id) {
-      setSel(null);
+      if (g.door && p.walls) p.walls.flip(g.door.scene, g.door.wall);
+      else setSel(null);
       return;
     }
     const t = performance.now();
@@ -436,49 +464,16 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   // The panel beside the selected token (a sheet at a phone's foot).
   const panelStyle = ((): React.CSSProperties | undefined => {
     if (!selTok || !cam || p.phone) return undefined;
-    // Clear of the token's name plate (up to 9rem wide, centred under it).
-    const gap = Math.max(14, 76 - (selTok.at.width * cam.zoom) / 2);
-    const sx = (selTok.at.left + selTok.at.width + cam.scrollX) * cam.zoom + gap;
-    const lx = (selTok.at.left + cam.scrollX) * cam.zoom - gap;
-    const sy = (selTok.at.top + cam.scrollY) * cam.zoom;
-    const width = 264;
-    const left = sx + width < w - 8 ? sx : Math.max(8, lx - width);
-    return { left, top: Math.max(8, Math.min(sy, h - 320)), bottom: "auto" };
+    const at = placePanel({ left: (selTok.at.left + cam.scrollX) * cam.zoom, top: (selTok.at.top + cam.scrollY) * cam.zoom, width: selTok.at.width * cam.zoom, height: selTok.at.height * cam.zoom }, w, h);
+    return { left: at.left, top: at.top, bottom: "auto" };
   })();
   const panel = selTok && p.panelFor ? p.panelFor(selTok.el.id, { aside: true, onClose: () => setSel(null), style: panelStyle, className: p.phone ? "is-sheet is-play" : "is-play", fogged: selTok.fogged }) : null;
   const shownCount = toks.length;
   return (
-    <div className="board-play" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={ps.title(scene.name)} data-testid="board-play" data-scene={scene.id} data-mode="play" onKeyDown={onKey}>
-      <PlayBar
-        ps={ps}
-        title={ps.title(scene.name)}
-        scenes={p.scenes}
-        scene={scene.id}
-        onScene={p.onScene}
-        phone={p.phone}
-        windowed={p.windowed}
-        prepare={p.prepare}
-        walls={p.walls ? p.walls.seen : undefined}
-        fog={
-          p.fog
-            ? {
-                count: p.fog.countOf(scene.id),
-                cover: () => p.fog?.all(scene.id, "cover"),
-                reveal: () => p.fog?.all(scene.id, "reveal"),
-                edit: () => {
-                  p.prepare?.run();
-                  p.fog?.edit();
-                },
-              }
-            : undefined
-        }
-        grid={p.grid}
-        pause={moves?.onPause ? { on: moves.paused, toggle: moves.onPause, label: moves.paused ? moves.ms.resume : moves.ms.pause, title: moves.paused ? moves.ms.resumeTitle : moves.ms.pauseTitle } : undefined}
-        bring={p.onBring ? { label: ps.bringShort, title: ps.bringTitle, run: p.onBring } : undefined}
-        window={p.onWindow ? { label: ps.windowShort, title: ps.windowTitle, run: p.onWindow } : undefined}
-        zoom={{ in: () => zoomBy(1.25), out: () => zoomBy(1 / 1.25), fit }}
-        full={p.windowed !== undefined ? { on: full, toggle: toggleFull } : undefined}
-      />
+    <div className={`board-play${master ? "" : " is-player"}${p.phone ? " is-phone" : ""}`} ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={ps.title(scene.name)} data-testid="board-play" data-scene={scene.id} data-mode="play" onKeyDown={onKey}>
+      {p.windowed !== undefined && (
+        <PlayBar ps={ps} mode="play" title={ps.title(scene.name)} scenes={p.scenes} scene={scene.id} onScene={p.onScene} testId="board-play-bar" windowed={p.windowed} zoom={p.zoom} full={{ on: full, toggle: toggleFull }} />
+      )}
       <div
         className="board-play-stage"
         ref={stage}
@@ -511,9 +506,16 @@ export function PlayView(p: PlayViewProps): JSX.Element {
             <GhostMark key={g.id} g={g} host={host} vs={vs} style={{ left: scene.box.x + g.x, top: scene.box.y + g.y, width: g.w, height: g.h }} />
           ))}
         </div>
-        <canvas className="board-play-grid board-play-walls" ref={top} aria-hidden="true" />
+        {p.walls && <canvas className="board-play-grid board-play-walls" ref={top} aria-hidden="true" />}
         {cam && <PlayPlates toks={toks} cam={cam} host={host} tick={tick} ps={ps} />}
         {p.walls && wallsOn && wallScenes.length > 0 && <DoorButtons ws={p.walls.ws} scenes={wallScenes} watch={watch} onToggle={p.walls.flip} />}
+        {w >= BAR_FORMS.icons && (
+          <div className="board-play-zoom" role="group" aria-label={ps.zoomGroup} onPointerDown={(e) => e.stopPropagation()}>
+            <VttButton icon="zoomIn" label={ps.zoomIn} compact onClick={p.zoom.in} testId="board-play-in" />
+            <VttButton icon="zoomOut" label={ps.zoomOut} compact onClick={p.zoom.out} testId="board-play-out" />
+            <VttButton icon="maximize" label={ps.fit} compact onClick={p.zoom.fit} testId="board-play-fit" />
+          </div>
+        )}
       </div>
       {panel}
       {help && (
@@ -550,7 +552,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           <p className="sr-only" id="board-play-move-help">
             {moves.ms.moveHelp}
           </p>
-          <MoveNotice said={moves.said} ms={moves.ms} testId="board-play-move-said" />
+          <MoveNotice said={moves.said} ms={moves.ms} testId="board-play-move-said" hush={hush} />
         </>
       )}
       <p className="sr-only" role="status" aria-live="polite" data-testid="board-play-said">

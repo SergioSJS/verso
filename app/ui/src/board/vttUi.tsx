@@ -84,7 +84,7 @@ export function VttStepper({ label, value, less, more, onLess, onMore, fill, les
   );
 }
 
-export type VttItem = { id: string; icon?: IconName; d?: string; label: string; title?: string; run: () => void; pressed?: boolean; testId?: string; note?: boolean };
+export type VttItem = { id: string; icon?: IconName; d?: string; label: string; title?: string | undefined; run: () => void; pressed?: boolean | undefined; testId?: string; note?: boolean; sep?: boolean };
 
 /** A small menu under its button: items with an icon and their words, a
  *  line of text where an item is only a note. Esc or a press outside
@@ -120,7 +120,9 @@ export function VttMenu({ label, items, open, setOpen, button, testId }: { label
       {open && (
         <div className="vtt-menu" role="menu" aria-label={label} data-testid={testId}>
           {items.map((it) =>
-            it.note ? (
+            it.sep ? (
+              <hr key={it.id} className="vtt-menu-sep" role="separator" />
+            ) : it.note ? (
               <p key={it.id} className="vtt-menu-note" role="presentation">
                 {it.label}
               </p>

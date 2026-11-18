@@ -30,7 +30,6 @@ import { BoardIcon, ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
 import { randomId } from "./util";
 import { type Walls_, type WallsPlay, useWalls } from "./useWalls";
-import { type PlayBar, SceneBar } from "./sceneBar";
 import { type FogExtra, type FogPlay, type Fog_, useFog } from "./useFog";
 import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
@@ -39,20 +38,6 @@ import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { type Overlay, type View } from "./cards";
 import { type OverBox } from "./overlays";
-
-/** The width of a scene's name as Excalidraw writes it over its frame
- *  (14 px), so the scene's bar starts after it. */
-const named = new Map<string, number>();
-function nameWidth(name: string): number {
-  const was = named.get(name);
-  if (was !== undefined) return was;
-  const ctx = document.createElement("canvas").getContext("2d");
-  if (!ctx) return 0;
-  ctx.font = "14px Assistant, system-ui, sans-serif";
-  const w = Math.ceil(ctx.measureText(name).width);
-  named.set(name, w);
-  return w;
-}
 
 /** A map that cannot be read here (a player's, served as tiles): taken as
  *  a game map usually is, dark. */
@@ -139,13 +124,18 @@ type Deps = {
    *  drawn again over their tiles), and how to ask for them again. */
   fogBoxes: RefObject<readonly OverBox[]>;
   reoverlay: (els: readonly ExcalidrawElement[]) => void;
-  /** What the play view adds to each scene's bar (▶ Jogar, the pause…). */
-  playBar: { current: ((scene: string) => PlayBar | null) | null };
 };
 
+type BarSwitch = { on: boolean; toggle: () => void };
+/** What the table's bar takes from the scenes in Prepare (playBar.tsx,
+ *  docked above the board): who runs the scene, the walls' and the fog's
+ *  editors, the walls shown or not, the ruler on a scene it measures. */
+export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch | null; seen: BarSwitch | null; fog: BarSwitch | null; ruler: BarSwitch | null };
+
 /** What the play view takes from the scenes: the doors and walls, the quick
- *  fog, the scene's dialog, and the board's editors put away. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void };
+ *  fog, the scene's dialog, the board's editors put away, and the bar's
+ *  Prepare verbs. */
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -154,7 +144,7 @@ type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
 export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, playBar }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
@@ -227,26 +217,13 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         const bx = Math.round((s.box.x + v.scrollX) * v.zoom);
         const by = Math.round((s.box.y + v.scrollY) * v.zoom);
         b.style.transform = `translate(${bx}px, ${by}px)`;
-        // The scene's bar sits above its top edge, after the name; inside
-        // the scene, under the board's toolbars, when that edge is out of
-        // the view; never past the view's left edge.
-        const bar = b.querySelector<HTMLElement>(".board-scene-bar");
-        const name = Number.parseFloat(bar?.style.getPropertyValue("--name") ?? "0") || 0;
-        // Under the board's toolbars (their row is about 60 px high).
-        if (by < 92) {
+        // The scene's top edge out of the view: its warnings come down with it.
+        if (by < 0) {
           b.dataset["inside"] = "";
-          b.style.setProperty("--down", `${Math.max(0, -by)}px`);
-          if (bar) {
-            bar.style.top = `${Math.max(4, 62 - by)}px`;
-            bar.style.left = `${Math.max(8, 8 - bx)}px`;
-          }
+          b.style.setProperty("--down", `${-by}px`);
         } else {
           delete b.dataset["inside"];
           b.style.removeProperty("--down");
-          if (bar) {
-            bar.style.top = "";
-            bar.style.left = `${Math.max(name + 10, 8 - bx)}px`;
-          }
         }
       }
     });
@@ -599,20 +576,6 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       <div className="board-scene-badges" ref={badges}>
         {scenes.map((s) => (
           <div key={s.id} className="board-scene-badge" data-scene={s.id}>
-            <SceneBar
-              ss={ss}
-              id={s.id}
-              name={s.name}
-              runs={runs}
-              phone={phone}
-              nameWidth={nameWidth(s.name)}
-              settings={() => setOpen({ id: s.id })}
-              walls={walls.verb}
-              seen={walls.seen}
-              fog={fog.verb}
-              ruler={canRule && measurable.some((m) => m.id === s.id) ? { on: ruling, toggle: toggleRuler, title: ss.rulerTitle } : null}
-              play={playBar}
-            />
             {s.scene.grid && <span className="sr-only">{ss.gridOf(s.name, kindOf(ss, s.scene.grid), perCell(s.scene.grid, host.lang))}</span>}
             {fogMaps.get(s.id)?.state === "missing" && (
               <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
@@ -731,7 +694,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     ) : null;
 
   // The ruler, the walls, the fog and the scene's settings live on the
-  // scene's bar (sceneBar.tsx) and a phone's ⋯ sheet, not in the toolbar.
+  // table's bar (playBar.tsx) and a phone's ⋯ sheet, not in the toolbar.
   return {
     tools,
     layer,
@@ -751,7 +714,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       if (walls.verb?.on) walls.verb.toggle();
       if (fog.verb?.on) fog.verb.toggle();
       if (ruling) toggleRuler();
-    } },
+    }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null }) },
   };
 }
 

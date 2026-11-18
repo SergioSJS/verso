@@ -6,15 +6,20 @@
 // item 7): in the game master's window only, one small round button on
 // each door's middle with its state as an icon (open, shut, locked,
 // secret) and as words for a screen reader; a click opens a shut door (a
-// locked one is unlocked by opening it, as in the editor) and shuts an
-// open one. Placed in screen pixels as the view moves, without drawing
-// React again; a door out of the view is not shown.
+// locked one is unlocked first, a second click opens it: the gate's D17)
+// and shuts an open one. Placed in screen pixels as the view moves,
+// without drawing React again, and sized with the zoom — 0.55 of a cell,
+// 12 to 22 px with a mouse, to 34 px with a finger — so a door never
+// outgrows the tokens round it (the gate's D1); a door out of the view is
+// not shown. In Play the stage takes the pointer for them (a token first,
+// then a door: `playHit.ts`), and the buttons stay for the keyboard.
 
 import { type JSX, useEffect, useRef } from "react";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import type { Wall } from "./walls";
 import { DOOR_SEEN } from "./wallsDraw";
+import { doorSide } from "./playHit";
 import { type DoorSeen, type WallStrings } from "./wallsStrings";
 
 /** The icons, drawn in a 16-unit box: a door shut, ajar, a padlock, a door with a question. */
@@ -27,12 +32,19 @@ const ICON: Record<DoorSeen, string> = {
 
 export const seenOf = (w: Wall): DoorSeen => (w.door?.secret && !w.door.open ? "secret" : w.door?.open ? "open" : w.door?.locked ? "locked" : "shut");
 
-export function DoorButtons({ ws, scenes, watch, onToggle }: { ws: WallStrings; scenes: readonly { id: string; box: Box; list: readonly Wall[] }[]; watch: (cb: (v: ViewNow) => void) => () => void; onToggle: (scene: string, wall: string) => void }): JSX.Element {
+const coarse = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+
+/** The doors' middles in board units, with their scene's cell. */
+export const doorsOf = (scenes: readonly { id: string; box: Box; list: readonly Wall[]; grid?: { size: number } | null }[]) =>
+  scenes.flatMap((s) => s.list.filter((w) => w.door).map((w) => ({ s, w, cell: s.grid?.size ?? 64, x: s.box.x + (w.line[0] + w.line[2]) / 2, y: s.box.y + (w.line[1] + w.line[3]) / 2 })));
+
+export function DoorButtons({ ws, scenes, watch, onToggle }: { ws: WallStrings; scenes: readonly { id: string; box: Box; list: readonly Wall[]; grid?: { size: number } | null }[]; watch: (cb: (v: ViewNow) => void) => () => void; onToggle: (scene: string, wall: string) => void }): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
-  const doors = scenes.flatMap((s) => s.list.filter((w) => w.door).map((w) => ({ s, w, x: s.box.x + (w.line[0] + w.line[2]) / 2, y: s.box.y + (w.line[1] + w.line[3]) / 2 })));
+  const doors = doorsOf(scenes);
   const at = useRef(doors);
   at.current = doors;
   useEffect(() => {
+    const touch = coarse();
     const place = (v: ViewNow): void => {
       const kids = Array.from(root.current?.children ?? []) as HTMLElement[];
       at.current.forEach((d, i) => {
@@ -42,6 +54,11 @@ export function DoorButtons({ ws, scenes, watch, onToggle }: { ws: WallStrings; 
         const sy = (d.y + v.scrollY) * v.zoom;
         const out = sx < -20 || sy < -20 || sx > v.width + 20 || sy > v.height + 20;
         b.style.display = out ? "none" : "";
+        const side = `${doorSide(d.cell, v.zoom, touch)}px`;
+        if (b.style.width !== side) {
+          b.style.width = side;
+          b.style.height = side;
+        }
         b.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -50%)`;
       });
     };

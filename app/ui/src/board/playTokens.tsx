@@ -14,7 +14,7 @@
 
 import { type JSX, type KeyboardEvent, memo } from "react";
 import { type Cam } from "./play";
-import { plateShown } from "./playHit";
+import { BAR_FROM, barShown, plateShown } from "./playHit";
 import { type PlayStrings } from "./playStrings";
 import { type CanvasNode, type El } from "./model";
 import { TokenCard, useTokenFace } from "./tokenCard";
@@ -63,16 +63,20 @@ export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocu
 
 const Plate = memo(function Plate({ t, host, tick, ps, x, y, side }: { t: PlayTok; host: BoardHost; tick: number; ps: PlayStrings; x: number; y: number; side: number }): JSX.Element {
   const face = useTokenFace(t.el.id, t.node, host, tick, t.label, null);
+  // Under BAR_FROM the plate says the name only, its width a few tokens'
+  // (the gate's D4: at the board's 50 % no token said whose it was).
+  const bar = barShown(side, 1, t.selected);
+  const small = side < BAR_FROM;
   return (
     <>
       {t.selected && <span className="board-play-ring" style={{ left: x, top: y, width: side + 8, height: side + 8 }} aria-hidden="true" />}
-      <span className={`board-play-plate${t.selected ? " is-selected" : ""}`} style={{ left: x, top: y + side / 2 + 3 }} aria-hidden="true" data-testid="board-play-plate">
-        <span className="board-play-plate-name">
+      <span className={`board-play-plate${t.selected ? " is-selected" : ""}${small ? " is-small" : ""}`} style={{ left: x, top: y + side / 2 + 3, ...(small ? { maxWidth: Math.max(64, 3 * side) } : {}) }} aria-hidden="true" data-testid="board-play-plate">
+        <span className="board-play-plate-name" style={small ? { maxWidth: Math.max(64, 3 * side) } : undefined}>
           {face.name || ps.hiddenFromPlayers}
           {t.fogged && <em> · {ps.underFog}</em>}
         </span>
-        {face.fill !== null && (
-          <span className={`board-play-plate-bar${face.state ? ` is-${face.state}` : ""}`}>
+        {bar && face.fill !== null && (
+          <span className={`board-play-plate-bar${face.state ? ` is-${face.state}` : ""}`} data-testid="board-play-plate-bar">
             <span className="board-play-plate-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, face.fill)) * 100)}%` }} />
             <span className="board-play-plate-value">{face.bar ? `${face.bar.current}/${face.bar.max}` : face.state ? face.ts.state[face.state] : ""}</span>
           </span>

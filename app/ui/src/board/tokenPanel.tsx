@@ -13,7 +13,7 @@
 // Every control is an icon and a short word (vttUi.tsx). The server judges
 // every write whatever this shows.
 
-import { type CSSProperties, type JSX, type KeyboardEvent, useMemo } from "react";
+import { type CSSProperties, type JSX, type KeyboardEvent, type Ref, useMemo } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { MAX_SIZE, MIN_SIZE, type Token, tokenNote } from "./token";
@@ -53,18 +53,24 @@ export type TokenPanelProps = {
   /** Where the panel lies (Play: beside the token). */
   style?: CSSProperties;
   className?: string;
+  /** The panel's element: the board places it beside its token as the view
+   *  moves, without drawing React again (the gate's D3). */
+  panelRef?: Ref<HTMLElement> | undefined;
 };
 
 /** A bar of hit points, by its key (the sheet's own label may be in
  *  another language than the window's). */
 const HP = /^(hp|hp_current|current_hp|pv|pv_atual|vida|health)$/i;
 
+/** A finger's window: the hint about the arrows is not said there. */
+const coarse = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+
 // Excalidraw takes Enter and Space on the canvas: kept for the panel's buttons.
 const keep = (e: KeyboardEvent<HTMLElement>): void => {
   if (e.key === "Enter" || e.key === " ") e.stopPropagation();
 };
 
-export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onHide, onRemove, aside, onClose, style, className }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onHide, onRemove, aside, onClose, style, className, panelRef }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const seen = note !== null && host.exists(note);
   const text = useFileText(host, note ?? "", tick, seen);
@@ -77,7 +83,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
   };
   const fill = bar && bar.max > 0 ? bar.current / bar.max : 0;
   return (
-    <section className={`board-token-panel${className ? ` ${className}` : ""}`} style={style} aria-label={ps.panel(name)} onKeyDown={keep} onPointerDown={(e) => e.stopPropagation()} data-testid="board-token-panel">
+    <section ref={panelRef} className={`board-token-panel${className ? ` ${className}` : ""}`} style={style} aria-label={ps.panel(name)} onKeyDown={keep} onPointerDown={(e) => e.stopPropagation()} data-testid="board-token-panel">
       <header className="board-token-panel-head">
         <h3 className="board-token-panel-name">{name}</h3>
         {fogged && (
@@ -99,8 +105,8 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
           <VttStepper
             label={HP.test(bar.key) ? ps.hp : bar.label || ps.bar}
             value={`${bar.current} / ${bar.max}`}
-            less={ts.barLess(bar.label)}
-            more={ts.barMore(bar.label)}
+            less={ts.barLess(HP.test(bar.key) ? ps.hp : bar.label || ps.bar)}
+            more={ts.barMore(HP.test(bar.key) ? ps.hp : bar.label || ps.bar)}
             onLess={() => void step(-1)}
             onMore={() => void step(1)}
             fill={fill}
@@ -150,7 +156,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
           </div>
         </>
       )}
-      {!master && <p className="board-token-panel-hint">{movable ? ps.move : ps.noMove}</p>}
+      {!master && <p className="board-token-panel-hint">{movable ? (coarse() ? ps.moveTouch : ps.move) : ps.noMove}</p>}
     </section>
   );
 }

@@ -189,12 +189,25 @@ export function Card({
   const failedToLoad = useCallback((): void => {
     broken.current = true;
     const wait = nextPictureWait(tries);
-    if (wait === null) return;
+    // Given up: the card no longer says it is loading.
+    if (wait === null) return setDecoded(true);
     window.clearTimeout(retryTimer.current);
     retryTimer.current = window.setTimeout(() => setTries((n) => n + 1), wait);
   }, [tries]);
+  // A picture still not decoded after a moment says so (the gate's D15: a
+  // map stayed a blank card for 2.5 s with no sign).
+  const [decoded, setDecoded] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setDecoded(false);
+    setSlow(false);
+    if (!picture) return;
+    const t = window.setTimeout(() => setSlow(true), 400);
+    return () => window.clearTimeout(t);
+  }, [picture, file, epoch, tries]);
   const pictureLoaded = useCallback((): void => {
     broken.current = false;
+    setDecoded(true);
   }, []);
   useEffect(() => {
     if (!picture || !pictureShouldRestart(broken.current)) return;
@@ -344,6 +357,12 @@ export function Card({
       {isMapPicture && !tiled && (mapInfo?.state === "unsupported" || mapInfo?.state === "failed") && (
         <p className="board-map-note" role="status">
           {mapInfo.state === "unsupported" ? ms.tooBig : ms.tilesFailed(mapInfo.message)}
+        </p>
+      )}
+      {picture && !tiled && slow && !decoded && (
+        // At the screen's size whatever the zoom (the card is drawn scaled).
+        <p className="board-map-note board-map-loading" role="status" data-testid="board-map-loading" style={{ zoom: 1 / zoom } as CSSProperties}>
+          {ms.loading}
         </p>
       )}
       {picture && !tiled && !mapPending && copy !== undefined && (crop ? (

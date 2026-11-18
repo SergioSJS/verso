@@ -5,7 +5,7 @@
    phone's width and the title gives way before a button does. No animation lives
    here: the camera's glide is the script's, and it is a jump with reduced motion. */
 .board-play { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font-family: var(--ui); outline: none; }
-.board-play-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .4rem .6rem; border-bottom: 1px solid var(--hair); background: var(--paper); }
+.board-play-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; padding: .4rem .6rem; border-bottom: 1px solid var(--hair); background: var(--paper); }
 .board-play-title { margin: 0; font-family: var(--display); font-size: 1.05rem; color: var(--heading-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
 .board-play-spacer { flex: 1 1 0; }
 .board-play-scenes select { min-height: 2.75rem; max-width: 12rem; }
@@ -43,7 +43,6 @@
 .board-bring-note.is-on { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: .6rem; max-width: calc(100% - 1.5rem); padding: .5rem .7rem; background: var(--paper); border: 1px solid var(--ink-3); border-radius: 10px; box-shadow: 0 10px 30px -12px oklch(0% 0 0 / .5); font-family: var(--ui); color: var(--ink); }
 .board-bring-note button { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
 @media (max-width: 480px) {
-  .board-play-title { flex: 1 1 100%; }
   .board-bring-note.is-on { flex-wrap: wrap; justify-content: center; }
 }
 
@@ -63,3 +62,7 @@ html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed
 @media (prefers-reduced-motion: reduce) { .board-move-notice { transition: none; } }
 /* On a phone the board's tools are at the foot: the note sits above them. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) { .board-pause-note { bottom: 4.6rem; } }
+/* A narrow pane that is not a phone (a sheet beside the board) has the
+   board's tools at its foot too: measured by the pane, not the window (D12;
+   playLayer.tsx reads the pane's width from the board's view). */
+.board-pause-note.is-narrow { bottom: 4.6rem; }

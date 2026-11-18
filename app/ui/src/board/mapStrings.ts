@@ -30,6 +30,7 @@ const pt = {
   /** The tiles. */
   preparing: (percent: number) => `Preparando o mapa… ${percent}%`,
   preparingShort: "Preparando o mapa…",
+  loading: "Carregando o mapa…",
   tilesFailed: (why: string) => `Não deu para cortar o mapa em ladrilhos: ${why}. Ele é mostrado inteiro.`,
   tooBig: "Imagem grande demais para mostrar inteira neste formato: salve o mapa como PNG para que o Verso o corte em ladrilhos.",
   mapOf: (name: string) => `Mapa: ${name}`,
@@ -79,6 +80,7 @@ const en: typeof pt = {
   mapMissing: "The map's picture is not in the folder.",
   preparing: (percent) => `Preparing the map… ${percent}%`,
   preparingShort: "Preparing the map…",
+  loading: "Loading the map…",
   tilesFailed: (why) => `Could not cut the map into tiles: ${why}. It is shown whole.`,
   tooBig: "Picture too large to show whole in this format: save the map as a PNG so Verso can cut it into tiles.",
   mapOf: (name) => `Map: ${name}`,

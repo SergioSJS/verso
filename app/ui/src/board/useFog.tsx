@@ -85,7 +85,9 @@ export type FogPlay = {
   painted: (scene: string) => Painted | null;
   countOf: (scene: string) => string;
   all: (scene: string, sense: Sense) => void;
-  edit: () => void;
+  /** The board's editor opened; `closed` is told once when it closes (Play
+   *  comes back where it was: the gate's D8). */
+  edit: (closed?: () => void) => void;
 };
 
 type Decoded = { cols: number; rows: number; step: number; image: CanvasImageSource; covered: Uint8Array } | null;
@@ -112,6 +114,14 @@ const tenth = (n: number): number => Math.round(n * 10) / 10;
 export function useFog({ api, host, writable, scenes, paint, write, extra }: Deps): Fog_ {
   const fs = useMemo(() => fogStrings(host.lang), [host.lang]);
   const [open, setOpen] = useState(false);
+  // Told once when the editor closes: Play, which opened it, comes back.
+  const closed = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (open || !closed.current) return;
+    const then = closed.current;
+    closed.current = null;
+    then();
+  }, [open]);
   const [decoded, setDecoded] = useState<ReadonlyMap<string, Decoded>>(new Map());
   const preview = useRef<{ scene: string; op: FogOp } | null>(null);
   const drawn = useRef<readonly FogDrawn[]>([]);
@@ -286,7 +296,10 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
           if (put(s, ["all", sense]) === "full") return host.status(fs.full);
           host.status(sense === "cover" ? fs.allCovered(s.name) : fs.allRevealed(s.name));
         },
-        edit: () => setOpen(true),
+        edit: (then) => {
+          closed.current = then ?? null;
+          setOpen(true);
+        },
       }
     : null;
   return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares, play };
