@@ -8,14 +8,15 @@
 // it, numbered over what they were served, and its bar — the note's first
 // tracker for whoever sees the note, its value as text; the coarse state,
 // as a word, for whoever does not and only while the game master shows it.
-// Entered (a second click on it), the bar's buttons change the note's
-// tracker: an ordinary write of the note, refused without Edits on it.
+// A token is never entered (ADR 0121 P0-1): its bar is changed in its
+// panel (tokenPanel.tsx), an ordinary write of the note, refused without
+// Edits on it.
 
 import { type JSX, memo, useEffect, useMemo, useState } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { type BarState, STATE_FILL, coarseState, initials, isFaceOnly, notePicture, pictureOf, tokenNote, tokenOf } from "./token";
-import { noteBar, withBar } from "./tokenBar";
+import { noteBar } from "./tokenBar";
 import { tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
 
@@ -28,7 +29,9 @@ export function hearBarStates(host: BoardHost, run: ((id: string, state: BarStat
   else heard.delete(host);
 }
 
-function TokenCardOf({ id, node, host, tick, label, players, active }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active: boolean }): JSX.Element {
+/** What a token shows this viewer (its picture, name, bar and the words
+ *  for it), for the board's card and the play view's plate alike. */
+export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick: number, label: string, players: string | null) {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const token = tokenOf(node) ?? { size: 1, rest: {} };
   const note = tokenNote(node);
@@ -53,13 +56,11 @@ function TokenCardOf({ id, node, host, tick, label, players, active }: { id: str
   const name = label || (isFaceOnly(node) ? ts.hiddenToken : "");
   const barText = bar ? ts.barOf(bar.label, bar.current, bar.max) : state ? ts.barState(ts.state[state]) : null;
   const said = [ts.token(name), players ? ts.players(players) : null, barText].filter(Boolean).join(", ");
-  const step = async (by: number): Promise<void> => {
-    if (!bar || !note || !host.tokens) return;
-    const done = await host.tokens.write(note, (t) => withBar(t, (noteBar(t)?.current ?? bar.current) + by));
-    if (done === "refused") host.status(ts.barRefused);
-    else if (done === "changed") host.status(ts.barChanged);
-  };
-  const fill = bar ? (bar.max > 0 ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null;
+  return { ts, token, note, bar, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
+}
+
+function TokenCardOf({ id, node, host, tick, label, players }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean }): JSX.Element {
+  const { ts, bar, picture: shownPicture, setBroken, state, name, said, fill } = useTokenFace(id, node, host, tick, label, players);
   return (
     <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined}>
       {shownPicture ? (
@@ -74,19 +75,9 @@ function TokenCardOf({ id, node, host, tick, label, players, active }: { id: str
         {players && players !== name ? <span className="board-token-players"> · {ts.players(players)}</span> : null}
       </span>
       {fill !== null && (
-        <span className={`board-token-bar${state ? ` is-${state}` : ""}`} aria-hidden={!active}>
+        <span className={`board-token-bar${state ? ` is-${state}` : ""}`} aria-hidden="true">
           <span className="board-token-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%` }} />
           <span className="board-token-value">{bar ? `${bar.current}/${bar.max}` : state ? ts.state[state] : ""}</span>
-          {active && bar && host.tokens && (
-            <>
-              <button type="button" className="board-token-step" aria-label={ts.barLess(bar.label)} title={ts.barLess(bar.label)} onClick={() => void step(-1)}>
-                −
-              </button>
-              <button type="button" className="board-token-step" aria-label={ts.barMore(bar.label)} title={ts.barMore(bar.label)} onClick={() => void step(1)}>
-                +
-              </button>
-            </>
-          )}
         </span>
       )}
     </div>

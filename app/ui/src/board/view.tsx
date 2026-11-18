@@ -44,6 +44,7 @@ import { useScenes } from "./sceneLayer";
 import { useBorn, useHiddenUi } from "./hiddenLayer";
 import { useTokens } from "./tokenLayer";
 import { usePlay } from "./playLayer";
+import { useTokenGuard } from "./tokenGuard";
 import { hideLocal, keepShown, type ShownTracing, type Tracing, tracingLook, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
 import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
@@ -624,6 +625,10 @@ function Board({
   const phone = usePhone();
   const arrowHint = looseOn ? (phone ? s.looseOnHintPhone : s.looseOnHint) : phone ? s.looseHintPhone : touchOnly ? s.looseHintTouch : s.looseHint;
   const { freeEdges, orbitOnCards, looseFresh, liftDrawn } = useSceneFixes(own, loose);
+  // A token and a map card are never entered nor resized (ADR 0121 P0-1).
+  const guard = useTokenGuard({ api, host, runs: !readOnly && asReader === null && (host.tokens?.master() ?? true), container });
+  const guardRef = useRef(guard);
+  guardRef.current = guard;
 
   // The layer lives inside Excalidraw's own root, beside its canvases, so
   // that its menus and toolbar stay above the cards.
@@ -716,7 +721,7 @@ function Board({
           if (viewReady.current) host.rememberView({ scrollX: r.scrollX, scrollY: r.scrollY, zoom: r.zoom });
         }, 400);
       }
-      const entered = state.activeEmbeddable?.state === "active" ? state.activeEmbeddable.element.id : null;
+      const entered = guardRef.current.onChange(state);
       setActive((was) => (was === entered ? was : entered));
       const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
       setSelected((was) => {
@@ -929,6 +934,12 @@ function Board({
         ev.preventDefault();
         void addText(ev.clientX, ev.clientY);
       }
+      return;
+    }
+    // A token's note opens beside the board (a token is never entered).
+    if (guard.dblclick(hit)) {
+      ev.stopPropagation();
+      ev.preventDefault();
       return;
     }
     // A note's card is entered, as Excalidraw enters any embeddable on a
@@ -1159,6 +1170,31 @@ function Board({
     if (id) focusElement(id);
   };
 
+  const topRight = (
+    <TopRightTools
+      s={s}
+      insert={slot ? null : insertMenu}
+      cropPicture={cropPicture}
+      pageToggle={pageToggle}
+      maps={mapTools}
+      selectedNode={selectedNode}
+      selectedData={selectedData}
+      openable={openable}
+      openNode={openNode}
+      ends={ends}
+      promote={promote}
+      relink={relink}
+      query={query}
+      setQuery={setQuery}
+      searchBox={searchBox}
+      step={step}
+      hits={hits}
+      hit={hit}
+      showOutline={showOutline}
+      setShowOutline={setShowOutline}
+      container={container}
+    />
+  );
   return (
     <div
       className="board-root"
@@ -1294,31 +1330,7 @@ function Board({
               // Drawn by the card layer; Excalidraw's own box stays empty.
               return node ? <div className="board-card-placeholder" /> : null;
             }}
-            renderTopRightUI={() => toolsBelow ? null : (
-              <TopRightTools
-                s={s}
-                insert={slot ? null : insertMenu}
-                cropPicture={cropPicture}
-                pageToggle={pageToggle}
-                maps={mapTools}
-                selectedNode={selectedNode}
-                selectedData={selectedData}
-                openable={openable}
-                openNode={openNode}
-                ends={ends}
-                promote={promote}
-                relink={relink}
-                query={query}
-                setQuery={setQuery}
-                searchBox={searchBox}
-                step={step}
-                hits={hits}
-                hit={hit}
-                showOutline={showOutline}
-                setShowOutline={setShowOutline}
-                container={container}
-              />
-            )}
+            renderTopRightUI={() => (toolsBelow ? null : topRight)}
             UIOptions={{
               canvasActions: { loadScene: false, saveToActiveFile: false, export: false, clearCanvas: false, toggleTheme: false, changeViewBackgroundColor: true, saveAsImage: false },
               tools: { image: false },
@@ -1328,33 +1340,7 @@ function Board({
               getFormFactor: (w: number, h: number) => (window.matchMedia?.(PHONE_MEDIA).matches ? "phone" : getFormFactor(w, h)),
             }}
           >
-            {toolsBelow && (
-              <Footer>
-                <TopRightTools
-                  s={s}
-                  insert={slot ? null : insertMenu}
-                  cropPicture={cropPicture}
-                pageToggle={pageToggle}
-                  maps={mapTools}
-                  selectedNode={selectedNode}
-                  selectedData={selectedData}
-                  openable={openable}
-                  openNode={openNode}
-                  ends={ends}
-                  promote={promote}
-                  relink={relink}
-                  query={query}
-                  setQuery={setQuery}
-                  searchBox={searchBox}
-                  step={step}
-                  hits={hits}
-                  hit={hit}
-                  showOutline={showOutline}
-                  setShowOutline={setShowOutline}
-                  container={container}
-                />
-              </Footer>
-            )}
+            {toolsBelow && <Footer>{topRight}</Footer>}
             <MainMenu>
               <MainMenu.Item onSelect={() => setExporting(true)} shortcut={prettyKeys("Mod-Shift-e")}>
                 {s.exportImage}
