@@ -19,7 +19,7 @@ import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./mod
 import { type Box, type Grid, sceneOf } from "./scene";
 import { tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
-import { type BarState, type Token, MAX_SIZE, MIN_SIZE, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withOwnHp, withToken } from "./token";
+import { type BarState, type Token, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withOwnHp, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
 import { type DropChoice, useDropAsk } from "./dropAsk";
 import { useTokenGone } from "./tokenGone";
@@ -27,22 +27,19 @@ import { TokenMaker } from "./tokenMakerDialog";
 import { TokenPanel, applyHud } from "./tokenPanel";
 import { tokenPanelStrings } from "./tokenPanelStrings";
 import { flagged } from "./maps";
-import { type MakerStrings, makerStrings } from "./tokenMakerStrings";
-import { type TokenStrings, tokenStrings } from "./tokenStrings";
+import { makerStrings } from "./tokenMakerStrings";
+import { tokenStrings } from "./tokenStrings";
+import { TokenDialog } from "./tokenDialog";
 import { type BoardHost } from "./types";
 import { type View } from "./cards";
 import { type Watch } from "./mapsView";
-import { TokenVisionFields } from "./visionFields";
-import { isParty, withParty } from "./solo";
-import { type VisionStrings, visionStrings } from "./visionStrings";
+import { visionStrings } from "./visionStrings";
 import { wallsOf } from "./walls";
 import { playScenes } from "./play";
 import { callHereFor } from "./useWhere";
 
 /** A token's icon: a circle with a head. */
 const TOKEN_ICON = "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M8 4.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M4.5 12.5c.8-1.8 2-2.5 3.5-2.5s2.7.7 3.5 2.5";
-
-const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 
 const asEl = (e: ExcalidrawElement): El => e as unknown as El;
 const within = (p: { x: number; y: number }, b: Box): boolean => p.x >= b.x && p.y >= b.y && p.x <= b.x + b.width && p.y <= b.y + b.height;
@@ -127,7 +124,9 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       const was = states.current.get(id);
       states.current.set(id, { first: was?.first ?? state, now: state });
       const { master: gm, elements: els } = live.current;
-      if (!gm || !was || was.first === state) return;
+      // Heard before and changed since (a value, or the tracker the game
+      // master chose): written. Opening the board writes nothing.
+      if (!gm || !was || was.now === state) return;
       // The scene as it is now, not the list of a moment ago: a further
       // token's own value just written is kept (its `rest`).
       const el = (api.current?.getSceneElements().find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined) ?? els.find((e) => e.id === id);
@@ -217,6 +216,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         onSummon={master && host.where?.runs() ? callHereFor(host, playScenes(elements, host.lang, host.strings), el, note, master) : null}
         onHide={host.secret ? () => flag(id, (n) => flagged(n, { secret: !isSecret(n) })) : null}
         shared={labels.shared.has(id)}
+        // Jogar's panel (beside the table): the game master's "Mover livre".
+        free={master && extra.aside === true}
         onOwnHp={
           master
             ? (current, max) =>
@@ -337,6 +338,9 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         host={host}
         name={labels.own.get(open) || noteName(String(openNode.file ?? ""))}
         token={openToken}
+        note={tokenNote(openNode)}
+        tick={tick}
+        shared={labels.shared.has(open)}
         onClose={() => setOpen(null)}
         onApply={(t) => {
           setOpen(null);
@@ -358,94 +362,3 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   const shown = tokenPanel || dialog || maker || asker.dialog || gone;
   return { tools, dialog: shown ? <>{ring}{tokenPanel}{dialog}{!dialog && maker}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null, panelFor, ask: master ? asker.ask : null };
 }
-
-function TokenDialog({ ts, ms, onMake, vision, host, name, token, onApply, onUnmake, onClose }: { ts: TokenStrings; ms: MakerStrings; onMake: (() => void) | null; vision: { vs: VisionStrings } & VisionPlace; host: BoardHost; name: string; token: Token; onApply: (t: Token) => void; onUnmake: () => void; onClose: () => void }): JSX.Element {
-  const [t, setT] = useState<Token>(token);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.querySelector<HTMLElement>("input, button")?.focus();
-  }, []);
-  const pick = async (): Promise<void> => {
-    const got = await host.pickFile();
-    if (got && IMAGE.test(got)) setT((w) => ({ ...w, image: got }));
-  };
-  return (
-    <div
-      className="board-export board-token-dialog"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Escape") onClose();
-      }}
-    >
-      <div className="board-export-box" role="dialog" aria-modal="true" aria-label={ts.dialogTitle(name)} ref={box} data-testid="board-token-dialog">
-        <h2>{ts.dialogTitle(name)}</h2>
-        <label className="board-scene-field" htmlFor="token-size">
-          <span>{ts.size}</span>
-          <input id="token-size" type="number" min={MIN_SIZE} max={MAX_SIZE} step={1} value={t.size} onChange={(e) => setT((w) => ({ ...w, size: Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(e.target.value) || 1))) }))} />
-          <small>{ts.sizeHint}</small>
-        </label>
-        <fieldset className="board-scene-look">
-          <legend>{ts.faceHeading}</legend>
-          <p className="board-token-hint">{ts.faceHint}</p>
-          <label className="board-scene-field" htmlFor="token-name">
-            <span>{ts.faceName}</span>
-            <input id="token-name" type="text" maxLength={200} value={t.name ?? ""} onChange={(e) => setT((w) => ({ ...w, name: e.target.value }))} data-testid="board-token-name" />
-          </label>
-          <div className="board-scene-field">
-            <span>{ts.facePicture}</span>
-            <output className="board-token-image" data-testid="board-token-image">
-              {t.image ?? ts.noPicture}
-            </output>
-            <div className="board-export-actions">
-              <button type="button" onClick={() => void pick()}>
-                {ts.pickPicture}
-              </button>
-              {t.image && (
-                <button type="button" onClick={() => setT((w) => ({ ...w, image: undefined }))}>
-                  {ts.clearPicture}
-                </button>
-              )}
-            </div>
-          </div>
-        </fieldset>
-        {onMake && (
-          <div className="board-scene-field">
-            <button type="button" onClick={onMake} title={ms.openHint} data-testid="board-token-make">
-              {ms.open}
-            </button>
-            <small>{ms.openHint}</small>
-          </div>
-        )}
-        <fieldset className="board-scene-look">
-          <legend>{ts.barHeading}</legend>
-          <label className="board-scene-check">
-            <input type="checkbox" checked={t.bar === true} onChange={(e) => setT((w) => ({ ...w, bar: e.target.checked }))} data-testid="board-token-bar" /> {ts.barShown}
-          </label>
-          <small>{ts.barHint}</small>
-        </fieldset>
-        <TokenVisionFields vs={vision.vs} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} grid={vision.grid} players={host.players?.() ?? []} />
-        {host.solo?.there() === true && (
-          <label className="board-scene-check" title={vision.vs.partyHint}>
-            <input type="checkbox" checked={isParty(t)} onChange={(e) => setT((w) => withParty(w, e.target.checked))} data-testid="board-token-party" /> {vision.vs.party}
-          </label>
-        )}
-        <div className="board-export-actions">
-          <button type="button" onClick={onUnmake} data-testid="board-token-unmake">
-            {ts.unmake}
-          </button>
-          <span className="board-export-gap" />
-          <button type="button" onClick={onClose}>
-            {ts.cancel}
-          </button>
-          <button type="button" className="primary" onClick={() => onApply({ ...t, name: t.name?.trim() || undefined })} data-testid="board-token-apply">
-            {ts.apply}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-

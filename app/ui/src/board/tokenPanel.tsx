@@ -10,8 +10,10 @@
 // game master's Esconder / Mostrar and the sheet (Ficha); on its right ⋯,
 // a small menu with Ajustes, Imagem, Tamanho − / +, Iniciativa and, last
 // and asked first, Tirar do board; its hit points a small pill above it
-// (− value +). A player is shown only what she may do: her sheet, and her
-// hit points when she edits the note. Where the ring does not fit, one slim
+// (− value +), named by its tracker (the one the game master chose in
+// Ajustes, 2026-11-18). In Jogar the game master's ⋯ also holds "Mover
+// livre" (moveFree.ts), its state shown. A player is shown only what she
+// may do: her sheet, and her hit points when she edits the note. Where the ring does not fit, one slim
 // strip at the pane's foot (panelPlace.ts). Its place follows the view
 // without drawing React again (`applyHud`, called by the board's `watch`
 // and by Play's camera). A click on a button leaves the keyboard focus
@@ -22,7 +24,8 @@ import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, use
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
-import { MAX_SIZE, MIN_SIZE, type Token, ownHp, tokenNote } from "./token";
+import { moveFree } from "./moveFree";
+import { MAX_SIZE, MIN_SIZE, type Token, barChoice, ownHp, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
@@ -59,6 +62,8 @@ export type TokenPanelProps = {
    *  hit points, written on the token (`onOwnHp`), not the note's. */
   shared?: boolean;
   onOwnHp?: (current: number, max: number) => void;
+  /** Jogar's game master: "Mover livre" in the ⋯ (moveFree.ts). */
+  free?: boolean;
   /** The sheet opened beside (Play keeps the table); else in place. */
   aside?: boolean;
   /** The HUD's way out: Esc, the strip's ×. */
@@ -135,16 +140,19 @@ const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
 
 type Menu = "closed" | "open" | "ask";
 
-export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, aside, onClose, className, panelRef, place }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, free = false, aside, onClose, className, panelRef, place }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const ws = whereStrings(host.lang);
   const seen = note !== null && host.exists(note);
   const text = useFileText(host, note ?? "", tick, seen);
-  const sheet = useMemo(() => (typeof text === "string" ? noteBar(text) : null), [text]);
+  // The tracker the game master chose (absent: the first; none: no bar).
+  const choice = barChoice(token).main;
+  const sheet = useMemo(() => (typeof text === "string" ? noteBar(text, choice) : null), [text, choice]);
   // A further token's own value is the game master's: anyone else is
   // never served it (the core's allowlist), and sees no number for it.
   const own = shared ? ownHp(token, sheet?.max ?? 0) : null;
   const bar = sheet && shared ? (master ? { ...sheet, current: own ?? sheet.max } : null) : sheet;
+  const shortLabel = (b: NonNullable<typeof bar>): string => (HP.test(b.key) ? ps.hpShort : b.label || ps.bar);
   const hpLabel = (b: NonNullable<typeof bar>): string => (HP.test(b.key) ? (shared ? ps.hpToken : ps.hpSheet) : shared ? ps.barToken(b.label || ps.bar) : ps.barSheet(b.label || ps.bar));
   const step = async (by: number): Promise<void> => {
     if (shared) {
@@ -152,7 +160,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
       return;
     }
     if (!bar || !note || !host.tokens) return;
-    const done = await host.tokens.write(note, (t) => withBar(t, (noteBar(t)?.current ?? bar.current) + by));
+    const done = await host.tokens.write(note, (t) => withBar(t, (noteBar(t, bar.key)?.current ?? bar.current) + by, bar.key));
     if (done === "refused") host.status(ts.barRefused);
     else if (done === "changed") host.status(ts.barChanged);
   };
@@ -162,6 +170,9 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
   const stepper = showBar && host.tokens !== undefined && (!shared || onOwnHp !== undefined);
 
   const [menu, setMenu] = useState<Menu>("closed");
+  // "Mover livre": this window's switch, heard while the HUD shows it.
+  const [freeOn, setFreeOn] = useState(moveFree.on());
+  useEffect(() => (free ? moveFree.watch(setFreeOn) : undefined), [free]);
   const menuBox = useRef<HTMLDivElement>(null);
   const moreBtn = useRef<HTMLDivElement>(null);
   const rootEl = useRef<HTMLElement | null>(null);
@@ -189,7 +200,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
     setMenu("closed");
     if (inside) focusMore();
   };
-  const items = (): HTMLElement[] => Array.from(menuBox.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+  const items = (): HTMLElement[] => Array.from(menuBox.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]') ?? []);
   // Opened by a key, the menu takes the focus; by a click it leaves it.
   const openMenu = (byKey: boolean): void => {
     setMenu((m) => (m === "closed" ? "open" : "closed"));
@@ -261,6 +272,9 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
               <Ico name="minus" />
             </button>
           )}
+          <span className="board-token-hud-label" aria-hidden="true" data-testid="board-token-panel-label">
+            {shortLabel(bar)}
+          </span>
           <span className="board-token-hud-val" data-testid="board-token-panel-value">
             <span className="vtt-pill-fill" style={{ width: `${Math.round(fill * 100)}%` }} />
             <span className="vtt-pill-num">
@@ -299,7 +313,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
                 </div>
               ) : (
                 <>
-                  {seen && !bar && <p className="vtt-menu-note">{ps.noBar}</p>}
+                  {seen && !bar && <p className="vtt-menu-note">{choice === null ? ps.barOff : ps.noBar}</p>}
                   <button type="button" role="menuitem" className="vtt-menu-item" title={ps.settingsTitle} onClick={() => run(onSettings)} data-testid="board-token-panel-settings">
                     <Ico name="gear" />
                     <span>{ps.settingsShort}</span>
@@ -326,6 +340,18 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
                     <button type="button" role="menuitem" className="vtt-menu-item" title={ts.addInitiativeTitle} onClick={() => run(onInitiative)} data-testid="board-token-panel-initiative">
                       <Ico name="list" />
                       <span>{ps.initiativeShort}</span>
+                    </button>
+                  )}
+                  {free && (
+                    <button type="button" role="menuitemcheckbox" aria-checked={freeOn} className="vtt-menu-item" title={freeOn ? ps.freeOnTitle : ps.freeTitle} onClick={() =>
+                        run(() => {
+                          moveFree.toggle();
+                          host.status(`${ps.free}: ${moveFree.on() ? ps.freeOn : ps.freeOff}`);
+                        })
+                      } data-testid="board-token-panel-free">
+                      <Ico name={freeOn ? "unlock" : "lock"} />
+                      <span>{ps.free}</span>
+                      <span className="board-token-hud-state">{freeOn ? ps.freeOn : ps.freeOff}</span>
                     </button>
                   )}
                   {onSummon && (

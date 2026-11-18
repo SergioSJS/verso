@@ -25,6 +25,15 @@ export type TokenStrings = {
   clearPicture: string;
   noPicture: string;
   barHeading: string;
+  /** The bars' choice (2026-11-18): which tracker, none, a second one. */
+  barPick: string;
+  barPickHint: string;
+  barNone: string;
+  bar2Pick: string;
+  barMissing: (key: string) => string;
+  noTrackers: string;
+  /** A token hidden from the players, said to the game master. */
+  hiddenBadge: string;
   barShown: string;
   barHint: string;
   apply: string;
@@ -69,6 +78,13 @@ const pt: TokenStrings = {
   clearPicture: "Sem imagem",
   noPicture: "Nenhuma (as iniciais)",
   barHeading: "A barra",
+  barPick: "Barra",
+  barPickHint: "Qual contador da ficha o token mostra (o primeiro, se você não escolher). Só você e quem vê a nota veem o número.",
+  barNone: "Nenhuma",
+  bar2Pick: "Segunda barra (pequena)",
+  barMissing: (k) => `${k} (não está mais na ficha)`,
+  noTrackers: "A ficha desta nota não tem contador: o token não mostra barra.",
+  hiddenBadge: "escondido dos jogadores",
   barShown: "Mostrar aos jogadores que não veem a nota o estado da barra",
   barHint: "Em quatro passos (ileso, ferido, muito ferido, caído), nunca o número. Desligado: só quem vê a nota vê a barra.",
   apply: "Aplicar",
@@ -112,6 +128,13 @@ const en: TokenStrings = {
   clearPicture: "No picture",
   noPicture: "None (the initials)",
   barHeading: "The bar",
+  barPick: "Bar",
+  barPickHint: "Which of the sheet's trackers the token shows (the first, unless you choose). Only you and whoever sees the note see the number.",
+  barNone: "None",
+  bar2Pick: "Second bar (small)",
+  barMissing: (k) => `${k} (no longer in the sheet)`,
+  noTrackers: "This note's sheet has no tracker: the token shows no bar.",
+  hiddenBadge: "hidden from the players",
   barShown: "Show the players who do not see the note the bar's state",
   barHint: "In four steps (unhurt, hurt, badly hurt, down), never the number. Off: only whoever sees the note sees the bar.",
   apply: "Apply",
