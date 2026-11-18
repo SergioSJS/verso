@@ -2988,6 +2988,32 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     loaded is said ("The map could not be loaded"), no longer told as "this
     scene has no map picture".
 
+    *As built (as requested by the maintainer 2026-11-18).* "Por que as
+    notas somem ao entrar em Jogar?": for who runs the scene (the game
+    master, a co-game-master) Jogar draws the board's note cards that lie in
+    the open scene or overlap it, read-only, as the board draws a note's
+    card, over the map, the grid and the fog's veil and under the tokens;
+    never dragged (a press pans) or edited; a click, or Enter or Space,
+    opens the note beside and Jogar stays; one hidden from the players is
+    dimmed, dashed and said (`board/playCards.ts`, `playNotes.tsx`). A
+    player is drawn none: (b) stands for her, and Jogar's annotations stay
+    not built. A note opened while a board is in Jogar (the quick switcher,
+    the search, the tree, Jogar's own open beside) goes to the pane beside
+    it, never over it; a board still takes the place (a call). Jogar's keys
+    pass the app's hotkeys on, and ⌘Z / ⇧⌘Z are the board's history for who
+    runs the scene. Tokens without leaving Jogar: a note dragged from the
+    file tree onto the stage is asked "Token ou cartão?" as on the board
+    (decided (c)), at the point under Jogar's camera, snapped; "＋ Token"
+    (Adicionar token), last of the bar's session group, picks a note and
+    puts its token at the view's middle, held inside the scene, on the
+    nearest cell no token stands on, snapped — each one step of the history
+    (`board/playAdd.tsx`). Chosen in the code: cards for who runs the scene
+    only; ＋ Token in the session group, last; a further ＋ Token goes to the
+    nearest free cell; a board opened while in Jogar still replaces it;
+    Jogar's ⌘Z is the board's whole history; only `.md` notes are drawn, not
+    text cards. Tests: `test/playCards.test.mjs`,
+    `e2e/board-play-notes.spec.mjs` (desktop, a player, 390 × 844).
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden
