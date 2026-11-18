@@ -59,7 +59,7 @@ import { installStatusItem } from "./table/sound/status";
 import { hearAccess, mayHere, may } from "./access";
 import { can, host, loadCan } from "./can";
 import { mayEndTerminals, pushSwitch } from "./terminal/open";
-import { copyFilesInto, newUntitled, takeBackMove } from "./files";
+import { copyFilesInto, newUntitled, takeBackMove, treeHasKeys } from "./files";
 import { windowDrop } from "./windowDrop";
 import { focusesList, loadFocuses, selectFocus } from "./focuses";
 import { LAST_FOLDER, nameFolderButton, popout, secondary } from "./folder";
@@ -787,6 +787,9 @@ void listen<[string, string]>("menu-edit", (e) => {
  *  items through the host's `menu-edit`; the in-window menu of Windows and
  *  Linux, `winMenu.ts`, directly). */
 export function runEditCommand(command: string): void {
+  // A move just made in the tree, the focus left where it was by the drag
+  // (WebKit): the move's ⌘Z, before the editor's or the board's.
+  if (command !== "select-all" && treeHasKeys() && takeBackMove(command)) return;
   const active = document.activeElement;
   const field =
     active instanceof HTMLElement && (active.isContentEditable || active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement);

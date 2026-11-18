@@ -81,7 +81,21 @@
   .notify-action, .notify-toast-close, .notify-centre-head button { min-height: 40px; }
 }
 
+/* A move in the file tree said, with its Desfazer (files.ts, moveToast.ts):
+   one line at the bottom, above the status bar, over the dialogs (a move's
+   plan of link rewrites) as the toasts are. */
+.move-toast { position: fixed; z-index: 2000; left: 50%; bottom: 2.6rem; transform: translateX(-50%); display: flex; align-items: center; gap: .35rem; max-width: calc(100vw - 32px); padding: .4rem .5rem .4rem .9rem; border: 1px solid var(--hair); border-left: 4px solid var(--brass); border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 36px -12px oklch(0% 0 0 / .35); font: .92rem var(--ui); animation: move-toast-in .22s var(--ease-out); }
+@keyframes move-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .move-toast { animation: none; } }
+.move-toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.move-toast-undo { min-height: 2.75rem; padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
+.move-toast-undo:hover { background: var(--paper-3); }
+.move-toast-undo:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .move-toast { bottom: max(calc(53px + env(safe-area-inset-bottom) + 8px), calc(var(--keyboard, 0px) + 8px)); }
+}
+
 @media (forced-colors: active) {
-  .notify-toast, .notify-centre-box { border: 2px solid CanvasText; }
+  .notify-toast, .notify-centre-box, .move-toast { border: 2px solid CanvasText; }
   .notify-count { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
