@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { type ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { flushSync } from "react-dom";
 import { Api } from "./view";
 
 export function randomId(): string {
@@ -16,6 +17,29 @@ export function randomId(): string {
 export function fit(a: Api): void {
   const elements = a.getSceneElements();
   if (elements.length > 0) a.setViewport({ target: margined(elements), fit: "scale-down", animation: false });
+}
+
+/** Where a view looks and how near. */
+export type Spot = { scrollX: number; scrollY: number; zoom: number };
+
+function spotOf(a: Api): Spot {
+  const s = a.getAppState();
+  return { scrollX: s.scrollX, scrollY: s.scrollY, zoom: s.zoom.value };
+}
+
+/** `fit`, taken at once (Excalidraw sets its state only when React renders,
+ *  in a task of its own), and the view it left. Never from inside a render. */
+export function fitNow(a: Api): Spot {
+  flushSync(() => fit(a));
+  return spotOf(a);
+}
+
+/** Whether the view was moved off `spot` since (a pane's new size moves
+ *  neither its place nor its zoom). Null: no view to keep. */
+export function movedOff(a: Api, spot: Spot | null): boolean {
+  if (!spot) return false;
+  const now = spotOf(a);
+  return Math.abs(now.zoom - spot.zoom) > 1e-6 || Math.abs(now.scrollX - spot.scrollX) > 0.5 || Math.abs(now.scrollY - spot.scrollY) > 0.5;
 }
 
 /** The box of `elements` with a margin, so that they fill 90 % of the view

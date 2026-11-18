@@ -90,7 +90,7 @@ import { ext } from "../paths";
 import { prettyKeys } from "../keyNames";
 import { MAC } from "../platform";
 import { fold } from "../text";
-import { fit, margined, randomId } from "./util";
+import { type Spot, fitNow, margined, movedOff, randomId } from "./util";
 
 /** A Mac, as Excalidraw tells one: its keys differ there (⌘⌥ for ⌃⇧). */
 
@@ -168,6 +168,9 @@ function Board({
   /** The board opened where it was left (the setting): the pane's size no
    *  longer brings the whole board back into view. */
   const restoredView = useRef(false);
+  /** The view the board last fitted itself to: one moved off it since (a
+   *  wheel, Play's camera handed back, a bring, a call) is no longer its. */
+  const fitted = useRef<Spot | null>(null);
   /** The view is the user's from the first frame on: only then is it kept. */
   const viewReady = useRef(false);
   const [exporting, setExporting] = useState(false);
@@ -489,7 +492,7 @@ function Board({
 
   // Until the user touches the board, it follows the size of its pane —
   // a tab shown after being hidden, a window resized or maximized — with
-  // its whole content in view.
+  // its whole content in view; not once its view was moved off the fit.
   useEffect(() => {
     const el = container.current;
     if (!el) return;
@@ -505,9 +508,9 @@ function Board({
         const now = { w: el.clientWidth, h: el.clientHeight };
         if (now.w === was.w && now.h === was.h) return;
         was = now;
-        if (!a || touched.current || restoredView.current || el.clientWidth === 0 || el.clientHeight === 0) return;
+        if (!a || touched.current || restoredView.current || movedOff(a, fitted.current) || el.clientWidth === 0 || el.clientHeight === 0) return;
         a.refresh();
-        fit(a);
+        fitted.current = fitNow(a);
       }, 150);
     });
     watch.observe(el);
@@ -1281,7 +1284,7 @@ function Board({
                 if (last) {
                   restoredView.current = true;
                   a.updateScene({ appState: { scrollX: last.scrollX, scrollY: last.scrollY, zoom: { value: last.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
-                } else if (el && el.clientWidth > 0 && el.clientHeight > 0) fit(a);
+                } else if (el && el.clientWidth > 0 && el.clientHeight > 0) fitted.current = fitNow(a);
                 viewReady.current = true;
                 // The card layer starts from the scene and the view as they
                 // are: Excalidraw says nothing until something changes.
