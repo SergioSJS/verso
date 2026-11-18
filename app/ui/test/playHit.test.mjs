@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/playHit.ts", "src/board/fog.ts"],
+  entryPoints: ["src/board/playHit.ts", "src/board/fog.ts", "src/board/panelPlace.ts", "src/board/playCam.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -20,6 +20,8 @@ await esbuild.build({
 });
 const h = await import("./.bundles/playHit/playHit.mjs");
 const fog = await import("./.bundles/playHit/fog.mjs");
+const pp = await import("./.bundles/playHit/panelPlace.mjs");
+const cam = await import("./.bundles/playHit/playCam.mjs");
 
 const tok = (id, x, y, side = 50) => ({ id, x, y, width: side, height: side });
 
@@ -46,9 +48,86 @@ describe("A press in Play", () => {
     assert.equal(h.hitToken([tok("a", 0, 0)], 300, 300, 1, true), null);
     assert.equal(h.hitToken([tok("a", 0, 0)], 25, 25, 0, false), null);
   });
-  test("shows a plate only on a token large enough on screen", () => {
+  test("shows a name from 20 px of token and the bar from 34 px or selected (the gate's D4)", () => {
     assert.equal(h.plateShown(70, 1), true);
-    assert.equal(h.plateShown(70, 0.4), false);
+    assert.equal(h.plateShown(64, 0.5), true, "a 64 px cell at the board's 50 %");
+    assert.equal(h.plateShown(20, 1), true);
+    assert.equal(h.plateShown(19, 1), false);
+    assert.equal(h.barShown(32, 1, false), false);
+    assert.equal(h.barShown(34, 1, false), true);
+    assert.equal(h.barShown(20, 1, true), true, "the selected token's bar");
+  });
+});
+
+describe("A door in Play (the gate's D1)", () => {
+  const door = (wall, x, y) => ({ scene: "s", wall, x, y });
+  test("a token beats a door at the same place", () => {
+    const got = h.hitPlay([tok("a", 0, 0)], [door("d", 25, 25)], 25, 25, 1, true);
+    assert.deepEqual(got, { token: "a" });
+  });
+  test("a token beats a door at equal distance", () => {
+    // The press halfway between the token's centre and the door's.
+    const got = h.hitPlay([tok("a", 0, 0)], [door("d", 45, 25)], 35, 25, 1, false);
+    assert.deepEqual(got, { token: "a" });
+  });
+  test("a door is hit within 14 px (mouse) or 22 px (touch), never under 11, nearest wins", () => {
+    assert.equal(h.hitDoor([door("d", 100, 100)], 113, 100, 1, false)?.wall, "d");
+    assert.equal(h.hitDoor([door("d", 100, 100)], 115, 100, 1, false), null);
+    assert.equal(h.hitDoor([door("d", 100, 100)], 121, 100, 1, true)?.wall, "d");
+    assert.equal(h.hitDoor([door("d", 100, 100)], 123, 100, 1, true), null);
+    assert.equal(h.hitDoor([door("a", 100, 100), door("b", 110, 100)], 106, 100, 1, false)?.wall, "b");
+    assert.equal(h.hitPlay([], [door("d", 100, 100)], 300, 300, 1, true), null, "the map");
+  });
+  test("a door's button shrinks with the zoom: 0.55 of a cell, 12 to 22 px (mouse) or 34 px (touch)", () => {
+    assert.equal(h.doorSide(64, 1, false), 22);
+    assert.equal(h.doorSide(64, 1, true), 34);
+    assert.equal(h.doorSide(64, 0.5, false), 18);
+    assert.equal(h.doorSide(64, 0.17, true), 12);
+  });
+});
+
+describe("A token's panel beside it (the gate's D3)", () => {
+  test("goes right of the token, clear of its plate", () => {
+    const at = pp.placePanel({ left: 100, top: 200, width: 32, height: 32 }, 1500, 1000);
+    assert.equal(at.left, 100 + 32 + 60);
+    assert.equal(at.top, 200);
+  });
+  test("goes left where the right would leave the pane, and stays 8 px inside", () => {
+    const at = pp.placePanel({ left: 1400, top: 990, width: 32, height: 32 }, 1500, 1000);
+    assert.ok(at.left + 264 <= 1400, "left of the token");
+    assert.ok(at.top >= 8 && at.top <= 1000 - 380);
+    const tight = pp.placePanel({ left: 100, top: 10, width: 32, height: 32 }, 300, 500);
+    assert.ok(tight.left >= 8 && tight.left + 264 <= 300 - 8 + 1);
+  });
+});
+
+describe("Play's camera (the gate's D2, D10)", () => {
+  const scene = { x: 0, y: 0, width: 2048, height: 2048 };
+  test("never opens with a cell under 32 px, then centres on the players' tokens, held on the scene", () => {
+    const fitted = { zoom: 0.17, scrollX: 0, scrollY: 0 };
+    const c = cam.openCam(fitted, scene, 64, [{ x: 640, y: 640, width: 64, height: 64 }], [], 390, 780);
+    assert.equal(c.zoom, 0.5);
+    const mid = { x: 390 / (2 * c.zoom) - c.scrollX, y: 780 / (2 * c.zoom) - c.scrollY };
+    assert.ok(Math.abs(mid.x - 672) < 1, "centred on her token across");
+    assert.ok(-c.scrollY >= 0 && Math.abs(mid.y - 780) < 1, "held on the scene down (its top edge)");
+    const kept = { zoom: 0.8, scrollX: 3, scrollY: 4 };
+    assert.deepEqual(cam.openCam(kept, scene, 64, [], [], 390, 780), kept, "a board's camera large enough is kept");
+  });
+  test("a player lands with her token between 36 and 96 px", () => {
+    const c = cam.landCam({ x: 640, y: 640, width: 64, height: 64 }, 64, 64, scene, 390, 780);
+    assert.ok(c.zoom * 64 >= 36 && c.zoom * 64 <= 96);
+  });
+  test("a token dropped near the edge brings the camera, 96 px inside", () => {
+    const c0 = { zoom: 1, scrollX: 0, scrollY: 0 };
+    const next = cam.keepIn(c0, { x: 10, y: 300, width: 40, height: 40 }, 390, 780);
+    assert.ok(next);
+    assert.equal((10 + next.scrollX) * next.zoom, 96);
+    assert.equal(cam.keepIn(c0, { x: 200, y: 300, width: 40, height: 40 }, 390, 780), null, "well inside: left alone");
+  });
+  test("Meu token centres her token at 44 px at least", () => {
+    const c = cam.mineCam({ zoom: 0.2, scrollX: 0, scrollY: 0 }, { x: 600, y: 600, width: 64, height: 64 }, 390, 780);
+    assert.ok(c.zoom * 64 >= 44 - 1e-9);
+    assert.ok(Math.abs((632 + c.scrollX) * c.zoom - 195) < 1e-6);
   });
 });
 
