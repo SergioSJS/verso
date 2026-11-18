@@ -5,6 +5,8 @@
 // What the play view and "Bring everyone here" say (ADR 0121 item 13, steps
 // T7a and T7b), in both of the interface's languages (ADR 0035).
 
+import { prettyKeys } from "../keyNames";
+
 const pt = {
   open: "Jogar",
   openTitle: "A cena como mesa: só tokens, portas e régua respondem ao clique — leve para o celular e para a TV",
@@ -77,6 +79,13 @@ const pt = {
   stateOff: "desligado",
   statePaused: "pausada",
   stateRunning: "em jogo",
+  // The note cards Jogar draws for who runs the scene, and "＋ Token"
+  // (the maintainer's requests of 2026-11-18).
+  noteOpen: (name: string) => `Abrir a nota ${name} ao lado`,
+  notesIn: (n: number) => (n === 0 ? "" : n === 1 ? "1 nota na cena." : `${n} notas na cena.`),
+  addToken: "Adicionar token",
+  addTokenTitle: `Escolhe uma nota e põe o token dela no meio da vista, preso às células da cena (${prettyKeys("Mod-z")} desfaz)`,
+  addTokenNote: "Escolha uma nota (.md) para fazer um token.",
 };
 
 const en: typeof pt = {
@@ -149,6 +158,11 @@ const en: typeof pt = {
   stateOff: "off",
   statePaused: "paused",
   stateRunning: "running",
+  noteOpen: (name) => `Open the note ${name} beside`,
+  notesIn: (n) => (n === 0 ? "" : n === 1 ? "1 note in the scene." : `${n} notes in the scene.`),
+  addToken: "Add a token",
+  addTokenTitle: `Pick a note and put its token in the middle of the view, held to the scene's cells (${prettyKeys("Mod-z")} undoes it)`,
+  addTokenNote: "Pick a note (.md) to make a token.",
 };
 
 export type PlayStrings = typeof pt;

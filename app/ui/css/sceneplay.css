@@ -76,3 +76,9 @@ html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed
 .board-play-where-name.is-out { text-decoration: none; cursor: default; color: var(--ink-3); }
 .board-play-where-name:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 .board-called-note.is-on { bottom: 4.6rem; }
+/* The board's note cards in Jogar, for who runs the scene (ADR 0121 item 13, 2026-11-18): read-only, over the fog's veil and under the tokens; a click (the stage's) or Enter opens the note beside. */
+.board-play-note { position: absolute; box-sizing: border-box; overflow: hidden; border-radius: 8px; border: 1px solid var(--hair); background: var(--paper); box-shadow: 0 8px 22px -12px oklch(0% 0 0 / .5); }
+.board-play-note > .board-card { pointer-events: none; }
+.board-play-note.is-hidden { opacity: .55; outline: 3px dashed var(--ink-3); outline-offset: 2px; }
+.board-play-note:focus-visible { outline: 3px solid var(--seal); outline-offset: 3px; }
+.board-play-stage[data-over="note"] { cursor: pointer; }

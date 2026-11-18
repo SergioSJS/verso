@@ -14,7 +14,10 @@
 // picture, a player's masked tiles), the grid, the fog (his veil hatched,
 // her squares), the tokens (his under the veil dimmed and said "under
 // fog"), the walls and doors (his alone), the plates and the ring, then
-// the bars and panels. It draws only what the board's window holds — what
+// the bars and panels. For who runs the scene the board's note cards in it
+// lie between the fog's veil and the tokens, read-only (playNotes.tsx): a
+// click opens one beside the table (2026-11-18). The window's own keys
+// (⌘P, ⌘K…) still reach the app; ⌘Z is the board's undo for him. It draws only what the board's window holds — what
 // the server served this viewer — so it never shows a player more than the
 // board does; it writes nothing a board's edit could not.
 
@@ -55,6 +58,8 @@ import { type BoardHost } from "./types";
 import { drawTeleports } from "./teleportDraw";
 import { teleportStrings } from "./teleportStrings";
 import { pointsOnBoard } from "./useTeleports";
+import { cardAt, notesIn } from "./playCards";
+import { PlayNotes } from "./playNotes";
 
 export type PlayViewProps = {
   ps: PlayStrings;
@@ -105,6 +110,8 @@ export type PlayViewProps = {
   panelFor?: ((id: string, extra?: PanelExtra) => JSX.Element | null) | undefined;
   /** The selection told to the board (the game master's token view follows it). */
   onSelect?: ((id: string | null) => void) | undefined;
+  /** The board's undo (false) and redo (true): ⌘Z in Jogar, for who runs the scene. */
+  history?: ((redo: boolean) => void) | undefined;
 };
 
 const coarse = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
@@ -185,7 +192,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const pf = usePlayFog(scene, elements, host.lang);
   const vs = useMemo(() => visionStrings(host.lang), [host.lang]);
   const sightDrag = useSightDrag(host, pf.live && !master);
-  const grab = useRef<{ id: string | null; door: { scene: string; wall: string } | null; x: number; y: number; on: boolean; pan: boolean } | null>(null);
+  const grab = useRef<{ id: string | null; door: { scene: string; wall: string } | null; card: string | null; x: number; y: number; on: boolean; pan: boolean } | null>(null);
   const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const [light, setLight] = useState<number | null>(null);
@@ -224,6 +231,14 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   );
   const toksRef = useRef(toks);
   toksRef.current = toks;
+  // The board's note cards in the scene: drawn for who runs it only (item 13 (b)).
+  const cards = useMemo(() => (master ? notesIn(elements, scene) : []), [master, elements, scene]);
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+  const cardHit = (x: number, y: number): string | null => {
+    const id = cardAt(cardsRef.current.map((c) => ({ id: c.el.id, x: c.el.x, y: c.el.y, width: c.el.width, height: c.el.height })), x, y);
+    return id === null ? null : (cardsRef.current.find((c) => c.el.id === id)?.file ?? null);
+  };
   // A selection that left (the token gone, hidden, out of the scene) goes.
   useEffect(() => {
     if (sel && !toks.some((t) => t.el.id === sel)) setSel(null);
@@ -306,6 +321,15 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       host.openFile(note, true);
     }
   };
+  // A note's card: its note beside the table; Jogar stays.
+  const openNote = useCallback(
+    (file: string): void => {
+      if (!host.exists(file)) return;
+      setSel(null);
+      host.openFile(file, true);
+    },
+    [host, setSel],
+  );
   // A refused move's line goes when a drag starts or a move is accepted (D11).
   const [hush, setHush] = useState(0);
 
@@ -325,7 +349,20 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       toggleFull();
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      // ⌘Z and ⇧⌘Z (⌘Y): the board's history, for who runs the scene (a
+      // token just added here taken back, without leaving Jogar).
+      const k = e.key.toLowerCase();
+      if (master && p.history && (e.ctrlKey || e.metaKey) && !e.altKey && !typing(e.target) && (k === "z" || k === "y")) {
+        e.preventDefault();
+        p.history(k === "y" || e.shiftKey);
+        return;
+      }
+      // The window's own keys (⌘K, ⌘N, ⌘O…): Jogar keeps them from the
+      // board under it, never from the app.
+      host.appKey(e.nativeEvent);
+      return;
+    }
     // A selected token this viewer moves: the arrows and W A S D move it one
     // cell, wherever the focus is in Play (the stage after a click, the
     // HUD's buttons), never while a field types (the maintainer's test of
@@ -392,11 +429,22 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     // A token first, then a door (the game master's), else the map (D1).
     const doors = wallsOn ? doorsOf(wallScenes).map((d) => ({ scene: d.s.id, wall: d.w.id, x: d.x, y: d.y })) : [];
     const hit = c && at ? hitPlay(toksRef.current.map((t) => ({ id: t.el.id, x: t.at.left, y: t.at.top, width: t.at.width, height: t.at.height })), doors, at.x, at.y, c.zoom, e.pointerType === "touch" || coarse()) : null;
-    grab.current = { id: hit && "token" in hit ? hit.token : null, door: hit && "door" in hit ? hit.door : null, x: e.clientX, y: e.clientY, on: false, pan: false };
+    // Then a note's card (who runs the scene), never dragged: a press there pans.
+    const card = !hit && at ? cardHit(at.x, at.y) : null;
+    grab.current = { id: hit && "token" in hit ? hit.token : null, door: hit && "door" in hit ? hit.door : null, card, x: e.clientX, y: e.clientY, on: false, pan: false };
   };
   const moved = (e: ReactPointerEvent<HTMLDivElement>): void => {
     const was = pointers.current.get(e.pointerId);
     const c = camRef.current;
+    if (!was && c && cardsRef.current.length > 0 && e.pointerType === "mouse") {
+      // Over a note's card the pointer says it opens.
+      const at = boardAt(e);
+      const over = at ? cardHit(at.x, at.y) !== null : false;
+      if (over !== (e.currentTarget.dataset["over"] === "note")) {
+        if (over) e.currentTarget.dataset["over"] = "note";
+        else delete e.currentTarget.dataset["over"];
+      }
+    }
     if (!was || !c) return;
     const now = { x: e.clientX, y: e.clientY };
     pointers.current.set(e.pointerId, now);
@@ -459,6 +507,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     // sheet beside the table); the empty map lets go of the selection.
     if (!g.id) {
       if (g.door && p.walls) p.walls.flip(g.door.scene, g.door.wall);
+      else if (g.card) openNote(g.card);
       else setSel(null);
       return;
     }
@@ -567,6 +616,12 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         onPointerMove={moved}
         onPointerUp={up}
         onPointerCancel={cancel}
+        // A card or a token focused off the view would scroll the stage under
+        // the camera: the camera alone moves it.
+        onScroll={(e) => {
+          e.currentTarget.scrollLeft = 0;
+          e.currentTarget.scrollTop = 0;
+        }}
       >
         <div className="board-play-world" style={world}>
           {scene.map && host.exists(scene.map.file) ? (
@@ -580,6 +635,11 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           )}
         </div>
         <canvas className="board-play-grid" ref={canvas} aria-hidden="true" data-testid="board-play-grid" />
+        {cards.length > 0 && (
+          <div className="board-play-world board-play-notes" style={world} data-testid="board-play-notes">
+            <PlayNotes cards={cards} host={host} tick={tick} ps={ps} onOpen={openNote} />
+          </div>
+        )}
         <div className="board-play-world" style={world}>
           <PlayTokenWorld toks={toks} host={host} tick={tick} ps={ps} moveLabel={(n) => moves?.ms.moveToken(n) ?? n} paused={moves?.paused === true && !master} onFocus={(id) => setSel(id)} onKey={tokenKey} said={moves?.said.n} />
           {ghosts.map((g) => (
@@ -641,6 +701,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       </p>
       <p className="sr-only" role="status" aria-live="polite" data-testid="board-play-said">
         {ps.tokens(shownCount)}
+        {cards.length > 0 ? ` ${ps.notesIn(cards.length)}` : ""}
         {selTok ? ` ${ps.selected(selTok.name)}.` : ""}
         {ghosts.length > 0 ? ` ${vs.inSight(scene.name, toks.map((t) => t.name || vs.noName), ghosts.map((g) => g.name || vs.noName))}` : ""}
       </p>
