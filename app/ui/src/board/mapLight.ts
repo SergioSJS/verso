@@ -5,9 +5,11 @@
 // A map picture's mean brightness, for its grid's automatic ink
 // (gridInk.ts): the picture read once from its bytes (a bitmap, never a
 // page's tainted canvas) at 24 × 24 pixels. Kept per address for the
-// window's life.
+// window's life; the bytes are the ones the card's copy and the anchor's
+// hash read too (`pictureBlob`): one download.
 
 import { meanLuminance } from "./gridInk";
+import { pictureBlob } from "./pictureBlob";
 
 const asked = new Map<string, Promise<number | null>>();
 
@@ -22,9 +24,9 @@ export function lightOf(src: string): Promise<number | null> {
 
 async function read(src: string): Promise<number | null> {
   try {
-    const r = await fetch(src);
-    if (!r.ok) return null;
-    const bmp = await createImageBitmap(await r.blob(), { resizeWidth: 24, resizeHeight: 24, resizeQuality: "low" });
+    const blob = await pictureBlob(src);
+    if (!blob) return null;
+    const bmp = await createImageBitmap(blob, { resizeWidth: 24, resizeHeight: 24, resizeQuality: "low" });
     const c = document.createElement("canvas");
     c.width = 24;
     c.height = 24;

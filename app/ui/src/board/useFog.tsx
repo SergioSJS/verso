@@ -195,13 +195,19 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     }
     return out;
   }, [fogs, decoded]);
-  // The game master's device makes the tiles his players need (T11b).
+  // The game master's device makes the tiles his players need (T11b):
+  // whether they need them is the server's answer for every scene with a
+  // picture (a scene with vision needs them never painted, Status 11);
+  // its fog (each stroke: one that covers may follow reveals that did
+  // not), vision and players' picture only say when to ask again.
   const uploads = useMemo(
     () =>
       paintable.map((s) => {
         const fog = fogs.find((f) => f.s.id === s.id)?.fog;
         const players = typeof s.scene.rest[PLAYERS] === "string" ? (s.scene.rest[PLAYERS] as string) : null;
-        return { id: s.id, name: s.name, picture: players ?? s.map?.file ?? null, fogged: Boolean(fog) || players !== null };
+        const painted = fog?.kind === "painted" ? `${fog.base}${fog.ops.length}` : fog ? "s" : "-";
+        const why = `${painted}:${visionOf(s.scene.rest) ? "v" : "-"}:${players ?? ""}`;
+        return { id: s.id, name: s.name, picture: players ?? s.map?.file ?? null, why };
       }),
     [paintable, fogs],
   );
@@ -373,7 +379,24 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     const words = op === "covered" ? fs.allCovered(s.name) : op === "clear" ? fs.allRevealed(s.name) : op[1] === "cover" ? fs.covered : fs.revealed;
     setTold(words);
     host.status(words);
-    if (done === "first" && s.map && host.fogPicture) setAsk(s);
+    if (done === "first") askIfShown(s);
+  };
+
+  /** Asks to hide the scene's map picture (and its players' picture, or
+   *  `more`, one just chosen) from the players — only while one of them is
+   *  not hidden from them already (Q6b; the maintainer's test of
+   *  2026-11-18: it asked with the picture hidden). Unknown: asked. */
+  const askIfShown = (s: FogSource, more: string | null = null): void => {
+    const fp = host.fogPicture;
+    const file = s.map?.file;
+    if (!fp || !file) return;
+    const players = more ?? (typeof s.scene.rest[PLAYERS] === "string" ? (s.scene.rest[PLAYERS] as string) : null);
+    const paths = [file, ...(players ? [players] : [])];
+    const hidden = fp.hidden;
+    if (!hidden) return setAsk(s);
+    void Promise.all(paths.map((p) => hidden(p).catch(() => false))).then((all) => {
+      if (!all.every(Boolean)) setAsk(s);
+    });
   };
 
   const setPreview = (s: FogSource | undefined, op: FogOp | null): void => {
@@ -505,7 +528,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
             void host.pickFile("png").then((p) => {
               if (!p) return;
               setPlayers(scene, p);
-              if (scene.map && host.fogPicture) setAsk(scene);
+              askIfShown(scene, p);
             }),
           testId: "board-fog-players",
         },

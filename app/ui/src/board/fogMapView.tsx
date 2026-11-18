@@ -16,6 +16,7 @@ import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
 import { type FogMap, type Squares, type TileOnBoard, cutPicture, heldTile, isPainted, keepTile, levelFor, tileKey, tileSig, tilesIn } from "./fogTiles";
+import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
 
 /** A scene as the tiles need it: its id, name, and what makes its map
@@ -169,67 +170,106 @@ export function FogMapTiles({ host, map, scene, view, scale, label }: { host: Bo
   );
 }
 
-/** A scene as the game master's window holds it, for the upload. */
-export type UploadScene = { id: string; name: string; picture: string | null; fogged: boolean };
+/** A scene as the game master's window holds it, for the upload: its map
+ *  picture (the players' picture when it names one), and `why`, what may
+ *  change whether its players need tiles (its painted fog, its vision, a
+ *  players' picture) — only a reason to ask the server again, never the
+ *  answer. */
+export type UploadScene = { id: string; name: string; picture: string | null; why: string };
 
 /** The game master's device makes the tiles the players need (ADR 0121
- *  item 9, Q6 (b2)): for each scene with a picture and fog (or a players'
- *  picture), the server is asked whether it holds the tiles of the picture
- *  as it is now; when it does not, the picture is cut here and uploaded, one
- *  scene at a time. What it says, for the status line (`said`), and in a
- *  few words for the fog's bar (`short`). */
+ *  item 9, Q6 (b2)). Whether a scene's players need them is the server's
+ *  answer alone (`table_fog_tiles`' `needed`: some square covered to a
+ *  player — painted fog, or a scene with vision, which starts covered out
+ *  of sight even never painted — or a players' picture), asked for every
+ *  scene with a picture: the window never guesses it from what it drew.
+ *  When the server lacks them, the picture is cut here and uploaded, one
+ *  scene at a time. A change while it works is not lost: it looks again
+ *  once done. What it says, for the status line (`said`), and in a few
+ *  words for the fog's bar (`short`). */
 export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm: boolean, fs: FogStrings): { said: string; short: string } {
   const [told, setTold] = useState({ said: "", short: "" });
   const ft = host.fogTiles;
-  const key = scenes.map((s) => `${s.id}:${s.picture ?? ""}:${s.fogged ? 1 : 0}`).join("|");
-  const busy = useRef(false);
+  const key = scenes.map((s) => `${s.id}:${s.picture ?? ""}:${s.why}`).join("|");
+  const now = useRef({ host, scenes, fs });
+  now.current = { host, scenes, fs };
+  const run = useRef({ busy: false, again: false, gone: false });
   useEffect(() => {
-    if (!ft || !gm || busy.current) return;
-    const work = scenes.filter((s) => s.picture && s.fogged);
-    if (work.length === 0) return;
-    busy.current = true;
-    let gone = false;
-    const run = async (): Promise<void> => {
+    const r = run.current;
+    r.gone = false;
+    return () => {
+      r.gone = true;
+    };
+  }, []);
+  useEffect(() => {
+    const r = run.current;
+    if (!ft || !gm) return;
+    if (r.busy) {
+      r.again = true;
+      return;
+    }
+    r.busy = true;
+    const say = (said: string, short: string): void => {
+      if (!r.gone) setTold({ said, short });
+    };
+    const once = async (): Promise<void> => {
+      // The board's tiles as they are now (it may have been named anew).
+      const ft = now.current.host.fogTiles;
+      if (!ft) return;
       // The table is known once the folder's state has come.
-      for (let i = 0; i < 30 && !ft.there() && !gone; i++) await new Promise((r) => window.setTimeout(r, 1000));
+      for (let i = 0; i < 30 && !ft.there() && !r.gone; i++) await new Promise((res) => window.setTimeout(res, 1000));
       if (!ft.there()) return;
-      for (const s of work) {
-        if (gone) return;
+      for (const s of now.current.scenes.filter((x) => x.picture)) {
+        if (r.gone) return;
+        const words = now.current.fs;
         try {
           const st = await ft.state(s.id);
           if (!st.needed || st.ready || !st.picture) continue;
-          const blob = await (await fetch(host.fileSrc(st.picture))).blob();
+          const blob = await pictureBlob(now.current.host.fileSrc(st.picture));
+          if (!blob) throw new Error("the picture could not be read");
           let last = st;
-          await cutPicture(blob, isPainted(st.picture), async (tiles, done, total) => {
-            last = await ft.put(s.id, { hash: st.hash, width: size.w, height: size.h, tiles, last: done === total });
-            if (!gone) setTold({ said: fs.preparing(s.name, done, total), short: fs.preparingShort(done, total) });
-          }, (w, h) => {
-            size.w = w;
-            size.h = h;
-          });
-          if (!gone) {
-            const words = last.ready ? fs.prepared(s.name) : fs.prepareFailed(s.name, "");
-            setTold({ said: words, short: last.ready ? fs.preparedShort : fs.failedShort });
-            host.status(words);
-          }
+          const size = { w: 0, h: 0 };
+          let upload = 0;
+          const cut = await cutPicture(
+            blob,
+            isPainted(st.picture),
+            async (tiles, done, total) => {
+              const t = performance.now();
+              last = await ft.put(s.id, { hash: st.hash, width: size.w, height: size.h, tiles, last: done === total });
+              upload += performance.now() - t;
+              say(words.preparing(s.name, done, total), words.preparingShort(done, total));
+            },
+            (w, h) => {
+              size.w = w;
+              size.h = h;
+            },
+          );
+          // Where the time went, for a test that asks (`__VERSO_TEST__`).
+          const test = (window as unknown as { __VERSO_TEST__?: { fogCuts?: unknown[] } }).__VERSO_TEST__;
+          if (test) (test.fogCuts ??= []).push({ ...cut.times, upload, scene: s.id, at: performance.now() });
+          const said = last.ready ? words.prepared(s.name) : words.prepareFailed(s.name, "");
+          say(said, last.ready ? words.preparedShort : words.failedShort);
+          if (!r.gone) now.current.host.status(said);
         } catch (e) {
-          if (gone) return;
+          if (r.gone) return;
           // The server's own words stay in the log, never on the screen.
           console.warn("fog tiles", e);
-          const words = fs.prepareFailed(s.name, fs.prepareWhy);
-          setTold({ said: words, short: fs.failedShort });
-          host.status(words);
+          const said = words.prepareFailed(s.name, words.prepareWhy);
+          say(said, words.failedShort);
+          now.current.host.status(said);
         }
       }
     };
-    const size = { w: 0, h: 0 };
-    void run().finally(() => {
-      busy.current = false;
+    void (async () => {
+      do {
+        r.again = false;
+        await once();
+      } while (r.again && !r.gone);
+    })().finally(() => {
+      r.busy = false;
     });
-    return () => {
-      gone = true;
-    };
-    // The scenes' pictures and fog say when to look again.
+    // The scenes' pictures and what may make their players need tiles say
+    // when to ask again.
   }, [ft, gm, key]);
   return told;
 }

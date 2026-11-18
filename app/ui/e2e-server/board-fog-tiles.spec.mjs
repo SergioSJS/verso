@@ -125,3 +125,72 @@ test("a player is served a fogged map only as tiles, never a pixel under the fog
     for (const c of opened) await c.close();
   }
 });
+
+// The real server's test of 2026-11-18: a scene with vision he never
+// painted (Status 11: it starts covered out of sight) showed the players no
+// map — his window decided from the fog it drew whether they needed tiles
+// and never cut it. Now the server's answer decides: his board cuts and
+// uploads by itself, and her board draws the map her token sees (green,
+// west of the wall), nothing past the wall (red).
+const VISION = JSON.stringify({
+  nodes: [
+    { id: "torre", type: "group", label: "Torre", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, map: "mapa", vision: {}, grid: { type: "square", size: 50, origin: [0, 0], unit: "m", distance: 1.5, snap: true }, walls: { version: 1, segments: [{ id: "zqwall", line: [300, 0, 300, 400] }] } } } },
+    { id: "mapa", type: "file", file: "mapa.png", x: 0, y: 0, width: 600, height: 400 },
+    { id: "t-ana", type: "file", file: "Ficha.md", x: 100, y: 150, width: 50, height: 50, verso: { token: { size: 1, name: "Heroína" } } },
+  ],
+  edges: [],
+});
+
+test("a scene with vision he never painted: his window uploads the map's tiles, her token's sight shows it", async ({ browser, page: gm }, info) => {
+  test.skip(info.project.name !== "chromium", "a room follows a window in front");
+  test.setTimeout(240_000);
+  const tag = `vision-tiles-${info.project.name}`;
+  const opened = [];
+  try {
+    await gm.context().addInitScript(() => {
+      window.__VERSO_TEST__ = {};
+    });
+    await signedIn(gm, ADMIN.email, ADMIN.password);
+    const folder = await api(gm, "POST", "/api/folders", { name: `Visão ${tag}` });
+    await gm.goto(`/?folder=${folder.id}`);
+    await expect(gm.locator("#folder")).toHaveText(`Visão ${tag}`, { timeout: 30_000 });
+    const png = await gm.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 600;
+      c.height = 400;
+      const x = c.getContext("2d");
+      x.fillStyle = "rgb(0,160,40)";
+      x.fillRect(0, 0, 300, 400);
+      x.fillStyle = "rgb(255,0,0)";
+      x.fillRect(300, 0, 300, 400);
+      return c.toDataURL("image/png").split(",")[1];
+    });
+    expect(await invoke(gm, "create_file", { path: "mapa.png", base64: png })).toBe("mapa.png");
+    await invoke(gm, "create_note", { name: "Ficha", text: "# Ficha\n" });
+    expect(await invoke(gm, "create_file", { path: "Torre.canvas", base64: Buffer.from(VISION).toString("base64") })).toBe("Torre.canvas");
+    await invoke(gm, "campaign_make", { root: "" });
+    const ana = await account(browser, gm, { email: `ana-${tag}@verso.test`, name: "Ana", password: "a senha da ana", folder: folder.id, role: "reader" });
+    opened.push(ana.context);
+    const set = (whole) => ({ kind: "set", set: { whole, rows: [] }, secret_name: null });
+    await invoke(gm, "access_set", { paths: ["Torre.canvas"], change: set("see") });
+    await invoke(gm, "access_set", { paths: ["Ficha.md"], change: set("edit") });
+    await invoke(gm, "access_set", { paths: ["mapa.png"], change: set("none") });
+    // No stroke of fog anywhere: the server says the players need tiles.
+    const before = await invoke(gm, "table_fog_tiles", { table: "", board: "Torre.canvas", scene: "torre" });
+    expect([before.needed, before.ready]).toEqual([true, false]);
+
+    // His board cuts the picture and uploads its tiles by itself.
+    await openBoard(gm, folder.id, "Torre");
+    await expect.poll(async () => (await invoke(gm, "table_fog_tiles", { table: "", board: "Torre.canvas", scene: "torre" })).ready, { timeout: 60_000 }).toBe(true);
+
+    // Her Play: the map her token sees, no pixel past the wall.
+    await openBoard(ana.page, folder.id, "Torre");
+    await expect(ana.page.getByTestId("board-play")).toBeVisible({ timeout: 30_000 });
+    await expect(ana.page.locator('[data-testid="board-play"] [data-testid="board-fog-map"]')).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await pixels(ana.page, '[data-testid="board-play"]')).green, { timeout: 30_000 }).toBeGreaterThan(1_000);
+    expect((await pixels(ana.page, '[data-testid="board-play"]')).red).toBe(0);
+    expect(await ana.page.content()).not.toContain("mapa.png");
+  } finally {
+    for (const c of opened) await c.close();
+  }
+});

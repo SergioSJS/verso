@@ -30,7 +30,16 @@ fn colour(x: u32, _y: u32) -> [u8; 3] {
 /// A tile of the 800 × 600 picture, as a device cuts it (each of its
 /// pixels the picture's at the corner of its footprint), as lossless WebP.
 fn cut(level: u32, tx: u32, ty: u32, paint: fn(u32, u32) -> [u8; 3]) -> Option<Vec<u8>> {
-    let (w, h) = tile_size(800, 600, (level, tx, ty))?;
+    cut_of((800, 600), (level, tx, ty), paint)
+}
+
+/// [`cut`] for a picture of `size`.
+fn cut_of(
+    size: (u32, u32),
+    (level, tx, ty): (u32, u32, u32),
+    paint: fn(u32, u32) -> [u8; 3],
+) -> Option<Vec<u8>> {
+    let (w, h) = tile_size(size.0, size.1, (level, tx, ty))?;
     let mut data = Vec::new();
     for j in 0..h {
         for i in 0..w {
@@ -43,11 +52,16 @@ fn cut(level: u32, tx: u32, ty: u32, paint: fn(u32, u32) -> [u8; 3]) -> Option<V
 
 /// Every tile of the pyramid, `(level, x, y)`.
 fn every() -> Vec<(u32, u32, u32)> {
+    every_of((800, 600))
+}
+
+/// [`every`] for a picture of `size` (at most 1,024 pixels a side).
+fn every_of(size: (u32, u32)) -> Vec<(u32, u32, u32)> {
     let mut out = Vec::new();
     for level in 0..3 {
-        for y in 0..3 {
+        for y in 0..4 {
             for x in 0..4 {
-                if tile_size(800, 600, (level, x, y)).is_some() {
+                if tile_size(size.0, size.1, (level, x, y)).is_some() {
                     out.push((level, x, y));
                 }
             }
@@ -443,5 +457,75 @@ fn with_vision_the_tiles_follow_sight_through_the_painted_fog() {
         assert!(green > 100_000, "revealed: served ({green})");
         assert_eq!(red2, red, "the painted half as before");
         assert!(at(&tiles_of(&got), 0, 3, 0)["data"].is_null());
+    });
+}
+
+/// A scene with vision he never painted (ADR 0121 Status 11, decided
+/// 2026-11-18: shown = sight ∪ explored ∪ painted-revealed; never painted,
+/// it starts covered out of sight) needs its map as tiles: the server says
+/// so to the game master's window (`needed`, the one answer the window
+/// asks for every scene with a picture), and once his device uploaded them
+/// Ana is served the map her token sees — west of the shut door, green —
+/// and no pixel east of it (red); Bia, who edits the token's note too and
+/// so sees through it, the same.
+/// Found 2026-11-18 on a real server: the window decided "needed" from the
+/// fog it drew, never cut such a scene, and the players saw no map.
+#[test]
+fn a_vision_scene_never_painted_serves_her_map_by_her_sight() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = crate::tests_board_vision::staged(json!({})).await;
+        // The picture: west of the wall (x < 400) green, east red.
+        let size = (800, 400);
+        picture(&mut m, "zqmapa.png", colour).await;
+        let (_, _ana, _) = join(&mut m.ana, &[]).await;
+        let state = m.owner.call("table_fog_tiles", args(json!({}))).await;
+        assert_eq!(
+            state["ok"]["needed"], true,
+            "vision alone needs tiles: {state}"
+        );
+        assert_eq!(state["ok"]["ready"], false, "{state}");
+        let before = m.ana.call("table_fog_map", args(json!({}))).await;
+        assert_eq!(before["ok"]["state"], "missing", "{before}");
+        let hash = state["ok"]["hash"].as_str().unwrap_or_default().to_owned();
+        let tiles: Vec<Value> = every_of(size)
+            .into_iter()
+            .map(|(l, x, y)| {
+                json!({ "level": l, "x": x, "y": y, "data": STANDARD.encode(cut_of(size, (l, x, y), colour).unwrap_or_default()) })
+            })
+            .collect();
+        let up = json!({ "hash": hash, "width": size.0, "height": size.1, "tiles": tiles, "last": true });
+        let done = m
+            .owner
+            .call("table_fog_tiles_put", args(json!({ "upload": up })))
+            .await;
+        assert_eq!(done["ok"]["ready"], true, "{done}");
+        let map = m.ana.call("table_fog_map", args(json!({}))).await;
+        assert_eq!(map["ok"]["state"], "ready", "{map}");
+        let asked = json!(
+            every_of(size)
+                .into_iter()
+                .map(|(l, x, y)| json!({ "level": l, "x": x, "y": y }))
+                .collect::<Vec<_>>()
+        );
+        let got = m
+            .ana
+            .call(
+                "table_fog_tiles_get",
+                args(json!({ "tiles": asked.clone() })),
+            )
+            .await;
+        let (red, green, served) = pixels(&got);
+        assert_eq!(red, 0, "a pixel past the shut door served");
+        assert!(green > 50_000, "her sight's map served ({green})");
+        assert!(served > 0, "{got}");
+        let bia = m
+            .bia
+            .call("table_fog_tiles_get", args(json!({ "tiles": asked })))
+            .await;
+        assert_eq!(
+            pixels(&bia),
+            (red, green, served),
+            "Bia sees through it too"
+        );
     });
 }

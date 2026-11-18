@@ -259,3 +259,121 @@ test("a player's own drawing in a fogged scene is drawn over the map's tiles, no
   expect(Math.abs(box.x - at.x)).toBeLessThan(6);
   expect(Math.abs(box.y - at.y)).toBeLessThan(6);
 });
+
+/** A table the game master holds (the harness's owner), the board released. */
+async function asMaster(app, board) {
+  await app.open("?vault=empty&table=owner");
+  await app.page.evaluate((b) => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set(b, { path: b, released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+  }, board);
+}
+
+/** A picture of `w` × `h` pixels put in the folder (a real PNG the window decodes). */
+const putPng = (page, path, w, h) =>
+  page.evaluate(
+    ([p, w, h]) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const g = c.getContext("2d");
+      g.fillStyle = "#3a6";
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = "#a33";
+      g.fillRect(w / 2, 0, w / 2, h);
+      const b = atob(c.toDataURL("image/png").split(",")[1]);
+      window.__harness.core.put(p, Uint8Array.from(b, (ch) => ch.charCodeAt(0)));
+    },
+    [path, w, h],
+  );
+
+// The real server's test of 2026-11-18: in a scene with vision he never
+// painted, the players never got the map — his window decided from the fog
+// it drew whether they needed tiles, and a scene with vision needs them
+// unpainted (Status 11: it starts covered out of sight). Now the server's
+// `needed` alone says so, asked for every scene with a picture; and the
+// picture is downloaded once for the card's copy, its brightness and the cut.
+test("a scene with vision he never painted: his window cuts and uploads its map, the picture downloaded once", async ({ app, page }, info) => {
+  test.skip(info.project.name !== "chromium", "one browser");
+  const board = "Mundo/Cena.canvas";
+  await asMaster(app, board);
+  const fetched = [];
+  page.on("request", (r) => {
+    if (r.url().includes("mapa.png") && r.resourceType() === "fetch") fetched.push(r.url());
+  });
+  await page.evaluate(() => {
+    const h = window.__harness.core.handlers;
+    const got = (window.__fogPuts = []);
+    let ready = false;
+    // As the server answers a scene with vision and a picture: needed.
+    h.table_fog_tiles = (a) => ({ picture: a.scene === "cena" ? "Mundo/mapa.png" : "", hash: "zqhash", needed: a.scene === "cena", ready, have: ready ? 6 : 0, total: 6 });
+    h.table_fog_tiles_put = (a) => {
+      got.push({ scene: a.scene, n: a.upload.tiles.length, last: a.upload.last, w: a.upload.width, h: a.upload.height });
+      ready ||= a.upload.last;
+      return { picture: "Mundo/mapa.png", hash: "zqhash", needed: true, ready, have: 6, total: 6 };
+    };
+  });
+  await putPng(page, "Mundo/mapa.png", 1200, 800);
+  const s = { id: "cena", type: "group", label: "Torre", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID, map: "mapa", vision: {} } } };
+  const map = { id: "mapa", type: "file", file: "Mundo/mapa.png", x: 0, y: 0, width: 600, height: 400 };
+  await app.writeOutside(board, layout({ nodes: [s, map], edges: [] }));
+  await app.folderChanged([board, "Mundo/mapa.png"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  // No stroke at all: the tiles are cut and uploaded, the last part last.
+  await expect.poll(() => page.evaluate(() => window.__fogPuts.some((p) => p.last)), { timeout: 15_000 }).toBe(true);
+  const puts = await page.evaluate(() => window.__fogPuts);
+  expect(puts.every((p) => p.scene === "cena" && p.w === 1200 && p.h === 800)).toBe(true);
+  expect(puts.reduce((n, p) => n + p.n, 0)).toBe(20 + 6 + 2 + 1);
+  // Its card drawn (the copy and the brightness read): one download for all.
+  await expect(page.locator('.board-card-image[data-path="Mundo/mapa.png"] img').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(fetched.length).toBe(1);
+  // Where the cut's time went, measured by the window.
+  const times = await page.evaluate(() => window.__VERSO_TEST__.fogCuts);
+  expect(times.map((t) => [t.scene, t.tiles])).toEqual([["cena", 29]]);
+});
+
+// The maintainer's test of 2026-11-18: the first stroke asked "Esconder a
+// figura?" though the picture was hidden from the players already. Asked
+// only while it is not.
+test("the first stroke asks to hide the map's picture only when the players still see it", async ({ app, page }, info) => {
+  test.skip(info.project.name !== "chromium", "one browser");
+  const board = "Mundo/Cena.canvas";
+  await asMaster(app, board);
+  await putPng(page, "Mundo/a.png", 300, 300);
+  await putPng(page, "Mundo/b.png", 300, 300);
+  // a.png as a table's file starts "Does not see"; b.png the table sees.
+  await page.evaluate(() => window.__harness.core.handlers.access_set({ paths: ["Mundo/b.png"], change: { kind: "set", set: { whole: "see", rows: [] }, secret_name: null } }));
+  const sc = (id, x, mapId) => ({ id, type: "group", label: id, x, y: 0, width: 400, height: 400, verso: { scene: { version: 1, grid: GRID, map: mapId } } });
+  const pic = (id, x, file) => ({ id, type: "file", file, x, y: 0, width: 400, height: 400 });
+  await app.writeOutside(board, layout({ nodes: [sc("ca", 0, "ma"), pic("ma", 0, "Mundo/a.png"), sc("cb", 600, "mb"), pic("mb", 600, "Mundo/b.png")], edges: [] }));
+  await app.folderChanged([board, "Mundo/a.png", "Mundo/b.png"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  await page.getByTestId("board-scene-bar-fog").first().click();
+  await expect(page.getByTestId("board-fog")).toBeVisible();
+  await page.getByTestId("board-fog-cover").click();
+  await page.getByTestId("board-fog-shape-rect").click();
+  const rect = async (x0, y0, x1, y1) => {
+    const a = await onPage(page, x0, y0);
+    const b = await onPage(page, x1, y1);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 5 });
+    await page.mouse.up();
+  };
+  const strokes = async (scene) => JSON.parse(await app.file(board)).verso?.drawing?.filter((d) => d.customData?.verso?.fog?.of === scene && !d.isDeleted).length ?? 0;
+  // Hidden already: the first stroke asks nothing.
+  await rect(50, 50, 200, 200);
+  await expect.poll(() => strokes("ca"), { timeout: 8000 }).toBe(1);
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId("board-fog-ask")).toHaveCount(0);
+  // Seen by the table: asked.
+  await rect(650, 50, 800, 200);
+  await expect.poll(() => strokes("cb"), { timeout: 8000 }).toBe(1);
+  await expect(page.getByTestId("board-fog-ask")).toBeVisible();
+});

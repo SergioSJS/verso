@@ -23,6 +23,7 @@ import { EditorView } from "codemirror";
 import { commands, type ContractError, type NoteText, type Written } from "../bindings";
 import { boardPathFor, readDrawing, toBoard } from "../board/convert";
 import { listedPath } from "../board/model";
+import { pictureBlob } from "../board/pictureBlob";
 import { linkTo, withRelation } from "../board/relation";
 import { type BoardHandle, type BoardHost, type CardEditing, type SavedView } from "../board/types";
 import { afterFileChange } from "../changes";
@@ -405,7 +406,15 @@ export class BoardLeaf extends TextLeaf {
       solo: boardSolo(() => this.path),
       players: () => tablePlayersAt(this.path),
       // The fog's map picture set to "Does not see" (ADR 0121 T11a, Q6b), as the import does.
-      fogPicture: { hide: async (path) => (await commands.accessSet([listed(path)], { kind: "set", set: { whole: "none", rows: [] }, secret_name: null })).status === "ok" },
+      fogPicture: {
+        hide: async (path) => (await commands.accessSet([listed(path)], { kind: "set", set: { whole: "none", rows: [] }, secret_name: null })).status === "ok",
+        // Already "Does not see" for the whole table and every player named.
+        hidden: async (path) => {
+          const got = await commands.accessGet([listed(path)]);
+          const set = got.status === "ok" ? got.data[0]?.set : undefined;
+          return set !== undefined && set.whole === "none" && set.rows.every((r) => r.level === "none");
+        },
+      },
       web: {
         gate: (url) => pictureGate(url),
         approve: (origin) => approveOrigin(origin),
@@ -1158,13 +1167,13 @@ export function pictureCopy(src: string): Promise<string | null> {
       const worker = pictureWorker();
       if (!worker) return null;
       try {
-        const got = await fetch(src);
+        // The bytes the map's hash and brightness read too: one download.
+        const blob = await pictureBlob(src);
         // A file not arrived yet (sync): not remembered, asked for again.
-        if (!got.ok) {
+        if (!blob) {
           pictureCopies.delete(src);
           return null;
         }
-        const blob = await got.blob();
         if (!/^image\/(jpeg|png|webp|bmp|avif)$/.test(blob.type)) return null;
         const id = ++pictureIds;
         const out = await new Promise<Blob | null>((resolve) => {

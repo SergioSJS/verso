@@ -25,6 +25,7 @@ import { RulerLayer } from "./rulerLayer";
 import { SceneDialog } from "./sceneDialog";
 import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
 import { lightOf } from "./mapLight";
+import { pictureBlob } from "./pictureBlob";
 import { type SceneStrings, sceneStrings } from "./sceneStrings";
 import { BoardIcon, ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
@@ -274,8 +275,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     (file: string): Promise<string | null> => {
       const was = asked.current.get(file);
       if (was) return was;
-      const p = fetch(host.fileSrc(file))
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      // The bytes the card's copy and the brightness read too: one download.
+      const p = pictureBlob(host.fileSrc(file))
+        .then((b) => (b ? b.arrayBuffer() : Promise.reject(new Error("unread"))))
         .then(pictureHash)
         .catch(() => null);
       asked.current.set(file, p);

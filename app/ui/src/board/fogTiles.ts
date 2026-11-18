@@ -10,6 +10,7 @@
 // 256-pixel tiles it uploads. Pure but for the canvas and the cache.
 
 import type { FogMap as Served, FogTileAt } from "../bindings";
+import { dropPictureBlobs } from "./pictureBlob";
 
 /** A scene's map as tiles, as the server answers it, its box on the board
  *  read as numbers (a box that is none: the tiles are missing). */
@@ -148,9 +149,10 @@ export function keepTile(key: string, url: string): void {
 }
 
 /** Every tile kept, dropped: at sign-out, so the next account on a shared
- *  device finds none. */
+ *  device finds none; the pictures held for a moment too (`pictureBlob`). */
 export function dropFogTiles(): void {
   held.clear();
+  dropPictureBlobs();
 }
 
 export function heldCount(): number {
@@ -185,6 +187,12 @@ const TILE_OVERHEAD = 64;
 /** One tile cut: its place and its bytes (WebP or PNG) in base64. */
 export type CutTile = { level: number; x: number; y: number; data: string };
 
+/** Where a cut's time went, in milliseconds (the window's measure, read
+ *  by a test from `__VERSO_TEST__.fogCuts`): the picture decoded, the tiles
+ *  drawn, encoded, made base64, and the cutting held up waiting for the
+ *  upload before it; and the whole. */
+export type CutTimes = { decode: number; draw: number; encode: number; base64: number; waited: number; total: number; tiles: number; bytes: number };
+
 /** The picture `blob` cut by this device into the pyramid of 256-pixel
  *  tiles (ADR 0121 item 9, Q6 (b2)): decoded once by the browser, each tile
  *  drawn from it at its level and encoded — lossy WebP at
@@ -192,15 +200,29 @@ export type CutTile = { level: number; x: number; y: number; data: string };
  *  else PNG (a drawn map, or a webview that encodes no WebP: the server
  *  keeps a PNG tile as lossless WebP). `each` is given the tiles a few at a
  *  time, never more than {@link PUT_MOST} of base64 at once, coarsest level
- *  last. Refused past {@link SIDE_MOST}. */
+ *  last, one part at a time and in order; the next part is cut while the
+ *  one before is being uploaded (the cutting and the network overlap).
+ *  Refused past {@link SIDE_MOST}. */
 export async function cutPicture(
   blob: Blob,
   painted: boolean,
   each: (tiles: CutTile[], done: number, total: number) => Promise<void>,
   sized: (width: number, height: number) => void = () => undefined,
-): Promise<{ width: number; height: number }> {
+): Promise<{ width: number; height: number; times: CutTimes }> {
+  const t0 = performance.now();
+  const times: CutTimes = { decode: 0, draw: 0, encode: 0, base64: 0, waited: 0, total: 0, tiles: 0, bytes: 0 };
   const bmp = await createImageBitmap(blob);
+  times.decode = performance.now() - t0;
   const { width, height } = bmp;
+  // The part being uploaded: awaited before the next is handed over, so
+  // the parts reach the server in order and the last one last.
+  let sending: Promise<void> = Promise.resolve();
+  const send = async (tiles: CutTile[], done: number, total: number): Promise<void> => {
+    const w = performance.now();
+    await sending;
+    times.waited += performance.now() - w;
+    sending = each(tiles, done, total);
+  };
   try {
     if (Math.max(width, height) > SIDE_MOST || width === 0 || height === 0) throw new Error(`side ${Math.max(width, height)}`);
     sized(width, height);
@@ -219,21 +241,29 @@ export async function cutPicture(
         for (let x = 0; x * TILE < lw; x++) {
           const tw = Math.min(TILE, lw - x * TILE);
           const th = Math.min(TILE, lh - y * TILE);
-          c.width = tw;
-          c.height = th;
-          ctx.clearRect(0, 0, tw, th);
+          let t = performance.now();
+          if (c.width !== tw || c.height !== th) {
+            c.width = tw;
+            c.height = th;
+          } else ctx.clearRect(0, 0, tw, th);
           const sx = x * TILE * k;
           const sy = y * TILE * k;
           ctx.drawImage(bmp, sx, sy, Math.min(width - sx, tw * k), Math.min(height - sy, th * (height / lh)), 0, 0, tw, th);
+          times.draw += performance.now() - t;
+          t = performance.now();
           let out = painted ? await encode(c, "image/webp", PAINTED_QUALITY) : null;
           if (!out || out.type !== "image/webp") out = await encode(c, "image/png");
           if (!out) throw new Error("encode");
+          times.encode += performance.now() - t;
+          t = performance.now();
           const data = await toBase64(out);
+          times.base64 += performance.now() - t;
+          times.bytes += out.size;
           // Each upload stays under the server's 1 MB a message (a
           // command's arguments, `verso-server::inflight::SMALL`): sent
           // before the tile that would carry it past.
           if (batch.length > 0 && (batch.length >= 48 || bytes + data.length + TILE_OVERHEAD > PUT_MOST)) {
-            await each(batch, done, total);
+            await send(batch, done, total);
             batch = [];
             bytes = 0;
           }
@@ -243,8 +273,18 @@ export async function cutPicture(
         }
       }
     }
-    await each(batch, done, total);
-    return { width, height };
+    await send(batch, done, total);
+    const w = performance.now();
+    await sending;
+    times.waited += performance.now() - w;
+    times.tiles = done;
+    times.total = performance.now() - t0;
+    return { width, height, times };
+  } catch (e) {
+    // A part still being uploaded when the cutting failed: its own failure
+    // is not left unheard.
+    sending.catch(() => undefined);
+    throw e;
   } finally {
     bmp.close();
   }
