@@ -1,0 +1,88 @@
+// Where everyone is at a table (ADR 0121 item 13; whereModel.ts,
+// whereStrings.ts): the scenes a board file names, the game master's line
+// split into this scene and elsewhere, a place in words, the place a token's
+// call gives, and the words in both languages.
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/whereModel.ts", "src/play/whereStrings.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/where",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const m = await import("./.bundles/where/board/whereModel.mjs");
+const s = await import("./.bundles/where/play/whereStrings.mjs");
+
+const place = (by_id, name, board, scene) => ({ by_id, name, board, scene });
+
+describe("a board file's scenes", () => {
+  test("a group with a scene is one, by its label; anything else is not", () => {
+    const text = JSON.stringify({
+      nodes: [
+        { id: "a", type: "group", label: "Cripta", verso: { scene: { version: 1 } } },
+        { id: "b", type: "group", label: "Só um grupo" },
+        { id: "c", type: "group", label: "  ", verso: { scene: {} } },
+        { id: "d", type: "text", text: "x", verso: { scene: {} } },
+        null,
+      ],
+    });
+    assert.deepEqual([...m.scenesInCanvas(text, "Sem nome")], [
+      ["a", "Cripta"],
+      ["c", "Sem nome"],
+    ]);
+  });
+  test("a file that is not a board names none", () => {
+    assert.equal(m.scenesInCanvas("{nope").size, 0);
+    assert.equal(m.scenesInCanvas("[]").size, 0);
+    assert.equal(m.scenesInCanvas('{"nodes":3}').size, 0);
+  });
+});
+
+describe("the game master's line", () => {
+  const people = [place("1", "Ana", "Mundo/Mapa.canvas", "s1"), place("2", "Bruno", "Mundo/Torre.canvas", "t"), place("3", "Bia", "Mundo/Mapa.canvas", "s1"), place("4", "Caio", null, null), place("5", "Duda", "Mundo/Mapa.canvas", "s2")];
+  test("this scene and elsewhere, each in the order given", () => {
+    const { here, elsewhere } = m.splitPlaces(people, "Mundo/Mapa.canvas", "s1");
+    assert.deepEqual(here.map((p) => p.name), ["Ana", "Bia"]);
+    assert.deepEqual(elsewhere.map((p) => p.name), ["Bruno", "Caio", "Duda"]);
+  });
+  test("with no scene open, nobody is in it", () => {
+    assert.equal(m.splitPlaces(people, "Mundo/Mapa.canvas", null).here.length, 0);
+  });
+  test("a place in words: board › scene, the board alone, or out of any scene", () => {
+    const names = (b, sc) => (b === "Mundo/Torre.canvas" && sc === "t" ? "Topo" : null);
+    assert.equal(m.placeWords(people[1], names, "fora de cena"), "Torre › Topo");
+    assert.equal(m.placeWords(people[0], names, "fora de cena"), "Mapa");
+    assert.equal(m.placeWords(people[3], names, "fora de cena"), "fora de cena");
+    // In the board the line is drawn in: the scene's name alone.
+    assert.equal(m.placeWords(people[4], () => "Salão", "x", "Mundo/Mapa.canvas"), "Salão");
+    assert.equal(m.placeWords(people[1], names, "x", "Mundo/Mapa.canvas"), "Torre › Topo");
+  });
+  test("a board's name has no folder and no .canvas", () => {
+    assert.equal(m.boardName("A/B/Cena Um.canvas"), "Cena Um");
+    assert.equal(m.boardName("x.CANVAS"), "x");
+  });
+});
+
+test("a token's call gives the box round it, as a selection's bring", () => {
+  assert.deepEqual(m.roundBox({ x: 100, y: 200, width: 70, height: 70 }), [100 - 37.5, 200 - 37.5, 145, 145]);
+});
+
+describe("the words", () => {
+  const pt = s.whereStrings("pt-BR");
+  const en = s.whereStrings("en");
+  test("both languages say every key", () => {
+    assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
+  });
+  test("the call's answer and the notice", () => {
+    assert.equal(pt.reached(1) + pt.unseen(["Bia"]), "1 janela chamada. Bia não vê este board.");
+    assert.equal(en.reached(2) + en.unseen(["Bia", "Caio"]), "2 windows called. Bia and Caio do not see this board.");
+    assert.equal(pt.summoned("Cripta"), "O mestre te chamou para Cripta.");
+    assert.equal(en.summoned(null), "The game master called you.");
+  });
+});

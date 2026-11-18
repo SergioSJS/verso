@@ -1,0 +1,171 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Where everyone is and the game master's call (ADR 0121 item 13; the
+// maintainer, 2026-11-18: when the party splits, "tem que ser possível
+// invocar o jogador pra ver o mapa certo"), the window's part: the game
+// master's line in Play's bar and the Table panel's "Onde estão", live from
+// the server's event; a name takes him to that board and scene; "Chamar" and
+// "Chamar todos" send the call; a token's "Chamar para cá" calls the players
+// who edit its note; a player's window says where it plays and, called,
+// opens the board on the scene and says so, with "Voltar". The commands are
+// played by the harness (`src/harness/tableWhere.ts`); the server's rules and
+// canaries are `crates/verso-server/src/tests_table_where.rs`.
+
+import { test, expect } from "./fixtures.mjs";
+
+const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
+const scene = (id, label, x) => ({ id, type: "group", label, x, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, grid: GRID } } });
+const token = (id, file, x) => ({ id, type: "file", file, x, y: 140, width: 70, height: 70, verso: { token: { size: 1, name: "Heroína" } } });
+const CENA = { nodes: [scene("cripta", "Cripta", 0), scene("torre", "Torre", 2000), token("t1", "Mundo/Heroina.md", 2140)], edges: [] };
+const OUTRO = { nodes: [scene("sala", "Salão", 0), token("t2", "Mundo/Heroina.md", 140)], edges: [] };
+const NOTE = "---\ntipo: personagem\n---\n# Heroína\n";
+
+/** A board in Obsidian's own layout. */
+function layout(value, depth = 0) {
+  const scalar = (v) => v === null || typeof v !== "object";
+  const tab = (n) => "\t".repeat(n);
+  if (Array.isArray(value)) {
+    if (value.every(scalar)) return `[${value.map((v) => layout(v, depth + 1)).join(",")}]`;
+    return `[\n${value.map((v) => tab(depth + 1) + layout(v, depth + 1)).join(",\n")}\n${tab(depth)}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value);
+    if (entries.every(([, v]) => scalar(v))) return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",")}}`;
+    return `{\n${entries.map(([k, v]) => `${tab(depth + 1)}${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",\n")}\n${tab(depth)}}`;
+  }
+  return JSON.stringify(value);
+}
+
+async function furnish(app, query) {
+  await app.open(query);
+  const files = { "Mundo/Heroina.md": NOTE, "Mundo/Cena.canvas": layout(CENA), "Mundo/Outro.canvas": layout(OUTRO) };
+  for (const [p, text] of Object.entries(files)) await app.writeOutside(p, text);
+  await app.folderChanged(Object.keys(files), true);
+  await app.page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    for (const p of ["Mundo/Cena.canvas", "Mundo/Outro.canvas"]) c.notes.set(p, { path: p, released: true, secret_name: false, grant: { kind: "none" } });
+    c.notes.set("Mundo/Heroina.md", { path: "Mundo/Heroina.md", released: true, secret_name: false, grant: { kind: "player", account: "acc-bia" } });
+    // Edited by the player whose window it is (Ana, in a player's window) and by Bia (the game master's window lists Bia alone).
+    c.sets.set("Mundo/Heroina.md", { whole: "see", rows: new Map([["acc-ana", "edit"], ["acc-bia", "edit"]]) });
+    window.__harness.emit("campaign-changed", { paths: [] });
+  });
+}
+
+async function openBoard(app, name) {
+  await app.quickOpen(name);
+  await app.boardReady();
+  await app.settledView();
+}
+
+async function openTable(app) {
+  const page = app.page;
+  if (page.viewportSize()?.width < 700) {
+    if (!(await page.locator("body.right-open").count())) await page.locator(".bar-right").click();
+  } else await page.evaluate(() => document.body.classList.remove("no-right"));
+  await page.locator("#right-tabs").getByRole("tab", { name: /^Mesa/ }).click();
+  return page.locator(".table-where");
+}
+
+const PEOPLE = [
+  { by_id: "acc-bia", name: "Bia", board: "Mundo/Cena.canvas", scene: "cripta" },
+  { by_id: "acc-bruno", name: "Bruno", board: "Mundo/Outro.canvas", scene: "sala" },
+  { by_id: "acc-caio", name: "Caio", board: null, scene: null },
+];
+const calls = (page) => page.evaluate(() => window.__harness.where.calls.map((c) => ({ board: c.board, scene: c.scene, who: c.who, rect: c.rect !== null })));
+
+test("the game master sees where everyone is, live, goes there, and calls", async ({ app, page }) => {
+  await furnish(app, "?vault=empty&table=owner");
+  await openBoard(app, "Cena");
+  await page.getByTestId("board-scene-bar-play").click();
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  await page.getByTestId("board-play-scene").selectOption("cripta");
+  // Nobody listed yet: the line says so.
+  await expect(page.getByTestId("board-play-where-here")).toHaveText("Nesta cena: ninguém");
+  await page.evaluate((p) => window.__harness.where.told(p, "Mundo"), PEOPLE);
+  await expect(page.getByTestId("board-play-where-here")).toHaveText("Nesta cena: Bia");
+  // Another board's scene read from its file; one out of any scene.
+  await expect(page.getByTestId("board-play-where-else")).toHaveText("· Em outra: Bruno (Outro › Salão), Caio (fora de cena)");
+  // The game master's window never says where it plays (the server would not list it).
+  expect(await page.evaluate(() => window.__harness.where.said.length)).toBe(0);
+
+  // The Table panel's list, the same people.
+  const list = await openTable(app);
+  await expect(list).toBeVisible();
+  await expect(list.locator(".table-where-row")).toHaveCount(3);
+  await expect(list.locator('.table-where-row[data-who="acc-bia"] .table-where-place')).toHaveText("Cena › Cripta");
+  await expect(list.locator('.table-where-row[data-who="acc-caio"] .table-where-place')).toHaveText("fora de cena");
+  await expect(list.locator('.table-where-row[data-who="acc-caio"] .table-where-go')).toBeDisabled();
+  // Live: Bia moves to the tower.
+  await page.evaluate((p) => window.__harness.where.told([{ ...p[0], scene: "torre" }, p[1], p[2]], "Mundo"), PEOPLE);
+  await expect(list.locator('.table-where-row[data-who="acc-bia"] .table-where-place')).toHaveText("Cena › Torre");
+  await expect(page.getByTestId("board-play-where-here")).toHaveText("Nesta cena: ninguém");
+  // Calling Bia from the panel: to the scene he plays; and everyone from the bar.
+  await list.getByRole("button", { name: "Chamar Bia para a cena que você está jogando" }).click();
+  await page.getByTestId("board-play-call-all").click();
+  await expect.poll(() => calls(page)).toEqual([
+    { board: "Mundo/Cena.canvas", scene: "cripta", who: "acc-bia", rect: false },
+    { board: "Mundo/Cena.canvas", scene: "cripta", who: null, rect: true },
+  ]);
+  // A name takes him there: the other board, Play on its scene.
+  await page.getByTestId("board-play-where-else").getByRole("button", { name: "Bruno (Outro › Salão)" }).click();
+  await expect(page.getByRole("toolbar", { name: "Cena: Salão" })).toBeVisible();
+});
+
+test("a token's ⋯ calls the players who edit its note to its scene", async ({ app, page }) => {
+  await furnish(app, "?vault=empty&table=owner");
+  await openBoard(app, "Cena");
+  await page.getByTestId("board-scene-bar-play").click();
+  await page.getByTestId("board-play-scene").selectOption("torre");
+  const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
+  await expect(tok).toBeVisible();
+  const b = await tok.boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  const play = page.getByTestId("board-play");
+  await play.getByTestId("board-token-panel-menu").click();
+  await play.getByTestId("board-token-panel-call").click();
+  await expect.poll(() => calls(page)).toEqual([{ board: "Mundo/Cena.canvas", scene: "torre", who: "acc-bia", rect: true }]);
+});
+
+test("a player's window says where it plays, and the call opens the scene with a way back", async ({ app, page }) => {
+  await furnish(app, "?vault=empty&table=player");
+  await openBoard(app, "Cena");
+  // A table player lands in Play; her window says which scene.
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  const scene = await page.getByTestId("board-play-scene").inputValue();
+  const start = { table: "Mundo", board: "Mundo/Cena.canvas", scene };
+  await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual(start);
+  // No list, no calls for her.
+  await expect(page.getByTestId("board-play-where")).toHaveCount(0);
+  await expect(page.getByTestId("board-play-call-all")).toHaveCount(0);
+  // The game master calls her to another board's scene.
+  await page.evaluate(() => window.__harness.where.summoned("Mundo/Outro.canvas", "sala", [0, 0, 300, 300], "Mundo"));
+  await expect(page.getByTestId("board-called-said")).toHaveText("O mestre te chamou para Salão.");
+  await expect(page.getByRole("toolbar", { name: "Cena: Salão" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual({ table: "Mundo", board: "Mundo/Outro.canvas", scene: "sala" });
+  // Back: the board and scene she was in.
+  await page.getByTestId("board-called-back").click();
+  await expect(page.locator("[data-testid='board-play-scene']:visible")).toHaveValue(scene);
+  await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual(start);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("the game master's line is behind the bar's More, in the same order", async ({ app, page }) => {
+    await furnish(app, "?vault=empty&table=owner");
+    await openBoard(app, "Cena");
+    await page.locator(".pane.focused .phone-title").click();
+    await page.locator('.phone-sheet-board [data-verb="play"]').click();
+    await expect(page.getByTestId("board-play")).toBeVisible();
+    await page.getByTestId("board-play-scene").selectOption("cripta");
+    await page.evaluate((p) => window.__harness.where.told(p, "Mundo"), PEOPLE);
+    await expect(page.getByTestId("board-play-where")).toHaveCount(0);
+    await page.getByTestId("board-play-more").click();
+    const menu = page.getByTestId("board-play-more-menu");
+    await expect(menu).toContainText("Nesta cena: Bia");
+    await expect(menu).toContainText("Bruno (Outro › Salão)");
+    await expect(menu).toContainText("Caio (fora de cena)");
+  });
+});
