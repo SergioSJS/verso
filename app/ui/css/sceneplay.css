@@ -61,8 +61,14 @@ html[data-play-window] body > aside.side,
 html[data-play-window] body > .side-divider,
 html[data-play-window] body > aside.right,
 html[data-play-window] .work > .spaces,
-html[data-play-window] .work > .status-bar { display: none !important; }
+html[data-play-window] .work > .status-bar,
+html[data-play-window] .pane > :is(.tabs, .tabs-restore, .tabs-divider) { display: none !important; }
 html[data-play-window] body > .work { position: fixed; inset: 0; z-index: 9998; container-type: normal; }
+/* Nor does the pane's tab paint over Jogar's bar (scenario 15 of the real round
+   of 2026-11-18: "Cripta dos Sussu… ×" over the scene's menu): the board's host
+   isolates its layers, which held Jogar's z-index under the chosen tab's. In this
+   window Jogar is the page, so the host does not isolate it. */
+html[data-play-window] .board-host { isolation: auto; }
 html[data-play-window] .board-play-as { color: var(--ink-3); font-size: .95rem; white-space: nowrap; }
 html[data-play-window] .board-play-wait { display: grid; place-items: center; text-align: center; font-size: 1.4rem; color: var(--ink-3); }
 html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed; }

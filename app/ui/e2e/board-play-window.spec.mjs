@@ -102,6 +102,32 @@ test("the window opens the scene by itself, with no way back to a board, saying 
   await expect.poll(() => zoom(page)).toBeGreaterThan(z0);
 });
 
+test("no chrome of the app lies over Jogar's bar: the scene's menu and whose eyes are the top of the page (scenario 15, 2026-11-18)", async ({ app, page }) => {
+  // Two scenes: the bar carries the scene's menu, which the pane's tab covered.
+  const OTHER = { ...GROUP, id: "torre", label: "Torre", x: 2000 };
+  await openBoard(app, [GROUP, OTHER, MAP, ONE]);
+  const bar = page.getByTestId("board-play-bar");
+  await expect(bar).toBeVisible();
+  await expect(page.getByTestId("board-play-scene")).toBeVisible();
+  await expect(page.getByTestId("board-play-as")).toHaveText("Vendo como Bia");
+  // Every point along the bar, and the middle of the menu and of the words,
+  // is the bar's own: elementFromPoint hits nothing of the app behind it.
+  const b = await bar.boundingBox();
+  const pts = [0.02, 0.04, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((f) => [b.x + b.width * f, b.y + b.height / 2]);
+  for (const id of ["board-play-scene", "board-play-as", "board-play-full"]) {
+    const r = await page.getByTestId(id).boundingBox();
+    pts.push([r.x + r.width / 2, r.y + r.height / 2], [r.x + 3, r.y + r.height / 2]);
+  }
+  const hits = await page.evaluate((ps) => ps.map(([x, y]) => {
+    const e = document.elementFromPoint(x, y);
+    return { x: Math.round(x), y: Math.round(y), mine: e?.closest('[data-testid="board-play-bar"]') !== null, what: e ? `${e.tagName}.${e.className}` : "none" };
+  }), pts);
+  for (const h of hits) expect(h.mine, JSON.stringify(h)).toBe(true);
+  // The pane's tabs are not drawn in this window at all.
+  await expect(page.locator(".pane .tab-name").filter({ visible: true })).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/player-window-bar.png`, clip: { x: 0, y: 0, width: page.viewportSize().width, height: 120 } });
+});
+
 test("full screen is a button and F, said and toggled", async ({ app, page }) => {
   await openBoard(app, [GROUP, MAP, ONE]);
   const full = page.getByTestId("board-play-full");
