@@ -525,7 +525,15 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   /** [`pull`], now. */
   private pullNow(ids: ReadonlySet<string>, background: string | null | undefined): void {
     const all = this.resolved();
-    if (![...ids].some((id) => all.has(id)) && background === undefined) return;
+    // An element the room no longer holds at all (every entry of it gone,
+    // as a player's shadow loses what she is not served now): deleted on
+    // the board, one version above what it last agreed on, and agreed on so.
+    const gone = new Map<string, Rank>();
+    for (const id of ids) {
+      const k = this.known.get(id);
+      if (!all.has(id) && k) gone.set(id, { version: k.version + 1, nonce: k.nonce });
+    }
+    if (![...ids].some((id) => all.has(id)) && gone.size === 0 && background === undefined) return;
     // Every element of the room, not only the ones that changed: the board
     // is handed the room's own version of each element it agrees on, so
     // what it draws — the indices repaired the same in every window
@@ -548,7 +556,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // ahead of the room, for good).
     const ranks = new Map(remote.map((e) => [e.id, rankOf(e)] as const));
     const taken = new Set<string>();
-    for (const p of this.panes) for (const id of p.apply(remote, background)) taken.add(id);
+    for (const p of this.panes) for (const id of p.apply(remote, background, gone)) taken.add(id);
+    for (const [id, r] of gone) if (taken.has(id)) this.known.set(id, r);
     let own = false;
     const again = new Set<string>();
     for (const e of remote) {

@@ -29,9 +29,10 @@ export type BoardPerson = {
 
 /** What the board's pane gives a room. */
 export type BoardPane = {
-  /** The room's elements came in (and its background, when it changed):
+  /** The room's elements came in (and its background, when it changed),
+   *  and the ones it took away whole, each deleted at its rank (`gone`):
    *  the ids the board took in — not the ones it kept, its own or busy. */
-  apply: (remote: El[], background?: string | null) => string[];
+  apply: (remote: El[], background?: string | null, gone?: ReadonlyMap<string, import("./roomModel").Rank>) => string[];
   /** The others on the board now. */
   people: (people: Map<string, BoardPerson>) => void;
 };

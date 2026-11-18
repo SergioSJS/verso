@@ -113,8 +113,8 @@ function pane(session, r, layOut = null, layOutTimes = Infinity) {
   let laidOut = 0;
   const p = {
     scene: [],
-    apply(remote) {
-      const merged = b.mergeScene(p.scene, remote, new Set(), (e) => session.mine(e));
+    apply(remote, _background, gone) {
+      const merged = b.mergeScene(p.scene, remote, new Set(), (e) => session.mine(e), gone);
       let prev = "";
       for (const e of merged) {
         if (e.isDeleted) continue;
@@ -137,7 +137,9 @@ function pane(session, r, layOut = null, layOutTimes = Infinity) {
       // changed goes out on the session's own beat.
       session.scene(p.scene, "transparent", false);
       // Taken: the room's version, or a copy of it with its index repaired.
-      return remote.filter((e) => now.get(e.id) === e || (now.get(e.id)?.version === e.version && now.get(e.id)?.versionNonce === e.versionNonce)).map((e) => e.id);
+      const took = remote.filter((e) => now.get(e.id) === e || (now.get(e.id)?.version === e.version && now.get(e.id)?.versionNonce === e.versionNonce)).map((e) => e.id);
+      for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted) took.push(id);
+      return took;
     },
     people() {},
   };
@@ -508,5 +510,41 @@ test("the file of a shadow's board is sent again once every update is answered: 
     void calls;
   } finally {
     s.leave();
+  }
+});
+
+test("an element the room takes away whole goes from every board, and nothing is sent back for it", async () => {
+  // A player's shadow loses an element the fog or her sight hides now: every
+  // entry of it removed, no deleted version put (ADR 0121 T11a, T12; the QA
+  // server of 2026-11-18: tokens behind a wall stayed drawn after vision was
+  // turned on, until she opened the board again).
+  const r = room();
+  const sessions = [0, 1].map((n) => r.join(n));
+  const panes = sessions.map((s) => pane(s, r));
+  try {
+    r.as(sessions[0], () => sessions[0].seed([]));
+    await r.deliver();
+    r.as(sessions[1], () => sessions[1].patch([el("orc", "a1", 7), el("lit", "a2", 8)]));
+    for (let i = 0; i < 4; i++) await r.deliver();
+    for (const p of panes) assert.deepEqual(p.scene.filter((e) => !e.isDeleted).map((e) => e.id).sort(), ["lit", "orc"]);
+    const before = r.sent;
+    // The room (the server) takes the orc away: its keys removed.
+    const map = r.doc.getMap("elements");
+    const sv = Y.encodeStateVector(r.doc);
+    r.doc.transact(() => {
+      for (const k of [...map.keys()]) if (k.startsWith("orc\n")) map.delete(k);
+    });
+    const u = b64(Y.encodeStateAsUpdate(r.doc, sv));
+    for (const s of sessions) s.applyRemote(u);
+    for (let i = 0; i < 4; i++) await r.deliver();
+    for (const [i, p] of panes.entries()) {
+      const orc = p.scene.find((e) => e.id === "orc");
+      assert.ok(!orc || orc.isDeleted, `window ${i} still draws the orc`);
+      assert.ok(p.scene.some((e) => e.id === "lit" && !e.isDeleted), `window ${i} lost the card in sight`);
+    }
+    assert.equal(r.sent, before, "the board sent its deletion back");
+    assert.ok(![...map.keys()].some((k) => k.startsWith("orc\n")), "the orc came back to the room");
+  } finally {
+    for (const s of sessions) s.leave();
   }
 });

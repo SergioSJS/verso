@@ -416,7 +416,7 @@ function Board({
     // counted as this person's edit; the others are drawn where they are.
     const room = host.room;
     const pane: BoardPane = {
-      apply: (remote, background) => {
+      apply: (remote, background, gone) => {
         born.fromRoom(remote.map((e) => e.id));
         const a = api.current;
         // Not up yet: it is drawn from the room's elements as they are.
@@ -429,6 +429,7 @@ function Board({
           remote,
           a.getAppState() as unknown as BoardState,
           (e) => room?.mine(e) ?? false,
+          gone,
         );
         const appState = { ...fixed, ...(background !== undefined ? { viewBackgroundColor: background ?? "transparent" } : {}) };
         // Committed at once. Excalidraw changes its scene there and then,
@@ -455,12 +456,14 @@ function Board({
         // same object, or a copy of it with its index repaired, at the same
         // version and nonce (roomModel.ts `repairedIndices`).
         const now = new Map(merged.map((e) => [e.id, e] as const));
-        return remote
+        const took = remote
           .filter((e) => {
             const m = now.get(e.id);
             return m === e || (m !== undefined && m["version"] === e["version"] && m["versionNonce"] === e["versionNonce"]);
           })
           .map((e) => e.id);
+        for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted) took.push(id);
+        return took;
       },
       people: (people) => api.current?.updateScene({ collaborators: new Map(people) as never }),
     };
