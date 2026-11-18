@@ -567,6 +567,8 @@ fn serve_fog(fogs: &crate::board_fog::Fogs, id: &str, node: Option<&mut Value>) 
     };
     if let Some(scene) = n.pointer_mut("/verso/scene").and_then(Value::as_object_mut) {
         scene.insert("fog".to_owned(), f.made.served.clone());
+        // A shown teleport point only where she is shown the floor (B2).
+        f.keep_points(scene);
     }
 }
 

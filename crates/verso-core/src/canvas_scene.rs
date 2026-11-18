@@ -234,6 +234,30 @@ pub fn cut(node: &mut Json) {
     }
 }
 
+/// The node's `verso.scene.teleports` kept to the points whose id `keep`
+/// says (after [`cut`]: the per-viewer cut of a fogged scene, ADR 0121
+/// item 21; the gate of 2026-11-18, B2). A point with no single string id
+/// is left out.
+pub fn keep_points(node: &mut Json, keep: &dyn Fn(&str) -> bool) {
+    let Json::Object(fields) = node else {
+        return;
+    };
+    for (_, verso) in fields.iter_mut().filter(|(k, _)| k == "verso") {
+        let Json::Object(inner) = verso else { continue };
+        for (_, scene) in inner.iter_mut().filter(|(k, _)| k == "scene") {
+            let Json::Object(parts) = scene else { continue };
+            for (_, points) in parts.iter_mut().filter(|(k, _)| k == TELEPORTS) {
+                if let Json::Array(list) = points {
+                    list.retain(|p| {
+                        let mut ids = values(p, "id");
+                        matches!((ids.next(), ids.next()), (Some(Json::String(s)), None) if keep(&s.value))
+                    });
+                }
+            }
+        }
+    }
+}
+
 /// [`cut`] for a node read by serde (the server's player cut,
 /// `board_sight`): a key is written once there.
 pub fn cut_value(node: &mut Value) {

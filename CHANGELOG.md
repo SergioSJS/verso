@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** a player is no longer sent the place of a teleport point the game master shows to the players while it stands where she cannot see: a shown point reaches her only in sight, explored, or uncovered by the fog.
 - **A player's drawing refused for reaching outside her sight now says why:** "You can only draw where you can see: what reached outside your sight was dropped." An undo or redo on a board now shows in the status bar ("Undone: Skeleton 2", "Undone.", "Redone."), and a finished action's line goes away at the next action. At a table, a token made from a note a player edits (her character's sheet) gets the note's name as its public name; the game master can clear it and it stays cleared; monsters get none.
 - **Play:** the player window's bar is no longer covered by the pane's tab. The game master's line of where everyone is never hides every name: short of room its labels become icons, then a chip (1 here · 2 away) that lists the names, each taking you there; on a phone the bar shows that chip. On a phone, a selected token's HP pill no longer covers a neighbour or its name, its buttons keep clear of its own name plate, and Seeing as keeps the token's name on its bar.
 - **Boards open faster:** the board's code and its maps are asked for as soon as the file is read, each map is drawn as soon as its picture has come, and the grid no longer waits behind the maps (a board with two large maps on a server: maps from 4.6–5.1 s down to 2.7–3.6 s after opening). A player's fogged maps are asked for all at once.

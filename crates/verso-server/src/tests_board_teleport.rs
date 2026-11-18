@@ -74,7 +74,8 @@ fn nodes(vision: &Value) -> Vec<Value> {
                     { "id": "tp-shown", "at": [245, 105], "to": "zqtp-cellar2", "shown": true },
                     { "id": "zqtp-east", "at": [455, 105], "to": "zqtp-cellar" },
                     { "id": "zqtp-to-crypt", "at": [105, 385], "to": "zqtp-crypt" },
-                    { "id": "zqtp-to-vault", "at": [105, 525], "to": "zqtp-vault" } ] } })),
+                    { "id": "zqtp-to-vault", "at": [105, 525], "to": "zqtp-vault" },
+                    { "id": "zqfar-east", "at": [525, 105], "shown": true } ] } })),
         ),
         scene(
             "cellar",
@@ -82,7 +83,8 @@ fn nodes(vision: &Value) -> Vec<Value> {
             "Porão",
             &with(json!({ "scene": { "teleports": [
                 { "id": "zqtp-cellar", "at": [105, 105], "to": "zqtp-down" },
-                { "id": "zqtp-cellar2", "at": [245, 245] } ] } })),
+                { "id": "zqtp-cellar2", "at": [245, 245] },
+                { "id": "zqfar-cellar", "at": [455, 455], "shown": true } ] } })),
         ),
         scene(
             "crypt",
@@ -219,7 +221,8 @@ fn her_move_onto_a_point_lands_at_its_pair_and_a_two_way_link_never_loops() {
         let hall = ana.element("s").expect("the hall");
         assert_eq!(
             hall["customData"]["canvas"]["verso"]["scene"]["teleports"],
-            json!([{ "id": "tp-shown", "at": [245, 105], "shown": true }])
+            json!([{ "id": "tp-shown", "at": [245, 105], "shown": true },
+                { "id": "zqfar-east", "at": [525, 105], "shown": true }])
         );
         assert!(ana.element("vault").is_none(), "the secret vault served");
         for cmd in ["read_text", "read_file_text"] {
@@ -447,5 +450,35 @@ fn her_key_moves_one_cell_a_press_never_pass_a_wall_or_a_shut_door() {
         let (got, _) = step(&mut m.ana, (350, 280), v).await;
         assert!(got.get("ok").is_some(), "{got}");
         assert_eq!(gm_at(&mut m, &gm).await, at(350, 280));
+    });
+}
+
+/// The gate of 2026-11-18, B2: a shown point is served only where she is
+/// shown the floor. With vision on, the hall's east room (behind the wall)
+/// and the cellar are out of her sight and never explored: their shown
+/// points reach her on no path; the one west of the wall does.
+#[test]
+fn a_shown_point_out_of_her_sight_reaches_her_on_no_path() {
+    crate::tests::block_on(async {
+        const FAR: &[&str] = &["zqtp", "\"to\":", "zqwall", "zqdoor", "zqfar"];
+        let (mut m, _gm) = staged(json!({})).await;
+        let (_, ana, _) = join(&mut m.ana, FAR).await;
+        let hall = ana.element("s").expect("the hall");
+        assert!(hall.to_string().contains("tp-shown"), "{hall}");
+        for cmd in ["read_text", "read_file_text"] {
+            let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), FAR).await;
+            // Never a far point; the near one as her sight is known then.
+            assert!(read.get("ok").is_some(), "{cmd}: {read}");
+        }
+        // Bia, who only sees the board: her read-only shadow and the file.
+        let (joined, _, _) = join(&mut m.bia, FAR).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        let (read, _) = exchange(&mut m.bia, "read_text", json!({ "path": PATH }), FAR).await;
+        assert!(read.get("ok").is_some(), "{read}");
+        // With no vision and no fog, every shown point is hers.
+        let (mut m, _gm) = staged(Value::Null).await;
+        let (_, ana, _) = join(&mut m.ana, LEAKS).await;
+        let hall = ana.element("s").expect("the hall").to_string();
+        assert!(hall.contains("zqfar-east"), "{hall}");
     });
 }

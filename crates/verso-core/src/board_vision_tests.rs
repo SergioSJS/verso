@@ -572,3 +572,57 @@ fn a_scene_with_vision_never_painted_is_covered_out_of_sight() {
         );
     }
 }
+
+/// [`board`] with three shown teleport points in the scene's record: one
+/// west of the wall (in her sight), one east of it under the explored
+/// corner, one east out of sight and never explored (the canary).
+fn board_with_points() -> Value {
+    let mut c = board();
+    c["nodes"][0]["verso"]["scene"]["teleports"] = json!([
+        { "id": "tp-west", "at": [100, 100], "shown": true },
+        { "id": "tp-explored", "at": [740, 360], "shown": true },
+        { "id": "zqtp-far", "at": [600, 200], "to": "tp-west", "shown": true }
+    ]);
+    c
+}
+
+#[test]
+fn a_shown_point_is_served_only_in_sight_or_explored() {
+    // The gate of 2026-11-18, B2: a shown point's place is served only
+    // where she is shown the floor, on every path.
+    let c = board_with_points();
+    let ra = raster();
+    let mut explored = Bits::new(ra.cols, ra.rows, false);
+    let (col, row) = square_at(&ra, [740.0, 360.0]).unwrap();
+    explored.fill(row, col, col, true);
+    let e = eyes(&c, false, Some(&explored), vec![]);
+    // The room: her shadow's scene node.
+    let (_, text) = seen_as_ana(&c, &e);
+    assert!(
+        text.contains("tp-west") && text.contains("tp-explored"),
+        "{text}"
+    );
+    assert!(!text.contains("zqtp"), "{text}");
+    // The file read with her eyes.
+    let own = |n: &str| n == "Ana.md";
+    let file = crate::board_sight::shape_canvas_eyes(&c, &|_| None, &own, &e).to_string();
+    assert!(
+        file.contains("tp-west") && file.contains("tp-explored"),
+        "{file}"
+    );
+    assert!(!file.contains("zqtp"), "{file}");
+    // No eyes (a reader with no token, the plain projection): none.
+    let (_, text) = seen_as_ana(&c, &Eyes::none());
+    assert!(!text.contains("tp-") && !text.contains("zqtp"), "{text}");
+    let reader = crate::canvas_secret::project(&c.to_string()).into_owned();
+    assert!(
+        !reader.contains("tp-") && !reader.contains("zqtp"),
+        "{reader}"
+    );
+    // The door opened: the far point is in sight, and served.
+    let (_, text) = seen_as_ana(&c, &eyes(&c, true, None, vec![]));
+    assert!(
+        text.contains("zqtp-far") && !text.contains("tp-explored"),
+        "{text}"
+    );
+}

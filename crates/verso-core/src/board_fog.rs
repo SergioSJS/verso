@@ -911,6 +911,9 @@ pub struct Made {
 pub struct SceneFog {
     pub id: String,
     pub rect: Rect,
+    /// The scene's corner (its node's `x`, `y`): what a teleport point's
+    /// `at` is relative to (`board_teleport::points_of`).
+    pub corner: [f64; 2],
     /// The map node the scene names (`verso.scene.map`).
     pub map: Option<String>,
     /// The squares covered for the viewer: the painted fog; in a scene with
@@ -926,6 +929,43 @@ impl SceneFog {
     #[must_use]
     pub fn covers(&self) -> bool {
         self.made.bits.any()
+    }
+
+    /// Whether a shown teleport point at `at` (relative to the scene's
+    /// corner) is served to this viewer (ADR 0121 item 21; the gate of
+    /// 2026-11-18, B2): in a scene with vision only while its square is in
+    /// sight or explored; in one without, while its square is not covered.
+    /// A point off the scene's squares is not (fails closed).
+    #[must_use]
+    pub fn shows_point(&self, at: [f64; 2]) -> bool {
+        let p = [self.corner[0] + at[0], self.corner[1] + at[1]];
+        let Some((c, r)) = crate::board_vision::square_at(&self.made.raster, p) else {
+            return false;
+        };
+        match &self.seen {
+            Some(seen) => seen.shown.get(c, r),
+            None => !self.made.bits.get(c, r),
+        }
+    }
+
+    /// A scene node's `verso.scene.teleports` (already cut to the shown
+    /// points) kept to those [`Self::shows_point`] serves.
+    pub fn keep_points(&self, scene: &mut serde_json::Map<String, Value>) {
+        if let Some(Value::Array(points)) = scene.get_mut("teleports") {
+            points.retain(|p| self.point_kept(p));
+        }
+    }
+
+    /// Whether one served point (its `at` read as two numbers) is kept.
+    #[must_use]
+    pub fn point_kept(&self, p: &Value) -> bool {
+        let at = p.get("at").and_then(Value::as_array);
+        match at.map(|a| a.iter().filter_map(Value::as_f64).collect::<Vec<_>>()) {
+            Some(n) if n.len() == 2 && n.iter().all(|x| x.is_finite()) => {
+                self.shows_point([n[0], n[1]])
+            }
+            _ => false,
+        }
     }
 }
 

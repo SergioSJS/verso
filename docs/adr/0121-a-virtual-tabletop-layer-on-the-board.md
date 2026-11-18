@@ -3559,6 +3559,20 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     always wins over the place the move asked for, even at the same version
     (a player's shadow numbers versions itself).
 
+    **As built (the gate's B2, 2026-11-18): a shown point only where she is
+    shown the floor.** The scene allowlist kept every `"shown": true` point
+    for every reader, wherever it stood: a player could read where the
+    stairs are in rooms she never saw. Now the per-viewer projection keeps a
+    shown point only while its square is in sight or explored (a scene with
+    vision), or not covered (a scene with painted fog and no vision); a
+    scene with neither keeps them all. One rule in `verso-core`
+    (`SceneFog::shows_point`), applied where a scene node is given its fog:
+    the room and the file read with her eyes (`board_sight::serve_fog`) and
+    the plain projection (`canvas_secret`, no eyes: a scene with vision
+    keeps none). Canaries in the core (painted cover; sight, explored, no
+    eyes, a door opened) and on the server (her shadow, both file reads,
+    Bia's read-only shadow).
+
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
     written for a table; `[DECIDED 2026-11-16]` (as proposed) where he has

@@ -268,6 +268,11 @@ pub struct Hidden {
     /// The fog each fogged scene is served as, by the scene's id: its
     /// covered squares, never its strokes.
     pub fog_served: Vec<(String, String)>,
+    /// The shown teleport points each fogged scene keeps, by the scene's
+    /// id: those whose square the reader is shown (ADR 0121 item 21; the
+    /// gate of 2026-11-18, B2). A point of a fogged scene not listed is
+    /// left out.
+    pub fog_points: Vec<(String, BTreeSet<String>)>,
     /// The board writes a key twice and holds a fog: it is served as an
     /// empty board (the fog read one way could be another the other way).
     pub fog_unreadable: bool,
@@ -379,6 +384,17 @@ fn fog_of(root: &Json, hidden: &mut Hidden, own: &dyn Fn(&str) -> bool) {
     for f in &fogs.scenes {
         let served = f.made.served.to_string();
         hidden.fog_served.push((f.id.clone(), served));
+        let points = value["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|n| n.get("id").and_then(serde_json::Value::as_str) == Some(f.id.as_str()))
+            .filter_map(|n| n.pointer("/verso/scene/teleports")?.as_array())
+            .flatten()
+            .filter(|p| f.point_kept(p))
+            .filter_map(|p| p.get("id")?.as_str().map(str::to_owned))
+            .collect();
+        hidden.fog_points.push((f.id.clone(), points));
     }
 }
 
@@ -524,6 +540,11 @@ fn project_root(root: &mut Json, hidden: &Hidden) {
                         .and_then(|(_, f)| Canvas::parse(f).ok())
                     {
                         put_fog(node, &served.root);
+                    }
+                    if let Some((_, kept)) =
+                        id_of(node).and_then(|id| hidden.fog_points.iter().find(|(s, _)| s == id))
+                    {
+                        crate::canvas_scene::keep_points(node, &|p| kept.contains(p));
                     }
                     crate::canvas_token::cut(node);
                     crate::canvas_keys::cut(crate::canvas_keys::Kind::Node, node);

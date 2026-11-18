@@ -448,3 +448,40 @@ fn an_explored_area_is_kept_and_told_in_a_few_bytes() {
     );
     assert!(delta_of(&[0x80]).is_none());
 }
+
+#[test]
+fn a_shown_point_under_painted_cover_is_not_served() {
+    // The gate of 2026-11-18, B2, in a scene with no vision: a shown point
+    // is served while its square is not covered.
+    let mut s = scene_el(None);
+    s["customData"]["canvas"]["verso"]["scene"]["teleports"] = json!([
+        { "id": "tp-open", "at": [100, 100], "shown": true },
+        { "id": "zqtp-under", "at": [600, 100], "shown": true }
+    ]);
+    let cover = item("i", "s", 1, json!(["rect", "cover", 400, 0, 400, 600]));
+    // The room's path.
+    let entries: crate::board_sight::Entries = [("s", &s), ("i", &cover)]
+        .into_iter()
+        .map(|(id, v)| (format!("{id}\n0\n0"), v.to_string()))
+        .collect();
+    let seen = crate::board_sight::see(&entries, &|_| None);
+    let text: String = seen.shown.values().cloned().collect::<Vec<_>>().join("\n");
+    assert!(text.contains("tp-open") && !text.contains("zqtp"), "{text}");
+    // The file's path: the scene a node, the stroke a drawn element.
+    let mut node = s["customData"]["canvas"].clone();
+    for k in ["x", "y", "width", "height"] {
+        node[k] = s[k].clone();
+    }
+    let file =
+        json!({ "nodes": [node], "edges": [], "verso": { "version": 1, "drawing": [cover] } })
+            .to_string();
+    let read = crate::canvas_secret::project(&file).into_owned();
+    assert!(read.contains("tp-open") && !read.contains("zqtp"), "{read}");
+    // No fog: every shown point.
+    let bare = json!({ "nodes": [s["customData"]["canvas"].clone()], "edges": [] }).to_string();
+    let read = crate::canvas_secret::project(&bare).into_owned();
+    assert!(
+        read.contains("tp-open") && read.contains("zqtp-under"),
+        "{read}"
+    );
+}

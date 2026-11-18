@@ -579,6 +579,10 @@ pub struct Seen {
     pub strict: Bits,
     /// In sight now (empty with no view).
     pub insight: Bits,
+    /// In sight now or explored (empty with no view): where a shown
+    /// teleport point is served (ADR 0121 item 21; the gate of 2026-11-18,
+    /// B2).
+    pub shown: Bits,
 }
 
 /// The viewer's `view` (none: covered whole) laid on the scene's `painted`
@@ -631,6 +635,7 @@ pub fn seen(view: Option<&Arc<SceneView>>, painted: &Arc<Made>) -> Arc<Seen> {
         }),
         strict,
         insight,
+        shown,
     });
     if let Some(v) = view
         && let Ok(mut m) = v.memo.lock()
