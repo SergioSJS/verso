@@ -5,20 +5,25 @@
 // A token drawn on the board (ADR 0121 item 4; step T4): round, its
 // picture (the token's own, then the note's `token-image` property for
 // whoever sees the note, then the initials), its name as this viewer reads
-// it, numbered over what they were served, and its bar — the note's first
-// tracker for whoever sees the note, its value as text; the coarse state,
-// as a word, for whoever does not and only while the game master shows it.
+// it, numbered over what they were served, and its bar — the tracker the
+// game master chose (the note's first by default; none; 2026-11-18) for
+// whoever sees the note, its value as text, and a second, small one when he
+// chose it; the coarse state, as a word, for whoever does not and only
+// while the game master shows it. A token hidden from the players carries,
+// for the game master alone, an eye-slash badge and a dimmed dashed ring
+// (2026-11-18; a player is never served it).
 // A token is never entered (ADR 0121 P0-1): its bar is changed in its
 // panel (tokenPanel.tsx), an ordinary write of the note, refused without
 // Edits on it.
 
 import { type JSX, memo, useEffect, useMemo, useState } from "react";
 import { useFileText } from "./dataCard";
-import { type CanvasNode } from "./model";
-import { type BarState, STATE_FILL, coarseState, initials, isFaceOnly, notePicture, ownHp, pictureOf, tokenNote, tokenOf } from "./token";
+import { type CanvasNode, isSecret } from "./model";
+import { type BarState, STATE_FILL, barChoice, coarseState, initials, isFaceOnly, notePicture, ownHp, pictureOf, tokenNote, tokenOf } from "./token";
 import { noteBar } from "./tokenBar";
 import { tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
+import { Ico } from "./vttUi";
 
 /** Who hears of the coarse states this window reads of its notes' bars:
  *  the board's token layer, which keeps a token's served state in step
@@ -48,10 +53,18 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
     const path = host.tokens?.resolve(target, note) ?? (host.exists(target) ? target : null);
     return path && host.exists(path) ? path : null;
   }, [noteText, note, host]);
-  const sheet = useMemo(() => (noteText ? noteBar(noteText) : null), [noteText]);
+  // The bars the game master chose (absent: the note's first tracker); a
+  // player is never served the choice, so hers is the first.
+  const choice = barChoice(token);
+  const sheet = useMemo(() => (noteText ? noteBar(noteText, choice.main) : null), [noteText, choice.main]);
+  // A further token's second bar would be the note's, not its own: none.
+  const bar2 = useMemo(() => (noteText && choice.second && !shared ? noteBar(noteText, choice.second) : null), [noteText, choice.second, shared]);
   const own = shared && sheet ? ownHp(token, sheet.max) : null;
   const master = host.tokens?.master() ?? false;
   const bar = useMemo(() => (!sheet || !shared ? sheet : master && own !== null ? { ...sheet, current: own } : null), [sheet, shared, master, own]);
+  // Hidden from the players: told to the game master only (a player's
+  // window is never served a hidden token, and shows no badge whatever).
+  const hidden = master && isSecret(node);
   const picture = pictureOf(token, seen ? fromNote : null);
   const [broken, setBroken] = useState<string | null>(null);
   const shownPicture = picture && broken !== picture ? picture : null;
@@ -63,14 +76,16 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
   }, [bar?.current, bar?.max, host, id]);
   const name = label || (isFaceOnly(node) ? ts.hiddenToken : "");
   const barText = bar ? ts.barOf(bar.label, bar.current, bar.max) : state ? ts.barState(ts.state[state]) : null;
-  const said = [ts.token(name), players ? ts.players(players) : null, barText].filter(Boolean).join(", ");
-  return { ts, token, note, bar, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
+  const bar2Text = bar2 ? ts.barOf(bar2.label, bar2.current, bar2.max) : null;
+  const said = [ts.token(name), hidden ? ts.hiddenBadge : null, players ? ts.players(players) : null, barText, bar2Text].filter(Boolean).join(", ");
+  const fill2 = bar2 ? (bar2.max > 0 ? bar2.current / bar2.max : 0) : null;
+  return { ts, token, note, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
 }
 
 function TokenCardOf({ id, node, host, tick, label, players, shared }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean; shared?: boolean }): JSX.Element {
-  const { ts, bar, picture: shownPicture, setBroken, state, name, said, fill } = useTokenFace(id, node, host, tick, label, players, shared);
+  const { ts, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, said, fill } = useTokenFace(id, node, host, tick, label, players, shared);
   return (
-    <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined}>
+    <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}${hidden ? " is-hidden" : ""}${bar2 ? " has-bar2" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined} data-bar={bar?.key} data-bar2={bar2?.key}>
       {shownPicture ? (
         <img className="board-token-picture" src={host.fileSrc(shownPicture)} alt="" draggable={false} decoding="async" onError={() => setBroken(shownPicture)} />
       ) : (
@@ -82,6 +97,16 @@ function TokenCardOf({ id, node, host, tick, label, players, shared }: { id: str
         {name}
         {players && players !== name ? <span className="board-token-players"> · {ts.players(players)}</span> : null}
       </span>
+      {hidden && (
+        <span className="board-token-hidden" aria-hidden="true" data-testid="board-token-hidden">
+          <Ico name="eyeOff" />
+        </span>
+      )}
+      {bar2 && fill2 !== null && (
+        <span className="board-token-bar is-second" aria-hidden="true" data-testid="board-token-bar2">
+          <span className="board-token-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, fill2)) * 100)}%` }} />
+        </span>
+      )}
       {fill !== null && (
         <span className={`board-token-bar${state ? ` is-${state}` : ""}`} aria-hidden="true">
           <span className="board-token-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%` }} />

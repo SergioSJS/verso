@@ -16,6 +16,15 @@
 .board-token-bar.is-badly .board-token-fill { background: oklch(58% 0.17 35); }
 .board-token-bar.is-down .board-token-fill { background: transparent; }
 .board-token-value { position: relative; font-size: 10cqmin; font-weight: 700; color: var(--ink); text-shadow: 0 0 2px var(--paper), 0 0 2px var(--paper); white-space: nowrap; }
+/* A second, small bar (the game master's choice, 2026-11-18): above the main one, the name lifted over it. */
+.board-token-bar.is-second { bottom: 23%; height: 6%; min-height: 3px; }
+.board-token.has-bar2 .board-token-name { bottom: 31%; }
+/* Hidden from the players (the game master's eye only, 2026-11-18): the picture dimmed, a dashed ring, an eye-slash badge — not by colour alone. */
+.board-token.is-hidden { box-shadow: inset 0 0 0 3px color-mix(in oklch, var(--ink-3) 55%, transparent); }
+.board-token.is-hidden::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 2px dashed var(--ink-2); pointer-events: none; }
+.board-token.is-hidden :is(.board-token-picture, .board-token-initials) { opacity: .45; }
+.board-token-hidden { position: absolute; top: 6%; left: 50%; z-index: 1; transform: translateX(-50%); display: grid; place-items: center; width: 28cqmin; height: 28cqmin; min-width: 12px; min-height: 12px; border-radius: 50%; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 1.5px var(--paper); }
+.board-token-hidden .vtt-ico { width: 72%; height: 72%; }
 .board-token-step { position: relative; z-index: 1; border: 0; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 10cqmin; min-width: 1.6em; height: 100%; padding: 0; cursor: pointer; }
 .board-token-step:first-of-type { margin-left: auto; }
 .board-card-slot.is-active .board-token-step { pointer-events: auto; }
@@ -69,6 +78,15 @@
 .board-token-hud-val { position: relative; display: grid; place-items: center; min-width: 3.6rem; height: calc(var(--hud) - 10px); padding: 0 .45rem; border-radius: 999px; overflow: hidden; background: color-mix(in oklch, var(--ink) 12%, transparent); }
 .board-token-hud-val .vtt-pill-num { font-size: .8rem; }
 .board-token-hud-close { display: none !important; }
+/* The bar's tracker named in its pill (2026-11-18), and "Mover livre"'s state in the ⋯. */
+.board-token-hud-label { max-width: 6rem; padding: 0 .1rem 0 .3rem; overflow: hidden; text-overflow: ellipsis; font: 650 .74rem var(--ui); color: var(--ink-2); }
+.board-token-hud-state { margin-left: auto; font-size: .78rem; color: var(--ink-3); }
+.board-token-hud-menu [role="menuitemcheckbox"][aria-checked="true"], .board-token-hud-menu [role="menuitemcheckbox"][aria-checked="true"] .board-token-hud-state { color: var(--seal); }
+/* The token's settings: its buttons an icon with their words, as the HUD's. */
+.board-token-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.board-token-dialog-actions.is-foot { margin-top: 1rem; }
+.board-token-dialog .vtt-btn { min-height: 2.25rem; font-size: .85rem; }
+@media (pointer: coarse) { .board-token-dialog .vtt-btn { min-height: 2.75rem; } }
 /* The ⋯ menu, beside its button, away from the token where it fits
    (panelPlace.ts `placeMenu` sets where). */
 .board-token-hud .vtt-menu.board-token-hud-menu { left: var(--hud-mx, calc(100% + 6px)); top: var(--hud-my, 0); bottom: var(--hud-mb, auto); right: auto; width: 14rem; min-width: 0; max-width: calc(100vw - 16px); }

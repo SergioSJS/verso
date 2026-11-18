@@ -53,11 +53,15 @@
 .board-play-plate-name em { font-style: normal; font-weight: 500; color: var(--ink-3); }
 .board-play-plate.is-selected .board-play-plate-name { background: var(--seal); color: #fff; }
 .board-play-plate.is-selected .board-play-plate-name em { color: #fff; }
-.board-play-plate-bar { position: relative; width: 3.6rem; height: 9px; border-radius: 999px; background: color-mix(in oklch, var(--ink) 35%, transparent); overflow: hidden; display: grid; place-items: center; }
+.board-play-plate-bar { position: relative; min-width: 3.6rem; max-width: 9rem; height: 11px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: color-mix(in oklch, var(--ink) 35%, transparent); overflow: hidden; display: grid; place-items: center; }
+.board-play-plate-bar.is-second { height: 9px; }
+.board-play-plate-bar.is-second .board-play-plate-fill { background: oklch(62% 0.13 250); }
 .board-play-plate-fill { position: absolute; left: 0; top: 0; bottom: 0; background: oklch(62% 0.15 150); }
 .board-play-plate-bar.is-hurt .board-play-plate-fill { background: oklch(72% 0.14 85); }
 .board-play-plate-bar.is-badly .board-play-plate-fill { background: oklch(60% 0.17 35); }
-.board-play-plate-value { position: relative; font: 700 8px/1 var(--ui); color: #fff; text-shadow: 0 0 2px #000; }
+.board-play-plate-value { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 8px/1 var(--ui); color: #fff; text-shadow: 0 0 2px #000; }
+/* A token hidden from the players: its own card draws the dimmed ring and the eye-slash badge (token.css), not the whole token faded. */
+.board-play .board-play-token.is-hidden { opacity: 1; outline: 0; }
 .board-play-ring { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--seal); box-shadow: 0 0 0 2px color-mix(in oklch, var(--paper) 80%, transparent); }
 .board-play-acts { display: inline-flex; align-items: center; gap: .3rem; flex-wrap: nowrap; }
 /* Play's zoom: three buttons at the stage's foot on the right (the gate's

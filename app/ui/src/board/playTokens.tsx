@@ -124,9 +124,16 @@ const Plate = memo(function Plate({ t, host, tick, ps, x, y, side }: { t: PlayTo
           {t.fogged && <em> · {ps.underFog}</em>}
         </span>
         {bar && face.fill !== null && (
-          <span className={`board-play-plate-bar${face.state ? ` is-${face.state}` : ""}`} data-testid="board-play-plate-bar">
+          <span className={`board-play-plate-bar${face.state ? ` is-${face.state}` : ""}`} data-testid="board-play-plate-bar" data-bar={face.bar?.key}>
             <span className="board-play-plate-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, face.fill)) * 100)}%` }} />
-            <span className="board-play-plate-value">{face.bar ? `${face.bar.current}/${face.bar.max}` : face.state ? face.ts.state[face.state] : ""}</span>
+            {/* The tracker's own name beside its value (2026-11-18: "the label uses the tracker's own name"). */}
+            <span className="board-play-plate-value">{face.bar ? `${face.bar.label} ${face.bar.current}/${face.bar.max}` : face.state ? face.ts.state[face.state] : ""}</span>
+          </span>
+        )}
+        {bar && face.bar2 && face.fill2 !== null && (
+          <span className="board-play-plate-bar is-second" data-testid="board-play-plate-bar2" data-bar={face.bar2.key}>
+            <span className="board-play-plate-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, face.fill2)) * 100)}%` }} />
+            <span className="board-play-plate-value">{`${face.bar2.label} ${face.bar2.current}/${face.bar2.max}`}</span>
           </span>
         )}
       </span>
