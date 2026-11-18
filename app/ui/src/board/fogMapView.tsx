@@ -18,6 +18,7 @@ import { type FogStrings } from "./fogStrings";
 import { type FogMap, type Squares, type TileOnBoard, cutPicture, heldTile, isPainted, keepTile, levelFor, tileKey, tileSig, tilesIn } from "./fogTiles";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
+import { openStep } from "./openTimes";
 
 /** A scene as the tiles need it: its id, name, and what makes its map
  *  change for a player (the squares served, or none). */
@@ -58,18 +59,28 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
       const next = new Map<string, FogMap>();
       let missing = false;
       let failed = false;
-      for (const s of scenes) {
-        try {
-          const m = await ft.map(s.id);
-          next.set(s.id, m);
-          missing ||= m.state === "missing";
-        } catch {
-          // Refused or unreachable: no tiles, the scene drawn as served, and
-          // said as not loaded, never as having no map.
-          next.set(s.id, UNKNOWN);
-          failed = true;
-        }
-      }
+      // Every scene asked at once: one round trip for the board, not one
+      // after another per scene; each scene's tiles asked for as soon as
+      // its own answer comes (measured 2026-11-18: a player's first tiles
+      // came 0.3 s after the board's grid, behind two answers in a row).
+      const took = (id: string, m: FogMap): void => {
+        next.set(id, m);
+        if (!gone) setMaps((was) => new Map(was).set(id, m));
+      };
+      await Promise.all(
+        scenes.map(async (s) => {
+          try {
+            const m = await ft.map(s.id);
+            took(s.id, m);
+            missing ||= m.state === "missing";
+          } catch {
+            // Refused or unreachable: no tiles, the scene drawn as served, and
+            // said as not loaded, never as having no map.
+            took(s.id, UNKNOWN);
+            failed = true;
+          }
+        }),
+      );
       if (gone) return;
       setMaps(next);
       if (missing) timer = window.setTimeout(() => void ask(), 5000);
@@ -123,6 +134,7 @@ export function FogMapTiles({ host, map, scene, view, scale, label }: { host: Bo
       const at: FogTileAt[] = part.map((w) => ({ level: w.t.level, x: w.t.x, y: w.t.y }));
       void ft.tiles(scene.id, at).then(
         (got) => {
+          openStep(`tiles:${scene.id}`);
           let again = false;
           for (const w of part) {
             asking.current.delete(w.key);
