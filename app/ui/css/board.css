@@ -59,6 +59,15 @@
    pointer through to the canvas: the tools take it back. */
 .board-canvas .excalidraw .footer-center:has(> .board-ex-tools) { justify-content: center; }
 .board-canvas .excalidraw .footer-center > .board-ex-tools { pointer-events: auto; }
+/* With the right panel open the board is that narrow, and the island with
+   "Buscar no board" stood over the scene's map in the middle of the footer
+   (the real-server round of 2026-11-18). There it is out of sight while it
+   is not in use: it comes back while the search has the caret or a word
+   (⌘F or Ctrl+F puts the caret there, as always) and while a selected card
+   or token offers its own buttons; the rest waits for the panel to close. */
+body:not(.no-right) .board-canvas .excalidraw .footer-center > .board-ex-tools:not(:focus-within):not(:has(.board-ex-search input:not(:placeholder-shown))):not(:has(:is([data-testid="board-tool-open"], [data-testid="board-tool-swap"], [data-testid="board-tool-page-toggle"], [data-testid="board-tool-crop"], [data-testid="board-tool-promote"], [data-testid="board-tool-map"], [data-testid="board-tool-token"], [data-testid="board-tool-scene"], [data-testid="board-tool-hide"], [data-testid="board-tool-reveal"], [data-testid="board-tool-secret"], [data-testid="board-tool-front"], [data-testid="board-tool-back"]))) {
+  position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden; clip-path: inset(50%); border: 0 !important; box-shadow: none !important;
+}
 /* A narrow board (Excalidraw's phone layout): the field folds into its
    magnifier while it is empty and not in use, so the tools keep the row. */
 .board-canvas .excalidraw--mobile .board-ex-search input:not(:focus):placeholder-shown { width: 0; padding: 0; border-width: 0; }

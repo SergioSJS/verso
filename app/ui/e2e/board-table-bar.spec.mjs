@@ -221,6 +221,46 @@ test("with each tool on, the wheel zooms the board about the pointer, alone or w
   }
 });
 
+test("with the right panel open, the board's search island in the footer is out of the map's way until ⌘F or Ctrl+F", async ({ app, page }, info) => {
+  test.skip(info.project.name !== "chromium", "one desktop layout is enough");
+  await furnish(app);
+  await page.evaluate(() => document.body.classList.remove("no-right"));
+  // A width where the board is narrow enough for Verso's tools to go to the footer, and not a phone's.
+  const island = page.locator(".board-canvas .excalidraw .footer-center > .board-ex-tools");
+  let found = false;
+  for (const width of [1500, 1400, 1300, 1200, 1100, 1000]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.waitForTimeout(400);
+    if ((await page.locator(".excalidraw--mobile").count()) === 0 && (await island.count()) > 0) {
+      found = true;
+      break;
+    }
+  }
+  expect(found, "the tools went to the footer at some desktop width").toBe(true);
+  await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: {} } }));
+  await page.evaluate(() => document.querySelector(".board-canvas .excalidraw")?.focus());
+  const box = async () => island.boundingBox();
+  await expect.poll(async () => (await box())?.width ?? 0).toBeLessThanOrEqual(1);
+  // ⌘F or Ctrl+F: the caret in the field, the island back.
+  await page.keyboard.press("ControlOrMeta+f");
+  const field = island.locator(".board-ex-search input");
+  await expect(field).toBeFocused();
+  await expect.poll(async () => (await box())?.width ?? 0).toBeGreaterThan(40);
+  await field.fill("Cripta");
+  await page.evaluate(() => document.querySelector(".board-canvas .excalidraw")?.focus());
+  // A word in it keeps it in sight; cleared and left (Esc), it goes again.
+  await expect.poll(async () => (await box())?.width ?? 0).toBeGreaterThan(40);
+  await field.focus();
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveValue("");
+  await page.evaluate(() => document.querySelector(".board-canvas .excalidraw")?.focus());
+  await expect.poll(async () => (await box())?.width ?? 0).toBeLessThanOrEqual(1);
+  // The right panel closed: the island is in sight as before.
+  await page.evaluate(() => document.body.classList.add("no-right"));
+  const tools = page.locator(".board-canvas .excalidraw .board-ex-tools");
+  await expect.poll(async () => (await tools.first().boundingBox())?.width ?? 0).toBeGreaterThan(40);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test("the first icons and ⋯ with the rest, in the same order, as a sheet", async ({ app, page }) => {
