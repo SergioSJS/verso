@@ -65,7 +65,7 @@ pub(crate) fn token(id: &str, file: &str, x: i64, y: i64, name: &str) -> Value {
         "verso": { "token": { "size": 1, "name": name } } })
 }
 
-fn nodes(vision: &Value) -> Vec<Value> {
+pub(crate) fn nodes(vision: &Value) -> Vec<Value> {
     vec![
         scene(vision),
         json!({ "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 800, "height": 400 }),

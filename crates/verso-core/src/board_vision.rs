@@ -216,6 +216,77 @@ pub fn vision_of(node: &Value, scale: f64) -> Vision {
     }
 }
 
+/// Who sees through a token (decided by the maintainer 2026-11-18: set on
+/// the token by the game master): its `verso.token.vision.who`. The game
+/// master sees every token's sight whatever it says; it names which
+/// players do. Never served (the token's `vision` is not, `canvas_token`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Through {
+    /// Absent: the players who edit the token's note (the rule before it).
+    Editors,
+    /// `"players"`: every player of the table.
+    Players,
+    /// `"gm"`: no player, the game master alone.
+    Master,
+    /// An array of account ids: those players only.
+    Chosen(Vec<String>),
+}
+
+/// The most accounts a token's `who` names; more reads as no player.
+pub const WHO_MOST: usize = 256;
+/// The longest account id a token's `who` names.
+const WHO_ID_MOST: usize = 128;
+
+/// Who sees through a token, from its node. Something it cannot read is
+/// the game master alone (fails closed): a word this build does not know,
+/// a list with anything but account ids in it, or too long a list.
+#[must_use]
+pub fn through_of(node: &Value) -> Through {
+    let Some(w) = node.pointer("/verso/token/vision/who") else {
+        return match node.pointer("/verso/token/vision") {
+            // A vision that is no object: the token sees nothing anyway.
+            Some(v) if !v.is_object() => Through::Master,
+            _ => Through::Editors,
+        };
+    };
+    match w {
+        Value::String(s) if s == "players" => Through::Players,
+        Value::Array(list) if list.len() <= WHO_MOST => {
+            let mut ids = Vec::with_capacity(list.len());
+            for x in list {
+                match x.as_str() {
+                    Some(id)
+                        if !id.is_empty()
+                            && id.len() <= WHO_ID_MOST
+                            && !id.chars().any(char::is_control) =>
+                    {
+                        ids.push(id.to_owned());
+                    }
+                    _ => return Through::Master,
+                }
+            }
+            ids.sort();
+            ids.dedup();
+            Through::Chosen(ids)
+        }
+        _ => Through::Master,
+    }
+}
+
+impl Through {
+    /// Whether the player `account` sees through the token, `edits`
+    /// saying whether she edits its note.
+    #[must_use]
+    pub fn lets(&self, account: &str, edits: bool) -> bool {
+        match self {
+            Self::Editors => edits,
+            Self::Players => true,
+            Self::Master => false,
+            Self::Chosen(ids) => ids.binary_search_by(|x| x.as_str().cmp(account)).is_ok(),
+        }
+    }
+}
+
 /// A token in a scene with vision, as sight needs it.
 #[derive(Debug, Clone)]
 pub struct TokenAt {
@@ -230,6 +301,8 @@ pub struct TokenAt {
     pub face: Option<Map<String, Value>>,
     /// Marked secret by the game master (never served, never a ghost).
     pub secret: bool,
+    /// Which players see through it.
+    pub through: Through,
 }
 
 impl TokenAt {
@@ -353,6 +426,7 @@ pub fn scenes_of<'a>(
             vision: vision_of(node, scale),
             face: ghost_face(node),
             secret: crate::board_sight::is_secret(v),
+            through: through_of(node),
         });
     }
     scenes

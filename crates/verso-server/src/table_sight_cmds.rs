@@ -33,7 +33,7 @@ use serde_json::Value;
 use verso_contract::{ContractError, FogCleared, SightDrag, SightGhost, TableSight};
 use verso_core::board_fog::{Bits, Raster};
 use verso_core::board_move::{Play, judge_move};
-use verso_core::board_vision::{Ghost, SceneView, Scope};
+use verso_core::board_vision::{Ghost, SceneView, Scope, Through};
 
 use crate::access::{Action, Kind};
 use crate::auth::Who;
@@ -42,7 +42,7 @@ use crate::db::DOOR_ID_MOST;
 use crate::rpc::{arg, blocking, to_value};
 use crate::state::Server;
 use crate::table_play::{At, failed, refused};
-use crate::table_sight::{Vision, forget_kept, live_pace, rect, set_live};
+use crate::table_sight::{Vision, forget_kept, live_pace, rect, seers_of, set_live};
 
 /// The commands.
 pub const COMMANDS: [&str; 4] = [
@@ -334,8 +334,13 @@ fn view(
             )
         }
         None => {
+            let players: Vec<String> =
+                crate::campaign_cmds::players_in(server, &place.folder, &place.root)?
+                    .into_iter()
+                    .map(|p| p.id)
+                    .collect();
             let all = vision
-                .players_sight(scene, &place.veil)
+                .players_sight(scene, &place.veil, &players)
                 .unwrap_or_else(|| Bits::new(ra.cols, ra.rows, false));
             (String::new(), deflated(&ra, &all), Vec::new())
         }
@@ -354,39 +359,41 @@ fn view(
 }
 
 /// The units a scope's unit gives its memory to when the scope becomes
-/// `to`: by the tokens of the scene and who moves them.
+/// `to`: by the tokens of the scene (each its id, the players who see
+/// through it, and whether its memory is kept its own — a token only chosen
+/// players or the game master see through, whose memory never goes to the
+/// party).
 fn targets(
     from: &str,
     to: Scope,
     players: &[String],
-    tokens: &[(String, Vec<String>)],
+    tokens: &[(String, Vec<String>, bool)],
 ) -> Vec<String> {
-    let owners_of = |id: &str| -> Vec<String> {
-        tokens
-            .iter()
-            .find(|(t, _)| t == id)
-            .map(|(_, o)| o.clone())
-            .unwrap_or_default()
-    };
+    let token = |id: &str| tokens.iter().find(|(t, _, _)| t == id);
     match to {
-        Scope::Party => vec!["party".to_owned()],
+        Scope::Party => match from.strip_prefix("t:").and_then(token) {
+            Some((_, _, true)) => vec![from.to_owned()],
+            _ => vec!["party".to_owned()],
+        },
         Scope::Player => {
             if from == "party" {
                 players.iter().map(|a| format!("p:{a}")).collect()
             } else if let Some(t) = from.strip_prefix("t:") {
-                owners_of(t).iter().map(|a| format!("p:{a}")).collect()
+                token(t)
+                    .map(|(_, o, _)| o.iter().map(|a| format!("p:{a}")).collect())
+                    .unwrap_or_default()
             } else {
                 vec![from.to_owned()]
             }
         }
         Scope::Token => {
             if from == "party" {
-                tokens.iter().map(|(t, _)| format!("t:{t}")).collect()
+                tokens.iter().map(|(t, _, _)| format!("t:{t}")).collect()
             } else if let Some(a) = from.strip_prefix("p:") {
                 tokens
                     .iter()
-                    .filter(|(_, o)| o.iter().any(|x| x == a))
-                    .map(|(t, _)| format!("t:{t}"))
+                    .filter(|(_, o, _)| o.iter().any(|x| x == a))
+                    .map(|(t, _, _)| format!("t:{t}"))
                     .collect()
             } else {
                 vec![from.to_owned()]
@@ -410,21 +417,16 @@ fn scope(
         .map(|p| p.id)
         .collect();
     let entries = entries_now(server, place, &board)?;
-    let tokens: Vec<(String, Vec<String>)> =
+    let tokens: Vec<(String, Vec<String>, bool)> =
         match Vision::of(server, &place.key, &board, &entries, Some(&place.veil)) {
             Some(v) => v
                 .scenes
                 .iter()
                 .filter(|s| s.id == scene)
                 .flat_map(|s| s.tokens.iter())
-                .filter_map(|t| {
-                    let note = t.note.as_deref()?;
-                    let owners: Vec<String> = players
-                        .iter()
-                        .filter(|a| place.veil.view(a).moves_token(note))
-                        .cloned()
-                        .collect();
-                    Some((t.id.clone(), owners))
+                .map(|t| {
+                    let kept = matches!(t.through, Through::Chosen(_) | Through::Master);
+                    (t.id.clone(), seers_of(&players, &place.veil, t), kept)
                 })
                 .collect(),
             None => Vec::new(),
@@ -499,8 +501,9 @@ mod tests {
     fn a_change_of_scope_gives_each_unit_what_it_was_served() {
         let players = vec!["ana".to_owned(), "bia".to_owned()];
         let tokens = vec![
-            ("t1".to_owned(), vec!["ana".to_owned()]),
-            ("t2".to_owned(), vec!["bia".to_owned()]),
+            ("t1".to_owned(), vec!["ana".to_owned()], false),
+            ("t2".to_owned(), vec!["bia".to_owned()], false),
+            ("t3".to_owned(), vec!["bia".to_owned()], true),
         ];
         assert_eq!(targets("p:ana", Scope::Party, &players, &tokens), ["party"]);
         assert_eq!(
@@ -511,7 +514,11 @@ mod tests {
         assert_eq!(targets("p:ana", Scope::Token, &players, &tokens), ["t:t1"]);
         assert_eq!(
             targets("party", Scope::Token, &players, &tokens),
-            ["t:t1", "t:t2"]
+            ["t:t1", "t:t2", "t:t3"]
         );
+        // A token only chosen players see through keeps its memory its
+        // own under the party: the party never shows what it showed them.
+        assert_eq!(targets("t:t3", Scope::Party, &players, &tokens), ["t:t3"]);
+        assert_eq!(targets("t:t1", Scope::Party, &players, &tokens), ["party"]);
     }
 }

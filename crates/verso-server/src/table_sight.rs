@@ -42,7 +42,9 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value};
 use verso_core::board_fog::{Bits, Fogs, Made, shape_of, touches_bits};
 use verso_core::board_move::{Rect, rect_of};
-use verso_core::board_vision::{Eyes, Ghost, Patch, SceneView, Scope, TokenAt, VisionScene};
+use verso_core::board_vision::{
+    Eyes, Ghost, Patch, SceneView, Scope, Through, TokenAt, VisionScene,
+};
 
 use crate::board_sight::{Entries, key_of};
 use crate::campaign::Veil;
@@ -407,26 +409,44 @@ impl Vision {
         now
     }
 
-    /// The units of `account` in a scene, by its scope, with their tokens.
+    /// The units of `account` in a scene, by its scope, with their tokens:
+    /// only the tokens she sees through (each token's `who`, decided
+    /// 2026-11-18: absent, the players who edit its note; `players`, every
+    /// one; `gm`, none; a list, those accounts). Per party, a token whose
+    /// `who` names chosen players keeps a unit of its own (`t:<id>`, as per
+    /// token), seen by those players alone, so the party's shared memory
+    /// never carries what it showed them.
     fn units_of<'a>(
         sc: &'a VisionScene,
         account: &str,
         view: &Veil,
     ) -> Vec<(String, Vec<&'a TokenAt>)> {
-        let mine = |t: &&TokenAt| t.note.as_deref().is_some_and(|n| view.moves_token(n));
+        let hers = |t: &&TokenAt| sees_through(t, account, view);
         match sc.settings.scope {
             Scope::Player => vec![(
                 format!("p:{account}"),
-                sc.tokens.iter().filter(mine).collect(),
+                sc.tokens.iter().filter(hers).collect(),
             )],
             Scope::Party => {
-                let party = |t: &&TokenAt| t.note.as_deref().is_some_and(|n| view.party_moves(n));
-                vec![("party".to_owned(), sc.tokens.iter().filter(party).collect())]
+                let party = |t: &&TokenAt| match &t.through {
+                    Through::Editors => t.note.as_deref().is_some_and(|n| view.party_moves(n)),
+                    Through::Players => true,
+                    Through::Master | Through::Chosen(_) => false,
+                };
+                let mut out = vec![("party".to_owned(), sc.tokens.iter().filter(party).collect())];
+                out.extend(
+                    sc.tokens
+                        .iter()
+                        .filter(|t| matches!(t.through, Through::Chosen(_)))
+                        .filter(hers)
+                        .map(|t| (format!("t:{}", t.id), vec![t])),
+                );
+                out
             }
             Scope::Token => sc
                 .tokens
                 .iter()
-                .filter(mine)
+                .filter(hers)
                 .map(|t| (format!("t:{}", t.id), vec![t]))
                 .collect(),
         }
@@ -503,16 +523,14 @@ impl Vision {
         if let Some(p) = self.sight(sc, t) {
             p.or_into(&mut insight);
         }
-        let unit = match sc.settings.scope {
-            Scope::Party => "party".to_owned(),
-            Scope::Token => format!("t:{}", t.id),
-            // Per player: the first player who moves it (a token is one
-            // player's in practice), else its own memory is none.
-            Scope::Player => match t
-                .note
-                .as_deref()
-                .and_then(|n| first_player(server, view, n))
-            {
+        let unit = match (sc.settings.scope, &t.through) {
+            // No player sees through it: no memory of anyone's.
+            (_, Through::Master) => String::new(),
+            (Scope::Party, Through::Chosen(_)) | (Scope::Token, _) => format!("t:{}", t.id),
+            (Scope::Party, _) => "party".to_owned(),
+            // Per player: the first player who sees through it (a token is
+            // one player's in practice), else its own memory is none.
+            (Scope::Player, _) => match first_player(server, view, t) {
                 Some(a) => format!("p:{a}"),
                 None => String::new(),
             },
@@ -550,16 +568,24 @@ impl Vision {
     }
 
     /// Every player's sight of a scene put together (the game master sees
-    /// the players' sight outlined, item 10).
-    pub(crate) fn players_sight(&self, scene: &str, view: &Veil) -> Option<Bits> {
+    /// the players' sight outlined, item 10): the tokens some player of
+    /// the table (`players`) sees through, by each token's `who`.
+    pub(crate) fn players_sight(
+        &self,
+        scene: &str,
+        view: &Veil,
+        players: &[String],
+    ) -> Option<Bits> {
         let sc = self.scenes.iter().find(|s| s.id == scene)?;
         let ra = &sc.raster;
         let mut all = Bits::new(ra.cols, ra.rows, false);
-        for t in sc
-            .tokens
-            .iter()
-            .filter(|t| t.note.as_deref().is_some_and(|n| view.party_moves(n)))
-        {
+        let some = |t: &&TokenAt| match &t.through {
+            Through::Editors => t.note.as_deref().is_some_and(|n| view.party_moves(n)),
+            Through::Players => !players.is_empty(),
+            Through::Master => false,
+            Through::Chosen(ids) => ids.iter().any(|a| players.contains(a)),
+        };
+        for t in sc.tokens.iter().filter(some) {
             if let Some(p) = self.sight(sc, t) {
                 p.or_into(&mut all);
             }
@@ -568,17 +594,41 @@ impl Vision {
     }
 }
 
-/// The first player of the table (by account id) who moves the token of
-/// the note `note`.
-fn first_player(server: &Server, view: &Veil, note: &str) -> Option<String> {
-    let root = view.table(note)?.root.clone();
-    let mut players: Vec<String> = crate::campaign_cmds::players_in(server, &view.folder, &root)
-        .ok()?
-        .into_iter()
-        .map(|p| p.id)
+/// Whether the player `account` (her view of the table, `view`) sees
+/// through the token `t`: by its `who` (decided 2026-11-18), its note's
+/// editors when it says none.
+pub(crate) fn sees_through(t: &TokenAt, account: &str, view: &Veil) -> bool {
+    let edits = t.note.as_deref().is_some_and(|n| view.moves_token(n));
+    t.through.lets(account, edits)
+}
+
+/// The players of the table (by account id) who see through the token `t`,
+/// sorted.
+pub(crate) fn seers_of(players: &[String], view: &Veil, t: &TokenAt) -> Vec<String> {
+    let mut out: Vec<String> = players
+        .iter()
+        .filter(|a| sees_through(t, a, &view.view(a)))
+        .cloned()
         .collect();
-    players.sort();
-    players.into_iter().find(|a| view.view(a).moves_token(note))
+    out.sort();
+    out
+}
+
+/// The players of the table that holds the note of the token `t`.
+pub(crate) fn players_of(server: &Server, view: &Veil, path: &str) -> Vec<String> {
+    let Some(root) = view.table(path).map(|t| t.root.clone()) else {
+        return Vec::new();
+    };
+    crate::campaign_cmds::players_in(server, &view.folder, &root)
+        .map(|p| p.into_iter().map(|p| p.id).collect())
+        .unwrap_or_default()
+}
+
+/// The first player of the table (by account id) who sees through the
+/// token `t`.
+fn first_player(server: &Server, view: &Veil, t: &TokenAt) -> Option<String> {
+    let players = players_of(server, view, t.note.as_deref()?);
+    seers_of(&players, view, t).into_iter().next()
 }
 
 /// A unit's memory forgotten from what is kept in memory (after a reset, a

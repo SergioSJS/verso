@@ -406,3 +406,40 @@ fn through_an_open_door_only_its_cone() {
     assert!(!sees(&b, 620.0, 200.0));
     assert!(sees(&b, 620.0, 370.0));
 }
+
+#[test]
+fn who_sees_through_a_token_is_its_vision_who_and_fails_closed() {
+    let t = |v: Value| json!({ "verso": { "token": { "vision": v } } });
+    assert_eq!(
+        through_of(&json!({ "verso": { "token": {} } })),
+        Through::Editors
+    );
+    assert_eq!(through_of(&t(json!({ "range": 18 }))), Through::Editors);
+    assert_eq!(
+        through_of(&t(json!({ "who": "players" }))),
+        Through::Players
+    );
+    assert_eq!(through_of(&t(json!({ "who": "gm" }))), Through::Master);
+    assert_eq!(
+        through_of(&t(json!({ "who": ["bia", "ana", "ana"] }))),
+        Through::Chosen(vec!["ana".to_owned(), "bia".to_owned()])
+    );
+    // Fails closed: a word unknown, a list with anything but ids, a list
+    // too long, a vision that is no object.
+    for bad in [
+        json!({ "who": "all" }),
+        json!({ "who": ["ana", 3] }),
+        json!({ "who": [""] }),
+        json!({ "who": 1 }),
+        json!({ "who": null }),
+        json!({ "who": vec!["a"; WHO_MOST + 1] }),
+    ] {
+        assert_eq!(through_of(&t(bad.clone())), Through::Master, "{bad}");
+    }
+    assert_eq!(through_of(&t(json!(3))), Through::Master);
+    let ana = |w: &Through, edits| w.lets("ana", edits);
+    assert!(ana(&Through::Editors, true) && !ana(&Through::Editors, false));
+    assert!(ana(&Through::Players, false) && !ana(&Through::Master, true));
+    let chosen = Through::Chosen(vec!["ana".to_owned()]);
+    assert!(ana(&chosen, false) && !chosen.lets("bia", true));
+}
