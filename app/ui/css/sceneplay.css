@@ -94,3 +94,6 @@ html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed
 .board-play-note.is-hidden { opacity: .55; outline: 3px dashed var(--ink-3); outline-offset: 2px; }
 .board-play-note:focus-visible { outline: 3px solid var(--seal); outline-offset: 3px; }
 .board-play-stage[data-over="note"] { cursor: pointer; }
+/* The scene's drawings and annotations (ADR 0121 item 13, P1-3): one picture between the grid and the fog, read-only. */
+.board-play-drawing { position: absolute; pointer-events: none; line-height: 0; }
+.board-play-drawing > svg { display: block; overflow: visible; }

@@ -11,12 +11,15 @@
 // or Enter opens its sheet beside the table; Esc drops the selection and
 // never leaves Play (Preparar, or "Ver o board", does). The layers, bottom
 // to top and never moved by a selection: the map (the game master's
-// picture, a player's masked tiles), the grid, the fog (his veil hatched,
-// her squares), the tokens (his under the veil dimmed and said "under
-// fog"), the walls and doors (his alone), the plates and the ring, then
-// the bars and panels. For who runs the scene the board's note cards in it
-// lie between the fog's veil and the tokens, read-only (playNotes.tsx): a
-// click opens one beside the table (2026-11-18). The window's own keys
+// picture, a player's masked tiles), the grid, the drawings and the
+// players' annotations inside the scene (one picture, read-only,
+// playDrawings.tsx), the fog (his veil hatched, her squares), the tokens
+// (his under the veil dimmed and said "under fog"), the walls and doors
+// (his alone), the plates and the ring, then the bars and panels. The
+// board's note cards in the scene lie between the fog's veil and the
+// tokens, read-only (playNotes.tsx): a click opens one beside the table
+// (2026-11-18); a player's window draws those its board holds (a note she
+// may not read reaches her as a locked card, never drawn here). The window's own keys
 // (⌘P, ⌘K…) still reach the app; ⌘Z is the board's undo for him. It draws only what the board's window holds — what
 // the server served this viewer — so it never shows a player more than the
 // board does; it writes nothing a board's edit could not.
@@ -58,8 +61,9 @@ import { type BoardHost } from "./types";
 import { drawTeleports } from "./teleportDraw";
 import { teleportStrings } from "./teleportStrings";
 import { pointsOnBoard } from "./useTeleports";
-import { cardAt, notesIn } from "./playCards";
+import { cardAt, drawingsIn, notesIn } from "./playCards";
 import { PlayNotes } from "./playNotes";
+import { PlayDrawings } from "./playDrawings";
 import { wheelFactor } from "./boardNav";
 import { type Sees, seenBy } from "./seeingAs";
 
@@ -147,6 +151,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const fogCanvas = useRef<HTMLCanvasElement>(null);
   const top = useRef<HTMLCanvasElement>(null);
   const size = useRef({ w: 0, h: 0 });
   const camRef = useRef(cam);
@@ -240,11 +245,18 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   );
   const toksRef = useRef(toks);
   toksRef.current = toks;
-  // The board's note cards in the scene: drawn for who runs it only (item 13 (b)).
-  const cards = useMemo(() => (master ? notesIn(elements, scene) : []), [master, elements, scene]);
+  // The board's note cards in the scene: the game master's all; a player's
+  // those her board holds, never a hidden one; the player window's too.
+  const cards = useMemo(() => notesIn(elements, scene).filter((c) => master || !isHidden(c.el)), [master, elements, scene]);
+  // The drawings and annotations inside the scene; a hidden one his alone,
+  // and not in his token view (it sees what that token sees).
+  const drawn = useMemo(() => drawingsIn(elements, scene, master && !sees), [elements, scene, master, sees]);
+  const split = drawn.length > 0;
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
   const cardHit = (x: number, y: number): string | null => {
+    // The player window opens nothing (there is no pane beside it).
+    if (p.windowed !== undefined) return null;
     const id = cardAt(cardsRef.current.map((c) => ({ id: c.el.id, x: c.el.x, y: c.el.y, width: c.el.width, height: c.el.height })), x, y);
     return id === null ? null : (cardsRef.current.find((c) => c.el.id === id)?.file ?? null);
   };
@@ -286,7 +298,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       if (!v) return;
       for (const cb of watchers.current) cb(v);
       const dpr = window.devicePixelRatio || 1;
-      for (const c of [canvas.current, top.current]) {
+      for (const c of [canvas.current, fogCanvas.current, top.current]) {
         if (!c) continue;
         const pw = Math.round(v.width * dpr);
         const ph = Math.round(v.height * dpr);
@@ -296,15 +308,18 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         }
       }
       const ctx = canvas.current?.getContext("2d");
-      if (ctx) {
+      // With drawings in the scene the fog is a canvas of its own, over them.
+      const fctx = split ? fogCanvas.current?.getContext("2d") : ctx;
+      if (fctx && fctx !== ctx) fctx.clearRect(0, 0, fctx.canvas.width, fctx.canvas.height);
+      if (ctx && fctx) {
         drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [], light: light ?? (host.dark() ? 0.02 : 0.9) }] : [], v, dpr);
         // A player's points under her fog; the game master's over his veil.
         if (!master) ctx.canvas.dataset["teleports"] = String(drawTeleports(ctx, tpPoints, v, dpr, { master, only: scene.id }));
         // A token view draws its own squares (his painted fog among them).
         const fogNow = soloOn ? se.drawn : pf.drawn;
-        if (fogNow && !p.seeing?.viewing) drawFogs(ctx, [fogNow], v, dpr);
-        p.vision?.(ctx, v, dpr);
-        if (master) ctx.canvas.dataset["teleports"] = String(drawTeleports(ctx, tpPoints, v, dpr, { master, only: scene.id, cell: () => scene.grid?.size }));
+        if (fogNow && !p.seeing?.viewing) drawFogs(fctx, [fogNow], v, dpr);
+        p.vision?.(fctx, v, dpr);
+        if (master) ctx.canvas.dataset["teleports"] = String(drawTeleports(fctx, tpPoints, v, dpr, { master, only: scene.id, cell: () => scene.grid?.size }));
       }
       const tctx = top.current?.getContext("2d");
       if (tctx) {
@@ -316,7 +331,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       if (frame.current) window.cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-  }, [cam, scene, size.current.w, size.current.h, pf.drawn, se.drawn, soloOn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick, tpPoints, master]);
+  }, [cam, scene, size.current.w, size.current.h, pf.drawn, se.drawn, soloOn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick, tpPoints, master, split]);
 
   const move = (next: Cam): void => onCam(next);
   const { w, h } = size.current;
@@ -648,6 +663,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           )}
         </div>
         <canvas className="board-play-grid" ref={canvas} aria-hidden="true" data-testid="board-play-grid" />
+        <PlayDrawings els={drawn} dark={host.dark()} world={world} />
+        {split && <canvas className="board-play-grid board-play-fog" ref={fogCanvas} aria-hidden="true" data-testid="board-play-fog" />}
         {cards.length > 0 && (
           <div className="board-play-world board-play-notes" style={world} data-testid="board-play-notes">
             <PlayNotes cards={cards} host={host} tick={tick} ps={ps} onOpen={openNote} />
@@ -715,6 +732,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       <p className="sr-only" role="status" aria-live="polite" data-testid="board-play-said">
         {ps.tokens(shownCount)}
         {cards.length > 0 ? ` ${ps.notesIn(cards.length)}` : ""}
+        {drawn.length > 0 ? ` ${ps.drawingsIn(drawn.length)}` : ""}
         {selTok ? ` ${ps.selected(selTok.name)}.` : ""}
         {ghosts.length > 0 ? ` ${vs.inSight(scene.name, toks.map((t) => t.name || vs.noName), ghosts.map((g) => g.name || vs.noName))}` : ""}
       </p>

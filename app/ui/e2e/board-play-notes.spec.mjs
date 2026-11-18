@@ -8,8 +8,8 @@
 //   it (not one beside it), read-only, over the grid and under the tokens; a
 //   hidden one dimmed and said; a drag over one pans and moves nothing; a
 //   click, or Enter, opens the note beside and Jogar stays;
-// - a table player's Jogar draws no card, and nothing of a hidden one is in
-//   its page;
+// - a table player's Jogar draws the cards her board holds (a note she may
+//   read), and nothing of a hidden one is in its page;
 // - the quick switcher (⌘P) works in Jogar and opens beside it;
 // - a note dragged from the file tree onto Jogar is asked "Token ou
 //   cartão?" and its token lands on the cell it fell on; ＋ Token puts a
@@ -235,22 +235,27 @@ test.describe("the game master's notes in Jogar", () => {
 });
 
 test.describe("a table player's Jogar", () => {
-  test("draws no note card, and nothing of a hidden one is in its page; no ＋ Token", async ({ app, page }) => {
+  test("draws the cards of notes she may read, and nothing of a hidden one is in its page; no ＋ Token", async ({ app, page }) => {
     await app.open("?vault=empty&table=player");
     await page.evaluate(() => {
       const c = window.__harness.campaign;
       c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
       c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
       c.notes.set("Mundo/Heroina.md", { path: "Mundo/Heroina.md", released: true, secret_name: false, grant: { kind: "group" } });
-      c.notes.set("Mundo/Lore.md", { path: "Mundo/Lore.md", released: true, secret_name: false, grant: { kind: "none" } });
+      c.notes.set("Mundo/Lore.md", { path: "Mundo/Lore.md", released: true, secret_name: false, grant: { kind: "group" } });
+      c.notes.set("Mundo/Borda.md", { path: "Mundo/Borda.md", released: true, secret_name: false, grant: { kind: "group" } });
       window.__harness.emit("campaign-changed", { paths: [] });
     });
     await openBoard(app, "Mundo/");
     const play = page.getByTestId("board-play");
     await expect(play).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('[data-testid="board-play-token"][data-token="t1"]')).toBeVisible();
-    await expect(page.getByTestId("board-play-note")).toHaveCount(0);
-    await expect(page.getByTestId("board-play-notes")).toHaveCount(0);
+    // Her board's cards in the scene (a note she may not read reaches her as
+    // a locked card, board-play-drawings.spec.mjs), never the hidden one.
+    await expect(note(page, "lore")).toContainText("Saber antigo");
+    await expect(note(page, "edge")).toHaveCount(1);
+    await expect(note(page, "far")).toHaveCount(0);
+    await expect(page.getByTestId("board-play-note")).toHaveCount(2);
     await expect(page.getByTestId("board-play-add-token")).toHaveCount(0);
     const html = await play.evaluate((e) => e.outerHTML);
     for (const w of ["zqsecret", "Zqsegredo", "tesouro"]) expect(html).not.toContain(w);

@@ -97,3 +97,63 @@ describe("where ＋ Token puts a token", () => {
     assert.deepEqual(c.spotFor({ x: 315, y: 315 }, 70, box, all), { x: 315, y: 315 });
   });
 });
+
+describe("the drawings and annotations Jogar draws inside a scene (T10b, T10c; item 13 P1-3)", () => {
+  const S = { id: "cena", box: { x: 0, y: 0, width: 700, height: 700 } };
+  const d = (id, type, x, y, w, h, extra = {}) => ({ id, type, x, y, width: w, height: h, isDeleted: false, version: 1, ...extra });
+  const els = [
+    d("rect", "rectangle", 100, 100, 80, 60),
+    d("ell", "ellipse", 200, 200, 40, 40),
+    d("dia", "diamond", 300, 300, 40, 40),
+    d("txt", "text", 120, 400, 90, 25, { text: "Armadilha" }),
+    // A stroke whose x, y lie outside but whose points come in.
+    d("pen", "freedraw", 760, 50, 100, 20, { points: [[0, 0], [-100, 20]] }),
+    // A line whose points go out from inside: its box meets the scene.
+    d("arr", "arrow", 650, 650, 200, 200, { points: [[0, 0], [200, 200]] }),
+    // In the scene's frame though its box lies beyond (Excalidraw's child).
+    d("kid", "line", 900, 900, 10, 10, { points: [[0, 0], [10, 10]], frameId: "cena" }),
+    // Outside, wholly.
+    d("far", "rectangle", 900, 100, 80, 60),
+    d("farTxt", "text", 900, 300, 80, 20, { text: "longe" }),
+    // A label bound to a shape inside goes with it; one bound to a shape outside does not.
+    d("box", "rectangle", 400, 100, 120, 60, { boundElements: [{ id: "lab", type: "text" }] }),
+    d("lab", "text", 420, 110, 80, 20, { containerId: "box", text: "Sala" }),
+    d("labFar", "text", 690, 10, 80, 20, { containerId: "far", text: "fora" }),
+    // An edge between cards and its label: never.
+    d("edge", "arrow", 100, 600, 200, 0, { points: [[0, 0], [200, 0]], customData: { canvas: { id: "edge", fromNode: "a", toNode: "b" } } }),
+    d("edgeLab", "text", 180, 590, 40, 20, { containerId: "edge", text: "vai" }),
+    // Cards, the scene's frame, pictures: drawn in their own way, or not at all.
+    d("card", "embeddable", 100, 100, 200, 100, { customData: { canvas: { id: "card", type: "file", file: "N.md" } } }),
+    d("cena", "frame", 0, 0, 700, 700),
+    d("img", "image", 10, 10, 100, 100),
+    // A fog stroke, a map's tracing, an invisible element, a deleted one.
+    d("fog", "freedraw", 10, 10, 30, 30, { points: [[0, 0], [30, 30]], customData: { verso: { fog: { of: "cena", n: 1, op: ["rect", "cover", 0, 0, 1, 1] } } } }),
+    d("traced", "line", 10, 10, 30, 30, { points: [[0, 0], [30, 30]], customData: { verso: { traced: true } } }),
+    d("ghost", "rectangle", 10, 10, 30, 30, { opacity: 0 }),
+    d("gone", "rectangle", 10, 10, 30, 30, { isDeleted: true }),
+    // The game master's hidden drawing.
+    d("secret", "rectangle", 500, 500, 40, 40, { customData: { verso: { secret: true } } }),
+    d("secretLab", "text", 505, 505, 30, 20, { containerId: "secret", text: "baú" }),
+  ];
+  test("what lies in the scene, in the board's order, with its bound text; nothing outside", () => {
+    assert.deepEqual(
+      c.drawingsIn(els, S, false).map((e) => e.id),
+      ["rect", "ell", "dia", "txt", "pen", "arr", "kid", "box", "lab"],
+    );
+  });
+  test("a hidden drawing (and its text) only for the game master's own view", () => {
+    assert.deepEqual(
+      c.drawingsIn(els, S, true).map((e) => e.id),
+      ["rect", "ell", "dia", "txt", "pen", "arr", "kid", "box", "lab", "secret", "secretLab"],
+    );
+  });
+  test("a turned shape counts by the circle it turns in", () => {
+    // A tall bar beside the scene, turned a quarter: it lies across the edge.
+    const turned = d("rot", "rectangle", 705, 300, 10, 100, { angle: Math.PI / 2 });
+    assert.deepEqual(c.drawingsIn([turned], S, false).map((e) => e.id), ["rot"]);
+    assert.deepEqual(c.drawingsIn([{ ...turned, angle: 0 }], S, false), []);
+  });
+  test("a stroke's box is its points', not its corner", () => {
+    assert.deepEqual(c.drawnBox(d("p", "freedraw", 50, 50, 0, 0, { points: [[0, 0], [-40, 30], [10, -5]] })), { x: 10, y: 45, width: 50, height: 35 });
+  });
+});

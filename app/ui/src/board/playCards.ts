@@ -11,12 +11,19 @@
 //   inside the scene, on the first cell nearby no token stands on
 //   (playAdd.tsx);
 // - a point of the screen as a point of the board under Jogar's camera (a
-//   note dropped from the file tree onto the stage, dropActions.ts).
+//   note dropped from the file tree onto the stage, dropActions.ts);
+// - the drawn elements that lie in the open scene — the players'
+//   annotations and the game master's own drawings (T10b, T10c) — that
+//   Jogar draws read-only as one layer between the grid and the fog
+//   (playDrawings.tsx).
 
 import { type Cam, meets, type PlayScene } from "./play";
 import { type Box } from "./scene";
 import { type CanvasNode, type El, isMap, isPin, nodeData } from "./model";
 import { isToken } from "./token";
+import { isFogItem } from "./fog";
+import { isHidden } from "./hidden";
+import { isTraced } from "./tracing";
 
 /** A note's card Jogar draws. */
 export type PlayCard = { el: El; node: CanvasNode; file: string };
@@ -37,6 +44,65 @@ export function notesIn(els: readonly El[], scene: Pick<PlayScene, "box">): Play
     out.push({ el: e, node, file: node.file });
   }
   return out;
+}
+
+/** The drawn kinds Jogar draws: the server's `board_annotate::DRAWN` —
+ *  what a player may add inside a scene, and what the game master draws. */
+const DRAWN = new Set(["freedraw", "rectangle", "ellipse", "diamond", "arrow", "line", "text"]);
+
+/** The box a drawn element covers on the board: its points' for a line, an
+ *  arrow or a stroke (they lie about its `x`, `y`), else its own; turned,
+ *  the circle it turns in. */
+export function drawnBox(e: El): Box {
+  let x0 = e.x;
+  let y0 = e.y;
+  let x1 = e.x + Math.max(0, e.width);
+  let y1 = e.y + Math.max(0, e.height);
+  const points = e.points;
+  if (Array.isArray(points) && points.length > 0) {
+    x0 = y0 = Infinity;
+    x1 = y1 = -Infinity;
+    for (const p of points) {
+      if (!Array.isArray(p) || typeof p[0] !== "number" || typeof p[1] !== "number" || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+      x0 = Math.min(x0, e.x + p[0]);
+      y0 = Math.min(y0, e.y + p[1]);
+      x1 = Math.max(x1, e.x + p[0]);
+      y1 = Math.max(y1, e.y + p[1]);
+    }
+    if (!Number.isFinite(x0)) return { x: e.x, y: e.y, width: 0, height: 0 };
+  }
+  const angle = e.angle;
+  if (typeof angle === "number" && angle !== 0) {
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const r = Math.hypot(x1 - x0, y1 - y0) / 2;
+    return { x: cx - r, y: cy - r, width: 2 * r, height: 2 * r };
+  }
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** The drawn elements Jogar draws in a scene, in the board's order: a
+ *  stroke, a shape, a line, an arrow or a text whose frame is the scene or
+ *  whose box meets it, and the text bound to one of them (a text bound to
+ *  anything else, an edge's label, never). Never a card's
+ *  element (a token, a map, a note: drawn in their own way), an edge
+ *  between cards, a fog stroke, a map's tracing, an element drawn
+ *  invisible, or a deleted one. Only what the window holds — the server's
+ *  projection for a player — and of it, a hidden element only for
+ *  `hidden` (the game master's own view; Jogar dims it). */
+export function drawingsIn(els: readonly El[], scene: Pick<PlayScene, "id" | "box">, hidden: boolean): El[] {
+  const shown = (e: El): boolean =>
+    !e.isDeleted && DRAWN.has(e.type) && e.customData?.canvas === undefined && !isFogItem(e) && !isTraced(e) && (typeof e["opacity"] === "number" ? e["opacity"] : 100) > 0 && (hidden || !isHidden(e));
+  const ids = new Set<string>();
+  for (const e of els) {
+    // A bound text goes with what holds it (an edge's label never).
+    if (typeof e.containerId === "string") continue;
+    if (shown(e) && (e.frameId === scene.id || meets(drawnBox(e), scene.box))) ids.add(e.id);
+  }
+  for (const e of els) {
+    if (typeof e.containerId === "string" && ids.has(e.containerId) && shown(e)) ids.add(e.id);
+  }
+  return els.filter((e) => ids.has(e.id));
 }
 
 /** The card a point of the board falls on: the topmost (the last in the

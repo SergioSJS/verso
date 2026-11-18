@@ -83,6 +83,7 @@ const pt = {
   // (the maintainer's requests of 2026-11-18).
   noteOpen: (name: string) => `Abrir a nota ${name} ao lado`,
   notesIn: (n: number) => (n === 0 ? "" : n === 1 ? "1 nota na cena." : `${n} notas na cena.`),
+  drawingsIn: (n: number) => (n === 0 ? "" : n === 1 ? "1 desenho na cena." : `${n} desenhos na cena.`),
   addToken: "Adicionar token",
   addTokenTitle: `Escolhe uma nota e põe o token dela no meio da vista, preso às células da cena (${prettyKeys("Mod-z")} desfaz)`,
   addTokenNote: "Escolha uma nota (.md) para fazer um token.",
@@ -160,6 +161,7 @@ const en: typeof pt = {
   stateRunning: "running",
   noteOpen: (name) => `Open the note ${name} beside`,
   notesIn: (n) => (n === 0 ? "" : n === 1 ? "1 note in the scene." : `${n} notes in the scene.`),
+  drawingsIn: (n) => (n === 0 ? "" : n === 1 ? "1 drawing in the scene." : `${n} drawings in the scene.`),
   addToken: "Add a token",
   addTokenTitle: `Pick a note and put its token in the middle of the view, held to the scene's cells (${prettyKeys("Mod-z")} undoes it)`,
   addTokenNote: "Pick a note (.md) to make a token.",
