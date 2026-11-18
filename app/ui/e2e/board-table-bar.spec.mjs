@@ -119,7 +119,8 @@ test("the bar is one row of icons in groups, in both modes; tooltips come fast; 
   expect(runs(playing)).toEqual(runs(prep));
   const toolsOf = (l, pre) => l.filter((b) => b.group === "tools").map((b) => b.id.replace(pre, ""));
   expect(toolsOf(playing, "board-play-")).toEqual(["ruler", "walls-edit", "fog", "grid-settings"]);
-  expect(toolsOf(prep, "board-scene-bar-")).toEqual(["ruler", "walls-edit", "fog", "settings"]);
+  // Prepare adds Teleporte last (ADR 0121 item 21, T14: a tool of Prepare only), so the others keep their place.
+  expect(toolsOf(prep, "board-scene-bar-")).toEqual(["ruler", "walls-edit", "fog", "settings", "teleports"]);
   const pause = page.getByTestId("board-play-pause");
   if (await pause.count()) {
     const pn = await pause.getAttribute("aria-label");
