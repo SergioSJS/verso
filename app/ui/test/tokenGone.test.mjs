@@ -49,5 +49,9 @@ describe("The line's words", () => {
     assert.equal(en.gone(["Ana", "Bo"]), "2 tokens taken off the board");
     assert.equal(pt.undo, "Desfazer");
     assert.equal(en.undo, "Undo");
+    // An undo that takes a token away (one just dropped) is not "taken off".
+    assert.equal(pt.undone(["Esqueleto 2"]), "Desfeito: Esqueleto 2");
+    assert.equal(en.undone(["Esqueleto 2"]), "Undone: Esqueleto 2");
+    assert.equal(pt.undone(["A", "B"]), "Desfeito: 2 tokens");
   });
 });

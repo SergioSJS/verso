@@ -259,6 +259,11 @@ test.describe("a note dropped on a scene", () => {
     await page.locator(".board-canvas .excalidraw").focus();
     await app.key("Mod+z");
     await expect.poll(async () => (await anaNodes(app)).length, { timeout: 8000 }).toBe(0);
+    // An undo of the drop is not a token "taken off the board" with a
+    // Desfazer (the maintainer's test of 2026-11-18): said as undone.
+    const line = page.getByTestId("board-token-gone");
+    await expect(line).toHaveText("Desfeito: Ana");
+    await expect(line.getByRole("button")).toHaveCount(0);
   });
 
   test("Cartão puts a plain card; Esc puts nothing", async ({ app, page }) => {
