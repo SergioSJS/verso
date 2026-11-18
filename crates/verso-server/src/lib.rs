@@ -636,6 +636,8 @@ mod tests_table_share;
 #[cfg(test)]
 mod tests_table_sound;
 #[cfg(test)]
+mod tests_table_token_picture;
+#[cfg(test)]
 mod tests_threats;
 #[cfg(test)]
 mod tests_trash;
