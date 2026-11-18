@@ -348,11 +348,11 @@ pub fn view(
         }
     };
     let write = ask == Ask::Explore;
-    if memory.explored.as_ref().is_some_and(|e| !fits(e)) {
+    let mut wrote = false;
+    if write && memory.explored.as_ref().is_some_and(|e| !fits(e)) {
         // The scene changed size: what was explored no longer lies there.
-        if write {
-            memory.explored = None;
-        }
+        memory.explored = None;
+        wrote = true;
     }
     let kept = memory.explored.as_ref().filter(|e| fits(e));
     let mut explored = match (with_memory, kept) {
@@ -380,9 +380,8 @@ pub fn view(
         .map(|t| t.id.clone())
         .collect();
 
-    let mut wrote = false;
     if write {
-        if grew || memory.explored.is_none() {
+        if grew {
             memory.explored = Some(explored.clone());
             wrote = true;
         }

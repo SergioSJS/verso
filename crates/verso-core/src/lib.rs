@@ -86,6 +86,7 @@ mod periodic;
 mod reader;
 mod rename;
 mod sidecar;
+pub mod solo_store;
 mod sync_io;
 mod views;
 use entries::*;

@@ -27,6 +27,7 @@ mod block_list;
 pub mod history;
 mod keys;
 mod moves;
+pub mod play;
 mod schema;
 mod search;
 mod secret;
