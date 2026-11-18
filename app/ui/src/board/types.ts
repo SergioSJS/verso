@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import type { DoorPlay, DoorsChange, FogTile, FogTileAt, FogTilesState, FogUpload, MapInfo } from "../bindings";
+import type { DoorPlay, DoorsChange, FogTile, FogTileAt, FogTilesState, FogUpload, MapInfo, TableSight } from "../bindings";
 import { type El } from "./model";
 import type { FogMap } from "./fogTiles";
 import type { Layouts } from "./roomModel";
@@ -261,6 +261,23 @@ export type BoardHost = {
     list: () => Promise<string[]>;
     set: (scene: string, paused: boolean) => Promise<string[] | null>;
     heard: (run: (scenes: string[]) => void) => () => void;
+  };
+  /** Token vision at a table on a server (ADR 0121 item 10, T12). `there`:
+   *  the board is at one; `master`: the game master (reset, forget, the
+   *  scope, a ghost removed — never a co-game-master); `runs`: who runs the
+   *  table (the views). Each act answers null or false when refused or not
+   *  reached (said by the caller). `drag` tells a player's live drag's place
+   *  (the answer ignored). Absent outside a table. */
+  sight?: {
+    there: () => boolean;
+    master: () => boolean;
+    runs: () => boolean;
+    reset: (scene: string) => Promise<number | null>;
+    forget: (scene: string) => Promise<number | null>;
+    scope: (scene: string, to: string) => Promise<boolean>;
+    ghostRemove: (scene: string, token: string) => Promise<boolean>;
+    view: (scene: string, token: string | null) => Promise<TableSight | null>;
+    drag: (token: string, x: number, y: number, end: boolean) => void;
   };
   /** A note's sticker drawn at `size`, for its pin; null for none. */
   sticker?: (path: string, size: number) => HTMLElement | null;

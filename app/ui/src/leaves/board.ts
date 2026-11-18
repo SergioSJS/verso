@@ -5,6 +5,7 @@
 import { boardDoors } from "../play/doors";
 import { boardPause } from "../play/scenePause";
 import { boardFogTiles } from "../play/fogTilesHost";
+import { boardSight } from "../play/sightHost";
 import { boardPins } from "../play/pins";
 import { historyField, isolateHistory, redo, undo } from "@codemirror/commands";
 import { markdown, markdownKeymap } from "@codemirror/lang-markdown";
@@ -396,6 +397,7 @@ export class BoardLeaf extends TextLeaf {
       doors: boardDoors(this.path),
       pause: boardPause(this.path),
       fogTiles: boardFogTiles(this.path),
+      sight: boardSight(this.path),
       // The fog's map picture set to "Does not see" (ADR 0121 T11a, Q6b), as the import does.
       fogPicture: { hide: async (path) => (await commands.accessSet([listed(path)], { kind: "set", set: { whole: "none", rows: [] }, secret_name: null })).status === "ok" },
       web: {
