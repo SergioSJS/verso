@@ -2241,24 +2241,6 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    no-store` on `/f/` is left to the maintainer: a revalidating ETag with
    `no-cache` would let a returning game master skip 7.6 MB.
 
-10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
-    unlimited, `angle`; darkvision, item 11); walls stop it.
-    `[DECIDED 2026-11-15] Q5` where sight is computed — **(a), on the
-    server** (the maintainer: *"A"*): a pure function in `verso-core` (no
-    IO; the same code in the app-as-server, 0117). With it, **the projection
-    itself (`see`, `shape_canvas`) moves from `verso-server` to
-    `verso-core`** (I6) — **first, as its own step T0b** (N-I12) (built 2026-11-16:
-    `verso_core::board_sight`): a pure
-    move before T1, same tests, `board_sight_tests.rs` unchanged as the
-    proof, so the steps that change the projection (T1, T4, T5 …) change it
-    in one place — so the desktop's play view and player window show,
-    through the contract (invariant 1), exactly what the server would serve,
-    with or without a server. The player's shadow receives only the elements
-    in sight, the explored map (Q18) and the sight outline to draw; nothing
-    unseen is sent (Atlas sends walls and unseen vision tokens to the page).
-    `[DECIDED 2026-11-15] Q5b` **when** — **both, configurable** (the
-    maintainer: *"ambos, configurável, ah, deveria ser possível mover ou com
-    as setas ou com wasd"*): a scene setting chooses **on drop** or **live
    **As built (the gate's B1, 2026-11-18): the picture of a scene with
    vision.** The question "hide the map's picture?" was asked only by the
    fog tool's first stroke; since vision alone covers a scene (Status 11,
@@ -2282,6 +2264,24 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    `campaign-changed`). `test/mapPicture.test.mjs`,
    `e2e/board-map-picture.spec.mjs`.
 
+10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
+    unlimited, `angle`; darkvision, item 11); walls stop it.
+    `[DECIDED 2026-11-15] Q5` where sight is computed — **(a), on the
+    server** (the maintainer: *"A"*): a pure function in `verso-core` (no
+    IO; the same code in the app-as-server, 0117). With it, **the projection
+    itself (`see`, `shape_canvas`) moves from `verso-server` to
+    `verso-core`** (I6) — **first, as its own step T0b** (N-I12) (built 2026-11-16:
+    `verso_core::board_sight`): a pure
+    move before T1, same tests, `board_sight_tests.rs` unchanged as the
+    proof, so the steps that change the projection (T1, T4, T5 …) change it
+    in one place — so the desktop's play view and player window show,
+    through the contract (invariant 1), exactly what the server would serve,
+    with or without a server. The player's shadow receives only the elements
+    in sight, the explored map (Q18) and the sight outline to draw; nothing
+    unseen is sent (Atlas sends walls and unseen vision tokens to the page).
+    `[DECIDED 2026-11-15] Q5b` **when** — **both, configurable** (the
+    maintainer: *"ambos, configurável, ah, deveria ser possível mover ou com
+    as setas ou com wasd"*): a scene setting chooses **on drop** or **live
     during the drag** (**on drop by default, DECIDED 2026-11-17**; unlimited sight allowed with no forced range, measured on VM 107, a warning to the game master if heavy — decided the same day). Live, the drag's
     positions (a presence, Q14) are fed to the sight function at most 5
     times a second per account (Q19), and the drop is still the one edit.
@@ -3230,6 +3230,18 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     back). Every built-in statblock layout labels its fields in Portuguese,
     with a test.
 
+    **As built (the gate's fixes, 2026-11-18).** *Onde estão* said "Bruno
+    Cripta dos Sussurros › C…": the board came first and the ellipsis cut
+    the scene, the one useful word. A place is now the scene first, then
+    its board only when it is not the board the game master is on
+    (`placeWords`, the panel's list and Jogar's line alike). The drop's
+    question names the choices it shows (*Token, cartão ou alfinete?* on a
+    map, *Token ou cartão?* elsewhere), and its choices and *Cancelar*, the
+    call's and the bring's *Voltar* and close, and the removed token's
+    *Desfazer* carry the app's icons (`vttUi.tsx`'s `Ico`), never a bare ×.
+    A door's line (*Porta aberta.*, *Porta fechada.*, unlocked) is said as a
+    finished action's (`doneLine.ts`): the next press or key puts it away.
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden
@@ -3325,18 +3337,6 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     - drawn faded with a "last seen" mark, not told by colour alone; listed
       as "last seen" in the player's text equivalent (item 16);
     - the game master may turn ghosts off per scene.
-    **As built (the gate's fixes, 2026-11-18).** *Onde estão* said "Bruno
-    Cripta dos Sussurros › C…": the board came first and the ellipsis cut
-    the scene, the one useful word. A place is now the scene first, then
-    its board only when it is not the board the game master is on
-    (`placeWords`, the panel's list and Jogar's line alike). The drop's
-    question names the choices it shows (*Token, cartão ou alfinete?* on a
-    map, *Token ou cartão?* elsewhere), and its choices and *Cancelar*, the
-    call's and the bring's *Voltar* and close, and the removed token's
-    *Desfazer* carry the app's icons (`vttUi.tsx`'s `Ico`), never a bare ×.
-    A door's line (*Porta aberta.*, *Porta fechada.*, unlocked) is said as a
-    finished action's (`doneLine.ts`): the next press or key puts it away.
-
 
 16. **Accessibility and languages** (0035; I11). Requirements per step:
     - **T1** grid: hex keys — six neighbours, mapped to the keys (`Q W E A S
