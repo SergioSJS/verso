@@ -30,10 +30,12 @@
   .tbar-btn, .tbar-mode .tbar-btn { width: 44px; height: 44px; }
   .tbar-div { margin: 0 .2rem; }
 }
-/* A narrow bar (a phone): the title gives way first. */
+/* A narrow bar (a phone): the title gives way to the icons (it stays the
+   toolbar's name; the scene's name is on the board). */
 .board-table-bar.is-narrow { padding: 0 .4rem; gap: .25rem; }
 .board-table-bar.is-narrow .tbar-div { margin: 0 .15rem; }
-.board-table-bar.is-narrow .board-play-title { flex: 1 1 0; min-width: 0; font-size: .9rem; }
+.board-table-bar.is-narrow .board-play-title { display: none; }
+.board-table-bar.is-narrow .board-play-spacer { flex: 1 1 0; }
 /* ⋯ on a phone: a sheet at the window's foot over a veil. */
 .tbar-sheet-veil { position: fixed; inset: 0; z-index: 59; background: oklch(0% 0 0 / .32); }
 .tbar-menu.is-sheet { position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 60; max-width: none; max-height: 70vh; overflow: auto; padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px)); border-radius: 14px 14px 0 0; }
