@@ -84,6 +84,22 @@ fn element(n: &Value, index: &str) -> Value {
 /// The table: Ana edits the board, Bia only sees it; both edit `Livre.md`
 /// (their token's note); the game master draws the board into its room.
 async fn staged(vision: Value) -> (Mesa, Doc) {
+    staged_with(vision, &[]).await
+}
+
+/// [`staged`] with `t-ana` given a vision of its own (`verso.token.vision`).
+async fn staged_with(vision: Value, hers: &[(&str, Value)]) -> (Mesa, Doc) {
+    let laid = |vision: &Value| -> Vec<Value> {
+        let mut all = nodes(vision);
+        for n in &mut all {
+            if n["id"] == "t-ana" {
+                for (k, v) in hers {
+                    n["verso"]["token"][*k] = v.clone();
+                }
+            }
+        }
+        all
+    };
     let mut m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[(&ana_id, Level::Edit)]);
@@ -95,7 +111,7 @@ async fn staged(vision: Value) -> (Mesa, Doc) {
     };
     m.r.server.db.access_put(&m.id, "Livre.md", sheet).unwrap();
     crate::campaign::forget(&m.r.server, &m.id);
-    let file = json!({ "nodes": nodes(&vision), "edges": [] }).to_string();
+    let file = json!({ "nodes": laid(&vision), "edges": [] }).to_string();
     let made = m
         .owner
         .call(
@@ -105,7 +121,7 @@ async fn staged(vision: Value) -> (Mesa, Doc) {
         .await;
     assert!(made.get("ok").is_some(), "{made}");
     let (_, copy, _) = join(&mut m.owner, &[]).await;
-    let mut updates: Vec<Vec<u8>> = nodes(&vision)
+    let mut updates: Vec<Vec<u8>> = laid(&vision)
         .iter()
         .enumerate()
         .map(|(i, n)| {
@@ -416,5 +432,62 @@ fn her_own_move_is_taken_and_her_sight_and_memory_follow_it() {
         let fog = served_fog(&ana);
         assert!(fog["ghosts"].to_string().contains("t-orc"), "{fog}");
         assert!(!covered_at(&ana, 620.0, 200.0), "explored stays");
+    });
+}
+
+/// Her own token out of sight in a scene with vision (a range of 0 sees
+/// nothing, its own square neither): still served her on every path a
+/// reload reads, whatever the eyes. The fog's rule (I3, fix of 2026-11-17)
+/// and T12's together: her own token always, everything else per sight.
+/// Bia only reads the board and edits `Livre.md`; her paths judge the scene
+/// with no eyes at all (covered whole but her token).
+#[test]
+fn her_own_token_out_of_sight_in_a_vision_scene_stays_served_after_a_reload() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged_with(json!({}), &[("vision", json!({ "range": 0 }))]).await;
+        // Ana, who edits the board: her shadow and the file read.
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        assert!(
+            ana.element("t-ana").is_some(),
+            "Ana's shadow: her own token"
+        );
+        assert!(ana.element("lit").is_none(), "her blind token sees nothing");
+        let (read, _) = exchange(&mut m.ana, "read_text", json!({ "path": PATH }), SHUT).await;
+        assert!(text_of(&read).contains("t-ana"), "Ana's read: {read}");
+        // Bia, who only reads it: her read-only shadow and its base, the
+        // file read both ways, the file her device syncs and its hash.
+        let (joined, bia, _) = join(&mut m.bia, SHUT).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        assert!(
+            bia.element("t-ana").is_some(),
+            "Bia's shadow: her own token"
+        );
+        assert!(bia.base().contains("t-ana"), "Bia's base: {}", bia.base());
+        assert!(bia.element("t-orc").is_none(), "the orc stays out");
+        for cmd in ["read_text", "read_file_text"] {
+            let (read, _) = exchange(&mut m.bia, cmd, json!({ "path": PATH }), SHUT).await;
+            assert!(text_of(&read).contains("t-ana"), "Bia's {cmd}: {read}");
+        }
+        let (state, _) = exchange(&mut m.bia, "sync_state", json!({}), SHUT).await;
+        let listed = state["ok"]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"] == PATH)
+            .cloned()
+            .unwrap();
+        let (piece, _) = exchange(
+            &mut m.bia,
+            "sync_read",
+            json!({ "path": PATH, "offset": 0 }),
+            SHUT,
+        )
+        .await;
+        let bytes = STANDARD
+            .decode(piece["ok"]["data"].as_str().unwrap_or_default())
+            .unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.contains("t-ana"), "Bia's sync_read: {text}");
+        assert_eq!(listed["hash"], crate::sync::sha256(text.as_bytes()));
     });
 }
