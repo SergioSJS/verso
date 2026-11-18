@@ -19,7 +19,7 @@ import { isHidden } from "./hidden";
 import { coveredAt } from "./fog";
 import { type El } from "./model";
 import { type Cam, type PlayScene, between, boxOf, bringTarget, busy, cameraAt, fitRect, meets, playScenes, rectOf, sceneNear, tokensIn, zoomAt } from "./play";
-import { type ScenesPlay } from "./sceneLayer";
+import { type PlayTool, type ScenesPlay } from "./sceneLayer";
 import { PlayBar } from "./playBar";
 import { keepIn, landCam, mineCam, openCam } from "./playCam";
 import { type Box } from "./scene";
@@ -472,9 +472,11 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   // The fog painted from Play comes back to Play on the same scene (D8).
   const openSceneRef = useRef(openScene);
   openSceneRef.current = openScene;
-  const paintFog = (id: string): void => {
+  // So does any tool opened from Play (2026-11-18): Régua, Paredes, Névoa
+  // open on the board and Pronto or Concluir comes back to Play.
+  const toolFrom = (tool: PlayTool, id: string): void => {
     close();
-    sp?.fog?.edit(() => {
+    sp?.tool(tool, () => {
       if (scenesRef.current.some((x) => x.id === id)) openSceneRef.current(id);
     });
   };
@@ -483,10 +485,11 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       if (yes) sp?.fog?.all(id, "reveal");
     });
   };
+  // The pause is one switch: its name stays, its icon pressed says it (2026-11-18).
   const pauseOf = (sc: PlayScene): { on: boolean; run: () => void; label: string; title: string } | undefined => {
     if (!mv.canPause || windowed) return undefined;
     const on = mv.paused.has(sc.id);
-    return { on, run: () => mv.togglePause(sc), label: on ? mv.ms.resume : mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle };
+    return { on, run: () => mv.togglePause(sc), label: mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle };
   };
   const bring_ = canBring ? { label: ps.bringShort, title: ps.bringTitle, run: bring } : undefined;
   const playerClass = master ? undefined : `is-player${phone ? " is-phone" : ""}`;
@@ -515,8 +518,17 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           },
         }
       : undefined;
+  // The same bar, the same order, in both modes (D5; the icons of 2026-11-18).
+  const modes = master ? { play: (id: string) => () => openScene(id), prepare: close } : { play: (id: string) => () => openScene(id), prepare: close, player: true };
+  const callAll = wh.callAll ? { label: wh.callAll.label, title: wh.callAll.title, run: wh.callAll.run } : undefined;
+  const window_ = playerWindow ? (testId: string) => ({ label: ps.windowShort, title: ps.windowTitle, run: () => openWindow(testId) }) : undefined;
+  const fogAll = (id: string) => (sp?.fog ? { cover: () => sp.fog?.all(id, "cover"), reveal: () => revealAll(id) } : undefined);
+  const wallsSeen = (sw: { on: boolean; toggle: () => void } | null | undefined) => (sw ? { label: ps.wallsShown, title: ps.wallsTitle, on: sw.on, run: sw.toggle } : undefined);
   let bar: JSX.Element | null = null;
   if (shown && !windowed) {
+    const b = sp?.bar(shown.id);
+    const ss = b?.ss;
+    const runs = master && sp !== undefined && ss !== undefined;
     bar = (
       <PlayBar
         ps={ps}
@@ -527,18 +539,22 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         onScene={(id) => openScene(id)}
         testId="board-play-bar"
         className={playerClass}
-        first={master ? { label: ps.prepare, title: ps.prepareTitle, icon: "edit", run: close, testId: "board-play-prepare" } : { label: ps.seeBoard, title: ps.seeBoardTitle, icon: "board", run: close, testId: "board-play-prepare" }}
+        sheet={phone}
+        modes={{ ...modes, play: () => undefined }}
         mine={hasMine ? { label: ps.mine, title: ps.mineTitle, run: toMine } : undefined}
-        walls={sp?.walls ? { label: ps.walls, title: ps.wallsTitle, on: sp.walls.seen.on, run: sp.walls.seen.toggle } : undefined}
+        ruler={runs && b?.ruler ? { label: ss.ruler, title: ps.rulerPlay, on: false, run: () => toolFrom("ruler", shown.id) } : undefined}
+        walls={runs && b?.walls ? { label: ss.barWalls, title: ps.wallsEditPlay, on: false, run: () => toolFrom("walls", shown.id) } : undefined}
+        fog={runs && sp.fog ? { label: ss.barFog, title: ps.fogEditTitle, on: false, run: () => toolFrom("fog", shown.id) } : undefined}
+        grid={runs ? { label: ps.grid, title: ps.gridTitle, run: () => sp.settings(shown.id) } : undefined}
+        seen={wallsSeen(sp?.walls?.seen)}
         sight={master && sp?.seeing.sightToggle ? sp.seeing.sightToggle : undefined}
-        explore={exploreOf(shown)}
-        visionOn={visionOnOf(shown)}
-        fogPlay={sp?.fog ? { count: sp.fog.countOf(shown.id), cover: () => sp.fog?.all(shown.id, "cover"), reveal: () => revealAll(shown.id), edit: () => paintFog(shown.id) } : undefined}
-        grid={master && sp ? { label: ps.grid, title: ps.gridTitle, run: () => sp.settings(shown.id) } : undefined}
         pause={pauseOf(shown)}
+        explore={exploreOf(shown)}
         bring={bring_}
-        callAll={wh.callAll}
-        window={playerWindow ? { label: ps.windowShort, title: ps.windowTitle, run: () => openWindow("board-play-window") } : undefined}
+        callAll={callAll}
+        window={window_?.("board-play-window")}
+        visionOn={visionOnOf(shown)}
+        fogAll={master ? fogAll(shown.id) : undefined}
         where={wh.line ?? undefined}
         zoom={zoom}
       />
@@ -556,17 +572,22 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         onScene={toScene}
         testId={b.runs ? "board-scene-bar" : "board-scene-bar-player"}
         className={b.runs ? undefined : "is-player"}
-        first={{ label: ss.barPlay, title: ss.barPlayTitle, d: ICO.resume, primary: true, run: () => openScene(barScene.id), testId: "board-scene-bar-play" }}
-        walls={b.runs && b.walls ? { label: ss.barWalls, title: ss.barWallsTitle, on: b.walls.on, run: b.walls.toggle } : undefined}
-        seen={b.runs && b.seen ? { label: b.seen.on ? ss.barWallsHide : ss.barWallsShow, title: ss.wallsShownTitle, on: b.seen.on, run: b.seen.toggle } : undefined}
-        fog={b.runs && b.fog ? { label: ss.barFog, title: ss.barFogTitle, on: b.fog.on, run: b.fog.toggle } : undefined}
-        sight={b.runs && sp.seeing.sightToggle ? sp.seeing.sightToggle : undefined}
-        visionOn={b.runs ? visionOnOf(barScene) : undefined}
-        grid={b.runs ? { label: ss.barGrid, title: ss.sceneSettingsTitle, run: () => sp.settings(barScene.id) } : undefined}
-        pause={pauseOf(barScene)}
+        sheet={phone}
+        modes={{ ...modes, play: modes.play(barScene.id) }}
         ruler={b.ruler ? { label: ss.ruler, title: ss.rulerTitle, on: b.ruler.on, run: b.ruler.toggle } : undefined}
+        walls={b.runs && b.walls ? { label: ss.barWalls, title: ss.barWallsTitle, on: b.walls.on, run: b.walls.toggle } : undefined}
+        fog={b.runs && b.fog ? { label: ss.barFog, title: ss.barFogTitle, on: b.fog.on, run: b.fog.toggle } : undefined}
+        grid={b.runs ? { label: ss.barGrid, title: ss.sceneSettingsTitle, run: () => sp.settings(barScene.id) } : undefined}
+        tools={b.runs ? b.tools : undefined}
+        seen={b.runs ? wallsSeen(b.seen) : undefined}
+        sight={b.runs && sp.seeing.sightToggle ? sp.seeing.sightToggle : undefined}
+        pause={pauseOf(barScene)}
         bring={b.runs ? bring_ : undefined}
-        window={b.runs && playerWindow ? { label: ps.windowShort, title: ps.windowTitle, run: () => openWindow("board-scene-bar-window") } : undefined}
+        callAll={b.runs ? callAll : undefined}
+        window={b.runs ? window_?.("board-scene-bar-window") : undefined}
+        visionOn={b.runs ? visionOnOf(barScene) : undefined}
+        fogAll={b.runs && master ? fogAll(barScene.id) : undefined}
+        where={b.runs ? (wh.line ?? undefined) : undefined}
       />
     );
   }

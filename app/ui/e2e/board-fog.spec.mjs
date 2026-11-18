@@ -93,15 +93,16 @@ test("the game master covers, paints a cell by the keys and reveals all", async 
   await expect(page.getByTestId("board-fog")).toHaveCount(0);
 });
 
-test("in Play: paint first, reveal all last and asked; painting comes back to Play (the gate's D6, D8)", async ({ app, page }, info) => {
+test("in Play: Névoa paints, cover and reveal all behind ⋯ with reveal last and asked; painting comes back to Play (the gate's D6, D8)", async ({ app, page }, info) => {
   test.skip(info.project.name !== "chromium", "one browser");
   const path = "Cena.canvas";
   await openBoard(app, path, true);
   await page.getByTestId("board-scene-bar-play").click();
   await expect(page.getByTestId("board-play")).toBeVisible();
-  await page.getByTestId("board-play-fog").click();
-  const order = await page.getByTestId("board-play-fog-menu").evaluate((m) => [...m.children].map((c) => (c.tagName === "HR" ? "-" : c.dataset.testid ?? "note")));
-  expect(order).toEqual(["note", "board-play-fog-edit", "board-play-fog-cover-all", "-", "board-play-fog-reveal-all"]);
+  // The fog's rare actions are behind the bar's ⋯ (2026-11-18), revealing all last.
+  await page.getByTestId("board-play-more").click();
+  const order = await page.getByTestId("board-play-more-menu").evaluate((m) => [...m.children].map((c) => (c.tagName === "HR" ? "-" : c.dataset.testid ?? "note")).filter((t) => t.includes("fog")));
+  expect(order).toEqual(["board-play-fog-cover-all", "board-play-fog-reveal-all"]);
   // Revealing all is asked; Esc (the safe button is the focused one) keeps the fog.
   await page.getByTestId("board-play-fog-reveal-all").click();
   await expect(page.locator(".confirm-box")).toBeVisible();
@@ -109,13 +110,13 @@ test("in Play: paint first, reveal all last and asked; painting comes back to Pl
   await expect(page.locator(".confirm-box")).toHaveCount(0);
   await page.waitForTimeout(300);
   expect((await fogOf(app, path)).ops).toEqual([]);
-  await page.getByTestId("board-play-fog").click();
+  await page.getByTestId("board-play-more").click();
   await page.getByTestId("board-play-fog-reveal-all").click();
   await page.locator(".confirm-box button.save").click();
   await expect.poll(async () => JSON.stringify((await fogOf(app, path)).ops), { timeout: 8000 }).toBe('[["all","reveal"]]');
   // Painting: the board's editor, then Done gives Play back on the same scene.
+  // Névoa, the tool: the board's editor at once.
   await page.getByTestId("board-play-fog").click();
-  await page.getByTestId("board-play-fog-edit").click();
   await expect(page.getByTestId("board-fog")).toBeVisible();
   await expect(page.getByTestId("board-play")).toHaveCount(0);
   await page.getByTestId("board-fog-cover").click();

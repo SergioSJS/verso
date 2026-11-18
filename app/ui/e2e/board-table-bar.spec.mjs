@@ -1,0 +1,226 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The table bar as icons (ADR 0121 item 13; the maintainer, 2026-11-18:
+// "faz mais sentido serem apenas ícones com hover rápido mostrando o que
+// é"; Régua and Paredes on at once stacked their panels; the wheel and the
+// pinch did not zoom while a tool was on). One row in both modes, icons
+// only, in the groups mode · tools · switches · session with a divider
+// between; a tooltip after about 200 ms, at once for the keyboard; the
+// switches say their state by aria-pressed and keep their names; the
+// tools are one at a time and the ruler's bar is the other tools' one;
+// with each tool on, the wheel and ⌘ or Ctrl with the wheel move or zoom
+// the board, and they zoom Play; on a phone the first icons and ⋯ (a
+// sheet) with the rest, in the same order.
+
+import { test, expect } from "./fixtures.mjs";
+import { drawDungeon, WALLS } from "./board-vtt-dungeon.mjs";
+
+const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
+const BOARD = { nodes: [{ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, map: "mapa", grid: GRID, walls: WALLS } } }, { id: "mapa", type: "file", file: "Mundo/mapa.png", x: 0, y: 0, width: 1400, height: 980 }, { id: "t1", type: "file", file: "Mundo/Heroina.md", x: 280, y: 280, width: 70, height: 70, verso: { token: { size: 1, name: "Heroína" } } }], edges: [] };
+const ORDER = ["mode", "tools", "toggles", "session"];
+
+async function furnish(app) {
+  await app.open("?vault=empty&table=owner");
+  await app.writeOutside("Mundo/Heroina.md", "---\ntipo: personagem\n---\n# Heroína\n");
+  await drawDungeon(app.page, "Mundo/mapa.png");
+  await app.writeOutside("Mundo/Cena.canvas", JSON.stringify(BOARD, null, "\t"));
+  await app.folderChanged(["Mundo/Heroina.md", "Mundo/Cena.canvas", "Mundo/mapa.png"], true);
+  await app.page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+  });
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+}
+
+/** The bar's icons, in the page's order, with their groups. */
+const icons = (bar) => bar.locator("button.tbar-btn").evaluateAll((bs) => bs.map((b) => ({ id: b.dataset.testid, group: b.dataset.group ?? "more", text: b.textContent.trim(), name: b.getAttribute("aria-label") })));
+const grouped = (list) => list.filter((b) => b.group !== "more").every((b, i, all) => i === 0 || ORDER.indexOf(all[i - 1].group) <= ORDER.indexOf(b.group));
+
+async function oneRow(bar) {
+  const box = await bar.boundingBox();
+  expect(box.height).toBeLessThanOrEqual(56);
+  const tops = await bar.locator("button.tbar-btn").evaluateAll((bs) => [...new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top)))]);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(4);
+}
+
+const view = (page) => page.evaluate(() => {
+  const s = window.__VERSO_TEST__.board.getAppState();
+  return { zoom: s.zoom.value, x: s.scrollX, y: s.scrollY };
+});
+
+test("the bar is one row of icons in groups, in both modes; tooltips come fast; switches keep their names", async ({ app, page }) => {
+  await furnish(app);
+  const bar = page.getByTestId("board-scene-bar");
+  await expect(bar).toBeVisible();
+  await oneRow(bar);
+  const prep = await icons(bar);
+  // Icons only, every one named.
+  for (const b of prep) {
+    expect(b.text).toBe("");
+    expect(b.name).toBeTruthy();
+  }
+  expect(grouped(prep)).toBe(true);
+  expect(prep.slice(0, 2).map((b) => b.id)).toEqual(["board-scene-bar-play", "board-scene-bar-prepare"]);
+  for (const id of ["board-scene-bar-ruler", "board-scene-bar-walls-edit", "board-scene-bar-fog", "board-scene-bar-settings"]) expect(prep.find((b) => b.id === id)?.group).toBe("tools");
+  expect(prep.find((b) => b.id === "board-scene-bar-walls")?.group).toBe("toggles");
+  // The session: the player window here (Trazer todos needs a room, which this harness has not).
+  expect(prep.find((b) => b.id === "board-scene-bar-window")?.group).toBe("session");
+  // A divider between each group.
+  await expect(bar.locator(".tbar-div")).not.toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-prepare")).toHaveAttribute("aria-pressed", "true");
+
+  // The tooltip: not at once, there within a moment; its words are the name.
+  const tip = page.getByTestId("bar-tip");
+  const walls = page.getByTestId("board-scene-bar-walls-edit");
+  const t0 = Date.now();
+  await walls.hover();
+  await expect(tip).toHaveCount(0);
+  await expect(tip).toBeVisible({ timeout: 2000 });
+  expect(Date.now() - t0).toBeLessThan(1500);
+  await expect(tip).toContainText("Paredes");
+  await expect(walls).toHaveAttribute("aria-describedby", /bar-tip/);
+  await page.mouse.move(700, 700);
+  await expect(tip).toHaveCount(0);
+  // The keyboard's focus shows it at once.
+  await page.getByTestId("board-scene-bar-prepare").focus();
+  await page.keyboard.press("Tab");
+  await expect(tip).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+
+  // A switch: its state pressed, its name the same.
+  const seen = page.getByTestId("board-scene-bar-walls");
+  await expect(seen).toHaveAttribute("aria-pressed", "true");
+  const name = await seen.getAttribute("aria-label");
+  await seen.click();
+  await expect(seen).toHaveAttribute("aria-pressed", "false");
+  await expect(seen).toHaveAttribute("aria-label", name);
+  await seen.click();
+  await expect(seen).toHaveAttribute("aria-pressed", "true");
+
+  // Play: the same row, the same groups, the mode the other way round.
+  await page.getByTestId("board-scene-bar-play").click();
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  const pbar = page.getByTestId("board-play-bar");
+  await oneRow(pbar);
+  const playing = await icons(pbar);
+  expect(grouped(playing)).toBe(true);
+  expect(playing.slice(0, 2).map((b) => b.id)).toEqual(["board-play-play", "board-play-prepare"]);
+  await expect(page.getByTestId("board-play-play")).toHaveAttribute("aria-pressed", "true");
+  // The same groups in the same order, the same tools in the same place:
+  // the bar does not move between modes (Play adds "Chamar todos").
+  const runs = (l) => l.map((b) => b.group).filter((g, i, all) => i === 0 || all[i - 1] !== g);
+  expect(runs(playing)).toEqual(runs(prep));
+  const toolsOf = (l, pre) => l.filter((b) => b.group === "tools").map((b) => b.id.replace(pre, ""));
+  expect(toolsOf(playing, "board-play-")).toEqual(["ruler", "walls-edit", "fog", "grid-settings"]);
+  expect(toolsOf(prep, "board-scene-bar-")).toEqual(["ruler", "walls-edit", "fog", "settings"]);
+  const pause = page.getByTestId("board-play-pause");
+  if (await pause.count()) {
+    const pn = await pause.getAttribute("aria-label");
+    await pause.click();
+    await expect(pause).toHaveAttribute("aria-pressed", "true");
+    await expect(pause).toHaveAttribute("aria-label", pn);
+    await pause.click();
+    await expect(pause).toHaveAttribute("aria-pressed", "false");
+  }
+  await page.getByTestId("board-play-prepare").click();
+  await expect(page.getByTestId("board-play")).toHaveCount(0);
+});
+
+test("the tools are one at a time: Paredes closes Régua, Névoa closes Paredes; the ruler's bar is one line", async ({ app, page }) => {
+  await furnish(app);
+  const ruler = page.getByTestId("board-scene-bar-ruler");
+  const walls = page.getByTestId("board-scene-bar-walls-edit");
+  await ruler.click();
+  await expect(page.getByTestId("board-ruler")).toBeVisible();
+  await expect(ruler).toHaveAttribute("aria-pressed", "true");
+  // The ruler's bar: the editors' own, its two buttons with icons.
+  const rbar = page.getByTestId("board-ruler").locator(".board-edit-bar");
+  await expect(rbar).toBeVisible();
+  expect((await rbar.boundingBox()).height).toBeLessThanOrEqual(48);
+  await expect(page.getByTestId("board-ruler-back").locator("svg")).toHaveCount(1);
+  await walls.click();
+  await expect(page.getByTestId("board-walls")).toBeVisible();
+  await expect(page.getByTestId("board-ruler")).toHaveCount(0);
+  await expect(ruler).toHaveAttribute("aria-pressed", "false");
+  await expect(walls).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("board-scene-bar-fog").click();
+  await expect(page.getByTestId("board-fog")).toBeVisible();
+  await expect(page.getByTestId("board-walls")).toHaveCount(0);
+  // Only one tool's bar on the board.
+  await expect(page.locator(".board-edit-bar")).toHaveCount(1);
+});
+
+test("with each tool on, the wheel moves the board and Ctrl or ⌘ with the wheel zooms it; Play zooms by the wheel", async ({ app, page }) => {
+  await furnish(app);
+  const at = await page.locator(".excalidraw").boundingBox();
+  const mid = { x: at.x + at.width / 2, y: at.y + at.height / 2 + 40 };
+  for (const [tool, layer] of [["board-scene-bar-ruler", "board-ruler"], ["board-scene-bar-walls-edit", "board-walls"], ["board-scene-bar-fog", "board-fog"]]) {
+    await page.getByTestId(tool).click();
+    await expect(page.getByTestId(layer)).toBeVisible();
+    await page.mouse.move(mid.x, mid.y);
+    // The wheel alone: the board moves (a trackpad's pan, Excalidraw's own rule).
+    let was = await view(page);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(async () => JSON.stringify(await view(page))).not.toBe(JSON.stringify(was));
+    for (const key of ["Control", "Meta"]) {
+      was = await view(page);
+      await page.keyboard.down(key);
+      await page.mouse.wheel(0, -200);
+      await page.keyboard.up(key);
+      await expect.poll(async () => (await view(page)).zoom, { message: `${tool} ${key}` }).not.toBe(was.zoom);
+    }
+    // The tool stayed on through it all.
+    await expect(page.getByTestId(layer)).toBeVisible();
+    await page.getByTestId(tool).click();
+    await expect(page.getByTestId(layer)).toHaveCount(0);
+  }
+  // Play: the wheel, Ctrl and ⌘ with it, zoom the stage.
+  await page.getByTestId("board-scene-bar-play").click();
+  const stage = page.getByTestId("board-play-stage");
+  await expect(stage).toBeVisible();
+  const sb = await stage.boundingBox();
+  await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+  for (const key of [null, "Control", "Meta"]) {
+    const was = await stage.getAttribute("data-zoom");
+    if (key) await page.keyboard.down(key);
+    await page.mouse.wheel(0, -200);
+    if (key) await page.keyboard.up(key);
+    await expect.poll(() => stage.getAttribute("data-zoom"), { message: `Play ${key}` }).not.toBe(was);
+  }
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("the first icons and ⋯ with the rest, in the same order, as a sheet", async ({ app, page }) => {
+    await furnish(app);
+    const bar = page.getByTestId("board-scene-bar");
+    await expect(bar).toBeVisible();
+    await oneRow(bar);
+    const row = await icons(bar);
+    expect(row.at(-1).id).toBe("board-scene-bar-more");
+    expect(row.slice(0, 2).map((b) => b.id)).toEqual(["board-scene-bar-play", "board-scene-bar-prepare"]);
+    const box = await bar.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    await page.getByTestId("board-scene-bar-more").click();
+    const sheet = page.getByTestId("board-scene-bar-more-menu");
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toHaveClass(/is-sheet/);
+    const rest = await sheet.locator('[role="menuitem"]').evaluateAll((bs) => bs.map((b) => ({ id: b.dataset.testid, group: b.dataset.group ?? "more" })));
+    // The row then the sheet: one order, mode · tools · switches · session.
+    const all = [...row.filter((b) => b.group !== "more"), ...rest.filter((b) => b.group !== "more")];
+    expect(all.length).toBeGreaterThan(row.length - 1);
+    expect(grouped(all)).toBe(true);
+    // The sheet lies at the window's foot.
+    const sb = await sheet.boundingBox();
+    expect(Math.round(sb.y + sb.height)).toBeGreaterThanOrEqual(844 - 2);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  });
+});

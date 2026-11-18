@@ -83,11 +83,12 @@ export function boardVerbs(d: VerbDeps): BoardVerb[] {
     }
     if (d.tracing) verbs.push({ id: "tracing", label: d.tracing.label, icon: ICO.trace, run: d.tracing.toggle, pressed: d.tracing.shown });
   }
+  // The scene's tools, then its switch, in the table bar's order (2026-11-18).
   if (d.ruler) verbs.push({ id: "ruler", label: d.ruler.label, icon: ICO.ruler, run: d.ruler.toggle, pressed: d.ruler.on });
-  if (d.scene) verbs.push({ id: "scene", label: d.scene.label, icon: ICO.grid, run: d.scene.run });
   if (d.walls) verbs.push({ id: "walls", label: d.walls.label, icon: ICO.walls, run: d.walls.toggle, pressed: d.walls.on });
-  if (d.wallsShown) verbs.push({ id: "walls-shown", label: d.wallsShown.label, icon: ICO.walls, run: d.wallsShown.toggle, pressed: d.wallsShown.on });
   if (d.fog) verbs.push({ id: "fog", label: d.fog.label, icon: ICO.fog, run: d.fog.toggle, pressed: d.fog.on });
+  if (d.scene) verbs.push({ id: "scene", label: d.scene.label, icon: ICO.grid, run: d.scene.run });
+  if (d.wallsShown) verbs.push({ id: "walls-shown", label: d.wallsShown.label, icon: d.wallsShown.on ? ICO.doors : ICO.doorsOff, run: d.wallsShown.toggle, pressed: d.wallsShown.on });
   if (d.play) verbs.push(...d.play);
   verbs.push(
     { id: "search", label: s.search, icon: ICO.search, run: d.search },

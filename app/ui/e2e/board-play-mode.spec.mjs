@@ -218,6 +218,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.locator(".board-play .board-door")).toHaveCount(2);
       // The hidden token: drawn for him, dimmed, said.
       await expect(page.locator('[data-testid="board-play-token"][data-token="zqhidden"]')).toHaveClass(/is-hidden/);
+      // On a phone the pause is behind ⋯, in the bar's order (2026-11-18).
+      if (phone) await page.getByTestId("board-play-more").click();
       await expect(page.getByTestId("board-play-pause")).toBeVisible();
     });
 

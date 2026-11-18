@@ -55,6 +55,8 @@ const nodeOf = async (app, id) => JSON.parse(await app.file(PATH)).nodes.find((n
 test.describe("solo play in a folder of this computer", () => {
   test("one click turns token vision on: the scene's vision and the party's range of 12 cells, as one step", async ({ app, page }) => {
     await openBoard(app, [scene(), MAP, ANA, GOB], false);
+    // A rare action: behind the bar's ⋯ (2026-11-18).
+    await page.getByTestId("board-scene-bar-more").click();
     const on = page.getByTestId("board-scene-bar-vision-on");
     await expect(on).toBeVisible();
     await on.click();
@@ -64,6 +66,7 @@ test.describe("solo play in a folder of this computer", () => {
     expect(ana.verso.token.party).toBe(true);
     // The goblin has a public name: not the party's, no range given.
     expect((await nodeOf(app, "t-gob")).verso.token.vision).toBeUndefined();
+    await page.getByTestId("board-scene-bar-more").click();
     await expect(page.getByTestId("board-scene-bar-vision-on")).toHaveCount(0);
   });
 

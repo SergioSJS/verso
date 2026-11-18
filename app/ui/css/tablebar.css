@@ -1,0 +1,59 @@
+/* ---------- The table bar's icons (ADR 0121 item 13; the maintainer, 2026-11-18) ----------
+   Icons only, in four groups with a thin divider between them (board/playBar.tsx,
+   barModel.ts): the mode as one two-state switch at the left (▶ Jogar · ✎
+   Preparar), the tools (one at a time; the open one tinted in the accent), the
+   switches (on: filled; off: faint; the pause, on, in amber) and the session.
+   The name of each is a tooltip of our own after 200 ms (barTip.tsx), at once
+   for the keyboard's focus. A finger gets 44 px; ⋯ is a sheet on a phone. */
+.board-table-bar .tbar-row { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.tbar-slot { display: inline-flex; align-items: center; gap: 2px; }
+.tbar-div { flex: none; width: 1px; height: 1.25rem; margin: 0 .4rem; background: var(--hair); }
+.tbar-btn { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
+.tbar-btn .vtt-ico { width: 18px; height: 18px; }
+.tbar-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+.tbar-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+/* The mode: one switch of two halves, the current one filled. */
+.tbar-mode { display: inline-flex; flex: none; gap: 2px; padding: 2px; border-radius: 10px; background: var(--paper-2, var(--paper)); box-shadow: inset 0 0 0 1px var(--hair); }
+.tbar-mode .tbar-btn { width: 34px; height: 28px; border-radius: 8px; }
+.tbar-mode .tbar-btn[aria-pressed="true"] { background: var(--seal); color: #fff; cursor: default; }
+.tbar-mode .tbar-btn[aria-pressed="false"] { color: var(--ink-2); }
+/* A tool open: tinted, outlined. */
+.tbar-btn.is-tools[aria-pressed="true"] { background: var(--seal-wash); color: var(--seal); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
+/* A switch on: filled; off: faint (the icon itself also changes where it has an "off" drawing). */
+.tbar-btn.is-toggles[aria-pressed="true"] { background: color-mix(in oklch, var(--ink) 13%, transparent); color: var(--ink); border-color: color-mix(in oklch, var(--ink) 22%, transparent); }
+.tbar-btn.is-toggles[aria-pressed="false"] { color: var(--ink-3); }
+.tbar-btn.is-alert[aria-pressed="true"] { background: oklch(82% 0.14 80); color: oklch(28% 0.06 60); border-color: oklch(62% 0.15 65); }
+.tbar-btn.is-more[aria-expanded="true"] { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+.tbar-more-wrap { position: relative; }
+.tbar-menu { right: 0; }
+@media (pointer: coarse) {
+  .tbar-btn, .tbar-mode .tbar-btn { width: 44px; height: 44px; }
+  .tbar-div { margin: 0 .2rem; }
+}
+/* A narrow bar (a phone): the title gives way first. */
+.board-table-bar.is-narrow { padding: 0 .4rem; gap: .25rem; }
+.board-table-bar.is-narrow .tbar-div { margin: 0 .15rem; }
+.board-table-bar.is-narrow .board-play-title { flex: 1 1 0; min-width: 0; font-size: .9rem; }
+/* ⋯ on a phone: a sheet at the window's foot over a veil. */
+.tbar-sheet-veil { position: fixed; inset: 0; z-index: 59; background: oklch(0% 0 0 / .32); }
+.tbar-menu.is-sheet { position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 60; max-width: none; max-height: 70vh; overflow: auto; padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px)); border-radius: 14px 14px 0 0; }
+.tbar-menu.is-sheet .vtt-menu-item { min-height: 2.9rem; font-size: .95rem; }
+/* A player on a phone: the bar floats at the stage's top right (the gate's D9). */
+.board-table-bar.is-play.is-player.is-phone .tbar-btn { width: 44px; height: 44px; background: var(--paper); border-color: var(--hair); box-shadow: 0 2px 10px -4px oklch(0% 0 0 / .5); }
+.board-table-bar.is-play.is-player.is-phone .tbar-mode { background: var(--paper); box-shadow: 0 2px 10px -4px oklch(0% 0 0 / .5); }
+.board-table-bar.is-play.is-player.is-phone .tbar-mode .tbar-btn { box-shadow: none; border-color: transparent; }
+.board-table-bar.is-play.is-player.is-phone .tbar-mode .tbar-btn[aria-pressed="true"] { background: var(--seal); }
+.board-table-bar.is-play.is-player.is-phone .tbar-div { display: none; }
+
+/* The tooltip: the name, its state, and a line of what it does. */
+.bar-tip { position: fixed; z-index: 10001; display: flex; flex-direction: column; gap: .15rem; max-width: min(20rem, calc(100vw - 16px)); padding: .35rem .55rem; border-radius: 7px; background: var(--ink); color: var(--paper); font: 600 .78rem/1.3 var(--ui); box-shadow: 0 8px 22px -10px oklch(0% 0 0 / .55); pointer-events: none; }
+.bar-tip.is-up { transform: translateY(-100%); }
+.bar-tip-state { margin-left: .4rem; padding: 0 .35rem; border-radius: 999px; background: color-mix(in oklch, var(--paper) 22%, transparent); font-weight: 500; font-size: .72rem; }
+.bar-tip-desc { font-weight: 400; font-size: .74rem; opacity: .85; }
+
+/* The ruler's bar is the other tools' (editBar.tsx): its layer measures its
+   width the same way, and its two buttons carry their icons. */
+.board-ruler { container: board-edit / inline-size; }
+.board-edit-chip.has-icon { display: inline-flex; align-items: center; gap: .3rem; }
+.board-edit-chip .vtt-ico { width: 13px; height: 13px; }
+.board-edit-chip:disabled { opacity: .45; cursor: default; }

@@ -66,6 +66,17 @@ const pt = {
   dismissHelp: "Entendi",
   underFog: "sob névoa",
   selected: (name: string) => `${name} selecionado`,
+  // The table bar's icons (2026-11-18): their groups, what a tool does from
+  // Jogar, and a switch's state in its tooltip.
+  openDesc: "A cena como mesa: só tokens e portas respondem ao clique",
+  modeGroup: "Modo",
+  wallsShown: "Mostrar paredes e portas",
+  wallsEditPlay: "Desenhar e editar paredes e portas: abre o editor no board; Concluir volta a Jogar",
+  rulerPlay: "Medir na grade da cena: abre a régua no board; Pronto volta a Jogar",
+  stateOn: "ligado",
+  stateOff: "desligado",
+  statePaused: "pausada",
+  stateRunning: "em jogo",
 };
 
 const en: typeof pt = {
@@ -129,6 +140,15 @@ const en: typeof pt = {
   dismissHelp: "Got it",
   underFog: "under fog",
   selected: (name) => `${name} selected`,
+  openDesc: "The scene as the table: only tokens and doors answer a click",
+  modeGroup: "Mode",
+  wallsShown: "Show walls and doors",
+  wallsEditPlay: "Draw and edit walls and doors: opens the editor on the board; Done comes back to Play",
+  rulerPlay: "Measure on the scene's grid: opens the ruler on the board; Done comes back to Play",
+  stateOn: "on",
+  stateOff: "off",
+  statePaused: "paused",
+  stateRunning: "running",
 };
 
 export type PlayStrings = typeof pt;

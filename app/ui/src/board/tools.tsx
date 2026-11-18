@@ -74,6 +74,12 @@ export const ICO = {
   pause: "M5 3v10M11 3v10",
   /** Go on with the scene: a play mark. */
   resume: "M5 3l8 5-8 5z",
+  /** The walls and doors shown (the table bar's switch): a door in its frame. */
+  doors: "M4 13.5V2.5h8v11M2.5 13.5h11M10 8h.01",
+  /** The same, hidden: the door struck through. */
+  doorsOff: "M4 13.5V2.5h8v11M2.5 13.5h11M10 8h.01M2 2l12 12",
+  /** Call everyone to this scene: a bell (the table bar). */
+  call: "M4 11.5V7a4 4 0 0 1 8 0v4.5l1.5 1.5h-11zM6.5 13.5a1.5 1.5 0 0 0 3 0",
 };
 
 export type ToolButtonProps = {
