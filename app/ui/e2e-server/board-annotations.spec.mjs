@@ -14,7 +14,7 @@
 // outside the scene she changes nothing.
 
 import { expect, test } from "@playwright/test";
-import { ADMIN, account, api, invoke, signedIn } from "./access-helpers.mjs";
+import { ADMIN, account, api, invoke, signedIn, seeBoard } from "./access-helpers.mjs";
 
 test.use({ actionTimeout: 15_000 });
 
@@ -82,11 +82,15 @@ test("a player annotates inside a scene, never the game master's items, and his 
     await invoke(gm, "access_set", { paths: ["Cena.canvas"], change: { kind: "set", set: { whole: "edit", rows: [] }, secret_name: null } });
     await openBoard(gm, folder.id, "Cena");
     await openBoard(ana.page, folder.id, "Cena");
+    await seeBoard(ana.page);
+    // Her board at its first zoom (Play hands its own back): the strokes below are drawn in screen pixels.
+    await ana.page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: 50, scrollY: 50, zoom: { value: 1 } } }));
 
     // She draws in the scene: the game master holds it with an author, she without.
     await drawRectangle(ana.page, [100, 100]);
     // Her stroke as she let it go (the room is sent its last frame a moment later).
-    await expect.poll(async () => (await rectangles(gm)).map((r) => r.width).join(), { timeout: 30_000 }).toBe("60");
+    // (About 60: her board's zoom is where Play left it.)
+    await expect.poll(async () => (await rectangles(gm)).map((r) => Math.round(r.width / 10) * 10).join(), { timeout: 30_000 }).toBe("60");
     const [held] = await rectangles(gm);
     expect(held.by).toMatch(/^[A-Za-z0-9_-]{8,}$/);
     expect((await rectangles(ana.page))[0].by).toBeNull();
@@ -152,6 +156,9 @@ test("a player who only sees the board annotates inside the scene, and nothing o
     await invoke(gm, "access_set", { paths: ["Cena.canvas"], change: { kind: "set", set: { whole: "see", rows: [] }, secret_name: null } });
     await openBoard(gm, folder.id, "Cena");
     await openBoard(bia.page, folder.id, "Cena");
+    await seeBoard(bia.page);
+    // Her board at its first zoom (Play hands its own back): the strokes below are drawn in screen pixels.
+    await bia.page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: 50, scrollY: 50, zoom: { value: 1 } } }));
     // Her board draws (the switch is on), though she only sees it.
     await expect.poll(() => bia.page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled), { timeout: 30_000 }).toBe(false);
 

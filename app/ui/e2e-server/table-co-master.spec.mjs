@@ -58,7 +58,7 @@ test("the game master marks a player co-game-master by keyboard; she is told, se
     await expect(sw).not.toBeChecked();
     // Not one of the four rights: the count stays "n de 4".
     await expect(dialog.getByRole("button", { name: /^Ana tem 0 de 4 direitos/ })).toBeVisible();
-    const feedback = dialog.locator(".cd-role .cd-feedback");
+    const feedback = dialog.locator(".cd-role-cell .cd-feedback");
     await sw.focus();
     await gm.keyboard.press("Space");
     await expect(sw).toBeChecked();

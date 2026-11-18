@@ -68,7 +68,8 @@ test("a player moves her own token by keys, a wall refuses it, the game master's
     await openBoard(ana.page, folder.id, "Cena");
 
     // Her scene's screen: the token is hers to move.
-    await ana.page.getByTestId("board-scene-bar-play").click();
+    // A table player lands in Play (decided 2026-11-17).
+    await expect(ana.page.getByTestId("board-play")).toBeVisible({ timeout: 30_000 });
     const token = ana.page.locator('[data-testid="board-play-token"][data-token="t-ana"]');
     await expect(token).toHaveAccessibleName("Mover Ficha", { timeout: 30_000 });
     await token.focus();

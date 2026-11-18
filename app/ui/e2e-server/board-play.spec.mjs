@@ -12,6 +12,7 @@
 // play view opens for both, each on what the board serves them.
 
 import { expect, test } from "@playwright/test";
+import { seeBoard } from "./access-helpers.mjs";
 
 const ADMIN = { email: "admin@verso.test", password: "uma senha bem longa" };
 
@@ -129,6 +130,7 @@ test("the game master brings a player to a place and nothing hidden is told; the
     await invoke(gm, "access_set", { paths: ["Mesa.canvas"], change: set("see", []) });
     await openBoard(gm, folder.id, "Mesa");
     await openBoard(bruno.page, folder.id, "Mesa");
+    await seeBoard(bruno.page);
     await expect.poll(async () => (await scene(bruno.page)).map((e) => e.id).includes("t-face"), { timeout: 30_000 }).toBe(true);
 
     // The player has no button to bring everyone; the game master has.

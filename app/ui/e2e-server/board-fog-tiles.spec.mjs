@@ -12,7 +12,7 @@
 // tiles.
 
 import { expect, test } from "@playwright/test";
-import { ADMIN, account, api, invoke, signedIn } from "./access-helpers.mjs";
+import { ADMIN, account, api, invoke, signedIn, seeBoard } from "./access-helpers.mjs";
 
 test.use({ actionTimeout: 15_000 });
 
@@ -106,6 +106,7 @@ test("a player is served a fogged map only as tiles, never a pixel under the fog
 
     // Her board: the map from its tiles, no red pixel; the picture's file refused.
     await openBoard(ana.page, folder.id, "Cena");
+    await seeBoard(ana.page);
     await expect(ana.page.getByTestId("board-fog-map")).toBeVisible({ timeout: 30_000 });
     await expect.poll(async () => (await pixels(ana.page, "body")).green, { timeout: 30_000 }).toBeGreaterThan(10_000);
     expect((await pixels(ana.page, "body")).red).toBe(0);

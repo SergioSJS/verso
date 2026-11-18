@@ -289,3 +289,11 @@ export const where = (page, word) =>
     for (let i = html.indexOf(w); i >= 0 && out.length < 3; i = html.indexOf(w, i + 1)) out.push(html.slice(Math.max(0, i - 160), i + 80));
     return out.join("\n---\n");
   }, word);
+
+/** A table player lands in Play when she opens a board with a scene
+ *  (ADR 0121, decided 2026-11-17): "Ver o board" takes her to the board. */
+export async function seeBoard(page) {
+  await expect(page.getByTestId("board-play")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("board-play-prepare").click();
+  await expect(page.getByTestId("board-play")).toBeHidden();
+}
