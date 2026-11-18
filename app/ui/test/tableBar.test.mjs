@@ -120,3 +120,60 @@ describe("the wheel through a tool's layer zooms, as in Play", () => {
     assert.ok(Math.abs((at.y / v.zoom - v.scrollY) - (at.y / start.zoom - start.scrollY)) < 1e-9);
   });
 });
+
+// The wheel on Play's stage and over the table's tools (decided 2026-11-18
+// by the maintainer, "como Figma"): a trackpad's two fingers pan, a pinch
+// (Ctrl with the wheel, as macOS sends it), Ctrl or ⌘ and a mouse's wheel
+// zoom about the pointer. Event sequences as the browsers send them, written
+// after their documented fields (no device recording in this repository):
+// WebKit and Chromium give a trackpad's `wheelDeltaY` as −3 × `deltaY` and
+// a wheel's as a multiple of 120 a notch; Firefox's wheel counts lines.
+describe("what a wheel does: a trackpad pans, a pinch and a mouse zoom", () => {
+  const ev = (o) => ({ deltaX: 0, deltaMode: 0, ctrlKey: false, metaKey: false, ...o });
+  const SEQ = {
+    // Two fingers down a MacBook's trackpad, Safari and Chromium: small
+    // steps, slowing (the inertia's tail).
+    trackpadWebKit: [4, 10, 18, 22, 15, 9, 4, 2, 1].map((d) => ev({ deltaY: d, wheelDeltaY: -3 * d })),
+    // Two fingers sideways and down at once.
+    trackpadDiagonal: [ev({ deltaX: 6, deltaY: 3, wheelDeltaX: -18, wheelDeltaY: -9 }), ev({ deltaX: 12, deltaY: 0, wheelDeltaX: -36, wheelDeltaY: 0 })],
+    // Firefox on a trackpad: pixels with a fraction, no older field.
+    trackpadFirefox: [1.5, 3.25, 7.75, 2.5].map((d) => ev({ deltaY: d })),
+    // A pinch: Ctrl set by the system, fractional steps.
+    pinch: [-1.2, -3.4, -2.1, 1.7].map((d) => ev({ deltaY: d, ctrlKey: true, wheelDeltaY: Math.round(-3 * d) })),
+    // A mouse's wheel: Chromium (100 px a notch, 120 the older field),
+    // Safari (a notch of 120 in the older field), Firefox (3 lines).
+    mouseChromium: [100, 100, -100].map((d) => ev({ deltaY: d, wheelDeltaY: -1.2 * d })),
+    mouseSafari: [ev({ deltaY: 4.000244140625, wheelDeltaY: -120 }), ev({ deltaY: -8.00048828125, wheelDeltaY: 240 })],
+    mouseFirefox: [3, 3].map((d) => ev({ deltaY: d, deltaMode: 1 })),
+    // ⌘ (or Ctrl) with a mouse's wheel.
+    mouseMeta: [ev({ deltaY: 100, wheelDeltaY: -120, metaKey: true })],
+  };
+  const start = { zoom: 2, scrollX: -100, scrollY: -50 };
+  const run = (seq) => seq.reduce((c, e) => nav.wheelView(c, e, 300, 200, 0.02, 16), start);
+  test("a trackpad's two fingers pan by what they moved, the zoom kept", () => {
+    for (const name of ["trackpadWebKit", "trackpadDiagonal", "trackpadFirefox"]) {
+      const seq = SEQ[name];
+      for (const e of seq) assert.equal(nav.fromTrackpad(e), true, name);
+      const v = run(seq);
+      assert.equal(v.zoom, start.zoom, name);
+      const dx = seq.reduce((s, e) => s + e.deltaX, 0);
+      const dy = seq.reduce((s, e) => s + e.deltaY, 0);
+      assert.ok(Math.abs(v.scrollX - (start.scrollX - dx / start.zoom)) < 1e-9, name);
+      assert.ok(Math.abs(v.scrollY - (start.scrollY - dy / start.zoom)) < 1e-9, name);
+    }
+  });
+  test("a pinch, a mouse's wheel and ⌘ or Ctrl zoom about the pointer", () => {
+    for (const name of ["pinch", "mouseChromium", "mouseSafari", "mouseFirefox", "mouseMeta"]) {
+      if (!name.startsWith("pinch") && name !== "mouseMeta") for (const e of SEQ[name]) assert.equal(nav.fromTrackpad(e), false, name);
+      const v = run(SEQ[name]);
+      assert.notEqual(v.zoom, start.zoom, name);
+      // The board point under the pointer (300, 200) stays under it.
+      assert.ok(Math.abs(300 / v.zoom - v.scrollX - (300 / start.zoom - start.scrollX)) < 1e-9, name);
+      assert.ok(Math.abs(200 / v.zoom - v.scrollY - (200 / start.zoom - start.scrollY)) < 1e-9, name);
+    }
+  });
+  test("a zoom is held to the range given", () => {
+    const far = Array.from({ length: 60 }, () => ev({ deltaY: -100, wheelDeltaY: 120 }));
+    assert.equal(far.reduce((c, e) => nav.wheelView(c, e, 0, 0, 0.1, 30), start).zoom, 30);
+  });
+});

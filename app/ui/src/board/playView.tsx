@@ -24,8 +24,8 @@
 // the server served this viewer — so it never shows a player more than the
 // board does; it writes nothing a board's edit could not.
 
-import { type JSX, type KeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Cam, type PlayScene, keyCam, panBy, tokensIn, zoomAt } from "./play";
+import { type CSSProperties, type JSX, type KeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Cam, type PlayScene, ZOOM_MAX, ZOOM_MIN, keyCam, panBy, tokensIn, zoomAt } from "./play";
 import { DOUBLE, DRAG_FROM, hitPlay } from "./playHit";
 import { holdOn, keepIn } from "./playCam";
 import { BAR_FORMS } from "./playBar";
@@ -39,12 +39,14 @@ import { coveredAt } from "./fog";
 import { drawGrids, type ViewNow } from "./sceneDraw";
 import { lightOf } from "./mapLight";
 import { drawFogs } from "./fogDraw";
+import { fading } from "./visionDraw";
 import { drawWallsSeen } from "./wallsDraw";
 import { DoorButtons, doorsOf } from "./doorButtons";
 import { FogMapTiles, fogMapUnknown, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { usePlayFog } from "./playFog";
 import { soloScene, useSoloExplore } from "./useSolo";
+import { explorePoints } from "./solo";
 import { GhostMark, useSightDrag } from "./useVision";
 import { visionStrings } from "./visionStrings";
 import { MoveNotice } from "./moveNotice";
@@ -64,7 +66,7 @@ import { pointsOnBoard } from "./useTeleports";
 import { cardAt, drawingsIn, notesIn } from "./playCards";
 import { PlayNotes } from "./playNotes";
 import { PlayDrawings } from "./playDrawings";
-import { wheelFactor } from "./boardNav";
+import { spaceHeld, wheelView } from "./boardNav";
 import { type Sees, seenBy } from "./seeingAs";
 
 export type PlayViewProps = {
@@ -202,7 +204,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const pf = usePlayFog(scene, elements, host.lang);
   const vs = useMemo(() => visionStrings(host.lang), [host.lang]);
   const sightDrag = useSightDrag(host, pf.live && !master);
-  const grab = useRef<{ id: string | null; door: { scene: string; wall: string } | null; card: string | null; x: number; y: number; on: boolean; pan: boolean } | null>(null);
+  const grab = useRef<{ id: string | null; door: { scene: string; wall: string } | null; card: string | null; x: number; y: number; on: boolean; pan: boolean; from?: Cam } | null>(null);
   const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const [light, setLight] = useState<number | null>(null);
@@ -284,16 +286,25 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   // (never answering the pointer: tokens win); a player is drawn only those
   // she was served, as discs.
   const tpPoints = useMemo(() => pointsOnBoard(elements, p.scenes, host.lang), [elements, p.scenes, host.lang]);
-  const tpHere = tpPoints.filter((x) => x.scene === scene.id && (master || x.shown)).length;
+  // Solo Explorar: the party is the player, drawn the points a player is
+  // served — shown, and on a square in sight or explored (gate B2).
+  const tpDrawn = useMemo(() => (soloOn ? (se.squares ? explorePoints(tpPoints, scene.id, se.squares) : []) : tpPoints), [soloOn, se.squares, tpPoints, scene.id]);
+  const tpHere = tpDrawn.filter((x) => x.scene === scene.id && ((master && !soloOn) || x.shown)).length;
   const wallScenes = useMemo(() => (p.walls ? p.walls.scenes.filter((s) => s.id === scene.id) : []), [p.walls, scene.id]);
 
-  // The canvases, drawn for the camera now: once a frame at most. Under the
-  // tokens the grid, the fog and token vision; over them the walls.
-  const frame = useRef(0);
-  useEffect(() => {
-    if (frame.current) window.cancelAnimationFrame(frame.current);
-    frame.current = window.requestAnimationFrame(() => {
-      frame.current = 0;
+  // The canvases, drawn for the camera now, in the same commit as every
+  // layer the camera places (the map, the tiles, the tokens, the cards, the
+  // plates, the doors): before the page is painted, never a frame after
+  // (the maintainer's report of 2026-11-18: zoomed in by a door, the map
+  // and the walls drifted apart while the canvases waited for the next
+  // frame). Under the tokens the grid, the fog and token vision; over them
+  // the walls. A fade of the sight (`visionDraw.ts`) draws again each frame
+  // while it lasts.
+  const drawNow = useRef<() => void>(() => undefined);
+  const again = useRef(0);
+  useLayoutEffect(() => {
+    drawNow.current = () => {
+      const t0 = performance.now();
       const v = viewNow();
       if (!v) return;
       for (const cb of watchers.current) cb(v);
@@ -314,24 +325,39 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       if (ctx && fctx) {
         drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [], light: light ?? (host.dark() ? 0.02 : 0.9) }] : [], v, dpr);
         // A player's points under her fog; the game master's over his veil.
-        if (!master) ctx.canvas.dataset["teleports"] = String(drawTeleports(ctx, tpPoints, v, dpr, { master, only: scene.id }));
+        // (Solo Explorar draws them as a player is: under the fog, served.)
+        if (!master || soloOn) ctx.canvas.dataset["teleports"] = String(drawTeleports(ctx, tpDrawn, v, dpr, { master: false, only: scene.id }));
         // A token view draws its own squares (his painted fog among them).
         const fogNow = soloOn ? se.drawn : pf.drawn;
         if (fogNow && !p.seeing?.viewing) drawFogs(fctx, [fogNow], v, dpr);
         p.vision?.(fctx, v, dpr);
-        if (master) ctx.canvas.dataset["teleports"] = String(drawTeleports(fctx, tpPoints, v, dpr, { master, only: scene.id, cell: () => scene.grid?.size }));
+        if (master && !soloOn) ctx.canvas.dataset["teleports"] = String(drawTeleports(fctx, tpDrawn, v, dpr, { master, only: scene.id, cell: () => scene.grid?.size }));
       }
       const tctx = top.current?.getContext("2d");
       if (tctx) {
         tctx.clearRect(0, 0, tctx.canvas.width, tctx.canvas.height);
         if (wallsOn && wallScenes.length > 0) drawWallsSeen(tctx, wallScenes, v, dpr);
       }
-    });
-    return () => {
-      if (frame.current) window.cancelAnimationFrame(frame.current);
-      frame.current = 0;
+      // What a frame costs, for a test that asks (never read by the app).
+      if (canvas.current) {
+        canvas.current.dataset["drawMs"] = (performance.now() - t0).toFixed(2);
+        canvas.current.dataset["fading"] = fading() ? "1" : "0";
+      }
+      if (fading() && !again.current)
+        again.current = window.requestAnimationFrame(() => {
+          again.current = 0;
+          drawNow.current();
+        });
     };
-  }, [cam, scene, size.current.w, size.current.h, pf.drawn, se.drawn, soloOn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick, tpPoints, master, split]);
+    drawNow.current();
+  }, [cam, scene, size.current.w, size.current.h, pf.drawn, se.drawn, soloOn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick, tpDrawn, master, split]);
+  useEffect(
+    () => () => {
+      if (again.current) window.cancelAnimationFrame(again.current);
+      again.current = 0;
+    },
+    [],
+  );
 
   const move = (next: Cam): void => onCam(next);
   const { w, h } = size.current;
@@ -438,7 +464,11 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     return { x: (e.clientX - r.left) / c.zoom - c.scrollX, y: (e.clientY - r.top) / c.zoom - c.scrollY };
   };
   const down = (e: ReactPointerEvent<HTMLDivElement>): void => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
+    // The middle button pans; so does any press while Space is held, over a
+    // token too (2026-11-18: Space and a drag panned only off the scene).
+    const panOnly = (e.button === 1 && e.pointerType === "mouse") || (e.button === 0 && spaceHeld());
+    if (e.button !== 0 && !panOnly && e.pointerType === "mouse") return;
+    if (panOnly) e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dragging.current = true;
@@ -449,6 +479,11 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       setDrag(null);
       const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
       pinch.current = Math.hypot(a.x - b.x, a.y - b.y);
+      return;
+    }
+    if (panOnly) {
+      // From where the press began: a move the browser never sent is not lost.
+      grab.current = { id: null, door: null, card: null, x: e.clientX, y: e.clientY, on: false, pan: true, ...(camRef.current ? { from: camRef.current } : {}) };
       return;
     }
     const c = camRef.current;
@@ -485,6 +520,11 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     }
     const g = grab.current;
     if (!g) return;
+    if (g.from) {
+      g.on = true;
+      move(panBy(g.from, now.x - g.x, now.y - g.y));
+      return;
+    }
     if (!g.on && Math.hypot(now.x - g.x, now.y - g.y) < DRAG_FROM) return;
     const tok = g.id ? toksRef.current.find((t) => t.el.id === g.id) : undefined;
     // A token this viewer moves is dragged; anything else pans the map.
@@ -529,7 +569,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       return;
     }
     setDrag(null);
-    if (g.on) return;
+    // A drag, or a press that only pans (Space, the middle button), selects nothing.
+    if (g.on || g.pan) return;
     // A click: a token is selected (a second one soon after opens its
     // sheet beside the table); the empty map lets go of the selection.
     if (!g.id) {
@@ -567,8 +608,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       if (!c) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      // One notch at most a notch's step, Ctrl (⌘) or not (boardNav.ts).
-      onCam(zoomAt(c, wheelFactor(e), e.clientX - r.left, e.clientY - r.top));
+      // What a wheel does, the board's tools' own (boardNav.ts `wheelView`).
+      onCam(wheelView(c, e, e.clientX - r.left, e.clientY - r.top, ZOOM_MIN, ZOOM_MAX));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     // Safari's trackpad pinch comes as gesture events, not as a wheel: they
@@ -607,6 +648,9 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     };
   }, [onCam]);
 
+  /** A box of the board in the stage's pixels, for the camera now. */
+  const onStage = (b: { x: number; y: number; width: number; height: number }): CSSProperties =>
+    cam ? { left: (b.x + cam.scrollX) * cam.zoom, top: (b.y + cam.scrollY) * cam.zoom, width: b.width * cam.zoom, height: b.height * cam.zoom } : {};
   const world = cam ? { transform: `translate(${cam.scrollX * cam.zoom}px, ${cam.scrollY * cam.zoom}px) scale(${cam.zoom})` } : { visibility: "hidden" as const };
   const selTok = sel ? toks.find((t) => t.el.id === sel) : undefined;
   // The HUD round the selected token (a strip at the foot where it does not fit).
@@ -651,15 +695,20 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           e.currentTarget.scrollTop = 0;
         }}
       >
-        <div className="board-play-world" style={world}>
+        {/* The map and its tiles placed in the stage's own pixels, not scaled
+            by a transform: WebKit paints a scaled layer once and stretches
+            it (blurred, and off the canvases by its own rounding at a high
+            zoom); laid out at the size seen, the picture is drawn from its
+            full pixels at every zoom. */}
+        <div className="board-play-world board-play-under" style={cam ? undefined : { visibility: "hidden" }}>
           {scene.map && host.exists(scene.map.file) ? (
-            <img className="board-play-map" src={host.fileSrc(scene.map.file)} alt="" draggable={false} decoding="async" style={{ left: scene.map.box.x, top: scene.map.box.y, width: scene.map.box.width, height: scene.map.box.height }} data-testid="board-play-map" />
+            <img className="board-play-map" src={host.fileSrc(scene.map.file)} alt="" draggable={false} decoding="async" style={onStage(scene.map.box)} data-testid="board-play-map" />
           ) : fogMap?.state === "ready" && cam && cam.zoom > 0 ? (
-            <div className="board-fog-map-slot" style={{ left: fogMap.x, top: fogMap.y, width: fogMap.w, height: fogMap.h }}>
+            <div className="board-fog-map-slot" style={onStage({ x: fogMap.x, y: fogMap.y, width: fogMap.w, height: fogMap.h })}>
               <FogMapTiles host={host} map={fogMap} scene={fogScene} view={[-cam.scrollX, -cam.scrollY, -cam.scrollX + w / cam.zoom, -cam.scrollY + h / cam.zoom]} scale={cam.zoom * (window.devicePixelRatio || 1)} label={fogStrings(host.lang).mapOf(scene.name)} />
             </div>
           ) : (
-            <div className="board-play-blank" style={{ left: scene.box.x, top: scene.box.y, width: scene.box.width, height: scene.box.height }} />
+            <div className="board-play-blank" style={onStage(scene.box)} />
           )}
         </div>
         <canvas className="board-play-grid" ref={canvas} aria-hidden="true" data-testid="board-play-grid" />

@@ -16,6 +16,7 @@ import { fitted, levelFor, nearestFirst, pinPoint, tilesIn, TileCache, type Tile
 import { type MapStrings } from "./mapStrings";
 import { type CanvasNode, type El, isSecret, nodeData, nodeName, pinKey } from "./model";
 import { BoardHost } from "./types";
+import { spaceHeld } from "./boardNav";
 
 /** The board's view as it moves: a function that calls back with each new
  *  view (not only the settled one) and returns the way to stop. */
@@ -342,7 +343,8 @@ export function usePinPointer(
       if (p?.moved && act.current?.writable) act.current.move(p.id, 0, 0, true);
     };
     const down = (e: PointerEvent): void => {
-      if (e.button !== 0 || e.shiftKey || e.altKey) return;
+      // Space held: the board pans, whatever lies under the pointer.
+      if (e.button !== 0 || e.shiftKey || e.altKey || spaceHeld()) return;
       const mark = pinAt(e.clientX, e.clientY);
       if (!mark) return;
       e.stopPropagation();

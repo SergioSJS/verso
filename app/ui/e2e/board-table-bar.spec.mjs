@@ -171,6 +171,18 @@ test("the tools are one at a time: Paredes closes Régua, Névoa closes Paredes;
 
 test("with each tool on, the wheel zooms the board about the pointer, alone or with Ctrl or ⌘, as Play does; with none, it pans", async ({ app, page }) => {
   await furnish(app);
+  // What the browser sent (decided 2026-11-18, "como Figma": a trackpad's
+  // two fingers pan; Playwright's WebKit sends a plain wheel with a
+  // trackpad's fields, wheelDeltaY = −3 × deltaY).
+  await page.evaluate(() => window.addEventListener("wheel", (e) => (window.__lastWheel = { dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode, w: e.wheelDeltaY }), true));
+  const fromPad = () =>
+    page.evaluate(() => {
+      const e = window.__lastWheel;
+      if (!e || e.mode !== 0) return false;
+      if (e.dx !== 0) return true;
+      if (typeof e.w === "number" && e.w !== 0) return e.w === -3 * e.dy || e.w % 120 !== 0;
+      return !Number.isInteger(e.dy) || Math.abs(e.dy) < 4;
+    });
   const at = await page.locator(".excalidraw").boundingBox();
   const mid = { x: at.x + at.width / 2, y: at.y + at.height / 2 + 40 };
   // The board's point under the pointer.
@@ -200,6 +212,12 @@ test("with each tool on, the wheel zooms the board about the pointer, alone or w
       await page.mouse.wheel(0, dy);
       if (key) await page.keyboard.up(key);
       const message = `${tool} ${key ?? "wheel"} ${dy}`;
+      if (!key && (await fromPad())) {
+        // A trackpad's two fingers: the board pans by them, the zoom kept.
+        await expect.poll(async () => (await view(page)).y, { message }).toBeCloseTo(was.y - dy / was.zoom, 1);
+        expect((await view(page)).zoom, message).toBe(was.zoom);
+        continue;
+      }
       await expect.poll(async () => Math.sign((await view(page)).zoom - was.zoom), { message }).toBe(dy < 0 ? 1 : -1);
       if (key && Math.abs(dy) === 120) {
         const ratio = (await view(page)).zoom / was.zoom;
@@ -215,7 +233,8 @@ test("with each tool on, the wheel zooms the board about the pointer, alone or w
     await page.getByTestId(tool).click();
     await expect(page.getByTestId(layer)).toHaveCount(0);
   }
-  // Play: the wheel, Ctrl and ⌘ with it, zoom the stage.
+  // Play: the wheel, Ctrl and ⌘ with it, zoom the stage; a trackpad's two
+  // fingers move it.
   await page.getByTestId("board-scene-bar-play").click();
   const stage = page.getByTestId("board-play-stage");
   await expect(stage).toBeVisible();
@@ -223,9 +242,15 @@ test("with each tool on, the wheel zooms the board about the pointer, alone or w
   await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
   for (const key of [null, "Control", "Meta"]) {
     const was = await stage.getAttribute("data-zoom");
+    const scroll = await stage.getAttribute("data-scroll");
     if (key) await page.keyboard.down(key);
     await page.mouse.wheel(0, -200);
     if (key) await page.keyboard.up(key);
+    if (!key && (await fromPad())) {
+      await expect.poll(() => stage.getAttribute("data-scroll"), { message: "Play: two fingers" }).not.toBe(scroll);
+      expect(await stage.getAttribute("data-zoom")).toBe(was);
+      continue;
+    }
     await expect.poll(() => stage.getAttribute("data-zoom"), { message: `Play ${key}` }).not.toBe(was);
   }
 });

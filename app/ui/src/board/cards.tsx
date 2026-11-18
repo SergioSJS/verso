@@ -505,6 +505,12 @@ export const CARD_PICTURE_WIDTH = 420;
  *  WebKit keeps a minimum font size, and a picture shrunk does not blur. */
 export const LAYOUT_ZOOM = 0.75;
 
+/** A card laid out wider or taller than this many pixels (a map zoomed in
+ *  close) is not a layer of its own: WebKit painted such a layer wrong — a
+ *  map at 800 % lost its drawn walls across, its picture squeezed — and
+ *  stretched one too large for its backing. */
+export const HUGE = 4096;
+
 /** What is drawn above a card: the elements above it in the board's order
  *  that reach into it, as one vector picture placed in scene units. */
 export type Overlay = { x: number; y: number; svg: string };
@@ -702,7 +708,7 @@ export function CardLayer({
   });
   return (
     <div className={`board-cards${active ? " has-active" : ""}`} ref={layer}>
-      <div className={`board-cards-plane${z * (window.devicePixelRatio || 1) * CARD_PICTURE_WIDTH > PICTURE_COPY ? " is-close" : ""}`} ref={plane}>
+      <div className="board-cards-plane" ref={plane}>
         {under?.(view, overlays)}
         {cards.map((e) => {
           const node = nodeData(e);
@@ -721,13 +727,33 @@ export function CardLayer({
           const w = Math.max(1, e.width - 2 * inset);
           const h = Math.max(1, e.height - 2 * inset);
           const r = token ? Math.min(w, h) / 2 : bare ? 0 : Math.max(0, Math.min(cornerRadius(e) - inset, w / 2, h / 2));
-          const box = {
-            width: `${w}px`,
-            height: `${h}px`,
-            // Scaled: what keeps the screen's size inside undoes it (the
-            // loading notice, maps.css).
-            ...(laidOut ? { zoom: z } : { transform: `scale(${z})`, transformOrigin: "0 0", "--card-unscale": 1 / z }),
-          } as CSSProperties;
+          // A picture alone is laid out at its element's own box, whatever
+          // the cover round it (2026-11-18: a map stretched over the stroke's
+          // cover sat a unit and a half off its walls and grid, 30 px at a
+          // door zoomed in): the cover is the card's paper, the picture
+          // exactly where the board has it.
+          const pad = bare && !token ? sw / 2 + 1 : 0;
+          // The original is laid over the copy once the copy would be drawn
+          // larger than it is: by the card's own width for a picture alone
+          // (a map 2,000 wide shows its full pixels at 50 %, not past 190 %).
+          const close = z * (window.devicePixelRatio || 1) * (bare && !token ? e.width : CARD_PICTURE_WIDTH) > PICTURE_COPY;
+          // A picture alone is laid out at the size it is seen, in the
+          // screen's pixels, with no CSS zoom: WebKit drew a picture under a
+          // large zoom squeezed across (a map at 800 % lost its drawn walls
+          // across, 2026-11-18); it has no text to keep sharp.
+          const flat = pad > 0 && laidOut;
+          const box = (
+            flat
+              ? { width: `${w * z}px`, height: `${h * z}px`, "--pic-pad": `${pad * z}px` }
+              : {
+                  width: `${w}px`,
+                  height: `${h}px`,
+                  ...(pad ? { "--pic-pad": `${pad}px` } : {}),
+                  // Scaled: what keeps the screen's size inside undoes it (the
+                  // loading notice, maps.css).
+                  ...(laidOut ? { zoom: z } : { transform: `scale(${z})`, transformOrigin: "0 0", "--card-unscale": 1 / z }),
+                }
+          ) as CSSProperties;
           const angle = typeof e.angle === "number" && e.angle !== 0 ? e.angle : 0;
           const over = angle ? undefined : overlays.get(e.id);
           return (
@@ -735,7 +761,7 @@ export function CardLayer({
               key={e.id}
               ref={token ? glideRef(e.id) : undefined}
               data-card={e.id}
-              className={`board-card-slot${active === e.id ? " is-active" : ""}`}
+              className={`board-card-slot${active === e.id ? " is-active" : ""}${close ? " is-close" : ""}${Math.max(w, h) * z > HUGE ? " is-huge" : ""}`}
               style={{
                 left: `${(e.x + inset + view.scrollX) * z}px`,
                 top: `${(e.y + inset + view.scrollY) * z}px`,
@@ -750,7 +776,7 @@ export function CardLayer({
                   <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} shared={labels.shared.has(e.id)} />
                 ) : (
                 <MemoCard
-                  zoom={laidOut ? z : 1}
+                  zoom={laidOut && !flat ? z : 1}
                   id={e.id}
                   fill={typeof e.fillStyle === "string" ? e.fillStyle : "solid"}
                   background={typeof e.backgroundColor === "string" && e.backgroundColor !== "transparent" && e.backgroundColor.toLowerCase() !== CARD_PAPER ? e.backgroundColor : null}
@@ -770,7 +796,7 @@ export function CardLayer({
                 {over && (
                   <div
                     className="board-card-over"
-                    style={{ left: `${over.x - e.x - inset}px`, top: `${over.y - e.y - inset}px` }}
+                    style={flat ? { left: `${(over.x - e.x - inset) * z}px`, top: `${(over.y - e.y - inset) * z}px`, transform: `scale(${z})`, transformOrigin: "0 0" } : { left: `${over.x - e.x - inset}px`, top: `${over.y - e.y - inset}px` }}
                     dangerouslySetInnerHTML={{ __html: over.svg }}
                   />
                 )}

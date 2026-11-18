@@ -162,7 +162,10 @@ body:not(.no-right) .board-canvas .excalidraw .footer-center > .board-ex-tools:n
 .board-card .pic { position: relative; display: block; width: fit-content; max-width: 100%; margin: .4em 0; }
 .board-card .pic > img { margin: 0; }
 .board-card .pic > .pic-full { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; }
-.board-cards-plane:not(.is-close) .pic-full { display: none; }
+.board-card-slot:not(.is-close) .pic-full { display: none; }
+/* A picture alone at its element's own box; the cover over Excalidraw's
+   stroke round it is the card's paper (cards.tsx, `--pic-pad`). */
+.board-card-bare { padding: var(--pic-pad, 0); }
 .board-card-text .board-card-body { font-family: var(--book); }
 .board-card-link { display: flex; flex-direction: column; gap: .15rem; padding: .5rem .6rem; }
 .board-card-link .board-card-head { border: 0; padding: 0; }
@@ -296,6 +299,7 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
    painted again at its size when the cards are laid out after a zoom. */
 .board-cards-plane { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; transform-origin: 0 0; will-change: transform; }
 .board-card-slot { position: absolute; left: 0; top: 0; overflow: hidden; will-change: transform; }
+.board-card-slot.is-huge { will-change: auto; }
 /* Far from the view: kept, with what it drew, and not laid out. */
 .board-card-slot.is-far { display: none; }
 /* Excalidraw's own boxes for the cards are empty (the layer draws the
