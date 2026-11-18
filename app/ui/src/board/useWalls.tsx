@@ -58,6 +58,8 @@ export type Walls_ = {
   tool: JSX.Element | null;
   /** The same as a verb of the phone's ⋯ sheet. */
   verb: { label: string; on: boolean; toggle: () => void } | null;
+  /** The doors' play state, a new value on every toggle (sight follows). */
+  played: ReadonlyMap<string, DoorPlay>;
 };
 
 export function useWalls({ api, host, writable, scenes, write, paint, watch }: Deps): Walls_ {
@@ -197,5 +199,5 @@ export function useWalls({ api, host, writable, scenes, write, paint, watch }: D
 
   const layer = on ? <WallsLayer ws={ws} api={api} scenes={sceneWalls} look={look} paint={paint} commit={commit} served={served} onStart={startAs} onReset={reset} onDone={close} status={host.status} watch={watch} /> : null;
   const tool = can ? <ToolButton label={ws.walls} title={ws.wallsTitle} onClick={toggle} icon={ICO.walls} pressed={on} testId="board-tool-walls" /> : null;
-  return { draw, layer, tool, verb: can ? { label: ws.walls, on, toggle } : null };
+  return { draw, layer, tool, verb: can ? { label: ws.walls, on, toggle } : null, played };
 }

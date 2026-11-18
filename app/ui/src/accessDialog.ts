@@ -323,7 +323,7 @@ class AccessDialog {
     if (board) body.append(h("p", "ac-line", ac.boardNote));
     // A note: whoever edits it moves its tokens in a board's scenes (ADR 0121
     // T10, `MoveToken`, an amendment to 0113 B).
-    if (this.paths.length > 0 && this.paths.every((p) => /\.md$/i.test(p))) body.append(h("p", "ac-line", ac.tokenNote));
+    if (this.paths.length > 0 && this.paths.every((p) => /\.md$/i.test(p))) body.append(h("p", "ac-line", ac.tokenNote), h("p", "ac-line", ac.tokenFogNote));
     if (this.mixed()) body.append(h("p", "ac-line", ac.mixed));
 
     if (this.apply) this.buildOwn(body);

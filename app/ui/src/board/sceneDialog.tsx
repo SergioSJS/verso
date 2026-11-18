@@ -8,12 +8,16 @@
 // clicks on the map is offered beside them, and "Follow the map" / "Keep
 // the grid here" when the scene no longer lies as it was aligned. To the
 // game master, the switch "Players may annotate here" and "Clear the
-// players' annotations" (ADR 0121 T10b).
+// players' annotations" (ADR 0121 T10b), and token vision (T12): a change
+// of who shares sight is asked first, saying who gains what.
 
 import { type JSX, useEffect, useRef, useState } from "react";
 import { type Diagonals, type Drift, type Grid, type GridType, defaultGrid, MAX_CELL, MIN_CELL } from "./scene";
 import { type AnnotateStrings } from "./annotateStrings";
 import { type SceneStrings } from "./sceneStrings";
+import { type SceneVision } from "./vision";
+import { ScopeAsk, SceneVisionFields } from "./visionFields";
+import { type VisionStrings } from "./visionStrings";
 
 export type SceneDialogProps = {
   ss: SceneStrings;
@@ -25,7 +29,10 @@ export type SceneDialogProps = {
   drift: Drift;
   /** The players' annotations (T10b): shown only to who runs the scene. */
   players?: { as: AnnotateStrings; on: boolean; count: number; onClear: () => void };
-  onApply: (grid: Grid | null, annotate: boolean) => void;
+  /** Token vision (T12): the game master's alone. `table`: at a table, where
+   *  a change of scope merges the players' memories (asked first). */
+  vision?: { vs: VisionStrings; now: SceneVision | null; hasMap: boolean; table: boolean };
+  onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null) => void;
   onAlign: (grid: Grid) => void;
   onFollow: () => void;
   onKeep: () => void;
@@ -38,9 +45,11 @@ const num = (s: string, fallback: number): number => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
+export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vision, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
   const [type, setType] = useState<GridType | "none">(grid?.type ?? "square");
   const [annotate, setAnnotate] = useState(players?.on ?? true);
+  const [sees, setSees] = useState<SceneVision | null>(vision?.now ?? null);
+  const [askScope, setAskScope] = useState(false);
   const [asking, setAsking] = useState(false);
   const base = grid ?? defaultGrid(lang);
   const [g, setG] = useState<Grid>(base);
@@ -215,6 +224,8 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, on
             )}
           </fieldset>
         )}
+        {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false))} hasMap={vision.hasMap} />}
+        {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees)} />}
         <div className="board-export-actions">
           <button type="button" title={ss.unmakeTitle} onClick={onUnmake} data-testid="board-scene-unmake">
             {ss.unmake}
@@ -223,7 +234,16 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, on
           <button type="button" onClick={onClose}>
             {ss.cancel}
           </button>
-          <button type="button" className="primary" onClick={() => onApply(result(), annotate)} data-testid="board-scene-apply">
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              const was = vision?.now;
+              if (vision?.table && was && sees && was.scope !== sees.scope) setAskScope(true);
+              else onApply(result(), annotate, vision ? sees : null);
+            }}
+            data-testid="board-scene-apply"
+          >
             {ss.apply}
           </button>
         </div>

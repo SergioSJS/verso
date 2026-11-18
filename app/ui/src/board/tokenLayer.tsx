@@ -24,6 +24,10 @@ import { TokenMaker } from "./tokenMakerDialog";
 import { type MakerStrings, makerStrings } from "./tokenMakerStrings";
 import { type TokenStrings, tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
+import { tokenVisionOf, withTokenVision } from "./vision";
+import { TokenVisionFields } from "./visionFields";
+import { type VisionStrings, visionStrings } from "./visionStrings";
+import { wallsOf } from "./walls";
 
 /** A token's icon: a circle with a head. */
 const TOKEN_ICON = "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M8 4.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M4.5 12.5c.8-1.8 2-2.5 3.5-2.5s2.7.7 3.5 2.5";
@@ -42,6 +46,17 @@ function gridAt(els: readonly ExcalidrawElement[], p: { x: number; y: number }, 
     if (sc?.grid && within(p, box)) return { grid: sc.grid, box };
   }
   return null;
+}
+
+/** The unit and the walls of the scene whose box holds the point, for a
+ *  token's vision (T12): its grid's unit ("" with none), its walls. */
+function visionPlace(els: readonly El[], p: { x: number; y: number }, lang: string): { unit: string; walls: number } {
+  for (const f of els) {
+    if (f.isDeleted || f.type !== "frame") continue;
+    const sc = sceneOf(nodeData(f), lang);
+    if (sc && within(p, { x: f.x, y: f.y, width: f.width, height: f.height })) return { unit: sc.grid ? sc.grid.unit || "" : "", walls: wallsOf(sc.rest["walls"]).list.length };
+  }
+  return { unit: "", walls: 0 };
 }
 
 type Deps = {
@@ -179,6 +194,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   const openEl = open ? elements.find((e) => e.id === open && !e.isDeleted) : undefined;
   const openNode = openEl ? nodeData(openEl) : null;
   const openToken = tokenOf(openNode);
+  const vs = useMemo(() => visionStrings(host.lang), [host.lang]);
+  const place = openEl ? visionPlace(elements, { x: openEl.x + openEl.width / 2, y: openEl.y + openEl.height / 2 }, host.lang) : { unit: "", walls: 0 };
   const makerNote = making ? elements.find((e) => e.id === making && !e.isDeleted) : undefined;
   const makerFile = makerNote ? tokenNote(nodeData(makerNote) ?? ({} as CanvasNode)) : null;
   const maker =
@@ -193,6 +210,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         ts={ts}
         ms={ms}
         onMake={openNode.type === "file" && host.tokens?.maker ? () => setMaking(open) : null}
+        vision={{ vs, ...place }}
         host={host}
         name={labels.own.get(open) || noteName(String(openNode.file ?? ""))}
         token={openToken}
@@ -216,7 +234,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   return { tools, dialog, panel };
 }
 
-function TokenDialog({ ts, ms, onMake, host, name, token, onApply, onUnmake, onClose }: { ts: TokenStrings; ms: MakerStrings; onMake: (() => void) | null; host: BoardHost; name: string; token: Token; onApply: (t: Token) => void; onUnmake: () => void; onClose: () => void }): JSX.Element {
+function TokenDialog({ ts, ms, onMake, vision, host, name, token, onApply, onUnmake, onClose }: { ts: TokenStrings; ms: MakerStrings; onMake: (() => void) | null; vision: { vs: VisionStrings; unit: string; walls: number }; host: BoardHost; name: string; token: Token; onApply: (t: Token) => void; onUnmake: () => void; onClose: () => void }): JSX.Element {
   const [t, setT] = useState<Token>(token);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -283,6 +301,7 @@ function TokenDialog({ ts, ms, onMake, host, name, token, onApply, onUnmake, onC
           </label>
           <small>{ts.barHint}</small>
         </fieldset>
+        <TokenVisionFields vs={vision.vs} value={tokenVisionOf(t)} onChange={(v) => setT((w) => withTokenVision(w, v))} unit={vision.unit} walls={vision.walls} />
         <div className="board-export-actions">
           <button type="button" onClick={onUnmake} data-testid="board-token-unmake">
             {ts.unmake}

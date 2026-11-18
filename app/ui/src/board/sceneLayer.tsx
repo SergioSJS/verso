@@ -29,7 +29,10 @@ import { ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
 import { randomId } from "./util";
 import { type Walls_, useWalls } from "./useWalls";
-import { type Fog_, useFog } from "./useFog";
+import { type FogExtra, type Fog_, useFog } from "./useFog";
+import { type Vision_, useVision } from "./useVision";
+import { visionOf, withVision } from "./vision";
+import { visionStrings } from "./visionStrings";
 import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { type Overlay, type View } from "./cards";
@@ -138,8 +141,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const frame = useRef(0);
   // The wall and door editor draws on this canvas too (`useWalls.tsx`).
   const wallsDraw = useRef<Walls_["draw"] | null>(null);
-  // And the fog (`useFog.tsx`), under the walls.
+  // And the fog (`useFog.tsx`), under the walls; token vision over the fog.
   const fogDraw = useRef<Fog_["draw"] | null>(null);
+  const visionDraw = useRef<Vision_["draw"] | null>(null);
+  const fogExtra = useRef<FogExtra | null>(null);
 
   // The grid and the badges, drawn for the view now; once a frame at most.
   const paint = useCallback((): void => {
@@ -164,6 +169,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const ms = drawGrids(ctx, drawn, v, dpr);
       c.dataset["drawMs"] = ms.toFixed(2);
       fogDraw.current?.(ctx, v, dpr);
+      visionDraw.current?.(ctx, v, dpr);
       wallsDraw.current?.(ctx, v, dpr);
       const rulers: DrawnRuler[] = [];
       const add = (r: Ruler, color: string): void => {
@@ -337,7 +343,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint, watch });
   wallsDraw.current = walls.draw;
   // The fog (ADR 0121 item 8, T11a): the game master's tools, and what everyone is drawn.
-  const fog = useFog({ api, host, writable, scenes, paint, write: (id, scene) => write(id, scene) });
+  const fog = useFog({ api, host, writable, scenes, paint, write: (id, scene) => write(id, scene), extra: fogExtra });
+  // Token vision (ADR 0121 item 10, T12): what a player was served of sight,
+  // the game master's token view, the players' sight, his acts.
+  const vision = useVision({ api, host, writable, scenes, selected, data, editing: walls.verb?.on === true || fog.verb?.on === true, ready, paint, doors: walls.played });
+  visionDraw.current = vision.draw;
+  fogExtra.current = vision.extra;
   // A player's map under fog, as tiles (ADR 0121 item 9, T11b): drawn
   // beneath the cards, the fog's squares over them.
   const fogScenes = useMemo(() => scenes.map((s) => ({ id: s.id, name: s.name, squares: fog.squares.get(s.id) ?? null })), [scenes, fog.squares]);
@@ -510,8 +521,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         ))}
       </div>
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-fog-status">
-        {fog.said} {missing}
+        {fog.said} {missing} {vision.said}
       </div>
+      {vision.layer}
       {fog.layer}
       {walls.layer}
       {alignLayer}
@@ -523,6 +535,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // are who runs the scene's (the game master, a co-game-master; the
   // folder's owner outside a table). The server judges every change anyway.
   const runs = writable && (host.tokens ? host.tokens.master() : true);
+  // Token vision is the game master's (T12): at a table his alone, never a
+  // co-game-master's; in a folder of this computer, its owner's.
+  const sees = runs && (host.sight?.there() ? host.sight.master() : true);
   const annotationsOf = (s: Live): string[] => annotationsIn((api.current?.getSceneElements() ?? []) as unknown as El[], s.id, s.box);
   const clear = (s: Live): void => {
     const a = api.current;
@@ -557,18 +572,35 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
               }
             : undefined
         }
+        vision={
+          sees
+            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), hasMap: shown.map !== null, table: host.sight?.there() === true }
+            : undefined
+        }
         onClose={() => setOpen(null)}
         onAlign={(grid) => {
           setOpen(null);
           setAligning({ id: shown.id, grid, first: null, bad: false });
         }}
-        onApply={(grid, annotate) => {
+        onApply={(grid, annotate, sight) => {
           setOpen(null);
-          const scene = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
-          void anchored(shown, { ...scene, grid }).then((s) => {
+          const was = visionOf(shown.scene.rest);
+          void (async () => {
+            // A new scope merges the players' memories on the server first
+            // (T12); refused, the scope stays as it was.
+            let to = sight;
+            if (sees && to && was && to.scope !== was.scope && host.sight?.there()) {
+              if (!(await host.sight.scope(shown.id, to.scope))) {
+                host.status(visionStrings(host.lang).scopeFailed);
+                to = { ...to, scope: was.scope };
+              }
+            }
+            const annotated = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
+            const scene = sees ? withVision(annotated, to) : annotated;
+            const s = await anchored(shown, { ...scene, grid });
             write(shown.id, s);
             host.status(ss.sceneSaved);
-          });
+          })();
         }}
         onFollow={() => {
           setOpen(null);

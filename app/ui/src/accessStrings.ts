@@ -45,6 +45,7 @@ const pt = {
   noPlayers: "Esta mesa ainda não tem jogadores.",
   boardNote: "Quem edita este board vê os cartões de texto inteiros, com os blocos secretos. Os cartões de arquivos que ele não vê aparecem trancados, e os pins secretos não aparecem para ele.",
   tokenNote: "Quem edita esta nota move os tokens dela dentro das cenas, mesmo num board que só vê: só o lugar do token, nunca através de uma parede nem com a cena pausada.",
+  tokenFogNote: "Numa cena com a visão por token, quem receber esta nota depois herda o que os tokens dela já exploraram.",
   secretBlocksBoard: (n: number) => (n === 1 ? "Este board tem 1 bloco secreto em cartões de texto: quem edita o vê." : `Este board tem ${n} blocos secretos em cartões de texto: quem edita os vê.`),
   askSecretBoard: (n: number) => (n === 1 ? "Quem edita este board vê o bloco secreto de seus cartões de texto. Dar edição mesmo assim?" : `Quem edita este board vê os ${n} blocos secretos de seus cartões de texto. Dar edição mesmo assim?`),
   // A folder, or several files.
@@ -145,6 +146,7 @@ const en: typeof pt = {
   noPlayers: "This table has no players yet.",
   boardNote: "Whoever edits this board sees its text cards whole, secret blocks included. Cards of files they do not see show locked, and secret pins are not shown to them.",
   tokenNote: "Whoever edits this note moves its tokens inside scenes, even on a board they only see: only the token's place, never through a wall nor while the scene is paused.",
+  tokenFogNote: "In a scene whose sight is per token, whoever is given this note later inherits what its tokens already explored.",
   secretBlocksBoard: (n) => (n === 1 ? "This board has 1 secret block in its text cards: whoever edits sees it." : `This board has ${n} secret blocks in its text cards: whoever edits sees them.`),
   askSecretBoard: (n) => (n === 1 ? "Whoever edits this board sees the secret block of its text cards. Give editing anyway?" : `Whoever edits this board sees the ${n} secret blocks of its text cards. Give editing anyway?`),
   applyHead: "Apply to the folder",

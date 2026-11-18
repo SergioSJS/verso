@@ -26,8 +26,10 @@
 import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, PLAYERS, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, squaresOf, stroke, thin, unreadOf } from "./fog";
-import { type FogDrawn, drawFogs, squaresImage } from "./fogDraw";
+import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, PLAYERS, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, stroke, thin, unreadOf } from "./fog";
+import { type FogDrawn, drawFogs } from "./fogDraw";
+import { servedKey, sightBitsOf, visionOf } from "./vision";
+import { viewerImage } from "./visionDraw";
 import { useFogUpload } from "./fogMapView";
 import { type Squares } from "./fogTiles";
 import { EDIT_ICO, EditBar, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
@@ -53,7 +55,12 @@ type Deps = {
   /** A scene's node written back (its players' picture, Watabou's two
    *  pictures, T11b). */
   write: (id: string, scene: Scene) => void;
+  /** Token vision's own items of the bar's ⋯ for a scene, and its question
+   *  under the bar (T12: reset, forget, the players' sight). */
+  extra?: RefObject<FogExtra | null>;
 };
+
+export type FogExtra = (scene: string) => { more: MoreItem[]; ask: JSX.Element | null };
 
 /** What one stroke written said: refused past the bound, the scene's first
  *  fog, or one more. */
@@ -91,7 +98,7 @@ function itemsOf(els: readonly El[]): { items: FogItem[]; bad: Set<string> } {
 
 const tenth = (n: number): number => Math.round(n * 10) / 10;
 
-export function useFog({ api, host, writable, scenes, paint, write }: Deps): Fog_ {
+export function useFog({ api, host, writable, scenes, paint, write, extra }: Deps): Fog_ {
   const fs = useMemo(() => fogStrings(host.lang), [host.lang]);
   const [open, setOpen] = useState(false);
   const [decoded, setDecoded] = useState<ReadonlyMap<string, Decoded>>(new Map());
@@ -114,15 +121,16 @@ export function useFog({ api, host, writable, scenes, paint, write }: Deps): Fog
   const can = gm && paintable.length > 0;
   const on = open && can;
 
-  // A player's squares, decoded once per fog served.
+  // A player's squares, decoded once per fog served: in a scene with
+  // vision (T12) with the squares in sight, explored ones dimmed.
   useEffect(() => {
-    for (const { fog } of fogs) {
-      if (fog?.kind !== "served" || decoded.has(fog.bits)) continue;
-      const bits = fog.bits;
-      void squaresOf(fog).then((sq) => {
-        const image = sq ? squaresImage(fog.cols, fog.rows, sq) : null;
-        setDecoded((m) => new Map(m).set(bits, image && sq ? { cols: fog.cols, rows: fog.rows, step: fog.step, image, covered: sq } : null));
-      });
+    for (const { s, fog } of fogs) {
+      if (fog?.kind !== "served") continue;
+      const key = servedKey(fog, s.scene.rest);
+      if (decoded.has(key)) continue;
+      void viewerImage(fog.cols, fog.rows, fog.bits, sightBitsOf(s.scene.rest["fog"]), visionOf(s.scene.rest) !== null).then((got) =>
+        setDecoded((m) => new Map(m).set(key, got ? { cols: fog.cols, rows: fog.rows, step: fog.step, image: got.image, covered: got.covered } : null)),
+      );
     }
   }, [fogs, decoded]);
 
@@ -142,7 +150,7 @@ export function useFog({ api, host, writable, scenes, paint, write }: Deps): Fog
   drawn.current = fogs.flatMap(({ s, fog }): FogDrawn[] => {
     if (!fog) return [];
     if (fog.kind === "painted") return [{ box: s.box, painted: fog, preview: preview.current?.scene === s.id ? preview.current.op : null }];
-    const d = decoded.get(fog.bits);
+    const d = decoded.get(servedKey(fog, s.scene.rest));
     return d === undefined ? [] : [{ box: s.box, squares: d, own: own(s.box) }];
   });
   useEffect(() => paint(), [fogs, decoded, on, paint]);
@@ -152,7 +160,7 @@ export function useFog({ api, host, writable, scenes, paint, write }: Deps): Fog
     const out = new Map<string, Squares>();
     for (const { s, fog } of fogs) {
       if (fog?.kind !== "served") continue;
-      const d = decoded.get(fog.bits);
+      const d = decoded.get(servedKey(fog, s.scene.rest));
       out.set(s.id, { x: s.box.x, y: s.box.y, step: fog.step, cols: fog.cols, rows: fog.rows, covered: d ? d.covered : null });
     }
     return out;
@@ -249,7 +257,7 @@ export function useFog({ api, host, writable, scenes, paint, write }: Deps): Fog
     const c = counts(f);
     return fs.count(c.covered, c.covers, c.reveals);
   };
-  const layer = on ? <FogLayer fs={fs} api={api} host={host} scenes={paintable} put={put} preview={preview} paint={paint} countOf={countOf} status={upload.short} setPlayers={setPlayers} onDone={() => setOpen(false)} /> : null;
+  const layer = on ? <FogLayer fs={fs} api={api} host={host} scenes={paintable} put={put} preview={preview} paint={paint} countOf={countOf} status={upload.short} setPlayers={setPlayers} extra={extra} onDone={() => setOpen(false)} /> : null;
   const tool = can ? <ToolButton label={fs.fog} title={fs.fogTitle} onClick={toggle} icon={ICO.fog} pressed={on} testId="board-tool-fog" /> : null;
   return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares };
 }
@@ -267,10 +275,11 @@ type LayerProps = {
   /** The map's preparing for the players, in a few words. */
   status: string;
   setPlayers: (s: FogSource, path: string | null) => void;
+  extra: RefObject<FogExtra | null> | undefined;
   onDone: () => void;
 };
 
-function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status, setPlayers, onDone }: LayerProps): JSX.Element {
+function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status, setPlayers, extra, onDone }: LayerProps): JSX.Element {
   const [sense, setSense] = useState<Sense>("reveal");
   const [shape, setShape] = useState<Shape>("rect");
   const [size, setSize] = useState(40);
@@ -436,6 +445,8 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
         ...(typeof scene.scene.rest[PLAYERS] === "string" ? [{ label: fs.playersOff, run: () => setPlayers(scene, null), testId: "board-fog-players-off" }] : []),
       ]
     : [];
+  const more2 = scene ? extra?.current?.(scene.id) : undefined;
+  if (more2) more.push(...more2.more);
   const cellName = grid ? fs.cell(cellLabel(grid, cell) ?? `${cell[0]}, ${cell[1]}`) : "";
   const tap = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
   // Only what applies now: a polygon's last point taken back, the polygon closed.
@@ -494,7 +505,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
         onDone={onDone}
         hint={fs.hint(shape, sense === "cover", tap, poly.length, cellName)}
         chips={chips}
-        ask={askBox}
+        ask={askBox ?? more2?.ask ?? null}
       >
         {scenes.length > 1 && (
           <select className="board-edit-select" value={scene?.id ?? ""} onChange={(e) => setTarget(e.target.value)} aria-label={fs.group} data-testid="board-fog-scene">

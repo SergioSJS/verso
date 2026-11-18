@@ -24,6 +24,8 @@ import { drawFogs } from "./fogDraw";
 import { FogMapTiles, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { usePlayFog } from "./playFog";
+import { GhostMark, useSightDrag } from "./useVision";
+import { visionStrings } from "./visionStrings";
 import { MoveNotice } from "./moveNotice";
 import { labelsOf } from "./token";
 import { TokenCard } from "./tokenCard";
@@ -124,6 +126,12 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
   }, [onSize]);
 
   const labels = useMemo(() => labelsOf(elements), [elements]);
+  // The fog and a player's map as tiles (ADR 0121 T11a, T11b), as the board
+  // draws them; in a scene with vision (T12) the explored squares dimmed,
+  // the ghosts, and a live drag's places told.
+  const pf = usePlayFog(scene, elements, host.lang);
+  const vs = useMemo(() => visionStrings(host.lang), [host.lang]);
+  const sightDrag = useSightDrag(host, pf.live && !master);
   // A token dragged (screen px to board units by the zoom), and where one
   // was let go until the board holds it there (or the room said no).
   const grab = useRef<{ id: string; x: number; y: number; on: boolean } | null>(null);
@@ -144,11 +152,20 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
     e.stopPropagation();
     if (!g.on && Math.hypot(e.clientX - g.x, e.clientY - g.y) < DRAG_FROM) return;
     g.on = true;
-    setDrag({ id: g.id, dx: (e.clientX - g.x) / c.zoom, dy: (e.clientY - g.y) / c.zoom });
+    const d = { id: g.id, dx: (e.clientX - g.x) / c.zoom, dy: (e.clientY - g.y) / c.zoom };
+    setDrag(d);
+    // Live sight (T12): the would-be place, paced, in a scene that asks for it.
+    const el = elements.find((x) => x.id === g.id);
+    const from = el ? (moves?.placed.get(el.id) ?? el) : null;
+    if (el && from) {
+      const to = dropAt({ x: from.x + d.dx, y: from.y + d.dy, width: el.width, height: el.height }, scene);
+      sightDrag.feed(el.id, to.x, to.y);
+    }
   };
   const tokenUp = (e: ReactPointerEvent<HTMLDivElement>, el: El): void => {
     const g = grab.current;
     grab.current = null;
+    sightDrag.end();
     dragging.current = false;
     e.stopPropagation();
     if (!g || !g.on || !drag || !moves) {
@@ -174,9 +191,6 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
       e.stopPropagation();
     }
   };
-  // The fog and a player's map as tiles (ADR 0121 T11a, T11b), as the board
-  // draws them.
-  const pf = usePlayFog(scene, elements, host.lang);
   const fogScene = useMemo(() => ({ id: scene.id, name: scene.name, squares: pf.squares }), [scene.id, scene.name, pf.squares]);
   const fogMap = useFogMaps(host, [fogScene], master).get(scene.id);
   const tokens = useMemo(() => tokensIn(elements, scene), [elements, scene]);
@@ -398,6 +412,7 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
                       onPointerMove: tokenMove,
                       onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => tokenUp(e, el),
                       onPointerCancel: () => {
+                        sightDrag.end();
                         grab.current = null;
                         dragging.current = false;
                         setDrag(null);
@@ -413,6 +428,9 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
               </div>
             );
           })}
+          {pf.ghosts.map((g) => (
+            <GhostMark key={g.id} g={g} host={host} vs={vs} style={{ left: scene.box.x + g.x, top: scene.box.y + g.y, width: g.w, height: g.h }} />
+          ))}
         </div>
       </div>
       {!scene.map && (
@@ -436,6 +454,7 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
       )}
       <p className="sr-only" data-testid="board-play-said">
         {ps.tokens(shown.length)}
+        {pf.ghosts.length > 0 ? ` ${vs.inSight(scene.name, shown.map(({ el, node }) => labels.own.get(el.id) || shownName(node) || vs.noName), pf.ghosts.map((g) => g.name || vs.noName))}` : ""}
       </p>
     </div>
   );

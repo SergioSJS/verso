@@ -1,0 +1,240 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Token vision (ADR 0121 item 10, step T12), as lesson 20's "Token vision"
+// teaches it, against the harness (the server's answers, with its rules):
+// a player's board draws only what she was served — covered squares solid,
+// explored ones dimmed and hatched, in sight clear, a ghost faded with its
+// "last seen" mark — and says it in words; the game master's scene settings
+// write `verso.scene.vision` (a change of who shares sight asked first,
+// saying who gains what), the token's dialog writes `verso.token.vision`,
+// the fog bar's ⋯ has "Reset fog" and "Forget explored" (each asked first),
+// and a token clicked shows only that token's sight with its ghosts, one
+// removable, until Esc or "See all". Sight itself is the server's: canaries
+// in `crates/verso-server/src/tests_board_vision.rs`. Desktop and 390 × 844.
+
+import { test, expect } from "./fixtures.mjs";
+
+function layout(value, depth = 0) {
+  const scalar = (v) => v === null || typeof v !== "object";
+  const tab = (n) => "\t".repeat(n);
+  if (Array.isArray(value)) {
+    if (value.every(scalar)) return `[${value.map((v) => layout(v, depth + 1)).join(",")}]`;
+    return `[\n${value.map((v) => tab(depth + 1) + layout(v, depth + 1)).join(",\n")}\n${tab(depth)}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value);
+    if (entries.every(([, v]) => scalar(v))) return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",")}}`;
+    return `{\n${entries.map(([k, v]) => `${tab(depth + 1)}${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",\n")}\n${tab(depth)}}`;
+  }
+  return JSON.stringify(value);
+}
+
+const PATH = "Mundo/Cena.canvas";
+const GRID = { type: "square", size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.7, width: 1 };
+const scene = (extra = {}) => ({ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 400, height: 400, verso: { scene: { version: 1, grid: GRID, map: "mapa", ...extra } } });
+const MAP = { id: "mapa", type: "file", file: "Mundo/mapa.png", x: 0, y: 0, width: 400, height: 400 };
+/** A picture of one pixel: the map's (the scene's anchor reads its hash). */
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEgAF/QualzQAAAABJRU5ErkJggg==";
+const HERO = { id: "t1", type: "file", file: "Mundo/Heroina.md", x: 110, y: 110, width: 50, height: 50, verso: { token: { size: 1, name: "Heroína" } } };
+
+async function furnish(app, who) {
+  await app.open(`?vault=empty&table=${who}`);
+  await app.page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    c.notes.set("Mundo/Heroina.md", { path: "Mundo/Heroina.md", released: true, secret_name: false, grant: { kind: "group" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+  });
+}
+
+async function openBoard(app, nodes) {
+  await app.page.evaluate(([p, b]) => window.__harness.core.put(p, Uint8Array.from(atob(b), (c) => c.charCodeAt(0))), ["Mundo/mapa.png", PNG]);
+  await app.writeOutside("Mundo/Heroina.md", "# Heroína\n");
+  await app.writeOutside(PATH, layout({ nodes, edges: [] }));
+  await app.folderChanged(["Mundo/Heroina.md", PATH, "Mundo/mapa.png"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+}
+
+/** 20 × 20 squares of 20 units packed as the core packs them. */
+const pack = (page, on) =>
+  page.evaluate(async (src) => {
+    const f = new Function("c", "r", `return (${src})(c, r)`);
+    const [cols, rows] = [20, 20];
+    const p = new Uint8Array(Math.ceil((cols * rows) / 8));
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (f(c, r)) p[(r * cols + c) >> 3] |= 1 << ((r * cols + c) & 7);
+    const z = new Uint8Array(await new Response(new Blob([p]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+    let bin = "";
+    for (const b of z) bin += String.fromCharCode(b);
+    return btoa(bin);
+  }, on.toString());
+
+/** The fog canvas's alpha round a board point (8 × 8 pixels). */
+const alphaAt = (page, bx, by) =>
+  page.evaluate(([x, y]) => {
+    const s = window.__VERSO_TEST__.board.getAppState();
+    const c = document.querySelector('[data-testid="board-scene-grid"]');
+    const z = s.zoom.value * (window.devicePixelRatio || 1);
+    const d = c.getContext("2d").getImageData(Math.round((x + s.scrollX) * z) - 4, Math.round((y + s.scrollY) * z) - 4, 8, 8).data;
+    const a = [];
+    for (let i = 3; i < d.length; i += 4) a.push(d[i]);
+    return { min: Math.min(...a), max: Math.max(...a), mean: a.reduce((p, q) => p + q, 0) / a.length };
+  }, [bx, by]);
+
+const calls = (page, cmd) => page.evaluate((c) => window.__harness.sight.calls.filter(([k]) => k === c).map(([, a]) => a), cmd);
+const nodeOf = async (app, id) => JSON.parse(await app.file(PATH)).nodes.find((n) => n.id === id);
+
+for (const size of [null, { width: 390, height: 844 }]) {
+  test.describe(size ? "on a phone" : "on a desktop", () => {
+    if (size) test.use({ viewport: size, hasTouch: true });
+    const phone = size !== null;
+
+    test("a player's board draws covered, explored dimmed and hatched, in sight clear, and a ghost last seen", async ({ app, page }) => {
+      await furnish(app, "player");
+      // As the server serves her the scene: the right half covered, the top
+      // left quarter in sight, the bottom left explored; an orc last seen there.
+      const bits = await pack(page, (c) => c >= 10);
+      const sight = await pack(page, (c, r) => c < 10 && r < 10);
+      const fog = { v: 1, step: 20, cols: 20, rows: 20, bits, sight, ghosts: [{ id: "orc", x: 40, y: 260, w: 50, h: 50, face: { name: "Orc" } }] };
+      const s = scene({ vision: {}, fog });
+      delete s.verso.scene.map;
+      await openBoard(app, [s, HERO]);
+      await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.9 }, scrollX: 10, scrollY: 10 } }));
+      const ghost = page.getByTestId("board-ghost");
+      await expect(ghost).toHaveCount(1);
+      await expect(ghost).toHaveAccessibleName(/Visto por último: Orc|Last seen: Orc/);
+      await expect(ghost).toContainText(/Visto por último|Last seen/);
+      // Not picked nor moved: the pointer passes through it.
+      expect(await ghost.evaluate((e) => getComputedStyle(e).pointerEvents)).toBe("none");
+      // Covered solid, in sight clear, explored half dark with a hatch (not colour alone).
+      await expect.poll(async () => (await alphaAt(page, 325, 75)).mean, { timeout: 8000 }).toBeGreaterThan(250);
+      expect((await alphaAt(page, 75, 75)).max).toBeLessThan(60);
+      const explored = await alphaAt(page, 75, 325);
+      expect(explored.mean).toBeGreaterThan(90);
+      expect(explored.mean).toBeLessThan(245);
+      expect(explored.max - explored.min).toBeGreaterThan(40);
+      // Her words, made only of what was served.
+      await expect(page.getByTestId("board-fog-status")).toContainText(/Visto por último: Orc|Last seen: Orc/);
+      await expect(page.getByTestId("board-fog-status")).toContainText(/à vista Heroin|in sight Heroin/);
+      // Nothing of the game master's.
+      await expect(page.getByTestId("board-vision-view")).toHaveCount(0);
+      await expect(page.getByTestId("board-tool-fog")).toHaveCount(0);
+    });
+
+    test("the game master's scene settings write the vision; a new scope is asked and told to the table first", async ({ app, page }) => {
+      await furnish(app, "owner");
+      await openBoard(app, [scene(), MAP, HERO]);
+      await app.select("cena");
+      await page.getByTestId("board-tool-scene").click();
+      await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
+      await page.getByTestId("board-scene-vision-on").check();
+      await page.getByTestId("board-scene-vision-scope").selectOption("party");
+      await page.getByTestId("board-scene-apply").click();
+      await expect.poll(async () => (await nodeOf(app, "cena")).verso.scene.vision, { timeout: 8000 }).toEqual({ scope: "party" });
+      expect(await calls(page, "table_sight_scope")).toEqual([]);
+      // Per token, live, no ghosts: who gains what is said before anything changes.
+      await app.select("cena");
+      await page.getByTestId("board-tool-scene").click();
+      await page.getByTestId("board-scene-vision-scope").selectOption("token");
+      await page.getByTestId("board-scene-vision-live").check();
+      await page.getByTestId("board-scene-vision-ghosts").uncheck();
+      await page.getByTestId("board-scene-apply").click();
+      const ask = page.getByTestId("board-scene-scope-ask");
+      await expect(ask).toContainText(/cada token recebe a memória dos jogadores que o movem|each token gets the memory of the players who move it/);
+      await expect(ask).toContainText(/não pode ser tomado de volta|cannot be taken back/);
+      await page.getByTestId("board-scene-scope-yes").click();
+      await expect.poll(async () => (await nodeOf(app, "cena")).verso.scene.vision, { timeout: 8000 }).toEqual({ scope: "token", live: true, ghosts: "off" });
+      expect((await calls(page, "table_sight_scope")).map((a) => a.to)).toEqual(["token"]);
+      // Off: the key goes.
+      await app.select("cena");
+      await page.getByTestId("board-tool-scene").click();
+      await page.getByTestId("board-scene-vision-on").uncheck();
+      await page.getByTestId("board-scene-apply").click();
+      await expect.poll(async () => (await nodeOf(app, "cena")).verso.scene.vision, { timeout: 8000 }).toBeUndefined();
+    });
+
+    test("the token's dialog writes its vision, and leaves it out at the defaults", async ({ app, page }) => {
+      await furnish(app, "owner");
+      await openBoard(app, [scene(), MAP, HERO]);
+      await app.select("t1");
+      await page.getByTestId("board-tool-token").click();
+      const dialog = page.getByTestId("board-token-dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByTestId("board-token-vision")).toContainText(/Alcance \(ft\)|Range \(ft\)/);
+      await page.getByTestId("board-token-vision-range").fill("30");
+      await page.getByTestId("board-token-vision-angle").fill("90");
+      await page.getByTestId("board-token-vision-facing").fill("180");
+      await page.getByTestId("board-token-apply").click();
+      await expect.poll(async () => (await nodeOf(app, "t1")).verso.token.vision, { timeout: 8000 }).toEqual({ range: 30, angle: 90, facing: 180 });
+      await app.select("t1");
+      await page.getByTestId("board-tool-token").click();
+      await page.getByTestId("board-token-vision-range").fill("");
+      await page.getByTestId("board-token-vision-angle").fill("360");
+      await page.getByTestId("board-token-apply").click();
+      await expect.poll(async () => (await nodeOf(app, "t1")).verso.token.vision, { timeout: 8000 }).toBeUndefined();
+      expect((await nodeOf(app, "t1")).verso.token.name).toBe("Heroína");
+    });
+
+    test("the fog bar's ⋯ resets the fog and forgets the explored, each asked first", async ({ app, page }) => {
+      await furnish(app, "owner");
+      await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
+      if (phone) {
+        await page.locator(".pane.focused .phone-title").click();
+        await page.locator('.phone-sheet-board [data-verb="fog"]').click();
+      } else {
+        await page.getByTestId("board-tool-fog").click();
+      }
+      await expect(page.getByTestId("board-fog")).toBeVisible();
+      await page.getByTestId("board-fog-more").click();
+      await page.getByTestId("board-fog-reset").click();
+      await expect(page.getByTestId("board-fog-clear-ask")).toContainText(/Os aparelhos ficam com o que já receberam|Devices keep what they already received/);
+      await page.getByTestId("board-fog-clear-yes").click();
+      await expect.poll(() => calls(page, "table_fog_reset")).toEqual([{ table: "Mundo", board: PATH, scene: "cena" }]);
+      await expect(page.getByTestId("board-vision-told")).toHaveText(/A névoa de Cripta foi reiniciada|The fog of Cripta was reset/);
+      await page.getByTestId("board-fog-more").click();
+      await page.getByTestId("board-fog-forget").click();
+      await page.getByTestId("board-fog-clear-no").click();
+      expect(await calls(page, "table_fog_forget")).toEqual([]);
+      await page.getByTestId("board-fog-more").click();
+      await page.getByTestId("board-fog-forget").click();
+      await page.getByTestId("board-fog-clear-yes").click();
+      await expect.poll(async () => (await calls(page, "table_fog_forget")).length).toBe(1);
+      await expect(page.getByTestId("board-vision-told")).toHaveText(/O explorado de Cripta foi esquecido|What was explored in Cripta was forgotten/);
+      // The players' sight, outlined for him, asked of the server; hidden and shown again.
+      await expect.poll(async () => (await calls(page, "table_sight_view")).some((a) => a.token === null)).toBe(true);
+      await page.getByTestId("board-fog-more").click();
+      await expect(page.getByTestId("board-fog-players-sight")).toHaveText(/Esconder a visão dos jogadores|Hide the players' sight/);
+      await page.getByTestId("board-fog-players-sight").click();
+      await page.getByTestId("board-fog-more").click();
+      await expect(page.getByTestId("board-fog-players-sight")).toHaveText(/Mostrar a visão dos jogadores|Show the players' sight/);
+    });
+
+    test("a token clicked shows only its sight and ghosts, one removable; Esc and See all go back", async ({ app, page }) => {
+      await furnish(app, "owner");
+      await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
+      await page.evaluate(() => window.__harness.sight.ghosts.set("Mundo/Cena.canvas\ncena", [{ id: "orc", x: 300, y: 300, w: 50, h: 50, name: "Orc", image: "" }]));
+      await app.select("t1");
+      const bar = page.getByTestId("board-vision-view");
+      await expect(bar).toContainText(/Vendo como Heroin|Seeing as Heroin/);
+      await expect(bar).toContainText(/1 fantasma|1 ghost/);
+      await expect.poll(async () => (await calls(page, "table_sight_view")).some((a) => a.token === "t1")).toBe(true);
+      await expect(page.locator('[data-testid="board-ghost"][data-ghost="orc"]')).toHaveCount(1);
+      await page.getByTestId("board-vision-ghost-remove-orc").click();
+      await expect.poll(async () => (await calls(page, "table_ghost_remove")).map((a) => a.token)).toEqual(["orc"]);
+      await expect(page.getByTestId("board-ghost")).toHaveCount(0);
+      await expect(bar).toContainText(/Nenhum fantasma|No ghosts/);
+      await page.keyboard.press("Escape");
+      await expect(bar).toHaveCount(0);
+      // Again, and "See all".
+      await app.select();
+      await app.select("t1");
+      await expect(page.getByTestId("board-vision-view")).toBeVisible();
+      await page.getByTestId("board-vision-see-all").click();
+      await expect(page.getByTestId("board-vision-view")).toHaveCount(0);
+    });
+  });
+}
