@@ -934,6 +934,21 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    master went on meanwhile (seen in the server's end-to-end test, which
    waits for her board to settle).
 
+   **As built (T10b, the refusal's reason, 2026-11-18).** A player's
+   annotation that lies, even in part, under the fog or outside her sight
+   was refused with the room's generic words. `board_sight::check_with` now
+   gives the reason `OUTSIDE_SIGHT` ("outside your sight") for an element of
+   hers that only the fog or her sight hides, and her window says (pt-BR /
+   EN) *"Você só pode desenhar onde enxerga: o que saía da sua visão foi
+   descartado."* / *"You can only draw where you can see: what reached
+   outside your sight was dropped."* (`board/annotateStrings.ts`). The words
+   name no position and no element, and nothing of what lies there: they say
+   only what her view already shows her. Every other refusal keeps its
+   words. Tests: `board_annotate_tests.rs` (fog over half the scene: a
+   stroke inside, one in the fog, one reaching into it), `tests_board_fog.rs`
+   (the real server's reason), `test/annotations.test.mjs`,
+   `e2e/board-annotations.spec.mjs`.
+
    **As built (T10c, 2026-11-17): a player who only sees the board
    annotates, and the players' annotations are free among them** (Status
    17's two answers of 2026-11-17: *"aceito sua recomendação"*, and *"os
@@ -2164,6 +2179,49 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    already *Does not see* for every player (read through `access_get`;
    unknown is asked). The map's loading notice is a readable notice in the
    middle of its card at the screen's size, whatever the zoom.
+
+   **As built (a board's first open, 2026-11-18).** *Measured* on a real
+   server (`verso serve --web`, release build, a copy of the test world;
+   Chromium on VM 104 over a link of about 5 MB/s; two maps of 2048 × 1536
+   PNG, 4.8 and 2.8 MB), seconds after Enter in the quick open, before →
+   after: game master, first visit, grid 2.7–2.9 → 2.8–2.9, maps 4.6–4.7 →
+   3.3–3.5; game master, module cached, grid 2.5–2.8 → 2.2–2.3, maps
+   4.8–5.1 → 2.7–3.6. *Where the time went:* the board's module (Excalidraw,
+   4.6 MB) was asked for only after the file was read, laid out and its room
+   joined, and its pt-BR words only after it had run (0.3 s more); no map
+   was asked for until the board was drawn and its card mounted (2.7 s); the
+   anchor's hash over plain HTTP held the window 0.5–0.7 s per map; each map
+   was decoded a second time for the grid's ink; the copy was a PNG (75–120
+   ms to make, 50–60 to decode, against 20 and 15 for a JPEG, a seventh of
+   the size); and the second map's download waited for a window busy
+   drawing the board (0.6–1.3 s after the first). *Built:* the module is
+   asked for as the board starts to load, its words beside it
+   (`boardLocale.ts`, out of `view.tsx`); `mapsEarly.ts` asks the core how
+   to draw each map as the file is read and keeps the answer for the card's
+   first ask, begins the copy of a map drawn whole once the module has come
+   (beside it, the two shared the line), the smallest first, and never for a
+   map the core cuts into tiles nor a file the folder does not list for
+   this window (a player's hidden map), so what a player is served is
+   unchanged; `pictureCopy.ts` (out of `leaves/board.ts`): the copy's worker
+   downloads a picture of the window's own server itself, one at a time, and
+   makes its copy at once, hands the bytes to the window for the hash
+   (`pictureBlobBy`: still one download; one it could not download is
+   downloaded by the window), keeps a 24 × 24 sample for the grid's ink
+   brightness (`mapLight.ts`) and makes an opaque picture's copy a JPEG; the
+   anchor's hash is read once the map's copy is made, without
+   `crypto.subtle`, in idle parts of 128 KB (an unknown hash still says
+   nothing: no false "realign"); the grid is painted as soon as the scenes
+   are read; `__VERSO_TEST__.boardOpen` (`openTimes.ts`) says when each step
+   happened, for tests and measures, never read by the app. A player's
+   fogged maps: her window asked the server for each scene's map one after
+   another and asked for no tile until every answer had come; every scene is
+   now asked at once and a scene's tiles are asked for as its answer comes
+   (`fogMapView.tsx`): her first tiles 3.6 → 3.2–3.4 s on a first visit,
+   3.1–3.6 → 2.7–3.0 s with the module cached; what she is served is the
+   server's answer, as before. *Remaining:* about 1.9–2.5 s to the board's
+   elements, which is the 4.6 MB module and the mount. `Cache-Control:
+   no-store` on `/f/` is left to the maintainer: a revalidating ETag with
+   `no-cache` would let a returning game master skip 7.6 MB.
 
 10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
     unlimited, `angle`; darkvision, item 11); walls stop it.
