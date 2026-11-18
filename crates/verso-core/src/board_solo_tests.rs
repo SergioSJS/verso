@@ -240,8 +240,11 @@ fn with_ghosts_off_none_is_kept() {
     assert!(v.ghosts.is_empty() && m.ghosts.is_empty() && m.served.is_empty());
 }
 
+/// Status 11 as decided 2026-11-18 (the maintainer: *"a névoa pintada
+/// vencer a visão não faz sentido"*): painted cover hides only what no
+/// token sees nor explored.
 #[test]
-fn the_painted_fog_wins_over_sight() {
+fn painted_cover_does_not_hide_what_the_party_sees() {
     let mut m = Memory::default();
     let w = World {
         // The room's east half painted over, the goblin under it.
@@ -251,13 +254,37 @@ fn the_painted_fog_wins_over_sight() {
     let v = explore(&w, &mut m);
     assert!(at(&v.insight, 800.0, 400.0), "in sight");
     assert!(
-        at(&v.covered, 800.0, 400.0),
-        "painted: covered all the same"
+        !at(&v.covered, 800.0, 400.0),
+        "in sight under the paint: shown"
     );
     assert!(!at(&v.covered, 300.0, 400.0));
     assert!(
-        !v.seen.contains(&"t-gob1".to_owned()),
-        "a token under the paint is not drawn"
+        v.seen.contains(&"t-gob1".to_owned()),
+        "a token in sight under the paint is drawn"
+    );
+    assert!(at(&v.covered, 1500.0, 400.0), "out of sight: covered");
+}
+
+/// What he painted revealed is shown out of sight, the map only; a scene
+/// with vision he never painted is covered out of sight.
+#[test]
+fn what_he_revealed_is_shown_out_of_sight_and_nothing_else() {
+    let mut m = Memory::default();
+    let v = explore(&World::default(), &mut m);
+    assert!(
+        at(&v.covered, 1500.0, 400.0),
+        "never painted: covered out of sight"
+    );
+    let w = World {
+        extra: vec![fog("f1", 1, json!(["rect", "reveal", 1100, 0, 900, 768]))],
+        ..World::default()
+    };
+    let v = explore(&w, &mut Memory::default());
+    assert!(!at(&v.insight, 1500.0, 400.0), "out of sight");
+    assert!(!at(&v.covered, 1500.0, 400.0), "revealed: shown");
+    assert!(
+        !v.seen.iter().any(|s| s == "t-gob2"),
+        "a token there only in sight"
     );
 }
 

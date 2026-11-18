@@ -21,24 +21,31 @@
 //! limit; a range of 0 sees nothing. Never served (`canvas_token`).
 //! `darkvision` is T13's (item 11): read there, ignored here.
 //!
-//! **What a player is shown** (Status 11, decided 2026-11-17: *shown = not
-//! painted-covered and (in sight or explored)*), worked out per viewer by
+//! **What a player is shown** (Status 11, decided 2026-11-18 by the
+//! maintainer, replacing 2026-11-17's *painted fog wins over sight*: *"a
+//! névoa pintada vencer a visão não faz sentido"*): *shown = in sight now
+//! or explored or what the game master's painted fog leaves revealed*;
+//! painted cover hides only what no token sees nor explored. A scene with
+//! vision that he never painted starts covered (`Fogs::of_seen`), so out of
+//! sight only what he painted revealed is shown. Worked out per viewer by
 //! the server into [`Eyes`] and applied by the projection (`board_fog`'s
 //! `Fogs::of_seen`):
 //!
-//! - the scene's squares served uncovered: not painted, and in sight or
-//!   explored (the map's tiles are masked by the same squares, item 9);
-//! - a token (not her own): only while its centre's square is in sight now
-//!   and it touches no painted square — explored keeps the map, never a
-//!   token (Q18); a token that leaves her sight leaves a **ghost**;
+//! - the scene's squares served uncovered: in sight, explored, or not
+//!   painted (the map's tiles are masked by the same squares, item 9;
+//!   [`covered_of`]);
+//! - a token (not her own): only while its centre's square is in sight now,
+//!   painted or not — explored keeps the map, never a token (Q18), nor does
+//!   an area he revealed; a token that leaves her sight leaves a **ghost**;
 //! - a players' annotation (T10b's, the server's author stamp): while it lies
 //!   wholly in what she is shown (sight or explored);
 //! - anything else of the game master's in the scene: only while it lies
-//!   wholly in sight now (item 15: an explored area serves nothing that may
-//!   have changed since);
+//!   wholly in sight now, painted or not (item 15: an explored area serves
+//!   nothing that may have changed since);
 //! - with no eyes (a path that does not ask the server for them: a share's
 //!   reader, a link, the index, a version of the past) nothing of a scene
-//!   with vision but its own node (fails closed).
+//!   with vision but its own node and the map he painted revealed (fails
+//!   closed: no sight, no memory).
 //!
 //! **Ghosts** ([`Ghost`]): a token's id, its box where it was last served
 //! (relative to the scene's corner) and its public face frozen then (name,
@@ -564,11 +571,11 @@ impl Eyes {
 pub struct Seen {
     /// The painted squares (1 is covered).
     pub painted: Arc<Made>,
-    /// Covered for this viewer: painted, or neither in sight nor explored —
-    /// what the scene's node and its tiles are served as.
+    /// Covered for this viewer: painted and neither in sight nor explored —
+    /// what the scene's node and its tiles are served as ([`covered_of`]).
     pub covered: Arc<Made>,
-    /// Painted, or not in sight now: what an element of the game master's
-    /// must not touch.
+    /// Not in sight now: what an element of the game master's must not
+    /// touch (painted or not, Status 11 as decided 2026-11-18).
     pub strict: Bits,
     /// In sight now (empty with no view).
     pub insight: Bits,
@@ -597,12 +604,9 @@ pub fn seen(view: Option<&Arc<SceneView>>, painted: &Arc<Made>) -> Arc<Seen> {
             &[][..],
         ),
     };
-    let mut covered = shown;
-    covered.not();
-    covered.or(&painted.bits);
+    let covered = covered_of(&painted.bits, &shown);
     let mut strict = insight.clone();
     strict.not();
-    strict.or(&painted.bits);
     let mut out = served(&ra, &covered);
     if let Some(o) = out.as_object_mut() {
         if insight.any() {
@@ -637,6 +641,16 @@ pub fn seen(view: Option<&Arc<SceneView>>, painted: &Arc<Made>) -> Arc<Seen> {
         });
     }
     seen
+}
+
+/// The squares covered to a viewer shown `shown` (in sight or explored) of
+/// a scene painted `painted` (Status 11, decided 2026-11-18): painted and
+/// not shown — painted cover never hides what a token sees or saw.
+#[must_use]
+pub fn covered_of(painted: &Bits, shown: &Bits) -> Bits {
+    let mut c = painted.clone();
+    c.clear_where(shown);
+    c
 }
 
 /// Whether the element `v` is a players' annotation (T10b): the server's

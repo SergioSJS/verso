@@ -913,8 +913,8 @@ pub struct SceneFog {
     pub rect: Rect,
     /// The map node the scene names (`verso.scene.map`).
     pub map: Option<String>,
-    /// The squares covered for the viewer: the painted fog, and in a scene
-    /// with vision (T12) what is neither in sight nor explored.
+    /// The squares covered for the viewer: the painted fog; in a scene with
+    /// vision (T12) only where it is neither in sight nor explored.
     pub made: Arc<Made>,
     /// A scene with vision (ADR 0121 T12): its painted fog and the viewer's
     /// sight laid on it (`board_vision::seen`).
@@ -1168,17 +1168,16 @@ impl Fogs {
             let c = shape.centre();
             let home = c[0] >= r[0] && c[0] <= r[2] && c[1] >= r[1] && c[1] <= r[3];
             if token && home {
-                // A token: its centre's square in sight now, no painted
-                // square touched (explored keeps the map, never a token).
-                let in_sight = crate::board_vision::square_at(ra, c)
+                // A token: its centre's square in sight now, painted or not
+                // (decided 2026-11-18); explored keeps the map, never a token.
+                return !crate::board_vision::square_at(ra, c)
                     .is_some_and(|(col, row)| seen.insight.get(col, row));
-                return !in_sight || touches_bits(ra, &seen.painted.bits, r, &shape);
             }
             if annotation {
                 // A players' annotation: wholly in what she is shown.
                 return touches(s, &shape);
             }
-            // The game master's: wholly in sight now.
+            // The game master's: wholly in sight now, painted or not.
             touches_bits(ra, &seen.strict, r, &shape)
         })
     }

@@ -24,7 +24,7 @@
 //! - **Explore** ([`Ask::Explore`]): in sight is the union of the party's
 //!   sights; explored grows by it; ghosts by the server's rules
 //!   (`table_sight`): a token not of the party, served (its centre's square
-//!   in sight, no painted square touched, not secret) that leaves sight
+//!   in sight, painted or not, not secret) that leaves sight
 //!   leaves a ghost — its box relative to the scene and its face (its
 //!   public face, else its note's name) — gone when its place is in sight
 //!   again; a scene whose `vision.ghosts` is `"off"` keeps none.
@@ -33,8 +33,10 @@
 //!   memory and ghosts when it is of the party, none otherwise; nothing
 //!   written.
 //!
-//! What is covered is what a player would be covered (Status 11): painted,
-//! or neither in sight nor explored — the painted fog wins over sight.
+//! What is covered is what a player would be covered (Status 11, decided
+//! 2026-11-18): painted and neither in sight nor explored — painted cover
+//! never hides what the party sees or saw; a scene with vision he never
+//! painted starts covered, so out of sight only what he revealed shows.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -42,7 +44,7 @@ use std::sync::Arc;
 use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
-use crate::board_fog::{Bits, Fogs, MOST_SIDE, Raster, Rect, bits_text, shape_of, touches_bits};
+use crate::board_fog::{Bits, Fogs, MOST_SIDE, Raster, Rect, bits_text};
 use crate::board_move::Scene;
 use crate::board_vision::{Ghost, TokenAt, VisionScene, scenes_of};
 
@@ -263,21 +265,13 @@ fn centre(r: &Rect) -> [f64; 2] {
 }
 
 /// Whether a token is served to one whose sight is `insight`: its centre's
-/// square in sight, no painted square touched, not secret (`table_sight`'s
-/// rule; a face is not asked, the player being the game master).
-fn served(sc: &VisionScene, t: &TokenAt, insight: &Bits, painted: &Bits) -> bool {
-    if t.secret {
-        return false;
-    }
-    let in_sight = sc
-        .square_at(centre(&t.rect))
-        .is_some_and(|(c, r)| insight.get(c, r));
-    if !in_sight {
-        return false;
-    }
-    let r = &t.rect;
-    let place = json!({ "x": r[0], "y": r[1], "width": r[2] - r[0], "height": r[3] - r[1] });
-    shape_of(&place).is_none_or(|sh| !touches_bits(&sc.raster, painted, &sc.rect, &sh))
+/// square in sight, painted or not, not secret (`table_sight`'s rule; a
+/// face is not asked, the player being the game master).
+fn served(sc: &VisionScene, t: &TokenAt, insight: &Bits) -> bool {
+    !t.secret
+        && sc
+            .square_at(centre(&t.rect))
+            .is_some_and(|(c, r)| insight.get(c, r))
 }
 
 /// The squares of `tokens`' sights put together, doors as the file says.
@@ -370,7 +364,7 @@ pub fn view(
     let others: Vec<&TokenAt> = sc
         .tokens
         .iter()
-        .filter(|t| !drawn(t) && served(&sc, t, &insight, &painted))
+        .filter(|t| !drawn(t) && served(&sc, t, &insight))
         .collect();
     let seen_now: HashSet<&str> = others.iter().map(|t| t.id.as_str()).collect();
     let seen: Vec<String> = sc
@@ -399,9 +393,7 @@ pub fn view(
     } else {
         Vec::new()
     };
-    let mut covered = explored;
-    covered.not();
-    covered.or(&painted);
+    let covered = crate::board_vision::covered_of(&painted, &explored);
     Ok(SoloView {
         scene: sc.id.clone(),
         raster: ra,

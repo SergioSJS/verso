@@ -122,7 +122,9 @@ impl super::Fogs {
 
     /// [`Self::of`] for a viewer whose sight the server worked out
     /// (`eyes`, ADR 0121 T12): a scene with vision is covered where it is
-    /// painted or neither in sight nor explored.
+    /// painted and neither in sight nor explored (Status 11, decided
+    /// 2026-11-18); its painted fog starts covered, so out of sight only
+    /// what the game master painted revealed is shown.
     pub fn of_seen<'a>(
         els: impl Iterator<Item = (&'a str, &'a Value)>,
         eyes: &crate::board_vision::Eyes,
@@ -203,8 +205,14 @@ impl super::Fogs {
             let mut read = read.unwrap_or_default();
             let whole = every || read.bad || read.numbers > MOST_NUMBERS;
             let null = Value::Null;
-            // Covered whole: a start that is no served fog (`start_of`).
-            let start = if whole { Some(&null) } else { start };
+            // Covered whole: a start that is no served fog (`start_of`). A
+            // scene with vision and no start begins covered too: out of
+            // sight only what he painted revealed is shown (2026-11-18).
+            let start = if whole || (sees && start.is_none()) {
+                Some(&null)
+            } else {
+                start
+            };
             if whole {
                 read.items.clear();
             }

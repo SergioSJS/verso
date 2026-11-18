@@ -443,3 +443,132 @@ fn who_sees_through_a_token_is_its_vision_who_and_fails_closed() {
     let chosen = Through::Chosen(vec!["ana".to_owned()]);
     assert!(ana(&chosen, false) && !chosen.lets("bia", true));
 }
+
+/// [`board`] with the fog items `ops` laid on its scene, in their order.
+fn painted(ops: &[Value]) -> Value {
+    let mut c = board();
+    let items: Vec<Value> = ops
+        .iter()
+        .enumerate()
+        .map(|(i, op)| {
+            json!({ "id": format!("zqfog{i}"), "type": "rectangle", "x": 0, "y": 0, "width": 8, "height": 8,
+                "version": 1, "versionNonce": 1, "isDeleted": false, "locked": true, "opacity": 0,
+                "customData": { "verso": { "fog": { "of": "s", "n": i + 1, "op": op } } } })
+        })
+        .collect();
+    c["verso"] = json!({ "drawing": items });
+    c
+}
+
+/// The squares the scene's node is served covered, from the projection's
+/// text.
+fn served_covered(text: &str) -> Bits {
+    let node = text
+        .lines()
+        .find(|l| l.contains("\"vision\""))
+        .and_then(|l| serde_json::from_str::<Value>(l).ok())
+        .unwrap();
+    crate::board_fog::start_of(
+        Some(&node["customData"]["canvas"]["verso"]["scene"]["fog"]),
+        &raster(),
+    )
+}
+
+/// Status 11 as decided 2026-11-18 (the maintainer: *"a névoa pintada
+/// vencer a visão não faz sentido"*): painted cover does not hide what a
+/// token sees; it covers only what no token sees nor explored.
+#[test]
+fn painted_cover_does_not_hide_what_a_token_sees() {
+    let c = painted(&[json!(["all", "cover"])]);
+    let (s, text) = seen_as_ana(&c, &eyes(&c, false, None, vec![]));
+    let covered = served_covered(&text);
+    assert!(!covered.get(10, 25), "in sight under the paint: served");
+    assert!(
+        covered.get(80, 25),
+        "painted, not seen nor explored: covered"
+    );
+    assert_eq!(s.class.get("west"), Some(&Class::Open), "his card in sight");
+    assert_eq!(
+        s.class.get("zqmonster"),
+        Some(&Class::Gone),
+        "behind the wall"
+    );
+    assert_eq!(s.class.get("zqcardeast"), Some(&Class::Gone));
+    assert!(
+        !text.contains("zqvulto") && !text.contains("zqeast"),
+        "{text}"
+    );
+    // The door opened: the monster under the paint, in sight, is served.
+    let (s, _) = seen_as_ana(&c, &eyes(&c, true, None, vec![]));
+    assert_eq!(s.class.get("zqmonster"), Some(&Class::Open));
+    // Explored under the paint: the map served, never a token nor his card.
+    let ra = raster();
+    let mut explored = Bits::new(ra.cols, ra.rows, false);
+    for r in 0..ra.rows {
+        explored.fill(r, 51, ra.cols - 1, true);
+    }
+    let (s, text) = seen_as_ana(&c, &eyes(&c, false, Some(&explored), vec![]));
+    assert!(
+        !served_covered(&text).get(80, 25),
+        "explored under the paint"
+    );
+    assert_eq!(s.class.get("zqmonster"), Some(&Class::Gone));
+    assert_eq!(s.class.get("zqcardeast"), Some(&Class::Gone));
+}
+
+/// What the game master painted revealed is shown out of sight — the map;
+/// a token there only in sight, his card only in sight (item 15).
+#[test]
+fn what_he_revealed_is_shown_out_of_sight_the_map_only() {
+    let c = painted(&[
+        json!(["all", "cover"]),
+        json!(["rect", "reveal", 408, 0, 392, 400]),
+    ]);
+    let (s, text) = seen_as_ana(&c, &eyes(&c, false, None, vec![]));
+    let covered = served_covered(&text);
+    assert!(!covered.get(80, 25), "revealed, out of sight: served");
+    assert!(!covered.get(10, 25), "in sight");
+    assert_eq!(
+        s.class.get("zqmonster"),
+        Some(&Class::Gone),
+        "no sight, no token"
+    );
+    assert_eq!(
+        s.class.get("zqcardeast"),
+        Some(&Class::Gone),
+        "his card: sight only"
+    );
+    assert_eq!(
+        s.class.get("noteeast"),
+        Some(&Class::Open),
+        "an annotation in what is shown"
+    );
+    // With no eyes (a reader), the revealed map and nothing else.
+    let (s, text) = seen_as_ana(&c, &Eyes::none());
+    let covered = served_covered(&text);
+    assert!(
+        !covered.get(80, 25) && covered.get(10, 25),
+        "only what he revealed"
+    );
+    for id in ["zqmonster", "zqcardeast", "west", "m"] {
+        assert_eq!(s.class.get(id), Some(&Class::Gone), "{id}");
+    }
+}
+
+/// A scene with vision that he never painted starts covered (`Fogs::of_seen`):
+/// out of sight and not explored, nothing of its map is served — the same
+/// as before 2026-11-18; only what he painted revealed is shown out of sight.
+#[test]
+fn a_scene_with_vision_never_painted_is_covered_out_of_sight() {
+    for c in [board(), painted(&[json!(["rect", "cover", 0, 0, 40, 40])])] {
+        let (_, text) = seen_as_ana(&c, &eyes(&c, false, None, vec![]));
+        let covered = served_covered(&text);
+        assert!(covered.get(80, 25), "out of sight, never revealed");
+        assert!(!covered.get(10, 25), "in sight");
+        let (_, text) = seen_as_ana(&c, &Eyes::none());
+        assert_eq!(
+            served_covered(&text).count(),
+            (raster().cols * raster().rows) as usize
+        );
+    }
+}

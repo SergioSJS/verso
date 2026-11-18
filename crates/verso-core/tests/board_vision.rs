@@ -261,3 +261,101 @@ fn measured_door_toggle_and_twenty_tokens() {
         );
     }
 }
+
+/// What a player is shown laid on the painted fog (Status 11, decided
+/// 2026-11-18: painted cover never hides sight): the dungeon's scene with
+/// vision, his "cover all" and a room revealed, 20 party tokens' sight and
+/// an explored half; 200 tokens and cards tested against it. The fog of
+/// the scene read and laid on her view (`Fogs::of_seen`, the node served),
+/// then every element asked (`Fogs::hides`), a fresh view each round (no
+/// kept answer).
+#[test]
+#[ignore = "a measurement, run by hand"]
+fn measured_seen_laid_on_the_painted_fog() {
+    use verso_core::board_fog::Fogs;
+    use verso_core::board_vision::{Eyes, SceneView};
+    let scene = dungeon();
+    let walls = Walls::of(&scene);
+    let ra = Raster::of(&scene.rect).unwrap();
+    let side = 100.0 * CELL;
+    let mut party = Bits::new(ra.cols, ra.rows, false);
+    for i in 0..20 {
+        let o = [
+            (f64::from(i % 5) * 10.0 + 4.5) * CELL,
+            (f64::from(i / 5) * 10.0 + 6.5) * CELL,
+        ];
+        if let Some(p) = sight_of(&walls, &ra, &reach(o, Some(12.0)), &|_| false) {
+            p.or_into(&mut party);
+        }
+    }
+    let mut explored = Bits::new(ra.cols, ra.rows, false);
+    for r in 0..ra.rows / 2 {
+        explored.fill(r, 0, ra.cols - 1, true);
+    }
+    let node = |id: &str, n: Value| {
+        json!({ "id": id, "type": "embeddable", "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
+            "customData": { "canvas": n } })
+    };
+    let mut els: Vec<(String, Value)> = vec![(
+        "s".to_owned(),
+        node(
+            "s",
+            json!({ "id": "s", "type": "group", "x": 0, "y": 0, "width": side, "height": side,
+                "verso": { "scene": { "version": 1, "vision": {} } } }),
+        ),
+    )];
+    for (i, op) in [
+        json!(["all", "cover"]),
+        json!(["rect", "reveal", 0, 0, 700, 700]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        els.push((
+            format!("f{i}"),
+            json!({ "id": format!("f{i}"), "type": "rectangle", "x": 0, "y": 0, "width": 8, "height": 8,
+                "version": 1, "versionNonce": 1, "locked": true, "opacity": 0,
+                "customData": { "verso": { "fog": { "of": "s", "n": i + 1, "op": op } } } }),
+        ));
+    }
+    let mut rng = Lcg(7);
+    for i in 0..200 {
+        let (x, y) = (rng.next() * (side - 70.0), rng.next() * (side - 70.0));
+        let id = format!("e{i}");
+        let n = if i % 2 == 0 {
+            json!({ "id": id, "type": "file", "file": "M.md", "x": x, "y": y, "width": 70, "height": 70,
+                "verso": { "token": { "name": "M" } } })
+        } else {
+            json!({ "id": id, "type": "text", "text": "c", "x": x, "y": y, "width": 140, "height": 70 })
+        };
+        els.push((id.clone(), node(&id, n)));
+    }
+    let rounds = 50;
+    let mut fog = Duration::ZERO;
+    let mut asked = Duration::ZERO;
+    let mut hidden = 0;
+    for _ in 0..rounds {
+        let mut eyes = Eyes::default();
+        eyes.scenes.insert(
+            "s".to_owned(),
+            Arc::new(SceneView::new(party.clone(), Some(&explored), vec![])),
+        );
+        let t = Instant::now();
+        let fogs = Fogs::of_seen(els.iter().map(|(id, v)| (id.as_str(), v)), &eyes);
+        fog += t.elapsed();
+        let t = Instant::now();
+        hidden = els
+            .iter()
+            .filter(|(id, v)| fogs.hides(id, v, false))
+            .count();
+        asked += t.elapsed();
+    }
+    println!(
+        "seen on the painted fog ({} × {} squares): the fog read and laid on her view {:?} a round, \
+         200 elements asked {:?} a round ({hidden} hidden)",
+        ra.cols,
+        ra.rows,
+        fog / rounds,
+        asked / rounds
+    );
+}
