@@ -2657,8 +2657,12 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     else fitted, and *Preparar* hands its camera back. *P0-6* the decided
     (a): a table player (`tokens.seat()` is "player" at a table) opening a
     board with a scene lands in Jogar on the scene of a token she moves,
-    else the first, once per board opened; one line of help the first time
-    (this browser's memory only). *P0-7*: the game master's veil at one
+    else the first, once per board opened, the camera on her token (at
+    least 44 px across, held on the scene); one line of help the first time
+    (this browser's memory only). Found and fixed on the real server: a
+    fogged map's tile that came after the wanted list was worked out again
+    was dropped (`fogMapView.tsx`), so a player's Play showed her revealed
+    room blank until the camera moved. *P0-7*: the game master's veil at one
     fixed strength (0.62) with a stronger hatch, on the board and in Jogar;
     in Jogar a token under his painted fog is dimmed, outlined dashed and
     said *sob névoa* (plate, panel, screen reader), the bar says the count
