@@ -7,13 +7,17 @@
 // Pure: numbers in, pixels out. What is served is unchanged — the squares,
 // the tiles blanked under them by the server; only how their edge is drawn:
 //
-// - each kind's squares (covered; explored) are grown by `GROW` pixels and
-//   then blurred by a tent of `BLUR` pixels each side, `GROW > BLUR`: every
-//   pixel of a served square, and the pixel round it, stays exactly as
-//   opaque as before (the picture is then scaled up smoothly, and a scaled
-//   pixel mixes at most its neighbours within one). The feather falls on
-//   the side in sight only, about one fine square wide: it may shade a
-//   little of what is clear, never lighten what is covered;
+// - each kind's squares (covered; explored) are blurred, both sides, by a
+//   bell about a square wide (`SIGMA`), and the blur read
+//   through a soft step from `LOW` to `HIGH`: the edge then runs along the
+//   middle of a staircase of squares, not round its corners (2026-11-18:
+//   the round edge of a token's sight showed its steps in the Torre under
+//   the earlier feather of half a square — a straight edge was soft, a
+//   round one stepped; the steps now move by a twentieth of a square). Every
+//   pixel of a served square of the kind, and the pixel round it (what a
+//   smooth scale mixes in), stays exactly as opaque as before: the fade
+//   falls on the side in sight only, it may shade a little of what is clear
+//   (at most two squares from it), never lighten what is covered;
 // - a square's pixels depend only on the 5 × 5 squares round it: away from
 //   any edge a square is one value (filled, or left clear), and on an edge
 //   its pixels are looked up by the pattern of its neighbours, worked out
@@ -23,10 +27,11 @@
 // The picture has one pixel more on each side, a copy of its edge, so that
 // smoothing never mixes in the transparent outside (drawn with `drawMask`).
 
-/** Pixels each kind's squares are grown by, and blurred by, per pixels a
- *  square gets (`k`: 4, or 2 on a very large scene). */
-const GROW: Record<number, number> = { 4: 3, 2: 2, 1: 1 };
-const BLUR: Record<number, number> = { 4: 2, 2: 1, 1: 0 };
+/** The bell's width (its sigma) in squares, and the soft step the blur is
+ *  read through: under `LOW` clear, over `HIGH` as the kind. */
+const SIGMA = 1;
+const LOW = 0.02;
+const HIGH = 0.3;
 /** The squares round a square its pixels depend on, each side. */
 const RING = 2;
 const SIDE = 2 * RING + 1;
@@ -36,10 +41,30 @@ const patches = new Map<number, Map<number, Uint8Array>>();
 /** Patterns kept at most per `k` (a few thousand in practice). */
 const MOST = 1 << 16;
 
-function tent(r: number): number[] {
+/** Per `k`: how much of the bell round pixel `x` (of a square's `k`) falls
+ *  on the square `dx` squares across (`x * 5 + dx + 2`), the bell cut at
+ *  two squares (what the 5 × 5 pattern holds). */
+const shares = new Map<number, Float64Array>();
+function sharesOf(k: number): Float64Array {
+  const kept = shares.get(k);
+  if (kept) return kept;
+  const reach = RING * k;
+  const s = SIGMA * k;
   const w: number[] = [];
-  for (let i = -r; i <= r; i++) w.push(r + 1 - Math.abs(i));
-  return w;
+  let sum = 0;
+  for (let i = -reach; i <= reach; i++) {
+    const v = Math.exp(-(i * i) / (2 * s * s));
+    w.push(v);
+    sum += v;
+  }
+  const out = new Float64Array(k * SIDE);
+  for (let x = 0; x < k; x++)
+    for (let i = -reach; i <= reach; i++) {
+      const dx = Math.floor((x + i) / k);
+      if (dx >= -RING && dx <= RING) out[x * SIDE + dx + RING]! += w[i + reach]! / sum;
+    }
+  shares.set(k, out);
+  return out;
 }
 
 /** The pixels of a square whose 5 × 5 neighbourhood is `bits` (bit
@@ -49,43 +74,23 @@ export function patchOf(bits: number, k: number): Uint8Array {
   if (!byK) patches.set(k, (byK = new Map()));
   const kept = byK.get(bits);
   if (kept) return kept;
-  const g = GROW[k] ?? 1;
-  const b = BLUR[k] ?? 0;
   const on = (dx: number, dy: number): boolean => ((bits >> ((dx + RING) * SIDE + dy + RING)) & 1) === 1;
   const sq = (u: number): number => Math.floor(u / k);
-  // Grown: a pixel is on when any on square lies within `g` pixels of it.
-  const n = k + 2 * b;
-  const grown = new Uint8Array(n * n);
-  for (let y = 0; y < n; y++) {
-    const py = y - b;
-    const y0 = sq(py - g);
-    const y1 = sq(py + g);
-    for (let x = 0; x < n; x++) {
-      const px = x - b;
-      const x0 = sq(px - g);
-      const x1 = sq(px + g);
-      let hit = 0;
-      for (let dy = y0; dy <= y1 && !hit; dy++) for (let dx = x0; dx <= x1; dx++) if (on(dx, dy)) { hit = 1; break; }
-      grown[y * n + x] = hit;
-    }
-  }
-  // Blurred by a tent, across then down; every weight an integer, so all on
-  // is exactly 255.
-  const w = tent(b);
-  const sum = w.reduce((p, q) => p + q, 0);
-  const across = new Uint32Array(n * k);
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < k; x++) {
-      let s = 0;
-      for (let i = 0; i < w.length; i++) s += w[i]! * grown[y * n + x + i]!;
-      across[y * k + x] = s;
-    }
+  const share = sharesOf(k);
   const out = new Uint8Array(k * k);
   for (let y = 0; y < k; y++)
     for (let x = 0; x < k; x++) {
-      let s = 0;
-      for (let i = 0; i < w.length; i++) s += w[i]! * across[(y + i) * k + x]!;
-      out[y * k + x] = Math.round((255 * s) / (sum * sum));
+      // A pixel next to a square of the kind (and one in it) stays as the kind.
+      let near = false;
+      for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (on(sq(x + dx), sq(y + dy))) { near = true; break; }
+      if (near) {
+        out[y * k + x] = 255;
+        continue;
+      }
+      let b = 0;
+      for (let dx = -RING; dx <= RING; dx++) for (let dy = -RING; dy <= RING; dy++) if (on(dx, dy)) b += share[x * SIDE + dx + RING]! * share[y * SIDE + dy + RING]!;
+      const u = Math.min(1, Math.max(0, (b - LOW) / (HIGH - LOW)));
+      out[y * k + x] = Math.round(255 * u * u * (3 - 2 * u));
     }
   if (byK.size >= MOST) byK.clear();
   byK.set(bits, out);

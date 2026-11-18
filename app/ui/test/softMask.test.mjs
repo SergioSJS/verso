@@ -3,7 +3,8 @@
 // covered is never drawn lighter — every pixel of a covered square, and the
 // pixel round it (what smoothing mixes in), stays solid; explored stays at
 // least dimmed, its hatch kept; the feather falls on the clear side only,
-// about a square wide, and clear far from any edge stays clear.
+// about a square wide, and clear far from any edge stays clear; a round edge
+// (a token's sight) is drawn round, not stepped.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -96,13 +97,53 @@ describe("a viewer's squares drawn soft", () => {
     for (let r = 0; r < rows; r++) for (let q = 0; q < 5; q++) L[r * cols + q] = 1;
     const pic = soft.softPixels(cols, rows, L, 4);
     const row = Array.from({ length: 10 * 4 }, (_, x) => alphaOf(pic, x, 8));
-    assert.deepEqual(row.slice(0, 21), new Array(21).fill(255));
-    // A tent of two pixels each side over the edge grown by three: 227,
-    // 170, 85, 28, then clear — a square (four pixels) of feather.
-    assert.deepEqual(row.slice(21, 25), [227, 170, 85, 28]);
-    assert.deepEqual(row.slice(25), new Array(15).fill(0));
-    for (let x = 20; x < 25; x++) assert.ok(row[x] >= row[x + 1], "it only fades");
+    assert.deepEqual(row.slice(0, 22), new Array(22).fill(255));
+    // The bell's blur read through the soft step: 239, 154, 71, 21, 2, then
+    // clear — about a square and a quarter (five pixels) of fade.
+    assert.deepEqual(row.slice(22, 27), [239, 154, 71, 21, 2]);
+    assert.deepEqual(row.slice(27), new Array(13).fill(0));
+    for (let x = 20; x < 27; x++) assert.ok(row[x] >= row[x + 1], "it only fades");
   });
+
+  // Where a picture drawn smoothly (as drawMask scales it) is half covered,
+  // read between its pixels.
+  const half = (pic) => {
+    const px = (x, y) => alphaOf(pic, x, y);
+    return (x, y) => {
+      x -= 0.5;
+      y -= 0.5;
+      const [x0, y0] = [Math.floor(x), Math.floor(y)];
+      const [fx, fy] = [x - x0, y - y0];
+      return (px(x0, y0) * (1 - fx) + px(x0 + 1, y0) * fx) * (1 - fy) + (px(x0, y0 + 1) * (1 - fx) + px(x0 + 1, y0 + 1) * fx) * fy;
+    };
+  };
+
+  for (const [k, most] of [[4, 0.08], [2, 0.12]]) {
+    test(`a round edge of squares is drawn round, its steps under ${most} of a square (${k} pixels a square; the Torre, 2026-11-18)`, () => {
+      // A token's sight: a disc of 14 squares clear, covered round it.
+      const [n, R] = [40, 14];
+      const c = n / 2;
+      const L = new Uint8Array(n * n);
+      for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) if (Math.hypot(q + 0.5 - c, r + 0.5 - c) > R) L[r * n + q] = 1;
+      const a = half(soft.softPixels(n, n, L, k));
+      // The edge's distance from the middle every half degree, against its
+      // mean over ten degrees round it: the steps that are left.
+      const ds = [];
+      for (let t = 0; t < 360; t += 0.5) {
+        const [ux, uy] = [Math.cos((t * Math.PI) / 180), Math.sin((t * Math.PI) / 180)];
+        let d = 0;
+        while (a(c * k + ux * d, c * k + uy * d) < 128) d += 0.05;
+        ds.push(d);
+      }
+      let worst = 0;
+      for (let i = 0; i < ds.length; i++) {
+        let s = 0;
+        for (let j = -10; j <= 10; j++) s += ds[(i + j + ds.length) % ds.length];
+        worst = Math.max(worst, Math.abs(ds[i] - s / 21));
+      }
+      assert.ok(worst / k < most, `steps of ${(worst / k).toFixed(3)} of a square`);
+    });
+  }
 
   test("the edge is copied one pixel out, so smoothing never mixes the outside in", () => {
     const L = new Uint8Array([1, 0, 2, 1]);
