@@ -8,7 +8,7 @@
 // the players is dimmed, its ring dashed and an eye struck through beside
 // it (not colour alone); a thin line joins two linked points of one scene,
 // an arrow at the arrival when it is one-way; a point whose pair is in
-// another scene carries that scene's name ("→ Torre", "⇄ Torre" both ways,
+// another scene carries that scene's name ("→ Torre", "↔ Torre" both ways,
 // "← Cripta" for an arrival). A player is drawn only the points she is
 // served (the shown ones, with no destination): the disc alone.
 
@@ -147,7 +147,7 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
     // The name of the scene at the other end, when it is another.
     const q = p.to ? byId.get(p.to) : points.find((x) => x.to === p.id);
     if (!q || q.scene === p.scene) continue;
-    const mark = p.to === q.id ? (q.to === p.id ? "⇄" : "→") : "←";
+    const mark = p.to === q.id ? (q.to === p.id ? "↔" : "→") : "←";
     const text = `${mark} ${q.sceneName}`;
     ctx.font = `600 ${12 * dpr}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     const tw = ctx.measureText(text).width;
