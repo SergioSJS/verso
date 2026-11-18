@@ -80,6 +80,8 @@ export const ICO = {
   doorsOff: "M4 13.5V2.5h8v11M2.5 13.5h11M10 8h.01M2 2l12 12",
   /** Call everyone to this scene: a bell (the table bar). */
   call: "M4 11.5V7a4 4 0 0 1 8 0v4.5l1.5 1.5h-11zM6.5 13.5a1.5 1.5 0 0 0 3 0",
+  /** A teleport point: a staircase, and an arrow out (ADR 0121 item 21). */
+  teleport: "M2 14h3v-3h3v-3h3v-3h3M2.5 7.5 7 3M3.5 3H7v3.5",
 };
 
 export type ToolButtonProps = {

@@ -1,0 +1,110 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// What the teleport points say (ADR 0121 item 21, step T14), in both of the
+// interface's languages (ADR 0035): the game master's editor, the points'
+// names, and the line a viewer is told when a token arrives elsewhere.
+
+import { type Refusal, type Way } from "./teleportEdit";
+
+/** What the line under the bar says, by the moment. */
+export type TpHint = "first" | "second" | "picked";
+
+const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+
+const pt = {
+  tool: "Teleporte",
+  toolDesc: "Liga dois pontos: um token que termina o movimento num deles vai para o outro, na mesma cena ou em outra do board",
+  group: "Editor de pontos de teleporte",
+  help: "Setas movem a mira de uma célula. Enter ou Espaço põe um ponto onde a mira está, ou escolhe o ponto sob ela. Esc desiste de uma ligação pela metade, depois solta o ponto escolhido. Tab chega aos botões.",
+  hint: (k: TpHint, tap: boolean): string => {
+    const v = tap ? "Toque" : "Clique";
+    if (k === "first") return `${v} numa cena para pôr o primeiro ponto, ou num ponto para escolhê-lo.`;
+    if (k === "second") return `${v} onde ele leva: nesta cena ou em outra (mova e aproxime o board à vontade). Esc desiste.`;
+    return `${v} em outro lugar para começar uma nova ligação.`;
+  },
+  count: (n: number): string => (n === 0 ? "Nenhum ponto" : `${n} ${plural(n, "ponto", "pontos")}`),
+  oneWay: "Só ida",
+  oneWayTitle: "As novas ligações levam só do primeiro ponto ao segundo; o segundo é só chegada",
+  shown: "Visível aos jogadores",
+  shownTitle: "Os novos pontos aparecem para os jogadores (para onde levam, nunca)",
+  done: "Concluir",
+  cancel: "Desistir",
+  firstPlaced: (scene: string): string => `Primeiro ponto posto em ${scene}. Agora o ponto aonde ele leva.`,
+  linked: (a: string, b: string, oneWay: boolean): string => (a === b ? `Dois pontos ligados em ${a}${oneWay ? ", só ida" : ""}.` : `Pontos ligados: ${a} e ${b}${oneWay ? ", só ida" : ""}.`),
+  refused: (r: Refusal): string => (r === "wall" ? "Aqui há uma parede: ponha o ponto longe dela." : r === "taken" ? "Já há um ponto aqui." : "Esta cena já tem pontos demais (200)."),
+  outside: "Ponha o ponto dentro de uma cena.",
+  noScene: "O board não tem cena: faça uma cena primeiro.",
+  cancelled: "Ligação desfeita: nada foi gravado.",
+  removed: "Ponto removido.",
+  nowShown: "Agora visível aos jogadores.",
+  nowHidden: "Agora escondido dos jogadores.",
+  nowOneWay: "Agora só ida: deste ponto para o par.",
+  nowBoth: "Agora ida e volta.",
+  cursor: (scene: string): string => `Mira em ${scene}.`,
+  /** The picked point's balloon. */
+  point: "Ponto de teleporte",
+  describe: (way: Way, pair: string | null, shown: boolean): string => {
+    const where = way === "none" || !pair ? "sem par" : way === "both" ? `ida e volta com ${pair}` : way === "out" ? `leva a ${pair}` : `chegada vinda de ${pair}`;
+    return `${where}, ${shown ? "visível aos jogadores" : "escondido dos jogadores"}`;
+  },
+  makeOneWay: "Só ida daqui",
+  makeBoth: "Ida e volta",
+  relink: "Ligar a outro ponto",
+  relinkTitle: "O próximo clique põe o ponto aonde este leva",
+  remove: "Remover",
+  removeTitle: "Remove este ponto; o par fica, sem levar a lugar nenhum",
+  /** Where a point's pair is, on the board (another scene). */
+  pointsIn: (n: number, scene: string): string => (n === 0 ? "" : `${n} ${plural(n, "ponto", "pontos")} de teleporte em ${scene}.`),
+  /** A token went to another scene and the view went with it. */
+  arrived: (token: string, scene: string): string => `${token || "O token"} chegou a ${scene}`,
+};
+
+const en: typeof pt = {
+  tool: "Teleport",
+  toolDesc: "Links two points: a token whose move ends on one goes to the other, in the same scene or another of the board",
+  group: "Teleport points editor",
+  help: "Arrows move the crosshair one cell. Enter or Space puts a point where the crosshair is, or picks the point under it. Esc gives up a half-made link, then lets the picked point go. Tab reaches the buttons.",
+  hint: (k: TpHint, tap: boolean): string => {
+    const v = tap ? "Tap" : "Click";
+    if (k === "first") return `${v} in a scene to put the first point, or on a point to pick it.`;
+    if (k === "second") return `${v} where it leads: in this scene or another (pan and zoom the board freely). Esc gives up.`;
+    return `${v} somewhere else to start a new link.`;
+  },
+  count: (n: number): string => (n === 0 ? "No points" : `${n} ${plural(n, "point", "points")}`),
+  oneWay: "One-way",
+  oneWayTitle: "New links lead only from the first point to the second; the second is an arrival only",
+  shown: "Shown to players",
+  shownTitle: "New points are shown to the players (never where they lead)",
+  done: "Done",
+  cancel: "Give up",
+  firstPlaced: (scene: string): string => `First point put in ${scene}. Now the point it leads to.`,
+  linked: (a: string, b: string, oneWay: boolean): string => (a === b ? `Two points linked in ${a}${oneWay ? ", one-way" : ""}.` : `Points linked: ${a} and ${b}${oneWay ? ", one-way" : ""}.`),
+  refused: (r: Refusal): string => (r === "wall" ? "There is a wall here: put the point away from it." : r === "taken" ? "There is a point here already." : "This scene has too many points (200)."),
+  outside: "Put the point inside a scene.",
+  noScene: "The board has no scene: make a scene first.",
+  cancelled: "Link given up: nothing was written.",
+  removed: "Point removed.",
+  nowShown: "Now shown to the players.",
+  nowHidden: "Now hidden from the players.",
+  nowOneWay: "Now one-way: from this point to its pair.",
+  nowBoth: "Now both ways.",
+  cursor: (scene: string): string => `Crosshair in ${scene}.`,
+  point: "Teleport point",
+  describe: (way: Way, pair: string | null, shown: boolean): string => {
+    const where = way === "none" || !pair ? "no pair" : way === "both" ? `both ways with ${pair}` : way === "out" ? `leads to ${pair}` : `arrival from ${pair}`;
+    return `${where}, ${shown ? "shown to the players" : "hidden from the players"}`;
+  },
+  makeOneWay: "One-way from here",
+  makeBoth: "Both ways",
+  relink: "Link to another point",
+  relinkTitle: "The next click puts the point this one leads to",
+  remove: "Remove",
+  removeTitle: "Removes this point; its pair stays, leading nowhere",
+  pointsIn: (n: number, scene: string): string => (n === 0 ? "" : `${n} teleport ${plural(n, "point", "points")} in ${scene}.`),
+  arrived: (token: string, scene: string): string => `${token || "The token"} arrived at ${scene}`,
+};
+
+export type TeleportStrings = typeof pt;
+export const teleportStrings = (lang: string): TeleportStrings => (lang.startsWith("pt") ? pt : en);

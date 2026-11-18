@@ -41,6 +41,7 @@ import { type OverBox } from "./overlays";
 import { type BarTool } from "./barModel";
 import { navThrough } from "./boardNav";
 import { useOneTool } from "./useOneTool";
+import { useTeleports } from "./useTeleports";
 
 /** A map that cannot be read here (a player's, served as tiles): taken as
  *  a game map usually is, dark. */
@@ -175,6 +176,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // And the fog (`useFog.tsx`), under the walls; token vision over the fog.
   const fogDraw = useRef<Fog_["draw"] | null>(null);
   const visionDraw = useRef<Vision_["draw"] | null>(null);
+  // The teleport points (ADR 0121 item 21, T14): under the fog for a
+  // viewer who does not run the scene, over the walls for one who does.
+  const tpDraw = useRef<{ draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; over: boolean } | null>(null);
   const fogExtra = useRef<FogExtra | null>(null);
 
   // The grid and the badges, drawn for the view now; once a frame at most.
@@ -203,9 +207,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         .map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes, light: s.map ? (lightsRef.current.get(s.map.file) ?? DARK_MAP) : ground }));
       const ms = drawGrids(ctx, drawn, v, dpr);
       c.dataset["drawMs"] = ms.toFixed(2);
+      if (tpDraw.current && !tpDraw.current.over) tpDraw.current.draw(ctx, v, dpr);
       fogDraw.current?.(ctx, v, dpr);
       visionDraw.current?.(ctx, v, dpr);
       wallsDraw.current?.(ctx, v, dpr);
+      if (tpDraw.current?.over) tpDraw.current.draw(ctx, v, dpr);
       const rulers: DrawnRuler[] = [];
       const add = (r: Ruler, color: string): void => {
         const s = scenesRef.current.find((x) => x.id === r.scene && x.scene.grid && x.drift === "ok");
@@ -391,20 +397,23 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     });
   };
 
-  // The scene's node written back on its frame.
-  const write = (id: string, scene: Scene | null): void => {
+  // Scenes' nodes written back on their frames: one step of the history,
+  // however many (a teleport link changes both its scenes at once).
+  const writeMany = (changed: ReadonlyMap<string, Scene | null>): void => {
     const a = api.current;
-    if (!a) return;
+    if (!a || changed.size === 0) return;
     a.updateScene({
       elements: a.getSceneElementsIncludingDeleted().map((e) => {
-        if (e.id !== id) return e;
+        if (!changed.has(e.id)) return e;
         const node = nodeData(e as unknown as El);
         if (!node) return e;
-        return newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: withScene(node, scene) } } as never);
+        return newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: withScene(node, changed.get(e.id) ?? null) } } as never);
       }),
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
   };
+  // The scene's node written back on its frame.
+  const write = (id: string, scene: Scene | null): void => writeMany(new Map([[id, scene]]));
 
   // The walls and doors (ADR 0121 item 7, T8): the game master's editor, and what it draws.
   const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint, watch });
@@ -523,10 +532,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   };
   const ruler = canRule ? { label: ss.ruler, on: ruling, toggle: toggleRuler } : null;
 
+  // The teleport points (ADR 0121 item 21, T14): the editor and what is drawn.
+  const tp = useTeleports({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
+  tpDraw.current = tp;
   // The tools one at a time (2026-11-18): opening one closes the other,
   // whichever way it was opened; one opened from Play comes back to Play.
-  // A later tool (the teleport points) joins this list and the bar's `tools`.
-  const extraTools: BarTool[] = [];
+  const extraTools: BarTool[] = tp.tool ? [tp.tool] : [];
   const one = useOneTool([
     { id: "ruler", on: ruling, close: () => (setRuling(false), setMine(null)) },
     { id: "walls", on: walls.verb?.on === true, close: () => walls.verb?.toggle() },
@@ -631,6 +642,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       {vision.layer}
       {fog.layer}
       {walls.layer}
+      {tp.layer}
       {alignLayer}
     </>
   ) : null;
@@ -744,6 +756,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       if (walls.verb?.on) walls.verb.toggle();
       if (fog.verb?.on) fog.verb.toggle();
       if (ruling) toggleRuler();
+      if (tp.tool?.on) tp.tool.toggle();
     }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }), tool: toolFromPlay },
   };
 }

@@ -1,0 +1,197 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The teleport points drawn (ADR 0121 item 21, step T14), on the board's
+// canvas and on Play's, at one size on the screen whatever the zoom: a
+// violet disc with a staircase. For the game master, a point hidden from
+// the players is dimmed, its ring dashed and an eye struck through beside
+// it (not colour alone); a thin line joins two linked points of one scene,
+// an arrow at the arrival when it is one-way; a point whose pair is in
+// another scene carries that scene's name ("→ Torre", "⇄ Torre" both ways,
+// "← Cripta" for an arrival). A player is drawn only the points she is
+// served (the shown ones, with no destination): the disc alone.
+
+import { type BoardPoint } from "./teleportEdit";
+import type { ViewNow } from "./sceneDraw";
+import { ICO } from "./tools";
+
+/** What the editor adds: the point picked, the first end of a link being
+ *  made, the keyboard's crosshair (board units). */
+export type TpLook = { picked: string | null; pending: { x: number; y: number } | null; cursor: { x: number; y: number } | null };
+export const NO_TP_LOOK: TpLook = { picked: null, pending: null, cursor: null };
+
+/** The disc's radius on the screen, in CSS pixels. */
+export const TP_RADIUS = 11;
+const INK = "#6d28d9";
+const EDGE = "rgba(255,255,255,0.95)";
+const DARK = "rgba(24,20,32,0.92)";
+
+let glyph: Path2D | null = null;
+const stairs = (): Path2D | null => {
+  if (glyph === null && typeof Path2D !== "undefined") glyph = new Path2D(ICO.teleport);
+  return glyph;
+};
+
+/** The points of the board drawn for the view: `master` draws every point
+ *  with its links and names, else only the shown ones as discs. `only`
+ *  keeps one scene's (Play). How many were drawn. */
+export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly BoardPoint[], v: ViewNow, dpr: number, opts: { master: boolean; only?: string | undefined; look?: TpLook | undefined }): number {
+  const z = v.zoom;
+  if (v.width <= 0 || z <= 0) return 0;
+  const look = opts.look ?? NO_TP_LOOK;
+  const X = (x: number): number => (x + v.scrollX) * z * dpr;
+  const Y = (y: number): number => (y + v.scrollY) * z * dpr;
+  const r = TP_RADIUS * dpr;
+  const W = v.width * dpr;
+  const H = v.height * dpr;
+  const seen = (sx: number, sy: number, pad: number): boolean => sx > -pad && sy > -pad && sx < W + pad && sy < H + pad;
+  const list = points.filter((p) => (opts.master || p.shown) && (opts.only === undefined || p.scene === opts.only));
+  const byId = new Map(points.map((p) => [p.id, p]));
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  // The links first, under the discs: one line per pair in one scene.
+  if (opts.master) {
+    for (const p of list) {
+      const q = p.to ? byId.get(p.to) : undefined;
+      if (!q || q.scene !== p.scene) continue;
+      const both = q.to === p.id;
+      if (both && q.id < p.id) continue;
+      const [ax, ay, bx, by] = [X(p.x), Y(p.y), X(q.x), Y(q.y)];
+      const len = Math.hypot(bx - ax, by - ay);
+      if (len <= 2 * r) continue;
+      const ux = (bx - ax) / len;
+      const uy = (by - ay) / len;
+      const [sx, sy, ex, ey] = [ax + ux * r, ay + uy * r, bx - ux * r, by - uy * r];
+      for (const [w, c] of [[4, EDGE], [2, INK]] as const) {
+        ctx.beginPath();
+        ctx.setLineDash([6 * dpr, 4 * dpr]);
+        ctx.lineWidth = w * dpr;
+        ctx.strokeStyle = c;
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      if (!both) {
+        // The arrow at the arrival: one-way.
+        const a = 9 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - ux * a - uy * a * 0.6, ey - uy * a + ux * a * 0.6);
+        ctx.lineTo(ex - ux * a + uy * a * 0.6, ey - uy * a - ux * a * 0.6);
+        ctx.closePath();
+        ctx.fillStyle = INK;
+        ctx.strokeStyle = EDGE;
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+  let drawn = 0;
+  const g = stairs();
+  for (const p of list) {
+    const sx = X(p.x);
+    const sy = Y(p.y);
+    if (!seen(sx, sy, 160 * dpr)) continue;
+    drawn++;
+    const hidden = opts.master && !p.shown;
+    if (look.picked === p.id) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, r + 5 * dpr, 0, Math.PI * 2);
+      ctx.lineWidth = 3 * dpr;
+      ctx.strokeStyle = "#1d4ed8";
+      ctx.stroke();
+    }
+    ctx.globalAlpha = hidden ? 0.6 : 1;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fillStyle = INK;
+    ctx.fill();
+    ctx.setLineDash(hidden ? [3 * dpr, 2.5 * dpr] : []);
+    ctx.lineWidth = 2 * dpr;
+    ctx.strokeStyle = EDGE;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (g) {
+      // The staircase, 16 units scaled into the disc.
+      const k = (r * 1.25) / 16;
+      ctx.save();
+      ctx.translate(sx - 8 * k, sy - 8 * k);
+      ctx.scale(k, k);
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke(g);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    if (hidden) {
+      // An eye struck through, beside the disc.
+      const [bx, by, br] = [sx + r * 0.85, sy - r * 0.85, 6 * dpr];
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fillStyle = DARK;
+      ctx.fill();
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.strokeStyle = EDGE;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(bx, by, br * 0.62, br * 0.36, 0, 0, Math.PI * 2);
+      ctx.moveTo(bx - br * 0.6, by + br * 0.6);
+      ctx.lineTo(bx + br * 0.6, by - br * 0.6);
+      ctx.stroke();
+    }
+    if (!opts.master) continue;
+    // The name of the scene at the other end, when it is another.
+    const q = p.to ? byId.get(p.to) : points.find((x) => x.to === p.id);
+    if (!q || q.scene === p.scene) continue;
+    const mark = p.to === q.id ? (q.to === p.id ? "⇄" : "→") : "←";
+    const text = `${mark} ${q.sceneName}`;
+    ctx.font = `600 ${12 * dpr}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    const tw = ctx.measureText(text).width;
+    const [lx, ly, ph, pw] = [sx + r + 5 * dpr, sy - 9 * dpr, 18 * dpr, tw + 10 * dpr];
+    ctx.beginPath();
+    ctx.roundRect?.(lx, ly, pw, ph, 5 * dpr);
+    if (!ctx.roundRect) ctx.rect(lx, ly, pw, ph);
+    ctx.fillStyle = EDGE;
+    ctx.fill();
+    ctx.lineWidth = 1 * dpr;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.fillStyle = DARK;
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, lx + 5 * dpr, ly + ph / 2);
+  }
+  // The first end of a link being made, and the keyboard's crosshair.
+  const pend = look.pending;
+  if (pend) {
+    const [sx, sy] = [X(pend.x), Y(pend.y)];
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(109,40,217,0.55)";
+    ctx.fill();
+    ctx.setLineDash([4 * dpr, 3 * dpr]);
+    ctx.lineWidth = 2.5 * dpr;
+    ctx.strokeStyle = "#f59e0b";
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  const cur = look.cursor;
+  if (cur) {
+    const [sx, sy, a] = [X(cur.x), Y(cur.y), 9 * dpr];
+    for (const [w, c] of [[4, EDGE], [2, "#1d4ed8"]] as const) {
+      ctx.beginPath();
+      ctx.lineWidth = w * dpr;
+      ctx.strokeStyle = c;
+      ctx.moveTo(sx - a, sy);
+      ctx.lineTo(sx + a, sy);
+      ctx.moveTo(sx, sy - a);
+      ctx.lineTo(sx, sy + a);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  return drawn;
+}

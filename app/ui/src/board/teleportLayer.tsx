@@ -1,0 +1,363 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The teleport points' editor (ADR 0121 item 21, step T14): a layer over
+// the board for who runs the scene. A click (a tap) in a scene puts the
+// first point — at its cell's centre when the grid snaps — and a second
+// click, in the same scene or another (the board pans and zooms freely
+// meanwhile: the wheel, a pinch, two fingers), puts its pair; both are
+// written at once, one step of the board's history, two-way unless "Só
+// ida" is on, shown to the players when "Visível aos jogadores" is. A point
+// on a wall (nearer than a quarter of a cell) is refused, said in words.
+// A click on a point picks it: beside it, shown or hidden, one-way or both
+// ways, linked again (a point with no pair), removed. Esc gives up a
+// half-made link, then lets the picked point go, then closes the editor.
+// Everything the pointer does the keyboard does (a crosshair moved by the
+// arrows, Enter to act), and every action has a labelled button.
+
+import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Chip, EditBar } from "./editBar";
+import { type Pt } from "./scene";
+import type { ViewNow } from "./sceneDraw";
+import { type BoardPoint, type Changed, type End, type TpSource, link, pairOf, pointNear, refusal, removePoint, sceneAtPoint, setShown, setWay, snapped, wayOf } from "./teleportEdit";
+import { type TpLook, TP_RADIUS } from "./teleportDraw";
+import { type TeleportStrings } from "./teleportStrings";
+import { ICO } from "./tools";
+import { Ico } from "./vttUi";
+
+/** How near a click must be to a point, in screen pixels (past its disc). */
+const REACH_PX = TP_RADIUS + 6;
+const TAP_PX = 6;
+const NO_GRID_CELL = 50;
+
+type Pending = { end: End; scene: string; name: string; x: number; y: number };
+type Ui = { pending: Pending | null; picked: string | null; cursor: { scene: string; x: number; y: number } | null };
+type Switch = { on: boolean; toggle: () => void };
+
+type Props = {
+  ts: TeleportStrings;
+  api: RefObject<ExcalidrawImperativeAPI | null>;
+  scenes: readonly TpSource[];
+  points: readonly BoardPoint[];
+  look: RefObject<TpLook>;
+  paint: () => void;
+  /** An edit of the scenes as they are now, written in one step. */
+  edit: (f: (scenes: readonly TpSource[]) => Changed) => void;
+  oneWay: Switch;
+  shown: Switch;
+  onDone: () => void;
+  status: (text: string) => void;
+  watch: (cb: (v: ViewNow) => void) => () => void;
+};
+
+const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
+
+export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneWay, shown, onDone, status, watch }: Props): JSX.Element {
+  const root = useRef<HTMLDivElement>(null);
+  const balloon = useRef<HTMLDivElement>(null);
+  const [ui, setUiState] = useState<Ui>({ pending: null, picked: null, cursor: null });
+  const uiRef = useRef(ui);
+  const [said, setSaid] = useState("");
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
+  const pointsRef = useRef(points);
+  pointsRef.current = points;
+  const down = useRef<{ id: number; x: number; y: number; many: boolean } | null>(null);
+  const touches = useRef(new Set<number>());
+
+  const setUi = (to: Partial<Ui>): void => {
+    uiRef.current = { ...uiRef.current, ...to };
+    setUiState(uiRef.current);
+    const u = uiRef.current;
+    look.current = { picked: u.picked, pending: u.pending ? { x: u.pending.x, y: u.pending.y } : null, cursor: u.cursor };
+    paint();
+  };
+  const say = (t: string): void => {
+    setSaid(t);
+    status(t);
+  };
+  useEffect(() => {
+    root.current?.focus({ preventScroll: true });
+    setUi({});
+  }, []);
+  // A point picked that went (removed, undone): let go.
+  useEffect(() => {
+    if (ui.picked && !points.some((p) => p.id === ui.picked)) setUi({ picked: null });
+  }, [points]);
+
+  const zoom = (): number => api.current?.getAppState().zoom.value ?? 1;
+  const nameOf = (id: string): string => scenesRef.current.find((s) => s.id === id)?.name ?? "";
+
+  /** One act at a board point: the second end, a point picked, or the first end. */
+  const act = (p: Pt, key: boolean): void => {
+    const u = uiRef.current;
+    const reach = Math.max(REACH_PX / zoom(), 1);
+    const s = sceneAtPoint(scenesRef.current, p);
+    const cell = s?.scene.grid?.size ?? NO_GRID_CELL;
+    const near = pointNear(pointsRef.current, p, key ? Math.max(reach, cell / 2) : reach);
+    if (u.pending) {
+      if (near) return say(ts.refused("taken"));
+      if (!s) return say(ts.outside);
+      const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y]);
+      const why = refusal(s, rel, pointsRef.current);
+      if (why) return say(ts.refused(why));
+      const pend = u.pending;
+      let ok = false;
+      edit((now) => {
+        const r = link(now, pend.end, { scene: s.id, at: rel }, { oneWay: oneWay.on, shown: shown.on });
+        ok = r.changed.size > 0;
+        return r.changed;
+      });
+      setUi({ pending: null, picked: null });
+      if (ok) say(ts.linked(pend.name, s.name, oneWay.on));
+      return;
+    }
+    if (near) {
+      setUi({ picked: near.id });
+      return say(`${ts.point}: ${describe(near)}`);
+    }
+    if (!s) {
+      setUi({ picked: null });
+      return say(scenesRef.current.length === 0 ? ts.noScene : ts.outside);
+    }
+    const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y]);
+    const why = refusal(s, rel, pointsRef.current);
+    if (why) return say(ts.refused(why));
+    setUi({ picked: null, pending: { end: { scene: s.id, at: rel }, scene: s.id, name: s.name, x: s.box.x + rel[0], y: s.box.y + rel[1] } });
+    say(ts.firstPlaced(s.name));
+  };
+
+  const describe = (p: BoardPoint): string => {
+    const q = pairOf(pointsRef.current, p.id);
+    return ts.describe(wayOf(pointsRef.current, p.id), q ? q.sceneName : null, p.shown);
+  };
+  const picked = (): BoardPoint | null => pointsRef.current.find((p) => p.id === uiRef.current.picked) ?? null;
+  const cancel = (): void => {
+    setUi({ pending: null });
+    say(ts.cancelled);
+  };
+  const remove = (): void => {
+    const p = picked();
+    if (!p) return;
+    edit((now) => removePoint(now, p.id));
+    setUi({ picked: null });
+    say(ts.removed);
+  };
+  const toggleShown = (): void => {
+    const p = picked();
+    if (!p) return;
+    edit((now) => setShown(now, p.id, !p.shown));
+    say(p.shown ? ts.nowHidden : ts.nowShown);
+  };
+  const toggleWay = (): void => {
+    const p = picked();
+    if (!p) return;
+    const both = wayOf(pointsRef.current, p.id) !== "both";
+    edit((now) => setWay(now, p.id, both));
+    say(both ? ts.nowBoth : ts.nowOneWay);
+  };
+  const relink = (): void => {
+    const p = picked();
+    if (!p) return;
+    setUi({ picked: null, pending: { end: { id: p.id }, scene: p.scene, name: p.sceneName, x: p.x, y: p.y } });
+    say(ts.firstPlaced(p.sceneName));
+  };
+
+  const board = (e: { clientX: number; clientY: number }): Pt | null => {
+    const a = api.current;
+    if (!a) return null;
+    const p = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, a.getAppState());
+    return [p.x, p.y];
+  };
+  // A press acts when it is let go without moving, and never under a
+  // second finger (two fingers zoom and pan the board, boardNav.ts).
+  const onDown = (e: ReactPointer<HTMLDivElement>): void => {
+    if (e.pointerType === "touch") touches.current.add(e.pointerId);
+    if (touches.current.size > 1) {
+      if (down.current) down.current.many = true;
+      return;
+    }
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    root.current?.focus({ preventScroll: true });
+    down.current = { id: e.pointerId, x: e.clientX, y: e.clientY, many: false };
+  };
+  const onUp = (e: ReactPointer<HTMLDivElement>): void => {
+    touches.current.delete(e.pointerId);
+    const d = down.current;
+    if (!d || d.id !== e.pointerId) return;
+    down.current = null;
+    if (d.many || Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_PX) return;
+    const p = board(e);
+    if (p) act(p, false);
+  };
+
+  /** The crosshair: in the scene of the view's middle the first time. */
+  const crosshair = (): { scene: string; x: number; y: number } | null => {
+    const c = uiRef.current.cursor;
+    if (c && scenesRef.current.some((s) => s.id === c.scene)) return c;
+    const st = api.current?.getAppState();
+    const mid: Pt = st ? [-st.scrollX + st.width / (2 * st.zoom.value), -st.scrollY + st.height / (2 * st.zoom.value)] : [0, 0];
+    const s = sceneAtPoint(scenesRef.current, mid) ?? scenesRef.current[0];
+    if (!s) return null;
+    const at: Pt = sceneAtPoint([s], mid) ? mid : [s.box.x + s.box.width / 2, s.box.y + s.box.height / 2];
+    const rel = snapped(s.scene.grid, [at[0] - s.box.x, at[1] - s.box.y]);
+    return { scene: s.id, x: s.box.x + rel[0], y: s.box.y + rel[1] };
+  };
+  const onKey = (e: ReactKey<HTMLDivElement>): void => {
+    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    const stop = (): void => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const u = uiRef.current;
+    if (k === "Escape") {
+      stop();
+      if (u.pending) return cancel();
+      if (u.picked) return setUi({ picked: null });
+      return onDone();
+    }
+    if (k.startsWith("Arrow")) {
+      stop();
+      const c = crosshair();
+      if (!c) return;
+      const s = scenesRef.current.find((x) => x.id === c.scene);
+      if (!s) return;
+      const cell = s.scene.grid?.size ?? NO_GRID_CELL;
+      const step = (e.shiftKey ? 5 : 1) * cell;
+      const dx = k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0;
+      const dy = k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0;
+      const to: Pt = u.cursor ? [c.x + dx, c.y + dy] : [c.x, c.y];
+      const there = sceneAtPoint(scenesRef.current, to) ?? s;
+      const rel = snapped(there.scene.grid, [to[0] - there.box.x, to[1] - there.box.y]);
+      setUi({ cursor: { scene: there.id, x: there.box.x + rel[0], y: there.box.y + rel[1] } });
+      say(ts.cursor(there.name));
+      return;
+    }
+    if (k === "Enter" || k === " ") {
+      stop();
+      const c = crosshair();
+      if (!c) return;
+      if (!u.cursor) setUi({ cursor: c });
+      return act([c.x, c.y], true);
+    }
+    if ((k === "Delete" || k === "Backspace") && u.picked) {
+      stop();
+      remove();
+    }
+  };
+
+  /** The balloon beside its point, inside the board, never over the bar. */
+  const place = (): void => {
+    const b = balloon.current;
+    const r = root.current;
+    const a = api.current;
+    const p = picked();
+    if (!b || !r || !a || !p) return;
+    const st = a.getAppState();
+    const z = st.zoom.value;
+    const sx = (p.x + st.scrollX) * z;
+    const sy = (p.y + st.scrollY) * z;
+    const W = r.clientWidth;
+    const H = r.clientHeight;
+    const rr = r.getBoundingClientRect();
+    const bar = r.querySelector(".board-edit")?.getBoundingClientRect();
+    const sheet = bar ? bar.top - rr.top > H / 2 : false;
+    const lo = bar && !sheet ? bar.bottom - rr.top + 8 : 8;
+    const hi = bar && sheet ? bar.top - rr.top - 8 : H - 8;
+    const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
+    let y = sy + TP_RADIUS + 12;
+    if (y + b.offsetHeight > hi) y = sy - TP_RADIUS - 12 - b.offsetHeight;
+    b.style.transform = `translate(${Math.round(clamp(sx - b.offsetWidth / 2, 8, W - b.offsetWidth - 8))}px, ${Math.round(clamp(y, lo, hi - b.offsetHeight))}px)`;
+  };
+  useLayoutEffect(place);
+  useEffect(() => watch(() => place()), [watch]);
+
+  const sel = ui.picked ? (points.find((p) => p.id === ui.picked) ?? null) : null;
+  const way = sel ? wayOf(points, sel.id) : "none";
+  const chips: Chip[] = ui.pending ? [{ label: ts.cancel, run: cancel, testId: "board-tp-cancel", icon: "close" }] : [];
+  const hint = ts.hint(ui.pending ? "second" : sel ? "picked" : "first", coarse());
+
+  return (
+    <div
+      className="board-walls board-teleports"
+      ref={root}
+      role="group"
+      aria-label={ts.group}
+      aria-describedby="board-tp-help"
+      tabIndex={0}
+      data-testid="board-teleports"
+      data-pending={ui.pending ? "1" : undefined}
+      onPointerDown={onDown}
+      onPointerUp={onUp}
+      onPointerCancel={(e) => {
+        touches.current.delete(e.pointerId);
+        down.current = null;
+      }}
+      onKeyDown={onKey}
+    >
+      <span id="board-tp-help" className="sr-only">
+        {ts.help}
+      </span>
+      <span className="sr-only" role="status" aria-live="polite" data-testid="board-tp-said">
+        {said}
+      </span>
+      <EditBar icon={ICO.teleport} title={ts.tool} count={ts.count(points.length)} countTestId="board-tp-count" more={null} doneLabel={ts.done} doneTestId="board-tp-done" onDone={onDone} hint={hint} chips={chips}>
+        <button type="button" className="board-edit-btn board-tp-switch" aria-pressed={oneWay.on} title={ts.oneWayTitle} onClick={oneWay.toggle} data-testid="board-tp-oneway">
+          <Ico d={oneWay.on ? ICO.arrow : ICO.swap} />
+          <span className="board-edit-word">{ts.oneWay}</span>
+        </button>
+        <button type="button" className="board-edit-btn board-tp-switch" aria-pressed={shown.on} title={ts.shownTitle} onClick={shown.toggle} data-testid="board-tp-shown">
+          <Ico name={shown.on ? "eye" : "eyeOff"} />
+          <span className="board-edit-word">{ts.shown}</span>
+        </button>
+      </EditBar>
+      {sel && (
+        <div
+          ref={balloon}
+          className="board-edit-balloon"
+          role="group"
+          aria-label={`${ts.point}: ${ts.describe(way, pairOf(points, sel.id)?.sceneName ?? null, sel.shown)}`}
+          data-testid="board-tp-picked"
+          data-picked={sel.id}
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setUi({ picked: null });
+              root.current?.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <span className="board-edit-balloon-name">{ts.point}</span>
+          <label className="board-edit-check">
+            <input type="checkbox" checked={sel.shown} onChange={toggleShown} data-testid="board-tp-point-shown" />
+            <Ico name={sel.shown ? "eye" : "eyeOff"} />
+            {ts.shown}
+          </label>
+          {way === "none" ? (
+            <button type="button" className="board-edit-btn" title={ts.relinkTitle} onClick={relink} data-testid="board-tp-relink">
+              <Ico name="link" />
+              {ts.relink}
+            </button>
+          ) : (
+            <button type="button" className="board-edit-btn" aria-pressed={way !== "both"} title={way === "both" ? ts.makeOneWay : ts.makeBoth} onClick={toggleWay} data-testid="board-tp-way">
+              <Ico d={way === "both" ? ICO.swap : ICO.arrow} />
+              {ts.oneWay}
+            </button>
+          )}
+          <button type="button" className="board-edit-btn is-danger" title={ts.removeTitle} onClick={remove} data-testid="board-tp-remove">
+            <Ico name="trash" />
+            {ts.remove}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
