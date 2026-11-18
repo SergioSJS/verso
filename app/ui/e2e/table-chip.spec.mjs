@@ -180,3 +180,25 @@ test("a player's badge opens that table's popover, with the notes granted in it 
   await expect(chip).toHaveText("Mesa · jogador");
   await expect(chip).toHaveAttribute("aria-label", "Mesa · jogador: o que você pode fazer em “Ruínas”");
 });
+
+test("a co-game-master's chip and badge say co-game master, and the popover tells the seat", async ({ app, page }) => {
+  await furnishMany(app, "?vault=empty&table=player&side=server&role=reader", ["Ruínas", "Torre"]);
+  await page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.coMasters.add(`Ruínas\0${c.account}`);
+    for (const p of ["Ruínas/Cripta.md", "Torre/Sala.md"]) c.notes.set(p, { path: p, released: true, secret_name: false, grant: { kind: "group" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+  });
+  // The table the person co-runs says so; the other, where they only play, keeps "jogador".
+  await expect(badge(page, "Ruínas")).toHaveAttribute("aria-label", "Mesa · co-mestre “Ruínas”: o que você pode fazer");
+  await expect(badge(page, "Torre")).toHaveAttribute("aria-label", "Mesa · jogador “Torre”: o que você pode fazer");
+  await app.quickOpen("Cripta");
+  const chip = page.locator(".side-head .table-chip");
+  await expect(chip).toHaveText("Mesa · co-mestre");
+  await expect(chip).toHaveAttribute("aria-label", "Mesa · co-mestre: o que você pode fazer em “Ruínas”");
+  await chip.click();
+  await expect(page.locator(".table-chip-pop")).toContainText("Você é co-mestre desta mesa");
+  await page.keyboard.press("Escape");
+  await app.quickOpen("Sala");
+  await expect(chip).toHaveText("Mesa · jogador");
+});

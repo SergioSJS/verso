@@ -14,7 +14,7 @@
 
 import { openAccess } from "./accessDialog";
 import { tableViewer } from "./access";
-import { campaign, isTableRoot, makeTable, tableFor } from "./campaign";
+import { campaign, coMasterAt, isTableRoot, makeTable, tableFor } from "./campaign";
 import { openCampaignDialog } from "./campaignDialog";
 import { follow, inviteBlock, noteCounts, onlineIds } from "./campaignParts";
 import { cp } from "./campaignStrings";
@@ -85,6 +85,8 @@ function playerCard(path: string): HTMLElement {
   const st = h("span", "table-strip-st");
   line.insertBefore(st, meta);
   follow(box, () => {
+    // The seat is what the server last said of it: a co-game-master is not a mere player.
+    box.setAttribute("aria-label", coMasterAt(path) ? cp.cardCoMasterLine : cp.cardPlayerLine);
     const open = campaign().tables.find((t) => t.root === path)?.open ?? true;
     st.replaceChildren(state(open));
     const on = onlineIds(path).size;
