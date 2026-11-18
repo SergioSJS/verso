@@ -93,6 +93,45 @@ test("the game master covers, paints a cell by the keys and reveals all", async 
   await expect(page.getByTestId("board-fog")).toHaveCount(0);
 });
 
+test("in Play: paint first, reveal all last and asked; painting comes back to Play (the gate's D6, D8)", async ({ app, page }, info) => {
+  test.skip(info.project.name !== "chromium", "one browser");
+  const path = "Cena.canvas";
+  await openBoard(app, path, true);
+  await page.getByTestId("board-scene-bar-play").click();
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  await page.getByTestId("board-play-fog").click();
+  const order = await page.getByTestId("board-play-fog-menu").evaluate((m) => [...m.children].map((c) => (c.tagName === "HR" ? "-" : c.dataset.testid ?? "note")));
+  expect(order).toEqual(["note", "board-play-fog-edit", "board-play-fog-cover-all", "-", "board-play-fog-reveal-all"]);
+  // Revealing all is asked; Esc (the safe button is the focused one) keeps the fog.
+  await page.getByTestId("board-play-fog-reveal-all").click();
+  await expect(page.locator(".confirm-box")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".confirm-box")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect((await fogOf(app, path)).ops).toEqual([]);
+  await page.getByTestId("board-play-fog").click();
+  await page.getByTestId("board-play-fog-reveal-all").click();
+  await page.locator(".confirm-box button.save").click();
+  await expect.poll(async () => JSON.stringify((await fogOf(app, path)).ops), { timeout: 8000 }).toBe('[["all","reveal"]]');
+  // Painting: the board's editor, then Done gives Play back on the same scene.
+  await page.getByTestId("board-play-fog").click();
+  await page.getByTestId("board-play-fog-edit").click();
+  await expect(page.getByTestId("board-fog")).toBeVisible();
+  await expect(page.getByTestId("board-play")).toHaveCount(0);
+  await page.getByTestId("board-fog-cover").click();
+  await page.getByTestId("board-fog-shape-rect").click();
+  const a = await onPage(page, 500, 500);
+  const b = await onPage(page, 700, 650);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(2);
+  await page.getByTestId("board-fog-done").click();
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cena");
+});
+
 test("a scene with no map picture is offered no fog", async ({ app, page }) => {
   await openBoard(app, "Cena.canvas", false);
   await expect(page.getByTestId("board-scene-bar-walls-edit")).toBeVisible();

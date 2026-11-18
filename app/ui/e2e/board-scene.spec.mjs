@@ -131,7 +131,7 @@ test("the scene's bar opens its settings, ordered by what is changed most; the t
   await openBoard(app, [group, MAP]);
   const bar = page.getByTestId("board-scene-bar");
   await expect(bar).toBeVisible();
-  await expect(bar).toHaveAccessibleName("Cena Cripta");
+  await expect(bar).toHaveAccessibleName("Cena: Cripta");
   await page.getByTestId("board-scene-bar-settings").click();
   const dialog = page.getByTestId("board-scene-dialog");
   await expect(dialog).toBeVisible();

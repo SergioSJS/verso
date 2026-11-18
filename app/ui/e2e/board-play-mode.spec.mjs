@@ -15,12 +15,20 @@
 // - a table player opens the board straight into Play, and her Play has no
 //   door, no wall and no hidden token (the canary of P0-4);
 // - on a phone Play's bar keeps its verbs (the rest behind "Mais", in the same
-//   order) and a token's panel is a sheet with its way out.
+//   order) and a token's panel is a sheet with its way out;
+// - the acceptance gate's fixes (2026-11-17): one bar docked above the canvas
+//   and the stage, one row, no jump between the modes (D5); the board's token
+//   panel beside its token (D3); names from 20 px of token, a bar only from
+//   34 px or selected (D4); on a phone a token always wins over a door at any
+//   zoom, and Play never opens with a cell under 32 px (D1, D2); a player's
+//   phone has no read-only line, a floating bar and "Meu token" (D9, D10).
 
 import { test, expect } from "./fixtures.mjs";
 
 const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
-const WALLS = { version: 1, segments: [{ id: "zqwall", line: [700, 0, 700, 1000] }, { id: "zqdoor", line: [700, 420, 700, 490], door: { secret: true } }] };
+// A second door right beside the token (zqnear): on a phone at a low zoom a
+// tap on the token once landed on such a door (the gate's D1).
+const WALLS = { version: 1, segments: [{ id: "zqwall", line: [700, 0, 700, 1000] }, { id: "zqdoor", line: [700, 420, 700, 490], door: { secret: true } }, { id: "zqnear", line: [215, 140, 215, 210], door: {} }] };
 const GROUP = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, grid: GRID, walls: WALLS } } };
 const NOTE = "---\ntipo: personagem\n---\n# Heroína\n";
 const GOB = "---\ntipo: criatura\n---\n# Zqgoblin\n";
@@ -76,6 +84,51 @@ const state = (page) =>
     const t = window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1");
     return { cropping: s.croppingElementId ?? null, entered: s.activeEmbeddable?.state === "active", w: t.width, h: t.height, angle: t.angle, selected: Object.keys(s.selectedElementIds) };
   });
+
+const rect = (page, sel) => page.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; });
+/** The rows a bar's buttons sit on (one row: 1). */
+const rowsOf = (page, testId) => page.getByTestId(testId).evaluate((b) => new Set([...b.querySelectorAll("button, select")].map((e) => Math.round(e.getBoundingClientRect().top / 8))).size);
+
+test.describe("the gate's fixes on a desktop", () => {
+  test("one docked bar in both modes, no jump; the board's panel beside its token; names in Play", async ({ app, page }, info) => {
+    test.skip(info.project.name !== "chromium", "measured once");
+    await app.open("");
+    await openBoard(app);
+    // D5: one row, above the canvas.
+    const bar = await rect(page, '[data-testid="board-scene-bar"]');
+    const canvas = await rect(page, ".board-canvas");
+    expect(bar.b).toBeLessThanOrEqual(canvas.y + 0.5);
+    expect(await rowsOf(page, "board-scene-bar")).toBe(1);
+    // D3: the panel within 90 px of the token, inside the pane.
+    await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: 100, scrollY: 100, zoom: { value: 0.5 } } }));
+    await page.waitForTimeout(200);
+    const c = await app.centerOf("t1");
+    await page.mouse.click(c.x, c.y);
+    const panel = await rect(page, '[data-testid="board-token-panel"]');
+    const v = await app.view();
+    const t = { l: (140 + v.scrollX) * v.zoom + v.left, t: (140 + v.scrollY) * v.zoom + v.top, s: 70 * v.zoom };
+    const dx = Math.max(0, panel.x - (t.l + t.s), t.l - panel.r);
+    const dy = Math.max(0, panel.y - (t.t + t.s), t.t - panel.b);
+    expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(90);
+    expect(panel.r).toBeLessThanOrEqual(canvas.r);
+    await expect(page.getByTestId("board-token-ring")).toBeVisible();
+    await page.keyboard.press("Escape");
+    // D5: Play at the same place, the token where it was.
+    await page.getByTestId("board-scene-bar-play").click();
+    const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
+    await expect(tok).toBeVisible();
+    expect(Math.abs((await tok.boundingBox()).y - t.t)).toBeLessThan(2);
+    const pbar = await rect(page, '[data-testid="board-play-bar"]');
+    const stage = await rect(page, '[data-testid="board-play-stage"]');
+    expect(pbar.b).toBeLessThanOrEqual(stage.y + 0.5);
+    expect(await rowsOf(page, "board-play-bar")).toBe(1);
+    // D4: at 50 % (35 px tokens) the name shows, the bar only when selected.
+    await expect(page.locator('[data-testid="board-play-plate"]', { hasText: /Hero[íi]na/ })).toHaveCount(1);
+    await expect(page.locator('[data-testid="board-play-plate-bar"]')).toHaveCount(0);
+    await page.getByTestId("board-play-prepare").click();
+    await expect(page.getByTestId("board-play")).toBeHidden();
+  });
+});
 
 test.describe("on the board (Prepare)", () => {
   test("a token is never entered, and shows no handle: a drag from a corner resizes nothing", async ({ app, page }, info) => {
@@ -162,15 +215,49 @@ for (const size of [null, { width: 390, height: 844 }]) {
       else await page.getByTestId("board-scene-bar-play").click();
       await expect(page.getByTestId("board-play")).toBeVisible();
       await expect(page.getByTestId("board-play-walls")).toHaveAttribute("aria-pressed", "true");
-      await expect(page.locator(".board-play .board-door")).toHaveCount(1);
+      await expect(page.locator(".board-play .board-door")).toHaveCount(2);
       await page.getByTestId("board-play-walls").click();
       await expect(page.locator(".board-play .board-door")).toHaveCount(0);
       await page.getByTestId("board-play-walls").click();
-      await expect(page.locator(".board-play .board-door")).toHaveCount(1);
+      await expect(page.locator(".board-play .board-door")).toHaveCount(2);
       // The hidden token: drawn for him, dimmed, said.
       await expect(page.locator('[data-testid="board-play-token"][data-token="zqhidden"]')).toHaveClass(/is-hidden/);
       await expect(page.getByTestId("board-play-pause")).toBeVisible();
     });
+
+    if (phone)
+      test("a token wins over a door at any zoom; Play opens with cells of 32 px at least", async ({ app, page }) => {
+        await furnishTable(app, "owner");
+        await openBoard(app, "Mundo/");
+        // A door right beside the token: the press near both goes to the token.
+        await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.12 } } }));
+        await app.boardVerb("play", "board-scene-bar-play");
+        await expect(page.getByTestId("board-play")).toBeVisible();
+        const stage = page.getByTestId("board-play-stage");
+        expect(Number(await stage.getAttribute("data-zoom")) * 70).toBeGreaterThanOrEqual(32 - 0.01);
+        const t = page.locator('[data-testid="board-play-token"][data-token="t1"]');
+        const sb = await stage.boundingBox();
+        const tb = await t.boundingBox();
+        expect(tb.x + tb.width / 2).toBeGreaterThan(sb.x);
+        expect(tb.x + tb.width / 2).toBeLessThan(sb.x + sb.width);
+        // Out to the whole scene (17 % or so): taps on the token never toggle a door.
+        await page.getByTestId("board-play-more").click();
+        await page.getByTestId("board-play-fit").click();
+        const near = page.locator('.board-play .board-door[data-door="zqnear"]');
+        const nearWas = await near.getAttribute("data-state");
+        const door = page.locator('.board-play .board-door[data-door="zqdoor"]');
+        const was = await door.getAttribute("data-state");
+        const b = await t.boundingBox();
+        await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+        await expect(t).toHaveAttribute("aria-pressed", "true");
+        await expect(near).toHaveAttribute("data-state", nearWas);
+        await page.getByTestId("board-token-panel-close").click();
+        // A tap on the door, no token near: it opens.
+        const d = await door.boundingBox();
+        expect(d.width).toBeLessThanOrEqual(34);
+        await page.touchscreen.tap(d.x + d.width / 2, d.y + d.height / 2);
+        await expect(door).not.toHaveAttribute("data-state", was);
+      });
 
     test("a table player lands in Play; nothing of a wall, a door or a hidden token is in its page", async ({ app, page }) => {
       await furnishTable(app, "player");
@@ -185,7 +272,30 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-play-fog")).toHaveCount(0);
       await expect(play.locator('[data-token="zqhidden"]')).toHaveCount(0);
       const html = await play.evaluate((e) => e.outerHTML);
-      for (const w of ["zqwall", "zqdoor", "zqhidden", "Zqgoblin"]) expect(html).not.toContain(w);
+      for (const w of ["zqwall", "zqdoor", "zqnear", "zqhidden", "Zqgoblin"]) expect(html).not.toContain(w);
+      // No canvas for walls either (the gate's D16), and her bar's verbs.
+      await expect(page.locator(".board-play-walls")).toHaveCount(0);
+      if (phone) {
+        // D9: no read-only line, the bar floats over the stage (not a row above it).
+        await expect(page.locator(".leaf:not([hidden]) .flags")).toBeHidden();
+        await expect(page.getByTestId("board-play-bar")).toHaveClass(/is-phone/);
+        const bar = await page.getByTestId("board-play-bar").boundingBox();
+        const stage = await page.getByTestId("board-play-stage").boundingBox();
+        expect(bar.y + bar.height).toBeGreaterThan(stage.y + 8);
+        for (const id of ["board-play-prepare", "board-play-mine", "board-play-more"]) {
+          const b = await page.getByTestId(id).boundingBox();
+          expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
+        }
+      }
+      // D10: "Meu token" brings her token to the middle after a pan away.
+      await page.getByTestId("board-play-stage").focus();
+      for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+      await page.getByTestId("board-play-mine").click();
+      await expect.poll(async () => {
+        const s = await page.getByTestId("board-play-stage").boundingBox();
+        const b = await page.locator('[data-testid="board-play-token"][data-token="t1"]').boundingBox();
+        return Math.round(Math.hypot(b.x + b.width / 2 - (s.x + s.width / 2), b.y + b.height / 2 - (s.y + s.height / 2)));
+      }).toBeLessThan(3);
       // "Ver o board" leaves, and Play is not forced on her again.
       await page.getByTestId("board-play-prepare").click();
       await expect(play).toBeHidden();

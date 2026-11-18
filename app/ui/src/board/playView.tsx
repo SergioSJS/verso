@@ -489,7 +489,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         onPointerCancel={cancel}
       >
         <div className="board-play-world" style={world}>
-          {scene.map ? (
+          {scene.map && host.exists(scene.map.file) ? (
             <img className="board-play-map" src={host.fileSrc(scene.map.file)} alt="" draggable={false} decoding="async" style={{ left: scene.map.box.x, top: scene.map.box.y, width: scene.map.box.width, height: scene.map.box.height }} data-testid="board-play-map" />
           ) : fogMap?.state === "ready" && cam && cam.zoom > 0 ? (
             <div className="board-fog-map-slot" style={{ left: fogMap.x, top: fogMap.y, width: fogMap.w, height: fogMap.h }}>

@@ -245,7 +245,14 @@ test("outside the editor the game master sees the doors, clicks one open, and hi
   await page.locator('.board-door[data-door="d1"]').click();
   await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments.find((w) => w.id === "d1").door?.open === true);
   await expect(page.locator('.board-door[data-door="d1"]')).toHaveAttribute("data-state", "open");
-  // A locked door is unlocked by opening it, as in the editor.
+  // A locked door: the first click unlocks it (still shut), the second opens it (the gate's D17).
+  await expect(page.locator('.board-door[data-door="d2"]')).toHaveAccessibleName(/Porta 2, trancada: destrancar/);
+  await page.locator('.board-door[data-door="d2"]').click();
+  await bySave(async () => {
+    const d = (await wallsOf(app, "Cena.canvas")).segments.find((w) => w.id === "d2").door;
+    return d !== undefined && d.open !== true && !d.locked;
+  });
+  await expect(page.locator('.board-door[data-door="d2"]')).toHaveAttribute("data-state", "shut");
   await page.locator('.board-door[data-door="d2"]').click();
   await bySave(async () => {
     const d = (await wallsOf(app, "Cena.canvas")).segments.find((w) => w.id === "d2").door;
