@@ -239,12 +239,19 @@ describe("what it costs", () => {
           L[y * cols + x] = d < r && !shadow ? 0 : d < r * 1.3 ? 2 : 1;
         }
       const k = vd.pixelsOf(cols, rows);
+      // The fastest of five runs: the cost of the work itself. A mean took in
+      // whatever else the machine was doing (the full battery runs the test
+      // files side by side, and a run under that load measured 249 ms where
+      // the build takes 24 ms alone), so the bound failed on load, not cost.
       const time = (f) => {
         f();
-        const runs = 5;
-        const t = performance.now();
-        for (let i = 0; i < runs; i++) f();
-        return (performance.now() - t) / runs;
+        let best = Infinity;
+        for (let i = 0; i < 5; i++) {
+          const t = performance.now();
+          f();
+          best = Math.min(best, performance.now() - t);
+        }
+        return best;
       };
       const before = time(() => soft.softPixels(cols, rows, L, k));
       const after = time(() => edge.straightEdge(soft.softPixels(cols, rows, L, k), cols, rows, L, k, null));
