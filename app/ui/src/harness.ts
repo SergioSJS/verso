@@ -29,6 +29,7 @@ import { TablePlay } from "./harness/tablePlay";
 import { TableInitiativeHarness } from "./harness/tableInitiative";
 import { TableDoorsHarness } from "./harness/tableDoors";
 import { TablePauseHarness } from "./harness/tablePause";
+import { TableWhereHarness } from "./harness/tableWhere";
 import { FogTilesHarness } from "./harness/fogTiles";
 import { TableSightHarness } from "./harness/tableSight";
 import { SoloHarness } from "./harness/solo";
@@ -223,6 +224,7 @@ const play = new TablePlay(core, campaign, table);
 const initiative = new TableInitiativeHarness(core, campaign);
 const doors = new TableDoorsHarness(core, campaign);
 const pauses = new TablePauseHarness(core, campaign);
+const where = new TableWhereHarness(core, campaign);
 new FogTilesHarness(core, campaign);
 const sight = new TableSightHarness(core, campaign);
 const solo = new SoloHarness(core, campaign);
@@ -245,7 +247,7 @@ if (table) table.roots = () => (campaign.up ? campaign.tables.map((t) => t.root)
 if (table) table.mayImage = (root) => campaign.up && campaign.viewer === "player" && campaign.rightFor(root, "images");
 if (table) table.mayFile = (root) => campaign.up && campaign.viewer === "player" && campaign.rightFor(root, "files");
 campaign.linked = link;
-for (const cmd of ["table_join", "table_leave", "table_look", "table_history", "table_say", "table_send_image", "table_roll", "table_pin", "table_delete", "table_clear", "table_play", "table_sound", "table_time", "table_cannot_play", "campaign_status", "campaign_make", "campaign_unmake", "campaign_settings", "campaign_release", "campaign_release_all", "campaign_secret_name", "campaign_grant", "campaign_invite", "access_get", "access_set", "table_rights_set", "table_dashboard", "table_next_set", "table_session_open", "table_session_close", "table_show", "table_lens", "table_pins", "table_pin_reveal", "table_initiative", "table_initiative_edit", "table_doors", "table_doors_edit", "table_pauses", "table_pause_set", "table_fog_map", "table_fog_tiles_get", "table_fog_tiles", "table_fog_tiles_put", "table_fog_reset", "table_fog_forget", "table_sight_scope", "table_ghost_remove", "table_sight_view", "table_sight_drag"]) {
+for (const cmd of ["table_join", "table_leave", "table_look", "table_history", "table_say", "table_send_image", "table_roll", "table_pin", "table_delete", "table_clear", "table_play", "table_sound", "table_time", "table_cannot_play", "campaign_status", "campaign_make", "campaign_unmake", "campaign_settings", "campaign_release", "campaign_release_all", "campaign_secret_name", "campaign_grant", "campaign_invite", "access_get", "access_set", "table_rights_set", "table_dashboard", "table_next_set", "table_session_open", "table_session_close", "table_show", "table_lens", "table_pins", "table_pin_reveal", "table_initiative", "table_initiative_edit", "table_doors", "table_doors_edit", "table_pauses", "table_pause_set", "table_here", "table_where", "table_summon", "table_fog_map", "table_fog_tiles_get", "table_fog_tiles", "table_fog_tiles_put", "table_fog_reset", "table_fog_forget", "table_sight_scope", "table_ghost_remove", "table_sight_view", "table_sight_drag"]) {
   const own = core.handlers[cmd];
   if (!own) continue;
   const linked = (a: Parameters<typeof own>[0]) => {
@@ -461,6 +463,8 @@ const harness = {
   doors,
   /** The paused scenes of a table's boards (ADR 0121 T10): what the server keeps, and its event, for a test. */
   pauses,
+  /** Where everyone is and the game master's call (ADR 0121 item 13): what was said and called, and the server's events, for a test. */
+  where,
   /** Token vision (ADR 0121 T12): the ghosts a scene holds and what was asked, for a test. */
   sight,
   solo,

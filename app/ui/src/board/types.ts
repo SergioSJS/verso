@@ -268,6 +268,9 @@ export type BoardHost = {
     set: (scene: string, paused: boolean) => Promise<string[] | null>;
     heard: (run: (scenes: string[]) => void) => () => void;
   };
+  /** Where everyone is at a table on a server, and the game master's call
+   *  (ADR 0121 item 13). Absent outside one. */
+  where?: BoardWhere;
   /** Token vision at a table on a server (ADR 0121 item 10, T12). `there`:
    *  the board is at one; `master`: the game master (reset, forget, the
    *  scope, a ghost removed — never a co-game-master); `runs`: who runs the
@@ -313,6 +316,54 @@ export type BoardHost = {
     heard: (run: () => void) => () => void;
     reveal?: (id: string, anchor: HTMLElement | null, whole: () => void) => void;
   };
+};
+
+/** A request to play a scene of a board (ADR 0121 item 13): the game
+ *  master's call reaching a player, or his "go there". The board's play view
+ *  takes it once, when it holds the scene (`focus`: "mine", the viewer's
+ *  own token; an account, that player's token as this window knows it). */
+export type PlayAt = {
+  board: string;
+  scene: string | null;
+  focus: "mine" | { account: string } | null;
+  rect: [number, number, number, number] | null;
+  /** The game master called: the notice and its "Back". */
+  called: boolean;
+  back: { board: string; scene: string | null } | null;
+  at: number;
+};
+
+/** What a board's play view asks of "Where everyone is" (ADR 0121 item 13). */
+export type BoardWhere = {
+  /** This window plays `scene` of the board (null: the board, no scene). */
+  here: (scene: string | null) => void;
+  /** The board's view went. */
+  gone: () => void;
+  /** The request for this board, if one waits; `take` puts it down. */
+  peek: () => PlayAt | null;
+  take: () => void;
+  /** `run` when a request for this board comes; the way to stop. */
+  heard: (run: () => void) => () => void;
+  /** Opens a board's scene by the same way (the notice's "Back"). */
+  request: (r: Omit<PlayAt, "at">) => void;
+  /** Whether this window runs the table's play (the list and the calls). */
+  runs: () => boolean;
+  /** The players and where each is (null: not known yet). */
+  people: () => import("../bindings").TablePlace[] | null;
+  watch: (run: () => void) => () => void;
+  /** A scene's name, as this window knows the board (null: not known). */
+  sceneName: (board: string, scene: string) => string | null;
+  /** The board's scenes as its view holds them, for the names in the lists. */
+  learn: (scenes: readonly { id: string; name: string }[]) => void;
+  /** Takes this window to a player's place. */
+  go: (p: import("../bindings").TablePlace) => void;
+  /** Calls players (`who`: accounts; null: every player) to `scene` of this
+   *  board; the answer (null: refused or not reached, said). */
+  summon: (scene: string, who: readonly string[] | null, rect: [number, number, number, number] | null) => Promise<import("../bindings").TableSummoned | null>;
+  /** The players who edit the note (null: this window cannot know). */
+  editors: (note: string) => string[] | null;
+  /** The board, as this window names it. */
+  board: () => string;
 };
 
 /** A diagram drawn in a card. */

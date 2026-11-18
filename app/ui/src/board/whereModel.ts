@@ -1,0 +1,63 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Where everyone is at a table (ADR 0121 item 13; the maintainer,
+// 2026-11-18: "tem que ser possível invocar o jogador pra ver o mapa
+// certo"), worked out with no window: the scenes a board file names, the
+// game master's line "In this scene · In another", and a place's words.
+
+import type { TablePlace } from "../bindings";
+
+/** A scene's group node id and its name, as the board file holds them. */
+export function scenesInCanvas(text: string, untitled = ""): Map<string, string> {
+  const out = new Map<string, string>();
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return out;
+  }
+  const nodes = typeof doc === "object" && doc !== null ? (doc as { nodes?: unknown }).nodes : null;
+  if (!Array.isArray(nodes)) return out;
+  for (const n of nodes) {
+    if (typeof n !== "object" || n === null) continue;
+    const r = n as { id?: unknown; type?: unknown; label?: unknown; verso?: unknown };
+    const scene = typeof r.verso === "object" && r.verso !== null ? (r.verso as { scene?: unknown }).scene : null;
+    if (r.type !== "group" || typeof r.id !== "string" || typeof scene !== "object" || scene === null) continue;
+    out.set(r.id, typeof r.label === "string" && r.label.trim() !== "" ? r.label : untitled);
+  }
+  return out;
+}
+
+/** A board's name: its file's, without the folder and `.canvas`. */
+export function boardName(path: string): string {
+  const base = path.split("/").pop() ?? path;
+  return base.replace(/\.canvas$/i, "");
+}
+
+/** The players in the scene `scene` of `board`, and everyone else, each
+ *  list in the order given. */
+export function splitPlaces(people: readonly TablePlace[], board: string, scene: string | null): { here: TablePlace[]; elsewhere: TablePlace[] } {
+  const here: TablePlace[] = [];
+  const elsewhere: TablePlace[] = [];
+  for (const p of people) (scene !== null && p.board === board && p.scene === scene ? here : elsewhere).push(p);
+  return { here, elsewhere };
+}
+
+/** Where a person is, in words: "Board › Scene", the board alone, or out
+ *  of any scene. `sceneName` answers null for a scene not known. */
+export function placeWords(p: TablePlace, sceneName: (board: string, scene: string) => string | null, out: string, from?: string): string {
+  if (p.board === null) return out;
+  const scene = p.scene === null ? null : sceneName(p.board, p.scene);
+  // In the board the line is drawn in, the scene's name alone.
+  if (from !== undefined && p.board === from) return scene ?? boardName(p.board);
+  return scene ? `${boardName(p.board)} › ${scene}` : boardName(p.board);
+}
+
+/** A rectangle round a box, as "Bring everyone here" takes a selection: a
+ *  quarter of its size and 20 units of margin. */
+export function roundBox(b: { x: number; y: number; width: number; height: number }): [number, number, number, number] {
+  const m = Math.max(b.width, b.height) * 0.25 + 20;
+  return [b.x - m, b.y - m, b.width + 2 * m, b.height + 2 * m];
+}

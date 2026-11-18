@@ -261,3 +261,18 @@ body[data-table-unread] .ribbon-item[data-id="right"]::after {
   .table-initiative-name { min-height: 44px; }
   .table-initiative-check { width: 24px; height: 24px; }
 }
+/* Where everyone is (ADR 0121 item 13): the game master's list. */
+.table-where { margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line, #8883); border-radius: 8px; }
+.table-where-head { margin: 0 0 4px; font-size: 0.95em; }
+.table-where-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.table-where-row { display: flex; align-items: center; gap: 4px; min-height: 32px; }
+.table-where-go { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; text-align: start; }
+.table-where-go:disabled { cursor: default; opacity: 1; }
+.table-where-name { font-weight: 600; white-space: nowrap; }
+.table-where-place { font-size: 0.85em; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.table-where-call, .table-where-call-all { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.table-where-tools { display: flex; justify-content: flex-end; margin-top: 4px; }
+.table-where-empty { margin: 0; font-size: 0.85em; opacity: 0.75; }
+@media (pointer: coarse), (max-width: 600px) {
+  .table-where-row button, .table-where-tools button { min-height: 44px; min-width: 44px; }
+}

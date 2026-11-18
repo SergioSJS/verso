@@ -39,6 +39,7 @@ import { mayShare } from "../shares";
 import { gate } from "../panel/gate";
 import { MiniPlayer } from "./sound/mini";
 import { Initiative } from "./initiative";
+import { WhereSection } from "./where";
 
 /** A colour as the server checked it (`#rrggbb`), or none: nothing else reaches a style. */
 const safeColour = (c: string): string => (/^#[0-9a-f]{6}$/i.test(c) ? c : "");
@@ -123,6 +124,8 @@ class TableView {
   private readonly pinList = h("ul", "table-pin-list");
   /** The initiative list (ADR 0121 item 12, T6): a server table's. */
   private readonly initiative = new Initiative();
+  /** Where everyone is (ADR 0121 item 13): who runs the play's. */
+  private readonly where = new WhereSection();
   private readonly older = button("ghost table-older", tt.older);
   private readonly compose = new Compose();
   /** The table's music: one slim row while it plays (ADR 0116 as amended 2026-10-31); the rest is the Music tab's. */
@@ -179,7 +182,7 @@ class TableView {
     this.title.hidden = true;
     this.choose.hidden = true;
     this.head.append(this.title, this.top);
-    this.el.append(this.sound.el, this.head, this.choose, this.note, this.make, this.hiddenLine, this.pins, this.initiative.el, this.older, this.list, this.toEnd, this.said, this.compose.el);
+    this.el.append(this.sound.el, this.head, this.choose, this.note, this.make, this.hiddenLine, this.pins, this.where.el, this.initiative.el, this.older, this.list, this.toEnd, this.said, this.compose.el);
     // Images pasted or dropped on the panel go to the table (a server's only).
     this.el.addEventListener("paste", (e) => {
       if (this.compose.takeTransfer(e.clipboardData)) e.preventDefault();
@@ -347,6 +350,7 @@ class TableView {
   private render(late = false): void {
     this.paintTitle();
     this.initiative.sync();
+    this.where.sync();
     const src = tableSource();
     const server = isServerTable(src) ? src : null;
     const entries = src.entries();

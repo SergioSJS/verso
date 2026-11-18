@@ -4,6 +4,7 @@
 
 import { boardDoors } from "../play/doors";
 import { boardPause } from "../play/scenePause";
+import { boardWhere } from "../play/where";
 import { boardFogTiles } from "../play/fogTilesHost";
 import { boardSight } from "../play/sightHost";
 import { boardSolo } from "../play/soloHost";
@@ -398,6 +399,7 @@ export class BoardLeaf extends TextLeaf {
       pins: boardPins(this.path),
       doors: boardDoors(this.path),
       pause: boardPause(this.path),
+      where: boardWhere(() => this.path),
       fogTiles: boardFogTiles(this.path),
       sight: boardSight(this.path),
       solo: boardSolo(() => this.path),
