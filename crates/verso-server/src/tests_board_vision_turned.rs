@@ -53,7 +53,9 @@ fn vision_turned_on_in_the_room_takes_effect_with_nobody_joining_again() {
     crate::tests::block_on(async {
         let (mut m, gm) = staged(Value::Null).await;
         let (_, ana, _) = join(&mut m.ana, &[]).await;
-        assert!(ana.element("t-orc").is_some(), "no vision: the orc served");
+        for id in ["t-orc", "t-vulto", "dark", "m"] {
+            assert!(ana.element(id).is_some(), "no vision: {id} served");
+        }
         let (one, _) = views(&mut m).await;
         assert!(one.get("err").is_some(), "no vision yet: {one}");
         hear(&mut m.ana, 200, &[]).await;
@@ -73,7 +75,101 @@ fn vision_turned_on_in_the_room_takes_effect_with_nobody_joining_again() {
             "her sight: {}",
             served_fog(&ana)
         );
-        assert!(ana.element("t-orc").is_none(), "behind the wall now");
+        for id in ["t-orc", "t-vulto", "dark", "m"] {
+            assert!(ana.element(id).is_none(), "{id} behind the wall now");
+        }
+    });
+}
+
+/// The same for one who only sees the board: her read-only shadow follows
+/// at its own pace, and what went out of sight goes from it too.
+#[test]
+fn vision_turned_on_in_the_room_reaches_a_read_only_shadow() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(Value::Null).await;
+        let (joined, bia, _) = join(&mut m.bia, &[]).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        for id in ["t-orc", "t-vulto", "dark", "m"] {
+            assert!(bia.element(id).is_some(), "no vision: {id} served");
+        }
+        hear(&mut m.bia, 200, &[]).await;
+        let u = put(&gm, "s", 2, 6, &element(&scene(&json!({})), "a0"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let heard = hear(&mut m.bia, 1500, &[]).await;
+        assert!(
+            !heard.iter().any(|e| e["event"] == "collab-closed"),
+            "{heard:?}"
+        );
+        bia.take(&heard);
+        assert!(
+            sight_of(&bia).is_string(),
+            "her sight: {}",
+            served_fog(&bia)
+        );
+        for id in ["t-orc", "t-vulto", "dark", "m"] {
+            assert!(bia.element(id).is_none(), "{id} behind the wall now");
+        }
+    });
+}
+
+/// The QA world's way (2026-11-18): the scene's painted "cover all" taken
+/// away by the game master (its item deleted in the room), the players in;
+/// then vision turned on: what is out of sight goes from both shadows.
+#[test]
+fn vision_turned_on_after_the_painted_fog_was_taken_away() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(Value::Null).await;
+        let fog = |v: i64, deleted: bool| {
+            json!({ "id": "zqfog1", "type": "rectangle", "x": 0, "y": 0, "width": 8, "height": 8, "version": v,
+                "versionNonce": v, "isDeleted": deleted, "locked": true, "opacity": 0,
+                "customData": { "verso": { "fog": { "of": "s", "n": 1, "op": ["all", "cover"] } } } })
+        };
+        for (v, deleted) in [(1, false), (2, true)] {
+            let u = put(&gm, "zqfog1", v, 30 + v, &fog(v, deleted));
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+        }
+        let (_, ana, _) = join(&mut m.ana, &[]).await;
+        let (_, bia, _) = join(&mut m.bia, &[]).await;
+        for c in [&ana, &bia] {
+            assert!(
+                c.element("t-orc").is_some(),
+                "no fog, no vision: the orc served"
+            );
+        }
+        // Their windows send the board back as Excalidraw does on load and
+        // render, every version bumped, the room's own removed from their
+        // copy: an echo, no change to the room.
+        for (win, c) in [(&mut m.ana, &ana)] {
+            let mut all = Vec::new();
+            for (id, e) in crate::collab_board::elements(&c.doc) {
+                let v = e["version"].as_i64().unwrap_or(1) + 1;
+                let mut e = e.clone();
+                e["version"] = json!(v);
+                all.push(put(&c.doc, &id, v, 777, &e));
+            }
+            let u = yrs::merge_updates_v1(all.iter().map(Vec::as_slice)).unwrap();
+            let (sent, _) = send(win, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "the echo: {sent}");
+        }
+        hear(&mut m.ana, 200, &[]).await;
+        hear(&mut m.bia, 200, &[]).await;
+        let u = put(&gm, "s", 2, 6, &element(&scene(&json!({})), "a0"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        for (who, win, c) in [("Ana", &mut m.ana, &ana), ("Bia", &mut m.bia, &bia)] {
+            let heard = hear(win, 1500, &[]).await;
+            assert!(
+                !heard.iter().any(|e| e["event"] == "collab-closed"),
+                "{who}: {heard:?}"
+            );
+            c.take(&heard);
+            assert!(sight_of(c).is_string(), "{who}: {}", served_fog(c));
+            for id in ["t-orc", "t-vulto", "dark", "m"] {
+                assert!(c.element(id).is_none(), "{who}: {id} behind the wall now");
+            }
+        }
     });
 }
 

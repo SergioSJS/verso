@@ -869,13 +869,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             .filter(|(k, v)| sh.told.0.get(*k) != Some(*v))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        let dels: Vec<String> = sh
-            .told
-            .0
-            .keys()
-            .filter(|k| !sight.shown.contains_key(*k))
-            .cloned()
-            .collect();
+        let dels = fog::dels_of(&sh.told.0, &sh.now.0, &sight.shown);
         let mut facts_put: Vec<(String, Any)> = told_facts(&facts)
             .into_iter()
             .filter(|(k, v)| sh.told.1.get(k) != Some(v))

@@ -102,6 +102,33 @@ pub(super) fn eyes_with(
     }
 }
 
+/// The keys a shadow loses as it follows the room: every key it was told
+/// that is not shown now, and — of an element it was told and that is not
+/// shown at all any more — every key its copy holds (`now`): her window's
+/// own versions of it, the bumps Excalidraw makes on load and render that
+/// the room never took (echoes), would otherwise keep it drawn there (the
+/// QA server of 2026-11-18: an element behind a wall stayed in her window
+/// after vision was turned on). What only her window drew in (a room no
+/// window of the whole board seeded yet) was never told, and stays.
+pub(super) fn dels_of(told: &Entries, now: &Entries, shown: &Entries) -> Vec<String> {
+    let id_of = |k: &str| crate::collab_board::parse_key(k).map(|(id, _, _)| id.to_owned());
+    let ids_shown: BTreeSet<String> = shown.keys().filter_map(|k| id_of(k)).collect();
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    let mut went: BTreeSet<String> = BTreeSet::new();
+    for k in told.keys().filter(|k| !shown.contains_key(*k)) {
+        out.insert(k.clone());
+        if let Some(id) = id_of(k).filter(|i| !ids_shown.contains(i)) {
+            went.insert(id);
+        }
+    }
+    out.extend(
+        now.keys()
+            .filter(|k| !shown.contains_key(*k) && id_of(k).is_some_and(|i| went.contains(&i)))
+            .cloned(),
+    );
+    out.into_iter().collect()
+}
+
 /// Every string under a `file` key in `json`, wherever it is: the names a
 /// card may name. More than the cards' is harmless (each is only asked of
 /// the folder); fewer would lock the card.
