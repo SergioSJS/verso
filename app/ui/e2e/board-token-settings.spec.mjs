@@ -179,6 +179,9 @@ test.describe("C and F: the token's settings", () => {
     await page.getByTestId("board-token-panel-more").click();
     await expect.poll(async () => (await app.file("Feiticeira.md")).includes("stress: 3"), { timeout: 8000 }).toBe(true);
     expect(await app.file("Feiticeira.md")).toContain("health: 5");
+    // The folder's watcher, as the app's tells the board (the harness does not).
+    await app.folderChanged(["Feiticeira.md"]);
+    await expect(page.getByTestId("board-token-panel-value")).toHaveText("3 / 6");
     await page.keyboard.press("Escape");
 
     // A second, small bar: Relógio.
