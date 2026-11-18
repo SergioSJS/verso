@@ -16,6 +16,8 @@ import type { Capabilities, ContractError, DiceRoll, NoteText, OracleAsk, Oracle
 import { readNotation, rollHere } from "../dice/notation";
 import { type Core, fromBase64, toBase64 } from "./core";
 import { oracleDrawHere } from "./oracleDraw";
+import { entryKey, outrankedKeys, rankOf, resolve } from "../board/roomModel";
+import { type TpScene, landingAfter } from "../board/teleports";
 
 type Room = { doc: Y.Doc; epoch: string; revision: string; board: boolean; canvas: string | null; rolls: DiceRoll[] };
 
@@ -40,6 +42,12 @@ export class Rooms {
   /** A test: a board's join answers as a read-only shadow's (a table player
    *  who only sees the board, ADR 0121 T2, T10c). */
   reader = false;
+  /** A test: the board's teleport points as the server holds them (every
+   *  point, its pair; board units). A token's move into a board's room that
+   *  ends on one is put at its pair by the room, a version above, and told
+   *  to the window as the server tells it (ADR 0121 item 21, T14:
+   *  `collab_players_moves::teleported`). */
+  teleports: TpScene[] | null = null;
   private readonly rooms = new Map<string, Room>();
   private epochs = 0;
   /** The others' documents and presences, by name. */
@@ -75,7 +83,9 @@ export class Rooms {
         const e: ContractError = { kind: "refused", message: refusal.message };
         throw e;
       }
+      const before = room.board && this.teleports ? resolve(room.doc.getMap<string>("elements").entries()) : null;
       Y.applyUpdate(room.doc, fromBase64(String(a["update"])), "window");
+      if (before) this.teleport(String(a["path"]), room, before);
       return null;
     };
     h["collab_awareness"] = () => {
@@ -145,6 +155,43 @@ export class Rooms {
     room = { doc, epoch: `e${++this.epochs}`, revision: read.revision, board, canvas: null, rolls: [] };
     this.rooms.set(path, room);
     return room;
+  }
+
+  /** The server's teleport of a move just taken (never of its own write). */
+  private teleport(path: string, room: Room, before: ReadonlyMap<string, Record<string, unknown>>): void {
+    const scenes = this.teleports;
+    if (!scenes) return;
+    const map = room.doc.getMap<string>("elements");
+    const num = (v: unknown): number => (typeof v === "number" ? v : 0);
+    // An element the room held only in the file it was made from (a
+    // player's shadow, which the window does not seed): where the file has it.
+    let base: Map<string, Record<string, unknown>> | null = null;
+    const fromBase = (id: string): Record<string, unknown> | undefined => {
+      if (!base) {
+        base = new Map();
+        try {
+          const doc = JSON.parse(String(room.doc.getMap("meta").get("base") ?? "{}")) as { nodes?: Record<string, unknown>[] };
+          for (const n of doc.nodes ?? []) if (typeof n["id"] === "string") base.set(n["id"], n);
+        } catch {
+          // No file: nothing known before.
+        }
+      }
+      return base.get(id);
+    };
+    for (const [id, e] of resolve(map.entries())) {
+      const b = before.get(id) ?? fromBase(id);
+      if (!b || (b["x"] === e["x"] && b["y"] === e["y"])) continue;
+      const [bx, by, ex, ey, w, h] = [num(b["x"]), num(b["y"]), num(e["x"]), num(e["y"]), num(e["width"]), num(e["height"])];
+      const l = landingAfter(scenes, [bx, by, bx + w, by + h], [ex, ey, ex + w, ey + h]);
+      if (!l) continue;
+      const next = { ...e, x: l.rect[0], y: l.rect[1], version: num(e["version"]) + 1, versionNonce: Math.floor(Math.random() * 2 ** 31) };
+      const at = Y.encodeStateVector(room.doc);
+      room.doc.transact(() => {
+        for (const k of outrankedKeys(map.keys(), id, rankOf(next as never))) map.delete(k);
+        map.set(entryKey(id, rankOf(next as never)), JSON.stringify(next));
+      }, "server");
+      void emit("collab-update", { path, update: toBase64(Y.encodeStateAsUpdate(room.doc, at)) });
+    }
   }
 
   /** The room's text written, as sync brings the server's save down. */
