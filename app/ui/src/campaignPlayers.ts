@@ -7,7 +7,8 @@
 // Jogador (avatar, name, a dot while they are at the table), Vê (how many
 // notes are released to them, opening the list), Edita (how many they edit,
 // the same) and Direitos, how many of the four rights the game master gave
-// them (Imagens, Arquivos, Cria notas, Cria boards), opening four switches.
+// them (Imagens, Arquivos, Cria notas, Cria boards), opening four switches,
+// and Co-mestre, a switch of its own in the row (a seat, not one of the four).
 // Under the table, a switch per right for everyone, mixed when the players
 // differ. A switch saves at once and says so beside itself. On a phone each
 // row becomes a card with the same controls. The rows are kept between the
@@ -107,7 +108,7 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
     c.setAttribute("role", "columnheader");
     return c;
   };
-  hr.append(th(cp.colPlayer, "cd-col-player"), th(cp.colSees, "cd-col-sees", "eye"), th(cp.colEdits, "cd-col-edits", "edit"), th(cp.colRights, "cd-col-rights", "shield"));
+  hr.append(th(cp.colPlayer, "cd-col-player"), th(cp.colSees, "cd-col-sees", "eye"), th(cp.colEdits, "cd-col-edits", "edit"), th(cp.colRights, "cd-col-rights", "shield"), th(cp.coMaster.label, "cd-col-role"));
   head.append(hr);
   const body = h("tbody");
   body.setAttribute("role", "rowgroup");
@@ -175,7 +176,7 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
     detail.setAttribute("role", "row");
     detail.hidden = true;
     const detailCell = h("td");
-    detailCell.colSpan = 4;
+    detailCell.colSpan = 5;
     detailCell.setAttribute("role", "cell");
     detail.append(detailCell);
 
@@ -244,19 +245,23 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
       });
     }
 
-    // The seat, apart from the rights: a switch of its own under them (T9c).
-    const roleLine = h("div", "cd-right cd-role");
-    const roleLab = h("label", "cd-right-label");
-    const roleSw = h("span", "switch big");
+    // The seat, apart from the rights: a switch of its own in the row, in a column of its own (T9c).
+    // Its word is the column's header on a desktop and the switch's own text on a phone, where the header row has no room for it.
+    const roleTd = h("td", "cd-role-cell");
+    roleTd.setAttribute("role", "cell");
+    const roleLab = h("label", "cd-role-label");
+    roleLab.title = cp.coMaster.hint;
+    const roleSw = h("span", "switch");
     const roleBox = h("input");
     roleBox.type = "checkbox";
     roleBox.setAttribute("role", "switch");
     roleBox.dataset["key"] = `co_master:${p.id}`;
+    roleBox.setAttribute("aria-describedby", `${detailId}-role-hint`);
     roleSw.append(roleBox, h("span", "switch-track"));
     const roleFb = feedback();
-    roleLab.append(roleSw, h("span", "cd-right-text", cp.coMaster.label));
-    roleLine.append(roleLab, roleFb.el, h("p", "cd-hint cd-right-hint", cp.coMaster.hint));
-    rightsSec.append(roleLine);
+    roleLab.append(roleSw, h("span", "cd-role-text", cp.coMaster.label));
+    roleTd.append(roleLab, roleFb.el, h("span", "sr-only", cp.coMaster.hint));
+    roleTd.lastElementChild!.id = `${detailId}-role-hint`;
     roleBox.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") e.stopPropagation();
     });
@@ -334,7 +339,7 @@ export function playersBlock(root: string, after?: () => void): HTMLElement {
       paintDetail();
     };
 
-    tr.append(who, sees.td, edits.td, rightsTd);
+    tr.append(who, sees.td, edits.td, rightsTd, roleTd);
     return {
       tr,
       detail,

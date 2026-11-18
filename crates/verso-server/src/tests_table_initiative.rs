@@ -262,6 +262,62 @@ fn a_player_is_told_only_the_shown_entries_by_their_public_face() {
     });
 }
 
+/// The game master's `seen_as` is what a player of the table would be told
+/// of the entry, as the contract says: the token's public face, else the
+/// note's name when a player sees the note, `None` when nobody would see
+/// anything. A note added by its name has no token, and was told to nobody.
+#[test]
+fn the_game_masters_seen_as_is_what_a_player_would_be_told() {
+    block_on(async {
+        let mut m = staged().await;
+        add_token(&mut m, "a").await;
+        for note in ["Aberta.md", "Livre.md", "Barão Zq.md"] {
+            let r = edit(
+                &mut m,
+                json!({ "kind": "add", "note": note, "board": null, "token": null }),
+            )
+            .await;
+            assert!(r.get("ok").is_some(), "{note}: {r}");
+        }
+        let seen = |list: &Value| -> Vec<Value> {
+            list["ok"]["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["seen_as"].clone())
+                .collect()
+        };
+        // The sentinel's token: its face. Aberta and Livre, released notes
+        // with no token: their names. The hidden note: nothing.
+        let list = m.owner.call("table_initiative", json!({})).await;
+        assert_eq!(
+            names(&list),
+            ["Aberta", "Aberta", "Livre", "Barão Zq"],
+            "{list}"
+        );
+        let want = [
+            json!("Sentinela"),
+            json!("Aberta"),
+            json!("Livre"),
+            Value::Null,
+        ];
+        assert_eq!(seen(&list), want, "{list}");
+        // A co-game-master sees the whole table and is no player: the note
+        // she sees and the players do not is still told to nobody.
+        let ana = m.ana_id.clone();
+        let marked = m
+            .owner
+            .call(
+                "table_rights_set",
+                json!({ "root": "", "accounts": [ana], "right": "co_master", "on": true }),
+            )
+            .await;
+        assert!(marked.get("ok").is_some(), "{marked}");
+        let list = m.owner.call("table_initiative", json!({})).await;
+        assert_eq!(seen(&list), want, "{list}");
+    });
+}
+
 #[test]
 fn a_hidden_change_pings_no_player_and_a_shown_one_pings_only_what_it_changes() {
     block_on(async {

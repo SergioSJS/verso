@@ -6,7 +6,7 @@
 // commands of `crates/verso-server/src/table_initiative.rs` with the same
 // rules — only the game master changes the list; an entry is hidden from
 // players unless the game master shows it (or it is a player's own sheet);
-// a player's list is only the shown entries, in order, numbered afresh, by
+// the game master's `seen_as` is what a player would be told; a player's list is only the shown entries, in order, numbered afresh, by
 // the token's public face or a note the player sees; nothing else — so the
 // Table panel's list runs against what the server answers. A player's
 // window hears `table-initiative` only when its own list changed.
@@ -90,10 +90,18 @@ export class TableInitiativeHarness {
     return out;
   }
 
+  /** What a player would be told of the entry, whatever `shown` says: the token's face on a board a player sees, else the note's name when a player sees it. */
+  private seenAs(r: Row): string | null {
+    // With no player seated there is none to ask: the token's face, as the server tells it.
+    if (!this.campaign.hasSeats()) return this.face(r);
+    const face = r.board && this.campaign.anyPlayerSees(r.board) ? this.face(r) : null;
+    return face ?? (this.campaign.anyPlayerSees(r.path) ? stem(r.path) : null);
+  }
+
   private answer(root: string): TableInitiative {
     const master = this.campaign.viewer === "owner";
     const entries: InitiativeEntry[] = master
-      ? this.list(root).map((r) => ({ id: r.id, name: stem(r.path), acted: r.acted, shown: r.shown, note: r.path, seen_as: this.face(r) }))
+      ? this.list(root).map((r) => ({ id: r.id, name: stem(r.path), acted: r.acted, shown: r.shown, note: r.path, seen_as: this.seenAs(r) }))
       : this.view(root);
     return { table: root, viewer: master ? "owner" : "player", entries };
   }

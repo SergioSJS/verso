@@ -558,6 +558,19 @@ export class Campaign {
     return !allowed(this.who(), "see", this.settingFor(path, this.core.folders.has(path)));
   }
 
+  /** Whether any player is seated at the table yet. */
+  hasSeats(): boolean {
+    return this.seated().length > 0;
+  }
+
+  /** Whether some player of the table (never a co-game-master) is told of `path`: the sets' `see` asked of each seat, the game master's `seen_as`. */
+  anyPlayerSees(path: string): boolean {
+    const t = this.tableOf(path);
+    if (!t) return true;
+    const set = this.nearest(path)?.set;
+    return !!set && this.seated().some((p) => !this.coMasterFor(t.root, p.id) && this.levelIn(set, p.id) !== "none");
+  }
+
   /** A folder of a table is there for a player when a file under it is (the table's own folder always). */
   private folderShown(folder: string): boolean {
     if (!this.tableOf(folder) || this.tables.some((t) => t.root === folder)) return true;
