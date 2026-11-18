@@ -239,7 +239,8 @@ fn drag(
     if !at.iter().all(|v| v.is_finite()) || live_pace().take(&place.account).is_some() {
         return no();
     }
-    // The room only: a drag of a board no window drew is no drag.
+    // The room only (its scenes from its file while no window of the
+    // whole board drew it in): a drag of a board with no room is no drag.
     let Some(entries) = crate::collab::board_entries(server, &place.key, &board) else {
         return no();
     };

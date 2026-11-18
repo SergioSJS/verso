@@ -102,8 +102,11 @@ pub fn sight_changed(server: &Server, key: &str, path: &str) {
     }
 }
 
-/// The board's room's entries as they are (`id\nversion\nnonce` → the
-/// element's JSON); `None` when no room of it is open.
+/// The board's room's entries as its scenes with vision are read from
+/// (`id\nversion\nnonce` → the element's JSON): the room's, over the file
+/// it was made from while no window of the whole board drew it in
+/// (`collab_players_fog::vision_entries`); `None` when no room of it is
+/// open.
 pub fn board_entries(
     server: &Server,
     key: &str,
@@ -116,6 +119,7 @@ pub fn board_entries(
         return None;
     }
     let map = r.doc.get_or_insert_map(crate::collab_board::ELEMENTS);
+    let meta = r.doc.get_or_insert_map(crate::collab_board::META);
     let txn = r.doc.transact();
     let mut out = crate::board_sight::Entries::new();
     for (k, v) in map.iter(&txn) {
@@ -123,5 +127,10 @@ pub fn board_entries(
             out.insert(k.to_owned(), s.to_string());
         }
     }
-    Some(out)
+    let seeded = meta.get(&txn, "seeded").is_some();
+    let base = match meta.get(&txn, "base") {
+        Some(yrs::Out::Any(yrs::Any::String(s))) => s.to_string(),
+        _ => String::new(),
+    };
+    Some(players::vision_entries(&out, seeded, &base).into_owned())
 }

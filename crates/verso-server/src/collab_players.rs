@@ -69,6 +69,7 @@ mod fog;
 mod moves;
 #[path = "collab_players_read.rs"]
 mod read;
+pub(crate) use fog::vision_entries;
 use fog::{disk_classes, file_names_in};
 pub use read::READS_ONLY;
 #[cfg(test)]
@@ -537,10 +538,11 @@ fn make(
         None => Some(crate::campaign_text::locked_card(&lang)),
     };
     let own = |n: &str| veil.as_deref().is_some_and(|v| v.moves_token(n));
+    let seen_of = fog::vision_entries(&entries, facts.contains_key("seeded"), &base);
     let eyes = fog::eyes_of(
         server,
         (&r.key, &r.path),
-        &entries,
+        &seen_of,
         veil.as_deref(),
         account,
     );
@@ -784,7 +786,8 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
         _ => String::new(),
     };
     // The scenes with vision (ADR 0121 T12): each account's sight of them.
-    let vision = crate::table_sight::Vision::of(server, &r.key, &r.path, &entries, veil.as_deref());
+    let seen_of = fog::vision_entries(&entries, facts.contains_key("seeded"), &base);
+    let vision = crate::table_sight::Vision::of(server, &r.key, &r.path, &seen_of, veil.as_deref());
     let sights = server.service.with_key(&r.key, |ws| {
         let mut out = Vec::new();
         for s in &accounts {

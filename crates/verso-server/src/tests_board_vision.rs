@@ -24,7 +24,7 @@ use crate::tests_board_players::{Copy, PATH, access, edited, exchange, hear, joi
 use crate::tests_campaign::{Mesa, mesa};
 
 /// What a player is never served while the door is shut.
-const SHUT: &[&str] = &[
+pub(crate) const SHUT: &[&str] = &[
     "zqorc",
     "zqleste",
     "zqmapa",
@@ -33,7 +33,7 @@ const SHUT: &[&str] = &[
     "\"segments\"",
 ];
 /// What a player is never served at all.
-const NEVER: &[&str] = &[
+pub(crate) const NEVER: &[&str] = &[
     "zqleste",
     "zqmapa",
     "Barão",
@@ -42,17 +42,25 @@ const NEVER: &[&str] = &[
     "zqrenamed",
 ];
 
-fn scene(vision: &Value) -> Value {
-    json!({ "id": "s", "type": "group", "label": "Cripta", "x": 0, "y": 0, "width": 800, "height": 400,
+pub(crate) fn scene(vision: &Value) -> Value {
+    let mut s = json!({ "id": "s", "type": "group", "label": "Cripta", "x": 0, "y": 0, "width": 800, "height": 400,
         "verso": { "scene": { "version": 1, "map": "m", "grid": { "type": "square", "size": 40 },
             "vision": vision,
             "walls": { "version": 1, "segments": [
                 { "id": "zqwall1", "line": [400, 0, 400, 180] },
                 { "id": "zqwall2", "line": [400, 220, 400, 400] },
-                { "id": "d1", "line": [400, 180, 400, 220], "door": {} } ] } } } })
+                { "id": "d1", "line": [400, 180, 400, 220], "door": {} } ] } } } });
+    // No vision at all: the key absent (a scene before the game master
+    // turns it on).
+    if vision.is_null()
+        && let Some(o) = s["verso"]["scene"].as_object_mut()
+    {
+        o.remove("vision");
+    }
+    s
 }
 
-fn token(id: &str, file: &str, x: i64, y: i64, name: &str) -> Value {
+pub(crate) fn token(id: &str, file: &str, x: i64, y: i64, name: &str) -> Value {
     json!({ "id": id, "type": "file", "file": file, "x": x, "y": y, "width": 40, "height": 40,
         "verso": { "token": { "size": 1, "name": name } } })
 }
@@ -69,7 +77,7 @@ fn nodes(vision: &Value) -> Vec<Value> {
     ]
 }
 
-fn element(n: &Value, index: &str) -> Value {
+pub(crate) fn element(n: &Value, index: &str) -> Value {
     let mut e = json!({ "type": "embeddable", "x": n["x"], "y": n["y"], "width": n["width"], "height": n["height"],
         "index": index, "link": "https://verso.invalid/board-node", "customData": { "canvas": n } });
     if n["type"] == "group" {
@@ -83,12 +91,12 @@ fn element(n: &Value, index: &str) -> Value {
 
 /// The table: Ana edits the board, Bia only sees it; both edit `Livre.md`
 /// (their token's note); the game master draws the board into its room.
-async fn staged(vision: Value) -> (Mesa, Doc) {
+pub(crate) async fn staged(vision: Value) -> (Mesa, Doc) {
     staged_with(vision, &[]).await
 }
 
 /// [`staged`] with `t-ana` given a vision of its own (`verso.token.vision`).
-async fn staged_with(vision: Value, hers: &[(&str, Value)]) -> (Mesa, Doc) {
+pub(crate) async fn staged_with(vision: Value, hers: &[(&str, Value)]) -> (Mesa, Doc) {
     let laid = |vision: &Value| -> Vec<Value> {
         let mut all = nodes(vision);
         for n in &mut all {
@@ -136,7 +144,7 @@ async fn staged_with(vision: Value, hers: &[(&str, Value)]) -> (Mesa, Doc) {
     (m, copy.doc)
 }
 
-fn text_of(read: &Value) -> String {
+pub(crate) fn text_of(read: &Value) -> String {
     read["ok"]["text"]
         .as_str()
         .or_else(|| read["ok"].as_str())
@@ -144,7 +152,7 @@ fn text_of(read: &Value) -> String {
         .to_owned()
 }
 
-async fn door(m: &mut Mesa, open: bool) -> Value {
+pub(crate) async fn door(m: &mut Mesa, open: bool) -> Value {
     m.owner
         .call(
             "table_doors_edit",
@@ -154,12 +162,12 @@ async fn door(m: &mut Mesa, open: bool) -> Value {
 }
 
 /// The scene's served fog in her copy.
-fn served_fog(c: &Copy) -> Value {
+pub(crate) fn served_fog(c: &Copy) -> Value {
     c.element("s").expect("the scene")["customData"]["canvas"]["verso"]["scene"]["fog"].clone()
 }
 
 /// Whether the square at a board point is covered in her served fog.
-fn covered_at(c: &Copy, x: f64, y: f64) -> bool {
+pub(crate) fn covered_at(c: &Copy, x: f64, y: f64) -> bool {
     let ra = verso_core::board_fog::Raster::of(&[0.0, 0.0, 800.0, 400.0]).unwrap();
     let bits = verso_core::board_fog::start_of(Some(&served_fog(c)), &ra);
     let (col, row) = verso_core::board_vision::square_at(&ra, [x, y]).unwrap();

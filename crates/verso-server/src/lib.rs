@@ -528,6 +528,8 @@ mod tests_board_tokens;
 #[cfg(test)]
 mod tests_board_vision;
 #[cfg(test)]
+mod tests_board_vision_turned;
+#[cfg(test)]
 mod tests_board_walls;
 #[cfg(test)]
 mod tests_bounds;

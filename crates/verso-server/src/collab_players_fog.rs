@@ -14,6 +14,7 @@
 //! A player's own token is never hidden by the fog (I3): `own` says, of a
 //! token's note, whether it is theirs (`Veil::moves_token`).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -41,6 +42,35 @@ pub(super) fn disk_classes(
         board_sight::classes_of_seen(&board_sight::entries_of_canvas(&canvas), lock, own, eyes);
     let shaped = board_sight::shape_canvas_seen(&canvas, &sight, lock);
     (shaped, sight)
+}
+
+/// The entries a board room's scenes with vision are read from (fix of
+/// 2026-11-18, found on the QA server): the room's own once a window of
+/// the whole board drew the file into it (`meta.seeded`). Before that the
+/// room holds no scene — the server cannot draw a board, and a player's
+/// window draws the file into her shadow only — which is the room of
+/// players alone: the game master's window on a folder of his own synced
+/// to the server, players there before him, a room made again after the
+/// file changed on disk. Its scenes are then the file it was made from
+/// (`meta.base`, as a player's cut reads it), what the room took since laid
+/// over (a token a player moved: its version outranks the file's 0). Read
+/// from the room alone, every scene with vision was none: the token view
+/// refused, and each player's eyes none (her scene covered whole) until a
+/// window of the whole board joined again.
+pub(crate) fn vision_entries<'a>(
+    entries: &'a Entries,
+    seeded: bool,
+    base: &str,
+) -> Cow<'a, Entries> {
+    if seeded {
+        return Cow::Borrowed(entries);
+    }
+    let Some(canvas) = board_sight::player_reads(base) else {
+        return Cow::Borrowed(entries);
+    };
+    let mut all = board_sight::entries_of_canvas(&canvas);
+    all.extend(entries.iter().map(|(k, v)| (k.clone(), v.clone())));
+    Cow::Owned(all)
 }
 
 /// What `account` (its view of the table, `view`) is shown of the scenes
