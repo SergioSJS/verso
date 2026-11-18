@@ -2,7 +2,7 @@
   "version": 1,
   "id": "blades-cohort",
   "name": {
-    "pt": "Blades in the Dark — Cohort",
+    "pt": "Blades in the Dark — Coorte",
     "en": "Blades in the Dark — Cohort"
   },
   "description": {
@@ -27,8 +27,8 @@
   "appearance": {},
   "blocks": [
     {"type":"inline","id":"top","properties":[],"rule":true,"nested":[{"type":"group","id":"titles","properties":["name","type"],"hideWhenEmpty":true,"nested":[{"type":"heading","id":"name","properties":["name"],"hideWhenEmpty":true,"size":1},{"type":"subheading","id":"kind","properties":["type"],"hideWhenEmpty":true,"separator":", "}]},{"type":"image","id":"image","properties":["image"],"hideWhenEmpty":true}]},
-    {"type":"group","id":"kind","properties":["scale","quality","elite"],"hideWhenEmpty":true,"rule":true,"nested":[{"type":"property","id":"scale","properties":["scale"],"label":{"pt":"Scale","en":"Scale"},"hideWhenEmpty":true},{"type":"property","id":"quality","properties":["quality"],"label":{"pt":"Quality","en":"Quality"},"hideWhenEmpty":true},{"type":"property","id":"elite","properties":["elite"],"label":{"pt":"Elite","en":"Elite"},"hideWhenEmpty":true}]},
-    {"type":"group","id":"traits","properties":["edges","flaws","harm","armor"],"hideWhenEmpty":true,"rule":true,"nested":[{"type":"property","id":"edges","properties":["edges"],"label":{"pt":"Edges","en":"Edges"},"hideWhenEmpty":true},{"type":"property","id":"flaws","properties":["flaws"],"label":{"pt":"Flaws","en":"Flaws"},"hideWhenEmpty":true},{"type":"property","id":"harm","properties":["harm"],"label":{"pt":"Harm","en":"Harm"},"hideWhenEmpty":true},{"type":"property","id":"armor","properties":["armor"],"label":{"pt":"Armor","en":"Armor"},"hideWhenEmpty":true}]},
+    {"type":"group","id":"kind","properties":["scale","quality","elite"],"hideWhenEmpty":true,"rule":true,"nested":[{"type":"property","id":"scale","properties":["scale"],"label":{"pt":"Escala","en":"Scale"},"hideWhenEmpty":true},{"type":"property","id":"quality","properties":["quality"],"label":{"pt":"Qualidade","en":"Quality"},"hideWhenEmpty":true},{"type":"property","id":"elite","properties":["elite"],"label":{"pt":"De elite","en":"Elite"},"hideWhenEmpty":true}]},
+    {"type":"group","id":"traits","properties":["edges","flaws","harm","armor"],"hideWhenEmpty":true,"rule":true,"nested":[{"type":"property","id":"edges","properties":["edges"],"label":{"pt":"Vantagens","en":"Edges"},"hideWhenEmpty":true},{"type":"property","id":"flaws","properties":["flaws"],"label":{"pt":"Defeitos","en":"Flaws"},"hideWhenEmpty":true},{"type":"property","id":"harm","properties":["harm"],"label":{"pt":"Dano","en":"Harm"},"hideWhenEmpty":true},{"type":"property","id":"armor","properties":["armor"],"label":{"pt":"Armadura","en":"Armor"},"hideWhenEmpty":true}]},
     {"type":"text","id":"notes","properties":["notes"],"label":{"pt":"Notas","en":"Notes"},"hideWhenEmpty":true,"dice":true}
   ]
 }

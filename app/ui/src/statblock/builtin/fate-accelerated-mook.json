@@ -31,9 +31,9 @@
   "appearance": {},
   "blocks": [
     {"type":"inline","id":"top","properties":[],"rule":true,"nested":[{"type":"group","id":"titles","properties":["name"],"hideWhenEmpty":true,"nested":[{"type":"heading","id":"name","properties":["name"],"hideWhenEmpty":true,"size":1}]},{"type":"image","id":"image","properties":["image"],"hideWhenEmpty":true}]},
-    {"type":"traits","id":"aspects","properties":["aspects"],"label":{"pt":"Aspects","en":"Aspects"},"hideWhenEmpty":true,"dice":true},
-    {"type":"group","id":"skills","properties":["skilled_at","bad_at"],"hideWhenEmpty":true,"rule":true,"nested":[{"type":"property","id":"skilled","properties":["skilled_at"],"label":{"pt":"Skilled at (+2)","en":"Skilled at (+2)"},"hideWhenEmpty":true},{"type":"property","id":"bad","properties":["bad_at"],"label":{"pt":"Bad at (-2)","en":"Bad at (-2)"},"hideWhenEmpty":true}]},
-    {"type":"tracker","id":"stress","properties":["stress","stress_max"],"label":{"pt":"Stress","en":"Stress"},"hideWhenEmpty":true,"current":"stress","max":"stress_max","style":"boxes"},
+    {"type":"traits","id":"aspects","properties":["aspects"],"label":{"pt":"Aspectos","en":"Aspects"},"hideWhenEmpty":true,"dice":true},
+    {"type":"group","id":"skills","properties":["skilled_at","bad_at"],"hideWhenEmpty":true,"rule":true,"nested":[{"type":"property","id":"skilled","properties":["skilled_at"],"label":{"pt":"Bom em (+2)","en":"Skilled at (+2)"},"hideWhenEmpty":true},{"type":"property","id":"bad","properties":["bad_at"],"label":{"pt":"Ruim em (-2)","en":"Bad at (-2)"},"hideWhenEmpty":true}]},
+    {"type":"tracker","id":"stress","properties":["stress","stress_max"],"label":{"pt":"Estresse","en":"Stress"},"hideWhenEmpty":true,"current":"stress","max":"stress_max","style":"boxes"},
     {"type":"text","id":"notes","properties":["notes"],"label":{"pt":"Notas","en":"Notes"},"hideWhenEmpty":true,"dice":true},
     {"type":"roll","id":"roll","properties":[],"label":{"pt":"Rolar 4dF","en":"Roll 4dF"},"inputs":{}}
   ]

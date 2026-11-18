@@ -39,7 +39,7 @@ export { LAYOUT_ID } from "./src/statblock/model";`,
 });
 const m = await import("./.bundles/statblockBuiltin.test-bundle.mjs");
 const { build } = await import("../scripts/samplesData.mjs");
-const { readFileSync } = await import("node:fs");
+const { readFileSync, readdirSync } = await import("node:fs");
 
 beforeEach(() => {
   localStorage.clear();
@@ -204,6 +204,55 @@ describe("World of Darkness 5th edition (Dark Pack) and Cyberpunk RED (blank)", 
         }
       };
       walk(by(id).blocks);
+    }
+  });
+});
+
+describe("every built-in layout speaks Portuguese in a pt window", () => {
+  // A token's card in a pt-BR window read "Current HP" (real-server round,
+  // 2026-11-18): most layouts had their pt labels left in English. Every
+  // {pt, en} pair of every built-in file (name, description, block labels,
+  // table headers, buttons) must differ, save the few words that are the
+  // same in both languages. The allowlist is short and explicit on purpose:
+  // a new entry is a decision, not a way around the test.
+  const SAME_IN_BOTH = new Set(["XP", "CON", "INT", "Con", "Int", "Fort", "Ref", "Fortitude", "Cyberware"]);
+  // Old Dragon is a Brazilian game: its English labels keep the book's own
+  // Portuguese abbreviations (asserted above), so they match on purpose.
+  const OLD_DRAGON = new Set(["FOR", "DES", "SAB", "CAR", "CA", "BA", "BAC", "BAD", "JPD", "JPC", "JPS", "MV", "PV", "QT", "TS", "MO", "DV", "JP", "ATQ", "Habitat"]);
+  // Fractal's reserve labels are placeholders the sheet fills from the note.
+  const PLACEHOLDER = /^\{[a-z0-9_]+\}$/;
+  const dir = new URL("../src/statblock/builtin/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+
+  test("no pt label equals its en label outside the allowlist", () => {
+    assert.ok(files.length >= 40, "every built-in file is read");
+    const bad = [];
+    for (const f of files) {
+      const id = f.replace(/\.json$/, "");
+      const walk = (o, at) => {
+        if (Array.isArray(o)) return o.forEach((x, i) => walk(x, `${at}[${i}]`));
+        if (!o || typeof o !== "object") return;
+        if (typeof o.pt === "string" && typeof o.en === "string" && o.pt === o.en) {
+          const ok = SAME_IN_BOTH.has(o.en) || PLACEHOLDER.test(o.en) || (id.startsWith("old-dragon-") && OLD_DRAGON.has(o.en));
+          if (!ok) bad.push(`${id}${at}: ${JSON.stringify(o.en)}`);
+        }
+        for (const k of Object.keys(o)) walk(o[k], `${at}.${k}`);
+      };
+      walk(JSON.parse(readFileSync(new URL(f, dir), "utf8")), "");
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  test("the hit points under a token read in Portuguese", () => {
+    for (const f of files) {
+      const j = JSON.parse(readFileSync(new URL(f, dir), "utf8"));
+      const walk = (bs) => {
+        for (const b of bs ?? []) {
+          if (b.id === "hp-now") assert.equal(b.label?.pt, "PV atuais", f);
+          walk(b.nested);
+        }
+      };
+      walk(j.blocks);
     }
   });
 });
