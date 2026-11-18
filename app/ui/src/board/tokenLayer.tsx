@@ -36,6 +36,8 @@ import { TokenVisionFields } from "./visionFields";
 import { isParty, withParty } from "./solo";
 import { type VisionStrings, visionStrings } from "./visionStrings";
 import { wallsOf } from "./walls";
+import { playScenes } from "./play";
+import { callHereFor } from "./useWhere";
 
 /** A token's icon: a circle with a head. */
 const TOKEN_ICON = "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M8 4.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M4.5 12.5c.8-1.8 2-2.5 3.5-2.5s2.7.7 3.5 2.5";
@@ -212,6 +214,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         onSettings={() => setOpen(id)}
         onMaker={node.type === "file" && host.tokens?.maker ? () => setMaking(id) : null}
         onInitiative={host.tokens?.initiative ? () => void host.tokens?.initiative?.add(id).then((ok) => host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot)) : null}
+        onSummon={master && host.where?.runs() ? callHereFor(host, playScenes(elements, host.lang, host.strings), el, note, master) : null}
         onHide={host.secret ? () => flag(id, (n) => flagged(n, { secret: !isSecret(n) })) : null}
         shared={labels.shared.has(id)}
         onOwnHp={

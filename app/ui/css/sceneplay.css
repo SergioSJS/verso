@@ -66,3 +66,10 @@ html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed
    board's tools at its foot too: measured by the pane, not the window (D12;
    playLayer.tsx reads the pane's width from the board's view). */
 .board-pause-note.is-narrow { bottom: 4.6rem; }
+/* Where everyone is (ADR 0121 item 13): the game master's one line in Play's bar, and a called player's note. */
+.board-play-where { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ui); font-size: .85rem; color: var(--ink-2, var(--ink)); }
+.board-play-where-key { color: var(--ink-3); }
+.board-play-where-name { border: 0; background: none; padding: 0 .1rem; font: inherit; color: var(--ink); text-decoration: underline; text-decoration-color: var(--hair); text-underline-offset: 2px; cursor: pointer; }
+.board-play-where-name.is-out { text-decoration: none; cursor: default; color: var(--ink-3); }
+.board-play-where-name:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+.board-called-note.is-on { bottom: 4.6rem; }

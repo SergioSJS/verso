@@ -28,6 +28,7 @@ import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
 import { type BoardHost } from "./types";
 import { Ico, VttButton } from "./vttUi";
+import { whereStrings } from "../play/whereStrings";
 
 export type TokenPanelProps = {
   ts: TokenStrings;
@@ -50,6 +51,8 @@ export type TokenPanelProps = {
   onSettings: () => void;
   onMaker: (() => void) | null;
   onInitiative: (() => void) | null;
+  /** "Call here": the token's player called to its scene (ADR 0121 item 13). */
+  onSummon?: (() => void) | null;
   onHide: (() => void) | null;
   onRemove: () => void;
   /** A further token of its note (token.ts `labelsOf`): its bar is its own
@@ -132,8 +135,9 @@ const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
 
 type Menu = "closed" | "open" | "ask";
 
-export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onHide, onRemove, shared = false, onOwnHp, aside, onClose, className, panelRef, place }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, aside, onClose, className, panelRef, place }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
+  const ws = whereStrings(host.lang);
   const seen = note !== null && host.exists(note);
   const text = useFileText(host, note ?? "", tick, seen);
   const sheet = useMemo(() => (typeof text === "string" ? noteBar(text) : null), [text]);
@@ -322,6 +326,12 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
                     <button type="button" role="menuitem" className="vtt-menu-item" title={ts.addInitiativeTitle} onClick={() => run(onInitiative)} data-testid="board-token-panel-initiative">
                       <Ico name="list" />
                       <span>{ps.initiativeShort}</span>
+                    </button>
+                  )}
+                  {onSummon && (
+                    <button type="button" role="menuitem" className="vtt-menu-item" title={ws.callHereTitle} onClick={() => run(onSummon)} data-testid="board-token-panel-call">
+                      <Ico name="bell" />
+                      <span>{ws.callHere}</span>
                     </button>
                   )}
                   <hr className="vtt-menu-sep" role="separator" />

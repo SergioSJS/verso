@@ -8,7 +8,8 @@
 // when the board has several). Its first verb is ▶ Jogar in Prepare and
 // Preparar in Play (a player: "Ver o board", then "Meu token"); the rest
 // keep one order — Paredes · Névoa · Grade… · Pausar · Régua (Prepare) ·
-// Trazer todos · Janela dos jogadores. In Prepare it carries the walls
+// Trazer todos · Chamar todos · Janela dos jogadores; the game master's
+// line of where the players are sits between the title and the verbs. In Prepare it carries the walls
 // and fog editors and the ruler; in Play the walls' switch and the fog's
 // quick verbs, "Revelar tudo…" last and asked first (the gate's D6).
 // It never wraps: its pane's width picks the form — from 900 px an icon
@@ -22,6 +23,8 @@ import { type PlayStrings } from "./playStrings";
 import { ICO } from "./tools";
 import { type IconName } from "../icons";
 import { type VttItem, VttButton, VttMenu } from "./vttUi";
+import { type WhereLine } from "./useWhere";
+import { WhereLineView, whereItems } from "./whereLine";
 
 type Act = { label: string; title?: string | undefined; run: () => void };
 type Toggle = Act & { on: boolean };
@@ -59,7 +62,11 @@ export type PlayBarProps = {
   pause?: Toggle | undefined;
   ruler?: Toggle | undefined;
   bring?: Act | undefined;
+  /** "Call everyone" to this scene, whichever board they are on (ADR 0121 item 13). */
+  callAll?: Act | undefined;
   window?: Act | undefined;
+  /** Where the players are: the game master's one line (behind "More" on a narrow bar). */
+  where?: WhereLine | undefined;
   /** Play's zoom, shown here only behind "Mais" on a narrow pane. */
   zoom?: { in: () => void; out: () => void; fit: () => void } | undefined;
   full?: { on: boolean; toggle: () => void } | undefined;
@@ -139,6 +146,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   if (p.sight) entries.push({ id: "sight", icon: "eye", label: p.sight.label, title: p.sight.title, run: p.sight.run, pressed: p.sight.on, testId: play ? "board-play-sight" : "board-scene-bar-sight" });
   if (p.ruler) entries.push({ id: "ruler", d: ICO.ruler, label: p.ruler.label, title: p.ruler.title, run: p.ruler.run, pressed: p.ruler.on, testId: `${pre}-ruler` });
   if (p.bring) entries.push({ id: "bring", d: ICO.bring, label: p.bring.label, title: p.bring.title, run: p.bring.run, testId: `${pre}-bring` });
+  if (p.callAll) entries.push({ id: "callAll", icon: "bell", label: p.callAll.label, title: p.callAll.title, run: p.callAll.run, testId: `${pre}-call-all` });
   if (p.window) entries.push({ id: "window", d: ICO.window, label: p.window.label, title: p.window.title, run: p.window.run, testId: `${pre}-window` });
   const zooms: Entry[] = p.zoom
     ? [
@@ -174,7 +182,9 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const shown = narrow ? entries.slice(0, NARROW_SHOWN) : entries;
   const rest = narrow ? [...entries.slice(NARROW_SHOWN), ...zooms] : [];
   // A verb behind "Mais" with a menu of its own opens its items in place.
-  const restItems: VttItem[] = rest.flatMap((e) => (e.menu ? e.menu.filter((m) => !m.note && !m.sep).map((m) => ({ ...m, label: `${e.label}: ${m.label}` })) : [{ id: e.id, ...(e.icon ? { icon: e.icon } : {}), ...(e.d ? { d: e.d } : {}), label: e.label, title: e.title, run: e.run, pressed: e.pressed, testId: e.testId }]));
+  const restOwn: VttItem[] = rest.flatMap((e) => (e.menu ? e.menu.filter((m) => !m.note && !m.sep).map((m) => ({ ...m, label: `${e.label}: ${m.label}` })) : [{ id: e.id, ...(e.icon ? { icon: e.icon } : {}), ...(e.d ? { d: e.d } : {}), label: e.label, title: e.title, run: e.run, pressed: e.pressed, testId: e.testId }]));
+  // Where the players are, behind "More" on a narrow bar, after the verbs.
+  const restItems: VttItem[] = p.where && narrow ? [...restOwn, ...whereItems(p.where)] : restOwn;
   return (
     <div className={`board-play-bar board-table-bar is-${p.mode} is-form-${form}${p.className ? ` ${p.className}` : ""}`} ref={bar} role="toolbar" aria-label={p.title} data-testid={p.testId} data-form={form}>
       {p.scenes.length > 1 ? (
@@ -196,7 +206,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
           {ps.asPlayer(p.windowed)}
         </span>
       )}
-      <span className="board-play-spacer" />
+      {p.where && !narrow ? <WhereLineView line={p.where} /> : <span className="board-play-spacer" />}
       <span className="board-play-acts">{shown.map((e) => button(e, compactOf(e)))}</span>
       {restItems.length > 0 && (
         <VttMenu label={ps.more} items={restItems} open={menu === "more"} setOpen={(v) => setMenu(v ? "more" : null)} testId={play ? "board-play-more-menu" : "board-scene-bar-more-menu"} button={(t) => <VttButton icon="more" label={ps.more} compact onClick={t} ariaHaspopup ariaExpanded={menu === "more"} testId={play ? "board-play-more" : "board-scene-bar-more"} />} />

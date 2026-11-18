@@ -38,6 +38,7 @@ import { sceneOf } from "./scene";
 import { visionOf } from "./vision";
 import { visionStrings } from "./visionStrings";
 import { turnVisionOn } from "./visionQuick";
+import { type Land, useWhere } from "./useWhere";
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -168,7 +169,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   // the same scroll and zoom, the stage and the canvas starting at the same
   // place under the one docked bar (the gate's D5: no jump) — else fitted;
   // never with a cell under 32 px (D2). A player lands round her tokens (D10).
-  const from = useRef<{ kind: "board"; cam: Cam } | { kind: "token"; box: Box; side: number } | null>(null);
+  const from = useRef<{ kind: "board"; cam: Cam } | Exclude<Land, null> | null>(null);
   useEffect(() => {
     if (!shown || cam !== null || size.current.w <= 0) return;
     const f = from.current;
@@ -176,6 +177,11 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     const { w, h } = size.current;
     if (f?.kind === "token") {
       setCam(landCam(f.box, f.side, shown.grid?.size ?? f.side, shown.box, w, h));
+      return;
+    }
+    // A place the game master gave with his call (ADR 0121 item 13).
+    if (f?.kind === "rect") {
+      setCam(fitRect(f.box, w, h, 0.03));
       return;
     }
     const toks = tokensIn(elementsRef.current, shown).map((t) => boxOf(t.el));
@@ -368,9 +374,25 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   // first; once per board opened: "Ver o board" leaves, and Play is not
   // forced on her again until she opens the board again.
   const left = useRef(false);
+  // Where everyone is (ADR 0121 item 13): this window says where it plays;
+  // a call or the game master's "go there" opens a scene here.
+  const landAt = (id: string | null, at: Land): void => {
+    left.current = true;
+    if (id === null) {
+      if (openRef.current) close();
+      return;
+    }
+    stop();
+    sp?.editing();
+    from.current = at;
+    setCam(null);
+    setOpen(id);
+  };
+  const playView = (): Box | null => (shown && camRef.current && size.current.w > 0 ? rectOf(camRef.current, size.current.w, size.current.h) : null);
+  const wh = useWhere({ host, scenes, elements, open: shown?.id ?? null, master, windowed: windowed !== null, movable: mv.movable, land: landAt, view: playView, container });
   const player = !windowed && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true;
   useEffect(() => {
-    if (!player || left.current || open || scenes.length === 0) return;
+    if (!player || left.current || open || scenes.length === 0 || wh.waiting()) return;
     const mine = scenes.find((sc) => tokensIn(elements, sc).some((t) => mv.movable(t.el)));
     left.current = true;
     openScene((mine ?? scenes[0])?.id);
@@ -515,7 +537,9 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         grid={master && sp ? { label: ps.grid, title: ps.gridTitle, run: () => sp.settings(shown.id) } : undefined}
         pause={pauseOf(shown)}
         bring={bring_}
+        callAll={wh.callAll}
         window={playerWindow ? { label: ps.windowShort, title: ps.windowTitle, run: () => openWindow("board-play-window") } : undefined}
+        where={wh.line ?? undefined}
         zoom={zoom}
       />
     );
@@ -551,6 +575,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     const out: BoardVerb[] = [{ id: "play", label: ps.open, icon: ICO.play, run: () => openScene() }];
     if (near) out.push({ id: "pause", label: nearPaused ? mv.ms.resume : mv.ms.pause, icon: nearPaused ? ICO.resume : ICO.pause, run: togglePause });
     if (canBring) out.push({ id: "bring", label: ps.bring, icon: ICO.bring, run: bring });
+    if (wh.callAll) out.push({ id: "callAll", label: wh.callAll.label, icon: ICO.bring, run: wh.callAll.run });
     if (playerWindow) out.push({ id: "window", label: ps.window, icon: ICO.window, run: () => openWindow("none") });
     return out;
   };
@@ -601,6 +626,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       {!shown && (
         <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
       )}
+      {wh.notice}
       <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
         <span role="status" aria-live="polite" data-testid="board-bring-said">
           {moved ? ps.moved : ""}
