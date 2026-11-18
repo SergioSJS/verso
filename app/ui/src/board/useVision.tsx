@@ -32,7 +32,7 @@ import { initials, labelsOf, shownName, tokenNote, tokenOf } from "./token";
 import { BoardIcon } from "./tools";
 import { type BoardHost } from "./types";
 import type { FogExtra } from "./useFog";
-import { type Ghost, Pace, ghostsOf, viewGhosts, visionOf } from "./vision";
+import { type Ghost, Pace, ghostsOf, viewGhosts, viewWhy, visionOf } from "./vision";
 import { outlineImage, viewerImage } from "./visionDraw";
 import { type VisionStrings, visionStrings } from "./visionStrings";
 
@@ -65,6 +65,12 @@ export type Vision_ = {
   said: string;
   /** The fog bar's ⋯ items and question (reset, forget, the players' sight). */
   extra: FogExtra;
+  /** The token view's chip ("Vendo como Bia · Ver tudo"), for Jogar. */
+  chip: JSX.Element | null;
+  /** A token view is shown (Jogar then draws no painted veil under it). */
+  viewing: boolean;
+  /** The players' sight outlined, on or off (the game master's). */
+  sightToggle: { label: string; title: string; on: boolean; run: () => void } | null;
 };
 
 type Picture = { box: Box; cols: number; rows: number; step: number; image: CanvasImageSource };
@@ -100,7 +106,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const inScene = tok ? seeing.find((s) => centreIn(tok, s.box)) : undefined;
   const viewing = runs && !editing && tok && inScene && dismissed !== tok.id ? { token: tok.id, scene: inScene } : null;
   const name = tok && data ? (labelsOf((api.current?.getSceneElements() ?? []) as unknown as El[]).own.get(tok.id) || shownName(data) || vs.noName) : "";
-  const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; ghosts: Ghost[] } | null>(null);
+  const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; ghosts: Ghost[]; why: "blind" | "painted" | null } | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
   const viewKey = viewing ? `${viewing.token}\n${viewing.scene.id}` : "";
@@ -119,7 +125,11 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       if (gone) return;
       const ghosts = r ? viewGhosts(r.ghosts) : [];
       const first = viewRef.current?.token !== token;
-      setView({ token, scene: scene.id, pic: r && got ? { box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image: got.image } : null, ghosts });
+      // Why the view may show nothing: no sight, or sight under his painted fog.
+      const sq = r && got && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
+      if (gone) return;
+      const why = r && got ? viewWhy(got.covered, sq) : null;
+      setView({ token, scene: scene.id, pic: r && got ? { box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image: got.image } : null, ghosts, why });
       if (!r) setTold(vs.failed);
       else if (first) setTold(vs.viewSaid(name, ghosts.length));
     };
@@ -325,7 +335,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
           doneLabel={vs.seeAll}
           doneTestId="board-vision-see-all"
           onDone={() => setDismissed(viewing.token)}
-          hint={tap ? vs.viewHintTap : vs.viewHint}
+          hint={view.why === "blind" ? vs.blind(name) : view.why === "painted" ? vs.underPaint(name) : tap ? vs.viewHintTap : vs.viewHint}
           chips={master ? view.ghosts.map((g) => ({ label: vs.removeGhost(g.name || vs.noName), run: () => removeGhost(g), testId: `board-vision-ghost-remove-${g.id}` })) : []}
         >
           {null}
@@ -346,7 +356,10 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         {bar}
       </>
     ) : null;
-  return { draw, layer, said, extra };
+  // Jogar draws the same chip in its own layer (the board's is hidden there),
+  // and the players' sight toggle sits on its bar.
+  const sightToggle = runs && seeing.length > 0 ? { label: vs.sightToggle, title: vs.sightToggleTitle, on: outlined, run: () => setOutlined((o) => !o) } : null;
+  return { draw, layer, said, extra, chip: bar, viewing: viewing !== null && view !== null, sightToggle };
 }
 
 /** A ghost: its frozen face faded, a clock for "last seen", the words in

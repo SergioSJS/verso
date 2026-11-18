@@ -245,5 +245,31 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-vision-see-all").click();
       await expect(page.getByTestId("board-vision-view")).toHaveCount(0);
     });
+
+    test("in Jogar a click on a token shows its sight and its chip there, the players' sight is a switch on the bar, Esc goes back (2026-11-18)", async ({ app, page }) => {
+      await furnish(app, "owner");
+      await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
+      await page.getByTestId("board-scene-bar-play").click();
+      const play = page.getByTestId("board-play");
+      await expect(play).toBeVisible();
+      const tok = play.locator('[data-testid="board-play-token"][data-token="t1"]');
+      const b = await tok.boundingBox();
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      // The chip is in Jogar's own layer, visible and its "Ver tudo" clickable.
+      const chip = play.getByTestId("board-vision-view");
+      await expect(chip).toBeVisible();
+      await expect(chip).toContainText(/Vendo como Heroin|Seeing as Heroin/);
+      await expect.poll(async () => (await calls(page, "table_sight_view")).some((a) => a.token === "t1")).toBe(true);
+      const sight = play.getByTestId("board-play-sight");
+      await expect(sight).toHaveAttribute("aria-pressed", "true");
+      await sight.click();
+      await expect(sight).toHaveAttribute("aria-pressed", "false");
+      await play.getByTestId("board-vision-see-all").click();
+      await expect(play.getByTestId("board-vision-view")).toHaveCount(0);
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await expect(play.getByTestId("board-vision-view")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(play.getByTestId("board-vision-view")).toHaveCount(0);
+    });
   });
 }

@@ -132,3 +132,7 @@
 .board-table-bar.is-play.is-player.is-phone .vtt-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 /* While Play is open the board's own panel and ring for the same token are not drawn (Play has its own). */
 .board-main[data-playing] > :is(.board-token-panel, .board-token-ring) { display: none; }
+/* The game master's token view in Jogar (2026-11-18): the board's chip,
+   "Vendo como Bia · Ver tudo", drawn over the stage at its top. */
+.board-play-vision { position: absolute; inset: 0; z-index: 32; pointer-events: none; }
+.board-play-vision .board-vision-view { --edit-top: .6rem; }

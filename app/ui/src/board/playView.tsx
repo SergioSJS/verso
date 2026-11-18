@@ -91,6 +91,9 @@ export type PlayViewProps = {
   fog?: FogPlay | null | undefined;
   /** Token vision drawn as the board draws it (the game master's sight views). */
   vision?: ((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | undefined;
+  /** The game master's token view (T12) as Jogar shows it: its chip
+   *  ("Vendo como Bia · Ver tudo"), and whether one is shown. */
+  seeing?: { chip: JSX.Element | null; viewing: boolean } | undefined;
   /** A token's panel, the board's own. */
   panelFor?: ((id: string, extra?: PanelExtra) => JSX.Element | null) | undefined;
   /** The selection told to the board (the game master's token view follows it). */
@@ -251,7 +254,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       const ctx = canvas.current?.getContext("2d");
       if (ctx) {
         drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [], light: light ?? (host.dark() ? 0.02 : 0.9) }] : [], v, dpr);
-        if (pf.drawn) drawFogs(ctx, [pf.drawn], v, dpr);
+        // A token view draws its own squares (his painted fog among them).
+        if (pf.drawn && !p.seeing?.viewing) drawFogs(ctx, [pf.drawn], v, dpr);
         p.vision?.(ctx, v, dpr);
       }
       const tctx = top.current?.getContext("2d");
@@ -264,7 +268,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       if (frame.current) window.cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-  }, [cam, scene, size.current.w, size.current.h, pf.drawn, light, wallsOn, wallScenes, p.vision, tick]);
+  }, [cam, scene, size.current.w, size.current.h, pf.drawn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick]);
 
   const move = (next: Cam): void => onCam(next);
   const { w, h } = size.current;
@@ -537,6 +541,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           </div>
         )}
       </div>
+      {p.seeing?.chip && <div className="board-play-vision">{p.seeing.chip}</div>}
       {panel}
       {help && (
         <p className="board-play-help" role="note" data-testid="board-play-help">

@@ -79,6 +79,11 @@ const pt = {
   ghostRemoved: (name: string) => `O fantasma de ${name} foi tirado.`,
   viewSaid: (name: string, ghosts: number) => `Vendo só o que ${name} vê${ghosts ? `; ${ghosts === 1 ? "1 fantasma" : `${ghosts} fantasmas`}` : ""}.`,
   viewEnded: "Vendo tudo de novo.",
+  // The token view in Jogar: why nothing shows (2026-11-18, the maintainer's test).
+  blind: (name: string) => `${name} não vê nada: confira o alcance em Ajustes do token.`,
+  underPaint: (name: string) => `O que ${name} vê está sob a névoa que você pintou, e a névoa pintada vence a visão: revele a área em Névoa.`,
+  sightToggle: "Visão dos jogadores",
+  sightToggleTitle: "Mostrar ou esconder, em laranja, o que os tokens dos jogadores veem agora",
   noName: "um token sem nome",
   // What a player is shown.
   lastSeen: "Visto por último",
@@ -153,6 +158,10 @@ const en: typeof pt = {
   ghostRemoved: (name) => `The ghost of ${name} was removed.`,
   viewSaid: (name, ghosts) => `Seeing only what ${name} sees${ghosts ? `; ${ghosts === 1 ? "1 ghost" : `${ghosts} ghosts`}` : ""}.`,
   viewEnded: "Seeing all again.",
+  blind: (name) => `${name} sees nothing: check the range in the token's settings.`,
+  underPaint: (name) => `What ${name} sees is under the fog you painted, and painted fog wins over sight: reveal the area with Fog.`,
+  sightToggle: "Players' sight",
+  sightToggleTitle: "Show or hide, in orange, what the players' tokens see now",
   noName: "a token with no name",
   lastSeen: "Last seen",
   lastSeenOf: (name) => `Last seen: ${name}`,

@@ -48,6 +48,8 @@ export type PlayBarProps = {
   seen?: Toggle | undefined;
   /** The fog: the editor in Prepare; Play's quick verbs. */
   fog?: Toggle | undefined;
+  /** The players' sight outlined, on or off (the game master's, a scene with vision). */
+  sight?: Toggle | undefined;
   fogPlay?: { count: string; cover: () => void; reveal: () => void; edit: () => void } | undefined;
   grid?: Act | undefined;
   pause?: Toggle | undefined;
@@ -107,6 +109,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   if (p.mine) entries.push({ id: "mine", d: ICO.bring, label: p.mine.label, title: p.mine.title, run: p.mine.run, testId: "board-play-mine" });
   if (p.walls) entries.push({ id: "walls", d: ICO.walls, label: p.walls.label, title: p.walls.title, run: p.walls.run, pressed: p.walls.on, testId: play ? "board-play-walls" : "board-scene-bar-walls-edit" });
   if (p.seen) entries.push({ id: "seen", icon: p.seen.on ? "eye" : "eyeOff", label: p.seen.label, title: p.seen.title, run: p.seen.run, pressed: p.seen.on, testId: "board-scene-bar-walls" });
+  if (p.sight) entries.push({ id: "sight", icon: "eye", label: p.sight.label, title: p.sight.title, run: p.sight.run, pressed: p.sight.on, testId: play ? "board-play-sight" : "board-scene-bar-sight" });
   if (p.fog) entries.push({ id: "fog", d: ICO.fog, label: p.fog.label, title: p.fog.title, run: p.fog.run, pressed: p.fog.on, testId: "board-scene-bar-fog" });
   if (p.fogPlay)
     entries.push({
