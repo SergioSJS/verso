@@ -134,7 +134,7 @@ export function PlayView({ ps, host, scenes, scene, elements, tick, master, cam,
   const mapFile = scene.map?.file ?? null;
   useEffect(() => {
     setLight(null);
-    if (mapFile) void lightOf(host.fileSrc(mapFile)).then(setLight);
+    if (mapFile && host.exists(mapFile)) void lightOf(host.fileSrc(mapFile)).then(setLight);
   }, [mapFile, host]);
   const [landed, setLanded] = useState<{ id: string; x: number; y: number } | null>(null);
   useEffect(() => setLanded(null), [elements, moves?.said.n]);

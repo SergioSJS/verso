@@ -287,7 +287,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   useEffect(() => {
     for (const s of scenes) {
       const f = s.map?.file;
-      if (!f || lightsRef.current.has(f)) continue;
+      // A file this window does not hold (a player's map, served as tiles;
+      // one gone) is not asked for: it counts as a dark map.
+      if (!f || lightsRef.current.has(f) || !host.exists(f)) continue;
       lightsRef.current.set(f, null);
       void lightOf(host.fileSrc(f)).then((l) => {
         lightsRef.current.set(f, l);
@@ -543,7 +545,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => void makeOf(sel.id)} icon={GRID_ICON} testId="board-tool-scene" />;
   } else if (writable && sel && data && !selScene && !inScene && !sel.frameId && isBarePicture(data, host)) {
     tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => wrap(sel, data)} icon={GRID_ICON} testId="board-tool-scene" />;
-  } else if (runs && scenes.length > 0) {
+  } else if (runs && scenes.length > 0 && !phone) {
+    // (A phone's is a verb of the ⋯ sheet: its canvas keeps only what acts on a selection.)
     tools = (
       <ToolButton
         label={ss.sceneSettings}
