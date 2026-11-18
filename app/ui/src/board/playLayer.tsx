@@ -39,6 +39,7 @@ import { visionOf } from "./vision";
 import { visionStrings } from "./visionStrings";
 import { turnVisionOn } from "./visionQuick";
 import { type Land, useWhere } from "./useWhere";
+import { useTeleportFollow } from "./teleportFollow";
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -447,6 +448,36 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     if (b && c && size.current.w > 0) glideTo(mineCam(c, b, size.current.w, size.current.h));
   };
 
+  // A teleported token takes the view with it (ADR 0121 item 21, T14): in
+  // Play the scene it arrived in opens, the camera on it at the same zoom;
+  // on the board the view goes there (only for the token this window moved).
+  const centredOn = (b: Box, zoom: number, w: number, h: number): Cam => ({ zoom, scrollX: w / (2 * zoom) - (b.x + b.width / 2), scrollY: h / (2 * zoom) - (b.y + b.height / 2) });
+  const followNote = useTeleportFollow({
+    elements,
+    scenes,
+    open: shown?.id ?? null,
+    master,
+    windowed: windowed !== null,
+    movable: mv.movable,
+    lastMoved: mv.lastMoved,
+    selected: selected?.id ?? null,
+    lang: host.lang,
+    toScene: (id, box) => {
+      const c = camRef.current;
+      setOpen(id);
+      if (!c || size.current.w <= 0) {
+        from.current = { kind: "token", box, side: Math.min(box.width, box.height) };
+        setCam(null);
+        return;
+      }
+      run(c, centredOn(box, c.zoom, size.current.w, size.current.h), setCam);
+    },
+    toBox: (box) => {
+      const v = live.current;
+      if (v && v.width > 0) run(boardCam(), centredOn(box, v.zoom, v.width, v.height), setBoard);
+    },
+  });
+
   // The board's scene the bar names in Prepare: the one nearest the view's middle.
   const [nearId, setNearId] = useState<string | null>(null);
   // And whether the pane is narrow (the pause note lifts over its tools).
@@ -648,6 +679,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
       )}
       {wh.notice}
+      {followNote}
       <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
         <span role="status" aria-live="polite" data-testid="board-bring-said">
           {moved ? ps.moved : ""}

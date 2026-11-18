@@ -60,6 +60,9 @@ html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed
 .board-move-notice { position: absolute; left: 50%; bottom: 4.5rem; transform: translateX(-50%); max-width: calc(100% - 32px); margin: 0; padding: .45rem .9rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 4px 14px rgb(0 0 0 / .18); font: .92rem var(--ui); text-align: center; pointer-events: none; z-index: 6; opacity: 0; transition: opacity .2s; }
 .board-move-notice.is-shown { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .board-move-notice { transition: none; } }
+/* A token arrived in another scene by a teleport (ADR 0121 item 21): said
+   over Play and the board alike, under the table's bar. */
+.board-move-notice.board-teleport-notice { top: 4.25rem; bottom: auto; z-index: 41; }
 /* On a phone the board's tools are at the foot: the note sits above them. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) { .board-pause-note { bottom: 4.6rem; } }
 /* A narrow pane that is not a phone (a sheet beside the board) has the

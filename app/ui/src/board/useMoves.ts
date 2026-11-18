@@ -68,9 +68,15 @@ export type Moves = {
   /** Where a token was just moved, until the drawn elements have it there:
    *  the play view shows it at once. */
   placed: ReadonlyMap<string, { x: number; y: number }>;
+  /** The token this window moved in the last few seconds (a view follows
+   *  it through a teleport; a move of someone else's later is not his). */
+  lastMoved: () => string | null;
 };
 
 type Played = JudgeScene & TpScene;
+
+/** How long a move stays this window's own, for the view that follows it. */
+const LAST_MS = 5000;
 
 /** Each scene read once per record and box (its walls and points). */
 const read = new WeakMap<object, { at: string; scene: Played }>();
@@ -211,6 +217,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     setPlaced(new Map());
     say(a === "blocked" ? ms.blocked : a === "paused" ? ms.paused : ms.refused);
   };
+  const last = useRef<{ id: string; at: number } | null>(null);
   const queue = useRef<MoveQueue | null>(null);
   queue.current ??= new MoveQueue((a) => told(a));
 
@@ -252,6 +259,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       if (l) to = { x: l.rect[0], y: l.rect[1] };
     }
     const dest = to;
+    last.current = { id, at: performance.now() };
     const next = newElementWith(cur as never, { x: dest.x, y: dest.y } as never) as unknown as El;
     setPlaced((was) => new Map(was).set(id, { x: dest.x, y: dest.y, version: versionOf(next) }));
     const asked = host.room?.moveToken ? host.room.moveToken(next) : null;
@@ -306,5 +314,5 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     return () => at.removeEventListener("keydown", onKey, true);
   }, [api, container]);
 
-  return { ms, paused, canPause, togglePause, said, movable, moveTo, step, placed };
+  return { ms, paused, canPause, togglePause, said, movable, moveTo, step, placed, lastMoved: () => (last.current && performance.now() - last.current.at < LAST_MS ? last.current.id : null) };
 }

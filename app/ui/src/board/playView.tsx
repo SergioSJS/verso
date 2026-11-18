@@ -52,6 +52,9 @@ import { type WallsPlay } from "./useWalls";
 import { ICO, BoardIcon } from "./tools";
 import { VttButton } from "./vttUi";
 import { type BoardHost } from "./types";
+import { drawTeleports } from "./teleportDraw";
+import { teleportStrings } from "./teleportStrings";
+import { pointsOnBoard } from "./useTeleports";
 
 export type PlayViewProps = {
   ps: PlayStrings;
@@ -238,6 +241,11 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     };
   }, []);
   const wallsOn = p.walls?.seen.on === true;
+  // The teleport points (ADR 0121 item 21, T14): drawn under the tokens
+  // (never answering the pointer: tokens win); a player is drawn only those
+  // she was served, as discs.
+  const tpPoints = useMemo(() => pointsOnBoard(elements, p.scenes, host.lang), [elements, p.scenes, host.lang]);
+  const tpHere = tpPoints.filter((x) => x.scene === scene.id && (master || x.shown)).length;
   const wallScenes = useMemo(() => (p.walls ? p.walls.scenes.filter((s) => s.id === scene.id) : []), [p.walls, scene.id]);
 
   // The canvases, drawn for the camera now: once a frame at most. Under the
@@ -263,10 +271,13 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       const ctx = canvas.current?.getContext("2d");
       if (ctx) {
         drawGrids(ctx, scene.grid ? [{ box: scene.box, grid: scene.grid, holes: [], light: light ?? (host.dark() ? 0.02 : 0.9) }] : [], v, dpr);
+        // A player's points under her fog; the game master's over his veil.
+        if (!master) ctx.canvas.dataset["teleports"] = String(drawTeleports(ctx, tpPoints, v, dpr, { master, only: scene.id }));
         // A token view draws its own squares (his painted fog among them).
         const fogNow = soloOn ? se.drawn : pf.drawn;
         if (fogNow && !p.seeing?.viewing) drawFogs(ctx, [fogNow], v, dpr);
         p.vision?.(ctx, v, dpr);
+        if (master) ctx.canvas.dataset["teleports"] = String(drawTeleports(ctx, tpPoints, v, dpr, { master, only: scene.id }));
       }
       const tctx = top.current?.getContext("2d");
       if (tctx) {
@@ -278,7 +289,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       if (frame.current) window.cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-  }, [cam, scene, size.current.w, size.current.h, pf.drawn, se.drawn, soloOn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick]);
+  }, [cam, scene, size.current.w, size.current.h, pf.drawn, se.drawn, soloOn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick, tpPoints, master]);
 
   const move = (next: Cam): void => onCam(next);
   const { w, h } = size.current;
@@ -625,6 +636,9 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           <MoveNotice said={moves.said} ms={moves.ms} testId="board-play-move-said" hush={hush} />
         </>
       )}
+      <p className="sr-only" data-testid="board-play-teleports">
+        {teleportStrings(host.lang).pointsIn(tpHere, scene.name)}
+      </p>
       <p className="sr-only" role="status" aria-live="polite" data-testid="board-play-said">
         {ps.tokens(shownCount)}
         {selTok ? ` ${ps.selected(selTok.name)}.` : ""}
