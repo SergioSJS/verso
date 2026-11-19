@@ -15,14 +15,15 @@ const GRID = { type: "square", size: G, origin: [0, 0], unit: "m", distance: 1.5
 const NOTE = (n) => `# ${n}\n\n\`\`\`statblock\nlayout: cairn-monster\nname: ${n}\nhp: 21\nhp_current: 21\n\`\`\`\n`;
 const tok = (id, n, cx, cy) => ({ id, type: "file", file: `${n}.md`, x: cx * G, y: cy * G, width: G, height: G, verso: { token: { size: 1, name: n } } });
 
-/** Whether any part of the HUD lies over another token. */
+/** Whether any part of the HUD lies over another token (`sel` the
+ *  token's selector, `{id}` its id). */
 async function hidden(page, sel, ids) {
   return page.evaluate(
     ([sel, ids]) => {
       const parts = [...document.querySelectorAll(".board-token-hud .board-token-hud-btn, .board-token-hud [data-hud='pill']")]
         .map((e) => e.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.height > 0);
-      const toks = ids.map((id) => document.querySelector(sel(id))?.getBoundingClientRect()).filter(Boolean);
+      const toks = ids.map((id) => document.querySelector(sel.replace("{id}", id))?.getBoundingClientRect()).filter(Boolean);
       const meets = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
       return { parts: parts.length, over: parts.filter((p) => toks.some((t) => meets(p, t))).length };
     },
@@ -58,7 +59,7 @@ for (const layout of ["beside", "around"]) {
       );
       await expect(page.locator(".board-token-hud")).toHaveAttribute("data-mode", /ring|strip/);
       await page.waitForTimeout(500);
-      const h = await hidden(page, (id) => `.board-card-slot[data-card="${id}"] [data-testid="board-token"]`, ids);
+      const h = await hidden(page, '.board-card-slot[data-card="{id}"] [data-testid="board-token"]', ids);
       expect(h.parts, `board at ${z * 100} %: the HUD is drawn`).toBeGreaterThan(0);
       expect(h.over, `board at ${z * 100} %: parts of the HUD over a neighbour`).toBe(0);
     }
@@ -69,7 +70,7 @@ for (const layout of ["beside", "around"]) {
     await bia.focus();
     await expect(bia).toHaveAttribute("aria-pressed", "true");
     await page.waitForTimeout(500);
-    const h = await hidden(page, (id) => `[data-testid="board-play-token"][data-token="${id}"]`, ids);
+    const h = await hidden(page, '[data-testid="board-play-token"][data-token="{id}"]', ids);
     expect(h.parts, "Jogar: the HUD is drawn").toBeGreaterThan(0);
     expect(h.over, "Jogar: parts of the HUD over a neighbour").toBe(0);
   });
