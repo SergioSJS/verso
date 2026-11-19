@@ -101,6 +101,10 @@ test("a roll on a board card is a line of the table", async ({ app, page }) => {
   const slot = page.locator('.board-card-slot[data-card="t"]');
   const die = slot.getByRole("button", { name: "Rolar 1d20+5" });
   await expect(die).toBeVisible();
+  // The panel just opened narrows the board: its view settles before the
+  // die is measured (seen once in the full battery of 2026-11-19, under
+  // load: the press landed beside the moved die and selected the card).
+  await app.settledView();
   const box = await die.boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const line = view.locator(".table-entry").first();
