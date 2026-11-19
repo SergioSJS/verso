@@ -378,6 +378,38 @@ test("the first stroke asks to hide the map's picture only when the players stil
   await expect(page.getByTestId("board-fog-ask")).toBeVisible();
 });
 
+test("a player's Play on a fogged scene is uncovered when its tiles and her squares are here, not at the cover's last resort (the real table of 2026-11-19)", async ({ app, page }, info) => {
+  test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's two browsers");
+  await app.open("?vault=empty&table=player");
+  await page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+    const red = document.createElement("canvas");
+    red.width = red.height = 256;
+    const g = red.getContext("2d");
+    g.fillStyle = "#ff0000";
+    g.fillRect(0, 0, 256, 256);
+    const data = red.toDataURL("image/png").split(",")[1];
+    const h = window.__harness.core.handlers;
+    h.table_fog_map = () => ({ state: "ready", width: 1000, height: 1000, levels: 3, tile: 256, x: 0, y: 0, w: 1000, h: 1000, picture: "zqmapa" });
+    h.table_fog_tiles_get = (a) => a.tiles.map((t) => ({ level: t.level, x: t.x, y: t.y, data, later: false }));
+  });
+  const fog = await halfCovered(page);
+  await app.writeOutside("Mundo/Cena.canvas", layout({ nodes: [{ ...scene(false), verso: { scene: { version: 1, grid: GRID, fog } } }], edges: [] }));
+  await app.folderChanged(["Mundo/Cena.canvas"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  const curtain = page.getByTestId("board-play-curtain");
+  // Her tiles and her squares are known: the cover says both are ready, and goes.
+  await expect(curtain).toHaveAttribute("data-sight", "1");
+  await expect(curtain).toHaveAttribute("data-map", "1");
+  await expect(curtain).not.toHaveClass(/is-on/);
+  await expect(page.getByTestId("board-fog-map").locator("img.map-tile")).not.toHaveCount(0);
+});
+
 test("in a folder of this computer (solo) the first stroke never asks about the map's picture, and no chip warns of it (the UX review's I8)", async ({ app, page }, info) => {
   test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's two browsers");
   const path = "Cena.canvas";

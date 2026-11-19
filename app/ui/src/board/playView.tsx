@@ -244,13 +244,20 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const mapSrc = scene.map && host.exists(scene.map.file) ? host.fileSrc(scene.map.file) : null;
   const mapImg = useRef<HTMLImageElement>(null);
   const [mapDone, setMapDone] = useState<string | null>(null);
-  const [tilesDone, setTilesDone] = useState<{ scene: string; ready: boolean } | null>(null);
-  const onTiles = useCallback((ready: boolean): void => setTilesDone({ scene: scene.id, ready }), [scene.id]);
+  // The tiles' answer counts only for the squares it was given: her sight
+  // decoded changes them, and a tile kept as "not served" under the
+  // squares before is asked again (the real table of 2026-11-19: a frame of
+  // her sight with no tiles under it).
+  const [tilesDone, setTilesDone] = useState<{ scene: string; squares: Uint8Array | null; ready: boolean } | null>(null);
+  // (Her decoded squares, kept by identity until the next decode; the
+  // squares' record around them is made again at every render.)
+  const tilesFor = pf.squares?.covered ?? null;
+  const onTiles = useCallback((ready: boolean): void => setTilesDone({ scene: scene.id, squares: tilesFor, ready }), [scene.id, tilesFor]);
   useLayoutEffect(() => {
     const i = mapImg.current;
     if (mapSrc && i && i.complete && i.naturalWidth > 0) setMapDone(mapSrc);
   }, [mapSrc]);
-  const mapReady = mapSrc !== null ? mapDone === mapSrc : fogMap?.state === "ready" ? tilesDone?.scene === scene.id && tilesDone.ready : true;
+  const mapReady = mapSrc !== null ? mapDone === mapSrc : fogMap?.state === "ready" ? tilesDone?.scene === scene.id && tilesDone.squares === tilesFor && tilesDone.ready : true;
   const sightReady = pf.ready && (!soloOn || se.scene === scene.id) && (!sees || (sees.scene === scene.id && sees.cols > 0));
   const [arrived, setArrived] = useState<string | null>(null);
   const ready = mapReady && sightReady;
@@ -704,7 +711,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     setSel(null);
     stage.current?.focus({ preventScroll: true });
   };
-  const panel = selTok && p.panelFor ? p.panelFor(selTok.el.id, { aside: true, onClose: letGo, className: "is-play", fogged: selTok.fogged, panelRef: (e) => void (hud.current = e), place: placeHudNow }) : null;
+  // Its HUD waits with the scene it arrived in (it stood over the cover).
+  const panel = selTok && p.panelFor && !covered ? p.panelFor(selTok.el.id, { aside: true, onClose: letGo, className: "is-play", fogged: selTok.fogged, panelRef: (e) => void (hud.current = e), place: placeHudNow }) : null;
   const shownCount = toks.length;
   return (
     <div className={`board-play${master ? "" : " is-player"}${p.phone ? " is-phone" : ""}`} ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={ps.title(scene.name)} data-testid="board-play" data-scene={scene.id} data-mode="play" onKeyDown={onKey}>
@@ -775,7 +783,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         {p.walls && <canvas className="board-play-grid board-play-walls" ref={top} aria-hidden="true" />}
         {cam && <PlayPlates toks={toks} cam={cam} host={host} tick={tick} ps={ps} />}
         {p.walls && wallsOn && wallScenes.length > 0 && <DoorButtons ws={p.walls.ws} scenes={wallScenes} watch={watch} onToggle={p.walls.flip} />}
-        <div className={`board-play-curtain${covered ? " is-on" : ""}`} aria-hidden="true" data-testid="board-play-curtain" />
+        <div className={`board-play-curtain${covered ? " is-on" : ""}`} aria-hidden="true" data-testid="board-play-curtain" data-map={mapReady ? "1" : "0"} data-sight={sightReady ? "1" : "0"} />
         {p.alone && (
           <div className="board-play-alone" role="status" data-testid="board-play-alone" onPointerDown={(e) => e.stopPropagation()}>
             <p>{p.alone.text}</p>

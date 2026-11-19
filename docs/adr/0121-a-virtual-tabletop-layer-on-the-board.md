@@ -3812,6 +3812,19 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     como". An e2e (`board-teleport-frames`) reads every frame after the
     step, with the Torre's picture held back 700 ms.
 
+    **As built (the real table of 2026-11-19, after I5).** Run on a local
+    UniVerso with a player in Chromium: her tiles' answer was taken as
+    ready for the squares before her new sight came (a tile "not served"
+    under the old squares), so one frame showed her sight with no map; and
+    the squares' record is made again at every render, so the cover waited
+    for its 1.5 s last resort. Now the tiles' answer counts only for the
+    scene and the decoded squares it was given, and the selected token's
+    HUD waits with the scene. Measured on that table: the cut in one frame,
+    covered 0.5–0.8 s while her squares and tiles come, then the fade. A
+    shown point into a paused scene now shows its line on the stage
+    (*"Torre está pausada pelo mestre."*); it was told to a screen reader
+    only (`moveNotice.tsx` took only the plain refusals).
+
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
     written for a table; `[DECIDED 2026-11-16]` (as proposed) where he has
