@@ -112,8 +112,20 @@ export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boo
 
   // The board's steps as they are recorded; a token's drag leaves the
   // board's history and is kept as a move of this window's own.
+  const [api0, setApi0] = useState<ExcalidrawImperativeAPI | null>(null);
+  // The board's API comes a moment after the first render: waited for.
   useEffect(() => {
-    const a = api.current;
+    if (api0 || !container) return;
+    let n = 0;
+    const look = (): void => {
+      if (api.current) setApi0(api.current);
+      else if (n++ < 100) t = window.setTimeout(look, 50);
+    };
+    let t = window.setTimeout(look, 0);
+    return () => window.clearTimeout(t);
+  }, [api, api0, container]);
+  useEffect(() => {
+    const a = api0;
     if (!a || !container) return;
     const off = a.onIncrement((inc) => {
       if (inc.type !== "durable") return;
@@ -133,7 +145,7 @@ export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boo
     return off;
     // The order and the moves are this board's for its life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, container, master, appNow]);
+  }, [api0, container, master, appNow]);
 
   // The board's buttons share the order's state.
   useEffect(() => {
@@ -152,7 +164,7 @@ export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boo
       buttons.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appNow]);
+  }, [appNow, api0]);
 
   // The keys and the buttons: on the board, its tools and Jogar (all under
   // the board's root), and on the page's body when this board is in front.

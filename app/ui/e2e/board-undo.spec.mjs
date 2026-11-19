@@ -138,6 +138,32 @@ test.describe("Preparar", () => {
     await expect.poll(() => at(page)).toEqual([210, 140]);
   });
 
+  test("a token dragged, then moved by someone else: ⌘Z leaves it where they put it", async ({ app, page }) => {
+    await app.open("");
+    await heroBoard(app);
+    await app.select("t1");
+    const c = await app.centerOf("t1");
+    const zoom = (await app.view()).zoom;
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.down();
+    await page.mouse.move(c.x + 80 * zoom, c.y + 5 * zoom, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => at(page)).toEqual([210, 140]);
+    // Another window's move of the same token, outside this board's history.
+    await page.evaluate(() => {
+      const a = window.__VERSO_TEST__.board;
+      a.updateScene({
+        elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === "t1" ? { ...e, y: e.y + 140, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)),
+        captureUpdate: "NEVER",
+      });
+    });
+    await expect.poll(() => at(page)).toEqual([210, 280]);
+    await page.keyboard.press(UNDO);
+    await page.waitForTimeout(600);
+    // Excalidraw's own step would have put back x alone: [140, 280].
+    expect(await at(page)).toEqual([210, 280]);
+  });
+
   test("with the focus left on the page (a blur, a dialog closed), ⌘Z still undoes the move", async ({ app, page }) => {
     await app.open("");
     await heroBoard(app);
