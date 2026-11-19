@@ -601,6 +601,11 @@ pub fn check_with(
                 verso_core::board_move::judge_move(scenes, &from, &to, m.play)
                     .map_err(verso_core::board_move::Refused::words)?;
             }
+            // Its size only as the scene it ends in sizes it (2026-11-19),
+            // asked once the move is judged: the judge's plain word.
+            if !crate::board_moves::sized_right(scenes, room, id, (&from, &to)) {
+                return Err(verso_core::board_move::BLOCKED);
+            }
             // A move onto a teleport point (ADR 0121 item 21, T14) whose
             // teleport cannot happen, for any reason (Status 15, decided
             // 2026-11-18; the far end unseen, the coordinator's word of the

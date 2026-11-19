@@ -18,7 +18,8 @@
 //! **What a move is** (N-B2): a put of a token's element that changes only
 //! its `x` and `y` (and the versions Excalidraw keeps), of a token whose
 //! note the account edits (`Action::MoveToken`) — and its `width` and
-//! `height` only to its size in cells of the scene it ends in (a token's
+//! `height` only to its size in cells of the scene it ends in
+//! ([`sized_right`], asked by the check once the move is judged; a token's
 //! size is in cells, the maintainer's rule of 2026-11-19: her undo of a
 //! teleport brings it back at the first scene's size), never to any other.
 
@@ -52,16 +53,29 @@ pub fn cells_in(room: &Entries, id: &str) -> f64 {
         .map_or(1.0, verso_core::board_teleport::token_cells)
 }
 
-/// Whether the box `to` is a token of `cells` cells of the scene it ends in
-/// (`board_move::scene_at`): what a move may resize a token to. In no
-/// scene, none.
-fn fits_scene(room: &Entries, to: &Rect, cells: f64) -> bool {
-    let scenes = scenes_of_room(room);
-    let Some(s) = verso_core::board_move::scene_at(&scenes, to) else {
+/// Whether a judged move `from → to` of the token `id` keeps its size, or
+/// resizes it to its size in cells of the scene its box ends in
+/// (`board_move::scene_at`): the only resize a move may make. Asked by
+/// the check **after** the move is judged, so that it is only ever asked
+/// of a scene she may move in (her own, or the one her undo goes back to)
+/// and a wrong size is refused with the judge's own plain word: never an
+/// answer that tells a scene she does not see, or its cell, apart.
+#[must_use]
+pub fn sized_right<S: AsRef<Scene>>(
+    scenes: &[S],
+    room: &Entries,
+    id: &str,
+    (from, to): (&Rect, &Rect),
+) -> bool {
+    let (w, h) = (to[2] - to[0], to[3] - to[1]);
+    if (w - (from[2] - from[0])).abs() < 1e-6 && (h - (from[3] - from[1])).abs() < 1e-6 {
+        return true;
+    }
+    let Some(s) = verso_core::board_move::scene_at(scenes, to) else {
         return false;
     };
-    let side = cells * s.cell.size;
-    (to[2] - to[0] - side).abs() < 1e-6 && (to[3] - to[1] - side).abs() < 1e-6
+    let side = cells_in(room, id) * s.cell.size;
+    (w - side).abs() < 1e-6 && (h - side).abs() < 1e-6
 }
 
 /// How a player's moves are judged: whether the account moves the token of
@@ -155,11 +169,8 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
         num(&now, "width").unwrap_or(w),
         num(&now, "height").unwrap_or(h),
     );
-    // A new size only as the scene it ends in sizes the token.
-    let resized = (to[2] - to[0] - w).abs() > 1e-6 || (to[3] - to[1] - h).abs() > 1e-6;
-    if resized && !fits_scene(room, &to, verso_core::board_teleport::token_cells(token)) {
-        return None;
-    }
+    // A new size only as the scene it ends in sizes the token: judged by
+    // the check after the move (`sized_right`).
     Some((note, from, to))
 }
 

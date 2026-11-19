@@ -836,8 +836,10 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    path (`collab_players_moves::landed`, `teleported`; nothing else of
    the token, nothing new served). A player's move may change her token's
    `width` and `height` only to its size in cells of the scene its box
-   ends in (`board_moves::token_move`), so her undo of a teleport brings
-   it back at the first scene's size and no other resize is a move. *The
+   ends in (`board_moves::sized_right`, asked once the move is judged and
+   refused with the judge's plain word, so no size tells a scene she does
+   not see, or its cell, apart), so her undo of a teleport brings it back
+   at the first scene's size and no other resize is taken. *The
    window* (`board/tokenFit.ts`): the game master's and solo moves land a
    teleport so (`useMoves.ts`), an undo across scenes puts the token on
    the very square it left at that scene's size, and a token let go on
@@ -849,7 +851,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    `a_teleport_into_bigger_cells_lands_the_token_bigger_centred_on_the_point`
    and the vectors (seen failing on the old same-size landing), the
    server's `a_teleport_into_bigger_cells_lands_her_token_at_its_size_in_cells_there`
-   (the room, her window, Bia's; a resize of her own refused) and
+   (the room, her window, Bia's; a resize of her own refused; a move
+   into the secret vault answered byte for byte alike at any size) and
    `her_undo_from_bigger_cells_brings_her_back_at_her_size_in_cells`,
    `test/tokenFit.test.mjs`, and e2e `board-token-cells` (WebKit and
    Chromium: his case in Jogar with ⌘Z, a drag between the scenes, a

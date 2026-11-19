@@ -346,6 +346,24 @@ fn a_teleport_into_bigger_cells_lands_her_token_at_its_size_in_cells_there() {
             boxed(&collab_board::elements(&gm)["t-ana"]),
             [4420, 210, 210, 210]
         );
+        // No oracle: sized for the secret vault (70) or not (140, 420),
+        // a move into it is answered alike, byte for byte.
+        let mut answers = Vec::new();
+        for (i, side) in [70, 140, 420].into_iter().enumerate() {
+            let (_, c, _) = join(&mut m.ana, LEAKS).await;
+            let mut e = c.element("t-ana").unwrap();
+            e["x"] = json!(3070);
+            e["y"] = json!(70);
+            e["width"] = json!(side);
+            e["height"] = json!(side);
+            let v = 10 + i as i64;
+            let u = put(&c.doc, "t-ana", v, 40 + v, &e);
+            let u = yrs::merge_updates_v1([u.as_slice(), edited(&c.doc, v).as_slice()]).unwrap();
+            let (got, _) = send(&mut m.ana, &u, LEAKS).await;
+            assert!(refused(&got), "{got}");
+            answers.push(answer_of(&got));
+        }
+        assert!(answers.windows(2).all(|w| w[0] == w[1]), "{answers:?}");
     });
 }
 

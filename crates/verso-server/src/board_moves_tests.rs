@@ -67,10 +67,27 @@ fn a_put_that_only_moves_a_token_is_a_move_whatever_keys_she_was_not_served() {
     let (note, from, to) = token_move(&r, &k, &j).unwrap();
     assert_eq!(note, "Livre.md");
     assert_eq!((from[0], to[0]), (70.0, 140.0));
-    // Anything else changed: no move.
+    // Its size changed: a move whose size the check asks of its scene once
+    // judged (`sized_right`): one cell of 70 here, never 140.
     let mut other = token(140, 2);
     other["width"] = json!(140);
-    assert!(token_move(&r, &key(&other), &other.to_string()).is_none());
+    let (_, from, to) = token_move(&r, &key(&other), &other.to_string()).unwrap();
+    let scenes = scenes_of_room(&r);
+    assert!(!sized_right(&scenes, &r, "t", (&from, &to)));
+    assert!(sized_right(&scenes, &r, "t", (&from, &from)));
+    let mut big = token(140, 2);
+    big["customData"]["canvas"]["verso"]["token"]["size"] = json!(2);
+    let r2 = room(&[scene(wall()), big.clone()]);
+    big["version"] = json!(3);
+    big["versionNonce"] = json!(3);
+    big["width"] = json!(140);
+    big["height"] = json!(140);
+    let (_, from, to) = token_move(&r2, &key(&big), &big.to_string()).unwrap();
+    assert!(
+        sized_right(&scenes, &r2, "t", (&from, &to)),
+        "two cells of 70"
+    );
+    // Anything else changed: no move.
     let mut renamed = token(140, 2);
     renamed["customData"]["canvas"]["file"] = json!("Outro.md");
     assert!(token_move(&r, &key(&renamed), &renamed.to_string()).is_none());
