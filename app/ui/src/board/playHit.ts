@@ -49,6 +49,11 @@ export const barShown = (side: number, zoom: number, selected: boolean): boolean
 /** A door's button for the pointer: its middle, in board units. */
 export type HitDoor = { scene: string; wall: string; x: number; y: number };
 
+/** A round target's reach for the pointer, in board units at `zoom`: its
+ *  own `least` px of radius, never under half of MIN_HIT (44 px across
+ *  with a finger at any zoom: doors here, teleport points in their editor). */
+export const hitReach = (zoom: number, touch: boolean, least: number): number => Math.max(least, (touch ? MIN_HIT.touch : MIN_HIT.mouse) / 2) / zoom;
+
 /** The door a press at (x, y) hits, at `zoom`: within its button's radius
  *  — never under 11 px, and 14 px with a mouse, 22 px with a finger — the
  *  nearest middle winning; null: none. The stage asks this only after no
@@ -56,7 +61,7 @@ export type HitDoor = { scene: string; wall: string; x: number; y: number };
  *  tap on a monster on a phone opened a door for the players). */
 export function hitDoor(doors: readonly HitDoor[], x: number, y: number, zoom: number, touch: boolean): HitDoor | null {
   if (!(zoom > 0)) return null;
-  const r = Math.max(11, (touch ? MIN_HIT.touch : MIN_HIT.mouse) / 2) / zoom;
+  const r = hitReach(zoom, touch, 11);
   let best: HitDoor | null = null;
   let near = Infinity;
   for (const d of doors) {

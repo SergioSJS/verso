@@ -27,18 +27,25 @@
 // - in any window a map card inside a scene is never dragged, nudged by an
 //   arrow key or carried by a selection's drag (pressHit.ts): it moves only
 //   by the scene dialog's align tools (the maintainer's test, 2026-11-18);
+// - a finger's press is judged as in Play (pressHit.ts `touchHit`, the
+//   polish round of 2026-11-19): a token, then a door button, each 44 px
+//   across at any zoom, the nearest winning and a token always before a
+//   door; a token grabbed near it, not on it, is handed to Excalidraw as a
+//   press inside it, the whole gesture moved by the same offset, so a drag
+//   carries it as far as the finger goes;
 // - while Play is open no key deletes or cuts anything from the board;
 // - a double click on a token opens its note beside the board;
 // - a right click on the one picture card selected is the window's picture
 //   menu, as it was while the picture was entered.
 
-import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, sceneCoordsToViewportCoords, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { isBarePicture } from "./cards";
 import { type El, isMap, isNode, nodeData } from "./model";
-import { isMapInScene, topHit, withoutMaps } from "./pressHit";
+import { DRAG_FROM } from "./playHit";
+import { isMapInScene, topHit, touchHit, withoutMaps } from "./pressHit";
 import { sceneOf } from "./scene";
 import { isToken, tokenNote } from "./token";
 import { type BoardHost } from "./types";
@@ -122,16 +129,35 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
     const el = container.current;
     if (!el) return;
     const ours = new WeakSet<Event>();
-    let held: { id: number; x: number; y: number; target: EventTarget } | null = null;
+    // `door`: a door button a finger's tap opens or shuts when let go.
+    let held: { id: number; x: number; y: number; target: EventTarget; door?: HTMLElement } | null = null;
+    // A token a finger grabbed near it, not on it: the whole gesture is
+    // handed to Excalidraw moved by (dx, dy), so it starts inside the token
+    // and the token travels as far as the finger does.
+    let shift: { id: number; dx: number; dy: number; door: boolean; to: HTMLCanvasElement } | null = null;
+    // A door's own click after a press the board took (ms, performance.now()).
+    let swallow = 0;
     const replay = (h: { id: number; x: number; y: number; target: EventTarget }): void => {
       const ev = new PointerEvent("pointerdown", { pointerId: h.id, pointerType: "touch", isPrimary: true, clientX: h.x, clientY: h.y, button: 0, buttons: 1, bubbles: true, cancelable: true, composed: true });
       ours.add(ev);
       h.target.dispatchEvent(ev);
     };
+    const relay = (e: PointerEvent, dx: number, dy: number, target: EventTarget | null = e.target): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      const ev = new PointerEvent(e.type, { pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, clientX: e.clientX + dx, clientY: e.clientY + dy, screenX: e.screenX + dx, screenY: e.screenY + dy, button: e.button, buttons: e.buttons, width: e.width, height: e.height, pressure: e.pressure, shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, bubbles: true, cancelable: true, composed: true });
+      ours.add(ev);
+      target?.dispatchEvent(ev);
+    };
+    const canvas = (): HTMLCanvasElement | null => el.querySelector<HTMLCanvasElement>("canvas.excalidraw__canvas.interactive");
+    // The Prepare board's door buttons (doorButtons.tsx) on the screen; Play's take no pointer.
+    const doorButtons = (): HTMLElement[] => Array.from(el.querySelectorAll<HTMLElement>(".board-doors .board-door")).filter((b) => !b.closest(".board-play") && b.style.display !== "none" && b.getClientRects().length > 0);
+    const doorOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? (t.closest<HTMLElement>(".board-door") ?? null) : null);
     const down = (e: PointerEvent): void => {
       if (ours.has(e) || (e.button !== 0 && e.pointerType === "mouse")) return;
       const a = api.current;
-      if (!a || !(e.target instanceof HTMLCanvasElement)) return;
+      const onDoor = doorOf(e.target);
+      if (!a || !(e.target instanceof HTMLCanvasElement || (onDoor && e.pointerType === "touch" && !onDoor.closest(".board-play")))) return;
       if (e.pointerType === "touch" && held && held.id !== e.pointerId) {
         const h = held;
         held = null;
@@ -142,7 +168,34 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
       if (st.activeTool.type !== "selection") return;
       const p = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, st);
       const all = els();
-      const token = runsRef.current ? undefined : [...all].reverse().find((x) => x.type === "embeddable" && isToken(nodeData(x)) && p.x >= x.x && p.x <= x.x + x.width && p.y >= x.y && p.y <= x.y + x.height);
+      // A finger: a token, then a door, 44 px across at any zoom (pressHit.ts).
+      const buttons = e.pointerType === "touch" ? doorButtons() : [];
+      const middles = buttons.map((b) => {
+        const r = b.getBoundingClientRect();
+        return viewportCoordsToSceneCoords({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, st);
+      });
+      const finger = e.pointerType === "touch" ? touchHit(all, middles, p, st.zoom.value) : null;
+      if (finger && "door" in finger) {
+        const b = buttons[finger.door];
+        if (!b || b === onDoor) return;
+        // Another door is nearer than the one pressed, or the press is on the board: on release.
+        e.preventDefault();
+        e.stopPropagation();
+        const c = canvas();
+        held = { id: e.pointerId, x: e.clientX, y: e.clientY, target: c ?? e.target!, door: b };
+        return;
+      }
+      const near = finger && "token" in finger ? finger : null;
+      if (near && runsRef.current && (onDoor || !near.inside)) {
+        const c = canvas();
+        if (!c) return;
+        const at = sceneCoordsToViewportCoords({ sceneX: near.grab.x, sceneY: near.grab.y }, st);
+        shift = { id: e.pointerId, dx: at.x - e.clientX, dy: at.y - e.clientY, door: onDoor !== null, to: c };
+        relay(e, shift.dx, shift.dy, c);
+        return;
+      }
+      if (onDoor && !near) return;
+      const token = runsRef.current ? undefined : (near?.token ?? [...all].reverse().find((x) => x.type === "embeddable" && isToken(nodeData(x)) && p.x >= x.x && p.x <= x.x + x.width && p.y >= x.y && p.y <= x.y + x.height));
       const top = token ? undefined : topHit(all, p);
       const map = top && isMapInScene(top, all, host.lang) ? top : undefined;
       const hit = token ?? map;
@@ -155,17 +208,53 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
       }
       e.preventDefault();
       e.stopPropagation();
-      if (e.pointerType === "touch") held = { id: e.pointerId, x: e.clientX, y: e.clientY, target: e.target };
+      if (onDoor) swallow = performance.now() + 1500;
+      if (e.pointerType === "touch") held = { id: e.pointerId, x: e.clientX, y: e.clientY, target: onDoor ? (canvas() ?? e.target!) : e.target! };
       // ⇧ adds the map to the selection, or takes it out, as Excalidraw would.
       const was = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
       const next = map && e.shiftKey ? (was.includes(hit.id) ? was.filter((k) => k !== hit.id) : [...was, hit.id]) : [hit.id];
       a.updateScene({ appState: { selectedElementIds: Object.fromEntries(next.map((k) => [k, true])), croppingElementId: next.length === 1 ? next[0] : null } as never, captureUpdate: CaptureUpdateAction.NEVER });
     };
     const move = (e: PointerEvent): void => {
-      if (held && held.id === e.pointerId) held = { ...held, x: e.clientX, y: e.clientY };
+      if (ours.has(e)) return;
+      if (shift && shift.id === e.pointerId) return relay(e, shift.dx, shift.dy, shift.to);
+      if (!held || held.id !== e.pointerId) return;
+      if (held.door && Math.hypot(e.clientX - held.x, e.clientY - held.y) > DRAG_FROM) {
+        // Not a tap on the door: the board's own press after all, from where it began.
+        const h = held;
+        held = null;
+        replay(h);
+        return;
+      }
+      if (!held.door) held = { ...held, x: e.clientX, y: e.clientY };
     };
     const up = (e: PointerEvent): void => {
-      if (held && held.id === e.pointerId) held = null;
+      if (ours.has(e)) return;
+      if (shift && shift.id === e.pointerId) {
+        const s = shift;
+        shift = null;
+        relay(e, s.dx, s.dy, s.to);
+        if (s.door) swallow = performance.now() + 600;
+        return;
+      }
+      if (held && held.id === e.pointerId) {
+        const door = e.type === "pointerup" ? held.door : undefined;
+        held = null;
+        if (door) {
+          e.preventDefault();
+          e.stopPropagation();
+          door.click();
+          swallow = performance.now() + 600;
+        }
+      }
+    };
+    // The click a finger's tap leaves on a door button the board took the press from.
+    const click = (e: MouseEvent): void => {
+      if (performance.now() < swallow && doorOf(e.target) && e.isTrusted) {
+        swallow = 0;
+        e.preventDefault();
+        e.stopPropagation();
+      }
     };
     // While Play is open nothing is deleted from the board by a key, nor
     // cut: Delete takes a token off in Preparar only (the maintainer's
@@ -234,9 +323,11 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
     el.addEventListener("pointercancel", up, true);
     el.addEventListener("keydown", key, true);
     el.addEventListener("contextmenu", menu, true);
+    el.addEventListener("click", click, true);
     document.addEventListener("cut", cut, true);
     return () => {
       el.removeEventListener("contextmenu", menu, true);
+      el.removeEventListener("click", click, true);
       document.removeEventListener("cut", cut, true);
       el.removeEventListener("pointerdown", down, true);
       el.removeEventListener("pointermove", move, true);

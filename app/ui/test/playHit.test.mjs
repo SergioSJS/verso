@@ -59,6 +59,15 @@ describe("A press in Play", () => {
   });
 });
 
+describe("A round target's reach (the polish round of 2026-11-19)", () => {
+  test("a teleport point answers a finger 44 px across at any zoom, a mouse as before (17 px)", () => {
+    assert.equal(h.hitReach(1, false, 17), 17);
+    assert.equal(h.hitReach(1, true, 17), 22);
+    assert.equal(h.hitReach(0.2, true, 17), 110, "22 px at 20 %");
+    assert.equal(h.hitReach(0.2, false, 11), 70, "a door's 14 px with a mouse");
+  });
+});
+
 describe("A door in Play (the gate's D1)", () => {
   const door = (wall, x, y) => ({ scene: "s", wall, x, y });
   test("a token beats a door at the same place", () => {

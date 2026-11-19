@@ -11,7 +11,9 @@
 // Pure: no Excalidraw, no DOM.
 
 import { type El, isMap, nodeData } from "./model";
+import { hitPlay } from "./playHit";
 import { sceneOf } from "./scene";
+import { isToken } from "./token";
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -77,4 +79,41 @@ export function withoutMaps(ids: readonly string[], els: readonly El[], lang: st
   const byId = new Map(els.map((e) => [e.id, e] as const));
   const kept = ids.filter((id) => !isMapInScene(byId.get(id), els, lang));
   return kept.length === ids.length || kept.length === 0 ? null : kept;
+}
+
+/** What a finger's press on the Prepare board lands on (the polish round
+ *  of 2026-11-19: at a low zoom a token shrank with the map and a finger
+ *  missed it): Play's rule (playHit.ts) — a token, then a door, each
+ *  answering 44 px across at any zoom, the nearest winning — where nothing
+ *  else is pressed (a press on another card stays that card's; the map
+ *  inside a scene does not count). `doors`: the door buttons' middles, in
+ *  board units; `zoom`: the board's. A token pressed outside its box is
+ *  grabbed at the point of it nearest the finger (`grab`), so a drag moves
+ *  it as far as the finger goes. */
+export type TouchHit = { token: El; inside: boolean; grab: { x: number; y: number } } | { door: number } | null;
+
+export function touchHit(els: readonly El[], doors: readonly { x: number; y: number }[], p: { x: number; y: number }, zoom: number): TouchHit {
+  if (!(zoom > 0)) return null;
+  const tokens = els.filter((e) => !e.isDeleted && e.type === "embeddable" && isToken(nodeData(e)));
+  // A press inside a token's box is that token's (the topmost), as Excalidraw has it.
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const t = tokens[i]!;
+    if (holds(t, p)) return { token: t, inside: true, grab: { x: p.x, y: p.y } };
+  }
+  const top = topHit(els, p);
+  if (top && !isMapInScene(top, els, "en")) return null;
+  const hit = hitPlay(
+    tokens.map((t) => ({ id: t.id, x: t.x, y: t.y, width: t.width, height: t.height })),
+    doors.map((d, i) => ({ scene: "", wall: String(i), x: d.x, y: d.y })),
+    p.x,
+    p.y,
+    zoom,
+    true,
+  );
+  if (!hit) return null;
+  if ("door" in hit) return { door: Number(hit.door.wall) };
+  const t = tokens.find((e) => e.id === hit.token)!;
+  const pad = Math.min(1, t.width / 4, t.height / 4);
+  const grab = { x: Math.min(Math.max(p.x, t.x + pad), t.x + t.width - pad), y: Math.min(Math.max(p.y, t.y + pad), t.y + t.height - pad) };
+  return { token: t, inside: false, grab };
 }

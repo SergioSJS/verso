@@ -12,7 +12,10 @@
 // 12 to 22 px with a mouse, to 34 px with a finger — so a door never
 // outgrows the tokens round it (the gate's D1); a door out of the view is
 // not shown. In Play the stage takes the pointer for them (a token first,
-// then a door: `playHit.ts`), and the buttons stay for the keyboard.
+// then a door: `playHit.ts`), and the buttons stay for the keyboard. On the
+// board a finger's press is judged the same way before a button has it
+// (tokenGuard.ts, `touchHit` in pressHit.ts): a door answers a finger 44 px
+// across at any zoom, however small it is drawn, and a token beside it wins.
 
 import { type JSX, useEffect, useRef } from "react";
 import type { Box } from "./scene";
