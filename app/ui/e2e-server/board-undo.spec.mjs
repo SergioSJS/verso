@@ -122,8 +122,8 @@ test.describe("a player's undo at a table", () => {
   });
 
   // Found by this spec on 2026-11-19 and fixed: a table player's ⌘Z in
-  // Jogar did nothing (her bar's button worked): Play's root is a dialog
-  // that is no modal, and useUndo's key listener passed any dialog over.
+  // Jogar did nothing (her bar's button worked): Play's root is a modal
+  // dialog, and useUndo's key listener passed modal dialogs over.
   test("her ⌘Z in Jogar takes her own last move back in both windows", async ({ browser, page: gm }, info) => {
     const { ana, token } = await stage(browser, gm, info, "keys", [140, 210], opened);
     await token.focus();

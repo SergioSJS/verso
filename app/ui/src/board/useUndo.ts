@@ -39,9 +39,9 @@ type Deps = {
 };
 
 /** Whether a key is meant for something other than the board's history:
- *  a field that types, a card's own editor, a modal dialog (not Jogar's
- *  stage, a dialog that is no modal: a player's ⌘Z did nothing there). */
-const notOurs = (t: EventTarget | null): boolean => typing(t) || (t instanceof Element && t.closest(".board-card, .cm-editor, [aria-modal='true']") !== null);
+ *  a field that types, a card's own editor, a modal dialog — not Jogar,
+ *  itself a modal (a player's ⌘Z did nothing there). */
+const notOurs = (t: EventTarget | null): boolean => typing(t) || (t instanceof Element && t.closest(".board-card, .cm-editor, [aria-modal='true']:not(.board-play)") !== null);
 
 export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boolean) => void; can: { undo: boolean; redo: boolean } } {
   const order = mv.order;
