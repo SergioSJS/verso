@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { expect, test as base, webkit } from "@playwright/test";
 
 import { leakFixtures } from "../e2e/leaks.mjs";
+import { pickFolder } from "./access-helpers.mjs";
 
 /** Every test ends with nothing of its own left open (e2e/leaks.mjs). */
 const test = base.extend(leakFixtures);
@@ -106,7 +107,7 @@ async function openSwitcher(page) {
 async function openDemo(page) {
   await page.goto("/");
   const dialog = await openSwitcher(page);
-  await dialog.getByRole("button", { name: /Demo/ }).click();
+  await pickFolder(dialog, /Demo/);
   await expect(page.locator("#notes li").first()).toBeVisible();
   await expect(page).toHaveURL(/folder=/);
 }

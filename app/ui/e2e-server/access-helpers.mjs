@@ -136,6 +136,20 @@ export async function setup(browser, gm, info, label, files) {
 }
 
 /** The folder on screen, for a member. */
+/** A folder picked in the open folder switcher, past a group's "N more…"
+ *  when the group is longer than the rows it shows first (the capped list,
+ *  7ca4fec2c): the suite's earlier tests leave the admin many folders, and
+ *  since 2026-11-17 enough of them sort before "Demo" (Anotações…,
+ *  Co-mestre…) to push it past the first rows in the second and third
+ *  projects. A person does the same: "N more…", then the folder. */
+export async function pickFolder(dialog, name) {
+  const folder = dialog.getByRole("button", { name });
+  const more = dialog.getByRole("button", { name: /^Mais \d+…$/ });
+  await expect(folder.or(more).first()).toBeVisible({ timeout: 30_000 });
+  while (!(await folder.first().isVisible()) && (await more.count()) > 0) await more.first().click();
+  await folder.click();
+}
+
 export async function openFolder(page, id) {
   await page.goto(`/?folder=${id}`);
   await expect(page.locator("#notes li").first()).toBeVisible({ timeout: 30_000 });
