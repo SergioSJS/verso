@@ -7,7 +7,12 @@
 
 const pt = {
   makeScene: "Fazer uma cena",
-  makeSceneTitle: "Torna o grupo selecionado (ou um grupo novo em volta da imagem selecionada) uma cena: um lugar com grade, para mapas de jogo",
+  makeSceneTitle: "Torna o grupo selecionado (ou um grupo novo em volta da imagem selecionada) uma cena: o lugar do mapa, com grade para o jogo ou sem grade para um mapa de região ou de cidade; alfinetes de notas, tokens, paredes, névoa e visão funcionam nela",
+  convertScene: "Transformar em cena",
+  convertSceneTitle: "Este mapa vem de uma versão anterior: transforma-o numa cena sem grade, com os alfinetes onde estão. Desfazer volta tudo num passo só",
+  sceneConverted: (name: string) => `“${name}” agora é uma cena sem grade.`,
+  noGridHint: "A grade não é desenhada nem prende, mas a escala fica: a régua e o alcance da visão medem por ela.",
+  scale: "Escala",
   sceneSettings: "Cena e grade…",
   sceneSettingsTitle: "A grade da cena: quadrada ou hexagonal, o tamanho da célula, onde ela começa, as unidades, o encaixe e a aparência",
   dialogTitle: (name: string) => `Cena: ${name}`,
@@ -109,7 +114,12 @@ const pt = {
 
 const en: typeof pt = {
   makeScene: "Make a scene",
-  makeSceneTitle: "Makes the selected group (or a new group round the selected picture) a scene: a place with a grid, for game maps",
+  makeSceneTitle: "Makes the selected group (or a new group round the selected picture) a scene: the map's place, with a grid for play or with no grid for a region or city map; note pins, tokens, walls, fog and vision work in it",
+  convertScene: "Turn into a scene",
+  convertSceneTitle: "This map comes from an earlier version: turns it into a scene with no grid, its pins where they are. Undo takes it all back in one step",
+  sceneConverted: (name) => `“${name}” is now a scene with no grid.`,
+  noGridHint: "The grid is not drawn and does not snap, but the scale stays: the ruler and vision ranges measure by it.",
+  scale: "Scale",
   sceneSettings: "Scene and grid…",
   sceneSettingsTitle: "The scene's grid: square or hex, the cell's size, where it starts, the units, snapping and its look",
   dialogTitle: (name) => `Scene: ${name}`,

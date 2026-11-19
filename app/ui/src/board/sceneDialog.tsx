@@ -14,7 +14,7 @@
 // of who shares sight is asked first, saying who gains what.
 
 import { type JSX, useEffect, useRef, useState } from "react";
-import { type Diagonals, type Drift, type Grid, type GridType, defaultGrid, MAX_CELL, MIN_CELL } from "./scene";
+import { type Diagonals, type Drift, type Grid, type GridType, gridless as noGrid, isGridless, MAX_CELL, MIN_CELL } from "./scene";
 import { type AnnotateStrings } from "./annotateStrings";
 import { type SceneStrings } from "./sceneStrings";
 import { type SceneVision } from "./vision";
@@ -55,12 +55,14 @@ const num = (s: string, fallback: number): number => {
 };
 
 export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vision, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
-  const [type, setType] = useState<GridType | "none">(grid?.type ?? "square");
+  // "Sem grade" (2026-11-19): a grid neither drawn nor snapped to, kept for
+  // its scale; an older scene with no grid at all opens so too.
+  const [type, setType] = useState<GridType | "none">(isGridless(grid) ? "none" : (grid?.type ?? "square"));
   const [annotate, setAnnotate] = useState(players?.on ?? true);
   const [sees, setSees] = useState<SceneVision | null>(vision?.now ?? null);
   const [askScope, setAskScope] = useState(false);
   const [asking, setAsking] = useState(false);
-  const base = grid ?? defaultGrid(lang);
+  const base = grid ?? noGrid(lang);
   const [g, setG] = useState<Grid>(base);
   const [across, setAcross] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -68,7 +70,8 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
     box.current?.querySelector<HTMLElement>("select, input, button")?.focus();
   }, []);
   const set = <K extends keyof Grid>(k: K, v: Grid[K]): void => setG((was) => ({ ...was, [k]: v }));
-  const result = (): Grid | null => (type === "none" ? null : { ...g, type, size: Math.min(MAX_CELL, Math.max(MIN_CELL, g.size)) });
+  const size = Math.min(MAX_CELL, Math.max(MIN_CELL, g.size));
+  const result = (): Grid | null => (type === "none" ? { ...g, size, shown: false, snap: false } : { ...g, type, size });
   const custom = g.color.startsWith("#");
   const id = (k: string): string => `scene-${k}`;
   const field = (k: string, label: string, input: JSX.Element, hint?: string): JSX.Element => (
@@ -143,12 +146,12 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
             </fieldset>
           )}
           <fieldset className="board-scene-look">
-            <legend>{ss.sizeAndPlace}</legend>
-            {!gridless && (
-              <>
+            <legend>{gridless ? ss.scale : ss.sizeAndPlace}</legend>
+            {gridless && <small className="board-scene-hint" data-testid="board-scene-nogrid-hint">{ss.noGridHint}</small>}
+            <>
                 {field("size", ss.cellSize, <input id={id("size")} type="number" inputMode="decimal" min={MIN_CELL} max={MAX_CELL} step="any" value={g.size} onChange={(e) => set("size", num(e.target.value, g.size))} data-testid="board-scene-size" />, ss.cellSizeHint)}
                 <div className="board-export-actions">
-                  <button type="button" onClick={() => onAlign({ ...g, type: type as GridType })} data-testid="board-scene-align">
+                  <button type="button" onClick={() => onAlign({ ...g, type: type === "none" ? g.type : type })} data-testid="board-scene-align">
                     {ss.alignClicks}
                   </button>
                 </div>
@@ -172,11 +175,21 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
                   <small className="board-scene-hint">{ss.noMap}</small>
                 )}
               </>
-            )}
             {field(
               "type",
               ss.gridType,
-              <select id={id("type")} value={type} onChange={(e) => setType(e.target.value as GridType | "none")} data-testid="board-scene-type">
+              <select
+                id={id("type")}
+                value={type}
+                onChange={(e) => {
+                  const to = e.target.value as GridType | "none";
+                  // Out of "Sem grade", the grid is drawn and snapped to again.
+                  if (type === "none" && to !== "none") setG((was) => ({ ...was, type: to, shown: true, snap: true }));
+                  else if (to !== "none") set("type", to);
+                  setType(to);
+                }}
+                data-testid="board-scene-type"
+              >
                 <option value="square">{ss.square}</option>
                 <option value="hex-pointy">{ss.hexPointy}</option>
                 <option value="hex-flat">{ss.hexFlat}</option>
@@ -193,15 +206,14 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
               </>
             )}
           </fieldset>
-          {!gridless && (
-            <>
+          <>
               <fieldset className="board-scene-look">
                 <legend>{ss.measures}</legend>
                 <div className="board-scene-pair">
                   {field("distance", ss.distance, <input id={id("distance")} type="number" inputMode="decimal" min={0} step="any" value={g.distance} onChange={(e) => set("distance", Math.max(0, num(e.target.value, g.distance)))} />)}
                   {field("unit", ss.unit, <input id={id("unit")} type="text" maxLength={16} value={g.unit} onChange={(e) => set("unit", e.target.value)} />)}
                 </div>
-                {type === "square" &&
+                {(type === "square" || (gridless && g.type === "square")) &&
                   field(
                     "diagonals",
                     ss.diagonals,
@@ -212,7 +224,7 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
                     </select>,
                   )}
               </fieldset>
-              <fieldset className="board-scene-look">
+              {!gridless && <fieldset className="board-scene-look">
                 <legend>{ss.more}</legend>
                 <label className="board-scene-check">
                   <input type="checkbox" checked={g.snap} onChange={(e) => set("snap", e.target.checked)} data-testid="board-scene-snap" /> {ss.snap}
@@ -220,9 +232,8 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
                 <label className="board-scene-check">
                   <input type="checkbox" checked={g.numbers} onChange={(e) => set("numbers", e.target.checked)} /> {ss.numbers}
                 </label>
-              </fieldset>
+              </fieldset>}
             </>
-          )}
         </div>
         {players && (
           <fieldset className="board-scene-look" data-testid="board-scene-players">

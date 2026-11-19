@@ -82,6 +82,16 @@ export function defaultGrid(lang: string, type: GridType = "square", size = 50):
   return { type, size, origin: [0, 0], unit: pt ? "m" : "ft", distance: pt ? 1.5 : 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.35, width: 1 };
 }
 
+/** "Sem grade" / "No grid" (the polish round of 2026-11-19): a grid that
+ *  is neither drawn nor snapped to, kept for its scale — what the ruler and
+ *  vision ranges measure by. A region or city map is such a scene. */
+export function gridless(lang: string, from?: Grid | null): Grid {
+  return { ...(from ?? { ...defaultGrid(lang), diagonals: "euclid" as Diagonals }), shown: false, snap: false };
+}
+
+/** Whether a grid is "Sem grade": neither drawn nor snapped to. */
+export const isGridless = (g: Grid | null): boolean => g === null || (!g.shown && !g.snap);
+
 function gridOf(v: unknown, lang: string): Grid | null {
   if (!isRecord(v)) return null;
   const type = GRID_TYPES.includes(v["type"] as GridType) ? (v["type"] as GridType) : null;
