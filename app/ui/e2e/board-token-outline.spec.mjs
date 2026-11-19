@@ -59,8 +59,16 @@ const BOARD = { token: '.board-card-slot[data-card="t1"]', ring: '.board-card-sl
 const PLAY = { token: '[data-testid="board-play-token"][data-token="t1"]', ring: '[data-testid="board-play-token"][data-token="t1"] .board-token.is-selected', hud: '.board-play [data-testid="board-token-panel"]', plate: '[data-testid="board-play-plate"][data-token-plate="t1"]', board: false };
 
 /** Every painted frame for `ms`: the centre of each thing drawn round the
- *  token, and (on the board) of the element as Excalidraw has it. Started
- *  before the move, so the first frames are the token at rest. */
+ *  token, and (on the board) of the element as Excalidraw has DRAWN it: as
+ *  its last render committed it (its `onChange`, called in the commit whose
+ *  effects paint its canvas and its selection box), not as `updateScene`
+ *  set it a moment before that render. Reading the scene there compared
+ *  the card with a place Excalidraw had not drawn yet (the triage of
+ *  2026-11-19: 1 in 10, "0–1 ms: card at y 300.5, element at 352.6", the
+ *  frame between a remote move's `updateScene` and Excalidraw's render;
+ *  the card and the canvas are drawn in that same render, view.tsx
+ *  `onChange` → `syncCards`). Started before the move, so the first frames
+ *  are the token at rest. */
 const sample = (page, sel, ms = 420) =>
   page.evaluate(
     ([sel, ms]) =>
@@ -73,11 +81,18 @@ const sample = (page, sel, ms = 420) =>
           const r = el.getBoundingClientRect();
           return r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
         };
+        const api0 = window.__VERSO_TEST__.board;
+        let drawn = { e: api0.getSceneElements().find((x) => x.id === "t1"), s: api0.getAppState() };
+        const stop = api0.onChange((els, st) => {
+          drawn = { e: els.find((x) => x.id === "t1" && !x.isDeleted), s: st };
+        });
         const frame = () => {
-          const api = window.__VERSO_TEST__.board;
-          const s = api.getAppState();
-          const e = api.getSceneElements().find((x) => x.id === "t1");
+          const { e, s } = drawn;
+          // The scene as `updateScene` left it, for the log: a frame where it
+          // is ahead of what Excalidraw drew is the frame before its render.
+          const m = sel.board ? api0.getSceneElements().find((x) => x.id === "t1") : null;
           rows.push({
+            model: m ? { x: (m.x + m.width / 2 + s.scrollX) * s.zoom.value + s.offsetLeft, y: (m.y + m.height / 2 + s.scrollY) * s.zoom.value + s.offsetTop } : null,
             ms: Math.round(performance.now() - t0),
             token: centre(sel.token),
             ring: centre(sel.ring),
@@ -86,7 +101,10 @@ const sample = (page, sel, ms = 420) =>
             el: sel.board && e ? { x: (e.x + e.width / 2 + s.scrollX) * s.zoom.value + s.offsetLeft, y: (e.y + e.height / 2 + s.scrollY) * s.zoom.value + s.offsetTop } : null,
           });
           if (performance.now() - t0 < ms) requestAnimationFrame(frame);
-          else done(rows);
+          else {
+            stop();
+            done(rows);
+          }
         };
         requestAnimationFrame(frame);
       }),
@@ -111,6 +129,8 @@ function together(rows, what, rest) {
   expect(last.ring, `${what}: the ring is drawn`).not.toBeNull();
   expect(last.hud, `${what}: the HUD is drawn`).not.toBeNull();
   console.log(`${what}: ${JSON.stringify(rows.map((r) => [r.ms, r.token && Math.round(r.token.x), r.token && Math.round(r.token.y)]))}`);
+  const ahead = rows.filter((r) => r.model && r.el && !near(r.model, r.el)).length;
+  if (ahead > 0) console.log(`${what}: ${ahead} frame(s) with the scene set ahead of what Excalidraw drew; the card was checked against what it drew`);
   // Where the token stood before the move (read before it was asked).
   const first = { token: rest };
   expect(Math.hypot(last.token.x - rest.x, last.token.y - rest.y), `${what}: the token moved`).toBeGreaterThan(20);
@@ -186,11 +206,17 @@ test.describe("what is drawn round a token moves with it", () => {
     await expect(page.locator(PLAY.ring)).toBeVisible();
     await page.waitForTimeout(300);
 
+    // Jogar glides: some frames must find the token between its cells. In
+    // Docker WebKit stalls about 150 ms after a key, longer than the whole
+    // 140 ms glide (the triage of 2026-11-19: 2 runs in 3 sampled none), so
+    // the glide is made longer for this step (glide.ts `glideMs`): the same
+    // code draws it, and every frame of it is checked.
+    await page.evaluate(() => (window.__VERSO_TEST__.glideMs = 700));
     let rest = await restOf(page, PLAY);
-    let rows = sample(page, PLAY);
+    let rows = sample(page, PLAY, 1100);
     await page.keyboard.press("d");
-    // Jogar glides: some frames find the token between its cells.
-    expect(together(await rows, "a key in Jogar", rest), "frames sampled mid-glide").toBeGreaterThan(0);
+    expect(together(await rows, "a key in Jogar", rest), "frames sampled mid-glide").toBeGreaterThan(3);
+    await page.evaluate(() => delete window.__VERSO_TEST__.glideMs);
 
     rest = await restOf(page, PLAY);
     // Jogar takes the board's elements in a moment later (about 300 ms).

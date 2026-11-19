@@ -29,6 +29,14 @@
 // frame its selection box and HUD are drawn (cards.tsx; 2026-11-19).
 
 export const GLIDE_MS = 140;
+/** The glide's length: `GLIDE_MS`, or a test's own (`__VERSO_TEST__.glideMs`,
+ *  e2e/board-token-outline.spec.mjs: WebKit in Docker stalls about 150 ms
+ *  after a key, longer than a whole glide, so its frames mid-glide are
+ *  sampled on a longer one, the same code drawing them). */
+export const glideMs = (): number => {
+  const t = typeof window !== "undefined" ? (window as unknown as { __VERSO_TEST__?: { glideMs?: unknown } }).__VERSO_TEST__?.glideMs : undefined;
+  return typeof t === "number" && t > 0 ? t : GLIDE_MS;
+};
 /** A lean toward the cell while the room judges, in board units. */
 const BUMP = 6;
 /** How long a lean waits for the room's word before it goes on: until the
@@ -71,7 +79,7 @@ export function segAt(s: Seg, t: number): { p: P; v: P; done: boolean } {
  *  `to`, and no more than reaches it without passing it (a cubic with a
  *  start speed under three times the distance over the time never
  *  overshoots) — a token never seems to go past its cell, nor into a wall. */
-export function segFrom(t0: number, p: P, v: P, to: P, d = GLIDE_MS): Seg {
+export function segFrom(t0: number, p: P, v: P, to: P, d = glideMs()): Seg {
   const dx = to.x - p.x;
   const dy = to.y - p.y;
   const len = Math.hypot(dx, dy);
@@ -184,7 +192,7 @@ export class Glides {
       const len = Math.hypot(to.x - from.x, to.y - from.y);
       const k = Math.min(BUMP, len * 0.2) / Math.max(len, 1e-6);
       st.lean = { from, since: t };
-      st.seg = segFrom(t, p, v, { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }, GLIDE_MS * 0.6);
+      st.seg = segFrom(t, p, v, { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }, glideMs() * 0.6);
     } else {
       st.lean = null;
       st.seg = segFrom(t, p, v, to);
@@ -199,7 +207,7 @@ export class Glides {
     let end = 0;
     for (const st of this.states.values()) {
       if (st.seg) end = Math.max(end, st.seg.t0 + st.seg.d);
-      if (st.lean) end = Math.max(end, st.lean.since + (told ? HOLD_MS.told : this.hold) + GLIDE_MS);
+      if (st.lean) end = Math.max(end, st.lean.since + (told ? HOLD_MS.told : this.hold) + glideMs());
     }
     return end;
   }
@@ -237,7 +245,7 @@ export class Glides {
     const back = st.lean!.from;
     st.lean = null;
     st.seg = segFrom(t, p, v, ok ? st.at : back);
-    if (!ok) st.pinned = t + GLIDE_MS + PIN_MS;
+    if (!ok) st.pinned = t + glideMs() + PIN_MS;
     this.run();
   }
 
