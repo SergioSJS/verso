@@ -155,6 +155,30 @@ for (const [lang, said, allow, run] of [
   });
 }
 
+// Windows Terminal and GNOME Terminal copy with Ctrl+Shift+C (the Windows
+// round of 2026-11-19): so does Verso's on Windows and Linux, beside
+// Ctrl+C with a selection; the key never reaches the shell then.
+test("Ctrl+Shift+C copies the selection on Windows and Linux, and the shell never sees it", async ({ app, page }) => {
+  await page.addInitScript(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => void window.__copied.push(text), readText: async () => "" },
+    });
+  });
+  await withSwitch(page);
+  await app.open();
+  test.skip(await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform)), "macOS copies with ⌘C; ⌘⇧C is the app's");
+  await app.command("Novo terminal");
+  await expect.poll(() => screen(page)).toContain("demo-vault $");
+  // A word of the first line ("Verso harness shell"), selected with a double click.
+  const host = await page.locator(".terminal-host .xterm-screen").boundingBox();
+  await page.mouse.dblclick(host.x + 12, host.y + 6);
+  await page.keyboard.press("Control+Shift+C");
+  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(["Verso"]);
+  expect(await screen(page)).not.toContain("^C");
+});
+
 test("the AI tools: asked on a click, a found one starts in a new terminal, an absent one opens its install page", async ({ app, page }) => {
   await withSwitch(page);
   await app.open();

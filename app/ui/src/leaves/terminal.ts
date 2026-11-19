@@ -114,7 +114,16 @@ export class TerminalLeaf extends Leaf {
       windows: WINDOWS,
       meta: p.meta,
       reader: p.reader,
-      key: (e, selection) => routeKey(comboOf(e), MAC, selection) === "shell",
+      key: (e, selection) => {
+        const combo = comboOf(e);
+        const route = routeKey(combo, MAC, selection);
+        // Ctrl+C copies through the web view's own copy; Ctrl+Shift+C has none.
+        if (route === "copy" && combo !== "Mod-c") {
+          e.preventDefault();
+          this.view?.copy();
+        }
+        return route === "shell";
+      },
       openLink: (url) => void commands.openUrl(url),
     });
     this.view = view;
