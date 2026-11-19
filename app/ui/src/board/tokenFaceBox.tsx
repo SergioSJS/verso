@@ -27,7 +27,11 @@ export function faceStyle(w: number, h: number, zoom: number): CSSProperties {
     height: `${(TOKEN_FACE * Math.max(1e-3, h)) / ww}px`,
     transform: `scale(${(zoom * ww) / TOKEN_FACE})`,
     transformOrigin: "0 0",
-  };
+    // The face's pixel on the screen (times the world's zoom where a
+    // parent scales it, `--world-zoom`): the token's ring is drawn a fixed
+    // width on the screen, never scaled with the map (token.css).
+    "--face-k": (zoom * ww) / TOKEN_FACE,
+  } as CSSProperties;
 }
 
 /** A token's face in a box of `w` × `h` (its parent's own units). */

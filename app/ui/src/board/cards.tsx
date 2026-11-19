@@ -22,6 +22,7 @@ import { audioTarget } from "../audio/state";
 import { type Box } from "./pictureCut";
 import { PictureView } from "./pictureView";
 import { faceStyle, TOKEN_FACE } from "./tokenFaceBox";
+import { BoardPlates } from "./tokenPlate";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
  *  frame, head or title (its name is the picture's alternative text; open
@@ -632,7 +633,11 @@ export function CardLayer({
   interact,
   setView,
   under,
+  selected,
 }: {
+  /** The elements selected on the board: a selected token's own ring is
+   *  its selection's (token.css), with no ring drawn round it. */
+  selected?: readonly string[] | undefined;
   /** What lies beneath every card, placed for the view: a player's map
    *  under fog, as tiles (ADR 0121 T11b), with what is drawn over it. */
   under?: ((v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null) | undefined;
@@ -662,6 +667,7 @@ export function CardLayer({
   const laidOut = z >= LAYOUT_ZOOM;
   // Tokens are named per viewer, over what this window was served.
   const labels = useMemo(() => labelsOf(cards), [cards]);
+  const picked = useMemo(() => new Set(selected ?? []), [selected]);
   const master = host.tokens?.master() ?? false;
   const keep = useRef({ editing, active });
   keep.current = { editing, active };
@@ -734,6 +740,11 @@ export function CardLayer({
     cullRef.current = cull;
     cull(live.current ?? view);
     onLaidOut(view);
+  });
+  // The tokens' plates: their name and bar under them, on top of every card.
+  const plates = cards.flatMap((e) => {
+    const node = nodeData(e);
+    return node && isToken(node) ? [{ e, node, label: labels.own.get(e.id) ?? "", shared: labels.shared.has(e.id), selected: picked.has(e.id) }] : [];
   });
   return (
     <div className={`board-cards${active ? " has-active" : ""}`} ref={layer}>
@@ -811,7 +822,7 @@ export function CardLayer({
             >
               <div className="board-card-box" style={box}>
                 {token ? (
-                  <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} shared={labels.shared.has(e.id)} />
+                  <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} shared={labels.shared.has(e.id)} selected={picked.has(e.id)} />
                 ) : (
                 <MemoCard
                   zoom={laidOut && !flat ? z : 1}
@@ -850,6 +861,7 @@ export function CardLayer({
             </div>
           );
         })}
+        <BoardPlates tokens={plates} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} tick={tick} />
       </div>
     </div>
   );

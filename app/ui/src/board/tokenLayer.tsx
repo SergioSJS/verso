@@ -285,7 +285,6 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   // card over the map); it follows the view without drawing React again.
   const panelEl = useRef<HTMLElement | null>(null);
   // And a ring round it, the accent's 2 px circle as in Play (the gate's D19).
-  const ringEl = useRef<HTMLSpanElement | null>(null);
   const selBox = sel && selToken ? { x: sel.x, y: sel.y, width: sel.width, height: sel.height } : null;
   const selBoxRef = useRef(selBox);
   selBoxRef.current = selBox;
@@ -294,12 +293,6 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
     const b = selBoxRef.current;
     if (!b || v.width <= 0) return;
     const box = { left: (b.x + v.scrollX) * v.zoom, top: (b.y + v.scrollY) * v.zoom, width: b.width * v.zoom, height: b.height * v.zoom };
-    const ring = ringEl.current;
-    if (ring) {
-      ring.style.transform = `translate(${Math.round(box.left - 4)}px, ${Math.round(box.top - 4)}px)`;
-      ring.style.width = `${Math.round(box.width + 8)}px`;
-      ring.style.height = `${Math.round(box.height + 8)}px`;
-    }
     applyHud(el, box, v.width, v.height);
   };
   const placeRef = useRef(placeAt);
@@ -413,7 +406,9 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       {maker}
       </>
     ) : null;
-  const ring = tokenPanel ? <span className="board-token-ring" ref={ringEl} aria-hidden="true" data-testid="board-token-ring" /> : null;
+  // No ring drawn round a selected token: its own ring is its selection
+  // (token.css `.board-token.is-selected`; the maintainer's shots of
+  // 2026-11-19, a stack of four rings round one token).
   const shown = tokenPanel || dialog || maker || asker.dialog || gone;
-  return { tools, dialog: shown ? <>{ring}{tokenPanel}{dialog}{!dialog && maker}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null, panelFor, ask: master ? asker.ask : null };
+  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null, panelFor, ask: master ? asker.ask : null };
 }

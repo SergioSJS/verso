@@ -82,10 +82,14 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
   return { ts, token, note, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
 }
 
-function TokenCardOf({ id, node, host, tick, label, players, shared }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean; shared?: boolean }): JSX.Element {
-  const { ts, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, said, fill } = useTokenFace(id, node, host, tick, label, players, shared);
+function TokenCardOf({ id, node, host, tick, label, players, shared, selected = false }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean; shared?: boolean; /** Selected: its one ring thicker, in the accent (token.css). */ selected?: boolean }): JSX.Element {
+  // The face: the picture, or the initials when there is none, and the
+  // eye-slash badge; the name and the bars are the plate's, under the
+  // token at one size on the screen (tokenPlate.tsx, playTokens.tsx), never
+  // written over the portrait (2026-11-19).
+  const { bar, bar2, hidden, picture: shownPicture, setBroken, state, name, said } = useTokenFace(id, node, host, tick, label, players, shared);
   return (
-    <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}${hidden ? " is-hidden" : ""}${bar2 ? " has-bar2" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined} data-bar={bar?.key} data-bar2={bar2?.key}>
+    <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}${hidden ? " is-hidden" : ""}${bar2 ? " has-bar2" : ""}${selected ? " is-selected" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined} data-bar={bar?.key} data-bar2={bar2?.key}>
       {shownPicture ? (
         <img className="board-token-picture" src={host.fileSrc(shownPicture)} alt="" draggable={false} decoding="async" onError={() => setBroken(shownPicture)} />
       ) : (
@@ -93,24 +97,9 @@ function TokenCardOf({ id, node, host, tick, label, players, shared }: { id: str
           {initials(name || "?")}
         </span>
       )}
-      <span className="board-token-name" aria-hidden="true">
-        {name}
-        {players && players !== name ? <span className="board-token-players"> · {ts.players(players)}</span> : null}
-      </span>
       {hidden && (
         <span className="board-token-hidden" aria-hidden="true" data-testid="board-token-hidden">
           <Ico name="eyeOff" />
-        </span>
-      )}
-      {bar2 && fill2 !== null && (
-        <span className="board-token-bar is-second" aria-hidden="true" data-testid="board-token-bar2">
-          <span className="board-token-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, fill2)) * 100)}%` }} />
-        </span>
-      )}
-      {fill !== null && (
-        <span className={`board-token-bar${state ? ` is-${state}` : ""}`} aria-hidden="true">
-          <span className="board-token-fill" style={{ width: `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%` }} />
-          <span className="board-token-value">{bar ? `${bar.current}/${bar.max}` : state ? ts.state[state] : ""}</span>
         </span>
       )}
     </div>

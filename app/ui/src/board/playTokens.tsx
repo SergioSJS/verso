@@ -6,12 +6,12 @@
 // scene's units under the camera (their picture, round), and over them, at
 // one size on the screen whatever the zoom, what a game master knows from
 // other tables' name plates — the name and the bar under each token, hidden
-// when the token is too small on screen for them, and the selected one's
-// ring (the accent's colour and, not by colour alone, the plate made
-// solid). The pointer never reaches these: the stage hits a token by its
+// when the token is too small on screen for them; the selected one's own
+// ring thicker in the accent (token.css) and, not by colour alone, its
+// plate made solid. The pointer never reaches these: the stage hits a token by its
 // padded circle (playHit.ts). The keyboard does: Tab walks the tokens,
 // Enter opens a token's sheet, the arrows move one this viewer moves.
-// A token's move is drawn gliding, its plate and ring with it (glide.ts).
+// A token's move is drawn gliding, its plate with it (glide.ts).
 
 import { type JSX, type KeyboardEvent, memo, useEffect, useLayoutEffect, useRef } from "react";
 import { Glides } from "./glide";
@@ -91,7 +91,7 @@ export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocu
         <div
           key={t.el.id}
           ref={refOf(t.el.id)}
-          className={`board-play-token${t.hidden ? " is-hidden" : ""}${t.mine ? " is-mine" : ""}${t.dragged ? " is-dragged" : ""}${t.fogged ? " is-fogged" : ""}${t.selected ? " is-selected" : ""}`}
+          className={`board-play-token${t.hidden ? " is-hidden" : ""}${t.mine ? " is-mine" : ""}${t.dragged ? " is-dragged" : ""}${t.selected ? " is-selected" : ""}`}
           style={t.at}
           data-testid="board-play-token"
           data-token={t.el.id}
@@ -106,10 +106,9 @@ export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocu
         >
           {/* At one size, scaled to the token (tokenFaceBox.tsx): a token of a fine grid keeps its face's proportions. */}
           <TokenFace w={t.at.width} h={t.at.height}>
-            <TokenCard id={t.el.id} node={t.node} host={host} tick={tick} label={t.label} players={null} active={false} shared={t.shared} />
+            <TokenCard id={t.el.id} node={t.node} host={host} tick={tick} label={t.label} players={null} active={false} shared={t.shared} selected={t.selected} />
           </TokenFace>
           {t.hidden && <span className="sr-only">{ps.hiddenFromPlayers}</span>}
-          {t.fogged && <span className="sr-only">{ps.underFog}</span>}
         </div>
       ))}
     </>
@@ -123,17 +122,13 @@ const Plate = memo(function Plate({ t, host, tick, ps, x, y, side }: { t: PlayTo
   const bar = barShown(side, 1, t.selected);
   const small = side < BAR_FROM;
   const id = t.el.id;
-  const ring = useRef<ReturnType<typeof glideRef>>(null);
-  ring.current ??= glideRef(id, zoomNow);
   const plate = useRef<ReturnType<typeof glideRef>>(null);
   plate.current ??= glideRef(id, zoomNow);
   return (
     <>
-      {t.selected && <span className="board-play-ring" ref={ring.current} style={{ left: x, top: y, width: side + 8, height: side + 8 }} aria-hidden="true" />}
       <span ref={plate.current} className={`board-play-plate${t.selected ? " is-selected" : ""}${small ? " is-small" : ""}`} style={{ left: x, top: y + side / 2 + 3, ...(small ? { maxWidth: Math.max(64, 3 * side) } : {}) }} aria-hidden="true" data-testid="board-play-plate" data-token={id} data-side={Math.round(side)}>
         <span className="board-play-plate-name" style={small ? { maxWidth: Math.max(64, 3 * side) } : undefined}>
           {face.name || ps.hiddenFromPlayers}
-          {t.fogged && <em> · {ps.underFog}</em>}
         </span>
         {bar && face.fill !== null && (
           <span className={`board-play-plate-bar${face.state ? ` is-${face.state}` : ""}`} data-testid="board-play-plate-bar" data-bar={face.bar?.key}>

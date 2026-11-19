@@ -112,7 +112,7 @@ test.describe("the gate's fixes on a desktop", () => {
     const dy = Math.max(0, panel.y - (t.t + t.s), t.t - panel.b);
     expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(90);
     expect(panel.r).toBeLessThanOrEqual(canvas.r);
-    await expect(page.getByTestId("board-token-ring")).toBeVisible();
+    await expect(page.locator('.board-card-slot[data-card="t1"] .board-token.is-selected')).toBeVisible();
     await page.keyboard.press("Escape");
     // D5: Play at the same place, the token where it was.
     await page.getByTestId("board-scene-bar-play").click();

@@ -54,8 +54,9 @@ async function openBoard(app, nodes) {
   await app.settledView();
 }
 
-const BOARD = { token: '.board-card-slot[data-card="t1"]', ring: '[data-testid="board-token-ring"]', hud: '.board-main:not([data-playing]) [data-testid="board-token-panel"]', plate: null, board: true };
-const PLAY = { token: '[data-testid="board-play-token"][data-token="t1"]', ring: ".board-play-ring", hud: '.board-play [data-testid="board-token-panel"]', plate: '[data-testid="board-play-plate"][data-token="t1"]', board: false };
+// The ring is the token's own frame, selected (one ring round a token, 2026-11-19).
+const BOARD = { token: '.board-card-slot[data-card="t1"]', ring: '.board-card-slot[data-card="t1"] .board-token.is-selected', hud: '.board-main:not([data-playing]) [data-testid="board-token-panel"]', plate: null, board: true };
+const PLAY = { token: '[data-testid="board-play-token"][data-token="t1"]', ring: '[data-testid="board-play-token"][data-token="t1"] .board-token.is-selected', hud: '.board-play [data-testid="board-token-panel"]', plate: '[data-testid="board-play-plate"][data-token="t1"]', board: false };
 
 /** Every painted frame for `ms`: the centre of each thing drawn round the
  *  token, and (on the board) of the element as Excalidraw has it. Started
@@ -137,7 +138,7 @@ test.describe("what is drawn round a token moves with it", () => {
     await openBoard(app, [GROUP, TOKEN]);
     const c = await app.centerOf("t1");
     await page.mouse.click(c.x, c.y);
-    await expect(page.getByTestId("board-token-ring")).toBeVisible();
+    await expect(page.locator(BOARD.ring)).toBeVisible();
     await expect(page.getByTestId("board-token-panel")).toBeVisible();
     await page.waitForTimeout(300);
 

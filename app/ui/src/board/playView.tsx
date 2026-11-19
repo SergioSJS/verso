@@ -734,7 +734,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   /** A box of the board in the stage's pixels, for the camera now. */
   const onStage = (b: { x: number; y: number; width: number; height: number }): CSSProperties =>
     cam ? { left: (b.x + cam.scrollX) * cam.zoom, top: (b.y + cam.scrollY) * cam.zoom, width: b.width * cam.zoom, height: b.height * cam.zoom } : {};
-  const world = cam ? { transform: `translate(${cam.scrollX * cam.zoom}px, ${cam.scrollY * cam.zoom}px) scale(${cam.zoom})` } : { visibility: "hidden" as const };
+  const world = cam ? ({ transform: `translate(${cam.scrollX * cam.zoom}px, ${cam.scrollY * cam.zoom}px) scale(${cam.zoom})`, "--world-zoom": cam.zoom } as CSSProperties) : { visibility: "hidden" as const };
   const selTok = sel ? toks.find((t) => t.el.id === sel) : undefined;
   // The HUD round the selected token (a strip at the foot where it does not fit).
   const hud = useRef<HTMLElement | null>(null);
@@ -765,7 +765,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     stage.current?.focus({ preventScroll: true });
   };
   // Its HUD waits with the scene it arrived in (it stood over the cover).
-  const panel = selTok && p.panelFor && !covered ? p.panelFor(selTok.el.id, { aside: true, onClose: letGo, className: "is-play", fogged: selTok.fogged, panelRef: (e) => void (hud.current = e), place: placeHudNow }) : null;
+  const panel = selTok && p.panelFor && !covered ? p.panelFor(selTok.el.id, { aside: true, onClose: letGo, className: "is-play", panelRef: (e) => void (hud.current = e), place: placeHudNow }) : null;
   const shownCount = toks.length;
   return (
     <div className={`board-play${master ? "" : " is-player"}${p.phone ? " is-phone" : ""}`} ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={ps.title(scene.name)} data-testid="board-play" data-scene={scene.id} data-mode="play" onKeyDown={onKey}>

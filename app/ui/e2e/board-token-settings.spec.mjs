@@ -88,15 +88,17 @@ async function openSettings(app, page, id) {
 }
 
 test.describe("A: a token hidden from the players", () => {
-  test("the game master sees its badge and dimmed ring on the board and in Jogar; hiding one from the HUD shows it", async ({ app, page }) => {
+  test("the game master sees its badge on the board and in Jogar; hiding one from the HUD shows it", async ({ app, page }) => {
     await furnishTable(app, "owner");
     await openBoard(app, "Mundo/");
     const hidden = page.locator('[data-testid="board-token"][data-token="zqhidden"]');
     await expect(hidden).toHaveClass(/is-hidden/);
     await expect(hidden.getByTestId("board-token-hidden")).toBeVisible();
     await expect(hidden).toHaveAttribute("aria-label", /escondido dos jogadores/);
-    // Not by colour alone: the ring is dashed.
-    expect(await hidden.evaluate((e) => getComputedStyle(e, "::after").borderStyle)).toBe("dashed");
+    // Not by colour alone: the eye-slash badge, a shape, alone; no dashed
+    // ring and the face not dimmed (one ring round a token, 2026-11-19).
+    expect(await hidden.evaluate((e) => getComputedStyle(e, "::after").content)).toMatch(/^(none|normal)$/);
+    expect(await hidden.locator(":is(.board-token-picture, .board-token-initials)").first().evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
     const shown = page.locator('[data-testid="board-token"][data-token="t1"]');
     await expect(shown.getByTestId("board-token-hidden")).toHaveCount(0);
     // The HUD's eye hides t1: its badge comes.
@@ -191,7 +193,8 @@ test.describe("C and F: the token's settings", () => {
     await pickBar2.selectOption({ label: "Relógio" });
     await dialog.getByTestId("board-token-apply").click();
     await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: "stress", tracker2: "clock" });
-    await expect(token.getByTestId("board-token-bar2")).toBeVisible();
+    // On the board the bars are the plate's, under the token (2026-11-19).
+    await expect(page.locator('[data-testid="board-token-plate"][data-token="t1"]').getByTestId("board-token-plate-bar2")).toBeVisible();
     await expect(token).toHaveAttribute("aria-label", /Estresse: 3 de 6, Relógio: 1 de 4/);
     // In Jogar the plate names both trackers.
     await page.keyboard.press("Escape");
@@ -213,7 +216,7 @@ test.describe("C and F: the token's settings", () => {
     await expect(dialog.getByTestId("board-token-bar")).toBeDisabled();
     await dialog.getByTestId("board-token-apply").click();
     await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: false });
-    await expect(token.locator(".board-token-bar")).toHaveCount(0);
+    await expect(page.locator('[data-testid="board-token-plate"][data-token="t1"]').getByTestId("board-token-plate-bar")).toHaveCount(0);
     await expect(token).not.toHaveAttribute("aria-label", /Estresse|Vida|Relógio/);
     await pick(app, page, "t1");
     await expect(page.getByTestId("board-token-panel-value")).toHaveCount(0);
