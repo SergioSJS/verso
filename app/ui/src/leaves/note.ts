@@ -34,7 +34,7 @@ import { minimalEdit } from "../edit";
 import { slashSections } from "../editor/complete";
 import { linkCard } from "../editor/linkCard";
 import { fail, failSaid } from "../errors";
-import { createNote, renameNote } from "../files";
+import { createNote, movingNow, renameNote } from "../files";
 import { calm } from "../format";
 import { icon } from "../icons";
 import { imageUrl, pictureAddress } from "../images";
@@ -864,7 +864,7 @@ export class NoteLeaf extends Leaf {
     const note = await commands.readNote(path);
     if (this.destroyed || load !== this.loads || check !== this.checks || path !== this.path) return "same";
     if (note.status !== "ok") {
-      if (note.error.kind !== "not_found" || this.gone) return "same";
+      if (note.error.kind !== "not_found" || this.gone || movingNow(path)) return "same";
       this.markGone();
       return "gone";
     }
@@ -1113,7 +1113,7 @@ export class NoteLeaf extends Leaf {
     if (this.destroyed || path !== this.path) return;
     const load = this.loads;
     const note = await commands.readNote(path);
-    if (this.destroyed || load !== this.loads || path !== this.path) return;
+    if (this.destroyed || load !== this.loads || path !== this.path || movingNow(path)) return;
     if (note.status !== "ok" && note.error.kind === "not_found") {
       this.editor.setState(this.editorState(this.editor.state.doc.toString()));
       this.applyMode();

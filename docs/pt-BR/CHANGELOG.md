@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** renomear uma nota numa pasta de servidor — uma nota nova que ganha o nome logo depois do ⌘N — não diz mais "Apagada ou movida em outro aparelho ou fora do Verso" do nome antigo, nem pisca o aviso de apagada: o aviso do servidor de que o nome antigo sumiu podia chegar à janela antes da resposta da renomeação.
 - **Corrigido:** um passo num ponto de teleporte visível aos jogadores cuja outra ponta é uma cena pausada mostra "Torre está pausada pelo mestre." no palco; antes só era lido para o leitor de tela.
 - **Corrigido:** em Preparar, **Visão dos jogadores** desenha o contorno por cima das linhas das paredes, por onde a borda quase toda passa; por baixo delas ele sumia e o botão parecia não fazer nada.
 - **Corrigido:** com uma ferramenta da mesa ligada (Régua, Paredes, Névoa, Teleporte), a ferramenta de seleção do board não parece mais apertada também: só uma ferramenta parece ativa.

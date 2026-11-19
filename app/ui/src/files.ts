@@ -370,6 +370,18 @@ export async function moveFile(path: string, folder: string): Promise<void> {
   if (await renameTo(path, folder ? `${folder}/${base}` : base, t.moved)) showMoveToast(moveLine(mts, folder, 1, []), () => void undoMove("undo"));
   else if (refusedWhy) showMoveToast(moveLine(mts, folder, 0, [`${base} (${refusedWhy})`]), null);
 }
+/** The entries this window is renaming or moving, while the side does it.
+ *  The old name is missing on disk before the answer comes back: on a
+ *  server the watcher's change, or the note's room closing, can reach the
+ *  window first, and the tab read its note gone — "Deleted or moved on
+ *  another device or outside Verso", and its banner, for the person's own
+ *  rename of a new note (2026-11-19). The tab follows the answer instead. */
+const movingHere = new Set<string>();
+/** Whether `path` is under an entry this window is renaming or moving now. */
+export function movingNow(path: string): boolean {
+  for (const m of movingHere) if (path === m || path.startsWith(`${m}/`)) return true;
+  return false;
+}
 /** Why the last rename the core refused was refused, in the window's words. */
 let refusedWhy = "";
 /** Rename or move an entry. `done` is said once it has moved, before what
@@ -389,14 +401,20 @@ export async function renameTo(from: string, to: string, done = ""): Promise<boo
   await flushed(spaces.flatMap((sp) => sp.layout.panes().flatMap((p) => p.leaves)));
   if (!(await fetchAll([from]))) return false;
   await fetchLinkers([from]);
-  const r = await commands.renameEntry(from, to);
+  movingHere.add(from);
+  let r: Awaited<ReturnType<typeof commands.renameEntry>>;
+  try {
+    r = await commands.renameEntry(from, to);
+    if (r.status === "ok") followMoved([{ from, to: r.data.path }], r.data.also);
+  } finally {
+    movingHere.delete(from);
+  }
   if (r.status !== "ok") {
     refusedWhy = r.error.kind === "exists" ? t.exists : errorSentence(r.error);
     if (r.error.kind === "exists") nameTaken(t.exists);
     else fail(r.error);
     return false;
   }
-  followMoved([{ from, to: r.data.path }], r.data.also);
   remember([{ from, to: r.data.path }]);
   if (fromTree) {
     setTreeLandOn(`${allFolders.includes(from) ? "folder" : "file"}:${r.data.path}`);

@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** renaming a note on a server's folder — a new note given its name just after ⌘N — no longer says "Deleted or moved on another device or outside Verso" for its old name, nor flashes the gone banner: the server's word that the old name went could reach the window before the rename's answer.
 - **Fixed:** a step onto a teleport point shown to the players whose other end is a paused scene shows "Tower is paused by the game master." on the stage; it was only read out to a screen reader.
 - **Fixed:** in Prepare, **Players' sight** draws its outline over the walls' lines, where its edge mostly runs; under them it was lost and the switch looked as if it did nothing.
 - **Fixed:** with a table tool on (Ruler, Walls, Fog, Teleport), the board's selection tool no longer looks pressed as well: one tool looks active.
