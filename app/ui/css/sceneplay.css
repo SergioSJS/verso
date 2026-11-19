@@ -120,3 +120,5 @@ html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed
 .board-play-alone-acts { display: flex; flex-wrap: wrap; gap: .4rem; }
 .board-play-alone button { min-height: 2.75rem; padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; font: inherit; }
 .board-play-alone button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+/* On a phone the bar floats over the stage's top: the line sits at its foot. */
+.board-play.is-phone .board-play-alone { top: auto; bottom: 1rem; }
