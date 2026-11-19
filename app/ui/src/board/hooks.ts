@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { FoldLatch, toolsBelow } from "./toolsFold";
 
 /** Puts the insert menu into Excalidraw's toolbar, before the divider of
  *  its "More tools": Excalidraw has no slot there, so a node of Verso's is
@@ -120,29 +121,24 @@ export function useTidyContextMenu(canvas: RefObject<HTMLDivElement | null>): vo
   }, [canvas]);
 }
 
-/** What a named button takes beyond its name's own width (its padding and
- *  gap, board.css, less the square button it was), in px: a little over. */
-const NAME_PAD = 2;
-
 /** Whether Verso's corner island goes to Excalidraw's footer, the top row
- *  being too short for it; and, on the island itself, whether its tools
- *  show their names (the polish round of 2026-11-19): beside the icons
- *  while the row has room for them, folded (`is-compact`, icons and their
- *  quick tips) before the island has to go below. */
+ *  being too short for it. The island is icons only, each with the quick
+ *  tip (the triage of 2026-11-19: the names folded and unfolded at every
+ *  frame); the decision is toolsFold.ts's, with a margin to come back and
+ *  at most one change for one size of the board, so that the island moving
+ *  can never move it back. */
 export function useToolsBelow(canvas: RefObject<HTMLDivElement | null>): boolean {
   const [below, setBelow] = useState(false);
   const toolsWidth = useRef(180);
-  const namesWidth = useRef(0);
   useEffect(() => {
     const c = canvas.current;
     if (!c) return;
     let island: HTMLElement | null = null;
-    // Folded or not at the next frame: a change of the island's size inside
-    // the observer's own call would be a loop to the browser.
-    let frame = 0;
-    const fold = (tools: HTMLElement | null, on: boolean): void => {
-      window.cancelAnimationFrame(frame);
-      if (tools && tools.classList.contains("is-compact") !== on) frame = window.requestAnimationFrame(() => tools.classList.toggle("is-compact", on));
+    let now = false;
+    const latch = new FoldLatch();
+    const put = (v: boolean): void => {
+      now = v;
+      setBelow(v);
     };
     const measure = (): void => {
       // The board's width, for the toolbar of the phone layout (style.css):
@@ -152,11 +148,11 @@ export function useToolsBelow(canvas: RefObject<HTMLDivElement | null>): boolean
       const tools = c.querySelector<HTMLElement>(".board-ex-tools");
       if (tools && tools !== island) {
         island = tools;
+        // Another set of tools (a selection) is another width.
         ro.observe(tools);
       }
       if (ex?.classList.contains("excalidraw--mobile")) {
-        fold(tools, true);
-        setBelow(false);
+        put(false);
         return;
       }
       const top = c.querySelector(".App-menu_top");
@@ -166,20 +162,15 @@ export function useToolsBelow(canvas: RefObject<HTMLDivElement | null>): boolean
       // folded out of the map's way (a pixel wide), which says nothing of
       // the room it takes.
       const topTools = c.querySelector<HTMLElement>(".layer-ui__wrapper__top-right .board-ex-tools");
-      if (topTools && !topTools.contains(document.activeElement)) {
-        // The names' width, whether they are shown or folded (a folded name
-        // keeps its width as its scroll width).
-        const names = Array.from(topTools.querySelectorAll<HTMLElement>(".board-tool:not(.is-named) .board-tool-name"));
-        const extra = names.reduce((n, el) => n + el.scrollWidth + NAME_PAD, 0);
-        const now = topTools.getBoundingClientRect().width;
-        toolsWidth.current = topTools.classList.contains("is-compact") ? now : now - extra;
-        namesWidth.current = extra;
-      }
+      if (topTools && !topTools.contains(document.activeElement)) toolsWidth.current = topTools.getBoundingClientRect().width;
       const left = c.querySelector(".App-menu_top__left")?.getBoundingClientRect().width ?? 0;
-      const room = top.getBoundingClientRect().width - bar.getBoundingClientRect().width - left - 48;
-      const goes = room < toolsWidth.current;
-      fold(tools, goes || room < toolsWidth.current + namesWidth.current);
-      setBelow(goes);
+      const barWidth = bar.getBoundingClientRect().width;
+      const room = top.getBoundingClientRect().width - barWidth - left - 48;
+      // What a real resize or another set of tools changes, and the island
+      // going up or down does not.
+      const buttons = tools ? Array.from(tools.querySelectorAll("[data-testid]"), (b) => b.getAttribute("data-testid")).join(",") : "";
+      const key = `${c.clientWidth}|${Math.round(barWidth)}|${Math.round(left)}|${buttons}`;
+      put(latch.settle(key, now, toolsBelow(now, room, toolsWidth.current)));
     };
     const ro = new ResizeObserver(measure);
     ro.observe(c);
@@ -199,7 +190,6 @@ export function useToolsBelow(canvas: RefObject<HTMLDivElement | null>): boolean
     mo.observe(c, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     measure();
     return () => {
-      window.cancelAnimationFrame(frame);
       ro.disconnect();
       mo.disconnect();
     };

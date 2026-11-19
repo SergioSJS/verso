@@ -11,8 +11,9 @@
 // grade" keeps the scale; a note is pinned on a scene's map; a map an
 // earlier version marked is turned into a scene by the user's act, one
 // undo step. Hidden from the players is the eye struck through, as the
-// token's. Every corner tool says its name where there is room, and a
-// quick tip always.
+// token's. The corner's tools are icons alone with a quick tip (the triage
+// of 2026-11-19: names beside them folded and unfolded at every frame); the
+// way into a scene says its name in the right-click menu and on a phone.
 //
 // SHOTS=<dir> the corner is photographed.
 
@@ -68,15 +69,16 @@ async function shot(page, name) {
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, 260) } });
 }
 
-test("a picture offers one way into a scene, its name shown; the separate map button is gone", async ({ app, page }) => {
+test("a picture offers one way into a scene, an icon with its quick tip; the separate map button is gone", async ({ app, page }) => {
   await openBoard(app, [PICTURE]);
   await app.select("foto");
   const make = page.getByTestId("board-tool-scene");
   await expect(make).toBeVisible();
   await expect(make).toHaveAccessibleName("Fazer uma cena");
-  // Its name on the button, not only in a tip.
-  await expect(make.locator(".board-tool-name")).toBeVisible();
-  await expect(make.locator(".board-tool-name")).toHaveText("Fazer uma cena");
+  // In the corner, the icon alone; its name in the quick tip.
+  await expect(make.locator(".board-tool-name")).toBeHidden();
+  await make.hover();
+  await expect(page.getByTestId("bar-tip")).toContainText("Fazer uma cena", { timeout: 2000 });
   await expect(page.getByTestId("board-tool-map")).toHaveCount(0);
   await shot(page, "scene-entry-corner");
   await make.click();
@@ -213,48 +215,105 @@ test("hidden from the players is the eye struck through, on the button, the mode
   if ((await secret.count()) > 0) expect(await secret.locator("path").getAttribute("d")).toContain(SLASH);
 });
 
-test.describe("a wide board", () => {
+/** A scene whose map is the picture: selected, its corner island has the
+ *  most tools a selection brings (the triage's seven). */
+const SCENE_MAP = [
+  { ...PICTURE, verso: { groups: ["g"] } },
+  { id: "g", type: "group", label: "Torre", x: 0, y: 0, width: 800, height: 600, verso: { scene: { version: 1, map: "foto", grid: { type: "square", size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5" } } } },
+];
+
+/** The top row's room for the corner island, as useToolsBelow measures it. */
+const roomOf = (page) =>
+  page.evaluate(() => {
+    const c = document.querySelector(".board-canvas");
+    const w = (sel) => c.querySelector(sel)?.getBoundingClientRect().width ?? 0;
+    return w(".App-menu_top") - w(".App-toolbar") - w(".App-menu_top__left") - 48;
+  });
+
+test.describe("the corner island", () => {
   test.use({ viewport: { width: 2400, height: 1000 } });
-  test("every corner tool says its name beside its icon, and a quick tip", async ({ app, page }) => {
+  test("every corner tool is its icon alone, with a quick tip", async ({ app, page }) => {
     await openBoard(app, [PICTURE]);
     await app.select("foto");
     await expect(page.getByTestId("board-tool-scene")).toBeVisible();
     const island = page.locator(".layer-ui__wrapper__top-right .board-ex-tools");
-    await expect(island).not.toHaveClass(/is-compact/);
-    const bare = await island.locator("button").evaluateAll((bs) =>
-      bs
-        .filter((b) => b.offsetParent !== null)
-        .filter((b) => {
-          const name = b.querySelector(".board-tool-name");
-          return !name || name.getBoundingClientRect().width < 4 || name.textContent.trim() === "";
-        })
-        .map((b) => b.getAttribute("data-testid") ?? b.getAttribute("aria-label")),
-    );
-    expect(bare, "an icon alone, no name").toEqual([]);
-    await shot(page, "corner-names-wide");
+    const named = await island.locator(".board-tool-name").evaluateAll((ns) => ns.filter((n) => n.getBoundingClientRect().width > 0).map((n) => n.textContent));
+    expect(named, "no name beside an icon").toEqual([]);
+    await shot(page, "corner-icons");
     const tip = page.getByTestId("bar-tip");
-    const t0 = Date.now();
     await page.getByTestId("board-tool-outline").hover();
+    const t0 = Date.now();
     await expect(tip).toBeVisible({ timeout: 2000 });
-    expect(Date.now() - t0).toBeLessThan(1500);
+    expect(Date.now() - t0, "the quick tip, not the browser's slow title").toBeLessThan(1000);
     await expect(tip).toContainText("Sumário");
   });
-});
 
-test.describe("a board short of room", () => {
-  test.use({ viewport: { width: 1100, height: 900 } });
-  test("the names fold to icons with their quick tip; the way into a scene keeps its name", async ({ app, page }) => {
-    await openBoard(app, [PICTURE]);
+  test("at the maintainer's geometry (room 932 px, the island 395 px, names 530 px) a scene's map selected: the island never folds, slides or flickers", async ({ app, page }) => {
+    await openBoard(app, SCENE_MAP);
     await app.select("foto");
-    const tools = page.locator(".board-ex-tools");
-    await expect(tools).toHaveClass(/is-compact/);
-    await expect(page.getByTestId("board-tool-scene").locator(".board-tool-name")).toBeVisible();
-    await shot(page, "corner-names-compact");
-    const crop = page.getByTestId("board-tool-crop");
-    if ((await crop.count()) > 0) {
-      await crop.hover();
-      await expect(page.getByTestId("bar-tip")).toBeVisible({ timeout: 2000 });
-    }
+    const island = page.locator(".layer-ui__wrapper__top-right .board-ex-tools");
+    await expect(island).toBeVisible();
+    // The triage's geometry, whatever the harness's fonts: the island 395 px
+    // wide with its tools as icons, 941 px wherever a name beside an icon is
+    // shown, and the names' own widths 530 px together (each its width and
+    // the 2 px the old fold added); and the top row 932 px for it.
+    const tools = await island.locator(".board-tool").count();
+    const each = 530 / tools - 2;
+    await page.addStyleTag({
+      content: `
+        .layer-ui__wrapper__top-right .board-ex-tools { width: 395px !important; min-width: 395px !important; max-width: 395px !important; flex: none !important; overflow: hidden; }
+        .layer-ui__wrapper__top-right .board-ex-tools:not(.is-compact):has(.board-tool:not(.is-named) .board-tool-name) { width: 941px !important; min-width: 941px !important; max-width: 941px !important; }
+        .board-ex-tools .board-tool:not(.is-named) .board-tool-name { font-size: 0 !important; padding: 0 0 0 ${each}px !important; box-sizing: content-box !important; }
+      `,
+    });
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: Math.round(size.width + 932 - (await roomOf(page))), height: size.height });
+    await expect.poll(() => roomOf(page)).toBeGreaterThan(930);
+    expect(await roomOf(page)).toBeLessThan(934);
+    // A second to settle, then watched for a second and a half, at every
+    // frame and every 10 ms (a loop starves the frames): the island's class,
+    // width and place, and the toolbar's place.
+    await page.waitForTimeout(1000);
+    const seen = await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const c = document.querySelector(".board-canvas");
+          const look = () => {
+            const tools = c.querySelector(".board-ex-tools");
+            const top = !!c.querySelector(".layer-ui__wrapper__top-right .board-ex-tools");
+            const r = tools?.getBoundingClientRect();
+            const bar = c.querySelector(".App-toolbar")?.getBoundingClientRect();
+            return `${top}|${tools?.className}|${Math.round(r?.width ?? 0)}|${Math.round(r?.left ?? 0)}|${Math.round(bar?.left ?? 0)}`;
+          };
+          const states = [look()];
+          let mutations = 0;
+          const mo = new MutationObserver((rs) => (mutations += rs.filter((r) => r.target instanceof Element && r.target.classList.contains("board-ex-tools")).length));
+          mo.observe(c, { attributes: true, subtree: true, attributeFilter: ["class", "style"] });
+          const t0 = performance.now();
+          let running = true;
+          const frame = () => {
+            states.push(look());
+            if (running) requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+          const every = setInterval(() => {
+            states.push(look());
+            if (performance.now() - t0 < 1500) return;
+            running = false;
+            clearInterval(every);
+            mo.disconnect();
+            done({ changes: states.filter((s, i) => i > 0 && s !== states[i - 1]).length, samples: states.length, mutations, first: states[0], width: c.querySelector(".board-ex-tools").getBoundingClientRect().width });
+          }, 10);
+        }),
+    );
+    expect(seen.samples, "samples taken").toBeGreaterThan(20);
+    expect(seen.changes, `the island or the toolbar changed (${seen.first})`).toBe(0);
+    expect(seen.mutations, "the island's class or style toggled").toBe(0);
+    expect(seen.first.startsWith("true|"), "on the top row").toBe(true);
+    expect(seen.width, "the island inside its room").toBeLessThanOrEqual(932);
+    const named = await island.locator(".board-tool-name").evaluateAll((ns) => ns.filter((n) => n.getBoundingClientRect().width > 0).length);
+    expect(named, "icons only").toBe(0);
+    await shot(page, "corner-932");
   });
 });
 

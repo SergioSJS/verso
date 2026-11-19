@@ -96,18 +96,20 @@ export type ToolButtonProps = {
   pressed?: boolean;
   disabled?: boolean;
   testId: string;
-  /** Its name shown beside the icon even where the island is short of
-   *  room (the way into a scene, 2026-11-19). */
+  /** Its name shown beside the icon in Excalidraw's phone layout (the way
+   *  into a scene, 2026-11-19); on the desktop's corner island every tool
+   *  is its icon alone (the triage of 2026-11-19). */
   named?: boolean;
 };
 
 /** A button in Excalidraw's own clothes: its `ToolIcon` wrapper and
  *  `ToolIcon__icon` box, so its size, hover and colour apply; `is-on` is
- *  Verso's, for the pressed state (style.css). It says what it is (the
- *  polish round of 2026-11-19): its name beside the icon where the island
- *  has room (`board-tool-name`, folded by useToolsBelow when it has not),
- *  and the table bar's quick tip on a mouse's rest or the keyboard's focus
- *  (barTip.tsx) — the browser's slow `title` is not used. */
+ *  Verso's, for the pressed state (style.css). It says what it is with the
+ *  table bar's quick tip on a mouse's rest or the keyboard's focus
+ *  (barTip.tsx), not the browser's slow `title`; on the corner island it is
+ *  its icon alone (the triage of 2026-11-19: names beside the icons
+ *  crowded the row and folded in a loop), and only a `named` one says its
+ *  name, in the phone layout (board.css). */
 export function ToolButton({ label, title, onClick, icon, pressed, disabled, testId, named }: ToolButtonProps): JSX.Element {
   const { bind, tip } = useBarTip();
   return (
@@ -123,9 +125,11 @@ export function ToolButton({ label, title, onClick, icon, pressed, disabled, tes
         {...bind(testId, label, title === label ? undefined : title)}
       >
         <BoardIcon d={icon} />
-        <span className="board-tool-name" aria-hidden="true">
-          {label}
-        </span>
+        {named && (
+          <span className="board-tool-name" aria-hidden="true">
+            {label}
+          </span>
+        )}
       </button>
       {tip}
     </div>
@@ -210,9 +214,6 @@ export function InsertMenu({ s, addFile, addText, addLink, addPage, takeFiles, l
           {...bind("board-tool-insert", s.insert, s.insertTitle)}
         >
           <BoardIcon d={ICO.insert} />
-          <span className="board-tool-name" aria-hidden="true">
-            {s.insert}
-          </span>
         </button>
         {!open && tip}
       </div>
