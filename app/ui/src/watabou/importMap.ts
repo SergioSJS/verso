@@ -17,6 +17,7 @@ import { placeFile } from "../placeFile";
 import { type Plan } from "./detect";
 import { dungeonBoard } from "./draw";
 import { houseBoard } from "./drawHouse";
+import { freshIds, importTag } from "../board/freshIds";
 import { houseNote } from "./houseNote";
 import { dungeonNote, regionNote, settlementBoard, settlementNote } from "./notes";
 import { ww } from "./words";
@@ -91,7 +92,9 @@ export async function importMap(p: Plan, files: Chosen[], parent: string, name: 
           ? settlementBoard(shownPath(p.shown.name) ?? "", p.shown, `${stem}.md`)
           : null;
   if (doc) {
-    const text = await commands.boardText(JSON.stringify(doc));
+    // Ids of its own: never the same as another import's (a scene pasted
+    // between two imported boards, 2026-11-19).
+    const text = await commands.boardText(JSON.stringify(freshIds(doc, importTag())));
     if (text.status !== "ok") return { failed: text.error };
     const b = await commands.createFile(`${stem}.canvas`, textBase64(text.data));
     if (b.status !== "ok") return { failed: b.error };

@@ -16,6 +16,7 @@ import { fitName } from "../attachName";
 import type { ContractError } from "../bindings";
 import { placeFile } from "../placeFile";
 import { uvttBoard } from "./board";
+import { freshIds, importTag } from "../board/freshIds";
 import type { Uvtt } from "./read";
 
 type Res<T> = { status: "ok"; data: T } | { status: "error"; error: ContractError };
@@ -63,7 +64,8 @@ export async function importUvtt(u: Uvtt, parent: string, name: string, taken: S
   const placed = await placeFile(dir, `${name}.${u.imageKind}`, inside, (path) => ops.createFile(path, u.image));
   if ("failed" in placed) return { failed: placed.failed };
   const hash = await ops.hash(u.image);
-  const doc = uvttBoard(u, name, placed.made, hash, lang);
+  // Ids of its own: never the same as another import's (2026-11-19).
+  const doc = freshIds(uvttBoard(u, name, placed.made, hash, lang), importTag());
   const text = await ops.boardText(JSON.stringify(doc));
   if (text.status !== "ok") return { failed: text.error };
   const board = await ops.createFile(`${dir}/${name}.canvas`, ops.encode(text.data));
