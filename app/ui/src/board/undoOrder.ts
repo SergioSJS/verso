@@ -32,6 +32,9 @@ export type OwnMove = {
   judged: boolean;
   /** This window's own number for it, while the room's answer is awaited. */
   seq?: number;
+  /** One press's moves of several tokens (the arrows on a selection, the
+   *  triage of 2026-11-19) share a number: one step to take back. */
+  group?: number;
 };
 
 /** A drag's step changes only places (and the scene a card lies in). */
@@ -140,6 +143,17 @@ export class UndoOrder {
     return take(this.redos, valid);
   }
 
+  /** The newest step to take back, with the moves of its group (one press
+   *  that moved several tokens): one step, newest first. */
+  nextUndoGroup(valid: (m: OwnMove) => boolean): Mark[] {
+    return takeGroup(this.undos, valid);
+  }
+
+  /** The newest step taken back, with the moves of its group, to give again. */
+  nextRedoGroup(valid: (m: OwnMove) => boolean): Mark[] {
+    return takeGroup(this.redos, valid);
+  }
+
   /** A step taken back (done): it can be given again. */
   undone(mark: Mark): void {
     this.redos.push(mark);
@@ -171,6 +185,22 @@ export class UndoOrder {
   /** Whether anything at all waits (a phone's bar: its button). */
   any(): { undo: boolean; redo: boolean } {
     return { undo: this.undos.length > 0, redo: this.redos.length > 0 };
+  }
+}
+
+/** The newest mark of `list` and, if it is a move of a group, the moves of
+ *  that group just under it (those whose token was moved since dropped). */
+function takeGroup(list: Mark[], valid: (m: OwnMove) => boolean): Mark[] {
+  const first = take(list, valid);
+  if (!first) return [];
+  const out = [first];
+  const g = first.kind === "m" ? first.move.group : undefined;
+  if (g === undefined) return out;
+  for (;;) {
+    const m = list[list.length - 1];
+    if (!m || m.kind !== "m" || m.move.group !== g) return out;
+    list.pop();
+    if (valid(m.move)) out.push(m);
   }
 }
 

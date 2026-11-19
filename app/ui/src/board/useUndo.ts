@@ -76,7 +76,10 @@ export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boo
   const run = (redo: boolean): void => {
     if (busy.current) return;
     const app = sync();
-    const mark = redo ? order.nextRedo((m) => mv.stands(m, true)) : order.nextUndo((m) => mv.stands(m, false));
+    // One step: a board's, or this window's moves of one press (a group of
+    // tokens stepped by the arrows is taken back together).
+    const marks = redo ? order.nextRedoGroup((m) => mv.stands(m, true)) : order.nextUndoGroup((m) => mv.stands(m, false));
+    const mark = marks[0];
     if (!mark) {
       forgetUndo();
       return tell();
@@ -97,12 +100,15 @@ export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boo
     busy.current = true;
     // A move takes no token away: a removal that comes with it is not the undo's.
     undoneTokens([]);
-    void mv.replay(mark.move, redo).then((ok) => {
+    const moves = marks.filter((m): m is Extract<typeof m, { kind: "m" }> => m.kind === "m");
+    // Kept back in the order they were made (the oldest first), whichever came back first.
+    void Promise.all(moves.map((m) => mv.replay(m.move, redo))).then((oks) => {
       busy.current = false;
-      if (ok) (redo ? order.redone : order.undone).call(order, mark);
-      else {
-        forgetUndo();
-        (redo ? order.keptRedo : order.keptUndo).call(order, mark);
+      if (oks.some((ok) => !ok)) forgetUndo();
+      for (let i = moves.length - 1; i >= 0; i--) {
+        const m = moves[i]!;
+        if (oks[i]) (redo ? order.redone : order.undone).call(order, m);
+        else (redo ? order.keptRedo : order.keptUndo).call(order, m);
       }
       tell();
     });

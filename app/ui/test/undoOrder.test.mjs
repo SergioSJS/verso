@@ -126,3 +126,45 @@ describe("a token's drag read from the board's step", () => {
     assert.equal(draggedToken(step({ t1: { deleted: { frameId: null }, inserted: { frameId: "s" } } }), at), null);
   });
 });
+
+describe("a group stepped by the arrows (the triage of 2026-11-19)", () => {
+  test("one press's moves of several tokens are one step back, and one step again", () => {
+    const o = new UndoOrder();
+    o.own(move("solo", 0, 70));
+    o.own(move("ana", 0, 50, { group: 1 }));
+    o.own(move("bia", 0, 50, { group: 1 }));
+    o.own(move("ana", 50, 100, { group: 2 }));
+    o.own(move("bia", 50, 100, { group: 2 }));
+    const back = o.nextUndoGroup(always);
+    assert.deepEqual(back.map((m) => `${m.move.id}@${m.move.group}`), ["bia@2", "ana@2"]);
+    for (let i = back.length - 1; i >= 0; i--) o.undone(back[i]);
+    const again = o.nextRedoGroup(always);
+    assert.deepEqual(again.map((m) => `${m.move.id}@${m.move.group}`).sort(), ["ana@2", "bia@2"]);
+    for (let i = again.length - 1; i >= 0; i--) o.redone(again[i]);
+    // Then the press before it, then the lone move.
+    for (const want of [["bia@2", "ana@2"], ["bia@1", "ana@1"], ["solo@undefined"]]) {
+      const got = o.nextUndoGroup(always).map((m) => `${m.move.id}@${m.move.group}`);
+      assert.deepEqual(got.sort(), [...want].sort());
+    }
+    assert.deepEqual(o.nextUndoGroup(always), []);
+  });
+
+  test("a token of the group another person moved since is dropped, the rest taken back", () => {
+    const o = new UndoOrder();
+    o.own(move("ana", 0, 50, { group: 1 }));
+    o.own(move("bia", 0, 50, { group: 1 }));
+    const back = o.nextUndoGroup((m) => m.id !== "ana");
+    assert.deepEqual(back.map((m) => m.move.id), ["bia"]);
+    assert.equal(o.ownUndo(), false);
+  });
+
+  test("a board step between two groups is its own step", () => {
+    const o = new UndoOrder();
+    o.own(move("ana", 0, 50, { group: 1 }));
+    o.sync(1, 0);
+    o.own(move("bia", 0, 50, { group: 2 }));
+    assert.deepEqual(o.nextUndoGroup(always).map((m) => m.move.id), ["bia"]);
+    assert.deepEqual(o.nextUndoGroup(always).map((m) => m.kind), ["x"]);
+    assert.deepEqual(o.nextUndoGroup(always).map((m) => m.move.id), ["ana"]);
+  });
+});

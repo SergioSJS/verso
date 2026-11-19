@@ -118,6 +118,33 @@ test.describe("Preparar", () => {
     await expect.poll(async () => JSON.parse(await app.file("Cena.canvas")).nodes.find((n) => n.id === "t1").x, { timeout: 8000 }).toBe(210);
   });
 
+  test("several tokens selected: an arrow steps the group a cell, snapped; one ⌘Z puts them all back, one ⇧⌘Z moves them again", async ({ app, page }) => {
+    // The triage of 2026-11-19: with two tokens selected the arrows moved
+    // them 1 unit a press (Excalidraw's own nudge), not a cell.
+    await app.open("");
+    await heroBoard(app, "", [["t2", "Bia", 285, 143]]);
+    await app.select("t1", "t2");
+    await page.locator(".board-canvas .excalidraw").focus();
+    await page.keyboard.press("ArrowRight");
+    // A cell each; the one off the grid snapped onto it.
+    await expect.poll(() => at(page, "t1")).toEqual([210, 140]);
+    await expect.poll(() => at(page, "t2")).toEqual([350, 140]);
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => at(page, "t1")).toEqual([210, 210]);
+    await expect.poll(() => at(page, "t2")).toEqual([350, 210]);
+    // One ⌘Z: the last press, both tokens.
+    await page.keyboard.press(UNDO);
+    await expect.poll(() => at(page, "t1")).toEqual([210, 140]);
+    await expect.poll(() => at(page, "t2")).toEqual([350, 140]);
+    await page.keyboard.press(UNDO);
+    await expect.poll(() => at(page, "t1")).toEqual([140, 140]);
+    await expect.poll(() => at(page, "t2")).toEqual([285, 143]);
+    await page.keyboard.press(REDO);
+    await expect.poll(() => at(page, "t1")).toEqual([210, 140]);
+    await expect.poll(() => at(page, "t2")).toEqual([350, 140]);
+    await expect.poll(async () => JSON.parse(await app.file("Cena.canvas")).nodes.find((n) => n.id === "t2").x, { timeout: 8000 }).toBe(350);
+  });
+
   test("a token dragged and snapped to the grid: one ⌘Z puts it back where it was", async ({ app, page }) => {
     await app.open("");
     await heroBoard(app);

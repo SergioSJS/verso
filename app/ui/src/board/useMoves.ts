@@ -48,7 +48,7 @@ import { type MoveStrings, moveStrings } from "./moveStrings";
 import { type PlayScene } from "./play";
 import { tokenNote, tokenOf } from "./token";
 import { type TpScene, moveFar, pointsOf } from "./teleports";
-import { type MoveAnswer, MoveQueue, stepOf } from "./tokenMove";
+import { type MoveAnswer, MoveQueue, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
 import { type OwnMove, type Pt, UndoOrder, samePt } from "./undoOrder";
 
@@ -394,7 +394,8 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     if (replay.kind === "new") {
       if (!master) sentLately.current.set(id, { asked: { x: dest.x, y: dest.y }, scene: scene?.id, t: performance.now() });
       const n = ++seq.current;
-      kept({ id, from: { x: cur.x, y: cur.y }, to: dest, via, judged, seq: n });
+      const g = groupNow.current;
+      kept({ id, from: { x: cur.x, y: cur.y }, to: dest, via, judged, seq: n, ...(g === null ? {} : { group: g }) });
       void p.then(
         (r) => r !== "ok" && (order.current?.drop(n), changed.current()),
         () => (order.current?.drop(n), changed.current()),
@@ -453,13 +454,61 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     return true;
   };
   const step = (id: string, key: string, shift: boolean): boolean => stepWith(id, key, shift, true);
+  /** A key press on several tokens selected on the board (the triage of
+   *  2026-11-19: a group moved one unit a press): each a cell, snapped to
+   *  its scene's grid, each judged as a move as one token's is (on the
+   *  board the game master's are free); asked together, one step to take
+   *  back. */
+  const stepGroup = (ids: readonly string[], key: string, shift: boolean): boolean => {
+    const a = api.current;
+    if (!a) return false;
+    const all = a.getSceneElements() as unknown as El[];
+    const plan: { id: string; d: [number, number] }[] = [];
+    for (const id of ids) {
+      const cur = all.find((e) => e.id === id);
+      if (!cur) return false;
+      const d = stepOf(sceneOfEl(cur)?.grid ?? null, key, shift);
+      if (!d) return false;
+      plan.push({ id, d });
+    }
+    queue.current?.push(() => {
+      const g = ++groups.current;
+      groupNow.current = g;
+      const asked: Promise<MoveAnswer>[] = [];
+      try {
+        for (const { id, d } of plan) {
+          const p = send(
+            id,
+            (e) => {
+              const scene = sceneOfEl(e);
+              return dropAt({ x: e.x + d[0], y: e.y + d[1], width: e.width, height: e.height }, scene ? { box: scene.box, grid: scene.grid } : null);
+            },
+            false,
+          );
+          if (p) asked.push(p);
+        }
+      } finally {
+        groupNow.current = null;
+      }
+      if (asked.length === 0) return null;
+      return Promise.all(asked).then((rs) => rs.find((r) => r !== "ok") ?? "ok");
+    });
+    return true;
+  };
+  /** The group the moves sent now belong to (one press of the arrows on a
+   *  selection), or none. */
+  const groupNow = useRef<number | null>(null);
+  const groups = useRef(0);
 
-  // The board's keys: one token selected, no field typing; on the board
+  // The board's keys: one token selected, or several and nothing else (a
+  // group, each a cell), no field typing; on the board
   // itself or on its token's HUD (a sibling of the board, tokenPanel.tsx:
   // a button reached by Tab keeps the arrows), never in Play, which moves
   // its own selection (playView.tsx). Excalidraw's own nudge never runs.
   const stepRef = useRef(stepWith);
   stepRef.current = stepWith;
+  const groupRef = useRef(stepGroup);
+  groupRef.current = stepGroup;
   const movableRef = useRef(movable);
   movableRef.current = movable;
   useEffect(() => {
@@ -482,6 +531,17 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
         all,
         host.lang,
       );
+      // Several tokens and nothing else: the group steps a cell (the triage
+      // of 2026-11-19); with anything else selected, Excalidraw's nudge.
+      if (ids.length > 1) {
+        const toks = ids.map((id) => all.find((x) => x.id === id));
+        if (!toks.every((t) => t !== undefined && movableRef.current(t))) return;
+        if (groupRef.current(ids, e.key, e.shiftKey)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
       if (ids.length !== 1) return;
       const tok = all.find((x) => x.id === ids[0]);
       if (!tok || !movableRef.current(tok)) return;
