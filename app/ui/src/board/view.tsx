@@ -45,6 +45,7 @@ import { useScenes } from "./sceneLayer";
 import { useBorn, useHiddenUi } from "./hiddenLayer";
 import { useTokens } from "./tokenLayer";
 import { usePlay } from "./playLayer";
+import { tokenHomes } from "./play";
 import { useTokenGuard } from "./tokenGuard";
 import { hideLocal, keepShown, type ShownTracing, type Tracing, tracingLook, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
@@ -236,6 +237,8 @@ function Board({
   /** The notes' text, read once per change of the folder, for the search. */
   const noteTexts = useRef(new Map<string, string>());
   const outlineTimer = useRef<number | undefined>(undefined);
+  /** Which scene each token stood in at the last change (`tokenHomes`). */
+  const tokenHomesWas = useRef("");
 
   const restored = useCallback((d: CanvasDoc): ExcalidrawElement[] => {
     return restoreElements(toElements(d) as never, null, { refreshDimensions: true, repairBindings: true });
@@ -683,8 +686,14 @@ function Board({
         window.clearTimeout(outlineTimer.current);
         // A copy: Excalidraw changes some elements in place (a frame's name
         // typed over it) and hands back the same list, which React would
-        // take for no change at all.
-        outlineTimer.current = window.setTimeout(() => setElements([...els] as unknown as El[]), 300);
+        // take for no change at all. At once when a token changed scene (a
+        // teleport): Play's new scene comes in the frame the token lands
+        // in, not a pause later (the UX review of 2026-11-19, I5).
+        const homes = tokenHomes(els as unknown as El[]);
+        if (homes !== tokenHomesWas.current) {
+          tokenHomesWas.current = homes;
+          setElements([...els] as unknown as El[]);
+        } else outlineTimer.current = window.setTimeout(() => setElements([...els] as unknown as El[]), 300);
       }
       // The view: the cards follow it at once, with one transform of their
       // plane; cards near it are shown, far ones hidden. A change of zoom

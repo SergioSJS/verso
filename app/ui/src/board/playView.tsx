@@ -125,6 +125,9 @@ export type PlayViewProps = {
   history?: ((redo: boolean) => void) | undefined;
 };
 
+/** The longest a scene arrived at stays covered while its map comes. */
+const ARRIVE_MS = 1500;
+
 const coarse = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
 /** The help line, said once per viewer (this browser's memory; nothing
@@ -227,6 +230,36 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const painted = p.fog?.painted(scene.id) ?? null;
   // His token view ("Vendo como Bia"): only the tokens that token sees.
   const sees = master && p.seeing?.viewing ? (p.seeing.sees ?? null) : null;
+
+  // A scene arrived at (a teleport, a call, the scene picked) is shown in
+  // one frame: its map, its sight and the camera together (the UX review
+  // of 2026-11-19, I5: a frame of a sight disc with no map under it).
+  // Until its map picture is drawn (or its tiles' coarse level is here)
+  // and the sight this viewer is shown of it has come, a curtain of the
+  // stage's own colour covers the stage, and goes in a short fade; never
+  // more than ARRIVE_MS, so a picture that fails never hides the scene.
+  const mapSrc = scene.map && host.exists(scene.map.file) ? host.fileSrc(scene.map.file) : null;
+  const mapImg = useRef<HTMLImageElement>(null);
+  const [mapDone, setMapDone] = useState<string | null>(null);
+  const [tilesDone, setTilesDone] = useState<{ scene: string; ready: boolean } | null>(null);
+  const onTiles = useCallback((ready: boolean): void => setTilesDone({ scene: scene.id, ready }), [scene.id]);
+  useLayoutEffect(() => {
+    const i = mapImg.current;
+    if (mapSrc && i && i.complete && i.naturalWidth > 0) setMapDone(mapSrc);
+  }, [mapSrc]);
+  const mapReady = mapSrc !== null ? mapDone === mapSrc : fogMap?.state === "ready" ? tilesDone?.scene === scene.id && tilesDone.ready : true;
+  const sightReady = pf.ready && (!soloOn || se.scene === scene.id) && (!sees || (sees.scene === scene.id && sees.cols > 0));
+  const [arrived, setArrived] = useState<string | null>(null);
+  const ready = mapReady && sightReady;
+  useLayoutEffect(() => {
+    if (ready) setArrived(scene.id);
+  }, [ready, scene.id]);
+  useEffect(() => {
+    if (arrived === scene.id) return;
+    const t = window.setTimeout(() => setArrived(scene.id), ARRIVE_MS);
+    return () => window.clearTimeout(t);
+  }, [arrived, scene.id]);
+  const covered = arrived !== scene.id;
   // What this viewer sees of the tokens, where, and in what state.
   const toks: PlayTok[] = useMemo(
     () =>
@@ -702,10 +735,21 @@ export function PlayView(p: PlayViewProps): JSX.Element {
             full pixels at every zoom. */}
         <div className="board-play-world board-play-under" style={cam ? undefined : { visibility: "hidden" }}>
           {scene.map && host.exists(scene.map.file) ? (
-            <img className="board-play-map" src={host.fileSrc(scene.map.file)} alt="" draggable={false} decoding="async" style={onStage(scene.map.box)} data-testid="board-play-map" />
+            <img
+              ref={mapImg}
+              className="board-play-map"
+              src={host.fileSrc(scene.map.file)}
+              alt=""
+              draggable={false}
+              decoding="async"
+              style={onStage(scene.map.box)}
+              data-testid="board-play-map"
+              onLoad={(e) => setMapDone(e.currentTarget.getAttribute("src"))}
+              onError={(e) => setMapDone(e.currentTarget.getAttribute("src"))}
+            />
           ) : fogMap?.state === "ready" && cam && cam.zoom > 0 ? (
             <div className="board-fog-map-slot" style={onStage({ x: fogMap.x, y: fogMap.y, width: fogMap.w, height: fogMap.h })}>
-              <FogMapTiles host={host} map={fogMap} scene={fogScene} view={[-cam.scrollX, -cam.scrollY, -cam.scrollX + w / cam.zoom, -cam.scrollY + h / cam.zoom]} scale={cam.zoom * (window.devicePixelRatio || 1)} label={fogStrings(host.lang).mapOf(scene.name)} />
+              <FogMapTiles host={host} map={fogMap} scene={fogScene} view={[-cam.scrollX, -cam.scrollY, -cam.scrollX + w / cam.zoom, -cam.scrollY + h / cam.zoom]} scale={cam.zoom * (window.devicePixelRatio || 1)} label={fogStrings(host.lang).mapOf(scene.name)} onReady={onTiles} />
             </div>
           ) : (
             <div className="board-play-blank" style={onStage(scene.box)} />
@@ -728,6 +772,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         {p.walls && <canvas className="board-play-grid board-play-walls" ref={top} aria-hidden="true" />}
         {cam && <PlayPlates toks={toks} cam={cam} host={host} tick={tick} ps={ps} />}
         {p.walls && wallsOn && wallScenes.length > 0 && <DoorButtons ws={p.walls.ws} scenes={wallScenes} watch={watch} onToggle={p.walls.flip} />}
+        <div className={`board-play-curtain${covered ? " is-on" : ""}`} aria-hidden="true" data-testid="board-play-curtain" />
         {w >= BAR_FORMS.icons && (
           <div className="board-play-zoom" role="group" aria-label={ps.zoomGroup} onPointerDown={(e) => e.stopPropagation()}>
             <VttButton icon="zoomIn" label={ps.zoomIn} compact onClick={p.zoom.in} testId="board-play-in" />

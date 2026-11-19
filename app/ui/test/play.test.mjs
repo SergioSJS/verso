@@ -142,3 +142,20 @@ describe("The words", () => {
     assert.equal(/\d/.test(en.moved), false);
   });
 });
+
+describe("Which scene each token stands in (the UX review of 2026-11-19, I5)", () => {
+  const tok = (id, x, y) => card(id, { type: "file", file: "Heroina.md", verso: { token: { size: 1, name: "Heroina" } } }, x, y, 70, 70);
+  const els = (x, y) => [frame("cripta", "Cripta", 0, 0, 700, 700), frame("torre", "Torre", 1000, 0, 700, 700), tok("t1", x, y)];
+  test("a step inside a scene changes nothing; a teleport to another does", () => {
+    const a = p.tokenHomes(els(140, 70));
+    assert.equal(a, "t1:cripta;");
+    assert.equal(p.tokenHomes(els(210, 70)), a);
+    assert.equal(p.tokenHomes(els(1210, 210)), "t1:torre;");
+  });
+  test("off every scene, and in the smallest of two", () => {
+    assert.equal(p.tokenHomes(els(800, 70)), "t1:;");
+    const inner = [frame("big", "Big", 0, 0, 2000, 2000), frame("room", "Room", 100, 100, 300, 300), tok("t1", 150, 150)];
+    assert.equal(p.tokenHomes(inner), "t1:room;");
+    assert.equal(p.tokenHomes([tok("t1", 0, 0)]), "");
+  });
+});

@@ -23,7 +23,7 @@ type Decoded = { bits: string; image: CanvasImageSource; covered: Uint8Array } |
 
 /** The scene's fog as the play view draws it, and a player's squares (for
  *  her map's tiles). */
-export function usePlayFog(scene: PlayScene, elements: readonly El[], lang: string): { drawn: FogDrawn | null; squares: Squares | null; ghosts: Ghost[]; live: boolean } {
+export function usePlayFog(scene: PlayScene, elements: readonly El[], lang: string): { drawn: FogDrawn | null; squares: Squares | null; ghosts: Ghost[]; live: boolean; ready: boolean } {
   const frame = elements.find((e) => e.id === scene.id);
   const sceneRest = frame ? sceneOf(nodeData(frame), lang)?.rest : undefined;
   const rest = sceneRest?.["fog"];
@@ -51,6 +51,8 @@ export function usePlayFog(scene: PlayScene, elements: readonly El[], lang: stri
         squares: { x: scene.box.x, y: scene.box.y, step: served.step, cols: served.cols, rows: served.rows, covered: d ? d.covered : null },
         ghosts,
         live,
+        // Her squares decoded for this scene: Play shows it only then (I5).
+        ready: d !== null,
       };
     }
     // The game master's: his strokes, as the board draws them to him.
@@ -64,6 +66,6 @@ export function usePlayFog(scene: PlayScene, elements: readonly El[], lang: stri
       if (u === scene.id || u === "*") bad = true;
     }
     const painted = paintedOf(sceneItems(items, scene.id), rest !== undefined, bad);
-    return { drawn: painted ? { box: scene.box, painted, preview: null } : null, squares: null, ghosts: [], live };
+    return { drawn: painted ? { box: scene.box, painted, preview: null } : null, squares: null, ghosts: [], live, ready: true };
   }, [served, decoded, elements, scene, rest, key, ghosts, live]);
 }

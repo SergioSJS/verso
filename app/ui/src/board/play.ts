@@ -87,6 +87,29 @@ export function tokensIn(els: readonly El[], scene: PlayScene): { el: El; node: 
   return tokensOf(els).filter((t) => centreIn(boxOf(t.el), scene.box));
 }
 
+/** Which scene each token stands in (the smallest holding its centre), as
+ *  one string: it changes when a token changes scene (a teleport, a drag
+ *  across), never at a step inside one. The board hands Play its elements
+ *  at once when it changes, not after its pause (view.tsx): the frame that
+ *  holds a teleported token holds Play's new scene too (the UX review of
+ *  2026-11-19, I5). */
+export function tokenHomes(els: readonly El[]): string {
+  const scenes: (Box & { id: string })[] = [];
+  for (const e of els) {
+    if (e.isDeleted || e.type !== "frame") continue;
+    const v = (nodeData(e) as { verso?: unknown } | null)?.verso;
+    if (v && typeof v === "object" && "scene" in v) scenes.push({ id: e.id, ...boxOf(e) });
+  }
+  if (scenes.length === 0) return "";
+  let out = "";
+  for (const t of tokensOf(els)) {
+    let best: (Box & { id: string }) | null = null;
+    for (const s of scenes) if (centreIn(boxOf(t.el), s) && (!best || s.width * s.height < best.width * best.height)) best = s;
+    out += `${t.el.id}:${best?.id ?? ""};`;
+  }
+  return out;
+}
+
 /** The scene a view is looking at: the one the view's middle lies in, else
  *  the one it meets most, else the first. */
 export function sceneNear(scenes: readonly PlayScene[], view: Box | null): PlayScene | null {

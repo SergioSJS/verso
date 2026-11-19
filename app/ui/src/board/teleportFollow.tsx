@@ -8,15 +8,16 @@
 // master moves every token: only the one he moved, or the one his view is
 // "Seeing as", takes his view) — leaves
 // the open scene for another, that scene opens and the camera goes to the
-// token, centred on it at the landing (a glide; at once with reduced
-// motion; the maintainer, 2026-11-18: "no teleporte o token deve mover e a
-// tela tb centralizada no token"), and a polite line says
-// "Ana chegou a Torre", the scene's name as the viewer is served it. On the
+// token, centred on it at the landing, in the same frame as the token
+// lands (no glide across the board: the UX review of 2026-11-19, I5; the
+// maintainer, 2026-11-18: "no teleporte o token deve mover e a tela tb
+// centralizada no token"), and a polite line says
+// "Ana chegou à cena Torre", the scene's name as the viewer is served it. On the
 // board (Prepare) the view follows only the token this window moved. A
 // token is watched by the scene its centre lies in (the smallest), each
 // time the board's elements change: a few tokens and scenes, no more.
 
-import { type JSX, useEffect, useMemo, useRef, useState } from "react";
+import { type JSX, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type El, nodeData } from "./model";
 import { type PlayScene, boxOf } from "./play";
 import { type Box } from "./scene";
@@ -69,7 +70,10 @@ export function useTeleportFollow(d: Deps): JSX.Element {
   dref.current = d;
   const [said, setSaid] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   const [shown, setShown] = useState(false);
-  useEffect(() => {
+  // Before the page is painted (the UX review of 2026-11-19, I5): the
+  // frame that holds the token in its new scene holds the new scene and
+  // its camera too, never the old scene without the token.
+  useLayoutEffect(() => {
     const { elements, scenes, open, master, windowed, movable, lastMoved, selected, seeingAs, toScene, toBox } = dref.current;
     const seen = new Set<string>();
     for (const e of elements) {

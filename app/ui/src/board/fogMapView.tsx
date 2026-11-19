@@ -101,7 +101,7 @@ type Want = { t: TileOnBoard; key: string };
 /** The tiles of one scene's map the view wants, drawn in a box the caller
  *  places over the fitted picture (`map.x`, `map.y`, `map.w`, `map.h` on the
  *  board): the coarsest level whole beneath, the zoom's level over it. */
-export function FogMapTiles({ host, map, scene, view, scale, label }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string }): JSX.Element | null {
+export function FogMapTiles({ host, map, scene, view, scale, label, onReady }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string; onReady?: ((ready: boolean) => void) | undefined }): JSX.Element | null {
   const ft = host.fogTiles;
   const [, setTick] = useState(0);
   const asking = useRef(new Set<string>());
@@ -158,6 +158,11 @@ export function FogMapTiles({ host, map, scene, view, scale, label }: { host: Bo
     }
   }, [ft, map.state, wanted, scene.id]);
   useEffect(() => () => window.clearTimeout(later.current), []);
+  // Whether the coarse level of the view is all here (drawn, or known to be
+  // not served): Play shows a scene it arrived at only then (a teleport's
+  // frame, the UX review of 2026-11-19, I5).
+  const coarse = map.state === "ready" && wanted.every((w) => w.t.level !== top || heldTile(w.key) !== undefined);
+  useEffect(() => onReady?.(coarse), [coarse, onReady]);
   if (map.state !== "ready") return null;
   const pct = (n: number, of: number): string => `${(n / of) * 100}%`;
   return (

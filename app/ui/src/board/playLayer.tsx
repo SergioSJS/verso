@@ -470,7 +470,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   };
 
   // A teleported token takes the view with it (ADR 0121 item 21, T14): in
-  // Play the scene it arrived in opens, the camera on it at the same zoom;
+  // Play the scene it arrived in opens, the camera on it at the same zoom, at once;
   // on the board the view goes there (only for the token this window moved).
   const centredOn = (b: Box, zoom: number, w: number, h: number): Cam => ({ zoom, scrollX: w / (2 * zoom) - (b.x + b.width / 2), scrollY: h / (2 * zoom) - (b.y + b.height / 2) });
   // His view "Seeing as" a token follows it as hers does (2026-11-18).
@@ -493,15 +493,20 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     selected: selected?.id ?? null,
     seeingAs,
     lang: host.lang,
+    // The scene and the camera on the token in one frame: a cut, not a
+    // glide across the board (the UX review of 2026-11-19, I5: the glide
+    // drew the other scene half-way, a sight disc with no map). Play
+    // covers the new scene until its map and sight are there (playView.tsx).
     toScene: (id, box) => {
       const c = camRef.current;
+      stop();
       setOpen(id);
       if (!c || size.current.w <= 0) {
         from.current = { kind: "token", box, side: Math.min(box.width, box.height) };
         setCam(null);
         return;
       }
-      run(c, centredOn(box, c.zoom, size.current.w, size.current.h), setCam);
+      setCam(centredOn(box, c.zoom, size.current.w, size.current.h));
     },
     toBox: (box) => {
       const v = live.current;

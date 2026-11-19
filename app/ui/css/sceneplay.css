@@ -2,8 +2,9 @@
    The scene on a screen of its own over the board: a bar of buttons, then the
    stage — the map, the grid on a canvas, the tokens — that takes the drag, the
    wheel and the keys. Buttons are at least 44 px for a finger; the bar wraps at a
-   phone's width and the title gives way before a button does. No animation lives
-   here: the camera's glide is the script's, and it is a jump with reduced motion. */
+   phone's width and the title gives way before a button does. The only animation
+   here is the arrival curtain's fade (below); the camera's glide is the script's,
+   and both are a jump with reduced motion. */
 .board-play { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font-family: var(--ui); outline: none; }
 .board-play-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; padding: .4rem .6rem; border-bottom: 1px solid var(--hair); background: var(--paper); }
 .board-play-title { margin: 0; font-family: var(--display); font-size: 1.05rem; color: var(--heading-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
@@ -103,3 +104,11 @@ html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed
 /* The scene's drawings and annotations (ADR 0121 item 13, P1-3): one picture between the grid and the fog, read-only. */
 .board-play-drawing { position: absolute; pointer-events: none; line-height: 0; }
 .board-play-drawing > svg { display: block; overflow: visible; }
+
+/* A scene arrived at is shown in one frame (the UX review of 2026-11-19, I5):
+   while its map and sight come, a curtain of the stage's own colour covers the
+   stage at once, and goes in a short fade (none with reduced motion). It never
+   takes the pointer. */
+.board-play-curtain { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: var(--paper-2, var(--paper)); opacity: 0; transition: opacity .14s ease-out; }
+.board-play-curtain.is-on { opacity: 1; transition: none; }
+@media (prefers-reduced-motion: reduce) { .board-play-curtain { transition: none; } }

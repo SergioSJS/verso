@@ -3757,6 +3757,29 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     answer; shown point: the scene named, the token stays) and the window's
     unit tests.
 
+    **As built (the UX review of 2026-11-19, I5): a teleport lands in one
+    frame.** In the Mac app a step down the stairs drew, for a frame, the
+    Cripta whole and the Torre as a white sight disc with no map under it,
+    then the camera glided across. Three causes: the board hands Play its
+    elements 300 ms after a change (`view.tsx`), so the scene opened late
+    while the sight (asked of the live board) was already there; the view
+    followed by a glide across the board, through the other scene; and the
+    new map picture was not yet drawn. Now (1) the board hands Play its
+    elements at once when a token changed scene (`play.ts` `tokenHomes`);
+    (2) the follow runs before the page is painted
+    (`teleportFollow.tsx`, a layout effect) and cuts, in that frame, to
+    the new scene with the camera on the token at the same zoom, no glide
+    (`playLayer.tsx`; this replaces the glide of "the view follows",
+    2026-11-18); (3) Play covers a scene it arrived at with a curtain of the
+    stage's colour until its map is drawn (the picture loaded, or a player's
+    tiles' coarse level here) and the sight shown of it has come (her
+    served squares decoded, solo Explorar's answer for that scene, his
+    "Vendo como" view of it), then fades it out in 0.14 s (none with
+    reduced motion), and never longer than 1.5 s (`playView.tsx`). The same
+    path serves solo, a player's Play, the player window and his "Vendo
+    como". An e2e (`board-teleport-frames`) reads every frame after the
+    step, with the Torre's picture held back 700 ms.
+
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
     written for a table; `[DECIDED 2026-11-16]` (as proposed) where he has

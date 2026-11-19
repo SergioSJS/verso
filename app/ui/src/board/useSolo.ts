@@ -24,9 +24,11 @@ import { type BoardHost } from "./types";
 import { type Ghost, viewGhosts, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
 
-export type SoloExplore = { drawn: FogDrawn | null; ghosts: Ghost[]; seen: ReadonlySet<string> | null; squares: ExploreSquares | null };
+/** `scene`: the scene the answer is of (Play shows a scene it arrived at
+ *  only once its view is here, I5); null for none yet. */
+export type SoloExplore = { drawn: FogDrawn | null; ghosts: Ghost[]; seen: ReadonlySet<string> | null; squares: ExploreSquares | null; scene: string | null };
 
-const NONE: SoloExplore = { drawn: null, ghosts: [], seen: null, squares: null };
+const NONE: SoloExplore = { drawn: null, ghosts: [], seen: null, squares: null, scene: null };
 
 /** Whether Explorar applies to this scene: solo play and the scene has vision. */
 export function soloScene(host: BoardHost, scene: PlayScene, elements: readonly El[], lang: string): boolean {
@@ -77,6 +79,7 @@ export function useSoloExplore(host: BoardHost, scene: PlayScene, elements: read
             ghosts: viewGhosts(r.ghosts),
             seen: new Set(r.seen),
             squares: pic ? { x: sc.box.x, y: sc.box.y, step: r.step ?? 8, cols: r.cols, rows: r.rows, covered: pic.covered } : null,
+            scene: sc.id,
           });
         }
       } finally {
