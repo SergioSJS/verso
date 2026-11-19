@@ -414,3 +414,15 @@ Not built.
 6. **Fontes?** — positional sound sources (a point, a radius, walls), as
    Foundry's ambient sounds? [**depois**, with T13]
 7. **Ping?** — a plain ping for everyone (hold the click)? [**depois**]
+
+**Answers of the maintainer, 2026-11-19** (each fork above is now decided):
+
+1. **TV** `[DECIDED 2026-11-19]`: the `/v/` window shows the board as a player sees it ("mostra como está para jogador"), read-only, with no rail.
+2. **Juntar** `[DECIDED 2026-11-19]`: yes, one *Trazer todos aqui*. Each player's window shows a prompt she may answer *Não* within 5 s; with no answer in 5 s it is *yes* and her view moves. The TV window (`/v/`) gets no prompt and always follows.
+3. **Ambiente** `[DECIDED 2026-11-19]`: yes, in V1, but built last (after R1–R8).
+4. **Ouvir** `[DECIDED 2026-11-19]`: each window hears its own scene's sound.
+5. **Travar** `[DECIDED 2026-11-19]`: yes, in Desenho tokens and a scene's map are untouchable.
+6. **Fontes** `[DECIDED 2026-11-19]`: positional sound sources come together with item 3 (built last, with the Ambiente channel), not after T13.
+7. **Ping** `[DECIDED 2026-11-19]`: yes, a plain ping for everyone, HIGH priority.
+
+Also from the same day, for the Tokens mode (Foundry-like): the selected token is marked by a square box in the theme's accent colour; dragging a token shows its path and distance before the drop; the right button opens the token's floating buttons, a left click selects; `T` marks a token as a target (later).
