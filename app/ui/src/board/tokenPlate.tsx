@@ -21,7 +21,7 @@ const Plate = memo(function Plate({ t, host, tick }: { t: One; host: BoardHost; 
   const face = useTokenFace(t.id, t.node, host, tick, t.label, null, t.shared);
   const bar = barShown(t.side, 1, t.selected);
   return (
-    <span className={`board-play-plate board-token-plate${t.selected ? " is-selected" : ""}`} style={{ left: t.x, top: t.y }} aria-hidden="true" data-testid="board-token-plate" data-token={t.id}>
+    <span className={`board-play-plate board-token-plate${t.selected ? " is-selected" : ""}`} style={{ left: t.x, top: t.y }} aria-hidden="true" data-testid="board-token-plate" data-token-plate={t.id}>
       {face.name && <span className="board-play-plate-name">{face.name}</span>}
       {bar && face.fill !== null && (
         <span className={`board-play-plate-bar${face.state ? ` is-${face.state}` : ""}`} data-testid="board-token-plate-bar" data-bar={face.bar?.key}>

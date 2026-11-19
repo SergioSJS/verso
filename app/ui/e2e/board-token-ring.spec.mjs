@@ -129,7 +129,7 @@ test.describe("one ring round a token", () => {
         const face = `[data-testid="board-play-token"][data-token="${id}"] [data-testid="board-token"]`;
         one(await ringsRound(page, face), `Jogar, grid ${grid}, ${id} selected`);
         expect.soft(Number(await tok.evaluate((e) => getComputedStyle(e).opacity)), `Jogar, ${id}: not dimmed`).toBe(1);
-        const plate = page.locator(`[data-testid="board-play-plate"][data-token="${id}"]`);
+        const plate = page.locator(`[data-testid="board-play-plate"][data-token-plate="${id}"]`);
         if ((await plate.count()) > 0) {
           expect.soft(await plate.locator("em").count(), `Jogar, ${id}: the plate the name and the bar`).toBe(0);
           await expect.soft(plate).not.toContainText("névoa");
@@ -181,7 +181,7 @@ test.describe("the face carries no text; the plate is the name and the bar", () 
       await app.boardReady();
       await app.settledView();
       const face = page.locator('.board-card-slot[data-card="ana"] [data-testid="board-token"]');
-      const plate = page.locator('[data-testid="board-token-plate"][data-token="ana"]');
+      const plate = page.locator('[data-testid="board-token-plate"][data-token-plate="ana"]');
       for (const z of [0.5, 3, 18]) {
         await page.evaluate(
           ([z, x, y]) => {

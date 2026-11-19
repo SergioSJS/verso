@@ -194,7 +194,7 @@ test.describe("C and F: the token's settings", () => {
     await dialog.getByTestId("board-token-apply").click();
     await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: "stress", tracker2: "clock" });
     // On the board the bars are the plate's, under the token (2026-11-19).
-    await expect(page.locator('[data-testid="board-token-plate"][data-token="t1"]').getByTestId("board-token-plate-bar2")).toBeVisible();
+    await expect(page.locator('[data-testid="board-token-plate"][data-token-plate="t1"]').getByTestId("board-token-plate-bar2")).toBeVisible();
     await expect(token).toHaveAttribute("aria-label", /Estresse: 3 de 6, Relógio: 1 de 4/);
     // In Jogar the plate names both trackers.
     await page.keyboard.press("Escape");
@@ -216,7 +216,7 @@ test.describe("C and F: the token's settings", () => {
     await expect(dialog.getByTestId("board-token-bar")).toBeDisabled();
     await dialog.getByTestId("board-token-apply").click();
     await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: false });
-    await expect(page.locator('[data-testid="board-token-plate"][data-token="t1"]').getByTestId("board-token-plate-bar")).toHaveCount(0);
+    await expect(page.locator('[data-testid="board-token-plate"][data-token-plate="t1"]').getByTestId("board-token-plate-bar")).toHaveCount(0);
     await expect(token).not.toHaveAttribute("aria-label", /Estresse|Vida|Relógio/);
     await pick(app, page, "t1");
     await expect(page.getByTestId("board-token-panel-value")).toHaveCount(0);

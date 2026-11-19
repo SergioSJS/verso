@@ -126,7 +126,7 @@ const Plate = memo(function Plate({ t, host, tick, ps, x, y, side }: { t: PlayTo
   plate.current ??= glideRef(id, zoomNow);
   return (
     <>
-      <span ref={plate.current} className={`board-play-plate${t.selected ? " is-selected" : ""}${small ? " is-small" : ""}`} style={{ left: x, top: y + side / 2 + 3, ...(small ? { maxWidth: Math.max(64, 3 * side) } : {}) }} aria-hidden="true" data-testid="board-play-plate" data-token={id} data-side={Math.round(side)}>
+      <span ref={plate.current} className={`board-play-plate${t.selected ? " is-selected" : ""}${small ? " is-small" : ""}`} style={{ left: x, top: y + side / 2 + 3, ...(small ? { maxWidth: Math.max(64, 3 * side) } : {}) }} aria-hidden="true" data-testid="board-play-plate" data-token-plate={id} data-side={Math.round(side)}>
         <span className="board-play-plate-name" style={small ? { maxWidth: Math.max(64, 3 * side) } : undefined}>
           {face.name || ps.hiddenFromPlayers}
         </span>

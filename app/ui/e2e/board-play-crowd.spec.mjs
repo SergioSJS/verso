@@ -90,12 +90,12 @@ test.describe("on a phone", () => {
     await hudRound(page, bia, '[data-testid="board-play-stage"]', play);
     const pill = await hud.locator('[data-hud="pill"]').boundingBox();
     const ana = await play.locator('[data-testid="board-play-token"][data-token="t2"]').boundingBox();
-    const anaPlate = await play.locator('[data-testid="board-play-plate"][data-token="t2"]').boundingBox();
+    const anaPlate = await play.locator('[data-testid="board-play-plate"][data-token-plate="t2"]').boundingBox();
     expect(anaPlate, "Ana's plate is drawn").not.toBeNull();
     expect(meets(pill, anaPlate), `pill ${JSON.stringify(pill)} over Ana's plate ${JSON.stringify(anaPlate)}`).toBe(false);
     expect(meets(pill, ana), "pill over Ana").toBe(false);
     // Its own plate: every button a gap (4 px) from it.
-    const own = await play.locator('[data-testid="board-play-plate"][data-token="t1"]').boundingBox();
+    const own = await play.locator('[data-testid="board-play-plate"][data-token-plate="t1"]').boundingBox();
     const btns = await hud.locator(".board-token-hud-btn").evaluateAll((es) => es.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, id: e.dataset.testid }; }));
     for (const b of btns) expect(meets(b, own, 4), `${b.id} touches its own plate`).toBe(false);
     if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/crowd-hud-phone.png` });
