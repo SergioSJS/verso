@@ -17,7 +17,10 @@
 // zoom about the pointer; a trackpad's two fingers pan. With no tool on, the board's wheel is
 // Excalidraw's own. Two fingers on a tool's layer (a phone, a tablet) zoom
 // and pan the board; the tool's own stroke under the first finger is
-// cancelled. Safari's own pinch (gesture events) Excalidraw hears on the
+// cancelled. On the ruler a second finger that only taps is a waypoint of
+// the drag under the first (the triage of 2026-11-19): its pinch waits
+// until it moves or stays, and a quick still tap is told to the ruler's
+// layer as `board-second-tap`. Safari's own pinch (gesture events) Excalidraw hears on the
 // document.
 //
 // Panning through a tool's layer (the maintainer's report of 2026-11-18:
@@ -39,6 +42,13 @@ const OWN = ".board-edit, .board-edit-balloon, [role='menu'], .board-scene-align
 /** Excalidraw's own zoom range. */
 const ZOOM: [number, number] = [0.1, 30];
 const HANDED = Symbol("handed");
+
+/** The event a second finger's tap on the ruler's layer is told as. */
+export const SECOND_TAP = "board-second-tap";
+/** A second finger that lifts within this, having moved no more than
+ *  TAP_PX, is a tap; one that moves or stays is a pinch. */
+const TAP_MS = 350;
+const TAP_PX = 6;
 
 const inTool = (t: EventTarget | null): boolean => t instanceof Element && t.closest(TOOL_LAYERS) !== null && t.closest(OWN) === null;
 
@@ -312,21 +322,16 @@ export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI
     const m = local({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     return { ...m, d: Math.hypot(a.x - b.x, a.y - b.y) };
   };
-  const down = (e: PointerEvent): void => {
-    if (panStart(e)) return;
-    if (e.pointerType !== "touch" || (e as unknown as Record<symbol, boolean>)[HANDED]) return;
-    if (!pinch && !inTool(e.target)) return;
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (fingers.size < 2) return;
-    e.stopPropagation();
-    e.preventDefault();
-    if (pinch) return;
+  /** A second finger on the ruler, not yet a tap nor a pinch. */
+  let second: { id: number; x: number; y: number; t: number; layer: Element } | null = null;
+  const startPinch = (target: EventTarget | null): void => {
+    second = null;
     const a = api();
     const s = span();
     if (!a || !s) return;
     // The first finger's stroke is the tool's no more: cancelled where it began.
     const [first] = [...fingers.keys()];
-    const t = e.target instanceof Element ? (e.target.closest(TOOL_LAYERS) ?? e.target) : null;
+    const t = target instanceof Element ? (target.closest(TOOL_LAYERS) ?? target) : null;
     if (t && first !== undefined) {
       const c = new PointerEvent("pointercancel", { bubbles: true, pointerId: first, pointerType: "touch" });
       (c as unknown as Record<symbol, boolean>)[HANDED] = true;
@@ -335,9 +340,31 @@ export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI
     const st = a.getAppState();
     pinch = { start: { zoom: st.zoom.value, scrollX: st.scrollX, scrollY: st.scrollY }, from: s };
   };
+  const down = (e: PointerEvent): void => {
+    if (panStart(e)) return;
+    if (e.pointerType !== "touch" || (e as unknown as Record<symbol, boolean>)[HANDED]) return;
+    if (!pinch && !inTool(e.target)) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size < 2) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (pinch || second) return;
+    const ruler = e.target instanceof Element ? e.target.closest(".board-ruler") : null;
+    if (ruler && fingers.size === 2) {
+      second = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, layer: ruler };
+      return;
+    }
+    startPinch(e.target);
+  };
   const move = (e: PointerEvent): void => {
     if (e.pointerType !== "touch" || !fingers.has(e.pointerId)) return;
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (second) {
+      const far = e.pointerId === second.id && Math.hypot(e.clientX - second.x, e.clientY - second.y) > TAP_PX;
+      if (far || e.timeStamp - second.t > TAP_MS) startPinch(second.layer);
+      // The first finger's drag stays the ruler's while the second waits.
+      else return e.pointerId === second.id ? e.stopPropagation() : undefined;
+    }
     if (!pinch) return;
     e.stopPropagation();
     e.preventDefault();
@@ -350,6 +377,14 @@ export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI
   const up = (e: PointerEvent): void => {
     if (e.pointerType !== "touch" || (e as unknown as Record<symbol, boolean>)[HANDED] || !fingers.has(e.pointerId)) return;
     fingers.delete(e.pointerId);
+    if (second?.id === e.pointerId) {
+      e.stopPropagation();
+      const tap = e.timeStamp - second.t <= TAP_MS && Math.hypot(e.clientX - second.x, e.clientY - second.y) <= TAP_PX;
+      const layer = second.layer;
+      second = null;
+      if (tap) layer.dispatchEvent(new CustomEvent(SECOND_TAP));
+      return;
+    }
     if (!pinch) return;
     e.stopPropagation();
     if (fingers.size === 0) pinch = null;

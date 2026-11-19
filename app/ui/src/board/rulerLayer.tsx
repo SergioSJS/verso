@@ -3,22 +3,27 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // The layer that takes the ruler's gestures (ADR 0121 item 3, step T3),
-// over the board while the ruler is on: press and drag measures, a tap adds
-// a corner to a ruler already there, and the keyboard does the same by cells
-// (arrows move the last point, Enter fixes it, Backspace takes it back, Esc
-// clears; reachable with Tab, announced by a status line). The points are
-// the centres of cells of the scene the first one lies in. A pinch or a
-// wheel is the board's (boardNav.ts): two fingers move the view, never the
-// ruler. Its bar is the other tools' one (editBar.tsx, 2026-11-18): the
+// over the board while the ruler is on, as VTT users expect it (the triage
+// of 2026-11-19, item 3): a drag measures a straight line; while dragging,
+// a click (another mouse button), a second finger's tap or Space adds a
+// waypoint where the line has got to; releasing ends that measurement,
+// which stays shown until the next drag, Esc or Pronto. A click with no
+// drag changes nothing. The keyboard measures by cells (arrows move the
+// last point, Enter fixes it, Backspace takes it back, Esc clears;
+// reachable with Tab, announced by a status line). The points are the
+// centres of cells of the scene the first one lies in. A pinch or a wheel
+// is the board's (boardNav.ts): two fingers moving move the view, never
+// the ruler. Its bar is the other tools' one (editBar.tsx, 2026-11-18): the
 // name, the reading, Pronto, and one short line with its two buttons.
 
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useRef, useState } from "react";
-import { RULER_POINTS_MOST, type Ruler, reading, snapToCell, stepKey } from "./ruler";
+import { type Ruler, reading, released, snapToCell, stepKey, withWaypoint } from "./ruler";
 import { type Box, type Grid, type Pt } from "./scene";
 import { type SceneStrings } from "./sceneStrings";
 import { EditBar } from "./editBar";
+import { SECOND_TAP } from "./boardNav";
 import { ICO } from "./tools";
 
 /** A scene the ruler may measure on. */
@@ -42,7 +47,10 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
   const root = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState("");
   const [shown, setShown] = useState("");
-  const down = useRef<{ id: number; x: number; y: number; fresh: boolean; scene: RulerScene | null } | null>(null);
+  /** The drag measuring now: its pointer, the buttons it holds (another
+   *  pressed is a click, a waypoint) and the scene it measures on. */
+  const down = useRef<{ id: number; buttons: number; scene: RulerScene; x: number; y: number; from: Pt; begun: boolean } | null>(null);
+
   const touches = useRef(new Set<number>());
   const mineRef = useRef(mine);
   mineRef.current = mine;
@@ -51,6 +59,15 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
 
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
+  }, []);
+  // A second finger's tap while a finger drags (boardNav.ts): a waypoint.
+  const waypointRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const tap = (): void => waypointRef.current();
+    el.addEventListener(SECOND_TAP, tap);
+    return () => el.removeEventListener(SECOND_TAP, tap);
   }, []);
 
   const sceneOf = (r: Ruler | null): RulerScene | undefined => (r ? scenesRef.current.find((s) => s.id === r.scene) : undefined);
@@ -63,6 +80,9 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
     return ss.rulerReading(t.total, t.cells, t.per, r.points.length);
   };
   const put = (r: Ruler | null, say: boolean): void => {
+    // Known at once: the same event may go on from it (a waypoint, then the
+    // move that carried it).
+    mineRef.current = r;
     setMine(r);
     setShown(text(r));
     if (say) setSaid(r ? text(r) : "");
@@ -82,10 +102,21 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
     return [Math.round((c[0] + s.box.x) * 100) / 100, Math.round((c[1] + s.box.y) * 100) / 100];
   };
 
+  /** A waypoint where the drag's line has got to. */
+  const waypoint = (): void => {
+    if (down.current && !down.current.begun) return;
+    const r = mineRef.current;
+    const next = r ? withWaypoint(r.points) : null;
+    if (r && next) put({ scene: r.scene, points: next }, true);
+  };
+
+  waypointRef.current = waypoint;
+
   const onDown = (e: ReactPointer<HTMLDivElement>): void => {
     if (e.pointerType === "touch") {
       touches.current.add(e.pointerId);
-      // A second finger is the board's pinch: the ruler stays as it was.
+      // A second finger is the board's (boardNav.ts): a pinch, or a tap
+      // told back as SECOND_TAP, a waypoint.
       if (touches.current.size > 1) {
         down.current = null;
         return;
@@ -96,56 +127,60 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
     root.current?.focus({ preventScroll: true });
     const p = board(e);
     if (!p) return;
-    const was = mineRef.current;
-    const held = sceneOf(was);
     const scene = scenesRef.current.find((s) => inside(s.box, p)) ?? null;
     if (!scene) {
       setSaid(ss.rulerOutside);
       return;
     }
-    root.current?.setPointerCapture?.(e.pointerId);
-    const extending = held && was && inside(held.box, p) && was.points.length >= 1;
-    down.current = { id: e.pointerId, x: e.clientX, y: e.clientY, fresh: !extending, scene: extending ? held : scene };
-    // A new ruler starts at once; one already there waits to learn whether
-    // this is a tap (a corner) or a drag (a new ruler).
-    if (!extending) put({ scene: scene.id, points: [snapIn(scene, p)] }, false);
+    try {
+      root.current?.setPointerCapture?.(e.pointerId);
+    } catch {
+      // A pointer the browser no longer knows: the drag goes on uncaptured.
+    }
+    // A new measurement once the press moves; a press with no drag leaves
+    // the last one as it was.
+    down.current = { id: e.pointerId, buttons: e.buttons, scene, x: e.clientX, y: e.clientY, from: snapIn(scene, p), begun: false };
   };
   const onMove = (e: ReactPointer<HTMLDivElement>): void => {
     const d = down.current;
     if (!d || d.id !== e.pointerId) return;
-    const p = board(e);
-    if (!p || !d.scene) return;
-    if (!d.fresh && Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_PX) {
-      // A drag over a ruler already there: a new one from where it began.
-      const a = board({ clientX: d.x, clientY: d.y });
-      if (!a) return;
-      d.fresh = true;
-      put({ scene: d.scene.id, points: [snapIn(d.scene, a)] }, false);
+    if (e.pointerType === "mouse") {
+      // Another mouse button pressed while dragging: a click, a waypoint.
+      if ((e.buttons & ~d.buttons) !== 0) waypoint();
+      d.buttons = e.buttons;
+      // The drag's own button let go while another is held: released.
+      if ((e.buttons & 1) === 0) return finish();
     }
-    if (!d.fresh) return;
+    const p = board(e);
+    if (!p) return;
+    const end = snapIn(d.scene, p);
+    if (!d.begun) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= TAP_PX) return;
+      // The drag begins: the last measurement goes.
+      d.begun = true;
+      put({ scene: d.scene.id, points: [d.from] }, false);
+    }
     const r = mineRef.current;
     if (!r) return;
-    const end = snapIn(d.scene, p);
-    const start = r.points[0]!;
-    put({ scene: r.scene, points: start[0] === end[0] && start[1] === end[1] ? [start] : [start, end] }, false);
+    const fixed = r.points.length >= 2 ? r.points.slice(0, -1) : r.points;
+    const from = fixed[fixed.length - 1]!;
+    put({ scene: r.scene, points: from[0] === end[0] && from[1] === end[1] && fixed.length === 1 ? fixed : [...fixed, end] }, false);
   };
   const onUp = (e: ReactPointer<HTMLDivElement>): void => {
     touches.current.delete(e.pointerId);
     const d = down.current;
     if (!d || d.id !== e.pointerId) return;
+    finish();
+  };
+  /** Released: this measurement ends, and stays shown. */
+  const finish = (): void => {
+    const d = down.current;
     down.current = null;
+    if (!d?.begun) return;
     const r = mineRef.current;
     if (!r) return;
-    if (!d.fresh && d.scene) {
-      // A tap: a corner more, where it was made.
-      const p = board(e);
-      if (p && r.points.length < RULER_POINTS_MOST) {
-        const next = snapIn(d.scene, p);
-        const last = r.points[r.points.length - 1]!;
-        if (next[0] !== last[0] || next[1] !== last[1]) return put({ scene: r.scene, points: [...r.points, next] }, true);
-      }
-    }
-    setSaid(text(r));
+    const kept = released(r.points);
+    put(kept ? { scene: r.scene, points: kept } : null, true);
   };
 
   const onKey = (e: ReactKey<HTMLDivElement>): void => {
@@ -164,9 +199,11 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
     }
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
+      // While dragging: a waypoint where the line has got to.
+      if (down.current) return waypoint();
       if (!r) return start();
-      const last = r.points[r.points.length - 1]!;
-      if (r.points.length >= 2 && r.points.length < RULER_POINTS_MOST) put({ scene: r.scene, points: [...r.points, last] }, true);
+      const next = withWaypoint(r.points);
+      if (next) put({ scene: r.scene, points: next }, true);
       return;
     }
     if (!e.key.startsWith("Arrow")) return;
@@ -214,6 +251,8 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
         touches.current.delete(e.pointerId);
         down.current = null;
       }}
+      // The right button is a waypoint while dragging, never a menu.
+      onContextMenu={(e) => e.preventDefault()}
       onKeyDown={onKey}
     >
       <span id="board-ruler-help" className="sr-only">

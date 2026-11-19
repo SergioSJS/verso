@@ -70,6 +70,29 @@ export function measure(g: Grid, points: readonly Pt[]): { legs: number[]; cells
   return { legs, cells: total, distance: total * g.distance };
 }
 
+/** The points with a waypoint more: the line's end fixed where it is, a
+ *  new end on it to go on from. None on a single point, nor past the most. */
+export function withWaypoint(points: readonly Pt[]): Pt[] | null {
+  if (points.length < 2 || points.length >= RULER_POINTS_MOST) return null;
+  const last = points[points.length - 1]!;
+  const before = points[points.length - 2]!;
+  if (last[0] === before[0] && last[1] === before[1]) return null;
+  return [...points, last];
+}
+
+/** The points a released drag leaves: a waypoint made just before the
+ *  release (an end on its own corner) dropped; a single point is nothing. */
+export function released(points: readonly Pt[]): Pt[] | null {
+  const out = [...points];
+  while (out.length >= 2) {
+    const a = out[out.length - 1]!;
+    const b = out[out.length - 2]!;
+    if (a[0] !== b[0] || a[1] !== b[1]) break;
+    out.pop();
+  }
+  return out.length >= 2 ? out : null;
+}
+
 /** A distance as the scene writes it: "15 ft", "4,5 m". */
 export function distanceText(g: Grid, distance: number, lang: string): string {
   const n = new Intl.NumberFormat(lang.toLowerCase().startsWith("pt") ? "pt-BR" : "en", { maximumFractionDigits: 2 }).format(distance);

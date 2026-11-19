@@ -380,12 +380,29 @@ describe("the ruler (ADR 0121 item 3, step T3)", () => {
     }
   });
 
+  test("a drag measures; a click while dragging adds a waypoint; releasing ends (the triage of 2026-11-19)", () => {
+    // No waypoint before the line has gone anywhere, nor twice on one spot.
+    assert.equal(ru.withWaypoint([[25, 25]]), null);
+    assert.deepEqual(ru.withWaypoint([[25, 25], [125, 25]]), [[25, 25], [125, 25], [125, 25]]);
+    assert.equal(ru.withWaypoint([[25, 25], [125, 25], [125, 25]]), null);
+    assert.equal(ru.withWaypoint(Array.from({ length: ru.RULER_POINTS_MOST }, (_, i) => [i, 0])), null);
+    // Released: a waypoint made just before is not a leg of nothing; a
+    // press with no drag puts nothing down.
+    assert.deepEqual(ru.released([[25, 25], [125, 25], [125, 25]]), [[25, 25], [125, 25]]);
+    assert.deepEqual(ru.released([[25, 25], [125, 25], [125, 75]]), [[25, 25], [125, 25], [125, 75]]);
+    assert.equal(ru.released([[25, 25]]), null);
+    assert.equal(ru.released([[25, 25], [25, 25]]), null);
+  });
+
   test("its words are in both languages", () => {
     for (const lang of ["pt-BR", "en"]) {
       const s = sceneStrings(lang);
       for (const k of ["ruler", "rulerTitle", "rulerGroup", "rulerStart", "rulerOutside", "rulerBack", "rulerClear", "rulerDone"]) assert.ok(s[k].length > 2, `${lang} ${k}`);
       assert.match(s.rulerReading("15 ft", "3", "5 ft", 2), /15 ft/);
       assert.match(s.rulerOf("Ana", "15 ft"), /Ana/);
+      // The hint says how it works now: no "a tap adds a point".
+      assert.doesNotMatch(s.rulerHint, /toque acrescenta|tap adds/);
+      assert.match(s.rulerHint, lang === "en" ? /while dragging/ : /durante o arraste/);
     }
   });
 });

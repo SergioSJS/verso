@@ -4,8 +4,9 @@
 
 // The ruler (ADR 0121 item 3, step T3), as lesson 24's "The ruler" teaches
 // it: on a scene with a square grid (5 ft a cell, 5-10-5 diagonals) it
-// measures by dragging, by taps (corners) and by the keyboard, in the
-// scene's units; shared live as a presence with a synced folder's room
+// measures by dragging (the triage of 2026-11-19: a drag is a straight
+// line, a click while dragging a corner, the release its end, a click
+// after it nothing) and by the keyboard, in the scene's units; shared live as a presence with a synced folder's room
 // (what is sent is the scene and the points; what a friend sends is drawn);
 // never written to the file; and, at a phone's size (390 x 844), reached
 // from the ⋯ sheet and touched. Also: no scene with a grid, no ruler.
@@ -88,11 +89,36 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.mouse.up();
       await expect(text(page)).toContainText("20 ft: 4 células de 5 ft, 2 pontos");
 
-      // A tap round the corner: 3 cells more, straight down.
+      // A click after the drag adds no bend: the measure stays as it was.
       const c = await onPage(page, 325, 275);
       await page.mouse.click(c.x, c.y);
+      await page.waitForTimeout(300);
+      await expect(text(page)).toContainText("20 ft: 4 células de 5 ft, 2 pontos");
+      await expect(page.getByTestId("board-scene-grid")).toHaveAttribute("data-rulers", "1");
+
+      // While dragging, a click of the other button is a corner: 4 cells
+      // right, then 3 down; the release ends it, and it stays shown.
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.mouse.move(b.x, b.y, { steps: 6 });
+      await page.mouse.down({ button: "right" });
+      await page.mouse.up({ button: "right" });
+      await page.mouse.move(c.x, c.y, { steps: 6 });
+      await expect(text(page)).toContainText("35 ft: 7 células de 5 ft, 3 pontos");
+      await page.mouse.up();
       await expect(text(page)).toContainText("35 ft: 7 células de 5 ft, 3 pontos");
       await expect(page.getByTestId("board-scene-grid")).toHaveAttribute("data-rulers", "1");
+      await expect(page.locator(".context-menu, .menu:not([hidden])")).toHaveCount(0);
+
+      // Space while dragging is a corner too; the next drag replaces the measure.
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.mouse.move(b.x, b.y, { steps: 6 });
+      await expect(text(page)).toContainText("20 ft: 4 células de 5 ft, 2 pontos");
+      await page.keyboard.press(" ");
+      await page.mouse.move(c.x, c.y, { steps: 6 });
+      await page.mouse.up();
+      await expect(text(page)).toContainText("35 ft: 7 células de 5 ft, 3 pontos");
 
       // The keyboard: Backspace takes the corner back; arrows move the end.
       await layer.focus();
@@ -118,6 +144,44 @@ for (const size of [null, { width: 390, height: 844 }]) {
     });
   });
 }
+
+test("a second finger's tap while a finger drags is a corner; the lift ends the measure", async ({ app, page }) => {
+  await openBoard(app, [GROUP, CARD]);
+  await app.settledView();
+  await page.getByTestId("board-scene-bar-ruler").click();
+  const a = await onPage(page, 125, 125);
+  const b = await onPage(page, 325, 125);
+  const c = await onPage(page, 325, 275);
+  // Touch pointers made by hand: Playwright's touchscreen only taps.
+  const touch = (type, id, at, primary = id === 1) =>
+    page.getByTestId("board-ruler").evaluate((el, [type, id, x, y, primary]) => {
+      el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", isPrimary: primary, clientX: x, clientY: y, buttons: type === "pointerup" ? 0 : 1, button: 0, bubbles: true, cancelable: true }));
+    }, [type, id, at.x, at.y, primary]);
+  await touch("pointerdown", 1, a);
+  for (let i = 1; i <= 6; i++) await touch("pointermove", 1, { x: a.x + ((b.x - a.x) * i) / 6, y: a.y });
+  await expect(text(page)).toContainText("20 ft: 4 células de 5 ft, 2 pontos");
+  // The second finger taps, anywhere: a corner where the line has got to.
+  const far = await onPage(page, 700, 600);
+  await touch("pointerdown", 2, far);
+  await touch("pointerup", 2, far);
+  for (let i = 1; i <= 6; i++) await touch("pointermove", 1, { x: b.x, y: b.y + ((c.y - b.y) * i) / 6 });
+  await expect(text(page)).toContainText("35 ft: 7 células de 5 ft, 3 pontos");
+  await touch("pointerup", 1, c);
+  await expect(text(page)).toContainText("35 ft: 7 células de 5 ft, 3 pontos");
+  // A tap with no drag changes nothing.
+  await touch("pointerdown", 1, a);
+  await touch("pointerup", 1, a);
+  await expect(text(page)).toContainText("35 ft: 7 células de 5 ft, 3 pontos");
+});
+
+test("the hint bar says how the ruler works now", async ({ app, page }) => {
+  await openBoard(app, [GROUP, CARD]);
+  await app.settledView();
+  await page.getByTestId("board-scene-bar-ruler").click();
+  const bar = page.getByTestId("board-ruler");
+  await expect(bar).toContainText("durante o arraste, um clique marca uma curva");
+  await expect(bar).not.toContainText("um toque acrescenta um ponto");
+});
 
 test("a board with no scene has no ruler", async ({ app, page }) => {
   await openBoard(app, [CARD]);
