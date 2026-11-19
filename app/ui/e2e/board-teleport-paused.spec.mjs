@@ -80,6 +80,8 @@ test.describe("a teleport whose far end is paused", () => {
     await page.locator('[data-testid="board-play-token"][data-token="t1"]').focus();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByTestId("board-play-move-said")).toHaveText("Torre está pausada pelo mestre.");
+    // Shown on the stage, not only told a screen reader (the real table of 2026-11-19).
+    await expect(page.getByTestId("board-play-move-said")).toHaveAttribute("data-shown", "1");
     expect(await at(page, "t1")).toEqual([140, 70]);
     await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
     // Onto the hidden point: it stands on it, nothing said of a point or a pause.
@@ -128,6 +130,7 @@ test.describe("a teleport whose far end is paused", () => {
     await page.locator('[data-testid="board-play-token"][data-token="t1"]').focus();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByTestId("board-play-move-said")).toHaveText("Torre está pausada pelo mestre.");
+    await expect(page.getByTestId("board-play-move-said")).toHaveAttribute("data-shown", "1");
     // Her play stays on her scene (the room put nothing elsewhere).
     await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
   });

@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** um passo num ponto de teleporte visível aos jogadores cuja outra ponta é uma cena pausada mostra "Torre está pausada pelo mestre." no palco; antes só era lido para o leitor de tela.
 - **Corrigido:** em Preparar, **Visão dos jogadores** desenha o contorno por cima das linhas das paredes, por onde a borda quase toda passa; por baixo delas ele sumia e o botão parecia não fazer nada.
 - **Corrigido:** com uma ferramenta da mesa ligada (Régua, Paredes, Névoa, Teleporte), a ferramenta de seleção do board não parece mais apertada também: só uma ferramenta parece ativa.
 - **Corrigido:** numa pasta deste computador (jogo solo) pintar a névoa não pergunta mais se deve esconder dos jogadores a figura do mapa, e nenhum aviso fala disso: não há servidor nem jogador. Só se pergunta numa mesa.

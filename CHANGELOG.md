@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** a step onto a teleport point shown to the players whose other end is a paused scene shows "Tower is paused by the game master." on the stage; it was only read out to a screen reader.
 - **Fixed:** in Prepare, **Players' sight** draws its outline over the walls' lines, where its edge mostly runs; under them it was lost and the switch looked as if it did nothing.
 - **Fixed:** with a table tool on (Ruler, Walls, Fog, Teleport), the board's selection tool no longer looks pressed as well: one tool looks active.
 - **Fixed:** in a folder of this computer (solo play) painting fog no longer asks to hide the map's picture from the players, and no chip warns of it: there is no server and no player. It is asked only at a table.

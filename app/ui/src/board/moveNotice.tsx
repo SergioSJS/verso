@@ -29,7 +29,10 @@ const MODIFIER = /^(Shift|Control|Alt|Meta|CapsLock|Fn)$/;
 
 export function MoveNotice({ said, ms, testId, hush = 0 }: { said: { text: string; n: number }; ms: MoveStrings; testId: string; hush?: number }): JSX.Element {
   const [shown, setShown] = useState(false);
-  const refusal = said.text !== "" && [ms.blocked, ms.paused, ms.refused].includes(said.text);
+  // Any refusal, "Torre está pausada pelo mestre." too (a shown point into
+  // a paused scene; the real table of 2026-11-19: it was told a screen
+  // reader only), in either language.
+  const refusal = isRefusedMoveLine(said.text);
   // What was said before this line was drawn is old: the board's line,
   // drawn again as Play gives way to a tool, never says Play's refusal.
   const first = useRef(said.n);
