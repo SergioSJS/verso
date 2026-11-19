@@ -13,10 +13,14 @@
 // - the quick switcher (⌘P) works in Jogar and opens beside it;
 // - a note dragged from the file tree onto Jogar is asked "Token ou
 //   cartão?" and its token lands on the cell it fell on; ＋ Token puts a
-//   picked note's token at the view's middle; ⌘Z in Jogar takes each back;
+//   picked note's token at the view's middle; ⌘Z in Jogar takes each back,
+//   and so does the Mac's Edit › Undo (its menu item eats the key);
 // - on a phone (390 × 844) the cards are drawn and ＋ Token is behind Mais.
 
 import { test, expect } from "./fixtures.mjs";
+
+/** The host's Edit menu (the Mac's menu bar), as the app's host emits it. */
+const menuEdit = (page, command) => page.evaluate((c) => window.__harness.emit("menu-edit", [window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? "main", c]), command);
 
 const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
 const SCENE = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, grid: GRID } } };
@@ -228,8 +232,12 @@ test.describe("the game master's notes in Jogar", () => {
     await expect(page.getByTestId("board-play-stage")).toBeFocused();
     await app.key("Mod+z");
     await expect.poll(async () => (await cardsOf(page, "Ana.md")).map((x) => x.id)).toEqual([a.id]);
-    await app.key("Mod+z");
+    // The Mac's Edit › Undo, whose item eats ⌘Z before the page hears it
+    // (the real-app round of 2026-11-19): the same step back.
+    await menuEdit(page, "undo");
     await expect.poll(async () => (await cardsOf(page, "Ana.md")).length).toBe(0);
+    await menuEdit(page, "redo");
+    await expect.poll(async () => (await cardsOf(page, "Ana.md")).map((x) => x.id)).toEqual([a.id]);
     await expect(page.getByTestId("board-play")).toBeVisible();
   });
 });

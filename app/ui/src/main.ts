@@ -818,6 +818,17 @@ export function runEditCommand(command: string): void {
     const card = slot?.querySelector<HTMLElement>(".board-card");
     if (card && !card.dispatchEvent(new CustomEvent(CARD_COMMAND, { detail: command, cancelable: true }))) return;
   }
+  // Jogar: its stage takes ⌘Z as its own key (the board's history for who
+  // runs the scene). On the Mac the menu's item eats the key, so the stage
+  // never heard it and a move or a token added in Jogar stayed (the
+  // real-app round of 2026-11-19); the key is given to the stage here.
+  const stage = active instanceof HTMLElement && !field && command !== "select-all" ? active.closest(".board-main[data-playing]")?.querySelector<HTMLElement>(".board-play-stage") : null;
+  if (stage) {
+    stage.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: MAC, ctrlKey: !MAC, shiftKey: command === "redo", bubbles: true, cancelable: true }),
+    );
+    return;
+  }
   if (active instanceof HTMLElement && !field && active.closest(".excalidraw")) {
     const key = command === "select-all" ? "a" : "z";
     active.dispatchEvent(

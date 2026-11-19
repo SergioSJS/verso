@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** em Jogar no Mac, **Editar › Desfazer** (⌘Z) e Refazer desfazem um token movido ou posto em Jogar; o item do menu comia a tecla antes de Jogar ouvi-la.
 - **Corrigido:** a **Janela do jogador** do mestre abre também do app de mesa numa pasta de servidor, no navegador do sistema; antes dizia "O navegador não abriu a janela".
 - **A câmera da mesa, como no Figma:** em Jogar e com qualquer ferramenta da mesa ligada, dois dedos no trackpad movem o mapa, e a pinça, a roda do mouse ou Ctrl/⌘ com a roda aproximam em torno do ponteiro. Segurar **Espaço** e arrastar, ou arrastar com o **botão do meio**, move o mapa em qualquer lugar — também sobre um token ou uma cena, onde antes só funcionava ao lado da cena —, e a mãozinha do board também, com uma ferramenta ligada; segurar Espaço nunca põe uma parede nem um ponto da régua.
 - **Corrigido:** com o zoom bem perto (numa porta), o mapa não desliza mais contra as paredes, a grade e a névoa: no board um mapa ficava uma unidade e meia fora das suas paredes (30 pixels a 2000 %), e em Jogar a grade e as paredes eram desenhadas um quadro depois do mapa. O mapa é desenhado da sua própria imagem inteira em qualquer zoom, nítido em Jogar, e no board assim que a cópia menor seria esticada (um mapa de 1.600 pixels: a partir de 50 %, não mais de 190 %).
