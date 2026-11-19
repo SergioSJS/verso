@@ -463,6 +463,34 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     return { x: at.x, y: at.y, width: t.el.width, height: t.el.height };
   };
   const hasMine = herToken() !== null;
+  // A table player with no token in the scene she plays (the UX review of
+  // 2026-11-19, I6: a dark box and no word): a line on the stage says it,
+  // with the board's view and, when she has one in another scene, her
+  // token there, the camera on it.
+  const mineIn = (sc: PlayScene): Box[] =>
+    tokensIn(elements, sc)
+      .filter((t) => movable(t.el))
+      .map((t) => {
+        const at = mv.placed.get(t.el.id) ?? t.el;
+        return { x: at.x, y: at.y, width: t.el.width, height: t.el.height };
+      });
+  const elsewhere = shown && !hasMine ? scenes.find((sc) => sc.id !== shown.id && mineIn(sc).length > 0) : undefined;
+  const goMine = (sc: PlayScene): void => {
+    const own = mineIn(sc);
+    const box = boundsOf(own);
+    stop();
+    sp?.editing();
+    from.current = box ? { kind: "token", box, side: Math.min(...own.map((b) => Math.min(b.width, b.height))) } : null;
+    setCam(null);
+    setOpen(sc.id);
+  };
+  const alone =
+    shown && !master && !windowed && !hasMine && host.tokens?.seat?.() === "player"
+      ? {
+          text: ps.alone,
+          acts: [...(elsewhere ? [{ label: ps.aloneMine(elsewhere.name), run: () => goMine(elsewhere), testId: "board-play-alone-mine" }] : []), { label: ps.seeBoard, run: close, testId: "board-play-alone-board" }],
+        }
+      : undefined;
   const toMine = (): void => {
     const b = herToken();
     const c = camRef.current;
@@ -713,6 +741,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           panelFor={windowed ? undefined : panelFor}
           onSelect={(id) => api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER })}
           history={master ? history : undefined}
+          alone={alone}
           windowed={windowed?.name}
           moves={{ ms: mv.ms, movable, moveTo: mv.moveTo, step: mv.step, said: mv.said, placed: mv.placed, paused: mv.paused.has(shown.id), onPause: mv.canPause && !windowed ? () => mv.togglePause(shown) : undefined }}
         />

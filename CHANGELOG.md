@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Play:** a table player with no token in the scene is told so on the stage: "You have no token in this scene: you see what the game master shows.", with **See the board** and, when her token is in another scene, **Go to your token in Tower**. It was a dark box with no word.
 - **Fixed:** a teleport lands in one frame: the token, its new scene, the map, the sight and the view centred on the token come together. For a moment it showed the old scene, or a sight with no map under it, then slid across the board. A scene arrived at stays covered until its map and sight are there, then fades in (at once with reduced motion); in solo play, a player's Play, the player window and *Seeing as*.
 - **Fixed:** a table tool's own line (a picked teleport point's description, "That point is not in a scene.") goes when the tool closes; it stood in the status bar into Play.
 - **Fixed:** a switch in a table tool's bar or balloon (*One-way*, *Shown to players*, a door's *Open*) looks on when it is on; on and off looked the same but for the icon. The token's ⋯ menu is wide enough for its size row's **+**.

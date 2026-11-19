@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Jogar:** uma jogadora da mesa sem token na cena é avisada no palco: "Você não tem token nesta cena: você vê o que o mestre mostra.", com **Ver o board** e, quando o token dela está em outra cena, **Ir ao seu token em Torre**. Antes era uma caixa escura sem palavra.
 - **Corrigido:** um teleporte chega num quadro só: o token, a cena nova, o mapa, a visão e a vista centrada no token vêm juntos. Por um instante mostrava a cena antiga, ou uma visão sem mapa por baixo, e depois deslizava pelo board. Uma cena a que se chega fica coberta até o mapa e a visão estarem lá, e então aparece (de uma vez, com movimento reduzido); no jogo solo, no Jogar de uma jogadora, na janela do jogador e em *Vendo como*.
 - **Corrigido:** a linha de uma ferramenta da mesa (a descrição do ponto de teleporte escolhido, "Esse ponto não está numa cena.") some quando a ferramenta fecha; antes ficava na barra de status até dentro de Jogar.
 - **Corrigido:** um interruptor na barra ou no balão de uma ferramenta da mesa (*Só ida*, *Visível aos jogadores*, *Aberta* de uma porta) parece ligado quando está ligado; ligado e desligado eram iguais, menos o ícone. O menu ⋯ do token é largo o bastante para o **+** da linha do tamanho.

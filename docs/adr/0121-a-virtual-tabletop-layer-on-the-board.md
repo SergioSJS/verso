@@ -3347,6 +3347,16 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     A door's line (*Porta aberta.*, *Porta fechada.*, unlocked) is said as a
     finished action's (`doneLine.ts`): the next press or key puts it away.
 
+    **As built (the UX review of 2026-11-19, I6).** *A player with
+    no token in the scene she plays* landed on a dark box with no word (the
+    screen reader alone was told "0 tokens"). A line on the stage now says
+    *"Você não tem token nesta cena: você vê o que o mestre mostra."* /
+    *"You have no token in this scene: you see what the game master
+    shows."*, with *Ver o board* and, when a token of hers stands in
+    another scene, *Ir ao seu token em Torre* (that scene opens, the camera
+    on it); the first-use help about moving her token is not shown with
+    it, and *Meu token* stays hidden as before.
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden

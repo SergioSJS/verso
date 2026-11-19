@@ -123,6 +123,9 @@ export type PlayViewProps = {
   onSelect?: ((id: string | null) => void) | undefined;
   /** The board's undo (false) and redo (true): ⌘Z in Jogar, for who runs the scene. */
   history?: ((redo: boolean) => void) | undefined;
+  /** A table player with no token in this scene (the UX review of
+   *  2026-11-19, I6): the line said on the stage, and its ways out. */
+  alone?: { text: string; acts: { label: string; run: () => void; testId: string }[] } | undefined;
 };
 
 /** The longest a scene arrived at stays covered while its map comes. */
@@ -773,6 +776,18 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         {cam && <PlayPlates toks={toks} cam={cam} host={host} tick={tick} ps={ps} />}
         {p.walls && wallsOn && wallScenes.length > 0 && <DoorButtons ws={p.walls.ws} scenes={wallScenes} watch={watch} onToggle={p.walls.flip} />}
         <div className={`board-play-curtain${covered ? " is-on" : ""}`} aria-hidden="true" data-testid="board-play-curtain" />
+        {p.alone && (
+          <div className="board-play-alone" role="status" data-testid="board-play-alone" onPointerDown={(e) => e.stopPropagation()}>
+            <p>{p.alone.text}</p>
+            <span className="board-play-alone-acts">
+              {p.alone.acts.map((a) => (
+                <button key={a.testId} type="button" onClick={a.run} data-testid={a.testId}>
+                  {a.label}
+                </button>
+              ))}
+            </span>
+          </div>
+        )}
         {w >= BAR_FORMS.icons && (
           <div className="board-play-zoom" role="group" aria-label={ps.zoomGroup} onPointerDown={(e) => e.stopPropagation()}>
             <VttButton icon="zoomIn" label={ps.zoomIn} compact onClick={p.zoom.in} testId="board-play-in" />
@@ -783,7 +798,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       </div>
       {p.seeing?.chip && <div className="board-play-vision">{p.seeing.chip}</div>}
       {panel}
-      {help && (
+      {/* With no token of hers here, the line about hers says what to do instead. */}
+      {help && !p.alone && (
         <p className="board-play-help" role="note" data-testid="board-play-help">
           <span>{master ? ps.helpMaster : ps.help}</span>
           <button

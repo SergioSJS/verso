@@ -55,6 +55,9 @@ const pt = {
   cancel: "Cancelar",
   mine: "Meu token",
   mineTitle: "Leva a câmera até o seu token",
+  // A table player with no token in the scene (the UX review of 2026-11-19, I6).
+  alone: "Você não tem token nesta cena: você vê o que o mestre mostra.",
+  aloneMine: (scene: string) => `Ir ao seu token em ${scene}`,
   fogCoverAll: "Cobrir tudo",
   fogEdit: "Pintar a névoa…",
   fogEditTitle: "Abre o editor da névoa no board (retângulo, polígono, pincel, células); Concluir volta a Jogar",
@@ -137,6 +140,8 @@ const en: typeof pt = {
   cancel: "Cancel",
   mine: "My token",
   mineTitle: "Takes the camera to your token",
+  alone: "You have no token in this scene: you see what the game master shows.",
+  aloneMine: (scene: string) => `Go to your token in ${scene}`,
   fogCoverAll: "Cover all",
   fogEdit: "Paint the fog…",
   fogEditTitle: "Opens the fog editor on the board (rectangle, polygon, brush, cells); Done comes back to Play",
