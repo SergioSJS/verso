@@ -5,9 +5,11 @@
 // The fog drawn over the board (ADR 0121 item 8, step T11a), on the grid's
 // canvas, once per frame and only when the view or the fog changed:
 //
-// - to the game master, his strokes as he painted them, half transparent
-//   (he sees the map under them), hatched and with a light edge so that
-//   what is covered is told from a dark map, on a canvas of the view's size;
+// - to the game master, his strokes as he painted them, a plain dark tint
+//   (he reads the map under them), with an amber edge so that what is
+//   covered is told from a dark map, on a canvas of the view's size. No
+//   diagonal hatch (the maintainer, 2026-11-19: "essas linhas diagonais
+//   infernais, tira essa porra");
 // - to a player, the squares she is served, solid, as one small picture
 //   (a few pixels a square, its edge soft: `softMask.ts`) scaled to the
 //   scene — never a shape per square.
@@ -17,7 +19,7 @@
 // While he drags a stroke (a rectangle, the brush, a polygon's sides) the
 // shape is drawn live under the pointer (the maintainer's test of
 // 2026-11-18: "clico e arrasto e não aparece a pré-seleção"), over his fog
-// as it was: that fog, composed once for the view (hatch and edge), is kept
+// as it was: that fog, composed once for the view (tint and edge), is kept
 // and only copied while the view stays, so a pointer's move redraws no
 // stroke of before ("está meio travado"). The stroke is written on release.
 
@@ -32,12 +34,12 @@ export type FogDrawn =
   | { box: Box; squares: { cols: number; rows: number; step: number; image: CanvasImageSource } | null; own: readonly Box[] };
 
 const FOG = "rgb(28,30,40)";
-/** How opaque the game master's fog is: he sees the map through it — one
- *  fixed strength, the same on the board and in Play (ADR 0121 P0-7). */
-const GM_ALPHA = 0.62;
-/** The game master's fog is told from a dark map by more than its shade:
- *  light diagonal hatching inside, and a light edge round it. */
-const HATCH = "rgba(214,222,255,0.42)";
+/** How opaque the game master's fog is: he reads the map through it — one
+ *  fixed strength, the same on the board and in Play (ADR 0121 P0-7). A
+ *  plain tint, no pattern; 2026-11-19 (it was 0.62, hatched). */
+export const GM_ALPHA = 0.35;
+/** The game master's fog is told from a dark map by its edge: an amber
+ *  line round it. */
 const EDGE = "rgba(251,191,36,0.95)";
 
 let off: HTMLCanvasElement | null = null;
@@ -46,27 +48,6 @@ let rim: HTMLCanvasElement | null = null;
  *  the view, the canvas and the strokes stay (a drag's frames). */
 type Kept = { painted: Painted; key: string; image: HTMLCanvasElement };
 const kept = new WeakMap<HTMLCanvasElement, Map<string, Kept>>();
-let hatch: { dpr: number; pattern: CanvasPattern } | null = null;
-
-/** Diagonal lines every 12 points, as a pattern. */
-function hatchOf(c: CanvasRenderingContext2D, dpr: number): CanvasPattern | null {
-  if (hatch && hatch.dpr === dpr) return hatch.pattern;
-  const n = Math.max(1, Math.round(12 * dpr));
-  const t = document.createElement("canvas");
-  t.width = n;
-  t.height = n;
-  const g = t.getContext("2d");
-  if (!g) return null;
-  g.strokeStyle = HATCH;
-  g.lineWidth = Math.max(1, dpr);
-  g.beginPath();
-  g.moveTo(-1, n + 1);
-  g.lineTo(n + 1, -1);
-  g.stroke();
-  const p = c.createPattern(t, "repeat");
-  if (p) hatch = { dpr, pattern: p };
-  return p;
-}
 
 /** The shape being painted, live (a preview, not his fog yet): the fog's
  *  shade for a cover, a light one for a reveal, and a dashed edge round it. */
@@ -99,17 +80,8 @@ function previewShape(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => n
 }
 
 /** The game master's fog (composed on `mask`) drawn on `ctx`: the veil,
- *  hatched, then a light edge just outside it. */
+ *  one plain tint, then an amber edge just outside it. */
 function gmFog(ctx: CanvasRenderingContext2D, mask: HTMLCanvasElement, dpr: number): void {
-  const m = mask.getContext("2d");
-  const p = m ? hatchOf(m, dpr) : null;
-  if (m && p) {
-    m.save();
-    m.globalCompositeOperation = "source-atop";
-    m.fillStyle = p;
-    m.fillRect(0, 0, mask.width, mask.height);
-    m.restore();
-  }
   ctx.save();
   ctx.globalAlpha = GM_ALPHA;
   ctx.drawImage(mask, 0, 0);

@@ -151,9 +151,11 @@ function patternAt(cols: number, colsOf: Uint8Array, q: number, r: number): numb
 
 /** The fog's colour (fogDraw.ts `FOG`). */
 const RGB = [28, 30, 40] as const;
-/** Explored: half transparent, and a diagonal hatch every `k` pixels. */
-export const DIM = 120;
-export const HATCH = 235;
+/** Explored: one plain half tint, no hatch (the maintainer, 2026-11-19:
+ *  "essas linhas diagonais infernais, tira essa porra"). The map under it
+ *  still reads; it is told from what is unseen (solid) and from what is in
+ *  sight (clear) by how dark it is, not by colour. */
+export const DIM = 128;
 
 /** A pixel as the picture's 32 bits hold it (bytes R, G, B, A in memory). */
 const LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
@@ -163,7 +165,7 @@ export const PX = Array.from({ length: 256 }, (_, a) => px(a));
 /** A viewer's picture: RGBA of `(cols·k + 2) × (rows·k + 2)` pixels, its
  *  edge copied one pixel out. `layer` per square: 0 clear, 1 covered, 2
  *  explored (vision.ts `CLEAR`, `COVERED`, `EXPLORED`). Covered is solid;
- *  explored dimmed with a diagonal hatch (not by colour alone); each edge
+ *  explored one plain tint (`DIM`), the map readable under it; each edge
  *  soft on its clear side. */
 export function softPixels(cols: number, rows: number, layer: Uint8Array, k: number): { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> } {
   const n = cols * rows;
@@ -186,16 +188,8 @@ export function softPixels(cols: number, rows: number, layer: Uint8Array, k: num
   const PH = rows * k + 2;
   const data = new Uint8ClampedArray(PW * PH * 4);
   const out = new Uint32Array(data.buffer);
-  // An explored square's pixels: the hatch runs every k pixels, a square's
-  // side, so each pixel row of explored squares is one pattern.
-  const W = cols * k;
-  const hatchRows: Uint32Array[] = [];
-  for (let y = 0; y < k; y++) {
-    const row = new Uint32Array(W);
-    for (let x = 0; x < W; x++) row[x] = PX[(x + y) % k === 0 ? HATCH : DIM]!;
-    hatchRows.push(row);
-  }
   const solid = PX[255]!;
+  const dim = PX[DIM]!;
   for (let r = 0; r < rows; r++) {
     const base = (r * k + 1) * PW + 1;
     let q = 0;
@@ -203,7 +197,7 @@ export function softPixels(cols: number, rows: number, layer: Uint8Array, k: num
       const i = r * cols + q;
       if (nc[i] !== 1 && (ne === null || ne[i] !== 1)) {
         // A run of squares away from every edge, of one value: written a
-        // pixel row at a time (solid, the explored rows, or left clear).
+        // pixel row at a time (solid, the explored tint, or left clear).
         const kind = cov[i] ? 1 : exp[i] ? 2 : 0;
         let end = q + 1;
         while (end < cols) {
@@ -212,7 +206,7 @@ export function softPixels(cols: number, rows: number, layer: Uint8Array, k: num
           end++;
         }
         if (kind === 1) for (let y = 0; y < k; y++) out.fill(solid, base + y * PW + q * k, base + y * PW + end * k);
-        else if (kind === 2) for (let y = 0; y < k; y++) out.set(hatchRows[y]!.subarray(q * k, end * k), base + y * PW + q * k);
+        else if (kind === 2) for (let y = 0; y < k; y++) out.fill(dim, base + y * PW + q * k, base + y * PW + end * k);
         q = end;
         continue;
       }
@@ -224,7 +218,7 @@ export function softPixels(cols: number, rows: number, layer: Uint8Array, k: num
         for (let x = 0; x < k; x++, j++) {
           const a = pc ? pc[j]! : c0;
           const ev = pe ? pe[j]! : e0;
-          const d = ev === 0 ? 0 : ((ev * ((x + y) % k === 0 ? HATCH : DIM) + 127) / 255) | 0;
+          const d = ev === 0 ? 0 : ((ev * DIM + 127) / 255) | 0;
           out[at + x] = PX[a > d ? a : d]!;
         }
       q++;

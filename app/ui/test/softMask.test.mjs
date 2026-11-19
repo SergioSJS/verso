@@ -2,7 +2,8 @@
 // 2026-11-18: "o raio de visão está todo quadriculado"): what was served
 // covered is never drawn lighter — every pixel of a covered square, and the
 // pixel round it (what smoothing mixes in), stays solid; explored stays at
-// least dimmed, its hatch kept; the feather falls on the clear side only,
+// least dimmed, one plain tint with no hatch (2026-11-19); the feather
+// falls on the clear side only,
 // about a square wide, and clear far from any edge stays clear; a round edge
 // (a token's sight) is drawn round, not stepped.
 
@@ -67,10 +68,9 @@ describe("a viewer's squares drawn soft", () => {
                 const yy = y + dy;
                 if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
                 const v = kind(xx, yy);
-                most = Math.max(most, v === 1 ? 255 : v === 2 ? 120 : 0);
+                most = Math.max(most, v === 1 ? 255 : v === 2 ? soft.DIM : 0);
               }
             assert.ok(a >= most, `seed ${seed} pixel ${x},${y}: ${a} < ${most}`);
-            if (kind(x, y) === 2 && (x + y) % k === 0) assert.ok(a >= 235, `hatch at ${x},${y}: ${a}`);
             // Clear two squares away from anything served covered or explored: clear.
             let far = true;
             const q = Math.floor(x / k);
@@ -89,6 +89,29 @@ describe("a viewer's squares drawn soft", () => {
       }
     });
   }
+
+  test("explored is one plain tint, no diagonal hatch, and covered stays solid (2026-11-19)", () => {
+    for (const k of [4, 2]) {
+      // Explored on the left, covered on the right: far from the edge each
+      // is one value, pixel for pixel.
+      const [cols, rows] = [12, 6];
+      const L = new Uint8Array(cols * rows);
+      for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) L[r * cols + q] = q < 6 ? 2 : 1;
+      const pic = soft.softPixels(cols, rows, L, k);
+      const seen = { explored: new Set(), covered: new Set() };
+      for (let y = 0; y < rows * k; y++)
+        for (let x = 0; x < cols * k; x++) {
+          const q = Math.floor(x / k);
+          if (q < 3) seen.explored.add(alphaOf(pic, x, y));
+          if (q >= 6) seen.covered.add(alphaOf(pic, x, y));
+        }
+      assert.deepEqual([...seen.explored], [soft.DIM], `explored, ${k} pixels a square`);
+      assert.deepEqual([...seen.covered], [255], `covered, ${k} pixels a square`);
+      // Half dark at most: the map reads under it.
+      assert.ok(soft.DIM >= 96 && soft.DIM <= 160, `DIM ${soft.DIM}`);
+    }
+    assert.equal("HATCH" in soft, false, "no hatch value left");
+  });
 
   test("a straight edge fades over about a square, beginning a pixel past it", () => {
     // Covered left of column 5, clear right of it.

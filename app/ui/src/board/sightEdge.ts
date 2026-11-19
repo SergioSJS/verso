@@ -29,7 +29,7 @@
 // Only the pixels near the edge (two squares each side) are looked at, so
 // the cost is the edge's, not the scene's.
 
-import { DIM, HATCH, PX, padEdge } from "./softMask";
+import { DIM, PX, padEdge } from "./softMask";
 
 /** A sight in the raster's squares (`x`, `y` from its corner, a square a
  *  unit): the visibility polygon, its origin, and the range and cone that
@@ -458,7 +458,7 @@ export function straightEdge(pic: { width: number; height: number; data: Uint8Cl
                 look = kind;
               }
             }
-          let a = look === 1 ? 255 : look === 2 ? ((X + Y) % k === 0 ? HATCH : DIM) : 0;
+          let a = look === 1 ? 255 : look === 2 ? DIM : 0;
           if (ringed && !shapes) a = 255;
           else {
             const dQ = Math.min(best[0]!, 1) * (chords.inside(X, Y) ? 1 : -1);

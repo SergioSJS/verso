@@ -8,8 +8,9 @@
 // view asked of the server changes, never per pointer move:
 //
 // - a viewer's squares (a player's served fog, the game master's token
-//   view): covered solid; explored and remembered dimmed **and hatched**;
-//   in sight clear. A few pixels a square, so the hatch reads at any zoom;
+//   view): covered solid; explored and remembered one plain half tint, the
+//   map readable under it (no hatch, 2026-11-19); in sight clear: three
+//   states told apart by how dark they are, not by colour;
 //   each edge drawn soft on its clear side and the picture scaled smoothly
 //   (the maintainer, 2026-11-18: "todo quadriculado"; `softMask.ts`), what
 //   was served covered never lighter;
@@ -50,7 +51,7 @@ function canvas(w: number, h: number): { c: HTMLCanvasElement; g: CanvasRenderin
 const soft = new WeakSet<CanvasImageSource>();
 
 /** The picture of a viewer's squares (see `layerOf`): covered solid,
- *  explored dimmed and hatched, each edge soft on its clear side. */
+ *  explored one plain half tint, each edge soft on its clear side. */
 export function layerImage(cols: number, rows: number, layer: Uint8Array, edge?: { shapes: readonly EdgeShape[] | null }): HTMLCanvasElement | null {
   const k = pixelsOf(cols, rows);
   const pic = softPixels(cols, rows, layer, k);

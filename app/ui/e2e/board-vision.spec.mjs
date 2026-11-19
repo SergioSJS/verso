@@ -5,7 +5,7 @@
 // Token vision (ADR 0121 item 10, step T12), as lesson 20's "Token vision"
 // teaches it, against the harness (the server's answers, with its rules):
 // a player's board draws only what she was served — covered squares solid,
-// explored ones dimmed and hatched, in sight clear, a ghost faded with its
+// explored ones one plain tint (no hatch), in sight clear, a ghost faded with its
 // "last seen" mark — and says it in words; the game master's scene settings
 // write `verso.scene.vision` (a change of who shares sight asked first,
 // saying who gains what), the token's dialog writes `verso.token.vision`,
@@ -97,7 +97,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
     if (size) test.use({ viewport: size, hasTouch: true });
     const phone = size !== null;
 
-    test("a player's board draws covered, explored dimmed and hatched, in sight clear, and a ghost last seen", async ({ app, page }) => {
+    test("a player's board draws covered, explored one plain tint with no hatch, in sight clear, and a ghost last seen", async ({ app, page }) => {
       await furnish(app, "player");
       // As the server serves her the scene: the right half covered, the top
       // left quarter in sight, the bottom left explored; an orc last seen there.
@@ -117,13 +117,14 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(ghost).toContainText(/Visto por último|Last seen/);
       // Not picked nor moved: the pointer passes through it.
       expect(await ghost.evaluate((e) => getComputedStyle(e).pointerEvents)).toBe("none");
-      // Covered solid, in sight clear, explored half dark with a hatch (not colour alone).
+      // Covered solid, in sight clear, explored one plain half tint: no
+      // diagonal hatch (2026-11-19), told by how dark it is.
       await expect.poll(async () => (await alphaAt(page, 325, 75)).mean, { timeout: 8000 }).toBeGreaterThan(250);
       expect((await alphaAt(page, 75, 75)).max).toBeLessThan(60);
       const explored = await alphaAt(page, 75, 325);
       expect(explored.mean).toBeGreaterThan(90);
       expect(explored.mean).toBeLessThan(245);
-      expect(explored.max - explored.min).toBeGreaterThan(40);
+      expect(explored.max - explored.min).toBeLessThan(12);
       // Her words, made only of what was served.
       await expect(page.getByTestId("board-fog-status")).toContainText(/Visto por último: Orc|Last seen: Orc/);
       await expect(page.getByTestId("board-fog-status")).toContainText(/à vista Heroin|in sight Heroin/);
