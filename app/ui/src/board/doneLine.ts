@@ -54,3 +54,22 @@ export function isDoneLine(text: string): boolean {
 export function putAwayDone(status: { textContent: string | null } | null): void {
   if (status && isDoneLine(status.textContent ?? "")) status.textContent = "";
 }
+
+/** The line a table tool said last while open (a picked teleport point's
+ *  description, "Esse ponto não está numa cena."): it belongs to the tool,
+ *  so the tool's closing puts it away. Both stood in the status bar long
+ *  after Concluir, into Jogar (the real-app round of 2026-11-19). */
+let toolSaid = "";
+
+/** Say a tool's own line: put away when the tool closes (`toolClosed`). */
+export function sayTool(status: (text: string) => void, text: string): void {
+  toolSaid = text;
+  status(text);
+}
+
+/** A tool closed: its last line put away if the status bar still shows it
+ *  (any later words stay). */
+export function toolClosed(status: { textContent: string | null } | null): void {
+  if (status && toolSaid !== "" && status.textContent === toolSaid) status.textContent = "";
+  toolSaid = "";
+}

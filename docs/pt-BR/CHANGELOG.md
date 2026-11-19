@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** a linha de uma ferramenta da mesa (a descrição do ponto de teleporte escolhido, "Esse ponto não está numa cena.") some quando a ferramenta fecha; antes ficava na barra de status até dentro de Jogar.
 - **Corrigido:** um interruptor na barra ou no balão de uma ferramenta da mesa (*Só ida*, *Visível aos jogadores*, *Aberta* de uma porta) parece ligado quando está ligado; ligado e desligado eram iguais, menos o ícone. O menu ⋯ do token é largo o bastante para o **+** da linha do tamanho.
 - **Jogar:** um token que vai para outra cena é dito como "Ana chegou à cena Torre"; antes faltava a crase ("chegou a Torre").
 - **Corrigido:** em Jogar no Mac, **Editar › Desfazer** (⌘Z) e Refazer desfazem um token movido ou posto em Jogar; o item do menu comia a tecla antes de Jogar ouvi-la.

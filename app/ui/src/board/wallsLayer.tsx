@@ -26,6 +26,7 @@ import type { ViewNow } from "./sceneDraw";
 import type { EditorLook } from "./wallsDraw";
 import { type Hint, type WallStrings } from "./wallsStrings";
 import { ICO } from "./tools";
+import { sayTool, toolClosed } from "./doneLine";
 
 /** A scene the editor can edit: its walls as the file holds them. */
 export type WallScene = { id: string; name: string; box: Box; grid: Grid | null; walls: Walls };
@@ -80,12 +81,13 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
   };
   const say = (t: string): void => {
     setSaid(t);
-    status(t);
+    sayTool(status, t);
   };
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
     setUi({});
     return () => {
+      toolClosed(document.getElementById("status"));
       look.current = { scene: null, picked: null, end: null, cursor: null, preview: [], ghost: null };
       paint();
     };

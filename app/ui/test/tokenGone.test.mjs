@@ -147,3 +147,26 @@ describe("A new token's public picture (the gate of 2026-11-18: Bia seen as \"B\
     assert.deepEqual(await newTokenFor({ ...host, tokens: undefined }, "Mundo/Bia.md"), { size: 1, rest: {} });
   });
 });
+
+// A table tool's own line goes when the tool closes (the real-app round of
+// 2026-11-19: a teleport point's description and the walls' "Esse ponto não
+// está numa cena." stood into Jogar).
+describe("a tool's own line", () => {
+  test("put away when the tool closes, if the bar still shows it", () => {
+    let shown = "";
+    done.sayTool((t) => (shown = t), "Esse ponto não está numa cena.");
+    const b = { textContent: shown };
+    done.toolClosed(b);
+    assert.equal(b.textContent, "");
+  });
+  test("later words stay; a second close changes nothing", () => {
+    done.sayTool(() => undefined, "Ponto de teleporte: ida e volta, visível aos jogadores");
+    const b = { textContent: "Salvo." };
+    done.toolClosed(b);
+    assert.equal(b.textContent, "Salvo.");
+    const c = { textContent: "Ponto de teleporte: ida e volta, visível aos jogadores" };
+    done.toolClosed(c);
+    assert.equal(c.textContent, "Ponto de teleporte: ida e volta, visível aos jogadores");
+    done.toolClosed(null);
+  });
+});

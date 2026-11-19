@@ -27,6 +27,7 @@ import { type TpLook, TP_RADIUS } from "./teleportDraw";
 import { type TeleportStrings } from "./teleportStrings";
 import { ICO } from "./tools";
 import { Ico } from "./vttUi";
+import { sayTool, toolClosed } from "./doneLine";
 
 /** How near a click must be to a point, in screen pixels (past its disc). */
 const REACH_PX = TP_RADIUS + 6;
@@ -77,11 +78,12 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
   };
   const say = (t: string): void => {
     setSaid(t);
-    status(t);
+    sayTool(status, t);
   };
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
     setUi({});
+    return () => toolClosed(document.getElementById("status"));
   }, []);
   // A point picked that went (removed, undone): let go.
   useEffect(() => {

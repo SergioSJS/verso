@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** a table tool's own line (a picked teleport point's description, "That point is not in a scene.") goes when the tool closes; it stood in the status bar into Play.
 - **Fixed:** a switch in a table tool's bar or balloon (*One-way*, *Shown to players*, a door's *Open*) looks on when it is on; on and off looked the same but for the icon. The token's ⋯ menu is wide enough for its size row's **+**.
 - **Play:** a token that goes to another scene is said as "Ana arrived in the scene Tower" ("Ana chegou à cena Torre"); the Portuguese line missed its crase.
 - **Fixed:** in Play on the Mac, **Edit › Undo** (⌘Z) and Redo take back a token moved or added in Play; the menu's item ate the key before Play heard it.
