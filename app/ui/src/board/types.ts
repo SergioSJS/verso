@@ -63,7 +63,7 @@ export type BoardRoomLink = {
   /** A token of the person's own moved to `e`'s place (ADR 0121 T10): put
    *  into the room at once, even by one who only sees the board, and judged
    *  there; the answer once the room has it. */
-  moveToken?: (e: El) => Promise<import("./tokenMove").MoveAnswer>;
+  moveToken?: (e: El, back?: boolean) => Promise<import("./tokenMove").MoveAnswer>;
   /** Whether this window only sees the board (a read-only shadow). */
   readonly reader?: boolean;
   /** The scenes one who only sees the board may annotate in now (ADR 0121

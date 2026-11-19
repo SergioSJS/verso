@@ -24,6 +24,15 @@ const pt = {
   moveHelp: "Setas ou W A S D movem uma casa; num mapa hexagonal Q E Z C vão às casas inclinadas e Shift escolhe a outra de duas. Esc solta o token.",
   moved: (name: string) => `${name} movido.`,
   pauseFailed: "Não foi possível pausar ou continuar a cena agora.",
+  undoBlocked: "Não deu para desfazer: o caminho de volta está fechado.",
+  undoPaused: "Não deu para desfazer: o mestre pausou a cena.",
+  undoRefused: "A mesa recusou desfazer o movimento.",
+  undoneMove: (name: string) => `Desfeito: ${name} voltou.`,
+  redoneMove: (name: string) => `Refeito: ${name} foi de novo.`,
+  undo: "Desfazer",
+  undoTitle: "Desfaz o seu último movimento de token",
+  redo: "Refazer",
+  redoTitle: "Refaz o movimento desfeito",
 };
 
 const en: typeof pt = {
@@ -44,6 +53,15 @@ const en: typeof pt = {
   moveHelp: "Arrows or W A S D move one cell; on a hex map Q E Z C reach the slanted cells and Shift picks the other of two. Esc lets the token go.",
   moved: (name) => `${name} moved.`,
   pauseFailed: "The scene could not be paused or resumed now.",
+  undoBlocked: "Could not undo: the way back is shut.",
+  undoPaused: "Could not undo: the game master paused the scene.",
+  undoRefused: "The table refused to undo the move.",
+  undoneMove: (name) => `Undone: ${name} went back.`,
+  redoneMove: (name) => `Redone: ${name} went again.`,
+  undo: "Undo",
+  undoTitle: "Undoes your last token move",
+  redo: "Redo",
+  redoTitle: "Redoes the move you undid",
 };
 
 export type MoveStrings = typeof pt;

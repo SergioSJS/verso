@@ -19,8 +19,21 @@
 // walls as a player's (moveJudge.ts; the doors as the table plays them, the
 // scene's bounds), unless he holds Alt or turns "Mover livre" on
 // (moveFree.ts); on the board his moves stay free. A move that ends on a
-// teleport point lands at its pair (teleports.ts), one step of the board's
-// history. A player's move is the server's to judge and to teleport.
+// teleport point lands at its pair (teleports.ts). A player's move is the
+// server's to judge and to teleport.
+//
+// ⌘Z takes back this window's own last move (the maintainer's decision of
+// 2026-11-19), never another person's: each move taken (the room's "ok",
+// or at once where no room judges) is kept in the board's one order of
+// undo (`undoOrder.ts`, run by `useUndo.ts`), out of Excalidraw's history.
+// Its undo is a move back to where the token stood, sent as any move: a
+// player's is judged by the room (the room's `back:` fact, which lets her
+// teleport's undo cross back and never fires a point), refused with words
+// if a door shut since or the scene is paused; the game master's judged
+// move (Jogar) is judged here as it was made, his free ones (Preparar,
+// Alt, Mover livre) go back freely; an undo never fires a teleport. An
+// entry whose token another person moved since is dropped. The explored
+// memory is never taken back: an undo is a move.
 
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -36,6 +49,7 @@ import { tokenNote, tokenOf } from "./token";
 import { type TpScene, moveFar, pointsOf } from "./teleports";
 import { type MoveAnswer, MoveQueue, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
+import { type OwnMove, type Pt, UndoOrder, samePt } from "./undoOrder";
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -72,7 +86,23 @@ export type Moves = {
   /** The token this window moved in the last few seconds (a view follows
    *  it through a teleport; a move of someone else's later is not his). */
   lastMoved: () => string | null;
+  /** ⌘Z's one order: this window's own moves among the board's steps. */
+  order: UndoOrder;
+  /** A move of this window's own taken back (`redo` false) or given again:
+   *  whether it was done. */
+  replay: (m: OwnMove, redo: boolean) => Promise<boolean>;
+  /** Whether the move's token stands where this window left it (`redo`:
+   *  where its undo left it): nobody moved it since. */
+  stands: (m: OwnMove, redo: boolean) => boolean;
+  /** Told when the moves waiting to be taken back change (the buttons). */
+  changed: { current: () => void };
 };
+
+/** What a move is to the order: a new one, an undo of `m`, or a redo of it. */
+type Replay = { kind: "new" } | { kind: "back" | "again"; move: OwnMove };
+const NEW: Replay = { kind: "new" };
+/** How long after a move the room's landing elsewhere is its teleport's. */
+const LANDS_MS = 5000;
 
 type Played = JudgeScene & TpScene;
 
@@ -216,14 +246,44 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       const next = new Map(was);
       for (const e of elements) {
         const p = next.get(e.id);
-        if (p && releases(p, e)) next.delete(e.id);
+        if (!p || !releases(p, e)) continue;
+        next.delete(e.id);
+        // Put elsewhere by the room just after her move: its teleport's
+        // landing, where her undo starts from.
+        if (e.x !== p.x || e.y !== p.y) landed(e.id, { x: p.x, y: p.y }, { x: e.x, y: e.y });
       }
       return next.size === was.size ? was : next;
     });
   }, [elements]);
+
+  // ⌘Z's order, and the landings the room made of this window's moves.
+  const order = useRef<UndoOrder | null>(null);
+  order.current ??= new UndoOrder();
+  const changed = useRef<() => void>(() => {});
+  const landings = useRef(new Map<string, { asked: Pt; at: Pt; t: number }>());
+  /** The room landed the token `id` asked to `asked` at `at` (a teleport):
+   *  her move's entry ends there, and its way back starts from the point. */
+  const landed = (id: string, asked: Pt, at: Pt): void => {
+    if (order.current?.landed(id, asked, at)) return;
+    landings.current.set(id, { asked, at, t: performance.now() });
+  };
+  /** A move of this window's own, taken: into the order. */
+  const kept = (m: OwnMove): void => {
+    const l = landings.current.get(m.id);
+    landings.current.delete(m.id);
+    const move = l && !m.via && samePt(l.asked, m.to) && performance.now() - l.t < LANDS_MS ? { ...m, to: l.at, via: l.asked } : m;
+    order.current?.own(move);
+    changed.current();
+  };
+  /** Whether the refusal told now is of an undo or a redo (its words). */
+  const replaying = useRef(false);
   const told = (a: MoveAnswer): void => {
     // Refused: the token is where the room has it, as drawn.
     setPlaced(new Map());
+    if (replaying.current) {
+      replaying.current = false;
+      return say(a === "blocked" ? ms.undoBlocked : a === "paused" || a.startsWith("there:") ? ms.undoPaused : ms.undoRefused);
+    }
     if (a.startsWith("there:")) {
       // A shown point's far end paused: its scene by the name this window has.
       const id = a.slice("there:".length);
@@ -248,9 +308,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
    *  room, onto the board as any edit of the game master's. A master's move
    *  is judged here when `judged` (Jogar, not free), and lands at the pair
    *  of a teleport point it ends on. */
-  const send = (id: string, at: (e: El) => { x: number; y: number } | null, judged: boolean): Promise<MoveAnswer> | null => {
+  const send = (id: string, at: (e: El) => { x: number; y: number } | null, judged: boolean, replay: Replay = NEW): Promise<MoveAnswer> | null => {
     const a = api.current;
     if (!a) return null;
+    replaying.current = replay.kind !== "new";
     const all = a.getSceneElementsIncludingDeleted();
     const cur = all.find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined;
     if (!cur || !movable(cur)) return null;
@@ -259,22 +320,31 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     if (!master && scene && pausedRef.current.has(scene.id)) return answer(id, Promise.resolve("paused"));
     let to = at(cur);
     if (!to || (to.x === cur.x && to.y === cur.y)) return null;
+    let via: Pt | null = null;
     if (master) {
       const scenes = scenesOf(all as unknown as readonly El[]);
       const from: Rect = [cur.x, cur.y, cur.x + cur.width, cur.y + cur.height];
       const box: Rect = [to.x, to.y, to.x + cur.width, to.y + cur.height];
+      // An undo of a teleport is judged from the point it stepped onto,
+      // in the scene it left; any other from where the token stands.
+      const back = replay.kind === "back" ? replay.move.via : null;
+      const start: Rect = back ? [back.x, back.y, back.x + cur.width, back.y + cur.height] : from;
       // A token in no scene is his to place anywhere.
-      if (judged && sceneAt(scenes, from)) {
+      if (judged && sceneAt(scenes, start)) {
         const doors = doorsRef.current;
-        const j = judgeMove(scenes, from, box, { door: (s, w) => doors.get(doorKey(s, w)), paused: () => false });
+        const j = judgeMove(scenes, start, box, { door: (s, w) => doors.get(doorKey(s, w)), paused: () => false });
         if (j !== "ok") return answer(id, Promise.resolve("blocked"));
       }
       // Only a judged move teleports (a Jogar move under walls): a nudge in
       // Preparar, an Alt-drag or Mover livre sets the token down on the
       // point (the gate of 2026-11-18). Its far end paused: as the server.
-      const far = moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s));
+      // An undo never fires a point.
+      const far = replay.kind === "back" ? null : moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s));
       if (far?.kind === "paused") return answer(id, Promise.resolve<MoveAnswer>(`there:${far.scene}`));
-      if (far?.kind === "lands") to = { x: far.rect[0], y: far.rect[1] };
+      if (far?.kind === "lands") {
+        via = { x: to.x, y: to.y };
+        to = { x: far.rect[0], y: far.rect[1] };
+      }
     }
     const dest = to;
     last.current = { id, at: performance.now() };
@@ -290,10 +360,36 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       const from = prior ? [...before, [prior.x, prior.y] as [number, number], ...prior.before] : before;
       return new Map(was).set(id, { x: dest.x, y: dest.y, version: versionOf(next), before: from.slice(0, 8) });
     });
-    const asked = host.room?.moveToken ? host.room.moveToken(next) : null;
+    const asked = host.room?.moveToken ? host.room.moveToken(next, !master && replay.kind === "back") : null;
     if (!asked && touched) touched.current = true;
-    a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: asked ? CaptureUpdateAction.NEVER : CaptureUpdateAction.IMMEDIATELY });
-    return answer(id, asked ?? Promise.resolve<MoveAnswer>("ok"));
+    // Never into the board's own history: ⌘Z takes it back from the order.
+    a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+    const p = answer(id, asked ?? Promise.resolve<MoveAnswer>("ok"));
+    if (replay.kind === "new") void p.then((r) => r === "ok" && kept({ id, from: { x: cur.x, y: cur.y }, to: dest, via, judged }));
+    return p;
+  };
+
+  /** A move of this window's own taken back, or given again: its token to
+   *  where it stood (an undo) or to where it went (a redo; a teleport's
+   *  redo steps onto its point again), after the moves waiting. */
+  const replay = (m: OwnMove, redo: boolean): Promise<boolean> =>
+    new Promise((done) => {
+      const target = redo ? (m.via ?? m.to) : m.from;
+      queue.current?.push(() => {
+        const p = send(m.id, () => target, m.judged, { kind: redo ? "again" : "back", move: m });
+        if (!p) {
+          replaying.current = false;
+          done(false);
+          return null;
+        }
+        void p.then((r) => done(r === "ok"), () => done(false));
+        return p;
+      });
+    });
+  /** Whether nobody moved the move's token since this window left it. */
+  const stands = (m: OwnMove, redo: boolean): boolean => {
+    const e = api.current?.getSceneElements().find((x) => x.id === m.id);
+    return !!e && !e.isDeleted && samePt({ x: e.x, y: e.y }, redo ? m.from : m.to);
   };
 
   /** Whether the game master's moves in Jogar are judged by the walls now. */
@@ -342,5 +438,20 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     return () => at.removeEventListener("keydown", onKey, true);
   }, [api, container]);
 
-  return { ms, paused, canPause, togglePause, said, movable, moveTo, step, placed, lastMoved: () => (last.current && performance.now() - last.current.at < LAST_MS ? last.current.id : null) };
+  return {
+    ms,
+    paused,
+    canPause,
+    togglePause,
+    said,
+    movable,
+    moveTo,
+    step,
+    placed,
+    lastMoved: () => (last.current && performance.now() - last.current.at < LAST_MS ? last.current.id : null),
+    order: order.current,
+    replay,
+    stands,
+    changed,
+  };
 }

@@ -32,6 +32,8 @@ export type BarEntry = {
   pressed?: boolean | undefined;
   /** A state to see at once (the scene paused). */
   alert?: boolean;
+  /** Shown, not usable now (nothing to undo): the bar keeps its order. */
+  disabled?: boolean;
   testId: string;
 };
 

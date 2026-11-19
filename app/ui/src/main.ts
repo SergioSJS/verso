@@ -845,6 +845,12 @@ export function runEditCommand(command: string): void {
   }
   // The focus in the file tree or nowhere, after a move: ⌘Z takes the move back.
   if (!field && takeBackMove(command)) return;
+  // The focus left on the page with a board in front (a dialog closed, a
+  // tool's "Concluído"): the board's undo answers (`board/useUndo.ts`).
+  if (!field && command !== "select-all" && (!active || active === document.body) && layout().activeLeaf?.kind === "board") {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: MAC, ctrlKey: !MAC, shiftKey: command === "redo", bubbles: true, cancelable: true }));
+    return;
+  }
   // The focus on a button, a box or nothing, and a note in Editar or
   // Fonte in view: its editor takes the command. The web view's own Undo
   // knows nothing of the editor's history and rewrites its lines behind

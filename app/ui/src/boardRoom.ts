@@ -617,8 +617,11 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
    *  room at once — by one who only sees the board too, whose window sends
    *  nothing else — and judged there (the walls, the doors, the bounds, the
    *  pause). The answer once the room has it: a refusal takes the room's
-   *  state in again, in place, as any. */
-  moveToken(e: El): Promise<MoveAnswer> {
+   *  state in again, in place, as any. `back`: the move is her undo of her
+   *  last move of that token (the decision of 2026-11-19), said to the room
+   *  by the fact `back:<client>` in the same change — a teleport's undo
+   *  crosses back, and an undo never fires a point (`board_undo.rs`). */
+  moveToken(e: El, back = false): Promise<MoveAnswer> {
     if (!this.open || this.rejoining) return Promise.resolve("refused");
     return new Promise((done) => {
       this.moveWaiters.push(done);
@@ -631,6 +634,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
           this.known.set(e.id, rankOf(e));
           this.sentIds.add(e.id);
           this.meta.set(`edit:${this.doc.clientID}`, ++this.edits);
+          if (back) this.meta.set(`back:${this.doc.clientID}`, `${e.id}\n${this.edits}`);
         }, LOCAL);
       } finally {
         this.movesAlone = false;

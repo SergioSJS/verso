@@ -33,6 +33,7 @@ import { MoveNotice } from "./moveNotice";
 import { BoardIcon, ICO } from "./tools";
 import { type BoardHost, type BoardVerb } from "./types";
 import { useMoves } from "./useMoves";
+import { useUndo } from "./useUndo";
 import { nodeData } from "./model";
 import { sceneOf } from "./scene";
 import { visionOf } from "./vision";
@@ -108,6 +109,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   // Tokens moved by keys and drops, and the scene's pause (ADR 0121 T10):
   // the player window moves nothing.
   const mv = useMoves({ api, host, scenes, elements, master, container: windowed ? undefined : container, touched });
+  // ⌘Z: the board's steps and this window's own moves, one order (the decision of 2026-11-19).
+  const undo = useUndo({ api, container: windowed ? undefined : container, mv, master });
   const movable = windowed ? () => false : mv.movable;
   const [open, setOpen] = useState<string | null>(null);
   // Explorar (solo play, ADR 0121 item 10, 2026-11-18): on by default.
@@ -653,6 +656,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         sheet={phone}
         modes={{ ...modes, play: () => undefined }}
         mine={hasMine ? { label: ps.mine, title: ps.mineTitle, run: toMine } : undefined}
+        undo={!master ? { label: mv.ms.undo, title: mv.ms.undoTitle, run: () => undo.run(false), off: !undo.can.undo } : undefined}
         ruler={runs && b?.ruler ? { label: ss.ruler, title: ps.rulerPlay, on: false, run: () => toolFrom("ruler", shown.id) } : undefined}
         walls={runs && b?.walls ? { label: ss.barWalls, title: ps.wallsEditPlay, on: false, run: () => toolFrom("walls", shown.id) } : undefined}
         fog={runs && sp.fog ? { label: ss.barFog, title: ps.fogEditTitle, on: false, run: () => toolFrom("fog", shown.id) } : undefined}

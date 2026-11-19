@@ -15,7 +15,8 @@
 //            a time, each its own small bar under this one while open
 //   switches the walls shown, the players' sight, the pause, Explorar:
 //            on or off, said by the icon pressed, never by changing words
-//   session  Trazer todos · Chamar todos · Janela do jogador · in Jogar
+//   session  (a player: Meu token · Desfazer, her last move taken back)
+//            Trazer todos · Chamar todos · Janela do jogador · in Jogar
 //            ＋ Token (a note picked, its token at the view's middle;
 //            2026-11-18, last so the others keep their place) · ⋯
 // The game master's line of where the players are sits between the title
@@ -57,6 +58,8 @@ export type PlayBarProps = {
   modes?: { play: () => void; prepare: () => void; player?: boolean } | undefined;
   /** "Meu token": the camera to the viewer's own token (Play, a player). */
   mine?: Act | undefined;
+  /** Her own last token move taken back (a player; the phone has no ⌘Z). */
+  undo?: (Act & { off: boolean }) | undefined;
   /** The tools, one at a time. */
   ruler?: Toggle | undefined;
   walls?: Toggle | undefined;
@@ -157,6 +160,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   sw("pause", p.pause, { d: ICO.pause }, `${pre}-pause`, true);
   sw("explore", p.explore, { icon: "compass" }, `${pre}-explore`);
   if (p.mine) entries.push({ id: "mine", group: "session", d: ICO.bring, label: p.mine.label, desc: p.mine.title, run: p.mine.run, testId: "board-play-mine" });
+  if (p.undo) entries.push({ id: "undo", group: "session", icon: "undo", label: p.undo.label, desc: p.undo.title, run: p.undo.run, disabled: p.undo.off, testId: "board-play-undo" });
   if (p.bring) entries.push({ id: "bring", group: "session", d: ICO.bring, label: p.bring.label, desc: p.bring.title, run: p.bring.run, testId: `${pre}-bring` });
   if (p.callAll) entries.push({ id: "callAll", group: "session", icon: "bell", label: p.callAll.label, desc: p.callAll.title, run: p.callAll.run, testId: `${pre}-call-all` });
   if (p.window) entries.push({ id: "window", group: "session", d: ICO.window, label: p.window.label, desc: p.window.title, run: p.window.run, testId: `${pre}-window` });
@@ -205,6 +209,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
       className={`tbar-btn is-${e.group}${e.alert ? " is-alert" : ""}`}
       aria-label={e.label}
       aria-pressed={e.pressed === undefined ? undefined : e.pressed}
+      disabled={e.disabled}
       onClick={e.run}
       data-testid={e.testId}
       data-group={e.group}
