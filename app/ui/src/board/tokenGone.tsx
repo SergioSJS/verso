@@ -105,6 +105,13 @@ export function takeUndo(now = performance.now()): boolean {
   return true;
 }
 
+/** An undo asked that changed nothing (nothing to take back, a move back
+ *  refused): no later change is its. */
+export function forgetUndo(): void {
+  undoneAt = -Infinity;
+  noticeAt = -Infinity;
+}
+
 /** How long the line stays, unless the pointer or the focus holds it. */
 export const GONE_MS = 8000;
 
@@ -139,11 +146,15 @@ export function useTokenGone({ api, elements, nameOf, master, lang, status, touc
     if (!before) return;
     // The elements changed just after an undo or a redo: its notice, in
     // place of the status bar's line (a finished action's said before).
-    const notice = prior !== stamped.current ? takeNotice() : null;
+    const changed = prior !== stamped.current;
+    const notice = changed ? takeNotice() : null;
+    // The first change after an undo is that undo's, whatever it changed:
+    // a token taken away by a later press is not (the audit of 2026-11-19:
+    // a removal within 1.5 s of an undo was said "Desfeito").
+    const undone = changed && takeUndo();
     const out = goneTokens(before, elements);
     // Tokens taken away just after an undo: that undo's.
     if (out.ids.length > 0 && master) {
-      const undone = takeUndo();
       setGone(undone ? { ...out, undone: true } : out);
       if (undone) sayDone(statusRef.current, ds.undone(out.names));
       else if (notice) sayDone(statusRef.current, notice === "redo" ? ds.redone : ds.undoneAny);
