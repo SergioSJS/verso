@@ -131,9 +131,17 @@ async function network(page) {
       ws.close();
       return;
     }
-    ws.connectToServer();
+    const server = ws.connectToServer();
     live.add(ws);
-    ws.onClose(() => live.delete(ws));
+    // A handler of the page's close turns Playwright's forwarding of it
+    // off: the server's side is closed here too, or each socket the page
+    // closed (every `device` call's) stayed open on the server until its
+    // pings went unanswered, and the account's 32 places filled ("a
+    // connection refused: account … holds 32 already", 2026-11-18).
+    ws.onClose(() => {
+      live.delete(ws);
+      void server.close().catch(() => undefined);
+    });
   });
   return {
     async off() {
@@ -377,7 +385,7 @@ test("a folder kept opens with no network, is edited there, and goes up when the
   expect(errors).toEqual([]);
 });
 
-test("a note both sides appended to is joined; one both changed is kept as a copy, both listed", async ({ page, browser }, info) => {
+test("a note both sides appended to is joined; one both changed is merged with the block changed on both marked in it, and listed", async ({ page, browser }, info) => {
   chromiumOnly();
   test.setTimeout(240_000);
   const errors = watch(page);
@@ -405,15 +413,20 @@ test("a note both sides appended to is joined; one both changed is kept as a cop
   await net.on();
   // Appends joined — the server's tail first — by sync's rule.
   await expect.poll(async () => read(page, folder, "diario.md"), { timeout: 90_000 }).toBe("# Dia\nde fora\nde dentro\n");
-  // The other: the server's keeps the name, this device's is the copy, and
-  // both are on the server.
-  await expect.poll(async () => (await listing(page, folder)).some((p) => /^plano \(conflito, .+\)\.md$/.test(p)), { timeout: 90_000 }).toBe(true);
-  expect(await read(page, folder, "plano.md")).toBe("plano reescrito la\n");
-  const copy = (await listing(page, folder)).find((p) => /^plano \(conflito, /.test(p));
-  expect(await read(page, folder, copy)).toBe("plano reescrito aqui\n");
-  // The settings list the conflict, with the choice to the person.
+  // The other, its one block changed on both sides: merged by block, with
+  // no copy; that block is one `[!conflict]` callout in the note, the
+  // server's version first (ADR 0122 Q4 (b), decided 2026-11-15, its format
+  // 2026-11-16; the browser's since b95a12d1). This test still expected the
+  // copy of before.
+  await expect
+    .poll(async () => read(page, folder, "plano.md"), { timeout: 90_000 })
+    .toMatch(/^> \[!conflict\] [^\n]+\n> \*\*No servidor\*\*\n>\n> plano reescrito la\n>\n> \*\*Neste aparelho[^\n]*\*\*\n>\n> plano reescrito aqui\n$/);
+  expect((await listing(page, folder)).filter((p) => /^plano \(conflito, /.test(p))).toEqual([]);
+  // The settings list the merge and its marked block, with the undo to the person.
   const section = await offlineSettings(page);
-  await expect(section.locator(".sync-item", { hasText: "plano" })).toBeVisible({ timeout: 30_000 });
+  const merge = section.locator(".sync-merge", { hasText: "plano.md" });
+  await expect(merge).toBeVisible({ timeout: 30_000 });
+  await expect(merge.locator(".sync-merge-conflict")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
