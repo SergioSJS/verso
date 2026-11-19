@@ -179,6 +179,40 @@ test("Ctrl+Shift+C copies the selection on Windows and Linux, and the shell neve
   expect(await screen(page)).not.toContain("^C");
 });
 
+// The Windows round of 2026-11-19: in a narrow pane the status bar read
+// "O termina…", the exit code cut off. The line wraps: all of it is there.
+test("in a narrow pane the terminal's exit message is whole in the status bar", async ({ app, page }) => {
+  await withSwitch(page);
+  await page.setViewportSize({ width: 770, height: 700 });
+  await app.open();
+  // Both side bars open: the status bar's room is the middle column's.
+  await page.evaluate(() => document.body.classList.remove("no-side", "no-right"));
+  await app.command("Novo terminal");
+  await expect.poll(() => screen(page)).toContain("$ ");
+  await page.keyboard.type("exit");
+  await page.keyboard.press("Enter");
+  const status = page.locator("#status");
+  await expect(status).toHaveText("O terminal terminou (código 0).");
+  const fit = await status.evaluate((el) => {
+    const bar = el.closest(".status-bar").getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    // Laid out on one line, the sentence would need this much room.
+    const probe = el.cloneNode(true);
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;width:auto";
+    el.parentElement.append(probe);
+    const oneLine = probe.getBoundingClientRect().width;
+    probe.remove();
+    return { cut: el.scrollWidth > el.clientWidth + 1, inside: box.top >= bar.top - 1 && box.bottom <= bar.bottom + 1, width: Math.round(bar.width), room: Math.round(box.width), oneLine: Math.round(oneLine) };
+  });
+  // The pane is narrow indeed: the sentence does not fit on one line.
+  expect(fit.oneLine).toBeGreaterThan(fit.room);
+  test.info().annotations.push({ type: "status bar", description: `${fit.width}px` });
+  expect(fit.cut).toBe(false);
+  expect(fit.inside).toBe(true);
+  // The bar's toggles stay where they were: the way back to the side bars.
+  await expect(page.locator("#toggle-right")).toBeInViewport();
+});
+
 test("the AI tools: asked on a click, a found one starts in a new terminal, an absent one opens its install page", async ({ app, page }) => {
   await withSwitch(page);
   await app.open();
