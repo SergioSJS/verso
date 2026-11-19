@@ -203,15 +203,15 @@ test("with a table tool on, Excalidraw's selection tool no longer looks active: 
 test("with each tool on, the wheel zooms the board about the pointer, alone or with Ctrl or ⌘, as Play does; with none, it pans", async ({ app, page }) => {
   await furnish(app);
   // What the browser sent (decided 2026-11-18, "como Figma": a trackpad's
-  // two fingers pan; Playwright's WebKit sends a plain wheel with a
-  // trackpad's fields, wheelDeltaY = −3 × deltaY).
+  // two fingers pan; boardNav.ts `fromTrackpad`: a notch is a multiple of
+  // 120 in wheelDeltaY, 2026-11-19).
   await page.evaluate(() => window.addEventListener("wheel", (e) => (window.__lastWheel = { dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode, w: e.wheelDeltaY }), true));
   const fromPad = () =>
     page.evaluate(() => {
       const e = window.__lastWheel;
       if (!e || e.mode !== 0) return false;
       if (e.dx !== 0) return true;
-      if (typeof e.w === "number" && e.w !== 0) return e.w === -3 * e.dy || e.w % 120 !== 0;
+      if (typeof e.w === "number" && e.w !== 0) return e.w % 120 !== 0;
       return !Number.isInteger(e.dy) || Math.abs(e.dy) < 4;
     });
   const at = await page.locator(".excalidraw").boundingBox();
@@ -284,6 +284,61 @@ test("with each tool on, the wheel zooms the board about the pointer, alone or w
     }
     await expect.poll(() => stage.getAttribute("data-zoom"), { message: `Play ${key}` }).not.toBe(was);
   }
+});
+
+test("when the Mac's system says who turned the wheel, a mouse's wheel zooms and a trackpad's fingers pan, whatever the event looks like", async ({ app, page }) => {
+  // The Mac's web view gives a notch and a stroke the same fields; the app
+  // asks the system (app/src-tauri/src/wheel.rs) once a gesture (the
+  // maintainer, 2026-11-19: "a roda do mouse deveria dar zoom").
+  await furnish(app);
+  const at = await page.locator(".excalidraw").boundingBox();
+  const mid = { x: at.x + at.width / 2, y: at.y + at.height / 2 + 40 };
+  await page.getByTestId("board-scene-bar-ruler").click();
+  await expect(page.getByTestId("board-ruler")).toBeVisible();
+  await page.mouse.move(mid.x, mid.y);
+  const say = (said) => page.evaluate((v) => window.__harness.wheelPrecise(v), said);
+  const fresh = async () => {
+    await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 1 } } }));
+    await expect.poll(async () => (await view(page)).zoom).toBe(1);
+    // A pause: the next wheel is a gesture of its own, asked again.
+    await page.waitForTimeout(400);
+    return view(page);
+  };
+  // A trackpad (or a Magic Mouse): a notch's fields, and the board pans.
+  await say(true);
+  let was = await fresh();
+  await page.mouse.wheel(0, -120);
+  await expect.poll(async () => (await view(page)).y, { message: "precise: pans" }).toBeCloseTo(was.y + 120 / was.zoom, 1);
+  expect((await view(page)).zoom).toBe(was.zoom);
+  // A mouse's wheel: fingers' fields (a sideways part), and the board zooms.
+  await say(false);
+  was = await fresh();
+  await page.mouse.wheel(3, -40);
+  await expect.poll(async () => (await view(page)).zoom, { message: "notched: zooms" }).toBeGreaterThan(was.zoom);
+  // The system cannot tell (the pointer moved since): its last answer holds.
+  await say(null);
+  was = await fresh();
+  await page.mouse.wheel(3, -40);
+  await expect.poll(async () => (await view(page)).zoom, { message: "the last answer" }).toBeGreaterThan(was.zoom);
+  await page.getByTestId("board-scene-bar-ruler").click();
+  // Play's stage asks the same.
+  await say(false);
+  await page.getByTestId("board-scene-bar-play").click();
+  const stage = page.getByTestId("board-play-stage");
+  await expect(stage).toBeVisible();
+  const sb = await stage.boundingBox();
+  await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+  await page.waitForTimeout(400);
+  const zoom = await stage.getAttribute("data-zoom");
+  await page.mouse.wheel(3, -40);
+  await expect.poll(() => stage.getAttribute("data-zoom"), { message: "Play: notched zooms" }).not.toBe(zoom);
+  await say(true);
+  await page.waitForTimeout(400);
+  const z2 = await stage.getAttribute("data-zoom");
+  const scroll = await stage.getAttribute("data-scroll");
+  await page.mouse.wheel(0, -120);
+  await expect.poll(() => stage.getAttribute("data-scroll"), { message: "Play: precise pans" }).not.toBe(scroll);
+  expect(await stage.getAttribute("data-zoom")).toBe(z2);
 });
 
 test("with the right panel open, the board's search island in the footer is out of the map's way until ⌘F or Ctrl+F", async ({ app, page }, info) => {

@@ -66,7 +66,7 @@ import { pointsOnBoard } from "./useTeleports";
 import { cardAt, drawingsIn, notesIn } from "./playCards";
 import { PlayNotes } from "./playNotes";
 import { PlayDrawings } from "./playDrawings";
-import { spaceHeld, wheelView } from "./boardNav";
+import { spaceHeld, wheelSense, wheelView } from "./boardNav";
 import { type Sees, seenBy } from "./seeingAs";
 
 export type PlayViewProps = {
@@ -647,12 +647,21 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     const el = stage.current;
     if (!el) return;
     const wheel = (e: WheelEvent): void => {
-      const c = camRef.current;
-      if (!c) return;
+      if (!camRef.current) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      // What a wheel does, the board's tools' own (boardNav.ts `wheelView`).
-      onCam(wheelView(c, e, e.clientX - r.left, e.clientY - r.top, ZOOM_MIN, ZOOM_MAX));
+      const [px, py] = [e.clientX - r.left, e.clientY - r.top];
+      // What a wheel does, and who turns it, the board's tools' own
+      // (boardNav.ts `wheelView`, `wheelSense`). A gesture's first events
+      // may wait for the system's answer, then come one after another
+      // before a render: each from the one before.
+      wheelSense.sense(e, (pad) => {
+        const c = camRef.current;
+        if (!c) return;
+        const next = wheelView(c, e, px, py, ZOOM_MIN, ZOOM_MAX, pad);
+        camRef.current = next;
+        onCam(next);
+      });
     };
     el.addEventListener("wheel", wheel, { passive: false });
     // Safari's trackpad pinch comes as gesture events, not as a wheel: they

@@ -29,6 +29,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { EditorView } from "codemirror";
 import { commands, type FolderChanged, type IndexProgress } from "./bindings";
 import { CARD_COMMAND } from "./board/command";
+import { wheelSense } from "./board/boardNav";
 import "./statblock/bestiaryHost";
 import { changedOutside, flushed, remoteContentChanged, whenNotRenaming } from "./changes";
 import { arrowResize, dragResize, lesson, narrow, paintExpanded, paintToggles, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
@@ -748,6 +749,12 @@ export function openConsole(): void {
   if (settings.devtools) void commands.openDevtools();
   else ui.status.textContent = t.devtoolsOff;
 }
+// Which device turned the wheel, as the Mac's system says (WebKit's wheel
+// fields cannot tell a mouse's notch from a trackpad's stroke;
+// app/src-tauri/src/wheel.rs): a mouse's wheel zooms the table's tools and
+// Play, a trackpad's two fingers pan (the maintainer, 2026-11-19). Elsewhere
+// the page's own guess.
+if (MAC) wheelSense.setAsk(() => commands.wheelPrecise());
 if (!popout) installMenuBar();
 /* Windows and Linux: the menu in the window's corner (ADR 0072, decided
  * 2026-10-22), the Mac bar's menus from the same spec. */

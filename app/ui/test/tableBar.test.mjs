@@ -124,10 +124,14 @@ describe("the wheel through a tool's layer zooms, as in Play", () => {
 // The wheel on Play's stage and over the table's tools (decided 2026-11-18
 // by the maintainer, "como Figma"): a trackpad's two fingers pan, a pinch
 // (Ctrl with the wheel, as macOS sends it), Ctrl or ⌘ and a mouse's wheel
-// zoom about the pointer. Event sequences as the browsers send them, written
-// after their documented fields (no device recording in this repository):
-// WebKit and Chromium give a trackpad's `wheelDeltaY` as −3 × `deltaY` and
-// a wheel's as a multiple of 120 a notch; Firefox's wheel counts lines.
+// zoom about the pointer. Event sequences as the browsers send them: a notch
+// is a multiple of 120 in the older `wheelDeltaY` (Chromium's 100 pixels,
+// WebKit's lines of 40), a trackpad's stroke is not; Firefox's wheel counts
+// lines. The Mac's web view (WKWebView) events were read back from a probe
+// window on 2026-11-19 (~/.cache/verso-kit/mac-mouse/wheellog), posted as
+// the Mac's own wheel events: 3 lines `deltaY` −120 `wheelDeltaY` 360; a
+// slow notch (0.1 line) −3.9996337890625 and 11; 10 trackpad pixels −10 and
+// 30. WebKit gives `wheelDeltaY` as −3 × `deltaY` for every device.
 describe("what a wheel does: a trackpad pans, a pinch and a mouse zoom", () => {
   const ev = (o) => ({ deltaX: 0, deltaMode: 0, ctrlKey: false, metaKey: false, ...o });
   const SEQ = {
@@ -138,12 +142,21 @@ describe("what a wheel does: a trackpad pans, a pinch and a mouse zoom", () => {
     trackpadDiagonal: [ev({ deltaX: 6, deltaY: 3, wheelDeltaX: -18, wheelDeltaY: -9 }), ev({ deltaX: 12, deltaY: 0, wheelDeltaX: -36, wheelDeltaY: 0 })],
     // Firefox on a trackpad: pixels with a fraction, no older field.
     trackpadFirefox: [1.5, 3.25, 7.75, 2.5].map((d) => ev({ deltaY: d })),
+    // The Mac's app: 10 pixels of a trackpad, as read back.
+    trackpadWKWebView: [ev({ deltaY: -10, wheelDeltaY: 30 }), ev({ deltaY: -10, wheelDeltaY: 30 })],
     // A pinch: Ctrl set by the system, fractional steps.
     pinch: [-1.2, -3.4, -2.1, 1.7].map((d) => ev({ deltaY: d, ctrlKey: true, wheelDeltaY: Math.round(-3 * d) })),
     // A mouse's wheel: Chromium (100 px a notch, 120 the older field),
     // Safari (a notch of 120 in the older field), Firefox (3 lines).
     mouseChromium: [100, 100, -100].map((d) => ev({ deltaY: d, wheelDeltaY: -1.2 * d })),
     mouseSafari: [ev({ deltaY: 4.000244140625, wheelDeltaY: -120 }), ev({ deltaY: -8.00048828125, wheelDeltaY: 240 })],
+    // The Mac's app: a mouse's notch of 3 lines, twice (the UX review of
+    // 2026-11-19 saw it pan).
+    mouseWKWebView: [ev({ deltaY: -120, wheelDeltaY: 360 }), ev({ deltaY: -120, wheelDeltaY: 360 })],
+    // Chromium's notch at a quarter (1 line of Windows' 3) and WebKitGTK's
+    // line step (40 pixels a notch).
+    mouseWindowsLine: [ev({ deltaY: 33, wheelDeltaY: -120 })],
+    mouseWebKitGTK: [ev({ deltaY: 40, wheelDeltaY: -120 }), ev({ deltaY: 80, wheelDeltaY: -240 })],
     mouseFirefox: [3, 3].map((d) => ev({ deltaY: d, deltaMode: 1 })),
     // ⌘ (or Ctrl) with a mouse's wheel.
     mouseMeta: [ev({ deltaY: 100, wheelDeltaY: -120, metaKey: true })],
@@ -151,7 +164,7 @@ describe("what a wheel does: a trackpad pans, a pinch and a mouse zoom", () => {
   const start = { zoom: 2, scrollX: -100, scrollY: -50 };
   const run = (seq) => seq.reduce((c, e) => nav.wheelView(c, e, 300, 200, 0.02, 16), start);
   test("a trackpad's two fingers pan by what they moved, the zoom kept", () => {
-    for (const name of ["trackpadWebKit", "trackpadDiagonal", "trackpadFirefox"]) {
+    for (const name of ["trackpadWebKit", "trackpadDiagonal", "trackpadFirefox", "trackpadWKWebView"]) {
       const seq = SEQ[name];
       for (const e of seq) assert.equal(nav.fromTrackpad(e), true, name);
       const v = run(seq);
@@ -163,7 +176,7 @@ describe("what a wheel does: a trackpad pans, a pinch and a mouse zoom", () => {
     }
   });
   test("a pinch, a mouse's wheel and ⌘ or Ctrl zoom about the pointer", () => {
-    for (const name of ["pinch", "mouseChromium", "mouseSafari", "mouseFirefox", "mouseMeta"]) {
+    for (const name of ["pinch", "mouseChromium", "mouseSafari", "mouseWKWebView", "mouseWindowsLine", "mouseWebKitGTK", "mouseFirefox", "mouseMeta"]) {
       if (!name.startsWith("pinch") && name !== "mouseMeta") for (const e of SEQ[name]) assert.equal(nav.fromTrackpad(e), false, name);
       const v = run(SEQ[name]);
       assert.notEqual(v.zoom, start.zoom, name);
@@ -175,5 +188,135 @@ describe("what a wheel does: a trackpad pans, a pinch and a mouse zoom", () => {
   test("a zoom is held to the range given", () => {
     const far = Array.from({ length: 60 }, () => ev({ deltaY: -100, wheelDeltaY: 120 }));
     assert.equal(far.reduce((c, e) => nav.wheelView(c, e, 0, 0, 0.1, 30), start).zoom, 30);
+  });
+  test("who turned the wheel, when told, decides over the event's look", () => {
+    // The Mac's slow notch looks like fingers by its fields alone.
+    const slow = ev({ deltaY: -3.9996337890625, wheelDeltaY: 11 });
+    assert.equal(nav.fromTrackpad(slow), true);
+    assert.notEqual(nav.wheelView(start, slow, 300, 200, 0.02, 16, false).zoom, start.zoom);
+    const notch = SEQ.mouseWKWebView[0];
+    const panned = nav.wheelView(start, notch, 300, 200, 0.02, 16, true);
+    assert.equal(panned.zoom, start.zoom);
+    assert.ok(Math.abs(panned.scrollY - (start.scrollY + 120 / start.zoom)) < 1e-9);
+  });
+});
+
+// Who turns the wheel, gesture by gesture (`wheelSense`): the Mac's system
+// says (app/src-tauri/src/wheel.rs, `NSEvent.hasPreciseScrollingDeltas`),
+// asked once a gesture, its first events held until it answers; else its
+// last answer; else the gesture's look, fingers once it looked like them.
+describe("who turns the wheel: the system's answer, then the look", () => {
+  const ev = (o) => ({ deltaX: 0, deltaMode: 0, ctrlKey: false, metaKey: false, ...o });
+  const slow = ev({ deltaY: -3.9996337890625, wheelDeltaY: 11 });
+  const lines = ev({ deltaY: -120, wheelDeltaY: 360 });
+  const pixels = ev({ deltaY: -10, wheelDeltaY: 30 });
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  /** A sense with a clock and timers of the test's own, and an ask that answers when told. */
+  function rig(answers) {
+    let t = 0;
+    const timers = [];
+    const asked = [];
+    const ask = answers === null ? null : () => {
+      const a = answers.shift();
+      asked.push(a);
+      if (a instanceof Error) throw a;
+      return a === "never" ? new Promise(() => undefined) : Promise.resolve(a);
+    };
+    const sense = nav.makeWheelSense(ask, () => t, (f, ms) => timers.push({ f, ms }));
+    const acts = [];
+    return {
+      sense, asked, acts, timers,
+      at: (ms) => void (t = ms),
+      wheel: (e) => sense.sense(e, (pad) => acts.push(pad)),
+    };
+  }
+  test("the Mac's notch zooms when the system says a wheel, its gesture's events held until then", async () => {
+    const r = rig([false]);
+    r.wheel(slow);
+    r.at(30);
+    r.wheel(slow);
+    assert.deepEqual(r.acts, [], "held until the answer");
+    await tick();
+    assert.deepEqual(r.acts, [false, false]);
+    r.at(60);
+    r.wheel(slow);
+    assert.deepEqual(r.acts, [false, false, false], "the gesture's answer, at once");
+    assert.equal(r.asked.length, 1, "asked once a gesture");
+  });
+  test("the exact notch the UX review saw pans only when the system says precise deltas (a Magic Mouse)", async () => {
+    const r = rig([true, false]);
+    r.wheel(lines);
+    await tick();
+    r.at(1000);
+    r.wheel(lines);
+    await tick();
+    assert.deepEqual(r.acts, [true, false]);
+    assert.equal(r.asked.length, 2, "a pause starts a new gesture, asked again");
+  });
+  test("the system could not tell at the gesture's start: asked again at its next events, a few times", async () => {
+    const r = rig([null, false]);
+    r.wheel(lines);
+    await tick();
+    r.at(20);
+    r.wheel(slow);
+    assert.deepEqual(r.acts, [false, true], "the look meanwhile, not held");
+    await tick();
+    r.at(40);
+    r.wheel(slow);
+    assert.deepEqual(r.acts, [false, true, false], "the answer from then on");
+    assert.equal(r.asked.length, 2);
+    const q = rig([null, null, null, null, null, null]);
+    for (let i = 0; i < 8; i++) {
+      q.at(i * 20);
+      q.wheel(pixels);
+      await tick();
+    }
+    assert.equal(q.asked.length, 4, "no more than a few times a gesture");
+  });
+  test("no answer from the system: its last one, else the look", async () => {
+    const r = rig([null, false, null]);
+    r.wheel(pixels);
+    await tick();
+    r.at(1000);
+    r.wheel(slow);
+    await tick();
+    r.at(2000);
+    r.wheel(pixels);
+    await tick();
+    assert.deepEqual(r.acts, [true, false, false]);
+  });
+  test("an ask that never answers lets the gesture go at the wait's end, by the look", async () => {
+    const r = rig(["never"]);
+    r.wheel(lines);
+    await tick();
+    assert.deepEqual(r.acts, []);
+    assert.equal(r.timers[0].ms, nav.ASK_WAIT);
+    r.timers[0].f();
+    assert.deepEqual(r.acts, [false]);
+    r.timers[0].f();
+    assert.deepEqual(r.acts, [false], "released once");
+  });
+  test("an ask that throws counts as no answer", async () => {
+    const r = rig([new Error("not allowed")]);
+    r.wheel(pixels);
+    await tick();
+    assert.deepEqual(r.acts, [true]);
+  });
+  test("with no system to ask, a gesture that looked like fingers stays fingers", () => {
+    const r = rig(null);
+    r.wheel(pixels);
+    r.at(20);
+    r.wheel(ev({ deltaY: -40, wheelDeltaY: 120 }));
+    assert.deepEqual(r.acts, [true, true]);
+    r.at(500);
+    r.wheel(lines);
+    assert.deepEqual(r.acts, [true, true, false], "a new gesture looks again");
+  });
+  test("a pinch, Ctrl or ⌘ zooms at once, never asking", () => {
+    const r = rig([]);
+    r.wheel(ev({ deltaY: -1.2, ctrlKey: true }));
+    r.wheel(ev({ deltaY: -100, metaKey: true }));
+    assert.deepEqual(r.acts, [false, false]);
+    assert.equal(r.asked.length, 0);
   });
 });

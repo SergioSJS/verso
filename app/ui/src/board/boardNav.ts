@@ -83,32 +83,113 @@ export type ViewCam = { zoom: number; scrollX: number; scrollY: number };
  *  older field WebKit and Chromium still send; absent in Firefox). */
 export type WheelLike = { deltaX?: number; deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean; wheelDeltaY?: number; wheelDeltaX?: number };
 
-/** Whether a wheel event comes from a trackpad's two fingers (or a pinch,
- *  which macOS sends with Ctrl), not a mouse's wheel. The usual signs: a
- *  sideways part (a wheel has none), WebKit and Chromium's older
- *  `wheelDeltaY` being −3 × `deltaY` for a trackpad and a multiple of 120
- *  a notch for a wheel, Firefox's wheel counting lines (`deltaMode` 1),
- *  and a pixel delta with a fraction where the older field is absent. */
+/** Whether a wheel event looks like a trackpad's two fingers (or a pinch,
+ *  which macOS sends with Ctrl), not a mouse's wheel, from its fields
+ *  alone: a sideways part (a wheel has none); the older `wheelDeltaY` not a
+ *  multiple of 120 (a notch is 120 in it: Chromium's 100-pixel notch,
+ *  WebKit's 40-pixel lines, as the Mac's web view sent 3 lines, `deltaY`
+ *  −120 and `wheelDeltaY` 360, and the wheel panned; 2026-11-19); Firefox's
+ *  wheel counting lines (`deltaMode` 1); and a pixel delta with a fraction,
+ *  or under 4, where the older field is absent. WebKit gives a slow notch
+ *  and a stroke the same shape (`wheelDeltaY` −3 × `deltaY`, both small):
+ *  in the Mac's app the system says which it was (`wheelSense`). */
 export function fromTrackpad(e: WheelLike): boolean {
   if (e.deltaMode !== 0) return false;
   if ((e.deltaX ?? 0) !== 0) return true;
   const w = e.wheelDeltaY;
-  if (typeof w === "number" && w !== 0) {
-    if (w === -3 * e.deltaY) return true;
-    return w % 120 !== 0;
-  }
+  if (typeof w === "number" && w !== 0) return w % 120 !== 0;
   if (typeof w === "number") return true;
   return !Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 4;
 }
+
+/** What the system says turned the last wheel: `true` a trackpad's (or a
+ *  Magic Mouse's) precise deltas, `false` a mouse's notched wheel, `null`
+ *  when it cannot tell (`wheel_precise`, app/src-tauri/src/wheel.rs). */
+export type WheelAsk = () => Promise<boolean | null>;
+
+/** A pause longer than this between two wheel events starts a new gesture. */
+export const GESTURE_GAP = 250;
+/** The longest a gesture's first events wait for the system's answer. */
+export const ASK_WAIT = 80;
+/** How many times a gesture asks while the system cannot tell. */
+const RE_ASK = 4;
+
+/** Who turns the wheel, gesture by gesture, for Play's stage and the
+ *  table's tools alike. `sense(e, act)` calls `act(pad)`, `pad` true for a
+ *  trackpad's two fingers: in order, the system's answer for this gesture,
+ *  else its last answer, else the fields' look over the gesture so far
+ *  (once a gesture looked like fingers, it stays fingers). With an `ask`, a
+ *  gesture's first events wait for the answer (a few milliseconds, at most
+ *  `ASK_WAIT`), so a mouse's first notch after a trackpad zooms. A pinch,
+ *  Ctrl or ⌘ zooms whoever turns the wheel: acted at once. */
+export function makeWheelSense(ask: WheelAsk | null, now: () => number = () => performance.now(), later: (f: () => void, ms: number) => unknown = setTimeout) {
+  let last = -Infinity;
+  let known: boolean | null = null;
+  type Gesture = { said: boolean | null; looked: boolean; held: (() => void)[] | null; asking: boolean; asks: number };
+  let g: Gesture | null = null;
+  // Asked of the system for gesture `on`; its events held when `hold`.
+  const put = (on: Gesture, hold: boolean): void => {
+    if (!ask) return;
+    on.asking = true;
+    on.asks += 1;
+    if (hold) on.held = [];
+    const release = (): void => {
+      const held = on.held;
+      on.held = null;
+      for (const f of held ?? []) f();
+    };
+    let answer: Promise<boolean | null>;
+    try {
+      answer = ask();
+    } catch {
+      answer = Promise.resolve(null);
+    }
+    const heard = (said: boolean | null): void => {
+      on.asking = false;
+      if (typeof said === "boolean") on.said = known = said;
+      release();
+    };
+    answer.then(heard, () => heard(null));
+    if (hold) later(release, ASK_WAIT);
+  };
+  return {
+    setAsk(next: WheelAsk | null): void {
+      ask = next;
+    },
+    sense(e: WheelLike, act: (pad: boolean) => void): void {
+      if (e.ctrlKey || e.metaKey) return act(false);
+      const t = now();
+      if (!g || t - last > GESTURE_GAP) {
+        g = { said: null, looked: false, held: null, asking: false, asks: 0 };
+        put(g, true);
+      } else if (g.said === null && !g.asking && g.asks < RE_ASK) {
+        // The system could not tell (the pointer moved since the wheel):
+        // asked again at the gesture's next event, not holding it.
+        put(g, false);
+      }
+      last = t;
+      const cur = g;
+      cur.looked ||= fromTrackpad(e);
+      const decide = (): void => act(cur.said ?? known ?? cur.looked);
+      if (cur.held) cur.held.push(decide);
+      else decide();
+    },
+  };
+}
+
+/** The window's one: the host's answer set by main.ts on the Mac (and by
+ *  the harness). */
+export const wheelSense = makeWheelSense(null);
 
 /** What a wheel event does to a view, on Play's stage and over every
  *  table tool alike, one place (decided 2026-11-18 by the maintainer, "como
  *  Figma"): a trackpad's two fingers pan; a pinch (Ctrl with the wheel, as
  *  macOS sends it), Ctrl or ⌘ with any wheel, and a mouse's wheel zoom
  *  about the pointer (`px`, `py` in the view's pixels) by `wheelFactor`,
- *  held to `lo`…`hi`. */
-export function wheelView(c: ViewCam, e: WheelLike, px: number, py: number, lo: number, hi: number): ViewCam {
-  if (!e.ctrlKey && !e.metaKey && fromTrackpad(e)) {
+ *  held to `lo`…`hi`. `pad`: whether a trackpad turned it (`wheelSense`),
+ *  else the event's look. */
+export function wheelView(c: ViewCam, e: WheelLike, px: number, py: number, lo: number, hi: number, pad: boolean = fromTrackpad(e)): ViewCam {
+  if (!e.ctrlKey && !e.metaKey && pad) {
     const dx = e.deltaX ?? 0;
     if (dx === 0 && e.deltaY === 0) return c;
     return { zoom: c.zoom, scrollX: c.scrollX - dx / c.zoom, scrollY: c.scrollY - e.deltaY / c.zoom };
@@ -143,12 +224,16 @@ export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
-    // About the pointer: the board's point under it stays under it.
-    const st = a.getAppState();
     const p = local({ x: e.clientX, y: e.clientY });
-    const v = wheelView({ zoom: st.zoom.value, scrollX: st.scrollX, scrollY: st.scrollY }, e as WheelLike, p.x, p.y, ZOOM[0], ZOOM[1]);
-    if (v.zoom === st.zoom.value && v.scrollX === st.scrollX && v.scrollY === st.scrollY) return;
-    a.updateScene({ appState: { zoom: { value: v.zoom }, scrollX: v.scrollX, scrollY: v.scrollY } as never });
+    wheelSense.sense(e, (pad) => {
+      const b = api();
+      if (!b) return;
+      // About the pointer: the board's point under it stays under it.
+      const st = b.getAppState();
+      const v = wheelView({ zoom: st.zoom.value, scrollX: st.scrollX, scrollY: st.scrollY }, e as WheelLike, p.x, p.y, ZOOM[0], ZOOM[1], pad);
+      if (v.zoom === st.zoom.value && v.scrollX === st.scrollX && v.scrollY === st.scrollY) return;
+      b.updateScene({ appState: { zoom: { value: v.zoom }, scrollX: v.scrollX, scrollY: v.scrollY } as never });
+    });
   };
   // A pan through a tool's layer: Space held, the middle button, or
   // Excalidraw's hand tool.
