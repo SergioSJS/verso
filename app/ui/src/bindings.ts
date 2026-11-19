@@ -317,6 +317,13 @@ export const commands = {
 	 */
 	openDevtools: () => __TAURI_INVOKE<void>("open_devtools"),
 	/**
+	 *  Whether the last wheel came with precise deltas: `true` for a trackpad
+	 *  or a Magic Mouse (two fingers pan), `false` for a mouse's notched wheel
+	 *  (it zooms), `null` when the system cannot tell (the last event was not
+	 *  a scroll, or this is not a Mac).
+	 */
+	wheelPrecise: () => __TAURI_INVOKE<boolean | null>("wheel_precise"),
+	/**
 	 *  A web page inside the window, as a child web view over the area the
 	 *  UI names: the browser behind a tab whose note holds the address, or an
 	 *  embedded page. Only `http(s)`; the page cannot navigate anywhere else,

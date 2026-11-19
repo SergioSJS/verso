@@ -190,8 +190,13 @@ objc2 = "0.6"
 # (`NSImage`, `NSImageRep`, `NSBitmapImageRep`, `NSData`, `NSError`;
 # objc2-web-kit's `WKSnapshotConfiguration` and `objc2-app-kit`), nothing new
 # in the tree. They replace nothing of ours.
+# Which device turned the last wheel (src/wheel.rs, 2026-11-19): AppKit's
+# `NSApplication.currentEvent` and `NSEvent.hasPreciseScrollingDeltas`, two
+# more features of objc2-app-kit (tao builds both already), nothing new in
+# the tree. They replace the page's guess on the Mac, which WebKit's wheel
+# fields cannot make.
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSString", "NSGeometry", "NSArray", "NSDictionary", "NSValue", "NSUUID", "NSProcessInfo", "NSData", "NSError"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSResponder", "NSView", "NSGraphics", "NSUserInterfaceItemIdentification", "objc2-quartz-core", "NSRunningApplication", "NSWorkspace", "libc", "NSImage", "NSImageRep", "NSBitmapImageRep"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSResponder", "NSView", "NSGraphics", "NSUserInterfaceItemIdentification", "objc2-quartz-core", "NSRunningApplication", "NSWorkspace", "libc", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSApplication", "NSEvent"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer"] }
 # Share audio on the Mac (src/audio_share/macos.rs; ADR 0116 item 17,
 # Q9 decided (a) 2026-10-31): Core Audio's process taps, which no safe Rust

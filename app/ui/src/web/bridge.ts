@@ -529,6 +529,9 @@ async function local(cmd: string, a: Record<string, unknown>): Promise<{ answere
       return done(null);
     case "open_devtools":
       return done(null);
+    // Which device turned the wheel: only the Mac's app can tell (app/src-tauri/src/wheel.rs).
+    case "wheel_precise":
+      return done(null);
     case "log_read":
       return done("");
     case "check_for_updates":

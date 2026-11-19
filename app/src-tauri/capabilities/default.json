@@ -65,6 +65,7 @@
     "allow-return-to-main",
     "allow-open-url",
     "allow-open-devtools",
+    "allow-wheel-precise",
     "allow-fetch-file",
     "allow-fetch-focuses-file",
     "allow-placeholder-plan",

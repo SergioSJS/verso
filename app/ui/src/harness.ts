@@ -237,6 +237,10 @@ const link = (): boolean | null => (core.localServer.isSeated() ? true : core.sy
 core.localServer.tablesOf = () => campaign.tables.length;
 // A table's other server (ADR 0117 R9), for a test: `?moveTo=universo` (a
 // UniVerso the folder syncs with) or `?moveTo=here` (this computer).
+// What the Mac's system says turned the last wheel (app/src-tauri/src/wheel.rs):
+// "cannot tell" here unless a test says.
+let wheelPrecise: boolean | null = null;
+core.handlers["wheel_precise"] = () => wheelPrecise;
 const moveTo = params.get("moveTo");
 core.localServer.otherHost = () =>
   !campaign.up ? null : moveTo === "universo" ? { to: "universo", name: "notas.exemplo", url: "https://notas.exemplo", folder: "f-notas", key: null } : moveTo === "here" ? { to: "here", name: "", url: null, folder: null, key: "harness" } : null;
@@ -474,6 +478,11 @@ const harness = {
    *  copy — for the hostile-HTML suite run in the browsers
    *  (e2e/sanitize.spec.mjs, ADR 0083 item 16). */
   sanitize,
+  /** What the system says of the last wheel: `true` a trackpad's precise
+   *  deltas, `false` a mouse's notches, `null` it cannot tell. */
+  wheelPrecise: (said: boolean | null) => {
+    wheelPrecise = said;
+  },
   /** The servers out of reach at `address`, or back (`null`). */
   serverDown: (address: string | null) => {
     serverDown = address;

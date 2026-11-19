@@ -104,6 +104,7 @@ mod update_source;
 mod version;
 mod web;
 mod web_clip;
+mod wheel;
 mod windows;
 use boards::*;
 use cli::*;
@@ -125,6 +126,7 @@ use sync_commands::*;
 use trash::*;
 use update::*;
 use web::*;
+use wheel::*;
 use windows::*;
 
 pub struct App {
@@ -721,6 +723,7 @@ macro_rules! commands_for {
                 fetch_file::<$runtime>,
                 placeholder_plan::<$runtime>,
                 open_devtools::<$runtime>,
+                wheel_precise,
                 web_open::<$runtime>,
                 web_bounds::<$runtime>,
                 web_visible::<$runtime>,

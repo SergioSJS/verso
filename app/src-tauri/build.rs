@@ -55,6 +55,7 @@ fn main() {
         "return_to_main",
         "open_url",
         "open_devtools",
+        "wheel_precise",
         "fetch_file",
         "placeholder_plan",
         "web_open",
