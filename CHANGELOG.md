@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Copy and paste a whole scene:** a scene copied (⌘C, ⌘V) in the same board or into another, or duplicated (⌘D, Alt-drag), is a scene of its own: its grid stays aligned on its own map (no "align again"), its walls, fog and tokens come with it, its teleports still lead to each other, and those whose pair stayed in the other scene are unlinked, said in words; it lands where you paste, or beside the original. Two boards imported from Watabou or Universal VTT can be joined this way, and new imports no longer share their ids. A map pasted into another scene offers **Use as this scene's map**. A fog stroke alone is not pasted. **Fixed** with it (a leak): a pasted or duplicated scene no longer shows the players its map, cards and tokens without its fog; when the fog cannot come along, the copy arrives covered whole.
 - **Fixed:** renaming a note on a server's folder — a new note given its name just after ⌘N — no longer says "Deleted or moved on another device or outside Verso" for its old name, nor flashes the gone banner: the server's word that the old name went could reach the window before the rename's answer.
 - **Fixed:** a step onto a teleport point shown to the players whose other end is a paused scene shows "Tower is paused by the game master." on the stage; it was only read out to a screen reader.
 - **Fixed:** in Prepare, **Players' sight** draws its outline over the walls' lines, where its edge mostly runs; under them it was lost and the switch looked as if it did nothing.
