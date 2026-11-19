@@ -27,7 +27,7 @@ import { enterFolderTheme, page, pushWalkRules } from "./settings";
 import { t } from "./strings";
 import { listAll, showOutline } from "./tree/tree";
 import { attachFolderLayouts } from "./statblock/folderWire";
-import { focusOnOpen } from "./screen/openFocus";
+import { focusOnOpen, watchPerson } from "./screen/openFocus";
 import { receiveShared } from "./screen/shared";
 import { openSharedFolderDialog } from "./dialogs/sharedFolder";
 import { can, host } from "./can";
@@ -152,13 +152,15 @@ export async function showFolder(info: FolderInfo): Promise<void> {
   setCurrent(null);
   // From here until the saved tabs are back, a file opened from the tree
   // is opened after them, in front (layout/restoring.ts).
+  // What the person does while the folder comes in is hers (watchPerson).
+  const acted = watchPerson();
   beginRestore();
   try {
     await showListsAndTabs(info);
   } finally {
     endRestore();
   }
-  focusOnOpen(ui.search);
+  if (!acted()) focusOnOpen(ui.search);
   // What another app handed to the phone's Verso, kept until a folder is
   // here (ADR 0118 item 5).
   if (host() === "mobile") void receiveShared();

@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** a name typed in the quick switcher (Ctrl+P / ⌘P) while a folder is still opening keeps its place: once the folder is in, the search box no longer takes the focus from the switcher, so Enter opens the file typed instead of the first file of the list.
 - **Fixed:** a token keeps its size in squares wherever it lands. Teleported into a scene whose squares are bigger (a pasted copy of a bigger map, say), it arrived at its old size, tiny; now a one-square token fills one of that scene's squares, centred on the far point. The same when a token is dragged from one scene into another, dropped, pasted, or brought back by ⌘Z. A scene with **No grid** uses its scale, and one with no grid at all 70 units a square.
 - **Fixed:** on the Mac app, a map zoomed in far (past about 1300 % on the board, 1500 % in Play) is drawn where its walls and grid are. It slid off them, showed another part of the map, or left a band unpainted. Only the part of the map on the screen is now drawn, from the map's own pixels at the screen's sharpness, so a map is never drawn larger than the screen; a player's map under fog the same.
 - **Fixed:** a token shows its portrait whole at any grid and zoom: no text is written over a token's picture any more (its initials only when it has none). Its name and its bar are on a plate under it on the board too, as in Play, at one size on the screen; on a fine grid (a scene whose square is 10 units, as a swamp's) they covered the portrait with a giant letter, broken figures and half a bar.

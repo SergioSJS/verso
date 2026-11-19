@@ -67,3 +67,28 @@ export function focusOnOpen(el: HTMLElement | null | undefined, opts: { select?:
   if (opts.select && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) el.select();
   return true;
 }
+
+/** Watch, from now, for the person's own key or press on `target` (the
+ *  window). The function returned stops watching and says whether one came.
+ *  A folder that takes a moment to open gives the search its focus at the
+ *  end only if the person did nothing meanwhile: one who opened the
+ *  switcher (⌘P) and typed a name while the folder was still coming in
+ *  kept it, and her Enter is not sent to the search instead, which opens
+ *  the tree's first file (the server suite's share-board spec in WebKit,
+ *  2026-11-19: the board never opened, Livre.md did). */
+export function watchPerson(target: EventTarget = globalThis): () => boolean {
+  let acted = false;
+  const mark = (): void => {
+    acted = true;
+  };
+  // As an object: Node's EventTarget (the unit test) matches a removal by a
+  // bare `true` with no listener.
+  const capture = { capture: true };
+  target.addEventListener("keydown", mark, capture);
+  target.addEventListener("pointerdown", mark, capture);
+  return () => {
+    target.removeEventListener("keydown", mark, capture);
+    target.removeEventListener("pointerdown", mark, capture);
+    return acted;
+  };
+}
