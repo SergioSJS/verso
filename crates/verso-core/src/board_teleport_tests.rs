@@ -51,7 +51,8 @@ fn the_shared_vectors_land_where_they_say() {
     }
     for case in v["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
-        let got = landing(&s, &rect(&case["to"]));
+        let cells = case["cells"].as_f64().unwrap_or(1.0);
+        let got = landing(&s, &rect(&case["to"]), cells);
         match case["landing"].as_object() {
             None => assert_eq!(got, None, "{name}"),
             Some(want) => {
@@ -118,11 +119,106 @@ fn a_move_taken_then_landed_never_lands_again_on_arrival() {
     // From beside it, on the same side: taken, and it lands at tp-b1.
     let from = rect_of(70.0, 140.0, 70.0, 70.0);
     assert!(judge_move(&s, &from, &to, &Play::FILE).is_ok());
-    let l = landing(&s, &to).unwrap();
+    let l = landing(&s, &to, 1.0).unwrap();
     assert_eq!(l.to, "tp-b1");
     // The arrival is no move: standing on tp-b1, nothing fires.
-    assert_eq!(landing_after(&s, &l.rect, &l.rect), None);
-    assert_eq!(landing_after(&s, &from, &to), Some(l));
+    assert_eq!(landing_after(&s, &l.rect, &l.rect, 1.0), None);
+    assert_eq!(landing_after(&s, &from, &to, 1.0), Some(l));
+}
+
+/// The maintainer's case of 2026-11-19: his own scene of small cells, a
+/// copy of the Torre with cells three times bigger, a teleport between
+/// them. The token arrives at its size in cells there — three times wider
+/// and taller —, centred on the far point; and back, at its first size.
+#[test]
+fn a_teleport_into_bigger_cells_lands_the_token_bigger_centred_on_the_point() {
+    let board = json!({ "nodes": [
+        { "id": "s-small", "type": "group", "x": 0, "y": 0, "width": 500, "height": 500,
+          "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 50 },
+            "teleports": [{ "id": "tp-s", "at": [225, 225], "to": "tp-t" }] } } },
+        { "id": "s-torre", "type": "group", "x": 1000, "y": 0, "width": 3000, "height": 3000,
+          "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 150, "origin": [0, 0] },
+            "teleports": [{ "id": "tp-t", "at": [975, 975], "to": "tp-s" }] } } }
+    ] });
+    let s = scenes(&board);
+    // One cell, 50 × 50, stepped onto tp-s.
+    let from = rect_of(150.0, 200.0, 50.0, 50.0);
+    let to = rect_of(200.0, 200.0, 50.0, 50.0);
+    let l = landing_after(&s, &from, &to, 1.0).unwrap();
+    assert_eq!(l.scene, "s-torre");
+    assert_eq!(l.rect, [1900.0, 900.0, 2050.0, 1050.0]);
+    let (w, h) = (l.rect[2] - l.rect[0], l.rect[3] - l.rect[1]);
+    assert_eq!((w, h), (150.0, 150.0), "three times its 50 × 50");
+    assert_eq!(
+        [(l.rect[0] + l.rect[2]) / 2.0, (l.rect[1] + l.rect[3]) / 2.0],
+        [1975.0, 975.0],
+        "centred on the far point"
+    );
+    // A token of two cells: 300 × 300 there, its corner on a cell's corner.
+    let two = landing(&s, &rect_of(175.0, 175.0, 100.0, 100.0), 2.0).unwrap();
+    assert_eq!(two.rect, [1900.0, 900.0, 2200.0, 1200.0]);
+    // Back from the Torre: one cell of 50 again, on tp-s.
+    let back = landing(&s, &rect_of(1900.0, 900.0, 150.0, 150.0), 1.0).unwrap();
+    assert_eq!(back.rect, [200.0, 200.0, 250.0, 250.0]);
+}
+
+/// A scene's cell as a token reads it: *Sem grade* keeps its scale and
+/// does not snap; no grid, or a grid the window would not read, is 70.
+#[test]
+fn a_scene_cell_is_its_grid_or_seventy() {
+    let c = |g: Value| cell_of(Some(&json!({ "grid": g })), 100.0, 10.0);
+    assert_eq!(
+        c(json!({ "type": "square", "size": 64, "origin": [8, 4] })),
+        Cell {
+            size: 64.0,
+            square: Some([108.0, 14.0])
+        }
+    );
+    assert_eq!(
+        c(json!({ "type": "square", "size": 120, "shown": false, "snap": false })),
+        Cell {
+            size: 120.0,
+            square: None
+        }
+    );
+    assert_eq!(
+        c(json!({ "type": "hex-flat", "size": 90 })),
+        Cell {
+            size: 90.0,
+            square: None
+        }
+    );
+    for bad in [
+        json!({ "type": "zq", "size": 64 }),
+        json!({ "type": "square", "size": 2 }),
+        json!("zq"),
+    ] {
+        assert_eq!(
+            c(bad),
+            Cell {
+                size: NO_GRID_CELL,
+                square: None
+            }
+        );
+    }
+    assert_eq!(cell_of(None, 0.0, 0.0).size, NO_GRID_CELL);
+    // A Sem grade scene of 120: a token lands 120 wide, centred, unsnapped.
+    let sem = Cell {
+        size: 120.0,
+        square: None,
+    };
+    assert_eq!(
+        box_in(&sem, [1000.0, 1000.0], 1.0),
+        [940.0, 940.0, 1060.0, 1060.0]
+    );
+    // The token's size in cells, as the window reads it.
+    assert!(
+        (token_cells(&json!({ "verso": { "token": { "size": 3 } } })) - 3.0).abs() < f64::EPSILON
+    );
+    assert!(
+        (token_cells(&json!({ "verso": { "token": { "size": 99 } } })) - 8.0).abs() < f64::EPSILON
+    );
+    assert!((token_cells(&json!({ "verso": { "token": {} } })) - 1.0).abs() < f64::EPSILON);
 }
 
 /// The landing at the bound: a scene of 4,000 walls and 200 points, read
@@ -163,7 +259,7 @@ fn measured_landing_at_four_thousand_walls_and_two_hundred_points() {
     let mut fired = 0;
     for i in 0..reps {
         let x = f64::from(i % 50) * 70.0;
-        if landing(&s, &rect_of(x, 0.0, 70.0, 70.0)).is_some() {
+        if landing(&s, &rect_of(x, 0.0, 70.0, 70.0), 1.0).is_some() {
             fired += 1;
         }
     }
@@ -173,7 +269,7 @@ fn measured_landing_at_four_thousand_walls_and_two_hundred_points() {
         let x = f64::from(i % 50) * 110.0 + 70.0;
         let to = rect_of(x + 70.0, 3000.0, 70.0, 70.0);
         if judge_move(&s, &rect_of(x, 3000.0, 70.0, 70.0), &to, &Play::FILE).is_ok() {
-            let _ = landing(&s, &to);
+            let _ = landing(&s, &to, 1.0);
         }
     }
     let both = t.elapsed() / reps;

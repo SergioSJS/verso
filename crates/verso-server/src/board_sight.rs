@@ -611,7 +611,8 @@ pub fn check_with(
             // would tell her a point is there (`collab_players_moves::landed`
             // leaves it). Taken, the room puts it at the far end
             // (`collab_players_moves::teleported`).
-            if let Some(l) = verso_core::board_teleport::landing_after(scenes, &from, &to)
+            let cells = crate::board_moves::cells_in(room, id);
+            if let Some(l) = verso_core::board_teleport::landing_after(scenes, &from, &to, cells)
                 && l.shown
                 && undo.is_none()
             {

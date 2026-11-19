@@ -119,6 +119,34 @@ fn element(n: &Value, index: &str) -> Value {
 /// The table: Ana edits the board, Bia only sees it; both edit `Livre.md`;
 /// the game master's window draws the board into its room.
 pub(crate) async fn staged(vision: Value) -> (Mesa, Doc) {
+    staged_with(nodes(&vision)).await
+}
+
+/// The table's board with a tower of cells three times the hall's (210
+/// against 70), a hidden point in the hall leading to it (the maintainer's
+/// case of 2026-11-19: his own scene, then a pasted Torre of bigger cells,
+/// a teleport between them).
+pub(crate) fn with_tower() -> Vec<Value> {
+    let mut all = nodes(&Value::Null);
+    all[0]["verso"]["scene"]["teleports"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "id": "zqtp-to-tower", "at": [245, 525], "to": "zqtp-tower" }));
+    let mut tower = scene(
+        "tower",
+        4000,
+        "Torre",
+        &json!({ "scene": { "teleports": [{ "id": "zqtp-tower", "at": [315, 315] }] } }),
+    );
+    tower["width"] = json!(2100);
+    tower["height"] = json!(2100);
+    tower["verso"]["scene"]["grid"]["size"] = json!(210);
+    all.insert(4, tower);
+    all
+}
+
+/// The table on the board `all`.
+pub(crate) async fn staged_with(all: Vec<Value>) -> (Mesa, Doc) {
     let mut m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[(&ana_id, Level::Edit)]);
@@ -130,7 +158,6 @@ pub(crate) async fn staged(vision: Value) -> (Mesa, Doc) {
     };
     m.r.server.db.access_put(&m.id, "Livre.md", sheet).unwrap();
     crate::campaign::forget(&m.r.server, &m.id);
-    let all = nodes(&vision);
     let file = json!({ "nodes": all, "edges": [], "verso": { "version": 1 } }).to_string();
     let made = m
         .owner
@@ -262,6 +289,63 @@ fn her_move_onto_a_point_lands_at_its_pair_and_a_two_way_link_never_loops() {
         let (got, _) = step(&mut m.ana, (420, 70), 11).await;
         assert_eq!(said(&got), BLOCKED, "{got}");
         assert_eq!(gm_at(&mut m, &gm).await, at(70, 70));
+    });
+}
+
+/// The token's box as an element has it.
+pub(crate) fn boxed(e: &Value) -> [i64; 4] {
+    ["x", "y", "width", "height"].map(|k| e[k].as_f64().map_or(-1, |v| v.round() as i64))
+}
+
+/// Into a scene whose cells are three times bigger, her token lands three
+/// times wider and taller, centred on the far point — for the room and her
+/// window — never at its old 70 × 70 (the maintainer's bug of 2026-11-19).
+#[test]
+fn a_teleport_into_bigger_cells_lands_her_token_at_its_size_in_cells_there() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged_with(with_tower()).await;
+        let (got, c) = step(&mut m.ana, (210, 490), 2).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let _ = gm_at(&mut m, &gm).await;
+        let mine = boxed(&collab_board::elements(&gm)["t-ana"]);
+        // The far point (4315, 315), a cell of 210: 4210..4420.
+        assert_eq!(mine, [4210, 210, 210, 210], "the room's token");
+        assert_eq!(
+            [mine[0] + mine[2] / 2, mine[1] + mine[3] / 2],
+            [4315, 315],
+            "centred on the far point"
+        );
+        let _ = hers_at(&mut m.ana, &c).await;
+        assert_eq!(
+            boxed(&c.element("t-ana").unwrap()),
+            [4210, 210, 210, 210],
+            "her window's"
+        );
+        // Bia, who only sees the board, is served it so too.
+        let (_, bia, _) = join(&mut m.bia, LEAKS).await;
+        assert_eq!(boxed(&bia.element("t-ana").unwrap()), [4210, 210, 210, 210]);
+        // A plain move in the tower keeps its size; a resize of her own is
+        // not a move (refused, the token as it was).
+        let (got, c) = step(&mut m.ana, (4420, 210), 4).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let _ = hers_at(&mut m.ana, &c).await;
+        let _ = gm_at(&mut m, &gm).await;
+        assert_eq!(
+            boxed(&collab_board::elements(&gm)["t-ana"]),
+            [4420, 210, 210, 210]
+        );
+        let mut e = c.element("t-ana").unwrap();
+        e["width"] = json!(420);
+        e["height"] = json!(420);
+        let u = put(&c.doc, "t-ana", 6, 46, &e);
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&c.doc, 6).as_slice()]).unwrap();
+        let (got, _) = send(&mut m.ana, &u, LEAKS).await;
+        assert!(refused(&got), "{got}");
+        let _ = gm_at(&mut m, &gm).await;
+        assert_eq!(
+            boxed(&collab_board::elements(&gm)["t-ana"]),
+            [4420, 210, 210, 210]
+        );
     });
 }
 

@@ -17,7 +17,10 @@
 //!
 //! **What a move is** (N-B2): a put of a token's element that changes only
 //! its `x` and `y` (and the versions Excalidraw keeps), of a token whose
-//! note the account edits (`Action::MoveToken`).
+//! note the account edits (`Action::MoveToken`) — and its `width` and
+//! `height` only to its size in cells of the scene it ends in (a token's
+//! size is in cells, the maintainer's rule of 2026-11-19: her undo of a
+//! teleport brings it back at the first scene's size), never to any other.
 
 use std::collections::BTreeMap;
 
@@ -26,8 +29,40 @@ use verso_core::board_move::{Play, Rect, Scene, judge_move, rect_of};
 
 use crate::board_sight::{Entries, key_of, latest_of, node};
 
-/// What a move may change of a token's element beside its place.
-const MOVE_NOISE: [&str; 6] = ["version", "versionNonce", "updated", "seed", "x", "y"];
+/// What a move may change of a token's element beside its place (its box's
+/// size only as [`token_move`] judges it).
+const MOVE_NOISE: [&str; 8] = [
+    "version",
+    "versionNonce",
+    "updated",
+    "seed",
+    "x",
+    "y",
+    "width",
+    "height",
+];
+
+/// A token's size in cells as the room's latest entry of it says
+/// (`verso.token.size`; 1 when it says none).
+#[must_use]
+pub fn cells_in(room: &Entries, id: &str) -> f64 {
+    latest_of(room, id)
+        .as_ref()
+        .and_then(node)
+        .map_or(1.0, verso_core::board_teleport::token_cells)
+}
+
+/// Whether the box `to` is a token of `cells` cells of the scene it ends in
+/// (`board_move::scene_at`): what a move may resize a token to. In no
+/// scene, none.
+fn fits_scene(room: &Entries, to: &Rect, cells: f64) -> bool {
+    let scenes = scenes_of_room(room);
+    let Some(s) = verso_core::board_move::scene_at(&scenes, to) else {
+        return false;
+    };
+    let side = cells * s.cell.size;
+    (to[2] - to[0] - side).abs() < 1e-6 && (to[3] - to[1] - side).abs() < 1e-6
+}
 
 /// How a player's moves are judged: whether the account moves the token of
 /// a note (`Action::MoveToken`, asked of the note's path) and how the table
@@ -113,12 +148,18 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
         return None;
     }
     let from = rect(&was)?;
+    let (w, h) = (from[2] - from[0], from[3] - from[1]);
     let to = rect_of(
         num(&now, "x")?,
         num(&now, "y")?,
-        from[2] - from[0],
-        from[3] - from[1],
+        num(&now, "width").unwrap_or(w),
+        num(&now, "height").unwrap_or(h),
     );
+    // A new size only as the scene it ends in sizes the token.
+    let resized = (to[2] - to[0] - w).abs() > 1e-6 || (to[3] - to[1] - h).abs() > 1e-6;
+    if resized && !fits_scene(room, &to, verso_core::board_teleport::token_cells(token)) {
+        return None;
+    }
     Some((note, from, to))
 }
 
@@ -179,7 +220,8 @@ pub fn file_move(
     judge_move(scenes, &from, &to, m.moves.play).ok()?;
     // A move onto a teleport point is the room's to make (ADR 0121 T14):
     // never taken from a file, which would leave the token on the point.
-    if verso_core::board_teleport::landing_after(scenes, &from, &to).is_some() {
+    let cells = verso_core::board_teleport::token_cells(disk_node);
+    if verso_core::board_teleport::landing_after(scenes, &from, &to, cells).is_some() {
         return None;
     }
     Some((theirs["x"].clone(), theirs["y"].clone()))

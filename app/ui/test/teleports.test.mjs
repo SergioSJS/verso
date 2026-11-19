@@ -25,7 +25,7 @@ const core = (name) => JSON.parse(readFileSync(new URL(`../../../crates/verso-co
 const scenesOf = (nodes) =>
   nodes
     .filter((n) => n.verso?.scene)
-    .map((n) => ({ ...mj.judgeScene(n.id, n.x, n.y, n.width ?? 0, n.height ?? 0, n.verso.scene), points: tp.pointsOf(n.verso.scene, n.x, n.y) }));
+    .map((n) => ({ ...mj.judgeScene(n.id, n.x, n.y, n.width ?? 0, n.height ?? 0, n.verso.scene), points: tp.pointsOf(n.verso.scene, n.x, n.y), cell: tp.cellOf(n.verso.scene, n.x, n.y) }));
 
 describe("teleports (the core's vectors)", () => {
   const v = core("board_teleport_vectors.json");
@@ -39,7 +39,7 @@ describe("teleports (the core's vectors)", () => {
   });
 
   for (const c of v.cases) {
-    test(c.name, () => assert.deepEqual(tp.landing(scenes, c.to), c.landing));
+    test(c.name, () => assert.deepEqual(tp.landing(scenes, c.to, c.cells ?? 1), c.landing));
   }
 
   test("no move lands nowhere; a scene reads at most POINTS_MOST", () => {

@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
-use verso_core::board_move::{Play, Rect, rect_of};
+use verso_core::board_move::{Play, Rect};
 use yrs::Any;
 
 use crate::access::{Action, Kind};
@@ -27,8 +27,9 @@ use crate::state::Server;
 /// An edit's puts, by the room's keys.
 type Puts = [(String, String)];
 
-/// Where each teleported token lands, by its id (`landed`).
-type Landed = BTreeMap<String, [f64; 2]>;
+/// Where each teleported token lands, by its id (`landed`): its box there,
+/// its size in cells of that scene's cell (decided 2026-11-19).
+type Landed = BTreeMap<String, Rect>;
 
 /// The table's facts for one edit.
 pub(super) struct Judge {
@@ -189,11 +190,10 @@ impl Judge {
                 continue;
             }
             let at = landed.get(id);
-            let (w, h) = (to[2] - to[0], to[3] - to[1]);
             let last = Last {
                 account: account.to_owned(),
                 from,
-                to: at.map_or(to, |a| rect_of(a[0], a[1], w, h)),
+                to: at.copied().unwrap_or(to),
                 via: at.map(|_| to),
                 key,
             };
@@ -284,7 +284,9 @@ pub(super) fn stamped(
 }
 
 /// Where each of a table player's judged moves onto a teleport point lands
-/// (ADR 0121 item 21, T14), by the token's id: the far end's corner; none
+/// (ADR 0121 item 21, T14), by the token's id: its box at the far end, the
+/// token's size in cells of that scene's cell (the maintainer's case of
+/// 2026-11-19: never its old size in units); none
 /// whose far end is paused or in a scene she does not see (`unseen`, as the
 /// check reads it), the token then standing on the point. Read
 /// from the room as it was when the edit was judged (`room`), for the puts
@@ -295,7 +297,7 @@ pub(super) fn landed(
     ops: &[crate::board_sight::Op],
     room: &Entries,
     unseen: &dyn Fn(&str) -> bool,
-) -> BTreeMap<String, [f64; 2]> {
+) -> Landed {
     let mut out = BTreeMap::new();
     if judge.is_none() {
         return out;
@@ -315,14 +317,16 @@ pub(super) fn landed(
             continue;
         }
         let s = scenes.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
-        if let Some(l) = verso_core::board_teleport::landing_after(s, &from, &to)
+        let cells = crate::board_sight::key_of(k)
+            .map_or(1.0, |(id, _, _)| crate::board_moves::cells_in(room, id));
+        if let Some(l) = verso_core::board_teleport::landing_after(s, &from, &to, cells)
             // Its teleport cannot happen (a hidden point; a shown one was
             // refused by the check): the token stands on the point.
             && !judge.is_some_and(|j| j.paused(&l.scene))
             && !unseen(&l.scene)
             && let Some((id, _, _)) = crate::board_sight::key_of(k)
         {
-            out.insert(id.to_owned(), [l.rect[0], l.rect[1]]);
+            out.insert(id.to_owned(), l.rect);
         }
     }
     out
@@ -344,7 +348,9 @@ pub(super) fn paused_there(
             return None;
         };
         let (_, from, to) = token_move(room, k, json)?;
-        verso_core::board_teleport::landing_after(&s, &from, &to)
+        let (id, _, _) = crate::board_sight::key_of(k)?;
+        let cells = crate::board_moves::cells_in(room, id);
+        verso_core::board_teleport::landing_after(&s, &from, &to, cells)
             .filter(|l| l.shown && judge.paused(&l.scene))
             .map(|l| l.scene)
     })
@@ -360,7 +366,8 @@ fn number(x: f64) -> serde_json::Value {
 }
 
 /// The puts as the room takes them once its teleports are made (ADR 0121
-/// T14): a token `landed` names is put at the far end as a new entry, a
+/// T14): a token `landed` names is put at the far end, at its size there
+/// (`x`, `y`, `width`, `height`: nothing else of it), as a new entry, a
 /// version above both hers and the room's (`id\nversion\nnonce`, as
 /// `collab_players_read::outrank`), so the room's winner is the far end and
 /// her shadow is told it through `sync` — her window gets the token in the
@@ -370,7 +377,7 @@ fn number(x: f64) -> serde_json::Value {
 pub(super) fn teleported(
     puts: Vec<(String, String)>,
     room: &Entries,
-    landed: &BTreeMap<String, [f64; 2]>,
+    landed: &Landed,
 ) -> Vec<(String, String)> {
     if landed.is_empty() {
         return puts;
@@ -398,6 +405,8 @@ pub(super) fn teleported(
             let version = v.max(top) + 1;
             e.insert("x".to_owned(), number(at[0]));
             e.insert("y".to_owned(), number(at[1]));
+            e.insert("width".to_owned(), number(at[2] - at[0]));
+            e.insert("height".to_owned(), number(at[3] - at[1]));
             e.insert("version".to_owned(), serde_json::Value::from(version));
             (
                 format!("{id}\n{version}\n{n}"),

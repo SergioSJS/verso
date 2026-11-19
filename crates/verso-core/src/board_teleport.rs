@@ -25,7 +25,15 @@
 //! left and top edges in, its right and bottom out, so a point on a line
 //! between two cells belongs to one cell only — and whose `to` names one
 //! point, lying inside some scene of the board: the token goes to the
-//! same-size box centred on that point, in the smallest scene holding it.
+//! box of the token's size **in cells** (`verso.token.size`) of that
+//! scene's cell, centred on that point, in the smallest scene holding it —
+//! snapped as that scene snaps a token (a square grid's corner to a cell's
+//! corner; on a hex grid, or with no snapping, centred on the point). A
+//! scene with no grid at all counts 70 units a cell, as the window does; a
+//! *Sem grade* scene keeps its scale (its grid's `size`, neither drawn nor
+//! snapped to). The maintainer's case of 2026-11-19: a token teleported
+//! into a scene whose cells are three times bigger arrives three times
+//! bigger, never at its old size in units.
 //! Of several points under the box the one nearest its centre fires (of
 //! two as near, the smaller id). **Never on an arrival**: the server's own
 //! write (and the window's) is the teleport, never judged again, so a
@@ -38,6 +46,87 @@ use crate::board_move::{Rect, Scene};
 /// How many points of one scene are read (more are left out: they do not
 /// fire). Chosen in the code, the measured figure.
 pub const POINTS_MOST: usize = 200;
+
+/// A board's cell where no scene's grid says otherwise (the window's
+/// `tokenSide`, `NO_GRID_CELL`).
+pub const NO_GRID_CELL: f64 = 70.0;
+/// The smallest and largest cell a grid may have (the window's `MIN_CELL`,
+/// `MAX_CELL`): outside them the grid is read as none.
+pub const MIN_CELL: f64 = 4.0;
+pub const MAX_CELL: f64 = 4000.0;
+
+/// A scene's cell as a token's box reads it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Cell {
+    /// Board units a cell (a square's side, a hex's width across its flats).
+    pub size: f64,
+    /// On a square grid that snaps: the corner of cell (0, 0) on the board,
+    /// to which a token's corner is held. `None`: centred where it lands.
+    pub square: Option<[f64; 2]>,
+}
+
+/// The cell of a scene's `verso.scene` whose group's corner is at
+/// `(x, y)`, read as the window reads the grid (`scene.ts`, `gridOf`): a
+/// grid of a known `type` and a `size` from [`MIN_CELL`] to [`MAX_CELL`],
+/// snapping unless `snap` is `false`; anything else is no grid, a cell of
+/// [`NO_GRID_CELL`].
+#[must_use]
+pub fn cell_of(scene: Option<&Value>, x: f64, y: f64) -> Cell {
+    let none = Cell {
+        size: NO_GRID_CELL,
+        square: None,
+    };
+    let Some(g) = scene.and_then(|s| s.get("grid")).filter(|g| g.is_object()) else {
+        return none;
+    };
+    let kind = g.get("type").and_then(Value::as_str);
+    let size = g
+        .get("size")
+        .and_then(finite)
+        .filter(|s| (MIN_CELL..=MAX_CELL).contains(s));
+    let (Some(kind @ ("square" | "hex-pointy" | "hex-flat")), Some(size)) = (kind, size) else {
+        return none;
+    };
+    let snaps = g.get("snap") != Some(&Value::Bool(false));
+    let origin = g
+        .get("origin")
+        .and_then(Value::as_array)
+        .filter(|o| o.len() == 2)
+        .and_then(|o| Some([finite(&o[0])?, finite(&o[1])?]))
+        .unwrap_or([0.0, 0.0]);
+    Cell {
+        size,
+        square: (kind == "square" && snaps).then_some([x + origin[0], y + origin[1]]),
+    }
+}
+
+/// A token's size in cells as its node's `verso.token.size` says (the
+/// window's `tokenOf`): a number rounded and held from 1 to 8, else 1.
+#[must_use]
+pub fn token_cells(node: &Value) -> f64 {
+    node.pointer("/verso/token/size")
+        .and_then(finite)
+        .map_or(1.0, |n| n.round().clamp(1.0, 8.0))
+}
+
+/// The window's `Math.round`: halves go up, negative ones too.
+fn round_half_up(n: f64) -> f64 {
+    (n + 0.5).floor()
+}
+
+/// A token's box of `cells` cells of `cell`, centred on `at`, snapped as
+/// the scene snaps a token (`scene.ts`, `snapBox`: a square grid's corner
+/// to the nearest cell corner; else centred).
+#[must_use]
+pub fn box_in(cell: &Cell, at: [f64; 2], cells: f64) -> Rect {
+    let side = cells.max(1.0) * cell.size;
+    let (mut x, mut y) = (at[0] - side / 2.0, at[1] - side / 2.0);
+    if let Some(o) = cell.square {
+        x = o[0] + round_half_up((x - o[0]) / cell.size) * cell.size;
+        y = o[1] + round_half_up((y - o[1]) / cell.size) * cell.size;
+    }
+    [x, y, x + side, y + side]
+}
 
 /// One teleport point, in board coordinates.
 #[derive(Debug, Clone, PartialEq)]
@@ -105,7 +194,8 @@ pub struct Landing {
     pub to: String,
     /// The scene the token lands in (the smallest holding the point).
     pub scene: String,
-    /// The token's box there: its size, centred on the point.
+    /// The token's box there: its size in cells of that scene's cell,
+    /// centred on the point and snapped as that scene snaps ([`box_in`]).
     pub rect: Rect,
     /// Whether the point the move ended on is shown to players. Its far
     /// end's scene paused (ADR 0121 Status 15, decided 2026-11-18): a shown
@@ -129,11 +219,11 @@ fn area(r: &Rect) -> f64 {
     (r[2] - r[0]) * (r[3] - r[1])
 }
 
-/// Where a move whose box ends at `to` takes the token, if it ends on a
-/// point that leads somewhere (the module's rules); `None` for a plain
-/// move.
+/// Where a move whose box ends at `to` takes a token of `cells` cells
+/// ([`token_cells`]), if it ends on a point that leads somewhere (the
+/// module's rules); `None` for a plain move.
 #[must_use]
-pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect) -> Option<Landing> {
+pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect, cells: f64) -> Option<Landing> {
     let c = [(to[0] + to[2]) / 2.0, (to[1] + to[3]) / 2.0];
     let mut best: Option<(&Point, f64)> = None;
     for p in scenes.iter().flat_map(|s| s.as_ref().points.iter()) {
@@ -163,18 +253,12 @@ pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect) -> Option<Landing> {
         .map(AsRef::as_ref)
         .filter(|s| contains(&s.rect, end.at))
         .min_by(|a, b| area(&a.rect).total_cmp(&area(&b.rect)))?;
-    let (hw, hh) = ((to[2] - to[0]) / 2.0, (to[3] - to[1]) / 2.0);
     Some(Landing {
         point: from.id.clone(),
         shown: from.shown,
         to: end.id.clone(),
         scene: scene.id.clone(),
-        rect: [
-            end.at[0] - hw,
-            end.at[1] - hh,
-            end.at[0] + hw,
-            end.at[1] + hh,
-        ],
+        rect: box_in(&scene.cell, end.at, cells),
     })
 }
 
@@ -182,11 +266,16 @@ pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect) -> Option<Landing> {
 /// where it was (no move, as the judge reads it — the place the room
 /// accepted, the arrival itself, is never a move onto a point).
 #[must_use]
-pub fn landing_after<S: AsRef<Scene>>(scenes: &[S], from: &Rect, to: &Rect) -> Option<Landing> {
+pub fn landing_after<S: AsRef<Scene>>(
+    scenes: &[S],
+    from: &Rect,
+    to: &Rect,
+    cells: f64,
+) -> Option<Landing> {
     if from.iter().zip(to).all(|(a, b)| (a - b).abs() < 1e-6) {
         return None;
     }
-    landing(scenes, to)
+    landing(scenes, to, cells)
 }
 
 #[cfg(test)]

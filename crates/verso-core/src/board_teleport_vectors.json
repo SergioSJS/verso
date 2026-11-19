@@ -1,5 +1,5 @@
 {
-  "about": "ADR 0121 item 21, step T14: the teleport's vectors, read by crates/verso-core/src/board_teleport_tests.rs and app/ui/test/teleports.test.mjs alike, so the window's mirror (board/teleports.ts) lands where the server does.",
+  "about": "ADR 0121 item 21, step T14: the teleport's vectors (a case's cells, the token's size in cells, default 1; the box lands that many cells of the far scene's cell, 2026-11-19), read by crates/verso-core/src/board_teleport_tests.rs and app/ui/test/teleports.test.mjs alike, so the window's mirror (board/teleports.ts) lands where the server does.",
   "nodes": [
     { "id": "s-a", "type": "group", "x": 0, "y": 0, "width": 700, "height": 700,
       "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 70 },
@@ -26,9 +26,25 @@
           { "id": "tp-out", "at": [1000, 1000] }
         ] } } },
     { "id": "s-c", "type": "group", "x": 1400, "y": 300, "width": 300, "height": 300,
-      "verso": { "scene": { "version": 1 } } }
+      "verso": { "scene": { "version": 1 } } },
+    { "id": "s-g", "type": "group", "x": 1000, "y": 1000, "width": 700, "height": 700,
+      "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 70 },
+        "teleports": [
+          { "id": "tp-c1", "at": [105, 105], "to": "tp-d1" },
+          { "id": "tp-c2", "at": [245, 105], "to": "tp-e1" },
+          { "id": "tp-c3", "at": [385, 105], "to": "tp-f1" }
+        ] } } },
+    { "id": "s-d", "type": "group", "x": 2100, "y": 0, "width": 630, "height": 630,
+      "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 210 },
+        "teleports": [ { "id": "tp-d1", "at": [315, 315] } ] } } },
+    { "id": "s-e", "type": "group", "x": 2800, "y": 0, "width": 600, "height": 600,
+      "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 120, "shown": false, "snap": false },
+        "teleports": [ { "id": "tp-e1", "at": [210, 110] } ] } } },
+    { "id": "s-f", "type": "group", "x": 3500, "y": 0, "width": 600, "height": 600,
+      "verso": { "scene": { "version": 1, "grid": { "type": "hex-pointy", "size": 90 },
+        "teleports": [ { "id": "tp-f1", "at": [370, 170] } ] } } }
   ],
-  "points": { "s-a": 9, "s-b": 3, "s-c": 0 },
+  "points": { "s-a": 9, "s-b": 3, "s-c": 0, "s-g": 3, "s-d": 1, "s-e": 1, "s-f": 1 },
   "cases": [
     { "name": "onto a point in one scene: to its pair, in the smallest scene holding it", "to": [70, 70, 140, 140],
       "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "shown": true, "rect": [1560, 560, 1630, 630] } },
@@ -45,8 +61,14 @@
     { "name": "a point on the right edge is out", "to": [35, 35, 105, 105], "landing": null },
     { "name": "a point on the left and top edges is in", "to": [105, 105, 175, 175],
       "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "shown": true, "rect": [1560, 560, 1630, 630] } },
-    { "name": "two points as near: the smaller id, the token's size kept", "to": [280, 70, 420, 210],
-      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "shown": false, "rect": [245, 455, 385, 595] } },
+    { "name": "two points as near: the smaller id; a token of two cells, its corner on a cell's corner", "to": [280, 70, 420, 210], "cells": 2,
+      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "shown": false, "rect": [280, 490, 420, 630] } },
+    { "name": "into a scene of cells three times bigger: three times the size, centred on the point", "to": [1050, 1050, 1120, 1120],
+      "landing": { "point": "tp-c1", "to": "tp-d1", "scene": "s-d", "shown": false, "rect": [2310, 210, 2520, 420] } },
+    { "name": "into a Sem grade scene: its kept cell, centred, never snapped", "to": [1190, 1050, 1260, 1120],
+      "landing": { "point": "tp-c2", "to": "tp-e1", "scene": "s-e", "shown": false, "rect": [2950, 50, 3070, 170] } },
+    { "name": "into a hex scene: its cell, centred on the point", "to": [1330, 1050, 1400, 1120], "cells": 2,
+      "landing": { "point": "tp-c3", "to": "tp-f1", "scene": "s-f", "shown": false, "rect": [3780, 80, 3960, 260] } },
     { "name": "entries with no id or no place are no points", "to": [0, 0, 70, 70], "landing": null }
   ]
 }

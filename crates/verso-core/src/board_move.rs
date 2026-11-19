@@ -123,6 +123,8 @@ pub struct Scene {
     pub rect: Rect,
     pub walls: Vec<Wall>,
     pub points: Vec<crate::board_teleport::Point>,
+    /// Its cell, for a token's box landing in it (`board_teleport::box_in`).
+    pub cell: crate::board_teleport::Cell,
 }
 
 fn finite(v: &Value) -> Option<f64> {
@@ -174,6 +176,7 @@ impl Scene {
             rect,
             walls,
             points: crate::board_teleport::points_of(scene, x, y),
+            cell: crate::board_teleport::cell_of(scene, x, y),
         }
     }
 
