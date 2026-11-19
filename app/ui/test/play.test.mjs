@@ -76,6 +76,11 @@ describe("The camera", () => {
     assert.equal(p.zoomAt({ ...c, zoom: p.ZOOM_MAX }, 3, 0, 0).zoom, p.ZOOM_MAX);
     assert.equal(p.zoomAt({ ...c, zoom: p.ZOOM_MIN }, 0.1, 0, 0).zoom, p.ZOOM_MIN);
   });
+  // The gate of 2026-11-19: Jogar stopped at 1600 % where the board went on to 3000 %.
+  test("Jogar zooms as far as the board, 1800 % and beyond", () => {
+    assert.equal(p.ZOOM_MAX, 30);
+    assert.equal(p.zoomAt({ scrollX: 0, scrollY: 0, zoom: 16 }, 18 / 16, 0, 0).zoom, 18);
+  });
   test("a drag moves the board with the pointer", () => {
     const c = p.panBy({ scrollX: 0, scrollY: 0, zoom: 2 }, 40, -20);
     assert.deepEqual([c.scrollX, c.scrollY], [20, -10]);

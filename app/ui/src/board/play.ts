@@ -20,9 +20,12 @@ import { type Token, tokensOf } from "./token";
 /** The camera: where the board's origin is and how large it is drawn. */
 export type Cam = { scrollX: number; scrollY: number; zoom: number };
 
-/** The least and most the play view draws a board unit at, in pixels. */
+/** The least and most the play view draws a board unit at, in pixels. The
+ *  most is the board's own (Excalidraw's 3000 %, boardNav.ts `ZOOM`): Jogar
+ *  stopped at 1600 % where the board went on (the gate of 2026-11-19); its
+ *  map is cut to the view at any zoom (pictureCut.ts). */
 export const ZOOM_MIN = 0.02;
-export const ZOOM_MAX = 16;
+export const ZOOM_MAX = 30;
 
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);

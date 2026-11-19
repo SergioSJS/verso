@@ -39,8 +39,8 @@ export const TOOL_LAYERS = ".board-ruler, .board-walls, .board-fog, .board-scene
 /** Their bars and balloons keep their own wheel and fingers. */
 const OWN = ".board-edit, .board-edit-balloon, [role='menu'], .board-scene-align-bar";
 
-/** Excalidraw's own zoom range. */
-const ZOOM: [number, number] = [0.1, 30];
+/** Excalidraw's own zoom range (Jogar's most is the same, play.ts). */
+export const ZOOM: [number, number] = [0.1, 30];
 const HANDED = Symbol("handed");
 
 /** The event a second finger's tap on the ruler's layer is told as. */
