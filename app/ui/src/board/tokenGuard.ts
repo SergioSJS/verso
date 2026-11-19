@@ -28,7 +28,9 @@
 //   arrow key or carried by a selection's drag (pressHit.ts): it moves only
 //   by the scene dialog's align tools (the maintainer's test, 2026-11-18);
 // - while Play is open no key deletes or cuts anything from the board;
-// - a double click on a token opens its note beside the board.
+// - a double click on a token opens its note beside the board;
+// - a right click on the one picture card selected is the window's picture
+//   menu, as it was while the picture was entered.
 
 import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -202,13 +204,39 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
       const kept = ids.filter((id) => !maps.includes(id));
       flushSync(() => a.updateScene({ appState: { selectedElementIds: Object.fromEntries(kept.map((k) => [k, true])) } as never, captureUpdate: CaptureUpdateAction.NEVER }));
     };
+    // A picture card is never entered, so a right click on it, selected,
+    // lands on Excalidraw's canvas and opened the board's menu: the
+    // window's picture menu (open, download, copy) was lost with the
+    // entering (e2e/menus.spec.mjs). The click goes on to the picture
+    // itself, where the window's menu answers; before Excalidraw's own
+    // listener, which never sees it. Only the one picture selected and
+    // topmost at the point, as when it was entered.
+    const menu = (e: MouseEvent): void => {
+      const a = api.current;
+      if (!a || !(e.target instanceof HTMLCanvasElement)) return;
+      const st = a.getAppState();
+      const ids = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+      if (ids.length !== 1) return;
+      const all = els();
+      const top = topHit(all, viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, st));
+      if (!top || top.id !== ids[0] || top.type !== "embeddable") return;
+      const n = nodeData(top);
+      if (!n || isToken(n) || isMap(n) || !isBarePicture(n, host)) return;
+      const img = Array.from(el.querySelectorAll<HTMLImageElement>(`.board-card-slot[data-card="${CSS.escape(top.id)}"] .board-card-image img`)).find((i) => i.getClientRects().length > 0);
+      if (!img) return;
+      e.preventDefault();
+      e.stopPropagation();
+      img.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, button: 2, buttons: 2 }));
+    };
     el.addEventListener("pointerdown", down, true);
     el.addEventListener("pointermove", move, true);
     el.addEventListener("pointerup", up, true);
     el.addEventListener("pointercancel", up, true);
     el.addEventListener("keydown", key, true);
+    el.addEventListener("contextmenu", menu, true);
     document.addEventListener("cut", cut, true);
     return () => {
+      el.removeEventListener("contextmenu", menu, true);
       document.removeEventListener("cut", cut, true);
       el.removeEventListener("pointerdown", down, true);
       el.removeEventListener("pointermove", move, true);
