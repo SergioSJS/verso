@@ -232,3 +232,160 @@ test.describe("the face carries no text; the plate is the name and the bar", () 
     });
   }
 });
+
+// The gate of 2026-11-19 (B1): the ring was an inset shadow of the token
+// itself, painted UNDER its picture: a selected token with a portrait
+// looked like an unselected one, and the gold rim one saw was the
+// portrait's own. The suite read the computed shadow and passed. Here the
+// PAINTED pixels are read, on the rim of a token with a picture (a flat
+// blue), on the board and in Jogar, at about 50, 300 and 1800 %: just
+// inside the rim the ring's colour (the accent when selected), and a few
+// pixels further in the picture again (the ring about 2.5 px, selected
+// about 4, never scaled with the map).
+const BLUE = [43, 74, 122];
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** The painted colour at points of the page (a screenshot read back). */
+async function painted(page, points) {
+  const png = (await page.screenshot()).toString("base64");
+  return page.evaluate(
+    async ({ png, points }) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const c = document.createElement("canvas");
+      c.width = bmp.width;
+      c.height = bmp.height;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(bmp, 0, 0);
+      const k = bmp.width / window.innerWidth;
+      return points.map(([x, y]) => Array.from(g.getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data.slice(0, 3)));
+    },
+    { png, points },
+  );
+}
+
+/** The accent (`--seal`) as painted: resolved through a canvas. */
+const accent = (page) =>
+  page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--seal)";
+    document.querySelector(".board-token")?.appendChild(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    g.fillStyle = c;
+    g.fillRect(0, 0, 1, 1);
+    return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  });
+
+/** The token's rim, read along its diagonal (down and to the right of its
+ *  centre: no plate, badge or button of the HUD lies inside its box): the
+ *  colour 1.5 px inside the rim and `inner` px inside. */
+async function rim(page, face, inner) {
+  const b = await page.locator(face).boundingBox();
+  const r = b.width / 2;
+  const at = (d) => [b.x + r + (r - d) * Math.SQRT1_2, b.y + r + (r - d) * Math.SQRT1_2];
+  const [edge, deep] = await painted(page, [at(1.5), at(inner)]);
+  return { edge, deep, side: b.width };
+}
+
+const ringPainted = async (page, face, selected, seal, where) => {
+  const { edge, deep, side } = await rim(page, face, selected ? 6.5 : 5);
+  const at = `${where}, ${selected ? "selected" : "not selected"}, the token ${side.toFixed(0)} px`;
+  expect.soft(dist(deep, BLUE), `${at}: inside the ring the picture (${deep})`).toBeLessThan(40);
+  if (selected) expect.soft(dist(edge, seal), `${at}: the rim painted in the accent ${seal} (${edge})`).toBeLessThan(60);
+  else {
+    expect.soft(dist(edge, BLUE), `${at}: the rim painted over the picture (${edge})`).toBeGreaterThan(60);
+    expect.soft(dist(edge, seal), `${at}: the rim not in the accent (${edge})`).toBeGreaterThan(60);
+  }
+};
+
+test.describe("the ring is painted over the token's picture", () => {
+  test.beforeEach(async ({}, info) => {
+    test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
+  });
+  test("on the board and in Jogar, at 50, 300 and 1800 %, selected and not", async ({ app, page }, info) => {
+    if (OUT) mkdirSync(OUT, { recursive: true });
+    const grid = 32;
+    await app.open("");
+    await page.evaluate(async (rgb) => {
+      const c = new OffscreenCanvas(128, 128);
+      const g = c.getContext("2d");
+      g.fillStyle = `rgb(${rgb.join(",")})`;
+      g.fillRect(0, 0, 128, 128);
+      const bytes = new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
+      window.__harness.core.put("Ana token.png", bytes);
+    }, BLUE);
+    await app.writeOutside("Ana.md", NOTE);
+    const ana = { id: "ana", type: "file", file: "Ana.md", x: grid * 12, y: grid * 9, width: grid, height: grid, verso: { token: { size: 1, name: "Ana", image: "Ana token.png" } } };
+    const group = { id: "cena", type: "group", label: "Pantano", x: 0, y: 0, width: grid * 24, height: grid * 18, verso: { scene: { version: 1, grid: GRID(grid) } } };
+    await app.writeOutside("Pantano.canvas", JSON.stringify({ nodes: [group, ana], edges: [] }, null, "\t"));
+    await app.folderChanged(["Pantano.canvas", "Ana.md", "Ana token.png"], true);
+    await app.quickOpen("Pantano");
+    await app.boardReady();
+    await app.settledView();
+    const seal = await accent(page);
+    expect(dist(seal, BLUE), "the accent is told apart from the picture").toBeGreaterThan(100);
+    const face = '.board-card-slot[data-card="ana"] [data-testid="board-token"]';
+    for (const z of [0.5, 3, 18]) {
+      for (const selected of [false, true]) {
+        await page.evaluate(
+          ([z, x, y, selected]) => {
+            const a = window.__VERSO_TEST__.board;
+            const s = a.getAppState();
+            a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / (2 * z) - x, scrollY: s.height / (2 * z) - y, selectedElementIds: selected ? { ana: true } : {} } });
+          },
+          [z, grid * 12.5, grid * 9.5, selected],
+        );
+        await page.waitForTimeout(700);
+        await expect(page.locator(`${face} .board-token-picture`)).toBeVisible();
+        await ringPainted(page, face, selected, seal, `board at ${z * 100} %`);
+        if (OUT) {
+          const b = await page.locator(face).boundingBox();
+          const w = Math.min(b.width + 120, 600);
+          await page.screenshot({ path: `${OUT}/rim-${PHASE}-${info.project.name}-board-${z * 100}-${selected ? "sel" : "unsel"}.png`, clip: { x: Math.max(0, b.x + b.width - w + 60), y: Math.max(0, b.y + b.height - w + 60), width: w, height: w } });
+        }
+      }
+    }
+    // Jogar: opened, then zoomed about the token by Ctrl and the wheel (a pinch) to each zoom.
+    await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: {} } }));
+    await page.getByTestId("board-scene-bar-play").click();
+    const stage = page.getByTestId("board-play-stage");
+    await expect(stage).toBeVisible();
+    const tok = page.locator('[data-testid="board-play-token"][data-token="ana"]');
+    await expect(tok).toBeVisible();
+    const pface = '[data-testid="board-play-token"][data-token="ana"] [data-testid="board-token"]';
+    const zoomTo = async (target) => {
+      for (let i = 0; i < 80; i++) {
+        const z = Number(await stage.getAttribute("data-zoom"));
+        if (Math.abs(Math.log(z / target)) < 0.06) return z;
+        const b = await tok.boundingBox();
+        await page.evaluate(
+          ([x, y, dy]) => {
+            const el = document.querySelector('[data-testid="board-play-stage"]');
+            el.dispatchEvent(new WheelEvent("wheel", { clientX: x, clientY: y, deltaY: dy, deltaMode: 0, ctrlKey: true, bubbles: true, cancelable: true }));
+          },
+          [b.x + b.width / 2, b.y + b.height / 2, Math.max(-10, Math.min(10, -Math.log(target / z) * 100))],
+        );
+        await page.waitForTimeout(30);
+      }
+      return Number(await stage.getAttribute("data-zoom"));
+    };
+    for (const target of [0.5, 3, 18]) {
+      const z = await zoomTo(target);
+      expect(Math.abs(Math.log(z / target)), `Jogar reaches ${target * 100} % (at ${(z * 100).toFixed(0)} %)`).toBeLessThan(0.06);
+      for (const selected of [false, true]) {
+        if (selected) await tok.focus();
+        else if ((await tok.getAttribute("aria-pressed")) === "true") await page.keyboard.press("Escape");
+        await page.waitForTimeout(500);
+        await expect(tok).toHaveAttribute("aria-pressed", selected ? "true" : "false");
+        await ringPainted(page, pface, selected, seal, `Jogar at ${target * 100} %`);
+        if (OUT) {
+          const b = await page.locator(pface).boundingBox();
+          const w = Math.min(b.width + 120, 600);
+          await page.screenshot({ path: `${OUT}/rim-${PHASE}-${info.project.name}-jogar-${target * 100}-${selected ? "sel" : "unsel"}.png`, clip: { x: Math.max(0, b.x + b.width - w + 60), y: Math.max(0, b.y + b.height - w + 60), width: w, height: w } });
+        }
+      }
+    }
+  });
+});

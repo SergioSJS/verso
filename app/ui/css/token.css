@@ -16,8 +16,12 @@
    `--world-zoom` where Jogar's world scales it). Selected, the same ring
    thicker in the accent; nothing is drawn round it. Hidden from the
    players: the eye-slash badge alone. */
-.board-token { --ring-k: calc(var(--world-zoom, 1) * var(--face-k, 1)); position: relative; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: var(--paper-2, var(--paper)); color: var(--ink); box-shadow: inset 0 0 0 calc(2.5px / var(--ring-k)) var(--token-ring, color-mix(in oklch, var(--ink) 55%, var(--paper))); display: grid; place-items: center; font-family: var(--ui); container-type: size; }
-.board-token.is-selected { box-shadow: inset 0 0 0 calc(4px / var(--ring-k)) var(--seal); }
+.board-token { --ring-k: calc(var(--world-zoom, 1) * var(--face-k, 1)); position: relative; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: var(--paper-2, var(--paper)); color: var(--ink); display: grid; place-items: center; font-family: var(--ui); container-type: size; }
+/* The ring is its own layer OVER the picture (the gate of 2026-11-19, B1:
+   an inset shadow of the token itself is painted under its picture, so a
+   token with a portrait showed no ring and no selection at all). */
+.board-token::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: 50%; pointer-events: none; box-shadow: inset 0 0 0 calc(2.5px / var(--ring-k)) var(--token-ring, color-mix(in oklch, var(--ink) 55%, var(--paper))); }
+.board-token.is-selected::after { box-shadow: inset 0 0 0 calc(4px / var(--ring-k)) var(--seal); }
 /* Jogar: the focus is the selection (a focused token is selected), drawn by its ring. */
 .board-play .board-play-token.is-selected:focus-visible { outline: none; }
 .board-token-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
