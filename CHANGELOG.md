@@ -12,6 +12,8 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** on the board (Prepare), a token moved by an arrow key, by another person or by a drag no longer leaves its ring and its round buttons a step ahead of it: the token is drawn on its new square in the same frame as its ring, its buttons and its selection box. In Play the token still glides, and its buttons now glide with it, as its ring and name plate did.
+- **Fixed:** the arrow keys never move a scene's map. A scene that names no map takes its largest picture as the map, as Play draws it, and that picture was nudged one unit a press when it was selected; with the map and a token selected, an arrow moves the token one square and leaves the map.
 - **Fixed:** choosing **Cancel** when the system asks to allow a terminal now leaves the tab saying "The terminal was not allowed in this session.", with an **Allow** button that asks again. It said a path could not name a file of the folder, with English after it, and offered nothing.
 - **Windows:** **AI tools** starts a tool installed with npm (Claude Code, Gemini CLI…) through its `.cmd` launcher, which Windows PowerShell 5.1 runs under its default policy; its `.ps1` one was refused ("running scripts is disabled"). Verso does not change the policy; lesson 36 says how to type `npx` by hand there.
 - **Windows and Linux:** in the terminal, **Ctrl+Shift+C** copies the selection, as in Windows Terminal and GNOME Terminal, beside Ctrl+C with a selection.

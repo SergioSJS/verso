@@ -47,6 +47,20 @@ const centreIn = (a: Box, b: Box): boolean => {
   return cx >= b.x && cy >= b.y && cx <= b.x + b.width && cy <= b.y + b.height;
 };
 
+/** A scene's map card: the one the scene names (`verso.scene.map`), or the
+ *  largest map or picture card lying inside the scene's box. `cards`: the
+ *  board's live embeddables. What Jogar draws as the scene's map, and what
+ *  never moves but by the scene dialog's align tools (pressHit.ts). */
+export function sceneMapCard(named: string | null, box: Box, cards: readonly El[]): El | undefined {
+  if (named) return cards.find((c) => c.id === named);
+  return cards
+    .filter((e) => {
+      const n = nodeData(e);
+      return n !== null && within(boxOf(e), box) && (isMap(n) || (typeof n.file === "string" && IMAGE.test(n.file)));
+    })
+    .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+}
+
 /** The scenes of the board (a group with `verso.scene`), in the board's
  *  order, each with the picture the scene names as its map, or the largest
  *  map or picture card lying inside it. */
@@ -64,19 +78,8 @@ export function playScenes(els: readonly El[], lang: string, strings: { textCard
       const n = nodeData(e);
       return n && typeof n.file === "string" && IMAGE.test(n.file) ? { file: n.file, box: boxOf(e) } : null;
     };
-    let map: PlayScene["map"] = null;
-    if (scene.map) {
-      const e = cards.find((c) => c.id === scene.map);
-      map = e ? picture(e) : null;
-    } else {
-      const best = cards
-        .filter((e) => {
-          const n = nodeData(e);
-          return n && within(boxOf(e), box) && (isMap(n) || picture(e) !== null);
-        })
-        .sort((a, b) => b.width * b.height - a.width * a.height)[0];
-      map = best ? picture(best) : null;
-    }
+    const card = sceneMapCard(scene.map, box, cards);
+    const map: PlayScene["map"] = card ? picture(card) : null;
     out.push({ id: f.id, name: nodeName(node, strings), box, grid: scene.grid, map });
   }
   return out;

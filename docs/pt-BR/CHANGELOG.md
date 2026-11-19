@@ -12,6 +12,8 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** no board (Preparar), um token movido por uma seta, por outra pessoa ou por um arraste não deixa mais o anel e os botões redondos um passo à frente dele: o token é desenhado na casa nova no mesmo quadro que o anel, os botões e a caixa de seleção. No Jogar o token continua deslizando, e agora os botões deslizam com ele, como já faziam o anel e a plaquinha do nome.
+- **Corrigido:** as setas nunca movem o mapa de uma cena. Uma cena que não nomeia mapa toma a maior imagem dentro dela como mapa, como o Jogar a desenha, e essa imagem andava uma unidade a cada seta quando estava selecionada; com o mapa e um token selecionados, a seta move o token uma casa e deixa o mapa.
 - **Corrigido:** escolher **Cancelar** quando o sistema pede para permitir um terminal agora deixa a aba dizendo "O terminal não foi permitido nesta sessão.", com um botão **Permitir** que pergunta de novo. Ela dizia que um caminho não podia nomear um arquivo da pasta, com inglês depois, e não oferecia nada.
 - **Windows:** **Ferramentas de IA** abre uma ferramenta instalada pelo npm (Claude Code, Gemini CLI…) pelo lançador `.cmd` dela, que o Windows PowerShell 5.1 roda com a política padrão; o `.ps1` era recusado ("a execução de scripts foi desabilitada"). O Verso não muda a política; a lição 36 diz como digitar o `npx` à mão ali.
 - **Windows e Linux:** no terminal, **Ctrl+Shift+C** copia a seleção, como no Terminal do Windows e no do GNOME, além do Ctrl+C com seleção.

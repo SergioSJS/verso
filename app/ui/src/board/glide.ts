@@ -23,7 +23,10 @@
 //   viewer asked for less motion (`prefers-reduced-motion`).
 //
 // Drawn with the `translate` property (the element's own `transform` kept),
-// once a frame while something glides; nothing runs at rest.
+// once a frame while something glides; nothing runs at rest. Jogar's tokens
+// only, with everything drawn round them (ring, plate, HUD:
+// playTokens.tsx): the board draws its token cards where they are, in the
+// frame its selection box and HUD are drawn (cards.tsx; 2026-11-19).
 
 export const GLIDE_MS = 140;
 /** A lean toward the cell while the room judges, in board units. */

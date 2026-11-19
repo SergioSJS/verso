@@ -44,6 +44,14 @@ let plateZoom = 1;
 const one = (): number => 1;
 const zoomNow = (): number => plateZoom;
 
+/** The selected token's HUD (its ring of buttons, tokenPanel.tsx) moved
+ *  with the token's glide, by the same `translate` as its ring and plate:
+ *  placed round where the token is, it was drawn at the cell before the
+ *  token reached it (the maintainer's report of 2026-11-19). Only while it
+ *  is round the token (`data-mode="ring"`; the strip at the foot stays,
+ *  token.css). Returns what stops it. */
+export const glideHud = (id: string, el: HTMLElement): (() => void) => glides.show(id, el, zoomNow);
+
 /** A ref that has `glides` move the element showing the token `id`. */
 const glideRef =
   (id: string, scale: () => number) =>

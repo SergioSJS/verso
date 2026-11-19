@@ -11,6 +11,7 @@
 // Pure: no Excalidraw, no DOM.
 
 import { type El, isMap, nodeData } from "./model";
+import { sceneMapCard } from "./play";
 import { hitPlay } from "./playHit";
 import { sceneOf } from "./scene";
 import { isToken } from "./token";
@@ -54,21 +55,34 @@ export function topHit(els: readonly El[], p: { x: number; y: number }): El | un
 }
 
 /** Whether the element is a scene's map: the card a scene names as its
- *  map (`verso.scene.map`), or a card marked a map (`verso.map`) whose
- *  centre lies inside a scene. */
+ *  map (`verso.scene.map`), a card marked a map (`verso.map`) whose centre
+ *  lies inside a scene, or the picture a scene that names none takes as
+ *  its map (play.ts `sceneMapCard`: the largest inside it; the maintainer's
+ *  report of 2026-11-19, a map moved from 0,0 to 1,1 by the arrows while
+ *  he only moved a token, the scene drawn on it in Jogar all the same). */
 export function isMapInScene(e: El | undefined, els: readonly El[], lang: string): boolean {
   if (!e || e.isDeleted || e.type !== "embeddable") return false;
   const n = nodeData(e);
-  if (!n) return false;
+  if (!n || isToken(n)) return false;
   const marked = isMap(n);
   const cx = e.x + e.width / 2;
   const cy = e.y + e.height / 2;
+  let cards: El[] | null = null;
   return els.some((f) => {
     if (f.type !== "frame" || f.isDeleted) return false;
     const sc = sceneOf(nodeData(f), lang);
     if (!sc) return false;
-    return sc.map === e.id || (marked && cx >= f.x && cy >= f.y && cx <= f.x + f.width && cy <= f.y + f.height);
+    if (sc.map === e.id || (marked && cx >= f.x && cy >= f.y && cx <= f.x + f.width && cy <= f.y + f.height)) return true;
+    if (sc.map) return false;
+    cards ??= els.filter((x) => x.type === "embeddable" && !x.isDeleted);
+    return sceneMapCard(null, { x: f.x, y: f.y, width: f.width, height: f.height }, cards)?.id === e.id;
   });
+}
+
+/** The ids of a selection less the scenes' maps in it (`isMapInScene`). */
+export function lessMaps(ids: readonly string[], els: readonly El[], lang: string): string[] {
+  const byId = new Map(els.map((e) => [e.id, e] as const));
+  return ids.filter((id) => !isMapInScene(byId.get(id), els, lang));
 }
 
 /** A selection of several elements without its maps inside a scene (they

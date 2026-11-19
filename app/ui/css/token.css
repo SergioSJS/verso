@@ -66,6 +66,8 @@
 .board-token-hud { --hud: 32px; position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; color: var(--ink); font: .84rem var(--ui); will-change: transform; }
 .board-token-hud.is-play { z-index: 32; }
 .board-token-hud:not([data-mode]), .board-token-hud[data-mode="none"] { visibility: hidden; }
+/* Jogar moves the HUD with its token's glide (playTokens.tsx glideHud): only round the token, never the strip at the foot. */
+.board-token-hud:not([data-mode="ring"]) { translate: none !important; }
 .board-token-hud-col, .board-token-hud-pill { position: absolute; left: 0; top: 0; pointer-events: auto; }
 .board-token-hud-col { display: flex; flex-direction: column; gap: 6px; }
 .board-token-hud .vtt-btn.board-token-hud-btn { width: var(--hud); min-width: var(--hud); height: var(--hud); min-height: var(--hud); padding: 0; border-radius: 50%; color: var(--ink); background: var(--paper); border-color: color-mix(in oklch, var(--ink) 18%, var(--hair)); box-shadow: 0 2px 8px -3px oklch(0% 0 0 / .5); }

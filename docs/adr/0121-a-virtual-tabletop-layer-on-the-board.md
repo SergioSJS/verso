@@ -667,6 +667,49 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    *glides* from cell to cell (keys, other players' moves, a refused step
    coming back; `glide.ts`), instant with reduced motion.
 
+   **As built (the outline ahead of the token, 2026-11-19).** The
+   maintainer's report on the installed app (f2af5ca), the board in
+   Preparar: "a borda do Tolkien moveu primeiro do que o Tolkien". On the
+   board the token's card glided (`cards.tsx`, since a8916199) while the
+   HUD's ring and round buttons (`tokenLayer.tsx` `placeAt`) and
+   Excalidraw's selection box were drawn from the element's place, so all
+   three landed on the new cell 140 ms before the card; the fix of
+   2026-11-18 (ba3add5a) covered the sight and the fog only. In Jogar the
+   ring and plate glided with the token but the HUD's buttons
+   (`playView.tsx`, `applyHud` from the token's place) did not. *Chosen:*
+   the board draws its token cards where the board has them, with no glide
+   — Excalidraw's selection box is drawn on its canvas from the element
+   alone and could follow a glide only by moving the element itself every
+   frame (the scene, its room, its save), which is neither light nor exact;
+   card, ring, HUD, the hidden token's dashed ring (part of the card) and
+   the selection box now land in the same frame, by a key, another
+   viewer's move or a drag let go. Jogar keeps its glide, and its HUD
+   moves with it by the same `translate` as the ring and plate
+   (`playTokens.tsx` `glideHud`; only while the HUD is round the token,
+   never the strip at the foot, `token.css`): one property per element,
+   nothing computed again per frame. A refused step on the board (a
+   player's, judged by the room) is drawn on its cell and back, as before
+   the glide. *Held by* `e2e/board-token-outline.spec.mjs`, every painted
+   frame sampled for 420 ms in WebKit and Chromium: before, the board's
+   ring a whole cell (52 px) ahead of its card from the first frame after
+   the key, and Jogar's HUD a cell ahead of its token; after, every frame
+   within 1.5 px (Jogar's glide sampled mid-way, the board's card on its
+   cell in the first frame).
+   *The map nudged by the arrows* (the same session: the scene's map card
+   went from 0,0 to 1,1 while he only moved a token). The guard
+   (`tokenGuard.ts`, `pressHit.ts` `isMapInScene`) knew a scene's map only
+   as the card the scene names or a card marked a map; a scene that names
+   none takes its largest picture as its map in Jogar (`play.ts`), and that
+   picture, selected, was nudged by Excalidraw one unit an arrow (five with
+   ⇧). Now one definition (`play.ts` `sceneMapCard`) serves Jogar and the
+   guard, so such a picture is never dragged nor nudged either; and the
+   board's step key counts the selection without its maps (`useMoves.ts`,
+   `lessMaps`): with the map and a token selected, an arrow steps the token
+   one cell and Excalidraw's nudge never runs. Before, the same e2e found
+   the map at 6,1 after →, ↓ and ⇧→; after, at 0,0, saved so. Still open:
+   Excalidraw's own align and distribute buttons on a selection that holds
+   the map are not guarded.
+
    **As built (the HUD's layout and the undo, 2026-11-18).** The HP pill
    goes above the token and every column under its span, else below them, so
    it never lies over a button (it did when the token was smaller than its

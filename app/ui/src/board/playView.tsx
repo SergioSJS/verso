@@ -51,7 +51,7 @@ import { GhostMark, useSightDrag } from "./useVision";
 import { visionStrings } from "./visionStrings";
 import { MoveNotice } from "./moveNotice";
 import { PlayBar } from "./playBar";
-import { type PlayTok, PlayPlates, PlayTokenWorld } from "./playTokens";
+import { glideHud, type PlayTok, PlayPlates, PlayTokenWorld } from "./playTokens";
 import { type PanelExtra } from "./tokenLayer";
 import { applyHud } from "./tokenPanel";
 import { typing } from "./tokenGuard";
@@ -716,6 +716,19 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     applyHud(hud.current, { left: (t.at.left + c.scrollX) * c.zoom, top: (t.at.top + c.scrollY) * c.zoom, width: t.at.width * c.zoom, height: t.at.height * c.zoom }, size.current.w, size.current.h);
   }, []);
   useLayoutEffect(placeHudNow, [cam, selTok?.at.left, selTok?.at.top, selTok?.at.width, selTok?.at.height, w, h, placeHudNow]);
+  // Placed round where the token is, the HUD moves with its glide, as its
+  // ring and plate do (playTokens.tsx `glideHud`): followed again when the
+  // token or the HUD's element changes.
+  const hudGlide = useRef<{ id: string; el: HTMLElement; stop: () => void } | null>(null);
+  useLayoutEffect(() => {
+    const id = selTok?.el.id;
+    const el = hud.current;
+    const was = hudGlide.current;
+    if (was && was.id === id && was.el === el) return;
+    was?.stop();
+    hudGlide.current = id && el ? { id, el, stop: glideHud(id, el) } : null;
+  });
+  useEffect(() => () => hudGlide.current?.stop(), []);
   const letGo = (): void => {
     setSel(null);
     stage.current?.focus({ preventScroll: true });

@@ -41,6 +41,7 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import { answered } from "./glide";
 import { type Asked, releases } from "./moveAsked";
 import { type El, nodeData } from "./model";
+import { lessMaps } from "./pressHit";
 import { moveFree } from "./moveFree";
 import { type JudgeScene, type Rect, judgeMove, judgeScene, sceneAt } from "./moveJudge";
 import { type MoveStrings, moveStrings } from "./moveStrings";
@@ -471,9 +472,18 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       const a = api.current;
       const st = a?.getAppState();
       if (!a || !st || st.editingTextElement || st.newElement) return;
-      const ids = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+      // A scene's map in the selection is not counted (it never moves but by
+      // the scene dialog, pressHit.ts): a token selected with it is stepped
+      // a cell, and Excalidraw's nudge never runs (the maintainer's report
+      // of 2026-11-19: the map nudged to 1,1 while he moved a token).
+      const all = a.getSceneElements() as unknown as El[];
+      const ids = lessMaps(
+        Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]),
+        all,
+        host.lang,
+      );
       if (ids.length !== 1) return;
-      const tok = a.getSceneElements().find((x) => x.id === ids[0]) as unknown as El | undefined;
+      const tok = all.find((x) => x.id === ids[0]);
       if (!tok || !movableRef.current(tok)) return;
       if (stepRef.current(tok.id, e.key, e.shiftKey, false)) {
         e.preventDefault();
@@ -482,7 +492,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     };
     at.addEventListener("keydown", onKey, true);
     return () => at.removeEventListener("keydown", onKey, true);
-  }, [api, container]);
+  }, [api, container, host.lang]);
 
   return {
     ms,

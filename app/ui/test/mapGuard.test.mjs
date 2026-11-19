@@ -60,6 +60,25 @@ describe("A map inside a scene", () => {
     assert.equal(ph.isMapInScene(card("foto", 10, 10, 100, 100), [scene], "en"), false);
     assert.equal(ph.isMapInScene(undefined, [scene], "en"), false);
   });
+  // The maintainer's report of 2026-11-19: a scene that names no map draws
+  // its largest picture as the map in Jogar (play.ts), and the arrows
+  // nudged that picture from 0,0 to 1,1 while he moved a token.
+  test("the picture a scene that names no map takes as its map: the largest inside it", () => {
+    const foto = card("foto", 0, 0, 800, 600);
+    const small = card("retrato", 100, 100, 200, 150);
+    const els = [scene, foto, small, token];
+    assert.equal(ph.isMapInScene(foto, els, "en"), true);
+    assert.equal(ph.isMapInScene(small, els, "en"), false);
+    assert.equal(ph.isMapInScene(token, els, "en"), false);
+    assert.equal(ph.isMapInScene(card("nota", 0, 0, 800, 600, { file: "Nota.md" }), [scene, card("nota", 0, 0, 800, 600, { file: "Nota.md" })], "en"), false);
+    // A scene naming its map: no other picture is taken for it.
+    const named = { ...scene, customData: { canvas: { ...scene.customData.canvas, verso: { scene: { grid: { type: "square", size: 50 }, map: "retrato" } } } } };
+    assert.equal(ph.isMapInScene(foto, [named, foto, small], "en"), false);
+    assert.equal(ph.isMapInScene(small, [named, foto, small], "en"), true);
+    // An arrow with a token and the map selected: the token alone is stepped.
+    assert.deepEqual(ph.lessMaps(["foto", "tok"], els, "en"), ["tok"]);
+    assert.deepEqual(ph.lessMaps(["foto"], els, "en"), []);
+  });
   test("a selection of several drops its maps; one alone, or none among them, is left", () => {
     const els = [scene, map, token];
     assert.deepEqual(ph.withoutMaps(["mapa", "tok"], els, "en"), ["tok"]);
