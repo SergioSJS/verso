@@ -2676,3 +2676,16 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Co
 5. Unlock a fog stroke (Excalidraw's menu) and paste it: refused, *A névoa não se cola sozinha…*; the original's fog is unchanged. Paste a scene's map card alone into another scene: *Mapa colado em “…”* with **Usar como mapa desta cena**, which makes the grid align on it. Level: U.
 6. As a player at a table: a scene the game master pasted or duplicated shows her nothing more than its original (a copy whose fog could not come arrives covered whole and says *Cena colada coberta de névoa…* to him). Level: S, A.
 7. Import a Watabou map or a Universal VTT file now: the board's ids end in a tag of their own (`wb-scene-…`, `uv-map-…`), never the same as another import's. Level: H (`e2e/watabou-import.spec.mjs`).
+
+## ⌘Z undoes your own token move (lesson 20, ADR 0121 "As built (undo of a token's move)", decided 2026-11-19)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), item 11 of *Preparar e Jogar* / *Prepare and Play*. Automated: `e2e/board-undo.spec.mjs` (Chromium, WebKit), `e2e-server/board-undo.spec.mjs` (Chromium, WebKit), `test/undoOrder.test.mjs`, `crates/verso-server/src/tests_board_undo.rs`.
+
+1. In Prepare, move a token with the arrows, then drag it to another cell (it snaps): **⌘Z** twice puts it back where it started, one press per move; **⇧⌘Z** moves it again. Level: E.
+2. With **Paredes**, **Névoa** or **Teleporte** open, draw a wall, a stroke or a pair: **⌘Z** takes it back without closing the tool; **⇧⌘Z** brings it back. Open the scene's grid dialog and close it, or press **Concluído**: **⌘Z** still answers. Level: E.
+3. Make a scene of a map picture: one **⌘Z** takes the scene away. Level: E.
+4. At a table, the game master moves a token in Prepare; Ana (a player) moves the same token in Play; his **⌘Z** leaves it where she put it. Level: E (the server's suite, `e2e-server/board-undo.spec.mjs`).
+5. Ana in Play: a step, then **⌘Z** (or **Desfazer** in her bar, on a phone too): her token goes back, in her window and his. She steps through an open door, he shuts it, her **⌘Z** says *Não deu para desfazer: o caminho de volta está fechado.* and the token stays; with the scene paused it says the scene is paused. Level: E (the server's suite).
+6. Ana steps onto a teleport point and lands in the other scene: her **⌘Z** brings her back to the square she left, in the first scene; what she explored stays explored. Level: E (the server's suite; U: `tests_board_undo.rs`).
+7. Delete a token just after a **⌘Z**: the line says *… saiu do board · Desfazer*, not *Desfeito*. Level: E.
+8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
