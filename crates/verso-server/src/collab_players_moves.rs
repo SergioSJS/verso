@@ -14,13 +14,21 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
-use verso_core::board_move::Play;
+use verso_core::board_move::{Play, Rect, rect_of};
+use yrs::Any;
 
 use crate::access::{Action, Kind};
 use crate::board_moves::{FileMoves, Moves, token_move};
-use crate::board_sight::Entries;
+use crate::board_sight::{Entries, key_of};
+use crate::board_undo::{Last, Undos};
 use crate::campaign::Veil;
 use crate::state::Server;
+
+/// An edit's puts, by the room's keys.
+type Puts = [(String, String)];
+
+/// Where each teleported token lands, by its id (`landed`).
+type Landed = BTreeMap<String, [f64; 2]>;
 
 /// The table's facts for one edit.
 pub(super) struct Judge {
@@ -40,18 +48,22 @@ pub(super) struct Judge {
     /// Her view of the table: whose tokens the fog never hides from her
     /// (ADR 0121 T11a, `Veil::moves_token`), as her shadow was made.
     view: Arc<Veil>,
+    /// Her last moves this edit's undo may reverse (`board_undo`).
+    undos: BTreeMap<String, Last>,
 }
 
 impl Judge {
     /// The facts for an edit of `client`, a window of `account` in a shadow
-    /// of the board `board`, whose puts are `puts` (by the room's keys):
-    /// `None` for a window that is no table player's.
+    /// of the board `board`, whose puts are `puts` (by the room's keys) and
+    /// whose facts are `facts` (an undo's, `board_undo`, read with the
+    /// room's records `undos`): `None` for a window that is no table
+    /// player's.
     pub(super) fn of(
         server: &Server,
         (client, account, board): (&str, &str, &str),
         veil: Option<&Arc<Veil>>,
         room: &Entries,
-        notes_of: &[(String, String)],
+        (notes_of, facts, undos): (&Puts, &[(String, Any)], &Undos),
     ) -> Option<Self> {
         let view = Arc::clone(veil?);
         let veil = view.as_ref();
@@ -77,6 +89,7 @@ impl Judge {
                 .collect()
         });
         let paused = crate::table_pause::paused(server, &folder, &root, board);
+        let flagged = crate::board_undo::flagged(facts.iter().map(|(k, v)| (k.as_str(), v)));
         Some(Self {
             may,
             doors,
@@ -84,6 +97,7 @@ impl Judge {
             annotator: Some(account.to_owned()),
             taken: RefCell::default(),
             view,
+            undos: undos.candidates(account, &flagged, room),
         })
     }
 
@@ -124,7 +138,67 @@ impl Judge {
             play: &play,
             annotator: annotator.as_ref(),
             own: &own,
+            undos: Some(&self.undos),
         })
+    }
+
+    /// Whether the move `from → to` of the token `id` is her undo.
+    fn undoes(&self, id: &str, (from, to): (&Rect, &Rect)) -> bool {
+        self.undos
+            .get(id)
+            .is_some_and(|l| l.undone_by(from, to).is_some())
+    }
+
+    /// Her moves the room took (`ops` as judged against `room`, `puts` as
+    /// the room keeps them, `landed` its teleports), each kept as her last
+    /// move of its token (`board_undo`): what a later undo reverses.
+    pub(super) fn recorded(
+        &self,
+        undos: &mut Undos,
+        (ops, room): (&[crate::board_sight::Op], &Entries),
+        (puts, landed): (&Puts, &Landed),
+    ) {
+        let Some(account) = self.annotator.as_deref() else {
+            return;
+        };
+        let latest = |entries: &mut dyn Iterator<Item = &String>, id: &str| {
+            entries
+                .filter_map(|k| {
+                    key_of(k)
+                        .filter(|(i, _, _)| *i == id)
+                        .map(|(_, v, n)| ((v, n), k))
+                })
+                .max_by_key(|(at, _)| *at)
+                .map(|(_, k)| k.clone())
+        };
+        for op in ops {
+            let crate::board_sight::Op::Put(k, json) = op else {
+                continue;
+            };
+            let (Some((_, from, to)), Some((id, _, _))) = (token_move(room, k, json), key_of(k))
+            else {
+                continue;
+            };
+            let Some(key) = latest(&mut puts.iter().map(|(k, _)| k), id) else {
+                continue;
+            };
+            if from.iter().zip(&to).all(|(a, b)| (a - b).abs() < 1e-6) {
+                if let Some(was) = latest(&mut room.keys(), id) {
+                    undos.stood(id, account, (&was, &key));
+                }
+                continue;
+            }
+            let at = landed.get(id);
+            let (w, h) = (to[2] - to[0], to[3] - to[1]);
+            let last = Last {
+                account: account.to_owned(),
+                from,
+                to: at.map_or(to, |a| rect_of(a[0], a[1], w, h)),
+                via: at.map(|_| to),
+                key,
+            };
+            undos.moved(id, last);
+        }
     }
 }
 
@@ -165,6 +239,7 @@ pub(super) fn file_judge(
         annotator: Some(account.to_owned()),
         taken: RefCell::default(),
         view,
+        undos: BTreeMap::new(),
     })
 }
 
@@ -184,6 +259,7 @@ impl Judge {
                     play: m.play,
                     annotator: m.annotator,
                     own: m.own,
+                    undos: None,
                 },
                 accepted: &accepted,
                 room,
@@ -232,6 +308,12 @@ pub(super) fn landed(
         let Some((_, from, to)) = token_move(room, k, json) else {
             continue;
         };
+        // Her undo never fires a point (`board_undo`).
+        if crate::board_sight::key_of(k)
+            .is_some_and(|(id, _, _)| judge.is_some_and(|j| j.undoes(id, (&from, &to))))
+        {
+            continue;
+        }
         let s = scenes.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
         if let Some(l) = verso_core::board_teleport::landing_after(s, &from, &to)
             // Its teleport cannot happen (a hidden point; a shown one was
@@ -322,5 +404,15 @@ pub(super) fn teleported(
                 serde_json::Value::Object(e).to_string(),
             )
         })
+        .collect()
+}
+
+/// The facts of a player's edit the room keeps: an undo's (`board_undo`)
+/// is read for the judging and never reaches the room.
+pub(super) fn room_facts(facts: &[(String, Any)]) -> Vec<(String, Any)> {
+    facts
+        .iter()
+        .filter(|(k, _)| !k.starts_with(crate::board_undo::FACT))
+        .cloned()
         .collect()
 }

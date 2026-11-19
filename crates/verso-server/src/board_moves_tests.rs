@@ -97,6 +97,7 @@ fn the_room_judges_a_move_and_says_blocked_or_paused() {
             play,
             annotator: None,
             own: &|_| false,
+            undos: None,
         };
         check_with(ops, &r, &sight, &disk, lenses, Some(&m))
     };
@@ -177,6 +178,7 @@ fn measured_move_at_four_thousand_walls() {
         play: &Play::FILE,
         annotator: None,
         own: &|_| false,
+        undos: None,
     };
     let (k, j) = served_move(140, 2);
     let ops = [Op::Put(k, j), Op::Del("t\n1\n1".to_owned())];
@@ -339,6 +341,7 @@ fn measured_fog_at_four_thousand_walls() {
         play: &Play::FILE,
         annotator: None,
         own: &mine,
+        undos: None,
     };
     let (k, j) = served_move(140, 2);
     let ops_move = [Op::Put(k, j), Op::Del("t\n1\n1".to_owned())];

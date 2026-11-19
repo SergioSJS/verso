@@ -42,6 +42,9 @@ pub struct Moves<'a> {
     /// Whether a token's note is hers: the fog never hides it from her (ADR
     /// 0121 T11a), as her shadow was made (`Veil::moves_token`).
     pub own: &'a dyn Fn(&str) -> bool,
+    /// Her last moves an edit's undo may reverse, by token
+    /// (`board_undo::Undos::candidates`); `None`: no undo.
+    pub undos: Option<&'a BTreeMap<String, crate::board_undo::Last>>,
 }
 
 /// [`Moves`] for a file laid over: also where the room last accepted each
@@ -240,9 +243,9 @@ pub fn outranked(ops: &[crate::board_sight::Op], key: &str) -> bool {
 /// Whether every change of a window that only sees the board is one it may
 /// send (ADR 0121 item 6's seam): a move of a token's place (T10) or, inside
 /// a scene, a put the annotation judge is asked of (T10c,
-/// `board_annotate::reader_annotates`); no fact but its count of edits, no
-/// removal but of the entries its puts outrank. Each is then judged as any
-/// player's (`board_sight::check_with`).
+/// `board_annotate::reader_annotates`); no fact but its count of edits and
+/// an undo's (`board_undo::FACT`), no removal but of the entries its puts
+/// outrank. Each is then judged as any player's (`board_sight::check_with`).
 #[must_use]
 pub fn reader_edit(
     puts: &[(String, String)],
@@ -255,7 +258,9 @@ pub fn reader_edit(
         .map(|(k, v)| crate::board_sight::Op::Put(k.clone(), v.clone()))
         .collect();
     if puts.is_empty()
-        || !facts.iter().all(|k| k.starts_with("edit:"))
+        || !facts
+            .iter()
+            .all(|k| k.starts_with("edit:") || k.starts_with(crate::board_undo::FACT))
         || !dels.iter().all(|k| outranked(&ops, k))
     {
         return false;

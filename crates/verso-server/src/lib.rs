@@ -530,6 +530,8 @@ mod tests_board_teleport;
 #[cfg(test)]
 mod tests_board_tokens;
 #[cfg(test)]
+mod tests_board_undo;
+#[cfg(test)]
 mod tests_board_vision;
 #[cfg(test)]
 mod tests_board_vision_turned;

@@ -591,8 +591,16 @@ pub fn check_with(
                 return Err(TOKEN);
             }
             let scenes = judged_in.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
-            verso_core::board_move::judge_move(scenes, &from, &to, m.play)
-                .map_err(verso_core::board_move::Refused::words)?;
+            // Her undo of her last move (decided 2026-11-19, `board_undo`):
+            // judged as a move back, a teleport's across scenes, never
+            // firing a point; refused with a plain move's words.
+            let undo = m.undos.and_then(|u| u.get(id)?.undone_by(&from, &to));
+            if let Some(via) = undo {
+                crate::board_undo::judge(scenes, (&from, &to), via, m.play, &unseen)?;
+            } else {
+                verso_core::board_move::judge_move(scenes, &from, &to, m.play)
+                    .map_err(verso_core::board_move::Refused::words)?;
+            }
             // A move onto a teleport point (ADR 0121 item 21, T14) whose
             // teleport cannot happen, for any reason (Status 15, decided
             // 2026-11-18; the far end unseen, the coordinator's word of the
@@ -605,6 +613,7 @@ pub fn check_with(
             // (`collab_players_moves::teleported`).
             if let Some(l) = verso_core::board_teleport::landing_after(scenes, &from, &to)
                 && l.shown
+                && undo.is_none()
             {
                 if unseen(&l.scene) {
                     return Err(verso_core::board_move::BLOCKED);

@@ -1051,12 +1051,14 @@ pub(super) fn veil_changed(server: &Server, r: &mut Room) {
     refresh(server, r, true);
 }
 
-/// The facts of the board a player may change: their count of edits and
-/// the background; the first time, also that the file was drawn in.
+/// The facts of the board a player may change: their count of edits, the
+/// background, an undo's (`board_undo`); the first time, also that the file
+/// was drawn in.
 fn fact_ok(k: &str, v: &Any, seeding: bool) -> bool {
     match k {
         "seeded" => seeding && matches!(v, Any::Bool(true)),
         "background" => matches!(v, Any::String(_)),
+        _ if k.starts_with(crate::board_undo::FACT) => crate::board_undo::fact_ok(k, v),
         _ => k.starts_with("edit:") && matches!(v, Any::Number(_)),
     }
 }
@@ -1196,7 +1198,7 @@ pub(super) fn update(
             (client, account, &r.path),
             veil.as_ref(),
             &room_held.0,
-            &puts_room,
+            (&puts_room, &facts_put, &r.board.undos),
         )
     } else {
         None
@@ -1298,9 +1300,16 @@ pub(super) fn update(
         (puts_room, dels)
     };
     let puts_room = moves::teleported(puts_room, &room_held.0, &landed);
-    let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &facts_put) else {
+    let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &moves::room_facts(&facts_put)) else {
         return Ok(false);
     };
+    if let Some(j) = &judge {
+        j.recorded(
+            &mut r.board.undos,
+            (&ops_room, &room_held.0),
+            (&puts_room, &landed),
+        );
+    }
     r.board.bytes = r.board.bytes.saturating_add(main.len());
     let to: Vec<String> = r
         .clients

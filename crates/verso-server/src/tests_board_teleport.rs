@@ -31,7 +31,7 @@ use crate::tests_campaign::{Mesa, mesa};
 
 /// Never told a player: where a point leads (`"to"`), the hidden points
 /// (every id under `zqtp`), the walls.
-const LEAKS: &[&str] = &["zqtp", "\"to\":", "zqwall", "zqdoor"];
+pub(crate) const LEAKS: &[&str] = &["zqtp", "\"to\":", "zqwall", "zqdoor"];
 
 fn scene(id: &str, x: i64, label: &str, extra: &Value) -> Value {
     let mut s = json!({ "id": id, "type": "group", "label": label, "x": x, "y": 0, "width": 700, "height": 700,
@@ -118,7 +118,7 @@ fn element(n: &Value, index: &str) -> Value {
 
 /// The table: Ana edits the board, Bia only sees it; both edit `Livre.md`;
 /// the game master's window draws the board into its room.
-async fn staged(vision: Value) -> (Mesa, Doc) {
+pub(crate) async fn staged(vision: Value) -> (Mesa, Doc) {
     let mut m = mesa().await;
     let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
     access(&m, &[(&ana_id, Level::Edit)]);
@@ -157,7 +157,7 @@ async fn staged(vision: Value) -> (Mesa, Doc) {
 }
 
 /// A move of `id` in the window's copy to (x, y), at `version`.
-fn moved(c: &Copy, id: &str, (x, y): (i64, i64), version: i64) -> Vec<u8> {
+pub(crate) fn moved(c: &Copy, id: &str, (x, y): (i64, i64), version: i64) -> Vec<u8> {
     let mut e = c
         .element(id)
         .unwrap_or_else(|| panic!("{id} not in the copy"));
@@ -168,40 +168,44 @@ fn moved(c: &Copy, id: &str, (x, y): (i64, i64), version: i64) -> Vec<u8> {
 }
 
 /// Her move from her copy as the room has it now (joined anew).
-async fn step(win: &mut crate::tests_campaign::Win, to: (i64, i64), version: i64) -> (Value, Copy) {
+pub(crate) async fn step(
+    win: &mut crate::tests_campaign::Win,
+    to: (i64, i64),
+    version: i64,
+) -> (Value, Copy) {
     let (_, c, _) = join(win, LEAKS).await;
     let (got, events) = send(win, &moved(&c, "t-ana", to, version), LEAKS).await;
     c.take(&events);
     (got, c)
 }
 
-fn place(e: &Value) -> (Value, Value) {
+pub(crate) fn place(e: &Value) -> (Value, Value) {
     (e["x"].clone(), e["y"].clone())
 }
 
-fn at(x: i64, y: i64) -> (Value, Value) {
+pub(crate) fn at(x: i64, y: i64) -> (Value, Value) {
     (json!(x), json!(y))
 }
 
 /// Where the game master's room has the token, after what it heard.
-async fn gm_at(m: &mut Mesa, gm: &Doc) -> (Value, Value) {
+pub(crate) async fn gm_at(m: &mut Mesa, gm: &Doc) -> (Value, Value) {
     let heard = hear(&mut m.owner, 300, &[]).await;
     Copy::take_into(gm, &heard);
     place(&collab_board::elements(gm)["t-ana"])
 }
 
 /// Where her window has the token, after what it heard.
-async fn hers_at(win: &mut crate::tests_campaign::Win, c: &Copy) -> (Value, Value) {
+pub(crate) async fn hers_at(win: &mut crate::tests_campaign::Win, c: &Copy) -> (Value, Value) {
     let heard = hear(win, 300, LEAKS).await;
     c.take(&heard);
     place(&c.element("t-ana").expect("her token"))
 }
 
-fn said(v: &Value) -> &str {
+pub(crate) fn said(v: &Value) -> &str {
     v["err"]["message"].as_str().unwrap_or_default()
 }
 
-async fn pause(m: &mut Mesa, scene: &str, paused: bool) {
+pub(crate) async fn pause(m: &mut Mesa, scene: &str, paused: bool) {
     let r = m
         .owner
         .call(
@@ -263,7 +267,7 @@ fn her_move_onto_a_point_lands_at_its_pair_and_a_two_way_link_never_loops() {
 
 /// Her answer without its request's number: what tells one answer from
 /// another.
-fn answer_of(v: &Value) -> String {
+pub(crate) fn answer_of(v: &Value) -> String {
     let mut v = v.clone();
     if let Some(o) = v.as_object_mut() {
         o.remove("id");

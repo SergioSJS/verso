@@ -29,7 +29,8 @@ pub const READS_ONLY: &str =
 /// let through here, then judged as every edit is
 /// (`board_sight::check_with`: whose token, the walls, the pause, the
 /// switch, a player's annotation). No seeding, no removal but of the
-/// entries her puts outrank, no fact but the count of edits.
+/// entries her puts outrank, no fact but the count of edits and an undo's
+/// (`board_undo`).
 pub(super) fn reader_may(
     seeding: bool,
     (puts, dels): (&[(String, String)], &[String]),

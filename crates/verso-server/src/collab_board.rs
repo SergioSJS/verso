@@ -76,6 +76,9 @@ pub struct Board {
     /// they stood when the file was last written: while the room holds more,
     /// the file on disk lacks something of theirs (ADR 0113 H).
     pub whole_saved: String,
+    /// Each token's last move by a table player, for her undo (in memory:
+    /// a room made again has none, `board_undo`).
+    pub undos: crate::board_undo::Undos,
 }
 
 fn refused(message: &str) -> ContractError {
@@ -128,6 +131,7 @@ impl Board {
                 .encode_state_as_update_v1(&StateVector::default())
                 .len(),
             whole_saved: String::new(),
+            undos: crate::board_undo::Undos::default(),
         }
     }
 
