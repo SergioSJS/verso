@@ -12,6 +12,11 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** choosing **Cancel** when the system asks to allow a terminal now leaves the tab saying "The terminal was not allowed in this session.", with an **Allow** button that asks again. It said a path could not name a file of the folder, with English after it, and offered nothing.
+- **Windows:** **AI tools** starts a tool installed with npm (Claude Code, Gemini CLI…) through its `.cmd` launcher, which Windows PowerShell 5.1 runs under its default policy; its `.ps1` one was refused ("running scripts is disabled"). Verso does not change the policy; lesson 36 says how to type `npx` by hand there.
+- **Windows and Linux:** in the terminal, **Ctrl+Shift+C** copies the selection, as in Windows Terminal and GNOME Terminal, beside Ctrl+C with a selection.
+- **Fixed:** the status bar's message wraps in a narrow pane rather than being cut: the terminal's exit code ("The terminal ended (exit code 3).") is read whole.
+- The scene's menu in the board's bar (Play and Prepare) is the bar's own chip and menu, in the style of **⋯**, not the system's bare list: the scene shown is checked, and the arrows, Enter and Esc work as before.
 - **One way into a scene:** a selected picture or frame offers **Make a scene**, its name shown, in the board's corner, the right-click menu and a phone's selection bar. A region or city map is a scene too, with **No grid**: the grid is not drawn and nothing snaps to it, but its scale stays for the ruler and vision ranges. Note pins work on any scene's map. **Use as map** is no separate button any more; a map made by an earlier version opens as it was and offers **Turn into a scene** (in the right-click menu over it and in the outline's maps), one undo step. A village's or a city's Watabou import is a no-grid scene.
 - **Hidden from players** is the eye struck through, as the token's **Hide**, on the selection's button, **New items hidden**, the mark on a hidden drawing and a card's **Hidden from readers**; the lock read as "locked".
 - The board's corner tools say their names beside their icons where there is room, and each shows a quick tip on a mouse's rest or the keyboard's focus.

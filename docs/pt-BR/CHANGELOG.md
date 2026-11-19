@@ -12,6 +12,11 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** escolher **Cancelar** quando o sistema pede para permitir um terminal agora deixa a aba dizendo "O terminal não foi permitido nesta sessão.", com um botão **Permitir** que pergunta de novo. Ela dizia que um caminho não podia nomear um arquivo da pasta, com inglês depois, e não oferecia nada.
+- **Windows:** **Ferramentas de IA** abre uma ferramenta instalada pelo npm (Claude Code, Gemini CLI…) pelo lançador `.cmd` dela, que o Windows PowerShell 5.1 roda com a política padrão; o `.ps1` era recusado ("a execução de scripts foi desabilitada"). O Verso não muda a política; a lição 36 diz como digitar o `npx` à mão ali.
+- **Windows e Linux:** no terminal, **Ctrl+Shift+C** copia a seleção, como no Terminal do Windows e no do GNOME, além do Ctrl+C com seleção.
+- **Corrigido:** a mensagem da barra de status quebra a linha num painel estreito em vez de ser cortada: o código com que o terminal terminou ("O terminal terminou (código 3).") aparece inteiro.
+- O menu de cenas na barra do board (Jogar e Preparar) é o chip e o menu da própria barra, no estilo do **⋯**, e não a lista crua do sistema: a cena mostrada vem marcada, e as setas, o Enter e o Esc funcionam como antes.
 - **Um caminho só para a cena:** uma imagem ou um quadro selecionado oferece **Fazer uma cena**, com o nome à vista, no canto do board, no menu do botão direito e na barra da seleção do celular. Um mapa de região ou de cidade também é uma cena, **Sem grade**: a grade não é desenhada e nada prende nela, mas a escala fica para a régua e o alcance da visão. Alfinetes de notas funcionam no mapa de qualquer cena. **Usar como mapa** deixou de ser um botão à parte; um mapa feito por uma versão anterior abre como estava e oferece **Transformar em cena** (no menu do botão direito sobre ele e nos mapas do contorno), num passo só de desfazer. A importação Watabou de uma vila ou cidade é uma cena sem grade.
 - **Escondido dos jogadores** é o olho riscado, como o **Esconder** do token, no botão da seleção, em **Novos itens escondidos**, na marca de um desenho escondido e em **Oculto dos leitores** de um cartão; o cadeado era lido como "trancado".
 - As ferramentas do canto do board dizem o nome ao lado do ícone onde há espaço, e cada uma mostra uma dica rápida com o mouse parado ou o foco do teclado.

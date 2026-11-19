@@ -28,6 +28,8 @@ The terminal comes **off**. A shell in a notes app is not for everyone; whoever 
 
 In **Settings › Application › Features**, turn on **Terminal**. The **Everything** shortcut does not turn the terminal on: it stays off until you turn it on by hand, like the 3D dice. Turning it off closes the open terminal tabs and ends their programs.
 
+The first terminal each time the app opens makes the system ask **Allow a terminal in this session?**: **Allow** starts the shell, and the next terminals ask nothing until you quit the app. With **Cancel**, the tab says the terminal was not allowed in this session, and its **Allow** button asks again.
+
 ### Opening a terminal
 
 - In the palette (`⌘ ⇧ P`, or `Ctrl + Shift + P`): **New terminal**. It opens at the root of the window's folder.
@@ -56,20 +58,22 @@ The terminal takes almost every key. These stay the app's, and are the way out o
 | Search the notes | `⌘ K` | `Ctrl + K` |
 | Close the tab | `⌘ W` | `Ctrl + W` |
 
-- **Copy and paste:** with text selected, `⌘ C` (or `Ctrl + C`) copies; with no selection, `Ctrl + C` interrupts the program, as in any terminal. `⌘ V` (or `Ctrl + V`) pastes.
+- **Copy and paste:** with text selected, `⌘ C` (or `Ctrl + C`) copies; with no selection, `Ctrl + C` interrupts the program, as in any terminal. On Windows and Linux, `Ctrl + Shift + C` copies the selection too, as in Windows Terminal and GNOME's. `⌘ V` (or `Ctrl + V`) pastes.
 - On the Mac, `⌘` never goes to the shell, and **Option** types accents and special characters. For Emacs-style shortcuts with Option, turn on **Option as Meta** in **Settings › Terminal and agents**.
 - **Clear**, above the terminal and in the tab's menu, wipes what was already written on the screen.
 
 ### Closing, reloading, quitting
 
 - Closing the tab ends the shell and everything it started. If a program still runs in it, Verso asks first (on Windows, it always asks).
-- Typing `exit` closes the tab; the status bar says with which code the terminal ended.
+- Typing `exit` closes the tab; the status bar says with which code the terminal ended (in a narrow pane the sentence wraps rather than being cut).
 - **Reloading the window** (`⌘ R`) does not kill what runs: the tab comes back and finds the same shell, with what it wrote last. Quitting the app ends the terminals (asking, if a program runs); on opening again, the tab starts a new shell in the same place.
 
 ### On each system
 
 - **macOS:** your login shell (`$SHELL`, usually `zsh`), with `~/.zprofile` and `~/.zshrc`; Homebrew's and `npm`'s `PATH` comes along. The first time a program in the terminal opens `~/Documents`, macOS asks whether **Verso** may access the folder.
 - **Windows:** PowerShell (`pwsh.exe` when installed, otherwise `powershell.exe`). In **Settings › Terminal and agents › Terminal shell** you switch to **Command Prompt**. `wsl` works typed in PowerShell.
+
+  Windows PowerShell 5.1, the one Windows comes with, has the **Restricted** execution policy: it refuses the `.ps1` launchers `npm` installs, and `npx` typed gives *running scripts is disabled on this system*. PowerShell 7 (`pwsh`) has no such block; in 5.1, type `npx.cmd` (and `claude.cmd`, `gemini.cmd`). The **AI tools** button already starts a tool through its `.cmd`, and Verso does not change your Windows's policy.
 - **Linux:** your login shell (`$SHELL`, or `bash`).
 
 For screen readers, **Screen reader mode in the terminal** (in **Settings › Terminal and agents**) makes the reader announce what the terminal writes.

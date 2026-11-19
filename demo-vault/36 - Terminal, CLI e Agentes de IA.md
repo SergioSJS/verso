@@ -28,6 +28,8 @@ O terminal vem **desligado**. Um shell num app de notas não é para todo mundo;
 
 Em **Ajustes › Aplicação › Recursos**, ligue **Terminal**. O atalho **Tudo** não liga o terminal: ele fica desligado até você ligar à mão, como os Dados 3D. Desligar fecha as abas de terminal abertas e encerra os programas delas.
 
+No primeiro terminal de cada vez que o app abre, o sistema pergunta **Permitir um terminal nesta sessão?**: **Permitir** abre o shell, e os próximos terminais não perguntam mais até você fechar o app. Com **Cancelar**, a aba diz que o terminal não foi permitido nesta sessão, e o botão **Permitir** dela pergunta de novo.
+
 ### Abrir um terminal
 
 - Na paleta (`⌘ ⇧ P`, ou `Ctrl + Shift + P`): **Novo terminal**. Ele abre na raiz da pasta da janela.
@@ -56,20 +58,22 @@ O terminal recebe quase todas as teclas. Estas continuam do app, e são o caminh
 | Buscar nas notas | `⌘ K` | `Ctrl + K` |
 | Fechar a aba | `⌘ W` | `Ctrl + W` |
 
-- **Copiar e colar:** com texto selecionado, `⌘ C` (ou `Ctrl + C`) copia; sem seleção, `Ctrl + C` interrompe o programa, como em qualquer terminal. `⌘ V` (ou `Ctrl + V`) cola.
+- **Copiar e colar:** com texto selecionado, `⌘ C` (ou `Ctrl + C`) copia; sem seleção, `Ctrl + C` interrompe o programa, como em qualquer terminal. No Windows e no Linux, `Ctrl + Shift + C` também copia a seleção, como no Terminal do Windows e no do GNOME. `⌘ V` (ou `Ctrl + V`) cola.
 - No Mac, `⌘` nunca vai para o shell, e **Option** digita acentos e caracteres especiais. Para atalhos no estilo Emacs com Option, ligue **Option como Meta** em **Ajustes › Terminal e agentes**.
 - **Limpar**, acima do terminal e no menu da aba, apaga o que já foi escrito na tela.
 
 ### Fechar, recarregar, sair
 
 - Fechar a aba encerra o shell e tudo o que ele abriu. Se um programa ainda roda nele, o Verso pergunta antes (no Windows, pergunta sempre).
-- Digitar `exit` fecha a aba; a barra de status diz com que código o terminal terminou.
+- Digitar `exit` fecha a aba; a barra de status diz com que código o terminal terminou (num painel estreito, a frase quebra a linha em vez de ser cortada).
 - **Recarregar a janela** (`⌘ R`) não mata o que roda: a aba volta e encontra o mesmo shell, com o que ele escreveu por último. Fechar o app encerra os terminais (perguntando, se há programa rodando); ao abrir de novo, a aba começa um shell novo no mesmo lugar.
 
 ### Em cada sistema
 
 - **macOS:** o seu shell de login (`$SHELL`, normalmente o `zsh`), com o `~/.zprofile` e o `~/.zshrc`; o `PATH` do Homebrew e do `npm` vem junto. Na primeira vez que um programa no terminal abre `~/Documents`, o macOS pergunta se o **Verso** pode acessar a pasta.
 - **Windows:** o PowerShell (`pwsh.exe` quando instalado, senão o `powershell.exe`). Em **Ajustes › Terminal e agentes › Shell do terminal** você troca pelo **Prompt de Comando**. O `wsl` funciona digitado no PowerShell.
+
+  O Windows PowerShell 5.1, o que vem com o Windows, tem a política de execução **Restricted**: ele recusa os lançadores `.ps1` que o `npm` instala, e `npx` digitado dá *a execução de scripts foi desabilitada neste sistema*. O PowerShell 7 (`pwsh`) não tem esse bloqueio; no 5.1, digite `npx.cmd` (e `claude.cmd`, `gemini.cmd`). O botão **Ferramentas de IA** já abre a ferramenta pelo `.cmd` dela, e o Verso não muda a política do seu Windows.
 - **Linux:** o seu shell de login (`$SHELL`, ou o `bash`).
 
 Para leitores de tela, **Modo leitor de tela no terminal** (em **Ajustes › Terminal e agentes**) faz o leitor anunciar o que o terminal escreve.
