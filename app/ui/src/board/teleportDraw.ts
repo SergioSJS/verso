@@ -11,11 +11,13 @@
 // another scene carries that scene's name ("→ Torre", "↔ Torre" both ways,
 // "← Cripta" for an arrival), beside the footprint a token standing on the
 // point has (a cell of its scene), so that the token never hides it
-// (2026-11-18: "ripta dos Sussurros" under a token). A player is drawn only the points she is
+// (2026-11-18: "ripta dos Sussurros" under a token), and never over another
+// name (teleportLabels.ts; 2026-11-19, two near stairs in the Cripta). A player is drawn only the points she is
 // served (the shown ones, with no destination): the disc alone.
 
 import { type BoardPoint } from "./teleportEdit";
 import type { ViewNow } from "./sceneDraw";
+import { type LabelBox, type LabelIn, placeLabels } from "./teleportLabels";
 import { ICO } from "./tools";
 
 /** What the editor adds: the point picked, the first end of a link being
@@ -28,6 +30,7 @@ export const TP_RADIUS = 11;
 const INK = "#6d28d9";
 const EDGE = "rgba(255,255,255,0.95)";
 const DARK = "rgba(24,20,32,0.92)";
+const FONT = (dpr: number): string => `600 ${12 * dpr}px system-ui, -apple-system, "Segoe UI", sans-serif`;
 
 let glyph: Path2D | null = null;
 const stairs = (): Path2D | null => {
@@ -102,6 +105,8 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
   }
   let drawn = 0;
   const g = stairs();
+  const discs: LabelBox[] = [];
+  const names: (LabelIn & { text: string })[] = [];
   for (const p of list) {
     const sx = X(p.x);
     const sy = Y(p.y);
@@ -152,29 +157,53 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
       ctx.moveTo(bx - br * 0.6, by + br * 0.6);
       ctx.lineTo(bx + br * 0.6, by - br * 0.6);
       ctx.stroke();
+      discs.push({ x: bx - br, y: by - br, w: 2 * br, h: 2 * br });
     }
+    discs.push({ x: sx - r - dpr, y: sy - r - dpr, w: 2 * (r + dpr), h: 2 * (r + dpr) });
     if (!opts.master) continue;
     // The name of the scene at the other end, when it is another.
     const q = p.to ? byId.get(p.to) : points.find((x) => x.to === p.id);
     if (!q || q.scene === p.scene) continue;
     const mark = p.to === q.id ? (q.to === p.id ? "↔" : "→") : "←";
     const text = `${mark} ${q.sceneName}`;
-    ctx.font = `600 ${12 * dpr}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-    const tw = ctx.measureText(text).width;
+    ctx.font = FONT(dpr);
     const half = ((opts.cell?.(p.scene) ?? 0) * z * dpr) / 2;
-    const [lx, ly, ph, pw] = [sx + labelAt(r, half, 5 * dpr), sy - 9 * dpr, 18 * dpr, tw + 10 * dpr];
+    // Past its own struck-through eye, when hidden (the eye is in `discs`).
+    const off = Math.max(labelAt(r, half, 5 * dpr), hidden ? r * 0.85 + 9 * dpr : 0);
+    names.push({ text, x: sx, y: sy, w: ctx.measureText(text).width + 10 * dpr, h: 18 * dpr, off });
+  }
+  // The names last, laid out together so that two never cover each other
+  // (teleportLabels.ts); one moved off its point's row is joined to it.
+  const placed = placeLabels(names, discs, 2 * dpr);
+  ctx.font = FONT(dpr);
+  ctx.textBaseline = "middle";
+  names.forEach((n, i) => {
+    const b = placed[i]!;
+    if (b.shifted) {
+      const tx = Math.max(b.x, Math.min(n.x, b.x + b.w));
+      const ty = Math.max(b.y, Math.min(n.y, b.y + b.h));
+      const len = Math.hypot(tx - n.x, ty - n.y);
+      if (len > r) {
+        ctx.beginPath();
+        ctx.moveTo(n.x + ((tx - n.x) / len) * r, n.y + ((ty - n.y) / len) * r);
+        ctx.lineTo(tx, ty);
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.strokeStyle = INK;
+        ctx.stroke();
+      }
+    }
     ctx.beginPath();
-    ctx.roundRect?.(lx, ly, pw, ph, 5 * dpr);
-    if (!ctx.roundRect) ctx.rect(lx, ly, pw, ph);
+    ctx.roundRect?.(b.x, b.y, b.w, b.h, 5 * dpr);
+    if (!ctx.roundRect) ctx.rect(b.x, b.y, b.w, b.h);
     ctx.fillStyle = EDGE;
     ctx.fill();
     ctx.lineWidth = 1 * dpr;
     ctx.strokeStyle = INK;
     ctx.stroke();
     ctx.fillStyle = DARK;
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, lx + 5 * dpr, ly + ph / 2);
-  }
+    ctx.fillText(n.text, b.x + 5 * dpr, b.y + b.h / 2);
+  });
+  if (opts.master) ctx.canvas.dataset["tpLabels"] = placed.map((b) => [b.x, b.y, b.w, b.h].map((v) => Math.round(v / dpr)).join(",")).join(" ");
   // The first end of a link being made, and the keyboard's crosshair.
   const pend = look.pending;
   if (pend) {
