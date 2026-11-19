@@ -8,24 +8,34 @@
 //
 // - to a player, her scene's ghosts (last-seen places with their frozen
 //   public face), faded with a "last seen" mark, never picked or moved; the
-//   squares themselves are the fog's (`useFog.tsx`: explored ones dimmed
-//   and hatched); her text equivalent made only of what was served (item
+//   squares themselves are the fog's (`useFog.tsx`: explored ones an even
+//   half shade); her text equivalent made only of what was served (item
 //   16); and, in a scene whose sight follows the drag, her drag's places
 //   told to the server at most 5 a second, the end at the drop;
-// - to the game master, the players' sight outlined — smooth, along the
-//   line of sight (decided 2026-11-18; `sightShape.ts` from the walls and
-//   tokens this window holds, the served squares saying whose); a token clicked shows
-//   only that token's sight as its player is served it, with its ghosts (a
-//   docked bar: "Seeing as …", each ghost removable, "See all"; Esc or a
-//   click on the ground goes back) — a view only, asked again a moment
-//   after the room changes; and "Reset fog", "Forget explored" and the
-//   players' sight shown or hidden in the fog bar's ⋯.
+// - to the game master, what the maintainer decided on 2026-11-19 ("eu
+//   como mestre vejo tudo"): one switch, fog mode, and a token picked or
+//   not —
+//
+//   |             | no token                  | a token picked              |
+//   |-------------|---------------------------|-----------------------------|
+//   | fog mode off| the whole map, no fog     | the map, a translucent shade|
+//   |             |                           | outside what it sees        |
+//   | fog mode on | the players' fog, as they | solid, as its player sees   |
+//   |             | have it, translucent      | it (covered, explored dim)  |
+//
+//   The players' fog is every player's put together at a table (each
+//   player's token asked, `table_sight_view`), the party's in solo play;
+//   its sight's edge drawn smooth, along the line of sight (`sightShape.ts`
+//   from the walls and tokens this window holds). A token's view is
+//   asked again a moment after the room changes; Esc, a click on the
+//   ground or "See all" goes back, and any table tool opened puts it away.
+//   "Reset exploration" and "Forget explored" in the fog bar's ⋯.
 //
 // Only at a table on a server: elsewhere there is no one to see.
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type CSSProperties, type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { EditBar, type MoreItem } from "./editBar";
+import { type MoreItem } from "./editBar";
 import { bitsOf, fogOf } from "./fog";
 import { type CanvasNode, type El, nodeData } from "./model";
 import { type Box, type Scene } from "./scene";
@@ -35,16 +45,17 @@ import { BoardIcon } from "./tools";
 import { type BoardHost } from "./types";
 import type { TableSight } from "../bindings";
 import type { FogExtra } from "./useFog";
+import type { GmVeil } from "./fogDraw";
+import { FOGGED } from "./fog";
 import { partyOf, sceneTokens, soloElements } from "./solo";
 import { type Rect, type SightToken, edgeShapesOf, outlineOf } from "./sightShape";
-import { type Ghost, Pace, ghostsOf, viewGhosts, viewWhy, visionOf } from "./vision";
-import { type ShapeSet, drawMask, outlineImage, shapesPainter, viewerImage } from "./visionDraw";
+import { type Ghost, CLEAR, COVERED, Pace, ghostsOf, layerOf, viewGhosts, viewWhy, visionOf } from "./vision";
+import { type ShapeSet, drawMask, layerImage, shapesPainter, viewerImage } from "./visionDraw";
+import { REACH, SHADE } from "./softMask";
 import { whoOf } from "./visionWho";
 import { type Sees } from "./seeingAs";
 import { type VisionStrings, visionStrings } from "./visionStrings";
 
-/** An eye: the token view's icon. */
-export const EYE = "M1.5 8c1.6-3 4-4.5 6.5-4.5s4.9 1.5 6.5 4.5c-1.6 3-4 4.5-6.5 4.5S3.1 11 1.5 8M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4";
 /** A clock: the "last seen" mark. */
 const CLOCK = "M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M8 5v3.2l2.2 1.4";
 
@@ -70,26 +81,34 @@ export type Vision_ = {
   layer: JSX.Element | null;
   /** What a screen reader is told of sight. */
   said: string;
-  /** The fog bar's ⋯ items and question (reset, forget, the players' sight). */
+  /** The fog bar's ⋯ items and question (reset exploration, forget explored). */
   extra: FogExtra;
-  /** The token view's chip ("Vendo como Bia · Ver tudo"), for Jogar. */
+  /** The token view told to a screen reader, for Jogar (nothing drawn). */
   chip: JSX.Element | null;
   /** A token view is shown (Jogar then draws no painted veil under it). */
   viewing: boolean;
-  /** The players' sight outlined, on or off (the game master's). */
-  sightToggle: { label: string; title: string; on: boolean; run: () => void } | null;
+  /** Fog mode, on or off (the game master's switch; see the table above). */
+  fogMode: { label: string; title: string; on: boolean; run: () => void } | null;
+  /** A scene with vision's exploration begun again (the explored and the
+   *  ghosts forgotten; what the tokens see now stays): told, and null when
+   *  this window cannot (no table, no solo play). Asked first by the caller. */
+  restart: ((scene: string) => void) | null;
   /** A token clicked again (Jogar): its view comes back after "Ver tudo". */
   again: () => void;
   /** What the token view shows: Jogar draws only the tokens it sees. */
   sees: Sees | null;
-  /** The players' sight outlined (no token view): the board draws it over
-   *  the walls' lines, where its edge mostly runs (the UX review of
-   *  2026-11-19, I7: under them the edge was lost and the switch looked
-   *  dead); a token view's mask stays under them. */
+  /** The players' fog (no token view): the board draws it over the walls'
+   *  lines, where its sight's edge mostly runs (the UX review of
+   *  2026-11-19, I7); a token view's mask stays under them. */
   over: () => boolean;
+  /** How his painted fog is drawn (`fogDraw.ts`): as the players are
+   *  served it in fog mode with no token view, else not at all; the scenes
+   *  with vision, whose players' fog is drawn here. */
+  veil: () => GmVeil;
 };
 
 type Picture = { box: Box; cols: number; rows: number; step: number; image: CanvasImageSource };
+const NO_PICS: Picture[] = [];
 const NO_SHAPES: ShapeSet[] = [];
 type Placed = Ghost & { at: Box };
 
@@ -167,19 +186,20 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     host.status(words);
   };
 
-  /** The true sight of some tokens of a scene, swept here (its walls, its
-   *  doors as played), for the edge of a view: those whose squares lie in
-   *  the answer's `bits`. */
-  const shapesFor = (s: VisionScene, r: { cols: number; rows: number; step?: number | null }, bits: Uint8Array, only: readonly string[]): ReturnType<typeof edgeShapesOf> | null => {
+  /** The smooth sight of `tokens` in scene `s` (its edge drawn as a line),
+   *  and the same in the answer's squares (the mask's straight edge). */
+  const sightOf = (s: VisionScene, r: { cols: number; rows: number; step?: number | null }, bits: Uint8Array, tokens: readonly SightToken[]): { line: ShapeSet | null; edge: ReturnType<typeof edgeShapesOf> | null } => {
     const els = sceneEls();
     const el = els.find((e) => e.id === s.id && !e.isDeleted);
-    if (!el) return null;
+    if (!el) return { line: null, edge: null };
     const rect = rectOf(el);
-    const tokens = sceneTokens(els, s.box)
-      .filter((t) => only.includes(t.el.id))
-      .map((t) => ({ id: t.el.id, rect: rectOf(t.el), has: "vision" in t.token.rest, vision: t.token.rest["vision"] }));
-    return edgeShapesOf({ rect, origin: [el.x, el.y], scene: (nodeData(el)?.["verso"] as Record<string, unknown> | undefined)?.["scene"], open: openDoors(doors, s.id), tokens, sight: bits, raster: { x: rect[0], y: rect[1], step: r.step ?? 8, cols: r.cols, rows: r.rows } });
+    const i = { rect, origin: [el.x, el.y] as [number, number], scene: (nodeData(el)?.["verso"] as Record<string, unknown> | undefined)?.["scene"], open: openDoors(doors, s.id), tokens, sight: bits, raster: { x: rect[0], y: rect[1], step: r.step ?? 8, cols: r.cols, rows: r.rows } };
+    const regions = outlineOf(i).regions;
+    return { line: regions.length > 0 ? { box: s.box, regions } : null, edge: edgeShapesOf(i) };
   };
+
+  // Fog mode (the game master's switch, 2026-11-19): off by default.
+  const [fogOn, setFogOn] = useState(false);
 
   // The game master's token view: the selected token, in a scene with vision.
   // A token he has just put on the board (a note dropped, its card made a
@@ -218,7 +238,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const viewing = runs && !editing && tok && inScene && dismissed !== tok.id ? { token: tok.id, scene: inScene } : null;
   viewingNow.current = viewing?.token ?? null;
   const name = tok && tokData ? (labelsOf((api.current?.getSceneElements() ?? []) as unknown as El[]).own.get(tok.id) || shownName(tokData) || vs.noName) : "";
-  const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; ghosts: Ghost[]; why: "blind" | null; sees: Sees | null } | null>(null);
+  const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; line: ShapeSet | null; ghosts: Ghost[]; why: "blind" | null; sees: Sees | null } | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
   const viewKey = viewing ? `${viewing.token}\n${viewing.scene.id}` : "";
@@ -236,17 +256,32 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       const sq = r && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
       if (gone) return;
       // The edge along the true sight: this window holds the walls, and
-      // sweeps the token's sight as the core does (sightEdge.ts).
-      const got = r ? await viewerImage(r.cols, r.rows, r.covered, r.sight || null, true, sq ? shapesFor(scene, r, sq, [token]) : null) : null;
+      // sweeps the token's sight as the core does (sightEdge.ts). Fog mode:
+      // solid, as its player sees it; off: one translucent shade outside
+      // its sight, and the sight's edge as a line (how far it sees).
+      const mine = sceneTokens(sceneEls(), scene.box)
+        .filter((t) => t.el.id === token)
+        .map((t) => ({ id: t.el.id, rect: rectOf(t.el), has: "vision" in t.token.rest, vision: t.token.rest["vision"] }));
+      const drawn = r && sq ? sightOf(scene, r, sq, mine) : { line: null, edge: null };
+      let got: { image: HTMLCanvasElement } | null = null;
+      if (r && fogOn) got = await viewerImage(r.cols, r.rows, r.covered, r.sight || null, true, drawn.edge);
+      else if (r) {
+        const out = new Uint8Array(r.cols * r.rows);
+        for (let i = 0; i < out.length; i++) out[i] = sq && sq[i] ? CLEAR : COVERED;
+        const image = layerImage(r.cols, r.rows, out, sq ? { shapes: drawn.edge } : undefined, REACH);
+        got = image ? { image } : null;
+      }
       if (gone) return;
       const ghosts = r ? viewGhosts(r.ghosts) : [];
       const first = viewRef.current?.token !== token;
       // Why the view may show nothing: no sight (his painted fog never hides it).
       const why = r && got ? viewWhy(sq) : null;
       const sees: Sees | null = r && got ? { token, scene: scene.id, box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, bits: sq } : null;
-      setView({ token, scene: scene.id, pic: r && got ? { box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image: got.image } : null, ghosts, why, sees });
+      setView({ token, scene: scene.id, pic: r && got ? { box: scene.box, cols: r.cols, rows: r.rows, step: r.step ?? 8, image: got.image } : null, line: fogOn ? null : drawn.line, ghosts, why, sees: fogOn ? sees : null });
       if (!r) setTold(vs.failed);
-      else if (first) setTold(vs.viewSaid(name, ghosts.length));
+      // Told once; a token that sees nothing is said on the status bar too.
+      else if (why === "blind" && (first || viewRef.current?.why !== "blind")) say(vs.blind(name));
+      else if (first) setTold(vs.viewOf(name));
     };
     // A new token at once; the room's changes a moment after they stop (in
     // solo play the host answers at once: a step's sight lands with the
@@ -256,7 +291,12 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       gone = true;
       window.clearTimeout(t);
     };
-  }, [viewKey, scenes, doors, tick, moved]);
+  }, [viewKey, scenes, doors, tick, moved, fogOn]);
+  // A table tool opened puts the token view away (2026-11-19: the ruler
+  // over a darkened map); Esc then closes the tool, not the view.
+  useEffect(() => {
+    if (editing && tok) setDismissed(tok.id);
+  }, [editing]);
   useEffect(() => {
     if (!viewing) return;
     const key = (e: KeyboardEvent): void => {
@@ -266,18 +306,19 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     return () => window.removeEventListener("keydown", key, true);
   }, [viewKey]);
 
-  // The players' sight, outlined for the game master (every player's at once).
-  // Smooth (decided 2026-11-18): each scene's shapes swept here from its
-  // walls, doors and tokens, the served squares saying which tokens are the
-  // players'; a served square no shape holds is drawn as a square. Made
-  // again only when the room, the doors or the tokens change, a moment
-  // after they stop; never per pointer move.
-  const [outlined, setOutlined] = useState(true);
-  const [outlines, setOutlines] = useState<{ pics: Picture[]; shapes: ShapeSet[] }>({ pics: [], shapes: [] });
-  const outlineKey = runs && outlined ? seeing.map((s) => s.id).join("\n") : "";
+  // The players' fog for the game master in fog mode, translucent: per
+  // scene with vision, what its players are shown put together — at a
+  // table each player's token's view asked (`table_sight_view`: covered
+  // where every one is covered, in sight where any sees), in solo play the
+  // party's (explored written, as Jogar's play remembers it). Its sight's
+  // edge swept here, smooth, from the walls, doors and tokens. Made again
+  // only when the room, the doors or the tokens change, a moment after they
+  // stop; never per pointer move.
+  const [players, setPlayers] = useState<{ pics: Picture[]; shapes: ShapeSet[] }>({ pics: NO_PICS, shapes: NO_SHAPES });
+  const playersKey = runs && fogOn ? seeing.map((s) => s.id).join("\n") : "";
   useEffect(() => {
-    if (!outlineKey || (!sight && !solo)) {
-      setOutlines((o) => (o.pics.length || o.shapes.length ? { pics: [], shapes: [] } : o));
+    if (!playersKey || (!sight && !solo)) {
+      setPlayers((o) => (o.pics.length || o.shapes.length ? { pics: NO_PICS, shapes: NO_SHAPES } : o));
       return;
     }
     let gone = false;
@@ -286,35 +327,48 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         const pics: Picture[] = [];
         const shapes: ShapeSet[] = [];
         for (const s of seeing) {
-          const r = await look(s, null);
-          const bits = r && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
-          if (!r || !bits) continue;
           const els = sceneEls();
-          const el = els.find((e) => e.id === s.id && !e.isDeleted);
-          const step = r.step ?? 8;
-          const made = el
-            ? outlineOf({
-                rect: rectOf(el),
-                origin: [el.x, el.y],
-                scene: (nodeData(el)?.["verso"] as Record<string, unknown> | undefined)?.["scene"],
-                open: openDoors(doors, s.id),
-                tokens: outlineTokens(els, s, seeing, solo),
-                sight: bits,
-                raster: { x: rectOf(el)[0], y: rectOf(el)[1], step, cols: r.cols, rows: r.rows },
-              })
-            : { regions: [], residual: bits };
-          if (made.regions.length > 0) shapes.push({ box: s.box, regions: made.regions });
-          const image = made.residual ? outlineImage(r.cols, r.rows, made.residual) : null;
-          if (image) pics.push({ box: s.box, cols: r.cols, rows: r.rows, step, image });
+          const tokens = outlineTokens(els, s, seeing, solo);
+          let got: { cols: number; rows: number; step: number; covered: Uint8Array; sight: Uint8Array | null } | null = null;
+          if (solo && host.solo) {
+            const r = await host.solo.sight(s.id, soloElements(els, s.id, s.box), null, true);
+            if (r) {
+              const total = r.cols * r.rows;
+              const covered = r.covered === "" ? new Uint8Array(total) : await bitsOf(r.covered, total);
+              const bits = r.sight ? await bitsOf(r.sight, total) : null;
+              if (covered) got = { cols: r.cols, rows: r.rows, step: r.step ?? 8, covered, sight: bits };
+            }
+          } else if (there && sight) {
+            const all = await sight.view(s.id, null);
+            if (all) {
+              const total = all.cols * all.rows;
+              const bits = all.sight ? await bitsOf(all.sight, total) : null;
+              // No player's token here: the players see nothing of it.
+              const covered = new Uint8Array(total).fill(1);
+              for (const tk of tokens) {
+                const r = await sight.view(s.id, tk.id);
+                if (!r || r.cols !== all.cols || r.rows !== all.rows) continue;
+                const c = r.covered === "" ? new Uint8Array(total) : await bitsOf(r.covered, total);
+                if (c) for (let i = 0; i < total; i++) covered[i] = covered[i]! & c[i]!;
+              }
+              got = { cols: all.cols, rows: all.rows, step: all.step ?? 8, covered, sight: bits };
+            }
+          }
+          if (gone) return;
+          if (!got) continue;
+          const drawn = got.sight ? sightOf(s, got, got.sight, tokens) : { line: null, edge: null };
+          const image = layerImage(got.cols, got.rows, layerOf(got.covered, got.sight), got.sight ? { shapes: drawn.edge } : undefined, SHADE);
+          if (image) pics.push({ box: s.box, cols: got.cols, rows: got.rows, step: got.step, image });
+          if (drawn.line) shapes.push(drawn.line);
         }
-        if (!gone) setOutlines({ pics, shapes });
+        if (!gone) setPlayers({ pics, shapes });
       })();
     }, 300);
     return () => {
       gone = true;
       window.clearTimeout(t);
     };
-  }, [outlineKey, scenes, doors, tick, moved]);
+  }, [playersKey, scenes, doors, tick, moved]);
 
   // A player's ghosts, from what she was served.
   const served = useMemo(
@@ -336,7 +390,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
 
   // Her text equivalent: the tokens she was served in the scene, and the ghosts.
   const said = useMemo(() => {
-    if (gm) return outlines.pics.length + outlines.shapes.length > 0 ? seeing.map((s) => vs.playersSight(s.name)).join(" ") : "";
+    if (gm) return players.pics.length > 0 ? seeing.map((s) => vs.playersFogSaid(s.name)).join(" ") : "";
     const els = (api.current?.getSceneElements() ?? []) as unknown as El[];
     const labels = labelsOf(els);
     return served
@@ -348,7 +402,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         return vs.inSight(s.name, names, ghosts.map((g) => g.name || vs.noName));
       })
       .join(" ");
-  }, [gm, served, outlines, seeing, vs, api]);
+  }, [gm, served, players, seeing, vs, api]);
 
   // A player's live drag on the board (a scene whose sight follows it).
   const liveScenes = useRef<readonly VisionScene[]>([]);
@@ -388,7 +442,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     };
   }, [ready, api, host, gm, sight, there]);
 
-  // Reset fog and forget explored (the game master's), asked first.
+  // Reset exploration and forget explored (the game master's), asked first.
   const [asking, setAsking] = useState<{ kind: "reset" | "forget"; scene: string; name: string } | null>(null);
   const clear = (q: { kind: "reset" | "forget"; scene: string; name: string }): void => {
     setAsking(null);
@@ -396,7 +450,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       there && sight ? (q.kind === "reset" ? sight.reset(q.scene) : sight.forget(q.scene)) : solo && host.solo ? host.solo.clear(q.scene, { kind: q.kind }) : null;
     if (!done) return;
     void done.then((n) => {
-      // Jogar's Explorar asks again for what it draws.
+      // Solo play's views ask again for what they draw.
       if (solo) setMoved((x) => x + 1);
       say(n === null ? vs.failed : q.kind === "reset" ? vs.resetDone(q.name) : vs.forgetDone(q.name));
       setTick((x) => x + 1);
@@ -412,7 +466,6 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         { label: vs.forget, title: vs.forgetTitle, run: () => setAsking({ kind: "forget", scene: s.id, name: s.name }), testId: "board-fog-forget" },
       );
     }
-    if (visionOf(s.scene.rest)) more.push({ label: outlined ? vs.hideSight : vs.showSight, run: () => setOutlined((o) => !o), testId: "board-fog-players-sight" });
     const q = asking;
     const ask = q ? (
       <div className="board-edit-hint board-edit-ask" role="alertdialog" aria-label={q.kind === "reset" ? vs.reset : vs.forget} data-testid="board-fog-clear-ask">
@@ -428,29 +481,19 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     return { more, ask };
   };
 
-  const removeGhost = (g: Ghost): void => {
-    if (!view) return;
-    const who = g.name || vs.noName;
-    const done = there && sight ? sight.ghostRemove(view.scene, g.id) : solo && host.solo ? host.solo.clear(view.scene, { kind: "ghost", token: g.id }).then((n) => n !== null) : null;
-    if (!done) return;
-    void done.then((ok) => {
-      say(ok ? vs.ghostRemoved(who) : vs.failed);
-      setTick((x) => x + 1);
-    });
-  };
-
   // Drawn: the token's view, or the players' sight; the ghosts placed.
   const ghostsBox = useRef<HTMLDivElement>(null);
-  const pics = view?.pic ? [view.pic] : view ? [] : outlines.pics;
+  const pics = view?.pic ? [view.pic] : view ? NO_PICS : players.pics;
   const picsRef = useRef(pics);
   picsRef.current = pics;
-  const shapes = view ? NO_SHAPES : outlines.shapes;
+  // Kept by identity: the painter draws its picture again only when they change.
+  const shapes = useMemo(() => (view ? (view.line ? [view.line] : NO_SHAPES) : players.shapes), [view, players.shapes]);
   const outlining = useRef(false);
   outlining.current = view === null;
   const shapesRef = useRef(shapes);
   shapesRef.current = shapes;
   const painter = useMemo(() => shapesPainter(), []);
-  useEffect(() => paint(), [view, outlines, paint, placed.length]);
+  useEffect(() => paint(), [view, players, fogOn, paint, placed.length]);
   const draw: Vision_["draw"] = (ctx, v, dpr) => {
     const z = v.zoom * dpr;
     if (v.width <= 0 || z <= 0) return;
@@ -473,31 +516,16 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     }
   };
 
-  const tap = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
-  const bar =
-    viewing && view ? (
-      <div className="board-vision-view" data-testid="board-vision-view">
-        <EditBar
-          icon={EYE}
-          title={vs.seeingAs(name)}
-          who={name}
-          count={vs.ghostCount(view.ghosts.length)}
-          countTestId="board-vision-ghosts"
-          more={null}
-          doneLabel={vs.seeAll}
-          doneTestId="board-vision-see-all"
-          onDone={() => setDismissed(viewing.token)}
-          hint={view.why === "blind" ? vs.blind(name) : tap ? vs.viewHintTap : vs.viewHint}
-          chips={master ? view.ghosts.map((g) => ({ label: vs.removeGhost(g.name || vs.noName), run: () => removeGhost(g), testId: `board-vision-ghost-remove-${g.id}` })) : []}
-        >
-          {null}
-        </EditBar>
-      </div>
-    ) : null;
+  // No chip and no tip (the maintainer, 2026-11-19: "por que tem tudo isso
+  // escrito?"): the token picked is the view, its ring says which; a click
+  // on the ground, Esc or another token ends it. A screen reader is told
+  // once, politely ("Visão de Ana"); Jogar holds its own live region (the
+  // board's layer is hidden there).
+  const shown = viewing && view ? view.token : "";
   const layer =
     seeing.length > 0 || told ? (
       <>
-        <div className="board-vision-ghosts" ref={ghostsBox} data-sight-shapes={outlines.shapes.reduce((n, x) => n + x.regions.length, 0)} data-sight-squares={outlines.pics.length}>
+        <div className="board-vision-ghosts" ref={ghostsBox} data-viewing={shown} data-sight-shapes={players.shapes.reduce((n, x) => n + x.regions.length, 0)} data-players-fog={players.pics.length} data-fog-mode={fogOn ? "on" : "off"}>
           {placed.map((g) => (
             <GhostMark key={`${g.at.x},${g.at.y}:${g.id}`} g={g} host={host} vs={vs} />
           ))}
@@ -505,12 +533,26 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         <span className="sr-only" role="status" aria-live="polite" data-testid="board-vision-told">
           {told}
         </span>
-        {bar}
       </>
     ) : null;
+  const chip =
+    runs && seeing.length > 0 ? (
+      <span className="sr-only" role="status" aria-live="polite" data-testid="board-play-vision-said" data-viewing={shown}>
+        {shown ? told : ""}
+      </span>
+    ) : null;
   // Jogar draws the same chip in its own layer (the board's is hidden there),
-  // and the players' sight toggle sits on its bar.
-  const sightToggle = runs && seeing.length > 0 ? { label: vs.sightToggle, title: vs.sightToggleTitle, on: outlined, run: () => setOutlined((o) => !o) } : null;
+  // and fog mode sits on both bars: offered where a scene has vision or
+  // painted fog.
+  const fogged = seeing.length > 0 || scenes.some((s) => s.scene.rest[FOGGED] === true || s.scene.rest["fog"] !== undefined);
+  const fogMode = runs && fogged ? { label: vs.fogMode, title: vs.fogModeTitle, on: fogOn, run: () => setFogOn((o) => !o) } : null;
+  const restart =
+    master && (there || solo)
+      ? (id: string): void => {
+          const s = scenes.find((x) => x.id === id);
+          if (s) clear({ kind: "reset", scene: s.id, name: s.name });
+        }
+      : null;
   const again = (): void => {
     setDismissed(null);
     setFresh(null);
@@ -518,8 +560,9 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   // What the view shows, only while it is the token's shown now (a view of
   // another token or scene still on its way shows nothing of the tokens but
   // the token itself).
-  const sees: Sees | null = viewing && view ? (view.token === viewing.token && view.scene === viewing.scene.id && view.sees ? view.sees : { token: viewing.token, scene: viewing.scene.id, box: viewing.scene.box, cols: 0, rows: 0, step: 0, bits: null }) : null;
-  return { draw, layer, said, extra, chip: bar, viewing: viewing !== null && view !== null, sightToggle, again, sees, over: () => outlining.current };
+  const sees: Sees | null = fogOn && viewing && view ? (view.token === viewing.token && view.scene === viewing.scene.id && view.sees ? view.sees : { token: viewing.token, scene: viewing.scene.id, box: viewing.scene.box, cols: 0, rows: 0, step: 0, bits: null }) : null;
+  const veil = (): GmVeil => ({ mode: fogOn && !view ? "players" : "none", vision: seeing.map((s) => s.box) });
+  return { draw, layer, said, extra, chip, viewing: viewing !== null && view !== null, fogMode, restart, again, sees, over: () => outlining.current, veil };
 }
 
 /** A ghost: its frozen face faded, a clock for "last seen", the words in

@@ -151,11 +151,23 @@ function patternAt(cols: number, colsOf: Uint8Array, q: number, r: number): numb
 
 /** The fog's colour (fogDraw.ts `FOG`). */
 const RGB = [28, 30, 40] as const;
-/** Explored: one plain half tint, no hatch (the maintainer, 2026-11-19:
- *  "essas linhas diagonais infernais, tira essa porra"). The map under it
- *  still reads; it is told from what is unseen (solid) and from what is in
- *  sight (clear) by how dark it is, not by colour. */
+/** Explored: an even half shade, no hatch (the maintainer, 2026-11-19:
+ *  "fazer tudo ficar ruim de enxergar e ter essas linhas diagonais"). The
+ *  map under it still reads; it is told from what is unseen (solid) and
+ *  from what is in sight (clear) by how dark it is, not by colour. */
 export const DIM = 128;
+
+/** How opaque each kind is drawn, covered and explored (0…255; clear is
+ *  clear). A viewer's own squares are `SOLID`: a player's, and the game
+ *  master's token view in fog mode ("como se eu estivesse controlando o
+ *  token selecionado"). His other views are translucent, the map read
+ *  through them (the maintainer, 2026-11-19): fog mode with no token, the
+ *  players' fog (`SHADE`); a token picked with fog mode off, how far it
+ *  sees (`REACH`, one shade outside its sight). */
+export type Look = { covered: number; explored: number };
+export const SOLID: Look = { covered: 255, explored: DIM };
+export const SHADE: Look = { covered: 153, explored: 77 };
+export const REACH: Look = { covered: 102, explored: 102 };
 
 /** A pixel as the picture's 32 bits hold it (bytes R, G, B, A in memory). */
 const LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
@@ -164,10 +176,10 @@ export const PX = Array.from({ length: 256 }, (_, a) => px(a));
 
 /** A viewer's picture: RGBA of `(cols·k + 2) × (rows·k + 2)` pixels, its
  *  edge copied one pixel out. `layer` per square: 0 clear, 1 covered, 2
- *  explored (vision.ts `CLEAR`, `COVERED`, `EXPLORED`). Covered is solid;
- *  explored one plain tint (`DIM`), the map readable under it; each edge
- *  soft on its clear side. */
-export function softPixels(cols: number, rows: number, layer: Uint8Array, k: number): { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> } {
+ *  explored (vision.ts `CLEAR`, `COVERED`, `EXPLORED`), each drawn as
+ *  `look` says (by default covered solid, explored an even shade, `DIM`,
+ *  the map readable under it); each edge soft on its clear side. */
+export function softPixels(cols: number, rows: number, layer: Uint8Array, k: number, look: Look = SOLID): { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> } {
   const n = cols * rows;
   const cov = new Uint8Array(n);
   const exp = new Uint8Array(n);
@@ -188,8 +200,10 @@ export function softPixels(cols: number, rows: number, layer: Uint8Array, k: num
   const PH = rows * k + 2;
   const data = new Uint8ClampedArray(PW * PH * 4);
   const out = new Uint32Array(data.buffer);
-  const solid = PX[255]!;
-  const dim = PX[DIM]!;
+  const C = look.covered;
+  const E = look.explored;
+  const solid = PX[C]!;
+  const dim = PX[E]!;
   for (let r = 0; r < rows; r++) {
     const base = (r * k + 1) * PW + 1;
     let q = 0;
@@ -197,7 +211,7 @@ export function softPixels(cols: number, rows: number, layer: Uint8Array, k: num
       const i = r * cols + q;
       if (nc[i] !== 1 && (ne === null || ne[i] !== 1)) {
         // A run of squares away from every edge, of one value: written a
-        // pixel row at a time (solid, the explored tint, or left clear).
+        // pixel row at a time (solid, the explored shade, or left clear).
         const kind = cov[i] ? 1 : exp[i] ? 2 : 0;
         let end = q + 1;
         while (end < cols) {
@@ -216,9 +230,10 @@ export function softPixels(cols: number, rows: number, layer: Uint8Array, k: num
       const e0 = exp[i] ? 255 : 0;
       for (let y = 0, at = base + q * k, j = 0; y < k; y++, at += PW)
         for (let x = 0; x < k; x++, j++) {
-          const a = pc ? pc[j]! : c0;
+          const cv = pc ? pc[j]! : c0;
+          const a = C === 255 ? cv : ((cv * C + 127) / 255) | 0;
           const ev = pe ? pe[j]! : e0;
-          const d = ev === 0 ? 0 : ((ev * DIM + 127) / 255) | 0;
+          const d = ev === 0 ? 0 : ((ev * E + 127) / 255) | 0;
           out[at + x] = PX[a > d ? a : d]!;
         }
       q++;

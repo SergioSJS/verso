@@ -340,18 +340,20 @@ for (const size of [null, { width: 390, height: 844 }]) {
       });
       await openPlay(page, phone);
       await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
-      // Explorar off: he sees every token.
-      if (!(await page.getByTestId("board-play-explore").first().isVisible())) await page.getByTestId("board-play-more").click();
-      const explore = page.getByTestId("board-play-explore").first();
-      await expect(explore).toHaveAttribute("aria-pressed", "true");
-      await explore.click();
+      // Fog mode off (the default, 2026-11-19): he sees every token.
       const tokOf = (id) => page.locator(`[data-testid="board-play-token"][data-token="${id}"]`);
+      await expect(tokOf("t-gob")).toBeVisible();
+      // Fog mode on: a token picked shows only what its player sees.
+      if (!(await page.getByTestId("board-play-fog-mode").first().isVisible())) await page.getByTestId("board-play-more").click();
+      const fogMode = page.getByTestId("board-play-fog-mode").first();
+      await expect(fogMode).toHaveAttribute("aria-pressed", "false");
+      await fogMode.click();
       await expect(tokOf("t-gob")).toBeVisible();
       // Seeing as Heroina: the goblin, out of her sight, is not drawn.
       const b = await tokOf("t1").boundingBox();
       if (phone) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
       else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(page.getByTestId("board-play").getByTestId("board-vision-view")).toContainText(/Vendo como Heroina/);
+      await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
       await expect(tokOf("t-gob")).toHaveCount(0);
       await expect(tokOf("t1")).toBeVisible();
       // Moved onto the point by someone else (the room's change): his view
@@ -361,7 +363,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
         a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === "t1" ? { ...e, x: 1210, y: 210, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)) });
       });
       await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
-      await expect(page.getByTestId("board-play").getByTestId("board-vision-view")).toContainText(/Vendo como Heroina/);
+      await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
       await expect.poll(() => landedAt(page, "t1", 1210, 210), { timeout: 8000 }).toBe("ok");
     });
   });

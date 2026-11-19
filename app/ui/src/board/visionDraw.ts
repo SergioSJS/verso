@@ -8,28 +8,28 @@
 // view asked of the server changes, never per pointer move:
 //
 // - a viewer's squares (a player's served fog, the game master's token
-//   view): covered solid; explored and remembered one plain half tint, the
-//   map readable under it (no hatch, 2026-11-19); in sight clear: three
-//   states told apart by how dark they are, not by colour;
+//   view): covered solid; explored and remembered an even half shade, the
+//   map readable under it (no hatch: the maintainer, 2026-11-19); in sight
+//   clear. Three states told apart by how dark they are, not by colour;
 //   each edge drawn soft on its clear side and the picture scaled smoothly
 //   (the maintainer, 2026-11-18: "todo quadriculado"; `softMask.ts`), what
 //   was served covered never lighter;
-// - the players' sight for the game master (decided 2026-11-18): drawn
-//   smooth, along the line of sight (`sightShape.ts`), a light tint over it
-//   and a strong line along its edge (the line the cue that is no colour);
-//   any served square no shape holds as a square, the tint and line the same.
+// - the players' fog for the game master (his switch, decided by the
+//   maintainer 2026-11-19): their view as a viewer's squares, above, and
+//   their sight's edge drawn smooth, along the line of sight
+//   (`sightShape.ts`), one thin line (the cue that is no colour); inside
+//   it nothing, what they see is clear.
 
-import { edgesOf, layerOf } from "./vision";
+import { layerOf } from "./vision";
 import { bitsOf } from "./fog";
-import { softPixels } from "./softMask";
+import { type Look, SOLID, softPixels } from "./softMask";
 import { type EdgeShape, straightEdge } from "./sightEdge";
 import { ease, GLIDE_MS, glidingSince, glidingUntil } from "./glide";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import type { Region } from "./sightShape";
 
-/** The players' sight's colours: the tint over it, the line on its edge. */
-const TINT = "rgba(255, 214, 102, 0.18)";
+/** The players' sight's edge: its colour. */
 const LINE = "rgba(255, 176, 32, 0.9)";
 /** The line's width in CSS pixels, at any zoom. */
 const LINE_PX = 2;
@@ -38,26 +38,18 @@ const LINE_PX = 2;
  *  of at most 4 million pixels). */
 export const pixelsOf = (cols: number, rows: number): number => (cols * rows <= 512 * 512 ? 4 : 2);
 
-function canvas(w: number, h: number): { c: HTMLCanvasElement; g: CanvasRenderingContext2D; img: ImageData } | null {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = c.getContext("2d");
-  if (!g) return null;
-  return { c, g, img: g.createImageData(w, h) };
-}
-
 /** The pictures drawn soft (`softMask.ts`): one pixel of edge round them. */
 const soft = new WeakSet<CanvasImageSource>();
 
 /** The picture of a viewer's squares (see `layerOf`): covered solid,
- *  explored one plain half tint, each edge soft on its clear side. */
-export function layerImage(cols: number, rows: number, layer: Uint8Array, edge?: { shapes: readonly EdgeShape[] | null }): HTMLCanvasElement | null {
+ *  explored an even half shade (or as `look` says), each edge soft on its
+ *  clear side. */
+export function layerImage(cols: number, rows: number, layer: Uint8Array, edge?: { shapes: readonly EdgeShape[] | null }, look: Look = SOLID): HTMLCanvasElement | null {
   const k = pixelsOf(cols, rows);
-  const pic = softPixels(cols, rows, layer, k);
+  const pic = softPixels(cols, rows, layer, k, look);
   // The edge of sight straight (sightEdge.ts): along chords of the squares
   // in sight, or along the true sight where the window sweeps it.
-  if (edge) straightEdge(pic, cols, rows, layer, k, edge.shapes);
+  if (edge) straightEdge(pic, cols, rows, layer, k, edge.shapes, look);
   const { width, height, data } = pic;
   const c = document.createElement("canvas");
   c.width = width;
@@ -158,35 +150,6 @@ export function drawMask(ctx: CanvasRenderingContext2D, image: CanvasImageSource
   ctx.drawImage(scratch, 0, 0);
 }
 
-/** The picture of the players' sight: a light tint, a line on its edge. */
-export function outlineImage(cols: number, rows: number, sight: Uint8Array): HTMLCanvasElement | null {
-  const k = pixelsOf(cols, rows);
-  const made = canvas(cols * k, rows * k);
-  if (!made) return null;
-  const { c, g, img } = made;
-  const d = img.data;
-  const w = cols * k;
-  const edges = edgesOf(sight, cols, rows);
-  const on = (q: number, r: number): boolean => q >= 0 && r >= 0 && q < cols && r < rows && sight[r * cols + q] === 1;
-  for (let r = 0; r < rows; r++)
-    for (let q = 0; q < cols; q++) {
-      const e = edges[r * cols + q]!;
-      if (!e) continue;
-      for (let y = 0; y < k; y++)
-        for (let x = 0; x < k; x++) {
-          const o = ((r * k + y) * w + q * k + x) * 4;
-          const line = e === 2 && ((x === 0 && !on(q - 1, r)) || (x === k - 1 && !on(q + 1, r)) || (y === 0 && !on(q, r - 1)) || (y === k - 1 && !on(q, r + 1)));
-          // The same colours as the smooth shape's (TINT, LINE).
-          d[o] = 255;
-          d[o + 1] = line ? 176 : 214;
-          d[o + 2] = line ? 32 : 102;
-          d[o + 3] = line ? 230 : 46;
-        }
-    }
-  g.putImageData(img, 0, 0);
-  return c;
-}
-
 /** A viewer's squares decoded and drawn: the covered bits, and the sight's
  *  in a scene with vision (`vision`), as one picture. Null: not read. */
 export async function viewerImage(cols: number, rows: number, covered: string, sight: string | null, vision: boolean, shapes: readonly EdgeShape[] | null = null): Promise<{ image: HTMLCanvasElement; covered: Uint8Array } | null> {
@@ -235,7 +198,7 @@ function pathsOf(r: Region, far: number): Paths {
 /** Draws the players' sight as smooth shapes: one picture of the view,
  *  made again only when the shapes, the view or the canvas change (a paint
  *  for anything else draws it as it is, one `drawImage`). Where shapes
- *  overlap the tint is laid once and no line is drawn inside. */
+ *  overlap no line is drawn inside. */
 export function shapesPainter(): (ctx: CanvasRenderingContext2D, sets: readonly ShapeSet[], v: ViewNow, dpr: number) => void {
   let layer: HTMLCanvasElement | null = null;
   let made: { sets: readonly ShapeSet[]; key: string } | null = null;
@@ -294,17 +257,13 @@ export function shapesPainter(): (ctx: CanvasRenderingContext2D, sets: readonly 
           clipped([p.poly, p.disc], p.sides);
         }
         // The insides: what lies under them taken away (lines inside
-        // another region too), then the tint laid once.
-        g.fillStyle = TINT;
+        // another region too); what they see is left clear.
         for (const p of ps) {
           g.save();
           if (p.disc) g.clip(p.disc);
           if (p.cone) g.clip(p.cone);
           g.globalCompositeOperation = "destination-out";
           g.fillStyle = "#000";
-          g.fill(p.poly);
-          g.globalCompositeOperation = "source-over";
-          g.fillStyle = TINT;
           g.fill(p.poly);
           g.restore();
         }

@@ -14,8 +14,9 @@
 //   mode     ▶ Jogar · ✎ Preparar (a player: Ver o board), one switch
 //   tools    Régua · Paredes · Névoa · Grade (and a slot for more): one at
 //            a time, each its own small bar under this one while open
-//   switches the walls shown, the players' sight, the pause, Explorar:
-//            on or off, said by the icon pressed, never by changing words
+//   switches the walls shown, fog mode (2026-11-19: the game master sees
+//            everything unless it is on), the pause: on or off, said by
+//            the icon pressed, never by changing words
 //   session  (a player: Meu token) · Desfazer (the viewer's last step
 //            taken back; a game master's too, as on a phone he has no ⌘Z,
 //            2026-11-19) · Trazer todos · Chamar todos · Janela do jogador · in Jogar
@@ -28,7 +29,8 @@
 // starts there). Only then, where the row is still short, the first icons
 // stay and the rest go behind ⋯ in the same order (on a phone ⋯ is a
 // sheet). ⋯ also holds the rare actions: token vision turned on, the fog
-// covered or revealed all (asked first).
+// covered all — in a scene with vision, its exploration begun again instead
+// (asked first) — or revealed all (asked first).
 
 import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type PlayStrings } from "./playStrings";
@@ -74,17 +76,17 @@ export type PlayBarProps = {
   tools?: readonly BarTool[] | undefined;
   /** The switches. */
   seen?: Toggle | undefined;
-  sight?: Toggle | undefined;
+  fogMode?: Toggle | undefined;
   pause?: Toggle | undefined;
-  explore?: Toggle | undefined;
   /** The session. */
   bring?: Act | undefined;
   callAll?: Act | undefined;
   window?: Act | undefined;
   /** Behind ⋯: token vision turned on in a scene that has none. */
   visionOn?: Act | undefined;
-  /** Behind ⋯: the fog covered or revealed all (reveal asks first). */
-  fogAll?: { cover: () => void; reveal: () => void } | undefined;
+  /** Behind ⋯: the fog covered or revealed all (reveal asks first); in a
+   *  scene with vision `restart` in place of cover (asks first). */
+  fogAll?: { cover: () => void; reveal: () => void; restart?: (() => void) | undefined } | undefined;
   /** Where the players are: the game master's one line (a chip where it has no room, and on a phone). */
   where?: WhereLine | undefined;
   /** Play's zoom, shown here only behind ⋯ on a narrow pane. */
@@ -160,9 +162,8 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
     if (t) entries.push({ id, group: "toggles", ...look, label: t.label, desc: t.title, run: t.run, pressed: t.on, alert, testId });
   };
   sw("seen", p.seen, { d: p.seen?.on ? ICO.doors : ICO.doorsOff }, play ? "board-play-walls" : "board-scene-bar-walls");
-  sw("sight", p.sight, { icon: p.sight?.on ? "eye" : "eyeOff" }, `${pre}-sight`);
+  sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);
   sw("pause", p.pause, { d: ICO.pause }, `${pre}-pause`, true);
-  sw("explore", p.explore, { icon: "compass" }, `${pre}-explore`);
   if (p.mine) entries.push({ id: "mine", group: "session", d: ICO.bring, label: p.mine.label, desc: p.mine.title, run: p.mine.run, testId: "board-play-mine" });
   if (p.undo) entries.push({ id: "undo", group: "session", icon: "undo", label: p.undo.label, desc: p.undo.title, run: p.undo.run, disabled: p.undo.off, testId: "board-play-undo" });
   if (p.bring) entries.push({ id: "bring", group: "session", d: ICO.bring, label: p.bring.label, desc: p.bring.title, run: p.bring.run, testId: `${pre}-bring` });
@@ -190,7 +191,8 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const own: MenuItem[] = [];
   if (p.visionOn) own.push({ id: "visionOn", icon: "eye", label: p.visionOn.label, desc: p.visionOn.title, run: p.visionOn.run, testId: `${pre}-vision-on` });
   if (p.fogAll) {
-    own.push({ id: "cover", icon: "eyeOff", label: ps.fogCoverAll, run: p.fogAll.cover, testId: `${pre}-fog-cover-all` });
+    if (p.fogAll.restart) own.push({ id: "restart", icon: "undo", label: ps.fogRestart, desc: ps.fogRestartTitle, run: p.fogAll.restart, testId: `${pre}-fog-restart` });
+    else own.push({ id: "cover", icon: "eyeOff", label: ps.fogCoverAll, run: p.fogAll.cover, testId: `${pre}-fog-cover-all` });
     own.push({ id: "reveal", icon: "eye", label: ps.fogRevealAll, desc: ps.fogRevealAllTitle, run: p.fogAll.reveal, testId: `${pre}-fog-reveal-all` });
   }
   const zooms: MenuItem[] = p.zoom && narrow

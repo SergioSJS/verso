@@ -113,8 +113,6 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const undo = useUndo({ api, container: windowed ? undefined : container, mv, master });
   const movable = windowed ? () => false : mv.movable;
   const [open, setOpen] = useState<string | null>(null);
-  // Explorar (solo play, ADR 0121 item 10, 2026-11-18): on by default.
-  const [explore, setExplore] = useState(true);
   const [cam, setCam] = useState<Cam | null>(null);
   const camRef = useRef<Cam | null>(null);
   camRef.current = cam;
@@ -580,14 +578,13 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   // One bar, docked above the canvas and the stage alike (D5); the player
   // window's own is drawn by Play itself.
   const scenesShort = scenes.map((x) => ({ id: x.id, name: x.name }));
-  // Token vision on the bars: Explorar (solo play) and the quick switch.
+  // Token vision on the bars: fog mode (useVision.tsx) and the quick switch.
   const vsw = visionStrings(host.lang);
   const hasVision = (id: string): boolean => {
     const f = elements.find((e) => e.id === id && !e.isDeleted);
     const rest = f ? sceneOf(nodeData(f), host.lang)?.rest : undefined;
     return rest !== undefined && visionOf(rest) !== null;
   };
-  const exploreOf = (s: PlayScene) => (master && host.solo?.there() === true && hasVision(s.id) ? { label: vsw.explore, title: vsw.exploreTitle, on: explore, run: () => setExplore((e) => !e) } : undefined);
   const visionOnOf = (s: PlayScene) =>
     master && !hasVision(s.id) && tokensIn(elements, s).length > 0
       ? {
@@ -628,7 +625,19 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const modes = master ? { play: (id: string) => () => openScene(id), prepare: close } : { play: (id: string) => () => openScene(id), prepare: close, player: true };
   const callAll = wh.callAll ? { label: wh.callAll.label, title: wh.callAll.title, run: wh.callAll.run } : undefined;
   const window_ = playerWindow ? (testId: string) => ({ label: ps.windowShort, title: ps.windowTitle, run: () => openWindow(testId) }) : undefined;
-  const fogAll = (id: string) => (sp?.fog ? { cover: () => sp.fog?.all(id, "cover"), reveal: () => revealAll(id) } : undefined);
+  // In a scene with vision cover-all does nothing to see (painted fog never
+  // hides sight): its exploration begun again instead, asked first (the
+  // maintainer, 2026-11-19: "não faz porra nenhuma").
+  const restartOf = (id: string): (() => void) | undefined => {
+    const r = sp?.seeing.restart;
+    if (!r || !hasVision(id)) return undefined;
+    const name = scenes.find((x) => x.id === id)?.name ?? "";
+    return () =>
+      void ask(vsw.resetAsk(name), { yes: vsw.resetYes, no: ps.cancel }).then((yes) => {
+        if (yes) r(id);
+      });
+  };
+  const fogAll = (id: string) => (sp?.fog ? { cover: () => sp.fog?.all(id, "cover"), reveal: () => revealAll(id), restart: restartOf(id) } : undefined);
   const wallsSeen = (sw: { on: boolean; toggle: () => void } | null | undefined) => (sw ? { label: ps.wallsShown, title: ps.wallsTitle, on: sw.on, run: sw.toggle } : undefined);
   // "＋ Token" (2026-11-18): who runs the scene puts a note's token at the middle of Jogar's view.
   const addToken = (sc: PlayScene) => (master ? { label: ps.addToken, title: ps.addTokenTitle, run: () => camRef.current && size.current.w > 0 && addTokenFromPicker({ api, host, ps, touched, focus: focusStage }, sc, camRef.current, size.current.w, size.current.h) } : undefined);
@@ -663,9 +672,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         grid={runs ? { label: ps.grid, title: ps.gridTitle, run: () => sp.settings(shown.id) } : undefined}
         addToken={addToken(shown)}
         seen={wallsSeen(sp?.walls?.seen)}
-        sight={master && sp?.seeing.sightToggle ? sp.seeing.sightToggle : undefined}
+        fogMode={master && sp?.seeing.fogMode ? sp.seeing.fogMode : undefined}
         pause={pauseOf(shown)}
-        explore={exploreOf(shown)}
         bring={bring_}
         callAll={callAll}
         window={window_?.("board-play-window")}
@@ -696,7 +704,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         grid={b.runs ? { label: ss.barGrid, title: ss.sceneSettingsTitle, run: () => sp.settings(barScene.id) } : undefined}
         tools={b.runs ? b.tools : undefined}
         seen={b.runs ? wallsSeen(b.seen) : undefined}
-        sight={b.runs && sp.seeing.sightToggle ? sp.seeing.sightToggle : undefined}
+        fogMode={b.runs && sp.seeing.fogMode ? sp.seeing.fogMode : undefined}
         pause={pauseOf(barScene)}
         bring={b.runs ? bring_ : undefined}
         callAll={b.runs ? callAll : undefined}
@@ -741,7 +749,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           vision={sp?.vision}
           seeing={master ? sp?.seeing : undefined}
           follows={follows}
-          explore={explore}
+          explore={sp?.seeing.fogMode?.on === true}
           panelFor={windowed ? undefined : panelFor}
           onSelect={(id) => api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER })}
           history={master ? history : undefined}

@@ -212,7 +212,9 @@ describe("why a token view shows nothing (2026-11-18)", () => {
       const s = words.visionStrings(lang);
       assert.match(s.blind("Bia"), /Bia/);
       assert.equal("underPaint" in s, false, "painted fog no longer wins over sight");
-      assert.ok(s.sightToggle && s.sightToggleTitle);
+      // Fog mode replaces Explorar and the players' sight switch (2026-11-19).
+      assert.ok(s.fogMode && s.fogModeTitle);
+      for (const gone of ["sightToggle", "sightToggleTitle", "explore", "exploreTitle", "hideSight", "showSight"]) assert.equal(gone in s, false, gone);
     }
   });
 });

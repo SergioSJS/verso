@@ -13,7 +13,7 @@
 // to top and never moved by a selection: the map (the game master's
 // picture, a player's masked tiles), the grid, the drawings and the
 // players' annotations inside the scene (one picture, read-only,
-// playDrawings.tsx), the fog (his veil hatched, her squares), the tokens
+// playDrawings.tsx), the fog (his only in fog mode, her squares), the tokens
 // (his under the veil dimmed and said "under fog"), the walls and doors
 // (his alone), the plates and the ring, then the bars and panels. The
 // board's note cards in the scene lie between the fog's veil and the
@@ -38,7 +38,7 @@ import { isHidden } from "./hidden";
 import { coveredAt } from "./fog";
 import { drawGrids, type ViewNow } from "./sceneDraw";
 import { lightOf } from "./mapLight";
-import { drawFogs } from "./fogDraw";
+import { type GmVeil, drawFogs } from "./fogDraw";
 import { fading } from "./visionDraw";
 import { drawWallsSeen } from "./wallsDraw";
 import { DoorButtons, doorsOf } from "./doorButtons";
@@ -112,11 +112,13 @@ export type PlayViewProps = {
   vision?: ((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | undefined;
   /** The game master's token view (T12) as Jogar shows it: its chip
    *  ("Vendo como Bia · Ver tudo"), and whether one is shown. */
-  seeing?: { chip: JSX.Element | null; viewing: boolean; again: () => void; sees?: Sees | null | undefined } | undefined;
+  seeing?: { chip: JSX.Element | null; viewing: boolean; again: () => void; sees?: Sees | null | undefined; veil?: (() => GmVeil) | undefined } | undefined;
   /** A selected token that left the scene is kept selected when the view
    *  follows it (her own token, or the one his view is "Seeing as"). */
   follows?: ((id: string) => boolean) | undefined;
-  /** Explorar (solo play): the party's view in a scene with vision. */
+  /** Fog mode on (the game master's, 2026-11-19): in solo play the party's
+   *  explored squares are remembered and its teleport points found; what
+   *  is drawn is token vision's (`vision`). */
   explore?: boolean | undefined;
   /** A token's panel, the board's own. */
   panelFor?: ((id: string, extra?: PanelExtra) => JSX.Element | null) | undefined;
@@ -226,10 +228,12 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const fogScene = useMemo(() => ({ id: scene.id, name: scene.name, squares: pf.squares }), [scene.id, scene.name, pf.squares]);
   const fogMap = useFogMaps(host, [fogScene], master).get(scene.id);
   const tokens = useMemo(() => tokensIn(elements, scene), [elements, scene]);
-  // Explorar (solo play): the party's view, from the host; off: see all.
+  // Fog mode in solo play: the party's view, from the host (its explored
+  // squares remembered, its teleport points, its ghosts). He still sees
+  // every token: the players' fog is translucent to him; a token picked
+  // shows only what it sees (`sees`, below).
   const soloOn = master && p.explore === true && soloScene(host, scene, elements, host.lang);
   const se = useSoloExplore(host, scene, elements, soloOn);
-  const shownBy = soloOn ? se.seen : null;
   const ghosts = soloOn ? se.ghosts : pf.ghosts;
   const painted = p.fog?.painted(scene.id) ?? null;
   // His token view ("Vendo como Bia"): only the tokens that token sees.
@@ -275,7 +279,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   const toks: PlayTok[] = useMemo(
     () =>
       tokens
-        .filter((t) => (master || !isHidden(t.el)) && (!shownBy || shownBy.has(t.el.id) || t.el.id === sel))
+        .filter((t) => master || !isHidden(t.el))
         .flatMap(({ el, node }) => {
           const d = drag?.id === el.id ? drag : null;
           const l = landed?.id === el.id ? landed : (moves?.placed.get(el.id) ?? null);
@@ -287,7 +291,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           if (sees && !seenBy(sees, { id: el.id, hidden, at })) return [];
           return [{ el, node, at, name, label: labels.own.get(el.id) ?? "", hidden, mine: moves?.movable(el) ?? false, fogged, dragged: d !== null, selected: sel === el.id, shared: labels.shared.has(el.id) }];
         }),
-    [tokens, master, drag, landed, moves, labels, painted, scene.box, sel, shownBy, sees],
+    [tokens, master, drag, landed, moves, labels, painted, scene.box, sel, sees],
   );
   const toksRef = useRef(toks);
   toksRef.current = toks;
@@ -371,9 +375,10 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         // A player's points under her fog; the game master's over his veil.
         // (Solo Explorar draws them as a player is: under the fog, served.)
         if (!master || soloOn) ctx.canvas.dataset["teleports"] = String(drawTeleports(ctx, tpDrawn, v, dpr, { master: false, only: scene.id }));
-        // A token view draws its own squares (his painted fog among them).
-        const fogNow = soloOn ? se.drawn : pf.drawn;
-        if (fogNow && !p.seeing?.viewing) drawFogs(fctx, [fogNow], v, dpr);
+        // A token view draws its own squares (his painted fog among them);
+        // the players' fog of a scene with vision is token vision's too.
+        const fogNow = pf.drawn;
+        if (fogNow && !p.seeing?.viewing) drawFogs(fctx, [fogNow], v, dpr, p.seeing?.veil?.());
         p.vision?.(fctx, v, dpr);
         if (master && !soloOn) ctx.canvas.dataset["teleports"] = String(drawTeleports(fctx, tpDrawn, v, dpr, { master, only: scene.id, cell: () => scene.grid?.size }));
       }
@@ -394,7 +399,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
         });
     };
     drawNow.current();
-  }, [cam, scene, size.current.w, size.current.h, pf.drawn, se.drawn, soloOn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, tick, tpDrawn, master, split]);
+  }, [cam, scene, size.current.w, size.current.h, pf.drawn, se.drawn, soloOn, light, wallsOn, wallScenes, p.vision, p.seeing?.viewing, p.seeing?.veil, tick, tpDrawn, master, split]);
   useEffect(
     () => () => {
       if (again.current) window.cancelAnimationFrame(again.current);

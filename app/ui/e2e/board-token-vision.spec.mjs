@@ -164,8 +164,14 @@ for (const size of [null, { width: 390, height: 844 }]) {
       // so the shape the window sweeps is the sight the harness serves.
       await openBoard(app, [scene({ vision: {} }), MAP, hero({ range: 12 })]);
       const layer = page.locator(".board-vision-ghosts");
+      // Off by default (2026-11-19): he sees everything, no line.
+      await expect(layer).toHaveAttribute("data-fog-mode", "off");
+      await expect(layer).toHaveAttribute("data-sight-shapes", "0");
+      const fogMode = page.getByTestId("board-scene-bar-fog-mode").first();
+      if (!(await fogMode.isVisible())) await page.getByTestId("board-scene-bar-more").click();
+      await page.getByTestId("board-scene-bar-fog-mode").first().click();
       await expect(layer).toHaveAttribute("data-sight-shapes", "1", { timeout: 8000 });
-      await expect(layer).toHaveAttribute("data-sight-squares", "0");
+      await expect(layer).toHaveAttribute("data-players-fog", "1");
       // The line drawn just past the range's circle, at 45° from the token's centre.
       const at = (r) => [175 + r * Math.SQRT1_2, 175 + r * Math.SQRT1_2];
       const alpha = (p) =>
@@ -179,14 +185,11 @@ for (const size of [null, { width: 390, height: 844 }]) {
           return most;
         }, p);
       await expect.poll(() => alpha(at(121)), { timeout: 8000 }).toBeGreaterThan(120);
-      // Hidden: no shape.
-      if (size) {
-        await page.locator(".pane.focused .phone-title").click();
-        await page.locator('.phone-sheet-board [data-verb="fog"]').click();
-      } else await page.getByTestId("board-scene-bar-fog").click();
-      await page.getByTestId("board-fog-more").click();
-      await page.getByTestId("board-fog-players-sight").click();
+      // Fog mode off again: no shape.
+      if (!(await fogMode.isVisible())) await page.getByTestId("board-scene-bar-more").click();
+      await page.getByTestId("board-scene-bar-fog-mode").first().click();
       await expect(layer).toHaveAttribute("data-sight-shapes", "0");
+      await expect(layer).toHaveAttribute("data-players-fog", "0");
     });
   });
 }

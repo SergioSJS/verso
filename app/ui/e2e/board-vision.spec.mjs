@@ -129,7 +129,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-fog-status")).toContainText(/Visto por último: Orc|Last seen: Orc/);
       await expect(page.getByTestId("board-fog-status")).toContainText(/à vista Heroin|in sight Heroin/);
       // Nothing of the game master's.
-      await expect(page.getByTestId("board-vision-view")).toHaveCount(0);
+      await expect(page.getByTestId("board-play-vision-said")).toHaveCount(0);
       await expect(page.getByTestId("board-scene-bar-fog")).toHaveCount(0);
     });
 
@@ -204,7 +204,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-fog-clear-ask")).toContainText(/Os aparelhos ficam com o que já receberam|Devices keep what they already received/);
       await page.getByTestId("board-fog-clear-yes").click();
       await expect.poll(() => calls(page, "table_fog_reset")).toEqual([{ table: "Mundo", board: PATH, scene: "cena" }]);
-      await expect(page.getByTestId("board-vision-told")).toHaveText(/A névoa de Cripta foi reiniciada|The fog of Cripta was reset/);
+      await expect(page.getByTestId("board-vision-told")).toHaveText(/A exploração de Cripta recomeçou|The exploration of Cripta was reset/);
       await page.getByTestId("board-fog-more").click();
       await page.getByTestId("board-fog-forget").click();
       await page.getByTestId("board-fog-clear-no").click();
@@ -214,40 +214,38 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-fog-clear-yes").click();
       await expect.poll(async () => (await calls(page, "table_fog_forget")).length).toBe(1);
       await expect(page.getByTestId("board-vision-told")).toHaveText(/O explorado de Cripta foi esquecido|What was explored in Cripta was forgotten/);
-      // The players' sight, outlined for him, asked of the server; hidden and shown again.
-      await expect.poll(async () => (await calls(page, "table_sight_view")).some((a) => a.token === null)).toBe(true);
+      // No "players' sight" item any more: fog mode, on the bar, is it (2026-11-19).
       await page.getByTestId("board-fog-more").click();
-      await expect(page.getByTestId("board-fog-players-sight")).toHaveText(/Esconder a visão dos jogadores|Hide the players' sight/);
-      await page.getByTestId("board-fog-players-sight").click();
-      await page.getByTestId("board-fog-more").click();
-      await expect(page.getByTestId("board-fog-players-sight")).toHaveText(/Mostrar a visão dos jogadores|Show the players' sight/);
+      await expect(page.getByTestId("board-fog-players-sight")).toHaveCount(0);
+      // In a scene with vision cover-all is not offered: reset exploration is.
+      await expect(page.getByTestId("board-fog-cover-all")).toHaveCount(0);
+      await expect(page.getByTestId("board-fog-reset")).toHaveText(/Recomeçar a exploração|Reset exploration/);
     });
 
-    test("a token clicked shows only its sight and ghosts, one removable; Esc and See all go back", async ({ app, page }) => {
+    test("a token clicked shows only its sight and its ghosts, with no chip; a screen reader is told; Esc goes back (2026-11-19)", async ({ app, page }) => {
       await furnish(app, "owner");
       await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
       await page.evaluate(() => window.__harness.sight.ghosts.set("Mundo/Cena.canvas\ncena", [{ id: "orc", x: 300, y: 300, w: 50, h: 50, name: "Orc", image: "" }]));
       await app.select("t1");
-      const bar = page.getByTestId("board-vision-view");
-      await expect(bar).toContainText(/Vendo como Heroin|Seeing as Heroin/);
-      await expect(bar).toContainText(/1 fantasma|1 ghost/);
+      const layer = page.locator(".board-vision-ghosts");
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      await expect(page.getByTestId("board-vision-told")).toHaveText(/Visão de Heroin|Heroin\S*'s view/);
+      // No chip, no ghost count, no tip ("por que tem tudo isso escrito?").
+      await expect(page.locator(".board-vision-view")).toHaveCount(0);
+      await expect(page.getByTestId("board-vision-see-all")).toHaveCount(0);
       await expect.poll(async () => (await calls(page, "table_sight_view")).some((a) => a.token === "t1")).toBe(true);
       await expect(page.locator('[data-testid="board-ghost"][data-ghost="orc"]')).toHaveCount(1);
-      await page.getByTestId("board-vision-ghost-remove-orc").click();
-      await expect.poll(async () => (await calls(page, "table_ghost_remove")).map((a) => a.token)).toEqual(["orc"]);
-      await expect(page.getByTestId("board-ghost")).toHaveCount(0);
-      await expect(bar).toContainText(/Nenhum fantasma|No ghosts/);
       await page.keyboard.press("Escape");
-      await expect(bar).toHaveCount(0);
-      // Again, and "See all".
+      await expect(layer).toHaveAttribute("data-viewing", "");
+      await expect(page.locator('[data-testid="board-ghost"][data-ghost="orc"]')).toHaveCount(0);
+      // Picked again: its view again.
       await app.select();
+      await page.waitForTimeout(100);
       await app.select("t1");
-      await expect(page.getByTestId("board-vision-view")).toBeVisible();
-      await page.getByTestId("board-vision-see-all").click();
-      await expect(page.getByTestId("board-vision-view")).toHaveCount(0);
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
     });
 
-    test("in Jogar a click on a token shows its sight and its chip there, the players' sight is a switch on the bar, Esc goes back (2026-11-18)", async ({ app, page }) => {
+    test("in Jogar a click on a token shows its sight with no chip, fog mode is a switch on the bar, a click on the ground and Esc go back (2026-11-19)", async ({ app, page }) => {
       await furnish(app, "owner");
       await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
       await page.getByTestId("board-scene-bar-play").click();
@@ -256,26 +254,30 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const tok = play.locator('[data-testid="board-play-token"][data-token="t1"]');
       const b = await tok.boundingBox();
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      // The chip is in Jogar's own layer, visible and its "Ver tudo" clickable.
-      const chip = play.getByTestId("board-vision-view");
-      await expect(chip).toBeVisible();
-      await expect(chip).toContainText(/Vendo como Heroin|Seeing as Heroin/);
+      // No chip in Jogar either: its own live region tells a screen reader.
+      const said = play.getByTestId("board-play-vision-said");
+      await expect(said).toHaveAttribute("data-viewing", "t1");
+      await expect(said).toContainText(/Visão de Heroin|Heroin\S*'s view/);
+      await expect(play.locator(".board-vision-view")).toHaveCount(0);
       await expect.poll(async () => (await calls(page, "table_sight_view")).some((a) => a.token === "t1")).toBe(true);
-      // The players' sight: a switch on the bar (on a phone, behind Mais).
+      // Fog mode: a switch on the bar (on a phone, behind Mais), off by
+      // default; no Explorar and no players' sight switch (2026-11-19).
       if (!phone) {
-        const sight = page.getByTestId("board-play-sight");
-        await expect(sight).toHaveAttribute("aria-pressed", "true");
-        await sight.click();
-        await expect(sight).toHaveAttribute("aria-pressed", "false");
+        const fogMode = page.getByTestId("board-play-fog-mode");
+        await expect(fogMode).toHaveAttribute("aria-pressed", "false");
+        await fogMode.click();
+        await expect(fogMode).toHaveAttribute("aria-pressed", "true");
+        await expect(page.getByTestId("board-play-sight")).toHaveCount(0);
+        await expect(page.getByTestId("board-play-explore")).toHaveCount(0);
       }
-      await play.getByTestId("board-vision-see-all").click();
-      await expect(play.getByTestId("board-vision-view")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(said).toHaveAttribute("data-viewing", "");
       // Not a double click (that opens the sheet beside the table).
       await page.waitForTimeout(500);
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(play.getByTestId("board-vision-view")).toBeVisible();
+      await expect(said).toHaveAttribute("data-viewing", "t1");
       await page.keyboard.press("Escape");
-      await expect(play.getByTestId("board-vision-view")).toHaveCount(0);
+      await expect(said).toHaveAttribute("data-viewing", "");
     });
   });
 }

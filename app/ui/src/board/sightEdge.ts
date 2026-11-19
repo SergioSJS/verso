@@ -29,7 +29,7 @@
 // Only the pixels near the edge (two squares each side) are looked at, so
 // the cost is the edge's, not the scene's.
 
-import { DIM, PX, padEdge } from "./softMask";
+import { type Look, PX, SOLID, padEdge } from "./softMask";
 
 /** A sight in the raster's squares (`x`, `y` from its corner, a square a
  *  unit): the visibility polygon, its origin, and the range and cone that
@@ -354,7 +354,7 @@ const smooth = (t: number): number => {
  *  window sweeps it (null: a player's, by chords alone). The picture's
  *  pixels change only near the edge of the squares in sight (and, with
  *  shapes, near the shapes' edge). Returns how many squares were looked at. */
-export function straightEdge(pic: { width: number; height: number; data: Uint8ClampedArray }, cols: number, rows: number, layer: Uint8Array, k: number, shapes: readonly EdgeShape[] | null): number {
+export function straightEdge(pic: { width: number; height: number; data: Uint8ClampedArray }, cols: number, rows: number, layer: Uint8Array, k: number, shapes: readonly EdgeShape[] | null, tone: Look = SOLID): number {
   const total = cols * rows;
   const sight = new Uint8Array(total);
   let any = false;
@@ -458,8 +458,8 @@ export function straightEdge(pic: { width: number; height: number; data: Uint8Cl
                 look = kind;
               }
             }
-          let a = look === 1 ? 255 : look === 2 ? DIM : 0;
-          if (ringed && !shapes) a = 255;
+          let a = look === 1 ? tone.covered : look === 2 ? tone.explored : 0;
+          if (ringed && !shapes) a = tone.covered;
           else {
             const dQ = Math.min(best[0]!, 1) * (chords.inside(X, Y) ? 1 : -1);
             const covQ = smooth((dQ * k - INSET) / FEATHER);

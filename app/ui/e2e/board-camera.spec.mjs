@@ -341,14 +341,18 @@ test.describe("the sight lands with the token", () => {
     await app.boardReady();
     await app.settledView();
     await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play-explore")).toHaveAttribute("aria-pressed", "true");
+    // Fog mode (2026-11-19, off by default): a token picked shows what its player sees, solid.
+    const fogMode = page.getByTestId("board-play-fog-mode");
+    await expect(fogMode).toHaveAttribute("aria-pressed", "false");
+    await fogMode.click();
+    await expect(fogMode).toHaveAttribute("aria-pressed", "true");
     const tok = page.locator('[data-testid="board-play-token"][data-token="t-ana"]');
     await expect(tok).toBeVisible();
     await page.waitForTimeout(600);
     const b = await tok.boundingBox();
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("board-vision-view")).toHaveCount(0);
+    await expect(page.getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "");
     await tok.focus();
     // A point the step brings into sight: past the reach (120) on the right
     // now, inside it after one cell (50) to the right.

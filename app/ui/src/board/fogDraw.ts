@@ -5,11 +5,16 @@
 // The fog drawn over the board (ADR 0121 item 8, step T11a), on the grid's
 // canvas, once per frame and only when the view or the fog changed:
 //
-// - to the game master, his strokes as he painted them, a plain dark tint
-//   (he reads the map under them), with an amber edge so that what is
-//   covered is told from a dark map, on a canvas of the view's size. No
-//   diagonal hatch (the maintainer, 2026-11-19: "essas linhas diagonais
-//   infernais, tira essa porra");
+// - to the game master (decided by the maintainer 2026-11-19: "eu como
+//   mestre vejo tudo"), nothing by default: he sees the whole map. While
+//   he paints (the Névoa tool), his strokes as he painted them, a light
+//   even shade with an amber edge, the map readable under them. In fog
+//   mode, his strokes as the players are served them, translucent
+//   (`SHADE`, the map read through), with the amber edge — in a scene with
+//   no vision; in one with vision what the players see is their sight's
+//   (`useVision.tsx`), and his strokes are not drawn here. Never a hatch
+//   (2026-11-19: "essas linhas diagonais infernais, tira essa porra"); all
+//   on a canvas of the view's size;
 // - to a player, the squares she is served, solid, as one small picture
 //   (a few pixels a square, its edge soft: `softMask.ts`) scaled to the
 //   scene — never a shape per square.
@@ -19,7 +24,7 @@
 // While he drags a stroke (a rectangle, the brush, a polygon's sides) the
 // shape is drawn live under the pointer (the maintainer's test of
 // 2026-11-18: "clico e arrasto e não aparece a pré-seleção"), over his fog
-// as it was: that fog, composed once for the view (tint and edge), is kept
+// as it was: that fog, composed once for the view (shade and edge), is kept
 // and only copied while the view stays, so a pointer's move redraws no
 // stroke of before ("está meio travado"). The stroke is written on release.
 
@@ -27,26 +32,36 @@ import type { FogOp, Painted } from "./fog";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { drawMask } from "./visionDraw";
+import { SHADE } from "./softMask";
 
 /** A scene's fog as the canvas draws it. */
 export type FogDrawn =
   | { box: Box; painted: Painted; preview: FogOp | null }
   | { box: Box; squares: { cols: number; rows: number; step: number; image: CanvasImageSource } | null; own: readonly Box[] };
 
+/** How the game master's own painted fog is drawn (see above): not at all
+ *  (the default), while he paints it, or as the players are served it (the
+ *  players' fog switch) — then not in the scenes with vision (`vision`,
+ *  their boxes), whose players' view is drawn by token vision. */
+export type GmVeil = { mode: "none" | "painting" | "players"; vision: readonly Box[] };
+
 const FOG = "rgb(28,30,40)";
-/** How opaque the game master's fog is: he reads the map through it — one
- *  fixed strength, the same on the board and in Play (ADR 0121 P0-7). A
- *  plain tint, no pattern; 2026-11-19 (it was 0.62, hatched). */
-export const GM_ALPHA = 0.35;
-/** The game master's fog is told from a dark map by its edge: an amber
- *  line round it. */
+/** How opaque his strokes are while he paints them: he reads the map
+ *  through them. An even shade, no pattern; chosen 2026-11-19 (it was
+ *  0.62, hatched, and shown at all times). */
+export const PAINT_ALPHA = 0.35;
+/** Fog mode: what the players have covered, as translucent as token
+ *  vision's players' fog draws it. */
+export const PLAYERS_ALPHA = SHADE.covered / 255;
+/** The game master's fog is told from a dark map by its edge, not by a
+ *  heavier shade: an amber line round it. */
 const EDGE = "rgba(251,191,36,0.95)";
 
 let off: HTMLCanvasElement | null = null;
 let rim: HTMLCanvasElement | null = null;
 /** His fog composed for a view, per canvas drawn on and scene: copied while
  *  the view, the canvas and the strokes stay (a drag's frames). */
-type Kept = { painted: Painted; key: string; image: HTMLCanvasElement };
+type Kept = { painted: Painted; key: string; alpha: number; image: HTMLCanvasElement };
 const kept = new WeakMap<HTMLCanvasElement, Map<string, Kept>>();
 
 /** The shape being painted, live (a preview, not his fog yet): the fog's
@@ -79,11 +94,11 @@ function previewShape(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => n
   c.restore();
 }
 
-/** The game master's fog (composed on `mask`) drawn on `ctx`: the veil,
- *  one plain tint, then an amber edge just outside it. */
-function gmFog(ctx: CanvasRenderingContext2D, mask: HTMLCanvasElement, dpr: number): void {
+/** The game master's fog (composed on `mask`) drawn on `ctx`: one even
+ *  shade at `alpha`, then an amber edge just outside it. */
+function gmFog(ctx: CanvasRenderingContext2D, mask: HTMLCanvasElement, dpr: number, alpha: number): void {
   ctx.save();
-  ctx.globalAlpha = GM_ALPHA;
+  ctx.globalAlpha = alpha;
   ctx.drawImage(mask, 0, 0);
   ctx.restore();
   rim ??= document.createElement("canvas");
@@ -128,8 +143,11 @@ function path(c: CanvasRenderingContext2D, o: FogOp, X: (x: number) => number, Y
   c.stroke();
 }
 
-/** The fog of `scenes` in the view `v`; the time it took, in ms. */
-export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDrawn[], v: ViewNow, dpr: number): number {
+const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+/** The fog of `scenes` in the view `v`; the time it took, in ms. `gm`: how
+ *  his painted fog is drawn (none when left out). */
+export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDrawn[], v: ViewNow, dpr: number, gm?: GmVeil | null): number {
   const t0 = typeof performance !== "undefined" ? performance.now() : 0;
   const z = v.zoom * dpr;
   if (v.width <= 0 || z <= 0 || scenes.length === 0) return 0;
@@ -144,6 +162,9 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
     if (!inView(s.box)) continue;
     const b = s.box;
     if ("painted" in s) {
+      const mode = gm?.mode ?? "none";
+      if (mode === "none" || (mode === "players" && gm?.vision.some((x) => sameBox(x, b)))) continue;
+      const alpha = mode === "painting" ? PAINT_ALPHA : PLAYERS_ALPHA;
       const X = (x: number): number => sx(b.x + x);
       const Y = (y: number): number => sy(b.y + y);
       // His strokes, composed once for this view on a canvas of their own
@@ -156,7 +177,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
       if (!mine) kept.set(ctx.canvas, (mine = new Map()));
       const sid = `${b.x},${b.y},${b.width},${b.height}`;
       let k = mine.get(sid);
-      if (!k || k.painted !== s.painted || k.key !== key) {
+      if (!k || k.painted !== s.painted || k.key !== key || k.alpha !== alpha) {
         off ??= document.createElement("canvas");
         if (off.width !== W || off.height !== H) {
           off.width = W;
@@ -186,8 +207,8 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
         }
         c.restore();
         g.clearRect(0, 0, W, H);
-        gmFog(g, off, dpr);
-        k = { painted: s.painted, key, image };
+        gmFog(g, off, dpr, alpha);
+        k = { painted: s.painted, key, alpha, image };
         mine.set(sid, k);
       }
       ctx.drawImage(k.image, 0, 0);

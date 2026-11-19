@@ -123,12 +123,9 @@ for (const seeing of [false, true]) {
   test(`a teleport in solo Play lands in one frame: the scene, its map and the camera on the token together${seeing ? ", seeing as the token" : ""}`, async ({ app, page }) => {
     await openBoard(app, page, seeing);
     if (seeing) {
-      if (!(await page.getByTestId("board-play-explore").first().isVisible())) await page.getByTestId("board-play-more").click();
-      const explore = page.getByTestId("board-play-explore").first();
-      if ((await explore.getAttribute("aria-pressed")) === "true") await explore.click();
       const b = await page.locator('[data-testid="board-play-token"][data-token="t1"]').boundingBox();
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(page.getByTestId("board-play").getByTestId("board-vision-view")).toContainText(/Vendo como Heroina/);
+      await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
     }
     await record(page);
     const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
@@ -143,6 +140,6 @@ for (const seeing of [false, true]) {
     // Covered while the map was on its way, if it was ever on its way.
     const waited = await page.evaluate(() => window.__frames.some((f) => f.scene === "torre" && f.map !== "Torre.png:drawn"));
     if (waited) expect(await page.evaluate(() => window.__frames.some((f) => f.covered))).toBe(true);
-    if (seeing) await expect(page.getByTestId("board-play").getByTestId("board-vision-view")).toContainText(/Vendo como Heroina/);
+    if (seeing) await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
   });
 }

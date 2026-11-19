@@ -6,7 +6,8 @@
 // master's tools — cover or reveal, by rectangle, polygon, brush, and a
 // grid's cells (by pointer or by keys: arrows move the cell, Enter paints
 // it), "cover all", "reveal all" — and the fog drawn for everyone
-// (`fogDraw.ts`): his strokes half transparent to him, the squares a player
+// (`fogDraw.ts`): his strokes to him only while he paints them (a light
+// tint) or in fog mode (`useVision.tsx`), the squares a player
 // is served solid to her. Each stroke is written once, when it ends (one
 // undo step), as an item of its own (`fog.ts`): one small element, never
 // the scene's node with its walls; a rectangle drops the items it wholly
@@ -27,7 +28,7 @@ import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToS
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, FOGGED, PLAYERS, orphaned, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, stroke, thin, thinOn, unreadOf } from "./fog";
-import { type FogDrawn, drawFogs } from "./fogDraw";
+import { type FogDrawn, type GmVeil, drawFogs } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
 import { useFogUpload } from "./fogMapView";
@@ -67,7 +68,9 @@ export type FogExtra = (scene: string) => { more: MoreItem[]; ask: JSX.Element |
 type Put = "full" | "first" | "more";
 
 export type Fog_ = {
-  draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void;
+  /** `gm`: how his painted fog is drawn outside the editor (fog mode); in
+   *  it, always as he paints it. */
+  draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number, gm?: GmVeil | null) => void;
   layer: JSX.Element | null;
   tool: JSX.Element | null;
   verb: { label: string; on: boolean; toggle: () => void } | null;
@@ -111,6 +114,9 @@ function itemsOf(els: readonly El[]): { items: FogItem[]; bad: Set<string> } {
 
 const tenth = (n: number): number => Math.round(n * 10) / 10;
 
+/** His strokes while the editor is open: as he paints them. */
+const PAINTING: GmVeil = { mode: "painting", vision: [] };
+
 /** A scene with no fog yet, its first stroke being dragged over it. */
 const NO_FOG: Painted = { kind: "painted", base: "clear", ops: [] };
 
@@ -145,6 +151,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   const paintable = useMemo(() => scenes.filter((s) => s.map), [scenes]);
   const can = gm && paintable.length > 0;
   const on = open && can;
+  useEffect(() => paint(), [on]);
 
   // A player's squares, decoded once per fog served: in a scene with
   // vision (T12) with the squares in sight, explored ones dimmed.
@@ -217,14 +224,14 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   // A co-game-master's window is refused by the server (item 22): told by the seat itself.
   const upload = useFogUpload(host, uploads, gm && (host.tokens?.seat ? host.tokens.seat() === "master" : true), fs);
 
-  const draw: Fog_["draw"] = (ctx, v, dpr) => {
+  const draw: Fog_["draw"] = (ctx, v, dpr, gm) => {
     const p = preview.current;
     const ids = drawnOf.current;
     let list = p ? drawn.current.map((d, i) => ("painted" in d && ids[i] === p.scene ? { ...d, preview: p.op } : d)) : drawn.current;
     // A scene's first stroke: no fog yet to draw it over.
     const bare = p && !ids.includes(p.scene) ? scenesRef.current.find((x) => x.id === p.scene) : undefined;
     if (p && bare) list = [...list, { box: bare.box, painted: NO_FOG, preview: p.op }];
-    const ms = drawFogs(ctx, list, v, dpr);
+    const ms = drawFogs(ctx, list, v, dpr, on ? PAINTING : gm);
     ctx.canvas.dataset["fogMs"] = ms.toFixed(2);
   };
 
@@ -530,7 +537,9 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   ).filter((x) => x.id !== "cells" || grid);
   const more: MoreItem[] = scene
     ? [
-        { label: fs.coverAll, run: () => commit(scene, "covered"), testId: "board-fog-cover-all" },
+        // In a scene with vision cover-all would change nothing to see (the
+        // ⋯'s "Reset exploration" does what is meant, 2026-11-19).
+        ...(visionOf(scene.scene.rest) ? [] : [{ label: fs.coverAll, run: () => commit(scene, "covered"), testId: "board-fog-cover-all" }]),
         { label: fs.revealAll, run: () => commit(scene, "clear"), testId: "board-fog-reveal-all" },
         {
           label: fs.players,

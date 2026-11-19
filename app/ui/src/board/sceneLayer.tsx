@@ -151,7 +151,7 @@ export type PlayTool = "ruler" | "walls" | "fog";
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "chip" | "viewing" | "sightToggle" | "again" | "sees">; tool: (id: PlayTool, then?: () => void) => void };
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "chip" | "viewing" | "fogMode" | "again" | "sees" | "veil" | "restart">; tool: (id: PlayTool, then?: () => void) => void };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -186,6 +186,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const fogDraw = useRef<Fog_["draw"] | null>(null);
   const visionDraw = useRef<Vision_["draw"] | null>(null);
   const visionOver = useRef<Vision_["over"] | null>(null);
+  const visionVeil = useRef<Vision_["veil"] | null>(null);
   // The teleport points (ADR 0121 item 21, T14): under the fog for a
   // viewer who does not run the scene, over the walls for one who does.
   const tpDraw = useRef<{ draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; over: boolean } | null>(null);
@@ -219,7 +220,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       if (drawn.length > 0) openStep("grid");
       c.dataset["drawMs"] = ms.toFixed(2);
       if (tpDraw.current && !tpDraw.current.over) tpDraw.current.draw(ctx, v, dpr);
-      fogDraw.current?.(ctx, v, dpr);
+      fogDraw.current?.(ctx, v, dpr, visionVeil.current?.());
       // The players' sight outlined lies over the walls' lines (its edge
       // runs along them, I7); a token view's mask under them.
       const over = visionOver.current?.() ?? false;
@@ -455,9 +456,13 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const fog = useFog({ api, host, writable, scenes, paint, write: (id, scene) => write(id, scene), extra: fogExtra });
   // Token vision (ADR 0121 item 10, T12): what a player was served of sight,
   // the game master's token view, the players' sight, his acts.
-  const vision = useVision({ api, host, writable, scenes, selected, data, editing: walls.verb?.on === true || fog.verb?.on === true, ready, paint, doors: walls.played });
+  // Any table tool open (walls, fog, the ruler, the scene's settings, the
+  // teleport points) puts the token view away (2026-11-19).
+  const [tpOn, setTpOn] = useState(false);
+  const vision = useVision({ api, host, writable, scenes, selected, data, editing: walls.verb?.on === true || fog.verb?.on === true || ruling || open !== null || tpOn, ready, paint, doors: walls.played });
   visionDraw.current = vision.draw;
   visionOver.current = vision.over;
+  visionVeil.current = vision.veil;
   fogExtra.current = vision.extra;
   // A player's map under fog, as tiles (ADR 0121 item 9, T11b): drawn
   // beneath the cards, the fog's squares over them.
@@ -632,6 +637,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The tools one at a time (2026-11-18): opening one closes the other,
   // whichever way it was opened; one opened from Play comes back to Play.
   const extraTools: BarTool[] = tp.tool ? [tp.tool] : [];
+  useEffect(() => setTpOn(tp.tool?.on === true), [tp.tool?.on]);
   const one = useOneTool([
     { id: "ruler", on: ruling, close: () => (setRuling(false), setMine(null)) },
     { id: "walls", on: walls.verb?.on === true, close: () => walls.verb?.toggle() },
@@ -854,7 +860,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), vision: (ctx, v, dpr) => visionDraw.current?.(ctx, v, dpr), seeing: { chip: vision.chip, viewing: vision.viewing, sightToggle: vision.sightToggle, again: vision.again, sees: vision.sees }, editing: () => {
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), vision: (ctx, v, dpr) => visionDraw.current?.(ctx, v, dpr), seeing: { chip: vision.chip, viewing: vision.viewing, fogMode: vision.fogMode, again: vision.again, sees: vision.sees, veil: vision.veil, restart: vision.restart }, editing: () => {
       if (walls.verb?.on) walls.verb.toggle();
       if (fog.verb?.on) fog.verb.toggle();
       if (ruling) toggleRuler();

@@ -113,6 +113,30 @@ describe("a viewer's squares drawn soft", () => {
     assert.equal("HATCH" in soft, false, "no hatch value left");
   });
 
+  test("the game master's looks (2026-11-19): fog mode's players' fog and a token's reach are translucent, a player's own solid", () => {
+    const [cols, rows] = [15, 5];
+    const L = new Uint8Array(cols * rows);
+    // Clear, explored, covered: five columns each.
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) L[r * cols + q] = q < 5 ? 0 : q < 10 ? 2 : 1;
+    const middle = (pic, q) => alphaOf(pic, q * 4 + 2, 10);
+    const look = (l) => {
+      const pic = soft.softPixels(cols, rows, L, 4, l);
+      return [middle(pic, 1), middle(pic, 7), middle(pic, 13)];
+    };
+    // A player's (the default): covered solid, explored dimmed, in sight clear.
+    assert.deepEqual(look(undefined), [0, soft.DIM, 255]);
+    assert.deepEqual(look(soft.SOLID), [0, soft.DIM, 255]);
+    // Fog mode, no token: the three told apart, the map read through all.
+    const [c0, e0, v0] = look(soft.SHADE);
+    assert.equal(c0, 0);
+    assert.ok(e0 > 40 && e0 < v0 && v0 < 200, `shade ${e0} ${v0}`);
+    // Fog mode off, a token: one shade outside its sight.
+    const [c1, e1, v1] = look(soft.REACH);
+    assert.equal(c1, 0);
+    assert.equal(e1, v1);
+    assert.ok(v1 > 60 && v1 < 140, `reach ${v1}`);
+  });
+
   test("a straight edge fades over about a square, beginning a pixel past it", () => {
     // Covered left of column 5, clear right of it.
     const [cols, rows] = [10, 5];

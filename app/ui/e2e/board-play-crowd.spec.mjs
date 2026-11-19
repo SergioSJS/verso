@@ -10,7 +10,8 @@
 // - the HUD's Ficha button touched its own token's plate ("Goblin 1 / PV
 //   atuais"): a column keeps a gap from it;
 // - the game master's "Vendo como" bar said "Nenhum fantasma · Ver tudo" and
-//   not whose view it was: the token's name stays on the bar.
+//   not whose view it was; since 2026-11-19 there is no bar at all ("por que
+//   tem tudo isso escrito?"): a screen reader is told the token's name.
 
 import { test, expect } from "./fixtures.mjs";
 import { hudRound } from "./hud.mjs";
@@ -100,25 +101,13 @@ test.describe("on a phone", () => {
     if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/crowd-hud-phone.png` });
   });
 
-  test("the game master's Vendo como keeps whose view it is, the name shortened rather than gone", async ({ app, page }, info) => {
+  test("the game master's token view draws no chip (2026-11-19): the token picked is the view, a screen reader told its name", async ({ app, page }) => {
     const play = await openPlay(app, [scene({ vision: {} }), LONG]);
     await tapToken(page, play, "t3");
-    const view = play.getByTestId("board-vision-view");
-    await expect(view).toBeVisible();
-    await expect(view).toContainText(`Vendo como ${LONGNAME}`);
-    const who = view.getByTestId("board-edit-who");
-    await expect(who).toBeVisible();
-    await expect(who).toHaveText(LONGNAME);
-    const w = await who.boundingBox();
-    const done = await view.getByTestId("board-vision-see-all").boundingBox();
-    // On the bar, beside "Ver tudo", a few letters at least, inside the screen.
-    expect(w.width).toBeGreaterThan(40);
-    expect(w.x).toBeGreaterThanOrEqual(0);
-    expect(w.x + w.width).toBeLessThanOrEqual(done.x + 0.5);
-    expect(Math.abs(w.y + w.height / 2 - (done.y + done.height / 2))).toBeLessThan(done.height / 2);
-    if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/crowd-vendo-como-phone.png` });
-    // "Ver tudo" still goes back.
-    await play.getByTestId("board-vision-see-all").click();
-    await expect(view).toHaveCount(0);
+    const said = play.getByTestId("board-play-vision-said");
+    await expect(said).toHaveAttribute("data-viewing", "t3");
+    await expect(said).toContainText(LONGNAME);
+    await expect(play.locator(".board-vision-view")).toHaveCount(0);
+    await expect(page.getByTestId("board-vision-see-all")).toHaveCount(0);
   });
 });

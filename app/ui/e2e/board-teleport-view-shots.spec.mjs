@@ -118,13 +118,13 @@ test("the game master seeing as a token: the goblin out of its sight not drawn; 
   await cripta800(page);
   await page.getByTestId("board-scene-bar-play").click();
   await expect(page.getByTestId("board-play")).toBeVisible();
-  const explore = page.getByTestId("board-play-explore").first();
-  if (await explore.isVisible()) await explore.click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${DIR}/3-gm-sees-all-label-beside-token.png` });
+  // Fog mode: a token picked shows what its player sees (2026-11-19).
+  await page.getByTestId("board-play-fog-mode").first().click();
   const b = await page.locator('[data-testid="board-play-token"][data-token="t1"]').boundingBox();
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-  await expect(page.getByTestId("board-play").getByTestId("board-vision-view")).toBeVisible();
+  await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
   await page.waitForTimeout(1000);
   await page.screenshot({ path: `${DIR}/4-gm-vendo-como-heroina.png` });
 });
