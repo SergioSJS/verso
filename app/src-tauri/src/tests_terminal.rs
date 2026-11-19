@@ -386,6 +386,68 @@ fn the_detection_reads_the_shells_answer() {
     assert!(pty::found_in("claude\ngemini\n").is_empty());
 }
 
+/// A tool npm installed on Windows has a `.ps1` launcher beside a `.cmd`
+/// one, and Windows PowerShell 5.1 refuses the `.ps1` under its default
+/// policy, Restricted (the Windows round of 2026-11-19: "running scripts is
+/// disabled"). The AI tools' launcher types the `.cmd` there, which any
+/// policy runs, and the plain word everywhere else.
+#[test]
+fn a_tool_with_a_cmd_beside_its_ps1_starts_through_the_cmd() {
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+    let npm = PathBuf::from("npm");
+    let local = PathBuf::from("local");
+    let path = std::env::join_paths([local.clone(), npm.clone()]).unwrap();
+    let with = |files: &[PathBuf]| {
+        let files: HashSet<PathBuf> = files.iter().cloned().collect();
+        move |p: &Path| files.contains(p)
+    };
+    // npm's three launchers: the `.cmd`.
+    let npm_three = [
+        npm.join("claude"),
+        npm.join("claude.ps1"),
+        npm.join("claude.cmd"),
+    ];
+    assert_eq!(
+        pty::launcher_word("claude", Some(&path), with(&npm_three)),
+        "claude.cmd"
+    );
+    // A `.ps1` alone: nothing better to type.
+    assert_eq!(
+        pty::launcher_word("claude", Some(&path), with(&[npm.join("claude.ps1")])),
+        "claude"
+    );
+    // A program found first on the PATH wins, as the shell would run it:
+    // the native installer's `.exe` before npm's launchers.
+    let both = [
+        local.join("claude.exe"),
+        npm.join("claude.ps1"),
+        npm.join("claude.cmd"),
+    ];
+    assert_eq!(
+        pty::launcher_word("claude", Some(&path), with(&both)),
+        "claude"
+    );
+    // A `.cmd` alone, or nothing at all, or no PATH: the plain word.
+    assert_eq!(
+        pty::launcher_word("gemini", Some(&path), with(&[npm.join("gemini.cmd")])),
+        "gemini"
+    );
+    assert_eq!(pty::launcher_word("agy", Some(&path), with(&[])), "agy");
+    assert_eq!(pty::launcher_word("codex", None, with(&npm_three)), "codex");
+}
+
+/// What the launcher types: on macOS and Linux the tool's own word, always.
+#[cfg(unix)]
+#[test]
+fn off_windows_a_tool_starts_by_its_word() {
+    use verso_contract::AiCli;
+    for cli in pty::CLIS {
+        assert_eq!(pty::typed_word(cli), pty::cli_word(cli));
+    }
+    assert_eq!(pty::typed_word(AiCli::CursorAgent), "cursor-agent");
+}
+
 /// The person's own shell is asked, once (item 14): with a tool put on its
 /// `PATH`, it is found.
 #[cfg(unix)]

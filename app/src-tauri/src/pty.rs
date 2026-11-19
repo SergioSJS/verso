@@ -607,6 +607,55 @@ pub(crate) fn cli_word(cli: AiCli) -> &'static str {
     }
 }
 
+/// What the launcher types to start a tool (item 14): its word, and on
+/// Windows its `.cmd` launcher where npm put one beside a `.ps1`
+/// ([`launcher_word`]).
+#[cfg(windows)]
+pub(crate) fn typed_word(cli: AiCli) -> String {
+    launcher_word(
+        cli_word(cli),
+        std::env::var_os("PATH").as_deref(),
+        std::path::Path::is_file,
+    )
+}
+
+/// What the launcher types to start a tool (item 14): its word.
+#[cfg(not(windows))]
+pub(crate) fn typed_word(cli: AiCli) -> String {
+    cli_word(cli).to_owned()
+}
+
+/// Windows (the Windows round of 2026-11-19, `[PROPOSED]` in ADR 0115): npm
+/// installs a tool as three launchers — `claude`, `claude.ps1`,
+/// `claude.cmd` — and Windows PowerShell 5.1 runs the `.ps1`, which its
+/// default policy (Restricted) refuses: "running scripts is disabled". In
+/// the first directory of `path` that has the tool as a program the shell
+/// would run, a `.cmd` beside a `.ps1` is typed instead, which any policy
+/// runs; anything else (a native `.exe`, a `.cmd` alone) is the plain word.
+/// The policy itself is never changed.
+#[cfg(any(windows, test))]
+pub(crate) fn launcher_word(
+    word: &str,
+    path: Option<&std::ffi::OsStr>,
+    is_file: impl Fn(&std::path::Path) -> bool,
+) -> String {
+    let Some(path) = path else {
+        return word.to_owned();
+    };
+    for dir in std::env::split_paths(path) {
+        let has = |ext: &str| is_file(&dir.join(format!("{word}.{ext}")));
+        let ps1 = has("ps1");
+        let cmd = has("cmd");
+        if ps1 && cmd {
+            return format!("{word}.cmd");
+        }
+        if ps1 || cmd || has("exe") || has("bat") || has("com") {
+            return word.to_owned();
+        }
+    }
+    word.to_owned()
+}
+
 /// Every tool the detection asks about, in the order the window lists them.
 pub(crate) const CLIS: [AiCli; 6] = [
     AiCli::Claude,

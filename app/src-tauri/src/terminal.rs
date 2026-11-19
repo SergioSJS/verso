@@ -446,7 +446,7 @@ pub(crate) async fn terminal_open<R: tauri::Runtime>(
         size: start.size,
         shell: start.shell.unwrap_or(TerminalShell::PowerShell),
         lang: lang_of(start.locale.as_deref()),
-        typed: start.cli.map(|c| crate::pty::cli_word(c).to_owned()),
+        typed: start.cli.map(crate::pty::typed_word),
     };
     let terminals = Arc::clone(&app.state::<App>().terminals);
     let owner = window.label().to_owned();
