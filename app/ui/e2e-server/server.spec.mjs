@@ -258,8 +258,12 @@ test("two windows edit one note at once and the file follows", async ({ page, br
   await demoRegistered(page);
   await openDemo(page);
   const folder = new URL(page.url()).searchParams.get("folder");
-  // A note of its own for this engine, made in the first window.
-  const name = `Junto ${test.info().project.name}`;
+  // A note of its own for this engine and this run, made in the first
+  // window: the server keeps its folder across runs (--repeat-each), and a
+  // name taken by the run before is refused ("Já existe um arquivo com esse
+  // nome."), leaving the note "Sem título" (2026-11-19).
+  const { project, repeatEachIndex } = test.info();
+  const name = `Junto ${project.name}${repeatEachIndex ? ` ${repeatEachIndex + 1}` : ""}`;
   await page.keyboard.press("ControlOrMeta+n");
   await expect(page.locator("input.title-input")).toBeFocused();
   await page.keyboard.type(name);
