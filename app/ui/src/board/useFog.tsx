@@ -383,13 +383,16 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   };
 
   /** Asks to hide the scene's map picture (and its players' picture, or
-   *  `more`, one just chosen) from the players — only while one of them is
+   *  `more`, one just chosen) from the players — only at a table, and only while one of them is
    *  not hidden from them already (Q6b; the maintainer's test of
    *  2026-11-18: it asked with the picture hidden). Unknown: asked. */
   const askIfShown = (s: FogSource, more: string | null = null): void => {
     const fp = host.fogPicture;
     const file = s.map?.file;
-    if (!fp || !file) return;
+    // Only where players exist, at a table (the UX review of 2026-11-19,
+    // I8): a folder of this computer has no server and no player to keep
+    // the picture from, and the words would be wrong there.
+    if (!fp || !file || host.sight?.there() !== true) return;
     const players = more ?? (typeof s.scene.rest[PLAYERS] === "string" ? (s.scene.rest[PLAYERS] as string) : null);
     const paths = [file, ...(players ? [players] : [])];
     const hidden = fp.hidden;

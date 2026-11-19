@@ -2264,6 +2264,12 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    `campaign-changed`). `test/mapPicture.test.mjs`,
    `e2e/board-map-picture.spec.mjs`.
 
+   **As built (the UX review of 2026-11-19, I8).** The fog tool's first
+   stroke also asked it in a folder of this computer, speaking of a
+   server and players there are not. It is asked only at a table
+   (`useFog.tsx`, as `mapPicture.tsx` already was): a solo folder never
+   asks and shows no chip. The recommended default, applied as such.
+
 10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
     unlimited, `angle`; darkvision, item 11); walls stop it.
     `[DECIDED 2026-11-15] Q5` where sight is computed — **(a), on the

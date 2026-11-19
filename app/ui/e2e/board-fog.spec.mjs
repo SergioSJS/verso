@@ -377,3 +377,30 @@ test("the first stroke asks to hide the map's picture only when the players stil
   await expect.poll(() => strokes("cb"), { timeout: 8000 }).toBe(1);
   await expect(page.getByTestId("board-fog-ask")).toBeVisible();
 });
+
+test("in a folder of this computer (solo) the first stroke never asks about the map's picture, and no chip warns of it (the UX review's I8)", async ({ app, page }, info) => {
+  test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's two browsers");
+  const path = "Cena.canvas";
+  await app.open("");
+  await putPng(page, "Anexos/mapa.png", 300, 300);
+  await app.writeOutside(path, layout({ nodes: [scene(true), MAP], edges: [] }));
+  await app.folderChanged([path, "Anexos/mapa.png"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  await page.getByTestId("board-scene-bar-fog").click();
+  await expect(page.getByTestId("board-fog")).toBeVisible();
+  await page.getByTestId("board-fog-cover").click();
+  await page.getByTestId("board-fog-shape-rect").click();
+  const a = await onPage(page, 100, 100);
+  const b = await onPage(page, 300, 250);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(1);
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId("board-fog-ask")).toHaveCount(0);
+  await expect(page.getByTestId("board-map-guard-ask")).toHaveCount(0);
+  await expect(page.getByTestId("board-map-guard-chip")).toHaveCount(0);
+});
