@@ -55,11 +55,6 @@
     position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden; clip-path: inset(50%); border: 0 !important; box-shadow: none !important;
   }
   .board-canvas .excalidraw--mobile .board-ex-tools .board-ex-search input { width: 14ch; }
-  /* What acts on a selection wraps to a second row rather than cut a
-     button's name ("Fazer uma cena" keeps its name on a phone, 2026-11-19),
-     in the desktop's order, inside the board's width. */
-  .board-canvas .excalidraw--mobile .board-ex-tools { flex-wrap: wrap; justify-content: flex-end; max-width: calc(var(--board-width, 100vw) - 16px); }
-  .board-canvas .excalidraw--mobile .board-ex-tools .ToolIcon { flex: none; }
 
   /* Undo and redo are the top bar's; Excalidraw's island under the tools
      keeps what acts on a selection, and goes while there is none. */

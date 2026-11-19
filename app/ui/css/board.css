@@ -49,6 +49,11 @@
 .board-canvas .excalidraw .board-ex-tools .board-tool .ToolIcon__icon:has(.board-tool-name) { width: auto; min-width: var(--default-button-size); gap: .35rem; padding-inline: .45rem; }
 .board-canvas .excalidraw .board-ex-tools.is-compact .board-tool:not(.is-named) .board-tool-name { max-width: 0; }
 .board-canvas .excalidraw .board-ex-tools .board-tool .ToolIcon__icon svg { flex: none; }
+/* In Excalidraw's phone layout (a phone, a tablet's narrow pane) what acts on
+   a selection wraps to a second row rather than leave the board or cut a
+   name ("Fazer uma cena" keeps its name), in the desktop's order. */
+.board-canvas .excalidraw--mobile .board-ex-tools { flex-wrap: wrap; justify-content: flex-end; max-width: calc(var(--board-width, 100vw) - 16px); }
+.board-canvas .excalidraw--mobile .board-ex-tools .ToolIcon { flex: none; }
 .board-canvas .excalidraw .board-ex-tools.is-compact .board-tool:not(.is-named) .ToolIcon__icon { width: var(--default-button-size); gap: 0; padding-inline: 0; }
 .board-canvas .excalidraw .ToolIcon__icon.is-on { background: var(--color-surface-primary-container); }
 .board-canvas .excalidraw .ToolIcon__icon.is-on svg { color: var(--color-on-primary-container); }

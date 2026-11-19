@@ -86,6 +86,10 @@
      fit its width, so the row scrolls sideways and no tool is squeezed (the
      maintainer's answer of 2026-11-10). */
   .board-canvas .excalidraw :is(.ToolIcon_type_button, .ToolIcon__icon, .dropdown-menu-button) { width: 44px !important; height: 44px !important; flex: none; }
+  /* A corner tool that shows its name (board.css, 2026-11-19) is as wide as
+     its name, never under 44px; folded, the 44px square again. */
+  .board-canvas .excalidraw .board-ex-tools .board-tool .ToolIcon__icon:has(.board-tool-name) { width: auto !important; min-width: 44px; }
+  .board-canvas .excalidraw .board-ex-tools.is-compact .board-tool:not(.is-named) .ToolIcon__icon { width: 44px !important; }
   .board-canvas .excalidraw .mobile-toolbar { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; justify-content: flex-start !important; }
   .board-canvas .excalidraw .mobile-toolbar > * { flex: none; }
   /* The theme builder's fields and the folder page's views, as a dialog's (the maintainer, 2026-11-10). */
