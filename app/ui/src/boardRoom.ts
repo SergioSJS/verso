@@ -57,9 +57,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   meta!: Y.Map<unknown>;
   /** What this window last saw of each element in the room. */
   readonly known = new Map<string, Rank>();
-  /** The rank this window last put of each element: one at that very rank
-   *  is in the room as sent, or was outranked there since — never sent
-   *  again (`push`). */
+  /** The rank this window last put of each element, since it last took
+   *  the room's state in: one at that very rank is in the room as sent, or
+   *  was outranked there since — never sent again (`push`). */
   private readonly putRanks = new Map<string, Rank>();
   /** Whether this person may change the board. */
   writable = true;
@@ -190,6 +190,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.pending = null;
     this.last = null;
     this.known.clear();
+    // The room's state is in, the board's own stale scenes dropped above:
+    // a rank put before is no longer a reason not to send.
+    this.putRanks.clear();
     for (const [id, e] of room) this.known.set(id, rankOf(e));
     for (const g of gone) this.known.set(g.id, rankOf(g));
     for (const b of back) this.known.set(b.id, rankOf(b));
