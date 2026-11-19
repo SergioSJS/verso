@@ -3825,6 +3825,60 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     (*"Torre está pausada pelo mestre."*); it was told to a screen reader
     only (`moveNotice.tsx` took only the plain refusals).
 
+    **As built (the copy and paste of a scene, 2026-11-19).** The
+    maintainer: copying and pasting a **whole** scene — in the same board,
+    into another board, or by duplicating it (⌘D, Alt-drag) — must work; his
+    case, two Watabou imports joined in one board. Excalidraw makes the
+    copy (new ids, every `customData` verbatim) and left it broken: its grid
+    named the original's map card (*"precisa ser alinhada de novo"*), or,
+    between two imported boards, the destination's own (both `wb-map`); its
+    teleport points kept their ids, so pairs became ambiguous and stopped
+    landing **in the original too**; and its fog items (locked, not the
+    frame's children) stayed behind, so a player was served the copy's map,
+    cards and unhidden tokens — a visibility leak, BLOCKING (the audit of
+    2026-11-19, §2.1). Now one pass runs inside the duplication itself
+    (Excalidraw's `onDuplicate`, called for a paste, ⌘D, an Alt-drag and the
+    menu's Duplicate: the same undo step, the same change sent to the room;
+    no version of the copy without its fog leaves the window). The copy's
+    `verso.scene.map` names the copy of the map card (or none, the anchor
+    dropped, when the card was not copied). Every teleport point gets a
+    fresh `tp-` id; a pair copied whole stays linked; a point whose pair
+    stayed behind loses its `to`, and the window counts them in words. The
+    fog comes with the copy, pointed at it (`of`): the window's copy makes
+    Excalidraw's clipboard write carry the copied scenes' live fog items,
+    the frame marked for the paste only (`versoCarried`, never kept), and a
+    duplicate takes the original's items on the same board. A fog item
+    copied alone is refused, so the original's fog never changes. A
+    duplicate, or a paste that lands over another frame, moves to its
+    right (an Alt-drag lands where the pointer lets go; a paste on the
+    desktop at the pointer). A map card pasted alone into another scene
+    offers *Usar como mapa desta cena* / *Use as this scene's map*, which
+    names it and anchors the grid as it lies. A line over the board says
+    what happened, in both languages. The importers (Watabou's dungeon,
+    house and village; Universal VTT) end every id of a new board with a
+    tag of their own (`wb-scene-k3x9qa`), its references changed alike, so
+    two imports never share ids again; boards imported before keep theirs,
+    and the pass never trusts them to differ. Code:
+    `app/ui/src/board/sceneCopy.ts` (pure, `test/sceneCopy.test.mjs`),
+    `sceneCopyLayer.tsx`, `freshIds.ts`; e2e `board-scene-copy`.
+    *Defence in depth, kept* (*chosen in the code*, `[PROPOSED]`, his to
+    confirm): a scene must never be pasted less covered than its original,
+    whatever made the copy (an older window, another app, a cut, a bug of
+    the pass). The game master's first fog item of a scene writes
+    `verso.scene.fogged: true` in the same change; the core
+    (`board_fog_items`, `FOGGED`) and his window cover **whole** a scene so
+    marked while no live item names it — a copy whose items stayed behind.
+    Never served (outside `PUBLIC_SCENE_KEYS`). A paste whose clipboard did
+    not carry the fog (a cut, an older window) is born with an `["all",
+    "cover"]` item of its own and says so (*"Cena colada coberta de
+    névoa: “Cripta”. Revele o que os jogadores podem ver."*). Not covered by the mark: a
+    scene painted before this build and never painted since, copied by
+    something other than this pass (an older window, Obsidian). Canaries:
+    the core (`tests/board_scene_copy.rs`: the room, her file, the plain
+    file, a reader; covered, revealed, never painted, items deleted) and
+    the server (`tests_board_fog.rs`: her shadow, `read_text`,
+    `read_file_text`, then served as the original once the items come).
+
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
     written for a table; `[DECIDED 2026-11-16]` (as proposed) where he has
