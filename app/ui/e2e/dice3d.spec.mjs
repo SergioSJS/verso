@@ -232,10 +232,29 @@ test("the palette's roller: said at once, shown after the fall, never twice", as
   await expect(page.locator(".dice-said")).toHaveText(/^3d6: \d+ — \d+, \d+, \d+$/);
   if (hasGl) {
     await expect(canvas(page)).toHaveCount(1);
-    await expect(dialog.locator(".dice-roller-out")).toHaveText("");
+    // The fall's state and the roller's line read as the key comes, before
+    // any listener of the page: a busy machine let the fall end before the
+    // press (chromium, 2026-11-18), and at rest Esc is also the page's.
+    await page.evaluate(() => {
+      window.__ESC_AT__ = null;
+      const at = (e) => {
+        if (e.key !== "Escape") return;
+        removeEventListener("keydown", at, true);
+        window.__ESC_AT__ = { resting: document.querySelector("canvas.dice3d-canvas")?.dataset.state === "resting", out: document.querySelector(".dice-roller-out")?.textContent ?? "" };
+      };
+      addEventListener("keydown", at, true);
+    });
     await page.keyboard.press("Escape");
-    // Esc only skipped the fall: the roller stays open.
     await expect(canvas(page)).toHaveCount(0);
+    const at = await page.evaluate(() => window.__ESC_AT__);
+    if (at.resting) {
+      // At rest Esc closed the roller too, as it should: nothing left to read.
+      info.annotations.push({ type: "fall", description: "at rest before Esc: the falling case not seen this run" });
+      return;
+    }
+    // Falling, the result was held back, and Esc only skipped the fall: the
+    // roller stays open.
+    expect(at.out).toBe("");
     await expect(dialog).toBeVisible();
   }
   await expect(dialog.locator(".dice-roller-out")).toHaveText(/^\d+3d6: \d+ — \d+, \d+, \d+$/);
@@ -273,7 +292,15 @@ test("in a room: another member's roll falls only for a person whose switch is o
   await expect(page.locator(".dice-said")).toHaveText("Bia rolou 1d20+3: 17 — 14 mais 3");
   if (hasGl) {
     await expect(canvas(page)).toHaveCount(1);
-    await expect(card.locator(".dice-who")).toHaveCount(0);
+    // Her result is held back while her dice fall, read in one go with the
+    // fall's state: a busy machine let the fall end before a separate look
+    // at the card (chromium, 2026-11-18 battery).
+    const seen = await page.evaluate((d) => {
+      const c = document.querySelector("canvas.dice3d-canvas");
+      const card = [...document.querySelectorAll(`.preview .dice[data-dice="${d}"] .dice-card`)].find((x) => x.closest(".preview")?.checkVisibility());
+      return { resting: c?.dataset.state === "resting", who: !!card?.querySelector(".dice-who") };
+    }, "1d20+3");
+    expect(seen.who).toBe(seen.resting);
     await page.keyboard.press("Escape");
     await expect(canvas(page)).toHaveCount(0);
   }
