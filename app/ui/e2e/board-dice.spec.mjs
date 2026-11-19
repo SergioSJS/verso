@@ -24,6 +24,10 @@ test("a dice code in a text card rolls from the board, at rest, and writes nothi
   // A code Verso does not read stays code.
   await expect(slot.locator("code", { hasText: "dice: 1d20*2" })).toBeVisible();
   // The card is not entered: the press goes to the point, under the canvas.
+  // Where the die is is read once the view has settled: on a phone the
+  // board fits itself to its pane after it opens, and a box read before
+  // that was pressed 27 px above the die (phone-webkit, 2026-11-18).
+  await app.settledView();
   const box = await die.boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const total = slot.locator('.dice[data-dice="1d20+3"] .dice-total');
@@ -50,6 +54,7 @@ async function rollsAtRest(app, page, id, board, extra) {
   const slot = page.locator(`.board-card-slot[data-card="${id}"]`);
   const die = slot.getByRole("button", { name: "Rolar 1d20+5" });
   await expect(die).toBeVisible();
+  await app.settledView();
   const box = await die.boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const total = slot.locator('.dice[data-dice="1d20+5"] .dice-total');
