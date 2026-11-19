@@ -686,10 +686,10 @@ export function PlayView(p: PlayViewProps): JSX.Element {
       // (boardNav.ts `wheelView`, `wheelSense`). A gesture's first events
       // may wait for the system's answer, then come one after another
       // before a render: each from the one before.
-      wheelSense.sense(e, (pad) => {
+      wheelSense.sense(e, (pad, named) => {
         const c = camRef.current;
         if (!c) return;
-        const next = wheelView(c, e, px, py, ZOOM_MIN, ZOOM_MAX, pad);
+        const next = wheelView(c, e, px, py, ZOOM_MIN, ZOOM_MAX, pad, named);
         camRef.current = next;
         onCam(next);
       });

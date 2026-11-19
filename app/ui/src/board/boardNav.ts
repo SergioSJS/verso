@@ -67,6 +67,14 @@ export function pinchView(start: { zoom: number; scrollX: number; scrollY: numbe
  *  a trackpad's pinch sends many small events and stays under it. */
 export const WHEEL_STEP = 120 * 0.0016;
 
+/** A notch of a mouse's wheel the system names (the gate of 2026-11-19,
+ *  I1: a slow notch, a tenth of a line, zoomed 0.64 %): a fixed step,
+ *  about 10 %, times the notches in the event (a line of 40 pixels in the
+ *  Mac's web view, one at least), at most `NOTCHES_MOST` an event. */
+export const NOTCH_STEP = 1.1;
+export const NOTCHES_MOST = 5;
+const NOTCH_PX = 40;
+
 /** Whether Space is held now (not while a field types): the board, Play's
  *  stage and the pins pan with it, whatever lies under the pointer. */
 let spaceDown = false;
@@ -166,8 +174,9 @@ export function makeWheelSense(ask: WheelAsk | null, now: () => number = () => p
     setAsk(next: WheelAsk | null): void {
       ask = next;
     },
-    sense(e: WheelLike, act: (pad: boolean) => void): void {
-      if (e.ctrlKey || e.metaKey) return act(false);
+    /** `act(pad, named)`: `named` when the system said who turned it. */
+    sense(e: WheelLike, act: (pad: boolean, named: boolean) => void): void {
+      if (e.ctrlKey || e.metaKey) return act(false, false);
       const t = now();
       if (!g || t - last > GESTURE_GAP) {
         g = { said: null, looked: false, held: null, asking: false, asks: 0 };
@@ -180,7 +189,10 @@ export function makeWheelSense(ask: WheelAsk | null, now: () => number = () => p
       last = t;
       const cur = g;
       cur.looked ||= fromTrackpad(e);
-      const decide = (): void => act(cur.said ?? known ?? cur.looked);
+      const decide = (): void => {
+        const said = cur.said ?? known;
+        act(said ?? cur.looked, said !== null);
+      };
       if (cur.held) cur.held.push(decide);
       else decide();
     },
@@ -197,14 +209,16 @@ export const wheelSense = makeWheelSense(null);
  *  macOS sends it), Ctrl or ⌘ with any wheel, and a mouse's wheel zoom
  *  about the pointer (`px`, `py` in the view's pixels) by `wheelFactor`,
  *  held to `lo`…`hi`. `pad`: whether a trackpad turned it (`wheelSense`),
- *  else the event's look. */
-export function wheelView(c: ViewCam, e: WheelLike, px: number, py: number, lo: number, hi: number, pad: boolean = fromTrackpad(e)): ViewCam {
-  if (!e.ctrlKey && !e.metaKey && pad) {
+ *  else the event's look; `named`: whether the system said so, when a
+ *  mouse's notched wheel then zooms by `notchFactor`. */
+export function wheelView(c: ViewCam, e: WheelLike, px: number, py: number, lo: number, hi: number, pad: boolean = fromTrackpad(e), named = false): ViewCam {
+  const mod = e.ctrlKey || e.metaKey;
+  if (!mod && pad) {
     const dx = e.deltaX ?? 0;
     if (dx === 0 && e.deltaY === 0) return c;
     return { zoom: c.zoom, scrollX: c.scrollX - dx / c.zoom, scrollY: c.scrollY - e.deltaY / c.zoom };
   }
-  const zoom = Math.min(hi, Math.max(lo, c.zoom * wheelFactor(e)));
+  const zoom = Math.min(hi, Math.max(lo, c.zoom * (!mod && named ? notchFactor(e) : wheelFactor(e))));
   if (zoom === c.zoom) return c;
   const bx = px / c.zoom - c.scrollX;
   const by = py / c.zoom - c.scrollY;
@@ -221,6 +235,16 @@ export function wheelFactor(e: { deltaY: number; deltaMode: number; ctrlKey: boo
   return Math.exp(Math.max(-WHEEL_STEP, Math.min(WHEEL_STEP, step)));
 }
 
+/** How much a notched wheel the system names zooms: `NOTCH_STEP` a notch,
+ *  by the event's sign, its notches counted in lines (one at least, at
+ *  most `NOTCHES_MOST`). Above 1 zooms in. */
+export function notchFactor(e: { deltaY: number; deltaMode: number }): number {
+  if (e.deltaY === 0) return 1;
+  const px = Math.abs(e.deltaY) * (e.deltaMode === 1 ? NOTCH_PX : e.deltaMode === 2 ? 10 * NOTCH_PX : 1);
+  const n = Math.min(NOTCHES_MOST, Math.max(1, px / NOTCH_PX));
+  return NOTCH_STEP ** (e.deltaY < 0 ? n : -n);
+}
+
 /** Listens on Excalidraw's own element (`root`, `.excalidraw`), before any
  *  layer does; returns the way to stop. */
 export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI | null): () => void {
@@ -235,12 +259,12 @@ export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI
     e.preventDefault();
     e.stopPropagation();
     const p = local({ x: e.clientX, y: e.clientY });
-    wheelSense.sense(e, (pad) => {
+    wheelSense.sense(e, (pad, named) => {
       const b = api();
       if (!b) return;
       // About the pointer: the board's point under it stays under it.
       const st = b.getAppState();
-      const v = wheelView({ zoom: st.zoom.value, scrollX: st.scrollX, scrollY: st.scrollY }, e as WheelLike, p.x, p.y, ZOOM[0], ZOOM[1], pad);
+      const v = wheelView({ zoom: st.zoom.value, scrollX: st.scrollX, scrollY: st.scrollY }, e as WheelLike, p.x, p.y, ZOOM[0], ZOOM[1], pad, named);
       if (v.zoom === st.zoom.value && v.scrollX === st.scrollX && v.scrollY === st.scrollY) return;
       b.updateScene({ appState: { zoom: { value: v.zoom }, scrollX: v.scrollX, scrollY: v.scrollY } as never });
     });

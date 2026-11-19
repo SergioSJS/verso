@@ -320,3 +320,61 @@ describe("who turns the wheel: the system's answer, then the look", () => {
     assert.equal(r.asked.length, 0);
   });
 });
+
+// The gate of 2026-11-19 (I1): a slow notch of a mouse's wheel zoomed
+// 0.64 % (ten notches +6.6 %), its delta read as pixels. When the system
+// says a notched wheel turned it, a notch is a fixed step of about 10 %,
+// scaled by the notches in the event (40 pixels a line in the Mac's web
+// view, a slow notch a tenth of one: still one notch), about the pointer;
+// a trackpad's fingers pan and a pinch, Ctrl or ⌘ zooms as before.
+describe("a notched wheel the system names zooms a fixed step a notch", () => {
+  const ev = (o) => ({ deltaX: 0, deltaMode: 0, ctrlKey: false, metaKey: false, ...o });
+  // As read back from the Mac's web view (wheel.rs's probe, 2026-11-19).
+  const slow = ev({ deltaY: -3.9996337890625, wheelDeltaY: 11 });
+  const slowDown = ev({ deltaY: 3.9996337890625, wheelDeltaY: -11 });
+  const lines = ev({ deltaY: -120, wheelDeltaY: 360 });
+  const start = { zoom: 0.4968, scrollX: -100, scrollY: -50 };
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9 * Math.max(1, b), `${what}: ${a} is not ${b}`);
+  test("ten slow notches zoom ten steps; one down a step back", () => {
+    const ten = Array.from({ length: 10 }, () => slow).reduce((c, e) => nav.wheelView(c, e, 300, 200, 0.02, 30, false, true), start);
+    near(ten.zoom, start.zoom * nav.NOTCH_STEP ** 10, "ten notches");
+    assert.ok(ten.zoom / start.zoom > 2.4, `ten notches ${(100 * (ten.zoom / start.zoom - 1)).toFixed(1)} %`);
+    near(nav.wheelView(start, slowDown, 300, 200, 0.02, 30, false, true).zoom, start.zoom / nav.NOTCH_STEP, "one down");
+    assert.ok(nav.NOTCH_STEP >= 1.08 && nav.NOTCH_STEP <= 1.12);
+  });
+  test("an event of three lines is three notches; a flick is held to a few", () => {
+    near(nav.wheelView(start, lines, 300, 200, 0.02, 30, false, true).zoom, start.zoom * nav.NOTCH_STEP ** 3, "three lines");
+    const flick = ev({ deltaY: -4000, wheelDeltaY: 12000 });
+    near(nav.wheelView(start, flick, 300, 200, 0.02, 30, false, true).zoom, start.zoom * nav.NOTCH_STEP ** nav.NOTCHES_MOST, "a flick");
+  });
+  test("about the pointer: the board's point under it stays under it", () => {
+    const v = nav.wheelView(start, slow, 300, 200, 0.02, 30, false, true);
+    near(300 / v.zoom - v.scrollX, 300 / start.zoom - start.scrollX, "x");
+    near(200 / v.zoom - v.scrollY, 200 / start.zoom - start.scrollY, "y");
+  });
+  test("a trackpad's fingers, a pinch, Ctrl or ⌘, and a wheel no system named, as before", () => {
+    const pixels = ev({ deltaY: -10, wheelDeltaY: 30 });
+    assert.deepEqual(nav.wheelView(start, pixels, 300, 200, 0.02, 30, true, false), nav.wheelView(start, pixels, 300, 200, 0.02, 30, true));
+    const pinch = ev({ deltaY: -1.2, ctrlKey: true });
+    assert.equal(nav.wheelView(start, pinch, 300, 200, 0.02, 30, false, true).zoom, nav.wheelView(start, pinch, 300, 200, 0.02, 30, false).zoom);
+    const meta = ev({ deltaY: -100, metaKey: true });
+    assert.equal(nav.wheelView(start, meta, 300, 200, 0.02, 30, false, true).zoom, nav.wheelView(start, meta, 300, 200, 0.02, 30, false).zoom);
+    near(nav.wheelView(start, slow, 300, 200, 0.02, 30, false).zoom, start.zoom * nav.wheelFactor(slow), "no system's word");
+  });
+  test("the sense tells whether the system named the wheel", async () => {
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const told = [];
+    const answers = [false, null];
+    let t = 0;
+    const s = nav.makeWheelSense(() => Promise.resolve(answers.shift()), () => t, () => undefined);
+    s.sense(slow, (pad, named) => told.push([pad, named]));
+    await tick();
+    t = 1000;
+    s.sense(lines, (pad, named) => told.push([pad, named]));
+    await tick();
+    assert.deepEqual(told, [[false, true], [false, true]], "its answer, then its last answer");
+    const none = nav.makeWheelSense(null, () => 0, () => undefined);
+    none.sense(lines, (pad, named) => told.push([pad, named]));
+    assert.deepEqual(told.at(-1), [false, false], "no system: the look");
+  });
+});
