@@ -772,6 +772,51 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    the name. Nothing of a hidden note is served. `test/tokenGone.test.mjs`,
    `e2e/board-token-name.spec.mjs`.
 
+   **As built (the token's face and its one ring, the triage of
+   2026-11-19, item 2, and the maintainer's shots of the same day).** *The
+   face.* A token was laid out at its element's own box and scaled with CSS
+   `zoom`: on the "pantano" scene (grid 10 units) Ana was 13 px wide, her
+   name at 13 % of that (1.7 px) was raised by WebKit's smallest font to
+   about 9 px before the zoom, the bar's 6 px floor took half the token, and
+   at 1600 % the name's "A" and the value's "8/2" covered the portrait. The
+   face is now laid out at 96 px whatever its units and scaled to its box
+   with a transform (`board/tokenFaceBox.tsx`, `faceStyle`/`TokenFace`; the
+   board's card in `cards.tsx` and Jogar's token in `playTokens.tsx`): the
+   name, the bar, its floor and the badge keep their proportions at any
+   grid and zoom, and a transform is drawn at the size seen. *No text on
+   the face* (his shot 27.png: a giant "A.." over Ana's portrait and a
+   giant "3/2" in a band of it): the face is the picture, or the initials
+   when there is none, and the eye-slash badge; the name and the bars are
+   on a plate under the token at one size on the screen (11 px), on the
+   board as in Jogar (`board/tokenPlate.tsx`, on the cards' plane over
+   every card, shown from 20 px across, its bar from 34 px or selected,
+   as Jogar's `plateShown`/`barShown`). *One ring*
+   (his shots: a white line, an amber one, a thick dashed one and the
+   HUD's round one portrait — "Quem pensou que isso seria uma boa
+   ideia?"). The token's own frame is the only ring: an inset line of a
+   fixed width on the screen (2.5 px; `--face-k` and Jogar's
+   `--world-zoom` undo the face's scale, `css/token.css`), where the
+   3-px frame had been scaled with the map (51 px round a 13-unit token
+   at 1600 %). Selected, the same ring is 4 px in the accent
+   (`.board-token.is-selected`; the board passes its selection to
+   `CardLayer`, Jogar its `sel`): the board's `.board-token-ring` and
+   Jogar's `.board-play-ring` are gone, and Jogar's focus outline on a
+   selected token too (a focused token is the selected one). Hidden from
+   the players: the eye-slash badge alone, no dashed ring, the face not
+   dimmed. *Sob névoa*: no dashed ring, no "· sob névoa" on the plate and
+   no badge in the HUD — under *Modo névoa* the game master sees
+   everything, so it said nothing; the plate is the name and the bar.
+   *Chosen in the code*, his to confirm: the unselected ring's colour is a
+   neutral ink (a token has no colour of its own in the format; the token
+   maker's ring is in its picture). Canaries: `test/pictureCut.test.mjs`
+   (the face's box) and e2e `board-token-ring`: a selected token, shown or
+   hidden, on the board and in Jogar, grid 10 and 64, has exactly one
+   element drawing a ring round it, 2 to 5 px wide on the screen (failed
+   first on the old code: the frame, the board's ring and its halo); a
+   token with a picture shows no text on its face at 50, 300 and 1800 %,
+   and its plate's name is 12 to 20 px tall on the screen at each; shots
+   before and after in both engines.
+
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
    permissões restritas, não faz sentido ficar tudo liberado; o objetivo é
@@ -2856,6 +2901,41 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     before, the board failed from 300 % in WebKit and Chromium (the drawn
     wall 3.5 px off its wall line; 1.3 units, growing with the zoom), and
     the copy was drawn at 100 %; after, every zoom passes in both.
+    **As built (the map drawn for the view, the triage of 2026-11-19,
+    item 5).** In the real Mac app (WKWebView, the page at
+    devicePixelRatio 0.9) the map stood off its walls from 1400 % on the
+    board (160 units off at 1600 %, another room at 1800 %) and at 1585 %
+    in Jogar part of it was not painted, while its `<img>` box was right to
+    0.02 px: WebKit paints the wrong pixels of a picture laid out at about
+    25,800 × 19,400 device pixels or more (right at 23,962 wide, wrong at
+    25,805). The harness's WebKit never showed it. *Chosen:* a picture is
+    never laid out larger than the view. Once a picture card would be
+    laid out wider or taller than the view, and always for Jogar's map,
+    the part in view is drawn into a canvas that size, in device pixels,
+    from the picture's own pixels (`drawImage` with a source and a
+    destination rectangle; `board/pictureCut.ts`, pure, and
+    `board/pictureView.tsx` on the board). The canvas sits in the card,
+    on the cards' plane, under the same transform as every card, and is
+    drawn again in the very call that moves the plane (`ViewWatch`), at
+    most once a frame; a picture wholly in view, only moved, gives the same
+    cut and is not drawn again. The `<img>`s stay, unpainted
+    (`visibility: hidden`), for their loading, name and menu, and are
+    decoded before the first draw. The original replaces the 800-px copy
+    as before (`close`). An SVG keeps its own path (`Sharp`), and a cropped
+    picture its box (not changed: a crop laid out past the view at a high
+    zoom is still a risk). The tiles (a large map's, ADR 0090, and a
+    player's under fog) drew their coarsest level as one tile the size of
+    the whole map: the level beneath is now the coarsest whose tiles are
+    laid out no larger than 8,192 device px (`coarseLevel`). *Measured*
+    (Docker, e2e `board-map-view`, Chromium and WebKit): at 300, 800 and
+    1800 % on the board and 300, 800 and 1600 % in Jogar the canvas is no
+    larger than the view and its pixels, and the screen's, are the
+    source's at the camera (a mosaic of 8-px blocks, each its own colour);
+    a pan at 1800 % draws in a median under 1 ms in the harness. The
+    real app is the judge: `~/.cache/verso-kit/zoom-check/zoom-check.sh`
+    measures the painted map against the camera (and so the walls) in
+    window shots, and where in the map its pixels come from.
+
     *(3) The straight edge of sight* (`sightEdge.ts`; "essa visão de escada
     não dá pra ser linha reta?"). A player's picture may show nothing her
     squares in sight do not hold (her tiles are masked by squares, as

@@ -1978,7 +1978,7 @@ The harness specs (`e2e/board-play-mode.spec.mjs`, `e2e/board-play.spec.mjs`, `e
 2. **A player's phone** (A, a real phone at 390 × 844 and landscape): the board opens in Jogar; her token dragged with one finger five times out of five; a pinch zooms; a tap on her token gives the sheet with HP and *Ficha*; the pause banner above the bottom bar.
 3. **The game master's phone** (A): Jogar's bar with Preparar, Paredes, Névoa, Grade, Pausar as icons and the rest behind *Mais*; a door opened with a finger; *Revelar tudo* from the fog menu reaches the player.
 4. **WebKit (Safari, the Mac app's WKWebView)** (A): the token guard (no handles, never entered) holds there as in Chromium.
-5. **VoiceOver** (A, the Mac): Play's bar buttons read their words; a token is read with its name and *sob névoa* / *escondido dos jogadores*; the panel's buttons are read; Esc only lets the selection go.
+5. **VoiceOver** (A, the Mac): Play's bar buttons read their words; a token is read with its name and *escondido dos jogadores*; the panel's buttons are read; Esc only lets the selection go.
 
 ## The table after the acceptance gate (ADR 0121 item 13, the gate's D1–D19, 2026-11-17)
 
@@ -2027,3 +2027,10 @@ Built and tested in Docker (WebKit and Chromium); what only a device shows:
 1. **A trackpad and a mouse on the Mac app** (A, unticked): in Jogar and with Paredes on, two fingers pan with their inertia, a pinch zooms about the pointer, a mouse's wheel zooms; Safari's own pinch (gesture events) still zooms in Jogar. In the app the Mac's system says which device turned the wheel (`NSEvent.hasPreciseScrollingDeltas`, app/src-tauri/src/wheel.rs, 2026-11-19): a mouse's notch zooms, slow or fast, even right after the trackpad; a Magic Mouse pans as a trackpad does. `~/Library/Application Support/verso/logs/verso.log` says "wheel: the system says a mouse's notched wheel (it zooms)" when the mouse is first turned and the trackpad's line when it is; "asked off the main thread" there is a failure. In a browser (Safari) the device is told by the event's fields: a slow notch of a mouse looks like a trackpad there and still pans.
 2. **800 % by a door on the Mac app** (A, unticked): the map stays under the walls while zooming and after, and is sharp (WKWebView's layers, which the Docker WebKit does not share).
 3. **The sight with the token at a server's table** (A, unticked): a player's own key step, and the game master watching another player's step: the sight lands with the token.
+
+## The map at a high zoom and the token's face on the Mac (lesson 20, ADR 0121 items 4 and 10, the triage of 2026-11-19)
+
+Built and tested in Docker (WebKit and Chromium), where the fault never showed; what only the Mac app shows:
+
+1. **The map at 1400 % and past on the Mac app** (A, unticked): with `~/.cache/verso-kit/zoom-check/zoom-check.sh` (its head says how), on a copy of *Mesa Teste Noite*: the board at 300, 800, 1300, 1400, 1600 and 1800 % and Jogar at about 280, 735 and 1585 %, each PASS (the map within 2 px of its place, its pixels from the right part of the map); a pan at 1600 % never shows an empty edge.
+2. **The token's face at the page's 0.9 zoom on the Mac app** (A, unticked): the *pantano* scene's Ana at 1600 %: no letter or figures over her portrait, the plate's name about 11 px at every zoom, one thin ring.
