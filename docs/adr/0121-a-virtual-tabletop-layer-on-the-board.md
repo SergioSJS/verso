@@ -858,6 +858,46 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    Chromium: his case in Jogar with ⌘Z, a drag between the scenes, a
    drop and a paste into the Torre).
 
+   **As built (the gate of 2026-11-19, second reading: B1, B2, I1, I2 and
+   the minor items).** *The ring over the picture* (B1): the ring was an
+   inset shadow of `.board-token` and its picture (`position: absolute;
+   inset: 0`) was painted over it, so a token with a portrait showed no
+   ring and no selection (the gold rim seen was the portrait's own). It is
+   now `.board-token::after`, above the picture: 2.5 px on the screen,
+   4 px in the accent when selected, divided by `--ring-k` as before. The
+   computed-style canary could not see this; e2e `board-token-ring` now
+   also reads the PAINTED pixels on the rim of a token with a flat
+   picture, selected and not, on the board and in Jogar at 50, 300 and
+   1800 % (failed first in both engines). *A copy of a scene painted
+   before its mark* (B2, a visibility leak): a scene painted before the
+   `fogged` mark has items but no mark, and a copy of its node made
+   outside the window has neither. Two rules: the core, with no change to
+   the file (`board_fog_items`), covers whole a scene with no item of its
+   own that names the map of another scene with fog items (an outside
+   copy keeps its record verbatim; the window's own copy names its own
+   map card, `sceneCopy.ts`); and the window's converter
+   (`model.ts fromElements`) writes the mark on every scene with a live
+   fog item in the next write it makes anyway, never on opening
+   (invariant 7), so a mapless scene is covered too once the game master
+   has changed the board. Canaries: core `board_scene_copy`, server
+   `tests_board_fog`, `test/scene.test.mjs` (each failed first). *A
+   notched wheel* (I1): when the system names a mouse's notched wheel
+   (`wheel.rs`), a notch zooms a fixed 1.1×, times its lines (40 px, one
+   at least, five at most), about the pointer (`boardNav.ts notchFactor`;
+   a slow notch zoomed 0.64 %). *A token of the wrong size* (I2): the
+   judge has a resizing form (`board_move::judge_move_resized`, mirrored
+   in `moveJudge.ts`, shared vectors): a player's plain move that sets a
+   mis-sized token down at its cells is judged as any move and then
+   `sized_right`; her undo goes back to her record's own box at its own
+   size (the record is the proof; `sized_right` is not asked of an undo),
+   and her window's move order keeps the box's size for it (a free-sized
+   token's teleport undo failed). *Chosen in the code*, his to confirm:
+   the selected token's HUD never lies over another token
+   (`panelPlace.ts`): a column goes to the other side, the pill slides or
+   goes below, and with tokens on every side it is the strip at the
+   pane's foot; Jogar's most zoom is the board's 3000 % (`play.ts`,
+   `ZOOM_MAX`; it stopped at 1600 %).
+
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
    permissões restritas, não faz sentido ficar tudo liberado; o objetivo é
