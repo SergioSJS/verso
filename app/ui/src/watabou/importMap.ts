@@ -89,7 +89,7 @@ export async function importMap(p: Plan, files: Chosen[], parent: string, name: 
       : p.kind === "dwelling"
         ? houseBoard(p.json.house, p.title || ww.untitledHouse, ww.house, `${stem}.md`, p.fit, (f) => shownPath(f.shown.name), (f) => hashes.get(f.shown.name) ?? null, LANG)
         : p.kind === "settlement" && shownPath(p.shown.name)
-          ? settlementBoard(shownPath(p.shown.name) ?? "", p.shown, `${stem}.md`)
+          ? settlementBoard(shownPath(p.shown.name) ?? "", p.shown, `${stem}.md`, { lang: LANG, hash: hashes.get(p.shown.name) ?? null, title: p.title || ww.untitledSettlement })
           : null;
   if (doc) {
     // Ids of its own: never the same as another import's (a scene pasted

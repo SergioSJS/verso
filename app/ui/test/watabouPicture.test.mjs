@@ -297,9 +297,19 @@ describe("A village or a city", () => {
     assert.equal(p.title, "Gertwharf");
     assert.equal(p.generator, "village-generator");
     assert.equal(p.version, "1.6.9");
-    const board = notes.settlementBoard("G/gertwharf.png", png, "G/G.md");
-    assert.equal(board.nodes[0].verso.map, true);
-    near(board.nodes[0].height / board.nodes[0].width, 3461 / 4846, 1e-3);
+    const board = notes.settlementBoard("G/gertwharf.png", png, "G/G.md", { lang: "pt-BR", title: "Gertwharf" });
+    const map = board.nodes.find((n) => n.id === "wv-map");
+    assert.equal(map.verso.map, true);
+    near(map.height / map.width, 3461 / 4846, 1e-3);
+    // A scene with no grid drawn round it (2026-11-19): the same concept as
+    // a dungeon's, its scale kept for the ruler.
+    const scene = board.nodes.find((n) => n.type === "group");
+    assert.equal(scene.label, "Gertwharf");
+    assert.deepEqual([scene.x, scene.y, scene.width, scene.height], [map.x, map.y, map.width, map.height]);
+    assert.equal(scene.verso.scene.map, "wv-map");
+    assert.equal(scene.verso.scene.grid.shown, false);
+    assert.equal(scene.verso.scene.grid.snap, false);
+    assert.ok(scene.verso.scene.grid.size > 0);
     const note = notes.settlementNote({ title: "Gertwharf", generator: "village-generator", version: "1.6.9", board: "G/G.canvas", jsonFile: "G/gertwharf.json", pictures: ["G/gertwharf.png"] });
     assert.match(note, /generator: "village-generator"/);
     assert.match(note, /map: "\[\[G\.canvas\]\]"/);

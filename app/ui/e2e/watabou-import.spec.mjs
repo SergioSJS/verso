@@ -245,7 +245,18 @@ test("a village with its picture: a folder with the note and a board whose map i
   await expect(dialog).toBeHidden();
   await expect.poll(() => app.files()).toEqual(expect.arrayContaining(["Gertwharf/Gertwharf.md", "Gertwharf/Gertwharf.canvas", "Gertwharf/gertwharf.png", "Gertwharf/gertwharf.json"]));
   const board = JSON.parse(await app.file("Gertwharf/Gertwharf.canvas"));
-  expect(board.nodes[0]).toEqual(expect.objectContaining({ file: "Gertwharf/gertwharf.png", verso: { map: true, locked: true } }));
+  const map = board.nodes.find((n) => n.type === "file" && n.file === "Gertwharf/gertwharf.png");
+  expect(map).toEqual(expect.objectContaining({ verso: { map: true, locked: true } }));
+  // In a scene with no grid drawn round it (2026-11-19), named after the
+  // village, its anchor on the map: no "align again" on open.
+  const scene = board.nodes.find((n) => n.type === "group");
+  expect(scene.label).toBe("Gertwharf");
+  expect(scene.verso.scene).toMatchObject({ map: map.id, grid: { shown: false, snap: false } });
+  expect(scene.verso.scene.anchor.hash).toMatch(/^[0-9a-f]{16,}$/);
+  await app.quickOpen("Gertwharf.canvas");
+  await app.boardReady();
+  await expect(page.getByTestId("board-scene-bar")).toBeVisible();
+  await expect(page.getByTestId("board-scene-needs")).toHaveCount(0);
   expect(await app.file("Gertwharf/Gertwharf.md")).toContain('generator: "village-generator"');
 });
 
