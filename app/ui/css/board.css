@@ -346,3 +346,8 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
    way of a click. */
 .board-canvas .excalidraw .HintViewer { align-items: center; }
 .board-canvas .excalidraw .HintViewer > span { width: max-content; max-width: min(46rem, calc(100vw - 2rem)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: .1rem .55rem; border-radius: 999px; background: color-mix(in oklch, var(--paper) 88%, transparent); color: var(--ink-3); box-shadow: 0 1px 4px -2px oklch(0% 0 0 / .3); }
+/* One tool looks active (the UX review of 2026-11-19, I9): while a table tool
+   (Régua, Paredes, Névoa, Teleporte) is on, Excalidraw's own tool keeps its
+   state but is drawn as the others are. */
+.board-canvas .excalidraw.is-table-tool .ToolIcon.ToolIcon--checked .ToolIcon__icon:not(:hover) { background: transparent; --icon-fill-color: inherit; }
+.board-canvas .excalidraw.is-table-tool .ToolIcon.ToolIcon--checked .ToolIcon__icon:not(:hover) svg { color: var(--icon-fill-color); fill: none; }

@@ -566,6 +566,15 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     { id: "grid", on: open !== null || aligning !== null, close: () => (setOpen(null), setAligning(null)) },
     ...extraTools.map((t) => ({ id: t.id, on: t.on, close: t.toggle })),
   ]);
+  // One tool looks active (the UX review of 2026-11-19, I9): while a table
+  // tool is on, Excalidraw's own toolbar shows none of its tools pressed.
+  const tableTool = ruling || walls.verb?.on === true || fog.verb?.on === true || extraTools.some((t) => t.on);
+  useEffect(() => {
+    const root = canvas.current?.closest<HTMLElement>(".excalidraw");
+    if (!ready || !root) return;
+    root.classList.toggle("is-table-tool", tableTool);
+    return () => root.classList.remove("is-table-tool");
+  }, [ready, tableTool]);
   const toolFromPlay = (id: PlayTool, then?: () => void): void => {
     const t = id === "ruler" ? ruler : id === "walls" ? walls.verb : fog.verb;
     if (!t) return;

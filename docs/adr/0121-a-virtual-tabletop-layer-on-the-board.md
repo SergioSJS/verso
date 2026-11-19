@@ -3363,6 +3363,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     on it); the first-use help about moving her token is not shown with
     it, and *Meu token* stays hidden as before.
 
+    **As built (the UX review of 2026-11-19, I9).** *One tool looks
+    active*: while a table tool (Régua, Paredes, Névoa, Teleporte) is on,
+    Excalidraw's own pressed tool is drawn as its others are
+    (`sceneLayer.tsx` marks the board, `board.css`); its state is kept.
+
 14. **Every read path** (I12, B4). Replaces the first draft's parenthesis. A
     row per path, as 0110 item 18; **a canary per row** (a token, a card and
     a drawn element under fog and out of sight; a secret door; a hidden

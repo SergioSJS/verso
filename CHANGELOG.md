@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** with a table tool on (Ruler, Walls, Fog, Teleport), the board's selection tool no longer looks pressed as well: one tool looks active.
 - **Fixed:** in a folder of this computer (solo play) painting fog no longer asks to hide the map's picture from the players, and no chip warns of it: there is no server and no player. It is asked only at a table.
 - **Play:** a table player with no token in the scene is told so on the stage: "You have no token in this scene: you see what the game master shows.", with **See the board** and, when her token is in another scene, **Go to your token in Tower**. It was a dark box with no word.
 - **Fixed:** a teleport lands in one frame: the token, its new scene, the map, the sight and the view centred on the token come together. For a moment it showed the old scene, or a sight with no map under it, then slid across the board. A scene arrived at stays covered until its map and sight are there, then fades in (at once with reduced motion); in solo play, a player's Play, the player window and *Seeing as*.

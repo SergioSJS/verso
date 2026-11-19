@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** com uma ferramenta da mesa ligada (Régua, Paredes, Névoa, Teleporte), a ferramenta de seleção do board não parece mais apertada também: só uma ferramenta parece ativa.
 - **Corrigido:** numa pasta deste computador (jogo solo) pintar a névoa não pergunta mais se deve esconder dos jogadores a figura do mapa, e nenhum aviso fala disso: não há servidor nem jogador. Só se pergunta numa mesa.
 - **Jogar:** uma jogadora da mesa sem token na cena é avisada no palco: "Você não tem token nesta cena: você vê o que o mestre mostra.", com **Ver o board** e, quando o token dela está em outra cena, **Ir ao seu token em Torre**. Antes era uma caixa escura sem palavra.
 - **Corrigido:** um teleporte chega num quadro só: o token, a cena nova, o mapa, a visão e a vista centrada no token vêm juntos. Por um instante mostrava a cena antiga, ou uma visão sem mapa por baixo, e depois deslizava pelo board. Uma cena a que se chega fica coberta até o mapa e a visão estarem lá, e então aparece (de uma vez, com movimento reduzido); no jogo solo, no Jogar de uma jogadora, na janela do jogador e em *Vendo como*.

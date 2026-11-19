@@ -169,6 +169,37 @@ test("the tools are one at a time: Paredes closes Régua, Névoa closes Paredes;
   await expect(page.locator(".board-edit-bar")).toHaveCount(1);
 });
 
+test("with a table tool on, Excalidraw's selection tool no longer looks active: one tool looks on (the UX review's I9)", async ({ app, page }, info) => {
+  test.skip(!["chromium", "webkit"].includes(info.project.name), "the desktop toolbar");
+  await furnish(app);
+  // How the selection tool's icon looks, against the rectangle's (never active here).
+  const looks = () =>
+    page.evaluate(() => {
+      const of = (id) => {
+        const icon = document.querySelector(`.board-canvas .excalidraw [data-testid="${id}"]`)?.closest(".ToolIcon")?.querySelector(".ToolIcon__icon");
+        if (!icon) return null;
+        const svg = icon.querySelector("svg");
+        const a = getComputedStyle(icon);
+        const b = svg ? getComputedStyle(svg) : null;
+        return `${a.backgroundColor}|${b?.color}|${b?.fill}`;
+      };
+      return { sel: of("toolbar-selection"), rect: of("toolbar-rectangle") };
+    });
+  const before = await looks();
+  expect(before.sel).not.toBeNull();
+  expect(before.sel).not.toBe(before.rect);
+  for (const tool of ["board-scene-bar-ruler", "board-scene-bar-walls-edit", "board-scene-bar-fog"]) {
+    await page.getByTestId(tool).click();
+    await expect(page.getByTestId(tool)).toHaveAttribute("aria-pressed", "true");
+    const on = await looks();
+    expect(on.sel, tool).toBe(on.rect);
+  }
+  // Closed: the selection tool looks active again.
+  await page.getByTestId("board-scene-bar-fog").click();
+  await expect(page.getByTestId("board-scene-bar-fog")).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await looks()).sel).toBe(before.sel);
+});
+
 test("with each tool on, the wheel zooms the board about the pointer, alone or with Ctrl or ⌘, as Play does; with none, it pans", async ({ app, page }) => {
   await furnish(app);
   // What the browser sent (decided 2026-11-18, "como Figma": a trackpad's
