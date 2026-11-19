@@ -1,0 +1,210 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// ⌘Z (Ctrl+Z off a Mac) at a real server's table (the maintainer's decision
+// of 2026-11-19: "ctrl+z deveria desfazer movimento de token também, mesmo
+// no modo Jogar"): a game master and a player who only sees the board and
+// edits her sheet, in their own browsers. Her bar's undo button (and her
+// ⌘Z: see the KNOWN BUG below) takes back her own last move, and both
+// windows show the token back; the game master's ⌘Z never takes back a move she made after his; a
+// door shut since refuses her undo with words, and the token stays; after
+// she stepped onto a shown teleport point, her ⌘Z brings her back across
+// scenes to the square she left. The server's rules and canaries are
+// crates/verso-server/src/tests_board_undo.rs; the window's own half is
+// e2e/board-undo.spec.mjs. Before 2026-11-19 her ⌘Z did nothing at all
+// (the audit ~/.cache/verso-kit/scene-copy-undo-2026-11-19.md), and there
+// was no undo button in her bar.
+
+import { expect, test } from "@playwright/test";
+import { ADMIN, account, api, invoke, signedIn } from "./access-helpers.mjs";
+
+test.use({ actionTimeout: 15_000 });
+
+const UNDO = "ControlOrMeta+z";
+
+/** A hall with a wall down its middle and a door in it, a shown teleport
+ *  point to the cellar beside it, and her token at `at`. */
+const board = (at) =>
+  JSON.stringify({
+    nodes: [
+      {
+        id: "cena", type: "group", label: "Salão", x: 0, y: 0, width: 700, height: 700,
+        verso: { scene: { version: 1, grid: { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, snap: true },
+          walls: { version: 1, segments: [{ id: "w1", line: [350, 0, 350, 280] }, { id: "porta", line: [350, 280, 350, 350], door: {} }, { id: "w2", line: [350, 350, 350, 700] }] },
+          teleports: [{ id: "tp-desce", at: [245, 105], to: "tp-chega", shown: true }] } },
+      },
+      {
+        id: "porao", type: "group", label: "Porão", x: 1000, y: 0, width: 700, height: 700,
+        verso: { scene: { version: 1, grid: { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, snap: true }, teleports: [{ id: "tp-chega", at: [245, 245] }] } },
+      },
+      { id: "t-ana", type: "file", file: "Ficha.md", x: at[0], y: at[1], width: 70, height: 70, verso: { token: { size: 1, name: "Heroína" } } },
+    ],
+    edges: [],
+  });
+
+async function openBoard(page, folder, name) {
+  await page.goto(`/?folder=${folder}`);
+  await expect(page.locator("#notes li").first()).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("ControlOrMeta+p");
+  const box = page.getByRole("combobox", { name: "Abrir…" });
+  await expect(box).toBeFocused();
+  await box.fill(name);
+  await expect(page.locator(".quick:not([hidden]) .quick-list li").first()).toContainText(name);
+  await box.press("Enter");
+  await page.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 3 && window.__VERSO_TEST__.board.getAppState().width > 0, null, { timeout: 30_000 });
+}
+
+/** Where a window has her token. */
+const at = (page) =>
+  page.evaluate(() => {
+    const e = window.__VERSO_TEST__?.board?.getSceneElements().find((x) => x.id === "t-ana");
+    return e ? [e.x, e.y] : null;
+  });
+const byRoom = (page) => expect.poll(() => at(page), { timeout: 30_000 });
+
+/** The game master's folder and table, the board with her token at
+ *  `start`, Ana (who sees the board and edits her sheet) and both windows
+ *  on it; her token's button in her Play. */
+async function stage(browser, gm, info, name, start, opened) {
+  const tag = `${name}-${info.project.name}`;
+  await gm.context().addInitScript(() => {
+    window.__VERSO_TEST__ = {};
+  });
+  await signedIn(gm, ADMIN.email, ADMIN.password);
+  const folder = await api(gm, "POST", "/api/folders", { name: `Desfazer ${tag}` });
+  await gm.goto(`/?folder=${folder.id}`);
+  await expect(gm.locator("#folder")).toHaveText(`Desfazer ${tag}`, { timeout: 30_000 });
+  await invoke(gm, "create_note", { name: "Ficha", text: "# Ficha\n\na heroína\n" });
+  const laid = await invoke(gm, "board_text", { json: board(start) });
+  expect(await invoke(gm, "create_file", { path: "Cena.canvas", base64: Buffer.from(laid).toString("base64") })).toBe("Cena.canvas");
+  await invoke(gm, "campaign_make", { root: "" });
+  const ana = await account(browser, gm, { email: `ana-undo-${tag}@verso.test`, name: "Ana", password: "a senha da ana", folder: folder.id, role: "reader" });
+  opened.push(ana.context);
+  const set = (whole) => ({ kind: "set", set: { whole, rows: [] }, secret_name: null });
+  await invoke(gm, "access_set", { paths: ["Cena.canvas"], change: set("see") });
+  await invoke(gm, "access_set", { paths: ["Ficha.md"], change: set("edit") });
+  await openBoard(gm, folder.id, "Cena");
+  await openBoard(ana.page, folder.id, "Cena");
+  // A table player lands in Play (decided 2026-11-17).
+  await expect(ana.page.getByTestId("board-play")).toBeVisible({ timeout: 30_000 });
+  const token = ana.page.locator('[data-testid="board-play-token"][data-token="t-ana"]');
+  await expect(token).toHaveAccessibleName("Mover Ficha", { timeout: 30_000 });
+  return { ana: ana.page, token };
+}
+
+const door = (gm, open) => invoke(gm, "table_doors_edit", { table: "", board: "Cena.canvas", change: { kind: "set", scene: "cena", wall: "porta", open, locked: false } });
+
+test.describe("a player's undo at a table", () => {
+  test.setTimeout(240_000);
+  let opened;
+  test.beforeEach(({}, info) => {
+    test.skip(info.project.name === "phone", "the keys of a large screen");
+    opened = [];
+  });
+  test.afterEach(async () => {
+    for (const c of opened) await c.close().catch(() => {});
+  });
+
+  test("her bar's undo button takes her own last move back in both windows", async ({ browser, page: gm }, info) => {
+    const { ana, token } = await stage(browser, gm, info, "button", [140, 210], opened);
+    const button = ana.getByTestId("board-play-undo");
+    await expect(button).toBeDisabled();
+    await token.focus();
+    await ana.keyboard.press("ArrowDown");
+    await byRoom(gm).toEqual([140, 280]);
+    // Before 2026-11-19 her bar had no undo.
+    await expect(button).toBeEnabled();
+    await button.click();
+    await byRoom(gm).toEqual([140, 210]);
+    await byRoom(ana).toEqual([140, 210]);
+    await expect(button).toBeDisabled();
+  });
+
+  // KNOWN BUG, kept failing on purpose (found 2026-11-19 by this spec): a
+  // table player's ⌘Z in Jogar does nothing (her bar's button works). Play's
+  // root is `role="dialog"` (board/playView.tsx:727), so useUndo's key
+  // listener passes it over (`notOurs`, board/useUndo.ts:41, `[role='dialog']`);
+  // Play's own onKey (playView.tsx:452) runs ⌘Z only for who runs the scene
+  // (`master && p.history`; playLayer.tsx:747 gives `history` to the master
+  // alone) and hands the player's to `host.appKey`. Seen: the key reached the
+  // window and was stopped, and the room was never asked a move. Remove
+  // `test.fail` once fixed.
+  test("her ⌘Z in Jogar takes her own last move back in both windows", async ({ browser, page: gm }, info) => {
+    test.fail(true, "a player's ⌘Z in Play is passed over (role=dialog) and not run by Play");
+    const { ana, token } = await stage(browser, gm, info, "keys", [140, 210], opened);
+    await token.focus();
+    await ana.keyboard.press("ArrowDown");
+    await byRoom(gm).toEqual([140, 280]);
+    // On her token, and on the stage.
+    await ana.keyboard.press(UNDO);
+    await expect.poll(() => at(gm), { timeout: 8000 }).toEqual([140, 210]);
+    await byRoom(ana).toEqual([140, 210]);
+    await token.focus();
+    await ana.keyboard.press("ArrowRight");
+    await byRoom(gm).toEqual([210, 210]);
+    await ana.keyboard.press("Escape");
+    await expect(ana.getByTestId("board-play-stage")).toBeFocused();
+    await ana.keyboard.press(UNDO);
+    await expect.poll(() => at(gm), { timeout: 8000 }).toEqual([140, 210]);
+  });
+
+  test("the game master's ⌘Z never takes back a move she made after his", async ({ browser, page: gm }, info) => {
+    const { ana, token } = await stage(browser, gm, info, "after", [140, 210], opened);
+    // His move, by a key on the board (Preparar).
+    await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { "t-ana": true } } }));
+    await gm.locator(".board-canvas .excalidraw").focus();
+    await gm.keyboard.press("ArrowDown");
+    await byRoom(ana).toEqual([140, 280]);
+    // Hers, after.
+    await token.focus();
+    await ana.keyboard.press("ArrowRight");
+    await byRoom(gm).toEqual([210, 280]);
+    // His ⌘Z: his move's token is not where he left it; nothing is taken back.
+    await gm.locator(".board-canvas .excalidraw").focus();
+    await gm.keyboard.press(UNDO);
+    await gm.waitForTimeout(1500);
+    expect(await at(gm)).toEqual([210, 280]);
+    expect(await at(ana)).toEqual([210, 280]);
+    // Her own undo is still hers (her bar's button: her ⌘Z, see the known bug).
+    await ana.getByTestId("board-play-undo").click();
+    await byRoom(gm).toEqual([140, 280]);
+  });
+
+  test("a door shut since refuses her undo with words, the token stays, and it is taken once the door opens", async ({ browser, page: gm }, info) => {
+    const { ana, token } = await stage(browser, gm, info, "door", [280, 280], opened);
+    await door(gm, true);
+    await token.focus();
+    await ana.keyboard.press("ArrowRight");
+    await byRoom(gm).toEqual([350, 280]);
+    await door(gm, false);
+    await ana.waitForTimeout(500);
+    // Her bar's button (her ⌘Z: see the known bug).
+    const button = ana.getByTestId("board-play-undo");
+    await button.click();
+    await expect(ana.getByTestId("board-play-move-said")).toHaveText("Não deu para desfazer: o caminho de volta está fechado.", { timeout: 30_000 });
+    await ana.waitForTimeout(800);
+    expect(await at(gm)).toEqual([350, 280]);
+    expect(await at(ana)).toEqual([350, 280]);
+    // The door opens: the same undo is taken.
+    await door(gm, true);
+    await ana.waitForTimeout(500);
+    await expect(button).toBeEnabled();
+    await button.click();
+    await byRoom(gm).toEqual([280, 280]);
+    await byRoom(ana).toEqual([280, 280]);
+  });
+
+  test("after she steps onto a shown teleport point, her undo brings her back across scenes to the square she left", async ({ browser, page: gm }, info) => {
+    const { ana, token } = await stage(browser, gm, info, "tp", [140, 70], opened);
+    await token.focus();
+    await ana.keyboard.press("ArrowRight");
+    // Onto the point (210, 70): she lands at its pair in the cellar.
+    await byRoom(gm).toEqual([1210, 210]);
+    await byRoom(ana).toEqual([1210, 210]);
+    // Her bar's button (her ⌘Z: see the known bug).
+    await ana.getByTestId("board-play-undo").click();
+    await byRoom(gm).toEqual([140, 70]);
+    await byRoom(ana).toEqual([140, 70]);
+  });
+});
