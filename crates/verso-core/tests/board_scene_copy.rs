@@ -209,7 +209,10 @@ fn a_copy_of_a_revealed_scene_painted_before_its_mark_is_covered_too() {
         for word in COPY {
             assert!(!out.contains(word), "{word} in {what}: {out}");
         }
-        assert!(out.contains("zqcard"), "the revealed original in {what}: {out}");
+        assert!(
+            out.contains("zqcard"),
+            "the revealed original in {what}: {out}"
+        );
     }
 }
 
@@ -221,7 +224,13 @@ fn a_plain_scene_beside_one_painted_before_its_mark_is_served_as_before() {
     let mut canvas = board(false, &[item("zqfog1", "s", 1, json!(["all", "cover"]))]);
     canvas["nodes"][4]["verso"]["scene"]["map"] = json!("mc");
     for (what, out) in reads(&canvas) {
-        assert!(out.contains("zqcopycard"), "the plain scene in {what}: {out}");
-        assert!(!out.contains("zqcard\""), "the covered one in {what}: {out}");
+        assert!(
+            out.contains("zqcopycard"),
+            "the plain scene in {what}: {out}"
+        );
+        assert!(
+            !out.contains("zqcard\""),
+            "the covered one in {what}: {out}"
+        );
     }
 }

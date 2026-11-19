@@ -216,7 +216,9 @@ impl super::Fogs {
         let mut fogged_maps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for (id, _, s) in &scenes {
             if let Some(map) = s.get("map").and_then(Value::as_str)
-                && by_scene.get(id).is_some_and(|r| !r.items.is_empty() || r.bad)
+                && by_scene
+                    .get(id)
+                    .is_some_and(|r| !r.items.is_empty() || r.bad)
             {
                 fogged_maps.entry(map).or_default().push(id);
             }
