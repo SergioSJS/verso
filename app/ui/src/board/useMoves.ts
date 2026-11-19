@@ -103,6 +103,8 @@ type Replay = { kind: "new" } | { kind: "back" | "again"; move: OwnMove };
 const NEW: Replay = { kind: "new" };
 /** How long after a move the room's landing elsewhere is its teleport's. */
 const LANDS_MS = 5000;
+/** How long an undo the room refused plainly waits to be asked again. */
+const RETRY_MS = 1200;
 
 type Played = JudgeScene & TpScene;
 
@@ -295,11 +297,16 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   };
   /** Whether the refusal told now is of an undo or a redo (its words). */
   const replaying = useRef(false);
+  /** An undo's first try: a plain refusal of it is tried again, unsaid. */
+  const quiet = useRef(false);
   const told = (a: MoveAnswer): void => {
     // Refused: the token is where the room has it, as drawn.
     setPlaced(new Map());
     if (replaying.current) {
       replaying.current = false;
+      const hush = quiet.current && a === "refused";
+      quiet.current = false;
+      if (hush) return;
       return say(a === "blocked" ? ms.undoBlocked : a === "paused" || a.startsWith("there:") ? ms.undoPaused : ms.undoRefused);
     }
     if (a.startsWith("there:")) {
@@ -401,16 +408,29 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   const replay = (m: OwnMove, redo: boolean): Promise<boolean> =>
     new Promise((done) => {
       const target = redo ? (m.via ?? m.to) : m.from;
-      queue.current?.push(() => {
-        const p = send(m.id, () => target, m.judged, { kind: redo ? "again" : "back", move: m });
-        if (!p) {
-          replaying.current = false;
-          done(false);
-          return null;
-        }
-        void p.then((r) => done(r === "ok"), () => done(false));
-        return p;
-      });
+      // A player's: the room may be taking its state in again just then (a
+      // refusal of something else, as her window's word after a teleport):
+      // its plain "refused" is asked once more a moment later, unsaid.
+      const tryIt = (again: boolean): void =>
+        queue.current?.push(() => {
+          quiet.current = again && !master;
+          const p = send(m.id, () => target, m.judged, { kind: redo ? "again" : "back", move: m });
+          if (!p) {
+            replaying.current = false;
+            quiet.current = false;
+            done(false);
+            return null;
+          }
+          void p.then(
+            (r) => {
+              if (r === "refused" && again && !master) window.setTimeout(() => (stands(m, redo) ? tryIt(false) : done(false)), RETRY_MS);
+              else done(r === "ok");
+            },
+            () => done(false),
+          );
+          return p;
+        });
+      tryIt(true);
     });
   /** Whether nobody moved the move's token since this window left it. */
   const stands = (m: OwnMove, redo: boolean): boolean => {

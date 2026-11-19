@@ -159,7 +159,7 @@ test.describe("a player's undo at a table", () => {
     await gm.waitForTimeout(1500);
     expect(await at(gm)).toEqual([210, 280]);
     expect(await at(ana)).toEqual([210, 280]);
-    // Her own undo is still hers (her bar's button: her ⌘Z, see the known bug).
+    // Her own undo is still hers (by her bar's button, as on a phone).
     await ana.getByTestId("board-play-undo").click();
     await byRoom(gm).toEqual([140, 280]);
   });
@@ -172,7 +172,7 @@ test.describe("a player's undo at a table", () => {
     await byRoom(gm).toEqual([350, 280]);
     await door(gm, false);
     await ana.waitForTimeout(500);
-    // Her bar's button (her ⌘Z: see the known bug).
+    // By her bar's button (her ⌘Z is the test above).
     const button = ana.getByTestId("board-play-undo");
     await button.click();
     await expect(ana.getByTestId("board-play-move-said")).toHaveText("Não deu para desfazer: o caminho de volta está fechado.", { timeout: 30_000 });
@@ -195,7 +195,7 @@ test.describe("a player's undo at a table", () => {
     // Onto the point (210, 70): she lands at its pair in the cellar.
     await byRoom(gm).toEqual([1210, 210]);
     await byRoom(ana).toEqual([1210, 210]);
-    // Her bar's button (her ⌘Z: see the known bug).
+    // By her bar's button (her ⌘Z is the test above).
     await ana.getByTestId("board-play-undo").click();
     await byRoom(gm).toEqual([140, 70]);
     await byRoom(ana).toEqual([140, 70]);
