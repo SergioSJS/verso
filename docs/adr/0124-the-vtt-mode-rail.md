@@ -1,0 +1,416 @@
+# ADR 0124 — The VTT mode rail: one board for everyone, modes on the right, Jogar removed
+
+- Date: 2026-11-19
+- Source: the maintainer, 2026-11-19, after comparing the table with Foundry
+  VTT: the bar mixed tools and switches and the ▶ Jogar / Preparar split cost
+  the board its strength (notes, sheets, clues and drawings around the map).
+  The coordinating session proposed a vertical mode rail like Foundry's layer
+  controls; he agreed (*"eu concordo"*) and added sound per scene. His
+  decisions are marked `[DECIDED 2026-11-19]`; everything else is the
+  author's and marked `[PROPOSED]`. Written by Opus 5.5; to be read by the
+  other model ([0032](0032-author-and-reviewer-roles.md)).
+- Foundry was read only in its **public** knowledge base (ADR 0009's rule
+  applied by analogy; none of its source was read): the Tutorial (layer
+  controls, scene navigation, pause), Basic Controls (keys), Tokens,
+  Measurement, Tiles, Walls, Lighting, Ambient Sounds, Journal, Scenes
+  (active and viewed scene, *Activate*, *pull to scene*, the scene's
+  playlist), Playlists and Pings. Atlas VTT was not read for this record.
+- Builds on: [0121](0121-a-virtual-tabletop-layer-on-the-board.md) (item 13's
+  play view, bring, player window and the table bar; items 3, 7, 8, 20, 21;
+  the token HUD), [0116](0116-music-and-sound-at-the-table-heard-by-everyone.md)
+  (table sound), [0090](0090-maps-on-the-board.md) (pins),
+  [0057](0057-board-json-canvas.md), [0113](0113-one-access-model-for-a-table.md),
+  [0035](0035-cross-cutting-requirements.md), [0026](0026-core-ui-contract-inviolable-rules.md).
+- Supersedes in part, once accepted: 0121 item 13's *Prepare and Play*
+  (2026-11-17), its decided (a) *a table player opens straight into Jogar*,
+  and the as-built bar's *mode* and *tools* groups. 0121 then gets its
+  pointer line (step R7).
+- Status in the briefing: not present.
+
+## Context
+
+Since 2026-11-17 a board with a scene has two modes. *Preparar* is the
+Excalidraw board. *Jogar* is a second renderer, `playView.tsx`, laid over the
+board: it draws the map, grid, fog, tokens, and copies of the note cards and
+drawings. The copies came later (2026-11-18), as the maintainer found the
+board's things missing there. One bar above both carries four groups: the
+mode, the tools (Régua, Paredes, Névoa, Grade, Teleporte), the switches and
+the session.
+
+Three costs showed in use:
+- Jogar loses the board: no drawing, no dragging a note beside the map, and a
+  player's sheet and clues are not around the map.
+- Every board feature needs a second, read-only copy in Jogar. That is about
+  3,000 lines in `board/play*.ts(x)`.
+- A player's drag on the board is refused (0121 P0 (q): *she moves it in
+  Jogar*), so the board alone is not playable.
+
+Foundry solves the same problem with a column of **layer controls**. Each
+layer decides what the pointer touches, and its tools appear in a
+**sub-column beside it**. Foundry's layers, from its public articles:
+
+| Foundry layer | Its tools (public docs) |
+|---|---|
+| Basic / Token | Select Tokens, Select Targets, Measure Distance; pings (hold the click; Alt: alert; Shift: GM-only *Pan Canvas* ping centres every user on the scene at the GM's zoom) |
+| Measurement | Ruler, Circle / Cone / Rectangle / Ray templates, Clear Templates |
+| Tiles | Select, Place Tile, Tile Browser, Snap to grid, Palette; overhead tiles, roofs, occlusion |
+| Drawing | Shapes, freehand, text, Configure defaults, Clear; players only if granted |
+| Walls | Select, Draw; presets (Solid, Terrain, Invisible, Ethereal, Door, Secret Door, Window); Snap; Palette; Clear |
+| Lighting | Draw Light, To Daylight, To Darkness, **Reset Fog of War**, Clear Lights |
+| Ambient Sounds | Draw Ambient Sound (a point and a radius heard by controlled tokens, optionally blocked by walls, eased), Preview, Clear |
+| Journal Notes | A note pinned on the scene opens its entry; who sees it follows the entry's permission |
+
+Around the canvas, Foundry also has:
+- a **Scene Navigation** bar of scene bookmarks;
+- *View* (the scene for me) and *Activate* (the scene for everyone; it pulls
+  all users and starts the scene's **playlist** and **playlist sound**);
+- *pull to scene* for one player, from the players list;
+- Space to pause;
+- **Playlists**, with each user's own *Playlists / Ambient / Interface*
+  volumes.
+
+## Decision
+
+### 1. The rail `[DECIDED 2026-11-19]`
+
+- **A vertical rail of modes on the board's right edge.** The left side
+  belongs to Excalidraw's own tools.
+- **One mode at a time.** A mode decides what the pointer touches.
+- The order: **Tokens · Desenho · Medir · Paredes · Névoa · Notas · Teleporte
+  · Iluminação · Som**.
+- **Tokens is the default at a table.** Only tokens answer clicks there, and
+  the map cannot move by accident. This replaces Jogar's protection.
+- **Iluminação** comes with 0121 T13 (later).
+- **Som** is ambient sound **per scene** (item 11).
+
+The details are `[PROPOSED]`:
+- The rail shows once the board has a scene. A board with none stays a plain
+  Excalidraw board.
+- It sits under the board's top-right toolbar (*Fazer uma cena*, *Tornar
+  token* stay there) and left of the app's right panel.
+- Buttons are 32 px with a mouse and 44 px on touch.
+- **Iluminação is absent until T13 ships.** No dead button.
+- The game master lands in the mode he last used on that board, remembered in
+  this browser only. The first time, he lands in Tokens. A player always
+  lands in Tokens.
+- **Leaving a mode is choosing another.** The tools' *Concluir / Pronto*
+  buttons go.
+
+### 2. What each mode touches `[PROPOSED]`
+
+Each mode answers only its own objects. Everything else is drawn and is not
+touchable.
+
+| Mode | The pointer hits | Excalidraw | Who |
+|---|---|---|---|
+| Tokens | A token (padded circle, 28 px with a mouse, 44 px with a finger): select (HUD), drag (judged); a door's button (GM); a note card or pin: opens it beside; else pan; wheel / pinch zoom | Takes no pointer and no key | All |
+| Desenho | Excalidraw as today; tokens and a scene's map are untouchable (fork *Travar?*) | Everything | GM; a player as her permission allows (inside a scene: the annotation switch, 0121 T10b/T10c) |
+| Medir | The ruler (0121 item 3); later area templates | None | All |
+| Paredes | The walls and doors editor (0121 item 7) | None | GM, co-GM |
+| Névoa | The fog brush (0121 item 8) | None | GM, co-GM |
+| Notas | Place a note as a pin or a card (0090), drag cards and pins | None | GM; a player places her annotation cards (T10b) |
+| Teleporte | The points editor (0121 item 21) | None | GM, co-GM |
+| Iluminação | Lights (T13) | None | GM, co-GM |
+| Som | The scene's sound panel; the canvas only pans (positional sources: fork *Fontes?*) | None | GM, co-GM |
+
+**Tokens mode is input only.** It is a transparent layer over the board's
+canvas, with Jogar's hit code (`playHit.ts`, `pressHit.ts`) on the board's
+own camera.
+
+- Excalidraw keeps drawing and gets no pointer.
+- **A player's drag goes through the judged move** (`useMoves`, `MoveToken`,
+  the one `verso-core` judge). This replaces P0 (q), *a player's press never
+  drags*.
+- The game master's drag is judged by walls as in Jogar. Alt-drag stays
+  *Mover livre*.
+- Delete, Backspace and ⌘X delete nothing there, as in Jogar.
+- What is served does not change: **the projection, the allowlist and every
+  read path are untouched.**
+
+### 3. Foundry's layers in Verso `[PROPOSED]`
+
+| Foundry | Verso | Why |
+|---|---|---|
+| Basic / Token | **Tokens** | Same role; the HUD is 0121's ring of buttons |
+| Measurement | **Medir** | Ruler now; Circle / Cone / Rectangle / Ray later, as the maintainer said |
+| Tiles | **No mode.** Pictures, map cards and shapes are board elements, placed in **Desenho**. A scene's map is aligned in the scene's settings (0121 Q0) | Verso has no tile object. Roofs and overhead levels are teleports between scenes (0121 Q17) |
+| Drawing | **Desenho** = Excalidraw | Excalidraw is the drawing tool |
+| Walls | **Paredes** | Presets ≈ our *Bloqueia* kinds plus door, secret, locked |
+| Lighting | **Iluminação** (T13) | *Reset Fog of War* lives in **Névoa** here (exploration restarted) |
+| Ambient Sounds | **Som** | Per scene first; positional sources later (fork) |
+| Journal Notes | **Notas** | A note is a markdown file; a pin (0090) is Foundry's map note; a secret pin and *Revelar…* (0110 R1/R2) are its permission |
+| — (none) | **Névoa** | Verso's painted fog (0121 item 8); Foundry has no fog painting |
+| Regions (v12+) | **Teleporte** only | It covers Regions' teleport; other region behaviours are not taken |
+
+### 4. The sub-column `[PROPOSED]`
+
+A mode's own tools stand in a vertical column just left of the rail, as
+Foundry's tools stand beside its layers. They are icons with our tooltip
+(`barTip`, 200 ms). The *what to do now* line stays at the stage's foot.
+
+| Mode | Sub-tools (from today's tools) | Moved from |
+|---|---|---|
+| Tokens | Selecionar (default) · ＋ Token (GM) · Mover livre (GM, = Alt) | ＋ Token from the bar's session group |
+| Desenho | None of ours: Excalidraw's toolbar is the sub-column | — |
+| Medir | Régua · (later: círculo, cone, retângulo, raio) · Limpar | The bar's Régua tool |
+| Paredes | Desenhar · Porta · Selecionar · Abrir e fechar · *Bloqueia* (visão e luz / só visão / só luz / só movimento) · Secreta · Trancada · Desfazer ponto | The editor's own bar |
+| Névoa | Cobrir / Revelar · Retângulo · Polígono · Pincel · Células · brush size · Cobrir tudo · Revelar tudo… · Recomeçar exploração… (scene with vision) · Figura dos jogadores… | The tool's bar and the ⋯ menu |
+| Notas | Alfinete (pin a note) · Nova nota aqui (create, then pin) · Cartão · Esconder · Revelar… (whole table / chosen players) | The drop's *Token, cartão ou alfinete?* stays for drops |
+| Teleporte | Pôr e ligar · Só ida · Visível aos jogadores | The editor's own bar |
+| Som | The scene's sound (item 11) | New |
+
+- **The token HUD stays in Tokens mode** (Ficha, Esconder, HP pill, ⋯).
+- **Grade…** moves to the scene's settings in the scene menu (item 10).
+- **Visão** stays in the HUD's ⋯ and the ⋯ menu.
+
+### 5. Toggles, scene and session: the top bar `[DECIDED 2026-11-19]` toggles separate
+
+**The toggles are separate from the modes:**
+- **Modo névoa** (GM; its four cases decided 2026-11-19);
+- **walls shown** (GM);
+- **Pausar** (at a table; 0121 item 20, per scene).
+
+They work in every mode. `[PROPOSED]` They stay in the top table bar, which
+now holds, in order:
+1. the **scene chip** (item 10);
+2. the game master's **where line** (*Onde estão*, unchanged);
+3. the toggles;
+4. the session: **Desfazer**, **Chamar todos**, **Janela do jogador**, ⋯.
+
+- The bar's *mode* and *tools* groups leave it.
+- A player's top bar is the scene chip, Desfazer and ⋯.
+- A player sees the pause as today's note, not as a button.
+
+### 6. Jogar's pieces on the board `[DECIDED 2026-11-19]` Jogar removed; `[PROPOSED]` how
+
+| Jogar's piece | On the one board |
+|---|---|
+| ▶ Jogar / Preparar / *Ver o board* | Gone. One infinite board for everyone |
+| A player lands in Jogar (0121 13 (a)) | She lands **on the board in Tokens mode**, the camera on her token (`landCam`: her tokens' box grown by four cells, token 36–96 px). With no token in the scene, I6's line (*Você não tem token nesta cena…*) shows on the board. First-use help once |
+| *Meu token* | **On the player's rail**, after a divider (key H). It glides to her token at ≥ 44 px (`mineCam`). [DECIDED 2026-11-19] |
+| *Trazer todos* | **The GM's rail foot**: *Trazer todos aqui* (key: Shift + press-and-hold in Tokens mode, Foundry's pan ping). It brings the selection's box, else his view. Unchanged on the wire: a rectangle and a number, never an id (0121 T7b). [DECIDED 2026-11-19] |
+| *Chamar todos*, *Chamar* one, *Chamar para cá* | Unchanged (`table_summon`), in the top bar, the where list and the HUD. Merging *Chamar todos* into *Trazer todos aqui* is fork *Juntar?* |
+| *Pausar* | A toggle (item 5). Moves and annotations are refused as today |
+| Doors in Jogar | The GM clicks a door's button in **Tokens** mode (`hitDoor`); editing doors is **Paredes** |
+| Note cards and drawings copied into Jogar | Not needed: the board draws its own |
+| *＋ Token* | The Tokens sub-column |
+| Esc never leaves Jogar | **Esc never changes the mode.** It lets go of what is in progress, then the selection |
+| The player window `/v/` (Jogar for a TV) | Shows **the board itself**, read-only, as the player's shadow (0121 T7b'), in Tokens mode with no rail. It has full screen (F), follows *Trazer todos*, and never offers a way back. Fork *TV?* |
+
+### 7. A player's rail `[DECIDED 2026-11-19]`
+
+**Tokens · Desenho · Medir · Notas**, then *Meu token* after a divider.
+`[PROPOSED]`:
+- Desenho is shown dimmed, with its reason in the tooltip, where she may not
+  draw. The reasons are no *Edits* off a scene, or the annotation switch off
+  or the scene paused inside one.
+- *Meu token* is hidden when she has no token on this board (as today).
+- A table reader (sees only) gets Tokens, Medir and Notas. Her Notas places
+  only annotation cards, when the switch allows.
+
+### 8. Keys and accessibility `[PROPOSED]`
+
+Foundry has no letters for its layers (Basic Controls article). Its R, Space,
+C and W A S D are kept where they do not collide. Plain letters work in every
+mode but Desenho, where Excalidraw owns them. There **Alt + the same letter**
+works. Letters never fire in a text field.
+
+| Key | Action |
+|---|---|
+| T | Tokens |
+| X | Desenho |
+| M | Medir |
+| P | Paredes |
+| N | Névoa |
+| J | Notas |
+| G | Teleporte |
+| L | Iluminação (T13) |
+| O | Som |
+| H | Meu token |
+| C | The selected token's sheet (Foundry's C) |
+| Space | Pausar the scene in view (GM; Foundry's Space; announced) |
+| Arrows / W A S D | Step the selected tokens (as built) |
+| Shift + hold | Trazer todos aqui (GM, Tokens mode) |
+
+- **Medir is not R.** Alt+R is Excalidraw's view mode, so R would break the
+  Alt rule. Excalidraw's Alt keys (Alt+/, R, S, V, Z, Alt+Shift+D,
+  Shift+Alt+C) collide with none of T X M P N J G L O.
+- Step R1 checks these keys against `keys.ts`' user hotkeys, with a test.
+
+Accessibility:
+- The rail is a `role="toolbar"` with `aria-orientation="vertical"`, named
+  *Modos da mesa* / *Table modes*.
+- Roving focus: ↑ ↓ Home End move; Enter or Space chooses. The mode is
+  `aria-pressed` and shown by a frame and a filled icon, never by colour
+  alone.
+- A mode change is said politely (*Modo Paredes*).
+- The sub-column is a second toolbar named after its mode, reached by Tab.
+- With reduced motion, nothing slides.
+- Strings in pt-BR and EN (0035).
+
+### 9. The phone `[DECIDED 2026-11-19]` the rail becomes a bottom bar, same order
+
+`[PROPOSED]`:
+- At 390 px, 44 px buttons fit seven plus ⋯. The rest go behind ⋯ in the same
+  order (*same order on every size*).
+- The sub-column becomes a row above the bar.
+- In Desenho, Excalidraw's own phone toolbar is that row.
+- The top bar keeps the scene chip, the where chip, the toggles and ⋯ (as
+  today).
+- The HUD keeps its foot strip. Every hide has a way back.
+
+### 10. Scene navigation `[PROPOSED]`
+
+The scene chip at the head of the top bar is Verso's Scene Navigation. It
+names the scene nearest the view's middle. Its menu lists **the board's
+scenes the viewer is served**: a player's lists only what her projection
+holds. The menu offers:
+- **Ir** — glide my view to it (Foundry's *View*);
+- GM: **Chamar todos para cá** — `table_summon` to it, and its sound starts
+  (Foundry's *Activate*);
+- GM: **Ajustes da cena…** — today's scene dialog, with *Grade*;
+- GM: **Pausar esta cena**.
+
+Scenes of other boards are reached through the where line, as today. The
+outline panel's *Scenes* list glides the board instead of opening Jogar.
+*Preload* and a world-wide "active scene" are not taken: one board is one
+room.
+
+### 11. Sound per scene `[DECIDED 2026-11-19]` ambient sound per scene; `[PROPOSED]` how
+
+- **What plays.** `verso.scene.sound`: `{ src, loop, volume }` in the scene's
+  record. `src` is a path relative to the folder, never absolute, never `..`.
+  It names either:
+  - an **audio file** (the formats 0116 item 13 plays); or
+  - a **note**, whose audio links are a playlist (0116 item 15's grammar;
+    the Music tab's playlists).
+
+  The key is **not served to players**: the allowlist fails closed, and a
+  file's name can be a spoiler.
+- **How it runs.** It plays on 0116's **Ambiente** channel, one playback
+  state **per (table, scene)** in the server's memory (0116 item 8: never in
+  a file). The game master starts and stops it in **Som**: tocar, parar,
+  volume, repetir, *tocar ao chamar* (on by default). *Chamar todos para cá*
+  starts it, as Foundry's *Activate* starts the scene playlist.
+- **Who hears.** Each window hears the ambience of **the scene it plays**
+  (`table_here`, already reported), and only if `may(See, file)`
+  (0116 item 9: no second door). The **Música** channel stays table-wide and
+  mixes over it. Each person keeps their own volume (a new *Ambiente* slider
+  beside the music's, as Foundry's per-user *Ambient*) and *Seguir a mesa*.
+- **What the game master is told.** Som tells him when a player at the table
+  cannot see the file (*Bruno não ouve: não vê o arquivo*).
+- **Solo.** In a folder with no table, the state is the window's own
+  (0116 item 4).
+- **The contract.** It gains the ambience channel's scene. This is an additive
+  change (N/N-1), with **the server deployed first**.
+- **Forks.** *Ambiente?* (0116 Q4 (a) put the channel after V1), *Ouvir?*,
+  *Fontes?*
+
+### 12. What does not change
+
+The server's bring, summon, where and lens. Fog, sight, walls, doors and
+teleport rules. The projection and its canaries. The token HUD. The drop's
+question. The table's Music tab and the live share (0116).
+
+### 13. Migration `[PROPOSED]`
+
+**Deleted** (Jogar's renderer, about 1,300 lines):
+- `playView.tsx`, `playTokens.tsx`, `playNotes.tsx`, `playDrawings.tsx`,
+  `playFog.ts`;
+- `playCards.ts`' `drawingsIn` and the parts only they use;
+- `playStrings`' Jogar / Preparar / Ver o board / `*Play` lines;
+- the phone sheet's *Open the scene* verb;
+- the bar's *mode* and *tools* groups (`barModel.ts`).
+
+**Kept and moved:**
+- `playHit.ts` stays; it is used by the board's hits.
+- `playCam.ts`' `openCam / landCam / mineCam / keepIn` serve the board's
+  camera.
+- `playLayer.tsx` keeps bring, Back, the call and the undo, renamed
+  `tableLayer.tsx`.
+- `playBar.tsx` splits into `modeRail.tsx` (with its pure `railModel.ts`) and
+  the top bar.
+- `sceneEntry.ts` lands in Tokens mode.
+- `tokenGuard.ts` loses `playing()` and rule (q). Its P0-1 guard (never
+  entered, no handles) stays.
+- `useOneTool.ts` becomes the mode.
+- `lensPage.ts` mounts the board (fork *TV?*).
+
+**Tests:**
+- Rewritten for the rail: `e2e/board-play.spec`, `-alone`, `-crowd`,
+  `-window`, `board-table-bar`, `board-bar-shots`, `board-vtt-shots`,
+  `board-where`, `board-fog-mode`.
+- Deleted: `board-play-drawings`, `board-play-notes(-shots)`, and
+  `test/playCards`' drawing cases.
+- `board-play-mode.spec`'s guard cases move to `board-token-guard.spec`.
+- e2e-server: `board-play.spec` and `board-play-window.spec` are rewritten on
+  the board.
+- Server tests are unchanged.
+- **Every canary seen failing before** keeps one board equivalent.
+
+**Docs:**
+- lessons 20, 26 and 28 in both vaults, `tour.mjs`, the walkthrough, manual
+  checks and the changelog (both languages);
+- the site's wiki imported again (0058).
+
+### Order and size
+
+Sizes as 0121's: S days, M about a week, L two to three weeks.
+
+| # | Step | Size | Needs |
+|---|---|---|---|
+| R1 | `railModel.ts` + `modeRail.tsx` on the desktop: the modes open today's ruler, walls, fog and teleport editors as modes; *Concluir* goes; keys (item 8) with the collision test; a11y | S–M | — |
+| R2 | Tokens mode on the board: the input layer (token, door, note open, pan, zoom), **a player's judged drag**, the GM's judged and free drags, Excalidraw off, Delete refused. Canaries: a press on the map leaves the file's bytes equal; a player's drag arrives as `MoveToken` and is judged | M | R1 |
+| R3 | The top bar: scene chip and menu (item 10), where line, toggles, session; Grade into the scene's settings | S | R1 |
+| R4 | Jogar's pieces on the board: landing, Meu token, Trazer todos aqui (+ Shift hold), the no-token line, help | S–M | R2 |
+| R5 | Phone bottom bar, sub-tool row, Excalidraw's phone toolbar in Desenho; 390 × 844 shots, light and dark | S–M | R1–R4 |
+| R6 | The player window on the board (fork *TV?*); its canaries on the board | S–M | R2 |
+| R7 | Delete Jogar (item 13): files, strings, tests; lessons, walkthrough, manual checks, changelog; 0121's pointer line | M | R2–R6 |
+| R8 | Notas mode: its sub-tools gathered from the existing actions | S | R1 |
+| R9 | Som: `verso.scene.sound`, its allowlist entry, the ambience state per scene (server first), each window playing its scene, the Som panel, the per-person slider | M | R3; forks *Ambiente?*, *Ouvir?* |
+| — | Iluminação with T13; templates; positional sounds; pings | later | — |
+
+## Consequences
+
+- Playing and preparing happen on one board. The play renderer and its
+  copies of board features disappear. Each later VTT feature is built once.
+- A player can play on the board. Her drag is judged by the same core judge
+  as Jogar's was.
+- The table bar is shorter (scene, where, three toggles, session). The modes
+  move to the rail.
+- One more contract change (R9) needs the server first.
+- 0121's decided (a) and its P0-5 / P0-6 / D5 bar text are superseded in part
+  (R7 writes the pointer).
+
+## Discarded alternatives
+
+- **Keep ▶ Jogar as a separate stage** (0121's direction of 2026-11-17).
+  Dropped by the maintainer on 2026-11-19: the board's notes, sheets, clues
+  and drawings around the map are the strength.
+- **A rail on the left, as Foundry's.** The left is Excalidraw's tool side
+  (the maintainer).
+
+## Status
+
+**Proposed (2026-11-19).** The maintainer's decisions of 2026-11-19 are
+marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
+default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
+phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
+Not built.
+
+**Forks, his to answer** (recommendation in brackets):
+
+1. **TV?** — the `/v/` window shows the board, read-only, or keeps Jogar's
+   stage? [**board**: one renderer; the TV shows the notes around the map
+   too]
+2. **Juntar?** — *Chamar todos* merged into *Trazer todos aqui* (calls those
+   elsewhere, then moves every view)? [**sim**]
+3. **Ambiente?** — 0116's *Ambiente* channel in V1 (Q4 (a) had it after V1)?
+   [**sim**: sound per scene needs it]
+4. **Ouvir?** — each window hears its own scene's sound, or every player
+   hears the game master's scene? [**própria**]
+5. **Travar?** — in Desenho, tokens and a scene's map are untouchable?
+   [**sim**: tokens move in Tokens mode]
+6. **Fontes?** — positional sound sources (a point, a radius, walls), as
+   Foundry's ambient sounds? [**depois**, with T13]
+7. **Ping?** — a plain ping for everyone (hold the click)? [**depois**]
