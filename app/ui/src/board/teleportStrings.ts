@@ -57,8 +57,10 @@ const pt = {
   removeTitle: "Remove este ponto; o par fica, sem levar a lugar nenhum",
   /** Where a point's pair is, on the board (another scene). */
   pointsIn: (n: number, scene: string): string => (n === 0 ? "" : `${n} ${plural(n, "ponto", "pontos")} de teleporte em ${scene}.`),
-  /** A token went to another scene and the view went with it. */
-  arrived: (token: string, scene: string): string => `${token || "O token"} chegou a ${scene}`,
+  /** A token went to another scene and the view went with it ("à cena", as
+   *  a scene's own name may want "a", "ao" or "à": "chegou a Torre" read
+   *  wrong, the real-app round of 2026-11-19). */
+  arrived: (token: string, scene: string): string => `${token || "O token"} chegou à cena ${scene}`,
 };
 
 const en: typeof pt = {
@@ -103,7 +105,7 @@ const en: typeof pt = {
   remove: "Remove",
   removeTitle: "Removes this point; its pair stays, leading nowhere",
   pointsIn: (n: number, scene: string): string => (n === 0 ? "" : `${n} teleport ${plural(n, "point", "points")} in ${scene}.`),
-  arrived: (token: string, scene: string): string => `${token || "The token"} arrived at ${scene}`,
+  arrived: (token: string, scene: string): string => `${token || "The token"} arrived in the scene ${scene}`,
 };
 
 export type TeleportStrings = typeof pt;

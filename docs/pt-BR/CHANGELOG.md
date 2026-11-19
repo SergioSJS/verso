@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Jogar:** um token que vai para outra cena é dito como "Ana chegou à cena Torre"; antes faltava a crase ("chegou a Torre").
 - **Corrigido:** em Jogar no Mac, **Editar › Desfazer** (⌘Z) e Refazer desfazem um token movido ou posto em Jogar; o item do menu comia a tecla antes de Jogar ouvi-la.
 - **Corrigido:** a **Janela do jogador** do mestre abre também do app de mesa numa pasta de servidor, no navegador do sistema; antes dizia "O navegador não abriu a janela".
 - **A câmera da mesa, como no Figma:** em Jogar e com qualquer ferramenta da mesa ligada, dois dedos no trackpad movem o mapa, e a pinça, a roda do mouse ou Ctrl/⌘ com a roda aproximam em torno do ponteiro. Segurar **Espaço** e arrastar, ou arrastar com o **botão do meio**, move o mapa em qualquer lugar — também sobre um token ou uma cena, onde antes só funcionava ao lado da cena —, e a mãozinha do board também, com uma ferramenta ligada; segurar Espaço nunca põe uma parede nem um ponto da régua.

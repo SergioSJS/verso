@@ -176,3 +176,27 @@ describe("the view after a teleport", () => {
     assert.equal(seeing.seenBy({ ...s, bits: null }, { id: "gob", hidden: false, at: at(120, 110) }), false);
   });
 });
+
+// The line said when a token arrives in another scene (the real-app round of
+// 2026-11-19: "Ana chegou a Torre" wants a crase the scene's name cannot
+// choose; "à cena" is right for any name).
+await esbuild.build({
+  entryPoints: ["src/board/teleportStrings.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/teleports",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const tsMod = await import("./.bundles/teleports/teleportStrings.mjs");
+describe("the arrival line", () => {
+  test("pt-BR says \"chegou à cena\", whatever the scene's name", () => {
+    const ts = tsMod.teleportStrings("pt-BR");
+    assert.equal(ts.arrived("Ana", "Torre"), "Ana chegou à cena Torre");
+    assert.equal(ts.arrived("", "Salão"), "O token chegou à cena Salão");
+  });
+  test("English names the scene too", () => {
+    assert.equal(tsMod.teleportStrings("en").arrived("Ana", "Tower"), "Ana arrived in the scene Tower");
+  });
+});

@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Play:** a token that goes to another scene is said as "Ana arrived in the scene Tower" ("Ana chegou à cena Torre"); the Portuguese line missed its crase.
 - **Fixed:** in Play on the Mac, **Edit › Undo** (⌘Z) and Redo take back a token moved or added in Play; the menu's item ate the key before Play heard it.
 - **Fixed:** the game master's **Player window** opens from the desktop app on a server's folder too, in the system's browser; it said "The browser did not open the window".
 - **The table's camera, as in Figma:** in Play and with any table tool on, two fingers on a trackpad move the map, and a pinch, the mouse's wheel or Ctrl/⌘ with the wheel zoom about the pointer. Holding **Space** and dragging, or dragging with the **middle button**, moves the map anywhere — over a token or a scene too, where it used to work only beside the scene — and so does the board's hand tool with a tool on; holding Space never places a wall or a ruler point.

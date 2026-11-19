@@ -143,7 +143,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.locator('[data-testid="board-play-token"][data-token="t-ana"]').focus();
       await page.keyboard.press("ArrowRight");
       await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre", { timeout: 8000 });
-      await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou a Torre");
+      await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou à cena Torre");
       await page.waitForTimeout(600);
       await page.screenshot({ path: `${OUT}/tp-${tag}-6-player-arrived.png` });
     });

@@ -11,12 +11,12 @@
 //   made one-way, removed (its pair then leads nowhere) — on a desktop and,
 //   through the bar's ⋯ sheet, on a phone (390 × 844);
 // - in Jogar the game master's key press onto a point lands his token in the
-//   other scene, and Play goes with it ("Heroina chegou a Torre"); the
+//   other scene, and Play goes with it ("Heroina chegou à cena Torre"); the
 //   arrival never fires again;
 // - a table player's window draws only the points she is served (shown
 //   ones, cut to id, at and shown), and her token, teleported by the room
 //   (the harness plays the server's `teleported`), takes her Play to the
-//   other scene, said by name ("Ana chegou a Torre").
+//   other scene, said by name ("Ana chegou à cena Torre").
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -251,7 +251,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       // Onto aaaa: at bbbb's place, in Torre.
       await expect.poll(() => t1(page)).toEqual([1210, 210]);
       await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
-      await expect(page.getByTestId("board-teleport-said")).toHaveText("Heroina chegou a Torre");
+      await expect(page.getByTestId("board-teleport-said")).toHaveText("Heroina chegou à cena Torre");
       await expect(page.getByTestId("board-play-teleports")).toHaveText("2 pontos de teleporte em Torre.");
       // The camera on the token: its middle near the stage's.
       await expect
@@ -306,7 +306,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.keyboard.press("ArrowRight");
       await expect.poll(() => t1(page), { timeout: 8000 }).toEqual([1210, 210]);
       await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
-      await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou a Torre");
+      await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou à cena Torre");
       await expect.poll(() => page.getByTestId("board-play-grid").getAttribute("data-teleports")).toBe("1");
       await expect(page.getByTestId("board-play-teleports")).toHaveText("1 ponto de teleporte em Torre.");
       // Her token is drawn at the landing, the view centred on it (decided
