@@ -656,7 +656,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         sheet={phone}
         modes={{ ...modes, play: () => undefined }}
         mine={hasMine ? { label: ps.mine, title: ps.mineTitle, run: toMine } : undefined}
-        undo={!master ? { label: mv.ms.undo, title: mv.ms.undoTitle, run: () => undo.run(false), off: !undo.can.undo } : undefined}
+        undo={{ label: mv.ms.undo, title: master ? mv.ms.undoMasterTitle : mv.ms.undoTitle, run: () => undo.run(false), off: !undo.can.undo }}
         ruler={runs && b?.ruler ? { label: ss.ruler, title: ps.rulerPlay, on: false, run: () => toolFrom("ruler", shown.id) } : undefined}
         walls={runs && b?.walls ? { label: ss.barWalls, title: ps.wallsEditPlay, on: false, run: () => toolFrom("walls", shown.id) } : undefined}
         fog={runs && sp.fog ? { label: ss.barFog, title: ps.fogEditTitle, on: false, run: () => toolFrom("fog", shown.id) } : undefined}

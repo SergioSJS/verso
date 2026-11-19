@@ -393,4 +393,42 @@ test.describe("Jogar", () => {
     await page.keyboard.press(UNDO);
     await expect.poll(() => at(page)).toEqual([210, 280]);
   });
+
+  // Found 2026-11-19: a player had Desfazer in her Play bar, the game master
+  // none, and on a phone he has no ⌘Z. The same button, in the same place
+  // and order (first of the session, where a player's follows Meu token), on
+  // every size: in the row, or behind ⋯ in the row's order on a narrow one.
+  test("the game master's Desfazer in Jogar's bar takes his last move back, in the player's place, on every size @layout", async ({ app, page }) => {
+    await furnishTable(app, "?vault=empty&table=owner");
+    await heroBoard(app, "Mundo/");
+    await openPlay(page);
+    const bar = page.getByTestId("board-play-bar");
+    /** The bar's entries in order, the row's then those behind ⋯. */
+    const entries = async () => {
+      const more = page.getByTestId("board-play-more");
+      const open = (await more.count()) > 0 && (await more.getAttribute("aria-expanded")) !== "true";
+      if (open) await more.click();
+      const ids = await bar.locator("button.tbar-btn, [role='menuitem']").evaluateAll((bs) => bs.map((b) => ({ id: b.dataset.testid, group: b.dataset.group ?? "", off: b.disabled || b.getAttribute("aria-disabled") === "true" })));
+      if (open) await page.keyboard.press("Escape");
+      return ids;
+    };
+    /** Desfazer pressed, in the row or behind ⋯. */
+    const undo = async () => {
+      if ((await bar.getByTestId("board-play-undo").count()) === 0) await page.getByTestId("board-play-more").click();
+      await bar.getByTestId("board-play-undo").click();
+    };
+    const before = await entries();
+    const session = before.filter((e) => e.group === "session").map((e) => e.id);
+    expect(session[0]).toBe("board-play-undo");
+    expect(session.indexOf("board-play-add-token")).toBeGreaterThan(0);
+    // Nothing to take back yet.
+    expect(before.find((e) => e.id === "board-play-undo")?.off).toBe(true);
+    await playToken(page).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => at(page)).toEqual([210, 140]);
+    await expect.poll(async () => (await entries()).find((e) => e.id === "board-play-undo")?.off).toBe(false);
+    await undo();
+    await expect.poll(() => at(page)).toEqual([140, 140]);
+    await expect.poll(async () => (await entries()).find((e) => e.id === "board-play-undo")?.off).toBe(true);
+  });
 });

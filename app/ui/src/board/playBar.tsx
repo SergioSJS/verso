@@ -15,8 +15,9 @@
 //            a time, each its own small bar under this one while open
 //   switches the walls shown, the players' sight, the pause, Explorar:
 //            on or off, said by the icon pressed, never by changing words
-//   session  (a player: Meu token · Desfazer, her last move taken back)
-//            Trazer todos · Chamar todos · Janela do jogador · in Jogar
+//   session  (a player: Meu token) · Desfazer (the viewer's last step
+//            taken back; a game master's too, as on a phone he has no ⌘Z,
+//            2026-11-19) · Trazer todos · Chamar todos · Janela do jogador · in Jogar
 //            ＋ Token (a note picked, its token at the view's middle;
 //            2026-11-18, last so the others keep their place) · ⋯
 // The game master's line of where the players are sits between the title
@@ -58,7 +59,8 @@ export type PlayBarProps = {
   modes?: { play: () => void; prepare: () => void; player?: boolean } | undefined;
   /** "Meu token": the camera to the viewer's own token (Play, a player). */
   mine?: Act | undefined;
-  /** Her own last token move taken back (a player; the phone has no ⌘Z). */
+  /** The viewer's own last step taken back (a phone has no ⌘Z): a
+   *  player's token move, or the game master's move or board step. */
   undo?: (Act & { off: boolean }) | undefined;
   /** The tools, one at a time. */
   ruler?: Toggle | undefined;
@@ -346,10 +348,13 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
                   role="menuitem"
                   className="vtt-menu-item"
                   aria-pressed={it.pressed}
+                  aria-disabled={it.disabled ? true : undefined}
                   title={it.title}
                   data-testid={it.testId}
                   data-group={it.group}
                   onClick={() => {
+                    // A disabled icon behind ⋯ stays reachable by the arrows, and does nothing.
+                    if (it.disabled) return;
                     setOpen(false);
                     it.run();
                   }}

@@ -38,7 +38,7 @@ export type BarEntry = {
 };
 
 /** An item that lives only behind ⋯ (rare actions), or in the where chip's list. */
-export type MenuItem = { id: string; icon?: IconName; d?: string; label: string; desc?: string | undefined; title?: string | undefined; run: () => void; pressed?: boolean | undefined; testId?: string; note?: boolean; sep?: boolean; group?: BarGroup };
+export type MenuItem = { id: string; icon?: IconName; d?: string; label: string; desc?: string | undefined; title?: string | undefined; run: () => void; pressed?: boolean | undefined; disabled?: boolean | undefined; testId?: string; note?: boolean; sep?: boolean; group?: BarGroup };
 
 /** The entries in the bar's order: by group, then as given. */
 export function ordered(entries: readonly BarEntry[]): BarEntry[] {
@@ -63,7 +63,7 @@ export function dividers(row: readonly BarEntry[]): Set<string> {
 }
 
 /** An entry put away behind ⋯, as a menu item. */
-export const asItem = (e: BarEntry): MenuItem => ({ id: e.id, ...(e.icon ? { icon: e.icon } : {}), ...(e.d ? { d: e.d } : {}), label: e.label, desc: e.desc, run: e.run, pressed: e.pressed, testId: e.testId, group: e.group });
+export const asItem = (e: BarEntry): MenuItem => ({ id: e.id, ...(e.icon ? { icon: e.icon } : {}), ...(e.d ? { d: e.d } : {}), label: e.label, desc: e.desc, run: e.run, pressed: e.pressed, disabled: e.disabled, testId: e.testId, group: e.group });
 
 /** The tools are one at a time: given which were on and which are on now,
  *  the ones to close — every other one, when one was just opened (the

@@ -31,6 +31,7 @@ const pt = {
   redoneMove: (name: string) => `Refeito: ${name} foi de novo.`,
   undo: "Desfazer",
   undoTitle: "Desfaz o seu último movimento de token",
+  undoMasterTitle: "Desfaz o seu último passo: um movimento de token ou uma mudança no board",
   redo: "Refazer",
   redoTitle: "Refaz o movimento desfeito",
 };
@@ -60,6 +61,7 @@ const en: typeof pt = {
   redoneMove: (name) => `Redone: ${name} went again.`,
   undo: "Undo",
   undoTitle: "Undoes your last token move",
+  undoMasterTitle: "Undoes your last step: a token move or a change to the board",
   redo: "Redo",
   redoTitle: "Redoes the move you undid",
 };
