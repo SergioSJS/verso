@@ -51,6 +51,8 @@ import { navThrough } from "./boardNav";
 import { fading } from "./visionDraw";
 import { useOneTool } from "./useOneTool";
 import { useTeleports } from "./useTeleports";
+import { boxAt, sceneHolding } from "./tokenFit";
+import { tokenOf } from "./token";
 
 /** A map that cannot be read here (a player's, served as tiles): taken as
  *  a game map usually is, dark. */
@@ -406,7 +408,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     if (!a) return;
     const els = a.getSceneElements();
     const lives = livesOf(els as unknown as El[], host, hashesRef.current);
-    const moved = new Map<string, { x: number; y: number }>();
+    const moved = new Map<string, { x: number; y: number; width?: number; height?: number }>();
     for (const id of ids) {
       const e = els.find((x) => x.id === id);
       if (!e || e.type !== "embeddable" || e.locked) continue;
@@ -414,6 +416,17 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       if (!n || isMap(n) || isPin(n)) continue;
       const b = boxOf(e);
       const centre = { x: b.x + b.width / 2, y: b.y + b.height / 2, width: 0, height: 0 };
+      // A token let go in a scene (dragged from another, pasted, dropped)
+      // takes its size in cells of that scene's cell, snapped as it snaps
+      // (2026-11-19: its size is in cells, never in units; tokenFit.ts).
+      const tok = tokenOf(n);
+      const home = tok ? sceneHolding(lives, centre) : null;
+      if (tok && home) {
+        const to = boxAt({ box: home.box, grid: home.scene.grid }, centre, tok.size, home.drift === "ok");
+        const far = (a: number, c: number): boolean => Math.abs(a - c) > 0.25;
+        if (far(to.x, b.x) || far(to.y, b.y) || far(to.width, b.width) || far(to.height, b.height)) moved.set(id, to);
+        continue;
+      }
       const s = lives.find((x) => x.scene.grid?.snap && x.drift === "ok" && within(centre, x.box));
       if (!s || !s.scene.grid) continue;
       const to = snapBox(s.scene.grid, { ...b, x: b.x - s.box.x, y: b.y - s.box.y });

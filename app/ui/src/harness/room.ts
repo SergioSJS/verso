@@ -17,7 +17,7 @@ import { readNotation, rollHere } from "../dice/notation";
 import { type Core, fromBase64, toBase64 } from "./core";
 import { oracleDrawHere } from "./oracleDraw";
 import { entryKey, outrankedKeys, rankOf, resolve } from "../board/roomModel";
-import { type TpScene, landingAfter } from "../board/teleports";
+import { type TpScene, landingAfter, tokenCells } from "../board/teleports";
 
 type Room = { doc: Y.Doc; epoch: string; revision: string; board: boolean; canvas: string | null; rolls: DiceRoll[] };
 
@@ -182,14 +182,16 @@ export class Rooms {
       const b = before.get(id) ?? fromBase(id);
       if (!b || (b["x"] === e["x"] && b["y"] === e["y"])) continue;
       const [bx, by, ex, ey, w, h] = [num(b["x"]), num(b["y"]), num(e["x"]), num(e["y"]), num(e["width"]), num(e["height"])];
-      const l = landingAfter(scenes, [bx, by, bx + w, by + h], [ex, ey, ex + w, ey + h]);
+      const node = (e["customData"] as { canvas?: unknown } | undefined)?.canvas;
+      const l = landingAfter(scenes, [bx, by, bx + w, by + h], [ex, ey, ex + w, ey + h], tokenCells(node));
       if (!l) continue;
       // A player's shadow counts versions of its own (`renumber`): the
       // landing reaches her window at the version her own put had, one
       // above the shadow's last of it — never above it (her move's ask
       // must not be let go by its version alone).
       const shadow = room.doc.getMap("meta").get("shadow") === true;
-      const next = { ...e, x: l.rect[0], y: l.rect[1], version: num(e["version"]) + (shadow ? 0 : 1), versionNonce: Math.floor(Math.random() * 2 ** 31) };
+      // At its size in cells there (2026-11-19), as the server writes it.
+      const next = { ...e, x: l.rect[0], y: l.rect[1], width: l.rect[2] - l.rect[0], height: l.rect[3] - l.rect[1], version: num(e["version"]) + (shadow ? 0 : 1), versionNonce: Math.floor(Math.random() * 2 ** 31) };
       const at = Y.encodeStateVector(room.doc);
       room.doc.transact(() => {
         if (shadow) {

@@ -47,7 +47,8 @@ import { type JudgeScene, type Rect, judgeMove, judgeScene, sceneAt } from "./mo
 import { type MoveStrings, moveStrings } from "./moveStrings";
 import { type PlayScene } from "./play";
 import { tokenNote, tokenOf } from "./token";
-import { type TpScene, moveFar, pointsOf } from "./teleports";
+import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports";
+import { fitToken } from "./tokenFit";
 import { type MoveAnswer, MoveQueue, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
 import { type OwnMove, type Pt, UndoOrder, samePt } from "./undoOrder";
@@ -129,7 +130,7 @@ function scenesOf(all: readonly El[]): Played[] {
       out.push(kept.scene);
       continue;
     }
-    const scene = { ...judgeScene(e.id, e.x, e.y, e.width, e.height, sc), points: pointsOf(sc, e.x, e.y) };
+    const scene = { ...judgeScene(e.id, e.x, e.y, e.width, e.height, sc), points: pointsOf(sc, e.x, e.y), cell: cellOf(sc, e.x, e.y) };
     read.set(sc, { at, scene });
     out.push(scene);
   }
@@ -347,14 +348,26 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     let to = at(cur);
     if (!to || (to.x === cur.x && to.y === cur.y)) return null;
     let via: Pt | null = null;
+    // A token's size is in cells (2026-11-19): set down in a scene of
+    // another cell, its box becomes its cells of that scene's cell — an
+    // undo at the very corner it left, any other move about the asked
+    // box's centre, snapped as that scene snaps.
+    const cells = tokenCells(nodeData(cur));
+    let size = { width: cur.width, height: cur.height };
+    const fit = fitToken(scenesRef.current, { x: to.x, y: to.y, ...size }, cells, replay.kind === "back" ? "corner" : "centre");
+    if (fit) {
+      to = { x: fit.x, y: fit.y };
+      size = { width: fit.width, height: fit.height };
+    }
     if (master) {
       const scenes = scenesOf(all as unknown as readonly El[]);
       const from: Rect = [cur.x, cur.y, cur.x + cur.width, cur.y + cur.height];
-      const box: Rect = [to.x, to.y, to.x + cur.width, to.y + cur.height];
+      const box: Rect = [to.x, to.y, to.x + size.width, to.y + size.height];
       // An undo of a teleport is judged from the point it stepped onto,
-      // in the scene it left; any other from where the token stands.
+      // in the scene it left (at the size it had there); any other from
+      // where the token stands.
       const back = replay.kind === "back" ? replay.move.via : null;
-      const start: Rect = back ? [back.x, back.y, back.x + cur.width, back.y + cur.height] : from;
+      const start: Rect = back ? [back.x, back.y, back.x + size.width, back.y + size.height] : from;
       // A token in no scene is his to place anywhere.
       if (judged && sceneAt(scenes, start)) {
         const doors = doorsRef.current;
@@ -365,16 +378,18 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // Preparar, an Alt-drag or Mover livre sets the token down on the
       // point (the gate of 2026-11-18). Its far end paused: as the server.
       // An undo never fires a point.
-      const far = replay.kind === "back" ? null : moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s));
+      const far = replay.kind === "back" ? null : moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s), cells);
       if (far?.kind === "paused") return answer(id, Promise.resolve<MoveAnswer>(`there:${far.scene}`));
       if (far?.kind === "lands") {
         via = { x: to.x, y: to.y };
         to = { x: far.rect[0], y: far.rect[1] };
+        size = { width: far.rect[2] - far.rect[0], height: far.rect[3] - far.rect[1] };
       }
     }
     const dest = to;
     last.current = { id, at: performance.now() };
-    const next = newElementWith(cur as never, { x: dest.x, y: dest.y } as never) as unknown as El;
+    const resized = size.width !== cur.width || size.height !== cur.height;
+    const next = newElementWith(cur as never, (resized ? { x: dest.x, y: dest.y, ...size } : { x: dest.x, y: dest.y }) as never) as unknown as El;
     // Where it stood when asked: the board's own, and the drawn elements'
     // (a moment behind, so a step queued after another is not let go early).
     const drawn = elementsRef.current.find((e) => e.id === id);

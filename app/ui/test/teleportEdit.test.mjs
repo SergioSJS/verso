@@ -79,7 +79,7 @@ describe("a link", () => {
     let scenes = two();
     const r = te.link(scenes, { scene: "cripta", at: [75, 75] }, { scene: "torre", at: [125, 25] }, { oneWay: true, shown: false }, seq(0.1, 0.2));
     scenes = after(scenes, r.changed);
-    const read = scenes.map((s) => ({ ...mj.judgeScene(s.id, s.box.x, s.box.y, s.box.width, s.box.height, s.scene.rest), points: tp.pointsOf(s.scene.rest, s.box.x, s.box.y) }));
+    const read = scenes.map((s) => ({ ...mj.judgeScene(s.id, s.box.x, s.box.y, s.box.width, s.box.height, s.scene.rest), points: tp.pointsOf(s.scene.rest, s.box.x, s.box.y), cell: tp.cellOf({ grid: s.scene.grid }, s.box.x, s.box.y) }));
     const l = tp.landingAfter(read, [0, 50, 50, 100], [50, 50, 100, 100]);
     assert.equal(l?.scene, "torre");
     assert.deepEqual(l?.rect, [1100, 0, 1150, 50]);
