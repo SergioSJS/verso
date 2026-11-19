@@ -14,6 +14,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { type ContractError, commands, type TerminalAt, type TerminalOutput } from "../bindings";
 import { ask } from "../dialog";
 import { button, h, ui } from "../dom";
+import { terminalNotAllowed } from "../errorKinds";
 import { errorSentence } from "../errors";
 import { currentFolder, folderName } from "../folder";
 import { comboOf, prettyKeys } from "../keys";
@@ -25,6 +26,7 @@ import { Flow } from "../terminal/flow";
 import { LEAVE_KEYS, routeKey } from "../terminal/keys";
 import { prefs, setPrefs, shellChoice, type TerminalPlace, toolsMenu } from "../terminal/open";
 import { tw } from "../terminal/strings";
+import { t } from "../strings";
 import type { TerminalView } from "../terminal/xtermScreen";
 import { Leaf } from "./leaf";
 
@@ -54,9 +56,11 @@ export class TerminalLeaf extends Leaf {
   private observer: ResizeObserver | null = null;
   private size = { cols: 0, rows: 0 };
   private disposed = false;
+  private readonly place: TerminalPlace;
 
   constructor(pane: Pane, place: TerminalPlace) {
     super(pane);
+    this.place = place;
     this.folder = place.folder;
     this.el.classList.add("terminal-leaf");
     this.screen.setAttribute("role", "region");
@@ -200,11 +204,33 @@ export class TerminalLeaf extends Leaf {
 
   private failedToStart(error: ContractError): void {
     this.ended = true;
+    this.view?.dispose();
+    this.view = null;
     const box = h("div", "load-failure");
     box.setAttribute("role", "alert");
-    box.append(h("p", "load-failure-title", tw.failed(errorSentence(error))));
+    // Cancelar on the host's dialog (ADR 0115 item 21): said plainly, with
+    // a way to be asked again; never a path's sentence nor the core's English.
+    const no = terminalNotAllowed(error);
+    const said = no ? t.errTerminalNotAllowed : tw.failed(errorSentence(error));
+    box.append(h("p", "load-failure-title", said));
+    if (no) {
+      const again = button("ghost", tw.allow);
+      again.removeAttribute("title");
+      again.addEventListener("click", () => this.askAgain());
+      box.append(again);
+    }
     this.screen.replaceChildren(box);
-    ui.status.textContent = tw.failed(errorSentence(error));
+    ui.status.textContent = said;
+  }
+
+  /** Permitir: the host asks again on its own dialog, and the tab starts
+   *  a shell if the answer is yes. */
+  private askAgain(): void {
+    if (this.disposed) return;
+    this.ended = false;
+    this.screen.replaceChildren();
+    ui.status.textContent = "";
+    this.loading = this.start({ ...this.place, attach: null });
   }
 
   /** The shell ended: the tab closes, the status line says how. */

@@ -18,6 +18,7 @@ type Words = {
   gotIt: string;
   ended: (code: number | null) => string;
   failed: (why: string) => string;
+  allow: string;
   askBusy: string;
   askOpen: string;
   closeIt: string;
@@ -61,6 +62,7 @@ const pt: Words = {
   gotIt: "Entendi",
   ended: (code) => (code === null ? "O terminal terminou." : `O terminal terminou (código ${code}).`),
   failed: (why) => `O terminal não abriu: ${why}`,
+  allow: "Permitir",
   askBusy: "Um programa ainda está rodando neste terminal. Fechar o terminal encerra o programa.",
   askOpen: "Fechar o terminal encerra tudo o que estiver rodando nele.",
   closeIt: "Fechar",
@@ -104,6 +106,7 @@ const en: Words = {
   gotIt: "Got it",
   ended: (code) => (code === null ? "The terminal ended." : `The terminal ended (exit code ${code}).`),
   failed: (why) => `The terminal did not open: ${why}`,
+  allow: "Allow",
   askBusy: "A program is still running in this terminal. Closing the terminal ends the program.",
   askOpen: "Closing the terminal ends everything running in it.",
   closeIt: "Close",

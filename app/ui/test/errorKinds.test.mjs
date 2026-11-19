@@ -14,7 +14,7 @@ await esbuild.build({
   outfile: "test/.bundles/errorKinds.test-bundle.mjs",
   logLevel: "error",
 });
-const { REFUSALS: R, PHONE, isTableClosed, caseTwin, isTransport, consoleLine, errorParts, levelOf, redact } = await import("./.bundles/errorKinds.test-bundle.mjs");
+const { REFUSALS: R, terminalNotAllowed, PHONE, isTableClosed, caseTwin, isTransport, consoleLine, errorParts, levelOf, redact } = await import("./.bundles/errorKinds.test-bundle.mjs");
 
 describe("The case refusal is told by its kind", () => {
   test("the contract's case_twin is a case twin, whatever its text", () => {
@@ -86,7 +86,7 @@ describe("A closed table is a state to wait out", () => {
 // generic "that path cannot name a file" nor "only read" for a create.
 describe("The refusals worded by the right a person lacks", () => {
   test("each of the server's sentences has a string", () => {
-    assert.deepEqual(Object.keys(R).sort(), [
+    assert.deepEqual(Object.keys(R).filter((k) => !k.includes("terminal")).sort(), [
       "only the folder's owner deletes here",
       "only the folder's owner moves files out of a shared folder",
       "you may not create files here",
@@ -99,5 +99,25 @@ describe("The refusals worded by the right a person lacks", () => {
   test("outside a table the owner's rule says why, not 'you may not' (ADR 0113 B, amended 2026-10-31)", () => {
     assert.equal(R["only the folder's owner deletes here"], "errOwnerDeletes");
     assert.equal(R["only the folder's owner moves files out of a shared folder"], "errOwnerMovesOut");
+  });
+});
+
+// The terminal's refusals (ADR 0115; the Windows report of 2026-11-19):
+// Cancelar on the host's dialog read "Esse caminho não pode nomear um
+// arquivo da pasta. (the terminal was not allowed)" — the path sentence,
+// with the core's English after it.
+describe("The terminal's refusals", () => {
+  test("every refusal the host words for the terminal has a string of its own", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const host = await readFile(new URL("../../src-tauri/src/terminal.rs", import.meta.url), "utf8");
+    const said = [...host.matchAll(/refused\(\s*"([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(said.length >= 4, said.join(" | "));
+    for (const message of said) assert.ok(R[message]?.startsWith("errTerminal"), message);
+  });
+  test("the person's no is told apart: the tab asks again", () => {
+    assert.equal(terminalNotAllowed({ kind: "refused", message: "the terminal was not allowed" }), true);
+    assert.equal(terminalNotAllowed({ kind: "refused", message: "the terminal is off: Settings › Features turns it on" }), false);
+    assert.equal(terminalNotAllowed({ kind: "failed", message: "the terminal was not allowed" }), false);
+    assert.equal(terminalNotAllowed({ kind: "refused", message: "not a path of the folder: a" }), false);
   });
 });

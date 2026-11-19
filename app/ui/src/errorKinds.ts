@@ -21,10 +21,14 @@ export const STATE = new Set(["not_found", "not_on_phone", "phone_reads"]);
 export const PHONE = new Set(["not_on_phone", "phone_reads"]);
 
 /** The refusals the server words by the right a person lacks (ADR 0113
- *  K.6): its English text, never shown as it is, to the string that says
- *  it in the interface's language. A refusal not here keeps the generic
- *  sentence of its kind. */
-export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRename" | "errNoMove" | "errNoDelete" | "errOwnerDeletes" | "errOwnerMovesOut"> = {
+ *  K.6), and the desktop host's refusals of a terminal (ADR 0115 items 6,
+ *  7 and 21): their English text, never shown as it is, to the string that
+ *  says it in the interface's language. A refusal not here keeps the
+ *  generic sentence of its kind. */
+/** The host's words when the person chose Cancelar on its dialog. */
+const TERMINAL_NOT_ALLOWED = "the terminal was not allowed";
+
+export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRename" | "errNoMove" | "errNoDelete" | "errOwnerDeletes" | "errOwnerMovesOut" | "errTerminalOff" | "errTerminalLoose" | "errTerminalNotAllowed"> = {
   "you may only read this folder": "errReadOnly",
   "you may not create files here": "errNoCreate",
   "you may not rename this": "errNoRename",
@@ -36,7 +40,21 @@ export const REFUSALS: Record<string, "errReadOnly" | "errNoCreate" | "errNoRena
   // A move out of a shared folder is a deletion for that share (the same
   // amendment).
   "only the folder's owner moves files out of a shared folder": "errOwnerMovesOut",
+  // The terminal (app/src-tauri/src/terminal.rs): the switch off, a window
+  // of loose files, and Cancelar on the host's own dialog (2026-11-19: the
+  // last one said "that path cannot name a file", with the English after).
+  "the terminal is off: Settings › Features turns it on": "errTerminalOff",
+  "a window of files opened without their folder has no terminal": "errTerminalLoose",
+  [TERMINAL_NOT_ALLOWED]: "errTerminalNotAllowed",
+  "the terminal was not confirmed in this run": "errTerminalNotAllowed",
 };
+
+/** Whether `e` is the host's refusal after the person said no to a
+ *  terminal on its dialog: the tab offers to ask again. */
+export function terminalNotAllowed(e: unknown): boolean {
+  const { kind, message } = errorParts(e);
+  return kind === "refused" && message === TERMINAL_NOT_ALLOWED;
+}
 
 /** A failure of the connection itself — the web bridge's "no connection,
  *  trying again" (`transport: true`) — comes with the kind `unavailable`

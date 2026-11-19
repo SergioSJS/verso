@@ -121,6 +121,40 @@ test("a shell that exits closes its tab and says how", async ({ app, page }) => 
   await expect(page.locator("#status")).toContainText("O terminal terminou (código 0).");
 });
 
+// The Windows round of 2026-11-19: Cancelar on the host's dialog left the
+// tab saying "Esse caminho não pode nomear um arquivo da pasta. (the
+// terminal was not allowed)" — a path's sentence and the core's English —
+// with no way to be asked again.
+for (const [lang, said, allow, run] of [
+  [null, "O terminal não foi permitido nesta sessão.", "Permitir", "Novo terminal"],
+  ["en", "The terminal was not allowed in this session.", "Allow", "New terminal"],
+]) {
+  test(`Cancelar on the host's dialog is said plainly, and ${allow} asks again (${lang ?? "pt-BR"})`, async ({ app, page }) => {
+    await withSwitch(page, true, lang);
+    await app.open();
+    await page.evaluate(() => {
+      window.__harness.terminals.deny = true;
+    });
+    await app.command(run);
+    const box = page.locator(".terminal-leaf .load-failure");
+    await expect(box.locator(".load-failure-title")).toHaveText(said);
+    await expect(page.locator("#status")).toHaveText(said);
+    // Nothing of the path's sentence, nothing of the core's English.
+    await expect(box).not.toContainText(/caminho|path|\(the terminal|Erro|Error/);
+    expect(await screen(page)).toBe("");
+    // The person changes her mind: the host asks again, she says yes.
+    await page.evaluate(() => {
+      window.__harness.terminals.deny = false;
+    });
+    const opens = (await app.calls("terminal_open")).length;
+    await box.getByRole("button", { name: allow }).click();
+    await expect.poll(() => screen(page)).toContain("demo-vault $");
+    await expect(box).toHaveCount(0);
+    expect((await app.calls("terminal_open")).length).toBe(opens + 1);
+    await expect(page.locator(".tab", { hasText: /^Terminal — / })).toHaveCount(1);
+  });
+}
+
 test("the AI tools: asked on a click, a found one starts in a new terminal, an absent one opens its install page", async ({ app, page }) => {
   await withSwitch(page);
   await app.open();
