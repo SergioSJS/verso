@@ -46,6 +46,18 @@ export const MOST_NUMBERS = 40000;
  *  served in place of the map node's (the core's `board_fog::PLAYERS`). */
 export const PLAYERS = "players";
 
+/** A scene whose fog was painted: `verso.scene.fogged: true`, written with
+ *  its first fog item, in the same change (the core's
+ *  `board_fog::FOGGED`). Its items are elements of their own, so a copy of
+ *  the scene (a paste, a duplicate, a copy made in another app) leaves them
+ *  behind: marked, with no live item of its own, it is covered whole, for
+ *  the players and in the game master's window (fails closed; the copy and
+ *  paste of a scene, 2026-11-19). */
+export const FOGGED = "fogged";
+
+/** Whether a scene marked painted has lost its items (covered whole). */
+export const orphaned = (rest: Record<string, unknown> | undefined, own: readonly FogItem[]): boolean => rest?.[FOGGED] === true && own.length === 0;
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const nums = (v: unknown): v is number[] => Array.isArray(v) && v.length >= 2 && v.length % 2 === 0 && v.every(finite);

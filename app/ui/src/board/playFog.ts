@@ -10,7 +10,7 @@
 // Read from the elements the board's window already holds, nothing more.
 
 import { useEffect, useMemo, useState } from "react";
-import { type FogItem, fogOf, itemOf, paintedOf, sceneItems, unreadOf, isFogItem } from "./fog";
+import { type FogItem, fogOf, itemOf, orphaned, paintedOf, sceneItems, unreadOf, isFogItem } from "./fog";
 import { type FogDrawn } from "./fogDraw";
 import { type Ghost, ghostsOf, servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
@@ -65,7 +65,8 @@ export function usePlayFog(scene: PlayScene, elements: readonly El[], lang: stri
       const u = unreadOf(e);
       if (u === scene.id || u === "*") bad = true;
     }
-    const painted = paintedOf(sceneItems(items, scene.id), rest !== undefined, bad);
+    const mine = sceneItems(items, scene.id);
+    const painted = paintedOf(mine, rest !== undefined, bad || orphaned(sceneRest, mine));
     return { drawn: painted ? { box: scene.box, painted, preview: null } : null, squares: null, ghosts: [], live, ready: true };
   }, [served, decoded, elements, scene, rest, key, ghosts, live]);
 }

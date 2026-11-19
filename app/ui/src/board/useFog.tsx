@@ -26,7 +26,7 @@
 import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, PLAYERS, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, stroke, thin, thinOn, unreadOf } from "./fog";
+import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, FOGGED, PLAYERS, orphaned, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, stroke, thin, thinOn, unreadOf } from "./fog";
 import { type FogDrawn, drawFogs } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
@@ -35,7 +35,7 @@ import { type Squares } from "./fogTiles";
 import { EDIT_ICO, EditBar, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
 import { type FogShape, type FogStrings, fogStrings } from "./fogStrings";
 import { type El, nodeData } from "./model";
-import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, sceneOf } from "./scene";
+import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, sceneOf, withScene } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { ICO, ToolButton } from "./tools";
 import { isToken } from "./token";
@@ -138,7 +138,8 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
       const rest = s.scene.rest["fog"];
       const served = fogOf(rest);
       if (served) return { s, fog: served };
-      return { s, fog: paintedOf(sceneItems(items, s.id), rest !== undefined, bad.has(s.id) || bad.has("*")) };
+      const mine = sceneItems(items, s.id);
+      return { s, fog: paintedOf(mine, rest !== undefined, bad.has(s.id) || bad.has("*") || orphaned(s.scene.rest, mine)) };
     });
   }, [scenes, api]);
   const paintable = useMemo(() => scenes.filter((s) => s.map), [scenes]);
@@ -266,8 +267,15 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     );
     if (!el) return "more";
     const gone = new Set(next.drop);
+    // The scene says its fog is painted, with its first item: a copy that
+    // leaves the items behind is then covered whole (fog.ts `FOGGED`).
+    const mark = now.rest[FOGGED] === true ? null : s.id;
+    const marked = (e: (typeof all)[number]): (typeof all)[number] => {
+      const n = nodeData(e as unknown as El);
+      return n ? newElementWith(e, { customData: { ...e.customData, canvas: withScene(n, { ...now, rest: { ...now.rest, [FOGGED]: true } }) } } as never) : e;
+    };
     a.updateScene({
-      elements: [...all.map((e) => (gone.has(e.id) ? newElementWith(e, { isDeleted: true }) : e)), el],
+      elements: [...all.map((e) => (gone.has(e.id) ? newElementWith(e, { isDeleted: true }) : e.id === mark ? marked(e) : e)), el],
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
     return first ? "first" : "more";
