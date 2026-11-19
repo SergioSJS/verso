@@ -384,6 +384,59 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    another picture — it hid the grid of an untouched scene (*Chosen in the
    code*, reverses T1's "fails closed" for that one case).
 
+   **Decided 2026-11-19: one concept, the scene, for a game map and a
+   reference map.** Testing the installed Mac app, the maintainer could not
+   find how to turn a dropped map picture into a scene: he looked in the
+   right-click menu, then clicked 0090's *Usar como mapa*, which only locks
+   the picture (*"tá, é confuso agora"*); a two-way chooser (*Cena de
+   jogo* / *Mapa de consulta*) was proposed and dropped the same day (the
+   maintainer: *"deveria ser uma solução só, VTTs fazem isso juntos"*). A
+   world, region or city map is a scene with **no grid**; note pins work
+   inside any scene. So: one action on a picture or a frame, *Fazer uma
+   cena* / *Make a scene*, with its name visible, in the board's corner, the
+   right-click menu and a phone's selection bar; the grid gains *Sem grade*
+   / *No grid*, which is neither drawn nor snapped to but keeps the scale
+   (cell size and distance) for the ruler and vision ranges; 0090's *Usar
+   como mapa* is no separate button any more. A map marked by an earlier
+   version (`verso.map`, outside any scene) opens and is kept as the file
+   has it (invariant 7) and offers one action, *Transformar em cena* / *Turn
+   into a scene*, which converts it by the user's act, visibly and as one
+   undo step.
+
+   **As built (the polish round, 2026-11-19).** *The entry*
+   (`board/sceneEntry.ts`, pure): one element selected — a frame not yet a
+   scene, a picture card whose file is here outside any scene and frame, or
+   such a picture marked a map — offers *Fazer uma cena* (the first two) or
+   *Transformar em cena* (the third); anything inside a scene offers
+   nothing (its scene's settings are its way). The corner button
+   (`board-tool-scene`) shows its name always; the right-click menu's item
+   (`board/sceneMenu.ts`) comes first in Excalidraw's menu, and on a locked
+   map (never selected) a right-click over it offers the turn; the outline's
+   maps panel offers *Transformar em cena* in place of *Deixar de usar como
+   mapa*; on a phone the button is in the selection bar, in the same place
+   in the order. *No grid*: a grid with `shown: false` and `snap: false`
+   (no new key, the core's allowlist unchanged); the dialog shows *Sem grade*
+   for such a grid and for an older scene with no grid at all (read as it
+   is, never rewritten), hides the look, the origin, snapping and numbers,
+   and keeps the cell's size, aligning by clicks, the distance, the unit and
+   the diagonals under *Escala*; a new *Sem grade* measures straight
+   (`euclid`). Leaving it for a grid turns drawing and snapping back on.
+   Fog, vision, walls, tokens and the ruler read the grid's scale as with a
+   hidden grid before (nothing of theirs changed). *Pins*: a note is pinned
+   on a map or on the picture any scene names as its map (`pinMaps`,
+   `pinMapAt` in `maps.ts`): *Fixar uma nota aqui…* and the drop's
+   *Alfinete* take that path. *The turn*: the map is wrapped in a new frame
+   of its box, the cards inside it (its pins) put in the frame as the file
+   reads them, made a *Sem grade* scene anchored on the map; the map keeps
+   its mark and its lock (its tiles); one undo step with the scene's first
+   record (the undo round's `705b3ec4`); the dialog opens on it.
+   *Chosen in the code* (`[PROPOSED]` for the maintainer): *Fazer uma cena*
+   on a plain picture does not lock it nor mark it a map (as before); a
+   village's or a city's Watabou import (0120) now writes its map inside a
+   *Sem grade* scene of the map's box, named after the settlement, with the
+   usual scale (1.5 m or 5 ft a 50-unit cell) until the game master sets
+   it — a region's import writes a note only, unchanged.
+
 3. **Ruler.** `[PROPOSED]` Measure in the grid's units around corners,
    shared live as a presence (as the laser is), never written; kept
    measurements and area templates (line, cone, circle) later, as drawn
@@ -1248,6 +1301,22 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
      shows only what Verso's own flag marks (the import's unmarked secret
      doors of 0.9.0-beta.2 and before are drawn with a lock but not
      counted); (6) the button for a single card stays the existing lock.
+
+   - **As built (the polish round, 2026-11-19).** The maintainer read the
+     lock of *Escondido dos jogadores* as "locked". Hidden from the players
+     is now the eye struck through, as the token panel's *Esconder*, in every
+     place that action had a lock: the selection's button, *Novos itens
+     escondidos* (the eye with a plus) on the canvas and in a phone's ⋯
+     sheet, the mark drawn on a hidden drawn element, and a single card's
+     *Oculto dos leitores* with its badge (amending (6) above; 0090's secret
+     card is the same act for a card). A lock stays only where it means
+     locked: a door, a token's free movement. Every button of the board's
+     top-right island also says its name (`ToolButton`, `board-tool-name`):
+     beside the icon while the top row has room, folded to the icon before
+     the island has to go to the footer (`useToolsBelow` measures both), and
+     always the table bar's quick tip (`barTip.tsx`, 200 ms, at once on the
+     keyboard's focus) in place of the browser's slow `title`; *Fazer uma
+     cena* keeps its name even folded.
 
 7. **Walls and doors.** `[PROPOSED]` Generalise 0120's `verso.walls` (format
    versioned) into `verso.scene.walls`, relative to the scene: segments drawn
@@ -3927,6 +3996,20 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     server, Chromium and WebKit). Not built: an undo of a multi-token drag
     stays the board's own step; the game master's Jogar on a phone has no
     undo button.
+
+    **As built (the polish round, 2026-11-19).** The game master's teleport
+    names are laid out together (`teleportLabels.ts`, pure, screen pixels):
+    right of the point, else left, else a row up or down, else under all,
+    never over another name and off other discs where there is room, a moved
+    name joined to its point by a line. A finger's press on the board
+    (Prepare) follows Play's rule (`touchHit` in `pressHit.ts`, reusing
+    `hitPlay`, applied in `tokenGuard.ts`): a token, then a door button, each
+    44 px across at any zoom, nearest first, a token always before a door, a
+    press on another card staying that card's; a token grabbed off its box is
+    handed to Excalidraw as a press inside it with the gesture shifted by the
+    same offset. In the teleport editor a finger reaches a point 44 px across
+    (`hitReach`, shared with `hitDoor`). Drawing sizes and mouse behaviour
+    are unchanged.
 
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are

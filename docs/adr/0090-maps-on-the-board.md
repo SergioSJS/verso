@@ -73,6 +73,13 @@ recommended and is marked `[DECIDED 2026-10-14]`.
    three. A board may hold several (a world and an inset). "Send to back"
    and "Bring to front" are offered on every card. `[DECIDED 2026-10-14]`: the field's
    name. Decided: `map`.
+   **Amended 2026-11-19 ([0121](0121-a-virtual-tabletop-layer-on-the-board.md)
+   item 2):** one concept, the scene, for a game map and a reference map. A
+   picture becomes a map by *Fazer uma cena* (a region or city map is a
+   scene with no grid); "Use as map" is no separate button any more, and
+   "Stop using as map" gave way to *Transformar em cena* for a map an earlier
+   version marked (kept as the file has it until then). Pins work on any
+   scene's map.
 3. **Pins.** A pin is a file card naming a note, drawn on a map as a mark
    with the note's sticker or a default icon and its name, at a constant
    size on screen, anchored at its point, whatever the zoom; hover shows

@@ -697,12 +697,13 @@ point 13).
     screen), and says when Setas soltas is on. Level: H; E:
     `board-arrows.spec.mjs`.
 
-12. Lesson 13, maps (ADR 0090): select the picture, "Usar como mapa": it is
-    locked (a drag over it pans nothing of the map), at the back, and the
-    file holds `"verso": {"map": true, "locked": true}`; the outline's
-    "Mapas" lists it with "Deixar de usar como mapa", which takes the three
-    off. Drag "Porto Cinzento" from the tree onto the picture: a pin, in the
-    picture's group, never a card; "Fixar uma nota aqui…" does the same in the
+12. Lesson 13, maps (ADR 0090, amended by ADR 0121 item 2 on 2026-11-19):
+    select the picture, "Fazer uma cena", "Sem grade" in the dialog: a
+    scene round it, no grid drawn. (A map an earlier version marked with
+    "Usar como mapa" — `"verso": {"map": true, "locked": true}` — is
+    listed in the outline's "Mapas" with "Transformar em cena"; see the
+    polish round's steps at the end.) Drag "Porto Cinzento" from the tree
+    onto the picture: a pin, in the picture's group, never a card; "Fixar uma nota aqui…" does the same in the
     middle of the view. Zoom out and in: the pin keeps its size and stays on
     its point; a click opens the note; the pointer rested on it shows the
     note in a card, and a finger held still on a phone does too; Tab walks
@@ -2676,6 +2677,21 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Co
 5. Unlock a fog stroke (Excalidraw's menu) and paste it: refused, *A névoa não se cola sozinha…*; the original's fog is unchanged. Paste a scene's map card alone into another scene: *Mapa colado em “…”* with **Usar como mapa desta cena**, which makes the grid align on it. Level: U.
 6. As a player at a table: a scene the game master pasted or duplicated shows her nothing more than its original (a copy whose fog could not come arrives covered whole and says *Cena colada coberta de névoa…* to him). Level: S, A.
 7. Import a Watabou map or a Universal VTT file now: the board's ids end in a tag of their own (`wb-scene-…`, `uv-map-…`), never the same as another import's. Level: H (`e2e/watabou-import.spec.mjs`).
+
+## One way into a scene, the eye struck through, the corner's names, the teleport names and a finger's reach (lessons 20 and 24, ADR 0121 items 2, 6 and 21, the polish round of 2026-11-19)
+
+Automated: `e2e/board-scene-entry.spec.mjs` (Chromium, WebKit; its `@layout` test on phone-webkit and phone-chromium), `e2e/board-teleport-labels.spec.mjs`, `e2e/board-touch-reach.spec.mjs`, `test/sceneEntry.test.mjs`, `test/teleportLabels.test.mjs`, `test/touchHit.test.mjs`, `test/watabouPicture.test.mjs`.
+
+1. Drop a map picture on a board and select it: the corner shows one button, **Fazer uma cena** / **Make a scene**, with its name; no **Usar como mapa**. Right-click the picture: **Fazer uma cena** is the menu's first item. Select a frame: the same, in the corner and the menu. On a phone, the selection bar shows the button with its name, in the same order as the desktop's. Level: H, A.
+2. In the scene's dialog pick **Sem grade** / **No grid**: the look, the origin, snapping and numbers go; *Escala* keeps the cell's size, aligning, the distance and the unit. Apply: no grid drawn, a card let go inside does not snap, the **Régua** still measures in the scene's units. Open it again: *Sem grade*; pick *Quadrada*: the grid is drawn and snaps again. Level: H, A.
+3. With the picture a scene, **Fixar uma nota aqui…** is offered, and a note dropped on the map asks *Token, cartão ou alfinete?*; **Alfinete** pins it on the scene's map. Level: H, A.
+4. Open a board an earlier version made with **Usar como mapa** (a pin on it): the file is unchanged on open. Right-click the map: **Transformar em cena**; or the outline's **Mapas** › **Transformar em cena**. The map gets a frame of its size, a *Sem grade* scene, the pin where it was, the dialog open; one **⌘Z** takes it all back. Level: H, A.
+5. Import a Watabou village or city: its board's map lies in a *Sem grade* scene named after it. Level: U (`test/watabouPicture.test.mjs`), A.
+6. At a table, select a drawing: **Escondido dos jogadores** is the eye struck through, as a token's **Esconder**; so are **Novos itens escondidos** (with a plus, also in a phone's ⋯ sheet), the mark on a hidden drawing and a card's **Oculto dos leitores** with its badge. A lock is left only on doors and a token's free movement. Level: H, A.
+7. On a wide window, every button of the board's top-right corner shows its name beside the icon; narrow the window: the names fold to icons before the corner goes to the footer, and resting the mouse (200 ms) or reaching a button by Tab shows its quick tip. Level: H, A.
+8. In Prepare, put two teleport points of one scene a cell apart, each linked to another scene. Zoom out until a cell is about 14 px. The two scene names never cover each other: one goes left, or a row away with a thin line to its point. Level: H, A.
+9. On a phone (or a touch screen), in Prepare, zoom out until a token is about 10 px. Tap about a fingertip (18 px) beside it: the token is selected. Drag from there: it moves as far as your finger. At the same zoom, tap the door button right beside a token: the token is selected and the door does not change. Tap about 16 px off a door far from any token: the door opens. Open Teleport, zoom out, and tap about 19 px off a point: the point is picked. With a mouse, nothing changes from before. Level: H (Chromium touch), A (phone).
+10. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 20 and 24 say the new parts. Level: A.
 
 ## ⌘Z undoes your own token move (lesson 20, ADR 0121 "As built (undo of a token's move)", decided 2026-11-19)
 

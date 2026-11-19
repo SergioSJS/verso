@@ -309,7 +309,10 @@ form factor follows it through `UIOptions.getFormFactor`):
 - What acts on a **selection** — Excalidraw's style island, and Verso's open,
   swap, crop, page, map and relation tools in the top-right island — shows
   only while there is one; the search's field shows once used; the outline
-  lies over the board with its own close.
+  lies over the board with its own close. (2026-11-19: the map tool is *Fazer uma cena*, its
+  name shown in the selection bar too, [0121](0121-a-virtual-tabletop-layer-on-the-board.md)
+  item 2; on a desktop every button of that island says its name beside
+  its icon where the row has room, item 6's polish note.)
 - Fixed with it: Excalidraw's "leave view mode" pencil (the window holds the
   view mode of a reader's board and of a plugin drawing) and its picture tool
   (off on a board) are not drawn; a plugin drawing's bar is one row on a
