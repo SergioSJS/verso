@@ -147,10 +147,14 @@ test("b. Ana edits the group's board live and the game master gets it; Bruno, wh
 
     // Bruno only sees: what he draws is none.
     await openBoard(bruno.page, folder.id, "Quadro do grupo");
+    // His board has all of it first, Ana's text too: counted before it came in
+    // (WebKit, 2026-11-19), her text arriving read as his.
+    await expect.poll(async () => (await scene(bruno.page)).some((e) => e.type === "text" && e.text === "da Ana"), { timeout: 30_000 }).toBe(true);
     const before = (await scene(bruno.page)).length;
     await drawText(bruno.page, "do Bruno antes", [250, 420]);
     await bruno.page.waitForTimeout(1500);
     expect((await scene(bruno.page)).length).toBe(before);
+    expect((await scene(bruno.page)).some((e) => e.text === "do Bruno antes")).toBe(false);
     expect(await drawn(gm)).not.toContain("do Bruno antes");
     expect(await traces(bruno.page, HIDDEN_BOARD)).toEqual([]);
 
