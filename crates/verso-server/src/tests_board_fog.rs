@@ -581,3 +581,73 @@ fn a_note_the_whole_table_edits_makes_its_token_every_players_own_under_the_fog(
         }
     });
 }
+
+/// A scene the game master copies whole (the copy and paste of a scene,
+/// 2026-11-19; BLOCKING leak of the audit's §2.1): Excalidraw sends the
+/// copy's frame and children with new ids and the scene's record verbatim,
+/// the fog items left behind. The record says its fog was painted
+/// (`fogged`), so with no item of its own the copy is covered whole: none
+/// of its map, cards or tokens reaches a player; and once its items come
+/// (the window's fix, `of` the copy), it is served as its original.
+#[test]
+fn a_pasted_scene_serves_nothing_until_its_fog_comes() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        let words: &[&str] = &["zqcopymap", "zqcopycard", "zqcopyorc"];
+        let mut record = scene();
+        record["verso"]["scene"]["fogged"] = json!(true);
+        let mut frame = element(&record, "d0");
+        frame["x"] = json!(2000);
+        let pasted = [
+            ("c", frame),
+            (
+                "mc",
+                json!({ "id": "mc", "type": "file", "file": "zqcopymap.png", "x": 2000, "y": 0, "width": 800, "height": 600 }),
+            ),
+            (
+                "cardc",
+                json!({ "id": "cardc", "type": "text", "text": "zqcopycard", "x": 2100, "y": 100, "width": 120, "height": 60 }),
+            ),
+            ("orcc", token("orcc", "Aberta.md", 2650, 450, "zqcopyorc")),
+        ];
+        let mut updates = Vec::new();
+        for (i, (id, n)) in pasted.iter().enumerate() {
+            let mut e = if *id == "c" {
+                n.clone()
+            } else {
+                element(n, &format!("d{}", i + 1))
+            };
+            if *id != "c" {
+                e["frameId"] = json!("c");
+            }
+            updates.push(put(&gm, id, 1, 7, &e));
+        }
+        let u = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let (_, ana, _) = join(&mut m.ana, words).await;
+        for id in ["mc", "cardc", "orcc"] {
+            assert!(ana.element(id).is_none(), "{id} reached her");
+        }
+        for cmd in ["read_text", "read_file_text"] {
+            let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), words).await;
+            assert!(text_of(&read).contains("aberto"), "{cmd}: {read}");
+        }
+        // The window's fix: the original's items brought along, `of` the copy.
+        let mut brought = Vec::new();
+        for (id, mut e) in half() {
+            e["customData"]["verso"]["fog"]["of"] = json!("c");
+            let new = format!("{id}c");
+            e["id"] = json!(new);
+            brought.push(put(&gm, &new, 1, 11, &e));
+        }
+        let u = yrs::merge_updates_v1(brought.iter().map(Vec::as_slice)).unwrap();
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let (_, ana, _) = join(&mut m.ana, &["zqcopymap", "zqcopyorc"]).await;
+        assert!(
+            ana.element("cardc").is_some(),
+            "the copy's clear half is served as its original's"
+        );
+    });
+}

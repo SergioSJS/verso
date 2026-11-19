@@ -63,6 +63,22 @@ pub const OF: &str = "of";
 /// withheld from players, fog or none.
 pub const PLAYERS: &str = "players";
 
+/// A scene whose fog was painted (`verso.scene.fogged: true`, written by
+/// the game master's window with the scene's first fog item, in the same
+/// change). Its items are drawn elements of their own that name the scene,
+/// so a copy of the scene's node (a paste, a duplicate, a copy made in
+/// another app) leaves them behind: a scene so marked with no live item of
+/// its own is covered whole (fails closed; the copy and paste of a scene,
+/// 2026-11-19). Never served to a player (not among
+/// `canvas_scene::PUBLIC_SCENE_KEYS`).
+pub const FOGGED: &str = "fogged";
+
+/// Whether a scene's record says its fog was painted ([`FOGGED`]).
+#[must_use]
+pub fn painted(scene: &Value) -> bool {
+    scene.get(FOGGED).and_then(Value::as_bool) == Some(true)
+}
+
 /// The fog an element carries as an item: its `customData.verso.fog`, or
 /// its own `verso.fog`.
 #[must_use]
@@ -158,7 +174,7 @@ impl super::Fogs {
         if winners.is_empty()
             && scenes
                 .iter()
-                .all(|(_, _, s)| s.get("fog").is_none() && !vision(s))
+                .all(|(_, _, s)| s.get("fog").is_none() && !vision(s) && !painted(s))
         {
             return Self {
                 scenes: Vec::new(),
@@ -199,11 +215,15 @@ impl super::Fogs {
             let read = by_scene.remove(id);
             let start = scene.get("fog");
             let sees = vision(scene);
-            if read.is_none() && start.is_none() && !every && !sees {
+            let marked = painted(scene);
+            if read.is_none() && start.is_none() && !every && !sees && !marked {
                 continue;
             }
             let mut read = read.unwrap_or_default();
-            let whole = every || read.bad || read.numbers > MOST_NUMBERS;
+            // A painted scene with no live item of its own: a copy whose
+            // items stayed behind (fails closed).
+            let orphan = marked && read.items.is_empty() && !read.bad;
+            let whole = every || read.bad || read.numbers > MOST_NUMBERS || orphan;
             let null = Value::Null;
             // Covered whole: a start that is no served fog (`start_of`). A
             // scene with vision and no start begins covered too: out of

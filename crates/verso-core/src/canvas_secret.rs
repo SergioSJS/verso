@@ -357,6 +357,7 @@ fn fog_of(root: &Json, hidden: &mut Hidden, own: &dyn Fn(&str) -> bool) {
             // has no token, so it is covered whole but its node.
             all(v, "scene").any(|s| {
                 all(s, "fog").next().is_some()
+                    || all(s, "fogged").next().is_some()
                     || all(s, "players").next().is_some()
                     || all(s, "vision").next().is_some()
             })
