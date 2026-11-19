@@ -50,8 +50,10 @@ export type HudPlace =
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(v, hi));
 
 /** What the HUD keeps clear of on the stage, in the pane's pixels: its own
- *  token's plate (`own`), and the other tokens and their plates (`others`). */
-export type HudAvoid = { own: ScreenBox | null; others: readonly ScreenBox[] };
+ *  token's plate (`own`), the other tokens and their plates (`others`),
+ *  and the other tokens it must never lie over (`tokens`, the gate of
+ *  2026-11-19: at 50 % its buttons hid the token beside it). */
+export type HudAvoid = { own: ScreenBox | null; others: readonly ScreenBox[]; tokens?: readonly ScreenBox[] };
 
 const meets = (a: ScreenBox, b: ScreenBox, m = 0): boolean => a.left < b.left + b.width + m && a.left + a.width + m > b.left && a.top < b.top + b.height + m && a.top + a.height + m > b.top;
 
@@ -113,6 +115,28 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
     if (lx !== null) ({ x: lx, y: ly } = out(lx, ly, s.left));
     if (rx !== null) ({ x: rx, y: ry } = out(rx, ry, s.right));
   }
+  // A column over another token goes to the other side, beyond the other
+  // column; where that is no clearer, the strip.
+  const near = (avoid.tokens ?? []).filter((o) => meets(o, { left: tok.left - 400, top: tok.top - 400, width: tok.width + 800, height: tok.height + 800 }));
+  const hides = (b: ScreenBox): boolean => near.some((o) => meets(b, o));
+  const colBox = (x: number, y: number, n: number): ScreenBox => ({ left: x, top: y, width: btn, height: colH(n) });
+  if (near.length > 0) {
+    const lHit = lx !== null && hides(colBox(lx, ly, s.left));
+    const rHit = rx !== null && hides(colBox(rx, ry, s.right));
+    if (lHit && rHit) return { mode: "strip" };
+    if (lHit && lx !== null) {
+      const x = rightX + (rx !== null ? btn + g : 0);
+      const y = fitsX(x) ? colY(s.left, x) : null;
+      if (y === null || hides(colBox(x, y, s.left))) return { mode: "strip" };
+      [lx, ly] = [x, y];
+    }
+    if (rHit && rx !== null) {
+      const x = leftX - (lx !== null ? btn + g : 0);
+      const y = fitsX(x) ? colY(s.right, x) : null;
+      if (y === null || hides(colBox(x, y, s.right))) return { mode: "strip" };
+      [rx, ry] = [x, y];
+    }
+  }
   const left = lx !== null ? { x: lx, y: ly } : null;
   const right = rx !== null ? { x: rx, y: ry } : null;
   const cols: ScreenBox[] = [];
@@ -143,10 +167,11 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
     pill = { x, y };
     // Over another token or its plate: slid along its token (its middle
     // still under the pill), above first, then below; else where it was.
-    const clear = (p: ScreenBox): boolean => !avoid.others.some((o) => meets(p, o, 2));
-    if (avoid.others.length > 0 && !clear({ left: x, top: y, width: pw, height: ph })) {
+    const clear = (p: ScreenBox): boolean => !avoid.others.some((o) => meets(p, o, 2)) && !hides(p);
+    const blocks = [...avoid.others, ...near];
+    if (blocks.length > 0 && !clear({ left: x, top: y, width: pw, height: ph })) {
       const m = Math.min(tok.width / 2, 12);
-      const xs = [x, ...avoid.others.flatMap((o) => [o.left - g - pw, o.left + o.width + g])]
+      const xs = [x, ...blocks.flatMap((o) => [o.left - g - pw, o.left + o.width + g])]
         .map((v) => clamp(v, inset, w - inset - pw))
         .filter((v) => v <= cx - m && v + pw >= cx + m)
         .sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
@@ -154,6 +179,7 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
         .flatMap((side) => xs.map((px) => ({ x: px, y: spots(px)[side] })))
         .find((c): c is Pt2 => c.y !== null && clear({ left: c.x, top: c.y, width: pw, height: ph }));
       if (found) pill = found;
+      else if (hides({ left: pill.x, top: pill.y, width: pw, height: ph })) return { mode: "strip" };
     }
   }
   const parts: ScreenBox[] = [...cols];

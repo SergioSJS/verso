@@ -161,7 +161,7 @@ function platesAround(root: HTMLElement, tok: ScreenBox): HudAvoid {
 
 /** The HUD `root` placed round the token whose box on screen is `tok`, in a
  *  pane `w` × `h`: styles written straight on the elements, no React. */
-export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: number, h: number): void {
+export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: number, h: number, tokens: readonly ScreenBox[] = []): void {
   if (!root) return;
   const btn = finger() ? 44 : 32;
   const left = root.querySelector<HTMLElement>(':scope > [data-hud="left"]');
@@ -177,7 +177,7 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
     }
   }
   const sizes: HudSizes = { btn, left: left ? left.querySelectorAll(":scope > .board-token-hud-btn").length : 0, right: right ? right.querySelectorAll(":scope > .board-token-hud-btn").length : 0, pill: ps };
-  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h), platesAround(root, tok)) : ({ mode: "none" } as const);
+  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h), { ...platesAround(root, tok), tokens }) : ({ mode: "none" } as const);
   if (root.dataset["mode"] !== at.mode) root.dataset["mode"] = at.mode;
   if (at.mode !== "ring") {
     root.style.transform = "";

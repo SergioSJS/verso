@@ -744,7 +744,10 @@ export function PlayView(p: PlayViewProps): JSX.Element {
     const t = selRef.current;
     const c = camRef.current;
     if (!t || !c) return;
-    applyHud(hud.current, { left: (t.at.left + c.scrollX) * c.zoom, top: (t.at.top + c.scrollY) * c.zoom, width: t.at.width * c.zoom, height: t.at.height * c.zoom }, size.current.w, size.current.h);
+    const on = (a: { left: number; top: number; width: number; height: number }) => ({ left: (a.left + c.scrollX) * c.zoom, top: (a.top + c.scrollY) * c.zoom, width: a.width * c.zoom, height: a.height * c.zoom });
+    // The other tokens: the HUD never lies over one (the gate of 2026-11-19).
+    const others = toksRef.current.filter((o) => o.el.id !== t.el.id).map((o) => on(o.at));
+    applyHud(hud.current, on(t.at), size.current.w, size.current.h, others);
   }, []);
   useLayoutEffect(placeHudNow, [cam, selTok?.at.left, selTok?.at.top, selTok?.at.width, selTok?.at.height, w, h, placeHudNow]);
   // Placed round where the token is, the HUD moves with its glide, as its

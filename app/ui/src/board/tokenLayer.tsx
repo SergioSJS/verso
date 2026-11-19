@@ -288,12 +288,14 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   const selBox = sel && selToken ? { x: sel.x, y: sel.y, width: sel.width, height: sel.height } : null;
   const selBoxRef = useRef(selBox);
   selBoxRef.current = selBox;
+  /** The other tokens' boxes (board units): the HUD never lies over one. */
+  const othersRef = useRef<readonly { x: number; y: number; width: number; height: number }[]>([]);
   const placeAt = (v: View): void => {
     const el = panelEl.current;
     const b = selBoxRef.current;
     if (!b || v.width <= 0) return;
-    const box = { left: (b.x + v.scrollX) * v.zoom, top: (b.y + v.scrollY) * v.zoom, width: b.width * v.zoom, height: b.height * v.zoom };
-    applyHud(el, box, v.width, v.height);
+    const on = (o: { x: number; y: number; width: number; height: number }) => ({ left: (o.x + v.scrollX) * v.zoom, top: (o.y + v.scrollY) * v.zoom, width: o.width * v.zoom, height: o.height * v.zoom });
+    applyHud(el, on(b), v.width, v.height, othersRef.current.map(on));
   };
   const placeRef = useRef(placeAt);
   placeRef.current = placeAt;
@@ -309,6 +311,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   };
   const tokenPanel = sel && data && selToken ? panelFor(sel.id, { panelRef: (e) => void (panelEl.current = e), onClose: letGo, place: () => view?.current && placeRef.current(view.current) }) : null;
   const list = useMemo(() => tokensOf(elements), [elements]);
+  othersRef.current = useMemo(() => list.filter((t) => t.el.id !== sel?.id).map(({ el }) => ({ x: el.x, y: el.y, width: el.width, height: el.height })), [list, sel?.id]);
   const panel =
     list.length > 0 ? (
       <section className="board-tokens-panel" data-testid="board-tokens-panel">

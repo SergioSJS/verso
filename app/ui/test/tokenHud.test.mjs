@@ -261,3 +261,37 @@ describe("The HUD's words", () => {
     assert.equal(en.more, "More token actions");
   });
 });
+
+// The gate of 2026-11-19 (060-cripta-token-look.png): at 50 % the selected
+// token's round buttons lay over the token beside it. The HUD keeps clear
+// of the other tokens: a column that would cover one goes to the other
+// side; a pill slides or goes below; where nothing round the token is
+// clear (tokens on every side), the slim strip at the pane's foot.
+describe("The token's HUD never hides a neighbouring token", () => {
+  const near = (t, others) => ({ own: null, others: [], tokens: others });
+  test("tokens on every side at 50 %: the strip, nothing over them", () => {
+    const t = tok(700, 400, 32);
+    const others = [tok(732, 400, 32), tok(668, 400, 32), tok(700, 368, 32), tok(700, 432, 32)];
+    const at = placeHud(t, W, H, GM, [], near(t, others));
+    assert.equal(at.mode, "strip");
+  });
+  test("one beside it on the right: that column goes to the left, the ring kept", () => {
+    const t = tok(700, 400, 32);
+    const others = [tok(732, 400, 32)];
+    const at = placeHud(t, W, H, GM, [], near(t, others));
+    assert.equal(at.mode, "ring");
+    for (const r of rects(at, GM)) for (const o of others) assert.equal(overlaps(r, o), false, r.name);
+    for (const r of rects(at, GM)) assert.equal(overlaps(r, t), false, `${r.name} over its own token`);
+  });
+  test("one above it: the pill below, nothing over it", () => {
+    const t = tok(700, 400, 32);
+    const others = [tok(700, 330, 32), tok(600, 340, 32), tok(800, 340, 32)];
+    const at = placeHud(t, W, H, GM, [], near(t, others));
+    assert.equal(at.mode, "ring");
+    for (const r of rects(at, GM)) for (const o of others) assert.equal(overlaps(r, o), false, r.name);
+  });
+  test("none near: as before", () => {
+    const t = tok(700, 400, 32);
+    assert.deepEqual(placeHud(t, W, H, GM, [], near(t, [tok(100, 100, 32)])), placeHud(t, W, H, GM));
+  });
+});
