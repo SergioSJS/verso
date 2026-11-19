@@ -2629,6 +2629,17 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     round it, stays solid** (nothing covered is drawn lighter), what is
     served is unchanged. *Measured*: 0.4–2.3 ms per mask build.
 
+    **As built (the UX review of 2026-11-19, I7): the players' sight seen
+    along the walls.** In solo Preparar *Visão dos jogadores* was on and
+    looked dead. The outline was drawn (its faint tint, and its edge where
+    the range's circle cuts a room), but its edge runs mostly along walls,
+    and the walls' own lines were drawn over it and hid it. The board now
+    draws the players' sight outlined after the walls (`sceneLayer.tsx`,
+    `useVision.tsx` `over`), so its edge lies over the wall's line; a token
+    view's mask stays under them. An e2e reads the orange edge on a wall's
+    own line; the real Cripta in the harness shows it along every wall of
+    the party's rooms.
+
     **As built (the teleport view fixes, 2026-11-18).** "Vendo como" a token
     in Jogar draws only the tokens that token sees (its centre's square in
     the sight shown, never a hidden one, the token itself always;

@@ -180,6 +180,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // And the fog (`useFog.tsx`), under the walls; token vision over the fog.
   const fogDraw = useRef<Fog_["draw"] | null>(null);
   const visionDraw = useRef<Vision_["draw"] | null>(null);
+  const visionOver = useRef<Vision_["over"] | null>(null);
   // The teleport points (ADR 0121 item 21, T14): under the fog for a
   // viewer who does not run the scene, over the walls for one who does.
   const tpDraw = useRef<{ draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; over: boolean } | null>(null);
@@ -214,8 +215,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       c.dataset["drawMs"] = ms.toFixed(2);
       if (tpDraw.current && !tpDraw.current.over) tpDraw.current.draw(ctx, v, dpr);
       fogDraw.current?.(ctx, v, dpr);
-      visionDraw.current?.(ctx, v, dpr);
+      // The players' sight outlined lies over the walls' lines (its edge
+      // runs along them, I7); a token view's mask under them.
+      const over = visionOver.current?.() ?? false;
+      if (!over) visionDraw.current?.(ctx, v, dpr);
       wallsDraw.current?.(ctx, v, dpr);
+      if (over) visionDraw.current?.(ctx, v, dpr);
       if (tpDraw.current?.over) tpDraw.current.draw(ctx, v, dpr);
       const rulers: DrawnRuler[] = [];
       const add = (r: Ruler, color: string): void => {
@@ -445,6 +450,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // the game master's token view, the players' sight, his acts.
   const vision = useVision({ api, host, writable, scenes, selected, data, editing: walls.verb?.on === true || fog.verb?.on === true, ready, paint, doors: walls.played });
   visionDraw.current = vision.draw;
+  visionOver.current = vision.over;
   fogExtra.current = vision.extra;
   // A player's map under fog, as tiles (ADR 0121 item 9, T11b): drawn
   // beneath the cards, the fog's squares over them.

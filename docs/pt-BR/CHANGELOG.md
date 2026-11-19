@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** em Preparar, **Visão dos jogadores** desenha o contorno por cima das linhas das paredes, por onde a borda quase toda passa; por baixo delas ele sumia e o botão parecia não fazer nada.
 - **Corrigido:** com uma ferramenta da mesa ligada (Régua, Paredes, Névoa, Teleporte), a ferramenta de seleção do board não parece mais apertada também: só uma ferramenta parece ativa.
 - **Corrigido:** numa pasta deste computador (jogo solo) pintar a névoa não pergunta mais se deve esconder dos jogadores a figura do mapa, e nenhum aviso fala disso: não há servidor nem jogador. Só se pergunta numa mesa.
 - **Jogar:** uma jogadora da mesa sem token na cena é avisada no palco: "Você não tem token nesta cena: você vê o que o mestre mostra.", com **Ver o board** e, quando o token dela está em outra cena, **Ir ao seu token em Torre**. Antes era uma caixa escura sem palavra.

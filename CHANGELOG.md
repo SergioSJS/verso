@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** in Prepare, **Players' sight** draws its outline over the walls' lines, where its edge mostly runs; under them it was lost and the switch looked as if it did nothing.
 - **Fixed:** with a table tool on (Ruler, Walls, Fog, Teleport), the board's selection tool no longer looks pressed as well: one tool looks active.
 - **Fixed:** in a folder of this computer (solo play) painting fog no longer asks to hide the map's picture from the players, and no chip warns of it: there is no server and no player. It is asked only at a table.
 - **Play:** a table player with no token in the scene is told so on the stage: "You have no token in this scene: you see what the game master shows.", with **See the board** and, when her token is in another scene, **Go to your token in Tower**. It was a dark box with no word.

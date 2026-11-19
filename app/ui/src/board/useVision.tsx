@@ -82,6 +82,11 @@ export type Vision_ = {
   again: () => void;
   /** What the token view shows: Jogar draws only the tokens it sees. */
   sees: Sees | null;
+  /** The players' sight outlined (no token view): the board draws it over
+   *  the walls' lines, where its edge mostly runs (the UX review of
+   *  2026-11-19, I7: under them the edge was lost and the switch looked
+   *  dead); a token view's mask stays under them. */
+  over: () => boolean;
 };
 
 type Picture = { box: Box; cols: number; rows: number; step: number; image: CanvasImageSource };
@@ -440,6 +445,8 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const picsRef = useRef(pics);
   picsRef.current = pics;
   const shapes = view ? NO_SHAPES : outlines.shapes;
+  const outlining = useRef(false);
+  outlining.current = view === null;
   const shapesRef = useRef(shapes);
   shapesRef.current = shapes;
   const painter = useMemo(() => shapesPainter(), []);
@@ -512,7 +519,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   // another token or scene still on its way shows nothing of the tokens but
   // the token itself).
   const sees: Sees | null = viewing && view ? (view.token === viewing.token && view.scene === viewing.scene.id && view.sees ? view.sees : { token: viewing.token, scene: viewing.scene.id, box: viewing.scene.box, cols: 0, rows: 0, step: 0, bits: null }) : null;
-  return { draw, layer, said, extra, chip: bar, viewing: viewing !== null && view !== null, sightToggle, again, sees };
+  return { draw, layer, said, extra, chip: bar, viewing: viewing !== null && view !== null, sightToggle, again, sees, over: () => outlining.current };
 }
 
 /** A ghost: its frozen face faded, a clock for "last seen", the words in
