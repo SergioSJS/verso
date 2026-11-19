@@ -254,7 +254,22 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       }
       return next.size === was.size ? was : next;
     });
+    // A move of hers sent a moment ago, now in another scene: the room's
+    // teleport landed it (whatever the place asked was let go by).
+    const now = performance.now();
+    for (const [id, r] of sentLately.current) {
+      const e = elements.find((x) => x.id === id && !x.isDeleted);
+      if (now - r.t > LANDS_MS || !e) {
+        sentLately.current.delete(id);
+        continue;
+      }
+      if (samePt({ x: e.x, y: e.y }, r.asked) || sceneOfEl(e)?.id === r.scene) continue;
+      sentLately.current.delete(id);
+      landed(id, r.asked, { x: e.x, y: e.y });
+    }
   }, [elements]);
+  /** Her moves sent in the last seconds, by token: the place asked and its scene. */
+  const sentLately = useRef(new Map<string, { asked: Pt; scene: string | undefined; t: number }>());
 
   // ⌘Z's order, and the landings the room made of this window's moves.
   const order = useRef<UndoOrder | null>(null);
@@ -369,6 +384,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: CaptureUpdateAction.NEVER });
     const p = answer(id, asked ?? Promise.resolve<MoveAnswer>("ok"));
     if (replay.kind === "new") {
+      if (!master) sentLately.current.set(id, { asked: { x: dest.x, y: dest.y }, scene: scene?.id, t: performance.now() });
       const n = ++seq.current;
       kept({ id, from: { x: cur.x, y: cur.y }, to: dest, via, judged, seq: n });
       void p.then(
