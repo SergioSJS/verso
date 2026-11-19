@@ -19,6 +19,7 @@ pub mod board_annotate;
 pub mod board_moves;
 pub mod board_scene;
 pub mod board_sight;
+pub mod board_undo;
 pub mod campaign;
 pub mod campaign_cmds;
 pub mod campaign_move;
