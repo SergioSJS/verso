@@ -78,7 +78,7 @@ export function boardVerbs(d: VerbDeps): BoardVerb[] {
     if (d.web) verbs.push({ id: "page", label: s.addPage, icon: ICO.page, run: d.addPage });
     verbs.push({ id: "loose", label: s.looseArrows, icon: ICO.arrow, run: d.toggleLoose, pressed: d.looseOn });
     if (d.hidden) {
-      verbs.push({ id: "new-hidden", label: d.hidden.newItems.label, icon: ICO.lock, run: d.hidden.newItems.toggle, pressed: d.hidden.newItems.on });
+      verbs.push({ id: "new-hidden", label: d.hidden.newItems.label, icon: ICO.eyeOff, run: d.hidden.newItems.toggle, pressed: d.hidden.newItems.on });
       if (d.hidden.showAll) verbs.push({ id: "show-hidden", label: d.hidden.showAll.label, icon: ICO.reader, run: d.hidden.showAll.run });
     }
     if (d.tracing) verbs.push({ id: "tracing", label: d.tracing.label, icon: ICO.trace, run: d.tracing.toggle, pressed: d.tracing.shown });

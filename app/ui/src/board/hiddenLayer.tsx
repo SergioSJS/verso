@@ -4,7 +4,7 @@
 
 // Hiding what is on a board from the players (ADR 0121 step T5): the
 // selection's mark, the game master's "new items hidden" mode (item 6,
-// decided 2026-11-16), "show everything hidden", the lock drawn on a hidden
+// decided 2026-11-16), "show everything hidden", the mark drawn on a hidden
 // drawn element, and the right-click menu's item. The pure parts are in
 // hidden.ts.
 
@@ -23,8 +23,11 @@ import { type Api } from "./view";
 
 type Els = readonly ExcalidrawElement[];
 
-/** A lock with a plus: what is placed from now on is born hidden. */
-const NEW_HIDDEN_ICON = `${ICO.lock}M13 2v3M11.5 3.5h3`;
+/** The eye struck through with a plus: what is placed from now on is born
+ *  hidden. Hidden from the players is the eye struck through everywhere, as
+ *  the token's "Esconder" (the polish round of 2026-11-19; a lock was read
+ *  as "locked"). */
+const NEW_HIDDEN_ICON = `${ICO.eyeOff}M13.5 11.5v4M11.5 13.5h4`;
 const asEl = (e: ExcalidrawElement): El => e as unknown as El;
 
 /** The game master's mode and what it does to the scene sent out. */
@@ -175,7 +178,7 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
   };
   const tools: JSX.Element | null = can ? (
     <span className="board-hidden-tools" onKeyDown={keep}>
-      {own && <ToolButton label={s.hide} title={s.hideTitle} onClick={toggleSelection} icon={ICO.lock} pressed={allHidden} testId="board-tool-hide" />}
+      {own && <ToolButton label={s.hide} title={s.hideTitle} onClick={toggleSelection} icon={ICO.eyeOff} pressed={allHidden} testId="board-tool-hide" />}
       {(!phone || born.on) && <ToolButton label={s.newHidden} title={s.newHiddenTitle} onClick={() => born.set(!born.on)} icon={NEW_HIDDEN_ICON} pressed={born.on} testId="board-tool-new-hidden" />}
       {!phone && count > 0 && <ToolButton label={s.showAll} title={s.showAllTitle} onClick={askShowAll} icon={ICO.reader} testId="board-tool-show-hidden" />}
     </span>
@@ -227,8 +230,8 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
     return () => mo.disconnect();
   }, [container, api]);
 
-  // The lock on a hidden drawn element: a lock and a dashed outline (not
-  // colour alone), and the words for a screen reader.
+  // The mark on a hidden drawn element: the eye struck through and a dashed
+  // outline (not colour alone), and the words for a screen reader.
   const lockedOnes = useMemo(() => (can ? elements.filter((e) => !e.isDeleted && !isNode(e) && canHide(e) && (isHidden(e) || drawnIsSecret(e) || born.memory.born.has(e.id))) : []), [can, elements, born.memory]);
   const place = useCallback(
     (v: ViewNow): void => {
@@ -254,8 +257,8 @@ export function useHiddenUi({ api, host, writable, touched, born, selected, elem
         {lockedOnes.map((e) => (
           <div key={e.id} className="board-hidden-mark" data-id={e.id} title={s.markTitle}>
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
-              <path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7" />
+<path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" />
+              <path d="M3 13 13 3M8 6.2a1.8 1.8 0 0 1 1.8 1.8" />
             </svg>
             <span className="sr-only">{s.mark(e.type === "arrow" || e.type === "line" ? s.things.edge : s.things.drawn)}</span>
           </div>

@@ -52,6 +52,9 @@ export const ICO = {
   back: "M5.5 5.5h7v7h-7zM3.5 10.5v-7h7",
   front: "M3.5 3.5h7v7h-7zM5.5 12.5h7v-7",
   lock: "M3.5 7.5h9v6h-9zM5.5 7.5v-2a2.5 2.5 0 0 1 5 0v2",
+  /** Hidden from the players: the eye struck through, as the token's
+   *  "Esconder" (icons.ts) — one action, one icon (2026-11-19). */
+  eyeOff: "M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4zM3 13 13 3M8 6.2a1.8 1.8 0 0 1 1.8 1.8",
   reader: "M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 9.7a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4z",
   close: "M4 4l8 8M12 4l-8 8",
   menu: "M2.5 4h11M2.5 8h11M2.5 12h11",

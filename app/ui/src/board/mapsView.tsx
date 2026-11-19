@@ -159,15 +159,16 @@ export function MapTiles({ info, host, file, name, rect, strings }: { info: MapI
   );
 }
 
-/** A lock for a card the board's readers do not receive. */
+/** The eye struck through on a card the board's readers do not receive:
+ *  hidden is one icon everywhere (2026-11-19). */
 export function SecretBadge({ node, strings, served }: { node: CanvasNode; strings: MapStrings; served: boolean }): JSX.Element | null {
   if (!isSecret(node)) return null;
   const words = served ? strings.hidden : strings.local;
   return (
     <span className="secret-badge board-secret-badge" title={words} data-testid="board-secret-badge">
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
-        <path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7" />
+        <path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" />
+        <path d="M3 13 13 3M8 6.2a1.8 1.8 0 0 1 1.8 1.8" />
       </svg>
       <span className="sr-only">{words}</span>
     </span>
