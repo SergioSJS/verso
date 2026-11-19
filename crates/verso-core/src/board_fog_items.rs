@@ -208,6 +208,19 @@ impl super::Fogs {
                 _ => read.bad = true,
             }
         }
+        // A copy made outside the window (Obsidian, an older client) keeps
+        // its record verbatim, so it names its original's map: a scene with
+        // no item of its own that names the map of another scene with fog
+        // items is covered whole (fails closed; the gate of 2026-11-19, B2:
+        // a scene painted before its record carried the mark).
+        let mut fogged_maps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (id, _, s) in &scenes {
+            if let Some(map) = s.get("map").and_then(Value::as_str)
+                && by_scene.get(id).is_some_and(|r| !r.items.is_empty() || r.bad)
+            {
+                fogged_maps.entry(map).or_default().push(id);
+            }
+        }
         let mut out = Vec::new();
         for (id, v, scene) in scenes {
             let Some(p) = place_of(v) else { continue };
@@ -216,13 +229,19 @@ impl super::Fogs {
             let start = scene.get("fog");
             let sees = vision(scene);
             let marked = painted(scene);
-            if read.is_none() && start.is_none() && !every && !sees && !marked {
+            let twin = read.as_ref().is_none_or(|r| r.items.is_empty() && !r.bad)
+                && scene
+                    .get("map")
+                    .and_then(Value::as_str)
+                    .and_then(|m| fogged_maps.get(m))
+                    .is_some_and(|ids| ids.iter().any(|o| *o != id));
+            if read.is_none() && start.is_none() && !every && !sees && !marked && !twin {
                 continue;
             }
             let mut read = read.unwrap_or_default();
             // A painted scene with no live item of its own: a copy whose
             // items stayed behind (fails closed).
-            let orphan = marked && read.items.is_empty() && !read.bad;
+            let orphan = (marked || twin) && read.items.is_empty() && !read.bad;
             let whole = every || read.bad || read.numbers > MOST_NUMBERS || orphan;
             let null = Value::Null;
             // Covered whole: a start that is no served fog (`start_of`). A

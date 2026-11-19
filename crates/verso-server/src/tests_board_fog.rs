@@ -651,3 +651,52 @@ fn a_pasted_scene_serves_nothing_until_its_fog_comes() {
         );
     });
 }
+
+/// A scene painted before its record carried the mark (the gate of
+/// 2026-11-19, B2): its items name it, its record has no `fogged`, and a
+/// copy of its node made outside the window (an older client, Obsidian)
+/// comes with neither the mark nor an item. Its record is verbatim, so it
+/// names the original's map: covered whole, nothing of it reaches a player.
+#[test]
+fn a_copy_of_a_scene_painted_before_its_mark_serves_nothing() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        let words: &[&str] = &["zqcopymap", "zqcopycard", "zqcopyorc"];
+        let record = scene();
+        assert!(record["verso"]["scene"].get("fogged").is_none());
+        let mut frame = element(&record, "d0");
+        frame["x"] = json!(2000);
+        let pasted = [
+            ("c", frame),
+            (
+                "mc",
+                json!({ "id": "mc", "type": "file", "file": "zqcopymap.png", "x": 2000, "y": 0, "width": 800, "height": 600 }),
+            ),
+            (
+                "cardc",
+                json!({ "id": "cardc", "type": "text", "text": "zqcopycard", "x": 2100, "y": 100, "width": 120, "height": 60 }),
+            ),
+            ("orcc", token("orcc", "Aberta.md", 2650, 450, "zqcopyorc")),
+        ];
+        let mut updates = Vec::new();
+        for (i, (id, n)) in pasted.iter().enumerate() {
+            let e = if *id == "c" {
+                n.clone()
+            } else {
+                element(n, &format!("d{}", i + 1))
+            };
+            updates.push(put(&gm, id, 1, 7, &e));
+        }
+        let u = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let (_, ana, _) = join(&mut m.ana, words).await;
+        for id in ["mc", "cardc", "orcc"] {
+            assert!(ana.element(id).is_none(), "{id} reached her");
+        }
+        for cmd in ["read_text", "read_file_text"] {
+            let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), words).await;
+            assert!(text_of(&read).contains("aberto"), "{cmd}: {read}");
+        }
+    });
+}

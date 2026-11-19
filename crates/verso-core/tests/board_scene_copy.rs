@@ -172,3 +172,56 @@ fn a_painted_scene_whose_items_are_all_deleted_is_covered() {
         assert!(out.contains("zqcard"), "in {what}: {out}");
     }
 }
+
+/// The gate of 2026-11-19 (B2), a scene painted before its record said so:
+/// its fog items name it, but its record has no mark (`fogged`), and a copy
+/// of its node made outside the window (Obsidian, an older client) has
+/// neither the mark nor an item. The copy's record is verbatim, so it still
+/// names its original's map: a scene with no item of its own that names
+/// the map of a scene with fog items is covered whole (fails closed), with
+/// no change to the file.
+#[test]
+fn a_copy_of_a_scene_painted_before_its_mark_serves_nothing() {
+    let canvas = board(false, &[item("zqfog1", "s", 1, json!(["all", "cover"]))]);
+    for (what, out) in reads(&canvas) {
+        for word in COPY.iter().chain(ORIGINAL.iter()) {
+            assert!(!out.contains(word), "{word} in {what}: {out}");
+        }
+    }
+    let sight = see(&entries_of_canvas(&canvas), &|_| None);
+    for id in ["mc", "cardc", "orcc"] {
+        assert_eq!(sight.class.get(id), Some(&Class::Gone), "{id}");
+    }
+}
+
+/// The same, its original revealed whole: the copy cannot know what its
+/// items were, so it is covered; the original is served as it is.
+#[test]
+fn a_copy_of_a_revealed_scene_painted_before_its_mark_is_covered_too() {
+    let canvas = board(
+        false,
+        &[
+            item("zqfog1", "s", 1, json!(["all", "cover"])),
+            item("zqfog2", "s", 2, json!(["all", "reveal"])),
+        ],
+    );
+    for (what, out) in reads(&canvas) {
+        for word in COPY {
+            assert!(!out.contains(word), "{word} in {what}: {out}");
+        }
+        assert!(out.contains("zqcard"), "the revealed original in {what}: {out}");
+    }
+}
+
+/// Two scenes of their own maps, one painted before its mark and one never
+/// painted: the plain one is served as before (the rule is the map named
+/// twice, never "some scene of the board is painted").
+#[test]
+fn a_plain_scene_beside_one_painted_before_its_mark_is_served_as_before() {
+    let mut canvas = board(false, &[item("zqfog1", "s", 1, json!(["all", "cover"]))]);
+    canvas["nodes"][4]["verso"]["scene"]["map"] = json!("mc");
+    for (what, out) in reads(&canvas) {
+        assert!(out.contains("zqcopycard"), "the plain scene in {what}: {out}");
+        assert!(!out.contains("zqcard\""), "the covered one in {what}: {out}");
+    }
+}

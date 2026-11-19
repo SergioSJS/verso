@@ -773,6 +773,29 @@ export function backgroundOf(doc: CanvasDoc): string | null {
   return typeof b === "string" && /^(#[0-9a-f]{3,8}|[a-z]+)$/i.test(b) && b !== "transparent" ? b : null;
 }
 
+/** The scenes with a live fog item of their own (`customData.verso.fog.of`). */
+function paintedScenes(live: readonly El[]): Set<string> {
+  const out = new Set<string>();
+  for (const e of live) {
+    const v = isRecord(e.customData) ? e.customData["verso"] : undefined;
+    const fog = isRecord(v) ? v["fog"] : undefined;
+    if (isRecord(fog) && typeof fog["of"] === "string") out.add(fog["of"]);
+  }
+  return out;
+}
+
+/** A scene's node with fog items, written with its record's mark
+ *  (`verso.scene.fogged`, fog.ts `FOGGED`) when it has none: a scene painted
+ *  before the mark existed gets it at the next write the window makes
+ *  anyway (never on opening, invariant 7), so that a copy of its node made
+ *  outside the window is covered whole (the gate of 2026-11-19, B2). */
+function markPainted(data: CanvasNode): CanvasNode {
+  const verso = isRecord(data["verso"]) ? data["verso"] : null;
+  const scene = verso && isRecord(verso["scene"]) ? verso["scene"] : null;
+  if (!verso || !scene || scene["fogged"] === true) return { ...data };
+  return { ...data, verso: { ...verso, scene: { ...scene, fogged: true } } };
+}
+
 /** The canvas the board shows, laid over `doc` (its other top-level keys
  *  and `verso`'s other keys kept): nodes in the board's stacking order,
  *  edges, the drawing, and the board's background (`null`: none). */
@@ -780,12 +803,13 @@ export function fromElements(elements: readonly El[], doc: CanvasDoc, background
   const live = elements.filter((e) => !e.isDeleted);
   const byId = new Map(live.map((e) => [e.id, e] as const));
   const nodeIds = new Set(live.filter(isNode).map((e) => e.id));
+  const painted = paintedScenes(live);
   const nodes: CanvasNode[] = [];
   for (const e of live) {
     if (!isNode(e)) continue;
     const data = nodeData(e);
     if (!data) continue;
-    const node: CanvasNode = { ...data };
+    const node: CanvasNode = painted.has(e.id) ? markPainted(data) : { ...data };
     node.id = e.id;
     // What the user moved or resized is written in whole numbers; what is
     // where the file put it keeps the file's value, a fraction included

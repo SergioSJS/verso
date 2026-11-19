@@ -406,3 +406,41 @@ describe("the ruler (ADR 0121 item 3, step T3)", () => {
     }
   });
 });
+
+// A scene painted before its record carried the mark (the gate of
+// 2026-11-19, B2): the window's next write of the board, one it makes
+// anyway, marks every scene with a fog item of its own (`fogged`), so a
+// copy of its node made outside the window is covered whole. A scene with
+// no item is written as it was; reading the board never writes.
+describe("a painted scene's mark, written with the next write", () => {
+  const item = (id, of) => ({ id, type: "rectangle", x: 0, y: 0, width: 8, height: 8, angle: 0, strokeColor: "transparent", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 1, strokeStyle: "solid", roughness: 0, opacity: 0, locked: true, groupIds: [], frameId: null, roundness: null, seed: 1, version: 1, versionNonce: 2, isDeleted: false, boundElements: null, updated: 1, link: null, customData: { verso: { fog: { of, n: 1, op: ["all", "cover"] } } } });
+  const doc = () => ({
+    nodes: [
+      { id: "s", type: "group", x: 0, y: 0, width: 800, height: 600, label: "Cripta", verso: { scene: { version: 1, map: "m" } } },
+      { id: "p", type: "group", x: 1000, y: 0, width: 800, height: 600, label: "Prado", verso: { scene: { version: 1 } } },
+      { id: "m", type: "file", file: "mapa.png", x: 0, y: 0, width: 800, height: 600 },
+    ],
+    edges: [],
+    verso: { version: 1, drawing: [item("f1", "s")] },
+  });
+  const scene = (out, id) => out.nodes.find((n) => n.id === id).verso.scene;
+  test("a scene with an item is marked; one without is not", () => {
+    const d = doc();
+    const out = model.fromElements(model.toElements(d).map((e) => ({ isDeleted: false, ...e })), d);
+    assert.equal(scene(out, "s").fogged, true);
+    assert.equal(scene(out, "p").fogged, undefined);
+    assert.equal(scene(out, "s").map, "m");
+    assert.equal(d.nodes[0].verso.scene.fogged, undefined, "the doc read is never changed");
+  });
+  test("its item deleted, no mark is added", () => {
+    const d = doc();
+    const els = model.toElements(d).map((e) => ({ ...e, isDeleted: e.id === "f1" }));
+    assert.equal(scene(model.fromElements(els, d), "s").fogged, undefined);
+  });
+  test("a scene already marked is written as it was", () => {
+    const d = doc();
+    d.nodes[0].verso.scene.fogged = true;
+    const out = model.fromElements(model.toElements(d).map((e) => ({ isDeleted: false, ...e })), d);
+    assert.deepEqual(scene(out, "s"), { version: 1, map: "m", fogged: true });
+  });
+});
