@@ -1,0 +1,318 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// A scene copied whole: pasted (the same board or another), duplicated
+// (⌘D) or Alt-dragged (ADR 0121, the copy and paste of a scene; the
+// maintainer, 2026-11-19: "copiar e colar uma cena inteira … tem que
+// funcionar"). Excalidraw makes the copy: every element a new id, the
+// scene's record and every `customData` verbatim. One pass, run inside the
+// duplication itself (Excalidraw's `onDuplicate`: the same undo step, the
+// same change sent to the room), makes the copy a scene of its own:
+//
+// - its grid's alignment names ITS map card (the copy of the map), never
+//   the original's — nor, between two imported boards that use the same
+//   ids, the destination's own map;
+// - its teleport points get fresh ids; a pair copied whole stays linked
+//   inside the copy; a point whose pair stayed behind is unlinked, and the
+//   window says so;
+// - its fog comes with it, pointed at the copy (`of`): the items the
+//   clipboard carried (`carryFog`, the copy's own listener), or for a
+//   duplicate the original's items on this board. Pasted from a clipboard
+//   that did not carry them (another app, a cut), the copy is covered
+//   whole and the window says so: a scene is never pasted less covered
+//   than its original;
+// - a fog item copied on its own is refused, with a word: it would paint
+//   the original's scene;
+// - a duplicate (⌘D) or a paste that lands over another frame moves to
+//   the right, beside it; an Alt-drag lands where the pointer lets go;
+// - a map card pasted alone into another scene is offered as that scene's
+//   map.
+//
+// Pure: no DOM, no Excalidraw. The window's hook is `sceneCopyLayer.tsx`.
+
+import { type ItemOp, FOGGED, boundsOf, itemData, itemOf, isFogItem } from "./fog";
+import { type CanvasNode, type El, isMap, nodeData } from "./model";
+import { type Scene, sceneOf, withScene } from "./scene";
+import { pointId } from "./teleportEdit";
+
+/** The key a scene's frame carries in the clipboard only: its fog items
+ *  came with it (`carryFog`). Never kept on the board. */
+export const CARRIED = "versoCarried";
+
+/** The clipboard's MIME type and Excalidraw's word for its contents. */
+export const CLIPBOARD = "excalidraw/clipboard";
+
+/** What the window says after a copy. */
+export type Said = {
+  /** Points whose pair stayed behind, unlinked. */
+  unlinked: number;
+  /** Scenes pasted covered whole (their fog could not come), by name. */
+  covered: string[];
+  /** Fog items copied on their own, refused. */
+  refused: number;
+  /** Map cards pasted alone into a scene that names another map. */
+  offers: { card: string; scene: string; name: string }[];
+  /** The scenes copied, by name. */
+  scenes: string[];
+  /** A line said after the fact (a map card taken as a scene's map). */
+  done?: string;
+};
+
+export type Duplication = {
+  /** Every element after the duplication, the duplicates included. */
+  next: readonly El[];
+  /** Every element before it (no duplicate). */
+  prev: readonly El[];
+  /** A duplicate's id → its original's. */
+  dupToOrig: ReadonlyMap<string, string>;
+  /** The originals by id (the board's own for a duplicate; the clipboard's
+   *  for a paste). */
+  originals: ReadonlyMap<string, El>;
+  /** A new element id. */
+  newId: () => string;
+  random?: () => number;
+  lang?: string;
+  /** An Alt-drag: the copies follow the pointer, never moved aside. */
+  dragging?: boolean;
+};
+
+/** A fog item made for a copy (an element the hook restores). */
+export type Fresh = Partial<El> & { id: string; customData: NonNullable<El["customData"]> };
+
+export type Fixed = { elements: El[]; fresh: Fresh[]; said: Said };
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+type Box = { x: number; y: number; width: number; height: number };
+const boxOf = (e: Box): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
+const meets = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** The gap left between a moved copy and the frame it would overlap. */
+const GAP = 80;
+
+/** The scene a frame is, with its node; null for none. */
+function sceneEl(e: El, lang: string): { node: CanvasNode; scene: Scene } | null {
+  if (e.type !== "frame" || e.isDeleted) return null;
+  const node = nodeData(e);
+  const scene = node ? sceneOf(node, lang) : null;
+  return node && scene ? { node, scene } : null;
+}
+
+/** The fog item an element makes, relative to a frame at (x, y). */
+function freshItem(id: string, of: string, n: number, op: ItemOp, at: { x: number; y: number; width: number; height: number }): Fresh {
+  const b = boundsOf(op) ?? [0, 0, at.width, at.height];
+  const tenth = (v: number): number => Math.round(v * 10) / 10;
+  return {
+    id,
+    type: "rectangle",
+    x: tenth(at.x + b[0]),
+    y: tenth(at.y + b[1]),
+    width: Math.max(1, tenth(b[2] - b[0])),
+    height: Math.max(1, tenth(b[3] - b[1])),
+    strokeColor: "transparent",
+    backgroundColor: "transparent",
+    roughness: 0,
+    opacity: 0,
+    locked: true,
+    customData: itemData(of, n, op),
+  };
+}
+
+/** `customData` without the clipboard's key, the node's id made the element's. */
+function cleanData(e: El): El["customData"] {
+  const cd = e.customData;
+  if (!isRecord(cd)) return cd;
+  const out: Record<string, unknown> = { ...cd };
+  delete out[CARRIED];
+  const c = out["canvas"];
+  if (isRecord(c) && typeof c["id"] === "string" && c["id"] !== e.id) out["canvas"] = { ...c, id: e.id };
+  return out as El["customData"];
+}
+
+/** The duplication made right; null when it holds nothing to change. */
+export function fixDuplicates(d: Duplication): Fixed | null {
+  const lang = d.lang ?? "en";
+  const said: Said = { unlinked: 0, covered: [], refused: 0, offers: [], scenes: [] };
+  const dups = d.next.filter((e) => d.dupToOrig.has(e.id) && !e.isDeleted);
+  if (dups.length === 0) return null;
+  const out = new Map<string, El>();
+  const veto = new Set<string>();
+  const now = (e: El): El => out.get(e.id) ?? e;
+  const put = (e: El, to: Partial<El>): void => {
+    out.set(e.id, { ...now(e), ...to });
+  };
+
+  // Every copy's node names itself, and the clipboard's key goes.
+  for (const e of dups) {
+    const cd = cleanData(e);
+    if (cd !== e.customData) put(e, { customData: cd });
+  }
+
+  // The scenes copied: the duplicate, its original's id, its record.
+  type Copy = { el: El; orig: string; node: CanvasNode; scene: Scene; carried: boolean; items: number };
+  const copies: Copy[] = [];
+  for (const e of dups) {
+    const s = sceneEl(e, lang);
+    if (!s) continue;
+    const orig = d.dupToOrig.get(e.id) as string;
+    const carried = isRecord(e.customData) && e.customData[CARRIED] === true;
+    copies.push({ el: e, orig, node: { ...s.node, id: e.id }, scene: s.scene, carried, items: 0 });
+  }
+  const byOrig = new Map(copies.map((c) => [c.orig, c] as const));
+
+  // Fog items copied: with their scene, pointed at the copy; alone, refused.
+  const maxN = new Map<string, number>();
+  for (const e of dups) {
+    if (!isFogItem(e)) continue;
+    const it = itemOf(e);
+    const c = it ? byOrig.get(it.of) : undefined;
+    if (!it || !c) {
+      veto.add(e.id);
+      said.refused += 1;
+      continue;
+    }
+    c.items += 1;
+    maxN.set(c.el.id, Math.max(maxN.get(c.el.id) ?? 0, it.n));
+    put(e, { customData: { ...(now(e).customData ?? {}), ...itemData(c.el.id, it.n, it.op) } });
+  }
+
+  // Where the copies land: beside what they would cover (not an Alt-drag,
+  // whose copies start where the originals are and follow the pointer).
+  const frames = d.prev.filter((e) => e.type === "frame" && !e.isDeleted).map(boxOf);
+  let dx = 0;
+  if (!d.dragging && copies.length > 0) {
+    for (let i = 0; i < 64; i++) {
+      let move = 0;
+      for (const c of copies) {
+        const b = { ...boxOf(c.el), x: c.el.x + dx };
+        for (const f of frames) if (meets(b, f)) move = Math.max(move, f.x + f.width + GAP - b.x);
+      }
+      if (move <= 0) break;
+      dx += move;
+    }
+  }
+  if (dx !== 0) for (const e of dups) put(e, { x: now(e).x + dx });
+
+  // Teleport points: fresh ids; pairs copied whole relinked; the others
+  // unlinked.
+  const taken = new Set<string>();
+  for (const e of d.prev) {
+    const s = sceneEl(e, lang);
+    const list = s && Array.isArray(s.scene.rest["teleports"]) ? (s.scene.rest["teleports"] as unknown[]) : [];
+    for (const p of list) if (isRecord(p) && typeof p["id"] === "string") taken.add(p["id"]);
+  }
+  const ids = new Map<string, string>();
+  for (const c of copies) {
+    const list = Array.isArray(c.scene.rest["teleports"]) ? (c.scene.rest["teleports"] as unknown[]) : [];
+    for (const p of list) {
+      if (!isRecord(p) || typeof p["id"] !== "string" || ids.has(p["id"])) continue;
+      const id = pointId(taken, d.random);
+      taken.add(id);
+      ids.set(p["id"], id);
+    }
+  }
+
+  const fresh: Fresh[] = [];
+  for (const c of copies) {
+    const rest: Record<string, unknown> = { ...c.scene.rest };
+    if (Array.isArray(rest["teleports"])) {
+      rest["teleports"] = (rest["teleports"] as unknown[]).flatMap((p) => {
+        if (!isRecord(p) || typeof p["id"] !== "string") return [];
+        const q: Record<string, unknown> = { ...p, id: ids.get(p["id"]) ?? p["id"] };
+        if (typeof p["to"] === "string") {
+          const to = ids.get(p["to"]);
+          if (to) q["to"] = to;
+          else {
+            delete q["to"];
+            said.unlinked += 1;
+          }
+        }
+        return [q];
+      });
+    }
+    // The map: the copy of the original's map card, or none.
+    let map = c.scene.map;
+    let anchor = c.scene.anchor;
+    if (map) {
+      const dupMap = dups.find((e) => d.dupToOrig.get(e.id) === map);
+      map = dupMap ? dupMap.id : null;
+      if (!map) anchor = null;
+    }
+    // The fog: carried; or the original's on this board (a duplicate); or
+    // none known (a paste from elsewhere): covered whole.
+    const at = { ...boxOf(c.el), x: c.el.x + dx };
+    // The original is this board's own (a duplicate, or a paste of this
+    // board's element as it still is): never a frame of another board that
+    // happens to share its id (two imports).
+    const original = d.prev.find((e) => e.id === c.orig && e.type === "frame" && !e.isDeleted);
+    const was = d.originals.get(c.orig);
+    const sameBoard = original !== undefined && was !== undefined && original["versionNonce"] === was["versionNonce"] && original["version"] === was["version"] && JSON.stringify(original.customData ?? null) === JSON.stringify(was.customData ?? null);
+    if (!c.carried && c.items === 0) {
+      if (sameBoard) {
+        for (const e of d.prev) {
+          if (e.isDeleted || !isFogItem(e)) continue;
+          const it = itemOf(e);
+          if (!it || it.of !== c.orig) continue;
+          fresh.push(freshItem(d.newId(), c.el.id, it.n, it.op, at));
+          c.items += 1;
+        }
+      } else {
+        fresh.push(freshItem(d.newId(), c.el.id, (maxN.get(c.el.id) ?? 0) + 1, ["all", "cover"], at));
+        c.items += 1;
+        said.covered.push(c.node.label ?? "");
+      }
+    }
+    if (c.items > 0) rest[FOGGED] = true;
+    const node = withScene(c.node, { ...c.scene, map, anchor, rest });
+    put(c.el, { customData: { ...(now(c.el).customData ?? {}), canvas: node } });
+    said.scenes.push(c.node.label ?? "");
+  }
+
+  // A map card pasted alone into another scene: offered as its map.
+  const copied = new Set(copies.map((c) => c.el.id));
+  for (const e of dups) {
+    const n = nodeData(e);
+    const home = e.frameId ?? null;
+    if (!n || !isMap(n) || !home || copied.has(home)) continue;
+    const f = d.prev.find((x) => x.id === home);
+    const s = f ? sceneEl(f, lang) : null;
+    if (s && s.scene.map !== e.id) said.offers.push({ card: e.id, scene: home, name: s.node.label ?? "" });
+  }
+
+  if (out.size === 0 && veto.size === 0 && fresh.length === 0) return null;
+  const elements = d.next.filter((e) => !veto.has(e.id)).map((e) => out.get(e.id) ?? e);
+  return { elements, fresh, said };
+}
+
+/** The clipboard's JSON with the fog of every scene it copies: each scene's
+ *  live items of this board added, and the scene's frame marked
+ *  ([`CARRIED`]) so that the paste knows its fog came. Any other text as it
+ *  is. */
+export function carryFog(json: string, board: readonly El[], lang = "en"): string {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return json;
+  }
+  if (!isRecord(data) || data["type"] !== CLIPBOARD || !Array.isArray(data["elements"])) return json;
+  const els = data["elements"] as El[];
+  const scenes = new Set(els.filter((e) => isRecord(e) && sceneEl(e, lang)).map((e) => e.id));
+  if (scenes.size === 0) return json;
+  const have = new Set(els.map((e) => e.id));
+  const items = board.filter((e) => !e.isDeleted && isFogItem(e) && !have.has(e.id) && scenes.has(itemOf(e)?.of ?? ""));
+  const marked = els.map((e) => (scenes.has(e.id) ? { ...e, customData: { ...(e.customData ?? {}), [CARRIED]: true } } : e));
+  return JSON.stringify({ ...data, elements: [...marked, ...items] });
+}
+
+/** The scene `scene` made to use the card `card` as its map, aligned as
+ *  things lie now (the grid kept where it is). */
+export function asMapOf(frame: El, card: El, lang = "en"): El["customData"] | null {
+  const s = sceneEl(frame, lang);
+  if (!s) return null;
+  const size: [number, number] = [Math.round(frame.width * 1000) / 1000, Math.round(frame.height * 1000) / 1000];
+  const r = (v: number): number => Math.round(v * 1000) / 1000;
+  const box: [number, number, number, number] = [r(card.x - frame.x), r(card.y - frame.y), r(card.width), r(card.height)];
+  const node = withScene({ ...s.node, id: frame.id }, { ...s.scene, map: card.id, anchor: { size, box } });
+  return { ...(frame.customData ?? {}), canvas: node };
+}

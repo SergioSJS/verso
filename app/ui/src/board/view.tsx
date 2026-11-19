@@ -44,6 +44,7 @@ import { MapTools } from "./mapsTools";
 import { useScenes } from "./sceneLayer";
 import { useBorn, useHiddenUi } from "./hiddenLayer";
 import { useTokens } from "./tokenLayer";
+import { useSceneCopy } from "./sceneCopyLayer";
 import { usePlay } from "./playLayer";
 import { tokenHomes } from "./play";
 import { useTokenGuard } from "./tokenGuard";
@@ -1000,6 +1001,7 @@ function Board({
   const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays });
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
   const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick, watch, view: liveRef, phone });
+  const copied = useSceneCopy({ api, container, lang: host.lang, touched });
   const play = usePlay({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, tick, live: liveRef, phone, container, touched, sp: scenes.play, panelFor: tok.panelFor, watch });
   const mapTools = (
     <>
@@ -1312,6 +1314,7 @@ function Board({
             }}
             aiEnabled={false}
             onChange={onChange}
+            onDuplicate={copied.onDuplicate as never}
             onPointerUpdate={host.room ? (p) => host.room?.pointer(p.pointer.x, p.pointer.y, p.pointer.tool, p.button) : undefined}
             theme={dark ? "dark" : "light"}
             viewModeEnabled={(readOnly && !annotating) || asReader !== null}
@@ -1399,6 +1402,7 @@ function Board({
               }} />,
               layerHost,
             )}
+          {copied.notice}
           {asReader !== null && (
             <div className="reader-banner board-reader-banner" role="status" data-testid="board-reader-banner">
               <span>{ms.viewing}</span>

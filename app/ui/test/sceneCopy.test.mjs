@@ -1,0 +1,316 @@
+// A scene copied whole, with no DOM (ADR 0121, the copy and paste of a
+// scene, 2026-11-19): sceneCopy.ts — the pass Excalidraw's `onDuplicate`
+// runs on a paste, a duplicate (⌘D) and an Alt-drag. The copy's grid names
+// its own map card; its teleport points are fresh, pairs copied whole stay
+// linked and the others are unlinked and counted; its fog comes along
+// pointed at it (carried by the clipboard, or the original's on this
+// board), or, when it cannot, the copy is covered whole; a fog item alone
+// is refused and the original's fog never changes; a duplicate lands
+// beside the original; a map card pasted into another scene is offered as
+// its map; and the clipboard carries the scenes' fog (`carryFog`).
+
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/sceneCopy.ts", "src/board/fog.ts", "src/board/scene.ts", "src/board/teleports.ts", "src/board/freshIds.ts", "src/watabou/draw.ts", "src/uvtt/board.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/sceneCopy",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const sc = await import("./.bundles/sceneCopy/board/sceneCopy.mjs");
+const tp = await import("./.bundles/sceneCopy/board/teleports.mjs");
+const fi = await import("./.bundles/sceneCopy/board/freshIds.mjs");
+const uv = await import("./.bundles/sceneCopy/uvtt/board.mjs");
+
+const GRID = { type: "square", size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.35, width: 1 };
+
+const frame = (id, x, scene, label = "Cripta", nodeId = id, extra = {}) => ({
+  id,
+  type: "frame",
+  x,
+  y: 0,
+  width: 500,
+  height: 500,
+  name: label,
+  version: 3,
+  versionNonce: 11,
+  customData: { canvas: { id: nodeId, type: "group", x, y: 0, width: 500, height: 500, label, verso: { scene } }, ...extra },
+});
+const card = (id, x, frameId, file, verso, nodeId = id) => ({
+  id,
+  type: "embeddable",
+  x,
+  y: 0,
+  width: 500,
+  height: 500,
+  frameId,
+  customData: { canvas: { id: nodeId, type: "file", file, x, y: 0, width: 500, height: 500, ...(verso ? { verso } : {}) } },
+});
+const fog = (id, of, n, op) => ({ id, type: "rectangle", x: 0, y: 0, width: 8, height: 8, locked: true, customData: { verso: { fog: { of, n, op } } } });
+
+/** The Cripta at (0, 0): its map, a pair inside (tp-e ↔ tp-f), a stair to
+ *  the Torre (tp-a → tp-b), painted; the Torre at (1000, 0) with tp-b. */
+function board() {
+  const cripta = {
+    version: 1,
+    grid: GRID,
+    map: "wb-map",
+    anchor: { size: [500, 500], box: [0, 0, 500, 500], hash: "ab".repeat(32) },
+    walls: { version: 1, list: [{ id: "w1", line: [0, 250, 500, 250] }] },
+    teleports: [
+      { id: "tp-a", at: [25, 25], to: "tp-b" },
+      { id: "tp-e", at: [75, 75], to: "tp-f", shown: true },
+      { id: "tp-f", at: [425, 425], to: "tp-e", shown: true },
+    ],
+    fogged: true,
+  };
+  const torre = { version: 1, grid: GRID, teleports: [{ id: "tp-b", at: [25, 25], to: "tp-a" }] };
+  return [
+    frame("wb-scene", 0, cripta),
+    card("wb-map", 0, "wb-scene", "Cripta.png", { map: true, locked: true }),
+    frame("torre", 1000, torre, "Torre"),
+    fog("f1", "wb-scene", 1, ["all", "cover"]),
+    fog("f2", "wb-scene", 2, ["rect", "reveal", 0, 0, 250, 250]),
+    fog("f3", "torre", 1, ["all", "cover"]),
+  ];
+}
+
+/** Excalidraw's duplication of `ids` (the frame and its children): new ids,
+ *  every customData verbatim, moved by (dx, dy). */
+function duplicate(prev, ids, dx, dy, originals = prev, rename = (id) => `${id}-copy`) {
+  const dupToOrig = new Map();
+  const dups = originals
+    .filter((e) => ids.includes(e.id))
+    .map((e) => {
+      const id = rename(e.id);
+      dupToOrig.set(id, e.id);
+      return { ...structuredClone(e), id, x: e.x + dx, y: e.y + dy, frameId: e.frameId ? rename(e.frameId) : e.frameId, version: 1, versionNonce: 99 };
+    });
+  return { next: [...prev, ...dups], prev, dupToOrig, originals: new Map(originals.map((e) => [e.id, e])) };
+}
+
+let n = 0;
+const newId = () => `new-${++n}`;
+const seq = () => {
+  let i = 0;
+  return () => [0.1, 0.2, 0.3, 0.4, 0.5, 0.6][i++ % 6];
+};
+const byId = (els, id) => els.find((e) => e.id === id);
+const sceneIn = (el) => el.customData.canvas.verso.scene;
+
+describe("a scene duplicated on its board (⌘D)", () => {
+  const prev = board();
+  const d = duplicate(prev, ["wb-scene", "wb-map"], 10, 10);
+  const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+
+  test("its grid names its own map card, the anchor kept", () => {
+    const s = sceneIn(byId(r.elements, "wb-scene-copy"));
+    assert.equal(s.map, "wb-map-copy");
+    assert.deepEqual(s.anchor.box, [0, 0, 500, 500]);
+    assert.deepEqual(s.walls, sceneIn(byId(prev, "wb-scene")).walls);
+  });
+
+  test("every copied node names itself", () => {
+    assert.equal(byId(r.elements, "wb-scene-copy").customData.canvas.id, "wb-scene-copy");
+    assert.equal(byId(r.elements, "wb-map-copy").customData.canvas.id, "wb-map-copy");
+  });
+
+  test("fresh teleport ids; the pair inside relinked, the stair unlinked and counted", () => {
+    const pts = sceneIn(byId(r.elements, "wb-scene-copy")).teleports;
+    const ids = pts.map((p) => p.id);
+    for (const id of ids) assert.match(id, /^tp-[0-9a-f]{8}$/);
+    for (const old of ["tp-a", "tp-b", "tp-e", "tp-f"]) assert.ok(!ids.includes(old), old);
+    const [a, e, f] = pts;
+    assert.equal(a.to, undefined);
+    assert.equal(e.to, f.id);
+    assert.equal(f.to, e.id);
+    assert.equal(e.shown, true);
+    assert.equal(r.said.unlinked, 1);
+  });
+
+  test("the original's links still land: no id is held twice", () => {
+    const scenes = r.elements
+      .filter((e) => e.type === "frame")
+      .map((e) => ({ id: e.id, rect: [e.x, e.y, e.x + e.width, e.y + e.height], points: tp.pointsOf(sceneIn(e), e.x, e.y) }));
+    const l = tp.landing(scenes, [50, 50, 100, 100]);
+    assert.equal(l?.to, "tp-f", "the original's pair inside");
+    const stair = tp.landing(scenes, [0, 0, 50, 50]);
+    assert.equal(stair?.scene, "torre", "the original's stair");
+  });
+
+  test("its fog comes with it, pointed at the copy; the original's untouched", () => {
+    const items = r.fresh.map((e) => e.customData.verso.fog);
+    assert.deepEqual(items, [
+      { of: "wb-scene-copy", n: 1, op: ["all", "cover"] },
+      { of: "wb-scene-copy", n: 2, op: ["rect", "reveal", 0, 0, 250, 250] },
+    ]);
+    for (const id of ["f1", "f2", "f3"]) assert.equal(byId(r.elements, id), byId(prev, id), id);
+    assert.equal(sceneIn(byId(r.elements, "wb-scene-copy")).fogged, true);
+  });
+
+  test("it lands beside the original, never over it", () => {
+    const c = byId(r.elements, "wb-scene-copy");
+    const m = byId(r.elements, "wb-map-copy");
+    assert.ok(c.x >= 500, `x ${c.x}`);
+    for (const f of prev.filter((e) => e.type === "frame")) {
+      assert.ok(c.x >= f.x + f.width || c.x + c.width <= f.x, `over ${f.id}`);
+    }
+    assert.equal(m.x - c.x, 0, "its map moved with it");
+    for (const it of r.fresh) assert.ok(it.x >= c.x, "its fog items' boxes too");
+  });
+
+  test("the scenes copied are named", () => {
+    assert.deepEqual(r.said.scenes, ["Cripta"]);
+    assert.deepEqual(r.said.covered, []);
+  });
+});
+
+describe("an Alt-drag", () => {
+  test("lands where the pointer lets go", () => {
+    const prev = board();
+    const d = duplicate(prev, ["wb-scene", "wb-map"], 0, 0);
+    const r = sc.fixDuplicates({ ...d, newId, dragging: true, random: seq() });
+    assert.equal(byId(r.elements, "wb-scene-copy").x, 0);
+    assert.equal(r.fresh.length, 2);
+  });
+});
+
+describe("a scene pasted into another board (the maintainer's two Watabou boards)", () => {
+  /** Board B: another import, the same fixed ids, revealed whole. */
+  const other = () => [
+    frame("wb-scene", 0, { version: 1, grid: GRID, map: "wb-map", teleports: [{ id: "tp-a", at: [5, 5] }] }, "Torre de B"),
+    card("wb-map", 0, "wb-scene", "B.png", { map: true }),
+    fog("g1", "wb-scene", 1, ["all", "reveal"]),
+  ];
+  /** A's clipboard as the copy writes it (carryFog). */
+  const clipboard = () => {
+    const a = board();
+    const text = JSON.stringify({ type: sc.CLIPBOARD, elements: a.filter((e) => ["wb-scene", "wb-map"].includes(e.id)) });
+    return JSON.parse(sc.carryFog(text, a)).elements;
+  };
+
+  test("the clipboard carries the scene's fog, its frame marked", () => {
+    const els = clipboard();
+    assert.deepEqual(els.map((e) => e.id), ["wb-scene", "wb-map", "f1", "f2"]);
+    assert.equal(els[0].customData[sc.CARRIED], true);
+  });
+
+  test("its map is its own copy, never B's card of the same id", () => {
+    const prev = other();
+    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 2000, 0, clipboard(), (id) => `p-${id}`);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    const s = sceneIn(byId(r.elements, "p-wb-scene"));
+    assert.equal(s.map, "p-wb-map");
+    assert.equal(byId(r.elements, "p-wb-scene").customData[sc.CARRIED], undefined, "the clipboard's key is not kept");
+    // The fog it carried, pointed at the copy; B's own fog untouched.
+    assert.equal(byId(r.elements, "p-f1").customData.verso.fog.of, "p-wb-scene");
+    assert.equal(byId(r.elements, "p-f2").customData.verso.fog.of, "p-wb-scene");
+    assert.equal(byId(r.elements, "g1"), byId(prev, "g1"));
+    assert.equal(r.fresh.length, 0, "none made: they came");
+    assert.deepEqual(r.said.covered, []);
+    // Its stair's pair stayed in A: unlinked; ids never B's.
+    const ids = s.teleports.map((p) => p.id);
+    assert.ok(!ids.includes("tp-a"));
+    assert.equal(r.said.unlinked, 1);
+  });
+
+  test("from a clipboard that did not carry the fog: covered whole, said", () => {
+    const prev = other();
+    const plain = board().filter((e) => ["wb-scene", "wb-map"].includes(e.id));
+    const d = duplicate(prev, ["wb-scene", "wb-map"], 2000, 0, plain, (id) => `p-${id}`);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.deepEqual(
+      r.fresh.map((e) => e.customData.verso.fog),
+      [{ of: "p-wb-scene", n: 1, op: ["all", "cover"] }],
+      "never B's reveal-all, though B's scene has the same id",
+    );
+    assert.deepEqual(r.said.covered, ["Cripta"]);
+    assert.equal(sceneIn(byId(r.elements, "p-wb-scene")).fogged, true);
+  });
+
+  test("a paste over B's scene moves to its right", () => {
+    const prev = other();
+    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 100, 0, clipboard(), (id) => `p-${id}`);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.ok(byId(r.elements, "p-wb-scene").x >= 500);
+  });
+});
+
+describe("two scenes copied together", () => {
+  test("their stairs stay linked to each other, under fresh ids", () => {
+    const prev = board();
+    const d = duplicate(prev, ["wb-scene", "wb-map", "torre"], 0, 600);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    const a = sceneIn(byId(r.elements, "wb-scene-copy")).teleports[0];
+    const b = sceneIn(byId(r.elements, "torre-copy")).teleports[0];
+    assert.equal(a.to, b.id);
+    assert.equal(b.to, a.id);
+    assert.equal(r.said.unlinked, 0);
+    assert.equal(r.fresh.filter((e) => e.customData.verso.fog.of === "torre-copy").length, 1);
+  });
+});
+
+describe("a fog item alone", () => {
+  test("is refused, and the original's fog never changes", () => {
+    const prev = board();
+    const d = duplicate(prev, ["f2"], 1000, 0);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.equal(byId(r.elements, "f2-copy"), undefined);
+    assert.equal(r.said.refused, 1);
+    assert.deepEqual(r.fresh, []);
+    for (const id of ["f1", "f2", "f3"]) assert.equal(byId(r.elements, id), byId(prev, id));
+  });
+});
+
+describe("a map card pasted alone into another scene", () => {
+  test("is offered as that scene's map", () => {
+    const prev = board();
+    const d = duplicate(prev, ["wb-map"], 1000, 0, prev, (id) => `${id}-copy`);
+    // Excalidraw puts a paste inside the frame under it.
+    d.next = d.next.map((e) => (e.id === "wb-map-copy" ? { ...e, frameId: "torre" } : e));
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.deepEqual(r.said.offers, [{ card: "wb-map-copy", scene: "torre", name: "Torre" }]);
+    const made = sc.asMapOf(byId(prev, "torre"), byId(r.elements, "wb-map-copy"));
+    const s = made.canvas.verso.scene;
+    assert.equal(s.map, "wb-map-copy");
+    assert.deepEqual(s.anchor, { size: [500, 500], box: [0, 0, 500, 500] });
+    assert.deepEqual(s.teleports, sceneIn(byId(prev, "torre")).teleports);
+  });
+});
+
+describe("nothing of a scene", () => {
+  test("a drawn stroke copied: nothing to change", () => {
+    const prev = [...board(), { id: "pen", type: "freedraw", x: 0, y: 0, width: 5, height: 5 }];
+    const d = duplicate(prev, ["pen"], 10, 10);
+    assert.equal(sc.fixDuplicates({ ...d, newId }), null);
+  });
+
+  test("carryFog leaves any other text as it is", () => {
+    assert.equal(sc.carryFog("hello", board()), "hello");
+    const plain = JSON.stringify({ type: sc.CLIPBOARD, elements: [{ id: "pen", type: "freedraw" }] });
+    assert.equal(sc.carryFog(plain, board()), plain);
+  });
+});
+
+describe("an import's ids are its own", () => {
+  test("every id ends in the import's tag, every reference with it", () => {
+    const u = { squares: [4, 3], cell: 50, segments: [[0, 0, 4, 0]], portals: [], lights: [], image: "", imageKind: "png" };
+    const doc = { ...uv.uvttBoard(u, "Gruta", "gruta/gruta.png", null, "pt"), verso: { drawing: [{ id: "uv-1", type: "line", frameId: "uv-scene" }] } };
+    const a = fi.freshIds(doc, fi.importTag(seq()));
+    const b = fi.freshIds(doc, "zz9zz9");
+    const [scene, map] = a.nodes;
+    assert.match(scene.id, /^uv-scene-[0-9a-z]{6}$/);
+    assert.equal(map.id, scene.id.replace("scene", "map"));
+    assert.equal(scene.verso.scene.map, map.id);
+    assert.equal(a.verso.drawing[0].frameId, scene.id);
+    assert.equal(map.file, "gruta/gruta.png");
+    assert.equal(scene.label, "Gruta");
+    assert.notEqual(b.nodes[0].id, scene.id, "two imports, two ids");
+    assert.deepEqual(scene.verso.scene.walls, doc.nodes[0].verso.scene.walls, "the walls' own ids kept");
+  });
+});
