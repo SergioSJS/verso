@@ -11,6 +11,8 @@
 // this returns.
 
 import { CaptureUpdateAction, getSceneVersion, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+/** How a write is kept in the board's history. */
+type Capture = (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction];
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -383,7 +385,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       if (!writable || !down.drag.hasOccurred) return;
       const st = a.getAppState();
       const picked = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
-      if (picked.length > 0) window.setTimeout(() => snap(picked), 0);
+      // Snapped in the drag's own step: one ⌘Z takes both back (the audit
+      // of 2026-11-19: two presses), and a token's drag is one move.
+      if (picked.length > 0) snap(picked, CaptureUpdateAction.EVENTUALLY);
     });
     on(a.getSceneElements(), a.getAppState());
     return () => {
@@ -393,7 +397,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     // `snap` reads the latest scenes through its ref.
   }, [ready, api, host, writable, paint]);
 
-  const snap = (ids: readonly string[]): void => {
+  const snap = (ids: readonly string[], capture: Capture = CaptureUpdateAction.IMMEDIATELY): void => {
     const a = api.current;
     if (!a) return;
     const els = a.getSceneElements();
@@ -419,13 +423,13 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         const to = moved.get(e.id);
         return to ? newElementWith(e, to) : e;
       }),
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      captureUpdate: capture,
     });
   };
 
   // Scenes' nodes written back on their frames: one step of the history,
   // however many (a teleport link changes both its scenes at once).
-  const writeMany = (changed: ReadonlyMap<string, Scene | null>): void => {
+  const writeMany = (changed: ReadonlyMap<string, Scene | null>, capture: Capture = CaptureUpdateAction.IMMEDIATELY): void => {
     const a = api.current;
     if (!a || changed.size === 0) return;
     a.updateScene({
@@ -435,11 +439,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         if (!node) return e;
         return newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: withScene(node, changed.get(e.id) ?? null) } } as never);
       }),
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      captureUpdate: capture,
     });
   };
   // The scene's node written back on its frame.
-  const write = (id: string, scene: Scene | null): void => writeMany(new Map([[id, scene]]));
+  const write = (id: string, scene: Scene | null, capture?: Capture): void => writeMany(new Map([[id, scene]]), capture);
 
   // The walls and doors (ADR 0121 item 7, T8): the game master's editor, and what it draws.
   const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint, watch });
@@ -502,9 +506,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const makeOf = async (frameId: string): Promise<void> => {
     const s0 = (api.current?.getSceneElements() ?? []).find((e) => e.id === frameId);
     if (!s0) return;
-    write(frameId, { grid: defaultGrid(host.lang), map: null, anchor: null, rest: {} });
+    // One step of the history, with the group a picture was wrapped in
+    // (the audit of 2026-11-19: three presses took a scene back).
+    const first: Scene = { grid: defaultGrid(host.lang), map: null, anchor: null, rest: {} };
+    write(frameId, first, CaptureUpdateAction.EVENTUALLY);
     const s = liveOf(frameId);
-    if (s) write(frameId, await anchored(s, s.scene));
+    write(frameId, s ? await anchored(s, s.scene) : first);
     host.status(ss.sceneMade(s?.name ?? ss.untitled));
     setOpen({ id: frameId });
   };
@@ -522,7 +529,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     const at = all.findIndex((e) => e.id === pic.id);
     const next = all.map((e) => (e.id === pic.id ? newElementWith(e, { frameId: id }) : e));
     next.splice(Math.max(0, at), 0, frameEl);
-    a.updateScene({ elements: next, appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    a.updateScene({ elements: next, appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.EVENTUALLY });
     void makeOf(id);
   };
 
