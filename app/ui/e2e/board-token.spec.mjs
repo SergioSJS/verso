@@ -181,6 +181,9 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const ids = await menu.evaluate((m) => [...m.querySelectorAll("[data-testid]")].map((e) => e.dataset.testid));
       expect(ids.filter((i) => ["board-token-panel-settings", "board-token-panel-size-less", "board-token-panel-size-more", "board-token-panel-remove"].includes(i))).toEqual(["board-token-panel-settings", "board-token-panel-size-less", "board-token-panel-size-more", "board-token-panel-remove"]);
       expect(ids[ids.length - 1]).toBe("board-token-panel-remove");
+      // The size row's ＋ stays inside the menu (it stuck out on the Mac, the real-app round of 2026-11-19).
+      const [mb, plus] = [await menu.boundingBox(), await page.getByTestId("board-token-panel-size-more").boundingBox()];
+      expect(plus.x + plus.width).toBeLessThanOrEqual(mb.x + mb.width);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hud-board-menu-${size ? "phone" : "desktop"}.png` });
       await page.getByTestId("board-token-panel-menu").click();
       await expect(menu).toHaveCount(0);

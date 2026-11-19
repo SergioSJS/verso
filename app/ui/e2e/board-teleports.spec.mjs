@@ -213,10 +213,14 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await bySave(async () => [await pointsOf(app, "Cena.canvas", "cripta"), await pointsOf(app, "Cena.canvas", "torre")]).toEqual([null, [{ id: b.id, at: [455, 455] }]]);
       await expect(page.getByTestId("board-tp-count")).toHaveText("1 ponto");
       // The bar's switches: the next link one-way and shown, two places of one scene.
+      const bg = (id) => page.getByTestId(id).evaluate((b) => getComputedStyle(b).backgroundColor);
+      const off = await bg("board-tp-oneway");
       await page.getByTestId("board-tp-oneway").click();
       await page.getByTestId("board-tp-shown").click();
       await expect(page.getByTestId("board-tp-oneway")).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByTestId("board-tp-shown")).toHaveAttribute("aria-pressed", "true");
+      // On looks on (the real-app round of 2026-11-19: on and off read the same but for the icon).
+      expect(await bg("board-tp-oneway")).not.toBe(off);
       await press(page, phone, 105, 105);
       await press(page, phone, 385, 105);
       await expect(said(page)).toHaveText("Dois pontos ligados em Cripta, só ida.");

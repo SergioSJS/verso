@@ -76,6 +76,10 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-edit-btn { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; height: 28px; min-width: 28px; padding: 0 .65rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); white-space: nowrap; }
 .board-edit-btn:hover, .board-edit-chip:hover { background: var(--paper-3); }
 .board-edit-btn.is-danger { color: var(--red, var(--seal)); }
+/* A switch of a tool's bar or balloon (Só ida, Visível aos jogadores, a door
+   open) looks on when it is on, as the table bar's switches do; it read the
+   same on and off but for its icon (the real-app round of 2026-11-19). */
+.board-edit-btn[aria-pressed="true"] { color: var(--seal); background: var(--seal-wash); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
 .board-edit-dots { width: 28px; padding: 0; border-color: transparent; background: transparent; color: var(--ink-2); font-size: 1.05rem; line-height: 1; }
 .board-edit-dots[aria-expanded="true"] { background: var(--paper-3); color: var(--ink); }
 .board-edit-more { position: relative; display: inline-flex; }

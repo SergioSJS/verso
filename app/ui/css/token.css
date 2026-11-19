@@ -90,7 +90,7 @@
 @media (pointer: coarse) { .board-token-dialog .vtt-btn { min-height: 2.75rem; } }
 /* The ⋯ menu, beside its button, away from the token where it fits
    (panelPlace.ts `placeMenu` sets where). */
-.board-token-hud .vtt-menu.board-token-hud-menu { left: var(--hud-mx, calc(100% + 6px)); top: var(--hud-my, 0); bottom: var(--hud-mb, auto); right: auto; width: 14rem; min-width: 0; max-width: calc(100vw - 16px); }
+.board-token-hud .vtt-menu.board-token-hud-menu { left: var(--hud-mx, calc(100% + 6px)); top: var(--hud-my, 0); bottom: var(--hud-mb, auto); right: auto; width: 15.5rem; min-width: 0; max-width: calc(100vw - 16px); }
 .board-token-hud-name { font-weight: 650; color: var(--ink) !important; overflow-wrap: anywhere; }
 .vtt-menu-item.is-danger { color: oklch(52% 0.17 28); }
 .board-token-hud-size { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: .3rem; padding: .2rem .35rem .2rem .6rem; font: .85rem var(--ui); }
