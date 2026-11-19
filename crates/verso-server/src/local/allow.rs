@@ -363,6 +363,10 @@ pub const REFUSED: &[&str] = &[
     "recent_folders",
     "cli_status",
     "open_devtools",
+    // Which device turned the Mac's last wheel (app/src-tauri/src/wheel.rs):
+    // the desktop host's own event, never a phone's; the web bridge answers
+    // it in the page.
+    "wheel_precise",
     // The desktop's own menu (the Mac bar, and the in-window menu of Windows
     // and Linux): it acts on this window, and a phone has none.
     "set_menu_commands",
