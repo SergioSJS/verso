@@ -11,6 +11,17 @@
 
 import { test, expect } from "./fixtures.mjs";
 
+/** The scene's chip in the bar (`testId`) on `id`: a press opens its menu,
+ *  a press on the scene chooses it (a bare select before 2026-11-19).
+ *  Nothing when it is already on it. */
+async function pickScene(page, id, testId = "board-play-scene") {
+  const pick = page.locator(`[data-testid='${testId}']:visible`);
+  if ((await pick.getAttribute("data-value")) === id) return;
+  await pick.click();
+  await page.getByTestId(`${testId}-${id}`).click();
+  await expect(pick).toHaveAttribute("data-value", id);
+}
+
 const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
 const scene = (id, label, x) => ({ id, type: "group", label, x, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, grid: GRID } } });
 const token = (id, file, x, name) => ({ id, type: "file", file, x, y: 140, width: 70, height: 70, verso: { token: { size: 1, name } } });
@@ -74,7 +85,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
     test("with her token in another scene the line takes her there; with it here, there is no line", async ({ app, page }) => {
       await furnish(app, [scene("cripta", "Cripta", 0), scene("torre", "Torre", 2000), token("g1", "Mundo/Goblin.md", 140, "Goblin"), token("t1", "Mundo/Heroina.md", 2140, "Heroína")]);
       // In the Cripta she has none.
-      if ((await page.getByTestId("board-play").getAttribute("data-scene")) !== "cripta") await page.getByTestId("board-play-scene").selectOption("cripta");
+      if ((await page.getByTestId("board-play").getAttribute("data-scene")) !== "cripta") await pickScene(page, "cripta");
       await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
       const alone = page.getByTestId("board-play-alone");
       await expect(alone).toBeVisible();

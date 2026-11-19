@@ -6,8 +6,9 @@
 // maintainer's word of 2026-11-18, "faz mais sentido serem apenas ícones
 // com hover rápido mostrando o que é"): one row docked above the board's
 // canvas and Play's stage alike, in the same place and order in both
-// modes, for the scene nearest the view's middle (a menu when the board
-// has several). Icons only, each with its name as a tooltip after 200 ms
+// modes, for the scene nearest the view's middle (when the board has
+// several, its name is a chip that opens their menu, as ⋯ does: the bar's
+// own look, never the system's bare select, 2026-11-19). Icons only, each with its name as a tooltip after 200 ms
 // (barTip.tsx) and as its accessible name, in four groups with a divider
 // between them (barModel.ts):
 //   mode     ▶ Jogar · ✎ Preparar (a player: Ver o board), one switch
@@ -107,6 +108,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const [shown, setShown] = useState(Infinity);
   const [menu, setMenu] = useState(false);
   const [whereOpen, setWhereOpen] = useState(false);
+  const [scenesOpen, setScenesOpen] = useState(false);
   // The where line's form: its widest that fits (whereModel.ts).
   const [form, setForm] = useState<WhereForm>("full");
   const whereBox = useRef<HTMLSpanElement>(null);
@@ -203,6 +205,11 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   if (own.length > 0) items.push(...(items.length > 0 ? [sep("own-sep")] : []), ...own);
   if (zooms.length > 0) items.push(...(items.length > 0 ? [sep("zoom-sep")] : []), ...zooms);
 
+  // The scenes' menu: each a choice, the one shown checked.
+  const sceneId = play ? "board-play-scene" : "board-scene-bar-scene";
+  const sceneName = p.scenes.find((s) => s.id === p.scene)?.name ?? p.title;
+  const sceneItems: MenuItem[] = p.scenes.map((s) => ({ id: `scene-${s.id}`, label: s.name, run: () => p.onScene(s.id), checked: s.id === p.scene, testId: `${sceneId}-${s.id}` }));
+
   const stateOf = (e: BarEntry): string | undefined => (e.group === "toggles" ? (e.id === "pause" ? (e.pressed ? ps.statePaused : ps.stateRunning) : e.pressed ? on : off) : undefined);
   const button = (e: BarEntry): JSX.Element => (
     <button
@@ -226,16 +233,26 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   return (
     <div className={`board-play-bar board-table-bar is-${p.mode}${narrow ? " is-narrow" : ""}${p.className ? ` ${p.className}` : ""}`} ref={bar} role="toolbar" aria-label={p.title} data-testid={p.testId} data-shown={row.length} data-rest={rest.length}>
       {p.scenes.length > 1 ? (
-        <label className="board-play-scenes">
-          <span className="sr-only">{ps.scene}</span>
-          <select value={p.scene} onChange={(e) => p.onScene(e.target.value)} data-testid={play ? "board-play-scene" : "board-scene-bar-scene"}>
-            {p.scenes.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <BarMore
+          ps={ps}
+          items={sceneItems}
+          open={scenesOpen}
+          setOpen={setScenesOpen}
+          sheet={p.sheet === true}
+          testId={sceneId}
+          tip={bind("scene", ps.scene, sceneName)}
+          label={`${ps.scene}: ${sceneName}`}
+          menuLabel={ps.scene}
+          className="board-play-scenes"
+          divider={false}
+          value={p.scene}
+          trigger={
+            <>
+              <span className="board-play-scene-name">{sceneName}</span>
+              <Ico name="chevronDown" />
+            </>
+          }
+        />
       ) : (
         <h2 className="board-play-title">{p.title}</h2>
       )}
@@ -291,15 +308,19 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   );
 }
 
+/** The items of a menu the arrows walk: actions and choices. */
+const ITEMS = '[role="menuitem"], [role="menuitemradio"]';
+
 /** ⋯ (or the where chip, `trigger`): a menu under it, or a sheet at the
  *  foot on a phone. Esc or a press outside closes it; the focus goes back
  *  to its button. */
-function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label, menuLabel, className, divider = true }: { ps: PlayStrings; items: readonly MenuItem[]; open: boolean; setOpen: (v: boolean) => void; sheet: boolean; testId: string; tip: ReturnType<ReturnType<typeof useBarTip>["bind"]>; trigger?: ReactNode; label?: string; menuLabel?: string; className?: string; divider?: boolean }): JSX.Element {
+function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label, menuLabel, className, divider = true, value }: { ps: PlayStrings; items: readonly MenuItem[]; open: boolean; setOpen: (v: boolean) => void; sheet: boolean; testId: string; tip: ReturnType<ReturnType<typeof useBarTip>["bind"]>; trigger?: ReactNode; label?: string; menuLabel?: string; className?: string; divider?: boolean; value?: string }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
-    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    // A menu of choices opens on the one chosen, as a select does.
+    (box.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? box.current?.querySelector<HTMLElement>(ITEMS))?.focus();
     const away = (e: PointerEvent): void => {
       if (box.current && !box.current.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -320,14 +341,14 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const all = Array.from(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    const all = Array.from(box.current?.querySelectorAll<HTMLElement>(ITEMS) ?? []);
     const at = all.indexOf(document.activeElement as HTMLElement);
     all[(at + step + all.length) % all.length]?.focus();
   };
   return (
     <span className={`tbar-slot tbar-more-wrap${className ? ` ${className}` : ""}`} onKeyDown={onKey}>
       {divider && <span className="tbar-div" aria-hidden="true" />}
-      <button ref={button} type="button" className={`tbar-btn ${trigger ? "is-chip" : "is-more"}`} aria-label={label ?? ps.more} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={testId} {...tip}>
+      <button ref={button} type="button" className={`tbar-btn ${trigger ? "is-chip" : "is-more"}`} aria-label={label ?? ps.more} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={testId} data-value={value} {...tip}>
         {trigger ?? <Ico name="more" />}
       </button>
       {open && (
@@ -345,8 +366,9 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
                 <button
                   key={it.id}
                   type="button"
-                  role="menuitem"
+                  role={it.checked === undefined ? "menuitem" : "menuitemradio"}
                   className="vtt-menu-item"
+                  aria-checked={it.checked}
                   aria-pressed={it.pressed}
                   aria-disabled={it.disabled ? true : undefined}
                   title={it.title}
@@ -355,7 +377,9 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
                   onClick={() => {
                     // A disabled icon behind ⋯ stays reachable by the arrows, and does nothing.
                     if (it.disabled) return;
-                    setOpen(false);
+                    // A choice made: the focus back on its chip, as a select keeps it.
+                    if (it.checked === undefined) setOpen(false);
+                    else close();
                     it.run();
                   }}
                 >

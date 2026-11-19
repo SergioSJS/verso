@@ -29,6 +29,9 @@
 .vtt-menu-item { display: flex; align-items: center; gap: .55rem; min-height: 2.25rem; padding: .3rem .6rem; border: 0; border-radius: 6px; background: none; color: var(--ink); font: .85rem var(--ui); text-align: left; cursor: pointer; }
 .vtt-menu-item:hover, .vtt-menu-item:focus-visible { background: var(--paper-3, var(--paper-2)); outline: none; }
 .vtt-menu-item[aria-pressed="true"] { color: var(--seal); }
+/* A choice of a menu (the scene shown): checked, with its mark at the end. */
+.vtt-menu-item[aria-checked="true"] { color: var(--seal); font-weight: 600; }
+.vtt-menu-item[aria-checked="true"]::after { content: "✓"; margin-left: auto; padding-left: .6rem; }
 .vtt-menu-note { margin: 0; padding: .35rem .6rem .45rem; color: var(--ink-3); font: .78rem var(--ui); border-bottom: 1px solid var(--hair); margin-bottom: .2rem; }
 @media (pointer: coarse) {
   .vtt-btn { min-height: 2.75rem; min-width: 2.75rem; }
@@ -119,11 +122,11 @@
    (playBar.tsx picks words, icons, or four and "Mais" by the pane's width). */
 .board-table-bar { position: relative; z-index: 34; flex: none; height: 2.75rem; box-sizing: border-box; padding: 0 .6rem; gap: .35rem; }
 .board-table-bar .board-play-title { flex: 0 1 auto; min-width: 4rem; font-size: .98rem; }
-.board-table-bar .board-play-scenes select { min-height: 2rem; max-width: 14rem; }
+.board-table-bar .board-play-scenes .tbar-btn.is-chip { max-width: 14rem; }
 .board-table-bar .board-play-acts { flex: none; }
 .board-table-bar .board-play-title { flex: 1 1 auto; min-width: 2.5rem; }
 .board-table-bar.is-prepare .vtt-btn { min-height: 2rem; }
-@media (pointer: coarse) { .board-table-bar { height: 3.4rem; } .board-table-bar .board-play-scenes select { min-height: 2.75rem; } }
+@media (pointer: coarse) { .board-table-bar { height: 3.4rem; } }
 .vtt-menu-sep { margin: .25rem .2rem; border: 0; border-top: 1px solid var(--hair); }
 /* A player on a phone: the bar floats over the stage's top right, the map
    starts under the tabs (the gate's D9); the tab already names the board. */

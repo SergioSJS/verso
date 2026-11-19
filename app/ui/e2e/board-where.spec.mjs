@@ -54,6 +54,17 @@ async function furnish(app, query) {
   });
 }
 
+/** The scene's chip in the bar (`testId`) on `id`: a press opens its menu,
+ *  a press on the scene chooses it (a bare select before 2026-11-19).
+ *  Nothing when it is already on it. */
+async function pickScene(page, id, testId = "board-play-scene") {
+  const pick = page.locator(`[data-testid='${testId}']:visible`);
+  if ((await pick.getAttribute("data-value")) === id) return;
+  await pick.click();
+  await page.getByTestId(`${testId}-${id}`).click();
+  await expect(pick).toHaveAttribute("data-value", id);
+}
+
 async function openBoard(app, name) {
   await app.quickOpen(name);
   await app.boardReady();
@@ -76,12 +87,58 @@ const PEOPLE = [
 ];
 const calls = (page) => page.evaluate(() => window.__harness.where.calls.map((c) => ({ board: c.board, scene: c.scene, who: c.who, rect: c.rect !== null })));
 
+// The Windows round of 2026-11-19: the scene's menu in Jogar's bar was the
+// system's bare select ("Torre"), unlike every other control of the bar. It
+// is the bar's own chip and menu, as ⋯ is, first in the bar on every size,
+// and works by keyboard as the select did.
+test("the scene's menu in the bar is the bar's own chip, by pointer and by keyboard", async ({ app, page }) => {
+  await furnish(app, "?vault=empty&table=owner");
+  await openBoard(app, "Cena");
+  await page.getByTestId("board-scene-bar-play").click();
+  const bar = page.getByTestId("board-play-bar");
+  await expect(bar).toBeVisible();
+  await expect(bar.locator("select")).toHaveCount(0);
+  const pick = page.getByTestId("board-play-scene");
+  // The bar's own look: the chip of the where line, and first in the bar.
+  await expect(pick).toHaveClass(/\btbar-btn\b.*\bis-chip\b/);
+  expect(await bar.evaluate((b) => b.firstElementChild?.contains(b.querySelector("[data-testid='board-play-scene']")))).toBe(true);
+  await pickScene(page, "cripta");
+  await expect(pick).toHaveAccessibleName("Cena: Cripta");
+  await expect(pick).toHaveAttribute("aria-haspopup", "menu");
+  await expect(pick).toHaveAttribute("aria-expanded", "false");
+  // By keyboard: Enter opens on the scene shown, the arrows walk, Enter chooses.
+  await pick.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByTestId("board-play-scene-menu");
+  await expect(menu).toHaveAttribute("role", "menu");
+  await expect(menu).toHaveAccessibleName("Cena");
+  const cripta = menu.getByRole("menuitemradio", { name: "Cripta" });
+  await expect(cripta).toBeFocused();
+  await expect(cripta).toHaveAttribute("aria-checked", "true");
+  await expect(menu.getByRole("menuitemradio", { name: "Torre" })).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitemradio", { name: "Torre" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(pick).toHaveAttribute("data-value", "torre");
+  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
+  await expect(pick).toHaveAccessibleName("Cena: Torre");
+  await expect(pick).toBeFocused();
+  // Esc closes it with nothing chosen, the focus back on the chip.
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(pick).toBeFocused();
+  await expect(pick).toHaveAttribute("data-value", "torre");
+});
+
 test("the game master sees where everyone is, live, goes there, and calls", async ({ app, page }) => {
   await furnish(app, "?vault=empty&table=owner");
   await openBoard(app, "Cena");
   await page.getByTestId("board-scene-bar-play").click();
   await expect(page.getByTestId("board-play")).toBeVisible();
-  await page.getByTestId("board-play-scene").selectOption("cripta");
+  await pickScene(page, "cripta");
   // Nobody listed yet: the line says so.
   await expect(page.getByTestId("board-play-where-here")).toHaveText("Nesta cena: ninguém");
   await page.evaluate((p) => window.__harness.where.told(p, "Mundo"), PEOPLE);
@@ -124,7 +181,7 @@ test("a token's ⋯ calls the players who edit its note to its scene", async ({ 
   await furnish(app, "?vault=empty&table=owner");
   await openBoard(app, "Cena");
   await page.getByTestId("board-scene-bar-play").click();
-  await page.getByTestId("board-play-scene").selectOption("torre");
+  await pickScene(page, "torre");
   const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
   await expect(tok).toBeVisible();
   const b = await tok.boundingBox();
@@ -140,7 +197,7 @@ test("a player's window says where it plays, and the call opens the scene with a
   await openBoard(app, "Cena");
   // A table player lands in Play; her window says which scene.
   await expect(page.getByTestId("board-play")).toBeVisible();
-  const scene = await page.getByTestId("board-play-scene").inputValue();
+  const scene = await page.getByTestId("board-play-scene").getAttribute("data-value");
   const start = { table: "Mundo", board: "Mundo/Cena.canvas", scene };
   await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual(start);
   // No list, no calls for her.
@@ -157,7 +214,7 @@ test("a player's window says where it plays, and the call opens the scene with a
   await expect(page.getByTestId("board-called-dismiss")).not.toHaveText("×");
   // Back: the board and scene she was in.
   await page.getByTestId("board-called-back").click();
-  await expect(page.locator("[data-testid='board-play-scene']:visible")).toHaveValue(scene);
+  await expect(page.locator("[data-testid='board-play-scene']:visible")).toHaveAttribute("data-value", scene);
   await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual(start);
 });
 
@@ -172,12 +229,12 @@ test("a player's window out of Play says the scene its bar names: the game maste
   await expect(page.getByTestId("board-play")).toHaveCount(0);
   const bar = page.getByTestId("board-scene-bar-scene");
   await expect(bar).toBeVisible();
-  const named = await bar.inputValue();
+  const named = await bar.getAttribute("data-value");
   expect(named).not.toBe("");
   await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual({ table: "Mundo", board: "Mundo/Cena.canvas", scene: named });
   // The bar on another scene: the window says so.
   const other = named === "cripta" ? "torre" : "cripta";
-  await bar.selectOption(other);
+  await pickScene(page, other, "board-scene-bar-scene");
   await expect.poll(() => page.evaluate(() => window.__harness.where.said.at(-1))).toEqual({ table: "Mundo", board: "Mundo/Cena.canvas", scene: other });
 });
 
@@ -185,7 +242,7 @@ test("the game master's line: a player on his board and scene is in this scene, 
   await furnish(app, "?vault=empty&table=owner");
   await openBoard(app, "Cena");
   await page.getByTestId("board-scene-bar-play").click();
-  await page.getByTestId("board-play-scene").selectOption("cripta");
+  await pickScene(page, "cripta");
   await page.evaluate(() => window.__harness.where.told([{ by_id: "acc-ana", name: "Ana", board: "Mundo/Cena.canvas", scene: "cripta" }], "Mundo"));
   await expect(page.getByTestId("board-play-where-here")).toHaveText("Nesta cena: Ana");
   await expect(page.getByTestId("board-play-where-else")).toHaveCount(0);
@@ -229,7 +286,7 @@ test("at 1500 px with the Table panel open the line keeps every name: icons for 
   await openBoard(app, "Cena");
   await page.getByTestId("board-scene-bar-play").click();
   await expect(page.getByTestId("board-play")).toBeVisible();
-  await page.getByTestId("board-play-scene").selectOption("cripta");
+  await pickScene(page, "cripta");
   await page.evaluate((p) => window.__harness.where.told(p, "Mundo"), PEOPLE);
   // The panel put away: every word fits.
   await page.evaluate(() => document.body.classList.add("no-right"));
@@ -265,7 +322,7 @@ test.describe("on a phone", () => {
     await page.locator(".pane.focused .phone-title").click();
     await page.locator('.phone-sheet-board [data-verb="play"]').click();
     await expect(page.getByTestId("board-play")).toBeVisible();
-    await page.getByTestId("board-play-scene").selectOption("cripta");
+    await pickScene(page, "cripta");
     await page.evaluate((p) => window.__harness.where.told(p, "Mundo"), PEOPLE);
     await expect(page.getByTestId("board-play-where")).toHaveCount(0);
     const chip = page.getByTestId("board-play-where-chip");

@@ -9,7 +9,6 @@
 .board-play-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; padding: .4rem .6rem; border-bottom: 1px solid var(--hair); background: var(--paper); }
 .board-play-title { margin: 0; font-family: var(--display); font-size: 1.05rem; color: var(--heading-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
 .board-play-spacer { flex: 1 1 0; }
-.board-play-scenes select { min-height: 2.75rem; max-width: 12rem; }
 .board-play-btn { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
 .board-play-btn svg { width: 1.2rem; height: 1.2rem; }
 .board-play-btn:hover { border-color: var(--ink-3); }

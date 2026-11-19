@@ -80,7 +80,13 @@ body:has(> .bar-tip) .board-play-help { visibility: hidden; }
 @media (pointer: coarse) { .tbar-btn.is-chip { width: auto; } }
 /* A phone's bar: the scene's menu yields before an icon goes behind ⋯. */
 .board-table-bar.is-narrow .board-play-scenes { flex: 0 1 auto; min-width: 4.5rem; }
-.board-table-bar.is-narrow .board-play-scenes select { width: 100%; min-width: 0; }
+.board-table-bar.is-narrow .board-play-scenes .tbar-btn.is-chip { max-width: 100%; }
+/* The scene's chip: its name cut with an ellipsis before the chip outgrows
+   its room; its menu opens under it, from its left edge. */
+.board-play-scenes { min-width: 0; }
+.board-play-scenes .tbar-btn.is-chip { min-width: 0; }
+.board-play-scene-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.board-play-scenes .tbar-menu:not(.is-sheet) { left: 0; right: auto; }
 .board-table-bar.is-narrow .board-play-where-wrap { margin-left: 0; }
 /* In the chip's list a name out of any scene is said like the others, not as a heading. */
 .board-play-where-wrap .vtt-menu-note[data-testid^="board-play-where-item-"] { border-bottom: 0; margin: 0; padding: .35rem .6rem .35rem 2.15rem; color: var(--ink-3); font-size: .85rem; }
