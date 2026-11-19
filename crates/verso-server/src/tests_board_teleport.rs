@@ -630,3 +630,34 @@ fn a_shown_point_out_of_her_sight_reaches_her_on_no_path() {
         assert!(hall.contains("zqfar-east"), "{hall}");
     });
 }
+
+/// The gate of 2026-11-19 (I2), through the room: her token's box is not
+/// one cell of its scene (100 in a hall of 70: teleported before the size
+/// in cells); her window sets it down at one cell on a plain move. Taken,
+/// for the room and the game master; the size alone of any other is not.
+#[test]
+fn her_plain_move_of_a_token_of_the_wrong_size_is_taken_at_one_cell() {
+    crate::tests::block_on(async {
+        let mut all = nodes(&Value::Null);
+        let t = all.iter_mut().find(|n| n["id"] == "t-ana").unwrap();
+        for (k, v) in [("x", 420), ("y", 560), ("width", 100), ("height", 100)] {
+            t[k] = json!(v);
+        }
+        let (mut m, gm) = staged_with(all).await;
+        let (_, c, _) = join(&mut m.ana, LEAKS).await;
+        let mut e = c.element("t-ana").unwrap();
+        assert_eq!(boxed(&e), [420, 560, 100, 100]);
+        for (k, v) in [("x", 490), ("y", 560), ("width", 70), ("height", 70)] {
+            e[k] = json!(v);
+        }
+        let u = put(&c.doc, "t-ana", 2, 42, &e);
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&c.doc, 2).as_slice()]).unwrap();
+        let (got, _) = send(&mut m.ana, &u, LEAKS).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let _ = gm_at(&mut m, &gm).await;
+        assert_eq!(
+            boxed(&collab_board::elements(&gm)["t-ana"]),
+            [490, 560, 70, 70]
+        );
+    });
+}
