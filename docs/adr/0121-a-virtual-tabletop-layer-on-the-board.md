@@ -3879,6 +3879,55 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     the server (`tests_board_fog.rs`: her shadow, `read_text`,
     `read_file_text`, then served as the original once the items come).
 
+    **As built (undo of a token's move, decided 2026-11-19).**
+    `[DECIDED 2026-11-19]` The maintainer: *"ctrl+z deveria desfazer
+    movimento de token também, mesmo no modo Jogar"*. Each window's
+    ⌘Z/Ctrl+Z (⇧⌘Z, ⌃Y to redo) undoes **its own** last token move — by
+    keys, drag or Alt-drag, in Preparar and in Jogar — and never another
+    person's. At a table a player's undo is a move back to the previous
+    square, judged by the room like any move: refused, with words, if a door
+    shut since or the scene is paused. The explored memory is not taken
+    back (an undo is a move; it only adds). A teleport's undo brings the
+    token back across scenes. Built so: the window keeps its accepted moves
+    (the room's "ok", or at once where the window judges) **out of
+    Excalidraw's history**, in one order with the board's own steps
+    (`app/ui/src/board/undoOrder.ts`, pure, `test/undoOrder.test.mjs`); ⌘Z
+    takes the newest step back. A move whose token is no longer where this
+    window left it (someone else moved it since) is dropped, so an undo
+    never writes a mixed square (the audit's case: the game master's x on
+    her y). A token's drag on the board leaves Excalidraw's history as a
+    move of its own, its snap folded into the same step
+    (`boardHistory.ts` reaches Excalidraw's `history` and `actionManager`
+    through its App, every read checked; nothing found, the board's own
+    keys run as before). The game master's judged Jogar move is judged back
+    in his window (from the point square for a teleport); his free moves
+    (Preparar, Alt, *Mover livre*) go back freely; an undo never fires a
+    point. A player's undo goes to the room as her move plus the fact
+    `back:<client>` (`boardRoom.ts`); the server
+    (`crates/verso-server/src/board_undo.rs`) keeps, in memory per room,
+    each table player's last accepted move of a token and takes a flagged
+    move as its undo only when it is hers, the token's version is unchanged
+    and the move is its exact reverse: same-scene, judged by `judge_move`;
+    after a teleport, refused BLOCKED if she no longer sees the scene left,
+    PAUSED if either scene is paused, else judged from the point square;
+    never fires a point. Any other flagged move is a plain move; every
+    refusal carries a plain move's words (no leak of a hidden point, scene
+    or another's move); the fact never reaches the room's document. Lost on
+    a restart (then refused as a plain move). The keys work on the board,
+    under the tools (Paredes, Névoa, Teleporte: the tool's last act),
+    in Jogar's stage and with the focus left on the page; Excalidraw's
+    undo and redo buttons run the same order. A player has **Desfazer** in
+    her Play bar (`board-play-undo`), on a phone too, in the same place.
+    Polish with it: making a scene and a drag with its snap are one step
+    each; a token removed just after an undo is said removed. Canaries:
+    `tests_board_undo.rs` (her teleport undone; refused after another's
+    move, with a door shut since, either scene paused — each byte for byte
+    a plain refusal; a flagged move onto a point never fires; no record, a
+    plain move; a reader undoes too); e2e `board-undo` (harness and
+    server, Chromium and WebKit). Not built: an undo of a multi-token drag
+    stays the board's own step; the game master's Jogar on a phone has no
+    undo button.
+
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
     written for a table; `[DECIDED 2026-11-16]` (as proposed) where he has
