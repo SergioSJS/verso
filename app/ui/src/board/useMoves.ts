@@ -267,7 +267,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     if (order.current?.landed(id, asked, at)) return;
     landings.current.set(id, { asked, at, t: performance.now() });
   };
-  /** A move of this window's own, taken: into the order. */
+  /** A move of this window's own, as it is sent: into the order at once (a
+   *  ⌘Z pressed before the room's answer takes it back, after it), out of
+   *  it if the room refuses it. */
+  const seq = useRef(0);
   const kept = (m: OwnMove): void => {
     const l = landings.current.get(m.id);
     landings.current.delete(m.id);
@@ -365,7 +368,14 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     // Never into the board's own history: ⌘Z takes it back from the order.
     a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: CaptureUpdateAction.NEVER });
     const p = answer(id, asked ?? Promise.resolve<MoveAnswer>("ok"));
-    if (replay.kind === "new") void p.then((r) => r === "ok" && kept({ id, from: { x: cur.x, y: cur.y }, to: dest, via, judged }));
+    if (replay.kind === "new") {
+      const n = ++seq.current;
+      kept({ id, from: { x: cur.x, y: cur.y }, to: dest, via, judged, seq: n });
+      void p.then(
+        (r) => r !== "ok" && (order.current?.drop(n), changed.current()),
+        () => (order.current?.drop(n), changed.current()),
+      );
+    }
     return p;
   };
 

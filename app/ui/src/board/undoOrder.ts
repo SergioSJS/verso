@@ -30,6 +30,8 @@ export type OwnMove = {
   via: Pt | null;
   /** Judged when made (Jogar, not free): its undo and its redo are judged. */
   judged: boolean;
+  /** This window's own number for it, while the room's answer is awaited. */
+  seq?: number;
 };
 
 /** A drag's step changes only places (and the scene a card lies in). */
@@ -49,7 +51,10 @@ export function draggedToken(inc: Increment, at: Pt): { id: string; from: Pt; to
   const d = els.updated![id]!;
   const was = d.deleted ?? {};
   const now = d.inserted ?? {};
-  if (![...Object.keys(was), ...Object.keys(now)].every((k) => PLACE.has(k))) return null;
+  // A key outside the place counts only if it changed (the card's own
+  // record is handed again whole on a drag, the same).
+  const same = (k: string): boolean => JSON.stringify(was[k]) === JSON.stringify(now[k]);
+  if (![...Object.keys(was), ...Object.keys(now)].every((k) => PLACE.has(k) || same(k))) return null;
   const n = (v: unknown, or: number): number => (typeof v === "number" ? v : or);
   if (typeof now["x"] !== "number" && typeof now["y"] !== "number") return null;
   return { id, from: { x: n(was["x"], at.x), y: n(was["y"], at.y) }, to: { x: n(now["x"], at.x), y: n(now["y"], at.y) } };
@@ -101,6 +106,12 @@ export class UndoOrder {
     if (redoLen < r) dropNewestX(this.redos, r - redoLen);
     else if (redoLen > r) for (let i = r; i < redoLen; i++) this.redos.push({ kind: "x" });
     return fresh;
+  }
+
+  /** A move put in the order as it was sent, refused by the room: it goes. */
+  drop(seq: number): void {
+    const i = this.undos.findIndex((m) => m.kind === "m" && m.move.seq === seq);
+    if (i >= 0) this.undos.splice(i, 1);
   }
 
   /** The room landed this window's move of `id`, asked to `asked`, at `at`

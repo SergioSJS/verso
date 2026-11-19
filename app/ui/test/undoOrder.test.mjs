@@ -101,6 +101,20 @@ describe("a token's drag read from the board's step", () => {
     const d = draggedToken(step({ t1: { deleted: { x: 0, y: 10, frameId: null }, inserted: { x: 70, y: 10, frameId: "s" } } }), { x: 70, y: 10 });
     assert.deepEqual(d, { id: "t1", from: { x: 0, y: 10 }, to: { x: 70, y: 10 } });
   });
+  test("the card's record handed again the same (as a drag does) is no change", () => {
+    const canvas = { canvas: { id: "t1", x: 140, verso: { token: { size: 1 } } } };
+    const d = draggedToken(step({ t1: { deleted: { customData: canvas, x: 140, version: 3 }, inserted: { customData: structuredClone(canvas), x: 210, version: 12 } } }), { x: 210, y: 140 });
+    assert.deepEqual(d, { id: "t1", from: { x: 140, y: 140 }, to: { x: 210, y: 140 } });
+    const other = { canvas: { id: "t1", x: 140, verso: { token: { size: 2 } } } };
+    assert.equal(draggedToken(step({ t1: { deleted: { customData: canvas, x: 140 }, inserted: { customData: other, x: 210 } } }), { x: 210, y: 140 }), null);
+  });
+  test("a move sent and refused leaves the order", () => {
+    const o = new UndoOrder();
+    o.own({ ...{ id: "t1", from: { x: 0, y: 0 }, to: { x: 70, y: 0 }, via: null, judged: true }, seq: 1 });
+    o.own({ id: "t1", from: { x: 70, y: 0 }, to: { x: 140, y: 0 }, via: null, judged: true, seq: 2 });
+    o.drop(2);
+    assert.equal(o.nextUndo(() => true).move.seq, 1);
+  });
   test("a move along one axis keeps the other", () => {
     assert.deepEqual(draggedToken(step({ t1: { deleted: { y: 0 }, inserted: { y: 70 } } }), { x: 35, y: 70 }), { id: "t1", from: { x: 35, y: 0 }, to: { x: 35, y: 70 } });
   });
