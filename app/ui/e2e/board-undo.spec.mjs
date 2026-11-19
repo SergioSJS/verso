@@ -215,14 +215,11 @@ test.describe("Preparar", () => {
     // And the undo that came before it is the token's move, not the removal.
     expect(await at(page)).toEqual([140, 140]);
   });
-  // KNOWN BUG, kept failing on purpose (found 2026-11-19 by this spec): the
-  // board hands its elements to the token layer coalesced, 300 ms after the
-  // last change (view.tsx, `outlineTimer` around line 697, unless a token
-  // changed scene). A Delete within 300 ms of the undo's own move lands in
-  // the same update as it, so tokenGone.tsx still takes the removal for the
-  // undo's ("Desfeito: Vilao", no Desfazer). Remove `test.fail` once fixed.
+  // Found by this spec on 2026-11-19 and fixed: the board hands its
+  // elements to the token layer coalesced, 300 ms after the last change, so a
+  // Delete within 300 ms of the undo's own move came in the same update and
+  // was taken for the undo's. The undo now names the tokens it takes away.
   test("a token removed at once after an undo (the same 300 ms) is still said removed", async ({ app, page }) => {
-    test.fail(true, "the undo's change and the removal reach tokenGone in one coalesced update");
     await app.open("");
     await heroBoard(app, "", [["t2", "Vilao", 420, 140]]);
     await onBoard(app, page, "t1");

@@ -6,7 +6,7 @@
 // of 2026-11-19: "ctrl+z deveria desfazer movimento de token também, mesmo
 // no modo Jogar"): a game master and a player who only sees the board and
 // edits her sheet, in their own browsers. Her bar's undo button (and her
-// ⌘Z: see the KNOWN BUG below) takes back her own last move, and both
+// ⌘Z) takes back her own last move, and both
 // windows show the token back; the game master's ⌘Z never takes back a move she made after his; a
 // door shut since refuses her undo with words, and the token stays; after
 // she stepped onto a shown teleport point, her ⌘Z brings her back across
@@ -121,17 +121,10 @@ test.describe("a player's undo at a table", () => {
     await expect(button).toBeDisabled();
   });
 
-  // KNOWN BUG, kept failing on purpose (found 2026-11-19 by this spec): a
-  // table player's ⌘Z in Jogar does nothing (her bar's button works). Play's
-  // root is `role="dialog"` (board/playView.tsx:727), so useUndo's key
-  // listener passes it over (`notOurs`, board/useUndo.ts:41, `[role='dialog']`);
-  // Play's own onKey (playView.tsx:452) runs ⌘Z only for who runs the scene
-  // (`master && p.history`; playLayer.tsx:747 gives `history` to the master
-  // alone) and hands the player's to `host.appKey`. Seen: the key reached the
-  // window and was stopped, and the room was never asked a move. Remove
-  // `test.fail` once fixed.
+  // Found by this spec on 2026-11-19 and fixed: a table player's ⌘Z in
+  // Jogar did nothing (her bar's button worked): Play's root is a dialog
+  // that is no modal, and useUndo's key listener passed any dialog over.
   test("her ⌘Z in Jogar takes her own last move back in both windows", async ({ browser, page: gm }, info) => {
-    test.fail(true, "a player's ⌘Z in Play is passed over (role=dialog) and not run by Play");
     const { ana, token } = await stage(browser, gm, info, "keys", [140, 210], opened);
     await token.focus();
     await ana.keyboard.press("ArrowDown");
