@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** the game master's **Player window** opens from the desktop app on a server's folder too, in the system's browser; it said "The browser did not open the window".
 - **The table's camera, as in Figma:** in Play and with any table tool on, two fingers on a trackpad move the map, and a pinch, the mouse's wheel or Ctrl/⌘ with the wheel zoom about the pointer. Holding **Space** and dragging, or dragging with the **middle button**, moves the map anywhere — over a token or a scene too, where it used to work only beside the scene — and so does the board's hand tool with a tool on; holding Space never places a wall or a ruler point.
 - **Fixed:** zoomed in close (by a door), the map no longer slides against the walls, the grid and the fog: on the board a map sat a unit and a half off its walls (30 pixels at 2000 %), and in Play the grid and walls were drawn a frame after the map. The map is drawn from its own full picture at every zoom, sharp in Play, and on the board as soon as its smaller copy would be stretched (a map 1,600 pixels wide: from 50 % instead of 190 %).
 - **The edge of sight is straight:** a player's soft edge runs along straight lines instead of a staircase of squares, and never shows more than she is served; the game master's "Seeing as" view and solo Explore draw it along the true line of sight the walls cut.

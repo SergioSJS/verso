@@ -10,14 +10,16 @@
 // system's browser from the desktop — so it is a window of its own, which
 // is what the player window of ADR 0121 (T7b') builds on.
 
+import { isTauri } from "@tauri-apps/api/core";
 import { commands } from "../bindings";
-import { host, serverLink } from "../can";
+import { serverLink } from "../can";
 import { campaign, tablePlayers } from "../campaign";
 import { h, ui } from "../dom";
 import { fail } from "../errors";
 import { showMenu } from "../menu";
 import { ps } from "./strings";
 import { playWindowHash } from "./words";
+import { pageOpensIn } from "../serverLink";
 
 /** Open the page of the table at `root` as the player `account` sees it; with
  *  `follow`, the player window of ADR 0121 T7b' — that board's scene, on a
@@ -26,7 +28,7 @@ export async function seeAs(root: string, account: string, follow?: { board: str
   const r = await commands.tableLens(root, account);
   if (r.status !== "ok") return fail(r.error);
   const url = (await serverLink(r.data.link)) + (follow ? playWindowHash(follow.board, follow.scene) : "");
-  if (host() === "server") {
+  if (pageOpensIn(isTauri()) === "tab") {
     const w = window.open(url, "_blank", "noopener");
     ui.status.textContent = w === null ? ps.lensBlocked : ps.lensOpened(r.data.name);
     return;
