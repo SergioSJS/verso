@@ -1992,7 +1992,7 @@ Run on a real `verso serve` over HTTP from Chromium on VM 104 (game master and p
 Built and tested with the host's Rust tests (`cargo test -p verso-app`: solo sight through the real capability on a local folder, the memory kept outside the folder across a new app, refused on a server's folder), the browser harness (`e2e/board-solo.spec.mjs`, `board-vision.spec.mjs`, `board-token.spec.mjs`, `tree-move-undo.spec.mjs`) and a real `verso serve` from Chromium on VM 104. Not run here, the maintainer's:
 
 1. **The installed beta on the Mac, a local folder** (A): steps 1–8 of the walkthrough's section of the same name; the explored squares survive quitting the app.
-2. **The Mac app as game master on a folder synced with a UniVerso, players in browsers** (A): Jogar's token view, *Visão dos jogadores*, doors, pause and fog from the desktop app, the server judging; Explorar is not offered there.
+2. **The Mac app as game master on a folder synced with a UniVerso, players in browsers** (A): Jogar's token view, *Modo névoa* (the players' fog put together from every player's token), doors, pause and fog from the desktop app, the server judging.
 3. **⌘Z after a tree move in the Mac app** (native Edit menu) and **Ctrl+Z on Windows (WebView2)** (A).
 4. **VM 107 and a phone**: solo sight's time per move on a 1-core machine (measured on the Mac: 0.12 ms a call on the test world, 1.3–1.6 ms on a 4,000-wall dungeon); the token's buttons at 44 px on a real phone (A).
 

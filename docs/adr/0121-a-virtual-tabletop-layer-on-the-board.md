@@ -2908,6 +2908,82 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     fog, never a hidden one (`solo.ts` `explorePoints`, from the squares
     the host answered; a canary over every square, `test/solo.test.mjs`).
 
+    **`[DECIDED 2026-11-19]` The game master's view: fog mode, no hatch**
+    (the maintainer, from his test of 2026-11-19: *"que ideia brilhante
+    essa de fazer tudo ficar ruim de enxergar e ter essas linhas
+    diagonais"*; *"essas linhas diagonais infernais, tira essa porra"*;
+    *"eu como mestre vejo tudo… não deveria ter botão de Explorar, nem
+    névoa cobrindo tudo, nem linhas diagonais; está lotado de botões
+    redundantes"*). It replaces, for the game master and a co-game-master
+    only, the GM veil always shown (P0-7's 0.62, hatched; item 8), solo
+    *Explorar* and its "on by default" (chosen in the code (3) above), and
+    the *Visão dos jogadores* switch (I7 above). What a player is served and
+    drawn is unchanged: covered stays solid in her window; no served data
+    path changed.
+
+    | | No token picked | A token picked (his or a player's) |
+    |---|---|---|
+    | **Fog mode off** (the default) | The whole map, clear, no fog at all. | The whole map, a translucent shade outside what that token sees: how far it sees. |
+    | **Fog mode on** | The fog as the players have it, translucent: at a table every player's put together (painted fog and sight, Status 11), in solo play the party's (sight, explored, revealed). | Solid, exactly as that token's player sees it ("como se eu estivesse controlando o token selecionado"): covered opaque, explored dimmed, in sight clear. |
+
+    - **One switch, *Modo névoa* / *Fog mode***, an icon on the table's bar
+      in Preparar and Jogar, solo and at a table, in the same place and
+      order on every size; offered where a scene has vision or painted fog.
+      *Explorar* and *Visão dos jogadores* are gone from the bar, and the
+      fog bar's ⋯ has no "show/hide the players' sight".
+    - **No diagonal hatch anywhere** in his views, nor in a player's
+      explored squares: plain tints, told apart by how dark they are, not
+      by colour. A test fails on any pattern, hatch value or diagonal pixel
+      rule in the painters (`test/fogLook.test.mjs`).
+    - **His painted strokes** are drawn only while he paints them (the
+      *Névoa* tool: a light tint and the amber edge, the map read through)
+      or in fog mode (as the players are served them, translucent; in a
+      scene with vision the players' fog is drawn from their sight instead).
+      The rule that a never-painted scene with vision starts covered stays
+      true for the players; he sees it only in fog mode.
+    - **A token picked is the view, with nothing written** (the
+      maintainer, of the chip: *"por que tem tudo isso escrito?"*): no
+      *Vendo como … · Nenhum fantasma · Ver tudo* bar and no tip under it,
+      on the board and in Jogar, on every size; the token's ring says whose
+      view it is. Esc, a click on the ground or another token ends it. A
+      screen reader is told once, politely, *Visão de Ana* / *Ana's view*;
+      a token that sees nothing is said on the status line. A ghost is no
+      longer removed one by one (the bar held that button): *Recomeçar a
+      exploração* forgets them. **Any table tool opened** (Régua, Paredes, Névoa, Grade,
+      Teleporte) puts the token view away, so the ruler never darkens or
+      fades the tokens; Esc then closes the tool, and the view's tip never
+      covers a tool's hint bar.
+    - **In a scene with vision "Cobrir tudo" did nothing to see** (*"não
+      faz porra nenhuma"*: painted cover never hides sight). The bar's ⋯
+      offers there *Recomeçar a exploração* / *Reset exploration* instead,
+      asked first: the explored squares and the ghosts forgotten, everything
+      covered again but what the tokens see now (the server's
+      `table_fog_reset` at a table, `board_solo_clear` in solo play; the
+      fog bar's *Reiniciar a névoa* renamed to it). In a scene without
+      vision *Cobrir tudo* stays. Only the action that does something is
+      shown.
+
+    **As built (2026-11-19).** *The hatch removed first*, on its own
+    (6d446ad9): the veil one plain tint and the explored squares one plain
+    half tint. *The tints* (`softMask.ts` `Look`, chosen on the swamp and
+    crypt maps of his test folder so that a typical map stays readable):
+    a player's own and the fog-mode token view `SOLID` (covered 255,
+    explored 128); fog mode with no token `SHADE` (covered 153, explored
+    77); fog mode off with a token `REACH` (102 outside its sight); his
+    strokes while painting 0.35, in fog mode 0.6 (`fogDraw.ts`). *The
+    players' fog at a table* is every player's token's view asked of the
+    server (`table_sight_view`, one call a token, a moment after the room
+    changes): covered where every one is covered, in sight where any sees;
+    with no player's token in the scene, all covered. In solo play it is
+    the party's, asked with `explore` (the memory written, as Explorar
+    did); Jogar draws it through token vision, the party's teleport
+    points and ghosts kept from the host's answer, every token drawn (the
+    fog is translucent to him) unless a token is picked. Its sight's edge
+    is one thin line along the line of sight; the amber tint over the sight
+    is gone (what they see is clear). *The token view*: `useVision.tsx`
+    puts it away when `editing` turns on, which now counts the ruler, the
+    scene's settings and the teleport tool (`sceneLayer.tsx`).
+
 11. **Dynamic lighting** (light sources, darkness, darkvision, time of day).
     `[DECIDED 2026-11-15] Q10` — **(b), planned together** (the maintainer:
     *"B"*); it is step T13, after vision. `[PROPOSED]` design:
