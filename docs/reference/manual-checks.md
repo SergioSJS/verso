@@ -30,7 +30,7 @@ in the real app.
 
 ### The ruler (ADR 0121 T3, V.55, feat/after-beta3, 2026-11-16)
 
-- [ ] **A finger on the phone** (A, the maintainer's phone, the installed beta at 390 × 844 and sideways): *Régua* in the ⋯ sheet's Board section; drag with a finger from one cell to another and the label follows without lag; a tap adds a corner; two fingers pan and zoom the board without moving the ruler; the bar's four buttons are all reachable, *Pronto* always.
+- [ ] **A finger on the phone** (A, the maintainer's phone, the installed beta at 390 × 844 and sideways): *Régua* in the ⋯ sheet's Board section; drag with a finger from one cell to another and the label follows without lag; while the finger drags, a quick tap of a second finger adds a corner, and lifting the finger ends the measure, which stays; two fingers that move pan and zoom the board without moving the ruler; the bar's four buttons are all reachable, *Pronto* always.
 - [ ] **Two real devices** (A, the Mac and the phone on one synced folder's board, or two accounts on a UniVerso table): the other device sees your ruler as you drag it, in your colour, with its label, and it goes when you press *Pronto*; a player's device draws the game master's ruler on a scene it is served and nothing on one it is not.
 - [ ] **VoiceOver** (A, the Mac): Tab to the ruler; the arrows, Enter, Backspace and Esc are said as the status line reads them; the other person's reading is said a moment after they stop.
 

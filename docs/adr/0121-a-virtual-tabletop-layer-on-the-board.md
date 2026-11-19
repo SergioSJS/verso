@@ -488,6 +488,25 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    fog and sight in the presence rule (T10); the server's own measure of a
    ruler's points against a wall or fog.
 
+   **As built (the triage of 2026-11-19, item 3).** The ruler's gestures
+   simplified as VTT users expect (the maintainer's order): a **drag
+   measures a straight line**; **while dragging**, a click (another mouse
+   button: a chorded press, its context menu suppressed), a second
+   finger's tap or Space adds a waypoint where the line has got to;
+   **releasing ends** that measurement, which stays shown until the next
+   drag, Esc or *Pronto*. A press with no drag changes nothing; the hidden
+   "a tap after a drag adds a corner" is gone (a click to finish, or on
+   the floor, bent the line). A second finger on the ruler waits to be a
+   tap or a pinch (`boardNav.ts`: it moves past 6 px or stays past 350 ms,
+   a pinch as before; lifted sooner, `board-second-tap` to the layer); on
+   the other tools a second finger is the pinch at once, unchanged. The
+   keyboard is unchanged (Enter or Space with no drag fixes a point). The
+   hint line's words changed in both languages. Pure parts in `ruler.ts`
+   (`withWaypoint`, `released`; `test/scene.test.mjs`); e2e `board-ruler`
+   (mouse, Space, a second finger's tap, a click after a measure;
+   Chromium and WebKit). The token view's own handling of an open tool
+   (Esc's order, its tip over the ruler's bar) is the fog round's.
+
 4. **Tokens.** `[DECIDED 2026-11-15] Q2` — **(a), a token is a note's file
    card** (the maintainer: *"A, a gente pode usar parametros do frontmatter
    pra imagem de token por exemplo, podemos até propor um griador de tokens
@@ -1398,6 +1417,26 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    bound (0083), and on a phone or the web the import runs where memory is
    small, so the bound is the phone's; the source file is kept beside the
    board as 0120 keeps Watabou's (or not: the same question 0120 answered
+   - **As built (the triage of 2026-11-19, items 1 and 7).** The names
+     beside the island's icons are withdrawn (the maintainer: *"barra de
+     botões cagada"*). At his window (the top row's room 932 px, the island
+     395 px folded, the names estimated at 530 px and really 941 px
+     unfolded) the fold looped at every frame: the estimate fell about
+     16 px short, nothing held the decision, and the island's own resize
+     re-ran it, so the tools flickered and pushed Excalidraw's toolbar side
+     to side on every scene map selected. The island is now icons only,
+     each with the quick tip; *Fazer uma cena* keeps its name in the
+     right-click menu and, in Excalidraw's phone layout, in the selection
+     bar. `useToolsBelow`'s one decision left, top row or footer, is
+     `board/toolsFold.ts`'s: measured widths, a 24 px margin to come back
+     up, and at most one change for one key (the board's width, the
+     toolbar's, the island's buttons), so its own echo is refused. Canaries:
+     `test/toolsFold.test.mjs` (the triage's numbers; a layout answering
+     each state with the other's width changes once) and e2e
+     `board-scene-entry` (that geometry rebuilt in the harness and watched
+     1.5 s: 83 changes on the old code in Chromium, none now; Chromium and
+     WebKit).
+
    for Watabou). It is the first step to write secret-bearing walls in bulk,
    so it needs T0.
    **The import hides the picture first** (N-I8): the picture takes the
@@ -4036,7 +4075,16 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     move, with a door shut since, either scene paused — each byte for byte
     a plain refusal; a flagged move onto a point never fires; no record, a
     plain move; a reader undoes too); e2e `board-undo` (harness and
-    server, Chromium and WebKit). Not built: an undo of a multi-token drag
+    server, Chromium and WebKit). **As built (the triage of 2026-11-19,
+    item 6):** with several tokens selected on the board and nothing else
+    (maps left out, as for one), an arrow or W A S D steps each token one
+    cell of its scene, snapped (`dropAt`), each sent and judged as one
+    token's move is (the game master's free on the board), in one queued
+    press; their entries share a `group` and ⌘Z takes the press back as one
+    step (`UndoOrder.nextUndoGroup`, a token moved since by another person
+    dropped from it). It fell through to Excalidraw's 1-unit nudge before.
+    Canaries: `test/undoOrder.test.mjs`, e2e `board-undo` (two tokens, one
+    off the grid). Not built: an undo of a multi-token drag
     stays the board's own step; the game master's Jogar on a phone has no
     undo button.
 
