@@ -69,7 +69,7 @@ describe("the move's judge (the core's vectors)", () => {
         door: (s, wall) => doors.find((d) => d[0] === s && d[1] === wall)?.[2],
         paused: (s) => (c.paused ?? []).includes(s),
       };
-      assert.equal(mj.judgeMove(scenes, from, to, play), c.answer);
+      assert.equal(mj.judgeMove(scenes, from, to, play, c.resize === true), c.answer);
     });
   }
 

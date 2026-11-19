@@ -354,7 +354,12 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     // box's centre, snapped as that scene snaps.
     const cells = tokenCells(nodeData(cur));
     let size = { width: cur.width, height: cur.height };
-    const fit = fitToken(scenesRef.current, { x: to.x, y: to.y, ...size }, cells, replay.kind === "back" ? "corner" : "centre");
+    // An undo puts it back at the very box it left, its size there kept (a
+    // free-sized token's teleport: the gate of 2026-11-19); a move the
+    // order kept no size of fits it as any other.
+    const left = replay.kind === "back" ? replay.move.size : undefined;
+    const fit = left ? null : fitToken(scenesRef.current, { x: to.x, y: to.y, ...size }, cells, replay.kind === "back" ? "corner" : "centre");
+    if (left) size = { ...left };
     if (fit) {
       to = { x: fit.x, y: fit.y };
       size = { width: fit.width, height: fit.height };
@@ -371,7 +376,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // A token in no scene is his to place anywhere.
       if (judged && sceneAt(scenes, start)) {
         const doors = doorsRef.current;
-        const j = judgeMove(scenes, start, box, { door: (s, w) => doors.get(doorKey(s, w)), paused: () => false });
+        // A new size (its cells of its scene, or an undo's own box) is
+        // judged as a move too, as the server judges hers (I2).
+        const resized = size.width !== cur.width || size.height !== cur.height;
+        const j = judgeMove(scenes, start, box, { door: (s, w) => doors.get(doorKey(s, w)), paused: () => false }, resized);
         if (j !== "ok") return answer(id, Promise.resolve("blocked"));
       }
       // Only a judged move teleports (a Jogar move under walls): a nudge in
@@ -410,7 +418,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       if (!master) sentLately.current.set(id, { asked: { x: dest.x, y: dest.y }, scene: scene?.id, t: performance.now() });
       const n = ++seq.current;
       const g = groupNow.current;
-      kept({ id, from: { x: cur.x, y: cur.y }, to: dest, via, judged, seq: n, ...(g === null ? {} : { group: g }) });
+      kept({ id, from: { x: cur.x, y: cur.y }, size: { width: cur.width, height: cur.height }, to: dest, via, judged, seq: n, ...(g === null ? {} : { group: g }) });
       void p.then(
         (r) => r !== "ok" && (order.current?.drop(n), changed.current()),
         () => (order.current?.drop(n), changed.current()),

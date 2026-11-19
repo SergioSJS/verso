@@ -321,13 +321,42 @@ pub fn judge_move<S: AsRef<Scene>>(
     to: &Rect,
     play: &Play<'_>,
 ) -> Result<(), Refused> {
+    judge(scenes, from, to, play, false)
+}
+
+/// [`judge_move`] of a move that may also change the token's size (its
+/// size in cells of the scene it ends in, which the CALLER asks: a token
+/// whose box is not its cells of its scene's cell, set down by a plain
+/// move, takes that size, the gate of 2026-11-19, I2). Judged as any move:
+/// its scene, its pause, the box it ends in inside that scene, its path
+/// from centre to centre against the walls and shut doors.
+///
+/// # Errors
+/// As [`judge_move`], but for the size.
+pub fn judge_move_resized<S: AsRef<Scene>>(
+    scenes: &[S],
+    from: &Rect,
+    to: &Rect,
+    play: &Play<'_>,
+) -> Result<(), Refused> {
+    judge(scenes, from, to, play, true)
+}
+
+fn judge<S: AsRef<Scene>>(
+    scenes: &[S],
+    from: &Rect,
+    to: &Rect,
+    play: &Play<'_>,
+    resize: bool,
+) -> Result<(), Refused> {
     let same = |a: f64, b: f64| (a - b).abs() < 1e-6;
     if from.iter().zip(to).all(|(a, b)| same(*a, *b)) {
         return Ok(());
     }
     if !to.iter().all(|v| v.is_finite())
-        || !same(from[2] - from[0], to[2] - to[0])
-        || !same(from[3] - from[1], to[3] - to[1])
+        || (resize && (to[2] <= to[0] || to[3] <= to[1]))
+        || (!resize
+            && (!same(from[2] - from[0], to[2] - to[0]) || !same(from[3] - from[1], to[3] - to[1])))
     {
         return Err(Refused::Blocked);
     }
@@ -424,7 +453,12 @@ mod vectors {
                 door: &door,
                 paused: &pause,
             };
-            let got = match judge_move(&scenes, &from, &to, &play) {
+            let judged = if case["resize"].as_bool() == Some(true) {
+                judge_move_resized(&scenes, &from, &to, &play)
+            } else {
+                judge_move(&scenes, &from, &to, &play)
+            };
+            let got = match judged {
                 Ok(()) => "ok",
                 Err(Refused::Blocked) => "blocked",
                 Err(Refused::Paused) => "paused",

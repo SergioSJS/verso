@@ -100,10 +100,13 @@ export function crosses(p: [number, number], q: [number, number], w: Rect): bool
 }
 
 /** The judge: whether a token's box may go from `from` to `to`. */
-export function judgeMove(scenes: readonly JudgeScene[], from: Rect, to: Rect, play: Play = FILE_PLAY): Judged {
+export function judgeMove(scenes: readonly JudgeScene[], from: Rect, to: Rect, play: Play = FILE_PLAY, resize = false): Judged {
   const same = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
   if (from.every((v, i) => same(v, to[i]!))) return "ok";
-  if (!to.every(Number.isFinite) || !same(from[2] - from[0], to[2] - to[0]) || !same(from[3] - from[1], to[3] - to[1])) return "blocked";
+  if (!to.every(Number.isFinite)) return "blocked";
+  // A resize only where the caller sized it (`judge_move_resized`: a token
+  // set down at its size in cells of its scene, the gate of 2026-11-19, I2).
+  if (resize ? to[2] <= to[0] || to[3] <= to[1] : !same(from[2] - from[0], to[2] - to[0]) || !same(from[3] - from[1], to[3] - to[1])) return "blocked";
   const home = sceneAt(scenes, from);
   if (!home) return "blocked";
   if (play.paused(home.id)) return "paused";

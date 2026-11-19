@@ -23,6 +23,8 @@ export type OwnMove = {
   id: string;
   /** Where it stood before. */
   from: Pt;
+  /** Its box's size before (an undo puts it back at that very box). */
+  size?: { width: number; height: number };
   /** Where it stands after: for a teleport, where it landed. */
   to: Pt;
   /** For a teleport, the square of the point it stepped onto (the way back

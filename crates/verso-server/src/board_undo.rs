@@ -33,7 +33,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use verso_core::board_move::{BLOCKED, PAUSED, Play, Rect, Scene, judge_move, scene_at};
+use verso_core::board_move::{BLOCKED, PAUSED, Play, Rect, Scene, judge_move_resized, scene_at};
 
 use crate::board_sight::{Entries, key_of};
 
@@ -163,8 +163,11 @@ pub fn judge<S: AsRef<Scene>>(
     play: &Play<'_>,
     unseen: &dyn Fn(&str) -> bool,
 ) -> Result<(), &'static str> {
+    // The box it goes back to is her record's own, at its size there (a
+    // move that set it down at its size in cells, a free-sized token's
+    // teleport): judged as a move, its size taken.
     let Some(p) = via else {
-        return judge_move(scenes, from, to, play).map_err(|r| r.words());
+        return judge_move_resized(scenes, from, to, play).map_err(|r| r.words());
     };
     let Some(left) = scene_at(scenes, to) else {
         return Err(BLOCKED);
@@ -176,7 +179,7 @@ pub fn judge<S: AsRef<Scene>>(
     if (play.paused)(&left.id) || here.is_some_and(|s| (play.paused)(&s.id)) {
         return Err(PAUSED);
     }
-    judge_move(scenes, &p, to, play).map_err(|r| r.words())
+    judge_move_resized(scenes, &p, to, play).map_err(|r| r.words())
 }
 
 #[cfg(test)]

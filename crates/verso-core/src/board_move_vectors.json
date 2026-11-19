@@ -40,6 +40,11 @@
     { "name": "paused", "from": [500, 170], "to": [570, 170], "paused": ["s"], "answer": "paused" },
     { "name": "another scene paused", "from": [500, 170], "to": [570, 170], "paused": ["t"], "answer": "ok" },
     { "name": "no move, paused", "from": [500, 170], "to": [500, 170], "paused": ["s"], "answer": "ok" },
-    { "name": "a long drop stopped by the first wall", "from": [170, 600], "to": [660, 170], "answer": "blocked" }
+    { "name": "a long drop stopped by the first wall", "from": [170, 600], "to": [660, 170], "answer": "blocked" },
+    { "name": "a resize the caller sized, in the open", "from": [500, 170], "to": [570, 170], "size": [140, 140], "resize": true, "answer": "ok" },
+    { "name": "a resize the caller sized, out of its scene", "from": [500, 170], "to": [640, 170], "size": [210, 70], "resize": true, "answer": "blocked" },
+    { "name": "a resize the caller sized, through a wall", "from": [380, 170], "to": [450, 170], "size": [140, 140], "resize": true, "answer": "blocked" },
+    { "name": "a resize the caller sized, its scene paused", "from": [500, 170], "to": [570, 170], "size": [140, 140], "resize": true, "paused": ["s"], "answer": "paused" },
+    { "name": "a resize to no box", "from": [500, 170], "to": [570, 170], "size": [0, 70], "resize": true, "answer": "blocked" }
   ]
 }

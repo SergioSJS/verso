@@ -392,3 +392,115 @@ fn measured_fog_at_four_thousand_walls() {
         items[0].to_string().len()
     );
 }
+
+/// A token of side `side` at `(x, y)` in the scene "s" (70 a cell) or "u"
+/// (50 a cell), as the room holds it.
+fn sized_token(x: i64, y: i64, side: i64, version: i64) -> Value {
+    json!({ "id": "t", "type": "embeddable", "x": x, "y": y, "width": side, "height": side, "version": version,
+        "versionNonce": version,
+        "customData": { "canvas": { "id": "t", "type": "file", "file": "Livre.md", "x": 70, "y": 280,
+            "width": 70, "height": 70, "verso": { "token": { "size": 1 } } } } })
+}
+
+/// A second scene "u" at (1000, 0), 50 a cell.
+fn cellar() -> Value {
+    json!({ "id": "u", "type": "frame", "x": 1000, "y": 0, "width": 700, "height": 700, "version": 1, "versionNonce": 1,
+        "customData": { "canvas": { "id": "u", "type": "group", "x": 1000, "y": 0, "width": 700, "height": 700,
+            "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 50 } } } } } })
+}
+
+fn judged(
+    r: &Entries,
+    ops: &[Op],
+    undos: Option<&BTreeMap<String, crate::board_undo::Last>>,
+) -> Result<(), &'static str> {
+    let sight = see(r, &|_| None);
+    let disk = BTreeMap::new();
+    let lenses: crate::board_sight::Lenses<'_> = (&|_| None, &|_| true);
+    let mine = |n: &str| n == "Livre.md";
+    let m = Moves {
+        may_move: &mine,
+        play: &Play::FILE,
+        annotator: None,
+        own: &|_| false,
+        undos,
+    };
+    check_with(ops, r, &sight, &disk, lenses, Some(&m))
+}
+
+fn put_of(v: &Value, was: &Value) -> Vec<Op> {
+    vec![Op::Put(key(v), v.to_string()), Op::Del(key(was))]
+}
+
+/// The gate of 2026-11-19 (I2): a token whose box is not its cells of its
+/// scene's cell (teleported before the size in cells, or its grid resized
+/// since) is set down by her window at its size in cells on a plain move
+/// (`tokenFit.ts`). Taken: judged as a move (walls, bounds), its size the
+/// scene's own; any other size, or through a wall, refused with the plain
+/// word.
+#[test]
+fn her_plain_move_of_a_token_of_the_wrong_size_takes_its_size_in_cells() {
+    let was = sized_token(70, 280, 100, 1);
+    let r = room(&[scene(wall()), was.clone()]);
+    let right = sized_token(140, 280, 70, 2);
+    assert_eq!(
+        judged(&r, &put_of(&right, &was), None),
+        Ok(()),
+        "70, one cell of 70"
+    );
+    let same = sized_token(140, 280, 100, 2);
+    assert_eq!(
+        judged(&r, &put_of(&same, &was), None),
+        Ok(()),
+        "its own size kept"
+    );
+    let wrong = sized_token(140, 280, 140, 2);
+    assert_eq!(
+        judged(&r, &put_of(&wrong, &was), None),
+        Err(BLOCKED),
+        "140, no cell's"
+    );
+    let walled = sized_token(420, 280, 70, 2);
+    assert_eq!(
+        judged(&r, &put_of(&walled, &was), None),
+        Err(BLOCKED),
+        "through the wall"
+    );
+    let out = sized_token(680, 280, 70, 2);
+    assert_eq!(
+        judged(&r, &put_of(&out, &was), None),
+        Err(BLOCKED),
+        "out of its scene"
+    );
+}
+
+/// The gate of 2026-11-19 (minor): the undo of a teleport of a token of a
+/// free size (100 in a scene of 70) puts it back at the very box it left,
+/// its own size, from the far end's 50: her record says it was there.
+#[test]
+fn her_undo_of_a_teleport_puts_a_free_sized_token_back_at_its_own_size() {
+    let now = sized_token(1100, 280, 50, 4);
+    let r = room(&[scene(json!({})), cellar(), now.clone()]);
+    let rect = |x: f64, y: f64, s: f64| verso_core::board_move::rect_of(x, y, s, s);
+    let last = crate::board_undo::Last {
+        account: "ana".to_owned(),
+        from: rect(70.0, 280.0, 100.0),
+        to: rect(1100.0, 280.0, 50.0),
+        via: Some(rect(280.0, 280.0, 100.0)),
+        key: key(&now),
+    };
+    let undos: BTreeMap<String, crate::board_undo::Last> =
+        [("t".to_owned(), last)].into_iter().collect();
+    let back = sized_token(70, 280, 100, 5);
+    assert_eq!(
+        judged(&r, &put_of(&back, &now), Some(&undos)),
+        Ok(()),
+        "back at its own 100"
+    );
+    // Anything but the record's box is no undo: a plain move across scenes.
+    let elsewhere = sized_token(140, 280, 100, 5);
+    assert_eq!(
+        judged(&r, &put_of(&elsewhere, &now), Some(&undos)),
+        Err(BLOCKED)
+    );
+}

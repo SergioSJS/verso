@@ -598,12 +598,17 @@ pub fn check_with(
             if let Some(via) = undo {
                 crate::board_undo::judge(scenes, (&from, &to), via, m.play, &unseen)?;
             } else {
-                verso_core::board_move::judge_move(scenes, &from, &to, m.play)
+                // A new size is judged as a move too (the gate of
+                // 2026-11-19, I2: a token of the wrong size, set down by
+                // her window at its size in cells), then asked below.
+                verso_core::board_move::judge_move_resized(scenes, &from, &to, m.play)
                     .map_err(verso_core::board_move::Refused::words)?;
             }
             // Its size only as the scene it ends in sizes it (2026-11-19),
-            // asked once the move is judged: the judge's plain word.
-            if !crate::board_moves::sized_right(scenes, room, id, (&from, &to)) {
+            // asked once the move is judged: the judge's plain word. An
+            // undo puts it back at the very box her record says it left,
+            // whatever its size there (a free-sized token's teleport).
+            if undo.is_none() && !crate::board_moves::sized_right(scenes, room, id, (&from, &to)) {
                 return Err(verso_core::board_move::BLOCKED);
             }
             // A move onto a teleport point (ADR 0121 item 21, T14) whose
