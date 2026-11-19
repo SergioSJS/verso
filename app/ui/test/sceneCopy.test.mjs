@@ -161,6 +161,8 @@ describe("a scene duplicated on its board (⌘D)", () => {
       assert.ok(c.x >= f.x + f.width || c.x + c.width <= f.x, `over ${f.id}`);
     }
     assert.equal(m.x - c.x, 0, "its map moved with it");
+    assert.equal(c.y, 0, "on the original's row, not Excalidraw's step off it");
+    assert.equal(m.y, 0);
     for (const it of r.fresh) assert.ok(it.x >= c.x, "its fog items' boxes too");
   });
 

@@ -180,18 +180,24 @@ export function fixDuplicates(d: Duplication): Fixed | null {
   // whose copies start where the originals are and follow the pointer).
   const frames = d.prev.filter((e) => e.type === "frame" && !e.isDeleted).map(boxOf);
   let dx = 0;
+  let dy = 0;
   if (!d.dragging && copies.length > 0) {
+    // A duplicate made a step off its original (Excalidraw's ⌘D): back on
+    // the original's row, then moved aside.
+    const first = copies[0] as Copy;
+    const o = d.prev.find((e) => e.id === first.orig && !e.isDeleted);
+    if (o && Math.abs(first.el.x - o.x) <= 20 && Math.abs(first.el.y - o.y) <= 20) dy = o.y - first.el.y;
     for (let i = 0; i < 64; i++) {
       let move = 0;
       for (const c of copies) {
-        const b = { ...boxOf(c.el), x: c.el.x + dx };
+        const b = { ...boxOf(c.el), x: c.el.x + dx, y: c.el.y + dy };
         for (const f of frames) if (meets(b, f)) move = Math.max(move, f.x + f.width + GAP - b.x);
       }
       if (move <= 0) break;
       dx += move;
     }
   }
-  if (dx !== 0) for (const e of dups) put(e, { x: now(e).x + dx });
+  if (dx !== 0 || dy !== 0) for (const e of dups) put(e, { x: now(e).x + dx, y: now(e).y + dy });
 
   // Teleport points: fresh ids; pairs copied whole relinked; the others
   // unlinked.
@@ -240,7 +246,7 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     }
     // The fog: carried; or the original's on this board (a duplicate); or
     // none known (a paste from elsewhere): covered whole.
-    const at = { ...boxOf(c.el), x: c.el.x + dx };
+    const at = { ...boxOf(c.el), x: c.el.x + dx, y: c.el.y + dy };
     // The original is this board's own (a duplicate, or a paste of this
     // board's element as it still is): never a frame of another board that
     // happens to share its id (two imports).

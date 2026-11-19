@@ -86,6 +86,11 @@ export function useSceneCopy({ api, container, lang, touched }: Deps): {
         },
         getData: (type: string): string => asked.get(type) ?? get(type),
       });
+      // Only for this event: once it is over, the clipboard's own again.
+      window.setTimeout(() => {
+        delete (dt as unknown as Record<string, unknown>)["setData"];
+        delete (dt as unknown as Record<string, unknown>)["getData"];
+      }, 0);
     };
     root.addEventListener("pointerdown", press, true);
     window.addEventListener("pointerup", lift, true);

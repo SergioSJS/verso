@@ -1,0 +1,291 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// A scene copied whole (ADR 0121, the copy and paste of a scene; the
+// maintainer, 2026-11-19: two Watabou imports joined in one board). Two
+// boards as Watabou's import made them before 2026-11-19 — the same ids in
+// both (`wb-scene`, `wb-map`, the same teleport ids) —, each a scene with
+// its map, walls, a pair of stairs inside it and painted fog:
+//
+// - the Cripta copied from Alfa (⌘C) and pasted into Beta (⌘V) is a scene
+//   of its own there: it lands where the pointer is, beside Beta's Torre;
+//   its grid names its own map card (no "align again"), never Beta's of
+//   the same id; its walls and fog came with it (`of` the copy), Beta's
+//   own fog untouched; its stairs have fresh ids and still lead to each
+//   other, as Beta's do; the game master's move in Jogar lands on its pair
+//   in the copy; and the Teleporte tool links Torre's stairs to the copy's;
+// - the Cripta duplicated in Alfa (⌘D): beside the original, its own map,
+//   its own fog, fresh stairs; both the original's and the copy's stairs
+//   land; one ⌘Z takes the whole copy away, its fog included.
+//
+// The clipboard is the event's own (a DataTransfer), as the browser hands
+// it to Excalidraw. What a player is served of a copy is the core's and the
+// server's: canaries in `crates/verso-core/tests/board_scene_copy.rs` and
+// `crates/verso-server/src/tests_board_fog.rs`.
+
+import { test, expect } from "./fixtures.mjs";
+
+function layout(value, depth = 0) {
+  const scalar = (v) => v === null || typeof v !== "object";
+  const tab = (n) => "\t".repeat(n);
+  if (Array.isArray(value)) {
+    if (value.every(scalar)) return `[${value.map((v) => layout(v, depth + 1)).join(",")}]`;
+    return `[\n${value.map((v) => tab(depth + 1) + layout(v, depth + 1)).join(",\n")}\n${tab(depth)}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value);
+    if (entries.every(([, v]) => scalar(v))) return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",")}}`;
+    return `{\n${entries.map(([k, v]) => `${tab(depth + 1)}${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",\n")}\n${tab(depth)}}`;
+  }
+  return JSON.stringify(value);
+}
+
+const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
+const WALLS = { version: 1, segments: [{ id: "w1", line: [0, 600, 700, 600] }] };
+// The stairs inside each dungeon, the same ids in both boards (one import).
+const STAIRS = [
+  { id: "tp-eeeeeeee", at: [175, 35], to: "tp-ffffffff", shown: true },
+  { id: "tp-ffffffff", at: [455, 35], to: "tp-eeeeeeee", shown: true },
+];
+
+/** A board as Watabou's import made it: its scene `wb-scene`, its map
+ *  `wb-map`, the stairs, painted fog; a token `t1` in it (Alfa only). */
+function board(label, picture, fog, hero) {
+  const scene = { version: 1, grid: GRID, map: "wb-map", anchor: { size: [700, 700], box: [0, 0, 700, 700] }, walls: WALLS, teleports: STAIRS, fogged: true };
+  const nodes = [
+    { id: "wb-scene", type: "group", label, x: 0, y: 0, width: 700, height: 700, verso: { scene } },
+    { id: "wb-map", type: "file", file: picture, x: 0, y: 0, width: 700, height: 700, verso: { map: true, locked: true } },
+  ];
+  if (hero) nodes.push({ id: "t1", type: "file", file: "Heroina.md", x: 70, y: 0, width: 70, height: 70, verso: { token: { size: 1, name: "Heroina" } } });
+  const drawing = fog.map(([id, n, op]) => ({ id, type: "rectangle", x: 0, y: 0, width: 700, height: 700, angle: 0, strokeColor: "transparent", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 1, strokeStyle: "solid", roughness: 0, opacity: 0, groupIds: [], frameId: null, roundness: null, seed: 1, version: 2, versionNonce: n, isDeleted: false, boundElements: null, updated: 1, link: null, locked: true, customData: { verso: { fog: { of: "wb-scene", n, op } } } }));
+  return { nodes, edges: [], verso: { version: 1, drawing } };
+}
+const ALFA_FOG = [["fa1", 1, ["all", "cover"]], ["fa2", 2, ["rect", "reveal", 0, 0, 350, 700]]];
+const BETA_FOG = [["fb1", 1, ["all", "reveal"]]];
+
+/** A picture of 700 × 700 put in the folder (a real PNG the window decodes). */
+const putPng = (page, path, colour) =>
+  page.evaluate(
+    ([p, c]) => {
+      const cv = document.createElement("canvas");
+      cv.width = 700;
+      cv.height = 700;
+      const g = cv.getContext("2d");
+      g.fillStyle = c;
+      g.fillRect(0, 0, 700, 700);
+      const b = atob(cv.toDataURL("image/png").split(",")[1]);
+      window.__harness.core.put(p, Uint8Array.from(b, (ch) => ch.charCodeAt(0)));
+    },
+    [path, colour],
+  );
+
+async function stage(app, page) {
+  await app.open("");
+  await putPng(page, "Mapas/a.png", "#3a6");
+  await putPng(page, "Mapas/b.png", "#a63");
+  await app.writeOutside("Heroina.md", "---\ntipo: personagem\n---\n# Heroína\n");
+  await app.writeOutside("Alfa.canvas", layout(board("Cripta", "Mapas/a.png", ALFA_FOG, true)));
+  await app.writeOutside("Beta.canvas", layout(board("Torre", "Mapas/b.png", BETA_FOG, false)));
+  await app.folderChanged(["Heroina.md", "Alfa.canvas", "Beta.canvas", "Mapas/a.png", "Mapas/b.png"], true);
+}
+
+async function open(app, page, name, label) {
+  await app.quickOpen(name);
+  await page.waitForFunction((l) => window.__VERSO_TEST__?.board?.getSceneElements().some((e) => e.type === "frame" && e.name === l) && window.__VERSO_TEST__.board.getAppState().width > 0, label);
+  // Two scenes' width in view, the left one at the left.
+  await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    const st = a.getAppState();
+    const zoom = Math.min(st.width / 2400, st.height / 1100);
+    a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - 1150, scrollY: st.height / (2 * zoom) - 350 } });
+  });
+}
+
+/** A point of the board (board units) on the page. */
+const onPage = (page, x, y) =>
+  page.evaluate(([bx, by]) => {
+    const s = window.__VERSO_TEST__.board.getAppState();
+    const r = document.querySelector(".excalidraw").getBoundingClientRect();
+    return { x: r.left + (bx + s.scrollX) * s.zoom.value, y: r.top + (by + s.scrollY) * s.zoom.value };
+  }, [x, y]);
+
+const focusBoard = (page) => page.locator(".board-canvas .excalidraw").focus();
+
+/** ⌘C on the selection: the clipboard event the browser sends, and what
+ *  the board wrote in it. */
+async function copy(app, page, id) {
+  await app.select(id);
+  await focusBoard(page);
+  return page.evaluate(async () => {
+    const dt = new DataTransfer();
+    document.activeElement.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: dt }));
+    await new Promise((r) => setTimeout(r, 20));
+    return dt.getData("excalidraw/clipboard") || dt.getData("text/plain");
+  });
+}
+
+/** ⌘V of `clip` with the pointer at the board's (x, y). */
+async function paste(page, clip, x, y) {
+  const p = await onPage(page, x, y);
+  await page.mouse.move(p.x, p.y);
+  await focusBoard(page);
+  await page.evaluate((c) => {
+    const dt = new DataTransfer();
+    dt.setData("excalidraw/clipboard", c);
+    dt.setData("text/plain", c);
+    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+  }, clip);
+}
+
+const fileOf = async (app, path) => JSON.parse(await app.file(path));
+const scenesOf = (doc) => doc.nodes.filter((n) => n.verso?.scene);
+const fogOf = (doc, of) => (doc.verso?.drawing ?? []).filter((d) => d.customData?.verso?.fog?.of === of && !d.isDeleted).map((d) => d.customData.verso.fog);
+const bySave = (check) => expect.poll(check, { timeout: 10000 });
+
+/** In Jogar, the token `id` one cell right by the keys; where it ends. */
+async function stepRight(page, sceneId, id) {
+  if (!(await page.getByTestId("board-play").isVisible())) await page.getByTestId("board-scene-bar-play").click();
+  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", sceneId);
+  const tok = page.locator(`[data-testid="board-play-token"][data-token="${id}"]`);
+  await tok.focus();
+  await page.keyboard.press("ArrowRight");
+}
+/** Back to Preparar, the board as it was. */
+async function leavePlay(page) {
+  await page.getByTestId("board-play-prepare").click();
+  await expect(page.getByTestId("board-play")).toBeHidden();
+}
+const at = (page, id) => page.evaluate((i) => {
+  const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === i);
+  return e ? [e.x, e.y] : null;
+}, id);
+/** The view on the scene at board x `left` (Play opens on the scene in view). */
+const viewOn = (page, left) =>
+  page.evaluate((x) => {
+    const a = window.__VERSO_TEST__.board;
+    const st = a.getAppState();
+    const zoom = Math.min(st.width / 800, st.height / 800);
+    a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - (x + 350), scrollY: st.height / (2 * zoom) - 350 } });
+  }, left);
+
+test("the maintainer's case: a whole scene copied from one Watabou board into another plays, aligns, keeps its fog and walls, and links its stairs", async ({ app, page }) => {
+  await stage(app, page);
+  await open(app, page, "Alfa", "Cripta");
+  const clip = await copy(app, page, "wb-scene");
+  // The clipboard carries the scene's fog: locked items, not the frame's children.
+  const carried = JSON.parse(clip).elements;
+  expect(carried.filter((e) => e.customData?.verso?.fog).map((e) => e.id).sort()).toEqual(["fa1", "fa2"]);
+
+  await open(app, page, "Beta", "Torre");
+  await paste(page, clip, 1350, 350);
+  await expect(page.getByTestId("board-scene-copied")).toContainText("Cena colada: “Cripta”, com névoa, paredes e teleportes.");
+  await bySave(async () => scenesOf(await fileOf(app, "Beta.canvas")).length).toBe(2);
+  const beta = await fileOf(app, "Beta.canvas");
+  const torre = beta.nodes.find((n) => n.id === "wb-scene");
+  const copied = scenesOf(beta).find((n) => n.id !== "wb-scene");
+  expect(copied.label).toBe("Cripta");
+  // Where the pointer was, beside the Torre, never over it.
+  expect(copied.x).toBeGreaterThanOrEqual(700);
+  expect(Math.abs(copied.x + 350 - 1350)).toBeLessThan(350);
+  // Its grid names its own map card (the copy of Alfa's), never Beta's wb-map.
+  const s = copied.verso.scene;
+  const map = beta.nodes.find((n) => n.id === s.map);
+  expect(map.file).toBe("Mapas/a.png");
+  expect(s.map).not.toBe("wb-map");
+  expect(torre.verso.scene.map).toBe("wb-map");
+  expect(beta.nodes.find((n) => n.id === "wb-map").file).toBe("Mapas/b.png");
+  expect(s.anchor).toEqual({ size: [700, 700], box: [0, 0, 700, 700] });
+  await expect(page.getByTestId("board-scene-needs")).toHaveCount(0);
+  // Its walls; its fog, pointed at it; Beta's own fog as it was.
+  expect(s.walls).toEqual(WALLS);
+  expect(s.fogged).toBe(true);
+  expect(fogOf(beta, copied.id)).toEqual(ALFA_FOG.map(([, n, op]) => ({ of: copied.id, n, op })));
+  expect(fogOf(beta, "wb-scene")).toEqual([{ of: "wb-scene", n: 1, op: ["all", "reveal"] }]);
+  // Its stairs: fresh ids, still each other's; Beta's own unchanged.
+  const [e, f] = s.teleports;
+  expect([e.id, f.id]).not.toContain("tp-eeeeeeee");
+  expect([e.id, f.id]).not.toContain("tp-ffffffff");
+  expect([e.to, f.to]).toEqual([f.id, e.id]);
+  expect(torre.verso.scene.teleports).toEqual(STAIRS);
+  // The token came with it, of the same note.
+  const hero = beta.nodes.find((n) => n.verso?.token && n.file === "Heroina.md");
+  expect(hero.x - copied.x).toBe(70);
+
+  // It plays: the game master's step onto its stairs lands on their pair, in the copy.
+  await viewOn(page, copied.x);
+  await stepRight(page, copied.id, hero.id);
+  await expect.poll(() => at(page, hero.id)).toEqual([copied.x + 420, 0]);
+  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", copied.id);
+  await leavePlay(page);
+
+  // The Torre's stairs linked to the copy's by the Teleporte tool.
+  await open(app, page, "Beta", "Torre");
+  await page.getByTestId("board-scene-bar-teleports").click();
+  await expect(page.getByTestId("board-teleports")).toBeVisible();
+  const p1 = await onPage(page, 245, 455);
+  await page.mouse.click(p1.x, p1.y);
+  const p2 = await onPage(page, copied.x + 245, 455);
+  await page.mouse.click(p2.x, p2.y);
+  await expect(page.getByTestId("board-tp-said")).toHaveText("Pontos ligados: Torre e Cripta.");
+  await bySave(async () => (scenesOf(await fileOf(app, "Beta.canvas")).find((n) => n.id === copied.id).verso.scene.teleports ?? []).length).toBe(3);
+  const after = await fileOf(app, "Beta.canvas");
+  const down = after.nodes.find((n) => n.id === "wb-scene").verso.scene.teleports.find((p) => !STAIRS.some((q) => q.id === p.id));
+  const up = after.nodes.find((n) => n.id === copied.id).verso.scene.teleports.find((p) => p.id === down.to);
+  expect(up.to).toBe(down.id);
+  // Every point of the board one of its own: no link is ambiguous.
+  const ids = scenesOf(after).flatMap((n) => n.verso.scene.teleports.map((p) => p.id));
+  expect(new Set(ids).size).toBe(ids.length);
+  await page.getByTestId("board-tp-done").click();
+});
+
+test("a scene duplicated in its board (⌘D): beside the original, its own map, fog and stairs; both play; one ⌘Z takes it away", async ({ app, page }) => {
+  await stage(app, page);
+  await open(app, page, "Alfa", "Cripta");
+  await app.select("wb-scene");
+  await focusBoard(page);
+  await page.keyboard.press("ControlOrMeta+d");
+  await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).length).toBe(2);
+  await expect(page.getByTestId("board-scene-copied")).toContainText("Cena colada: “Cripta”");
+  const alfa = await fileOf(app, "Alfa.canvas");
+  const copied = scenesOf(alfa).find((n) => n.id !== "wb-scene");
+  // Beside the original, on its row, never over it (Excalidraw puts a duplicate 10 units off).
+  expect(copied.x).toBeGreaterThanOrEqual(700);
+  expect(copied.y).toBe(0);
+  const s = copied.verso.scene;
+  expect(s.map).not.toBe("wb-map");
+  expect(alfa.nodes.find((n) => n.id === s.map).file).toBe("Mapas/a.png");
+  await expect(page.getByTestId("board-scene-needs")).toHaveCount(0);
+  expect(s.walls).toEqual(WALLS);
+  expect(fogOf(alfa, copied.id)).toEqual(ALFA_FOG.map(([, n, op]) => ({ of: copied.id, n, op })));
+  expect(fogOf(alfa, "wb-scene")).toEqual(ALFA_FOG.map(([, n, op]) => ({ of: "wb-scene", n, op })));
+  const [e, f] = s.teleports;
+  expect([e.to, f.to]).toEqual([f.id, e.id]);
+  expect(alfa.nodes.find((n) => n.id === "wb-scene").verso.scene.teleports).toEqual(STAIRS);
+  const hero2 = alfa.nodes.find((n) => n.verso?.token && n.id !== "t1");
+
+  // Both play: the original's stairs land in the original, the copy's in the copy.
+  await viewOn(page, 0);
+  await stepRight(page, "wb-scene", "t1");
+  await expect.poll(() => at(page, "t1")).toEqual([420, 0]);
+  await leavePlay(page);
+  await viewOn(page, copied.x);
+  await stepRight(page, copied.id, hero2.id);
+  await expect.poll(() => at(page, hero2.id)).toEqual([copied.x + 420, 0]);
+  await leavePlay(page);
+});
+
+test("one ⌘Z takes a duplicated scene away whole, its fog with it", async ({ app, page }) => {
+  await stage(app, page);
+  await open(app, page, "Alfa", "Cripta");
+  await app.select("wb-scene");
+  await focusBoard(page);
+  await page.keyboard.press("ControlOrMeta+d");
+  await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).length).toBe(2);
+  await bySave(async () => (await fileOf(app, "Alfa.canvas")).verso.drawing.filter((d) => d.customData?.verso?.fog).length).toBe(4);
+  await focusBoard(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).length).toBe(1);
+  const alfa = await fileOf(app, "Alfa.canvas");
+  expect(alfa.verso.drawing.filter((d) => d.customData?.verso?.fog).map((d) => d.id).sort()).toEqual(["fa1", "fa2"]);
+});
