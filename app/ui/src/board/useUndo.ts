@@ -21,7 +21,7 @@ import { type BoardApp, boardApp, endRedo, runHistory, shareButtons, stackLength
 import { type El, nodeData } from "./model";
 import { type Moves } from "./useMoves";
 import { tokenOf } from "./token";
-import { forgetUndo } from "./tokenGone";
+import { forgetUndo, undoneTokens } from "./tokenGone";
 import { typing } from "./tokenGuard";
 import { type OwnMove, draggedToken } from "./undoOrder";
 import { MAC } from "../platform";
@@ -39,8 +39,9 @@ type Deps = {
 };
 
 /** Whether a key is meant for something other than the board's history:
- *  a field that types, a card's own editor. */
-const notOurs = (t: EventTarget | null): boolean => typing(t) || (t instanceof Element && t.closest(".board-card, .cm-editor, [role='dialog']") !== null);
+ *  a field that types, a card's own editor, a modal dialog (not Jogar's
+ *  stage, a dialog that is no modal: a player's ⌘Z did nothing there). */
+const notOurs = (t: EventTarget | null): boolean => typing(t) || (t instanceof Element && t.closest(".board-card, .cm-editor, [aria-modal='true']") !== null);
 
 export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boolean) => void; can: { undo: boolean; redo: boolean } } {
   const order = mv.order;
@@ -82,10 +83,20 @@ export function useUndo({ api, container, mv, master }: Deps): { run: (redo: boo
     }
     if (mark.kind === "x") {
       (redo ? order.redone : order.undone).call(order, mark);
-      if (app) runHistory(app, redo);
+      if (app) {
+        // The tokens this undo itself takes away: said "Desfeito", and no
+        // other removal that comes with it in one update (tokenGone.tsx).
+        const live = (): Set<string> => new Set(api.current?.getSceneElements().filter((e) => tokenOf(nodeData(e as unknown as El))).map((e) => e.id) ?? []);
+        const was = live();
+        runHistory(app, redo);
+        const now = live();
+        undoneTokens([...was].filter((id) => !now.has(id)));
+      }
       return tell();
     }
     busy.current = true;
+    // A move takes no token away: a removal that comes with it is not the undo's.
+    undoneTokens([]);
     void mv.replay(mark.move, redo).then((ok) => {
       busy.current = false;
       if (ok) (redo ? order.redone : order.undone).call(order, mark);

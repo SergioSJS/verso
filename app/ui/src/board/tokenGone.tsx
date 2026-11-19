@@ -105,9 +105,18 @@ export function takeUndo(now = performance.now()): boolean {
   return true;
 }
 
+/** The tokens the board's last undo took away itself (`useUndo.ts`): only
+ *  these are said "Desfeito" when the board hands them over together with
+ *  a removal made just after (its elements come a moment late). */
+let undoneIds: Set<string> | null = null;
+export function undoneTokens(ids: readonly string[]): void {
+  undoneIds = new Set(ids);
+}
+
 /** An undo asked that changed nothing (nothing to take back, a move back
  *  refused): no later change is its. */
 export function forgetUndo(): void {
+  undoneIds = null;
   undoneAt = -Infinity;
   noticeAt = -Infinity;
 }
@@ -152,12 +161,28 @@ export function useTokenGone({ api, elements, nameOf, master, lang, status, touc
     // a token taken away by a later press is not (the audit of 2026-11-19:
     // a removal within 1.5 s of an undo was said "Desfeito").
     const undone = changed && takeUndo();
-    const out = goneTokens(before, elements);
-    // Tokens taken away just after an undo: that undo's.
-    if (out.ids.length > 0 && master) {
-      setGone(undone ? { ...out, undone: true } : out);
-      if (undone) sayDone(statusRef.current, ds.undone(out.names));
-      else if (notice) sayDone(statusRef.current, notice === "redo" ? ds.redone : ds.undoneAny);
+    const all = goneTokens(before, elements);
+    // Which of them the undo took away: those it named (useUndo.ts), else
+    // all of them when it is that undo's change.
+    const named = changed ? undoneIds : null;
+    if (changed) undoneIds = null;
+    const byUndo = (id: string): boolean => (named ? named.has(id) : undone);
+    const pick = (keep: (id: string) => boolean) => {
+      const at = all.ids.flatMap((id, i) => (keep(id) ? [i] : []));
+      return { ids: at.map((i) => all.ids[i]!), names: at.map((i) => all.names[i]!) };
+    };
+    const theirs = pick((id) => !byUndo(id));
+    const its = pick(byUndo);
+    // Tokens taken away by something else: the line with its Desfazer;
+    // those the undo took away: "Desfeito".
+    if (theirs.ids.length > 0 && master) {
+      setGone(theirs);
+      if (notice) sayDone(statusRef.current, notice === "redo" ? ds.redone : ds.undoneAny);
+      return;
+    }
+    if (its.ids.length > 0 && master) {
+      setGone({ ...its, undone: true });
+      sayDone(statusRef.current, ds.undone(its.names));
       return;
     }
     if (notice) sayDone(statusRef.current, notice === "redo" ? ds.redone : ds.undoneAny);
