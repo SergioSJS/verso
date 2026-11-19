@@ -99,8 +99,9 @@ test.describe("a player's undo at a table", () => {
   test.setTimeout(240_000);
   let opened;
   test.beforeEach(({}, info) => {
-    test.skip(info.project.name === "phone", "the keys of a large screen");
+    // Before the skip: a skipped test's afterEach reads it too.
     opened = [];
+    test.skip(info.project.name === "phone", "the keys of a large screen");
   });
   test.afterEach(async () => {
     for (const c of opened) await c.close().catch(() => {});
@@ -199,5 +200,52 @@ test.describe("a player's undo at a table", () => {
     await ana.getByTestId("board-play-undo").click();
     await byRoom(gm).toEqual([140, 70]);
     await byRoom(ana).toEqual([140, 70]);
+  });
+
+  // Found 2026-11-19 (it predates the undo): after every teleport her window
+  // sent the token's old place, the room refused it as "blocked", and the
+  // refusal made her window join the room again. A landing from the room is
+  // final: nothing of hers goes out after it, nothing is refused.
+  test("a teleport's landing is final: nothing refused, no rejoin, nothing said", async ({ browser, page: gm }, info) => {
+    const { ana, token } = await stage(browser, gm, info, "landing", [140, 70], opened);
+    // Count what her window asks the room, what it refuses, and her joins.
+    await ana.evaluate(() => {
+      const t = window.__TAURI_INTERNALS__;
+      const inv = t.invoke.bind(t);
+      window.__ROOM_CALLS__ = { join: 0, refused: [], moves: [] };
+      t.invoke = async (c, a, o) => {
+        if (c === "collab_join") window.__ROOM_CALLS__.join++;
+        try {
+          return await inv(c, a, o);
+        } catch (e) {
+          if (c === "collab_update" || c === "collab_canvas") window.__ROOM_CALLS__.refused.push(`${c}: ${typeof e === "string" ? e : JSON.stringify(e)}`);
+          throw e;
+        }
+      };
+      const room = window.__VERSO_TEST__.boardRoom;
+      const move = room.moveToken.bind(room);
+      room.moveToken = (e, back) => {
+        window.__ROOM_CALLS__.moves.push([e.x, e.y]);
+        return move(e, back);
+      };
+    });
+    await token.focus();
+    await ana.keyboard.press("ArrowRight");
+    // Onto the point (210, 70): she lands at its pair in the cellar.
+    await byRoom(gm).toEqual([1210, 210]);
+    await byRoom(ana).toEqual([1210, 210]);
+    // Long enough for her window's file of the board and any late word.
+    await ana.waitForTimeout(5000);
+    const calls = await ana.evaluate(() => window.__ROOM_CALLS__);
+    expect(calls.refused).toEqual([]);
+    expect(calls.moves).toEqual([[210, 70]]);
+    expect(calls.join).toBe(0);
+    await expect(ana.getByTestId("board-play-move-said")).toHaveText("");
+    expect(await at(gm)).toEqual([1210, 210]);
+    expect(await at(ana)).toEqual([1210, 210]);
+    // And her next step from the cellar is taken.
+    await token.focus();
+    await ana.keyboard.press("ArrowDown");
+    await byRoom(gm).toEqual([1210, 280]);
   });
 });

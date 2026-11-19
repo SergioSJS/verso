@@ -57,6 +57,10 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   meta!: Y.Map<unknown>;
   /** What this window last saw of each element in the room. */
   readonly known = new Map<string, Rank>();
+  /** The rank this window last put of each element: one at that very rank
+   *  is in the room as sent, or was outranked there since — never sent
+   *  again (`push`). */
+  private readonly putRanks = new Map<string, Rank>();
   /** Whether this person may change the board. */
   writable = true;
   /** The board's panes on it in this window: a tab, another tab. */
@@ -386,6 +390,15 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     if (!p || !(this.writable || this.open_.length > 0) || !this.open) return;
     const held = this.resolved();
     let changed = changedElements(p.scene, this.known).filter((e) => {
+      // Already put at this very rank: a scene the board said before the
+      // room's answer came in is stale. The bug of 2026-11-19: a player's
+      // move went alone (`moveToken`), the room landed her token at a
+      // teleport's pair, and her scene of a moment before — the token on
+      // the point — went out after it; the room refused it as "blocked" and
+      // her window joined the room again, after every teleport.
+      const sent = this.putRanks.get(e.id);
+      const r = rankOf(e);
+      if (sent && sent.version === r.version && sent.nonce === r.nonce) return false;
       // A player's token being dragged goes on its drop, never on the way:
       // the drop is the move the room judges (ADR 0121 T10, item 10).
       if (this.shadow && this.dragging?.[e.id] && isToken(nodeData(e))) return false;
@@ -487,6 +500,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
    *  One a later version outranks stays beside it, and loses. */
   private put(e: El): void {
     const r = rankOf(e);
+    this.putRanks.set(e.id, r);
     for (const key of outrankedKeys(this.entries.keys(), e.id, r)) this.entries.delete(key);
     this.entries.set(entryKey(e.id, r), JSON.stringify(e));
   }
