@@ -120,29 +120,66 @@ export function useTidyContextMenu(canvas: RefObject<HTMLDivElement | null>): vo
   }, [canvas]);
 }
 
+/** What a named button takes beyond its name's own width (its padding and
+ *  gap, board.css, less the square button it was), in px: a little over. */
+const NAME_PAD = 2;
+
+/** Whether Verso's corner island goes to Excalidraw's footer, the top row
+ *  being too short for it; and, on the island itself, whether its tools
+ *  show their names (the polish round of 2026-11-19): beside the icons
+ *  while the row has room for them, folded (`is-compact`, icons and their
+ *  quick tips) before the island has to go below. */
 export function useToolsBelow(canvas: RefObject<HTMLDivElement | null>): boolean {
   const [below, setBelow] = useState(false);
   const toolsWidth = useRef(180);
+  const namesWidth = useRef(0);
   useEffect(() => {
     const c = canvas.current;
     if (!c) return;
+    let island: HTMLElement | null = null;
+    // Folded or not at the next frame: a change of the island's size inside
+    // the observer's own call would be a loop to the browser.
+    let frame = 0;
+    const fold = (tools: HTMLElement | null, on: boolean): void => {
+      window.cancelAnimationFrame(frame);
+      if (tools && tools.classList.contains("is-compact") !== on) frame = window.requestAnimationFrame(() => tools.classList.toggle("is-compact", on));
+    };
     const measure = (): void => {
       // The board's width, for the toolbar of the phone layout (style.css):
       // a percentage there would be of the toolbar's own box.
       c.style.setProperty("--board-width", `${c.clientWidth}px`);
       const ex = c.querySelector(".excalidraw");
+      const tools = c.querySelector<HTMLElement>(".board-ex-tools");
+      if (tools && tools !== island) {
+        island = tools;
+        ro.observe(tools);
+      }
       if (ex?.classList.contains("excalidraw--mobile")) {
+        fold(tools, true);
         setBelow(false);
         return;
       }
       const top = c.querySelector(".App-menu_top");
       const bar = c.querySelector(".App-toolbar");
       if (!ex || !top || !bar) return;
-      const tools = c.querySelector<HTMLElement>(".layer-ui__wrapper__top-right .board-ex-tools");
-      if (tools && !tools.contains(document.activeElement)) toolsWidth.current = tools.getBoundingClientRect().width;
+      // Measured on the top row only: in the footer the island may be
+      // folded out of the map's way (a pixel wide), which says nothing of
+      // the room it takes.
+      const topTools = c.querySelector<HTMLElement>(".layer-ui__wrapper__top-right .board-ex-tools");
+      if (topTools && !topTools.contains(document.activeElement)) {
+        // The names' width, whether they are shown or folded (a folded name
+        // keeps its width as its scroll width).
+        const names = Array.from(topTools.querySelectorAll<HTMLElement>(".board-tool:not(.is-named) .board-tool-name"));
+        const extra = names.reduce((n, el) => n + el.scrollWidth + NAME_PAD, 0);
+        const now = topTools.getBoundingClientRect().width;
+        toolsWidth.current = topTools.classList.contains("is-compact") ? now : now - extra;
+        namesWidth.current = extra;
+      }
       const left = c.querySelector(".App-menu_top__left")?.getBoundingClientRect().width ?? 0;
       const room = top.getBoundingClientRect().width - bar.getBoundingClientRect().width - left - 48;
-      setBelow(room < toolsWidth.current);
+      const goes = room < toolsWidth.current;
+      fold(tools, goes || room < toolsWidth.current + namesWidth.current);
+      setBelow(goes);
     };
     const ro = new ResizeObserver(measure);
     ro.observe(c);
@@ -157,11 +194,12 @@ export function useToolsBelow(canvas: RefObject<HTMLDivElement | null>): boolean
         watched = bar;
         ro.observe(bar);
         measure();
-      } else if (layout) measure();
+      } else if (layout || c.querySelector(".board-ex-tools") !== island) measure();
     });
     mo.observe(c, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     measure();
     return () => {
+      window.cancelAnimationFrame(frame);
       ro.disconnect();
       mo.disconnect();
     };

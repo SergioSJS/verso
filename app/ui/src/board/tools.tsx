@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { type JSX, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { useBarTip } from "./barTip";
 import { type CanvasNode, type El } from "./model";
 import { type BoardStrings } from "./strings";
 
@@ -95,14 +96,22 @@ export type ToolButtonProps = {
   pressed?: boolean;
   disabled?: boolean;
   testId: string;
+  /** Its name shown beside the icon even where the island is short of
+   *  room (the way into a scene, 2026-11-19). */
+  named?: boolean;
 };
 
 /** A button in Excalidraw's own clothes: its `ToolIcon` wrapper and
  *  `ToolIcon__icon` box, so its size, hover and colour apply; `is-on` is
- *  Verso's, for the pressed state (style.css). */
-export function ToolButton({ label, title, onClick, icon, pressed, disabled, testId }: ToolButtonProps): JSX.Element {
+ *  Verso's, for the pressed state (style.css). It says what it is (the
+ *  polish round of 2026-11-19): its name beside the icon where the island
+ *  has room (`board-tool-name`, folded by useToolsBelow when it has not),
+ *  and the table bar's quick tip on a mouse's rest or the keyboard's focus
+ *  (barTip.tsx) — the browser's slow `title` is not used. */
+export function ToolButton({ label, title, onClick, icon, pressed, disabled, testId, named }: ToolButtonProps): JSX.Element {
+  const { bind, tip } = useBarTip();
   return (
-    <div className="ToolIcon" title={title}>
+    <div className={`ToolIcon board-tool${named ? " is-named" : ""}`}>
       <button
         type="button"
         className={`ToolIcon__icon${pressed ? " is-on" : ""}`}
@@ -111,9 +120,14 @@ export function ToolButton({ label, title, onClick, icon, pressed, disabled, tes
         disabled={disabled}
         data-testid={testId}
         onClick={onClick}
+        {...bind(testId, label, title === label ? undefined : title)}
       >
         <BoardIcon d={icon} />
+        <span className="board-tool-name" aria-hidden="true">
+          {label}
+        </span>
       </button>
+      {tip}
     </div>
   );
 }
@@ -137,6 +151,7 @@ export function InsertMenu({ s, addFile, addText, addLink, addPage, takeFiles, l
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const { bind, tip } = useBarTip();
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent): void => {
@@ -182,7 +197,7 @@ export function InsertMenu({ s, addFile, addText, addLink, addPage, takeFiles, l
   return (
     <div className="board-insert" ref={box}>
       <ToolButton label={s.addText} title={s.addTextTitle} onClick={addText} icon={ICO.text} testId="board-tool-textcard" />
-      <div className="ToolIcon Shape" title={s.insertTitle}>
+      <div className="ToolIcon Shape board-tool">
         <button
           type="button"
           className={`ToolIcon__icon board-insert-trigger${open ? " is-on" : ""}`}
@@ -192,9 +207,14 @@ export function InsertMenu({ s, addFile, addText, addLink, addPage, takeFiles, l
           data-testid="board-tool-insert"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setOpen((v) => !v)}
+          {...bind("board-tool-insert", s.insert, s.insertTitle)}
         >
           <BoardIcon d={ICO.insert} />
+          <span className="board-tool-name" aria-hidden="true">
+            {s.insert}
+          </span>
         </button>
+        {!open && tip}
       </div>
       <input
         ref={picker}

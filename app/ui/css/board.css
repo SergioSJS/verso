@@ -39,6 +39,17 @@
    window's (a reader, a drawing to look at), not the person's to leave. */
 .board-canvas .excalidraw [data-testid="toolbar-image"],
 .board-canvas .excalidraw .disable-view-mode, .drawing-host .excalidraw .disable-view-mode { display: none !important; }
+/* Verso's corner tools say their names (the polish round of 2026-11-19):
+   beside the icon while the top row has room (useToolsBelow folds them,
+   `is-compact`, before the island has to go below; a folded name keeps its
+   width as its scroll width, measured there); the way into a scene
+   (`is-named`) always. Off the island (the toolbar's slot) no name. */
+.board-canvas .excalidraw .board-tool-name { display: none; }
+.board-canvas .excalidraw .board-ex-tools .board-tool-name { display: inline-block; max-width: 24ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .75rem; line-height: 1; }
+.board-canvas .excalidraw .board-ex-tools .board-tool .ToolIcon__icon:has(.board-tool-name) { width: auto; min-width: var(--default-button-size); gap: .35rem; padding-inline: .45rem; }
+.board-canvas .excalidraw .board-ex-tools.is-compact .board-tool:not(.is-named) .board-tool-name { max-width: 0; }
+.board-canvas .excalidraw .board-ex-tools .board-tool .ToolIcon__icon svg { flex: none; }
+.board-canvas .excalidraw .board-ex-tools.is-compact .board-tool:not(.is-named) .ToolIcon__icon { width: var(--default-button-size); gap: 0; padding-inline: 0; }
 .board-canvas .excalidraw .ToolIcon__icon.is-on { background: var(--color-surface-primary-container); }
 .board-canvas .excalidraw .ToolIcon__icon.is-on svg { color: var(--color-on-primary-container); }
 .board-canvas .excalidraw .board-ex-tools .ToolIcon__icon:disabled { opacity: .35; cursor: default; }
