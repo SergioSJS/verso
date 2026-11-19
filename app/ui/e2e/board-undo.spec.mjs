@@ -218,6 +218,44 @@ test.describe("Preparar", () => {
     await expect.poll(async () => JSON.parse(await app.file("Cena.canvas")).nodes.find((n) => n.type === "group")?.verso?.scene?.map ?? null, { timeout: 8000 }).toBe("foto");
   });
 
+  // The audit of 2026-11-19 saw two presses here; the undo round found
+  // one. Checked: two — the making, then its dialog's Apply (which writes
+  // the token as applied even unchanged), the first press taking back only
+  // the Apply. Now one step.
+  test("a note's card made a token (Tornar token) is taken back by one ⌘Z, and given again by one ⇧⌘Z", async ({ app, page }) => {
+    await app.open("");
+    await openBoard(app, [cena(), { id: "g1", type: "file", file: "Goblin.md", x: 100, y: 100, width: 250, height: 60 }], ["Goblin.md"]);
+    const card = () =>
+      page.evaluate(() => {
+        const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === "g1");
+        return e ? { box: [e.x, e.y, e.width, e.height], token: !!e.customData?.canvas?.verso?.token } : null;
+      });
+    const before = await card();
+    expect(before).toEqual({ box: [100, 100, 250, 60], token: false });
+    await app.select("g1");
+    await page.getByTestId("board-tool-token").click();
+    const dialog = page.getByTestId("board-token-dialog");
+    await expect(dialog).toBeVisible();
+    await page.getByTestId("board-token-apply").click();
+    await expect(dialog).toBeHidden();
+    // Made: one cell, held to the cells (where the card's middle was).
+    await expect.poll(async () => { const c = await card(); return c && [c.token, c.box[2], c.box[3], c.box[0] % 70, c.box[1] % 70]; }).toEqual([true, 70, 70, 0, 0]);
+    const made = await card();
+    // Let any later step of the making land before the undo.
+    await page.waitForTimeout(600);
+    expect(await card()).toEqual(made);
+    // One press: the card as it was, whole.
+    await page.keyboard.press(UNDO);
+    await expect.poll(card).toEqual(before);
+    await page.waitForTimeout(600);
+    expect(await card()).toEqual(before);
+    await expect.poll(async () => JSON.parse(await app.file("Cena.canvas")).nodes.find((n) => n.id === "g1")?.verso?.token ?? null, { timeout: 8000 }).toBeNull();
+    // One press again: the token, whole.
+    await page.keyboard.press(REDO);
+    await expect.poll(card).toEqual(made);
+    await expect.poll(async () => JSON.parse(await app.file("Cena.canvas")).nodes.find((n) => n.id === "g1")?.width ?? null, { timeout: 8000 }).toBe(70);
+  });
+
   test("a token removed just after an undo is said removed, with its Desfazer, not undone", async ({ app, page }) => {
     await app.open("");
     await heroBoard(app, "", [["t2", "Vilao", 420, 140]]);

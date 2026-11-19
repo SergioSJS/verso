@@ -12,6 +12,7 @@
 // server refuses anyone else's (`board_sight::check`).
 
 import { newTokenFor } from "./tokenFace";
+import { boardApp, takeLastStep } from "./boardHistory";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -75,13 +76,21 @@ type Deps = {
   view?: RefObject<View> | undefined;
   /** A phone's board (its HUD is placed again when the pane changes). */
   phone?: boolean | undefined;
+  /** The board's canvas element (`.board-canvas`): its history, for the
+   *  one step "Tornar token" and its dialog make. */
+  container?: RefObject<HTMLDivElement | null> | undefined;
 };
+
+/** A card just made a token by "Tornar token", until its dialog closes:
+ *  the element as it was, the history's step the making recorded, and the
+ *  listener that hears it. */
+type Fresh = { id: string; was: Record<string, unknown>; step: unknown; off: () => void };
 
 /** Where and how the play view shows a token's HUD: `place` puts it
  *  round its token now (after it drew). */
 export type PanelExtra = { aside?: boolean; onClose?: () => void; className?: string | undefined; fogged?: boolean; panelRef?: (e: HTMLElement | null) => void; place?: () => void };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone, container }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   // Notes dropped on a scene: "Token ou cartão?" (P1-6), asked by the window that makes tokens.
@@ -94,6 +103,18 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   // read of each: only a change after it is written (opening the board
   // never rewrites it).
   const states = useRef(new Map<string, { first: BarState; now: BarState }>());
+  // "Tornar token" and its dialog's Apply are one step of the history (the
+  // audit of 2026-11-19: two presses took a made token back). The making is
+  // recorded at once, as a step of its own (a dialog closed without Apply
+  // leaves it so); an Apply while that step is still the board's last puts
+  // the card back unrecorded and writes the token as it was applied, one
+  // step from the card. Any other step in between: two steps, as before.
+  const fresh = useRef<Fresh | null>(null);
+  const endFresh = (): void => {
+    fresh.current?.off();
+    fresh.current = null;
+  };
+  useEffect(() => endFresh, []);
 
   /** The token's node written back on its element; its box sized to its
    *  cells and held to the scene's, when `place`. */
@@ -151,6 +172,21 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
           onClick={() => {
             const file = String(data.file);
             void newTokenFor(host, file).then((face) => {
+              endFresh();
+              const a = api.current;
+              const app = boardApp(container?.current?.querySelector(".excalidraw"));
+              const cur = a?.getSceneElements().find((e) => e.id === sel.id);
+              if (a && app && cur) {
+                const f: Fresh = { id: sel.id, was: { x: cur.x, y: cur.y, width: cur.width, height: cur.height, customData: cur.customData, strokeColor: cur.strokeColor, backgroundColor: cur.backgroundColor }, step: null, off: () => {} };
+                // The making's own step, the next the board records; any
+                // step after it ends the fold.
+                f.off = a.onIncrement((inc) => {
+                  if (inc.type !== "durable") return;
+                  if (f.step === null) f.step = app.history.undoStack.at(-1) ?? null;
+                  else if (fresh.current === f) endFresh();
+                });
+                fresh.current = f;
+              }
               write(sel.id, face, true);
               sayDone(host.status, ts.tokenMade(noteName(file)));
               setOpen(sel.id);
@@ -346,15 +382,29 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         note={tokenNote(openNode)}
         tick={tick}
         shared={labels.shared.has(open)}
-        onClose={() => setOpen(null)}
+        onClose={() => {
+          endFresh();
+          setOpen(null);
+        }}
         onApply={(t) => {
           setOpen(null);
           const next = t.bar && !t.state ? { ...t, state: states.current.get(open)?.now } : t;
           if (!next.bar) delete next.state;
-          write(open, next, next.size !== openToken.size);
+          const f = fresh.current;
+          endFresh();
+          const a = api.current;
+          const app = boardApp(container?.current?.querySelector(".excalidraw"));
+          if (f && f.id === open && f.step !== null && a && app && app.history.undoStack.at(-1) === f.step) {
+            // The making's step out, the card as it was, unrecorded: the
+            // token written next is one step from the card.
+            takeLastStep(app);
+            a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === open && !e.isDeleted ? newElementWith(e, f.was as never) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+            write(open, next, true);
+          } else write(open, next, next.size !== openToken.size);
           host.status(ts.tokenSaved);
         }}
         onUnmake={() => {
+          endFresh();
           setOpen(null);
           write(open, null, false);
           host.status(ts.tokenUnmade(noteName(String(openNode.file ?? ""))));
