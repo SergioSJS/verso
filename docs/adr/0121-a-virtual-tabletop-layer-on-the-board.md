@@ -817,6 +817,44 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    and its plate's name is 12 to 20 px tall on the screen at each; shots
    before and after in both engines.
 
+   **As built (a token's size is in cells wherever it lands, 2026-11-19).**
+   The maintainer's report on the installed app: in a scene of his own
+   map and grid a dropped token was the right size; through a teleport
+   into a pasted copy of the Torre, whose cells are much bigger, it
+   arrived at its old size in units, tiny (*"tem que dar uma adaptada
+   nesse tamanho"*, grid or no grid). The rule, as he gave it: a token's
+   size is `verso.token.size` **cells**, never units; wherever it lands
+   in a scene its box becomes that many cells of that scene's cell — the
+   grid's `size`, a *Sem grade* scene's kept scale, 70 units with no grid
+   at all (chosen (7) above) — and its place snaps as that scene snaps.
+   *The teleport* (`verso_core::board_teleport`: `cell_of`, `token_cells`,
+   `box_in`; `landing` now takes the token's cells; the window's mirror
+   `teleports.ts` on the same vectors, three cases added): the box lands
+   centred on the far point, a square grid that snaps holding its corner
+   to a cell's corner (a hex grid and an unsnapped one centred). The room
+   writes `width` and `height` with `x` and `y` through the same judged
+   path (`collab_players_moves::landed`, `teleported`; nothing else of
+   the token, nothing new served). A player's move may change her token's
+   `width` and `height` only to its size in cells of the scene its box
+   ends in (`board_moves::token_move`), so her undo of a teleport brings
+   it back at the first scene's size and no other resize is a move. *The
+   window* (`board/tokenFit.ts`): the game master's and solo moves land a
+   teleport so (`useMoves.ts`), an undo across scenes puts the token on
+   the very square it left at that scene's size, and a token let go on
+   the board — dragged from one scene into another, pasted, dropped — is
+   sized and snapped by the scene it lands in (`sceneLayer.tsx`, the
+   snap on release; a scene that needs aligning again sizes but does not
+   snap). The harness's room teleports as the server does. "Trazer todos"
+   moves views, not tokens, and needs nothing. Canaries: the core's
+   `a_teleport_into_bigger_cells_lands_the_token_bigger_centred_on_the_point`
+   and the vectors (seen failing on the old same-size landing), the
+   server's `a_teleport_into_bigger_cells_lands_her_token_at_its_size_in_cells_there`
+   (the room, her window, Bia's; a resize of her own refused) and
+   `her_undo_from_bigger_cells_brings_her_back_at_her_size_in_cells`,
+   `test/tokenFit.test.mjs`, and e2e `board-token-cells` (WebKit and
+   Chromium: his case in Jogar with ⌘Z, a drag between the scenes, a
+   drop and a paste into the Torre).
+
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
    permissões restritas, não faz sentido ficar tudo liberado; o objetivo é
