@@ -87,7 +87,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const before = await app.file(BOARD);
       await openScene(page, size !== null);
       await expect(page.getByTestId("board-play")).toBeFocused();
-      await expect(page.getByTestId("board-play-map")).toBeVisible();
+      await expect(page.getByTestId("board-play-map-view")).toBeVisible();
       await expect(page.getByTestId("board-play-grid")).toBeVisible();
       // Both tokens: the game master's window draws the hidden one dimmed, and says so.
       await expect(page.getByTestId("board-play-token")).toHaveCount(2);

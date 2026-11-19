@@ -95,7 +95,7 @@ test("the window opens the scene by itself, with no way back to a board, saying 
   await expect(page.getByTestId("board-play-said")).toHaveText("1 token na cena");
   expect(await page.getByTestId("board-play").innerHTML()).not.toContain("Emboscada");
   // The map and the grid answer the keys and the drag as the play view does.
-  await expect(page.getByTestId("board-play-map")).toBeVisible();
+  await expect(page.getByTestId("board-play-map-view")).toBeVisible();
   const z0 = await zoom(page);
   await stage(page).focus();
   await page.keyboard.press("+");

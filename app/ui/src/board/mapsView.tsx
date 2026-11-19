@@ -12,7 +12,8 @@
 import { createContext, type JSX, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MapInfo } from "../bindings";
 import { type View } from "./cards";
-import { fitted, levelFor, nearestFirst, pinPoint, tilesIn, TileCache, type TileRef } from "./maps";
+import { fitted, levelFor, nearestFirst, pinPoint, TILE, tilesIn, TileCache, type TileRef } from "./maps";
+import { coarseLevel } from "./pictureCut";
 import { type MapStrings } from "./mapStrings";
 import { type CanvasNode, type El, isSecret, nodeData, nodeName, pinKey } from "./model";
 import { BoardHost } from "./types";
@@ -96,9 +97,11 @@ export function MapTiles({ info, host, file, name, rect, strings }: { info: MapI
     const v = last.current;
     if (!v || !ready || v.width === 0) return;
     const { view, scale } = seen(v, rect, info);
-    const top = info.levels - 1;
     const level = levelFor(scale, info.levels);
-    const wanted = [...tilesIn(info, top, view, 0)];
+    // Beneath, the coarsest level laid out no larger than LAID_OUT_MAX (the
+    // whole picture while it is; pictureCut.ts).
+    const top = coarseLevel(TILE, scale, level, info.levels - 1);
+    const wanted = [...tilesIn(info, top, view, top === level ? 1 : 0)];
     if (level < top) wanted.push(...nearestFirst(tilesIn(info, level, view, 1), [(view[0] + view[2]) / 2, (view[1] + view[3]) / 2]));
     cache.want(wanted);
     const have = wanted.flatMap((t) => {

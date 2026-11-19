@@ -44,6 +44,7 @@ import { drawWallsSeen } from "./wallsDraw";
 import { DoorButtons, doorsOf } from "./doorButtons";
 import { FogMapTiles, fogMapUnknown, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
+import { contain, cutKey, drawCut, pictureCut } from "./pictureCut";
 import { usePlayFog } from "./playFog";
 import { soloScene, useSoloExplore } from "./useSolo";
 import { explorePoints } from "./solo";
@@ -404,6 +405,31 @@ export function PlayView(p: PlayViewProps): JSX.Element {
 
   const move = (next: Cam): void => onCam(next);
   const { w, h } = size.current;
+
+  // The map's picture, drawn for the camera now: only the part on the
+  // stage, into a canvas that size, from the picture's own pixels
+  // (pictureCut.ts). Laid out whole at the size seen, the real app's web
+  // view painted it wrong past about 1500 % (part unpainted, the rest off
+  // its walls; the triage of 2026-11-19). In the same commit as the grid's
+  // canvases, before the page is painted.
+  const mapView = useRef<HTMLCanvasElement>(null);
+  const mapDrawn = useRef("");
+  const mapBox = scene.map?.box;
+  useLayoutEffect(() => {
+    const c = mapView.current;
+    if (!c) return;
+    const img = mapImg.current;
+    const natural = img && img.complete && mapDone === mapSrc ? { w: img.naturalWidth, h: img.naturalHeight } : { w: 0, h: 0 };
+    const cut =
+      cam && mapBox && natural.w > 0 && w > 0
+        ? pictureCut(contain({ x: (mapBox.x + cam.scrollX) * cam.zoom, y: (mapBox.y + cam.scrollY) * cam.zoom, w: mapBox.width * cam.zoom, h: mapBox.height * cam.zoom }, natural), { x: 0, y: 0, w, h }, natural, window.devicePixelRatio || 1)
+        : null;
+    const key = cut && img ? `${img.currentSrc || img.src}|${cutKey(cut)}` : "";
+    if (key === mapDrawn.current) return;
+    mapDrawn.current = key;
+    c.dataset["drawMs"] = drawCut(c, img, cut).toFixed(2);
+    c.dataset["cut"] = cut ? `${cut.sx.toFixed(1)},${cut.sy.toFixed(1)},${cut.sw.toFixed(1)},${cut.sh.toFixed(1)}` : "";
+  }, [cam, w, h, mapDone, mapSrc, mapBox?.x, mapBox?.y, mapBox?.width, mapBox?.height]);
   const fit = p.zoom.fit;
 
   // The sheet beside the table: the panel goes (the narrowed stage would
@@ -768,18 +794,31 @@ export function PlayView(p: PlayViewProps): JSX.Element {
             full pixels at every zoom. */}
         <div className="board-play-world board-play-under" style={cam ? undefined : { visibility: "hidden" }}>
           {scene.map && host.exists(scene.map.file) ? (
-            <img
-              ref={mapImg}
-              className="board-play-map"
-              src={host.fileSrc(scene.map.file)}
-              alt=""
-              draggable={false}
-              decoding="async"
-              style={onStage(scene.map.box)}
-              data-testid="board-play-map"
-              onLoad={(e) => setMapDone(e.currentTarget.getAttribute("src"))}
-              onError={(e) => setMapDone(e.currentTarget.getAttribute("src"))}
-            />
+            <>
+              {/* Kept for its loading, never painted: the canvas beside it
+                  draws the part in view (`mapView`). Decoded before it is
+                  said drawn, so no frame of a pan decodes it. */}
+              <img
+                ref={mapImg}
+                className="board-play-map"
+                src={host.fileSrc(scene.map.file)}
+                alt=""
+                draggable={false}
+                decoding="async"
+                style={{ ...onStage(scene.map.box), visibility: "hidden" }}
+                data-testid="board-play-map"
+                onLoad={(e) => {
+                  const i = e.currentTarget;
+                  const src = i.getAttribute("src");
+                  void i
+                    .decode()
+                    .catch(() => undefined)
+                    .then(() => setMapDone(src));
+                }}
+                onError={(e) => setMapDone(e.currentTarget.getAttribute("src"))}
+              />
+              <canvas ref={mapView} className="board-play-map-view" aria-hidden="true" data-testid="board-play-map-view" style={{ position: "absolute", display: "none" }} />
+            </>
           ) : fogMap?.state === "ready" && cam && cam.zoom > 0 ? (
             <div className="board-fog-map-slot" style={onStage({ x: fogMap.x, y: fogMap.y, width: fogMap.w, height: fogMap.h })}>
               <FogMapTiles host={host} map={fogMap} scene={fogScene} view={[-cam.scrollX, -cam.scrollY, -cam.scrollX + w / cam.zoom, -cam.scrollY + h / cam.zoom]} scale={cam.zoom * (window.devicePixelRatio || 1)} label={fogStrings(host.lang).mapOf(scene.name)} onReady={onTiles} />

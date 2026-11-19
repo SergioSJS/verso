@@ -15,7 +15,8 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, cutPicture, heldTile, isPainted, keepTile, levelFor, tileKey, tileSig, tilesIn } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, heldTile, isPainted, keepTile, levelFor, tileKey, tileSig, tilesIn } from "./fogTiles";
+import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
 import { openStep } from "./openTimes";
@@ -117,10 +118,13 @@ export function FogMapTiles({ host, map, scene, view, scale, label, onReady }: {
     };
   }, []);
   const board = ft?.board ?? "";
-  const top = map.levels - 1;
+  // Beneath, the coarsest level whose tiles are laid out no larger than
+  // LAID_OUT_MAX (the whole picture while it is): the web view painted a
+  // tile laid out at a map's whole size wrong at a high zoom (pictureCut.ts).
+  const top = coarseLevel(TILE, (scale * map.w) / Math.max(1, map.width), levelFor(map, scale), map.levels - 1);
   const level = levelFor(map, scale);
   const wanted: Want[] = useMemo(() => {
-    const list = [...tilesIn(map, top, view, 0)];
+    const list = [...tilesIn(map, top, view, top === level ? 1 : 0)];
     if (level < top) list.push(...tilesIn(map, level, view, 1));
     return list.map((t) => ({ t, key: tileKey(map, board, scene.id, t, tileSig(scene.squares, t.box)) }));
   }, [map, top, level, view, scene, board]);

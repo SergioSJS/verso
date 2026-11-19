@@ -100,7 +100,7 @@ const wallsInFile = async (app) => JSON.parse(await app.file(PATH)).nodes.find((
 async function openPlay(page) {
   if (!(await page.getByTestId("board-play").isVisible())) await page.getByTestId("board-scene-bar-play").click();
   await expect(page.getByTestId("board-play")).toBeVisible();
-  await expect(page.getByTestId("board-play-map")).toBeVisible();
+  await expect(page.getByTestId("board-play-map-view")).toBeVisible();
 }
 
 /** A drag from (x, y) by (dx, dy), with a button, in small steps. */

@@ -19,6 +19,8 @@ import { ext, IMAGE, kindOf } from "../paths";
 import { sharpFactor } from "./sharp";
 import { openStep } from "./openTimes";
 import { audioTarget } from "../audio/state";
+import { type Box } from "./pictureCut";
+import { PictureView } from "./pictureView";
 import { faceStyle, TOKEN_FACE } from "./tokenFaceBox";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
@@ -57,7 +59,14 @@ export function Card({
   interacting,
   interact,
   setView,
+  seenAt,
+  seenZoom = 0,
 }: {
+  /** A picture alone laid out larger than the view: where its picture box
+   *  stands on the board, and the zoom it is laid out at (`seenZoom`). Its
+   *  picture is then drawn for the view only (`PictureView`). */
+  seenAt?: Box | undefined;
+  seenZoom?: number;
   /** A data file's card shows its text or its diagram (`verso.view`). */
   setView: (id: string, view: CardView) => void;
   /** The card is entered (the pointer is the page's, not the board's), and
@@ -114,6 +123,28 @@ export function Card({
   const tiled = isMapPicture && rect !== undefined && (mapInfo?.state === "ready" || mapInfo?.state === "cutting");
   const mapPending = isMapPicture && host.maps !== undefined && mapInfo === null;
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  // Laid out larger than the view, a raster picture is drawn for the view
+  // (an SVG keeps its own path, `Sharp`; a crop its own box): its <img>s
+  // stay, unpainted, for their loading, their name and their menu.
+  const viewed = picture && !crop && seenAt !== undefined && seenZoom > 0 && ext(file) !== "svg";
+  const mainImg = useRef<HTMLImageElement>(null);
+  const fullImg = useRef<HTMLImageElement>(null);
+  const redraw = useRef<(() => void) | null>(null);
+  const closeUp = viewed && seenAt !== undefined && seenZoom * (window.devicePixelRatio || 1) * seenAt.w > PICTURE_COPY;
+  const viewSource = useCallback((): HTMLImageElement | null => {
+    const full = fullImg.current;
+    if (closeUp && full && full.complete && full.naturalWidth > 0) return full;
+    const main = mainImg.current;
+    return main && main.complete && main.naturalWidth > 0 ? main : null;
+  }, [closeUp]);
+  // A picture loaded: decoded before it is drawn (never in the frame of a
+  // pan), then drawn.
+  const viewLoaded = useCallback((img: HTMLImageElement): void => {
+    void img
+      .decode()
+      .catch(() => undefined)
+      .then(() => redraw.current?.());
+  }, []);
   // The crop's part as large as the card holds it at its proportions,
   // measured in the card's own pixels: a size from container units went
   // wrong in the app's web view under the cards' zoom until a redraw.
@@ -383,11 +414,39 @@ export function Card({
           </div>
         </div>
       ) : (
-        <div className="board-card-image" data-path={file}>
+        <div className="board-card-image" data-path={file} data-view={viewed ? "1" : undefined}>
           <Sharp factor={sharp} w={Number(node.width) || 250} h={Number(node.height) || 250}>
-            <img key={`${epoch}-${tries}`} src={copy ?? host.fileSrc(file)} alt={nodeName(node, s)} draggable={false} decoding="async" onError={failedToLoad} onLoad={pictureLoaded} />
+            <img
+              key={`${epoch}-${tries}`}
+              ref={mainImg}
+              src={copy ?? host.fileSrc(file)}
+              alt={nodeName(node, s)}
+              draggable={false}
+              decoding="async"
+              style={viewed ? UNPAINTED : undefined}
+              onError={failedToLoad}
+              onLoad={(e) => {
+                pictureLoaded();
+                if (viewed) viewLoaded(e.currentTarget);
+              }}
+            />
           </Sharp>
-          {copy && <img className="pic-full" src={host.fileSrc(file)} alt="" draggable={false} decoding="async" loading="lazy" />}
+          {copy && (
+            <img
+              ref={fullImg}
+              className="pic-full"
+              src={host.fileSrc(file)}
+              alt=""
+              draggable={false}
+              decoding="async"
+              loading={closeUp ? "eager" : "lazy"}
+              style={viewed ? UNPAINTED : undefined}
+              onLoad={(e) => {
+                if (viewed) viewLoaded(e.currentTarget);
+              }}
+            />
+          )}
+          {viewed && seenAt && <PictureView at={seenAt} z={seenZoom} source={viewSource} again={redraw} />}
         </div>
       ))}
       {node.type === "link" && isPage(node) && host.web && <PageCard id={id} url={url} host={host} web={host.web} interacting={interacting} interact={interact} />}
@@ -421,6 +480,19 @@ export function Card({
 }
 
 export const MemoCard = memo(Card);
+
+/** An <img> kept for its loading, its name and its menu, and not painted:
+ *  its picture is drawn for the view (`PictureView`). */
+const UNPAINTED = { visibility: "hidden" } as const;
+
+/** A picture card's picture box on the board, the same object while its
+ *  element is (`MemoCard` is drawn again only for a change). */
+const seenBoxes = new WeakMap<El, Box>();
+function seenBox(e: El): Box {
+  let b = seenBoxes.get(e);
+  if (!b) seenBoxes.set(e, (b = { x: e.x, y: e.y, w: e.width, h: e.height }));
+  return b;
+}
 
 /** Queue a card's drawing; the function returned takes it back if it has
  *  not started. */
@@ -699,6 +771,10 @@ export function CardLayer({
           // large zoom squeezed across (a map at 800 % lost its drawn walls
           // across, 2026-11-18); it has no text to keep sharp.
           const flat = pad > 0 && laidOut;
+          // Laid out larger than the view, the picture is drawn for the
+          // view only: the real app's web view painted the wrong pixels of
+          // a map laid out at 1400 % and past (the triage of 2026-11-19).
+          const seen = flat && (w * z > view.width || h * z > view.height);
           // A token's face is laid out at one size and scaled to its box:
           // its name, bar and badge keep their proportions at any grid and
           // zoom (a 10-unit token was laid out 13 px wide, and the web
@@ -739,6 +815,8 @@ export function CardLayer({
                 ) : (
                 <MemoCard
                   zoom={laidOut && !flat ? z : 1}
+                  seenAt={seen ? seenBox(e) : undefined}
+                  seenZoom={seen ? z : 0}
                   id={e.id}
                   fill={typeof e.fillStyle === "string" ? e.fillStyle : "solid"}
                   background={typeof e.backgroundColor === "string" && e.backgroundColor !== "transparent" && e.backgroundColor.toLowerCase() !== CARD_PAPER ? e.backgroundColor : null}
