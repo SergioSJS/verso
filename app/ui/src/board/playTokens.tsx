@@ -20,6 +20,7 @@ import { BAR_FROM, barShown, plateShown } from "./playHit";
 import { type PlayStrings } from "./playStrings";
 import { type CanvasNode, type El } from "./model";
 import { TokenCard, useTokenFace } from "./tokenCard";
+import { TokenFace } from "./tokenFaceBox";
 import { type BoardHost } from "./types";
 
 export type PlayTok = {
@@ -103,7 +104,10 @@ export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocu
           onFocus={() => onFocus(t.el.id)}
           onKeyDown={(e) => key(e, t.el.id)}
         >
-          <TokenCard id={t.el.id} node={t.node} host={host} tick={tick} label={t.label} players={null} active={false} shared={t.shared} />
+          {/* At one size, scaled to the token (tokenFaceBox.tsx): a token of a fine grid keeps its face's proportions. */}
+          <TokenFace w={t.at.width} h={t.at.height}>
+            <TokenCard id={t.el.id} node={t.node} host={host} tick={tick} label={t.label} players={null} active={false} shared={t.shared} />
+          </TokenFace>
           {t.hidden && <span className="sr-only">{ps.hiddenFromPlayers}</span>}
           {t.fogged && <span className="sr-only">{ps.underFog}</span>}
         </div>

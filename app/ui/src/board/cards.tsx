@@ -19,6 +19,7 @@ import { ext, IMAGE, kindOf } from "../paths";
 import { sharpFactor } from "./sharp";
 import { openStep } from "./openTimes";
 import { audioTarget } from "../audio/state";
+import { faceStyle, TOKEN_FACE } from "./tokenFaceBox";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
  *  frame, head or title (its name is the picture's alternative text; open
@@ -698,8 +699,14 @@ export function CardLayer({
           // large zoom squeezed across (a map at 800 % lost its drawn walls
           // across, 2026-11-18); it has no text to keep sharp.
           const flat = pad > 0 && laidOut;
+          // A token's face is laid out at one size and scaled to its box:
+          // its name, bar and badge keep their proportions at any grid and
+          // zoom (a 10-unit token was laid out 13 px wide, and the web
+          // view's smallest font made its name and value cover it).
           const box = (
-            flat
+            token
+              ? faceStyle(w, h, z)
+              : flat
               ? { width: `${w * z}px`, height: `${h * z}px`, "--pic-pad": `${pad * z}px` }
               : {
                   width: `${w}px`,
@@ -751,7 +758,13 @@ export function CardLayer({
                 {over && (
                   <div
                     className="board-card-over"
-                    style={flat ? { left: `${(over.x - e.x - inset) * z}px`, top: `${(over.y - e.y - inset) * z}px`, transform: `scale(${z})`, transformOrigin: "0 0" } : { left: `${over.x - e.x - inset}px`, top: `${over.y - e.y - inset}px` }}
+                    style={
+                      flat
+                        ? { left: `${(over.x - e.x - inset) * z}px`, top: `${(over.y - e.y - inset) * z}px`, transform: `scale(${z})`, transformOrigin: "0 0" }
+                        : token
+                          ? { left: `${((over.x - e.x - inset) * TOKEN_FACE) / w}px`, top: `${((over.y - e.y - inset) * TOKEN_FACE) / w}px`, transform: `scale(${w / TOKEN_FACE})`, transformOrigin: "0 0" }
+                          : { left: `${over.x - e.x - inset}px`, top: `${over.y - e.y - inset}px` }
+                    }
                     dangerouslySetInnerHTML={{ __html: over.svg }}
                   />
                 )}
