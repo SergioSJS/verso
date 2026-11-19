@@ -2664,3 +2664,15 @@ At a server's table, the game master and a player (Ana, who edits her sheet), a 
 5. Drop a note on a scene over a map: the question reads *Token, cartão ou alfinete?*, each button with its icon; *Chamar*'s notice shows **Voltar** and close with icons; taking a token off shows **Desfazer** with its icon. Level: H (`e2e/board-hud-notices.spec.mjs`).
 6. Drop Ana's sheet as a token when the sheet has a token picture: its public picture is that picture, and a player who cannot read the sheet sees it, not an initial. Level: H (`e2e/board-token-name.spec.mjs`), A.
 7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new parts. Level: A.
+
+## Copying and pasting a whole scene (lesson 20, ADR 0121 "As built (the copy and paste of a scene)", 2026-11-19)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Copiar e colar uma cena* / *Copying and pasting a scene*. Automated: `e2e/board-scene-copy.spec.mjs` (WebKit and Chromium), `test/sceneCopy.test.mjs`, the core's `tests/board_scene_copy.rs` and the server's `tests_board_fog.rs` (`a_pasted_scene_serves_nothing_until_its_fog_comes`).
+
+1. Two boards imported from Watabou, each a scene with its map, walls, stairs (a teleport pair) and painted fog. In the first, select the scene's frame, **⌘C**; in the second, point beside its scene, **⌘V**. The copy lands at the pointer, beside the other scene; a line says *Cena colada: “…”, com névoa, paredes e teleportes.*; its grid is drawn on its own map (no *A grade precisa ser alinhada de novo*); its fog and walls are there; the first board's scene and fog are unchanged. Level: H, A.
+2. In Jogar, step a token onto the copy's stairs: it lands on their pair in the copy; the second board's own stairs land too. With **Teleporte**, link the second board's stairs to the copy's: *Pontos ligados: …*. Level: H, A.
+3. In one board, select a scene and **⌘D**: the copy lands beside the original, never over it, with its own map, fog and stairs; one **⌘Z** takes it away whole, its fog too. Alt-drag the frame: the copy follows the pointer. Level: H (⌘D), A (Alt-drag).
+4. Copy a scene whose stairs lead to another scene of the board, alone: the line says *1 teleporte desligado: o par ficou na outra cena…*. Level: U.
+5. Unlock a fog stroke (Excalidraw's menu) and paste it: refused, *A névoa não se cola sozinha…*; the original's fog is unchanged. Paste a scene's map card alone into another scene: *Mapa colado em “…”* with **Usar como mapa desta cena**, which makes the grid align on it. Level: U.
+6. As a player at a table: a scene the game master pasted or duplicated shows her nothing more than its original (a copy whose fog could not come arrives covered whole and says *Cena colada coberta de névoa…* to him). Level: S, A.
+7. Import a Watabou map or a Universal VTT file now: the board's ids end in a tag of their own (`wb-scene-…`, `uv-map-…`), never the same as another import's. Level: H (`e2e/watabou-import.spec.mjs`).

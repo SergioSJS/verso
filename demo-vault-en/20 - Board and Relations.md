@@ -141,6 +141,15 @@ A **teleport** links two points: a token that **ends its move** on a point arriv
 4. In Play, a token that arrives in another scene **takes the player's view with it**: the scene opens, the camera glides to the token and a line says *Ana arrived at Tower*. The token is drawn at its landing and her view is centred on it; so is yours, when you are *Seeing as* that token. **Players see only the points shown to them, never where they lead.** At a UniVerso the server judges the move and makes the arrival; a file never teleports.
 5. A point whose other end is in a **paused** scene: one the players see leaves the token where it was and says *Tower is paused by the game master*; a hidden one lets the token stand on it, saying nothing. Your own tokens teleport only by a move the walls judge in **Play**: a nudge in Prepare, a drag with **Alt** or **Move freely** never sends them across. In solo **Explore** a point shows only where the party sees or has explored.
 
+### Copying and pasting a scene
+
+A **whole** scene is copied as anything on the board is: select its frame and use **⌘C** and **⌘V** (Ctrl on Windows and Linux), in the same board or into **another**, or **⌘D** (or drag with **Alt**) to duplicate it. The copy is a scene **of its own**:
+
+1. Its grid stays aligned on **the copy's map**, with no *align again*; its walls, doors, tokens and **fog** come with it, pointed at it; the original's fog does not change.
+2. Its **teleports** get new points: a pair copied whole still leads each to the other, and a point whose pair stayed in the other scene is unlinked, said in a line (*1 teleport unlinked: the other end stayed in the other scene*); link it again with **Teleport**.
+3. It lands where you paste or, if it would fall on another frame, **beside** it. This is how two maps imported from Watabou are joined in one board: copy one's scene, paste it into the other, and link the stairs.
+4. A scene that arrives without its fog (copied from another app, or cut) arrives **covered whole** and says so: reveal what the players may see. A fog stroke alone is not pasted. A map pasted into another scene offers **Use as this scene's map**.
+
 ### Where everyone is, and Call
 
 At a UniVerso's table, the **game master** (and the co-game-master) see **where each player is playing** — the board and the scene, or out of any scene —, live, in the **Table** panel and as a line in Play's bar (*In this scene: Ana, Bia · Elsewhere: Bruno (Tower)*). A **click on the name** takes you to that board and scene. Short of room, the labels become icons and then one chip (*1 here · 2 away*) that lists the names, each taking you there; on a phone the bar shows that chip. Players do not see this. Each name says the **scene first**, and its board only when it is another, so the scene is never cut off.

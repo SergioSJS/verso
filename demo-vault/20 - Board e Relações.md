@@ -141,6 +141,15 @@ Um **teleporte** liga dois pontos: um token que **termina o movimento** num pont
 4. Em Jogar, um token que chega a outra cena **leva a visão do jogador junto**: a cena abre, a câmera desliza até o token e uma linha diz *Ana chegou a Torre*. O token aparece no ponto de chegada e a tela dela fica centrada nele; a sua também, quando você está *Vendo como* esse token. **Os jogadores veem só os pontos mostrados a eles, nunca para onde levam.** Num UniVerso o servidor julga o movimento e faz a chegada; um arquivo nunca teleporta.
 5. Um ponto cuja outra ponta está numa cena **pausada**: um que os jogadores veem deixa o token onde estava e diz *Torre está pausada pelo mestre*; um escondido deixa o token parar nele, sem dizer nada. Os seus tokens só teleportam por um movimento que as paredes julgam em **Jogar**: um empurrão em Preparar, um arrasto com **Alt** ou **Mover livre** nunca os levam para o outro lado. No **Explorar** do jogo solo um ponto só aparece onde o grupo vê ou já explorou.
 
+### Copiar e colar uma cena
+
+Uma cena **inteira** se copia como qualquer coisa do board: selecione a moldura dela e use **⌘C** e **⌘V** (Ctrl no Windows e no Linux), no mesmo board ou em **outro**, ou **⌘D** (ou arraste com **Alt**) para duplicar. A cópia é uma cena **própria**:
+
+1. A grade continua alinhada no **mapa da cópia**, sem pedir *realinhar*; as paredes, as portas, os tokens e a **névoa** vêm junto, apontados para ela; a névoa da original não muda.
+2. Os **teleportes** ganham pontos novos: um par copiado inteiro continua levando um ao outro, e um ponto cujo par ficou na outra cena fica desligado, dito numa linha (*1 teleporte desligado: o par ficou na outra cena*); ligue de novo com **Teleporte**.
+3. Ela chega onde você cola ou, se cair em cima de outra moldura, **ao lado**. Assim se juntam dois mapas importados do Watabou num board só: copie a cena de um, cole no outro e ligue as escadas.
+4. Uma cena que chega sem a névoa (copiada de outro app, ou recortada) chega **coberta inteira** e diz isso: revele o que os jogadores podem ver. Um traço de névoa sozinho não se cola. Um mapa colado em outra cena oferece **Usar como mapa desta cena**.
+
 ### Onde cada um está, e Chamar
 
 Numa mesa de um UniVerso, o **mestre** (e o co-mestre) veem **onde cada jogador está jogando** — o board e a cena, ou fora de qualquer cena —, ao vivo, no painel **Mesa** e numa linha na barra de Jogar (*Nesta cena: Ana, Bia · Em outra: Bruno (Torre)*). Um **clique no nome** leva você àquele board e àquela cena. Sem espaço, os rótulos viram ícones e depois um chip só (*1 aqui · 2 fora*) que lista os nomes, cada um levando até lá; no celular a barra mostra esse chip. Os jogadores não veem isso. Cada nome diz **a cena primeiro**, e o board só quando é outro, para a cena nunca ficar cortada.
