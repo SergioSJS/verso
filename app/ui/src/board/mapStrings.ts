@@ -9,17 +9,13 @@
 import { prettyKeys } from "../keyNames";
 
 const pt = {
-  useAsMap: "Usar como mapa",
-  useAsMapTitle: "Trava a imagem, manda para o fundo e a trata como mapa: notas fixadas nela mantêm o tamanho em qualquer zoom",
-  stopMap: "Deixar de usar como mapa",
-  stopMapTitle: "Destrava a imagem e a deixa de ser um mapa; os alfinetes continuam cartões",
   toBack: "Enviar para trás",
   toBackTitle: "Põe o cartão atrás de todos os outros",
   toFront: "Trazer para a frente",
   toFrontTitle: "Põe o cartão na frente de todos os outros",
   pinNote: "Fixar uma nota aqui…",
   pinNoteTitle: "Escolhe uma nota e a fixa no mapa, no meio do que se vê",
-  pinNeedsMap: "Nenhuma imagem do board é um mapa ainda: selecione uma imagem e use “Usar como mapa”.",
+  pinNeedsMap: "Nenhuma cena deste board tem um mapa ainda: selecione uma imagem e use “Fazer uma cena”.",
   pinned: (name: string) => `Nota “${name}” fixada no mapa.`,
   pinOpen: (name: string) => `Abrir ${name}`,
   pinRemoved: (name: string) => `Alfinete de “${name}” removido do mapa (${prettyKeys("Mod-z")} desfaz).`,
@@ -60,17 +56,13 @@ const pt = {
 };
 
 const en: typeof pt = {
-  useAsMap: "Use as map",
-  useAsMapTitle: "Locks the picture, sends it to the back and treats it as a map: notes pinned on it keep their size at any zoom",
-  stopMap: "Stop using as map",
-  stopMapTitle: "Unlocks the picture and it is no longer a map; the pins stay as cards",
   toBack: "Send to back",
   toBackTitle: "Puts the card behind all the others",
   toFront: "Bring to front",
   toFrontTitle: "Puts the card in front of all the others",
   pinNote: "Pin a note here…",
   pinNoteTitle: "Choose a note and pin it on the map, in the middle of what is in view",
-  pinNeedsMap: "No picture on the board is a map yet: select a picture and use “Use as map”.",
+  pinNeedsMap: "No scene on this board has a map yet: select a picture and use “Make a scene”.",
   pinned: (name) => `Note “${name}” pinned on the map.`,
   pinOpen: (name) => `Open ${name}`,
   pinRemoved: (name) => `Pin of “${name}” removed from the map (${prettyKeys("Mod-z")} undoes it).`,

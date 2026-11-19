@@ -20,7 +20,10 @@ import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
 import { isBarePicture } from "./cards";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
-import { type Box, type Drift, type Grid, type Pt, type Scene, alignByClicks, aligned, defaultGrid, driftOf, followMap, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
+import { type Box, type Drift, type Grid, type Pt, type Scene, alignByClicks, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
+import { type SceneEntry, sceneEntry } from "./sceneEntry";
+import { useSceneMenu } from "./sceneMenu";
+import { mapAt } from "./maps";
 import { type Ruler, reading } from "./ruler";
 import { type DrawnRuler, drawRulers } from "./rulerDraw";
 import { RulerLayer } from "./rulerLayer";
@@ -56,8 +59,6 @@ const DARK_MAP = 0.06;
  *  stands out over dark and light maps (Excalidraw's own palette). */
 const SCENE_INK = "#f08c00";
 
-/** The grid's icon: a square of four cells. */
-const GRID_ICON = "M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11";
 
 
 /** A scene of the board as it is now. */
@@ -134,6 +135,8 @@ type Deps = {
    *  drawn again over their tiles), and how to ask for them again. */
   fogBoxes: RefObject<readonly OverBox[]>;
   reoverlay: (els: readonly ExcalidrawElement[]) => void;
+  /** The board's box: its right-click menu gets "Fazer uma cena". */
+  container?: RefObject<HTMLDivElement | null>;
 };
 
 type BarSwitch = { on: boolean; toggle: () => void };
@@ -157,7 +160,7 @@ type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
 export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
@@ -503,21 +506,24 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     return aligned(scene, s.box, s.map ? { id: s.map.id, box: s.map.box } : null, hash);
   };
 
-  const makeOf = async (frameId: string): Promise<void> => {
+  const makeOf = async (frameId: string, plain = false): Promise<void> => {
     const s0 = (api.current?.getSceneElements() ?? []).find((e) => e.id === frameId);
     if (!s0) return;
     // One step of the history, with the group a picture was wrapped in
-    // (the audit of 2026-11-19: three presses took a scene back).
-    const first: Scene = { grid: defaultGrid(host.lang), map: null, anchor: null, rest: {} };
+    // (the audit of 2026-11-19: three presses took a scene back). An
+    // earlier reference map becomes a scene with no grid drawn ("Sem grade").
+    const first: Scene = { grid: plain ? gridless(host.lang) : defaultGrid(host.lang), map: null, anchor: null, rest: {} };
     write(frameId, first, CaptureUpdateAction.EVENTUALLY);
     const s = liveOf(frameId);
     write(frameId, s ? await anchored(s, s.scene) : first);
-    host.status(ss.sceneMade(s?.name ?? ss.untitled));
+    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : ss.sceneMade(s?.name ?? ss.untitled));
     setOpen({ id: frameId });
   };
 
-  /** A new group round a picture card, made a scene. */
-  const wrap = (pic: El, node: CanvasNode): void => {
+  /** A new group round a picture card, made a scene; `plain`: an earlier
+   *  reference map turned into one, with no grid drawn, the cards on it
+   *  (its pins) in the group as the file will read them. */
+  const wrap = (pic: El, node: CanvasNode, plain = false): void => {
     const a = api.current;
     if (!a) return;
     const id = randomId();
@@ -527,10 +533,64 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     if (!frameEl) return;
     const all = a.getSceneElementsIncludingDeleted();
     const at = all.findIndex((e) => e.id === pic.id);
-    const next = all.map((e) => (e.id === pic.id ? newElementWith(e, { frameId: id }) : e));
+    const box = boxOf(pic);
+    const next = all.map((e) => (e.id === pic.id || (plain && !e.isDeleted && !e.frameId && e.type === "embeddable" && isNode(e as unknown as El) && within(boxOf(e), box)) ? newElementWith(e, { frameId: id }) : e));
     next.splice(Math.max(0, at), 0, frameEl);
     a.updateScene({ elements: next, appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.EVENTUALLY });
-    void makeOf(id);
+    void makeOf(id, plain);
+  };
+
+  // The one way into a scene (sceneEntry.ts): what the element selected
+  // offers, here as in the right-click menu.
+  const entryOf = (el: El | undefined, node: CanvasNode | null | undefined, list: readonly Live[]): SceneEntry | null =>
+    writable && el && node ? sceneEntry(el, node, { picture: isBarePicture(node, host), map: isMap(node), scene: list.some((x) => x.id === el.id) }, list.map((x) => x.box)) : null;
+  const runEntry = (kind: SceneEntry, el: El, node: CanvasNode): void => (kind === "frame" ? void makeOf(el.id) : wrap(el, node, kind === "convert"));
+  const fresh = (): { els: El[]; lives: Live[] } => {
+    const els = (api.current?.getSceneElements() ?? []) as unknown as El[];
+    return { els, lives: livesOf(els, host, hashesRef.current) };
+  };
+  useSceneMenu(container, api, (at) => {
+    const a = api.current;
+    if (!a) return null;
+    const { els, lives } = fresh();
+    const st = a.getAppState();
+    const ids = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+    // A map an earlier version marked is locked: a right-click selects it
+    // with the pins grouped with it (the map is the one that is no pin),
+    // or nothing, and it is found under the pointer.
+    const picked = ids.flatMap((id) => els.filter((e) => e.id === id));
+    const main = picked.filter((e) => {
+      const n = nodeData(e);
+      return !(n && isPin(n));
+    });
+    const el = main.length === 1 ? main[0] : ids.length === 0 && at ? mapAt(els, at.x, at.y) : undefined;
+    const node = el ? nodeData(el) : null;
+    const kind = entryOf(el, node, lives);
+    if (!kind || !el || !node) return null;
+    return { label: kind === "convert" ? ss.convertScene : ss.makeScene, title: kind === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle, run: () => runEntry(kind, el, node) };
+  }, (id) => {
+    // The picture card right-clicked, whatever is selected.
+    const { els, lives } = fresh();
+    const el = els.find((e) => e.id === id);
+    const node = el ? nodeData(el) : null;
+    const kind = entryOf(el, node, lives);
+    if (!kind || !el || !node) return null;
+    return { label: kind === "convert" ? ss.convertScene : ss.makeScene, title: kind === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle, run: () => runEntry(kind, el, node) };
+  });
+  /** "Transformar em cena" for a map of the maps panel (mapsPanel.tsx). */
+  const convert = {
+    label: ss.convertScene,
+    title: ss.convertSceneTitle,
+    can: (id: string): boolean => {
+      const { els, lives } = fresh();
+      const el = els.find((e) => e.id === id);
+      return entryOf(el, el ? nodeData(el) : null, lives) === "convert";
+    },
+    run: (id: string): void => {
+      const el = fresh().els.find((e) => e.id === id);
+      const node = el ? nodeData(el) : null;
+      if (el && node) wrap(el, node, true);
+    },
   };
 
   const measurable = scenes.filter((s) => s.scene.grid && s.drift === "ok");
@@ -606,7 +666,6 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const runs = writable && (host.tokens ? host.tokens.master() : true);
   const sel = selected && data ? selected : undefined;
   const selScene = sel && data?.type === "group" ? scenes.find((s) => s.id === sel.id) : undefined;
-  const inScene = sel && scenes.some((s) => within(boxOf(sel), s.box));
   // The scene a toolbar's "Scene and grid…" opens: the selected one, the
   // one the selection lies in, else the one nearest the view's middle.
   const target = (): Live | undefined => {
@@ -619,12 +678,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     const far = (s: Live): number => Math.hypot(s.box.x + s.box.width / 2 - cx, s.box.y + s.box.height / 2 - cy);
     return [...scenes].sort((a, b) => far(a) - far(b))[0];
   };
-  let tools: JSX.Element | null = null;
-  if (writable && sel && data && data.type === "group" && !selScene) {
-    tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => void makeOf(sel.id)} icon={GRID_ICON} testId="board-tool-scene" />;
-  } else if (writable && sel && data && !selScene && !inScene && !sel.frameId && isBarePicture(data, host)) {
-    tools = <ToolButton label={ss.makeScene} title={ss.makeSceneTitle} onClick={() => wrap(sel, data)} icon={GRID_ICON} testId="board-tool-scene" />;
-  }
+  // One button, its name shown: "Fazer uma cena", or "Transformar em cena"
+  // on a map an earlier version marked (the polish round of 2026-11-19).
+  const entry = entryOf(sel, data, scenes);
+  const tools: JSX.Element | null =
+    entry && sel && data ? <ToolButton named label={entry === "convert" ? ss.convertScene : ss.makeScene} title={entry === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle} onClick={() => runEntry(entry, sel, data)} icon={ICO.grid} testId="board-tool-scene" /> : null;
 
   // Aligning by two clicks: a layer over the board takes them.
   const alignLayer = aligning && (
@@ -782,6 +840,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // table's bar (playBar.tsx) and a phone's ⋯ sheet, not in the toolbar.
   return {
     tools,
+    convert,
     layer,
     dialog,
     verbs: {

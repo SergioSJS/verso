@@ -20,7 +20,7 @@ import { type DropChoice } from "./dropAsk";
 import { stagePoint } from "./playAdd";
 import { dropAskStrings } from "./dropAskStrings";
 import { imageFileName } from "./imageRoute";
-import { mapAt } from "./maps";
+import { pinMapAt as mapAt } from "./maps";
 import { noteName, withToken } from "./token";
 import { asNewToken, sceneAtPoint } from "./tokenPlace";
 import { tokenStrings } from "./tokenStrings";

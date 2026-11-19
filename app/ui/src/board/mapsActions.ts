@@ -2,19 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// What the board does for maps (ADR 0090): the commands that turn a
-// picture into a map and back, send a card to the back or the front, pin a
-// note, mark a card secret, and move a pin. Each is one change of the
-// scene, one step of the undo history.
+// What the board does for maps (ADR 0090): the commands that send a card
+// to the back or the front, pin a note, mark a card secret, and move a
+// pin. Each is one change of the scene, one step of the undo history. A
+// picture becomes a map by "Fazer uma cena" (sceneEntry.ts, 2026-11-19).
 
 import { moveAllLeft, moveAllRight } from "@excalidraw/element";
 import { CaptureUpdateAction, newElementWith, restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import { isBarePicture } from "./cards";
-import { flagged, keptIds, mapAt, mapGroup, mapsOf, pinNode } from "./maps";
+import { flagged, keptIds, mapGroup, pinMapAt, pinMaps, pinNode } from "./maps";
 import { mapStrings } from "./mapStrings";
-import { type CanvasDoc, type CanvasNode, type El, fromElements, isMap, isSecret, nodeData, nodeName, parseCanvas, toElements } from "./model";
+import { type CanvasDoc, type CanvasNode, type El, fromElements, isSecret, nodeData, nodeName, parseCanvas, toElements } from "./model";
 import { allHidden, isTraced, type ShownTracing, tracingLook } from "./tracing";
 import { BoardHost } from "./types";
 import { randomId } from "./util";
@@ -75,18 +74,6 @@ export function mapActions({ api, host, touched, center, dragFrom, shownTrace, o
     host.status(ms.pinned(nodeName(node, host.strings)));
   };
   return {
-    /** A picture card becomes a map: locked, at the bottom, marked. */
-    useAsMap(id: string): void {
-      const e = find(id);
-      const node = e ? nodeData(e as unknown as El) : null;
-      if (!node || !isBarePicture(node, host) || isMap(node)) return;
-      change(id, (x, n) => withNode(newElementWith(x, { locked: true } as never), flagged(n, { map: true })), "back", false);
-    },
-    /** A map is a picture card again: unlocked, unmarked; where it lies in
-     *  the order is left. */
-    stopMap(id: string): void {
-      change(id, (x, n) => withNode(newElementWith(x, { locked: false } as never), flagged(n, { map: false })), undefined, false);
-    },
     toBack: (id: string): void => change(id, (x) => x, "back"),
     toFront: (id: string): void => change(id, (x) => x, "front"),
     /** A card is secret, or is not (ADR 0090 item 5). */
@@ -111,7 +98,7 @@ export function mapActions({ api, host, touched, center, dragFrom, shownTrace, o
     /** "Pin a note here…": a note chosen, pinned in the middle of what is
      *  in view, on the map there (or the first map). */
     async pinHere(): Promise<void> {
-      const maps = mapsOf(scene() as unknown as El[]);
+      const maps = pinMaps(scene() as unknown as El[]);
       if (maps.length === 0) {
         host.status(ms.pinNeedsMap);
         return;
@@ -119,7 +106,7 @@ export function mapActions({ api, host, touched, center, dragFrom, shownTrace, o
       const path = await host.pickFile();
       if (!path) return;
       const [cx, cy] = center();
-      const under = mapAt(scene() as unknown as El[], cx, cy);
+      const under = pinMapAt(scene() as unknown as El[], cx, cy);
       const map = under ?? maps[0];
       if (!map) return;
       const at: [number, number] = under ? [cx, cy] : [map.x + map.width / 2, map.y + map.height / 2];

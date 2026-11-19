@@ -34,7 +34,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type Mouse
 import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { CardLayer, drawQueue, isBarePicture, OutlinePanel, View } from "./cards";
-import { hasSecret, keptIds, mapsOf, pinLabel, pinsOf } from "./maps";
+import { hasSecret, keptIds, mapsOf, pinLabel, pinMaps, pinsOf } from "./maps";
 import { mapActions, readerActions } from "./mapsActions";
 import { pageActions } from "./pageActions";
 import { dropActions } from "./dropActions";
@@ -998,7 +998,7 @@ function Board({
   const reader = readerActions({ api, host, doc, flush: () => flushRef.current(), own, restored, rekey: () => void (workKey.current = ""), remeasure: remeasureWhenFontsIn, asReader, setAsReader, reading, notABoard: s.notABoard });
   const toggleReader = reader.toggle;
   const secretIds = reader.secretIds;
-  const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays });
+  const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container });
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
   const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick, watch, view: liveRef, phone });
   const copied = useSceneCopy({ api, container, lang: host.lang, touched });
@@ -1010,7 +1010,7 @@ function Board({
       host={host}
       selected={selectedNode && isNode(selectedNode) ? selectedNode : undefined}
       data={selectedData}
-      hasMap={mapEls.length > 0}
+      hasMap={mapEls.length > 0 || pinMaps(elements).length > 0}
       writable={!readOnly && asReader === null}
       holdsSecret={holdsSecret || asReader !== null}
       viewing={asReader !== null}
@@ -1035,7 +1035,7 @@ function Board({
         const e = byId(id);
         if (e) openNode(e, false);
       }}
-      stopMap={mapAct.stopMap}
+      convert={scenes.convert}
     />
   );
 

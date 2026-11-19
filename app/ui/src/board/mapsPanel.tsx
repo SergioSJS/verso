@@ -10,8 +10,10 @@ export type MapRow = { id: string; label: string; secret?: boolean };
 /** The maps and their pins in the outline (ADR 0090 item 7): the text
  *  equivalent of a map, a list of links in reading order — top to bottom,
  *  then left to right — each named after its note. Choosing a pin brings
- *  the view to it; activating it opens the note. A map is listed with the
- *  way back from being one, which a locked picture cannot be selected for. */
+ *  the view to it; activating it opens the note. A map an earlier version
+ *  marked, outside any scene, is listed with "Transformar em cena" (the
+ *  polish round of 2026-11-19), which a locked picture cannot be selected
+ *  for. */
 export function MapsPanel({
   ms,
   maps,
@@ -19,7 +21,7 @@ export function MapsPanel({
   writable,
   onFocus,
   onOpenPin,
-  stopMap,
+  convert,
 }: {
   ms: MapStrings;
   maps: readonly MapRow[];
@@ -27,7 +29,8 @@ export function MapsPanel({
   writable: boolean;
   onFocus: (id: string) => void;
   onOpenPin: (id: string) => void;
-  stopMap: (id: string) => void;
+  /** "Transformar em cena", for a map it applies to. */
+  convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void };
 }): JSX.Element | null {
   if (maps.length === 0 && pins.length === 0) return null;
   return (
@@ -39,9 +42,9 @@ export function MapsPanel({
             <button type="button" className="board-outline-item" onFocus={() => onFocus(m.id)} onClick={() => onFocus(m.id)}>
               {m.label}
             </button>
-            {writable && (
-              <button type="button" className="board-outline-act" onClick={() => stopMap(m.id)}>
-                {ms.stopMap}
+            {writable && convert.can(m.id) && (
+              <button type="button" className="board-outline-act" title={convert.title} onClick={() => convert.run(m.id)} data-testid="board-maps-convert">
+                {convert.label}
               </button>
             )}
           </li>

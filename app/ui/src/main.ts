@@ -702,6 +702,11 @@ document.addEventListener(
       items.push([imageText.copyAddress, () => void navigator.clipboard.writeText(src), "link"]);
     }
     if (file && can("reveal")) items.push(["—", () => {}], [t.reveal, () => void commands.reveal(file), "folderOpen"]);
+    // A board's picture card: what the board does with it comes first — the
+    // way into a scene, where the maintainer looked for it (2026-11-19).
+    const board = new CustomEvent<{ items: MenuItem[] }>("verso-card-menu", { bubbles: true, detail: { items: [] } });
+    img.dispatchEvent(board);
+    if (board.detail.items.length > 0) items.unshift(...board.detail.items, ["—", () => {}]);
     showMenu(e.clientX, e.clientY, items);
   },
   true,
