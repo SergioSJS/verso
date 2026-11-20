@@ -785,3 +785,59 @@ fn an_area_taken_is_stamped_with_her_account_and_keeps_its_author() {
         Err(NOT_YOUR_NAME)
     );
 }
+
+/// An area's put at the scene's bound of 4,000 walls, 500 strokes and 200
+/// areas (ADR 0121 item 3, the standing rule: measured): the room's whole
+/// check and, of it, the area's own judge, and the bytes an area sends.
+/// `cargo test -p verso-server --release measured_area -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement for ADR 0121 item 3: cargo test -p verso-server --release measured_area -- --ignored --nocapture"]
+fn measured_area_at_four_thousand_walls() {
+    let mut segs = Vec::new();
+    for i in 0..4000 {
+        let (cx, cy) = (f64::from(i % 63) * 110.0, 1000.0 + f64::from(i / 63) * 90.0);
+        segs.push(json!({ "id": format!("w{i}"), "line": [cx, cy, cx + 60.0, cy + 30.0] }));
+    }
+    let mut items = vec![scene_with(
+        json!({ "version": 1, "segments": segs }),
+        7000,
+        None,
+    )];
+    for i in 0..500 {
+        items.push(stroke(&format!("s{i}"), 100 + i, 1, Some(ANA)));
+    }
+    for i in 0..200 {
+        let by = if i % 2 == 0 { ANA } else { BIA };
+        items.push(area(&format!("ar{i}"), 100 + i, 1, name_of(by), Some(by)));
+    }
+    let r = room(&items);
+    let new = area("new", 300, 1, "Ana", None);
+    let mut moved = area("ar0", 140, 2, "Ana", None);
+    moved["customData"]["verso"]["area"]["dir"] = json!(90);
+    let runs = 50_u32;
+    for (what, v) in [("a new area", &new), ("her area moved", &moved)] {
+        let ops = [put(v)];
+        let t = std::time::Instant::now();
+        for _ in 0..runs {
+            assert!(checked(&r, &ops, Some(ANA), &Play::FILE).is_ok());
+        }
+        let whole = t.elapsed() / runs;
+        let boxes = crate::board_scene::scenes_of_room(&r);
+        let taken = std::cell::RefCell::default();
+        let a = Annotator {
+            account: ANA,
+            name: Some("Ana"),
+            taken: &taken,
+        };
+        let id = v["id"].as_str().unwrap_or_default();
+        let t = std::time::Instant::now();
+        for _ in 0..runs {
+            assert!(judge(&r, id, Some(v), (&["s"], &boxes), &a).is_ok());
+        }
+        let judged = t.elapsed() / runs;
+        println!(
+            "MEASURE {what} at 4,000 walls, 500 strokes and 200 areas: the room's whole check {whole:?}, of it the area's judge {judged:?}; {} bytes as sent",
+            v.to_string().len()
+        );
+    }
+}

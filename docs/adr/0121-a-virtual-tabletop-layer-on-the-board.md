@@ -774,8 +774,16 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    resized, deleted, ⌘Z; the settings; the old bar) and
    `e2e-server/board-areas.spec.mjs` (players at a real table: placed in
    the fog with the switch off, the game master's area in a secret scene
-   never reaching her, Bia refused, the pause). Not built: auras (answer
-   8), a label typed on an area, a scene menu's *Apagar todas as áreas…*.
+   never reaching her, Bia refused, the pause). **Measured** (the standing
+   rule; `measured_area_at_four_thousand_walls`, release, on the Mac while
+   a Docker suite ran): at 4,000 walls, 500 strokes and 200 areas, an
+   area's put costs the room's whole check 14.6 ms (the projection of the
+   room, as an annotation's), of it the area's own judge 21 µs; an area
+   sends about 290 bytes. In the window, 200 areas' outlines on a turned,
+   stretched grid take 0.45 ms, and are kept between frames (a pan
+   computes nothing); reading the board's areas, 0.09 ms, only when its
+   elements change. Not built: auras (answer 8), a label typed on an
+   area, a scene menu's *Apagar todas as áreas…*.
 
 4. **Tokens.** `[DECIDED 2026-11-15] Q2` — **(a), a token is a note's file
    card** (the maintainer: *"A, a gente pode usar parametros do frontmatter
