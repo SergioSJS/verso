@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/token.ts", "src/board/tokenBar.ts", "src/board/tokenStrings.ts", "src/board/model.ts"],
+  entryPoints: ["src/board/token.ts", "src/board/tokenBar.ts", "src/board/tokenStrings.ts", "src/board/model.ts", "src/board/tokenSelection.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -26,6 +26,7 @@ const tk = await import("./.bundles/token/token.mjs");
 const bar = await import("./.bundles/token/tokenBar.mjs");
 const { tokenStrings } = await import("./.bundles/token/tokenStrings.mjs");
 const model = await import("./.bundles/token/model.mjs");
+const sel = await import("./.bundles/token/tokenSelection.mjs");
 
 const card = (id, file, token, extra = {}) => ({ id, type: "file", file, x: 0, y: 0, width: 70, height: 70, ...(token ? { verso: { token } } : {}), ...extra });
 const el = (node, i) => ({ id: node.id, type: "embeddable", x: node.x, y: node.y, width: node.width, height: node.height, index: `a${i}`, isDeleted: false, customData: { canvas: node } });
@@ -213,4 +214,30 @@ test("the words, in both languages", () => {
   assert.deepEqual(keys(pt), keys(en));
   assert.deepEqual(keys(pt.state), keys(en.state));
   assert.notEqual(pt.makeToken, en.makeToken);
+});
+
+// A selection of tokens alone is marked by their square boxes; Excalidraw's
+// own box is hidden only then (tokenSelection.ts, 2026-11-19).
+describe("Excalidraw's box for a selection of tokens alone", () => {
+  const card = (id, node) => ({ id, type: "embeddable", x: 0, y: 0, width: 70, height: 70, customData: { canvas: { id, x: 0, y: 0, width: 70, height: 70, ...node } } });
+  const byId = new Map([
+    ["t1", card("t1", { type: "file", file: "A.md", verso: { token: { size: 1 } } })],
+    ["t2", card("t2", { type: "file", file: "B.md", verso: { token: { size: 1 } } })],
+    ["n", card("n", { type: "text", text: "nota" })],
+  ]);
+  test("tokens alone, not with a card, not nothing", () => {
+    assert.equal(sel.tokensAlone(["t1"], byId), true);
+    assert.equal(sel.tokensAlone(["t1", "t2"], byId), true);
+    assert.equal(sel.tokensAlone(["t1", "n"], byId), false);
+    assert.equal(sel.tokensAlone(["shape"], byId), false);
+    assert.equal(sel.tokensAlone([], byId), false);
+  });
+  test("its colour set transparent and given back", () => {
+    const props = new Map();
+    const root = { style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) } };
+    sel.markTokenSelection(root, ["t1"], byId);
+    assert.equal(props.get("--color-selection"), "transparent");
+    sel.markTokenSelection(root, ["t1", "n"], byId);
+    assert.equal(props.has("--color-selection"), false);
+  });
 });
