@@ -23,7 +23,8 @@ import { type Box } from "./pictureCut";
 import { PictureView } from "./pictureView";
 import { faceSide, faceStyle } from "./tokenFaceBox";
 import { hearHeld, heldTokens } from "./tokenSelection";
-import { BoardPlates } from "./tokenPlate";
+import { BoardPlates, mayLift, TokenMarks } from "./tokenPlate";
+import { type Sees } from "./seeingAs";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
  *  frame, head or title (its name is the picture's alternative text; open
@@ -635,7 +636,11 @@ export function CardLayer({
   setView,
   under,
   selected,
+  sees,
 }: {
+  /** The game master's token view, when shown: only the tokens it sees
+   *  have their marks over the fog (tokenPlate.tsx `TokenMarks`). */
+  sees?: Sees | null | undefined;
   /** The elements selected on the board: a selected token's own ring is
    *  its selection's (token.css), with no ring drawn round it. */
   selected?: readonly string[] | undefined;
@@ -750,11 +755,16 @@ export function CardLayer({
     cull(live.current ?? view);
     onLaidOut(view);
   });
-  // The tokens' plates: their name and bar under them, on top of every card.
-  const plates = cards.flatMap((e) => {
+  // The tokens' plates: their name and bar under them, on top of every
+  // card; those of the tokens the viewer may see over the fog too, with
+  // their selected boxes (tokenPlate.tsx `TokenMarks`).
+  const tokens = cards.flatMap((e) => {
     const node = nodeData(e);
     return node && isToken(node) ? [{ e, node, label: labels.own.get(e.id) ?? "", shared: labels.shared.has(e.id), selected: picked.has(e.id) }] : [];
   });
+  const lifted = tokens.filter((t) => mayLift(t.e, sees));
+  const lift = new Set(lifted.map((t) => t.e.id));
+  const plates = lifted.length === tokens.length ? [] : tokens.filter((t) => !lift.has(t.e.id));
   return (
     <>
     <div className={`board-cards${active ? " has-active" : ""}`} ref={layer}>
@@ -826,6 +836,7 @@ export function CardLayer({
               key={e.id}
               data-card={e.id}
               className={`board-card-slot${token ? " is-token" : ""}${active === e.id ? " is-active" : ""}${close ? " is-close" : ""}${Math.max(w, h) * z > HUGE ? " is-huge" : ""}`}
+              data-marked={token && lift.has(e.id) ? "" : undefined}
               style={{
                 left: `${(e.x + inset + view.scrollX) * z}px`,
                 top: `${(e.y + inset + view.scrollY) * z}px`,
@@ -901,6 +912,7 @@ export function CardLayer({
           </div>
         </div>
       )}
+      <TokenMarks tokens={lifted} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} tick={tick} plane={plane} />
     </>
   );
 }

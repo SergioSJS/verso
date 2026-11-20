@@ -1390,7 +1390,7 @@ function Board({
                 host={host}
                 tick={tick}
                 plane={plane}
-                under={scenes.under}
+                under={scenes.under} sees={scenes.play.seeing.sees}
                 selected={selected}
               />
               </ViewWatch.Provider>,

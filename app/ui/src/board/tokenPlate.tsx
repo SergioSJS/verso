@@ -9,9 +9,11 @@
 // face shows the picture, or the initials when there is none, and the
 // eye-slash badge; nothing else is written on it.
 
-import { type JSX, memo } from "react";
+import { type JSX, memo, type RefObject, useLayoutEffect, useRef } from "react";
+import { isHidden } from "./hidden";
 import { type CanvasNode, type El } from "./model";
 import { barShown, plateShown } from "./playHit";
+import { type Sees, seenBy } from "./seeingAs";
 import { useTokenFace } from "./tokenCard";
 import { type BoardHost } from "./types";
 
@@ -39,10 +41,20 @@ const Plate = memo(function Plate({ t, host, tick }: { t: One; host: BoardHost; 
   );
 });
 
+type Tok = { e: El; node: CanvasNode; label: string; shared: boolean; selected: boolean };
+
+/** Whether the viewer may see the token `e`: always, but in the game
+ *  master's token view (`sees`, fog mode on and a token picked), where only
+ *  what that token's player is served is (seeingAs.ts, the server's rule).
+ *  A player's window holds only the tokens she was served. */
+export function mayLift(e: El, sees: Sees | null | undefined): boolean {
+  return !sees || seenBy(sees, { id: e.id, hidden: isHidden(e), at: { left: e.x, top: e.y, width: e.width, height: e.height } });
+}
+
 /** The plates of the board's tokens, on the cards' plane, placed for the
  *  view the cards are laid out for (`scrollX`, `scrollY`, zoom `z`): under
  *  each token wide enough on the screen to carry one (`plateShown`). */
-export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { tokens: readonly { e: El; node: CanvasNode; label: string; shared: boolean; selected: boolean }[]; scrollX: number; scrollY: number; z: number; host: BoardHost; tick: number }): JSX.Element {
+export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { tokens: readonly Tok[]; scrollX: number; scrollY: number; z: number; host: BoardHost; tick: number }): JSX.Element {
   return (
     <>
       {tokens.map(({ e, node, label, shared, selected }) => {
@@ -53,5 +65,46 @@ export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { token
         return <Plate key={e.id} t={t} host={host} tick={tick} />;
       })}
     </>
+  );
+}
+
+/** The marks of the tokens the viewer may see (`mayLift`) — their plates
+ *  and the selected ones' square boxes — in a layer of their own over the
+ *  scene's canvas: the fog's veil and the game master's shade outside a
+ *  token's sight are drawn there, over the cards, and cut a plate at the
+ *  fog's edge in two ("na 1", "uais 28/28") and dimmed the selected one's
+ *  (the real-server round of 2026-11-20, F4). A token she may not see has
+ *  none here: its plate stays on the cards' plane, under the fog, and a
+ *  token she was not served is in no layer at all. The layer's plane
+ *  follows the cards' plane (`plane`) while the view moves. */
+export function TokenMarks({ tokens, scrollX, scrollY, z, host, tick, plane }: { tokens: readonly Tok[]; scrollX: number; scrollY: number; z: number; host: BoardHost; tick: number; plane: RefObject<HTMLDivElement | null> }): JSX.Element | null {
+  const own = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const from = plane.current;
+    const to = own.current;
+    if (!from || !to) return;
+    const copy = (): void => {
+      if (to.style.transform !== from.style.transform) to.style.transform = from.style.transform;
+    };
+    copy();
+    const watch = new MutationObserver(copy);
+    watch.observe(from, { attributes: true, attributeFilter: ["style"] });
+    return () => watch.disconnect();
+  }, [plane, tokens.length > 0]);
+  if (tokens.length === 0) return null;
+  return (
+    <div className="board-cards board-token-marks" aria-hidden="true" data-testid="board-token-marks">
+      <div className="board-cards-plane" ref={own}>
+        {tokens.flatMap(({ e, selected }) => {
+          if (!selected) return [];
+          const w = e.width * z;
+          const h = e.height * z;
+          // Outside the cell when the token is small on the screen (token.css `--box-o`).
+          const o = Math.max(0, Math.min(2.5, (16 - Math.min(w, h)) / 2));
+          return [<span key={`box:${e.id}`} className="board-token-box" data-token-box={e.id} style={{ left: (e.x + scrollX) * z - o, top: (e.y + scrollY) * z - o, width: w + 2 * o, height: h + 2 * o }} />];
+        })}
+        <BoardPlates tokens={tokens} scrollX={scrollX} scrollY={scrollY} z={z} host={host} tick={tick} />
+      </div>
+    </div>
   );
 }

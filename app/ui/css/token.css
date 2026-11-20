@@ -50,6 +50,13 @@
    the board, playTokens.tsx in Jogar), at one size on the screen; nothing is
    written over the portrait (the maintainer's shot of 2026-11-19). */
 .board-token-plate { pointer-events: none; z-index: 2; }
+/* The marks of the tokens the viewer may see, over the scene's canvas (the
+   fog's veil, the shade outside a token's sight): their plates and the
+   selected ones' square boxes (tokenPlate.tsx `TokenMarks`), the box drawn
+   there and not on the card. */
+.board-cards.board-token-marks { z-index: 3; }
+.board-card-slot[data-marked] .board-token.is-selected::before { content: none; }
+.board-token-box { position: absolute; box-sizing: border-box; pointer-events: none; box-shadow: inset 0 0 0 2.5px var(--seal); }
 .board-play-plate .board-play-plate-bar { height: 14px; width: max-content; max-width: 12rem; }
 :is(.board-play-plates, .board-cards-plane) > .board-play-plate { max-width: 12rem; }
 .board-play-plate .board-play-plate-bar.is-second { height: 12px; }
