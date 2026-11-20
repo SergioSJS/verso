@@ -35,10 +35,15 @@ fn scene_el(fog: Option<Value>) -> Value {
         "customData": { "canvas": { "id": "s", "type": "group", "verso": { "scene": scene } } } })
 }
 
-/// The covered squares of scene "s" with `items` beside it (none: no fog).
+/// The covered squares of scene "s" with `items` beside it (none: no fog),
+/// its map card "m" on the board (a scene naming a map that is not there
+/// is a copy made outside the window, covered whole: `board_scene_copy`).
 fn of_items(start: Option<Value>, items: &[Value]) -> Option<Bits> {
     let s = scene_el(start);
-    let all: Vec<(&str, &Value)> = std::iter::once(("s", &s))
+    let m = json!({ "id": "m", "x": 100, "y": 200, "width": 800, "height": 600,
+        "customData": { "canvas": { "id": "m", "type": "file", "file": "mapa.png" } } });
+    let all: Vec<(&str, &Value)> = [("s", &s), ("m", &m)]
+        .into_iter()
         .chain(items.iter().map(|i| (i["id"].as_str().unwrap(), i)))
         .collect();
     Fogs::of(all.into_iter())

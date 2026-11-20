@@ -43,7 +43,7 @@
 //! were painted of; a new stroke at the end of the list is laid on a copy
 //! of the kept squares, not painted again from the start.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
@@ -121,6 +121,25 @@ fn wins(a: &Value, b: &Value) -> bool {
     ra > rb || (ra == rb && serde_json::to_vec(a).ok() < serde_json::to_vec(b).ok())
 }
 
+/// The file a card names (a node's, or its element's node's).
+#[must_use]
+pub fn file_of(v: &Value) -> Option<&str> {
+    v.pointer("/customData/canvas")
+        .unwrap_or(v)
+        .get("file")?
+        .as_str()
+}
+
+/// A scene's record without its painted mark ([`FOGGED`]): what a copy of
+/// it made outside the window, before the mark, still holds verbatim.
+fn unmarked(scene: &Value) -> Value {
+    let mut s = scene.clone();
+    if let Some(o) = s.as_object_mut() {
+        o.remove(FOGGED);
+    }
+    s
+}
+
 /// The scene a node (or a node's element) is, with its node's `verso.scene`.
 fn scene_of(v: &Value) -> Option<&Value> {
     let node = v.pointer("/customData/canvas").unwrap_or(v);
@@ -147,7 +166,18 @@ impl super::Fogs {
     ) -> Self {
         let mut scenes: Vec<(&str, &Value, &Value)> = Vec::new();
         let mut winners: BTreeMap<&str, &Value> = BTreeMap::new();
+        // The live elements' ids (a scene's map named but not there: a copy
+        // made outside the window, below), and the file each card names
+        // (the players' picture's map withheld by its path).
+        let mut live: BTreeSet<&str> = BTreeSet::new();
+        let mut files: BTreeMap<&str, &str> = BTreeMap::new();
         for (id, v) in els {
+            if v.get("isDeleted").and_then(Value::as_bool) != Some(true) {
+                live.insert(id);
+                if let Some(f) = file_of(v) {
+                    files.insert(id, f);
+                }
+            }
             if is_item(v) {
                 match winners.entry(id) {
                     std::collections::btree_map::Entry::Vacant(e) => {
@@ -164,21 +194,40 @@ impl super::Fogs {
             }
         }
         // Watabou's two pictures (item 9, T11b): a scene that names a
-        // players' picture withholds its map node from every player.
+        // players' picture withholds its map node from every player, and
+        // every card that names the same picture file, whatever its id (a
+        // copy made outside the window names the original's map, its own
+        // map card a new id: the gate of 2026-11-19 (c), B2 b).
         let withheld: Vec<String> = scenes
             .iter()
             .filter(|(_, _, s)| s.get(PLAYERS).is_some())
             .filter_map(|(_, _, s)| s.get("map").and_then(Value::as_str).map(str::to_owned))
             .collect();
+        let mut withheld_files: Vec<String> = withheld
+            .iter()
+            .filter_map(|m| files.get(m.as_str()).map(|f| (*f).to_owned()))
+            .collect();
+        withheld_files.sort();
+        withheld_files.dedup();
         let vision = |s: &Value| crate::board_vision::settings_of(s).is_some();
+        // A scene whose record names a map that is not on the board: a copy
+        // of its node made outside the window (Obsidian gives a pasted node
+        // a new id, the record keeps the old one), pasted into another
+        // board or cut and pasted (below).
+        let dangling = |s: &Value| {
+            s.get("map")
+                .and_then(Value::as_str)
+                .is_some_and(|m| !live.contains(m))
+        };
         if winners.is_empty()
-            && scenes
-                .iter()
-                .all(|(_, _, s)| s.get("fog").is_none() && !vision(s) && !painted(s))
+            && scenes.iter().all(|(_, _, s)| {
+                s.get("fog").is_none() && !vision(s) && !painted(s) && !dangling(s)
+            })
         {
             return Self {
                 scenes: Vec::new(),
                 withheld,
+                withheld_files,
             };
         }
         let mut by_scene: BTreeMap<&str, Read> = BTreeMap::new();
@@ -214,15 +263,36 @@ impl super::Fogs {
         // items is covered whole (fails closed; the gate of 2026-11-19, B2:
         // a scene painted before its record carried the mark).
         let mut fogged_maps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        // The records of the painted scenes with no map, without their
+        // mark: a copy of one made outside the window keeps its record
+        // verbatim (its walls, teleports, grid), and with no map to name
+        // that is what tells it (the gate of 2026-11-19 (c), B2 a).
+        let mut fogged_records: Vec<(&str, Value)> = Vec::new();
         for (id, _, s) in &scenes {
-            if let Some(map) = s.get("map").and_then(Value::as_str)
-                && by_scene
-                    .get(id)
-                    .is_some_and(|r| !r.items.is_empty() || r.bad)
-            {
-                fogged_maps.entry(map).or_default().push(id);
+            let has = by_scene
+                .get(id)
+                .is_some_and(|r| !r.items.is_empty() || r.bad);
+            if !has {
+                continue;
+            }
+            match s.get("map").and_then(Value::as_str) {
+                Some(map) => fogged_maps.entry(map).or_default().push(id),
+                None => fogged_records.push((id, unmarked(s))),
             }
         }
+        // Items that name a scene not on the board: their scene was cut
+        // (and maybe pasted back under a new id) or deleted outside the
+        // window. A scene with no map and no item of its own may be that
+        // scene pasted back: covered whole (fails closed; the game master
+        // uncovers it by painting it, which gives it items of its own).
+        let ids: BTreeSet<&str> = scenes
+            .iter()
+            .map(|(id, _, _)| *id)
+            .filter(|id| live.contains(id))
+            .collect();
+        let stray = by_scene
+            .iter()
+            .any(|(of, r)| !ids.contains(of) && (!r.items.is_empty() || r.bad));
         let mut out = Vec::new();
         for (id, v, scene) in scenes {
             let Some(p) = place_of(v) else { continue };
@@ -231,12 +301,24 @@ impl super::Fogs {
             let start = scene.get("fog");
             let sees = vision(scene);
             let marked = painted(scene);
-            let twin = read.as_ref().is_none_or(|r| r.items.is_empty() && !r.bad)
-                && scene
-                    .get("map")
-                    .and_then(Value::as_str)
-                    .and_then(|m| fogged_maps.get(m))
-                    .is_some_and(|ids| ids.iter().any(|o| *o != id));
+            let bare = read.as_ref().is_none_or(|r| r.items.is_empty() && !r.bad);
+            let map = scene.get("map").and_then(Value::as_str);
+            let twin = bare
+                && match map {
+                    Some(m) => {
+                        fogged_maps
+                            .get(m)
+                            .is_some_and(|ids| ids.iter().any(|o| *o != id))
+                            || !live.contains(m)
+                    }
+                    None => {
+                        stray
+                            || !fogged_records.is_empty() && {
+                                let mine = unmarked(scene);
+                                fogged_records.iter().any(|(o, r)| *o != id && *r == mine)
+                            }
+                    }
+                };
             if read.is_none() && start.is_none() && !every && !sees && !marked && !twin {
                 continue;
             }
@@ -284,6 +366,7 @@ impl super::Fogs {
         Self {
             scenes: out,
             withheld,
+            withheld_files,
         }
     }
 

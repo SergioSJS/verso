@@ -1161,12 +1161,15 @@ pub struct Fogs {
     /// pictures, item 9, T11b): never served to a player, fog or none —
     /// she is served the players' picture's tiles instead.
     pub withheld: Vec<String>,
+    /// The picture files of those map nodes: a card naming one is withheld
+    /// too, whatever its id (a copy of the scene made outside the window).
+    pub withheld_files: Vec<String>,
 }
 
 impl Fogs {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.scenes.is_empty() && self.withheld.is_empty()
+        self.scenes.is_empty() && self.withheld.is_empty() && self.withheld_files.is_empty()
     }
 
     /// Whether the element `v` (id `id`) is not served a player for the fog
@@ -1183,6 +1186,11 @@ impl Fogs {
             return false;
         }
         if self.withheld.iter().any(|m| m == id) {
+            return true;
+        }
+        if !self.withheld_files.is_empty()
+            && items::file_of(v).is_some_and(|f| self.withheld_files.iter().any(|w| w == f))
+        {
             return true;
         }
         if self.scenes.is_empty() {

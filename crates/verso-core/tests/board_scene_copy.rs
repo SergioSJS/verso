@@ -234,3 +234,151 @@ fn a_plain_scene_beside_one_painted_before_its_mark_is_served_as_before() {
         );
     }
 }
+
+/// The copy alone, as a board of its own or with its original cut away:
+/// its record verbatim (unmarked, naming the original's map "m", which is
+/// not on the board), its own map card "mc", a card and a token; `fog` the
+/// drawn elements; `map` false for a scene with no map.
+fn copy_alone(map: bool, fog: &[Value]) -> Value {
+    let mut copy = record(false);
+    if !map {
+        copy.as_object_mut().map(|o| o.remove("map"));
+    }
+    let mut nodes = vec![
+        json!({ "id": "c", "type": "group", "x": 1000, "y": 0, "width": 800, "height": 600, "label": "Cripta", "verso": { "scene": copy } }),
+        json!({ "id": "cardc", "type": "text", "text": "zqcopycard", "x": 1100, "y": 100, "width": 100, "height": 60 }),
+        json!({ "id": "orcc", "type": "file", "file": "Orc.md", "x": 1650, "y": 400, "width": 50, "height": 50, "verso": { "token": { "size": 1, "name": "zqcopyorc" } } }),
+    ];
+    if map {
+        nodes.insert(1, json!({ "id": "mc", "type": "file", "file": "zqcopymap.png", "x": 1000, "y": 0, "width": 800, "height": 600 }));
+    }
+    json!({ "nodes": nodes, "edges": [], "verso": { "version": 1, "drawing": fog } })
+}
+
+fn serves_nothing_of_the_copy(canvas: &Value, words: &[&str]) {
+    for (what, out) in reads(canvas) {
+        for word in words {
+            assert!(!out.contains(word), "{word} in {what}: {out}");
+        }
+    }
+}
+
+/// The gate of 2026-11-19 (c), B2 a: a scene painted before its mark,
+/// copied in Obsidian and pasted into ANOTHER board. That board has no item
+/// at all; the copy's record still names its original's map, which is not
+/// there (Obsidian gives a pasted node a new id): covered whole.
+#[test]
+fn a_copy_pasted_into_another_board_serves_nothing() {
+    serves_nothing_of_the_copy(&copy_alone(true, &[]), &COPY);
+}
+
+/// The same, cut and pasted in Obsidian in its own board: the original's
+/// node is gone, its items stay, naming it; the copy names the map that
+/// went with the cut.
+#[test]
+fn a_scene_cut_and_pasted_outside_the_window_serves_nothing() {
+    let canvas = copy_alone(true, &[item("zqfog1", "s", 1, json!(["all", "reveal"]))]);
+    serves_nothing_of_the_copy(&canvas, &COPY);
+}
+
+/// A scene with no map, cut and pasted in Obsidian: its items stay behind
+/// naming a scene that is not on the board; a scene with no map and no
+/// item of its own is covered whole while such items are there.
+#[test]
+fn a_mapless_scene_cut_and_pasted_outside_the_window_serves_nothing() {
+    let canvas = copy_alone(false, &[item("zqfog1", "s", 1, json!(["all", "reveal"]))]);
+    serves_nothing_of_the_copy(&canvas, &["zqcopycard", "zqcopyorc"]);
+}
+
+/// A scene with no map, copied in Obsidian in its own board, the original
+/// there: no map to name, but its record is the original's, verbatim.
+#[test]
+fn a_mapless_copy_beside_its_painted_original_serves_nothing() {
+    let mut canvas = board(false, &[item("zqfog1", "s", 1, json!(["all", "reveal"]))]);
+    for i in [0, 4] {
+        canvas["nodes"][i]["verso"]["scene"]
+            .as_object_mut()
+            .map(|o| o.remove("map"));
+    }
+    // The original was marked by the window's next write since; the copy
+    // was made before.
+    canvas["nodes"][0]["verso"]["scene"]["fogged"] = json!(true);
+    for (what, out) in reads(&canvas) {
+        for word in ["zqcopycard", "zqcopyorc"] {
+            assert!(!out.contains(word), "{word} in {what}: {out}");
+        }
+        assert!(
+            out.contains("zqcard"),
+            "the revealed original in {what}: {out}"
+        );
+    }
+}
+
+/// The rules stay narrow: beside stray items, a scene with its own map on
+/// the board, never painted, is served as before; and so is a mapless
+/// scene whose record is not a painted one's.
+#[test]
+fn plain_scenes_beside_stray_items_or_a_mapless_painted_one_are_served() {
+    let mut canvas = board(false, &[item("zqfog1", "gone", 1, json!(["all", "cover"]))]);
+    canvas["nodes"][0]["verso"]["scene"]["map"] = json!("m");
+    canvas["nodes"][4]["verso"]["scene"]["map"] = json!("mc");
+    for (what, out) in reads(&canvas) {
+        assert!(
+            out.contains("zqcopycard"),
+            "the plain scene in {what}: {out}"
+        );
+        assert!(out.contains("zqcard\""), "the plain scene in {what}: {out}");
+    }
+    let mut canvas = board(false, &[item("zqfog1", "s", 1, json!(["all", "reveal"]))]);
+    canvas["nodes"][0]["verso"]["scene"]
+        .as_object_mut()
+        .map(|o| o.remove("map"));
+    canvas["nodes"][4]["verso"]["scene"] =
+        json!({ "version": 1, "grid": { "type": "square", "size": 70 } });
+    for (what, out) in reads(&canvas) {
+        assert!(
+            out.contains("zqcopycard"),
+            "the plain scene in {what}: {out}"
+        );
+    }
+}
+
+/// Watabou's two pictures (item 9), the gate of 2026-11-19 (c), B2 b: the
+/// scene names a players' picture, so its map (the game master's picture,
+/// with the secret rooms) is never served a player, fog or none. A copy of
+/// the scene made outside the window names the original's map; its own map
+/// card has a new id and names the same picture file: withheld by the
+/// file, not by the node's id.
+#[test]
+fn a_copy_of_a_scene_with_a_players_picture_never_serves_the_game_masters() {
+    let mut canvas = board(false, &[]);
+    for i in [0, 4] {
+        canvas["nodes"][i]["verso"]["scene"]["players"] = json!("zqjogadores.png");
+    }
+    canvas["nodes"][1]["file"] = json!("zqsegredo.png");
+    canvas["nodes"][5]["file"] = json!("zqsegredo.png");
+    for (what, out) in reads(&canvas) {
+        assert!(
+            !out.contains("zqsegredo"),
+            "the game master's picture in {what}: {out}"
+        );
+        assert!(
+            out.contains("zqcopycard"),
+            "the copy's card is no secret, in {what}: {out}"
+        );
+    }
+    let sight = see(&entries_of_canvas(&canvas), &|_| None);
+    for id in ["m", "mc"] {
+        assert_eq!(sight.class.get(id), Some(&Class::Gone), "{id}");
+    }
+}
+
+/// The same pasted into another board: its record names a players'
+/// picture and a map that is not there; covered whole, its map card too.
+#[test]
+fn a_copy_with_a_players_picture_in_another_board_serves_nothing() {
+    let mut canvas = copy_alone(true, &[]);
+    canvas["nodes"][0]["verso"]["scene"]["players"] = json!("zqjogadores.png");
+    canvas["nodes"][1]["file"] = json!("zqsegredo.png");
+    serves_nothing_of_the_copy(&canvas, &["zqsegredo", "zqcopycard", "zqcopyorc"]);
+}

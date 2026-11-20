@@ -347,11 +347,33 @@ pub fn hidden_of_own(root: &Json, own: &dyn Fn(&str) -> bool) -> Hidden {
     hidden
 }
 
+/// A string's value.
+fn text(j: &Json) -> Option<&str> {
+    match j {
+        Json::String(s) => Some(s.value.as_str()),
+        _ => None,
+    }
+}
+
 /// What the fog hides of `root` (ADR 0121 T11a): read by the player's
 /// projection itself (`board_sight`, the fog's one reading), only when some
 /// scene holds one.
 fn fog_of(root: &Json, hidden: &mut Hidden, own: &dyn Fn(&str) -> bool) {
-    let holds_fog = nodes_of(root).iter().any(|n| {
+    // A scene naming a map that is not on the board: a copy of its node
+    // made outside the window, covered whole (`board_fog::Fogs::of`).
+    let nodes = nodes_of(root);
+    let dangling = || {
+        let ids: std::collections::BTreeSet<&str> = nodes
+            .iter()
+            .filter_map(|n| all(n, "id").next().and_then(text))
+            .collect();
+        nodes.iter().any(|n| {
+            all(n, "verso").any(|v| {
+                all(v, "scene").any(|s| all(s, "map").filter_map(text).any(|m| !ids.contains(m)))
+            })
+        })
+    };
+    let holds_fog = nodes.iter().any(|n| {
         all(n, "verso").any(|v| {
             // A scene with vision (ADR 0121 T12) is a fogged one: a reader
             // has no token, so it is covered whole but its node.
@@ -362,7 +384,8 @@ fn fog_of(root: &Json, hidden: &mut Hidden, own: &dyn Fn(&str) -> bool) {
                     || all(s, "vision").next().is_some()
             })
         })
-    }) || drawn_of(root).into_iter().any(drawn_is_fog);
+    }) || drawn_of(root).into_iter().any(drawn_is_fog)
+        || dangling();
     if !holds_fog {
         return;
     }

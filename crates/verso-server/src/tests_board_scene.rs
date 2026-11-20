@@ -368,8 +368,21 @@ fn inside_a_scene_a_player_changes_nothing_in_the_room() {
         board_sight::check(ops, room, &sight, &disk, &lock, &sees)
     };
     const INSIDE: Result<(), &str> = Err("inside a scene only the game master changes anything");
-    let inside = room_of(&[("s", frame.clone()), ("c", card_at(100, 100))]);
-    let outside = room_of(&[("s", frame.clone()), ("c", card_at(1000, 100))]);
+    // The scene's map is on the board (a scene naming a map that is not
+    // there is a copy made outside the window, covered whole for a player:
+    // `board_fog_items`).
+    let map = json!({ "type": "embeddable", "x": 0, "y": 0, "width": 800, "height": 600,
+        "customData": { "canvas": { "id": "zqsecretmap", "type": "file", "file": "Mapa.png", "x": 0, "y": 0, "width": 800, "height": 600 } } });
+    let inside = room_of(&[
+        ("s", frame.clone()),
+        ("zqsecretmap", map.clone()),
+        ("c", card_at(100, 100)),
+    ]);
+    let outside = room_of(&[
+        ("s", frame.clone()),
+        ("zqsecretmap", map),
+        ("c", card_at(1000, 100)),
+    ]);
     let stroke = json!({ "type": "line", "x": 1000, "y": 0, "width": 10, "height": 10, "points": [[0, 0], [10, 10]] });
     // A card in it: moved within, moved out, changed, deleted.
     assert_eq!(judge(&inside, &[bumped("c", &card_at(120, 100))]), INSIDE);

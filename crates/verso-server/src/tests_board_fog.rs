@@ -700,3 +700,198 @@ fn a_copy_of_a_scene_painted_before_its_mark_serves_nothing() {
         }
     });
 }
+
+/// A board file of its own, made by the game master, read by Ana on every
+/// path she has (her room, the file, the file's text): nothing of `words`
+/// reaches her (`exchange` fails on any of them in any message).
+async fn read_as_ana(m: &mut Mesa, path: &str, canvas: &Value, words: &[&str]) {
+    let made = m
+        .owner
+        .call(
+            "create_file",
+            json!({ "path": path, "base64": STANDARD.encode(canvas.to_string()) }),
+        )
+        .await;
+    assert!(made.get("ok").is_some(), "{made}");
+    let set = NodeSet {
+        whole: Level::See,
+        rows: [(m.ana_id.clone(), Level::Edit)].into_iter().collect(),
+    };
+    m.r.server.db.access_put(&m.id, path, set).unwrap();
+    crate::campaign::forget(&m.r.server, &m.id);
+    let whole = m.owner.call("read_text", json!({ "path": path })).await;
+    for w in words {
+        assert!(
+            text_of(&whole).contains(w),
+            "the game master's {path} holds {w}"
+        );
+    }
+    for cmd in ["read_text", "read_file_text", "collab_join"] {
+        let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": path }), words).await;
+        assert!(read.get("ok").is_some(), "{cmd} {path}: {read}");
+    }
+}
+
+/// The copy of a scene painted before its mark, made in Obsidian: its
+/// record verbatim (unmarked, naming the original's map "m"), its own map
+/// card "mc", a card and a token; `map` false for a scene with no map.
+fn outside_copy(map: bool) -> Vec<Value> {
+    let mut record = scene();
+    record["id"] = json!("c");
+    record["x"] = json!(2000);
+    if !map {
+        record["verso"]["scene"]
+            .as_object_mut()
+            .map(|o| o.remove("map"));
+    }
+    let mut out = vec![
+        record,
+        json!({ "id": "cardc", "type": "text", "text": "zqcopycard", "x": 2100, "y": 100, "width": 120, "height": 60 }),
+        token("orcc", "Aberta.md", 2650, 450, "zqcopyorc"),
+    ];
+    if map {
+        out.push(json!({ "id": "mc", "type": "file", "file": "zqcopymap.png", "x": 2000, "y": 0, "width": 800, "height": 600 }));
+    }
+    out
+}
+
+/// The gate of 2026-11-19 (c), B2 a: a scene painted before its mark,
+/// copied in Obsidian and pasted into ANOTHER board (no fog item there):
+/// its record names a map not on that board, so it is covered whole.
+#[test]
+fn a_copy_pasted_into_another_board_serves_nothing() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let canvas = json!({ "nodes": outside_copy(true), "edges": [] });
+        read_as_ana(
+            &mut m,
+            "Outra.canvas",
+            &canvas,
+            &["zqcopymap", "zqcopycard", "zqcopyorc"],
+        )
+        .await;
+    });
+}
+
+/// The same scene cut and pasted in Obsidian in its own board, in the
+/// room: the original's frame and map gone, its items left naming it; the
+/// copy names the map that went with the cut. With no map, the stray items
+/// cover it.
+#[test]
+fn a_scene_cut_and_pasted_outside_the_window_serves_nothing() {
+    crate::tests::block_on(async {
+        for map in [true, false] {
+            let (mut m, gm) = staged().await;
+            let words: &[&str] = &["zqcopymap", "zqcopycard", "zqcopyorc"];
+            let mut updates = Vec::new();
+            for (i, id) in ["s", "m"].iter().enumerate() {
+                let n = nodes().into_iter().find(|n| n["id"] == *id).unwrap();
+                let mut e = element(&n, &format!("a{i}"));
+                e["isDeleted"] = json!(true);
+                updates.push(put(&gm, id, 2, 9, &e));
+            }
+            for (i, n) in outside_copy(map).iter().enumerate() {
+                let id = n["id"].as_str().unwrap().to_owned();
+                let mut e = element(n, &format!("d{i}"));
+                if id == "c" {
+                    e["type"] = json!("frame");
+                } else {
+                    e["frameId"] = json!("c");
+                }
+                updates.push(put(&gm, &id, 1, 7, &e));
+            }
+            let u = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+            let (_, ana, _) = join(&mut m.ana, words).await;
+            for id in ["mc", "cardc", "orcc"] {
+                assert!(ana.element(id).is_none(), "{id} reached her (map {map})");
+            }
+            for cmd in ["read_text", "read_file_text"] {
+                let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), words).await;
+                assert!(text_of(&read).contains("aberto"), "{cmd}: {read}");
+            }
+        }
+    });
+}
+
+/// A scene with no map, copied in Obsidian beside its painted original
+/// (marked since by the window's next write): its record verbatim is what
+/// tells it.
+#[test]
+fn a_mapless_copy_beside_its_painted_original_serves_nothing() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let mut original = scene();
+        original["verso"]["scene"]
+            .as_object_mut()
+            .map(|o| o.remove("map"));
+        let mut marked = original.clone();
+        marked["verso"]["scene"]["fogged"] = json!(true);
+        let mut nodes: Vec<Value> = nodes().into_iter().filter(|n| n["id"] != "s").collect();
+        nodes.insert(0, marked);
+        nodes.extend(outside_copy(false));
+        let drawing: Vec<Value> = half()
+            .into_iter()
+            .map(|(id, mut e)| {
+                e["id"] = json!(id);
+                e
+            })
+            .collect();
+        let canvas =
+            json!({ "nodes": nodes, "edges": [], "verso": { "version": 1, "drawing": drawing } });
+        read_as_ana(
+            &mut m,
+            "Sem mapa.canvas",
+            &canvas,
+            &["zqcopycard", "zqcopyorc"],
+        )
+        .await;
+    });
+}
+
+/// Watabou's two pictures (item 9), the gate of 2026-11-19 (c), B2 b: a
+/// scene naming a players' picture never serves its map, the game master's
+/// picture with the secret rooms. A copy made in Obsidian names the
+/// original's map; its own map card has a new id and the same file:
+/// withheld by the file, in the same board; in another board its record
+/// names a map not there, and it is covered whole.
+#[test]
+fn a_copy_of_a_scene_with_a_players_picture_never_serves_the_game_masters() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        // The game master's picture, a file she may see (its "Does not
+        // see", set by default at the import, is the only other guard).
+        let pic = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "zqsegredo.png", "base64": STANDARD.encode(b"\x89PNG zq") }),
+            )
+            .await;
+        assert!(pic.get("ok").is_some(), "{pic}");
+        let seen = NodeSet {
+            whole: Level::See,
+            rows: Default::default(),
+        };
+        m.r.server
+            .db
+            .access_put(&m.id, "zqsegredo.png", seen)
+            .unwrap();
+        crate::campaign::forget(&m.r.server, &m.id);
+        let mut original = scene();
+        original["id"] = json!("w");
+        original["x"] = json!(4000);
+        original["verso"]["scene"]["map"] = json!("wm");
+        original["verso"]["scene"]["players"] = json!("jogadores.png");
+        let mut copy = original.clone();
+        copy["id"] = json!("wc");
+        copy["x"] = json!(6000);
+        let map = |id: &str, x: i64| json!({ "id": id, "type": "file", "file": "zqsegredo.png", "x": x, "y": 0, "width": 800, "height": 600 });
+        let card = json!({ "id": "wcard", "type": "text", "text": "aberto", "x": 6100, "y": 100, "width": 120, "height": 60 });
+        let same = json!({ "nodes": [original, map("wm", 4000), copy.clone(), map("wmc", 6000), card], "edges": [] });
+        read_as_ana(&mut m, "Watabou.canvas", &same, &["zqsegredo"]).await;
+        let other = json!({ "nodes": [copy, map("wmc", 6000)], "edges": [] });
+        read_as_ana(&mut m, "Watabou 2.canvas", &other, &["zqsegredo"]).await;
+    });
+}
