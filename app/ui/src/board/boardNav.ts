@@ -37,7 +37,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 /** The layers that are tools over the board. */
 export const TOOL_LAYERS = ".board-ruler, .board-walls, .board-fog, .board-scene-align, [data-board-tool]";
 /** Their bars and balloons keep their own wheel and fingers. */
-const OWN = ".board-edit, .board-edit-balloon, [role='menu'], .board-scene-align-bar";
+const OWN = ".board-edit, .board-edit-balloon, .board-sub, [role='menu'], .board-scene-align-bar";
 
 /** Excalidraw's own zoom range (Jogar's most is the same, play.ts). */
 export const ZOOM: [number, number] = [0.1, 30];

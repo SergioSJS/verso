@@ -167,6 +167,7 @@ export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefine
 
 export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
+  const railedAs = useMemo(() => (railed ? { lang: host.lang } : null), [railed, host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
   hashesRef.current = hashes;
@@ -732,7 +733,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
 
   railedNow.on = railed;
   const layer = ready ? (
-    <Railed.Provider value={railed}>
+    <Railed.Provider value={railedAs}>
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-others">
         {othersSaid}
       </div>

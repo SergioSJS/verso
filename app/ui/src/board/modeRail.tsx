@@ -13,15 +13,16 @@
 // "Trazer todos aqui". On a phone the rail is a bottom bar in the same
 // order: the modes that fit (44 px each), the rest behind ⋯.
 //
-// The sub-column of the modes that have no editor of their own (Tokens,
-// Notas, Som) stands beside the rail as the editors' bars do
-// (`editBar.tsx`, railed).
+// The sub-rail of the modes that have no editor of their own (Tokens) stands
+// beside the rail as the editors' do (`subRail.tsx`); a mode with no tools
+// (Notas, Som, a player's Tokens) has none. → or ← enters it.
 
 import { type JSX, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type IconName } from "../icons";
 import { useBarTip } from "./barTip";
 import { MODE_KEYS, type ModeId, type RailMode, fitting, phoneBar, roveTo } from "./railModel";
 import { type RailStrings } from "./railStrings";
+import { SubBtn, SubRail, subRailEntry } from "./subRail";
 import { ICO } from "./tools";
 import { Ico } from "./vttUi";
 
@@ -87,6 +88,17 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
     choose(m.id);
   };
   const onKey = (e: ReactKey<HTMLButtonElement>, i: number): void => {
+    // Into the mode's sub-rail: → or ← beside it (↑ to a phone's row above).
+    const into = phone ? e.key === "ArrowUp" : e.key === "ArrowLeft" || e.key === "ArrowRight";
+    if (into) {
+      const to = box.current ? subRailEntry(box.current) : null;
+      if (to) {
+        e.preventDefault();
+        e.stopPropagation();
+        to.focus();
+      }
+      return;
+    }
     const n = row.length + (foot ? 1 : 0) + (rest.length > 0 ? 1 : 0);
     const to = roveTo(i, e.key, n, phone);
     if (to === null) return;
@@ -170,42 +182,33 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
 
 export type SubTool = { id: string; label: string; title: string; run: () => void; pressed?: boolean | undefined; icon?: IconName; d?: string; testId: string };
 
-/** The sub-column of a mode with no editor of its own: a second toolbar
- *  named after the mode, reached by Tab; a note in place of tools that
- *  come later. Its hint line stands at the board's foot. */
-export function SubColumn({ rs, mode, tools, note, hint }: { rs: RailStrings; mode: ModeId; tools: readonly SubTool[]; note?: string | undefined; hint?: string | undefined }): JSX.Element | null {
-  const { bind, tip } = useBarTip();
+/** The sub-rail of a mode with no editor of its own (`subRail.tsx`): its
+ *  tools as icons beside the rail; none, no sub-rail. Its hint line, and a
+ *  note of what comes later, stand at the board's foot. */
+export function SubColumn({ rs, lang, mode, tools, note, hint }: { rs: RailStrings; lang: string; mode: ModeId; tools: readonly SubTool[]; note?: string | undefined; hint?: string | undefined }): JSX.Element | null {
   if (tools.length === 0 && !note && !hint) return null;
   return (
     <>
-      {(tools.length > 0 || note) && (
-        <div className="board-edit is-railed board-rail-sub" role="toolbar" aria-orientation="vertical" aria-label={rs.sub(mode)} data-testid="board-rail-sub" onPointerDown={(e) => e.stopPropagation()}>
-          <div className="board-edit-bar">
-            <span className="board-edit-title">
-              <span className="icon">
-                <Ico {...LOOK[mode]} />
-              </span>
-              <span className="board-edit-name">{rs.mode[mode]}</span>
-            </span>
-            {tools.map((t) => (
-              <button key={t.id} type="button" className="board-edit-btn board-rail-tool" aria-pressed={t.pressed} data-testid={t.testId} onClick={t.run} {...bind(t.id, t.label, t.title)}>
-                {(t.icon || t.d) && <Ico {...(t.icon ? { name: t.icon } : {})} {...(t.d ? { d: t.d } : {})} />}
-                <span>{t.label}</span>
-              </button>
-            ))}
-            {note && (
-              <p className="board-rail-note" data-testid="board-rail-note">
-                {note}
-              </p>
-            )}
-          </div>
-          {tip}
-        </div>
+      {tools.length > 0 && (
+        <SubRail label={rs.sub(mode)} {...LOOK[mode]} lang={lang}>
+          {tools.map((t) => (
+            <SubBtn key={t.id} id={t.id} label={t.label} title={t.title} icon={t.icon} d={t.d} pressed={t.pressed} toggle={t.pressed !== undefined} run={t.run} testId={t.testId} />
+          ))}
+        </SubRail>
       )}
-      {hint && (
-        <div className="board-edit-foot is-quiet" aria-hidden="true">
+      {(hint || note) && (
+        <div className="board-edit-foot is-quiet">
           <div className="board-edit-hint">
-            <span className="board-edit-hint-text">{hint}</span>
+            {hint && (
+              <span className="board-edit-hint-text" aria-hidden="true">
+                {hint}
+              </span>
+            )}
+            {note && (
+              <span className="board-edit-hint-text board-rail-note" data-testid="board-rail-note">
+                {note}
+              </span>
+            )}
           </div>
         </div>
       )}

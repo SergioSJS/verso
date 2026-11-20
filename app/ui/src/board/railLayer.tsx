@@ -346,7 +346,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   };
   const tokenTools: SubTool[] = master
     ? [
-        ...(d.addToken ? [{ id: "add", label: rs.addToken, title: rs.addTokenTitle, run: () => { const sc = view0(); if (sc) d.addToken?.(sc); }, testId: "board-rail-add-token" }] : []),
+        ...(d.addToken ? [{ id: "add", label: rs.addToken, title: rs.addTokenTitle, run: () => { const sc = view0(); if (sc) d.addToken?.(sc); }, icon: "plus" as const, testId: "board-rail-add-token" }] : []),
         { id: "free", label: rs.free, title: rs.freeTitle, run: () => moveFree.toggle(), pressed: free, d: ICO.walls, testId: "board-rail-free" },
       ]
     : [];
@@ -362,9 +362,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       {mode === "sound" && input("pan")}
       {pings.layer}
       <ModeRail rs={rs} modes={modes} mode={mode} choose={choose} foot={foot} phone={d.phone} />
-      {mode === "tokens" && <SubColumn rs={rs} mode="tokens" tools={tokenTools} hint={rs.tokensHint} />}
-      {mode === "notes" && <SubColumn rs={rs} mode="notes" tools={[]} note={rs.notesSoon} hint={rs.notesHint} />}
-      {mode === "sound" && <SubColumn rs={rs} mode="sound" tools={[]} note={rs.soundSoon} />}
+      {mode === "tokens" && <SubColumn rs={rs} lang={host.lang} mode="tokens" tools={tokenTools} hint={rs.tokensHint} />}
+      {mode === "notes" && <SubColumn rs={rs} lang={host.lang} mode="notes" tools={[]} note={rs.notesSoon} hint={rs.notesHint} />}
+      {mode === "sound" && <SubColumn rs={rs} lang={host.lang} mode="sound" tools={[]} note={rs.soundSoon} />}
       <span className="sr-only" role="status" aria-live="polite" data-testid="board-rail-said">
         {said}
       </span>

@@ -91,8 +91,9 @@ const pillSize = new WeakMap<HTMLElement, { width: number; height: number }>();
 
 /** The bars that lie on the pane's top, which the HUD keeps clear of: the
  *  table bar where it floats (a player's phone), a tool's bar and its hint,
- *  "Vendo como" (an EditBar too), Excalidraw's own tools on the board. */
-const BARS = ".board-table-bar, .board-edit-bar, .board-edit-hint, .excalidraw .App-toolbar-container";
+ *  "Vendo como" (an EditBar too), a mode's sub-rail, Excalidraw's own
+ *  tools on the board. */
+const BARS = ".board-table-bar, .board-edit-bar, .board-edit-hint, .board-sub, .excalidraw .App-toolbar-container";
 /** How long the bars' places are kept before they are read again (ms):
  *  never read per frame, where the view pans. */
 const BARS_MS = 400;

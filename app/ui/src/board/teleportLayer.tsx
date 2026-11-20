@@ -19,7 +19,7 @@
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Chip, EditBar } from "./editBar";
+import { type Chip, EditBar, EditToggle, balloonRoom } from "./editBar";
 import { railedNow } from "./railState";
 import { type Pt } from "./scene";
 import type { ViewNow } from "./sceneDraw";
@@ -268,17 +268,11 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
     const z = st.zoom.value;
     const sx = (p.x + st.scrollX) * z;
     const sy = (p.y + st.scrollY) * z;
-    const W = r.clientWidth;
-    const H = r.clientHeight;
-    const rr = r.getBoundingClientRect();
-    const bar = r.querySelector(".board-edit")?.getBoundingClientRect();
-    const sheet = bar ? bar.top - rr.top > H / 2 : false;
-    const lo = bar && !sheet ? bar.bottom - rr.top + 8 : 8;
-    const hi = bar && sheet ? bar.top - rr.top - 8 : H - 8;
+    const { lo, hi, left: minX, right: maxX } = balloonRoom(r);
     const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
     let y = sy + TP_RADIUS + 12;
     if (y + b.offsetHeight > hi) y = sy - TP_RADIUS - 12 - b.offsetHeight;
-    b.style.transform = `translate(${Math.round(clamp(sx - b.offsetWidth / 2, 8, W - b.offsetWidth - 8))}px, ${Math.round(clamp(y, lo, hi - b.offsetHeight))}px)`;
+    b.style.transform = `translate(${Math.round(clamp(sx - b.offsetWidth / 2, minX, maxX - b.offsetWidth))}px, ${Math.round(clamp(y, lo, hi - b.offsetHeight))}px)`;
   };
   useLayoutEffect(place);
   useEffect(() => watch(() => place()), [watch]);
@@ -313,14 +307,8 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
         {said}
       </span>
       <EditBar icon={ICO.teleport} title={ts.tool} count={ts.count(points.length)} countTestId="board-tp-count" more={null} doneLabel={ts.done} doneTestId="board-tp-done" onDone={onDone} hint={hint} chips={chips}>
-        <button type="button" className="board-edit-btn board-tp-switch" aria-pressed={oneWay.on} title={ts.oneWayTitle} onClick={oneWay.toggle} data-testid="board-tp-oneway">
-          <Ico d={oneWay.on ? ICO.arrow : ICO.swap} />
-          <span className="board-edit-word">{ts.oneWay}</span>
-        </button>
-        <button type="button" className="board-edit-btn board-tp-switch" aria-pressed={shown.on} title={ts.shownTitle} onClick={shown.toggle} data-testid="board-tp-shown">
-          <Ico name={shown.on ? "eye" : "eyeOff"} />
-          <span className="board-edit-word">{ts.shown}</span>
-        </button>
+        <EditToggle label={ts.oneWay} title={ts.oneWayTitle} d={oneWay.on ? ICO.arrow : ICO.swap} pressed={oneWay.on} onClick={oneWay.toggle} testId="board-tp-oneway" className="board-tp-switch" />
+        <EditToggle label={ts.shown} title={ts.shownTitle} icon={shown.on ? "eye" : "eyeOff"} pressed={shown.on} onClick={shown.toggle} testId="board-tp-shown" className="board-tp-switch" />
       </EditBar>
       {sel && (
         <div

@@ -17,6 +17,7 @@ import { BoardIcon } from "./tools";
 import { Ico } from "./vttUi";
 import { type IconName } from "../icons";
 import { Railed } from "./railState";
+import { SubBtn, SubGroup, SubPop, SubRail } from "./subRail";
 
 /** The bar's icons (16 × 16 strokes, as `ICO` in `tools.tsx`). */
 export const EDIT_ICO = {
@@ -50,6 +51,25 @@ export type SegItem<T extends string> = {
  *  choose), in the clothes of the window's own segmented control (`.modes`). */
 export function Segmented<T extends string>({ label, items, value, onPick, className = "" }: { label: string; items: readonly SegItem<T>[]; value: T; onPick: (id: T) => void; className?: string }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
+  // On the rail: icons in the sub-rail, the one chosen pressed (ADR 0124 item 4).
+  if (useContext(Railed))
+    return (
+      <SubGroup label={label}>
+        {items.map((it) => (
+          <SubBtn
+            key={it.id}
+            id={it.testId}
+            label={it.label}
+            title={it.title}
+            pressed={value === it.id}
+            d={it.icon}
+            glyph={it.swatch ? <span className={`board-edit-swatch is-${it.swatch}`} aria-hidden="true" /> : undefined}
+            run={() => onPick(it.id)}
+            testId={it.testId}
+          />
+        ))}
+      </SubGroup>
+    );
   const onKey = (e: ReactKey<HTMLButtonElement>, i: number): void => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
@@ -93,6 +113,7 @@ export type MoreItem = { label: string; title?: string; run: () => void; testId:
 
 /** "⋯": the rare actions, in a menu. Nothing to offer, no button. */
 export function MoreMenu({ label, items, testId }: { label: string; items: readonly MoreItem[]; testId: string }): JSX.Element | null {
+  const railed = useContext(Railed);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -107,6 +128,35 @@ export function MoreMenu({ label, items, testId }: { label: string; items: reado
     return () => document.removeEventListener("pointerdown", away, true);
   }, [open]);
   if (acts.length === 0) return null;
+  if (railed)
+    return (
+      <SubPop id={testId} label={label} icon="more" testId={testId} popTestId={`${testId}-menu`} menu>
+        {(close) =>
+          items.map((it, i) =>
+            "run" in it ? (
+              <button
+                key={it.testId}
+                type="button"
+                role="menuitem"
+                className="board-sub-menuitem"
+                title={it.title}
+                data-testid={it.testId}
+                onClick={() => {
+                  close();
+                  it.run();
+                }}
+              >
+                {it.label}
+              </button>
+            ) : (
+              <p key={`note-${i}`} className="board-edit-note" data-testid={it.testId}>
+                {it.note}
+              </p>
+            ),
+          )
+        }
+      </SubPop>
+    );
   const close = (): void => {
     setOpen(false);
     trigger.current?.focus();
@@ -160,7 +210,17 @@ export function MoreMenu({ label, items, testId }: { label: string; items: reado
   );
 }
 
-export type Chip = { label: string; title?: string; run: () => void; testId: string; icon?: IconName; disabled?: boolean };
+export type Chip = {
+  label: string;
+  title?: string;
+  run: () => void;
+  testId: string;
+  icon?: IconName;
+  disabled?: boolean;
+  /** On the rail, a tool of the sub-rail (an icon) rather than a chip of
+   *  the line at the foot: the ruler's two, always there. */
+  tool?: boolean;
+};
 
 type BarProps = {
   /** The tool's icon and name, at the bar's start. */
@@ -226,34 +286,44 @@ export function EditBar({ icon, title, who, children, count, countTestId, status
       ))}
     </div>
   );
-  if (railed)
+  if (railed) {
+    // The foot's line keeps what applies now; the rail's own tools are icons.
+    const line = ask ?? (
+      <div className="board-edit-hint">
+        <span className="board-edit-count is-phone">{count}</span>
+        {status ? (
+          <span className="board-edit-status" data-testid="board-edit-status">
+            {status}
+          </span>
+        ) : null}
+        <span className="board-edit-hint-text">{hint}</span>
+        {chips
+          .filter((c) => !c.tool)
+          .map((c) => (
+            <button key={c.testId} type="button" className={`board-edit-chip${c.icon ? " has-icon" : ""}`} title={c.title} onClick={c.run} disabled={c.disabled} data-testid={c.testId}>
+              {c.icon && <Ico name={c.icon} />}
+              {c.label}
+            </button>
+          ))}
+      </div>
+    );
     return (
       <>
-        <div className="board-edit is-railed" ref={box} role="toolbar" aria-orientation="vertical" aria-label={title} data-testid="board-rail-sub" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-          <div className="board-edit-bar">
-            <span className="board-edit-title">
-              <span className="icon">
-                <BoardIcon d={icon} />
-              </span>
-              <span className="board-edit-name">{title}</span>
-            </span>
-            {children}
-            <span className="board-edit-count" data-testid={countTestId}>
-              {count}
-            </span>
-            {status ? (
-              <span className="board-edit-status" data-testid="board-edit-status">
-                {status}
-              </span>
-            ) : null}
-            {more}
-          </div>
-        </div>
+        <SubRail label={title} d={icon} count={count} countTestId={countTestId} lang={railed.lang}>
+          {children}
+          {chips
+            .filter((c) => c.tool)
+            .map((c) => (
+              <SubBtn key={c.testId} id={c.testId} label={c.label} title={c.title} icon={c.icon} run={c.run} disabled={c.disabled} testId={c.testId} />
+            ))}
+          {more}
+        </SubRail>
         <div className="board-edit-foot" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           {line}
         </div>
       </>
     );
+  }
   return (
     <div className="board-edit" ref={box} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <div className="board-edit-bar">
@@ -290,4 +360,100 @@ export function EditBar({ icon, title, who, children, count, countTestId, status
       {line}
     </div>
   );
+}
+
+/** A switch of the tool's (a teleport's one way, its points shown): a
+ *  button with its word on the bar, an icon toggle on the rail. */
+export function EditToggle({ label, title, icon, d, pressed, onClick, testId, className = "" }: { label: string; title: string; icon?: IconName | undefined; d?: string | undefined; pressed: boolean; onClick: () => void; testId: string; className?: string }): JSX.Element {
+  if (useContext(Railed)) return <SubBtn id={testId} label={label} title={title} icon={icon} d={d} pressed={pressed} toggle run={onClick} testId={testId} />;
+  return (
+    <button type="button" className={`board-edit-btn ${className}`} aria-pressed={pressed} title={title} onClick={onClick} data-testid={testId}>
+      <Ico {...(icon ? { name: icon } : {})} {...(d ? { d } : {})} />
+      <span className="board-edit-word">{label}</span>
+    </button>
+  );
+}
+
+/** A size (the brush's): a slider on the bar; on the rail an icon (a dot
+ *  as big as the size) whose pop-out holds the slider. */
+export function EditRange({ label, value, min, max, step, onChange, testId }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; testId: string }): JSX.Element {
+  const input = (
+    <input type="range" min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} data-testid={testId} />
+  );
+  if (!useContext(Railed))
+    return (
+      <label className="board-edit-size" title={label}>
+        {input}
+      </label>
+    );
+  // The dot: 4 px for the least, 14 px for the most.
+  const dot = Math.round(4 + (10 * (value - min)) / Math.max(1, max - min));
+  return (
+    <SubPop id={`${testId}-pop`} label={label} title={String(value)} testId={`${testId}-open`} popTestId={`${testId}-pop`} glyph={<span className="board-sub-dot" style={{ width: dot, height: dot }} aria-hidden="true" />}>
+      {() => (
+        <label className="board-edit-size board-sub-size">
+          <span>{label}</span>
+          {input}
+          <output className="board-sub-value">{value}</output>
+        </label>
+      )}
+    </SubPop>
+  );
+}
+
+/** One of a few named things (the scene a tool works on): a select on the
+ *  bar; on the rail an icon whose pop-out lists them. */
+export function EditChoice({ label, value, options, onPick, testId, d }: { label: string; value: string; options: readonly { id: string; name: string }[]; onPick: (id: string) => void; testId: string; d: string }): JSX.Element {
+  if (!useContext(Railed))
+    return (
+      <select className="board-edit-select" value={value} onChange={(e) => onPick(e.target.value)} aria-label={label} data-testid={testId}>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+      </select>
+    );
+  const now = options.find((o) => o.id === value)?.name;
+  return (
+    <SubPop id={testId} label={label} title={now} testId={testId} popTestId={`${testId}-menu`} d={d} menu>
+      {(close) =>
+        options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={o.id === value}
+            className="board-sub-menuitem"
+            data-testid={`${testId}-${o.id}`}
+            onClick={() => {
+              close();
+              onPick(o.id);
+            }}
+          >
+            {o.name}
+          </button>
+        ))
+      }
+    </SubPop>
+  );
+}
+
+/** Where an editor's balloon (a picked wall's, a teleport point's) may
+ *  stand inside its layer `r`: never over the bar, the sub-rail and its
+ *  rail, nor the foot's line on a phone. */
+export function balloonRoom(r: HTMLElement): { lo: number; hi: number; left: number; right: number } {
+  const rr = r.getBoundingClientRect();
+  const W = r.clientWidth;
+  const H = r.clientHeight;
+  const sub = r.querySelector<HTMLElement>(".board-sub");
+  if (sub) {
+    const s = sub.getBoundingClientRect();
+    // A phone's row at the foot: above it. A column beside the rail: left of it.
+    return sub.dataset["flat"] ? { lo: 8, hi: s.top - rr.top - 8, left: 8, right: W - 8 } : { lo: 8, hi: H - 8, left: 8, right: s.left - rr.left - 8 };
+  }
+  const bar = r.querySelector(".board-edit")?.getBoundingClientRect();
+  // The bar at the top (a desktop) or at the foot (a sheet, on a phone).
+  const sheet = bar ? bar.top - rr.top > H / 2 : false;
+  return { lo: bar && !sheet ? bar.bottom - rr.top + 8 : 8, hi: bar && sheet ? bar.top - rr.top - 8 : H - 8, left: 8, right: W - 8 };
 }

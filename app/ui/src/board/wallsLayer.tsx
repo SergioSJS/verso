@@ -19,7 +19,7 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { Ico } from "./vttUi";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented } from "./editBar";
+import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented, balloonRoom } from "./editBar";
 import { railedNow } from "./railState";
 import { type Box, type Grid, type Pt } from "./scene";
 import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_MOST, add, describe, edit, endAt, make, remove, snapWall, stepWall, toggleDoor, wallAt, wallId } from "./walls";
@@ -333,30 +333,26 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
     const H = r.clientHeight;
     const bw = b.offsetWidth;
     const bh = b.offsetHeight;
-    const rr = r.getBoundingClientRect();
-    const bar = r.querySelector(".board-edit")?.getBoundingClientRect();
-    // The bar at the top (a desktop) or at the foot (a sheet, on a phone).
-    const sheet = bar ? bar.top - rr.top > H / 2 : false;
-    const lo = bar && !sheet ? bar.bottom - rr.top + 8 : 8;
-    const hi = bar && sheet ? bar.top - rr.top - 8 : H - 8;
+    // Never over the bar (or the sub-rail and its rail).
+    const { lo, hi, left: minX, right: maxX } = balloonRoom(r);
     const gap = 14;
     const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
     // Beside a standing one when there is room on a side (a phone's
     // balloon is as wide as the board: under or over it there).
     const right = Math.max(...xs) + gap;
     const left = Math.min(...xs) - gap - bw;
-    const standing = Math.abs(xs[1]! - xs[0]!) < Math.abs(ys[1]! - ys[0]!) && (right + bw <= W - 8 || left >= 8);
+    const standing = Math.abs(xs[1]! - xs[0]!) < Math.abs(ys[1]! - ys[0]!) && (right + bw <= maxX || left >= minX);
     let x: number;
     let y: number;
     if (standing) {
-      x = right + bw <= W - 8 ? right : left;
+      x = right + bw <= maxX ? right : left;
       y = (ys[0]! + ys[1]!) / 2 - bh / 2;
     } else {
       x = (xs[0]! + xs[1]!) / 2 - bw / 2;
       y = Math.max(...ys) + gap;
       if (y + bh > hi) y = Math.min(...ys) - gap - bh;
     }
-    b.style.transform = `translate(${Math.round(clamp(x, 8, W - bw - 8))}px, ${Math.round(clamp(y, lo, hi - bh))}px)`;
+    b.style.transform = `translate(${Math.round(clamp(x, minX, maxX - bw))}px, ${Math.round(clamp(y, lo, hi - bh))}px)`;
   };
   useLayoutEffect(placeBalloon);
   useEffect(() => watch(() => placeBalloon()), [watch]);

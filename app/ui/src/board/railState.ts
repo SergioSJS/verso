@@ -45,8 +45,9 @@ export function useRailState(): RailState {
   return { on, setOn, mode, setMode, hud, setHud };
 }
 
-/** Whether the scene editors' bars are a mode's sub-column (no Concluir). */
-export const Railed = createContext(false);
+/** Whether the scene editors' bars are a mode's sub-rail (no Concluir), and
+ *  the language its words are said in; `null` off the rail. */
+export const Railed = createContext<{ lang: string } | null>(null);
 
 /** The same, read when a key comes (an editor's Esc no longer closes it). */
 export const railedNow = { on: false };

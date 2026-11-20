@@ -26,21 +26,51 @@
 @media (pointer: coarse) { .board-rail { --rail-btn: 44px; } }
 @media (forced-colors: active) { .board-rail-btn.is-on { border-color: Highlight; } }
 
-/* A mode's sub-column: the editors' bars stacked beside the rail. */
-.board-edit.is-railed { left: auto; right: calc(10px + 2 * 4px + 2px + 32px + 8px); top: var(--rail-top, 4.4rem); transform: none; align-items: stretch; width: 12.5rem; max-width: calc(100% - 6rem); }
-@media (pointer: coarse) { .board-edit.is-railed { right: calc(10px + 2 * 4px + 2px + 44px + 8px); } }
-.board-edit.is-railed .board-edit-bar { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: .3rem; padding: .5rem; max-height: min(34rem, calc(100cqh - 9rem)); overflow-y: auto; border-radius: 10px; }
-.board-edit.is-railed .board-edit-title { padding-bottom: .25rem; border-bottom: 1px solid var(--hair); }
-.board-edit.is-railed .board-edit-seg { flex-wrap: wrap; }
-.board-edit.is-railed .board-edit-count { white-space: normal; }
-.board-edit.is-railed .board-edit-more { align-self: flex-start; }
-.board-rail-tool { display: inline-flex; align-items: center; gap: .4rem; justify-content: flex-start; width: 100%; }
-.board-rail-tool[aria-pressed="true"] { background: var(--seal-wash); color: var(--seal); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
-.board-rail-note { margin: 0; color: var(--ink-2); font: .78rem/1.35 var(--ui); }
+/* A mode's sub-rail (board/subRail.tsx; the maintainer, 2026-11-19: "um
+   novo trilho logo ao lado, coladinho do primeiro"): a second narrow column
+   of icons flush against the rail's left side, its top level with the
+   rail's; a tool's options pop out beside its icon. The rail is 32 px a
+   button + 4 px padding + 1 px border each side (44 px on touch). */
+.board-sub { --sub-btn: 32px; --rail-w: calc(32px + 10px); position: absolute; z-index: 9; top: var(--rail-top, 4.4rem); right: calc(10px + var(--rail-w)); display: flex; max-height: calc(100% - var(--rail-top, 4.4rem) - 4.5rem); padding: 3px 2px; border: 1px solid var(--hair); border-right: 0; border-radius: 10px 0 0 10px; background: var(--paper); box-shadow: -6px 8px 18px -12px oklch(0% 0 0 / .45); font: .8rem var(--ui); }
+@media (pointer: coarse) { .board-sub { --sub-btn: 42px; --rail-w: calc(44px + 10px); } }
+.board-sub-col { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.board-sub-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.board-sub-col > * + .board-sub-group, .board-sub-group + * { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--hair); }
+.board-sub-head { display: grid; place-items: center; flex: none; width: var(--sub-btn); height: 22px; color: var(--ink-3); }
+.board-sub-head .vtt-ico { width: 15px; height: 15px; }
+.board-sub-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--sub-btn); height: var(--sub-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 7px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
+.board-sub-btn .vtt-ico { width: 17px; height: 17px; }
+.board-sub-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+.board-sub-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: -1px; }
+/* Chosen or on: a frame, a wash and the colour (never colour alone). */
+.board-sub-btn[aria-pressed="true"], .board-sub-btn[aria-expanded="true"] { border-color: var(--seal); background: var(--seal-wash); color: var(--seal); }
+.board-sub-btn:disabled { opacity: .4; cursor: not-allowed; }
+.board-sub-btn:disabled:hover { background: transparent; color: var(--ink-2); }
+.board-sub-btn.is-danger { color: var(--red, var(--seal)); }
+.board-sub-btn .board-edit-swatch { width: 14px; height: 14px; }
+.board-sub-dot { display: block; border-radius: 50%; background: currentColor; }
+@media (forced-colors: active) { .board-sub-btn[aria-pressed="true"] { border-color: Highlight; } }
+/* The pop-outs: beside the column (above a phone's row), never cut by it. */
+.board-sub-pops { position: absolute; inset: 0; pointer-events: none; }
+.board-sub-pop { position: absolute; z-index: 3; display: flex; flex-direction: column; width: max-content; max-width: min(18rem, 80vw); padding: .3rem; border-radius: 8px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 10px 28px -12px oklch(0% 0 0 / .5); pointer-events: auto; }
+.board-sub-menuitem { padding: .45rem .6rem; border-radius: 5px; color: var(--ink); text-align: left; white-space: nowrap; }
+.board-sub-menuitem:hover, .board-sub-menuitem:focus-visible { background: var(--paper-3); }
+.board-sub-menuitem[aria-checked="true"] { font-weight: 650; color: var(--seal); }
+/* The brush's size: its name above, the slider and the number under it. */
+.board-sub-pop .board-sub-size { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .2rem .5rem; padding: .25rem .4rem; color: var(--ink); white-space: nowrap; }
+.board-sub-pop .board-sub-size > span { grid-column: 1 / -1; color: var(--ink-2); font-size: .75rem; }
+.board-sub-pop .board-sub-size input { width: 9rem; margin: 0; }
+.board-sub-value { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+@media (pointer: coarse) { .board-sub-menuitem { min-height: 44px; } .board-sub-size { min-height: 44px; } }
+.board-rail-note { color: var(--ink-2); }
 /* Its line of what to do now, at the board's foot. */
 .board-edit-foot { position: absolute; left: 50%; bottom: 1rem; z-index: 2; transform: translateX(-50%); display: flex; justify-content: center; width: max-content; max-width: calc(100% - 7rem); font: .8rem var(--ui); color: var(--ink); pointer-events: none; }
 .board-edit-foot > * { pointer-events: auto; }
 .board-edit-foot.is-quiet > * { pointer-events: none; opacity: .92; }
+/* The slim line keeps its paper on a narrow board too (the editors' bottom
+   sheet made it bare, for their own bar off the rail). */
+.board-edit-foot .board-edit-hint { justify-content: center; padding: .2rem .6rem; background: var(--paper); box-shadow: 0 0 0 1px var(--hair); }
+.board-edit-foot .board-edit-ask { justify-content: flex-start; background: var(--seal-wash); box-shadow: 0 0 0 1px color-mix(in oklch, var(--seal) 40%, transparent); }
 
 /* Excalidraw's toolbar is Desenho's sub-column: away in the other modes. */
 .excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top .shapes-section,
@@ -90,10 +120,16 @@
 .board-rail.is-phone .board-rail-div { width: 1px; height: 60%; margin: 0 3px; }
 .board-rail.is-phone .board-rail-menu { right: 0; bottom: calc(100% + 6px); }
 .excalidraw--mobile .board-rail { z-index: 62; }
-.excalidraw:has(> .board-rail.is-phone) .board-edit.is-railed { left: 8px; right: 8px; top: auto; bottom: 52px; width: auto; max-width: none; z-index: 2; }
-.excalidraw:has(> .board-rail.is-phone) .board-edit.is-railed .board-edit-bar { flex-direction: row; align-items: center; max-height: none; overflow-x: auto; overflow-y: hidden; }
-.excalidraw:has(> .board-rail.is-phone) .board-edit.is-railed .board-edit-title { border-bottom: 0; padding-bottom: 0; }
-.excalidraw:has(> .board-rail.is-phone) .board-edit-foot { bottom: calc(52px + 4.2rem); max-width: calc(100% - 16px); }
+/* The phone: the sub-rail a row of the same icons, in the same order, just
+   above the bar of modes (45 px); the foot's line above the row, or above
+   the bar where a mode has no tools. */
+.excalidraw:has(> .board-rail.is-phone) .board-sub { --sub-btn: 40px; top: auto; right: auto; left: 50%; bottom: 50px; transform: translateX(-50%); max-height: none; max-width: calc(100% - 16px); padding: 2px 3px; border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .4); }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col, .excalidraw:has(> .board-rail.is-phone) .board-sub-group { flex-direction: row; }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col { overflow-x: auto; overflow-y: hidden; }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col > * + .board-sub-group, .excalidraw:has(> .board-rail.is-phone) .board-sub-group + * { margin: 0 0 0 2px; padding: 0 0 0 3px; border-top: 0; border-left: 1px solid var(--hair); }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-head { display: none; }
+.excalidraw:has(> .board-rail.is-phone) .board-edit-foot { bottom: 52px; max-width: calc(100% - 16px); }
+.excalidraw:has(> .board-rail.is-phone):has(.board-sub) .board-edit-foot { bottom: calc(50px + 40px + 6px + 8px); }
 /* Upright, Excalidraw's own bar (Desenho's row) stands just above the rail's;
    sideways it is a column at the right edge, so the rail's bar stops short of it. */
 @media (max-width: 760px) and (orientation: portrait), (pointer: coarse) and (max-height: 500px) and (orientation: portrait) {
@@ -103,19 +139,10 @@
   .board-canvas .excalidraw--mobile .board-rail.is-phone { right: var(--rail, 0px); }
   .board-canvas .excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
 }
-/* A narrow pane that is no phone: the sub-column stays beside the rail
-   (the editors' bottom sheet is for their own bar, off the rail). */
-@container board-edit (max-width: 640px) {
-  .board-edit.is-railed { top: var(--rail-top, 4.4rem); bottom: auto; left: auto; width: 11rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; pointer-events: none; }
-  .board-edit.is-railed .board-edit-bar { padding: .5rem; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .35); }
-  .board-edit.is-railed .board-edit-title, .board-edit.is-railed .board-edit-bar > .board-edit-count { display: flex; }
-}
-.excalidraw:has(> .board-rail.is-phone) .board-edit.is-railed .board-edit-bar > .board-edit-count { display: none; }
+/* Where a tooltip cannot be seen (a finger), the count is in the foot's line. */
+@media (pointer: coarse) { .board-edit-foot .board-edit-hint .board-edit-count.is-phone { display: inline; color: var(--ink); } }
 /* Where the board's tools sit in its footer (a narrow desktop pane), or
    Excalidraw's own bar is at the foot (a tablet), the line of what to do
    now stands above them. */
 .excalidraw:has(.footer-center .board-ex-tools) .board-edit-foot { bottom: 4.6rem; }
 .excalidraw--mobile:not(:has(> .board-rail.is-phone)) .board-edit-foot { bottom: 7.5rem; }
-/* A tablet's board is Excalidraw's "mobile" one: the rail stays a column,
-   and its tools' sub-column beside it, as on a desktop. */
-.excalidraw--mobile:not(:has(> .board-rail.is-phone)) .board-edit.is-railed { left: auto; top: var(--rail-top, 4.4rem); bottom: auto; padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; }
