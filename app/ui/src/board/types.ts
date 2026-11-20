@@ -133,6 +133,9 @@ export type BoardHost = {
   exists: (path: string) => boolean;
   /** Choose a file of the folder; `query` fills the search first. */
   pickFile: (query?: string) => Promise<string | null>;
+  /** A note made beside the board (its folder) by its name, or the one of
+   *  that name already there: its path; null when not made (said). */
+  newNote?: (name: string) => Promise<string | null>;
   /** Show the PDF at `path` inside `el` (ADR 0057 point 3); the function
    *  returned takes it down. */
   renderPdf: (el: HTMLElement, path: string) => () => void;

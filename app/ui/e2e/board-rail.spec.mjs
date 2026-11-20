@@ -649,12 +649,14 @@ test("@layout the sub-rail: a narrow column flush beside the rail, each tool wor
   await page.getByTestId("board-ruler-clear").click();
   await expect(page.getByTestId("board-ruler-text")).toHaveText("Nenhuma medida");
 
-  // Notas and Som have no tools: no sub-rail.
+  // Notas has its tools since R8 (e2e/board-rail-notes.spec.mjs); Som none yet: no sub-rail.
   await page.getByTestId("board-rail-notes").click();
   await expect(page.getByTestId("board-rail-notes")).toHaveAttribute("aria-pressed", "true");
+  await expect(sub(page)).toBeVisible();
+  await shootSub(page, info, "notes");
+  await page.getByTestId("board-rail-sound").click();
   await expect(sub(page)).toHaveCount(0);
   await expect(page.getByTestId("board-rail-note")).toBeVisible();
-  await shootSub(page, info, "notes");
 });
 
 test("the sub-rail's keys: → enters it from the rail, ↑ ↓ rove, ← goes back; tools are said", async ({ app, page }) => {
@@ -686,12 +688,12 @@ test("the sub-rail's keys: → enters it from the rail, ↑ ↓ rove, ← goes b
   // The count is the toolbar's description.
   const desc = await sub(page).evaluate((e) => document.getElementById(e.getAttribute("aria-describedby"))?.textContent);
   expect(desc).toMatch(/\d+ paredes?, \d+ portas?/);
-  // Notas has no tools: no sub-rail, → stays on the rail.
-  await page.getByTestId("board-rail-notes").click();
+  // Som has no tools: no sub-rail, → stays on the rail.
+  await page.getByTestId("board-rail-sound").click();
   await expect(sub(page)).toHaveCount(0);
-  await page.getByTestId("board-rail-notes").focus();
+  await page.getByTestId("board-rail-sound").focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByTestId("board-rail-notes")).toBeFocused();
+  await expect(page.getByTestId("board-rail-sound")).toBeFocused();
 });
 
 

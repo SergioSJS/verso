@@ -15,8 +15,9 @@
 //   rest pans; Excalidraw gets no pointer and no key.
 // - Desenho is Excalidraw, the tokens and the scene's maps locked (the
 //   guard, `tokenGuard.ts`, as for a player: a press selects, never drags).
-// - Notas: a click on a card opens its note beside (its tools are R8);
-//   Som: a placeholder listing what comes; the canvas pans.
+// - Notas: a click on a card selects it and opens its note beside; its
+//   tools (R8, `railNotes.ts`) pin, make, place and hide notes. Som: a
+//   placeholder listing what comes; the canvas pans.
 //
 // The keys (`railModel.ts`): T X M P N J G, Alt + the letter in Desenho; K
 // pings where the pointer is (Shift + K: "Trazer todos aqui"); outside
@@ -47,6 +48,7 @@ import { TokensMode } from "./tokensMode";
 import { ICO } from "./tools";
 import { type BoardHost } from "./types";
 import { type Moves } from "./useMoves";
+import { type NotesActs, noteOf } from "./railNotes";
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -75,6 +77,8 @@ type Deps = {
   mine?: RailFoot | undefined;
   /** The game master's "Trazer todos aqui" from the foot (the selection, else the view). */
   bringHere?: (() => void) | undefined;
+  /** Notas mode's acts (R8): pin, new note, card, hide. */
+  notes?: NotesActs | undefined;
   /** C: the selected token's sheet (a player's own, with none selected). */
   sheet?: (() => void) | undefined;
 };
@@ -386,6 +390,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       flip={walls?.flip}
       selected={kind === "tokens" ? (d.selected?.id ?? null) : null}
       select={kind === "tokens" ? select : () => undefined}
+      pick={kind === "notes" ? select : undefined}
       hud={rail.hud}
       setHud={kind === "tokens" ? rail.setHud : () => undefined}
       open={kind === "pan" ? () => undefined : open}
@@ -399,6 +404,28 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         { id: "free", label: rs.free, title: rs.freeTitle, run: () => moveFree.toggle(), pressed: free, d: ICO.walls, testId: "board-rail-free" },
       ]
     : [];
+  // Notas mode's tools (R8): who runs the table has them all; a player who
+  // may draw here places her own card (judged as an annotation).
+  const noteSel = noteOf(d.selected);
+  const n = d.notes;
+  const noteTools: SubTool[] = !n
+    ? []
+    : master
+      ? [
+          { id: "pin", label: rs.notesPin, title: rs.notesPinTitle, run: () => void n.pin(), icon: "pin" as const, testId: "board-rail-notes-pin" },
+          { id: "new", label: rs.notesNew, title: rs.notesNewTitle, run: () => void n.create(), icon: "plus" as const, testId: "board-rail-notes-new" },
+          { id: "card", label: rs.notesCard, title: rs.notesCardTitle, run: () => void n.card(), icon: "note" as const, testId: "board-rail-notes-card" },
+          { id: "hide", label: rs.notesHide, title: noteSel ? rs.notesHideTitle : rs.notesPick, run: () => noteSel && n.secret(noteSel.id), pressed: noteSel?.secret ?? false, disabled: !noteSel, icon: "eyeOff" as const, testId: "board-rail-notes-hide" },
+          ...(host.pins?.reveal
+            ? [{ id: "reveal", label: rs.notesReveal, title: noteSel?.pin && noteSel.secret ? rs.notesRevealTitle : rs.notesPickPin, run: () => {
+                const s = noteSel;
+                if (s?.pin && s.secret) host.pins?.reveal?.(s.id, document.querySelector<HTMLElement>('[data-testid="board-rail-notes-reveal"]'), () => n.secret(s.id));
+              }, disabled: !(noteSel?.pin && noteSel.secret), icon: "eye" as const, testId: "board-rail-notes-reveal" }]
+            : []),
+        ]
+      : d.writable
+        ? [{ id: "card", label: rs.notesCard, title: rs.notesCardTitle, run: () => void n.card(), icon: "note" as const, testId: "board-rail-notes-card" }]
+        : [];
   // The game master's foot: Trazer todos aqui (the selection's box, else
   // his view, as the bar's); a player's: Meu token.
   const foot = !master ? d.mine : d.bringHere ? { label: rs.bring, title: rs.bringTitle, run: d.bringHere, testId: "board-rail-bring", d: ICO.bring } : undefined;
@@ -411,7 +438,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       {pings.layer}
       <ModeRail rs={rs} modes={modes} mode={mode} choose={choose} foot={foot} phone={d.phone} />
       {mode === "tokens" && <SubColumn rs={rs} lang={host.lang} mode="tokens" tools={tokenTools} hint={rs.tokensHint} />}
-      {mode === "notes" && <SubColumn rs={rs} lang={host.lang} mode="notes" tools={[]} note={rs.notesSoon} hint={rs.notesHint} />}
+      {mode === "notes" && <SubColumn rs={rs} lang={host.lang} mode="notes" tools={noteTools} hint={rs.notesHint} />}
       {mode === "sound" && <SubColumn rs={rs} lang={host.lang} mode="sound" tools={[]} note={rs.soundSoon} />}
       <span className="sr-only" role="status" aria-live="polite" data-testid="board-rail-said">
         {said}

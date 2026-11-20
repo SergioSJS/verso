@@ -36,6 +36,7 @@ import { createRoot } from "react-dom/client";
 import { CardLayer, drawQueue, isBarePicture, OutlinePanel, View } from "./cards";
 import { hasSecret, keptIds, mapsOf, pinLabel, pinMaps, pinsOf } from "./maps";
 import { mapActions, readerActions } from "./mapsActions";
+import { notesActs } from "./railNotes";
 import { pageActions } from "./pageActions";
 import { dropActions } from "./dropActions";
 import { textCardActions } from "./textCard";
@@ -993,6 +994,7 @@ function Board({
     open: (id, aside) => {
       const e = byId(id) ?? revealed.find((r) => r.id === id);
       if (e) openNode(e, aside);
+      if (e && rail.on && rail.mode === "notes") api.current?.updateScene({ appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.NEVER });
     },
     move: mapAct.movePin,
   };
@@ -1007,7 +1009,7 @@ function Board({
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
   const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick, watch, view: liveRef, phone, container, hud: rail.on && rail.mode === "tokens" ? rail.hud : undefined });
   const copied = useSceneCopy({ api, container, lang: host.lang, touched });
-  const play = usePlay({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, tick, live: liveRef, phone, container, touched, sp: scenes.play, panelFor: tok.panelFor, watch, rail });
+  const play = usePlay({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, tick, live: liveRef, phone, container, touched, sp: scenes.play, panelFor: tok.panelFor, watch, rail, notes: notesActs({ api: api as never, host, center, add, maps: mapAct as never }) });
   const mapTools = (
     <>
     <MapTools

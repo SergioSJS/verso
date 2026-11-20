@@ -15,7 +15,7 @@
 //
 // The sub-rail of the modes that have no editor of their own (Tokens) stands
 // beside the rail as the editors' do (`subRail.tsx`); a mode with no tools
-// (Notas, Som, a player's Tokens) has none. → or ← enters it.
+// (Som, a player's Tokens) has none. → or ← enters it.
 
 import { type JSX, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type IconName } from "../icons";
@@ -180,7 +180,7 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
   );
 }
 
-export type SubTool = { id: string; label: string; title: string; run: () => void; pressed?: boolean | undefined; icon?: IconName; d?: string; testId: string };
+export type SubTool = { id: string; label: string; title: string; run: () => void; pressed?: boolean | undefined; disabled?: boolean | undefined; icon?: IconName; d?: string; testId: string };
 
 /** The sub-rail of a mode with no editor of its own (`subRail.tsx`): its
  *  tools as icons beside the rail; none, no sub-rail. Its hint line, and a
@@ -192,7 +192,7 @@ export function SubColumn({ rs, lang, mode, tools, note, hint }: { rs: RailStrin
       {tools.length > 0 && (
         <SubRail label={rs.sub(mode)} {...LOOK[mode]} lang={lang}>
           {tools.map((t) => (
-            <SubBtn key={t.id} id={t.id} label={t.label} title={t.title} icon={t.icon} d={t.d} pressed={t.pressed} toggle={t.pressed !== undefined} run={t.run} testId={t.testId} />
+            <SubBtn key={t.id} id={t.id} label={t.label} title={t.title} icon={t.icon} d={t.d} pressed={t.pressed} toggle={t.pressed !== undefined} disabled={t.disabled} run={t.run} testId={t.testId} />
           ))}
         </SubRail>
       )}

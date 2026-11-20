@@ -49,6 +49,7 @@ import { MAC } from "../platform";
 import { type RailState } from "./railState";
 import { useRail } from "./railLayer";
 import { useRailPlay } from "./railPlay";
+import { type NotesActs } from "./railNotes";
 import { railStrings } from "./railStrings";
 import { askLeft, PING } from "./ping";
 import { type MenuItem } from "./barModel";
@@ -75,6 +76,8 @@ type Deps = {
   watch?: Watch;
   /** The mode rail's state (ADR 0124), the board's. */
   rail?: RailState | undefined;
+  /** Notas mode's acts (R8), the board's. */
+  notes?: NotesActs | undefined;
 };
 
 /** This page is the player window (ADR 0121 T7b'): the lens's page opened for
@@ -108,7 +111,7 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
   return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
 }
 
-export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched, sp, panelFor, watch, rail }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[]; playing: boolean; bar: JSX.Element | null; layer: JSX.Element | null } {
+export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched, sp, panelFor, watch, rail, notes }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[]; playing: boolean; bar: JSX.Element | null; layer: JSX.Element | null } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
   const rs = useMemo(() => railStrings(host.lang), [host.lang]);
   const windowed = useMemo(windowedAs, []);
@@ -742,7 +745,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         if (v && v.width > 0) addTokenFromPicker({ api, host, ps, touched, focus: () => container?.current?.querySelector<HTMLElement>(".board-tokens-mode")?.focus({ preventScroll: true }) }, sc, { scrollX: v.scrollX, scrollY: v.scrollY, zoom: v.zoom }, v.width, v.height);
       }
     : undefined;
-  const railed = useRail({ rail: rail ?? NO_RAIL, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: windowed !== null || shown !== undefined, sp, mv, bringTo, bringHere: canBring ? bring : undefined, addToken: boardAddToken, mine: rp.mine, sheet: rp.sheet });
+  const railed = useRail({ rail: rail ?? NO_RAIL, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: windowed !== null || shown !== undefined, sp, mv, bringTo, bringHere: canBring ? bring : undefined, addToken: boardAddToken, mine: rp.mine, sheet: rp.sheet, notes });
   const railOn = rail?.on === true;
   const railItems = (id: string): MenuItem[] =>
     rail

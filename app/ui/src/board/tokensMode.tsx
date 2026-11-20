@@ -59,6 +59,8 @@ type Props = {
   setHud: (id: string | null) => void;
   /** A note's file opened beside the board. */
   open: (file: string) => void;
+  /** Notas mode: a card clicked is selected too (its tools act on it). */
+  pick?: ((id: string) => void) | undefined;
   /** A press held still at a board point; `bring`: with Shift. */
   ping: (at: { x: number; y: number }, bring: boolean) => void;
   /** Where the pointer is, for the others on the board (Excalidraw's own
@@ -75,6 +77,7 @@ type Grab = {
   token: string | null;
   door: HitDoor | null;
   card: string | null;
+  cardId: string | null;
   /** Where the pointer lies inside the token pressed (board units). */
   dx: number;
   dy: number;
@@ -171,6 +174,7 @@ export function TokensMode(p: Props): JSX.Element {
       token,
       door: hit && "door" in hit ? hit.door : null,
       card: cardId ? (notes.find((c) => c.el.id === cardId)?.file ?? null) : null,
+      cardId,
       dx: box ? at.x - box.x : 0,
       dy: box ? at.y - box.y : 0,
       view: { scrollX: st.scrollX, scrollY: st.scrollY, zoom },
@@ -282,6 +286,7 @@ export function TokensMode(p: Props): JSX.Element {
       return;
     }
     if (g.card) {
+      if (g.cardId) p.pick?.(g.cardId);
       p.open(g.card);
       return;
     }

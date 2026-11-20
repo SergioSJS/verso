@@ -37,7 +37,7 @@ import { completeMarkdown } from "../editor/complete";
 import { posAt } from "../editor/posAt";
 import { baseEditorExtensions } from "../editor/extensions";
 import { fail } from "../errors";
-import { freeName, readable, textBase64 } from "../files";
+import { freeName, readable, textBase64, unlinkable, unportable } from "../files";
 import { guardCreate } from "../readerNotice";
 import { allEntries, allFiles, allNotes, currentFolder } from "../folder";
 import { icon } from "../icons";
@@ -361,6 +361,22 @@ export class BoardLeaf extends TextLeaf {
       pictureCopy: (src) => pictureCopy(src),
       exists: (path) => listedPath(path, [allNotes, allFiles]) !== undefined,
       pickFile: (query) => quick.pick(query),
+      // Notas mode's "Nova nota aqui" (ADR 0124 R8): a note beside the board.
+      newNote: async (name) => {
+        const clean = name.trim().replace(/\.md$/i, "");
+        if (!clean || unlinkable(clean) || unportable(`${clean}.md`)) return null;
+        const dir = listed(this.path).split("/").slice(0, -1).join("/");
+        const path = dir ? `${dir}/${clean}` : clean;
+        const r = await commands.createNote(path, `# ${clean}\n\n`);
+        // A note of that name already there: it is the one pinned.
+        if (r.status !== "ok" && r.error.kind === "exists") return `${path}.md`;
+        if (r.status !== "ok") {
+          fail(r.error);
+          return null;
+        }
+        await afterFileChange();
+        return r.data.path;
+      },
       renderPdf: (el, path) => {
         const rel = listed(path);
         const view = new PdfView({
