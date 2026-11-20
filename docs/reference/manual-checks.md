@@ -2034,3 +2034,12 @@ Built and tested in Docker (WebKit and Chromium), where the fault never showed; 
 
 1. **The map at 1400 % and past on the Mac app** (A, unticked): with `~/.cache/verso-kit/zoom-check/zoom-check.sh` (its head says how), on a copy of *Mesa Teste Noite*: the board at 300, 800, 1300, 1400, 1600 and 1800 % and Jogar at about 280, 735 and 1585 %, each PASS (the map within 2 px of its place, its pixels from the right part of the map); a pan at 1600 % never shows an empty edge.
 2. **The token's face at the page's 0.9 zoom on the Mac app** (A, unticked): the *pantano* scene's Ana at 1600 %: no letter or figures over her portrait, the plate's name about 11 px at every zoom, one thin ring.
+
+## The mode rail, Tokens mode and the ping (lesson 20, ADR 0124 R1, R2 and the ping, 2026-11-19)
+
+Built and tested in Docker (WebKit and Chromium) and against a real `verso serve`; what only a device shows:
+
+1. **The right button on the Mac app** (A, unticked): with the rail on, a two-finger click on the trackpad and a mouse's right button on a token open its round buttons; no system menu shows.
+2. **Alt + a letter in Desenho on the Mac app** (A, unticked): ⌥T, ⌥P… change the mode (the keys are read by their place: ⌥T types †), and Excalidraw's own ⌥ keys (⌥R, ⌥/…) still work.
+3. **A finger's hold on a phone** (A, unticked): a finger held still on the map in Tokens mode pings, with no text selection, magnifier or callout from the system; a finger's drag on her token moves it with the path shown; two fingers pinch.
+4. **The ping between devices** (A, unticked): the game master's desktop app and a player's phone at a server's table, the server deployed first: his ping shows on her phone in her scene, never in a scene she does not see.

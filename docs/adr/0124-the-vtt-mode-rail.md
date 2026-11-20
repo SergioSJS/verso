@@ -463,7 +463,7 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   above it; Excalidraw's own bar lifted over it in Desenho.
 - **The top bar on the rail** (an R3 start): the scene (chip or title),
   where they are, the switches, then Desfazer · Trazer todos aqui · Janela
-  do jogador · ⋯; ⋯ holds *Ajustes da cena…*, *Abrir Jogar* and the
+  do jogador · ⋯; ⋯ holds *Grade…* (the scene's settings), *Abrir Jogar* and the
   switch. A player's: the scene, Desfazer, ⋯.
 - **R2, Tokens mode** (`tokensMode.tsx`): an input layer over the canvas
   (`data-board-tool`, so the wheel, a pinch, Space and the middle button

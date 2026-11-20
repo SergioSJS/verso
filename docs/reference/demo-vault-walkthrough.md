@@ -2745,3 +2745,17 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *Preparar e Jogar* ite
 2. **▶ Jogar** at about 280, 735 and 1585 %: the whole stage painted, the map under its walls; `zoom-check.sh here` after each zoom says PASS. Pan at 1600 %: no edge flashes empty. Level: A.
 3. The *pantano* scene (grid 10): Ana and Bia at 50, 300 and 1800 % on the board and in Jogar: the portrait whole, no letter or figures over it; the name and *PV 28/28* on a plate under the token, the same size on the screen at every zoom. Level: E, A.
 4. Click Ana on the board and in Jogar: one ring round her, thicker and in the accent; no white, amber or dashed ring, nothing drawn by the round buttons. Bia, hidden from the players: the eye-slash badge alone, her portrait not dimmed. A token under the game master's painted fog: no dashed ring, no *sob névoa* on its plate or in its buttons. Level: E.
+
+## The mode rail, Tokens mode and the ping (lesson 20, ADR 0124 R1, R2 and the ping, 2026-11-19)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), *O trilho de modos (prévia)* / *The mode rail (preview)* and *Ping e Trazer todos aqui*. Automated: `e2e/board-rail.spec.mjs` (Chromium, WebKit; the phone's bar at 390 × 844), `e2e-server/board-rail.spec.mjs` (a real table), `test/rail.test.mjs`, the server's `presence.rs` and `tests_board_bring.rs`.
+
+1. In a copy of the test world, open a board with a scene; the scene bar's **⋯** → **Trilho de modos (prévia)**: the rail on the right, Tokens pressed; the bar above has no ▶ Jogar and no tools, **Desfazer** is there, and **⋯** holds *Grade…*, *Abrir Jogar* and the switch. Level: E.
+2. Click the map, then **P**, **M**, **N**, **G**, **J**, **X**, **Alt+T**: each mode pressed in turn; Paredes, Medir, Névoa and Teleporte show their controls in a column left of the rail, with no **Concluir**; **Esc** never changes the mode; in Desenho Excalidraw's toolbar is back and **T** is Excalidraw's. Level: E.
+3. Tab to the rail: one stop; ↑ ↓ Home End move, Enter chooses; VoiceOver says *Modos da mesa*, the buttons' names and *Modo Paredes* on a change. Level: E, A (VoiceOver).
+4. Tokens mode: click Ana (the square box, no buttons), right-click her (the round buttons), drag her two squares: the dashed ghost on the squares, the path and *3 m*, then the move; drag the floor: the map pans; **Delete**: nothing goes. A drag through a wall is stopped (Alt passes). Level: E.
+5. Hold the mouse still on the map: a ring and *Você* for about two seconds; **K** over another spot: the same. Level: E.
+6. At a server's table, the player's window with the switch on: she lands on the board in Tokens, drags her token, sees the game master's ping in her scene and none in a scene she does not see; **Trazer todos aqui**: *O mestre está trazendo todos para cá* with **Não** and the seconds; Não keeps her view, no answer moves it; the player window follows with no question. Level: E (deploy the server first).
+7. At 390 × 844: the rail is a bar at the bottom in the same order, 44 px buttons; Paredes' controls are a row above it. Level: E.
+8. The switch off again: the old bar with ▶ Jogar and its tools, as before. Level: E.
+9. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 has the new section. Level: A.

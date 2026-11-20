@@ -97,6 +97,25 @@ Uma cena tem **dois modos no mesmo board**. **Preparar** é o board como ele é:
 
 Jogar nunca grava nada que o board não gravaria: mover um token, abrir uma porta, mudar a barra são as mesmas ações, julgadas pelo servidor. A figura do mapa vem inteira para você e em peças para os jogadores.
 
+### O trilho de modos (prévia)
+
+Uma nova forma de jogar no **próprio board**, como no Foundry: em vez de Jogar numa tela à parte, uma coluna de **modos** fica na borda direita do board. Ela ainda é uma prévia: ligue **Trilho de modos (prévia)** no **⋯** da barra da cena (este navegador lembra; o mesmo item desliga). Enquanto isso, Jogar continua no **⋯**, como **Abrir Jogar**.
+
+1. **Um modo de cada vez**, nesta ordem: **Tokens** · **Desenho** · **Medir** · **Paredes** · **Névoa** · **Notas** · **Teleporte** · **Som**. O modo decide o que o ponteiro toca. Numa mesa você chega em **Tokens**; o mestre volta ao último modo que usou neste board. **Iluminação** só aparece quando a iluminação existir, e **Som**, por enquanto, só lista o que vem (o som de cada cena).
+2. **Teclas**: **T** Tokens, **X** Desenho, **M** Medir, **P** Paredes, **N** Névoa, **J** Notas, **G** Teleporte. Em **Desenho** as letras são do Excalidraw: use **Alt** (⌥) + a mesma letra. **Esc** nunca muda o modo: ele solta o que está pela metade, depois a seleção. Pelo teclado, o trilho é uma parada de **Tab**; as **setas** ↑ ↓, **Home** e **End** andam, **Enter** ou **Espaço** escolhem. O modo escolhido tem moldura e ícone cheio, e o leitor de tela diz *Modo Paredes*.
+3. **Medir, Paredes, Névoa e Teleporte** abrem as mesmas ferramentas de antes, com os controles numa **coluna ao lado do trilho** e a linha do que fazer agora embaixo do board. Não há **Concluir**: para sair, escolha outro modo.
+4. **Tokens**: só tokens, portas e notas respondem, e o mapa não se mexe sem querer. Um **clique** seleciona um token (a caixa quadrada na cor de destaque); o **botão direito** abre os **botões redondos** dele (ou **Shift+F10**). **Arraste** um token seu: um fantasma tracejado encaixa nas casas, com o **caminho** e a **distância** nas unidades da cena (*3 m*), e ao soltar ele se move como em Jogar — parado por paredes e portas fechadas (o mestre passa com **Alt**, ou com **Mover livre** na coluna); o de um jogador é julgado pela mesa. Um clique numa **porta** a abre ou fecha (mestre), num **cartão de nota** abre a nota ao lado, e duplo clique num token abre a ficha ao lado. Arrastar o chão move o mapa; a roda e a pinça dão zoom. **Delete** não apaga nada aqui. **＋ Token**, na coluna, põe o token de uma nota no meio da vista.
+5. **Desenho** é o board do Excalidraw, com a barra dele de volta; os tokens e o mapa da cena ficam travados (mova tokens em Tokens).
+6. **Notas**: um clique num cartão ou alfinete abre a nota ao lado; para pôr uma nota, arraste-a da árvore de arquivos (as ferramentas próprias vêm depois).
+7. **Um jogador** com o trilho ligado chega **no board**, em Tokens (não em Jogar), e **arrasta o próprio token no board**; o trilho dele é **Tokens · Desenho · Medir · Notas** (quem só vê: Tokens · Medir · Notas).
+8. **A barra de cima** fica com a cena, onde estão os jogadores, os interruptores (**Modo névoa**, paredes à mostra, **Pausar**) e **Desfazer · Trazer todos aqui · Janela do jogador · ⋯** (no **⋯**: *Grade…* — os ajustes da cena —, *Abrir Jogar* e o interruptor do trilho).
+9. **No celular** o trilho é uma **barra embaixo**, na mesma ordem, com botões de 44 pixels; a coluna de controles vira uma linha logo acima.
+
+#### Ping e Trazer todos aqui
+
+- **Ping**: em Tokens, **segure o mouse parado** num ponto de uma cena (ou aperte **K** com o ponteiro sobre ele) e todos na mesa veem ali um **anel** e o **seu nome** por uns dois segundos. Um ping não é gravado no arquivo, e um jogador só vê um ping numa cena que ele vê — sobre a névoa ele diz apenas *um ping aqui*. Fora de uma cena, nada acontece.
+- **Trazer todos aqui** (o mestre): o botão na barra de cima ou no pé do trilho, ou **Shift + segurar** no mapa (ou **Shift+K**), leva a visão de cada um para lá. Cada jogador vê *O mestre está trazendo todos para cá* com **Não** e os segundos: **Não** em 5 segundos deixa a visão dele onde está; sem resposta, ela vai. A **janela do jogador** (a TV) sempre vem, sem pergunta. **Voltar para onde eu estava** continua lá.
+
 ### Paredes e portas
 
 O mestre desenha as **paredes e portas** de uma cena com **Paredes** na barra da cena (no celular, na seção Board da folha ⋯). O editor é só do mestre: um jogador nunca recebe uma parede nem uma porta, nem mesmo a secreta.
