@@ -1,0 +1,366 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Tokens mode on the board (ADR 0124 item 2, step R2): a layer over the
+// board's canvas that takes the pointer, so Excalidraw gets none, with
+// Jogar's hit rule (`playHit.ts`) on the board's own camera.
+//
+// - A left click on a token selects it: the square box in the theme's
+//   accent (token.css). The RIGHT button opens its floating buttons (the
+//   HUD); a click elsewhere puts them away. Shift+F10 or the menu key opens
+//   them for the token selected.
+// - A drag on a token this person moves carries a ghost of it, snapped to
+//   the scene's cells, with the path from where it stands and the distance
+//   in the scene's units (Foundry's drag ruler); the drop is the judged
+//   move (`useMoves`: the room's for a player, the walls' for the game
+//   master, Alt or "Mover livre" passing them).
+// - A click on a door's button (who runs the scene) opens or shuts it; on
+//   a note's card, its note opens beside. A double click on a token opens
+//   its note beside.
+// - Anything else pans; the wheel and two fingers are the board's
+//   (boardNav.ts, through `data-board-tool`). A press held still is a ping
+//   (`ping.ts`); the game master's Shift + hold is "Trazer todos aqui".
+// - Esc lets go of the drag, then the HUD, then the selection; never the mode.
+//
+// What is served does not change: this layer reads what the board holds.
+
+import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useRef, useState } from "react";
+import { type El, nodeData } from "./model";
+import { type PlayScene } from "./play";
+import { DOUBLE, DRAG_FROM, type HitDoor, hitPlay } from "./playHit";
+import { cardAt, notesIn } from "./playCards";
+import { PING, holdState } from "./ping";
+import { reading } from "./ruler";
+import { type RailStrings } from "./railStrings";
+import { dropAt } from "./tokenMove";
+import { tokenNote, tokensOf } from "./token";
+
+type Box = { x: number; y: number; width: number; height: number };
+
+type Props = {
+  rs: RailStrings;
+  lang: string;
+  api: RefObject<ExcalidrawImperativeAPI | null>;
+  scenes: readonly PlayScene[];
+  elements: readonly El[];
+  movable: (el: El) => boolean;
+  placed: ReadonlyMap<string, { x: number; y: number }>;
+  moveTo: (id: string, x: number, y: number, free?: boolean) => void;
+  /** The doors' buttons who runs the scene opens and shuts; none for a player. */
+  doors: () => HitDoor[];
+  flip?: ((scene: string, wall: string) => void) | undefined;
+  selected: string | null;
+  select: (id: string | null) => void;
+  hud: string | null;
+  setHud: (id: string | null) => void;
+  /** A note's file opened beside the board. */
+  open: (file: string) => void;
+  /** A press held still at a board point; `bring`: with Shift. */
+  ping: (at: { x: number; y: number }, bring: boolean) => void;
+};
+
+type Grab = {
+  id: number;
+  x: number;
+  y: number;
+  at: number;
+  /** The token pressed, the door, the note's card (its file). */
+  token: string | null;
+  door: HitDoor | null;
+  card: string | null;
+  /** Where the pointer lies inside the token pressed (board units). */
+  dx: number;
+  dy: number;
+  /** The view when the press began (a pan from where it began). */
+  view: { scrollX: number; scrollY: number; zoom: number };
+  mode: "press" | "drag" | "pan" | "pinged";
+  shift: boolean;
+};
+
+type Drag = { id: string; from: Box; to: { x: number; y: number }; scene: PlayScene | null };
+
+const centre = (b: Box): { x: number; y: number } => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+const holds = (b: Box, p: { x: number; y: number }): boolean => p.x >= b.x && p.y >= b.y && p.x <= b.x + b.width && p.y <= b.y + b.height;
+/** The smallest scene holding the point. */
+const sceneAt = (scenes: readonly PlayScene[], p: { x: number; y: number }): PlayScene | null =>
+  [...scenes].filter((s) => holds(s.box, p)).sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height)[0] ?? null;
+const coarse = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+
+export function TokensMode(p: Props): JSX.Element {
+  const root = useRef<HTMLDivElement>(null);
+  const grab = useRef<Grab | null>(null);
+  const pointers = useRef(new Set<number>());
+  const hold = useRef(0);
+  const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+  const live = useRef(p);
+  live.current = p;
+
+  useEffect(() => () => window.clearTimeout(hold.current), []);
+
+  const appState = () => p.api.current?.getAppState();
+  const boardAt = (e: { clientX: number; clientY: number }): { x: number; y: number } | null => {
+    const st = appState();
+    if (!st) return null;
+    const q = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, st);
+    return { x: q.x, y: q.y };
+  };
+  const tokenList = () =>
+    tokensOf(live.current.elements).map((t) => {
+      const at = live.current.placed.get(t.el.id) ?? t.el;
+      return { t, box: { x: at.x, y: at.y, width: t.el.width, height: t.el.height } };
+    });
+  const stopHold = (): void => {
+    window.clearTimeout(hold.current);
+    hold.current = 0;
+  };
+  const cancel = (): void => {
+    stopHold();
+    grab.current = null;
+    setDrag(null);
+  };
+
+  const down = (e: ReactPointer<HTMLDivElement>): void => {
+    const st = appState();
+    const at = boardAt(e);
+    if (!st || !at) return;
+    root.current?.focus({ preventScroll: true });
+    pointers.current.add(e.pointerId);
+    // A second finger: the board's pinch (boardNav.ts), never a drag.
+    if (pointers.current.size > 1) return cancel();
+    const toks = tokenList();
+    const zoom = st.zoom.value;
+    const touch = e.pointerType === "touch" || coarse();
+    const hit = hitPlay(
+      toks.map((x) => ({ id: x.t.el.id, ...x.box })),
+      p.doors(),
+      at.x,
+      at.y,
+      zoom,
+      touch,
+    );
+    const token = hit && "token" in hit ? hit.token : null;
+    // The right button: the token's floating buttons, or none.
+    if (e.button === 2) {
+      e.preventDefault();
+      if (token) {
+        p.select(token);
+        p.setHud(token);
+      } else p.setHud(null);
+      return;
+    }
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const box = token ? toks.find((x) => x.t.el.id === token)?.box : undefined;
+    const notes = notesIn(p.elements, { box: { x: -1e9, y: -1e9, width: 2e9, height: 2e9 } });
+    const cardId = !hit ? cardAt(notes.map((c) => ({ id: c.el.id, x: c.el.x, y: c.el.y, width: c.el.width, height: c.el.height })), at.x, at.y) : null;
+    const g: Grab = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      at: performance.now(),
+      token,
+      door: hit && "door" in hit ? hit.door : null,
+      card: cardId ? (notes.find((c) => c.el.id === cardId)?.file ?? null) : null,
+      dx: box ? at.x - box.x : 0,
+      dy: box ? at.y - box.y : 0,
+      view: { scrollX: st.scrollX, scrollY: st.scrollY, zoom },
+      mode: "press",
+      shift: e.shiftKey,
+    };
+    grab.current = g;
+    // Held still off a token: a ping (Shift: everyone brought here).
+    if (!token) {
+      stopHold();
+      hold.current = window.setTimeout(() => {
+        const now = grab.current;
+        if (now !== g || g.mode !== "press") return;
+        g.mode = "pinged";
+        live.current.ping(at, g.shift);
+      }, PING.holdMs);
+    }
+  };
+
+  const move = (e: ReactPointer<HTMLDivElement>): void => {
+    const g = grab.current;
+    if (!g || g.id !== e.pointerId) {
+      // Over a token this person moves the pointer says it.
+      if (e.pointerType === "mouse" && !g) {
+        const at = boardAt(e);
+        const st = appState();
+        const over = at && st ? hitPlay(tokenList().map((x) => ({ id: x.t.el.id, ...x.box })), [], at.x, at.y, st.zoom.value, false) : null;
+        const el = root.current;
+        if (el) el.dataset["over"] = over && "token" in over ? "token" : "";
+      }
+      return;
+    }
+    const far = Math.hypot(e.clientX - g.x, e.clientY - g.y);
+    // A ping already shown, then a move: the map pans after all.
+    if (g.mode === "pinged") {
+      if (far <= PING.holdPx || g.token) return;
+      g.mode = "pan";
+    }
+    if (g.mode === "press") {
+      if (holdState({ ms: performance.now() - g.at, px: far }) !== "moved" && far < DRAG_FROM) return;
+      stopHold();
+      const el = g.token ? live.current.elements.find((x) => x.id === g.token && !x.isDeleted) : undefined;
+      if (el && live.current.movable(el)) {
+        g.mode = "drag";
+        p.setHud(null);
+      } else g.mode = "pan";
+    }
+    if (g.mode === "pan") {
+      const a = p.api.current;
+      if (!a) return;
+      a.updateScene({ appState: { scrollX: g.view.scrollX + (e.clientX - g.x) / g.view.zoom, scrollY: g.view.scrollY + (e.clientY - g.y) / g.view.zoom } as never });
+      return;
+    }
+    if (g.mode === "drag" && g.token) {
+      const at = boardAt(e);
+      const t = tokenList().find((x) => x.t.el.id === g.token);
+      if (!at || !t) return;
+      const raw = { x: at.x - g.dx, y: at.y - g.dy, width: t.box.width, height: t.box.height };
+      const was = dragRef.current;
+      const scene = sceneAt(p.scenes, centre(raw)) ?? sceneAt(p.scenes, centre(t.box));
+      const to = dropAt(raw, scene);
+      if (was && was.to.x === to.x && was.to.y === to.y && was.scene?.id === scene?.id) return;
+      setDrag({ id: g.token, from: was?.from ?? t.box, to, scene });
+    }
+  };
+
+  const up = (e: ReactPointer<HTMLDivElement>): void => {
+    pointers.current.delete(e.pointerId);
+    const g = grab.current;
+    if (!g || g.id !== e.pointerId) return;
+    stopHold();
+    grab.current = null;
+    const d = dragRef.current;
+    setDrag(null);
+    if (g.mode === "drag" && d) {
+      p.moveTo(d.id, d.to.x, d.to.y, e.altKey);
+      p.select(d.id);
+      return;
+    }
+    if (g.mode !== "press") return;
+    // A click: a token is selected (a second one soon after opens its note
+    // beside), a door opened or shut, a note's card opened beside; the
+    // empty map lets go of the selection and the buttons.
+    if (g.token) {
+      const t = performance.now();
+      const last = lastTap.current;
+      if (last && last.id === g.token && t - last.at < DOUBLE.ms && Math.hypot(e.clientX - last.x, e.clientY - last.y) < DOUBLE.px) {
+        lastTap.current = null;
+        const el = p.elements.find((x) => x.id === g.token);
+        const node = el ? nodeData(el) : null;
+        const file = node ? tokenNote(node) : null;
+        if (file) p.open(file);
+        return;
+      }
+      lastTap.current = { id: g.token, at: t, x: e.clientX, y: e.clientY };
+      if (p.hud !== g.token) p.setHud(null);
+      p.select(g.token);
+      return;
+    }
+    if (g.door && p.flip) {
+      p.flip(g.door.scene, g.door.wall);
+      return;
+    }
+    if (g.card) {
+      p.open(g.card);
+      return;
+    }
+    p.setHud(null);
+    p.select(null);
+  };
+
+  const lost = (e: ReactPointer<HTMLDivElement>): void => {
+    pointers.current.delete(e.pointerId);
+    if (grab.current?.id === e.pointerId) cancel();
+  };
+
+  const key = (e: ReactKey<HTMLDivElement>): void => {
+    if (e.key === "Escape") {
+      // What is in progress, then the buttons, then the selection; never the mode.
+      if (dragRef.current || grab.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        return cancel();
+      }
+      if (p.hud) {
+        e.preventDefault();
+        e.stopPropagation();
+        return p.setHud(null);
+      }
+      if (p.selected) {
+        e.preventDefault();
+        e.stopPropagation();
+        p.select(null);
+      }
+      return;
+    }
+    if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
+      if (!p.selected) return;
+      e.preventDefault();
+      p.setHud(p.selected);
+    }
+  };
+
+  // The drag's ruler, in the layer's own pixels.
+  const st = drag ? appState() : undefined;
+  const screen = (q: { x: number; y: number }) => (st ? { x: (q.x + st.scrollX) * st.zoom.value, y: (q.y + st.scrollY) * st.zoom.value } : { x: 0, y: 0 });
+  let ruler: JSX.Element | null = null;
+  if (drag && st) {
+    const z = st.zoom.value;
+    const a = screen(centre(drag.from));
+    const box = { x: drag.to.x, y: drag.to.y, width: drag.from.width, height: drag.from.height };
+    const b = screen(centre(box));
+    const corner = screen(box);
+    const sc = drag.scene;
+    const rel = (q: { x: number; y: number }): [number, number] => [q.x - (sc?.box.x ?? 0), q.y - (sc?.box.y ?? 0)];
+    const far = sc?.grid ? reading(sc.grid, [rel(centre(drag.from)), rel(centre(box))], p.lang).total : null;
+    ruler = (
+      <svg className="board-tokens-ruler" aria-hidden="true" data-testid="board-tokens-ruler">
+        <line className="board-tokens-path-under" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+        <line className="board-tokens-path" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+        <circle className="board-tokens-from" cx={a.x} cy={a.y} r={4} />
+        <rect className="board-tokens-ghost" x={corner.x} y={corner.y} width={box.width * z} height={box.height * z} rx={3} />
+        {far && (
+          <g transform={`translate(${b.x + Math.max(14, (box.width * z) / 2 + 6)} ${b.y - 12})`}>
+            <rect className="board-tokens-far-bg" x={0} y={-12} width={far.length * 8 + 14} height={24} rx={6} />
+            <text className="board-tokens-far" x={7} y={5} data-testid="board-tokens-distance">
+              {far}
+            </text>
+          </g>
+        )}
+      </svg>
+    );
+  }
+
+  return (
+    <div
+      ref={root}
+      className={`board-tokens-mode${drag ? " is-dragging" : ""}`}
+      data-board-tool=""
+      data-testid="board-tokens-mode"
+      tabIndex={-1}
+      aria-label={p.rs.desc.tokens}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={lost}
+      onLostPointerCapture={lost}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onKeyDown={key}
+    >
+      {ruler}
+    </div>
+  );
+}
