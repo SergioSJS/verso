@@ -105,7 +105,7 @@ touchable.
 |---|---|---|---|
 | Tokens | A token (padded circle, 28 px with a mouse, 44 px with a finger): select (HUD), drag (judged); a door's button (GM); a note card or pin: opens it beside; else pan; wheel / pinch zoom | Takes no pointer and no key | All |
 | Desenho | Excalidraw as today; tokens and a scene's map are untouchable (fork *Travar?*) | Everything | GM; a player as her permission allows (inside a scene: the annotation switch, 0121 T10b/T10c) |
-| Medir | The ruler (0121 item 3); later area templates | None | All |
+| Medir | The ruler (0121 item 3); area templates (*Área*, built 2026-11-20) | None | All |
 | Paredes | The walls and doors editor (0121 item 7) | None | GM, co-GM |
 | Névoa | The fog brush (0121 item 8) | None | GM, co-GM |
 | Notas | Place a note as a pin or a card (0090), drag cards and pins | None | GM; a player places her annotation cards (T10b) |
@@ -597,6 +597,20 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   aside (`display: none`, as its bottom bar), which the strip lay over in
   Desenho. Test: `e2e/board-drop-mode.spec.mjs` (painted pixels where the
   panel was), seen failing before.
+- **Medir's second tool, *Área*** (2026-11-20; ADR 0121 item 3's
+  amendment, the maintainer's ten answers of 2026-11-19): Medir's
+  sub-rail begins with **Régua · Área**; with *Área*, its tools are the
+  four shapes (*Redonda · Quadrada · Cone · Linha*), *Ajustes da área* (a
+  pop-out: origin — cruzamento, centro da casa, um token —, size in the
+  scene's units, a line's width, a cone's opening, colour, *Apagar
+  todas* / *minhas*) and *Apagar a área*; on a phone the same icons in a
+  row above the bar, a tap places. A player's and a reader's Medir have
+  it too (answer 1). The keys of item 8 are untouched: R, + −, 1–4,
+  arrows, Enter and Delete act only while the area's layer has the focus,
+  and none is a mode's letter (`test/rail.test.mjs`'s collision list
+  unchanged). `[PROPOSED]` the choice *Régua · Área* is the first group of
+  both tools' sub-rails, so the mode keeps one column. Without the rail,
+  the ruler's bar shows the same choice.
 - **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
   on the board); T as *target*; Space as *Pausar*; C, H, *Meu token* (R4);
   the scene chip's menu of item 10 (R3).

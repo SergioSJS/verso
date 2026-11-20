@@ -2813,3 +2813,19 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 3. Th
 5. A note's card under the sub-rail (the demo board's *Pista* beside the map): clicking the tool over it chooses the tool, never opens the note. Level: E.
 6. At 390 × 844 (and on the phone): the tools are a row of icons just above the bar of modes, in the same order, the line of what to do now above them; the brush's size and **⋯** open above their icon, whole on the screen. Level: E, A.
 7. On a tablet (820 × 1180): the sub-rail stands beside the rail, under the board's top-right tools (also while a token is selected and they take two rows). Level: E.
+
+## Area templates, *Área* (lesson 20, ADR 0121 item 3's amendment, ADR 0124 Medir, 2026-11-20)
+
+Lesson 20, *Gabaritos de área* / *Area templates*. The maintainer's ten answers of 2026-11-19 (ADR 0121 item 3). Automated: `e2e/board-area.spec.mjs` (desktop and 390 × 844, light and dark: painted pixels over the fog, a cone's aim, chosen, resized, deleted, ⌘Z, the settings, the old bar; shots `area-*.png` with `SHOTS`), `e2e-server/board-areas.spec.mjs` (players at a real table), `test/area.test.mjs`, `test/sceneCopy.test.mjs`, the core's `board_area` and the server's `board_annotate_tests` and `tests_board_areas`.
+
+1. With the rail on, on a scene with a grid, choose **Medir**: the sub-rail begins with **Régua · Área**. Choose **Área**: *Redonda · Quadrada · Cone · Linha*, *Ajustes da área* (the gear) and *Apagar a área* (dimmed). Level: E.
+2. Press near a grid intersection: a round area of 20 ft (at 5 ft a cell) is drawn there, a light orange fill with a dashed outline and a dot at the origin, framed in the accent, *20 ft* beside it. It is drawn **over the fog** where the scene is covered. Level: E.
+3. Choose **Cone**, press and drag to the east: the cone aims as you drag (eight directions; with Alt, any); let go: one write. A tap places the next one aimed as the last. Level: E; A (Alt's free angle).
+4. Rest the pointer on an origin: *Área do mestre*, or *Área de Ana* for one Ana placed. Level: E.
+5. Press your area's origin: framed. Drag it: it moves, its origin snapped again on release. Arrows step it a cell, **R** turns it, **+** and **−** resize it, **Delete** deletes it, **⌘Z** brings it back, **Esc** lets go (the mode stays). Level: E (+, Delete, ⌘Z); H (R, arrows, a drag).
+6. *Ajustes da área*: the origin (*Cruzamento da grade · Centro da casa · Um token*), the size in the scene's units (− and +), a line's width, a cone's opening (53° / 90°), five colours, *Apagar todas as áreas* (yours, for a player). With *Um token*, press a token: a circle is centred on it, a cone leaves from its edge. Level: E (centre, size); H (token, width, opening, colour).
+7. A hex grid and a scene *Sem grade*: on hex the origin goes to the nearest corner and the aim to twelve directions; with no grid, the origin is the point pressed. A stretched or turned grid stretches and turns the area with its cells. Level: H.
+8. At a table (UniVerso), as a player who only sees the board: Medir · Área places areas in your name, in a scene whose *Jogadores podem anotar aqui* is off, into the fog too. Another player's area: moving it is refused, *Só quem pôs esta área, ou o mestre, a muda.*; the game master changes any. With the scene paused: *O mestre pausou a cena: nada se move agora.* An area the game master put in a scene a player is not served never reaches her. Level: E (`board-areas`).
+9. Without the rail: the scene bar's *Régua* opens the ruler; its bar offers *Régua · Área*. Level: E.
+10. Copy the scene (⌘D, or ⌘C/⌘V): its areas come with the copy; an area copied alone is refused. Move or resize the scene's map: its areas follow, their size in cells. Level: H.
+11. At 390 × 844: Medir in the bottom bar, the area's tools a row above it; a tap places an area, a tap on its origin chooses it, *Apagar a área* in the row deletes it. Level: E; A (the maintainer's phone).

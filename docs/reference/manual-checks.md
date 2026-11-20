@@ -2062,3 +2062,12 @@ Built and tested in Docker (chromium, webkit, phone-webkit, tablet-webkit); what
 
 1. **The sub-rail on the maintainer's phone and on an iPad** (A, unticked): with the rail on, Paredes, Névoa, Teleporte and Medir show their tools as a row above the bottom bar (phone) or a column beside the rail (iPad); every icon takes a tap; the brush's size and ⋯ open whole on the screen, above or beside their icon; nothing covers the map's middle.
 2. **VoiceOver on the Mac app** (A, unticked): from the rail, → reaches the sub-rail, *Ferramentas: …* or the tool's name is read with its count, a tool chosen is said, ← goes back.
+
+## Area templates, *Área* (lesson 20, ADR 0121 item 3's amendment, 2026-11-20)
+
+Built and tested in Docker (chromium and webkit at the desktop and at 390 × 844, light and dark; a real `verso serve` with two players); what only a device or a person shows:
+
+1. **On the maintainer's phone and on an iPad** (A, unticked): Medir · Área from the bottom bar; a tap places an area, a drag with one finger aims a cone, two fingers still pinch; the settings' pop-out opens whole above its icon; nothing covers the map's middle.
+2. **Alt's free angle and point on the Mac** (A, unticked): with Alt held, the cone aims to any degree and its origin is the point pressed.
+3. **The server first** (A, unticked): with an old server a player's area is refused as a key only the game master writes, and players are served none; update the server before the apps.
+4. **VoiceOver** (A, unticked): Tab to the area's layer, Enter places one at the view's middle, 1–4 choose the shape, the placed area is said (*Redonda de 20 ft*), R, + and − are said with the new reading.

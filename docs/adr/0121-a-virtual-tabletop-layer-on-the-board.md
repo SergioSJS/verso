@@ -630,6 +630,153 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    Chromium and WebKit). The token view's own handling of an open tool
    (Esc's order, its tip over the ruler's bar) is the fog round's.
 
+   **Area templates, *Área* — amendment, as built (2026-11-20).** The
+   maintainer asked on 2026-11-19 for *"uma ferramenta de posicionar réguas
+   para avaliar área, por exemplo pra medir área de efeito de uma bola de
+   fogo … controlado e apagado por quem criou ou pelo mestre … áreas
+   quadradas, redondas, cone, linha"*. The research and design memo
+   (`~/.cache/verso-kit/area-templates-2026-11-19.md`: Foundry, Roll20,
+   Atlas VTT, D&D 2014/2024, PF2e) put ten forks; **his answers of
+   2026-11-19 are decided** and win over the memo where they differ:
+
+   1. `[DECIDED 2026-11-19]` A player who only sees the board places areas
+      too; each person changes or deletes **only her own**; the game master
+      (and a co-game-master) any.
+   2. `[DECIDED 2026-11-19]` The origin is chosen: a **grid intersection**,
+      a **cell's centre** or **a token**; it works on square, hex and
+      gridless scenes, stretched and turned grids included.
+   3. `[DECIDED 2026-11-19]` **No rule of cells hit**: *"o gabarito é só
+      pra marcar"* — no cell is computed or tinted, no token is listed.
+   4. `[DECIDED 2026-11-19]` Walls never cut an area; it is drawn over
+      everything.
+   5. `[DECIDED 2026-11-19]` It is **painted over the fog and outside
+      sight** (*"é gabarito, não vai estar fisicamente no mapa"*): served
+      to everyone at the table the scene is served to, whatever the fog
+      and the sight. **This differs from the cursor's rule** (0124's
+      *Another person's cursor where a player cannot see*, 2026-11-20) and
+      from Q13's for the game master's items: an area is not an object of
+      the map. It is never served with a scene the viewer is not served (a
+      secret scene, one the room does not hold): it is Gone with it.
+   6. `[DECIDED 2026-11-19]` **Only the pause** stops placing or changing
+      one; the switch *Jogadores podem anotar aqui* does not.
+   7. `[DECIDED 2026-11-19]` Who placed it is shown simply, **on hover over
+      its origin**.
+   8. `[DECIDED 2026-11-19]` Auras and areas attached to a token: later.
+   9. `[DECIDED 2026-11-19]` No live aiming broadcast: only the placed area
+      is shared.
+   10. `[DECIDED 2026-11-19]` Its name in the interface: **Área** / **Area**.
+
+   **The element.** An area is a drawn element of the board (an entry of
+   the room, an element of the file's `verso.drawing`) that no one sees as
+   drawn — a rectangle, `opacity` 0, `locked`, in its scene's frame
+   (`frameId`), its box the area's outline's — carrying
+   `customData.verso.area`:
+   `{ of, shape: "circle"|"square"|"cone"|"line", at: [x, y], size, width?,
+   dir?, angle?, from?: "corner"|"centre"|"token"|"free", color?, who? }`.
+   `at` is relative to the scene's corner (as the fog items' places);
+   `size` and `width` in cells of the scene's grid, said in its units
+   (*20 ft*, *6 m*); `dir` in degrees in the grid's own axes; `angle` a
+   cone's opening; `who` the placer's name. The core's
+   `verso_core::board_area` holds the allowlist (`KEYS`) and the bounds
+   (`check`: 60 cells, a line 20 wide, a name of 64 letters); the window's
+   twin is `board/area.ts` (`test/area.test.mjs` reads the core's lists).
+
+   **Served** (item 1, amended): `canvas_keys::DRAWN_SERVED` gains `area`,
+   **cut through its own allowlist** (a key of it outside `KEYS` is not
+   served, and a player's put that brings one is refused, `GM_KEYS`).
+   **Q0's N-I3 widened**: a player now writes one key outside what she was
+   served before, `verso.area`, judged. The author's account stays
+   `customData.verso.by`, stamped by the server and **never served**
+   (`stamp_puts`, as T10b's); the **name** `who` is served (answer 7) —
+   names are what every window at the table already shows in its
+   presence. `board_sight::see_as` (core) never hides an area for the fog
+   or the sight (answer 5) and makes it Gone when its scene `of` is not
+   shown (fails closed).
+
+   **Judged** (`board_annotate::judge_area`, from the room's check, before
+   the annotations' rule): the pause first (as every edit inside a scene);
+   then, for a table player, a change or deletion of an area only when the
+   room's latest entry of it is hers (`by`, *Só quem pôs esta área, ou o
+   mestre, a muda.*); what she puts an area in its bounds, of a drawn
+   element, lying in the scene it names (*not an area*), in her own name
+   (`who` is the name the server knows her account by, read from its
+   database only when an edit puts an area; *an area in another's name*).
+   No fog, sight or switch is asked. The file a player's window makes, one
+   who only sees the board and an offline queue go through the same judge
+   (T10b's table: `file_annotations`, `reader_annotates`); `write_text`,
+   `sync_put`, `history_restore` stay refused whole. The game master is not
+   judged. **The server changes what it accepts and serves: deploy the
+   server first** (an old server refuses a player's area as an unserved
+   key and serves none).
+
+   **The window.** A tool of the **Medir** mode (ADR 0124's sub-rail:
+   *Régua · Área* first, then the four shapes, *Ajustes da área* — origin,
+   size, a line's width, a cone's opening, five colours, *Apagar todas* /
+   *minhas* — and *Apagar a área*); without the rail, the same choice
+   opens it from the ruler's bar. A press takes the origin as the settings
+   say (Alt or a scene with no snap: the point itself); a token's origin is
+   its centre for a circle or a square, and for a cone or a line the point
+   of its edge the aim leaves by; a drag aims (eight directions on a square
+   grid, twelve on a hex one, fifteen degrees with no snap, Alt free); a
+   tap places with the last aim; **one write on release**, nothing while
+   aiming (answer 9). A press on the origin of one's own chooses it
+   (framed by a square in the theme's accent), a drag moves it (the origin
+   snapped again), arrows step it a cell, R / Shift+R turn it, + / −
+   resize it, Delete deletes it, Enter places one at the view's middle,
+   1–4 pick the shape, Esc lets go (never leaves the mode on the rail);
+   each a step of the window's own history, so ⌘Z undoes only what this
+   window did. The pointer over an origin names its placer (*Área de Ana*;
+   *Área do mestre* when unnamed); on touch, a tap on another's origin says
+   it at the foot. Drawn on the scene canvas over the grid, the fog, the
+   sight and the walls, under the rulers (`areaDraw.ts`): a light fill, a
+   dashed outline on a pale edge, a dot at the origin; only the areas in
+   view, once a frame at most. A scene follows its map card with its areas
+   (`sceneFollow.ts`); a copy or a paste of a scene carries its areas,
+   pointed at the copy, author and name not carried (`sceneCopy.ts`); an
+   area pasted alone is refused. An area is no annotation: *Limpar
+   anotações dos jogadores* does not count it, it cannot be hidden
+   (`hidden.ts`). One who only sees the board sends her areas in every
+   scene (`annotations.ts readerSendsArea`, `boardRoom.ts areasIn`), and a
+   player's window sends an area though it is `locked` (a shadow's locked
+   markers are never sent; an area is no marker, `boardRoom.ts mute`).
+   Refusals are said in both languages (`areaStrings.ts`).
+
+   **Chosen in the code**, `[PROPOSED]`, his to confirm:
+   - a square from an **intersection** lies in the quarter its aim points
+     to (Foundry's rectangle from its corner); from a cell's centre or a
+     token it is centred there;
+   - a cone's end is **round** (the arc at its length); its opening
+     **53.13°** by default (D&D's: its width its length), 90° offered;
+   - the size comes from the settings (first 20 ft round, 15 ft square and
+     cone, 30 ft × 5 ft line, at 5 ft a cell), the drag only aims; the
+     last size per shape, the origin and the colour are this window's
+     memory, never written;
+   - `who` is the placer's name, written by her window and checked by the
+     server; the game master's window writes his when it knows it (in a
+     room), else none (*Área do mestre*);
+   - areas are drawn over the rulers' layer's ground but **under the
+     rulers**; the Excalidraw element is invisible (`opacity` 0), so a
+     program that knows nothing of `verso.area` shows nothing (the memo's
+     derived outline was not taken: it would draw twice in Verso);
+   - *Apagar todas as áreas* (the game master) / *Apagar minhas áreas* (a
+     player) is in the settings, one history step, said with its count; no
+     question asked (⌘Z brings them back).
+
+   Tests: `board_area` (core: bounds, the projection over the fog and
+   without its scene, canaries `zqarea`, `zqaccount`), `canvas_keys`
+   (the allowlist's cut), `board_annotate_tests` (her own only, in her
+   name, the bounds, the pause only, never the switch or the fog, the
+   stamp), `tests_board_areas` (a real room: Ana places, Bia sees it over
+   the game master's fog and cannot change it, her account never served,
+   the pause), `test/area.test.mjs` and `test/sceneCopy.test.mjs` (the
+   window), `e2e/board-area.spec.mjs` (painted pixels over the fog at the
+   desktop and at 390 × 844, light and dark; the cone's aim; chosen,
+   resized, deleted, ⌘Z; the settings; the old bar) and
+   `e2e-server/board-areas.spec.mjs` (players at a real table: placed in
+   the fog with the switch off, the game master's area in a secret scene
+   never reaching her, Bia refused, the pause). Not built: auras (answer
+   8), a label typed on an area, a scene menu's *Apagar todas as áreas…*.
+
 4. **Tokens.** `[DECIDED 2026-11-15] Q2` — **(a), a token is a note's file
    card** (the maintainer: *"A, a gente pode usar parametros do frontmatter
    pra imagem de token por exemplo, podemos até propor um griador de tokens
@@ -4879,7 +5026,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
