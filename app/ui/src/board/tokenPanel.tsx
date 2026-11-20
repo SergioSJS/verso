@@ -133,7 +133,7 @@ const plateSize = new WeakMap<HTMLElement, { key: string; width: number; height:
  *  and their size. */
 function platesAround(root: HTMLElement, tok: ScreenBox): HudAvoid {
   const layer = root.parentElement?.querySelector(".board-play-plates");
-  if (!layer) return { own: null, others: [] };
+  if (!layer) return { own: boardPlate(root, tok), others: [] };
   let own: ScreenBox | null = null;
   const others: ScreenBox[] = [];
   for (const e of Array.from(layer.querySelectorAll<HTMLElement>(":scope > .board-play-plate"))) {
@@ -157,6 +157,23 @@ function platesAround(root: HTMLElement, tok: ScreenBox): HudAvoid {
     if (side > 0) others.push({ left: x - side / 2, top: y - 3 - side, width: side, height: side });
   }
   return { own, others };
+}
+
+/** On the board, the selected token's own plate (tokenPlate.tsx), centred
+ *  under it, 3 px below (the gate of 2026-11-19 (d): at about 100 % a small
+ *  token's note button touched its name plate; Jogar's columns kept clear
+ *  of theirs, the board's did not know of it). */
+function boardPlate(root: HTMLElement, tok: ScreenBox): ScreenBox | null {
+  const e = root.closest(".board-main")?.querySelector<HTMLElement>(".board-cards-plane > .board-token-plate.is-selected");
+  if (!e) return null;
+  const key = `${e.className}|${e.textContent ?? ""}`;
+  let size = plateSize.get(e);
+  if (!size || size.key !== key) {
+    size = { key, width: e.offsetWidth, height: e.offsetHeight };
+    plateSize.set(e, size);
+  }
+  if (size.width <= 0) return null;
+  return { left: tok.left + tok.width / 2 - size.width / 2, top: tok.top + tok.height + 3, width: size.width, height: size.height };
 }
 
 /** The HUD `root` placed round the token whose box on screen is `tok`, in a

@@ -264,16 +264,48 @@ describe("The HUD's words", () => {
 
 // The gate of 2026-11-19 (060-cripta-token-look.png): at 50 % the selected
 // token's round buttons lay over the token beside it. The HUD keeps clear
-// of the other tokens: a column that would cover one goes to the other
-// side; a pill slides or goes below; where nothing round the token is
-// clear (tokens on every side), the slim strip at the pane's foot.
-describe("The token's HUD never hides a neighbouring token", () => {
+// of the other tokens where it can: a column that would cover one goes to
+// the other side; a pill slides or goes below. Where nothing round the
+// token is clear (tokens on every side), the buttons stay round it, over
+// a neighbour (the maintainer's B3, 2026-11-19: never the strip at the
+// foot for that), and never over each other.
+describe("The token's HUD never hides a neighbouring token where it can", () => {
   const near = (t, others) => ({ own: null, others: [], tokens: others });
-  test("tokens on every side at 50 %: the strip, nothing over them", () => {
+  /** No part of the HUD over another, nor over its own token. */
+  const apart = (at, s, t) => {
+    const rs = rects(at, s);
+    for (const a of rs) {
+      assert.equal(overlaps(a, t), false, `${a.name} over its own token`);
+      for (const b of rs) if (a !== b) assert.equal(overlaps(a, { left: b.x, top: b.y, width: b.w, height: b.h }), false, `${a.name} over ${b.name}`);
+    }
+  };
+  test("tokens on every side at 50 %: the ring, over a neighbour, its parts apart", () => {
     const t = tok(700, 400, 32);
     const others = [tok(732, 400, 32), tok(668, 400, 32), tok(700, 368, 32), tok(700, 432, 32)];
     const at = placeHud(t, W, H, GM, [], near(t, others));
-    assert.equal(at.mode, "strip");
+    assert.equal(at.mode, "ring");
+    apart(at, GM, t);
+  });
+  // The gate of 2026-11-19 (d), c-081-hud50-jogar.png: in Jogar at 50 %,
+  // Bia's plate wider than her pushed her left column out past it, and her
+  // ⋯, over Ana 2 two cells to the right, went to the left at the column's
+  // first place: it lay over the eye and the note.
+  test("its own plate wide and a neighbour two cells right: the ⋯ never over the other column", () => {
+    const t = tok(700, 400, 32);
+    const own = { left: 662, top: 435, width: 108, height: 38 };
+    const ana = tok(764, 400, 32);
+    const s = { btn: 32, left: 2, right: 1, pill: { width: 200, height: 32 } };
+    const at = placeHud(t, W, H, s, [], { own, others: [ana, { left: 754, top: 435, width: 52, height: 18 }], tokens: [ana] });
+    assert.equal(at.mode, "ring");
+    apart(at, s, t);
+    for (const r of rects(at, s)) assert.equal(overlaps(r, own), false, `${r.name} over its plate`);
+  });
+  test("its own plate wide, nothing near: the columns beside it, apart", () => {
+    const t = tok(700, 400, 32);
+    const own = { left: 662, top: 435, width: 108, height: 38 };
+    const s = { btn: 32, left: 2, right: 1, pill: { width: 200, height: 32 } };
+    const at = placeHud(t, W, H, s, [], { own, others: [], tokens: [] });
+    apart(at, s, t);
   });
   test("one beside it on the right: that column goes to the left, the ring kept", () => {
     const t = tok(700, 400, 32);

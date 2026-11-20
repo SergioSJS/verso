@@ -11,6 +11,9 @@
 // the first; where the ring cannot be kept inside the pane at all (a token
 // bigger than the pane, a phone at a high zoom) the HUD is one slim strip at
 // the pane's foot; with the token out of the pane, it is not drawn.
+// Where nothing round the token is clear of the other tokens, the buttons
+// stay round it, over a neighbour (the maintainer's B3, 2026-11-19), never
+// the strip for that.
 // No part lies over another (the maintainer's test of 2026-11-18: the pill
 // covered "Esconder dos jogadores" whenever the token was smaller than its
 // column): the pill clears the columns as well as the token. Nor over a bar
@@ -116,25 +119,38 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
     if (rx !== null) ({ x: rx, y: ry } = out(rx, ry, s.right));
   }
   // A column over another token goes to the other side, beyond the other
-  // column; where that is no clearer, the strip.
+  // column where it now stands (and past its token's plate); where that is
+  // no clearer, or would meet the other column, it stays where it was, over
+  // the neighbour (the maintainer's B3, 2026-11-19: over a neighbour rather
+  // than the strip at the foot). The HUD's own parts never lie over one
+  // another (the gate of 2026-11-19 (d): in Jogar the ⋯ went to the left
+  // column's first place, which its plate had moved, and covered it).
   const near = (avoid.tokens ?? []).filter((o) => meets(o, { left: tok.left - 400, top: tok.top - 400, width: tok.width + 800, height: tok.height + 800 }));
   const hides = (b: ScreenBox): boolean => near.some((o) => meets(b, o));
   const colBox = (x: number, y: number, n: number): ScreenBox => ({ left: x, top: y, width: btn, height: colH(n) });
   if (near.length > 0) {
     const lHit = lx !== null && hides(colBox(lx, ly, s.left));
     const rHit = rx !== null && hides(colBox(rx, ry, s.right));
-    if (lHit && rHit) return { mode: "strip" };
-    if (lHit && lx !== null) {
-      const x = rightX + (rx !== null ? btn + g : 0);
-      const y = fitsX(x) ? colY(s.left, x) : null;
-      if (y === null || hides(colBox(x, y, s.left))) return { mode: "strip" };
-      [lx, ly] = [x, y];
-    }
-    if (rHit && rx !== null) {
-      const x = leftX - (lx !== null ? btn + g : 0);
-      const y = fitsX(x) ? colY(s.right, x) : null;
-      if (y === null || hides(colBox(x, y, s.right))) return { mode: "strip" };
-      [rx, ry] = [x, y];
+    // Each part's place on the other side, clear of its token's plate, the
+    // other column and the neighbours; null where there is none.
+    const other = (n: number, x0: number, toRight: boolean, keep: ScreenBox | null): { x: number; y: number } | null => {
+      let x = x0;
+      if (own && meets({ left: x, top: tok.top, width: btn, height: tok.height }, own, g - 1)) x = toRight ? Math.max(x, own.left + own.width + g) : Math.min(x, own.left - g - btn);
+      const y = fitsX(x) ? colY(n, x) : null;
+      if (y === null) return null;
+      const b = colBox(x, y, n);
+      if (hides(b) || (keep && meets(b, keep, g - 1)) || (own && meets(b, own, g - 1))) return null;
+      return { x, y };
+    };
+    if (!(lHit && rHit)) {
+      if (lHit && lx !== null) {
+        const to = other(s.left, rx !== null ? Math.max(rightX, rx + btn + g) : rightX, true, rx !== null ? colBox(rx, ry, s.right) : null);
+        if (to) [lx, ly] = [to.x, to.y];
+      }
+      if (rHit && rx !== null) {
+        const to = other(s.right, lx !== null ? Math.min(leftX, lx - btn - g) : leftX, false, lx !== null ? colBox(lx, ly, s.left) : null);
+        if (to) [rx, ry] = [to.x, to.y];
+      }
     }
   }
   const left = lx !== null ? { x: lx, y: ly } : null;
@@ -178,8 +194,8 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
       const found = (["above", "below"] as const)
         .flatMap((side) => xs.map((px) => ({ x: px, y: spots(px)[side] })))
         .find((c): c is Pt2 => c.y !== null && clear({ left: c.x, top: c.y, width: pw, height: ph }));
+      // Nowhere clear: where it was, over a neighbour (B3).
       if (found) pill = found;
-      else if (hides({ left: pill.x, top: pill.y, width: pw, height: ph })) return { mode: "strip" };
     }
   }
   const parts: ScreenBox[] = [...cols];
