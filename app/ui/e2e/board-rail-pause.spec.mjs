@@ -125,3 +125,22 @@ test("@layout the pause's note at this size: inside the board, over nothing of t
   expect(overlap(note, (await railBoxes(page)).rail)).toBe(false);
   await shoot(page, info, "pause-03-draw");
 });
+
+// A table's player (QA of 2026-11-20, F10): the game master's pause, said
+// on her board, lay over the foot's line of what to do now. The note now
+// stands at the board's top (answer B2's move): it is over none of the
+// rail's parts, at every size.
+test("@layout a player's pause note, from the game master, over nothing of the rail's", async ({ app, page }, info) => {
+  await furnish(app, { seat: "player" });
+  await expect(page.locator(".board-edit-foot").first()).toBeVisible();
+  await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", ["cena"]));
+  const note = page.getByTestId("board-pause-note");
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("Cripta");
+  const canvas = await page.locator(".board-canvas").boundingBox();
+  const b = await railBoxes(page);
+  expect(b.foot, "the foot's line is shown").not.toBeNull();
+  expect(inside(b.pause, canvas), "the note inside the board").toBe(true);
+  for (const k of ["rail", "sub", "foot", "bar"]) expect(overlap(b.pause, b[k]), `the note over the ${k}`).toBe(false);
+  await shoot(page, info, "pause-04-player");
+});
