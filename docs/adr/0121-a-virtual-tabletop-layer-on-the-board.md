@@ -437,6 +437,116 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    usual scale (1.5 m or 5 ft a 50-unit cell) until the game master sets
    it — a region's import writes a note only, unchanged.
 
+   **Decided 2026-11-19 (the maintainer's answers to the grid aligner's
+   memo, `~/.cache/verso-kit/grid-align-2026-11-19.md`; A1–A13).** Testing
+   the installed app he judged the alignment flow (a modal over a dimmed
+   map, two clicks on one cell) of no use (*"como vou ver se o grid está
+   alinhado certo?"*). Answered, each `[DECIDED 2026-11-19]`:
+   A1 a scene's map card is moved and resized in Preparar with the grid,
+   the tokens and everything of the scene following (*"sim, junto com
+   tokens e tudo mais"*); A2 the grid is guessed from the picture, but the
+   analysis is optional — a setting, on by default on a computer, on
+   request on a phone; A3 the grid's look (line, colour, opacity) is set in
+   the strip; A4 the aligning ink is two-tone; A5 a drag anywhere moves the
+   grid while the strip is open; A6 *Cantos* behind one button; A7 the
+   corners not shown by default; A8 the file's name is read; A9 the
+   picture's size only ever suggested, never applied by itself; A10 the
+   analysis may read full-resolution windows; A11 stretched and turned
+   grids now, not later; A12 nobody else sees the nudges live; A13 *Medir N
+   casas* replaces the one-cell clicks. And every new piece works on every
+   size, in the same order (*"TEM QUE TER RESPONSIVIDADE"*).
+
+   **As built (the grid aligner and the map that moves with its scene,
+   2026-11-19/20).** *The data* (A11): `verso.scene.grid` gains `sizeY`
+   (the cell along the grid's own y axis) and `angle` (degrees, about the
+   origin), written only when they differ from `size` and from 0, so a
+   plain grid reads and writes back byte for byte; read as the window reads
+   them, in `verso_core::board_teleport` too (a token's landing box is
+   `cells × size` wide and `cells × sizeY` high, centred on its cell on a
+   turned grid); `PUBLIC_GRID_KEYS` serves them (14 keys), anything else
+   still cut. The window's grid is an affine frame (`scene.ts`,
+   `toGridSpace` / `fromGridSpace`): cells, corners, snapping, numbers, the
+   drawing, the exported picture, the ruler, walls, tokens, teleports and
+   fog honour it; `scaleGrid` lays a grid on a picture resized unevenly.
+   *The guess* (`gridGuess.ts`, `gridDetect.ts`, a worker
+   `grid-detect-worker.js` built beside the bundle): UVTT, the name
+   (`NNpx|ppi|dpi`, `[CxR]` checked against the size within 1 %,
+   `gridless`, `gridded`), the analysis (the memo's bench ported: six
+   oriented projections, harmonic autocorrelation, the type by the angles
+   that agree, full-resolution windows, a sub-pixel least-squares refine;
+   stretched squares; turns from 0.3° to 5° by the edges' dominant angle
+   when nothing is seen at 0°), and the size's whole multiples of
+   70, 100, 140, 200, 256, 50, 72, 150, 300 only as chips. *Measured* (one
+   M3 Max thread, 6000 × 4000 synthetic maps, median of 3): a clean square
+   0.45 s, stretched 0.43 s, 1 px lines through four windows 1.36–1.42 s,
+   pointy hex 0.65 s, flat hex 1.69 s, no grid 1.1 s (an honest "none"),
+   a turn 1.1–1.3 s; cell errors ≤ 0.1 px, origins ≤ 0.6 px. The live count
+   of the map's lines the grid lies on takes 4–6 ms in the worker at
+   2048 px. On the maintainer's two maps (2048 × 1536, read only) it says
+   "none" in 0.3 s: neither picture has a drawn grid (the 64 is his). *The
+   strip* (`useGridAlign.tsx`, `gridAlignStrip.tsx`, `gridAlignModel.ts`):
+   opened by the bar's *Grade* (also from Jogar, coming back after), by
+   *Fazer uma cena* and *Transformar em cena* (with the guess run), and by
+   the drift's badge (with *Seguir o mapa* / *Manter* in it); the map at
+   full opacity, the preview drawn by the scene layer in the aligning ink
+   (`sceneDraw.ts` `align`: black and white dashes of 4 device pixels, one
+   pixel wide) or, on *Aparência*, in its own look; the type (with *Sem
+   grade*), the cell in the picture's pixels with − and +, width and height
+   linked or apart, the turn, four nudges, *Detectar*, *Medir N casas* (two
+   crossings, the columns and rows guessed as editable fields), *Cantos*,
+   the look, *Mais da cena…* (the dialog, which keeps the type, units,
+   diagonals, numbers, snapping, vision and annotations), *Cancelar*,
+   *Pronto*; the status says the guess's reason, the count and the size's
+   chips. Keys: arrows 1 px (Shift 10, Alt 0.1), + and − 0.1 (Shift 1),
+   [ and ] turn 0.1° (Shift 1°), Enter, Esc. A drag anywhere moves the
+   grid; Space, the middle button and two fingers move the view
+   (`boardNav.ts`); a phone's finger moves the view off the handles. The
+   size handle and every size change pivot on the last point placed. A ×4
+   loupe of the map's own pixels follows a drag (above the finger on a
+   touch). Nothing is written until *Pronto*: one write with the anchor
+   refreshed, one undo step; Esc leaves the file untouched. On a phone (a
+   container under 640 px) the strip is a bottom sheet of at most 34 % of
+   the height with 44 px targets, and the view is moved so the map's middle
+   lies above it. *The map that moves with its scene* (A1;
+   `sceneFollow.ts`, `useMapFollow.ts`): a map card dragged or resized by
+   its handles, when the press began with the scene lying as aligned, is
+   followed in the drag's own history step: the grid by `scaleGrid`, the
+   anchor rewritten, the tokens at their size in cells of the new cell,
+   walls and doors, teleport points, fog strokes, pins (their centres),
+   note cards and drawings moved and scaled, the frame grown to hold them
+   (never shrunk); never for another window's change, an undo or a reader.
+   The guard of 2026-11-18 (`tokenGuard.ts`: a map never dragged, the
+   maintainer's map moved while he moved a token) keeps its accidents
+   away: an arrow never nudges a map and a selection's drag leaves it
+   behind; a first press selects it alone; who runs the scene then drags
+   it, or resizes it by Excalidraw's handles, which it now shows him (a
+   player's window still never drags it). A locked map is unlocked for the
+   drag by the right-click's *Mover ou redimensionar o mapa* and locked
+   again by the follow. *What the players
+   are served* (BLOCKING if wrong): `table_fog_tiles.rs` covers every tile
+   of a withheld map whose anchor does not match its card or group (a card
+   dragged ahead of its scene had shown, mid-drag, tiles masked by the
+   fog of its old place: a leak since T11b, closed here, its canary
+   `a_map_card_dragged_ahead_of_its_scene_serves_no_tile_until_the_scene_follows`);
+   the players' explored areas and ghosts hold only on the shape they were
+   made on (schema 33, `table_shapes`: the group's size and the card's box
+   in it), another and they are not served and are forgotten at the next
+   sight (`her_memory_goes_when_the_map_card_is_resized_inside_its_group`);
+   a scene with no shape kept adopts its present one, so the upgrade
+   forgets nobody's memory. *Chosen in the code* (`[PROPOSED]` for the
+   maintainer): a just-made scene whose picture shows no grid opens on *Sem
+   grade*; the bar never lays a guess over a grid already set (the name's
+   and size's cells come as chips); vision's range uses the cell's
+   geometric mean on a stretched grid; a turned grid's keys step its own
+   columns and rows; a pin keeps its size when its map is resized; a text
+   scales by √(kx·ky); the players' memory of a scene is forgotten, not
+   carried, when its map is resized inside it; stretched hexes are not
+   detected (set by hand). Tests: `gridFrame`, `gridAlign`, `gridDetect`,
+   `sceneFollow` (app/ui/test), the core's teleport vectors and
+   `canvas_secret`, the server's fog-tile and vision canaries and
+   `db::tests`; `e2e/board-grid-align.spec.mjs` reads the painted pixels in
+   Chromium, WebKit and at a phone's and a tablet's size.
+
 3. **Ruler.** `[PROPOSED]` Measure in the grid's units around corners,
    shared live as a presence (as the laser is), never written; kept
    measurements and area templates (line, cone, circle) later, as drawn
