@@ -83,6 +83,13 @@ in the real app.
 - [ ] **The game master's token view** (A, the Mac and the phone): click a player's token: only its sight, explored and ghosts show; *See all*, Esc or the ground bring the whole scene back; *Remove ghost* removes it from the players' boards too.
 - [ ] **VoiceOver** (A, the Mac, as a player): the scene's sentence says what is in sight and what was last seen, made only of what was served.
 
+### A drawn frame made a scene, with fog and vision (ADR 0121, feat/frame-scene, 2026-11-20)
+
+- [ ] **The server before the apps** (A, at the next release): `table_fog_map` gained `drawn` and the server serves a drawn scene's tiles; update servers first, then apps.
+- [ ] **Two real devices** (A, the Mac as the game master, the phone as a player): a frame with a dungeon drawn in it (no picture) made a scene, fog painted over half; the Mac's fog bar counts the drawing's tiles up and says ready; on the phone the drawing shows only where no fog lies, on the board and in Jogar, light and dark theme; a wall moved on the Mac shows on the phone a moment after it is let go, never the old wall where it was.
+- [ ] **The cut's cost on the Mac app** (A, WebKit): a 2,000 × 1,500-unit dungeon (4,000 × 3,000 pixels): note `__VERSO_TEST__.fogCuts`' time and tiles; and a 4,000-wall frame's re-cut after a small edit.
+- [ ] **Obsidian** (A): the board opens and shows the frame as a group; nothing rewritten.
+
 ### The map under fog as tiles (ADR 0121 T11b, V.55, feat/after-beta3, 2026-11-17)
 
 - [ ] **Two real devices** (A, the Mac as the game master, the phone as a player, server updated first): a painted JPEG map and a drawn PNG map under fog; the Mac's fog bar counts the tiles up and says ready; on the phone the map shows only where no fog lies, on the board and in the play view, at several zooms; the picture does not open from her tree.

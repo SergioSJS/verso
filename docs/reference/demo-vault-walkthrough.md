@@ -2829,3 +2829,16 @@ Lesson 20, *Gabaritos de área* / *Area templates*. The maintainer's ten answers
 9. Without the rail: the scene bar's *Régua* opens the ruler; its bar offers *Régua · Área*. Level: E.
 10. Copy the scene (⌘D, or ⌘C/⌘V): its areas come with the copy; an area copied alone is refused. Move or resize the scene's map: its areas follow, their size in cells. Level: H.
 11. At 390 × 844: Medir in the bottom bar, the area's tools a row above it; a tap places an area, a tap on its origin chooses it, *Apagar a área* in the row deletes it. Level: E; A (the maintainer's phone).
+
+## A drawn frame made a scene, with fog and vision (lesson 20, ADR 0121, 2026-11-20)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), *Névoa* / *Fog*: the opening paragraph and the new point *O desenho de um quadro* / *A frame's drawing*; *Visão dos tokens* / *Token vision*, point 1; the tour's table stop. Automated: `e2e/board-drawn-scene.spec.mjs` (desktop and 390 × 844), `e2e/board-fog.spec.mjs` ("a scene with no map picture is offered fog"), `e2e-server/board-drawn-scene.spec.mjs` (the leak, against a real server), `test/drawnMap.test.mjs`, the core's `scene_drawing_tests.rs`, the server's `tests_board_drawn_scene.rs`.
+
+1. Draw a frame with the frame tool, draw walls and a room inside it (no picture), select the frame and **Fazer uma cena**: the status says *o desenho dentro dela é o mapa*; the file's group gains `verso.scene.drawn: true` and no `map`. **Névoa** is on the scene's bar; its ⋯ offers no *Figura dos jogadores…*. Level: U, E.
+2. An older scene with no picture (made before this version): the fog's first stroke writes the mark with the fog's own (`fogged`, `drawn`), one write. Level: E.
+3. At a table of a server, as the game master: cover the right half. The fog bar says *Preparando o mapa de …: n de N peças* and then that it is ready. Change a wall inside the frame and let go: a moment later it prepares again. Level: S, A.
+4. As a player (another browser): the drawing shows only as tiles beneath her token — the lit half drawn, the covered half not —, in the board and in Jogar, on the desktop and at 390 × 844; the board holds no stroke of the drawing (`__VERSO_TEST__.board.getSceneElements()`), not even the lit room's, nor does the file she reads or syncs; the scene's `drawn` and `map` are not in it. A shape the game master hid (the struck eye) never shows in the tiles. While the game master's edit is not yet cut, the changed part shows covered, never as it was. Jogar never says *Esta cena não tem imagem de mapa*. Level: S, A.
+5. Dark theme, as the player: the tiles' strokes read light on the dark board, as the drawing reads to the game master. Level: E.
+6. Her annotation in the lit half is taken and shown to her and to the others; one reaching into the covered half is refused as outside her sight. Level: S, A.
+7. Open the board in Obsidian: the frame is a plain group, nothing rewritten. Level: A.
+8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
