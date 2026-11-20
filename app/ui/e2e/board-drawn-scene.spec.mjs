@@ -58,8 +58,8 @@ const colours = (page, tiles) =>
   page.evaluate(async (list) => {
     let [red, blue] = [0, 0];
     for (const d of list) {
-      const blob = await (await fetch(`data:image/png;base64,${d}`)).blob();
-      const bmp = await createImageBitmap(blob);
+      // Decoded here: the page's policy refuses a fetch of a data: address.
+      const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(d), (c) => c.charCodeAt(0))]));
       const c = new OffscreenCanvas(bmp.width, bmp.height);
       const g = c.getContext("2d");
       g.drawImage(bmp, 0, 0);
@@ -128,7 +128,7 @@ const halfCovered = (page) =>
     return { v: 1, step: 50, cols, rows, bits: btoa(bin) };
   });
 
-test("a player's board and Jogar draw a drawn scene's tiles where its frame lies, painted, and never say it has no map", async ({ app, page }, info) => {
+test("a player's board and Jogar draw a drawn scene's tiles where its frame lies, painted, and never say it has no map @layout", async ({ app, page }, info) => {
   test.skip(!["chromium", "phone-webkit"].includes(info.project.name), "a computer and a phone of 390 × 844");
   const board = "Mundo/Cena.canvas";
   await atTable(app, "player", board);
@@ -155,15 +155,16 @@ test("a player's board and Jogar draw a drawn scene's tiles where its frame lies
   await app.boardReady();
   // A table player lands in Jogar: the drawing's tiles, painted.
   await expect(page.getByTestId("board-play")).toBeVisible();
-  const map = page.getByTestId("board-fog-map");
+  const map = page.getByTestId("board-play-stage").getByTestId("board-fog-map");
   await expect(map).toHaveAttribute("data-drawn", "1");
   await expect(map.locator("img.map-tile").first()).toBeVisible();
   await expect(page.locator(".board-play-note")).toHaveCount(0);
-  const painted = async () => {
-    const box = await map.boundingBox();
+  /** The red pixels on the screen over the left half of a map's tiles. */
+  const painted = async (where = map) => {
+    const box = await where.boundingBox();
     const shot = await page.screenshot({ clip: { x: box.x, y: box.y, width: Math.max(1, box.width / 2), height: box.height } });
     return page.evaluate(async (b64) => {
-      const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
       const c = new OffscreenCanvas(bmp.width, bmp.height);
       const g = c.getContext("2d");
       g.drawImage(bmp, 0, 0);
@@ -173,10 +174,11 @@ test("a player's board and Jogar draw a drawn scene's tiles where its frame lies
       return n;
     }, shot.toString("base64"));
   };
-  await expect.poll(painted, { timeout: 8000 }).toBeGreaterThan(500);
+  await expect.poll(() => painted(), { timeout: 8000 }).toBeGreaterThan(500);
   // Her board (Preparar): the same tiles beneath the cards.
   await page.getByTestId("board-play-prepare").click();
   await app.settledView();
-  await expect(page.locator(".board-fog-map-slot").getByTestId("board-fog-map")).toHaveAttribute("data-drawn", "1");
-  await expect.poll(painted, { timeout: 8000 }).toBeGreaterThan(500);
+  const under = page.locator(".board-fog-map-slot").getByTestId("board-fog-map");
+  await expect(under).toHaveAttribute("data-drawn", "1");
+  await expect.poll(() => painted(under), { timeout: 8000 }).toBeGreaterThan(500);
 });
