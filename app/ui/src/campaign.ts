@@ -308,6 +308,13 @@ export function hearCampaign(): void {
   // The marks follow who the person is: the seat arrives with the capabilities.
   onAccess(markCampaign);
   void listen<CampaignChanged>("campaign-changed", () => void loadCampaign());
+  // Who the person is at a synced folder arrives with its first pass over
+  // the link (`seat-changed`): its tables are asked again then. Asked at
+  // the opening, before the link was up, they were none, and the game
+  // master of a synced table had no Pausar, no player window and no where
+  // line — and, with no table known, a pause of solo play kept on this
+  // computer (QA of 2026-11-20, M4).
+  void listen("seat-changed", () => void loadCampaign());
   // What the person may do changed (ADR 0113): what was said of the files is
   // stale, the tree is read again with the new answers, and the open files
   // follow (access.ts).
