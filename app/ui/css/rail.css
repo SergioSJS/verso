@@ -160,8 +160,10 @@
    stack at the board's top middle, clear of the foot's line and of a
    phone's rows of modes and tools; under the board's top tools
    (Excalidraw's toolbar in Desenho, a tablet's wide island: railLayer.tsx
-   measures them as --rail-under). */
-.excalidraw > .board-rail-stack { position: absolute; top: var(--rail-under, 3.5rem); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: .4rem; width: max-content; max-width: calc(100% - 9rem); pointer-events: none; }
+   measures them as --rail-under). Kept clear of the rail and its
+   sub-rail on the right (7.5rem each side: a tablet's 44 px rail and 42 px
+   tools; a note as wide as 9rem allowed lay over Medir's Régua · Área). */
+.excalidraw > .board-rail-stack { position: absolute; top: var(--rail-under, 3.5rem); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: .4rem; width: max-content; max-width: calc(100% - 15rem); pointer-events: none; }
 .excalidraw:has(> .board-rail.is-phone) > .board-rail-stack { max-width: calc(100% - 16px); }
 .board-rail-stack:empty { display: none; }
 .board-rail-stack > * { pointer-events: auto; }
