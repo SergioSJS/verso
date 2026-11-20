@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/railModel.ts", "src/board/ping.ts", "src/board/railStrings.ts"],
+  entryPoints: ["src/board/railModel.ts", "src/board/ping.ts", "src/board/railStrings.ts", "src/board/moveStrings.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -24,9 +24,12 @@ await esbuild.build({
   external: ["@excalidraw/excalidraw"],
   logLevel: "error",
 });
+await esbuild.build({ entryPoints: ["src/play/soloPause.ts"], bundle: true, format: "esm", platform: "node", outdir: "test/.bundles/rail", outExtension: { ".js": ".mjs" }, logLevel: "error" });
 const m = await import("./.bundles/rail/railModel.mjs");
 const p = await import("./.bundles/rail/ping.mjs");
 const { railStrings } = await import("./.bundles/rail/railStrings.mjs");
+const sp = await import("./.bundles/rail/soloPause.mjs");
+const { moveStrings } = await import("./.bundles/rail/moveStrings.mjs");
 
 const ALL = { measure: true, walls: true, fog: true, teleport: true, light: false, noDraw: null };
 const WHY = { noMeasure: "sem grade" };
@@ -129,6 +132,46 @@ describe("the rail's keys", () => {
       }
     }
     assert.equal(new Set(ours).size, ours.length, "one letter per mode");
+  });
+});
+
+describe("Space pauses (the game master's; solo play too)", () => {
+  test("a plain Space in Tokens, Notas and Som; never in Desenho or an editor, never with a modifier", () => {
+    for (const mode of ["tokens", "notes", "sound"]) assert.ok(m.pauseForKey(key(" "), mode), mode);
+    for (const mode of ["draw", "measure", "walls", "fog", "teleport"]) assert.ok(!m.pauseForKey(key(" "), mode), mode);
+    for (const more of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) assert.ok(!m.pauseForKey(key(" ", more), "tokens"));
+    assert.ok(!m.pauseForKey(key("p"), "tokens"));
+    // Space is no mode's letter and passes on to the board's pan when held.
+    assert.equal(m.modeForKey(key(" "), "tokens", m.railModes("master", ALL, WHY)), null);
+    assert.equal(m.boardKey(key(" "), "tokens", false), "pass");
+  });
+});
+
+describe("solo play's pause (answer B2)", () => {
+  test("kept by folder and board; what storage holds read back safely", () => {
+    assert.notEqual(sp.soloPauseKey("A", "b.canvas"), sp.soloPauseKey("B", "b.canvas"));
+    assert.notEqual(sp.soloPauseKey("A", "b.canvas"), sp.soloPauseKey("A", "c.canvas"));
+    assert.deepEqual(sp.soloPausedOf(null), []);
+    assert.deepEqual(sp.soloPausedOf("not json"), []);
+    assert.deepEqual(sp.soloPausedOf('{"a":1}'), []);
+    assert.deepEqual(sp.soloPausedOf('["cena", 3, "", "cena", "outra"]'), ["cena", "outra"]);
+    assert.equal(sp.soloPausedOf(JSON.stringify(Array.from({ length: 900 }, (_, i) => `s${i}`))).length, sp.SOLO_PAUSE_MOST);
+  });
+  test("pausing and going on", () => {
+    assert.deepEqual(sp.soloPauseNext([], "cena", true), ["cena"]);
+    assert.deepEqual(sp.soloPauseNext(["cena"], "cena", true), ["cena"]);
+    assert.deepEqual(sp.soloPauseNext(["cena", "outra"], "cena", false), ["outra"]);
+    assert.deepEqual(sp.soloPauseNext(["outra"], "cena", false), ["outra"]);
+  });
+  test("its words name no game master, in both languages", () => {
+    for (const lang of ["pt-BR", "en"]) {
+      const solo = moveStrings(lang, true);
+      const table = moveStrings(lang);
+      assert.notEqual(solo.pausedBannerMaster, table.pausedBannerMaster);
+      for (const line of [solo.pausedBannerMaster, solo.pauseTitle, solo.resumeTitle, solo.pausedSaid("Cripta"), solo.resumedSaid("Cripta"), solo.pausedThere("Cripta")]) assert.doesNotMatch(line, /mestre|game master/i, line);
+      assert.equal(solo.pause, table.pause);
+    }
+    assert.deepEqual(Object.keys(moveStrings("pt-BR").solo).sort(), Object.keys(moveStrings("en").solo).sort());
   });
 });
 

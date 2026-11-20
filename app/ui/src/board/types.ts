@@ -274,12 +274,15 @@ export type BoardHost = {
     put: (scene: string, upload: FogUpload) => Promise<FogTilesState>;
   };
   /** The paused scenes of the board (ADR 0121 item 20, T10): a table's on a
-   *  server. `there`: the board is at one; `can`: this person pauses (the game
-   *  master); `list` the paused scenes; `set` pause or go on (the scenes
-   *  paused after it, null: not done, said); `heard` every change. */
+   *  server, or solo play's (answer B2, 2026-11-19: this app's own). `there`:
+   *  the board is at one, or played solo; `can`: this person pauses (the game
+   *  master; solo, the one who plays); `solo`: the pause is solo play's;
+   *  `list` the paused scenes; `set` pause or go on (the scenes paused after
+   *  it, null: not done, said); `heard` every change. */
   pause?: {
     there: () => boolean;
     can: () => boolean;
+    solo?: () => boolean;
     list: () => Promise<string[]>;
     set: (scene: string, paused: boolean) => Promise<string[] | null>;
     heard: (run: (scenes: string[]) => void) => () => void;

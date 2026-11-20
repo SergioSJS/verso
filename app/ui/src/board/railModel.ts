@@ -115,6 +115,17 @@ export function pingForKey(e: KeyLike, current: ModeId): "ping" | "bring" | null
   return e.shiftKey ? "bring" : "ping";
 }
 
+/** The modes where Space, tapped, pauses the scene in view (ADR 0124 item
+ *  8, Foundry's Space; the game master's): those whose surface has no Space
+ *  of its own. Desenho's Space pans (Excalidraw's), and an editor's acts at
+ *  the keyboard's cursor (a wall's point), so neither pauses. */
+export const PAUSE_MODES: readonly ModeId[] = ["tokens", "notes", "sound"];
+
+/** Whether a tapped Space pauses: a plain Space in one of those modes. */
+export function pauseForKey(e: KeyLike, current: ModeId): boolean {
+  return e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && PAUSE_MODES.includes(current);
+}
+
 /** What becomes of a key on the board outside Desenho, where Excalidraw
  *  takes no key (ADR 0124 item 2): `pass` to whoever listens (the token's
  *  steps, ⌘Z, Space, Esc), `keep` from Excalidraw (Delete, Backspace and

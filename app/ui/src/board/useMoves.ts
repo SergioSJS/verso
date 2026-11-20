@@ -151,7 +151,9 @@ const centreIn = (e: { x: number; y: number; width: number; height: number }, s:
 const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && t.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']") !== null;
 
 export function useMoves({ api, host, scenes, elements, master, container, touched }: Deps): Moves {
-  const ms = useMemo(() => moveStrings(host.lang), [host.lang]);
+  // Solo play's pause speaks of no game master (answer B2, 2026-11-19).
+  const solo = host.pause?.solo?.() === true;
+  const ms = useMemo(() => moveStrings(host.lang, solo), [host.lang, solo]);
   const [paused, setPaused] = useState<ReadonlySet<string>>(new Set());
   const [said, setSaid] = useState({ text: "", n: 0 });
   const say = useCallback((text: string) => setSaid((s) => ({ text, n: s.n + 1 })), []);
@@ -175,6 +177,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
           if (was !== now.has(s.id)) say(now.has(s.id) ? ms.pausedSaid(s.name) : ms.resumedSaid(s.name));
         }
       }
+      pausedRef.current = now;
       setPaused(now);
     };
     void pause.list().then((l) => take(l, false));
@@ -215,8 +218,12 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     const on = !pausedRef.current.has(scene.id);
     void pause.set(scene.id, on).then((list) => {
       if (list === null) return say(ms.pauseFailed);
-      setPaused(new Set(list));
-      say(on ? ms.pausedSaid(scene.name) : ms.resumedSaid(scene.name));
+      // Solo play's own change is heard at once (scenePause.ts): said there.
+      const heard = pausedRef.current.has(scene.id) === on;
+      const now = new Set(list);
+      pausedRef.current = now;
+      setPaused(now);
+      if (!heard) say(on ? ms.pausedSaid(scene.name) : ms.resumedSaid(scene.name));
     });
   };
 

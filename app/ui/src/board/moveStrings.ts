@@ -34,6 +34,15 @@ const pt = {
   undoMasterTitle: "Desfaz o seu último passo: um movimento de token ou uma mudança no board",
   redo: "Refazer",
   redoTitle: "Refaz o movimento desfeito",
+  // Solo play (answer B2, 2026-11-19): nobody else at the table.
+  solo: {
+    pausedBannerMaster: "Cena pausada",
+    pauseTitle: "A cena fica pausada até você continuar: um teleporte para ela não leva o token, e as outras janelas desta pasta mostram a pausa.",
+    resumeTitle: "A cena continua",
+    pausedSaid: (name: string) => `A cena ${name} foi pausada.`,
+    resumedSaid: (name: string) => `A cena ${name} continua.`,
+    pausedThere: (scene: string) => `${scene} está pausada.`,
+  },
 };
 
 const en: typeof pt = {
@@ -64,12 +73,21 @@ const en: typeof pt = {
   undoMasterTitle: "Undoes your last step: a token move or a change to the board",
   redo: "Redo",
   redoTitle: "Redoes the move you undid",
+  solo: {
+    pausedBannerMaster: "Scene paused",
+    pauseTitle: "The scene stays paused until you go on: a teleport into it does not carry the token, and this folder's other windows show the pause.",
+    resumeTitle: "The scene goes on",
+    pausedSaid: (name) => `The scene ${name} is paused.`,
+    resumedSaid: (name) => `The scene ${name} goes on.`,
+    pausedThere: (scene) => `${scene} is paused.`,
+  },
 };
 
 export type MoveStrings = typeof pt;
 
-export function moveStrings(lang: string): MoveStrings {
-  return lang.toLowerCase().startsWith("pt") ? pt : en;
+export function moveStrings(lang: string, solo = false): MoveStrings {
+  const s = lang.toLowerCase().startsWith("pt") ? pt : en;
+  return solo ? { ...s, ...s.solo } : s;
 }
 
 /** What the window says of a refused move: `why` is the room's answer. */
@@ -83,5 +101,6 @@ export function refusedMoveLine(why: string, lang: string): string | null {
 /** Whether `text` is a refused move's line, in either language: the
  *  status bar's copy of it is put away with the notice. */
 export function isRefusedMoveLine(text: string): boolean {
-  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused || (text.endsWith(s.pausedThere("")) && text.length > s.pausedThere("").length));
+  const there = (f: (scene: string) => string): boolean => text.endsWith(f("")) && text.length > f("").length;
+  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused || there(s.pausedThere) || there(s.solo.pausedThere));
 }

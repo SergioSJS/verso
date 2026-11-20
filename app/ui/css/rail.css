@@ -151,3 +151,8 @@
    aside, as Excalidraw's bottom bar does, so its strip (a sheet on a
    phone) lies over nothing of theirs. */
 .excalidraw:has(> .board-grid-align) > :is(.board-rail, .board-sub, .board-edit-foot) { visibility: hidden; }
+/* The scene's pause on the rail (solo play's too, answer B2): a note at the
+   board's top middle, clear of the foot's line and of a phone's rows of
+   modes and tools; under the board's top tools (Excalidraw's toolbar in
+   Desenho, a tablet's wide island: railLayer.tsx measures them). */
+.excalidraw > .board-pause-note.is-railed { top: var(--rail-under, 3.5rem); bottom: auto; max-width: calc(100% - 7rem); }

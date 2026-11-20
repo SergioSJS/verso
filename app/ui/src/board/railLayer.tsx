@@ -35,7 +35,8 @@ import { moveFree } from "./moveFree";
 import { type PlayScene, rectOf } from "./play";
 import { bringAt } from "./ping";
 import { usePings } from "./pingLayer";
-import { type ModeId, type Offered, type Seat, boardKey, landing, modeForKey, pingForKey, railModes, rememberMode, rememberedMode } from "./railModel";
+import { type ModeId, type Offered, type Seat, boardKey, landing, modeForKey, pauseForKey, pingForKey, railModes, rememberMode, rememberedMode } from "./railModel";
+import { spaceTapped } from "./boardNav";
 import { type RailState } from "./railState";
 import { railStrings } from "./railStrings";
 import { ModeRail, SubColumn, type SubTool } from "./modeRail";
@@ -214,6 +215,15 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       });
       const bottom = Math.max(0, ...over.map((e) => e.getBoundingClientRect().bottom - box.top));
       root.style.setProperty("--rail-top", `${Math.round(Math.max(56, bottom + 8))}px`);
+      // And under whatever stands at the top's middle (Excalidraw's toolbar
+      // in Desenho): where the pause's note goes.
+      const mid = box.left + box.width / 2;
+      const middle = list.filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.height > 0 && r.left < mid + 180 && r.right > mid - 180 && r.top < box.top + box.height / 3 && r.height < box.height / 3 && getComputedStyle(e).visibility !== "hidden";
+      });
+      const under = Math.max(bottom, ...middle.map((e) => e.getBoundingClientRect().bottom - box.top));
+      root.style.setProperty("--rail-under", `${Math.round(Math.max(56, under + 8))}px`);
     };
     place();
     watch.observe(root);
@@ -234,8 +244,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       kids.disconnect();
       window.cancelAnimationFrame(frame);
       root.style.removeProperty("--rail-top");
+      root.style.removeProperty("--rail-under");
     };
-  }, [active]);
+  }, [active, mode]);
 
   // The pointer's last point over the board, for K.
   const point = useRef<{ x: number; y: number } | null>(null);
@@ -270,15 +281,29 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const v = view();
     if (bring && master && d.bringTo && v) d.bringTo(bringAt(v, at));
   };
+  /** The scene at the view's middle, else the first. */
+  const sceneInView = (): PlayScene | undefined => {
+    const v = view();
+    const mid = v ? { x: v.x + v.width / 2, y: v.y + v.height / 2 } : null;
+    return (mid ? sceneAt(scenes, mid) : null) ?? scenes[0];
+  };
   const selectedToken = d.selected && !d.selected.isDeleted && d.mv.movable(d.selected) ? d.selected : undefined;
 
   const select = (id: string | null): void => {
     api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
   };
 
+  // Space tapped: the game master pauses the scene in view, or it goes on
+  // (ADR 0124 item 8; solo play too, answer B2).
+  const pauseNow = master && d.mv.canPause
+    ? (): void => {
+        const sc = sceneInView();
+        if (sc) d.mv.togglePause(sc);
+      }
+    : null;
   // The keys, before Excalidraw's (it listens on the document).
-  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master });
-  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master };
+  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master, pauseNow });
+  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master, pauseNow };
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -299,6 +324,11 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         e.preventDefault();
         e.stopPropagation();
       };
+      if (k.pauseNow && spaceTapped(e) && pauseForKey(e, k.mode)) {
+        stop();
+        k.pauseNow();
+        return;
+      }
       const m = modeForKey(e, k.mode, k.modes);
       if (m) {
         stop();
@@ -349,14 +379,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       pointer={host.room ? (x, y, down) => host.room?.pointer(x, y, "pointer", down ? "down" : "up") : undefined}
     />
   );
-  const view0 = (): PlayScene | undefined => {
-    const v = view();
-    const mid = v ? { x: v.x + v.width / 2, y: v.y + v.height / 2 } : null;
-    return (mid ? sceneAt(scenes, mid) : null) ?? scenes[0];
-  };
   const tokenTools: SubTool[] = master
     ? [
-        ...(d.addToken ? [{ id: "add", label: rs.addToken, title: rs.addTokenTitle, run: () => { const sc = view0(); if (sc) d.addToken?.(sc); }, icon: "plus" as const, testId: "board-rail-add-token" }] : []),
+        ...(d.addToken ? [{ id: "add", label: rs.addToken, title: rs.addTokenTitle, run: () => { const sc = sceneInView(); if (sc) d.addToken?.(sc); }, icon: "plus" as const, testId: "board-rail-add-token" }] : []),
         { id: "free", label: rs.free, title: rs.freeTitle, run: () => moveFree.toggle(), pressed: free, d: ICO.walls, testId: "board-rail-free" },
       ]
     : [];

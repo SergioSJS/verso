@@ -46,6 +46,10 @@ const OWN = ".board-edit, .board-edit-balloon, .board-sub, [role='menu'], .board
 export const ZOOM: [number, number] = [0.1, 30];
 const HANDED = Symbol("handed");
 
+/** Whether a key is Space let go over a tool's layer with no pan made while
+ *  it was held: the layer's own Space (told on its release, below). */
+export const spaceTapped = (e: KeyboardEvent): boolean => e.key === " " && (e as unknown as Record<symbol, boolean>)[HANDED] === true;
+
 /** The event a second finger's tap on the ruler's layer is told as. */
 export const SECOND_TAP = "board-second-tap";
 /** A second finger that lifts within this, having moved no more than

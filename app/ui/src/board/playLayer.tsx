@@ -442,7 +442,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   // Out of Play ("Ver o board"), this window is where its bar's scene is.
   const looking = (scenes.find((x) => x.id === nearId) ?? scenes[0])?.id ?? null;
   const wh = useWhere({ host, scenes, elements, open: shown?.id ?? null, looking, master, windowed: windowed !== null, movable: mv.movable, land: landAt, view: playView, container });
-  const player = !windowed && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true;
+  const player = !windowed && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true && host.pause.solo?.() !== true;
   useEffect(() => {
     // On the mode rail she lands on the board, in Tokens mode (ADR 0124 item 6).
     if (!player || left.current || open || scenes.length === 0 || wh.waiting() || rail?.on) return;
@@ -806,6 +806,15 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     return out;
   };
 
+  const pauseNote =
+    pausedNames.length > 0 && !shown ? (
+      <p className={`board-pause-note${narrowPane ? " is-narrow" : ""}${railed.active ? " is-railed" : ""}`} data-testid="board-pause-note">
+        <BoardIcon d={ICO.pause} />
+        <span>
+          {mv.canPause ? mv.ms.pausedBannerMaster : mv.ms.pausedBanner}: {pausedNames.join(", ")}
+        </span>
+      </p>
+    ) : null;
   const dialog = (
     <>
       {shown && (
@@ -844,14 +853,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
           <p>{ps.waiting}</p>
         </div>
       )}
-      {pausedNames.length > 0 && !shown && (
-        <p className={`board-pause-note${narrowPane ? " is-narrow" : ""}`} data-testid="board-pause-note">
-          <BoardIcon d={ICO.pause} />
-          <span>
-            {mv.canPause ? mv.ms.pausedBannerMaster : mv.ms.pausedBanner}: {pausedNames.join(", ")}
-          </span>
-        </p>
-      )}
+      {!railed.active && pauseNote}
       {!shown && (
         <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
       )}
@@ -895,7 +897,17 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       </div>
     </>
   );
-  return { tools, dialog, panel, verbs, playing: shown !== undefined, bar, layer: railed.layer };
+  // On the rail the note stands at the board's top, inside its canvas,
+  // clear of the rail's foot line and its phone rows (pause B2's layout).
+  const layer = railed.active ? (
+    <>
+      {railed.layer}
+      {pauseNote}
+    </>
+  ) : (
+    railed.layer
+  );
+  return { tools, dialog, panel, verbs, playing: shown !== undefined, bar, layer };
 }
 
 /** No rail (a board without the board's own state, as in a test). */
