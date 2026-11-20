@@ -1003,6 +1003,79 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    mirror rules (1)–(3): the players are served by the core; at a table
    the game master's fog mode shows the server's union.
 
+   **As built after the gate of 2026-11-19 (d).** *A token a few pixels
+   wide* (I-A: the pantano, grid 10, at 50 %, a token 5 px on the screen,
+   its 2.5 px ring a grey dot and its 2.5 px box a solid accent square):
+   the picture stays visible at any zoom. The ring's width follows the
+   token's side on the screen (`token.css`, `--tok-s`): 2.5 px from 16 px
+   up, thinning to 1 px below; the selected box goes outside the cell
+   below 16 px (`--box-o`), never deeper into the face than the ring. A
+   token's card slot is not cut (`cards.tsx`, `is-token`), so the box
+   outside is seen. *The face is the cell on the board* (I-B: a 10-unit
+   token's face covered its stroke, 13 units over 10, and the box, the
+   cell, cut across the portrait): a token's stroke is transparent, so
+   its face is laid at its element's box, as in Jogar; its plate under
+   the cell. *The face laid out at the size it is seen* when that is
+   larger than its 96 px (`tokenFaceBox.tsx` `faceSide`): WebKit draws a
+   moving layer from its pixels as laid out, and a portrait stretched
+   from 96 px was coarse mid-drag. Canaries: e2e `board-token-small`
+   (painted pixels: the picture in the middle of a 5 and a 12 px token,
+   selected or not, the box in the theme's accent, board and Jogar, light
+   and dark; the face over the cell at 300 and 1800 %; the face's layout
+   width), both engines, failed first.
+
+   *The HUD* (I-C, the maintainer's B3 of 2026-11-19 applied: where there
+   is no room the buttons go over a neighbouring token, never to the
+   strip at the foot for that). In Jogar at 50 % Bia's plate, wider than
+   her, moved her left column out past it, and her ⋯, over Ana 2, went
+   left at that column's first place, over the eye and the note
+   (`panelPlace.ts`). A column moved to the other side now goes beyond the
+   other column where it stands and past its own plate, and only where
+   that place is clear of the neighbours, the other column and the plate;
+   else it stays, over the neighbour. With tokens on every side, the
+   columns stay round the token; a pill with no clear place stays where it
+   was. The strip remains only where the ring does not fit in the pane.
+   The board's HUD now keeps clear of its token's own plate as Jogar's
+   did (`tokenPanel.tsx` `boardPlate`; c-12x: a note button touched
+   "Esqueleto"). Canaries: `test/tokenHud.test.mjs` (the gate's layout,
+   tokens on every side), e2e `board-hud-neighbours` (no part over
+   another, none within 3 px of the plate, board and Jogar at 50 and
+   100 %), failed first.
+
+   *The wheel on the plain board* (I-D): the decided model ("como Figma",
+   2026-11-18; "a roda do mouse deveria dar zoom") on the whole board that
+   holds a scene, over its drawing (Excalidraw's canvas and the cards),
+   not only over a table tool's layer (`boardNav.ts` `onDrawing`,
+   `holdsScene`): a mouse's notch zooms about the pointer (`wheelSense`,
+   the system's word), two fingers pan, a pinch and Ctrl or ⌘ zoom. A
+   board with no scene keeps Excalidraw's own wheel; an entered card
+   keeps its scroll. Canary: e2e `board-wheel-notch` (a notch ×1.1 about
+   the pointer, fingers pan; a board with no scene pans), failed first.
+
+   *Handles* (I-E): a selection of tokens alone shows only their boxes.
+   Excalidraw draws its resize and rotate handles filled white, stroked
+   in the selection colour (already transparent for tokens alone); on its
+   interactive canvas a fill made under that transparent stroke is not
+   drawn (`tokenSelection.ts` `quietHandles`). Canary: e2e
+   `board-token-handles` (the painted pixels of Excalidraw's selection
+   layer round two tokens: none; a token with a card: its handles),
+   failed first.
+
+   *Minor items.* Esc lets a selected token go on the board
+   (`useMoves.ts`, a selection of tokens alone) and in Jogar wherever the
+   focus is (`playView.tsx`: the gate clicked the window's tab strip
+   first). A held token is drawn above the walls, the grid and the sight's
+   shade: on the board its face drawn again in a layer over the scene's
+   canvas while it is dragged (`cards.tsx`, `tokenSelection.ts`
+   `heldTokens`); in Jogar the tokens' world lifted over the walls'
+   canvas while one is held (`sceneplay.css` `is-holding`; the other
+   tokens with it for that moment). A token of the wrong size let go by
+   a drag on the board is set down about the pointer, so in the cell
+   under it (`tokenFit.ts` `dropCentre`). Canaries: e2e
+   `board-token-escape`, `board-token-held` (painted pixels across the
+   held token's middle, over a wall), `test/tokenFit.test.mjs`, failed
+   first.
+
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
    permissões restritas, não faz sentido ficar tudo liberado; o objetivo é
