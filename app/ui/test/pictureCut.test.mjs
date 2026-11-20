@@ -107,13 +107,19 @@ describe("pictureCut", () => {
 });
 
 describe("a token's face", () => {
-  test("laid out at 96 px whatever its units, scaled to its box", () => {
-    for (const [w, h, z] of [[13, 13, 16], [13, 13, 1], [73, 73, 1], [146, 73, 3]]) {
+  // Laid out at 96 px whatever its units; seen larger (the board zoomed
+  // in), laid out at the size it is seen and never scaled up (e06d1b6a,
+  // the gate of 2026-11-19 (d): a portrait stretched from 96 px was
+  // coarse while it was dragged in WebKit).
+  test("laid out at 96 px whatever its units, at the size it is seen when larger, scaled to its box", () => {
+    for (const [w, h, z] of [[13, 13, 16], [13, 13, 1], [73, 73, 1], [146, 73, 3], [10, 10, 0.5]]) {
       const s = f.faceStyle(w, h, z);
-      assert.equal(s.width, `${f.TOKEN_FACE}px`);
-      close(parseFloat(s.height), (f.TOKEN_FACE * h) / w);
+      const side = Math.max(f.TOKEN_FACE, w * z);
+      assert.equal(s.width, `${side}px`);
+      close(parseFloat(s.height), (side * h) / w);
+      assert.ok(Number(/scale\(([^)]+)\)/.exec(s.transform)[1]) <= 1 + 1e-9, "never scaled up");
       const k = Number(/scale\(([^)]+)\)/.exec(s.transform)[1]);
-      close(k * f.TOKEN_FACE, w * z, 1e-9);
+      close(k * side, w * z, 1e-9);
       close(k * parseFloat(s.height), h * z, 1e-9);
     }
   });
