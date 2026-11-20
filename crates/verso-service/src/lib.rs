@@ -80,12 +80,22 @@ pub struct Session {
 pub struct Opened {
     session: Session,
     missed: Arc<AtomicBool>,
+    /// The system would not list the folder itself (permission denied):
+    /// on a Mac, its privacy settings for the folder's place.
+    refused: bool,
 }
 
 impl Opened {
     #[must_use]
     pub fn info(&self) -> &FolderInfo {
         &self.session.info
+    }
+
+    /// Whether the system refused to list the folder itself, so that it
+    /// opened empty: the host says why, in the user's words.
+    #[must_use]
+    pub fn refused(&self) -> bool {
+        self.refused
     }
 }
 
@@ -136,6 +146,15 @@ pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// A core error as the contract says it.
+/// Whether the walk was refused the folder itself: permission denied on
+/// its root (on a Mac, its privacy settings for the folder's place).
+fn refused_listing(problems: &[verso_core::WalkProblem]) -> bool {
+    let denied = std::io::ErrorKind::PermissionDenied.to_string();
+    problems.iter().any(|p| {
+        matches!(p, verso_core::WalkProblem::Io { path, kind, .. } if path.is_empty() && *kind == denied)
+    })
+}
+
 #[must_use]
 pub fn convert(e: CoreError) -> ContractError {
     let kind = match &e {
@@ -365,6 +384,7 @@ impl Service {
             late_outside_changes,
         };
         info.index.unwatched.clone_from(&unwatched);
+        let refused = refused_listing(&report.problems);
         Ok(Opened {
             session: Session {
                 workspace,
@@ -373,6 +393,7 @@ impl Service {
                 _watch: watch,
             },
             missed,
+            refused,
         })
     }
 

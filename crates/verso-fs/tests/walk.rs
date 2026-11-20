@@ -428,3 +428,34 @@ fn hidden_and_ignored_paths_have_no_handle() {
     // An ignore entry that leaves the folder is an error at open time.
     assert!(Root::open(dir.path(), vec![PathBuf::from("../x")]).is_err());
 }
+
+/// `may_list` reads a directory's first entry and nothing else: an empty one
+/// and a full one may be listed, a missing one is not found, one without
+/// permission is refused (what macOS answers for a folder of Documents the
+/// person did not allow; ADR 0051, as built 2026-11-20).
+#[test]
+fn may_list_says_whether_the_system_lets_a_folder_be_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    verso_fs::may_list(dir.path()).unwrap();
+    fs::write(dir.path().join("a.md"), "x").unwrap();
+    verso_fs::may_list(dir.path()).unwrap();
+    let gone = verso_fs::may_list(&dir.path().join("none")).unwrap_err();
+    assert_eq!(gone.kind(), std::io::ErrorKind::NotFound);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let shut = dir.path().join("shut");
+        fs::create_dir(&shut).unwrap();
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).unwrap();
+        // Root lists it anyway (a container's CI): nothing to see there.
+        let listed = fs::read_dir(&shut).is_ok();
+        let said = verso_fs::may_list(&shut);
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).unwrap();
+        if !listed {
+            assert_eq!(
+                said.unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied
+            );
+        }
+    }
+}

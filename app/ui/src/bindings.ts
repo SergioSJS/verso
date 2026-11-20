@@ -3443,6 +3443,31 @@ export type FolderLayer = {
 };
 
 /**
+ *  What the host says of a folder being opened whose first read waits on,
+ *  or was refused by, the system's privacy settings (event
+ *  `folder-permission`; on a Mac, Desktop, Documents, Downloads, iCloud Drive
+ *  and other volumes ask the person first). `window` is the label of the
+ *  window opening it: every window hears the event. No path crosses (ADR
+ *  0026 rule 4).
+ */
+export type FolderPermission = {
+	window: string,
+	state: FolderPermissionState,
+};
+
+export type FolderPermissionState = 
+/**
+ *  No answer yet after a moment: the system is likely asking the
+ *  person whether Verso may read the folder.
+ */
+"waiting" | 
+/**
+ *  The system would not let Verso read the folder: the person allows
+ *  it in the system's settings and opens the folder again.
+ */
+"refused";
+
+/**
  *  A folder at 90 % of its quota or more (event `folder-quota`, ADR 0077
  *  item 5, ADR 0084 item 7): pushed by the server after a write, to the
  *  windows on the server's folder and to a device that syncs a folder of

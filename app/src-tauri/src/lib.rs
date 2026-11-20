@@ -57,6 +57,7 @@ mod discover;
 mod dns;
 mod files;
 mod focuses;
+mod folder_access;
 mod folder_bin;
 mod folder_layer;
 mod framing;
@@ -356,16 +357,27 @@ async fn install<R: tauri::Runtime>(
     window: &tauri::Window<R>,
     open: impl FnOnce(Option<&Path>) -> Result<Workspace, CoreError> + Send + 'static,
 ) -> Result<FolderInfo, ContractError> {
+    install_at(app, window, None, open).await
+}
+
+/// [`install`], for the folder at `at`: a first read that waits on, or is
+/// refused by, macOS's privacy settings is told to the window
+/// (`folder_access`).
+async fn install_at<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::Window<R>,
+    at: Option<PathBuf>,
+    open: impl FnOnce(Option<&Path>) -> Result<Workspace, CoreError> + Send + 'static,
+) -> Result<FolderInfo, ContractError> {
     // Until its folder is installed, this window is not empty for a folder
     // handed by a second launch (`folder_handed`), though no session names
     // it yet — whatever opens it: the command line's folder, the picker, a
     // reopened one. Unmarked on every way out.
     let _opening = Opening::mark(app, window.label());
     let service = Arc::clone(&app.state::<App>().service);
-    let opener = window.label().to_owned();
-    let opened = tauri::async_runtime::spawn_blocking(move || service.open(&opener, open))
+    let opened = folder_access::open(app, window.label(), service, at, open)
         .await
-        .map_err(|e| failed(e.to_string()))??;
+        .map_err(failed)??;
     may_switch(app, window)?;
     // A window that showed a server's folder shows this computer's now.
     remote::release(app, window.label());
@@ -413,9 +425,12 @@ async fn pick_folder<R: tauri::Runtime>(
     let Some(path) = mobile::pick_folder(&app, &window).await? else {
         return Ok(None);
     };
-    install(&app, &window, move |config| Workspace::open(&path, config))
-        .await
-        .map(Some)
+    let at = Some(path.clone());
+    install_at(&app, &window, at, move |config| {
+        Workspace::open(&path, config)
+    })
+    .await
+    .map(Some)
 }
 
 /// Open again a folder opened before, by the key `FolderInfo` carried:
@@ -430,7 +445,11 @@ async fn reopen_folder<R: tauri::Runtime>(
     key: String,
 ) -> Result<FolderInfo, ContractError> {
     may_switch(&app, &window)?;
-    install(&app, &window, move |config| Workspace::reopen(&key, config)).await
+    let at = Workspace::folder_of(&key, app.state::<App>().service.config()).ok();
+    install_at(&app, &window, at, move |config| {
+        Workspace::reopen(&key, config)
+    })
+    .await
 }
 
 /// Open, once, what was handed to the app — a folder named on the command
@@ -473,9 +492,12 @@ async fn open_initial<R: tauri::Runtime>(
         lock(&app.state::<App>().opening).remove(window.label());
         return Ok(None);
     };
-    install(&app, &window, move |config| Workspace::open(&path, config))
-        .await
-        .map(|info| Some(Opened::Folder(info)))
+    let at = Some(path.clone());
+    install_at(&app, &window, at, move |config| {
+        Workspace::open(&path, config)
+    })
+    .await
+    .map(|info| Some(Opened::Folder(info)))
 }
 
 /// The app's version and the commit it was built from (ADR 0051), for the
@@ -986,6 +1008,7 @@ macro_rules! commands_for {
             .typ::<verso_contract::FilesOver>()
             .typ::<UpdateProgress>()
             .typ::<IndexProgress>()
+            .typ::<verso_contract::FolderPermission>()
             .typ::<CollabUpdate>()
             .typ::<CollabState>()
             .typ::<CollabRoll>()

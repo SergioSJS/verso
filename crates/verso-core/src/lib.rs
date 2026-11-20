@@ -982,6 +982,24 @@ impl Workspace {
     /// issues ([`CoreError::InvalidKey`]), and which names nothing when no
     /// sidecar carries it or its folder is gone ([`CoreError::UnknownFolder`]).
     pub fn reopen(key: &str, config: Option<&Path>) -> Result<Self, CoreError> {
+        let config = match config {
+            Some(dir) => dir.to_path_buf(),
+            None => config_dir()?,
+        };
+        let folder = Self::folder_of(key, Some(&config))?;
+        match Self::open(&folder, Some(&config)) {
+            Err(CoreError::Folder(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+                Err(CoreError::UnknownFolder)
+            }
+            other => other,
+        }
+    }
+
+    /// The folder a key names, as its index's sidecar records it — what
+    /// [`Workspace::reopen`] opens — without opening it: for the host,
+    /// which says when the first read of a folder waits on the system's
+    /// permission. It never crosses the contract (rule 4).
+    pub fn folder_of(key: &str, config: Option<&Path>) -> Result<PathBuf, CoreError> {
         if !well_formed_key(key) {
             return Err(CoreError::InvalidKey);
         }
@@ -996,12 +1014,7 @@ impl Workspace {
         if key_for(&sidecar.folder) != key {
             return Err(CoreError::UnknownFolder);
         }
-        match Self::open(&sidecar.folder, Some(&config)) {
-            Err(CoreError::Folder(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-                Err(CoreError::UnknownFolder)
-            }
-            other => other,
-        }
+        Ok(sidecar.folder)
     }
 
     /// The folder, absolute and normalized: for the CLI, which prints it
