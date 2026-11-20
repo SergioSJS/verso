@@ -170,10 +170,10 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const sw = (id: string, t: Toggle | undefined, look: { icon?: IconName; d?: string }, testId: string, alert = false): void => {
     if (t) entries.push({ id, group: "toggles", ...look, label: t.label, desc: t.title, run: t.run, pressed: t.on, alert, testId });
   };
-  // On the mode rail (ADR 0124 item 5): Modo névoa, the walls shown, Pausar.
-  if (p.railed) sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);
+  // Modo névoa, the walls shown, Pausar (ADR 0124 item 5): the rail's order,
+  // with the rail off too (QA of 2026-11-20, F13).
+  sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);
   sw("seen", p.seen, { d: p.seen?.on ? ICO.doors : ICO.doorsOff }, play ? "board-play-walls" : "board-scene-bar-walls");
-  if (!p.railed) sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);
   sw("pause", p.pause, { d: ICO.pause }, `${pre}-pause`, true);
   if (p.mine) entries.push({ id: "mine", group: "session", d: ICO.bring, label: p.mine.label, desc: p.mine.title, run: p.mine.run, testId: "board-play-mine" });
   if (p.undo) entries.push({ id: "undo", group: "session", icon: "undo", label: p.undo.label, desc: p.undo.title, run: p.undo.run, disabled: p.undo.off, testId: "board-play-undo" });

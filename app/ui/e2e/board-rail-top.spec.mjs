@@ -101,6 +101,16 @@ test("one scene: the chip still names it and holds its acts", async ({ app, page
   await expect(chipMenu(page).getByTestId("board-scene-bar-scene-settings")).toBeVisible();
 });
 
+// QA of 2026-11-20 (F13): with the rail off, the old bar read paredes ·
+// Modo névoa · Pausar; the rail's order is Modo névoa · paredes · Pausar.
+test("the rail off: the bar's switches in the rail's order", async ({ app, page }) => {
+  const board = boardOf();
+  board.nodes[0].verso.scene.vision = {};
+  await furnish(app, { board, rail: false });
+  const toggles = await page.getByTestId("board-scene-bar").locator("[data-group='toggles']").evaluateAll((bs) => bs.map((b) => b.dataset.testid));
+  expect(toggles).toEqual(["board-scene-bar-fog-mode", "board-scene-bar-walls", "board-scene-bar-pause"]);
+});
+
 test("a player's bar: the chip with the scenes only, Desfazer and ⋯", async ({ app, page }) => {
   await furnish(app, { seat: "player", board: boardOf({ two: true }) });
   const got = await entries(page, "board-scene-bar-player");
