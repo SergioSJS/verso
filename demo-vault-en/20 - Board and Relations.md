@@ -172,6 +172,17 @@ At a table on a UniVerso, each player can see **only what their tokens see**: wa
 7. **In Play**, a click on a token shows its sight right there, with nothing written over it. If the status line says it **sees nothing**, check the range in the token's Settings. **Fog mode** is on the same bar, in the same place.
 8. **Who sees through this token**, in the token's **Settings**: *Who edits the note* (the default), *Every player at the table*, *Chosen players* (tick each) or *Only the game master*; and **This token gives sight**, with its range (turning it on again gives 12 squares). Whoever is not in the list is never sent what that token sees.
 
+### Lighting
+
+In a scene with **Token vision**, darkness hides too: in a dark place each player sees **only what her token sees lit**. The server works it out (or this computer, in solo play); a player is never sent a light, where it is, its radius or its colour, nor how dark the scene is — only what she sees.
+
+1. **The scene's darkness**: on the mode rail, **Lighting** (the sun, after **Teleport**). The column beside it starts with **Daylight · Dim · Dark**, for the scene of the light picked or the one in the middle of the view. **Daylight** (the default) and **Dim** show everything in sight, as before; **Dark** shows only what is lit or within the token's **darkvision**.
+2. **Put a light**: click (tap) in the scene; the light goes to the cell's centre when the grid snaps, as a **torch** to start: **bright light** of 20 ft and **dim light** of 40 (on a 5-foot grid; 4 and 8 cells on any grid). It is drawn as an **amber disc with a sun**, and, while **Lighting** is open, its two radii: the bright light filled, the dim light fainter with a dashed edge.
+3. **Adjust**: click a light to pick it; in its balloon, **Bright light** and **Dim light** in the grid's units, its **Colour** (or **No colour**) and **Remove**. Drag the light to move it (written when you let go). With the keyboard: the arrows move the crosshair, **Enter** puts or picks, **Delete** removes, **Esc** lets go. Each change is one step of undo.
+4. **Walls**: those that block light (**Sight and light**, the default, and **Light only**) stop it; **Sight only** and **Movement only** do not. Through a **Light only** wall a token sees what another light lights beyond it.
+5. **A token's light** (a torch, a lantern): in the token's dialog, **Light it carries**, its bright and dim light; it goes with the token. **Darkvision**, in the same dialog: within that distance the token sees with no light (never past its sight's range). A player is never sent a token's light or darkvision.
+6. **You see as the player does**: **Fog mode** on shows the party's fog with the darkness; a token picked shows **exactly** what its player sees, lit or not. What a player saw by day and is dark now stays **explored** (dimmed): the map, never a token.
+
 ### Teleports
 
 A **teleport** links two points: a token that **ends its move** on a point arrives at the other. In **Prepare**, choose **Teleport** on the scene bar (one tool at a time).

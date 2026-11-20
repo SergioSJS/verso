@@ -2088,3 +2088,12 @@ Built and tested in Docker (the harness in chromium at the desktop and at 390 ×
 3. **The picker on a phone** (A, unticked): *Outro quadro…* opens whole on the maintainer's phone; the three lists take a tap.
 4. **VoiceOver** (A, unticked): the picker's three lists are read with their labels; *Agora leva a Torre, só ida.* is said.
 
+
+## Dynamic lighting (lesson 20, ADR 0121 item 11, T13, 2026-11-20)
+
+Built and tested in Docker (the harness in chromium and WebKit at the desktop and at 390 × 844, light and dark; a real `verso serve` with a player); what only a device or a person shows:
+
+1. **The cost on the 1-core VM 107 and the maintainer's phone** (A, unticked): a dark scene of the size of a real map (a Dungeondraft export, 20–40 lights) with four players moving: no lag felt on a move or a door. The core measures under 0.1 ms a move on the Mac (ADR 0121 T13 *Measured*); the VM and the phone are the budget the ADR names.
+2. **A table across devices, the server deployed first** (A, unticked): the game master makes a scene dark and moves a torch; a player's phone and her TV show only what her token sees lit, the floor going dark as the torch leaves it.
+3. **The rail's Iluminação on the phone** (A, unticked): behind the bar's ⋯ (seven modes and ⋯ at 390 px); the balloon's number fields take the phone's decimal keyboard.
+4. **VoiceOver** (A, unticked): the level's three buttons are read with their names and pressed state; *Luz posta em Cripta.* and *Cripta: escuro.* are said.

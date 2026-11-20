@@ -172,6 +172,17 @@ Numa mesa de um UniVerso, cada jogador pode ver **só o que os tokens dele veem*
 7. **Em Jogar**, clicar num token mostra a visão dele ali mesmo, sem nada escrito por cima. Se a linha de status disser que ele **não vê nada**, confira o alcance nos Ajustes do token. O **Modo névoa** está na mesma barra, no mesmo lugar.
 8. **Quem vê por este token**, nos **Ajustes** do token: *Quem edita a nota* (o padrão), *Todos os jogadores da mesa*, *Jogadores escolhidos* (marque cada um) ou *Só o mestre*; e **Este token dá visão**, com o alcance (ligar de novo dá 12 quadrados). Quem não está na lista nunca recebe o que esse token vê.
 
+### Iluminação
+
+Numa cena com **Visão dos tokens**, a escuridão também esconde: num lugar escuro cada jogador vê **só o que o token dele vê iluminado**. Quem calcula é o servidor (ou este computador, no jogo solo); o jogador nunca recebe uma luz, onde ela está, o raio ou a cor dela, nem o quanto a cena é escura — só o que ele vê.
+
+1. **A escuridão da cena**: no trilho de modos, **Iluminação** (o sol, depois de **Teleporte**). A coluna ao lado começa com **Dia · Penumbra · Escuro**, para a cena da luz escolhida ou a do meio da tela. **Dia** (o padrão) e **Penumbra** mostram tudo o que está à vista, como antes; **Escuro** mostra só o que está iluminado ou ao alcance da **visão no escuro** do token.
+2. **Pôr uma luz**: clique (toque) na cena; a luz vai para o centro da célula, se a grade encaixa, já como uma **tocha**: **luz forte** de 20 pés e **penumbra** de 40 (numa grade de 5 pés; 4 e 8 casas em qualquer grade). Ela aparece como um **disco âmbar com um sol**, e, com **Iluminação** aberta, os dois raios: a luz forte cheia, a penumbra mais fraca com a borda tracejada.
+3. **Ajustar**: clique numa luz para escolhê-la; no balão dela, **Luz forte** e **Penumbra** nas unidades da grade, a **Cor** (ou **Sem cor**) e **Remover**. Arraste a luz para movê-la (é gravada quando você solta). Pelo teclado: setas movem a mira, **Enter** põe ou escolhe, **Delete** remove, **Esc** solta. Cada mudança é um passo do desfazer.
+4. **Paredes**: as que bloqueiam luz (**Visão e luz**, o padrão, e **Só luz**) param a luz; as de **Só visão** e **Só movimento** não. Uma parede **Só luz** deixa ver através dela o que outra luz ilumina do outro lado.
+5. **A luz de um token** (uma tocha, uma lanterna): no diálogo do token, **Luz que carrega**, a luz forte e a penumbra; ela anda com ele. **Visão no escuro**, no mesmo diálogo: até essa distância o token vê sem luz (nunca além do alcance da visão dele). Um jogador nunca recebe a luz nem a visão no escuro de um token.
+6. **Você vê como o jogador**: o **Modo névoa** ligado mostra a névoa do grupo já com a escuridão; um token escolhido mostra **exatamente** o que o jogador dele vê, iluminado ou não. O que um jogador já viu de dia e ficou escuro continua **explorado** (escurecido): o mapa, nunca um token.
+
 ### Teleportes
 
 Um **teleporte** liga dois pontos: um token que **termina o movimento** num ponto chega ao outro. Em **Preparar**, escolha **Teleporte** na barra da cena (uma ferramenta de cada vez).
