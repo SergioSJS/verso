@@ -178,4 +178,3 @@ for (const size of [null, { width: 390, height: 844 }])
           expect((await nodeOf(app, "t-ana")).verso.token.vision).toEqual({ darkvision: 60 });
         });
     });
-    });
