@@ -217,12 +217,22 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     };
     place();
     watch.observe(root);
-    const ui = root.querySelector(".layer-ui__wrapper");
-    const kids = new MutationObserver(() => place());
-    if (ui) kids.observe(ui, { childList: true, subtree: true });
+    // Any part added later, wherever Excalidraw puts it (its top-right
+    // island may come after the rail, outside its UI wrapper): read once a
+    // frame at most.
+    let frame = 0;
+    const kids = new MutationObserver(() => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        place();
+      });
+    });
+    kids.observe(root, { childList: true, subtree: true });
     return () => {
       watch.disconnect();
       kids.disconnect();
+      window.cancelAnimationFrame(frame);
       root.style.removeProperty("--rail-top");
     };
   }, [active]);
