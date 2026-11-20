@@ -312,3 +312,101 @@ test.describe("on a phone", () => {
     await shoot(page, info, "rail-07-phone-walls");
   });
 });
+
+/** Two boxes overlap (by more than a pixel). */
+const overlap = (a, b) => a && b && a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
+/** `a` lies inside `b` (within a pixel). */
+const inside = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1;
+
+/** The rail at one size (the maintainer, 2026-11-19: "TEM QUE TER
+ *  RESPONSIVIDADE"): the same order, nothing cut off or over anything. */
+async function railAtThisSize(app, page, info, tag) {
+  await furnish(app);
+  const name = `rail-L-${info.project.name}-${tag}`;
+  const shotL = async (what) => {
+    if (OUT) await page.screenshot({ path: `${OUT}/${name}-${what}.png` });
+  };
+  const canvas = await page.locator(".board-canvas").boundingBox();
+  const rail = page.getByTestId("board-rail");
+  const r = await rail.boundingBox();
+  expect(inside(r, canvas), "the rail inside the board").toBe(true);
+  expect(await modes(page)).toEqual(MODES);
+  for (const b of await rail.locator(":scope > .board-rail-btn").all()) {
+    const box = await b.boundingBox();
+    expect(inside(box, r)).toBe(true);
+  }
+  // The top bar: one row, nothing cut, never over the rail.
+  const bar = page.getByTestId("board-scene-bar");
+  const bb = await bar.boundingBox();
+  expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  expect(overlap(bb, r)).toBe(false);
+  // Tokens' sub-column and the line at the foot: beside the rail, never over it.
+  const sub = await page.getByTestId("board-rail-sub").boundingBox();
+  expect(inside(sub, canvas)).toBe(true);
+  expect(overlap(sub, r), "the sub-column over the rail").toBe(false);
+  const foot = await page.locator(".board-edit-foot").first().boundingBox();
+  if (foot) {
+    expect(overlap(foot, r), "the foot's line over the rail").toBe(false);
+    expect(inside(foot, canvas)).toBe(true);
+  }
+  await shotL("tokens");
+  // A token's buttons: the right button, or a second tap on a finger.
+  const at = await app.centerOf("t1");
+  if (info.project.use.hasTouch) {
+    await page.touchscreen.tap(at.x, at.y);
+    await page.waitForTimeout(500);
+    await page.touchscreen.tap(at.x, at.y);
+  } else {
+    await page.mouse.click(at.x, at.y);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+  }
+  await expect(page.getByTestId("board-token-panel")).toBeVisible();
+  const hud = await page.getByTestId("board-token-panel").boundingBox();
+  expect(overlap(hud, r), "the token's buttons over the rail").toBe(false);
+  await shotL("hud");
+  // A ping, by K at the token.
+  await page.getByTestId("board-tokens-mode").focus();
+  await page.keyboard.press("k");
+  await expect(page.getByTestId("board-ping")).toHaveCount(1);
+  await shotL("ping");
+  // Walls: its controls beside the rail (or a row above it), nothing cut.
+  await page.getByTestId("board-rail-walls").click();
+  await expect(page.getByTestId("board-rail-walls")).toHaveAttribute("aria-pressed", "true");
+  const ws = await page.getByTestId("board-rail-sub").boundingBox();
+  expect(inside(ws, canvas), "the walls' controls inside the board").toBe(true);
+  expect(overlap(ws, await rail.boundingBox()), "the walls' controls over the rail").toBe(false);
+  const wf = await page.locator(".board-edit-foot").first().boundingBox();
+  if (wf) expect(overlap(wf, ws), "the walls' line over its controls").toBe(false);
+  // The board's top-right tools (two rows on a tablet with a token selected) never cover the rail nor its column.
+  await page.waitForTimeout(200);
+  for (const isl of await page.locator(".excalidraw .Island").all()) {
+    if (!(await isl.isVisible())) continue;
+    const ib = await isl.boundingBox();
+    expect(overlap(ib, await rail.boundingBox()), "the top-right tools over the rail").toBe(false);
+    expect(overlap(ib, await page.getByTestId("board-rail-sub").boundingBox()), "the top-right tools over the walls' controls").toBe(false);
+  }
+  await shotL("walls");
+  // Desenho: Excalidraw's own toolbar, never under the rail.
+  await page.getByTestId("board-rail-draw").click();
+  const tools = page.locator(".excalidraw .App-menu_top .shapes-section, .excalidraw .App-bottom-bar .App-toolbar").first();
+  await expect(tools).toBeVisible();
+  expect(overlap(await tools.boundingBox(), await rail.boundingBox()), "Excalidraw's toolbar under the rail").toBe(false);
+  await shotL("draw");
+}
+
+test("@layout the rail at this size: the same order, nothing cut off or overlapping", async ({ app, page }, info) => {
+  await railAtThisSize(app, page, info, "own");
+});
+
+for (const [w, h] of [
+  [1024, 700],
+  [1920, 1080],
+]) {
+  test.describe(`at ${w} × ${h}`, () => {
+    test.use({ viewport: { width: w, height: h } });
+    test("the rail at a desktop's width: the same order, nothing cut off or overlapping", async ({ app, page }, info) => {
+      test.skip(!["chromium", "webkit"].includes(info.project.name), "the desktop projects");
+      await railAtThisSize(app, page, info, `${w}x${h}`);
+    });
+  });
+}

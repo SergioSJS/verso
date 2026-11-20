@@ -12,7 +12,7 @@
 
 import { type JSX, type RefObject, useEffect, useRef, useState } from "react";
 import { type PlayScene } from "./play";
-import { PingsSeen, type Shown } from "./ping";
+import { PING, PingsSeen, type Shown } from "./ping";
 import { type RailStrings } from "./railStrings";
 import { type ViewNow } from "./sceneDraw";
 import { type BoardHost } from "./types";
@@ -35,7 +35,12 @@ export function usePings({ host, rs, scenes, live, watch }: Deps): { layer: JSX.
   const scenesRef = useRef(scenes);
   scenesRef.current = scenes;
   const names = useRef(new Map<string, string>());
-  const refresh = (): void => setShown(seen.current.live(performance.now()));
+  // Each ping shown is looked at again once its time is up, whatever else
+  // runs (a timer of its own: the interval below may be put off).
+  const refresh = (): void => {
+    setShown(seen.current.live(performance.now()));
+    window.setTimeout(() => setShown(seen.current.live(performance.now())), PING.showMs + 60);
+  };
 
   // The others' pings, as the room tells them; one already there is old.
   useEffect(() => {

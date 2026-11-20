@@ -193,6 +193,40 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     };
   }, [active, mode]);
 
+  // The rail and the sub-columns start under the board's top-right tools,
+  // wherever they end (one row or two, with a selection's actions): never
+  // under them, at any size (the maintainer, 2026-11-19: responsiveness).
+  useEffect(() => {
+    if (!active) return;
+    const root = d.container?.current?.querySelector<HTMLElement>(".excalidraw");
+    if (!root) return;
+    const parts = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>(".layer-ui__wrapper__top-right > *, .excalidraw-ui-top-right > *, .layer-ui__wrapper .Island, .App-top-bar .Island"));
+    const watch = new ResizeObserver(() => place());
+    const seen = new Set<HTMLElement>();
+    const place = (): void => {
+      const box = root.getBoundingClientRect();
+      const list = parts();
+      for (const e of list) if (!seen.has(e)) (seen.add(e), watch.observe(e));
+      // Only what lies over the rail's column (the right edge, near the top) counts.
+      const over = list.filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.height > 0 && r.right > box.right - 80 && r.top < box.top + box.height / 3 && r.height < box.height / 3 && getComputedStyle(e).visibility !== "hidden";
+      });
+      const bottom = Math.max(0, ...over.map((e) => e.getBoundingClientRect().bottom - box.top));
+      root.style.setProperty("--rail-top", `${Math.round(Math.max(56, bottom + 8))}px`);
+    };
+    place();
+    watch.observe(root);
+    const ui = root.querySelector(".layer-ui__wrapper");
+    const kids = new MutationObserver(() => place());
+    if (ui) kids.observe(ui, { childList: true, subtree: true });
+    return () => {
+      watch.disconnect();
+      kids.disconnect();
+      root.style.removeProperty("--rail-top");
+    };
+  }, [active]);
+
   // The pointer's last point over the board, for K.
   const point = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {

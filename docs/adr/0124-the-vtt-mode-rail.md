@@ -489,6 +489,9 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   window shows one only inside a scene it has. A ring that grows twice, a
   dot and the name for 2 s (no growth with reduced motion), said politely.
   A ping off every scene does nothing. Moving after a ping pans.
+  `[DECIDED 2026-11-19]` (the maintainer's answer B4): a ping in a fogged
+  area shows the players only the ring and the name, drawn over the fog;
+  nothing under it is revealed.
   **No contract or bindings change**: the presence is opaque to the
   contract. An old server drops the field for players, so **deploy the
   server first** for players to see pings.

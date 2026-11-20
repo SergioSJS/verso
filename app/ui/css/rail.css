@@ -90,11 +90,19 @@
 .board-rail.is-phone .board-rail-div { width: 1px; height: 60%; margin: 0 3px; }
 .board-rail.is-phone .board-rail-menu { right: 0; bottom: calc(100% + 6px); }
 .excalidraw--mobile .board-rail { z-index: 62; }
-.excalidraw--mobile .board-edit.is-railed { left: 8px; right: 8px; top: auto; bottom: 52px; width: auto; max-width: none; z-index: 2; }
-.excalidraw--mobile .board-edit.is-railed .board-edit-bar { flex-direction: row; align-items: center; max-height: none; overflow-x: auto; overflow-y: hidden; }
-.excalidraw--mobile .board-edit.is-railed .board-edit-title { border-bottom: 0; padding-bottom: 0; }
-.excalidraw--mobile .board-edit-foot { bottom: calc(52px + 4.2rem); max-width: calc(100% - 16px); }
-.excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
+.excalidraw:has(> .board-rail.is-phone) .board-edit.is-railed { left: 8px; right: 8px; top: auto; bottom: 52px; width: auto; max-width: none; z-index: 2; }
+.excalidraw:has(> .board-rail.is-phone) .board-edit.is-railed .board-edit-bar { flex-direction: row; align-items: center; max-height: none; overflow-x: auto; overflow-y: hidden; }
+.excalidraw:has(> .board-rail.is-phone) .board-edit.is-railed .board-edit-title { border-bottom: 0; padding-bottom: 0; }
+.excalidraw:has(> .board-rail.is-phone) .board-edit-foot { bottom: calc(52px + 4.2rem); max-width: calc(100% - 16px); }
+/* Upright, Excalidraw's own bar (Desenho's row) stands just above the rail's;
+   sideways it is a column at the right edge, so the rail's bar stops short of it. */
+@media (max-width: 760px) and (orientation: portrait), (pointer: coarse) and (max-height: 500px) and (orientation: portrait) {
+  .board-canvas .excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
+}
+@media (max-width: 760px) and (orientation: landscape), (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .board-canvas .excalidraw--mobile .board-rail.is-phone { right: var(--rail, 0px); }
+  .board-canvas .excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
+}
 /* A narrow pane that is no phone: the sub-column stays beside the rail
    (the editors' bottom sheet is for their own bar, off the rail). */
 @container board-edit (max-width: 640px) {
@@ -102,4 +110,12 @@
   .board-edit.is-railed .board-edit-bar { padding: .5rem; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .35); }
   .board-edit.is-railed .board-edit-title, .board-edit.is-railed .board-edit-bar > .board-edit-count { display: flex; }
 }
-.excalidraw--mobile .board-edit.is-railed .board-edit-bar > .board-edit-count { display: none; }
+.excalidraw:has(> .board-rail.is-phone) .board-edit.is-railed .board-edit-bar > .board-edit-count { display: none; }
+/* Where the board's tools sit in its footer (a narrow desktop pane), or
+   Excalidraw's own bar is at the foot (a tablet), the line of what to do
+   now stands above them. */
+.excalidraw:has(.footer-center .board-ex-tools) .board-edit-foot { bottom: 4.6rem; }
+.excalidraw--mobile:not(:has(> .board-rail.is-phone)) .board-edit-foot { bottom: 7.5rem; }
+/* A tablet's board is Excalidraw's "mobile" one: the rail stays a column,
+   and its tools' sub-column beside it, as on a desktop. */
+.excalidraw--mobile:not(:has(> .board-rail.is-phone)) .board-edit.is-railed { left: auto; top: var(--rail-top, 4.4rem); bottom: auto; padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; }

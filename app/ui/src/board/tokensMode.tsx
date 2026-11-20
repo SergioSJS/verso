@@ -8,7 +8,8 @@
 //
 // - A left click on a token selects it: the square box in the theme's
 //   accent (token.css). The RIGHT button opens its floating buttons (the
-//   HUD); a click elsewhere puts them away. Shift+F10 or the menu key opens
+//   HUD), and on a finger a tap on the token already selected; a click
+//   elsewhere puts them away. Shift+F10 or the menu key opens
 //   them for the token selected.
 // - A drag on a token this person moves carries a ghost of it, snapped to
 //   the scene's cells, with the path from where it stands and the distance
@@ -269,7 +270,10 @@ export function TokensMode(p: Props): JSX.Element {
         return;
       }
       lastTap.current = { id: g.token, at: t, x: e.clientX, y: e.clientY };
-      if (p.hud !== g.token) p.setHud(null);
+      // A finger has no right button: a tap on the token already selected
+      // opens its buttons (and a third puts them away).
+      if (e.pointerType !== "mouse" && p.selected === g.token) p.setHud(p.hud === g.token ? null : g.token);
+      else if (p.hud !== g.token) p.setHud(null);
       p.select(g.token);
       return;
     }
