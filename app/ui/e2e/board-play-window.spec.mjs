@@ -2,26 +2,30 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The player window (ADR 0121 item 13, step T7b'), as lesson 26's "A window for
-// the players' screen" teaches it: the lens's page opened for a screen shows one
-// scene on a screen of its own — no way back to a board, whose eyes it shows,
-// full screen by a button or F — draws only what it is served (a hidden thing is
-// never drawn, even if the window held one), follows the game master's "Bring
-// everyone here", and waits, saying so, until there is a scene. The page is
-// marked by the lens's page (`lensPage.ts`) with the attributes set here; what the
-// server serves it is `tests_lens_play.rs` and e2e-server/board-play-window.
+// The player window (ADR 0121 item 13, step T7b'; ADR 0124 R6, the TV), as
+// lesson 26's "A window for the players' screen" teaches it: the lens's page
+// opened for a screen shows the board itself as the chosen player is served
+// it — read-only, in Tokens mode with no rail (the canvas pans, nothing is
+// selected or moved), no bar, no tool, nothing of the app's frame —, says
+// whose eyes in a small corner, has full screen by a button or F, lands on
+// the scene it was opened for, follows the game master's "Trazer todos aqui"
+// at once with no question and no way back, and waits, saying so, until
+// there is a scene. Painted pixels at a desktop, a tablet and 390 × 844,
+// light and dark. The page is marked by the lens's page (`lensPage.ts`) with
+// the attributes set here; what the server serves it is `tests_lens_play.rs`
+// and e2e-server/board-play-window (the canaries: nothing hidden reaches it).
 
 import { test, expect } from "./fixtures.mjs";
+import { drawDungeon } from "./board-vtt-dungeon.mjs";
 
 const SYNCED = { key: "harness", on: true, server: "https://notas.casa", folder: "f1", folder_name: "Campanha", role: "editor", state: "synced", sending: 0, receiving: 0, deletions: null, conflicts: [], refused: [], cloud_only: [], log: [], last: "2026-10-11T12:00:00Z", message: null, problem: null, versions: null, revoked: null, cloud: null };
-const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEgAF/QualzQAAAABJRU5ErkJggg==";
 const BOARD = "Cena.canvas";
 const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", shown: true, color: "auto", opacity: 0.5, width: 1 };
-const GROUP = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, grid: GRID } } };
-const MAP = { id: "foto", type: "file", file: "Mapa.png", x: 0, y: 0, width: 1400, height: 1000 };
+const GROUP = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, map: "foto", grid: GRID } } };
+const MAP = { id: "foto", type: "file", file: "Mapa.png", x: 0, y: 0, width: 1400, height: 980 };
 const ONE = { id: "g1", type: "file", file: "Goblin.md", x: 140, y: 140, width: 70, height: 70, verso: { token: { size: 1, name: "Goblin", bar: false } } };
-const HID = { id: "g2", type: "file", file: "Goblin.md", x: 420, y: 140, width: 70, height: 70, verso: { secret: true, token: { size: 1, name: "Emboscada" } } };
 const NOTE = "---\ntipo: criatura\n---\n# Goblin\n";
+const OUT = process.env.SHOTS;
 
 /** The board's own layout (a room is joined only for a file laid out as Verso lays it). */
 function laid(value, depth = 0) {
@@ -58,7 +62,7 @@ async function openBoard(app, nodes, { scene = null, live = true } = {}) {
     await app.emit("sync-status", SYNCED);
   }
   await asWindow(app.page, scene);
-  await app.page.evaluate(([p, b]) => window.__harness.core.put(p, Uint8Array.from(atob(b), (c) => c.charCodeAt(0))), ["Mapa.png", PNG]);
+  await drawDungeon(app.page, "Mapa.png");
   await app.writeOutside("Goblin.md", NOTE);
   await app.writeOutside(BOARD, layout(nodes));
   await app.folderChanged(["Goblin.md", BOARD, "Mapa.png"], true);
@@ -68,120 +72,179 @@ async function openBoard(app, nodes, { scene = null, live = true } = {}) {
   await app.settledView();
 }
 
-const stage = (page) => page.getByTestId("board-play-stage");
-const scroll = async (page) => (await stage(page).getAttribute("data-scroll")).split(",").map(Number);
-const zoom = async (page) => Number(await stage(page).getAttribute("data-zoom"));
+const view = (page) =>
+  page.evaluate(() => {
+    const s = window.__VERSO_TEST__.board.getAppState();
+    return { x: s.scrollX, y: s.scrollY, z: s.zoom.value, w: s.width, h: s.height };
+  });
+/** The board's rectangle in view. */
+const rectOf = (v) => ({ x: -v.x, y: -v.y, width: v.w / v.z, height: v.h / v.z });
 
-test("the window opens the scene by itself, with no way back to a board, saying whose eyes", async ({ app, page }) => {
-  await openBoard(app, [GROUP, MAP, ONE, HID]);
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  await expect(page.getByTestId("board-play-as")).toHaveText("Vendo como Bia");
-  // It fills the page, over whatever the app draws.
-  const box = await page.getByTestId("board-play").boundingBox();
+/** Distinct colours on a row of the painted page: the map is drawn when there are many. */
+async function colours(page, box) {
+  const png = await page.screenshot({ clip: box });
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const x = c.getContext("2d");
+    x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set();
+    for (let i = 0; i < d.length; i += 4 * 7) seen.add(`${d[i] >> 4},${d[i + 1] >> 4},${d[i + 2] >> 4}`);
+    return seen.size;
+  }, png.toString("base64"));
+}
+
+test("the window is the board by itself: no rail, no bar, no tool, no way back, saying whose eyes", async ({ app, page }) => {
+  await openBoard(app, [GROUP, MAP, ONE]);
+  const bar = page.getByTestId("board-tv-bar");
+  await expect(bar).toBeVisible();
+  await expect(page.getByTestId("board-tv-as")).toHaveText("Vendo como Bia");
+  // The board fills the page, over whatever the app draws.
+  const box = await page.locator(".board-root").boundingBox();
   const vp = page.viewportSize();
-  expect(Math.round(box.width)).toBe(vp.width);
-  expect(Math.round(box.height)).toBe(vp.height);
-  await expect(page.getByTestId("board-play-prepare")).toHaveCount(0);
-  await expect(page.getByTestId("board-scene-bar-play")).toHaveCount(0);
-  await expect(page.getByTestId("board-scene-bar-bring")).toHaveCount(0);
-  await expect(page.getByTestId("board-scene-bar-window")).toHaveCount(0);
-  await expect(page.getByTestId("board-play-bring")).toHaveCount(0);
-  // Esc gives nothing back: there is no board to give.
-  await page.getByTestId("board-play-stage").focus();
+  expect(box).toEqual({ x: 0, y: 0, width: vp.width, height: vp.height });
+  // Tokens mode with no rail: no rail, no sub-rail, no top bar, no
+  // Excalidraw tool, nothing of Jogar.
+  for (const id of ["board-rail", "board-rail-sub", "board-scene-bar", "board-scene-bar-player", "board-scene-bar-window", "board-scene-bar-bring", "board-play", "board-play-stage"]) await expect(page.getByTestId(id)).toHaveCount(0);
+  await expect(page.locator(".excalidraw .App-toolbar").filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator(".excalidraw .layer-ui__wrapper").filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator(".board-tokens-mode")).toHaveCount(1);
+  // It shows the scene: fitted round it.
+  const r = rectOf(await view(page));
+  expect(r.x).toBeLessThanOrEqual(1);
+  expect(r.x + r.width).toBeGreaterThanOrEqual(1399);
+  // Esc gives nothing back, and nothing is selected by a click on the token.
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  // A hidden token is never drawn here, even held: it is not the game master's.
-  await expect(page.getByTestId("board-play-token")).toHaveCount(1);
-  await expect(page.getByTestId("board-play-said")).toHaveText("1 token na cena");
-  expect(await page.getByTestId("board-play").innerHTML()).not.toContain("Emboscada");
-  // The map and the grid answer the keys and the drag as the play view does.
-  await expect(page.getByTestId("board-play-map-view")).toBeVisible();
-  const z0 = await zoom(page);
-  await stage(page).focus();
-  await page.keyboard.press("+");
-  await expect.poll(() => zoom(page)).toBeGreaterThan(z0);
+  await expect(bar).toBeVisible();
+  const tok = page.locator('[data-token-id="g1"], .board-token').first();
+  if (await tok.count()) {
+    const tb = await tok.boundingBox();
+    await page.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2);
+    expect(await page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds))).toEqual([]);
+    await expect(page.getByTestId("board-token-panel")).toHaveCount(0);
+  }
+  // A drag pans the board (Tokens mode's pan), and moves no element.
+  const before = JSON.stringify(await page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().map((e) => [e.id, e.x, e.y])));
+  const v0 = await view(page);
+  await page.mouse.move(vp.width / 2, vp.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(vp.width / 2 - 120, vp.height / 2 - 60, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await view(page)).x - v0.x)).toBeGreaterThan(20);
+  expect(JSON.stringify(await page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().map((e) => [e.id, e.x, e.y])))).toBe(before);
 });
 
-test("no chrome of the app lies over Jogar's bar: the scene's menu and whose eyes are the top of the page (scenario 15, 2026-11-18)", async ({ app, page }) => {
-  // Two scenes: the bar carries the scene's menu, which the pane's tab covered.
-  const OTHER = { ...GROUP, id: "torre", label: "Torre", x: 2000 };
+test("no chrome of the app lies over the window: its corner and the board are the top of the page (scenario 15, 2026-11-18)", async ({ app, page }) => {
+  const OTHER = { ...GROUP, id: "torre", label: "Torre", x: 2000, verso: { scene: { version: 1, grid: GRID } } };
   await openBoard(app, [GROUP, OTHER, MAP, ONE]);
-  const bar = page.getByTestId("board-play-bar");
+  const bar = page.getByTestId("board-tv-bar");
   await expect(bar).toBeVisible();
-  await expect(page.getByTestId("board-play-scene")).toBeVisible();
-  await expect(page.getByTestId("board-play-as")).toHaveText("Vendo como Bia");
-  // Every point along the bar, and the middle of the menu and of the words,
-  // is the bar's own: elementFromPoint hits nothing of the app behind it.
   const b = await bar.boundingBox();
-  const pts = [0.02, 0.04, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((f) => [b.x + b.width * f, b.y + b.height / 2]);
-  for (const id of ["board-play-scene", "board-play-as", "board-play-full"]) {
-    const r = await page.getByTestId(id).boundingBox();
-    pts.push([r.x + r.width / 2, r.y + r.height / 2], [r.x + 3, r.y + r.height / 2]);
-  }
-  const hits = await page.evaluate((ps) => ps.map(([x, y]) => {
-    const e = document.elementFromPoint(x, y);
-    return { x: Math.round(x), y: Math.round(y), mine: e?.closest('[data-testid="board-play-bar"]') !== null, what: e ? `${e.tagName}.${e.className}` : "none" };
-  }), pts);
-  for (const h of hits) expect(h.mine, JSON.stringify(h)).toBe(true);
-  // The pane's tabs are not drawn in this window at all.
+  const vp = page.viewportSize();
+  const pts = [[b.x + 4, b.y + b.height / 2], [b.x + b.width / 2, b.y + b.height / 2], [b.x + b.width - 4, b.y + b.height / 2]];
+  const boardPts = [[8, 8], [vp.width / 2, 8], [8, vp.height - 8], [vp.width - 8, vp.height - 8], [vp.width / 2, vp.height / 2]];
+  const hits = await page.evaluate(([ps, qs]) => ({
+    corner: ps.map(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-testid="board-tv-bar"]') !== null),
+    board: qs.map(([x, y]) => {
+      const e = document.elementFromPoint(x, y);
+      return e?.closest(".board-root") ? "board" : `${e?.tagName}.${e?.className}`;
+    }),
+  }), [pts, boardPts]);
+  expect(hits.corner).toEqual([true, true, true]);
+  expect(hits.board).toEqual(["board", "board", "board", "board", "board"]);
+  // The pane's tabs and the app's frame are not drawn in this window at all.
   await expect(page.locator(".pane .tab-name").filter({ visible: true })).toHaveCount(0);
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/player-window-bar.png`, clip: { x: 0, y: 0, width: page.viewportSize().width, height: 120 } });
+  for (const chrome of ["aside.right", ".work > .status-bar", "#ribbon"]) await expect(page.locator(chrome)).toBeHidden();
 });
 
 test("full screen is a button and F, said and toggled", async ({ app, page }) => {
   await openBoard(app, [GROUP, MAP, ONE]);
-  const full = page.getByTestId("board-play-full");
+  const full = page.getByTestId("board-tv-full");
   await expect(full).toHaveAttribute("aria-pressed", "false");
   await expect(full).toHaveAttribute("aria-label", "Tela cheia");
   await full.click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
   await expect(full).toHaveAttribute("aria-pressed", "true");
   await expect(full).toHaveAttribute("aria-label", "Sair da tela cheia");
-  await page.getByTestId("board-play-stage").focus();
+  await page.locator(".board-tokens-mode").focus();
   await page.keyboard.press("f");
   await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
   await expect(full).toHaveAttribute("aria-pressed", "false");
 });
 
-test("it follows the game master's bring: the camera goes there, said politely, and Back returns", async ({ app, page }) => {
+test("it lands on the scene it was opened for", async ({ app, page }) => {
+  const OTHER = { ...GROUP, id: "torre", label: "Torre", x: 3000, width: 700, height: 700, verso: { scene: { version: 1, grid: GRID } } };
+  await openBoard(app, [GROUP, OTHER, MAP, ONE], { scene: "torre" });
+  await expect(page.getByTestId("board-tv-bar")).toBeVisible();
+  await expect.poll(async () => {
+    const r = rectOf(await view(page));
+    return r.x + r.width / 2;
+  }).toBeCloseTo(3350, -1);
+});
+
+test("it follows the game master's bring at once: no question, no way back; a place off every scene moves nothing", async ({ app, page }) => {
   await openBoard(app, [GROUP, MAP, ONE]);
-  const z0 = await zoom(page);
+  const z0 = (await view(page)).z;
   await page.evaluate(() => window.__harness.rooms.tell("Cena.canvas", "Mestre", { bring: { rect: [100, 100, 200, 150], n: 1 } }));
-  await expect(page.getByTestId("board-bring-said")).toHaveText("O mestre moveu a sua visão.");
-  await expect.poll(() => zoom(page), { timeout: 4000 }).toBeGreaterThan(z0 * 2);
-  // Still the window: nothing handed over to the board.
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  await page.getByTestId("board-bring-back").click();
-  await expect.poll(() => zoom(page), { timeout: 4000 }).toBeCloseTo(z0, 3);
-  // A place off the scene moves nothing (there is no board to hand over to), and no lock: the viewer can still pan.
-  const s0 = await scroll(page);
+  await expect.poll(async () => (await view(page)).z, { timeout: 4000 }).toBeGreaterThan(z0 * 2);
+  // No question and no way back: nobody stands at the TV.
+  await expect(page.getByTestId("board-bring-ask")).toHaveCount(0);
+  await expect(page.getByTestId("board-bring-back")).toHaveCount(0);
+  await expect(page.getByTestId("board-tv-bar")).toBeVisible();
+  const v1 = await view(page);
   await page.evaluate(() => window.__harness.rooms.tell("Cena.canvas", "Mestre", { bring: { rect: [9000, 9000, 300, 200], n: 2 } }));
   await page.waitForTimeout(700);
-  expect(await scroll(page)).toEqual(s0);
-  await expect(page.getByTestId("board-play")).toBeVisible();
+  expect(await view(page)).toEqual(v1);
 });
 
-test("with no scene served it waits and says so; the scene opens when it comes", async ({ app, page }) => {
+test("with no scene served it waits and says so; the scene shows when it comes", async ({ app, page }) => {
   await openBoard(app, [{ id: "n", type: "text", text: "x", x: 0, y: 0, width: 50, height: 50 }], { live: false });
-  await expect(page.getByTestId("board-play-wait")).toBeVisible();
-  await expect(page.getByTestId("board-play-wait")).toContainText("Esperando o mestre mostrar uma cena");
-  await expect(page.getByTestId("board-play-stage")).toHaveCount(0);
+  await expect(page.getByTestId("board-tv-wait")).toBeVisible();
+  await expect(page.getByTestId("board-tv-wait")).toContainText("Esperando o mestre mostrar uma cena");
   await app.writeOutside(BOARD, layout([GROUP, MAP, ONE]));
   await app.folderChanged([BOARD], true);
-  await expect(page.getByTestId("board-play-stage")).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId("board-play-wait")).toHaveCount(0);
+  await expect(page.getByTestId("board-tv-wait")).toHaveCount(0, { timeout: 10_000 });
+  await expect.poll(async () => rectOf(await view(page)).width).toBeGreaterThan(1300);
 });
 
-test("a plain board window (not the player window) keeps its own play view and its way back", async ({ app, page }) => {
+test("a plain board window (not the player window) has the rail and no corner of the TV", async ({ app, page }) => {
   await app.open("");
-  await app.page.evaluate(([p, b]) => window.__harness.core.put(p, Uint8Array.from(atob(b), (c) => c.charCodeAt(0))), ["Mapa.png", PNG]);
+  await drawDungeon(page, "Mapa.png");
   await app.writeOutside("Goblin.md", NOTE);
   await app.writeOutside(BOARD, layout([GROUP, MAP, ONE]));
   await app.folderChanged(["Goblin.md", BOARD, "Mapa.png"], true);
   await app.quickOpen("Cena");
   await app.boardReady();
-  await expect(page.getByTestId("board-play")).toHaveCount(0);
-  await expect(page.getByTestId("board-scene-bar-play")).toBeVisible();
+  await expect(page.getByTestId("board-rail")).toBeVisible();
+  await expect(page.getByTestId("board-tv-bar")).toHaveCount(0);
   // Outside a table on a server there is no player to choose: no button for it.
   await expect(page.getByTestId("board-scene-bar-window")).toHaveCount(0);
+});
+
+test.describe("@layout the TV's painted pixels, light and dark", () => {
+  for (const scheme of ["light", "dark"]) {
+    test(`${scheme}: the map is painted under the corner, nothing over it`, async ({ app, page }, info) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await openBoard(app, [GROUP, MAP, ONE]);
+      const vp = page.viewportSize();
+      const corner = await page.getByTestId("board-tv-bar").boundingBox();
+      // Inside the page, in its top right corner, small.
+      expect(corner.x + corner.width).toBeLessThanOrEqual(vp.width);
+      expect(corner.y).toBeGreaterThanOrEqual(0);
+      expect(corner.width).toBeLessThan(vp.width * 0.9);
+      expect(corner.height).toBeLessThan(80);
+      // The corner's words are not cut.
+      expect(await page.getByTestId("board-tv-as").evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+      // The map is drawn in the middle: many colours, not a blank page.
+      await page.waitForTimeout(400);
+      const mid = { x: Math.round(vp.width * 0.25), y: Math.round(vp.height * 0.35), width: Math.round(vp.width * 0.5), height: Math.round(vp.height * 0.3) };
+      expect(await colours(page, mid)).toBeGreaterThan(6);
+      if (OUT) await page.screenshot({ path: `${OUT}/tv-${scheme}-${info.project.name}.png` });
+    });
+  }
 });

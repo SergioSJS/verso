@@ -304,10 +304,43 @@ export const where = (page, word) =>
     return out.join("\n---\n");
   }, word);
 
-/** A table player lands in Play when she opens a board with a scene
- *  (ADR 0121, decided 2026-11-17): "Ver o board" takes her to the board. */
+/** A table player lands on the board itself, in Tokens mode, when she
+ *  opens a board with a scene (ADR 0124 R7: Jogar is gone, the rail is
+ *  always on). */
 export async function seeBoard(page) {
-  await expect(page.getByTestId("board-play")).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId("board-play-prepare").click();
-  await expect(page.getByTestId("board-play")).toBeHidden();
+  await expect(page.getByTestId("board-rail")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("board-rail-tokens")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("board-play")).toHaveCount(0);
+}
+
+/** A point of the board on the page. */
+export async function boardToPage(page, x, y) {
+  const s = await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board.getAppState();
+    return { x: a.scrollX, y: a.scrollY, z: a.zoom.value, left: a.offsetLeft, top: a.offsetTop };
+  });
+  return { x: (x + s.x) * s.z + s.left, y: (y + s.y) * s.z + s.top };
+}
+
+/** A token selected on the board as a player selects it in Tokens mode
+ *  (ADR 0124 R2): a left click on it, unless it is selected already (a
+ *  second click soon after opens its note). */
+export async function pickToken(page, id) {
+  const chosen = () => page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id);
+  if (await chosen()) return;
+  const mid = await page.evaluate((i) => {
+    const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === i);
+    return { x: e.x + e.width / 2, y: e.y + e.height / 2 };
+  }, id);
+  const at = await boardToPage(page, mid.x, mid.y);
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(chosen, { timeout: 10_000 }).toBe(true);
+}
+
+/** A key pressed on the board for the token `id`: selected, the focus on
+ *  the board's Tokens mode, then the key (an arrow moves it a cell). */
+export async function keyOnToken(page, id, key) {
+  await pickToken(page, id);
+  await page.locator(".board-tokens-mode").focus();
+  await page.keyboard.press(key);
 }

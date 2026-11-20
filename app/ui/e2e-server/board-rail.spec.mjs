@@ -4,10 +4,10 @@
 
 // The mode rail at a real table (ADR 0124, steps R1 and R2, and the ping),
 // against a real `verso serve`: a game master and a player who only sees
-// the board and edits her sheet, in their own browsers, both with the rail
-// switched on.
+// the board and edits her sheet, in their own browsers (the rail is always
+// on since R7).
 //
-// - She lands on the board in Tokens mode (not in Jogar) and drags her own
+// - She lands on the board in Tokens mode (no Jogar view) and drags her own
 //   token on the board: the drop is a judged move, the game master's board
 //   follows; through the wall it is refused.
 // - His ping in the scene she sees reaches her window as a ring; his ping
@@ -43,7 +43,6 @@ async function openBoard(page, folder, name) {
   await page.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 2 && window.__VERSO_TEST__.board.getAppState().width > 0, null, { timeout: 30_000 });
 }
 
-const railOn = () => localStorage.setItem("verso.board.rail", "1");
 const xOf = (page) => page.evaluate(() => window.__VERSO_TEST__?.board?.getSceneElements().find((e) => e.id === "t-ana")?.x);
 const view = (page) =>
   page.evaluate(() => {
@@ -68,7 +67,6 @@ test("the rail at a table: her drag on the board is judged, the pings reach only
     await gm.context().addInitScript(() => {
       window.__VERSO_TEST__ = {};
     });
-    await gm.context().addInitScript(railOn);
     await signedIn(gm, ADMIN.email, ADMIN.password);
     const folder = await api(gm, "POST", "/api/folders", { name: `Trilho ${tag}` });
     await gm.goto(`/?folder=${folder.id}`);
@@ -79,7 +77,6 @@ test("the rail at a table: her drag on the board is judged, the pings reach only
     await invoke(gm, "campaign_make", { root: "" });
     const ana = await account(browser, gm, { email: `ana-${tag}@verso.test`, name: "Ana", password: "a senha da ana", folder: folder.id, role: "reader" });
     opened.push(ana.context);
-    await ana.context.addInitScript(railOn);
     const set = (whole) => ({ kind: "set", set: { whole, rows: [] }, secret_name: null });
     await invoke(gm, "access_set", { paths: ["Cena.canvas"], change: set("see") });
     await invoke(gm, "access_set", { paths: ["Ficha.md"], change: set("edit") });
@@ -87,7 +84,7 @@ test("the rail at a table: her drag on the board is judged, the pings reach only
     await openBoard(ana.page, folder.id, "Cena");
     const her = ana.page;
 
-    // She lands on the board in Tokens mode, not in Jogar.
+    // She lands on the board in Tokens mode; no Jogar view is drawn.
     await expect(her.getByTestId("board-rail")).toBeVisible({ timeout: 30_000 });
     await expect(her.getByTestId("board-play")).toHaveCount(0);
     await expect(her.getByTestId("board-rail-tokens")).toHaveAttribute("aria-pressed", "true");
@@ -160,8 +157,7 @@ test("the rail at a table: her drag on the board is judged, the pings reach only
 // ADR 0124 R4 (Juntar, decided 2026-11-19): "Trazer todos aqui" also calls
 // the players who are elsewhere. On another board, her window asks first
 // (Não and the seconds); with no answer it opens the board and lands on the
-// place he called her to (the maintainer, 2026-11-20), on the board, never
-// in Jogar; a call to a scene she is not served is said and she stays. Her scene chip lists only
+// place he called her to (the maintainer, 2026-11-20), on the board; a call to a scene she is not served is said and she stays. Her scene chip lists only
 // the scenes she is served (a visibility canary: the secret scene's name
 // never reaches her).
 test("Juntar: a player on another board is asked, then lands where he called her; a scene she is not served keeps her; her chip lists only her scenes", async ({ browser, page: gm }, info) => {
@@ -173,7 +169,6 @@ test("Juntar: a player on another board is asked, then lands where he called her
     await gm.context().addInitScript(() => {
       window.__VERSO_TEST__ = {};
     });
-    await gm.context().addInitScript(railOn);
     await signedIn(gm, ADMIN.email, ADMIN.password);
     const folder = await api(gm, "POST", "/api/folders", { name: `Juntar ${tag}` });
     await gm.goto(`/?folder=${folder.id}`);
@@ -189,7 +184,6 @@ test("Juntar: a player on another board is asked, then lands where he called her
     await ana.context.addInitScript(() => {
       window.__VERSO_TEST__ = {};
     });
-    await ana.context.addInitScript(railOn);
     const set = (whole) => ({ kind: "set", set: { whole, rows: [] }, secret_name: null });
     await invoke(gm, "access_set", { paths: ["Cena.canvas", "Outro.canvas"], change: set("see") });
     await invoke(gm, "access_set", { paths: ["Ficha.md"], change: set("edit") });
@@ -233,7 +227,7 @@ test("Juntar: a player on another board is asked, then lands where he called her
     expect(await her.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "n1"))).toBe(true);
     expect(await heard(her)).not.toContain("zqcovil");
     // Again, on a spot of the Cripta away from her token, no answer: the
-    // scene's board opens, not Jogar, her view centred on the place he
+    // scene's board opens, her view centred on the place he
     // called her to — not on her token (the maintainer, 2026-11-20).
     await centre(gm, 560, 560, 2);
     await gm.waitForTimeout(800);

@@ -108,7 +108,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const dialog = await makeToken(app, page, "g1");
       await page.getByTestId("board-token-apply").click();
       await expect(dialog).toBeHidden();
-      await app.select("g1");
+      // In Tokens mode (the rail's, ADR 0124) the HUD is a right click's.
+      await app.hud("g1");
       const panel = page.getByTestId("board-token-panel");
       await expect(panel).toBeVisible();
       await expect(panel).toContainText("Goblin");
@@ -137,7 +138,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
   test.describe(size ? "the HUD on a phone" : "the HUD on a desktop", () => {
     if (size) test.use({ viewport: size, hasTouch: true });
 
-    test("a click on a token: round buttons beside it, its hit points above, following the view; a strip when it cannot fit", async ({ app, page }) => {
+    test("a right click (a finger's second tap) on a token: round buttons beside it, its hit points above, following the view; a strip when it cannot fit", async ({ app, page }) => {
       await app.open("");
       await openBoard(app);
       const dialog = await makeToken(app, page, "g1");
@@ -153,8 +154,14 @@ for (const size of [null, { width: 390, height: 844 }]) {
       });
       await page.waitForTimeout(150);
       const c = await app.centerOf("g1");
-      if (size) await page.touchscreen.tap(c.x, c.y);
-      else await page.mouse.click(c.x, c.y);
+      // Tokens mode (ADR 0124): a right click opens the buttons; a finger,
+      // having none, taps the token selected a second time (not soon
+      // enough to be a double tap, which opens its note).
+      if (size) {
+        await page.touchscreen.tap(c.x, c.y);
+        await page.waitForTimeout(700);
+        await page.touchscreen.tap(c.x, c.y);
+      } else await page.mouse.click(c.x, c.y, { button: "right" });
       const token = page.locator('[data-testid="board-token"][data-token="g1"]');
       const hud = page.getByTestId("board-token-panel");
       await expect(hud).toBeVisible();
@@ -343,7 +350,7 @@ test("two tokens of one note: the first the sheet's hit points, the second its o
   await app.folderChanged(["Goblin.md", "Cena.canvas"], true);
   await app.quickOpen("Cena");
   await app.boardReady();
-  await app.select("g2");
+  await app.hud("g2");
   const panel = page.getByTestId("board-token-panel");
   const pill = panel.locator('[data-hud="pill"]');
   await expect(pill).toHaveAttribute("title", "PV deste token");
@@ -359,7 +366,7 @@ test("two tokens of one note: the first the sheet's hit points, the second its o
   // The players' coarse state follows this token's own value.
   await expect.poll(async () => (await nodeOf(app, "g2"))?.verso?.token?.state ?? null, { timeout: 8000 }).toBe("hurt");
   // The first token: the sheet's.
-  await app.select("g1");
+  await app.hud("g1");
   await expect(pill).toHaveAttribute("title", "PV da ficha");
   await expect(page.getByTestId("board-token-panel-value")).toHaveText("7 / 12");
   await expect(page.locator('[data-testid="board-token"][data-token="g1"]')).toHaveAttribute("aria-label", /7 de 12/);

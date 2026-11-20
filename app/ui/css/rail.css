@@ -89,6 +89,9 @@
 .excalidraw.is-panning .board-tokens-mode { cursor: grabbing; }
 /* The pins and their labels stay above it: a click opens one. */
 .excalidraw[data-rail-mode="tokens"] .board-pins, .excalidraw[data-rail-mode="notes"] .board-pins { z-index: 4; }
+/* So does a scene's "A grade precisa ser alinhada de novo": shown, it is pressed
+   (it lay under the Tokens layer, seen and dead; the layer is see-through). */
+.excalidraw[data-rail-mode="tokens"] .board-scene-badges, .excalidraw[data-rail-mode="notes"] .board-scene-badges { z-index: 4; }
 /* The drag's ruler: the path from where the token stands, its ghost on the cells, the distance. */
 .board-tokens-ruler { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .board-tokens-path-under { stroke: oklch(0% 0 0 / .55); stroke-width: 7; stroke-linecap: round; }
@@ -170,3 +173,6 @@
 /* A call's question before the board opens (play/callAsk.ts): at the
    window's top, over everything but dialogs. */
 .table-call-ask.is-on { position: fixed; top: 4.5rem; bottom: auto; left: 50%; transform: translateX(-50%); z-index: 990; }
+/* The map's picture still seen by the table: in the stack, not at the foot,
+   where it lay over the fog editor's question (2026-11-20). */
+.board-rail-stack > .board-map-guard-chip { position: static; max-width: 100%; }

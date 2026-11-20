@@ -66,17 +66,25 @@ async function openBoard(app, path, walls) {
   await app.settledView();
 }
 
-/** The editor's button on a desktop, a verb of the ⋯ sheet on a phone. */
-async function openEditor(page, phone) {
-  if (phone) {
-    await page.locator(".pane.focused .phone-title").click();
-    const verb = page.locator('.phone-sheet-board [data-verb="walls"]');
-    await expect(verb).toBeVisible();
-    await verb.click();
-  } else {
-    await page.getByTestId("board-scene-bar-walls-edit").click();
+/** The rail's Paredes (ADR 0124), its bottom bar on a phone. */
+async function openEditor(page) {
+  const rail = page.getByTestId("board-rail");
+  await expect(rail).toBeVisible();
+  const btn = rail.locator(':scope > [data-testid="board-rail-walls"]');
+  if (await btn.isVisible()) await btn.click();
+  else {
+    await page.getByTestId("board-rail-more").click();
+    await page.getByTestId("board-rail-menu").getByTestId("board-rail-walls").click();
   }
   await expect(page.getByTestId("board-walls")).toBeVisible();
+}
+
+/** A door's button pressed where it is drawn: in Tokens mode the layer over
+ *  the board takes the press and opens the door under it (ADR 0124 item 6,
+ *  `hitDoor`). */
+async function clickDoor(page, id) {
+  const b = await page.locator(`.board-door[data-door="${id}"]`).boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 }
 
 const mode = (page, m) => page.getByTestId(`board-walls-mode-${m}`).click();
@@ -101,7 +109,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
     test("outside a table: a wall drawn, a door placed, picked, moved and toggled — all written to the file", async ({ app, page }) => {
       await app.open("");
       await openBoard(app, "Cena.canvas", null);
-      await openEditor(page, phone);
+      await openEditor(page);
       await expect(count(page)).toContainText("0 paredes, 0 portas");
       // Draw: two taps make a wall (snapped to the grid's half cells), Esc ends the line.
       const A = anchor(phone);
@@ -137,7 +145,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       // Delete it.
       await page.getByTestId("board-walls-delete").click();
       await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments.length === 1);
-      await page.getByTestId("board-walls-done").click();
+      // Another mode leaves the editor (the rail has no Concluir).
+      await page.getByTestId("board-rail-tokens").click();
       await expect(page.getByTestId("board-walls")).toHaveCount(0);
     });
   });
@@ -146,7 +155,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
 test("the keyboard alone draws, places a door and opens it", async ({ app, page }) => {
   await app.open("");
   await openBoard(app, "Cena.canvas", null);
-  await openEditor(page, false);
+  await openEditor(page);
   const layer = page.getByTestId("board-walls");
   await expect(layer).toBeFocused();
   // Draw: the crosshair walks with the arrows, Enter places a point, Esc ends.
@@ -173,7 +182,7 @@ test("a door's state is the server's at a table: one small message per toggle, t
   await furnishTable(app, "?vault=empty&table=owner");
   await openBoard(app, "Mundo/Cena.canvas", WALLS);
   const before = JSON.stringify(await wallsOf(app, "Mundo/Cena.canvas"));
-  await openEditor(page, false);
+  await openEditor(page);
   // The doors' keeping and their reset are rare: behind the bar's ⋯.
   await page.getByTestId("board-walls-more").click();
   await expect(page.getByTestId("board-walls-served")).toContainText("servidor da mesa");
@@ -223,13 +232,13 @@ test("a door's state is the server's at a table: one small message per toggle, t
 test("a player is offered no wall editor", async ({ app, page }) => {
   await furnishTable(app, "?vault=empty&table=player");
   await openBoard(app, "Mundo/Cena.canvas", WALLS);
-  // She lands in Play (decided 2026-11-17): no door there either; then her board.
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  await expect(page.locator(".board-door")).toHaveCount(0);
-  await page.getByTestId("board-play-prepare").click();
-  await expect(page.getByTestId("board-scene-bar-ruler")).toBeVisible();
-  await expect(page.getByTestId("board-scene-bar-walls-edit")).toHaveCount(0);
-  // Nor the walls drawn outside the editor, nor a door to click, nor the scene's bar.
+  // She lands on the board in Tokens (ADR 0124): Medir on her rail, no Paredes.
+  await expect(page.getByTestId("board-rail")).toBeVisible();
+  await expect(page.getByTestId("board-rail-tokens")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("board-rail-measure")).toBeVisible();
+  await expect(page.getByTestId("board-rail-walls")).toHaveCount(0);
+  await expect(page.getByTestId("board-walls")).toHaveCount(0);
+  // Nor the walls drawn outside the editor, nor a door to click, nor the game master's bar.
   await expect(page.locator(".board-door")).toHaveCount(0);
   await expect(page.getByTestId("board-scene-bar")).toHaveCount(0);
 });
@@ -242,18 +251,18 @@ test("outside the editor the game master sees the doors, clicks one open, and hi
   await expect(page.locator('.board-door[data-door="d1"]')).toHaveAttribute("data-state", "shut");
   await expect(page.locator('.board-door[data-door="d2"]')).toHaveAttribute("data-state", "locked");
   await expect(page.locator('.board-door[data-door="d1"]')).toHaveAccessibleName(/Porta 1, fechada: abrir/);
-  await page.locator('.board-door[data-door="d1"]').click();
+  await clickDoor(page, "d1");
   await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments.find((w) => w.id === "d1").door?.open === true);
   await expect(page.locator('.board-door[data-door="d1"]')).toHaveAttribute("data-state", "open");
   // A locked door: the first click unlocks it (still shut), the second opens it (the gate's D17).
   await expect(page.locator('.board-door[data-door="d2"]')).toHaveAccessibleName(/Porta 2, trancada: destrancar/);
-  await page.locator('.board-door[data-door="d2"]').click();
+  await clickDoor(page, "d2");
   await bySave(async () => {
     const d = (await wallsOf(app, "Cena.canvas")).segments.find((w) => w.id === "d2").door;
     return d !== undefined && d.open !== true && !d.locked;
   });
   await expect(page.locator('.board-door[data-door="d2"]')).toHaveAttribute("data-state", "shut");
-  await page.locator('.board-door[data-door="d2"]').click();
+  await clickDoor(page, "d2");
   await bySave(async () => {
     const d = (await wallsOf(app, "Cena.canvas")).segments.find((w) => w.id === "d2").door;
     return d?.open === true && !d.locked;

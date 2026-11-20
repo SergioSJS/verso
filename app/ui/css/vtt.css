@@ -56,7 +56,12 @@
 .board-play-plate-bar.is-badly .board-play-plate-fill { background: oklch(60% 0.17 35); }
 .board-play-plate-value { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 8px/1 var(--ui); color: #fff; text-shadow: 0 0 2px #000; }
 .board-play-acts { display: inline-flex; align-items: center; gap: .3rem; flex-wrap: nowrap; }
-.board-export { z-index: 45; }
+/* A board's dialog (the token's, its maker's, the export) lies over the
+   mode rail and its phone bar (62, rail.css), Excalidraw's phone toolbar
+   lifted over that bar, and the table bar (110): on a phone the maker's
+   "Criar" lay under them (F2's port of 2026-11-20). Excalidraw's own
+   dialogs (1000) stay over it. */
+.board-export { z-index: 115; }
 /* While a token is selected on the board Excalidraw has no handles for it
    (board/tokenGuard.ts): its line about leaving a crop is not said. */
 .board-canvas[data-token-selected] .excalidraw .HintViewer { display: none; }

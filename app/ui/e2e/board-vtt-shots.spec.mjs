@@ -8,9 +8,11 @@
 // follow its rooms. What a player is served is what the server would serve: the fog as squares and no map picture
 // at all while the scene is fogged (T11a), her own token and the ones standing in the clear.
 //
-//   01 the game master's board     02 painting fog     03 a player's play view under the fog
+//   01 the game master's board     02 painting fog     03 a player's board under the fog
 //   04 a refused move, said        05 the scene paused 06 a player's annotations
 //   07 the scene dialog            08 a phone          09 the co-game-master switch
+// Since ADR 0124 R7 there is no play view: the player's shots are of the
+// board itself in Tokens mode, the editors are the rail's modes.
 
 import { test, expect } from "./fixtures.mjs";
 import { layout, drawDungeon, WALLS, GRID, W, H } from "./board-vtt-dungeon.mjs";
@@ -123,24 +125,10 @@ async function press(page, phone, x, y) {
   else await page.mouse.click(p.x, p.y);
 }
 
-/** A verb of the board's ⋯ sheet on a phone. */
-async function verb(page, id) {
-  await page.locator(".pane.focused .phone-title").click();
-  const v = page.locator(`.phone-sheet-board [data-verb="${id}"]`);
-  await expect(v).toBeVisible();
-  await v.click();
-}
-
-async function openScene(page, phone) {
-  if (phone) {
-    await page.locator(".pane.focused .phone-title").click();
-    const verb = page.locator('.phone-sheet-board [data-verb="play"]');
-    await expect(verb).toBeVisible();
-    await verb.click();
-  } else {
-    await page.getByTestId("board-scene-bar-play").click();
-  }
-  await expect(page.getByTestId("board-play")).toBeVisible();
+/** A player's board, in Tokens mode on the rail (ADR 0124: she lands there). */
+async function onBoard(page) {
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+  await expect(page.getByTestId("board-play")).toHaveCount(0);
 }
 
 test("the game master's board: the map, the grid, the walls and doors, three tokens (01)", async ({ app, page }) => {
@@ -149,7 +137,7 @@ test("the game master's board: the map, the grid, the walls and doors, three tok
   await expect(page.getByTestId("board-token").first()).toBeVisible();
   await shot(page, "01-gm-board");
   // The wall and door editor, which draws the walls and the doors in colour.
-  await page.getByTestId("board-scene-bar-walls-edit").click();
+  await app.railMode("walls");
   await expect(page.getByTestId("board-walls")).toBeVisible();
   await page.waitForTimeout(400);
   await shot(page, "01b-gm-walls-editor");
@@ -181,7 +169,10 @@ test("the game master's board: the map, the grid, the walls and doors, three tok
 test("the game master paints fog: a rectangle and a brush, the Fog panel open (02)", async ({ app, page }) => {
   await furnish(app, "owner", [ANA, BIA, GOBLIN]);
   await fit(app);
-  await page.getByTestId("board-scene-bar-fog").click();
+  // The map's picture seen by the table, so the first stroke asks to hide it
+  // (a table's file starts unseen, and then nothing is asked: board-fog.spec).
+  await page.evaluate(() => window.__harness.core.handlers.access_set({ paths: ["Mundo/mapa.png"], change: { kind: "set", set: { whole: "see", rows: [] }, secret_name: null } }));
+  await app.railMode("fog");
   await expect(page.getByTestId("board-fog")).toBeVisible();
   await page.getByTestId("board-fog-cover").click();
   await page.getByTestId("board-fog-shape-rect").click();
@@ -228,10 +219,9 @@ test("a player's annotations in the scene, as the game master sees them (06)", a
 test("the scene dialog: players may annotate here, and the grid options (07)", async ({ app, page }) => {
   await furnish(app, "owner", [ANA, BIA, GOBLIN]);
   await fit(app);
-  await app.select("cena");
-  await page.getByTestId("board-scene-bar-settings").click();
-  // The bar's Grade opens the grid aligner; the scene's dialog is its "Mais da cena…".
-  await page.getByTestId("board-grid-more").click();
+  // The scene chip's menu: Ajustes da cena… opens the scene's dialog (ADR 0124 item 10).
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-settings").click();
   const dialog = page.getByTestId("board-scene-dialog");
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId("board-scene-annotate")).toBeChecked();
@@ -322,29 +312,23 @@ async function openPlayer(app) {
   await putBoard(app, [ANA, BIA], { map: false, scene: scene({ map: undefined, walls: undefined, fog }) });
 }
 
-test("a player's play view under the fog, then a refused move, then the pause (03, 04, 05)", async ({ app, page }) => {
+test("a player's board under the fog, then a refused move, then the pause (03, 04, 05)", async ({ app, page }) => {
   await openPlayer(app);
-  await openScene(page, false);
-  await expect(page.getByTestId("board-play-token").first()).toBeVisible();
+  await onBoard(page);
+  await fit(app);
+  await expect(page.locator('[data-testid="board-token"][data-token="t-ana"]')).toBeVisible();
   await page.waitForTimeout(800);
-  await shot(page, "03-player-play-view-fog");
-  // The same fog on the board itself, where the grid's canvas draws it: the play view is closed.
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("board-play")).toBeHidden();
-  await page.waitForTimeout(800);
-  await shot(page, "03b-player-board-fog");
-  await openScene(page, false);
+  await shot(page, "03-player-board-fog");
   // A move into a wall: the room refuses and the window says so politely.
-  const mine = page.locator('[data-testid="board-play-token"][data-token="t-ana"]');
-  await mine.focus();
+  await app.pickToken("t-ana");
   await page.evaluate(() => (window.__harness.rooms.refuseNext = { message: "blocked: the token cannot go there", id: "t-ana" }));
   await page.keyboard.press("ArrowUp");
-  await expect(page.getByTestId("board-play-move-said")).toHaveText("Bloqueado: o token não pode ir até lá.");
+  await expect(page.getByTestId("board-move-said")).toHaveText("Bloqueado: o token não pode ir até lá.");
   await page.waitForTimeout(300);
   await shot(page, "04-player-blocked-by-wall");
   // The game master pauses the scene: told in words beside an icon.
   await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", ["cena"], "Mundo"));
-  await expect(page.getByTestId("board-play-paused")).toHaveText("Cena pausada pelo mestre");
+  await expect(page.getByTestId("board-pause-note")).toContainText("pausada");
   await page.waitForTimeout(300);
   await shot(page, "05-player-scene-paused");
 });
@@ -354,7 +338,7 @@ test.describe("on a phone", () => {
   test("the game master's wall editor and fog on a phone (10)", async ({ app, page }) => {
     await furnish(app, "owner", [ANA, BIA, GOBLIN]);
     await fit(app);
-    await verb(page, "walls");
+    await app.railMode("walls");
     await expect(page.getByTestId("board-walls")).toBeVisible();
     await page.waitForTimeout(400);
     await shot(page, "10a-phone-walls-editor");
@@ -369,28 +353,25 @@ test.describe("on a phone", () => {
       await shot(page, "10c-phone-walls-more");
       await page.keyboard.press("Escape");
     }
-    await page.getByTestId("board-walls-done").click();
+    // No Concluir on the rail: another mode puts the editor away.
+    await app.railMode("fog");
     await expect(page.getByTestId("board-walls")).toHaveCount(0);
-    await verb(page, "fog");
     await expect(page.getByTestId("board-fog")).toBeVisible();
     await page.getByTestId("board-fog-shape-brush").click();
     await page.waitForTimeout(400);
     await shot(page, "10d-phone-fog");
   });
 
-  test("a player's play view, fogged and paused (08)", async ({ app, page }) => {
+  test("a player's board on a phone, fogged and paused (08)", async ({ app, page }) => {
     await openPlayer(app);
-    await openScene(page, true);
-    await expect(page.getByTestId("board-play-token").first()).toBeVisible();
+    await onBoard(page);
+    await fit(app);
+    await expect(page.locator('[data-testid="board-token"][data-token="t-ana"]')).toBeVisible();
     await page.waitForTimeout(800);
     await shot(page, "08a-phone-player-fog");
     await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", ["cena"], "Mundo"));
-    await expect(page.getByTestId("board-play-paused")).toHaveText("Cena pausada pelo mestre");
+    await expect(page.getByTestId("board-pause-note")).toContainText("pausada");
     await page.waitForTimeout(300);
     await shot(page, "08-phone-player-fog-and-pause");
-    await page.keyboard.press("Escape");
-      await expect(page.getByTestId("board-play")).toBeHidden();
-    await page.waitForTimeout(800);
-    await shot(page, "08b-phone-player-board-fog");
   });
 });

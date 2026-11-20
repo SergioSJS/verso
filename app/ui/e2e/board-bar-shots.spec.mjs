@@ -5,9 +5,10 @@
 // The game master's table bar, photographed (the maintainer, 2026-11-18:
 // "precisa dar uma ajeitada nesses botões"): runs only with SHOTS=<dir>, in
 // chromium, and asserts nothing about looks. The same steps before and after
-// the bar's redesign, so the two sets compare: the bar in Prepare and in
-// Play, the ruler and then the walls chosen, on a desktop (1500 × 1000) and
-// a phone (390 × 844).
+// the bar's redesign, so the two sets compare: the bar on the mode rail
+// (ADR 0124; Jogar's own bar went with Jogar, R7), Medir and then Paredes
+// chosen, ⋯ open, light and dark, on a desktop (1500 × 1000) and a phone
+// (390 × 844).
 
 import { test, expect } from "./fixtures.mjs";
 import { layout, drawDungeon, WALLS, GRID, W, H } from "./board-vtt-dungeon.mjs";
@@ -71,51 +72,39 @@ const shot = async (page, name) => {
 
 test("the game master's bar on a desktop", async ({ app, page }) => {
   await furnish(app);
-  await shot(page, "d1-prepare");
-  await page.getByTestId("board-scene-bar-ruler").click();
-  await shot(page, "d2-prepare-ruler");
-  await page.getByTestId("board-scene-bar-walls-edit").click();
-  await shot(page, "d3-prepare-ruler-then-walls");
-  await page.getByTestId("board-scene-bar-walls-edit").click();
-  if (await page.getByTestId("board-ruler").count()) await page.getByTestId("board-ruler-done").click();
+  await shot(page, "d1-tokens");
+  await app.railMode("measure");
+  await shot(page, "d2-measure");
+  await app.railMode("walls");
+  await shot(page, "d3-measure-then-walls");
+  await app.railMode("tokens");
   // A tooltip, where the bar has them (hovered for half a second).
   await page.getByTestId("board-scene-bar-walls").hover();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/d4-tooltip-top.png`, clip: { x: 0, y: 0, width: 1500, height: 240 } });
   await page.mouse.move(700, 700);
-  await page.getByTestId("board-scene-bar-play").click();
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  await page.waitForTimeout(600);
-  await shot(page, "d5-play");
-  const more = page.getByTestId("board-play-more");
+  const more = page.getByTestId("board-scene-bar-more");
   if (await more.count()) {
     await more.click();
-    await shot(page, "d6-play-more");
+    await shot(page, "d6-more");
     await page.keyboard.press("Escape");
   }
   await page.emulateMedia({ colorScheme: "dark" });
-  await shot(page, "d7-play-dark");
+  await shot(page, "d7-dark");
 });
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test("the game master's bar on a phone", async ({ app, page }) => {
     await furnish(app);
-    await shot(page, "p1-prepare");
+    await shot(page, "p1-tokens");
     const more = page.getByTestId("board-scene-bar-more");
     if (await more.count()) {
       await more.click();
-      await shot(page, "p2-prepare-more");
+      await shot(page, "p2-more");
       await page.keyboard.press("Escape");
     }
-    await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play")).toBeVisible();
-    await page.waitForTimeout(600);
-    await shot(page, "p3-play");
-    const pm = page.getByTestId("board-play-more");
-    if (await pm.count()) {
-      await pm.click();
-      await shot(page, "p4-play-more");
-    }
+    await page.emulateMedia({ colorScheme: "dark" });
+    await shot(page, "p3-dark");
   });
 });

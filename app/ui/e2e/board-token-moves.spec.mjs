@@ -3,15 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Moving tokens and pausing a scene (ADR 0121 items 5 and 20, step T10), as
-// lesson 26's "Moving your token" teaches them, against the harness: in the
-// play view a token the viewer moves takes the focus, the arrows and W A S D
-// move it one cell, a drag drops it snapped, Esc lets it go; on the board the
-// same keys move a selected token. In a room each move is the room's to judge:
-// a refusal (blocked) is said politely and never where. At a table the game
-// master pauses the scene from the play view (and the board's toolbar); every
-// viewer is told in words beside an icon; a player's move while it is paused
-// is said refused at once. At a phone's size the pause is reached from the
-// play view's bar and the ⋯ sheet.
+// lesson 26's "Moving your token" teaches them, against the harness, on the
+// board itself (ADR 0124 R2, R7: Jogar is gone, the rail always on): in
+// Tokens mode a click selects a token, the arrows and W A S D move it one
+// cell, a drag drops it snapped, Esc lets it go and keeps the mode. In a room
+// each move is the room's to judge: a refusal (blocked) is said politely and
+// never where. At a table the game master pauses the scene from the top bar
+// (on a phone the ⋯ sheet's verb); every viewer is told in words beside an
+// icon; a player's move while it is paused is said refused at once.
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -47,22 +46,17 @@ async function openBoard(app, dir = "") {
   await app.settledView();
 }
 
-async function openScene(page, phone) {
-  // A table player is already there (she lands in Play).
-  if (await page.getByTestId("board-play").isVisible()) return;
+/** The pause, from the top bar (on a phone the ⋯ sheet's verb). */
+async function togglePause(page, phone) {
   if (phone) {
     await page.locator(".pane.focused .phone-title").click();
-    const verb = page.locator('.phone-sheet-board [data-verb="play"]');
-    await expect(verb).toBeVisible();
-    await verb.click();
-  } else {
-    await page.getByTestId("board-scene-bar-play").click();
+    await page.locator('.phone-sheet-board [data-verb="pause"]').click();
+    return;
   }
-  await expect(page.getByTestId("board-play")).toBeVisible();
+  await page.getByTestId("board-scene-bar-pause").click();
 }
 
 const tokenX = (page) => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1")?.x);
-const token = (page) => page.locator('[data-testid="board-play-token"][data-token="t1"]');
 
 async function furnishTable(app, query) {
   await app.open(query);
@@ -80,34 +74,29 @@ for (const size of [null, { width: 390, height: 844 }]) {
     if (size) test.use({ viewport: size, hasTouch: true });
     const phone = size !== null;
 
-    test("in the play view a token moves one cell a key, a drag drops it snapped, Esc lets it go", async ({ app, page }) => {
+    test("in Tokens mode a token moves one cell a key, a drag drops it snapped, Esc lets it go and keeps the mode", async ({ app, page }) => {
       await app.open("");
       await openBoard(app);
-      await openScene(page, phone);
-      const t = token(page);
-      await expect(t).toHaveAttribute("role", "button");
-      // The game master's window names a token by its note.
-      await expect(t).toHaveAccessibleName("Mover Heroina");
-      await t.focus();
+      // The game master's window names a token by its note (Jogar's "Mover …"
+      // button went with Jogar: the board's token is named as a picture).
+      await expect(page.locator('[data-testid="board-token"][data-token="t1"]')).toHaveAttribute("aria-label", /Heroína|Heroina/);
+      await app.pickToken("t1");
       await page.keyboard.press("ArrowRight");
       await expect.poll(() => tokenX(page)).toBe(210);
       await page.keyboard.press("d");
       await expect.poll(() => tokenX(page)).toBe(280);
       await page.keyboard.press("a");
       await expect.poll(() => tokenX(page)).toBe(210);
-      // Esc lets the token go: the stage has the keys, and arrows move the map again.
+      // Esc lets the token go and never changes the mode.
       await page.keyboard.press("Escape");
-      await expect(page.getByTestId("board-play-stage")).toBeFocused();
-      await expect(page.getByTestId("board-play")).toBeVisible();
+      await expect.poll(() => page.evaluate(() => Object.values(window.__VERSO_TEST__.board.getAppState().selectedElementIds).some(Boolean))).toBe(false);
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
       // A drag drops it on the grid (one cell and a bit to the right: snapped to the next cell).
-      // The play view shows the token where it went at once.
-      // (Placed by a transform, playTokens.tsx `placed`: its first term is the world's x.)
-      await expect.poll(() => t.evaluate((e) => parseFloat(/translate\(([-\d.e]+)px/.exec(e.style.transform)?.[1] ?? "NaN"))).toBe(210);
-      const b = await t.boundingBox();
-      const zoom = Number(await page.getByTestId("board-play-stage").getAttribute("data-zoom"));
-      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      const c = await app.centerOf("t1");
+      const zoom = (await app.view()).zoom;
+      await page.mouse.move(c.x, c.y);
       await page.mouse.down();
-      await page.mouse.move(b.x + b.width / 2 + 80 * zoom, b.y + b.height / 2 + 5 * zoom, { steps: 6 });
+      await page.mouse.move(c.x + 80 * zoom, c.y + 5 * zoom, { steps: 6 });
       await page.mouse.up();
       await expect.poll(() => tokenX(page)).toBe(280);
       // The file follows (no room: the game master's edit, saved as any).
@@ -124,17 +113,16 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.evaluate((st) => (window.__harness.core.handlers.folder_sync = () => st), SYNCED);
       await app.emit("sync-status", SYNCED);
       await openBoard(app);
-      await openScene(page, phone);
-      await token(page).focus();
       await expect
         .poll(() => page.evaluate(() => { const r = window.__VERSO_TEST__.boardRoom; return { room: !!r, shadow: r?.shadow, t1: r ? r.resolved().has("t1") : null }; }))
         .toEqual({ room: true, shadow: true, t1: true });
+      await app.pickToken("t1");
       await page.evaluate(() => (window.__harness.rooms.refuseNext = { message: "blocked: the token cannot go there", id: "t1" }));
       await page.keyboard.press("ArrowDown");
-      await expect(page.getByTestId("board-play-move-said")).toHaveText("Bloqueado: o token não pode ir até lá.");
+      await expect(page.getByTestId("board-move-said")).toHaveText("Bloqueado: o token não pode ir até lá.");
       await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1")?.y)).toBe(140);
       // The next press is taken.
-      await token(page).focus();
+      await app.pickToken("t1");
       await page.keyboard.press("ArrowDown");
       await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1")?.y)).toBe(210);
     });
@@ -142,50 +130,36 @@ for (const size of [null, { width: 390, height: 844 }]) {
     test("the game master pauses the scene, every viewer is told in words, and goes on", async ({ app, page }) => {
       await furnishTable(app, "?vault=empty&table=owner");
       await openBoard(app, "Mundo/");
-      await openScene(page, phone);
-      const pause = page.getByTestId("board-play-pause");
-      await expect(pause).toHaveAccessibleName("Pausar a cena");
-      await pause.click();
-      await expect(pause).toHaveAttribute("aria-pressed", "true");
-      await expect(page.getByTestId("board-play-paused")).toHaveText("Cena pausada: só você move");
-      await expect(page.getByTestId("board-play-move-said")).toHaveText("A cena Cripta foi pausada pelo mestre.");
+      if (!phone) await expect(page.getByTestId("board-scene-bar-pause")).toHaveAccessibleName("Pausar a cena");
+      await togglePause(page, phone);
+      if (!phone) await expect(page.getByTestId("board-scene-bar-pause")).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada: só você move: Cripta");
       await expect.poll(() => page.evaluate(() => window.__harness.core.handlers["table_pauses"]({ table: "Mundo", board: "Mundo/Cena.canvas" }).scenes)).toEqual(["cena"]);
       // The game master still moves anything.
-      await token(page).focus();
+      await app.pickToken("t1");
       await page.keyboard.press("ArrowRight");
       await expect.poll(() => tokenX(page)).toBe(210);
-      // On the board, the note says it with the names of the scenes.
-      await page.keyboard.press("Escape");
-      await page.getByTestId("board-play-prepare").click();
-      await expect(page.getByTestId("board-pause-note")).toContainText("Cripta");
-      if (phone) {
-        await page.locator(".pane.focused .phone-title").click();
-        await expect(page.locator('.phone-sheet-board [data-verb="pause"]')).toBeVisible();
-        await page.locator('.phone-sheet-board [data-verb="pause"]').click();
-      } else {
-        await page.getByTestId("board-scene-bar-pause").click();
-      }
+      await togglePause(page, phone);
       await expect(page.getByTestId("board-pause-note")).toHaveCount(0);
     });
 
     test("a player is told the scene is paused and her move is refused at once, and moves again after", async ({ app, page }) => {
       await furnishTable(app, "?vault=empty&table=player");
       await openBoard(app, "Mundo/");
-      // A table player lands in Play (decided 2026-11-17).
-      await expect(page.getByTestId("board-play")).toBeVisible();
-      await expect(page.getByTestId("board-play-pause")).toHaveCount(0);
+      // A table player lands on the board in Tokens mode, with no Pausar.
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+      await expect(page.getByTestId("board-scene-bar-pause")).toHaveCount(0);
       await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", ["cena"], "Mundo"));
-      await expect(page.getByTestId("board-play-paused")).toHaveText("Cena pausada pelo mestre");
-      await expect(page.getByTestId("board-play-move-said")).toHaveText("A cena Cripta foi pausada pelo mestre.");
-      const t = token(page);
-      await expect(t).toHaveAttribute("aria-disabled", "true");
-      await t.focus();
+      await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada pelo mestre: Cripta");
+      await app.pickToken("t1");
       await page.keyboard.press("ArrowRight");
-      await expect(page.getByTestId("board-play-move-said")).toHaveText("O mestre pausou a cena: nada se move agora.");
+      await expect(page.getByTestId("board-move-said")).toHaveText("O mestre pausou a cena: nada se move agora.");
       expect(await tokenX(page)).toBe(140);
       await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", [], "Mundo"));
-      await expect(page.getByTestId("board-play-paused")).toHaveCount(0);
-      await expect(page.getByTestId("board-play-move-said")).toHaveText("A cena Cripta continua: os tokens voltam a se mover.");
+      await expect(page.getByTestId("board-pause-note")).toHaveCount(0);
+      await app.pickToken("t1");
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(() => tokenX(page)).toBe(210);
     });
   });
 }

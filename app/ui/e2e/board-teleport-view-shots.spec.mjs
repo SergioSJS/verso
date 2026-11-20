@@ -7,8 +7,10 @@
 //
 // - a player's token after a teleport: drawn at the landing in the Torre,
 //   the view centred on it, the edge of her round sight soft (far and close);
-// - the game master "Vendo como" a token: the goblin out of its sight not drawn;
+// - the game master "Vendo como" a token: the goblin out of its sight under
+//   its shade;
 // - his point's name beside a token standing on the point, not under it.
+// On the one board, in Tokens mode, since Jogar was removed (ADR 0124 R7).
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -63,6 +65,15 @@ async function openBoard(app, path, nodes, notes) {
   await app.settledView();
 }
 
+/** A key on the token `id`: selected by a click in Tokens mode, then the key. */
+async function keyOn(app, id, key) {
+  const c = await app.centerOf(id);
+  await app.page.mouse.click(c.x, c.y);
+  await expect.poll(() => app.page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id)).toBe(true);
+  await app.page.getByTestId("board-tokens-mode").focus();
+  await app.page.keyboard.press(key);
+}
+
 const cripta800 = (page) =>
   page.evaluate(() => {
     const a = window.__VERSO_TEST__.board;
@@ -96,16 +107,23 @@ test("a player's token after a teleport: at the landing, centred, her round sigh
   const fog = { v: 1, step: 8, cols, rows, bits: await pack(page, cols, rows, `(c, r) => !((${sight})(c, r))`), sight: await pack(page, cols, rows, sight) };
   const ana = { id: "t1", type: "file", file: "Mundo/Ana.md", x: 140, y: 70, width: 70, height: 70, verso: { token: { size: 1, name: "Ana" } } };
   await openBoard(app, "Mundo/Cena.canvas", [cripta({ teleports: LINKED_CRIPTA.map(({ id, at, shown }) => ({ id, at, shown })) }), torre({ teleports: LINKED_TORRE.map(({ id, at, shown }) => ({ id, at, shown })), vision: {}, fog }), ana], ["Mundo/Ana.md"]);
-  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
-  await page.locator('[data-testid="board-play-token"][data-token="t1"]').focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+  if (await page.getByTestId("board-rail-help-ok").isVisible()) await page.getByTestId("board-rail-help-ok").click();
+  await keyOn(app, "t1", "ArrowRight");
+  await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou à cena Torre", { timeout: 8000 });
   await page.waitForTimeout(1200);
-  const stage = page.getByTestId("board-play-stage");
   await page.screenshot({ path: `${DIR}/1-player-after-teleport.png` });
-  for (let i = 0; i < 3; i++) await page.getByTestId("board-play-in").first().click();
+  // Closer: the board's own zoom, about the view's middle (Jogar's + went with it).
+  await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    const st = a.getAppState();
+    const z = st.zoom.value;
+    const mid = { x: st.width / (2 * z) - st.scrollX, y: st.height / (2 * z) - st.scrollY };
+    const nz = z * 2.5;
+    a.updateScene({ appState: { zoom: { value: nz }, scrollX: st.width / (2 * nz) - mid.x, scrollY: st.height / (2 * nz) - mid.y } });
+  });
   await page.waitForTimeout(800);
-  await stage.screenshot({ path: `${DIR}/2-player-torre-soft-edge-close.png` });
+  await page.locator(".board-canvas").screenshot({ path: `${DIR}/2-player-torre-soft-edge-close.png` });
 });
 
 test("the game master seeing as a token: the goblin out of its sight not drawn; a point's name beside a token on it", async ({ app, page }) => {
@@ -116,15 +134,14 @@ test("the game master seeing as a token: the goblin out of its sight not drawn; 
   const bia = { id: "t-bia", type: "file", file: "Bia.md", x: 210, y: 70, width: 70, height: 70, verso: { token: { size: 1, name: "Bia" } } };
   await openBoard(app, "Cena.canvas", [cripta({ teleports: LINKED_CRIPTA, vision: {} }), torre({ teleports: LINKED_TORRE, vision: {} }), hero, gob, bia], ["Heroina.md", "Goblin.md", "Bia.md"]);
   await cripta800(page);
-  await page.getByTestId("board-scene-bar-play").click();
-  await expect(page.getByTestId("board-play")).toBeVisible();
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${DIR}/3-gm-sees-all-label-beside-token.png` });
   // Fog mode: a token picked shows what its player sees (2026-11-19).
-  await page.getByTestId("board-play-fog-mode").first().click();
-  const b = await page.locator('[data-testid="board-play-token"][data-token="t1"]').boundingBox();
-  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-  await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
+  await page.getByTestId("board-scene-bar-fog-mode").click();
+  const b = await app.centerOf("t1");
+  await page.mouse.click(b.x, b.y);
+  await expect(page.locator(".board-vision-ghosts")).toHaveAttribute("data-viewing", "t1");
   await page.waitForTimeout(1000);
   await page.screenshot({ path: `${DIR}/4-gm-vendo-como-heroina.png` });
 });

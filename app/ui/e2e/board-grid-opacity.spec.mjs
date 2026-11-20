@@ -8,7 +8,7 @@
 // raised anything under 10 % to it, and `auto` lifted the line to the
 // opacity that kept 3:1 against the map whatever the slider said. Here the
 // PAINTED pixels across the grid's lines are read over a flat map, on the
-// board and in Jogar: at 0 no pixel of a line differs from the map; at
+// board: at 0 no pixel of a line differs from the map; at
 // 35 % and 100 % the line is the ink blended over the map at that opacity.
 // Shots to e2e/results/grid-opacity when run in Docker.
 
@@ -77,8 +77,10 @@ async function across(page, box) {
       g.drawImage(bmp, 0, 0);
       const k = bmp.width / window.innerWidth;
       const out = [];
+      // Five rows across the cells, each off the horizontal lines (a row
+      // along one reads its crossings, where two strokes meet).
       for (let i = 1; i <= 5; i++) {
-        const y = Math.floor((box.y + (box.h * i) / 6) * k);
+        const y = Math.floor((box.y + (box.h * (i - 0.25)) / 6) * k);
         const row = g.getImageData(Math.floor(box.x * k), y, Math.floor(box.w * k), 1).data;
         const px = [];
         for (let j = 0; j + 3 < row.length; j += 4) px.push([row[j], row[j + 1], row[j + 2]]);
@@ -97,7 +99,7 @@ test.describe("the grid's opacity: linear, and zero draws nothing", () => {
     test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
   });
   for (const opacity of [0, 0.35, 1]) {
-    test(`at ${opacity * 100} %, on the board and in Jogar`, async ({ app, page }, info) => {
+    test(`at ${opacity * 100} %, on the board`, async ({ app, page }, info) => {
       await open(app, page, opacity);
       // The board at 100 %, the scene's middle in view.
       await page.evaluate(([x, y]) => {
@@ -119,35 +121,20 @@ test.describe("the grid's opacity: linear, and zero draws nothing", () => {
         else expect.soft(dist(px, blend(opacity)), `board at ${opacity * 100} %: the line the ink at ${opacity * 100} % (${px}, expected ${blend(opacity).map(Math.round)})`).toBeLessThan(14);
       }
 
-      await page.getByTestId("board-scene-bar-play").click();
-      const stage = page.getByTestId("board-play-stage");
-      await expect(stage).toBeVisible();
-      await page.waitForTimeout(700);
-      // The stage's camera: the scene's middle on the page, a cell's side.
-      const s = await page.getByTestId("board-play-grid").boundingBox();
-      const z = Number(await stage.getAttribute("data-zoom"));
-      const cell = SIZE * z;
-      expect(cell, "Jogar shows cells wide enough to read").toBeGreaterThan(12);
-      const pbox = { x: s.x + s.width / 2 - cell * 1.4, y: s.y + s.height / 2 - cell * 1.4, w: cell * 2.8, h: cell * 2.8 };
-      if (OUT) await page.screenshot({ path: `${OUT}/${info.project.name}-jogar-${opacity * 100}.png`, clip: { x: pbox.x - 40, y: pbox.y - 40, width: pbox.w + 80, height: pbox.h + 80 } });
-      const plines = farthest(await across(page, pbox), MAP);
-      for (const px of plines) {
-        if (opacity === 0) expect.soft(dist(px, MAP), `Jogar at 0 %: no line, the map (${px})`).toBeLessThan(4);
-        else expect.soft(dist(px, blend(opacity)), `Jogar at ${opacity * 100} %: the line the ink at ${opacity * 100} % (${px}, expected ${blend(opacity).map(Math.round)})`).toBeLessThan(14);
-      }
+      // Jogar's own drawing of the grid went with Jogar (ADR 0124 R7): the
+      // board above is the one grid every window draws.
     });
   }
 
   test("the slider reaches 0", async ({ app, page }) => {
     await open(app, page, 0.35);
-    await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play-stage")).toBeVisible();
-    // Jogar's Grade opens the grid aligner on the board, and comes back after.
-    await page.getByTestId("board-play-grid-settings").click();
+    // The scene chip's Grade… opens the grid aligner (ADR 0124 R3).
+    await page.getByTestId("board-scene-bar-scene").click();
+    await page.getByTestId("board-scene-bar-settings").click();
     const slider = page.getByTestId("board-grid-opacity");
     await expect(slider).toBeVisible();
     expect(await slider.getAttribute("min")).toBe("0");
     await page.getByTestId("board-grid-cancel").click();
-    await expect(page.getByTestId("board-play-stage")).toBeVisible();
+    await expect(slider).toBeHidden();
   });
 });

@@ -126,10 +126,29 @@ function barsOver(root: HTMLElement, w: number, h: number): ScreenBox[] {
  *  once, not per frame as the view pans). */
 const plateSize = new WeakMap<HTMLElement, { key: string; width: number; height: number }>();
 
-/** The plates the HUD keeps clear of: the selected token's own (the
- *  board draws only that one beside the HUD). */
+/** The plates the HUD keeps clear of: the selected token's own, and the
+ *  other tokens' near it (Jogar's rule on a phone, the real round of
+ *  2026-11-18: the pill lay over "Ana"; on the board since Jogar went, ADR
+ *  0124 R7), in the pane's pixels as drawn now. */
 function platesAround(root: HTMLElement, tok: ScreenBox): HudAvoid {
-  return { own: boardPlate(root, tok), others: [] };
+  return { own: boardPlate(root, tok), others: otherPlates(root, tok) };
+}
+
+/** The other tokens' plates within `NEAR` px of the token. */
+const NEAR = 240;
+function otherPlates(root: HTMLElement, tok: ScreenBox): ScreenBox[] {
+  const plane = root.closest(".board-main")?.querySelector<HTMLElement>(".board-cards-plane");
+  const pane = (root.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+  if (!plane || !pane) return [];
+  const out: ScreenBox[] = [];
+  for (const e of Array.from(plane.querySelectorAll<HTMLElement>(":scope > .board-token-plate:not(.is-selected)"))) {
+    const r = e.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    const b = { left: r.left - pane.left, top: r.top - pane.top, width: r.width, height: r.height };
+    if (b.left > tok.left + tok.width + NEAR || b.left + b.width < tok.left - NEAR || b.top > tok.top + tok.height + NEAR || b.top + b.height < tok.top - NEAR) continue;
+    out.push(b);
+  }
+  return out;
 }
 
 /** On the board, the selected token's own plate (tokenPlate.tsx), centred

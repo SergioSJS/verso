@@ -4,11 +4,12 @@
 
 // A teleport point whose far end's scene is paused (ADR 0121 Status 15,
 // decided by the maintainer 2026-11-18), against the harness:
-// - the game master's judged move in Jogar onto a SHOWN point does not
-//   teleport: the token stays, and he is told "Torre está pausada pelo
-//   mestre."; onto a HIDDEN point the token stands on the point, no word;
-// - his move in Preparar (a nudge) onto a point sets the token down on it,
-//   never teleports (the gate of 2026-11-18);
+// - the game master's judged move in Tokens mode (Jogar's, before ADR 0124
+//   R7) onto a SHOWN point does not teleport: the token stays, and he is
+//   told "Torre está pausada pelo mestre."; onto a HIDDEN point the token
+//   stands on the point, no word;
+// - his free move (Mover livre; Preparar's nudge before R7) onto a point
+//   sets the token down on it, never teleports (the gate of 2026-11-18);
 // - a player's window told by the room "paused there: <scene>" names the
 //   scene as her window names it.
 
@@ -47,6 +48,15 @@ async function openBoard(app, nodes, notes) {
   await app.settledView();
 }
 
+/** The token `id` selected by a click, then `key` on the Tokens layer. */
+async function keyOn(app, id, key) {
+  const c = await app.centerOf(id);
+  await app.page.mouse.click(c.x, c.y);
+  await expect.poll(() => app.page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id)).toBe(true);
+  await app.page.getByTestId("board-tokens-mode").focus();
+  await app.page.keyboard.press(key);
+}
+
 const at = (page, id) =>
   page.evaluate((i) => {
     const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === i);
@@ -64,7 +74,7 @@ async function asMaster(app) {
 }
 
 test.describe("a teleport whose far end is paused", () => {
-  test("the game master in Jogar: a shown point names the paused scene and the token stays; a hidden one lets it stand", async ({ app, page }) => {
+  test("the game master in Tokens mode: a shown point names the paused scene and the token stays; a hidden one lets it stand", async ({ app, page }) => {
     await asMaster(app);
     await openBoard(app, [cripta(LINKED_CRIPTA), torre(LINKED_TORRE), tok("t1", "Heroina", 140, 70), tok("t2", "Vilao", 350, 420)], ["Mundo/Heroina.md", "Mundo/Vilao.md"]);
     await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", ["torre"], "Mundo"));
@@ -74,34 +84,32 @@ test.describe("a teleport whose far end is paused", () => {
       const zoom = Math.min(st.width / 800, st.height / 800);
       a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - 350, scrollY: st.height / (2 * zoom) - 350 } });
     });
-    await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+    const chip = page.getByTestId("board-scene-bar-scene");
+    await expect(chip).toHaveAccessibleName("Cena: Cripta");
     // Onto the shown point: refused, the scene named, the token where it was.
-    await page.locator('[data-testid="board-play-token"][data-token="t1"]').focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByTestId("board-play-move-said")).toHaveText("Torre está pausada pelo mestre.");
-    // Shown on the stage, not only told a screen reader (the real table of 2026-11-19).
-    await expect(page.getByTestId("board-play-move-said")).toHaveAttribute("data-shown", "1");
+    await keyOn(app, "t1", "ArrowRight");
+    await expect(page.getByTestId("board-move-said")).toHaveText("Torre está pausada pelo mestre.");
+    // Shown on the board, not only told a screen reader (the real table of 2026-11-19).
+    await expect(page.getByTestId("board-move-said")).toHaveAttribute("data-shown", "1");
     expect(await at(page, "t1")).toEqual([140, 70]);
-    await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+    await expect(chip).toHaveAccessibleName("Cena: Cripta");
     // Onto the hidden point: it stands on it, nothing said of a point or a pause.
-    await page.locator('[data-testid="board-play-token"][data-token="t2"]').focus();
-    await page.keyboard.press("ArrowRight");
+    await keyOn(app, "t2", "ArrowRight");
     await expect.poll(() => at(page, "t2")).toEqual([420, 420]);
     await page.waitForTimeout(400);
     expect(await at(page, "t2")).toEqual([420, 420]);
-    await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+    await expect(chip).toHaveAccessibleName("Cena: Cripta");
     // The notice of the refusal before goes with this step; nothing new is said.
-    await expect(page.getByTestId("board-play-move-said")).toHaveAttribute("data-shown", "0");
+    await expect(page.getByTestId("board-move-said")).toHaveAttribute("data-shown", "0");
   });
 
-  test("the game master in Preparar: a nudge onto a point sets the token down on it, never a teleport", async ({ app, page }) => {
+  test("the game master's free move (Mover livre) onto a point sets the token down on it, never a teleport", async ({ app, page }) => {
     await app.open("");
     await openBoard(app, [cripta(LINKED_CRIPTA), torre(LINKED_TORRE), tok("t1", "Heroina", 140, 70)], ["Mundo/Heroina.md"]);
-    const c = await app.centerOf("t1");
-    await page.mouse.click(c.x, c.y);
-    await expect(page.getByTestId("board-token-panel")).toBeVisible();
-    await page.keyboard.press("ArrowRight");
+    await page.getByTestId("board-rail-free").click();
+    await expect(page.getByTestId("board-rail-free")).toHaveAttribute("aria-pressed", "true");
+    await keyOn(app, "t1", "ArrowRight");
     await expect.poll(() => at(page, "t1")).toEqual([210, 70]);
     await page.waitForTimeout(400);
     expect(await at(page, "t1")).toEqual([210, 70]);
@@ -122,16 +130,16 @@ test.describe("a teleport whose far end is paused", () => {
     await app.emit("sync-status", SYNCED);
     const served = (list) => list.filter((p) => p.shown).map(({ id, at, shown }) => ({ id, at, shown }));
     await openBoard(app, [cripta(served(LINKED_CRIPTA)), torre(served(LINKED_TORRE)), tok("t1", "Ana", 140, 70)], ["Mundo/Ana.md"]);
-    await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+    await expect(page.getByTestId("board-play")).toHaveCount(0);
     await expect
       .poll(() => page.evaluate(() => { const r = window.__VERSO_TEST__.boardRoom; return { room: !!r, shadow: r?.shadow }; }))
       .toEqual({ room: true, shadow: true });
     await page.evaluate(() => (window.__harness.rooms.refuseNext = { message: "paused there: torre", id: "t1" }));
-    await page.locator('[data-testid="board-play-token"][data-token="t1"]').focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByTestId("board-play-move-said")).toHaveText("Torre está pausada pelo mestre.");
-    await expect(page.getByTestId("board-play-move-said")).toHaveAttribute("data-shown", "1");
-    // Her play stays on her scene (the room put nothing elsewhere).
-    await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+    await keyOn(app, "t1", "ArrowRight");
+    await expect(page.getByTestId("board-move-said")).toHaveText("Torre está pausada pelo mestre.");
+    await expect(page.getByTestId("board-move-said")).toHaveAttribute("data-shown", "1");
+    // Her view stays on her scene (the room put nothing elsewhere).
+    await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Cripta");
   });
 });

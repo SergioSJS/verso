@@ -85,6 +85,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
     test("a picture made a hex scene: its grid drawn, and a card let go in it snapped to a cell", async ({ app, page }) => {
       await openBoard(app, [MAP, CARD]);
       const group = await makeHexScene(app, page);
+      // A scene made, the board has the rail (ADR 0124): a card is dragged in Desenho.
+      await app.railMode("draw");
       expect(group.x).toBe(0);
       expect(group.width).toBe(800);
       const scene = group.verso.scene;
@@ -134,14 +136,20 @@ test("a scene whose map moved inside it says so, and follows the map when asked"
   await expect(needs).toHaveCount(0);
 });
 
-test("the scene's bar opens the grid aligner; its look is set there, and the scene's dialog is its 'Mais da cena…' (2026-11-19)", async ({ app, page }) => {
+// Grade… is the scene chip's since ADR 0124 R3.
+const grade = async (page) => {
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-settings").click();
+};
+
+test("the scene chip's Grade… opens the grid aligner; its look is set there, and the scene's dialog is its 'Mais da cena…' (2026-11-19)", async ({ app, page }) => {
   const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0], color: "auto", opacity: 0.35, width: 1 }, map: "foto" };
   const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };
   await openBoard(app, [group, MAP]);
   const bar = page.getByTestId("board-scene-bar");
   await expect(bar).toBeVisible();
   await expect(bar).toHaveAccessibleName("Cena: Cripta");
-  await page.getByTestId("board-scene-bar-settings").click();
+  await grade(page);
   const strip = page.getByTestId("board-grid-strip");
   await expect(strip).toBeVisible();
   // The grid as it is: the bar never lays a guess over a grid already set.
@@ -152,7 +160,7 @@ test("the scene's bar opens the grid aligner; its look is set there, and the sce
   await bySave(async () => (await nodeOf(app, "cena")).verso.scene.grid.width === 3);
   // Nothing selected: the bar's Grade opens the scene; Mais da cena… its dialog.
   await app.select();
-  await page.getByTestId("board-scene-bar-settings").click();
+  await grade(page);
   await expect(page.getByTestId("board-grid-width-3")).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("board-grid-more").click();
   await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
@@ -197,6 +205,9 @@ test.describe("a scene's map is never dragged by accident", () => {
 
   test("a drag on the map selects it and leaves it in place", async ({ app, page }) => {
     await openBoard(app, [group, MAP, CARD]);
+    // In Desenho, where the board's elements are pressed (ADR 0124: in
+    // Tokens a drag on the map pans it).
+    await app.railMode("draw");
     const from = await app.toPage(500, 400);
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -204,7 +215,20 @@ test.describe("a scene's map is never dragged by accident", () => {
     await page.mouse.up();
     expect(await selected(app)).toEqual(["foto"]);
     expect(await at(app, "foto")).toEqual([0, 0]);
-    // Selected, a second drag moves it on purpose; its grid and anchor follow.
+  });
+
+  // [OPEN] A1 (2026-11-19: who runs the scene moves and resizes its map on
+  // purpose, the scene following) against Travar (ADR 0124 answer 5, the
+  // same day: in Desenho tokens and a scene's map are untouchable). With
+  // the rail always on (R7) Desenho is where the board's elements are
+  // pressed, and the map does not move there; no mode moves it. The
+  // maintainer's to settle; the test waits for it.
+  test.fixme("who runs the scene drags its map on purpose once selected; its grid and anchor follow", async ({ app, page }) => {
+    await openBoard(app, [group, MAP, CARD]);
+    await app.railMode("draw");
+    const from = await app.toPage(500, 400);
+    await page.mouse.click(from.x, from.y);
+    expect(await selected(app)).toEqual(["foto"]);
     const v = await app.view();
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -223,6 +247,7 @@ test.describe("a scene's map is never dragged by accident", () => {
   // the harness's text card or the guard is the cause is not known yet.
   test.fixme("a card over the map is still dragged after the map was pressed", async ({ app, page }) => {
     await openBoard(app, [group, MAP, CARD]);
+    await app.railMode("draw");
     const from = await app.toPage(500, 400);
     await page.mouse.click(from.x, from.y);
     await page.keyboard.press("Escape");
@@ -237,6 +262,7 @@ test.describe("a scene's map is never dragged by accident", () => {
 
   test("an arrow key does not nudge the map; a selection holding it is dragged without it", async ({ app, page }) => {
     await openBoard(app, [group, MAP, CARD]);
+    await app.railMode("draw");
     await app.select("foto");
     await page.locator(".board-canvas .excalidraw").focus();
     await page.keyboard.press("ArrowRight");

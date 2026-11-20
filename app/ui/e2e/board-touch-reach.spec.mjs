@@ -57,7 +57,7 @@ const view = (page, zoom, cx, cy) =>
 const selected = (page) => page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds));
 const tokenAt = (page) => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1")).then((e) => ({ x: e.x, y: e.y }));
 
-test.describe("a finger on the Prepare board", () => {
+test.describe("a finger on the board (Tokens mode, ADR 0124)", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test.beforeEach(async ({}, info) => {
     test.skip(info.project.name !== "chromium", "Playwright's touch screen is Chromium's");
@@ -108,28 +108,25 @@ test.describe("a finger on the Prepare board", () => {
     const at = (x, y) => [{ x, y, id: 1 }];
     const [x0, y0] = [t.x - 18, t.y + 4];
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(x0, y0) });
-    // 10 steps of 6 px: 60 px, 400 board units at 15 %.
+    // 10 steps of 6 px: 60 px, 400 board units at 15 %. Down, not right: in
+    // Tokens mode the game master's drag is judged (ADR 0124 item 6), and
+    // the closed door zqnear stands at the token's right.
     for (let i = 1; i <= 10; i++) {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x0 + 6 * i, y0) });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x0, y0 + 6 * i) });
       await page.waitForTimeout(16);
     }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await cdp.detach();
-    await expect.poll(async () => (await tokenAt(page)).x - from.x).toBeGreaterThan(300);
+    await expect.poll(async () => (await tokenAt(page)).y - from.y).toBeGreaterThan(300);
     const to = await tokenAt(page);
-    expect(to.x - from.x).toBeLessThan(500);
-    expect(Math.abs(to.y - from.y)).toBeLessThan(71);
+    expect(to.y - from.y).toBeLessThan(500);
+    expect(Math.abs(to.x - from.x)).toBeLessThan(71);
   });
 
   test("in the teleport editor a tap 19 px off a point picks it", async ({ app, page }) => {
     await openBoard(app);
-    // On the bar itself, or behind its ⋯ when the bar is full.
-    const tool = page.getByTestId("board-scene-bar").getByTestId("board-scene-bar-teleports");
-    if (await tool.isVisible()) await tool.click();
-    else {
-      await page.getByTestId("board-scene-bar-more").click();
-      await page.getByTestId("board-scene-bar-more-menu").getByTestId("board-scene-bar-teleports").click();
-    }
+    // The rail's Teleporte mode (ADR 0124; on a phone its bottom bar, or its ⋯).
+    await app.railMode("teleport");
     await expect(page.getByTestId("board-teleports")).toBeVisible();
     await view(page, 0.3, 1015, 805);
     await page.waitForTimeout(200);

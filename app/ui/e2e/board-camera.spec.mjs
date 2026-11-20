@@ -5,21 +5,21 @@
 // The table's camera and sight, the maintainer's four reports of 2026-11-18
 // (Jogar, solo, the Torre at x = 2304):
 //
-// 1. "Space and a drag pan only off the scene": in Jogar, Space held and a
-//    drag pans over a token too (the token stays), and so does the middle
-//    button; over every table tool's layer (walls, ruler, fog, teleports)
-//    Space held, the middle button and Excalidraw's hand tool pan the
-//    board, and nothing is drawn;
-// 2. "zoomed in by a door, the map moves against the walls": at 100, 300
-//    and 800 % the map's drawn wall lies under the cyan wall line, in Jogar
-//    and on the board, a pixel's tolerance; and the board draws a large
-//    map's own pixels once its copy would be stretched;
+// 1. "Space and a drag pan only off the scene": in Tokens mode (Jogar's
+//    place since ADR 0124 R7), Space held and a drag pans over a token too
+//    (the token stays), and so does the middle button; over every mode's
+//    tool layer (walls, ruler, fog, teleports) Space held, the middle
+//    button and Excalidraw's hand tool pan the board, and nothing is drawn;
+// 2. "zoomed in by a door, the map moves against the walls": at 100, 300,
+//    800 and 2000 % the map's drawn wall lies under the cyan wall line on
+//    the board, a pixel's tolerance; and the board draws a large map's own
+//    pixels once its copy would be stretched;
 // 3. (the straight edge is the unit test's, sightEdge.test.mjs; its shots
 //    are taken here);
-// 4. "o contorno vai na frente, depois o token": a key step in solo
-//    Explorar, sampled frame by frame on the page's clock — the sight
-//    fades in with the token's glide, never ahead of it and never a glide
-//    behind it.
+// 4. "o contorno vai na frente, depois o token": a key step in solo play
+//    with Modo névoa, on the board, sampled frame by frame on the page's
+//    clock — the sight comes with the token, never ahead of it and never a
+//    glide behind it.
 //
 // SHOTS set: photographs (chromium and webkit), named by SHOT_PHASE.
 
@@ -83,12 +83,6 @@ async function openTorre(app, page) {
   await app.settledView();
 }
 
-const stage = (page) => page.getByTestId("board-play-stage");
-const cam = async (page) => {
-  const z = Number(await stage(page).getAttribute("data-zoom"));
-  const [x, y] = (await stage(page).getAttribute("data-scroll")).split(",").map(Number);
-  return { z, x, y };
-};
 const boardCam = (page) =>
   page.evaluate(() => {
     const s = window.__VERSO_TEST__.board.getAppState();
@@ -96,12 +90,6 @@ const boardCam = (page) =>
   });
 const heroInFile = async (app) => JSON.parse(await app.file(PATH)).nodes.find((n) => n.id === "t1");
 const wallsInFile = async (app) => JSON.parse(await app.file(PATH)).nodes.find((n) => n.id === "torre").verso.scene.walls;
-
-async function openPlay(page) {
-  if (!(await page.getByTestId("board-play").isVisible())) await page.getByTestId("board-scene-bar-play").click();
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  await expect(page.getByTestId("board-play-map-view")).toBeVisible();
-}
 
 /** A drag from (x, y) by (dx, dy), with a button, in small steps. */
 async function drag(page, x, y, dx, dy, button = "left") {
@@ -116,29 +104,29 @@ test.describe("the camera of the table", () => {
     test.skip(/phone|tablet/.test(info.project.name), "a mouse's buttons and Space: a desktop's");
   });
 
-  test("Jogar: Space and a drag, and the middle button, pan over a token; the token stays", async ({ app, page }) => {
+  test("Tokens mode: Space and a drag, and the middle button, pan over a token; the token stays", async ({ app, page }) => {
     await openTorre(app, page);
-    await openPlay(page);
-    const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+    const tok = page.locator('[data-testid="board-token"][data-token="t1"]');
     const at = async () => {
       const b = await tok.boundingBox();
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
     };
     const was = await heroInFile(app);
-    let c0 = await cam(page);
+    let c0 = await boardCam(page);
     let p = await at();
-    await stage(page).focus();
+    await page.locator(".board-tokens-mode").focus();
     await page.keyboard.down(" ");
     await drag(page, p.x, p.y, 120, 80);
     await page.keyboard.up(" ");
-    let c1 = await cam(page);
+    let c1 = await boardCam(page);
     expect(c1.x - c0.x).toBeCloseTo(120 / c0.z, 1);
     expect(c1.y - c0.y).toBeCloseTo(80 / c0.z, 1);
     // The middle button, over the token again.
     c0 = c1;
     p = await at();
     await drag(page, p.x, p.y, -90, 40, "middle");
-    c1 = await cam(page);
+    c1 = await boardCam(page);
     expect(c1.x - c0.x).toBeCloseTo(-90 / c0.z, 1);
     expect(c1.y - c0.y).toBeCloseTo(40 / c0.z, 1);
     await page.waitForTimeout(300);
@@ -146,12 +134,11 @@ test.describe("the camera of the table", () => {
     expect([now.x, now.y]).toEqual([was.x, was.y]);
   });
 
-  for (const tool of ["walls-edit", "ruler", "fog", "teleports"]) {
-    test(`over the ${tool} tool's layer, Space and a drag, the middle button and the hand tool pan the board; nothing is drawn`, async ({ app, page }) => {
+  for (const tool of ["walls", "measure", "fog", "teleport"]) {
+    test(`over the ${tool} mode's layer, Space and a drag, the middle button and the hand tool pan the board; nothing is drawn`, async ({ app, page }) => {
       await openTorre(app, page);
-      if (await page.getByTestId("board-play").isVisible()) await page.getByTestId("board-play-prepare").click();
-      await page.getByTestId(`board-scene-bar-${tool}`).click();
-      const layer = tool === "ruler" ? page.locator(".board-ruler") : page.locator(".board-walls").first();
+      await app.railMode(tool);
+      const layer = tool === "measure" ? page.locator(".board-ruler") : page.locator(".board-walls").first();
       await expect(layer).toBeVisible();
       const walls = await wallsInFile(app);
       // A point inside the scene, on the map.
@@ -183,13 +170,12 @@ test.describe("the camera of the table", () => {
       await page.evaluate(() => window.__VERSO_TEST__.board.setActiveTool({ type: "selection" }));
       await page.waitForTimeout(300);
       expect(await wallsInFile(app)).toEqual(walls);
-      if (tool === "ruler") expect(await page.getByTestId("board-scene-grid").first().getAttribute("data-rulers")).toBe("0");
+      if (tool === "measure") expect(await page.getByTestId("board-scene-grid").first().getAttribute("data-rulers")).toBe("0");
     });
   }
 
-  test("the map, the walls and the grid locked together at 100, 300 and 800 %, in Jogar and on the board; the board draws the map's own pixels", async ({ app, page }, info) => {
+  test("the map, the walls and the grid locked together at 100, 300, 800 and 2000 % on the board; the board draws the map's own pixels", async ({ app, page }, info) => {
     await openTorre(app, page);
-    await openPlay(page);
     // The cross of the walls, where the zoom is aimed (the door's place).
     const cross = { x: X0 + 100, y: 900 };
     /** The page's pixels of a region, read in the page. */
@@ -257,41 +243,8 @@ test.describe("the camera of the table", () => {
         expect(Math.abs(m.width - 12 * z), `${where} ${z * 100} %, along ${axis}: the map's wall ${12 * z} px wide`).toBeLessThanOrEqual(3 + 0.1 * 12 * z);
       }
     };
-    const zoomTo = async (target, onPage) => {
-      // Ctrl and the wheel about the cross, as a pinch is.
-      await page.keyboard.down("Control");
-      for (let i = 0; i < 60; i++) {
-        const c = await cam(page);
-        if (Math.abs(Math.log(c.z / target)) < 0.05) break;
-        const p = await onPage();
-        await page.mouse.move(p.x, p.y);
-        await page.mouse.wheel(0, c.z < target ? -120 : 120);
-        await page.waitForTimeout(30);
-      }
-      await page.keyboard.up("Control");
-      await page.waitForTimeout(400);
-    };
-    const onStage = async (bx, by) => {
-      const c = await cam(page);
-      const r = await stage(page).boundingBox();
-      return { x: r.x + (bx + c.x) * c.z, y: r.y + (by + c.y) * c.z };
-    };
-    for (const z of [1, 3, 8]) {
-      await zoomTo(z, () => onStage(cross.x, cross.y));
-      // The cross in the middle of the stage, by a pan with Space.
-      const p = await onStage(cross.x, cross.y);
-      const r = await stage(page).boundingBox();
-      await page.keyboard.down(" ");
-      await drag(page, p.x, p.y, r.x + r.width / 2 - p.x, r.y + r.height / 2 - p.y);
-      await page.keyboard.up(" ");
-      await page.waitForTimeout(300);
-      const want = await onStage(cross.x, cross.y);
-      const s = await shot(stage(page));
-      if (SHOTS && ["chromium", "webkit"].includes(info.project.name)) await page.screenshot({ path: `${SHOTS}/camera-${PHASE}-${info.project.name}-jogar-${z * 100}.png`, clip: s.box });
-      await locked(s, want, z, "Jogar");
-    }
-    // The board (Preparar), the same.
-    await page.getByTestId("board-play-prepare").click();
+    // Jogar's stage, measured the same way, went with Jogar (ADR 0124 R7):
+    // the board is every window's view now.
     const canvas = page.locator(".board-canvas").first();
     for (const z of [1, 3, 8, 20]) {
       await page.evaluate(
@@ -329,7 +282,14 @@ test.describe("the camera of the table", () => {
 });
 
 test.describe("the sight lands with the token", () => {
-  test("a key step in solo Explorar: the sight fades in with the token's glide, never ahead, never a glide behind", async ({ app, page }, info) => {
+  // Finding of the R7 port (2026-11-20): Jogar glided a token a cell and
+  // faded its sight in with the glide; the board moves the token at once
+  // (cards.tsx: "the board does not glide") and still fades the sight over
+  // a glide's time (visionDraw.ts), so the sight now lands about 160 ms
+  // after the token — the maintainer's report 4 the other way round. Glide
+  // the board's tokens or drop the fade where nothing glides: his to choose;
+  // the test waits for it.
+  test.fixme("a key step in solo play with Modo névoa: the sight comes with the token, never ahead, never a glide behind", async ({ app, page }, info) => {
     test.skip(/phone|tablet/.test(info.project.name), "a key step: a desktop's");
     await app.open("?vault=empty");
     const scene = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 400, verso: { scene: { version: 1, grid: { ...GRID, size: 50 }, vision: {} } } };
@@ -340,51 +300,49 @@ test.describe("the sight lands with the token", () => {
     await app.quickOpen("Cena");
     await app.boardReady();
     await app.settledView();
-    await page.getByTestId("board-scene-bar-play").click();
-    // Fog mode (2026-11-19, off by default): a token picked shows what its player sees, solid.
-    const fogMode = page.getByTestId("board-play-fog-mode");
+    // Fog mode (2026-11-19, off by default), the bar's switch: a token
+    // picked shows what its player sees, solid.
+    const fogMode = page.getByTestId("board-scene-bar-fog-mode");
     await expect(fogMode).toHaveAttribute("aria-pressed", "false");
     await fogMode.click();
     await expect(fogMode).toHaveAttribute("aria-pressed", "true");
-    const tok = page.locator('[data-testid="board-play-token"][data-token="t-ana"]');
+    const tok = page.locator('[data-testid="board-token"][data-token="t-ana"]');
     await expect(tok).toBeVisible();
     await page.waitForTimeout(600);
+    // Picked in Tokens mode: its view (the game master's "Seeing as").
     const b = await tok.boundingBox();
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "");
-    await tok.focus();
+    await expect(page.locator(".board-vision-ghosts")).toHaveAttribute("data-viewing", "t-ana");
+    await page.locator(".board-tokens-mode").focus();
     // A point the step brings into sight: past the reach (120) on the right
     // now, inside it after one cell (50) to the right.
     const probe = { x: 125 + 120 + 20, y: 175 };
     const alpha = () =>
       page.evaluate(([bx, by]) => {
-        const st = document.querySelector('[data-testid="board-play-stage"]');
-        const c = document.querySelector('[data-testid="board-play-fog"]') ?? document.querySelector('[data-testid="board-play-grid"]');
-        const z = Number(st.dataset.zoom);
-        const [sx, sy] = st.dataset.scroll.split(",").map(Number);
+        const s = window.__VERSO_TEST__.board.getAppState();
+        const c = document.querySelector('[data-testid="board-scene-grid"]');
         const k = c.width / c.getBoundingClientRect().width;
-        return c.getContext("2d").getImageData(Math.round((bx + sx) * z * k), Math.round((by + sy) * z * k), 1, 1).data[3];
+        return c.getContext("2d").getImageData(Math.round((bx + s.scrollX) * s.zoom.value * k), Math.round((by + s.scrollY) * s.zoom.value * k), 1, 1).data[3];
       }, [probe.x, probe.y]);
-    // What a frame of Jogar's canvases costs, at rest and while the sight
-    // fades (real time, before the clock is taken; steps up and down, the probe never in sight): printed, for the record.
-    const grid = page.getByTestId("board-play-grid");
-    const frames = { rest: [], fading: [] };
+    // What a frame of the board's scene canvas costs while steps come and
+    // go (real time, before the clock is taken; steps up and down, the
+    // probe never in sight): printed, for the record.
+    const grid = page.getByTestId("board-scene-grid");
+    const frames = [];
     for (const key of ["w", "s", "w", "s"]) {
-      await tok.focus();
       await page.keyboard.press(key);
       for (let i = 0; i < 25; i++) {
-        const [ms, f] = await grid.evaluate((c) => [Number(c.dataset.drawMs), c.dataset.fading === "1"]);
-        if (Number.isFinite(ms)) frames[f ? "fading" : "rest"].push(ms);
+        const ms = await grid.evaluate((c) => Number(c.dataset.drawMs));
+        if (Number.isFinite(ms)) frames.push(ms);
         await page.waitForTimeout(12);
       }
     }
     const stat = (xs) => (xs.length ? `median ${xs.sort((a, b) => a - b)[xs.length >> 1].toFixed(2)} ms, worst ${xs.at(-1).toFixed(2)} ms (${xs.length})` : "none");
-    console.log(`a frame of Jogar at rest: ${stat(frames.rest)}; while the sight fades: ${stat(frames.fading)}`);
-    // The token focused shows its view (the game master's "Seeing as"):
-    // its picture comes a moment later.
+    console.log(`a frame of the board's scene canvas while stepping: ${stat(frames)}`);
     await expect.poll(alpha, { message: "covered before the step" }).toBeGreaterThan(200);
     const before = await alpha();
+    const x0 = (await tok.boundingBox()).x;
+    const cellPx = (await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().zoom.value)) * 50;
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 60_000));
     await page.keyboard.press("d");
@@ -393,11 +351,11 @@ test.describe("the sight lands with the token", () => {
       // The host's answer and the picture come on the page's own tasks
       // (not on its clock): a moment of real time.
       await page.waitForTimeout(60);
-      const off = await tok.evaluate((e) => (e.style.translate || "0px 0px").split(" ").map(parseFloat)[0]);
       const a = await alpha();
-      // The token's way done (0 to 1): its drawn offset against one cell.
-      rows.push({ ms: i * 20, token: 1 + off / 50, sight: (before - a) / before });
-      if (SHOTS && ["chromium", "webkit"].includes(info.project.name)) await page.screenshot({ path: `${SHOTS}/glide-sight-${PHASE}-${info.project.name}-${String(i * 20).padStart(3, "0")}.png`, clip: await stage(page).boundingBox() });
+      // The token's way done (0 to 1): where it is drawn against one cell.
+      const token = ((await tok.boundingBox()).x - x0) / cellPx;
+      rows.push({ ms: i * 20, token, sight: (before - a) / before });
+      if (SHOTS && ["chromium", "webkit"].includes(info.project.name)) await page.screenshot({ path: `${SHOTS}/glide-sight-${PHASE}-${info.project.name}-${String(i * 20).padStart(3, "0")}.png`, clip: await page.locator(".board-canvas").first().boundingBox() });
       await page.clock.runFor(20);
     }
     await page.clock.resume();

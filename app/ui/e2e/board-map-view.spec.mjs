@@ -7,8 +7,8 @@
 // 5. "The map off its walls at a high zoom": the real Mac app's web view
 //    painted the wrong pixels of a map laid out whole at 1400 % and past.
 //    The map is now drawn for the view only, into a canvas no larger than
-//    the view (pictureCut.ts). At 300, 800 and 1800 % on the board, and
-//    300, 800 and 1600 % in Jogar: the canvas is no larger than the view,
+//    the view (pictureCut.ts). At 300, 800 and 1800 % on the board (Jogar's
+//    own stage went with Jogar, ADR 0124 R7): the canvas is no larger than the view,
 //    the <img> is not painted, and the canvas's pixels — and the page's,
 //    from a screenshot — are the source picture's at the camera's
 //    transform. The picture is a mosaic of 8-px blocks each of its own
@@ -184,53 +184,7 @@ test.describe("the map drawn for the view", () => {
     expect(times[times.length >> 1]).toBeLessThan(16);
   });
 
-  test("in Jogar, at 300, 800 and 1600 %: the same", async ({ app, page }) => {
-    await openMosaic(app, page);
-    await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play")).toBeVisible();
-    await expect(page.getByTestId("board-play-map-view")).toBeVisible();
-    const stage = page.getByTestId("board-play-stage");
-    const cam = async () => {
-      const z = Number(await stage.getAttribute("data-zoom"));
-      const [x, y] = (await stage.getAttribute("data-scroll")).split(",").map(Number);
-      return { z, x, y };
-    };
-    const onStage = async (bx, by) => {
-      const c = await cam();
-      const r = await stage.boundingBox();
-      return { x: r.x + (bx + c.x) * c.z, y: r.y + (by + c.y) * c.z };
-    };
-    const cx = 700;
-    const cy = 500;
-    for (const target of [3, 8, 16]) {
-      await page.keyboard.down("Control");
-      for (let i = 0; i < 80; i++) {
-        const c = await cam();
-        if (Math.abs(Math.log(c.z / target)) < 0.12) break;
-        const p = await onStage(cx, cy);
-        await page.mouse.move(p.x, p.y);
-        await page.mouse.wheel(0, c.z < target ? -120 : 120);
-        await page.waitForTimeout(30);
-      }
-      await page.keyboard.up("Control");
-      await page.waitForTimeout(400);
-      const c = await cam();
-      const r = await stage.boundingBox();
-      const view = page.getByTestId("board-play-map-view");
-      await expect(view).toBeVisible();
-      expect(await page.getByTestId("board-play-map").evaluate((i) => getComputedStyle(i).visibility)).toBe("hidden");
-      const box = await view.boundingBox();
-      expect(box.width, `Jogar ${Math.round(c.z * 100)} %: the canvas's width`).toBeLessThanOrEqual(r.width + 64);
-      expect(box.height, `Jogar ${Math.round(c.z * 100)} %: the canvas's height`).toBeLessThanOrEqual(r.height + 64);
-      // About the point zoomed at, wherever the wheel left it.
-      const mid = { x: -c.x + r.width / 2 / c.z, y: -c.y + r.height / 2 / c.z };
-      const { pts, onPage } = await clear(page, samples(mid.x, mid.y, c.z, r.width, r.height), onStage, r);
-      expect(pts.length).toBeGreaterThan(6);
-      expectColours(await inCanvas(page, '[data-testid="board-play-map-view"]', onPage), pts, `Jogar ${Math.round(c.z * 100)} %, the canvas`);
-      // The screen, under the grid's canvas: only points off its lines (a
-      // block's middle is never on a 64-unit line).
-      expectColours(await onScreen(page, r, onPage), pts, `Jogar ${Math.round(c.z * 100)} %, the screen`);
-      console.log(`Jogar ${Math.round(c.z * 100)} %: map draw ${await view.getAttribute("data-draw-ms")} ms, grid draw ${await page.getByTestId("board-play-grid").getAttribute("data-draw-ms")} ms`);
-    }
-  });
+  // "in Jogar, at 300, 800 and 1600 %: the same" went with Jogar (ADR 0124
+  // R7): Jogar's stage drew the map in a view canvas of its own; every
+  // window now draws it on the board, the test above.
 });

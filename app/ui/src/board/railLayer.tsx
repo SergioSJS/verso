@@ -222,6 +222,10 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         root = now;
         watch.observe(now);
       }
+      // The mode on the root made again too (its first was lost with it:
+      // the game master's keys in Tokens mode went unjudged, through a
+      // wall, F2's port of 2026-11-20; the CSS of the modes reads it).
+      if (now.dataset["railMode"] !== mode) now.dataset["railMode"] = mode;
       const parts = (): HTMLElement[] => Array.from(now.querySelectorAll<HTMLElement>(".layer-ui__wrapper__top-right > *, .excalidraw-ui-top-right > *, .layer-ui__wrapper .Island, .App-top-bar .Island"));
       const box = now.getBoundingClientRect();
       const list = parts();
@@ -353,6 +357,14 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const onKeyDown = (e: KeyboardEvent): void => {
       const root = d.container?.current?.closest(".board-root");
       if (!root || !(e.target instanceof Node) || !root.contains(e.target) || typing(e.target) || e.repeat) return;
+      // A dialog over the board (the token's, its maker's) keeps its own
+      // keys: no mode, no ping, no letter of the rail's (the maker's + and −
+      // zoom its crop, F2's port of 2026-11-20).
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
+      // A tool's layer keeps the letters it answers (`data-keys`; the walls'
+      // O opens a door where the rail's O is Som, F1's port of 2026-11-20).
+      const own = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-keys]")?.dataset["keys"] : undefined;
+      if (own && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 && own.includes(e.key.toLowerCase())) return;
       // The grid aligner keeps its own keys (the arrows, + − [ ], Esc,
       // Enter); a letter chooses no mode there and reaches no Excalidraw
       // tool: it is put away by Pronto or Esc.

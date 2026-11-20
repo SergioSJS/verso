@@ -2,25 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// A table player with no token in the scene she plays (the UX review of
-// 2026-11-19, I6: she landed on a dark box with no word). A line on the
-// stage says it — she has no token here, she sees what the game master
-// shows — with the way back: the board view, and her token's scene when
-// she has one in another. With a token here, no line. On a desktop and on
-// a phone (390 × 844), in both languages' words of the catalogue.
+// A table player with no token in the scene she looks at (the UX review of
+// 2026-11-19, I6: she landed on a dark box with no word; ADR 0124 item 6:
+// the line is on the board now, `board-rail-alone`). A line in the rail's
+// stack of notes says it — she has no token here, she sees what the game
+// master shows — with the way to her token's scene when she has one in
+// another. With a token in the scene in view, no line; with none on the
+// board, no Meu token either. On a desktop and on a phone (390 × 844), in
+// the catalogue's words.
 
 import { test, expect } from "./fixtures.mjs";
-
-/** The scene's chip in the bar (`testId`) on `id`: a press opens its menu,
- *  a press on the scene chooses it (a bare select before 2026-11-19).
- *  Nothing when it is already on it. */
-async function pickScene(page, id, testId = "board-play-scene") {
-  const pick = page.locator(`[data-testid='${testId}']:visible`);
-  if ((await pick.getAttribute("data-value")) === id) return;
-  await pick.click();
-  await page.getByTestId(`${testId}-${id}`).click();
-  await expect(pick).toHaveAttribute("data-value", id);
-}
 
 const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
 const scene = (id, label, x) => ({ id, type: "group", label, x, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, grid: GRID } } });
@@ -44,6 +35,8 @@ function layout(value, depth = 0) {
 
 /** A table player's window (Ana edits Heroina.md; the goblin is the game master's). */
 async function furnish(app, nodes) {
+  // The first help put away already: this spec reads her other lines.
+  await app.page.addInitScript(() => localStorage.setItem("verso.board.rail.help", "1"));
   await app.open("?vault=empty&table=player");
   const files = { "Mundo/Heroina.md": NOTE, "Mundo/Goblin.md": "# Goblin\n", "Mundo/Cena.canvas": layout({ nodes, edges: [] }) };
   for (const [p, text] of Object.entries(files)) await app.writeOutside(p, text);
@@ -61,41 +54,53 @@ async function furnish(app, nodes) {
   await app.quickOpen("Cena");
   await app.boardReady();
   await app.settledView();
-  await expect(app.page.getByTestId("board-play")).toBeVisible();
+  // A player lands on the board, in Tokens mode (never in Jogar, which is gone).
+  await expect(app.page.getByTestId("board-rail")).toBeVisible();
+}
+
+/** The scene chip on her bar on `id`: the board glides there. */
+async function pickScene(app, page, name) {
+  const chip = page.getByTestId("board-scene-bar-scene");
+  if ((await chip.getAttribute("aria-label")) === `Cena: ${name}`) return;
+  await chip.click();
+  const before = await app.view();
+  await page.getByTestId("board-scene-bar-scene-menu").getByRole("menuitemradio", { name }).click();
+  await app.settledView(before);
+  await expect(chip).toHaveAccessibleName(`Cena: ${name}`);
 }
 
 for (const size of [null, { width: 390, height: 844 }]) {
   test.describe(size ? "on a phone" : "on a desktop", () => {
     if (size) test.use({ viewport: size, hasTouch: true });
 
-    test("with no token anywhere she is told so, sees what the game master shows, and has the board view", async ({ app, page }) => {
+    // Jogar's way back ("Ver o board") went with Jogar: she is on the board.
+    test("with no token anywhere she is told so, sees what the game master shows, and has no Meu token", async ({ app, page }) => {
       await furnish(app, [scene("cripta", "Cripta", 0), token("g1", "Mundo/Goblin.md", 140, "Goblin")]);
-      const alone = page.getByTestId("board-play-alone");
+      const alone = page.getByTestId("board-rail-alone");
       await expect(alone).toBeVisible();
       await expect(alone).toContainText("Você não tem token nesta cena");
       await expect(alone).toContainText("o que o mestre mostra");
       await expect(alone).toBeInViewport({ ratio: 1 });
-      await expect(page.getByTestId("board-play-alone-mine")).toHaveCount(0);
-      await expect(page.getByTestId("board-play-mine")).toHaveCount(0);
-      // The way back: the board.
-      await page.getByTestId("board-play-alone-board").click();
-      await expect(page.getByTestId("board-play")).toHaveCount(0);
+      await expect(page.getByTestId("board-rail-alone-mine")).toHaveCount(0);
+      await expect(page.getByTestId("board-rail-mine")).toHaveCount(0);
     });
 
     test("with her token in another scene the line takes her there; with it here, there is no line", async ({ app, page }) => {
       await furnish(app, [scene("cripta", "Cripta", 0), scene("torre", "Torre", 2000), token("g1", "Mundo/Goblin.md", 140, "Goblin"), token("t1", "Mundo/Heroina.md", 2140, "Heroína")]);
+      // She lands on her token, in the Torre: no line.
+      await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Torre");
+      await expect(page.getByTestId("board-rail-alone")).toHaveCount(0);
       // In the Cripta she has none.
-      if ((await page.getByTestId("board-play").getAttribute("data-scene")) !== "cripta") await pickScene(page, "cripta");
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
-      const alone = page.getByTestId("board-play-alone");
+      await pickScene(app, page, "Cripta");
+      const alone = page.getByTestId("board-rail-alone");
       await expect(alone).toBeVisible();
       await expect(alone).toBeInViewport({ ratio: 1 });
-      const mine = page.getByTestId("board-play-alone-mine");
+      const mine = page.getByTestId("board-rail-alone-mine");
       await expect(mine).toHaveText(/Ir ao seu token em Torre/);
       await mine.click();
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
-      await expect(page.locator('[data-testid="board-play-token"][data-token="t1"]')).toBeInViewport();
-      await expect(page.getByTestId("board-play-alone")).toHaveCount(0);
+      await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Torre");
+      await expect(page.locator('[data-testid="board-token"][data-token="t1"]')).toBeInViewport();
+      await expect(page.getByTestId("board-rail-alone")).toHaveCount(0);
     });
   });
 }

@@ -101,30 +101,30 @@ test("one scene: the chip still names it and holds its acts", async ({ app, page
   await expect(chipMenu(page).getByTestId("board-scene-bar-scene-settings")).toBeVisible();
 });
 
-// QA of 2026-11-20 (F13): with the rail off, the old bar read paredes ·
-// Modo névoa · Pausar; the rail's order is Modo névoa · paredes · Pausar.
-test("the rail off: the bar's switches in the rail's order", async ({ app, page }) => {
+// QA of 2026-11-20 (F13): the bar's switches in the rail's order, Modo
+// névoa · paredes · Pausar (the rail-off bar it was found on went with R7).
+test("the bar's switches in the rail's order", async ({ app, page }) => {
   const board = boardOf();
   board.nodes[0].verso.scene.vision = {};
-  await furnish(app, { board, rail: false });
+  await furnish(app, { board });
   const toggles = await page.getByTestId("board-scene-bar").locator("[data-group='toggles']").evaluateAll((bs) => bs.map((b) => b.dataset.testid));
   expect(toggles).toEqual(["board-scene-bar-fog-mode", "board-scene-bar-walls", "board-scene-bar-pause"]);
 });
 
-// The Mac review of 2026-11-20 (M5b): the switch turned in one window of
-// the app did not reach another; the settings do (their storage event).
-test("the rail's switch turned in another window is heard here", async ({ app, page }) => {
-  await furnish(app);
-  await page.evaluate(() => {
-    localStorage.removeItem("verso.board.rail");
-    window.dispatchEvent(new StorageEvent("storage", { key: "verso.board.rail", oldValue: "1", newValue: null }));
-  });
-  await expect(page.getByTestId("board-rail")).toHaveCount(0);
-  await page.evaluate(() => {
-    localStorage.setItem("verso.board.rail", "1");
-    window.dispatchEvent(new StorageEvent("storage", { key: "verso.board.rail", oldValue: null, newValue: "1" }));
-  });
+// R7 (ADR 0124 item 13, migration): the switch the rail grew behind is
+// gone, and an "off" this browser kept from it is ignored — nobody loses
+// the rail (the M5b test of the switch heard from another window went with
+// the switch).
+test("a remembered \"off\" of the old switch is ignored: the rail is there, and no switch in ⋯", async ({ app, page }) => {
+  await page.addInitScript(() => localStorage.removeItem("verso.board.rail"));
+  await furnish(app, { rail: false });
   await expect(page.getByTestId("board-rail")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "verso.board.rail", oldValue: "1", newValue: null })));
+  await expect(page.getByTestId("board-rail")).toBeVisible();
+  await page.getByTestId("board-scene-bar-more").click();
+  await expect(page.getByTestId("board-scene-bar-more-menu")).toBeVisible();
+  await expect(page.getByTestId("board-rail-switch")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-play")).toHaveCount(0);
 });
 
 // The Mac review of 2026-11-20 (M5c): three scenes named alike were listed
@@ -140,10 +140,12 @@ test("scenes named alike are numbered in the chip's menu", async ({ app, page })
   await expect(chipMenu(page).getByRole("menuitemradio")).toHaveText(["Cripta (1)", "Cripta (2)"]);
 });
 
-test("a player's bar: the chip with the scenes only, Desfazer and ⋯", async ({ app, page }) => {
+// Her ⋯ held only the rail's switch: with the switch gone (R7) it holds
+// nothing, and an empty ⋯ is not drawn (no dead button).
+test("a player's bar: the chip with the scenes only and Desfazer", async ({ app, page }) => {
   await furnish(app, { seat: "player", board: boardOf({ two: true }) });
   const got = await entries(page, "board-scene-bar-player");
-  expect(got).toEqual(["board-scene-bar-scene", "board-play-undo", "board-scene-bar-more"]);
+  expect(got).toEqual(["board-scene-bar-scene", "board-play-undo"]);
   await chip(page).click();
   await expect(chipMenu(page).getByRole("menuitemradio")).toHaveCount(2);
   await expect(chipMenu(page).getByRole("menuitem")).toHaveCount(0);
@@ -160,7 +162,7 @@ test("the where line on the rail is of the scene looked at", async ({ app, page 
   await expect(page.getByTestId("board-play-where-here").or(page.getByTestId("board-play-where-chip"))).toHaveText(/Nesta cena: ninguém|0 aqui · 2 fora/);
 });
 
-test("the outline's scenes glide the board on the rail, never open Jogar", async ({ app, page }) => {
+test("the outline's scenes glide the board, never open Jogar", async ({ app, page }) => {
   await furnish(app, { board: boardOf({ two: true }) });
   const row = page.locator('[data-scene-row="torre"]');
   await page.getByTestId("board-tool-outline").click();

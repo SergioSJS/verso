@@ -473,7 +473,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   /** Whether the game master's moves in Jogar are judged by the walls now. */
   const judging = (free: boolean): boolean => master && !free && !moveFree.on();
   const moveTo = (id: string, x: number, y: number, free = false): void => queue.current?.push(() => send(id, () => ({ x, y }), judging(free)));
-  /** A key press: in Jogar (`play`) judged as a drop, on the board free. */
+  /** A key press: in Tokens mode (`play`) judged as a drop, in Desenho free. */
   const stepWith = (id: string, key: string, shift: boolean, play: boolean): boolean => {
     const a = api.current;
     const cur = a?.getSceneElements().find((e) => e.id === id) as unknown as El | undefined;
@@ -591,13 +591,40 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       if (ids.length !== 1) return;
       const tok = all.find((x) => x.id === ids[0]);
       if (!tok || !movableRef.current(tok)) return;
-      if (stepRef.current(tok.id, e.key, e.shiftKey, false)) {
+      // In the rail's Tokens mode a key is judged as a drop is there (Jogar's
+      // rule, ADR 0124 item 6: the walls stop it, a teleport point carries
+      // it); in Desenho the game master's is free, as before.
+      const judged = el.querySelector<HTMLElement>(".excalidraw")?.dataset["railMode"] === "tokens";
+      if (stepRef.current(tok.id, e.key, e.shiftKey, judged)) {
         e.preventDefault();
         e.stopPropagation();
       }
     };
     at.addEventListener("keydown", onKey, true);
-    return () => at.removeEventListener("keydown", onKey, true);
+    // The focus left on the page (a click on the window's tab strip, a
+    // dialog closed): Esc still lets a selected token go on the board in
+    // front, as Jogar's did (the gate of 2026-11-19 (d); Jogar went, ADR
+    // 0124 R7).
+    const onBody = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.target !== document.body) return;
+      if (!at.isConnected || at.offsetParent === null) return;
+      const pane = at.closest(".pane");
+      if (pane && !pane.classList.contains("focused") && document.querySelectorAll(".pane").length > 1) return;
+      const a = api.current;
+      const st = a?.getAppState();
+      if (!a || !st) return;
+      const picked = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+      const all = a.getSceneElements() as unknown as El[];
+      if (picked.length > 0 && picked.every((id) => tokenOf(nodeData(all.find((x) => x.id === id) ?? ({} as El))) !== null)) {
+        e.preventDefault();
+        a.updateScene({ appState: { selectedElementIds: {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
+      }
+    };
+    document.addEventListener("keydown", onBody);
+    return () => {
+      at.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("keydown", onBody);
+    };
   }, [api, container, host.lang]);
 
   return {

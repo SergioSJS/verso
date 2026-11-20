@@ -2,13 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The player window (ADR 0121 item 13, step T7b') against a real `verso serve`:
-// the game master chooses a player for the scene he is looking at and a second
-// window opens, the lens's page for a screen. It shows the scene as that player
-// is served it — the hidden card, the hidden note's name and the faceless token
-// are nowhere in the window —, has no way back to a board, and follows "Bring
-// everyone here": the game master looks at a far corner, brings, and the
-// window's camera goes there.
+// The player window (ADR 0121 item 13, step T7b'; ADR 0124 R6, the TV)
+// against a real `verso serve`: the game master chooses a player for the
+// scene he is looking at and a second window opens, the lens's page for a
+// screen. It is the board itself as that player is served it — the hidden
+// card, the hidden note's name and the faceless token's note are nowhere in
+// the window —, read-only (a drag or a right click on a token changes
+// nothing, here or in the room), with no rail, no top bar and nothing of the
+// app's frame over it, and follows "Trazer todos aqui" at once, with no
+// question and no way back: the game master looks at a far corner, brings,
+// and the window's camera goes there.
 
 import { expect, test } from "@playwright/test";
 
@@ -104,7 +107,19 @@ const BOARD = JSON.stringify({
   edges: [],
 });
 
-test("the game master opens the player window for Bruno: his scene, nothing hidden, and a bring moves it", async ({ browser, page: gm }, info) => {
+/** A point of the board on the page. */
+async function toPage(page, x, y) {
+  const s = await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board.getAppState();
+    return { x: a.scrollX, y: a.scrollY, z: a.zoom.value, left: a.offsetLeft, top: a.offsetTop };
+  });
+  return { x: (x + s.x) * s.z + s.left, y: (y + s.y) * s.z + s.top };
+}
+/** Every element's place, as text: what an edit would change. */
+const places = (page) => page.evaluate(() => JSON.stringify(window.__VERSO_TEST__.board.getSceneElements().filter((e) => !e.isDeleted).map((e) => [e.id, e.x, e.y, e.width, e.height])));
+const LEAKS = ["zqhid", "zqescondido", "Barao"];
+
+test("the game master opens the player window for Bruno: the board as he is served it, nothing hidden, read-only, and a bring moves it at once", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(240_000);
   const opened = [];
@@ -149,32 +164,39 @@ test("the game master opens the player window for Bruno: his scene, nothing hidd
     expect(new URL(window2.url()).pathname).toMatch(/^\/v\//);
     expect(window2.url()).toContain("#play=");
 
-    // It shows the scene as Bruno is served it, on a screen of its own, saying whose eyes.
-    const stage = window2.getByTestId("board-play-stage");
-    await expect(stage).toBeVisible({ timeout: 60_000 });
-    await expect(window2.getByTestId("board-play-as")).toHaveText("Vendo como Bruno");
-    await expect(window2.getByTestId("board-play-prepare")).toHaveCount(0);
-    await expect(window2.getByTestId("board-play-full")).toBeVisible();
-    await expect(window2.getByTestId("board-play-token")).toHaveCount(1);
+    // It is the board as Bruno is served it, on a screen of its own, saying whose eyes.
+    await expect(window2.getByTestId("board-tv-bar")).toBeVisible({ timeout: 60_000 });
+    await expect(window2.getByTestId("board-tv-as")).toHaveText("Vendo como Bruno");
+    await expect(window2.getByTestId("board-tv-full")).toBeVisible();
+    await window2.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 2 && window.__VERSO_TEST__.board.getAppState().width > 0, null, { timeout: 30_000 });
+    // No rail, no top bar, no way to a board of its own, nothing of Jogar.
+    for (const id of ["board-rail", "board-rail-sub", "board-scene-bar", "board-scene-bar-player", "board-scene-bar-window", "board-scene-bar-bring", "board-rail-stack", "board-play", "board-play-stage"]) await expect(window2.getByTestId(id), id).toHaveCount(0);
+    await expect(window2.locator(".excalidraw .App-toolbar").filter({ visible: true })).toHaveCount(0);
+    await expect(window2.locator(".board-tokens-mode")).toHaveCount(1);
+    // Its scene: the free card and the faceless token, never the hidden card nor the token's note.
+    const els = await scene(window2);
+    expect(els.map((e) => e.id)).toContain("livre");
+    expect(els.filter((e) => e.canvas?.verso?.token).map((e) => e.id)).toEqual(["t-face"]);
+    for (const leak of LEAKS) expect(JSON.stringify(els), leak).not.toContain(leak);
     const html = await window2.content();
-    for (const leak of ["zqhid", "zqescondido", "Barao"]) expect(html, leak).not.toContain(leak);
+    for (const leak of LEAKS) expect(html, leak).not.toContain(leak);
 
-    // The screen is the scene's alone: the play view covers the whole page, and
+    // The screen is the board's alone: its root covers the whole page, and
     // no part of the app's frame (the right column, the tabs, the status bar)
-    // stands over the stage (the real-server round of 2026-11-18: the stage ran
+    // stands over it (the real-server round of 2026-11-18: Jogar's stage ran
     // under the right column).
     const vp = window2.viewportSize();
-    const box = await window2.locator(".board-play").boundingBox();
-    expect(box).toEqual({ x: 0, y: 0, width: vp.width, height: vp.height });
-    const sb = await stage.boundingBox();
-    expect(Math.round(sb.x + sb.width)).toBe(vp.width);
-    const onTop = await window2.evaluate(({ x0, y0, x1, y1 }) =>
-      [[x0 + 4, y0 + 4], [x1 - 4, y0 + 4], [x0 + 4, y1 - 4], [x1 - 4, y1 - 4], [(x0 + x1) / 2, (y0 + y1) / 2]].map(([x, y]) => {
+    expect(await window2.locator(".board-root").boundingBox()).toEqual({ x: 0, y: 0, width: vp.width, height: vp.height });
+    const onTop = await window2.evaluate(({ w, h }) =>
+      [[8, 8], [w / 2, 8], [8, h - 8], [w - 8, h - 8], [w / 2, h / 2]].map(([x, y]) => {
         const e = document.elementFromPoint(x, y);
-        return e?.closest(".board-play") ? "play" : `${e?.tagName}.${e?.className}`;
-      }), { x0: sb.x, y0: sb.y, x1: sb.x + sb.width, y1: sb.y + sb.height });
-    expect(onTop).toEqual(["play", "play", "play", "play", "play"]);
+        return e?.closest(".board-root") ? "board" : `${e?.tagName}.${e?.className}`;
+      }), { w: vp.width, h: vp.height });
+    expect(onTop).toEqual(["board", "board", "board", "board", "board"]);
+    const corner = await window2.getByTestId("board-tv-bar").boundingBox();
+    expect(await window2.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-testid="board-tv-bar"]') !== null, [corner.x + corner.width / 2, corner.y + corner.height / 2])).toBe(true);
     for (const chrome of ["aside.right", ".work > .spaces", ".work > .status-bar", "#ribbon"]) await expect(window2.locator(chrome)).toBeHidden();
+    await expect(window2.locator(".pane .tab-name").filter({ visible: true })).toHaveCount(0);
     // Its board's styles are a stylesheet, from the site's root, not the page
     // answered in their place under /v/.
     const css = await window2.evaluate(() => {
@@ -189,19 +211,57 @@ test("the game master opens the player window for Bruno: his scene, nothing hidd
     expect(css.rules).toBeGreaterThan(0);
     expect(htmlForAsset, "an asset answered with a page").toEqual([]);
 
-    // Bring everyone here: the window's camera goes to the place the game master was looking at.
-    const zoom = async () => Number(await stage.getAttribute("data-zoom"));
-    const scroll = async () => (await stage.getAttribute("data-scroll")).split(",").map(Number);
-    const z0 = await zoom();
-    const s0 = await scroll();
+    // Bring everyone here: the window's camera goes to the place the game
+    // master was looking at, at once — no question, no way back (nobody
+    // stands at the TV). Anything of a bring's notes that ever appears in
+    // the window is counted.
+    await window2.evaluate(() => {
+      window.__NOTES__ = [];
+      const ids = ["board-bring-ask", "board-bring-back", "board-bring-said"];
+      new MutationObserver(() => {
+        for (const id of ids) if (document.querySelector(`[data-testid="${id}"]`) && !window.__NOTES__.includes(id)) window.__NOTES__.push(id);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    const v0 = await view(window2);
     await gm.getByTestId("board-scene-bar-bring").click();
-    await expect(window2.getByTestId("board-bring-said")).toHaveText("O mestre moveu a sua visão.", { timeout: 20_000 });
-    await expect.poll(async () => (await zoom()) > z0 * 1.2 && Math.abs((await scroll())[0] - s0[0]) > 50, { timeout: 15_000 }).toBe(true);
+    await expect.poll(async () => {
+      const v = await view(window2);
+      return v.z > v0.z * 1.2 && Math.abs(v.x - v0.x) > 50;
+    }, { timeout: 15_000 }).toBe(true);
+    // It is where he looked: the rectangle from (1900, 1400) in view.
+    const v1 = await view(window2);
+    expect(-v1.x).toBeLessThanOrEqual(1900 + 10);
+    expect(-v1.y).toBeLessThanOrEqual(1400 + 10);
+    expect(-v1.x + v1.w / v1.z).toBeGreaterThanOrEqual(1900 + 200);
+    await window2.waitForTimeout(1500);
+    expect(await window2.evaluate(() => window.__NOTES__)).toEqual([]);
+    for (const id of ["board-bring-ask", "board-bring-no", "board-bring-back"]) await expect(window2.getByTestId(id), id).toHaveCount(0);
+    expect(JSON.stringify(await scene(window2)), "the scene after a bring").not.toMatch(/zqhid|zqescondido|Barao/);
     const html2 = await window2.content();
-    for (const leak of ["zqhid", "zqescondido", "Barao"]) expect(html2, leak).not.toContain(leak);
-    // The way back stays one click away.
-    await window2.getByTestId("board-bring-back").click();
-    await expect.poll(zoom, { timeout: 15_000 }).toBeCloseTo(z0, 2);
+    for (const leak of LEAKS) expect(html2, leak).not.toContain(leak);
+
+    // It cannot edit: a drag that starts on the token, and a right click on
+    // it, change nothing — not its board, not the room's (the game master's).
+    const gmBefore = await places(gm);
+    const before = await places(window2);
+    const tok = await toPage(window2, 2135, 1535);
+    expect(tok.x).toBeGreaterThan(0);
+    expect(tok.x).toBeLessThan(vp.width);
+    expect(tok.y).toBeGreaterThan(0);
+    expect(tok.y).toBeLessThan(vp.height);
+    await window2.mouse.move(tok.x, tok.y);
+    await window2.mouse.down();
+    for (let i = 1; i <= 8; i++) await window2.mouse.move(tok.x - 20 * i, tok.y - 10 * i);
+    await window2.mouse.up();
+    const tok2 = await toPage(window2, 2135, 1535);
+    await window2.mouse.click(tok2.x, tok2.y, { button: "right" });
+    await expect(window2.getByTestId("board-token-panel")).toHaveCount(0);
+    await expect(window2.getByTestId("board-tokens-ghost")).toHaveCount(0);
+    expect(await window2.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds).filter((k) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[k]))).toEqual([]);
+    await gm.waitForTimeout(1500);
+    expect(await places(window2)).toBe(before);
+    expect(await places(gm)).toBe(gmBefore);
+    for (const leak of LEAKS) expect(await window2.content(), leak).not.toContain(leak);
   } finally {
     for (const c of opened) await c.close().catch(() => {});
   }

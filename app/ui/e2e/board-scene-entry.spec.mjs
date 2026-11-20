@@ -111,7 +111,9 @@ test("the right-click menu offers Fazer uma cena first, on a picture and on a fr
   await expect(page.getByTestId("board-grid-strip")).toBeVisible();
   await page.keyboard.press("Escape");
   await bySave(async () => (await nodesOf(app)).some((n) => n.type === "group" && n.id !== "quadro" && n.verso?.scene));
-  // A frame: the same item.
+  // A frame: the same item, in Desenho (a scene made, the board has the
+  // rail, ADR 0124; in Tokens the right button is the tokens').
+  await app.railMode("draw");
   await app.select("quadro");
   const f = await app.toPage(1000, 0);
   await page.mouse.click(f.x + 2, f.y - 8, { button: "right" });
@@ -132,10 +134,12 @@ test("Sem grade: nothing drawn, nothing snapped, the scale kept for the ruler; a
   await bySave(async () => (await nodesOf(app)).find((n) => n.type === "group")?.verso?.scene?.grid?.size === 80);
   const grid = (await nodesOf(app)).find((n) => n.type === "group").verso.scene.grid;
   expect(grid).toMatchObject({ shown: false, snap: false, size: 80 });
-  // The ruler measures on it (the table's bar has it).
-  await expect(page.getByTestId("board-scene-bar-ruler")).toBeVisible();
-  // Opened again, it says Sem grade; a grid chosen is drawn and snapped to again.
+  // The ruler measures on it (the rail's Medir is offered, not dimmed).
+  await expect(page.getByTestId("board-rail-measure")).toBeVisible();
+  await expect(page.getByTestId("board-rail-measure")).not.toHaveAttribute("aria-disabled", "true");
+  // Opened again (the scene chip's Grade…), it says Sem grade; a grid chosen is drawn and snapped to again.
   await app.select();
+  await page.getByTestId("board-scene-bar-scene").click();
   await page.getByTestId("board-scene-bar-settings").click();
   await expect(page.getByTestId("board-grid-type-none")).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("board-grid-type-square").click();

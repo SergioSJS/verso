@@ -100,6 +100,16 @@ async function open(app, page, name, label) {
     const zoom = Math.min(st.width / 2400, st.height / 1100);
     a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - 1150, scrollY: st.height / (2 * zoom) - 350 } });
   });
+  // Copy, paste and ⌘D are Desenho's (ADR 0124: the board has the rail).
+  await railMode(page, "draw");
+}
+
+/** A rail's mode (the fixture's `app.railMode`, here from the page). */
+async function railMode(page, mode) {
+  const rail = page.getByTestId("board-rail");
+  await expect(rail).toBeVisible();
+  if ((await rail.getAttribute("data-mode")) !== mode) await rail.getByTestId(`board-rail-${mode}`).click();
+  await expect(rail).toHaveAttribute("data-mode", mode);
 }
 
 /** A point of the board (board units) on the page. */
@@ -143,24 +153,24 @@ const scenesOf = (doc) => doc.nodes.filter((n) => n.verso?.scene);
 const fogOf = (doc, of) => (doc.verso?.drawing ?? []).filter((d) => d.customData?.verso?.fog?.of === of && !d.isDeleted).map((d) => d.customData.verso.fog);
 const bySave = (check) => expect.poll(check, { timeout: 10000 });
 
-/** In Jogar, the token `id` one cell right by the keys; where it ends. */
+/** In Tokens mode (ADR 0124; Jogar is gone), the token `id` of the scene
+ *  `sceneId` selected and one cell right by the keys. */
 async function stepRight(page, sceneId, id) {
-  if (!(await page.getByTestId("board-play").isVisible())) await page.getByTestId("board-scene-bar-play").click();
-  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", sceneId);
-  const tok = page.locator(`[data-testid="board-play-token"][data-token="${id}"]`);
-  await tok.focus();
+  await railMode(page, "tokens");
+  await expect(page.locator(`[data-testid="board-token"][data-token="${id}"]`)).toBeVisible();
+  await page.evaluate((i) => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { [i]: true } } }), id);
+  await page.locator(".board-tokens-mode").focus();
   await page.keyboard.press("ArrowRight");
 }
-/** Back to Preparar, the board as it was. */
+/** Back to Desenho. */
 async function leavePlay(page) {
-  await page.getByTestId("board-play-prepare").click();
-  await expect(page.getByTestId("board-play")).toBeHidden();
+  await railMode(page, "draw");
 }
 const at = (page, id) => page.evaluate((i) => {
   const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === i);
   return e ? [e.x, e.y] : null;
 }, id);
-/** The view on the scene at board x `left` (Play opens on the scene in view). */
+/** The view on the scene at board x `left`. */
 const viewOn = (page, left) =>
   page.evaluate((x) => {
     const a = window.__VERSO_TEST__.board;
@@ -216,12 +226,11 @@ test("the maintainer's case: a whole scene copied from one Watabou board into an
   await viewOn(page, copied.x);
   await stepRight(page, copied.id, hero.id);
   await expect.poll(() => at(page, hero.id)).toEqual([copied.x + 420, 0]);
-  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", copied.id);
   await leavePlay(page);
 
   // The Torre's stairs linked to the copy's by the Teleporte tool.
   await open(app, page, "Beta", "Torre");
-  await page.getByTestId("board-scene-bar-teleports").click();
+  await railMode(page, "teleport");
   await expect(page.getByTestId("board-teleports")).toBeVisible();
   const p1 = await onPage(page, 245, 455);
   await page.mouse.click(p1.x, p1.y);
@@ -236,7 +245,7 @@ test("the maintainer's case: a whole scene copied from one Watabou board into an
   // Every point of the board one of its own: no link is ambiguous.
   const ids = scenesOf(after).flatMap((n) => n.verso.scene.teleports.map((p) => p.id));
   expect(new Set(ids).size).toBe(ids.length);
-  await page.getByTestId("board-tp-done").click();
+  await railMode(page, "draw");
 });
 
 test("a scene duplicated in its board (⌘D): beside the original, its own map, fog and stairs; both play; one ⌘Z takes it away", async ({ app, page }) => {

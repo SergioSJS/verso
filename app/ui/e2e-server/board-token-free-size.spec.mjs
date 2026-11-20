@@ -16,7 +16,7 @@
 // The server's rules: crates/verso-server/src/board_moves_tests.rs.
 
 import { expect, test } from "@playwright/test";
-import { ADMIN, account, api, invoke, signedIn } from "./access-helpers.mjs";
+import { ADMIN, account, api, invoke, keyOnToken, seeBoard, signedIn } from "./access-helpers.mjs";
 
 test.use({ actionTimeout: 15_000 });
 
@@ -64,7 +64,7 @@ const byRoom = (page) => expect.poll(() => at(page), { timeout: 30_000 });
 
 /** The game master's folder and table, the board with her token at
  *  `start`, Ana (who sees the board and edits her sheet) and both windows
- *  on it; her token's button in her Play. */
+ *  on it; `step` presses a key on her token, selected on her board. */
 async function stage(browser, gm, info, name, start, side, opened) {
   const tag = `${name}-${info.project.name}`;
   await gm.context().addInitScript(() => {
@@ -85,11 +85,11 @@ async function stage(browser, gm, info, name, start, side, opened) {
   await invoke(gm, "access_set", { paths: ["Ficha.md"], change: set("edit") });
   await openBoard(gm, folder.id, "Cena");
   await openBoard(ana.page, folder.id, "Cena");
-  // A table player lands in Play (decided 2026-11-17).
-  await expect(ana.page.getByTestId("board-play")).toBeVisible({ timeout: 30_000 });
-  const token = ana.page.locator('[data-testid="board-play-token"][data-token="t-ana"]');
-  await expect(token).toHaveAccessibleName("Mover Ficha", { timeout: 30_000 });
-  return { ana: ana.page, token };
+  // A table player lands on the board in Tokens mode (ADR 0124 R7); her
+  // rail's Meu token is there only for a token she moves.
+  await seeBoard(ana.page);
+  await expect(ana.page.getByTestId("board-rail-mine")).toBeVisible({ timeout: 30_000 });
+  return { ana: ana.page, step: (key) => keyOnToken(ana.page, "t-ana", key) };
 }
 
 
@@ -105,18 +105,16 @@ test.describe("a token of a free size at a table", () => {
   });
 
   test("her plain move of a token of 100 in a scene of 70 is taken, at one cell", async ({ browser, page: gm }, info) => {
-    const { ana, token } = await stage(browser, gm, info, "move", [70, 490], 100, opened);
-    await token.focus();
-    await ana.keyboard.press("ArrowRight");
+    const { ana, step } = await stage(browser, gm, info, "move", [70, 490], 100, opened);
+    await step("ArrowRight");
     // Its centre (120, 540) a cell on, one cell of 70 about it, snapped.
     await byRoom(gm).toEqual([140, 490, 70]);
     await byRoom(ana).toEqual([140, 490, 70]);
   });
 
   test("her undo of a teleport of a token of 100 brings it back at 100, where it stood", async ({ browser, page: gm }, info) => {
-    const { ana, token } = await stage(browser, gm, info, "tp", [140, 70], 100, opened);
-    await token.focus();
-    await ana.keyboard.press("ArrowRight");
+    const { ana, step } = await stage(browser, gm, info, "tp", [140, 70], 100, opened);
+    await step("ArrowRight");
     // Onto the point's square (210, 70): she lands at its pair in the cellar, one cell of 70.
     await byRoom(gm).toEqual([1210, 210, 70]);
     await byRoom(ana).toEqual([1210, 210, 70]);

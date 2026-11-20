@@ -5,7 +5,8 @@
 // ⌘Z (Ctrl+Z off a Mac) on a board, as the maintainer decided it on
 // 2026-11-19 ("ctrl+z deveria desfazer movimento de token também, mesmo no
 // modo Jogar"), against the harness: each window takes back its own token
-// moves, in Preparar and in Jogar, among the board's own steps, in one
+// moves, on the board (in Tokens mode and in Desenho; Jogar went with ADR
+// 0124 R7), among the board's own steps, in one
 // order; a drag with its snap is one step; a move whose token another
 // person moved since is never taken back (no square nobody chose); ⌘Z works
 // with the focus left on the page (after a dialog or a blur) and under the
@@ -80,13 +81,6 @@ async function furnishTable(app, query) {
   });
 }
 
-const playToken = (page, id = "t1") => page.locator(`[data-testid="board-play-token"][data-token="${id}"]`);
-
-async function openPlay(page) {
-  if (!(await page.getByTestId("board-play").isVisible())) await page.getByTestId("board-scene-bar-play").click();
-  await expect(page.getByTestId("board-play")).toBeVisible();
-}
-
 /** A point of the board (board units) on the page. */
 const onPage = (page, x, y) =>
   page.evaluate(([bx, by]) => {
@@ -103,7 +97,7 @@ async function click(page, x, y) {
 const sceneRec = (page, id) =>
   page.evaluate((i) => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === i)?.customData?.canvas?.verso?.scene ?? null, id);
 
-test.describe("Preparar", () => {
+test.describe("on the board", () => {
   test("a token moved by a key: ⌘Z puts it back, ⇧⌘Z moves it again", async ({ app, page }) => {
     await app.open("");
     await heroBoard(app);
@@ -204,7 +198,8 @@ test.describe("Preparar", () => {
     await expect.poll(() => at(page)).toEqual([140, 140]);
     await page.keyboard.press(REDO);
     await expect.poll(() => at(page)).toEqual([210, 140]);
-    // The grid aligner (the bar's Grade), opened and closed with nothing changed.
+    // The grid aligner (Grade…, in the scene chip's menu), opened and closed with nothing changed.
+    await page.getByTestId("board-scene-bar-scene").click();
     await page.getByTestId("board-scene-bar-settings").click();
     const dialog = page.getByTestId("board-grid-strip");
     await expect(dialog).toBeVisible();
@@ -287,6 +282,8 @@ test.describe("Preparar", () => {
   test("a token removed just after an undo is said removed, with its Desfazer, not undone", async ({ app, page }) => {
     await app.open("");
     await heroBoard(app, "", [["t2", "Vilao", 420, 140]]);
+    // Delete reaches a token in Desenho only (Tokens mode refuses it, ADR 0124 R2).
+    await app.railMode("draw");
     await onBoard(app, page, "t1");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => at(page)).toEqual([210, 140]);
@@ -314,6 +311,8 @@ test.describe("Preparar", () => {
   test("a token removed at once after an undo (the same 300 ms) is still said removed", async ({ app, page }) => {
     await app.open("");
     await heroBoard(app, "", [["t2", "Vilao", 420, 140]]);
+    // Delete reaches a token in Desenho only (Tokens mode refuses it, ADR 0124 R2).
+    await app.railMode("draw");
     await onBoard(app, page, "t1");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => at(page)).toEqual([210, 140]);
@@ -337,7 +336,7 @@ test.describe("under the tools, which stay open", () => {
   test("Paredes: a wall drawn, ⌘Z takes it back, ⇧⌘Z gives it again", async ({ app, page }) => {
     await app.open("");
     await wallsBoard(app);
-    await page.getByTestId("board-scene-bar-walls-edit").click();
+    await app.railMode("walls");
     await expect(page.getByTestId("board-walls")).toBeVisible();
     await click(page, 200, 400);
     await expect(page.getByTestId("board-walls-said")).toHaveText("Ponto 1 posto.");
@@ -361,7 +360,7 @@ test.describe("under the tools, which stay open", () => {
     await app.open("");
     await openBoard(app, [{ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1000, height: 1000, verso: { scene: { version: 1, grid: WGRID, map: "mapa" } } }, { id: "mapa", type: "file", file: "Anexos/mapa.png", x: 0, y: 0, width: 1000, height: 1000 }]);
     const strokes = () => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().filter((e) => e.customData?.verso?.fog?.of === "cena").length);
-    await page.getByTestId("board-scene-bar-fog").click();
+    await app.railMode("fog");
     await expect(page.getByTestId("board-fog")).toBeVisible();
     await page.getByTestId("board-fog-cover").click();
     await page.getByTestId("board-fog-shape-rect").click();
@@ -392,7 +391,7 @@ test.describe("under the tools, which stay open", () => {
       a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - 850, scrollY: st.height / (2 * zoom) - 350 } });
     });
     const points = async () => [(await sceneRec(page, "cena"))?.teleports?.length ?? 0, (await sceneRec(page, "torre"))?.teleports?.length ?? 0];
-    await page.getByTestId("board-scene-bar-teleports").click();
+    await app.railMode("teleport");
     await expect(page.getByTestId("board-teleports")).toBeVisible();
     await click(page, 245, 455);
     await expect(page.getByTestId("board-teleports")).toHaveAttribute("data-pending", "1");
@@ -410,22 +409,22 @@ test.describe("under the tools, which stay open", () => {
   });
 });
 
-test.describe("Jogar", () => {
-  test("the game master's key move on the stage: ⌘Z on the stage takes it back, ⇧⌘Z moves it again", async ({ app, page }) => {
+test.describe("Tokens mode", () => {
+  test("the game master's key move: ⌘Z on the Tokens layer takes it back, ⇧⌘Z moves it again, the token let go or picked", async ({ app, page }) => {
     await app.open("");
     await heroBoard(app);
-    await openPlay(page);
-    await playToken(page).focus();
+    await app.pickToken("t1");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => at(page)).toEqual([210, 140]);
+    // Esc lets it go; the focus stays on the layer.
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("board-play-stage")).toBeFocused();
+    await expect(page.getByTestId("board-tokens-mode")).toBeFocused();
     await page.keyboard.press(UNDO);
     await expect.poll(() => at(page)).toEqual([140, 140]);
     await page.keyboard.press(REDO);
     await expect.poll(() => at(page)).toEqual([210, 140]);
-    // And with the token itself focused.
-    await playToken(page).focus();
+    // And with the token picked again.
+    await app.pickToken("t1");
     await page.keyboard.press(UNDO);
     await expect.poll(() => at(page)).toEqual([140, 140]);
   });
@@ -433,8 +432,7 @@ test.describe("Jogar", () => {
   test("at a table, the game master's ⌘Z after another person's move of the same token never takes it back", async ({ app, page }) => {
     await furnishTable(app, "?vault=empty&table=owner");
     await heroBoard(app, "Mundo/");
-    await openPlay(page);
-    await playToken(page).focus();
+    await app.pickToken("t1");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => at(page)).toEqual([210, 140]);
     // A player's move of the same token arrives through the room (outside the
@@ -447,13 +445,13 @@ test.describe("Jogar", () => {
       });
     });
     await expect.poll(() => at(page)).toEqual([210, 280]);
-    await playToken(page).focus();
+    await app.pickToken("t1");
     await page.keyboard.press(UNDO);
     await page.waitForTimeout(600);
     // The audit before: [140, 280], his x put back onto her y (a square nobody chose).
     expect(await at(page)).toEqual([210, 280]);
     // His own next move is his to take back.
-    await playToken(page).focus();
+    await app.pickToken("t1");
     await page.keyboard.press("ArrowDown");
     await expect.poll(() => at(page)).toEqual([210, 350]);
     await page.keyboard.press(UNDO);
@@ -461,17 +459,16 @@ test.describe("Jogar", () => {
   });
 
   // Found 2026-11-19: a player had Desfazer in her Play bar, the game master
-  // none, and on a phone he has no ⌘Z. The same button, in the same place
-  // and order (first of the session, where a player's follows Meu token), on
-  // every size: in the row, or behind ⋯ in the row's order on a narrow one.
-  test("the game master's Desfazer in Jogar's bar takes his last move back, in the player's place, on every size @layout", async ({ app, page }) => {
+  // none, and on a phone he has no ⌘Z. Since the rail (ADR 0124 R3, R7) it
+  // is the top bar's, the first of its session, on every size: in the row,
+  // or behind ⋯ in the row's order on a narrow one.
+  test("the game master's Desfazer in the top bar takes his last move back, first of the session, on every size @layout", async ({ app, page }) => {
     await furnishTable(app, "?vault=empty&table=owner");
     await heroBoard(app, "Mundo/");
-    await openPlay(page);
-    const bar = page.getByTestId("board-play-bar");
+    const bar = page.getByTestId("board-scene-bar");
+    const more = page.getByTestId("board-scene-bar-more");
     /** The bar's entries in order, the row's then those behind ⋯. */
     const entries = async () => {
-      const more = page.getByTestId("board-play-more");
       const open = (await more.count()) > 0 && (await more.getAttribute("aria-expanded")) !== "true";
       if (open) await more.click();
       const ids = await bar.locator("button.tbar-btn, [role='menuitem']").evaluateAll((bs) => bs.map((b) => ({ id: b.dataset.testid, group: b.dataset.group ?? "", off: b.disabled || b.getAttribute("aria-disabled") === "true" })));
@@ -480,16 +477,15 @@ test.describe("Jogar", () => {
     };
     /** Desfazer pressed, in the row or behind ⋯. */
     const undo = async () => {
-      if ((await bar.getByTestId("board-play-undo").count()) === 0) await page.getByTestId("board-play-more").click();
+      if (!(await bar.getByTestId("board-play-undo").isVisible())) await more.click();
       await bar.getByTestId("board-play-undo").click();
     };
     const before = await entries();
     const session = before.filter((e) => e.group === "session").map((e) => e.id);
     expect(session[0]).toBe("board-play-undo");
-    expect(session.indexOf("board-play-add-token")).toBeGreaterThan(0);
     // Nothing to take back yet.
     expect(before.find((e) => e.id === "board-play-undo")?.off).toBe(true);
-    await playToken(page).focus();
+    await app.pickToken("t1");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => at(page)).toEqual([210, 140]);
     await expect.poll(async () => (await entries()).find((e) => e.id === "board-play-undo")?.off).toBe(false);

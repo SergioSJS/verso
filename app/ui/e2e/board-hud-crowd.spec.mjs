@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Jogar on a phone with tokens close together (ADR 0121 items 4 and 13; the
-// real round of 2026-11-18 on a phone):
+// The board's Tokens mode on a phone with tokens close together (ADR 0121
+// items 4 and 13; the real round of 2026-11-18 on a phone, then in Jogar,
+// which ADR 0124 R7 replaced by Tokens mode; was board-play-crowd.spec.mjs):
 // - the selected token's HP pill lay over a neighbour's name plate ("Ana"
 //   read "na"): it slides along its token, else goes below, clear of the
 //   other tokens and their plates (panelPlace.ts);
@@ -12,6 +13,8 @@
 // - the game master's "Vendo como" bar said "Nenhum fantasma · Ver tudo" and
 //   not whose view it was; since 2026-11-19 there is no bar at all ("por que
 //   tem tudo isso escrito?"): a screen reader is told the token's name.
+// A finger opens the HUD by a second tap on the token selected (no right
+// button), not soon enough to be a double tap (which opens its note).
 
 import { test, expect } from "./fixtures.mjs";
 import { hudRound } from "./hud.mjs";
@@ -44,7 +47,7 @@ function layout(value, depth = 0) {
   return JSON.stringify(value);
 }
 
-async function openPlay(app, nodes) {
+async function openBoard(app, nodes) {
   const page = app.page;
   await app.open("?vault=empty&table=owner");
   await page.evaluate((notes) => {
@@ -60,17 +63,23 @@ async function openPlay(app, nodes) {
   await app.quickOpen("Cena");
   await app.boardReady();
   await app.settledView();
-  await page.getByTestId("board-scene-bar-play").click();
-  const play = page.getByTestId("board-play");
-  await expect(play).toBeVisible();
-  return play;
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
 }
 
-async function tapToken(page, play, id) {
-  const t = play.locator(`[data-testid="board-play-token"][data-token="${id}"]`);
+const tokenOf = (page, id) => page.locator(`[data-testid="board-token"][data-token="${id}"]`);
+const plateOf = (page, id) => page.locator(`.board-cards-plane > [data-testid="board-token-plate"][data-token-plate="${id}"]`);
+
+/** A finger's tap on a token (it selects it); `hud`: a second tap, after a
+ *  double tap's time, opens its buttons. */
+async function tapToken(page, id, hud = false) {
+  const t = tokenOf(page, id);
   await expect(t).toBeVisible();
   const b = await t.boundingBox();
   await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  if (hud) {
+    await page.waitForTimeout(700);
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  }
   return t;
 }
 
@@ -80,34 +89,33 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test("the HP pill clears a neighbour's token and plate, and the HUD's buttons keep a gap from its own plate", async ({ app, page }, info) => {
-    const play = await openPlay(app, [scene(), BIA, ANA]);
-    const bia = await tapToken(page, play, "t1");
-    const hud = play.getByTestId("board-token-panel");
+    await openBoard(app, [scene(), BIA, ANA]);
+    const bia = await tapToken(page, "t1", true);
+    const hud = page.getByTestId("board-token-panel");
     await expect(hud).toBeVisible();
-    await expect(play.getByTestId("board-token-panel-value")).toHaveText("21 / 21");
+    await expect(page.getByTestId("board-token-panel-value")).toHaveText("21 / 21");
     await expect(hud).toHaveAttribute("data-mode", "ring");
     await page.waitForTimeout(300);
-    await hudRound(page, bia, '[data-testid="board-play-stage"]', play);
+    await hudRound(page, bia, ".board-canvas");
     const pill = await hud.locator('[data-hud="pill"]').boundingBox();
-    const ana = await play.locator('[data-testid="board-play-token"][data-token="t2"]').boundingBox();
-    const anaPlate = await play.locator('[data-testid="board-play-plate"][data-token-plate="t2"]').boundingBox();
+    const ana = await tokenOf(page, "t2").boundingBox();
+    const anaPlate = await plateOf(page, "t2").boundingBox();
     expect(anaPlate, "Ana's plate is drawn").not.toBeNull();
     expect(meets(pill, anaPlate), `pill ${JSON.stringify(pill)} over Ana's plate ${JSON.stringify(anaPlate)}`).toBe(false);
     expect(meets(pill, ana), "pill over Ana").toBe(false);
     // Its own plate: every button a gap (4 px) from it.
-    const own = await play.locator('[data-testid="board-play-plate"][data-token-plate="t1"]').boundingBox();
+    const own = await plateOf(page, "t1").boundingBox();
     const btns = await hud.locator(".board-token-hud-btn").evaluateAll((es) => es.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, id: e.dataset.testid }; }));
     for (const b of btns) expect(meets(b, own, 4), `${b.id} touches its own plate`).toBe(false);
     if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/crowd-hud-phone.png` });
   });
 
   test("the game master's token view draws no chip (2026-11-19): the token picked is the view, a screen reader told its name", async ({ app, page }) => {
-    const play = await openPlay(app, [scene({ vision: {} }), LONG]);
-    await tapToken(page, play, "t3");
-    const said = play.getByTestId("board-play-vision-said");
-    await expect(said).toHaveAttribute("data-viewing", "t3");
-    await expect(said).toContainText(LONGNAME);
-    await expect(play.locator(".board-vision-view")).toHaveCount(0);
+    await openBoard(app, [scene({ vision: {} }), LONG]);
+    await tapToken(page, "t3");
+    await expect(page.locator(".board-vision-ghosts")).toHaveAttribute("data-viewing", "t3");
+    await expect(page.getByTestId("board-vision-told")).toContainText(LONGNAME);
+    await expect(page.locator(".board-vision-view")).toHaveCount(0);
     await expect(page.getByTestId("board-vision-see-all")).toHaveCount(0);
   });
 });

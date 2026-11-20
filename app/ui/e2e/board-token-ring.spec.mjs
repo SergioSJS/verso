@@ -4,8 +4,9 @@
 
 // ONE ring round a token (the maintainer's shots of 2026-11-19: a white
 // line, an amber one, a thick dashed one and the HUD's round one portrait,
-// "Quem pensou que isso seria uma boa ideia?"). On the board and in Jogar,
-// on a 10-unit grid and a 64-unit one: a selected token — shown, or
+// "Quem pensou que isso seria uma boa ideia?"). On the board (Jogar, which
+// drew the same token card, went with ADR 0124 R7), on a 10-unit grid and a
+// 64-unit one: a selected token — shown, or
 // hidden from the players — has exactly one element drawing a ring round
 // it, its own frame, 2 to 5 px wide on the screen at any zoom; hidden, its
 // face is not dimmed (the eye-slash badge says it); the plate is the name
@@ -97,7 +98,7 @@ test.describe("one ring round a token", () => {
     test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
   });
   for (const grid of [10, 64]) {
-    test(`grid ${grid}: selected, shown or hidden, on the board and in Jogar, one ring; the hidden face not dimmed; the plate the name and the bar`, async ({ app, page }, info) => {
+    test(`grid ${grid}: selected, shown or hidden, on the board, one ring; the hidden face not dimmed; the plate the name and the bar`, async ({ app, page }, info) => {
       if (OUT) mkdirSync(OUT, { recursive: true });
       await open(app, page, grid);
       for (const id of ["ana", "bia"]) {
@@ -123,28 +124,8 @@ test.describe("one ring round a token", () => {
           }
         }
       }
-      // Jogar: Ana selected by a click on her.
-      await page.getByTestId("board-scene-bar-play").click();
-      await expect(page.getByTestId("board-play")).toBeVisible();
-      for (const id of ["ana", "bia"]) {
-        const tok = page.locator(`[data-testid="board-play-token"][data-token="${id}"]`);
-        await expect(tok).toBeVisible();
-        await tok.focus();
-        await page.waitForTimeout(400);
-        await expect(tok).toHaveAttribute("aria-pressed", "true");
-        const face = `[data-testid="board-play-token"][data-token="${id}"] [data-testid="board-token"]`;
-        one(await ringsRound(page, face), `Jogar, grid ${grid}, ${id} selected`);
-        expect.soft(Number(await tok.evaluate((e) => getComputedStyle(e).opacity)), `Jogar, ${id}: not dimmed`).toBe(1);
-        const plate = page.locator(`[data-testid="board-play-plate"][data-token-plate="${id}"]`);
-        if ((await plate.count()) > 0) {
-          expect.soft(await plate.locator("em").count(), `Jogar, ${id}: the plate the name and the bar`).toBe(0);
-          await expect.soft(plate).not.toContainText("névoa");
-        }
-        if (OUT) {
-          const b = await tok.boundingBox();
-          await page.screenshot({ path: `${OUT}/ring-${PHASE}-${info.project.name}-jogar-grid${grid}-${id}.png`, clip: { x: Math.max(0, b.x - 90), y: Math.max(0, b.y - 70), width: b.width + 180, height: b.height + 160 } });
-        }
-      }
+      // Jogar's part (its token selected by its focus) went with Jogar
+      // (ADR 0124 R7): the board's token is the one drawn for everyone.
     });
   }
 });
@@ -154,7 +135,7 @@ test.describe("one ring round a token", () => {
 // A token with a picture shows no text on its face (the initials are only
 // for a token without one); its name and HP are on the plate under it at
 // one size on the screen (11 px), at 50, 300 and 1800 %, on a 10-unit and
-// a 64-unit grid, on the board and in Jogar.
+// a 64-unit grid, on the board.
 test.describe("the face carries no text; the plate is the name and the bar", () => {
   test.beforeEach(async ({}, info) => {
     test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
@@ -226,15 +207,7 @@ test.describe("the face carries no text; the plate is the name and the bar", () 
           await page.screenshot({ path: `${OUT}/face-${info.project.name}-board-grid${grid}-${z * 100}.png`, clip: { x: Math.max(0, b.x + b.width / 2 - w / 2), y: Math.max(0, b.y + b.height / 2 - h / 2 + 30), width: w, height: h } });
         }
       }
-      // Jogar: the face carries no text either; the plate is Jogar's.
-      await page.getByTestId("board-scene-bar-play").click();
-      const pt = page.locator('[data-testid="board-play-token"][data-token="ana"]');
-      await expect(pt).toBeVisible();
-      expect((await pt.locator('[data-testid="board-token"]').evaluate((e) => e.innerText)).trim(), `Jogar, grid ${grid}: no text on the face`).toBe("");
-      if (OUT) {
-        const b = await pt.boundingBox();
-        await page.screenshot({ path: `${OUT}/face-${info.project.name}-jogar-grid${grid}.png`, clip: { x: Math.max(0, b.x - 120), y: Math.max(0, b.y - 80), width: b.width + 240, height: b.height + 180 } });
-      }
+      // Jogar's own copy of the face went with Jogar (ADR 0124 R7).
     });
   }
 });
@@ -247,7 +220,8 @@ test.describe("the face carries no text; the plate is the name and the bar", () 
 // one, a SQUARE box round its cell in the theme's accent (ADR 0109: "pode
 // ser alguma cor padrão do tema"), the ring staying its thin neutral frame.
 // Here the PAINTED pixels are read, on a token with a picture (a flat
-// blue), on the board and in Jogar, at about 50, 300 and 1800 %, in two
+// blue), on the board (selected by the board's state, then by a click in
+// Tokens mode, ADR 0124 R2), at about 50, 300 and 1800 %, in two
 // themes (the default palette light, Ardósia dark): just inside the rim
 // the ring's neutral colour, selected or not, a few pixels further in the
 // picture again (the ring about 2.5 px); at the cell's edge, beside a
@@ -339,7 +313,7 @@ test.describe("a token's ring over its picture, and its square box when selected
   test.beforeEach(async ({}, info) => {
     test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
   });
-  test("on the board and in Jogar, at 50, 300 and 1800 %, selected and not, light and dark", async ({ app, page }, info) => {
+  test("on the board, at 50, 300 and 1800 %, selected and not, light and dark; selected by a click in Tokens mode too", async ({ app, page }, info) => {
     if (OUT) mkdirSync(OUT, { recursive: true });
     const grid = 32;
     await app.open("");
@@ -404,50 +378,33 @@ test.describe("a token's ring over its picture, and its square box when selected
       await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".excalidraw")).getPropertyValue("--color-selection").trim())).toBe("transparent");
     }
     expect(dist(seals[0], seals[1]), `the two themes' accents differ (${seals[0]} / ${seals[1]})`).toBeGreaterThan(60);
-    // Jogar: zoomed about the token by Ctrl and the wheel (a pinch) to each zoom.
-    await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: {} } }));
-    await page.getByTestId("board-scene-bar-play").click();
-    const stage = page.getByTestId("board-play-stage");
-    await expect(stage).toBeVisible();
-    const tok = page.locator('[data-testid="board-play-token"][data-token="ana"]');
-    await expect(tok).toBeVisible();
-    const pface = '[data-testid="board-play-token"][data-token="ana"] [data-testid="board-token"]';
-    const zoomTo = async (target) => {
-      for (let i = 0; i < 80; i++) {
-        const z = Number(await stage.getAttribute("data-zoom"));
-        if (Math.abs(Math.log(z / target)) < 0.06) return z;
-        const b = await tok.boundingBox();
-        await page.evaluate(
-          ([x, y, dy]) => {
-            const el = document.querySelector('[data-testid="board-play-stage"]');
-            el.dispatchEvent(new WheelEvent("wheel", { clientX: x, clientY: y, deltaY: dy, deltaMode: 0, ctrlKey: true, bubbles: true, cancelable: true }));
-          },
-          [b.x + b.width / 2, b.y + b.height / 2, Math.max(-10, Math.min(10, -Math.log(target / z) * 100))],
-        );
-        await page.waitForTimeout(30);
-      }
-      return Number(await stage.getAttribute("data-zoom"));
-    };
+    // Selected as a person selects it in Tokens mode (Jogar's twin, which
+    // went with ADR 0124 R7): a click on it, then Esc lets it go.
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
     for (const [palette, dark, name] of themes) {
       await theme(page, palette, dark);
       await page.waitForTimeout(200);
       const seal = await accent(page);
-      for (const target of [0.5, 3, 18]) {
-        const z = await zoomTo(target);
-        expect(Math.abs(Math.log(z / target)), `Jogar reaches ${target * 100} % (at ${(z * 100).toFixed(0)} %)`).toBeLessThan(0.06);
-        for (const selected of [false, true]) {
-          if (selected) await tok.focus();
-          else if ((await tok.getAttribute("aria-pressed")) === "true") await page.keyboard.press("Escape");
-          await page.waitForTimeout(500);
-          await expect(tok).toHaveAttribute("aria-pressed", selected ? "true" : "false");
-          const tb = await tok.boundingBox();
-          await marked(page, pface, { x: tb.x, y: tb.y, w: tb.width, h: tb.height }, selected, seal, `${name}, Jogar at ${target * 100} %`);
-          if (OUT) {
-            const b = await page.locator(pface).boundingBox();
-            const w = Math.min(b.width + 120, 600);
-            await page.screenshot({ path: `${OUT}/box-${info.project.name}-${name}-jogar-${target * 100}-${selected ? "sel" : "unsel"}.png`, clip: { x: Math.max(0, b.x - 60), y: Math.max(0, b.y - 60), width: w, height: w } });
-          }
-        }
+      for (const z of [0.5, 3, 18]) {
+        await page.evaluate(
+          ([z, x, y]) => {
+            const a = window.__VERSO_TEST__.board;
+            const s = a.getAppState();
+            a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / (2 * z) - x, scrollY: s.height / (2 * z) - y, selectedElementIds: {} } });
+          },
+          [z, grid * 12.5, grid * 9.5],
+        );
+        await page.waitForTimeout(500);
+        const c = await app.centerOf("ana");
+        await page.mouse.click(c.x, c.y);
+        await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().selectedElementIds.ana === true)).toBe(true);
+        await page.waitForTimeout(500);
+        await marked(page, face, await cellOnBoard(), true, seal, `${name}, Tokens mode at ${z * 100} %, clicked`);
+        await page.getByTestId("board-tokens-mode").focus();
+        await page.keyboard.press("Escape");
+        await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().selectedElementIds.ana === true)).toBe(false);
+        await page.waitForTimeout(500);
+        await marked(page, face, await cellOnBoard(), false, seal, `${name}, Tokens mode at ${z * 100} %, let go`);
       }
     }
   });

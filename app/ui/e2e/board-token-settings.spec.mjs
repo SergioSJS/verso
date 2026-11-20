@@ -71,10 +71,11 @@ async function furnishTable(app, who) {
 
 const tokenNode = async (app, file, id) => JSON.parse(await app.file(file)).nodes.find((n) => n.id === id)?.verso?.token ?? null;
 
-/** A click on a token on the board (Preparar): its HUD. */
+/** A right click on a token on the board, in Tokens mode (ADR 0124: a
+ *  left click only selects there): its HUD. */
 async function pick(app, page, id) {
   const c = await app.centerOf(id);
-  await page.mouse.click(c.x, c.y);
+  await page.mouse.click(c.x, c.y, { button: "right" });
   await expect(page.getByTestId("board-token-panel")).toBeVisible();
 }
 
@@ -88,7 +89,7 @@ async function openSettings(app, page, id) {
 }
 
 test.describe("A: a token hidden from the players", () => {
-  test("the game master sees its badge on the board and in Jogar; hiding one from the HUD shows it", async ({ app, page }) => {
+  test("the game master sees its badge on the board; hiding one from the HUD shows it", async ({ app, page }) => {
     await furnishTable(app, "owner");
     await openBoard(app, "Mundo/");
     const hidden = page.locator('[data-testid="board-token"][data-token="zqhidden"]');
@@ -109,29 +110,23 @@ test.describe("A: a token hidden from the players", () => {
     await page.getByTestId("board-token-panel-hide").click();
     await expect(shown.getByTestId("board-token-hidden")).toHaveCount(0);
     await page.keyboard.press("Escape");
-    // In Jogar the same badge, on the token itself.
-    await page.getByTestId("board-scene-bar-play").click();
-    const play = page.getByTestId("board-play");
-    await expect(play).toBeVisible();
-    const inPlay = play.locator('[data-testid="board-play-token"][data-token="zqhidden"]');
-    await expect(inPlay.getByTestId("board-token-hidden")).toBeVisible();
-    await expect(play.locator('[data-testid="board-play-token"][data-token="t1"]').getByTestId("board-token-hidden")).toHaveCount(0);
+    // (Jogar's copy of the badge went with Jogar, ADR 0124 R7: the board's
+    // own token, above, is the one every window draws.)
   });
 
-  // The harness does not run the server's cut for the board under Jogar
-  // (board_sight, tested in Rust and e2e-server): the player's Jogar is
-  // read, as board-play-mode.spec.mjs reads it, and no badge anywhere —
-  // the badge is the game master's, whatever a window holds.
+  // The harness does not run the server's cut (board_sight, tested in Rust
+  // and e2e-server): the player's board is read as it lands (ADR 0124 R7,
+  // on the board in Tokens mode), and no badge anywhere — the badge is the
+  // game master's, whatever a window holds.
   test("a player's window has neither the hidden token nor any badge", async ({ app, page }) => {
     await furnishTable(app, "player");
     await openBoard(app, "Mundo/");
-    const play = page.getByTestId("board-play");
-    await expect(play).toBeVisible({ timeout: 10_000 });
-    await expect(play.locator('[data-testid="board-play-token"][data-token="t1"]')).toBeVisible();
-    await expect(play.locator('[data-token="zqhidden"]')).toHaveCount(0);
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+    await expect(page.locator('[data-testid="board-token"][data-token="t1"]')).toBeVisible();
+    await expect(page.locator('[data-token="zqhidden"]')).toHaveCount(0);
     await expect(page.getByTestId("board-token-hidden")).toHaveCount(0);
     await expect(page.locator(".board-token.is-hidden")).toHaveCount(0);
-    const html = await play.evaluate((e) => e.outerHTML);
+    const html = await page.locator(".board-root").evaluate((e) => e.outerHTML);
     for (const w of ["zqhidden", "Zqgoblin"]) expect(html).not.toContain(w);
     expect(await page.evaluate(() => document.body.outerHTML)).not.toContain("escondido dos jogadores");
   });
@@ -197,18 +192,8 @@ test.describe("C and F: the token's settings", () => {
     // On the board the bars are the plate's, under the token (2026-11-19).
     await expect(page.locator('[data-testid="board-token-plate"][data-token-plate="t1"]').getByTestId("board-token-plate-bar2")).toBeVisible();
     await expect(token).toHaveAttribute("aria-label", /Estresse: 3 de 6, Relógio: 1 de 4/);
-    // In Jogar the plate names both trackers.
-    await page.keyboard.press("Escape");
-    await page.getByTestId("board-scene-bar-play").click();
-    const play = page.getByTestId("board-play");
-    const tok = play.locator('[data-testid="board-play-token"][data-token="t1"]');
-    const b = await tok.boundingBox();
-    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    await expect(play.locator('[data-testid="board-play-plate-bar"][data-bar="stress"]')).toContainText("Estresse 3/6");
-    await expect(play.locator('[data-testid="board-play-plate-bar2"][data-bar="clock"]')).toContainText("Relógio 1/4");
-    await page.keyboard.press("Escape");
-    await page.getByTestId("board-play-prepare").click();
-    await expect(play).toBeHidden();
+    // (Jogar's plate, which named both trackers, went with Jogar, ADR 0124
+    // R7: the board's plate above is the one every window draws.)
 
     // Nenhuma: no bar on the token, none in the HUD, the players' bar off with it.
     dialog = await openSettings(app, page, "t1");
@@ -232,8 +217,12 @@ test.describe("C and F: the token's settings", () => {
   });
 });
 
-test.describe("Mover livre in the token's ⋯", () => {
-  test("in Jogar the game master's ⋯ has it, its state shown; Preparar's has not", async ({ app, page }) => {
+// Jogar's panel had "Mover livre" in its ⋯ (2026-11-18). Jogar went (ADR
+// 0124 R7): on the board it is Tokens mode's own tool, the sub-rail's
+// "Mover livre" (item 4's table; e2e/board-rail.spec.mjs toggles it), and
+// the HUD's ⋯ keeps none, as the board's always did.
+test.describe("Mover livre", () => {
+  test("is Tokens mode's tool beside the rail, not the HUD's ⋯", async ({ app, page }) => {
     await app.open("");
     await openBoard(app);
     await pick(app, page, "t1");
@@ -242,27 +231,11 @@ test.describe("Mover livre in the token's ⋯", () => {
     await expect(page.getByTestId("board-token-panel-free")).toHaveCount(0);
     await page.getByTestId("board-token-panel-menu").click();
     await expect(page.getByTestId("board-token-panel-menu-list")).toHaveCount(0);
-    await page.getByTestId("board-scene-bar-play").click();
-    const play = page.getByTestId("board-play");
-    const tok = play.locator('[data-testid="board-play-token"][data-token="t1"]');
-    const b = await tok.boundingBox();
-    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    await play.getByTestId("board-token-panel-menu").click();
-    const free = play.getByTestId("board-token-panel-free");
-    await expect(free).toHaveAttribute("role", "menuitemcheckbox");
-    await expect(free).toHaveAttribute("aria-checked", "false");
-    await expect(free).toContainText("Mover livre");
-    await expect(free).toContainText("desligado");
-    await expect(free.locator("svg.vtt-ico")).toHaveCount(1);
+    const free = page.getByTestId("board-rail-free");
+    await expect(free).toHaveAttribute("aria-pressed", "false");
     await free.click();
-    await expect(play.getByTestId("board-token-panel-menu-list")).toHaveCount(0);
-    await expect(page.locator("#status")).toContainText("Mover livre: ligado");
-    await play.getByTestId("board-token-panel-menu").click();
-    await expect(play.getByTestId("board-token-panel-free")).toHaveAttribute("aria-checked", "true");
-    await expect(play.getByTestId("board-token-panel-free")).toContainText("ligado");
-    // Off again (this window's switch, never written).
-    await play.getByTestId("board-token-panel-free").click();
-    await play.getByTestId("board-token-panel-menu").click();
-    await expect(play.getByTestId("board-token-panel-free")).toHaveAttribute("aria-checked", "false");
+    await expect(free).toHaveAttribute("aria-pressed", "true");
+    await free.click();
+    await expect(free).toHaveAttribute("aria-pressed", "false");
   });
 });

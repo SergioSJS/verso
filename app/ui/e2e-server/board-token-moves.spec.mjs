@@ -5,14 +5,15 @@
 // Players move their own tokens and the game master pauses the scene (ADR
 // 0121 items 5 and 20, step T10), as the server's end-to-end test: a real
 // `verso serve`, a game master and a player who only sees the board and
-// edits her sheet, in their own browsers. In the scene's screen her token is
-// a button; the arrows move it one cell and the game master's board follows;
-// a move through the wall is refused and said, never where; the game master
-// pauses the scene, her window says so in words and her move is refused; he
-// goes on and she moves again.
+// edits her sheet, in their own browsers. On the board, in Tokens mode (ADR
+// 0124 R2, R7), she selects her token by a click; the arrows move it one
+// cell and the game master's board follows; a move through the wall is
+// refused and said, never where; the game master pauses the scene, her
+// window says so in words (the pause note) and her move is refused; he goes
+// on and she moves again.
 
 import { expect, test } from "@playwright/test";
-import { ADMIN, account, api, invoke, signedIn, tryInvoke } from "./access-helpers.mjs";
+import { ADMIN, account, api, invoke, keyOnToken, seeBoard, signedIn, tryInvoke } from "./access-helpers.mjs";
 
 test.use({ actionTimeout: 15_000 });
 
@@ -67,39 +68,35 @@ test("a player moves her own token by keys, a wall refuses it, the game master's
     await openBoard(gm, folder.id, "Cena");
     await openBoard(ana.page, folder.id, "Cena");
 
-    // Her scene's screen: the token is hers to move.
-    // A table player lands in Play (decided 2026-11-17).
-    await expect(ana.page.getByTestId("board-play")).toBeVisible({ timeout: 30_000 });
-    const token = ana.page.locator('[data-testid="board-play-token"][data-token="t-ana"]');
-    await expect(token).toHaveAccessibleName("Mover Ficha", { timeout: 30_000 });
-    await token.focus();
-    await ana.page.keyboard.press("ArrowLeft");
+    // She lands on the board in Tokens mode: the token is hers to move (her
+    // rail's Meu token is there only for a token she moves).
+    await seeBoard(ana.page);
+    await expect(ana.page.getByTestId("board-rail-mine")).toBeVisible({ timeout: 30_000 });
+    const step = (key) => keyOnToken(ana.page, "t-ana", key);
+    await step("ArrowLeft");
     await expect.poll(() => xOf(gm), { timeout: 30_000 }).toBe(140);
     // Through the wall (x = 350): refused, said, never where.
-    await token.focus();
-    await ana.page.keyboard.press("ArrowRight");
+    await step("ArrowRight");
     await expect.poll(() => xOf(gm), { timeout: 30_000 }).toBe(210);
-    await token.focus();
+    await step("ArrowRight");
     await ana.page.keyboard.press("ArrowRight");
-    await ana.page.keyboard.press("ArrowRight");
-    await expect(ana.page.getByTestId("board-play-move-said")).toHaveText("Bloqueado: o token não pode ir até lá.", { timeout: 30_000 });
+    await expect(ana.page.getByTestId("board-move-said")).toHaveText("Bloqueado: o token não pode ir até lá.", { timeout: 30_000 });
     expect(await xOf(gm)).toBe(280);
 
     // The game master pauses the scene: her window says so in words, her move is refused.
     const paused = await invoke(gm, "table_pause_set", { table: "", board: "Cena.canvas", scene: "cena", paused: true });
     expect(paused.scenes).toEqual(["cena"]);
-    await expect(ana.page.getByTestId("board-play-paused")).toHaveText("Cena pausada pelo mestre", { timeout: 30_000 });
+    await expect(ana.page.getByTestId("board-pause-note")).toContainText("Cena pausada pelo mestre", { timeout: 30_000 });
+    await expect(ana.page.getByTestId("board-pause-note")).toContainText("Cripta");
     const mine = await tryInvoke(ana.page, "table_pause_set", { table: "", board: "Cena.canvas", scene: "cena", paused: false });
     expect(mine.error, JSON.stringify(mine)).toBeTruthy();
-    await token.focus();
-    await ana.page.keyboard.press("ArrowLeft");
-    await expect(ana.page.getByTestId("board-play-move-said")).toHaveText("O mestre pausou a cena: nada se move agora.");
+    await step("ArrowLeft");
+    await expect(ana.page.getByTestId("board-move-said")).toHaveText("O mestre pausou a cena: nada se move agora.");
     expect(await xOf(gm)).toBe(280);
     // He goes on: she moves again.
     await invoke(gm, "table_pause_set", { table: "", board: "Cena.canvas", scene: "cena", paused: false });
-    await expect(ana.page.getByTestId("board-play-paused")).toHaveCount(0, { timeout: 30_000 });
-    await token.focus();
-    await ana.page.keyboard.press("ArrowLeft");
+    await expect(ana.page.getByTestId("board-pause-note")).toHaveCount(0, { timeout: 30_000 });
+    await step("ArrowLeft");
     await expect.poll(() => xOf(gm), { timeout: 30_000 }).toBe(210);
   } finally {
     for (const c of opened) await c.close().catch(() => {});

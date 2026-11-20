@@ -4,9 +4,10 @@
 // with tokens and no vision, one click writes the scene's vision and the
 // party's range. The game master sees everything until he turns fog mode
 // on (decided 2026-11-19): then the party's fog, translucent, asked of the
-// host with `explore`, every token still drawn; a click on a token shows
-// its sight with the chip, solid in fog mode (the goblin out of it not
-// drawn); at a table none of it is asked (the server's).
+// host with `explore`, every token still drawn; a click on a token in
+// Tokens mode shows its sight (its shade over what it does not see); at a
+// table none of it is asked (the server's). On the board since Jogar was
+// removed (ADR 0124 R7).
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -71,41 +72,43 @@ test.describe("solo play in a folder of this computer", () => {
     await expect(page.getByTestId("board-scene-bar-vision-on")).toHaveCount(0);
   });
 
-  test("Jogar: fog mode off shows everything; on, the party's fog asked with explore and every token drawn; a token picked shows only what it sees", async ({ app, page }) => {
+  test("on the board: fog mode off shows everything; on, the party's fog asked with explore and every token drawn; a token picked shows its sight", async ({ app, page }) => {
     await openBoard(app, [scene({ vision: {} }), MAP, ANA, GOB], false);
-    await page.getByTestId("board-scene-bar-play").click();
-    const play = page.getByTestId("board-play");
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+    const token = (id) => page.locator(`[data-testid="board-token"][data-token="${id}"]`);
+    const ghosts = page.locator(".board-vision-ghosts");
     // No Explorar and no players' sight switch any more: fog mode, off.
-    await expect(page.getByTestId("board-play-explore")).toHaveCount(0);
-    await expect(page.getByTestId("board-play-sight")).toHaveCount(0);
-    const fogMode = page.getByTestId("board-play-fog-mode");
+    await expect(page.getByTestId("board-scene-bar-explore")).toHaveCount(0);
+    await expect(page.getByTestId("board-scene-bar-sight")).toHaveCount(0);
+    const fogMode = page.getByTestId("board-scene-bar-fog-mode");
     await expect(fogMode).toHaveAttribute("aria-pressed", "false");
-    await expect(play.locator('[data-testid="board-play-token"][data-token="t-gob"]')).toBeVisible();
+    await expect(token("t-gob")).toBeVisible();
     await page.waitForTimeout(500);
     expect((await calls(page, "board_solo_sight")).filter((a) => a.explore === true)).toEqual([]);
     await fogMode.click();
     await expect(fogMode).toHaveAttribute("aria-pressed", "true");
     await expect.poll(async () => (await calls(page, "board_solo_sight")).some((a) => a.explore === true && a.token === null)).toBe(true);
     // Translucent to him: the goblin out of the party's sight still drawn.
-    await expect(play.locator('[data-testid="board-play-token"][data-token="t-ana"]')).toBeVisible();
-    await expect(play.locator('[data-testid="board-play-token"][data-token="t-gob"]')).toBeVisible();
+    await expect(token("t-ana")).toBeVisible();
+    await expect(token("t-gob")).toBeVisible();
     // Only the scene's frame, tokens and fog are sent: never the map's card.
     const sent = JSON.parse((await calls(page, "board_solo_sight")).at(-1).elements).map((e) => e.id).sort();
     expect(sent).toEqual(["cena", "t-ana", "t-gob"]);
-    const tok = play.locator('[data-testid="board-play-token"][data-token="t-ana"]');
-    const b = await tok.boundingBox();
-    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    await expect(play.getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t-ana");
-    await expect(play.getByTestId("board-play-vision-said")).toContainText(/Visão de Ana|Ana's view/);
+    // A click on Ana in Tokens mode: her sight, as her player sees it.
+    const at = await app.centerOf("t-ana");
+    await page.mouse.click(at.x, at.y);
+    await expect(ghosts).toHaveAttribute("data-viewing", "t-ana");
+    await expect(page.getByTestId("board-vision-told")).toHaveText(/Visão de Ana|Ana's view/);
     await expect.poll(async () => (await calls(page, "board_solo_sight")).some((a) => a.token === "t-ana" && a.explore === false)).toBe(true);
-    // As her player sees it: the goblin out of her sight is not drawn.
-    await expect(play.locator('[data-testid="board-play-token"][data-token="t-gob"]')).toHaveCount(0);
+    // (Jogar left the goblin out of her sight undrawn; the board lays her
+    // sight's shade over it.) Esc lets her go: everything again.
+    await page.getByTestId("board-tokens-mode").focus();
     await page.keyboard.press("Escape");
-    await expect(play.getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "");
-    await expect(play.locator('[data-testid="board-play-token"][data-token="t-gob"]')).toBeVisible();
+    await expect(ghosts).toHaveAttribute("data-viewing", "");
+    await expect(token("t-gob")).toBeVisible();
   });
 
-  test("Preparar in fog mode draws the party's fog, translucent, and its sight's edge along the walls; off draws nothing (2026-11-19)", async ({ app, page }) => {
+  test("the board in fog mode draws the party's fog, translucent, and its sight's edge along the walls; off draws nothing (2026-11-19)", async ({ app, page }) => {
     // Ana's room closed by a wall at x = 200, inside her range (6 m: 200 px):
     // her sight's edge runs along it, drawn over the wall's own line.
     const walls = { version: 1, segments: [{ id: "w1", line: [200, 0, 200, 400] }] };
@@ -154,9 +157,11 @@ test.describe("solo play in a folder of this computer", () => {
 
   test("at a table the host's solo sight is never asked: the server is the judge", async ({ app, page }) => {
     await openBoard(app, [scene({ vision: {} }), MAP, ANA, GOB], true);
-    await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play")).toBeVisible();
-    await expect(page.getByTestId("board-play-explore")).toHaveCount(0);
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+    await expect(page.getByTestId("board-scene-bar-explore")).toHaveCount(0);
+    // A click on a token there: still nothing asked of this computer.
+    const at = await app.centerOf("t-ana");
+    await page.mouse.click(at.x, at.y);
     await page.waitForTimeout(400);
     expect(await calls(page, "board_solo_sight")).toEqual([]);
   });

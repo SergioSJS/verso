@@ -14,11 +14,13 @@
 //   | fog mode on  | the players' fog,          | solid, as its player sees   |
 //   |              | translucent                | it                          |
 //
-// No diagonal hatch anywhere (each sample is even); his painted strokes
-// drawn only while he paints them, or in fog mode; any table tool opened
-// puts the token view away, and Esc then closes the tool; in a scene with
-// vision the bar's ⋯ offers "Reset exploration" (asked first) where
-// cover-all would do nothing; a player's own view unchanged, covered solid.
+// One board for everyone (ADR 0124, Jogar removed): the switch is the top
+// bar's `board-scene-bar-fog-mode`. No diagonal hatch anywhere (each sample
+// is even); his painted strokes drawn only while he paints them (the rail's
+// Névoa), or in fog mode; any table tool's mode chosen (Medir) puts the
+// token view away, and Esc never changes the mode; in a scene with vision
+// the bar's ⋯ offers "Reset exploration" (asked first) where cover-all
+// would do nothing; a player's own view unchanged, covered solid.
 // SHOTS=<dir> keeps a picture of each view, in chromium and webkit.
 
 import { test, expect } from "./fixtures.mjs";
@@ -128,19 +130,11 @@ const boardAlpha = (page, [bx, by]) =>
     return { min: Math.min(...a), max: Math.max(...a), mean: a.reduce((p, q) => p + q, 0) / a.length };
   }, [bx, by]);
 
-/** Jogar's fog canvas, the same. */
-const playAlpha = (page, [bx, by]) =>
-  page.evaluate(([x, y]) => {
-    const st = document.querySelector('[data-testid="board-play-stage"]');
-    const c = document.querySelector('canvas[data-testid="board-play-fog"]') ?? document.querySelector('[data-testid="board-play-grid"]');
-    const z = Number(st.dataset.zoom);
-    const [sx, sy] = st.dataset.scroll.split(",").map(Number);
-    const k = c.width / c.getBoundingClientRect().width;
-    const d = c.getContext("2d").getImageData(Math.round((x + sx) * z * k) - 3, Math.round((y + sy) * z * k) - 3, 6, 6).data;
-    const a = [];
-    for (let i = 3; i < d.length; i += 4) a.push(d[i]);
-    return { min: Math.min(...a), max: Math.max(...a), mean: a.reduce((p, q) => p + q, 0) / a.length };
-  }, [bx, by]);
+/** A mode of the rail chosen. */
+async function mode(page, id) {
+  await page.getByTestId("board-rail").getByTestId(`board-rail-${id}`).click();
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", id);
+}
 
 /** Polled until the sample's mean lies between `lo` and `hi`. */
 const settles = (fn, lo, hi) =>
@@ -225,43 +219,28 @@ test.describe("fog mode at a table (the game master's)", () => {
     expect(ring.max - ring.min, "even, no hatch").toBeLessThan(10);
     expect((await boardAlpha(page, NEAR)).max).toBeLessThan(20);
     await shot(page, info, "4-board-off-token");
-
-    // Jogar: the same switch, the same views.
-    await app.select();
-    await expect(layer).toHaveAttribute("data-viewing", "");
-    await page.getByTestId("board-scene-bar-play").click();
-    const play = page.getByTestId("board-play");
-    await expect(play).toBeVisible();
-    await expect(page.getByTestId("board-play-fog-mode")).toHaveAttribute("aria-pressed", "false");
-    await page.waitForTimeout(600);
-    expect((await playAlpha(page, FAR)).max).toBe(0);
-    await shot(page, info, "5-jogar-off");
-    await page.getByTestId("board-play-fog-mode").click();
-    await settles(() => playAlpha(page, FAR), 130, 175);
-    await shot(page, info, "6-jogar-on");
-    const tok = play.locator('[data-testid="board-play-token"][data-token="t1"]');
-    const b = await tok.boundingBox();
-    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    await expect(play.getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
-    await expect(play.locator(".board-vision-view")).toHaveCount(0);
-    await settles(() => playAlpha(page, FAR), 250, 256);
-    await shot(page, info, "7-jogar-on-token");
+    // (Jogar's copy of these four views, shots 5–7, went with Jogar, ADR
+    // 0124 R7: the board above is the one view everyone has.)
   });
 
-  test("a table tool opened puts the token view away; Esc closes the tool first", async ({ app, page }, info) => {
+  // Was "…; Esc closes the tool first": on the rail Esc never changes the
+  // mode (ADR 0124 item 6); leaving Medir is choosing Tokens.
+  test("a table tool's mode chosen puts the token view away; Esc keeps the mode", async ({ app, page }, info) => {
     test.skip(/phone|tablet/.test(info.project.name), "a desktop's");
     await atTable(app, "owner");
     await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
     await app.select("t1");
     const layer = page.locator(".board-vision-ghosts");
     await expect(layer).toHaveAttribute("data-viewing", "t1");
-    await page.getByTestId("board-scene-bar-ruler").click();
+    await mode(page, "measure");
     await expect(layer).toHaveAttribute("data-viewing", "");
-    // The tool's hint bar is not covered by the view's tip: there is none.
+    // The tool's hint line is not covered by the view's tip: there is none.
     await expect(page.locator(".board-vision-view")).toHaveCount(0);
+    await page.locator(".board-ruler").focus();
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("board-scene-bar-ruler")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "measure");
     await expect(layer).toHaveAttribute("data-viewing", "");
+    await mode(page, "tokens");
     // Picked again: its view again.
     await app.select();
     await page.waitForTimeout(100);
@@ -304,10 +283,8 @@ test.describe("fog mode at a table (the game master's)", () => {
     const s = scene({ fog: { v: 1, step: 8, cols: 75, rows: 50, bits } });
     delete s.verso.scene.map;
     await openBoard(app, [s, HERO]);
-    // A table player lands in Play; no fog mode there nor on her board.
-    await expect(page.getByTestId("board-play")).toBeVisible();
-    await expect(page.getByTestId("board-play-fog-mode")).toHaveCount(0);
-    await page.getByTestId("board-play-prepare").click();
+    // A table player lands on the board (ADR 0124 item 6): no fog mode on her bar.
+    await expect(page.getByTestId("board-scene-bar-player")).toBeVisible();
     await expect(page.getByTestId("board-scene-bar-fog-mode")).toHaveCount(0);
     await fit(page);
     await expect.poll(async () => (await boardAlpha(page, FAR)).min, { timeout: 8000 }).toBeGreaterThan(250);
@@ -321,8 +298,8 @@ test.describe("fog mode in a folder of this computer", () => {
     await app.open("?vault=empty");
     await openBoard(app, [scene(), MAP, HERO]);
     await fit(page);
-    // A cover painted over the right half.
-    await page.getByTestId("board-scene-bar-fog").click();
+    // A cover painted over the right half, in the rail's Névoa.
+    await mode(page, "fog");
     await page.getByTestId("board-fog-cover").click();
     await page.getByTestId("board-fog-shape-rect").click();
     const at = (x, y) =>
@@ -341,8 +318,8 @@ test.describe("fog mode in a folder of this computer", () => {
     await settles(() => boardAlpha(page, FAR), 70, 110);
     expect((await boardAlpha(page, FAR)).max - (await boardAlpha(page, FAR)).min).toBeLessThan(10);
     await shot(page, info, "9-painting");
-    await page.getByTestId("board-fog-done").click();
-    // Done: he sees everything.
+    await mode(page, "tokens");
+    // Out of Névoa: he sees everything.
     await expect.poll(async () => (await boardAlpha(page, FAR)).max, { timeout: 8000 }).toBe(0);
     // Fog mode: the cover as the players have it, translucent.
     await page.getByTestId("board-scene-bar-fog-mode").click();

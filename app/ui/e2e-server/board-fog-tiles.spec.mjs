@@ -8,8 +8,8 @@
 // half, which his fog covers. His window cuts the picture into tiles on his
 // device and uploads them, by itself; her board draws the map from those
 // tiles beneath her token, and no red pixel reaches her page — not in a
-// tile, not as the picture's file. Her play view draws the fog and the same
-// tiles.
+// tile, not as the picture's file. (Jogar's own copy of the fog and the
+// tiles is gone with Jogar, ADR 0124 R7: her board is the only view.)
 
 import { expect, test } from "@playwright/test";
 import { ADMIN, account, api, invoke, signedIn, seeBoard } from "./access-helpers.mjs";
@@ -113,13 +113,9 @@ test("a player is served a fogged map only as tiles, never a pixel under the fog
     // The same file asked by its own address, as the window would: refused.
     const ok = await ana.page.evaluate(async (id) => (await fetch(`/f/${encodeURIComponent(id)}/mapa.png`)).status, folder.id);
     expect(ok).not.toBe(200);
-    // And her play view: the fog drawn over the same tiles, still no red.
-    await ana.page.getByTestId("board-scene-bar-play").click();
-    await expect(ana.page.getByTestId("board-play")).toBeVisible();
-    await expect(ana.page.locator('[data-testid="board-play"] [data-testid="board-fog-map"]')).toBeVisible({ timeout: 30_000 });
-    await expect.poll(async () => (await pixels(ana.page, '[data-testid="board-play"]')).green, { timeout: 30_000 }).toBeGreaterThan(1_000);
-    expect((await pixels(ana.page, '[data-testid="board-play"]')).red).toBe(0);
-    expect(await ana.page.getByTestId("board-play").innerHTML()).not.toContain("mapa.png");
+    // Her play view's own copy of the fog and the tiles was Jogar's (gone,
+    // ADR 0124 R7): her board above is the view. Nothing in her page names
+    // the picture.
     expect(await ana.page.content()).not.toContain("mapa.png");
   } finally {
     for (const c of opened) await c.close();
@@ -183,12 +179,13 @@ test("a scene with vision he never painted: his window uploads the map's tiles, 
     await openBoard(gm, folder.id, "Torre");
     await expect.poll(async () => (await invoke(gm, "table_fog_tiles", { table: "", board: "Torre.canvas", scene: "torre" })).ready, { timeout: 60_000 }).toBe(true);
 
-    // Her Play: the map her token sees, no pixel past the wall.
+    // Her board (Tokens mode, where a player lands): the map her token
+    // sees, no pixel past the wall.
     await openBoard(ana.page, folder.id, "Torre");
-    await expect(ana.page.getByTestId("board-play")).toBeVisible({ timeout: 30_000 });
-    await expect(ana.page.locator('[data-testid="board-play"] [data-testid="board-fog-map"]')).toBeVisible({ timeout: 30_000 });
-    await expect.poll(async () => (await pixels(ana.page, '[data-testid="board-play"]')).green, { timeout: 30_000 }).toBeGreaterThan(1_000);
-    expect((await pixels(ana.page, '[data-testid="board-play"]')).red).toBe(0);
+    await seeBoard(ana.page);
+    await expect(ana.page.getByTestId("board-fog-map")).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await pixels(ana.page, "body")).green, { timeout: 30_000 }).toBeGreaterThan(1_000);
+    expect((await pixels(ana.page, "body")).red).toBe(0);
     expect(await ana.page.content()).not.toContain("mapa.png");
   } finally {
     for (const c of opened) await c.close();

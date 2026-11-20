@@ -4,7 +4,7 @@
 
 // What the mode rail's later specs share (ADR 0124, R3, R4, R8 and solo
 // play's pause): a board with one scene (a map, a token, a note's card
-// beside), opened with the rail turned on, at a table or alone in a folder
+// beside), opened at a table or alone in a folder
 // of this computer; and the boxes a layout test compares.
 
 import { expect } from "./fixtures.mjs";
@@ -47,10 +47,10 @@ export function layout(value, depth = 0) {
   return JSON.stringify(value);
 }
 
-/** The board opened with the rail on: at a table as `seat` (owner or
- *  player), or `solo` in a folder of this computer with no table. */
+/** The board opened (the rail is always on since R7; `rail: false` only
+ *  skips waiting for it): at a table as `seat` (owner or player), or `solo`
+ *  in a folder of this computer with no table. */
 export async function furnish(app, { seat = "owner", solo = false, board = boardOf(), rail = true, live = false } = {}) {
-  if (rail) await app.page.addInitScript(() => localStorage.setItem("verso.board.rail", "1"));
   await app.open(solo ? "?vault=empty" : `?vault=empty&table=${seat}`);
   // `live`: the folder syncs with its server and the board's room is up
   // (the game master's Trazer todos aqui needs a room).

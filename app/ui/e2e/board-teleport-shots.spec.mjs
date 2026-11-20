@@ -6,9 +6,10 @@
 // with SHOTS=<dir>, in chromium, and asserts nothing about looks. Two
 // scenes of one board, Cripta and Torre, with a two-way link shown to the
 // players, a hidden one-way link across them and a hidden one inside
-// Cripta: the game master's board (Prepare), his editor with a point
-// picked, his Jogar; a player's Play before and after her token arrives in
-// Torre; and the same on a phone (390 × 844).
+// Cripta: the game master's board, his editor (the rail's Teleporte mode)
+// with a point picked, his token stepped onto a point in Tokens mode; a
+// player's board before and after her token arrives in Torre; and the same
+// on a phone (390 × 844). (Jogar's shots went with Jogar, ADR 0124 R7.)
 
 import { test, expect } from "./fixtures.mjs";
 import { layout, drawDungeon, WALLS, GRID, W, H } from "./board-vtt-dungeon.mjs";
@@ -78,6 +79,16 @@ const frame = (page, x0, x1) =>
     a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - (x0 + x1) / 2, scrollY: st.height / (2 * zoom) - h / 2 } });
   }, [x0, x1, H]);
 
+/** A key on the token `id`: selected by a click in Tokens mode, then the key. */
+async function keyOn(app, phone, id, key) {
+  const c = await app.centerOf(id);
+  if (phone) await app.page.touchscreen.tap(c.x, c.y);
+  else await app.page.mouse.click(c.x, c.y);
+  await expect.poll(() => app.page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id)).toBe(true);
+  await app.page.getByTestId("board-tokens-mode").focus();
+  await app.page.keyboard.press(key);
+}
+
 const onPage = (page, x, y) =>
   page.evaluate(([bx, by]) => {
     const s = window.__VERSO_TEST__.board.getAppState();
@@ -90,16 +101,13 @@ for (const size of [null, { width: 390, height: 844 }]) {
     if (size) test.use({ viewport: size, hasTouch: true });
     const tag = size ? "phone" : "desktop";
 
-    test("the game master's points: Prepare, the editor, Jogar", async ({ app, page }) => {
+    test("the game master's points: the board, the editor, a token stepped onto one", async ({ app, page }) => {
       await table(app, "owner");
       await put(app, false);
       await frame(page, 0, TX + W);
       await page.waitForTimeout(900);
-      await page.screenshot({ path: `${OUT}/tp-${tag}-1-gm-prepare.png` });
-      if (size) {
-        await page.getByTestId("board-scene-bar-more").click();
-        await page.getByTestId("board-scene-bar-more-menu").getByTestId("board-scene-bar-teleports").click();
-      } else await page.getByTestId("board-scene-bar-teleports").click();
+      await page.screenshot({ path: `${OUT}/tp-${tag}-1-gm-board.png` });
+      await app.railMode("teleport");
       await expect(page.getByTestId("board-teleports")).toBeVisible();
       const p = await onPage(page, ...CRIPTA[0].at);
       if (size) await page.touchscreen.tap(p.x, p.y);
@@ -107,23 +115,17 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-tp-picked")).toBeVisible();
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${OUT}/tp-${tag}-2-gm-editor-picked.png` });
-      await page.getByTestId("board-tp-done").click();
+      await app.railMode("tokens");
       await frame(page, 0, W);
-      if (size) {
-        await page.locator(".pane.focused .phone-title").click();
-        await page.locator('.phone-sheet-board [data-verb="play"]').click();
-      } else await page.getByTestId("board-scene-bar-play").click();
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
       await page.waitForTimeout(900);
-      await page.screenshot({ path: `${OUT}/tp-${tag}-3-gm-play-cripta.png` });
-      await page.locator('[data-testid="board-play-token"][data-token="t-ana"]').focus();
-      await page.keyboard.press("ArrowRight");
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
+      await page.screenshot({ path: `${OUT}/tp-${tag}-3-gm-tokens-cripta.png` });
+      await keyOn(app, size !== null, "t-ana", "ArrowRight");
+      await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou à cena Torre");
       await page.waitForTimeout(700);
-      await page.screenshot({ path: `${OUT}/tp-${tag}-4-gm-play-arrived.png` });
+      await page.screenshot({ path: `${OUT}/tp-${tag}-4-gm-arrived.png` });
     });
 
-    test("a player's Play before and after her token arrives in Torre", async ({ app, page }) => {
+    test("a player's board before and after her token arrives in Torre", async ({ app, page }) => {
       await table(app, "player");
       await page.evaluate(([cr, to, tx]) => {
         const abs = (list, x) => list.map((p) => ({ id: p.id, at: [p.at[0] + x, p.at[1]], to: p.to ?? null, shown: p.shown === true }));
@@ -137,13 +139,14 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.evaluate((st) => (window.__harness.core.handlers.folder_sync = () => st), SYNCED);
       await app.emit("sync-status", SYNCED);
       await put(app, true);
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+      await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Cripta");
+      if (await page.getByTestId("board-rail-help-ok").isVisible()) await page.getByTestId("board-rail-help-ok").click();
       await page.waitForTimeout(900);
       await page.screenshot({ path: `${OUT}/tp-${tag}-5-player-before.png` });
-      await page.locator('[data-testid="board-play-token"][data-token="t-ana"]').focus();
-      await page.keyboard.press("ArrowRight");
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre", { timeout: 8000 });
-      await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou à cena Torre");
+      await keyOn(app, size !== null, "t-ana", "ArrowRight");
+      await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou à cena Torre", { timeout: 8000 });
+      await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Torre");
       await page.waitForTimeout(600);
       await page.screenshot({ path: `${OUT}/tp-${tag}-6-player-arrived.png` });
     });

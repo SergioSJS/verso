@@ -9,11 +9,14 @@
 // on every frame the browser paints, from just before the move until well
 // after its glide would end:
 //
-// - on the board (Preparar): the token's card, its ring, its HUD and the
-//   element itself (where Excalidraw draws its selection box) coincide in
-//   every frame — by a key, by a move another viewer made, by a drag let go;
-// - in Jogar: the token, its ring, its plate and its HUD move together, by
-//   a key and by another viewer's move.
+// - on the board, in Tokens mode (ADR 0124 R2, R7): the token's card, its
+//   ring, its plate, its HUD and the element itself (where Excalidraw draws
+//   its selection box) coincide in every frame — by a key, by a move
+//   another viewer made, by a drag let go.
+//
+// Jogar's own case (its token gliding between cells, with its ring, plate
+// and HUD) went with Jogar: the board sets a token down on its cell, and
+// the board's case holds the plate too.
 //
 // And a scene's map never moves by the arrows (the same session: the map
 // went from 0,0 to 1,1 while he only moved a token): a scene that names no
@@ -55,8 +58,7 @@ async function openBoard(app, nodes) {
 }
 
 // The ring is the token's own frame, selected (one ring round a token, 2026-11-19).
-const BOARD = { token: '.board-card-slot[data-card="t1"]', ring: '.board-card-slot[data-card="t1"] .board-token.is-selected', hud: '.board-main:not([data-playing]) [data-testid="board-token-panel"]', plate: null, board: true };
-const PLAY = { token: '[data-testid="board-play-token"][data-token="t1"]', ring: '[data-testid="board-play-token"][data-token="t1"] .board-token.is-selected', hud: '.board-play [data-testid="board-token-panel"]', plate: '[data-testid="board-play-plate"][data-token-plate="t1"]', board: false };
+const BOARD = { token: '.board-card-slot[data-card="t1"]', ring: '.board-card-slot[data-card="t1"] .board-token.is-selected', hud: '[data-testid="board-token-panel"]', plate: '[data-testid="board-token-plate"][data-token-plate="t1"]', board: true };
 
 /** Every painted frame for `ms`: the centre of each thing drawn round the
  *  token, and (on the board) of the element as Excalidraw has DRAWN it: as
@@ -154,10 +156,13 @@ test.describe("what is drawn round a token moves with it", () => {
     test.skip(/phone|tablet/.test(info.project.name), "a key step and the HUD's ring: a desktop's");
   });
 
-  test("on the board (Preparar): by a key, another viewer's move and a drag let go, the card, ring, HUD and selection coincide in every frame", async ({ app, page }) => {
+  test("on the board in Tokens mode: by a key, another viewer's move and a drag let go, the card, ring, plate, HUD and selection coincide in every frame", async ({ app, page }) => {
     await openBoard(app, [GROUP, TOKEN]);
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
     const c = await app.centerOf("t1");
+    // A click selects it; the right button opens its HUD (Tokens mode).
     await page.mouse.click(c.x, c.y);
+    await page.mouse.click(c.x, c.y, { button: "right" });
     await expect(page.locator(BOARD.ring)).toBeVisible();
     await expect(page.getByTestId("board-token-panel")).toBeVisible();
     await page.waitForTimeout(300);
@@ -193,39 +198,6 @@ test.describe("what is drawn round a token moves with it", () => {
       expect(Math.abs(r.ring.x - r.token.x) <= 1.5 && Math.abs(r.ring.y - r.token.y) <= 1.5, `a drag let go, ${r.ms} ms: the ring on the token`).toBe(true);
       expect(Math.abs(r.el.x - r.token.x) <= 1.5 && Math.abs(r.el.y - r.token.y) <= 1.5, `a drag let go, ${r.ms} ms: the card where the board has the token`).toBe(true);
     }
-  });
-
-  test("in Jogar: by a key and another viewer's move, the token, ring, plate and HUD move together in every frame", async ({ app, page }) => {
-    await openBoard(app, [GROUP, TOKEN]);
-    await page.getByTestId("board-scene-bar-play").click();
-    const tok = page.locator(PLAY.token);
-    await expect(tok).toBeVisible();
-    const b = await tok.boundingBox();
-    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    await expect(page.locator(PLAY.hud)).toBeVisible();
-    await expect(page.locator(PLAY.ring)).toBeVisible();
-    await page.waitForTimeout(300);
-
-    // Jogar glides: some frames must find the token between its cells. In
-    // Docker WebKit stalls about 150 ms after a key, longer than the whole
-    // 140 ms glide (the triage of 2026-11-19: 2 runs in 3 sampled none), so
-    // the glide is made longer for this step (glide.ts `glideMs`): the same
-    // code draws it, and every frame of it is checked.
-    await page.evaluate(() => (window.__VERSO_TEST__.glideMs = 700));
-    let rest = await restOf(page, PLAY);
-    let rows = sample(page, PLAY, 1100);
-    await page.keyboard.press("d");
-    expect(together(await rows, "a key in Jogar", rest), "frames sampled mid-glide").toBeGreaterThan(3);
-    await page.evaluate(() => delete window.__VERSO_TEST__.glideMs);
-
-    rest = await restOf(page, PLAY);
-    // Jogar takes the board's elements in a moment later (about 300 ms).
-    rows = sample(page, PLAY, 800);
-    await page.evaluate(() => {
-      const api = window.__VERSO_TEST__.board;
-      api.updateScene({ elements: api.getSceneElements().map((e) => (e.id === "t1" ? { ...e, y: e.y + 70, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)) });
-    });
-    together(await rows, "a move from the room in Jogar", rest);
   });
 });
 

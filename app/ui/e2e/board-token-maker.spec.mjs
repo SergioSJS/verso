@@ -58,6 +58,9 @@ async function openBoard(app, page, query = "") {
 }
 
 async function openMaker(app, page) {
+  // Desenho: a selection shows the card's tools, or a token's HUD (ADR 0124:
+  // in Tokens mode the HUD is a right click's).
+  await app.railMode("draw");
   await app.select("g1");
   // A card becomes a token by the selection's tool; a token's settings are its HUD's ⋯.
   const more = page.getByTestId("board-token-panel-menu");

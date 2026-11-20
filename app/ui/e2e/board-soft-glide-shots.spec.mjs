@@ -7,12 +7,13 @@
 // in chromium; SHOT_PHASE names the run ("antes" for the code before).
 //
 // - "o raio de visão está todo quadriculado": a player's scene with vision
-//   at the fine squares the server serves (8 units), in Play and on the
-//   board, far and close — the edge of her sight and of what she explored;
+//   at the fine squares the server serves (8 units), on the board, far and
+//   close — the edge of her sight and of what she explored;
 // - "o movimento com WASD está seco": frames 25 ms apart (the page's clock
-//   held and moved on by hand) of a key step in Play, of a step the room
-//   refuses, and of a key held down; with each frame, where the token is
-//   drawn (its `translate`).
+//   held and moved on by hand) of a key step in Tokens mode, of a step the
+//   room refuses, and of a key held down; with each frame, where the token
+//   is drawn (its `transform` and `translate`).
+// On the one board since Jogar was removed (ADR 0124 R7).
 
 import { writeFileSync } from "node:fs";
 import { test, expect } from "./fixtures.mjs";
@@ -56,7 +57,7 @@ const pack = (page, cols, rows, on) =>
     [String(on), cols, rows],
   );
 
-test("the edge of a player's sight and of what she explored, in Play and on the board", async ({ app, page }) => {
+test("the edge of a player's sight and of what she explored, on the board", async ({ app, page }) => {
   await app.open("?vault=empty&table=player");
   await page.evaluate(() => {
     const c = window.__harness.campaign;
@@ -82,15 +83,11 @@ test("the edge of a player's sight and of what she explored, in Play and on the 
   await app.quickOpen("Cena");
   await app.boardReady();
   await app.settledView();
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  const stage = page.getByTestId("board-play-stage");
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+  if (await page.getByTestId("board-rail-help-ok").isVisible()) await page.getByTestId("board-rail-help-ok").click();
   await page.waitForTimeout(800);
-  await stage.screenshot({ path: `${DIR}/soft-${PHASE}-1-play.png` });
-  for (let i = 0; i < 3; i++) await page.getByTestId("board-play-in").first().click();
-  await page.waitForTimeout(600);
-  await stage.screenshot({ path: `${DIR}/soft-${PHASE}-2-play-close.png` });
+  await page.locator(".board-canvas").first().screenshot({ path: `${DIR}/soft-${PHASE}-1-board.png` });
   // Her board, close on the sight's edge.
-  await page.getByTestId("board-play-prepare").click();
   await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 3 }, scrollX: -60, scrollY: -40 } }));
   await page.waitForTimeout(800);
   await page.locator(".board-canvas").first().screenshot({ path: `${DIR}/soft-${PHASE}-3-board-close.png` });
@@ -105,21 +102,24 @@ async function openSteps(app, page) {
   await app.quickOpen("Cena");
   await app.boardReady();
   await app.settledView();
-  if (!(await page.getByTestId("board-play").isVisible())) await page.getByTestId("board-scene-bar-play").click();
-  await expect(page.getByTestId("board-play")).toBeVisible();
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+  // The token selected by a click in Tokens mode; the keys go to its layer.
+  const c = await app.centerOf("t1");
+  await page.mouse.click(c.x, c.y);
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().selectedElementIds.t1 === true)).toBe(true);
+  await page.getByTestId("board-tokens-mode").focus();
 }
 
 /** Frames 25 ms apart of what a key does, the clock held between them. */
 async function frames(page, name, keys, n) {
-  const t = page.locator('[data-testid="board-play-token"][data-token="t1"]');
-  const stage = page.getByTestId("board-play-stage");
-  const box = await stage.boundingBox();
+  const t = page.locator('[data-testid="board-token"][data-token="t1"]');
+  const box = await page.locator(".board-canvas").first().boundingBox();
   const clip = { x: box.x, y: box.y, width: Math.min(560, box.width), height: Math.min(420, box.height) };
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
   const log = [];
   for (let i = 0; i < n; i++) {
     if (keys[i]) await page.keyboard.press(keys[i]);
-    log.push({ ms: i * 25, key: keys[i] ?? null, at: await t.evaluate((e) => e.style.transform), translate: await t.evaluate((e) => e.style.translate || "none") });
+    log.push({ ms: i * 25, key: keys[i] ?? null, at: await t.evaluate((e) => (e.closest('[style*="transform"]') ?? e).style.transform), translate: await t.evaluate((e) => (e.closest('[style*="translate"]') ?? e).style.translate || "none") });
     await page.screenshot({ path: `${DIR}/glide-${PHASE}-${name}-${String(i).padStart(2, "0")}.png`, clip });
     await page.clock.runFor(25);
   }
@@ -127,13 +127,12 @@ async function frames(page, name, keys, n) {
   writeFileSync(`${DIR}/glide-${PHASE}-${name}.json`, JSON.stringify(log, null, 1));
 }
 
-test("a key step in Play, frame by frame; a key held down", async ({ app, page }) => {
+test("a key step in Tokens mode, frame by frame; a key held down", async ({ app, page }) => {
   await app.open("");
   await openSteps(app, page);
   // The page's clock taken over once the board is open (the quick
   // switcher's own timers ran late under it).
   await page.clock.install();
-  await page.locator('[data-testid="board-play-token"][data-token="t1"]').focus();
   await frames(page, "step", ["ArrowRight"], 10);
   // Held: a step every 50 ms (a key's repeat), five of them.
   await frames(page, "held", ["d", null, "d", null, "d", null, "d", null, "d", null, null, null, null, null], 14);
@@ -152,6 +151,6 @@ test("a step the room refuses, frame by frame", async ({ app, page }) => {
   await expect.poll(() => page.evaluate(() => !!window.__VERSO_TEST__.boardRoom?.resolved().has("t1"))).toBe(true);
   await page.clock.install();
   await page.evaluate(() => (window.__harness.rooms.refuseNext = { message: "blocked: the token cannot go there", id: "t1" }));
-  await page.locator('[data-testid="board-play-token"][data-token="t1"]').focus();
+  await page.getByTestId("board-tokens-mode").focus();
   await frames(page, "refused", ["ArrowDown"], 10);
 });

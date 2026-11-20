@@ -130,6 +130,49 @@ export class App {
     await this.page.locator(`.phone-sheet-board [data-verb="${verb}"]`).click();
   }
 
+  /** A mode of the board's rail (ADR 0124: always on where the board has a
+   *  scene): `tokens`, `draw`, `measure`, `walls`, `fog`, `notes`,
+   *  `teleport`, `sound`. Its button, or on a phone the bottom bar's ⋯
+   *  where it went behind it; then the rail says it. */
+  async railMode(mode) {
+    const rail = this.page.getByTestId("board-rail");
+    await expect(rail).toBeVisible();
+    if ((await rail.getAttribute("data-mode")) === mode) return;
+    const btn = rail.locator(`:scope > [data-testid="board-rail-${mode}"]`);
+    if ((await btn.count()) > 0 && (await btn.isVisible())) await btn.click();
+    else {
+      await this.page.getByTestId("board-rail-more").click();
+      await this.page.getByTestId("board-rail-menu").getByTestId(`board-rail-${mode}`).click();
+    }
+    await expect(rail).toHaveAttribute("data-mode", mode);
+  }
+
+  /** (F2, ADR 0124 R7) The token `id`'s HUD as Tokens mode opens it: the
+   *  token selected, then Shift+F10 on the Tokens layer, a right click's
+   *  keyboard twin (a left click only selects there). */
+  async hud(id) {
+    await this.select(id);
+    await this.page.locator(".board-tokens-mode").focus();
+    await this.page.keyboard.press("Shift+F10");
+    await expect(this.page.getByTestId("board-token-panel")).toBeVisible();
+  }
+
+  /** (F3, ADR 0124 R2, R7) The token `id` selected as a person selects it
+   *  in Tokens mode, by a click on it (unless it is selected already: a
+   *  second click soon after opens its note), then the focus on the mode's
+   *  layer, where the arrows and W A S D step it. */
+  async pickToken(id) {
+    const page = this.page;
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+    const chosen = () => page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id);
+    if (!(await chosen())) {
+      const c = await this.centerOf(id);
+      await page.mouse.click(c.x, c.y);
+      await expect.poll(chosen).toBe(true);
+    }
+    await page.getByTestId("board-tokens-mode").focus();
+  }
+
   /** The board's live elements, in their order, with what a test reads. */
   scene() {
     return this.page.evaluate(() =>

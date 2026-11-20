@@ -3,20 +3,21 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Teleport points (ADR 0121 item 21, step T14), against the harness:
-// - the game master's Teleporte tool on the table bar: a point in one scene,
+// - the game master's Teleporte mode on the rail: a point in one scene,
 //   the board zoomed by the wheel meanwhile, its pair in another, both
 //   written in one step of the history (one undo takes both away, one redo
 //   brings both back); a half-made link given up by Esc writes nothing; a
 //   point on a wall refused in words; a point picked shown to the players,
 //   made one-way, removed (its pair then leads nowhere) — on a desktop and,
-//   through the bar's ⋯ sheet, on a phone (390 × 844);
-// - in Jogar the game master's key press onto a point lands his token in the
-//   other scene, and Play goes with it ("Heroina chegou à cena Torre"); the
-//   arrival never fires again;
+//   through the rail's bottom bar, on a phone (390 × 844);
+// - in Tokens mode the game master's key press onto a point lands his token
+//   in the other scene, and the board's view goes with it, centred on it
+//   ("Heroina chegou à cena Torre"); the arrival never fires again;
 // - a table player's window draws only the points she is served (shown
 //   ones, cut to id, at and shown), and her token, teleported by the room
-//   (the harness plays the server's `teleported`), takes her Play to the
+//   (the harness plays the server's `teleported`), takes her view to the
 //   other scene, said by name ("Ana chegou à cena Torre").
+// (ADR 0124 R7: Jogar is gone; these ran in it, now on the board.)
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -83,50 +84,46 @@ const pointsOf = async (app, path, id) => (await sceneOf(app, path, id)).telepor
 const bySave = (check) => expect.poll(check, { timeout: 8000 });
 const said = (page) => page.getByTestId("board-tp-said");
 
-async function openTool(page, phone) {
-  if (phone) {
-    await page.getByTestId("board-scene-bar-more").click();
-    await page.getByTestId("board-scene-bar-more-menu").getByTestId("board-scene-bar-teleports").click();
-  } else {
-    await page.getByTestId("board-scene-bar-teleports").click();
-  }
-  await expect(page.getByTestId("board-teleports")).toBeVisible();
+/** The teleport editor: the rail's Teleporte mode (a phone's bottom bar too). */
+async function openTool(app) {
+  await app.railMode("teleport");
+  await expect(app.page.getByTestId("board-teleports")).toBeVisible();
 }
 
-async function openPlay(page, phone) {
-  if (await page.getByTestId("board-play").isVisible()) return;
-  if (phone) {
-    await page.locator(".pane.focused .phone-title").click();
-    const verb = page.locator('.phone-sheet-board [data-verb="play"]');
-    await expect(verb).toBeVisible();
-    await verb.click();
-  } else {
-    await page.getByTestId("board-scene-bar-play").click();
-  }
-  await expect(page.getByTestId("board-play")).toBeVisible();
-}
+/** The board's view on Cripta, the scene in the middle. */
+const onCripta = (page) =>
+  page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    const st = a.getAppState();
+    const zoom = Math.min(st.width / 800, st.height / 800);
+    a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - 350, scrollY: st.height / (2 * zoom) - 350 } });
+  });
 
-/** How far (CSS px) the token `id` is drawn from the board box at (x, y),
- *  by the stage's camera; and from the stage's middle. */
-const drawnOff = (page, id, x, y) =>
-  page.evaluate(([tid, bx, by]) => {
-    const stage = document.querySelector('[data-testid="board-play-stage"]');
-    const tok = document.querySelector(`[data-testid="board-play-token"][data-token="${tid}"]`);
-    if (!stage || !tok) return { at: 9999, mid: 9999 };
-    const z = Number(stage.dataset.zoom);
-    const [sx, sy] = stage.dataset.scroll.split(",").map(Number);
-    const s = stage.getBoundingClientRect();
-    const t = tok.getBoundingClientRect();
-    const at = Math.max(Math.abs(t.left - (s.left + (bx + sx) * z)), Math.abs(t.top - (s.top + (by + sy) * z)));
-    const mid = Math.max(Math.abs(t.left + t.width / 2 - (s.left + s.width / 2)), Math.abs(t.top + t.height / 2 - (s.top + s.height / 2)));
-    return { at: Math.round(at), mid: Math.round(mid) };
-  }, [id, x, y]);
-
-/** "ok" when the token `id` is drawn at (x, y) and the stage's middle is on it. */
-const landedAt = async (page, id, x, y) => {
-  const o = await drawnOff(page, id, x, y);
-  return o.at <= 3 && o.mid <= 4 ? "ok" : `drawn ${o.at} px off its place, ${o.mid} px off the middle`;
+/** "ok" when the token `id` stands at (x, y) and the board's view is
+ *  centred on it (decided 2026-11-18: "a tela tb centralizada no token"). */
+const landedAt = async (app, id, x, y) => {
+  const e = (await app.scene()).find((el) => el.id === id);
+  if (!e) return "no token";
+  if (Math.abs(e.x - x) > 0.5 || Math.abs(e.y - y) > 0.5) return `at ${e.x},${e.y}`;
+  const v = await app.view();
+  const mid = { x: v.width / (2 * v.zoom) - v.scrollX, y: v.height / (2 * v.zoom) - v.scrollY };
+  const off = Math.max(Math.abs(mid.x - (x + e.width / 2)), Math.abs(mid.y - (y + e.height / 2))) * v.zoom;
+  return off <= 4 ? "ok" : `the view's middle ${Math.round(off)} px off it`;
 };
+
+/** A click (a tap) on the token `id`, in Tokens mode: it is selected. */
+async function pickToken(app, phone, id) {
+  const at = await app.centerOf(id);
+  if (phone) await app.page.touchscreen.tap(at.x, at.y);
+  else await app.page.mouse.click(at.x, at.y);
+  await expect.poll(() => app.page.evaluate((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true, id)).toBe(true);
+}
+
+/** A key pressed on the board's Tokens layer (the selected token steps). */
+async function key(page, k) {
+  await page.getByTestId("board-tokens-mode").focus();
+  await page.keyboard.press(k);
+}
 
 const t1 = (page) => page.evaluate(() => {
   const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === "t1");
@@ -142,7 +139,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await app.open("");
       await openBoard(app, "Cena.canvas", [cripta(), torre()]);
       await frame(page);
-      await openTool(page, phone);
+      await openTool(app);
       await expect(page.getByTestId("board-tp-count")).toHaveText("Nenhum ponto");
       await expect(page.getByTestId("board-tp-oneway")).toHaveAttribute("aria-pressed", "false");
       await expect(page.getByTestId("board-tp-shown")).toHaveAttribute("aria-pressed", "false");
@@ -174,8 +171,9 @@ for (const size of [null, { width: 390, height: 844 }]) {
       expect(b).toEqual({ id: expect.stringMatching(/^tp-[0-9a-f]{8}$/), at: [455, 455], to: a.id });
       await expect.poll(() => page.getByTestId("board-scene-grid").getAttribute("data-teleports")).toBe("2");
 
-      // One step of the history: one undo takes both away, one redo brings both back.
-      await page.getByTestId("board-tp-done").click();
+      // One step of the history: one undo takes both away, one redo brings
+      // both back. The rail has no Concluir: another mode puts the editor away.
+      await app.railMode("draw");
       await expect(page.getByTestId("board-teleports")).toHaveCount(0);
       await page.locator(".board-canvas .excalidraw").focus();
       await page.keyboard.press("ControlOrMeta+z");
@@ -184,7 +182,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await bySave(async () => [(await pointsOf(app, "Cena.canvas", "cripta"))?.length, (await pointsOf(app, "Cena.canvas", "torre"))?.length]).toEqual([1, 1]);
 
       // A half link given up: nothing written. A point on the wall: refused.
-      await openTool(page, phone);
+      await openTool(app);
       await press(page, phone, 105, 315);
       await expect(page.getByTestId("board-teleports")).toHaveAttribute("data-pending", "1");
       await page.getByTestId("board-tp-cancel").click();
@@ -228,54 +226,36 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const [c, d] = await pointsOf(app, "Cena.canvas", "cripta");
       expect(c).toEqual({ id: expect.stringMatching(/^tp-[0-9a-f]{8}$/), at: [105, 105], to: d.id, shown: true });
       expect(d).toEqual({ id: expect.stringMatching(/^tp-[0-9a-f]{8}$/), at: [385, 105], shown: true });
-      // Esc closes the tool.
+      // Esc never changes the mode (ADR 0124 item 6): the editor stays.
       await page.getByTestId("board-teleports").focus();
       await page.keyboard.press("Escape");
-      await expect(page.getByTestId("board-teleports")).toHaveCount(0);
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "teleport");
+      await expect(page.getByTestId("board-teleports")).toBeVisible();
     });
 
-    test("in Jogar the game master's key press onto a point lands the token in the other scene, and Play goes with it", async ({ app, page }) => {
+    test("in Tokens mode the game master's key press onto a point lands the token in the other scene, and his view goes with it", async ({ app, page }) => {
       await app.open("");
       await openBoard(app, "Cena.canvas", [cripta({ teleports: LINKED_CRIPTA }), torre({ teleports: LINKED_TORRE }), hero("")], ["Heroina.md"]);
-      // The view on Cripta: Play opens on it.
-      await page.evaluate(() => {
-        const a = window.__VERSO_TEST__.board;
-        const st = a.getAppState();
-        const zoom = Math.min(st.width / 800, st.height / 800);
-        a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - 350, scrollY: st.height / (2 * zoom) - 350 } });
-      });
-      await openPlay(page, phone);
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
-      // His points of the scene, hidden ones too (2), said to a screen reader.
-      await expect.poll(() => page.getByTestId("board-play-grid").getAttribute("data-teleports")).toBe("2");
-      await expect(page.getByTestId("board-play-teleports")).toHaveText("2 pontos de teleporte em Cripta.");
-      const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
-      await tok.focus();
-      await page.keyboard.press("ArrowRight");
-      // Onto aaaa: at bbbb's place, in Torre.
+      await onCripta(page);
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+      // His points of the scene in view, hidden ones too (2), drawn.
+      await expect.poll(() => page.getByTestId("board-scene-grid").getAttribute("data-teleports")).toBe("2");
+      await pickToken(app, phone, "t1");
+      await key(page, "ArrowRight");
+      // Onto aaaa: at bbbb's place, in Torre, the view centred on it.
       await expect.poll(() => t1(page)).toEqual([1210, 210]);
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
       await expect(page.getByTestId("board-teleport-said")).toHaveText("Heroina chegou à cena Torre");
-      await expect(page.getByTestId("board-play-teleports")).toHaveText("2 pontos de teleporte em Torre.");
-      // The camera on the token: its middle near the stage's.
-      await expect
-        .poll(async () => {
-          const s = await page.getByTestId("board-play-stage").boundingBox();
-          const b = await page.locator('[data-testid="board-play-token"][data-token="t1"]').boundingBox();
-          return b ? Math.abs(b.x + b.width / 2 - (s.x + s.width / 2)) < s.width / 4 && Math.abs(b.y + b.height / 2 - (s.y + s.height / 2)) < s.height / 4 : false;
-        })
-        .toBe(true);
+      await expect.poll(() => landedAt(app, "t1", 1210, 210), { timeout: 8000 }).toBe("ok");
+      await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Torre");
       // The arrival is never a departure: it stays.
       await page.waitForTimeout(300);
       expect(await t1(page)).toEqual([1210, 210]);
       // A plain move from there.
-      await page.locator('[data-testid="board-play-token"][data-token="t1"]').focus();
-      await page.keyboard.press("ArrowDown");
+      await key(page, "ArrowDown");
       await expect.poll(() => t1(page)).toEqual([1210, 280]);
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
     });
 
-    test("a player is drawn only the points she is served, and her token teleported by the room takes her Play along", async ({ app, page }) => {
+    test("a player is drawn only the points she is served, and her token teleported by the room takes her view along", async ({ app, page }) => {
       await app.open("?vault=empty&table=player");
       await page.evaluate(() => {
         const c = window.__harness.campaign;
@@ -296,34 +276,32 @@ for (const size of [null, { width: 390, height: 844 }]) {
       // What the server serves her: the shown points, cut to id, at and shown; no hidden one, no `to`.
       const served = (list) => list.filter((p) => p.shown).map(({ id, at, shown }) => ({ id, at, shown }));
       await openBoard(app, "Mundo/Cena.canvas", [cripta({ teleports: served(LINKED_CRIPTA) }, false), torre({ teleports: served(LINKED_TORRE) }), hero("Mundo/", "Ana")], ["Mundo/Ana.md"]);
-      // A table player lands in Play, on her token's scene.
-      await expect(page.getByTestId("board-play")).toBeVisible();
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+      // A table player lands on the board, in Tokens mode, on her token's scene.
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+      await expect(page.getByTestId("board-play")).toHaveCount(0);
+      await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Cripta");
       await expect
         .poll(() => page.evaluate(() => { const r = window.__VERSO_TEST__.boardRoom; return { room: !!r, shadow: r?.shadow }; }))
         .toEqual({ room: true, shadow: true });
-      await expect.poll(() => page.getByTestId("board-play-grid").getAttribute("data-teleports")).toBe("1");
-      await expect(page.getByTestId("board-play-teleports")).toHaveText("1 ponto de teleporte em Cripta.");
-      // Her move onto the shown point: the room puts her token in Torre, and her Play follows.
-      const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
-      await tok.focus();
-      await page.keyboard.press("ArrowRight");
+      // Only the points she is served are drawn: one in her scene, never a hidden one.
+      await expect.poll(() => page.getByTestId("board-scene-grid").getAttribute("data-teleports")).toBe("1");
+      expect(await page.content()).not.toContain("tp-cccccccc");
+      expect(await page.content()).not.toContain("tp-dddddddd");
+      // Her move onto the shown point: the room puts her token in Torre, and her view follows.
+      await pickToken(app, phone, "t1");
+      await key(page, "ArrowRight");
       await expect.poll(() => t1(page), { timeout: 8000 }).toEqual([1210, 210]);
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
       await expect(page.getByTestId("board-teleport-said")).toHaveText("Ana chegou à cena Torre");
-      await expect.poll(() => page.getByTestId("board-play-grid").getAttribute("data-teleports")).toBe("1");
-      await expect(page.getByTestId("board-play-teleports")).toHaveText("1 ponto de teleporte em Torre.");
-      // Her token is drawn at the landing, the view centred on it (decided
+      await expect.poll(() => page.getByTestId("board-scene-grid").getAttribute("data-teleports")).toBe("1");
+      // Her token at the landing, the view centred on it (decided
       // 2026-11-18: "no teleporte o token deve mover e a tela tb centralizada
       // no token"), though the shadow's version of it is no higher than her
       // move's: the landing from the room wins over the step she asked.
-      await expect.poll(() => landedAt(page, "t1", 1210, 210), { timeout: 8000 }).toBe("ok");
-      // "Meu token" goes to it there.
-      if (await page.getByTestId("board-play-mine").isVisible()) {
-        await page.getByTestId("board-play-mine").click();
-        await page.waitForTimeout(500);
-        expect(await landedAt(page, "t1", 1210, 210)).toBe("ok");
-      }
+      await expect.poll(() => landedAt(app, "t1", 1210, 210), { timeout: 8000 }).toBe("ok");
+      // "Meu token" (the rail's foot) goes to it there, from far away.
+      await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: 2000, scrollY: 2000 } }));
+      await page.getByTestId("board-rail-mine").click();
+      await expect.poll(() => landedAt(app, "t1", 1210, 210), { timeout: 8000 }).toBe("ok");
     });
 
     test("the game master seeing as a token: only what it sees is drawn, and its teleport takes his view there, centred on it", async ({ app, page }) => {
@@ -332,39 +310,31 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await app.open("?vault=empty");
       const gob = { id: "t-gob", type: "file", file: "Goblin.md", x: 490, y: 420, width: 70, height: 70, verso: { token: { size: 1, name: "Goblin" } } };
       await openBoard(app, "Cena.canvas", [cripta({ teleports: LINKED_CRIPTA, vision: {} }), torre({ teleports: LINKED_TORRE, vision: {} }), hero(""), gob], ["Heroina.md", "Goblin.md"]);
-      await page.evaluate(() => {
-        const a = window.__VERSO_TEST__.board;
-        const st = a.getAppState();
-        const zoom = Math.min(st.width / 800, st.height / 800);
-        a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - 350, scrollY: st.height / (2 * zoom) - 350 } });
-      });
-      await openPlay(page, phone);
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+      await onCripta(page);
       // Fog mode off (the default, 2026-11-19): he sees every token.
-      const tokOf = (id) => page.locator(`[data-testid="board-play-token"][data-token="${id}"]`);
-      await expect(tokOf("t-gob")).toBeVisible();
-      // Fog mode on: a token picked shows only what its player sees.
-      if (!(await page.getByTestId("board-play-fog-mode").first().isVisible())) await page.getByTestId("board-play-more").click();
-      const fogMode = page.getByTestId("board-play-fog-mode").first();
+      const layer = page.locator(".board-vision-ghosts");
+      await expect(page.locator('[data-testid="board-token"][data-token="t-gob"]')).toBeVisible();
+      // Fog mode on (the top bar's switch; on a phone behind its ⋯): a token
+      // picked shows only what its player sees. (Jogar left the tokens out of
+      // sight undrawn; the board lays the sight's shade over them.)
+      const fogMode = page.getByTestId("board-scene-bar-fog-mode");
+      if (!(await fogMode.isVisible())) await page.getByTestId("board-scene-bar-more").click();
       await expect(fogMode).toHaveAttribute("aria-pressed", "false");
       await fogMode.click();
-      await expect(tokOf("t-gob")).toBeVisible();
-      // Seeing as Heroina: the goblin, out of her sight, is not drawn.
-      const b = await tokOf("t1").boundingBox();
-      if (phone) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
-      else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
-      await expect(tokOf("t-gob")).toHaveCount(0);
-      await expect(tokOf("t1")).toBeVisible();
+      await expect(fogMode).toHaveAttribute("aria-pressed", "true");
+      if (phone) await page.keyboard.press("Escape");
+      // Seeing as Heroina: her sight drawn.
+      await pickToken(app, phone, "t1");
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
       // Moved onto the point by someone else (the room's change): his view
       // goes with the token he sees as, centred on it at the landing.
       await page.evaluate(() => {
         const a = window.__VERSO_TEST__.board;
         a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === "t1" ? { ...e, x: 1210, y: 210, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)) });
       });
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
-      await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
-      await expect.poll(() => landedAt(page, "t1", 1210, 210), { timeout: 8000 }).toBe("ok");
+      await expect.poll(() => landedAt(app, "t1", 1210, 210), { timeout: 8000 }).toBe("ok");
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      await expect(page.getByTestId("board-teleport-said")).toHaveText("Heroina chegou à cena Torre");
     });
   });
 }

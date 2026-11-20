@@ -8,9 +8,11 @@
 // bigger (cells of 150), a teleport between them. His token arrived in the
 // Torre at its old size, tiny. Now, wherever a token lands in a scene, its
 // box is `verso.token.size` cells of that scene's cell:
-// - in Jogar his key press onto the point lands it 150 × 150 in the Torre,
-//   centred on the far point; ⌘Z brings it back 50 × 50 on its square;
-// - dragged on the board from his scene into the Torre: 150 × 150, snapped;
+// - in Tokens mode (ADR 0124 R7: Jogar is gone) his key press onto the
+//   point lands it 150 × 150 in the Torre, centred on the far point; ⌘Z
+//   brings it back 50 × 50 on its square;
+// - Alt-dragged in Tokens mode (his free move: the scene's edge is a wall
+//   to a judged one) from his scene into the Torre: 150 × 150, snapped;
 // - a note dropped into the Torre as a token: 150 × 150;
 // - a token copied in his scene and pasted into the Torre: 150 × 150.
 
@@ -67,19 +69,19 @@ const boxOf = (page, id) =>
 const savedBoxes = async (app, file) => JSON.parse(await app.file("Cena.canvas")).nodes.filter((n) => n.file === file && n.verso?.token).map((n) => [n.x, n.y, n.width, n.height]);
 const bySave = (check) => expect.poll(check, { timeout: 10000 });
 
+
 test.describe("a token's size is in cells of the scene it lands in", () => {
-  test("in Jogar, a teleport into the Torre's bigger cells lands it three times bigger, centred on the far point; ⌘Z brings it back", async ({ app, page }) => {
+  test("in Tokens mode, a teleport into the Torre's bigger cells lands it three times bigger, centred on the far point; ⌘Z brings it back", async ({ app, page }) => {
     await app.open("");
     await openBoard(app);
     await frame(page, 250, 250, 800, 800);
-    await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "minha");
-    const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
-    await tok.focus();
+    await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Minha");
+    await app.pickToken("t1");
     await page.keyboard.press("ArrowRight");
     // Before: [1650, 650, 50, 50] — its old size in units, tiny in the Torre.
     await expect.poll(() => boxOf(page, "t1")).toEqual([1600, 600, 150, 150]);
-    await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
+    // His camera goes with it: the chip names the Torre.
+    await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Torre");
     const [x, y, w, h] = await boxOf(page, "t1");
     expect([x + w / 2, y + h / 2]).toEqual([1675, 675]);
     await bySave(() => savedBoxes(app, "Heroina.md")).toEqual([[1600, 600, 150, 150]]);
@@ -89,17 +91,19 @@ test.describe("a token's size is in cells of the scene it lands in", () => {
     await bySave(() => savedBoxes(app, "Heroina.md")).toEqual([[150, 200, 50, 50]]);
   });
 
-  test("dragged on the board from his scene into the Torre: three times bigger, snapped to its cells", async ({ app, page }) => {
+  test("Alt-dragged in Tokens mode from his scene into the Torre: three times bigger, snapped to its cells", async ({ app, page }) => {
     await app.open("");
     await openBoard(app);
     await frame(page);
-    await app.select("t1");
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
     const from = await app.centerOf("t1");
     const to = await app.toPage(1310, 310);
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 16 });
+    await page.keyboard.down("Alt");
     await page.mouse.up();
+    await page.keyboard.up("Alt");
     // Its centre let go at (1310, 310): a box of 150 about it, held to the Torre's cells.
     await expect.poll(() => boxOf(page, "t1")).toEqual([1300, 300, 150, 150]);
     await bySave(() => savedBoxes(app, "Heroina.md")).toEqual([[1300, 300, 150, 150]]);
@@ -122,7 +126,9 @@ test.describe("a token's size is in cells of the scene it lands in", () => {
     await page.keyboard.press("Enter");
     await bySave(() => savedBoxes(app, "Goblin.md")).toEqual([[1900, 900, 150, 150]]);
 
-    // The paste: the hero copied in Minha (50 × 50), pasted with the pointer in the Torre.
+    // The paste: the hero copied in Minha (50 × 50), pasted with the pointer
+    // in the Torre, in Desenho (Excalidraw's own copy and paste).
+    await app.railMode("draw");
     await app.select("t1");
     const canvas = page.locator(".board-canvas .excalidraw");
     await canvas.focus();

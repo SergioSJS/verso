@@ -4,7 +4,8 @@
 
 // A token whose box is not its cells of its scene's cell (teleported
 // before the size in cells, or a grid resized since), moved by the game
-// master in Jogar where his moves are judged (the gate of 2026-11-19): his
+// master in Tokens mode on the board, where his moves are judged (the gate
+// of 2026-11-19; Jogar's place before ADR 0124 R7): his
 // window set it down at one cell and its own judge refused the new size
 // (I2, the window's half); his undo of a teleport of it came back at one
 // cell, not at the box it left. The player's half, at a real server:
@@ -51,37 +52,28 @@ const box = (page, id = "t1") =>
     return e ? [e.x, e.y, e.width] : null;
   }, id);
 
-const playToken = (page, id = "t1") => page.locator(`[data-testid="board-play-token"][data-token="${id}"]`);
-
-async function openPlay(page) {
-  if (!(await page.getByTestId("board-play").isVisible())) await page.getByTestId("board-scene-bar-play").click();
-  await expect(page.getByTestId("board-play")).toBeVisible();
-}
-
 const free = (x, y) => ({ ...tok("", "t1", "Heroina", x, y), width: 100, height: 100 });
 
 test.beforeEach(async ({}, info) => {
   test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines and keys");
 });
 
-test("Jogar: his judged move of a token of 100 in a scene of 70 is taken at one cell; ⌘Z puts it back at 100", async ({ app, page }) => {
+test("Tokens mode: his judged move of a token of 100 in a scene of 70 is taken at one cell; ⌘Z puts it back at 100", async ({ app, page }) => {
   await app.open("");
   await openBoard(app, [cena(), free(70, 490)], ["Heroina.md"]);
-  await openPlay(page);
-  await playToken(page).focus();
+  await app.pickToken("t1");
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => box(page)).toEqual([140, 490, 70]);
   await page.keyboard.press(UNDO);
   await expect.poll(() => box(page)).toEqual([70, 490, 100]);
 });
 
-test("Jogar: his undo of a teleport of a token of 100 brings it back at 100, where it stood", async ({ app, page }) => {
+test("Tokens mode: his undo of a teleport of a token of 100 brings it back at 100, where it stood", async ({ app, page }) => {
   await app.open("");
   const hall = cena({ teleports: [{ id: "tp-desce", at: [245, 105], to: "tp-chega", shown: true }] });
   const cellar = { id: "porao", type: "group", label: "Porão", x: 2000, y: 0, width: 700, height: 700, verso: { scene: { version: 1, grid: GRID, teleports: [{ id: "tp-chega", at: [245, 245] }] } } };
   await openBoard(app, [hall, cellar, free(140, 70)], ["Heroina.md"]);
-  await openPlay(page);
-  await playToken(page).focus();
+  await app.pickToken("t1");
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => box(page)).toEqual([2210, 210, 70]);
   await page.keyboard.press(UNDO);

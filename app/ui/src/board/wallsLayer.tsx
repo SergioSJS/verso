@@ -460,6 +460,8 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       aria-describedby="board-walls-help"
       tabIndex={0}
       data-testid="board-walls"
+      // The letters its keys answer (O, L, S, E): the rail leaves them here.
+      data-keys="olse"
       data-mode={ui.mode}
       onPointerDown={onDown}
       onPointerMove={onMove}

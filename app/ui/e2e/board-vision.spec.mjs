@@ -9,10 +9,12 @@
 // "last seen" mark — and says it in words; the game master's scene settings
 // write `verso.scene.vision` (a change of who shares sight asked first,
 // saying who gains what), the token's dialog writes `verso.token.vision`,
-// the fog bar's ⋯ has "Reset fog" and "Forget explored" (each asked first),
-// and a token clicked shows only that token's sight with its ghosts, one
-// removable, until Esc or "See all". Sight itself is the server's: canaries
-// in `crates/verso-server/src/tests_board_vision.rs`. Desktop and 390 × 844.
+// the ⋯ of Névoa's sub-rail has "Reset fog" and "Forget explored" (each
+// asked first), and a token clicked in Tokens mode shows only that token's
+// sight with its ghosts until Esc or a click on the ground; fog mode is the
+// top bar's switch (one board for everyone, ADR 0124). Sight itself is the
+// server's: canaries in `crates/verso-server/src/tests_board_vision.rs`.
+// Desktop and 390 × 844.
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -88,9 +90,24 @@ const alphaAt = (page, bx, by) =>
 const calls = (page, cmd) => page.evaluate((c) => window.__harness.sight.calls.filter(([k]) => k === c).map(([, a]) => a), cmd);
 const nodeOf = async (app, id) => JSON.parse(await app.file(PATH)).nodes.find((n) => n.id === id);
 
-// "Cena e grade…": the board's tools on a desktop; on a phone, whose canvas
-// has no such button (a verb of the ⋯ sheet), the scene's own bar.
-const sceneButton = (page) => page.getByTestId("board-scene-bar-settings");
+// "Grade…": an act of the top bar's scene chip (ADR 0124 item 10), on a
+// phone too (its menu a sheet).
+const sceneButton = async (page) => {
+  await page.getByTestId("board-scene-bar-scene").click();
+  return page.getByTestId("board-scene-bar-settings");
+};
+
+/** A mode of the rail chosen (on a phone's bottom bar, behind its ⋯ when
+ *  it is there). */
+async function mode(page, id) {
+  const b = page.getByTestId("board-rail").getByTestId(`board-rail-${id}`);
+  if ((await b.count()) > 0 && (await b.isVisible())) await b.click();
+  else {
+    await page.getByTestId("board-rail-more").click();
+    await page.getByTestId("board-rail-menu").getByTestId(`board-rail-${id}`).click();
+  }
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", id);
+}
 
 for (const size of [null, { width: 390, height: 844 }]) {
   test.describe(size ? "on a phone" : "on a desktop", () => {
@@ -107,9 +124,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const s = scene({ vision: {}, fog });
       delete s.verso.scene.map;
       await openBoard(app, [s, HERO]);
-      // A table player lands in Play (decided 2026-11-17); this is her board.
-      await expect(page.getByTestId("board-play")).toBeVisible();
-      await page.getByTestId("board-play-prepare").click();
+      // A table player lands on the board, in Tokens mode (ADR 0124 item 6).
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
       await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.9 }, scrollX: 10, scrollY: 10 } }));
       const ghost = page.getByTestId("board-ghost");
       await expect(ghost).toHaveCount(1);
@@ -128,16 +144,17 @@ for (const size of [null, { width: 390, height: 844 }]) {
       // Her words, made only of what was served.
       await expect(page.getByTestId("board-fog-status")).toContainText(/Visto por último: Orc|Last seen: Orc/);
       await expect(page.getByTestId("board-fog-status")).toContainText(/à vista Heroin|in sight Heroin/);
-      // Nothing of the game master's.
+      // Nothing of the game master's: no Névoa, no fog mode, no token view.
       await expect(page.getByTestId("board-play-vision-said")).toHaveCount(0);
-      await expect(page.getByTestId("board-scene-bar-fog")).toHaveCount(0);
+      await expect(page.getByTestId("board-rail-fog")).toHaveCount(0);
+      await expect(page.getByTestId("board-scene-bar-fog-mode")).toHaveCount(0);
     });
 
     test("the game master's scene settings write the vision; a new scope is asked and told to the table first", async ({ app, page }) => {
       await furnish(app, "owner");
       await openBoard(app, [scene(), MAP, HERO]);
       await app.select("cena");
-      await sceneButton(page).click();
+      await (await sceneButton(page)).click();
       await page.getByTestId("board-grid-more").click();
       await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
       await page.getByTestId("board-scene-vision-on").check();
@@ -147,7 +164,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       expect(await calls(page, "table_sight_scope")).toEqual([]);
       // Per token, live, no ghosts: who gains what is said before anything changes.
       await app.select("cena");
-      await sceneButton(page).click();
+      await (await sceneButton(page)).click();
       await page.getByTestId("board-grid-more").click();
       await page.getByTestId("board-scene-vision-scope").selectOption("token");
       await page.getByTestId("board-scene-vision-live").check();
@@ -161,7 +178,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       expect((await calls(page, "table_sight_scope")).map((a) => a.to)).toEqual(["token"]);
       // Off: the key goes.
       await app.select("cena");
-      await sceneButton(page).click();
+      await (await sceneButton(page)).click();
       await page.getByTestId("board-grid-more").click();
       await page.getByTestId("board-scene-vision-on").uncheck();
       await page.getByTestId("board-scene-apply").click();
@@ -171,7 +188,14 @@ for (const size of [null, { width: 390, height: 844 }]) {
     test("the token's dialog writes its vision, and leaves it out at the defaults", async ({ app, page }) => {
       await furnish(app, "owner");
       await openBoard(app, [scene(), MAP, HERO]);
-      await app.select("t1");
+      // In Tokens mode the token's buttons open on the right button, or
+      // Shift+F10 with it selected (ADR 0124 item 2).
+      const hud = async () => {
+        await app.select("t1");
+        await page.getByTestId("board-tokens-mode").focus();
+        await page.keyboard.press("Shift+F10");
+      };
+      await hud();
       await page.getByTestId("board-token-panel-menu").click();
       await page.getByTestId("board-token-panel-settings").click();
       const dialog = page.getByTestId("board-token-dialog");
@@ -182,7 +206,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await page.getByTestId("board-token-vision-facing").fill("180");
       await page.getByTestId("board-token-apply").click();
       await expect.poll(async () => (await nodeOf(app, "t1")).verso.token.vision, { timeout: 8000 }).toEqual({ range: 30, angle: 90, facing: 180 });
-      await app.select("t1");
+      await hud();
       await page.getByTestId("board-token-panel-menu").click();
       await page.getByTestId("board-token-panel-settings").click();
       await page.getByTestId("board-token-vision-range").fill("");
@@ -195,12 +219,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
     test("the fog bar's ⋯ resets the fog and forgets the explored, each asked first", async ({ app, page }) => {
       await furnish(app, "owner");
       await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
-      if (phone) {
-        await page.locator(".pane.focused .phone-title").click();
-        await page.locator('.phone-sheet-board [data-verb="fog"]').click();
-      } else {
-        await page.getByTestId("board-scene-bar-fog").click();
-      }
+      // Névoa, the rail's mode: its sub-rail's ⋯ (a phone's bottom bar too).
+      await mode(page, "fog");
       await expect(page.getByTestId("board-fog")).toBeVisible();
       await page.getByTestId("board-fog-more").click();
       await page.getByTestId("board-fog-reset").click();
@@ -229,7 +249,9 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await furnish(app, "owner");
       await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
       await page.evaluate(() => window.__harness.sight.ghosts.set("Mundo/Cena.canvas\ncena", [{ id: "orc", x: 300, y: 300, w: 50, h: 50, name: "Orc", image: "" }]));
-      await app.select("t1");
+      // Tokens mode: a click on the token selects it.
+      const at = await app.centerOf("t1");
+      await page.mouse.click(at.x, at.y);
       const layer = page.locator(".board-vision-ghosts");
       await expect(layer).toHaveAttribute("data-viewing", "t1");
       await expect(page.getByTestId("board-vision-told")).toHaveText(/Visão de Heroin|Heroin\S*'s view/);
@@ -238,6 +260,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-vision-see-all")).toHaveCount(0);
       await expect.poll(async () => (await calls(page, "table_sight_view")).some((a) => a.token === "t1")).toBe(true);
       await expect(page.locator('[data-testid="board-ghost"][data-ghost="orc"]')).toHaveCount(1);
+      await page.getByTestId("board-tokens-mode").focus();
       await page.keyboard.press("Escape");
       await expect(layer).toHaveAttribute("data-viewing", "");
       await expect(page.locator('[data-testid="board-ghost"][data-ghost="orc"]')).toHaveCount(0);
@@ -248,39 +271,43 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(layer).toHaveAttribute("data-viewing", "t1");
     });
 
-    test("in Jogar a click on a token shows its sight with no chip, fog mode is a switch on the bar, a click on the ground and Esc go back (2026-11-19)", async ({ app, page }) => {
+    // Was "in Jogar a click on a token shows its sight with no chip, fog mode
+    // is a switch on the bar, a click on the ground and Esc go back": Jogar
+    // is gone (ADR 0124 R7); the same on the board, in Tokens mode.
+    test("in Tokens mode a click on a token shows its sight with no chip, fog mode is a switch on the top bar, a click on the ground and Esc go back (2026-11-19)", async ({ app, page }) => {
       await furnish(app, "owner");
       await openBoard(app, [scene({ vision: {} }), MAP, HERO]);
-      await page.getByTestId("board-scene-bar-play").click();
-      const play = page.getByTestId("board-play");
-      await expect(play).toBeVisible();
-      const tok = play.locator('[data-testid="board-play-token"][data-token="t1"]');
-      const b = await tok.boundingBox();
-      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      // No chip in Jogar either: its own live region tells a screen reader.
-      const said = play.getByTestId("board-play-vision-said");
-      await expect(said).toHaveAttribute("data-viewing", "t1");
-      await expect(said).toContainText(/Visão de Heroin|Heroin\S*'s view/);
-      await expect(play.locator(".board-vision-view")).toHaveCount(0);
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+      const layer = page.locator(".board-vision-ghosts");
+      const at = await app.centerOf("t1");
+      await page.mouse.click(at.x, at.y);
+      // No chip: the board's live region tells a screen reader.
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      await expect(page.getByTestId("board-vision-told")).toHaveText(/Visão de Heroin|Heroin\S*'s view/);
+      await expect(page.locator(".board-vision-view")).toHaveCount(0);
       await expect.poll(async () => (await calls(page, "table_sight_view")).some((a) => a.token === "t1")).toBe(true);
-      // Fog mode: a switch on the bar (on a phone, behind Mais), off by
+      // Fog mode: a switch on the top bar (on a phone, behind its ⋯), off by
       // default; no Explorar and no players' sight switch (2026-11-19).
       if (!phone) {
-        const fogMode = page.getByTestId("board-play-fog-mode");
+        const fogMode = page.getByTestId("board-scene-bar-fog-mode");
         await expect(fogMode).toHaveAttribute("aria-pressed", "false");
         await fogMode.click();
         await expect(fogMode).toHaveAttribute("aria-pressed", "true");
-        await expect(page.getByTestId("board-play-sight")).toHaveCount(0);
-        await expect(page.getByTestId("board-play-explore")).toHaveCount(0);
+        await expect(page.getByTestId("board-scene-bar-sight")).toHaveCount(0);
+        await expect(page.getByTestId("board-scene-bar-explore")).toHaveCount(0);
+        await expect(layer).toHaveAttribute("data-viewing", "t1");
       }
+      await page.getByTestId("board-tokens-mode").focus();
       await page.keyboard.press("Escape");
-      await expect(said).toHaveAttribute("data-viewing", "");
-      // Not a double click (that opens the sheet beside the table).
+      await expect(layer).toHaveAttribute("data-viewing", "");
+      // Not a double click (that opens the sheet beside the board).
       await page.waitForTimeout(500);
-      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(said).toHaveAttribute("data-viewing", "t1");
-      await page.keyboard.press("Escape");
-      await expect(said).toHaveAttribute("data-viewing", "");
+      await page.mouse.click(at.x, at.y);
+      await expect(layer).toHaveAttribute("data-viewing", "t1");
+      // A click on the ground (inside the scene, off the token) goes back.
+      const ground = await app.toPage(330, 330);
+      await page.mouse.click(ground.x, ground.y);
+      await expect(layer).toHaveAttribute("data-viewing", "");
     });
   });
 }

@@ -4,13 +4,14 @@
 
 // A teleport lands in one frame (ADR 0121 item 21; the UX review of
 // 2026-11-19, I5: one frame of the old view, a sight disc with no map under
-// it, then the camera jumped). Every frame after the step is read: the
-// scene shown, the camera, the map picture and the stage's curtain. No
-// frame may show the new scene with its map not drawn yet, or the camera
-// off the token (a glide across the board), or the old scene with the
-// token already gone from it — unless the curtain covers the stage. The
-// Torre's picture is held back 700 ms, as a picture not yet decoded is.
-// In solo Play and in the game master's "Vendo como".
+// it, then the camera jumped). Every frame after the step is read: where
+// the token stands and the board's camera. From the first frame the token
+// stands in the Torre the camera is on it: never a frame of the old view
+// with the token gone from it, never a glide across the board. In solo play
+// on the board (Tokens mode; ADR 0124 R7) and in the game master's "Vendo
+// como". Jogar's own map picture and its curtain went with Jogar: the board
+// draws the Torre's map from its own pictures, as every other element (the
+// Torre's picture is still held back 700 ms, as one not yet decoded is).
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -78,29 +79,23 @@ async function openBoard(app, page, vision) {
     const zoom = Math.min(st.width / 800, st.height / 800);
     a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - 350, scrollY: st.height / (2 * zoom) - 350 } });
   });
-  await page.getByTestId("board-scene-bar-play").click();
-  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cripta");
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
 }
 
-/** Records each frame from now on: what the stage shows. */
+/** Records each frame from now on: where the token stands, and how far
+ *  the board's camera is from its middle (CSS px). */
 const record = (page) =>
   page.evaluate(() => {
     const frames = (window.__frames = []);
     const step = () => {
-      const play = document.querySelector('[data-testid="board-play"]');
-      const stage = document.querySelector('[data-testid="board-play-stage"]');
-      const img = document.querySelector('[data-testid="board-play-map"]');
-      const curtain = document.querySelector('[data-testid="board-play-curtain"]');
-      const tok = document.querySelector('[data-testid="board-play-token"][data-token="t1"]');
-      const el = window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1");
-      const s = stage?.getBoundingClientRect();
-      const t = tok?.getBoundingClientRect();
+      const a = window.__VERSO_TEST__.board;
+      const st = a.getAppState();
+      const el = a.getSceneElements().find((e) => e.id === "t1");
+      const z = st.zoom.value;
+      const mid = { x: st.width / (2 * z) - st.scrollX, y: st.height / (2 * z) - st.scrollY };
       frames.push({
-        scene: play?.dataset.scene ?? null,
         moved: el ? el.x >= 1000 : false,
-        covered: curtain ? Number(getComputedStyle(curtain).opacity) > 0.9 : false,
-        map: img ? `${decodeURIComponent(img.getAttribute("src") ?? "").split("/").pop()}:${img.complete && img.naturalWidth > 0 ? "drawn" : "loading"}` : "none",
-        off: s && t ? Math.round(Math.max(Math.abs(t.left + t.width / 2 - (s.left + s.width / 2)), Math.abs(t.top + t.height / 2 - (s.top + s.height / 2)))) : null,
+        off: el ? Math.round(Math.max(Math.abs(el.x + el.width / 2 - mid.x), Math.abs(el.y + el.height / 2 - mid.y)) * z) : null,
       });
       if (frames.length < 400) requestAnimationFrame(step);
     };
@@ -111,35 +106,29 @@ const record = (page) =>
 const badFrames = (page) =>
   page.evaluate(() =>
     window.__frames.flatMap((f, i) => {
-      if (f.covered || !f.moved) return [];
-      if (f.scene === "cripta") return [`${i}: the old scene, the token gone from it`];
-      if (f.scene === "torre" && f.map !== "Torre.png:drawn") return [`${i}: the Torre with its map ${f.map}`];
-      if (f.scene === "torre" && (f.off === null || f.off > 4)) return [`${i}: the camera ${f.off} px off the token`];
+      if (!f.moved) return [];
+      if (f.off === null || f.off > 4) return [`${i}: the token in the Torre, the camera ${f.off} px off it`];
       return [];
     }),
   );
 
+const viewing = (page) => page.locator(".board-vision-ghosts");
+
 for (const seeing of [false, true]) {
-  test(`a teleport in solo Play lands in one frame: the scene, its map and the camera on the token together${seeing ? ", seeing as the token" : ""}`, async ({ app, page }) => {
+  test(`a teleport in solo play lands in one frame: the token in the Torre and the camera on it together${seeing ? ", seeing as the token" : ""}`, async ({ app, page }) => {
     await openBoard(app, page, seeing);
-    if (seeing) {
-      const b = await page.locator('[data-testid="board-play-token"][data-token="t1"]').boundingBox();
-      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
-    }
+    const c = await app.centerOf("t1");
+    await page.mouse.click(c.x, c.y);
+    await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().selectedElementIds.t1 === true)).toBe(true);
+    if (seeing) await expect(viewing(page)).toHaveAttribute("data-viewing", "t1");
     await record(page);
-    const tok = page.locator('[data-testid="board-play-token"][data-token="t1"]');
-    await tok.focus();
+    await page.getByTestId("board-tokens-mode").focus();
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
     await expect(page.getByTestId("board-teleport-said")).toHaveText("Heroina chegou à cena Torre");
-    // The map comes; the curtain goes.
-    await expect.poll(() => page.evaluate(() => window.__frames.at(-1)), { timeout: 8000 }).toMatchObject({ scene: "torre", map: "Torre.png:drawn", covered: false });
+    await expect(page.getByTestId("board-scene-bar-scene")).toHaveAccessibleName("Cena: Torre");
+    await expect.poll(() => page.evaluate(() => window.__frames.at(-1)), { timeout: 8000 }).toMatchObject({ moved: true });
     await page.waitForTimeout(300);
     expect(await badFrames(page)).toEqual([]);
-    // Covered while the map was on its way, if it was ever on its way.
-    const waited = await page.evaluate(() => window.__frames.some((f) => f.scene === "torre" && f.map !== "Torre.png:drawn"));
-    if (waited) expect(await page.evaluate(() => window.__frames.some((f) => f.covered))).toBe(true);
-    if (seeing) await expect(page.getByTestId("board-play").getByTestId("board-play-vision-said")).toHaveAttribute("data-viewing", "t1");
+    if (seeing) await expect(viewing(page)).toHaveAttribute("data-viewing", "t1");
   });
 }

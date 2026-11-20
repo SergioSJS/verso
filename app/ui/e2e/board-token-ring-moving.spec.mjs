@@ -10,7 +10,9 @@
 // still tokens only. Here the PAINTED pixels are read on a token with a
 // picture (a flat blue) over a flat green map, the token selected: still,
 // mid-drag (the pointer held), mid-glide of a key's step, and on a move
-// another viewer made; on the board and in Jogar; at grid 10 and grid 64;
+// another viewer made; on the board, in Tokens mode (ADR 0124 R2, R7: the
+// drag carries a ghost and the token stays until the drop; Jogar and its
+// glides went with R7); at grid 10 and grid 64;
 // at 50, 300 and 1800 % (grid 64 at 1800 % is larger than the window).
 // At every one:
 //
@@ -187,20 +189,6 @@ async function check(page, face, cellOf, seal, where) {
   }
 }
 
-/** The page's clock (held) run on until the token `tok` has left its box
- *  `from` along `axis` but not reached the next cell: mid-glide. */
-async function midway(page, tok, from, axis) {
-  const side = axis === "x" ? from.width : from.height;
-  for (let i = 0; i < 60; i++) {
-    await page.clock.runFor(150);
-    const b = await tok.boundingBox();
-    const d = Math.abs(b[axis] - from[axis]);
-    if (d > Math.max(0.5, side * 0.08) && d < side * 0.92) return true;
-    if (d >= side * 0.92) return false;
-  }
-  return false;
-}
-
 const shot = async (page, face, name, info) => {
   if (!OUT) return;
   mkdirSync(OUT, { recursive: true });
@@ -238,7 +226,7 @@ test.describe("a token's ring and selection box at every frame of a move", () =>
     test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
   });
   for (const grid of [10, 64]) {
-    test(`grid ${grid}: still, mid-drag, a key's step and another viewer's move, on the board and in Jogar`, async ({ app, page }, info) => {
+    test(`grid ${grid}: still, mid-drag, a key's step and another viewer's move, on the board in Tokens mode`, async ({ app, page }, info) => {
       test.setTimeout(300_000);
       await open(app, page, grid);
       const seal = await accent(page);
@@ -255,8 +243,9 @@ test.describe("a token's ring and selection box at every frame of a move", () =>
         });
       const anaAt = async () => (await app.scene()).find((e) => e.id === "ana");
 
-      // The board (Preparar): a key's step and a remote move are drawn at
-      // once; a drag under the pointer.
+      // The board, in Tokens mode: a key's step and a remote move are drawn
+      // at once; a drag held mid-way leaves the token on its cell.
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
       for (const z of ZOOMS[grid]) {
         const was = await anaAt();
         await look(page, z, was.x + grid / 2, was.y + grid / 2, true);
@@ -291,89 +280,9 @@ test.describe("a token's ring and selection box at every frame of a move", () =>
         await page.waitForTimeout(300);
       }
 
-      // Jogar: the token selected (focused), at each zoom by Ctrl and the
-      // wheel about it; a key's step and a remote move glide (made long
-      // here, glide.ts `glideMs`, so that a frame mid-glide is shot).
-      await look(page, 1, (await anaAt()).x, (await anaAt()).y, false);
-      await page.getByTestId("board-scene-bar-play").click();
-      const stage = page.getByTestId("board-play-stage");
-      await expect(stage).toBeVisible();
-      const tok = page.locator('[data-testid="board-play-token"][data-token="ana"]');
-      await expect(tok).toBeVisible();
-      const pface = '[data-testid="board-play-token"][data-token="ana"] [data-testid="board-token"]';
-      // The page's clock taken over once Jogar is open (held below while a
-      // glide is read).
-      await page.clock.install();
-      const zoomTo = async (target) => {
-        for (let i = 0; i < 90; i++) {
-          const z = Number(await stage.getAttribute("data-zoom"));
-          if (Math.abs(Math.log(z / target)) < 0.06) return z;
-          const b = await tok.boundingBox();
-          await page.evaluate(
-            ([x, y, dy]) => {
-              const el = document.querySelector('[data-testid="board-play-stage"]');
-              el.dispatchEvent(new WheelEvent("wheel", { clientX: x, clientY: y, deltaY: dy, deltaMode: 0, ctrlKey: true, bubbles: true, cancelable: true }));
-            },
-            [b.x + b.width / 2, b.y + b.height / 2, Math.max(-10, Math.min(10, -Math.log(target / z) * 100))],
-          );
-          await page.waitForTimeout(30);
-        }
-        return Number(await stage.getAttribute("data-zoom"));
-      };
-      // The token's box is its cell, and its face fills it.
-      const cellOf = async () => null;
-      for (const target of ZOOMS[grid]) {
-        const z = await zoomTo(target);
-        expect(Math.abs(Math.log(z / target)), `Jogar reaches ${target * 100} % (at ${(z * 100).toFixed(0)} %)`).toBeLessThan(0.06);
-        await tok.focus();
-        await page.waitForTimeout(400);
-        await expect(tok).toHaveAttribute("aria-pressed", "true");
-        const tag = `Jogar, grid ${grid}, ${target * 100} %`;
-        await check(page, pface, cellOf, seal, `${tag}, still`);
-        await shot(page, pface, `jogar-g${grid}-${target * 100}-still`, info);
-
-        // A drag, the pointer held mid-way.
-        const b = await tok.boundingBox();
-        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-        await page.mouse.down();
-        const reach = Math.max(b.width * 0.7, 16);
-        await page.mouse.move(b.x + b.width / 2 + reach, b.y + b.height / 2 + reach / 3, { steps: 6 });
-        await page.waitForTimeout(250);
-        await expect(tok, `${tag}: the drag is on`).toHaveClass(/is-dragged/);
-        await check(page, pface, cellOf, seal, `${tag}, mid-drag`);
-        await shot(page, pface, `jogar-g${grid}-${target * 100}-drag`, info);
-        await page.mouse.move(b.x + b.width / 2 + Math.max(b.width, 16), b.y + b.height / 2, { steps: 3 });
-        await page.mouse.up();
-        await page.waitForTimeout(500);
-        await tok.focus();
-        await page.waitForTimeout(200);
-
-        // A key's step, mid-glide: the page's clock held while it is read
-        // (a token mid-glide moving while it is shot made the reading
-        // depend on the machine's load).
-        await page.evaluate(() => (window.__VERSO_TEST__.glideMs = 8000));
-        await expect(tok).toBeFocused();
-        const before = await tok.boundingBox();
-        await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 50));
-        await page.keyboard.press("a");
-        const mid = await midway(page, tok, before, "x");
-        expect(mid, `${tag}: the step is gliding, mid-way`).toBe(true);
-        await check(page, pface, cellOf, seal, `${tag}, mid-glide of a key's step`);
-        await shot(page, pface, `jogar-g${grid}-${target * 100}-key`, info);
-        await page.clock.resume();
-        await page.waitForTimeout(7500);
-
-        // Another viewer's move, mid-glide, the clock held the same way.
-        const was = await tok.boundingBox();
-        await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 50));
-        await remote(page, 0, 1);
-        expect(await midway(page, tok, was, "y"), `${tag}: the remote move is gliding, mid-way`).toBe(true);
-        await check(page, pface, cellOf, seal, `${tag}, mid-glide of another viewer's move`);
-        await shot(page, pface, `jogar-g${grid}-${target * 100}-remote`, info);
-        await page.clock.resume();
-        await page.evaluate(() => delete window.__VERSO_TEST__.glideMs);
-        await page.waitForTimeout(7000);
-      }
+      // Jogar's half (its token focused, zoomed by a pinch, a key's step and
+      // a remote move read mid-glide) went with Jogar (ADR 0124 R7): the
+      // board sets a token down on its cell in one frame, read above.
     });
   }
 });

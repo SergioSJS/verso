@@ -3,18 +3,17 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // The selected token's HUD read from the page (board-token.spec.mjs,
-// board-play-mode.spec.mjs): round buttons beside the token, never over it.
+// board-hud-notices.spec.mjs, board-hud-crowd.spec.mjs): round buttons
+// beside the token, never over it, nor over the board's bars and the rail.
 
 import { expect } from "./fixtures.mjs";
 
 /** The HUD of the selected token round `token` (a locator): each button
  *  and the pill beside the token, none over its circle, inside `pane`, of
  *  the button size this window asks for, each with its tooltip and name.
- *  Returns the boxes, for a test that moves the view. `scope`: Play's
- *  element in Play. */
-export async function hudRound(page, token, pane, scope = page) {
-  // In Play, Play's own (the board's under it is not drawn).
-  const hud = scope.getByTestId("board-token-panel");
+ *  Returns the boxes, for a test that moves the view. */
+export async function hudRound(page, token, pane) {
+  const hud = page.getByTestId("board-token-panel");
   await expect(hud).toHaveAttribute("data-mode", "ring");
   const t = await token.boundingBox();
   const p = await page.locator(pane).first().boundingBox();
@@ -54,16 +53,16 @@ export async function hudRound(page, token, pane, scope = page) {
   }
   // No part over another (the maintainer's test of 2026-11-18: the pill
   // covered "Esconder dos jogadores"), nor over a bar on the pane (the table
-  // bar, a tool's bar or its hint, Excalidraw's tools).
+  // bar, a tool's bar or its hint, the mode rail, its sub-rail and its
+  // foot's line, Excalidraw's tools).
   const meet = (a, b) => a.x < b.x + b.w - 0.5 && a.x + a.w > b.x + 0.5 && a.y < b.y + b.h - 0.5 && a.y + a.h > b.y + 0.5;
   for (const a of parts) for (const b of parts) if (a !== b) expect(meet(a, b), `${JSON.stringify(a)} over ${JSON.stringify(b)}`).toBe(false);
-  const bars = await page.evaluate((inPlay) =>
-    [...document.querySelectorAll(".board-table-bar, .board-edit-bar, .board-edit-hint, .excalidraw .App-toolbar-container")]
-      .filter((e) => !(inPlay && e.closest(".board-canvas")))
+  const bars = await page.evaluate(() =>
+    [...document.querySelectorAll(".board-table-bar, .board-edit-bar, .board-edit-hint, .board-edit-foot, .board-rail, .board-sub-col, .excalidraw .App-toolbar-container")]
       .map((e) => e.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })),
-  scope !== page);
+  );
   for (const q of parts) for (const b of bars) expect(meet(q, b), `${JSON.stringify(q)} over the bar ${JSON.stringify(b)}`).toBe(false);
   return parts;
 }

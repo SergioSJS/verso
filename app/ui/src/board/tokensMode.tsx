@@ -30,7 +30,7 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useRef, useState } from "react";
 import { type El, nodeData } from "./model";
-import { type PlayScene } from "./play";
+import { type PlayScene, pressHeld } from "./play";
 import { DOUBLE, DRAG_FROM, type HitDoor, hitPlay } from "./playHit";
 import { cardAt, notesIn } from "./playCards";
 import { PING, holdState } from "./ping";
@@ -108,7 +108,13 @@ export function TokensMode(p: Props): JSX.Element {
   const live = useRef(p);
   live.current = p;
 
-  useEffect(() => () => window.clearTimeout(hold.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(hold.current);
+      pressHeld.now = false;
+    },
+    [],
+  );
 
   const appState = () => p.api.current?.getAppState();
   const boardAt = (e: { clientX: number; clientY: number }): { x: number; y: number } | null => {
@@ -129,6 +135,7 @@ export function TokensMode(p: Props): JSX.Element {
   const cancel = (): void => {
     stopHold();
     grab.current = null;
+    pressHeld.now = false;
     setDrag(null);
   };
 
@@ -182,6 +189,7 @@ export function TokensMode(p: Props): JSX.Element {
       shift: e.shiftKey,
     };
     grab.current = g;
+    pressHeld.now = true;
     // Held still off a token: a ping (Shift: everyone brought here).
     if (!token) {
       stopHold();
@@ -251,6 +259,7 @@ export function TokensMode(p: Props): JSX.Element {
     if (!g || g.id !== e.pointerId) return;
     stopHold();
     grab.current = null;
+    pressHeld.now = false;
     const d = dragRef.current;
     setDrag(null);
     if (g.mode === "drag" && d) {

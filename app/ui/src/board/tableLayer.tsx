@@ -340,7 +340,12 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     lang: host.lang,
     toBox: (box) => {
       const v = live.current;
-      if (v && v.width > 0) run(boardCam(), centredOn(box, v.zoom, v.width, v.height), setBoard);
+      // In one frame with the token (teleportFollow.tsx, the UX review's
+      // I5): a glide left the token in the far scene and the view behind.
+      if (v && v.width > 0) {
+        stop();
+        setBoard(centredOn(box, v.zoom, v.width, v.height));
+      }
     },
   });
 
@@ -556,7 +561,6 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const dialog = (
     <>
       <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
-      {guard.chip}
       {guard.box}
       {followNote}
     </>
@@ -564,7 +568,8 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // The notes stand in one stack at the board's top, inside its canvas,
   // under its top tools and clear of the rail's foot line and a phone's
   // rows: the pause, a bring's or a call's question, Back, the call's
-  // notice, her own lines.
+  // notice, her own lines, and the map's picture still seen (at the foot
+  // it lay over the fog editor's question, 2026-11-20).
   const layer = tv ? (
     <>
       {railed.layer}
@@ -582,6 +587,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         {bringNote}
         {wh.notice}
         {rp.notes}
+        {guard.chip}
       </div>
     </>
   );

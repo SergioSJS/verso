@@ -20,7 +20,6 @@ import { drawDungeon } from "./board-vtt-dungeon.mjs";
 import { boardOf, layout } from "./board-rail-kit.mjs";
 
 test("a synced table's game master: the tables are asked again when the seat arrives, Pausar is the table's", async ({ app, page }) => {
-  await page.addInitScript(() => localStorage.setItem("verso.board.rail", "1"));
   await app.open("?vault=empty&table=owner");
   await app.writeOutside("Mundo/Heroina.md", "# Heroína\n");
   await app.writeOutside("Mundo/Pista.md", "# Pista\n");

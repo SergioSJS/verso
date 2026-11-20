@@ -5,9 +5,9 @@
 // The map picture of a scene with vision or fog, kept from the players
 // (ADR 0121 item 9, Q6b; the gate of 2026-11-18, B1). With vision alone
 // covering a scene nobody paints fog, so the fog tool's question never
-// came: the game master is asked when he turns vision on and when he opens
-// Jogar on such a scene whose picture the table can still open, and a chip
-// stays in Preparar while it can. Hiding sets the picture "Does not see"
+// came: the game master is asked when he turns vision on, and a chip stays
+// on the board while the table can still open such a scene's picture (the
+// ask on opening Jogar went with Jogar, ADR 0124 R7). Hiding sets the picture "Does not see"
 // for the table, the one access model's usual way.
 
 import { test, expect } from "./fixtures.mjs";
@@ -82,29 +82,17 @@ test.describe("the map picture of a scene with vision", () => {
     await expect(page.getByTestId("board-map-guard-chip")).toHaveCount(0);
   });
 
-  test("Jogar on a vision scene whose picture the table opens asks; Preparar keeps a chip until it is hidden", async ({ app, page }) => {
+  test("a vision scene whose picture the table opens: the board keeps a chip until it is hidden", async ({ app, page }) => {
     await openBoard(app, [scene({ vision: {} }), MAP, ANA]);
     const chip = page.getByTestId("board-map-guard-chip");
     await expect(chip).toBeVisible();
     await expect(chip).toContainText("Cripta");
     await expect(chip).toHaveAttribute("data-scenes", "cena");
-    await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play")).toBeVisible();
-    const ask = page.getByTestId("board-map-guard-ask");
-    await expect(ask).toBeVisible();
-    await expect(chip).toHaveCount(0);
-    await ask.getByTestId("board-map-guard-keep").click();
-    await expect(ask).toHaveCount(0);
-    expect(await whole(page)).toBe("see");
-    // Back in Preparar the warning stays, persistent.
-    await page.getByTestId("board-play-prepare").click();
+    // In every mode of the rail (Jogar's own question went with Jogar).
+    await app.railMode("draw");
     await expect(chip).toBeVisible();
-    // Kept: Jogar opened again asks no more.
-    await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play")).toBeVisible();
-    await page.waitForTimeout(500);
-    await expect(ask).toHaveCount(0);
-    await page.getByTestId("board-play-prepare").click();
+    await app.railMode("tokens");
+    await expect(chip).toBeVisible();
     await chip.getByTestId("board-map-guard-chip-hide").click();
     await expect.poll(() => whole(page)).toBe("none");
     await expect(chip).toHaveCount(0);
@@ -113,9 +101,8 @@ test.describe("the map picture of a scene with vision", () => {
   test("a picture hidden already: nothing asked, no chip", async ({ app, page }) => {
     await openBoard(app, [scene({ vision: {} }), MAP, ANA]);
     await page.evaluate((p) => window.__harness.core.handlers.access_set({ paths: [p], change: { kind: "set", set: { whole: "none", rows: [] }, secret_name: null } }), PIC);
-    await page.getByTestId("board-scene-bar-play").click();
-    await expect(page.getByTestId("board-play")).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page.getByTestId("board-map-guard-ask")).toHaveCount(0);
+    await expect(page.getByTestId("board-map-guard-chip")).toHaveCount(0);
   });
 });

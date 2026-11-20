@@ -66,15 +66,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
     test("the ruler measures in the scene's units by drag, tap and keyboard, and the file is never touched", async ({ app, page }) => {
       await openBoard(app, [GROUP, CARD]);
       await app.settledView();
-      // Where it is: a button on a desktop, a verb of the ⋯ sheet on a phone.
-      if (size) {
-        await page.locator(".pane.focused .phone-title").click();
-        const verb = page.locator('.phone-sheet-board [data-verb="ruler"]');
-        await expect(verb).toBeVisible();
-        await verb.click();
-      } else {
-        await page.getByTestId("board-scene-bar-ruler").click();
-      }
+      // Where it is: the rail's Medir (ADR 0124), its bottom bar on a phone.
+      await app.railMode("measure");
       const layer = page.getByTestId("board-ruler");
       await expect(layer).toBeVisible();
       await expect(layer).toBeFocused();
@@ -131,11 +124,12 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(text(page)).toContainText("35 ft: 7 células de 5 ft, 2 pontos");
       await expect(page.getByTestId("board-ruler-said")).toContainText("35 ft");
 
-      // Esc clears the ruler; Done leaves the mode.
+      // Esc clears the ruler and never leaves the mode (ADR 0124 item 6);
+      // another mode does.
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("board-scene-grid")).toHaveAttribute("data-rulers", "0");
       await expect(layer).toBeVisible();
-      await page.getByTestId("board-ruler-done").click();
+      await app.railMode("tokens");
       await expect(layer).toHaveCount(0);
 
       // Never written to the file.
@@ -148,7 +142,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
 test("a second finger's tap while a finger drags is a corner; the lift ends the measure", async ({ app, page }) => {
   await openBoard(app, [GROUP, CARD]);
   await app.settledView();
-  await page.getByTestId("board-scene-bar-ruler").click();
+  await app.railMode("measure");
   const a = await onPage(page, 125, 125);
   const b = await onPage(page, 325, 125);
   const c = await onPage(page, 325, 275);
@@ -177,7 +171,7 @@ test("a second finger's tap while a finger drags is a corner; the lift ends the 
 test("the hint bar says how the ruler works now", async ({ app, page }) => {
   await openBoard(app, [GROUP, CARD]);
   await app.settledView();
-  await page.getByTestId("board-scene-bar-ruler").click();
+  await app.railMode("measure");
   const bar = page.getByTestId("board-ruler");
   await expect(bar).toContainText("durante o arraste, um clique marca uma curva");
   await expect(bar).not.toContainText("um toque acrescenta um ponto");
@@ -185,13 +179,14 @@ test("the hint bar says how the ruler works now", async ({ app, page }) => {
 
 test("a board with no scene has no ruler", async ({ app, page }) => {
   await openBoard(app, [CARD]);
-  await expect(page.getByTestId("board-scene-bar-ruler")).toHaveCount(0);
+  await expect(page.getByTestId("board-rail")).toHaveCount(0);
+  await expect(page.getByTestId("board-ruler")).toHaveCount(0);
 });
 
-test("a ruler is told to the room as a scene and points, put down with Done, and a friend's is drawn", async ({ app, page }) => {
+test("a ruler is told to the room as a scene and points, put down by leaving Medir, and a friend's is drawn", async ({ app, page }) => {
   await openBoard(app, [GROUP, CARD], { live: true });
   await app.settledView();
-  await page.getByTestId("board-scene-bar-ruler").click();
+  await app.railMode("measure");
   const a = await onPage(page, 125, 125);
   const b = await onPage(page, 275, 125);
   await page.mouse.move(a.x, a.y);
@@ -199,7 +194,8 @@ test("a ruler is told to the room as a scene and points, put down with Done, and
   await page.mouse.move(b.x, b.y, { steps: 5 });
   await page.mouse.up();
   await expect.poll(() => sent(page)).toEqual({ scene: "cena", points: [[125, 125], [275, 125]] });
-  await page.getByTestId("board-ruler-done").click();
+  // Leaving Medir puts it down (the rail has no Concluir).
+  await app.railMode("tokens");
   await expect.poll(() => sent(page)).toBeNull();
 
   // A friend measures on the same scene: drawn, and said once she pauses.

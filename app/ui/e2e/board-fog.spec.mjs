@@ -2,12 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Manual fog (ADR 0121 item 8, steps T11a and T11a′), as lesson 20 teaches
-// it: the game master opens "Fog" on a scene whose map is a picture, covers
-// by dragging a rectangle, paints a grid's cell by the keys, reveals all;
-// each stroke is written once, as an item of its own in the board's drawing
-// (never the scene's node), and drawn half transparent for him. A scene with no map picture (a drawn dungeon) is offered no fog
-// (Status 5). What a player is served — squares, never the strokes, and
+// Manual fog (ADR 0121 item 8, steps T11a and T11a′; ADR 0124, the mode
+// rail), as lesson 20 teaches it: the game master chooses Névoa (N) on the
+// rail on a scene whose map is a picture, covers by dragging a rectangle,
+// paints a grid's cell by the keys, reveals all from the sub-rail's ⋯; the
+// top bar's ⋯ covers or reveals all (reveal asked first); each stroke is
+// written once, as an item of its own in the board's drawing (never the
+// scene's node), and drawn half transparent for him. A scene with no map
+// picture (a drawn dungeon) is offered no Névoa (Status 5). A player's
+// board draws a fogged scene's tiles and her squares, her own strokes over
+// the tiles. What a player is served — squares, never the strokes, and
 // nothing that touches them — is the server's: canaries in
 // `crates/verso-server/src/tests_board_fog.rs`.
 
@@ -50,6 +54,18 @@ const onPage = (page, x, y) =>
     return { x: r.left + (bx + s.scrollX) * s.zoom.value, y: r.top + (by + s.scrollY) * s.zoom.value };
   }, [x, y]);
 
+/** A mode of the rail chosen (on a phone's bottom bar, behind its ⋯ when
+ *  it is there). */
+async function mode(page, id) {
+  const b = page.getByTestId("board-rail").getByTestId(`board-rail-${id}`);
+  if ((await b.count()) > 0 && (await b.isVisible())) await b.click();
+  else {
+    await page.getByTestId("board-rail-more").click();
+    await page.getByTestId("board-rail-menu").getByTestId(`board-rail-${id}`).click();
+  }
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", id);
+}
+
 async function openBoard(app, path, map) {
   await app.open("");
   await app.writeOutside(path, layout({ nodes: map ? [scene(true), MAP] : [scene(false)], edges: [] }));
@@ -62,7 +78,7 @@ async function openBoard(app, path, map) {
 test("the game master covers, paints a cell by the keys and reveals all", async ({ app, page }) => {
   const path = "Cena.canvas";
   await openBoard(app, path, true);
-  await page.getByTestId("board-scene-bar-fog").click();
+  await mode(page, "fog");
   await expect(page.getByTestId("board-fog")).toBeVisible();
   await page.getByTestId("board-fog-cover").click();
   await page.getByTestId("board-fog-shape-rect").click();
@@ -84,41 +100,45 @@ test("the game master covers, paints a cell by the keys and reveals all", async 
   await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(2);
   // Drawn for him: the grid's canvas says how long the fog took.
   await expect(page.getByTestId("board-scene-grid")).toHaveAttribute("data-fog-ms", /\d/);
-  // "Reveal all" is rare: behind the bar's ⋯.
+  // "Reveal all" is rare: behind the sub-rail's ⋯.
   await page.getByTestId("board-fog-more").click();
   await page.getByTestId("board-fog-reveal-all").click();
   // Reveal all: one item, every one before it dropped.
   await expect.poll(async () => JSON.stringify((await fogOf(app, path)).ops), { timeout: 8000 }).toBe('[["all","reveal"]]');
-  await page.getByTestId("board-fog-done").click();
+  // No Concluir on the rail: leaving Névoa is choosing another mode.
+  await expect(page.getByTestId("board-fog-done")).toHaveCount(0);
+  await mode(page, "tokens");
   await expect(page.getByTestId("board-fog")).toHaveCount(0);
 });
 
-test("in Play: Névoa paints, cover and reveal all behind ⋯ with reveal last and asked; painting comes back to Play (the gate's D6, D8)", async ({ app, page }, info) => {
+// Was "in Play: Névoa paints, cover and reveal all behind ⋯ …; painting
+// comes back to Play": Jogar is gone (ADR 0124 R7). The same acts on the
+// board: the top bar's ⋯ and the rail's Névoa; leaving Névoa is choosing
+// Tokens, the board as it was.
+test("the top bar's ⋯ covers or reveals all, reveal last and asked; Névoa paints and Tokens gives the board back (the gate's D6, D8)", async ({ app, page }, info) => {
   test.skip(info.project.name !== "chromium", "one browser");
   const path = "Cena.canvas";
   await openBoard(app, path, true);
-  await page.getByTestId("board-scene-bar-play").click();
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  // The fog's rare actions are behind the bar's ⋯ (2026-11-18), revealing all last.
-  await page.getByTestId("board-play-more").click();
-  const order = await page.getByTestId("board-play-more-menu").evaluate((m) => [...m.children].map((c) => (c.tagName === "HR" ? "-" : c.dataset.testid ?? "note")).filter((t) => t.includes("fog")));
-  expect(order).toEqual(["board-play-fog-cover-all", "board-play-fog-reveal-all"]);
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+  // The fog's rare actions are behind the top bar's ⋯ (2026-11-18), revealing all last.
+  await page.getByTestId("board-scene-bar-more").click();
+  const order = await page.getByTestId("board-scene-bar-more-menu").evaluate((m) => [...m.children].map((c) => (c.tagName === "HR" ? "-" : c.dataset.testid ?? "note")).filter((t) => t.includes("fog")));
+  expect(order).toEqual(["board-scene-bar-fog-cover-all", "board-scene-bar-fog-reveal-all"]);
   // Revealing all is asked; Esc (the safe button is the focused one) keeps the fog.
-  await page.getByTestId("board-play-fog-reveal-all").click();
+  await page.getByTestId("board-scene-bar-fog-reveal-all").click();
   await expect(page.locator(".confirm-box")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".confirm-box")).toHaveCount(0);
   await page.waitForTimeout(300);
   expect((await fogOf(app, path)).ops).toEqual([]);
-  await page.getByTestId("board-play-more").click();
-  await page.getByTestId("board-play-fog-reveal-all").click();
+  await page.getByTestId("board-scene-bar-more").click();
+  await page.getByTestId("board-scene-bar-fog-reveal-all").click();
   await page.locator(".confirm-box button.save").click();
   await expect.poll(async () => JSON.stringify((await fogOf(app, path)).ops), { timeout: 8000 }).toBe('[["all","reveal"]]');
-  // Painting: the board's editor, then Done gives Play back on the same scene.
-  // Névoa, the tool: the board's editor at once.
-  await page.getByTestId("board-play-fog").click();
+  // Painting: Névoa, the rail's mode, its tools at once.
+  await mode(page, "fog");
   await expect(page.getByTestId("board-fog")).toBeVisible();
-  await expect(page.getByTestId("board-play")).toHaveCount(0);
+  await expect(page.getByTestId("board-tokens-mode")).toHaveCount(0);
   await page.getByTestId("board-fog-cover").click();
   await page.getByTestId("board-fog-shape-rect").click();
   const a = await onPage(page, 500, 500);
@@ -128,9 +148,10 @@ test("in Play: Névoa paints, cover and reveal all behind ⋯ with reveal last a
   await page.mouse.move(b.x, b.y, { steps: 6 });
   await page.mouse.up();
   await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(2);
-  await page.getByTestId("board-fog-done").click();
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "cena");
+  // Tokens: the fog's tools put away, the board's own input back.
+  await mode(page, "tokens");
+  await expect(page.getByTestId("board-fog")).toHaveCount(0);
+  await expect(page.getByTestId("board-tokens-mode")).toBeVisible();
 });
 
 /** The fog canvas's pixel under a point of the board: its alpha (0–255)
@@ -153,7 +174,7 @@ const fogPixel = (page, x, y) =>
 test("the shape being painted is drawn live under the pointer, mid-drag, and written on release only", async ({ app, page }, info) => {
   const path = "Cena.canvas";
   await openBoard(app, path, true);
-  await page.getByTestId("board-scene-bar-fog").click();
+  await mode(page, "fog");
   await expect(page.getByTestId("board-fog")).toBeVisible();
   await page.getByTestId("board-fog-cover").click();
   await page.getByTestId("board-fog-shape-rect").click();
@@ -200,8 +221,14 @@ test("the shape being painted is drawn live under the pointer, mid-drag, and wri
 
 test("a scene with no map picture is offered no fog", async ({ app, page }) => {
   await openBoard(app, "Cena.canvas", false);
-  await expect(page.getByTestId("board-scene-bar-walls-edit")).toBeVisible();
-  await expect(page.getByTestId("board-scene-bar-fog")).toHaveCount(0);
+  // Paredes on the rail, Névoa not there at all (no dead button).
+  await expect(page.getByTestId("board-rail-walls")).toBeVisible();
+  await expect(page.getByTestId("board-rail-fog")).toHaveCount(0);
+  // Nor its key: N chooses nothing.
+  await page.getByTestId("board-tokens-mode").focus();
+  await page.keyboard.press("n");
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+  await expect(page.getByTestId("board-fog")).toHaveCount(0);
 });
 
 /** A player's squares of the scene: its right half covered (50 units each). */
@@ -242,10 +269,9 @@ test("a player's own drawing in a fogged scene is drawn over the map's tiles, no
   await app.folderChanged(["Mundo/Cena.canvas"], true);
   await app.quickOpen("Cena");
   await app.boardReady();
-  // A table player lands in Play (decided 2026-11-17); this is her board.
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  await page.getByTestId("board-play-prepare").click();
+  // A table player lands on the board, in Tokens mode (ADR 0124 item 6).
   await app.settledView();
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
   // The tiles are drawn beneath the cards, above Excalidraw's own drawing…
   const slot = page.locator(".board-fog-map-slot").filter({ has: page.getByTestId("board-fog-map") });
   await expect(slot.locator(".board-fog-map img").first()).toBeVisible();
@@ -354,7 +380,7 @@ test("the first stroke asks to hide the map's picture only when the players stil
   await app.quickOpen("Cena");
   await app.boardReady();
   await app.settledView();
-  await page.getByTestId("board-scene-bar-fog").first().click();
+  await mode(page, "fog");
   await expect(page.getByTestId("board-fog")).toBeVisible();
   await page.getByTestId("board-fog-cover").click();
   await page.getByTestId("board-fog-shape-rect").click();
@@ -378,7 +404,12 @@ test("the first stroke asks to hide the map's picture only when the players stil
   await expect(page.getByTestId("board-fog-ask")).toBeVisible();
 });
 
-test("a player's Play on a fogged scene is uncovered when its tiles and her squares are here, not at the cover's last resort (the real table of 2026-11-19)", async ({ app, page }, info) => {
+// Was "a player's Play on a fogged scene is uncovered when its tiles and her
+// squares are here": Jogar's cover (its curtain) is gone with Jogar (ADR
+// 0124 R7); the board has none. What it stood for, on the board: once the
+// tiles and her squares are here, both are drawn — the map's tiles, her
+// covered half solid, her clear half clear.
+test("a player's board on a fogged scene draws its tiles and her squares once both are here (the real table of 2026-11-19)", async ({ app, page }, info) => {
   test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's two browsers");
   await app.open("?vault=empty&table=player");
   await page.evaluate(() => {
@@ -401,13 +432,15 @@ test("a player's Play on a fogged scene is uncovered when its tiles and her squa
   await app.folderChanged(["Mundo/Cena.canvas"], true);
   await app.quickOpen("Cena");
   await app.boardReady();
-  await expect(page.getByTestId("board-play")).toBeVisible();
-  const curtain = page.getByTestId("board-play-curtain");
-  // Her tiles and her squares are known: the cover says both are ready, and goes.
-  await expect(curtain).toHaveAttribute("data-sight", "1");
-  await expect(curtain).toHaveAttribute("data-map", "1");
-  await expect(curtain).not.toHaveClass(/is-on/);
+  await app.settledView();
+  // The scene whole in view.
+  await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.5 }, scrollX: 60, scrollY: 40 } }));
+  // Her tiles drawn…
   await expect(page.getByTestId("board-fog-map").locator("img.map-tile")).not.toHaveCount(0);
+  await expect(page.getByTestId("board-fog-map").locator("img.map-tile").first()).toBeVisible();
+  // …and her squares: the right half covered solid, the left clear.
+  await expect.poll(async () => (await fogPixel(page, 775, 525)).a, { timeout: 8000 }).toBeGreaterThan(250);
+  expect((await fogPixel(page, 225, 525)).a).toBeLessThan(60);
 });
 
 test("in a folder of this computer (solo) the first stroke never asks about the map's picture, and no chip warns of it (the UX review's I8)", async ({ app, page }, info) => {
@@ -420,7 +453,7 @@ test("in a folder of this computer (solo) the first stroke never asks about the 
   await app.quickOpen("Cena");
   await app.boardReady();
   await app.settledView();
-  await page.getByTestId("board-scene-bar-fog").click();
+  await mode(page, "fog");
   await expect(page.getByTestId("board-fog")).toBeVisible();
   await page.getByTestId("board-fog-cover").click();
   await page.getByTestId("board-fog-shape-rect").click();

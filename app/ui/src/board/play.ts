@@ -231,6 +231,11 @@ export const cameraAt = (rect: Box, w: number, h: number): Cam => fitRect(rect, 
 
 /** Whether a viewer's drag is under way in Excalidraw's state: the camera
  *  waits for it (a move in the middle of a drag would drop it). */
+/** A press held on a board's Tokens layer (`tokensMode.tsx`): a token's
+ *  drag or a pan in progress, which Excalidraw's state does not show; a
+ *  camera's move waits for it as for Excalidraw's own drags (N-M10). */
+export const pressHeld = { now: false };
+
 export function busy(s: { newElement?: unknown; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; multiElement?: unknown } | null | undefined): boolean {
-  return Boolean(s && (s.newElement || s.selectedElementsAreBeingDragged || s.isResizing || s.isRotating || s.multiElement));
+  return pressHeld.now || Boolean(s && (s.newElement || s.selectedElementsAreBeingDragged || s.isResizing || s.isRotating || s.multiElement));
 }

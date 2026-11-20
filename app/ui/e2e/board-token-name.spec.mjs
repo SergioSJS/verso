@@ -75,8 +75,9 @@ async function dropToken(app, page, path, x, y) {
 const tokensOf = async (app, file) => JSON.parse(await app.file("Mundo/Cena.canvas")).nodes.filter((n) => n.file === file);
 
 async function openSettings(app, page, id) {
+  // Tokens mode (ADR 0124): a right click opens the token's HUD.
   const c = await app.centerOf(id);
-  await page.mouse.click(c.x, c.y);
+  await page.mouse.click(c.x, c.y, { button: "right" });
   await expect(page.getByTestId("board-token-panel")).toBeVisible();
   await page.getByTestId("board-token-panel-menu").click();
   await page.getByTestId("board-token-panel-settings").click();

@@ -62,9 +62,10 @@ async function openBoard(app, nodes) {
 
 const visionOf = async (app) => JSON.parse(await app.file(PATH)).nodes.find((n) => n.id === "t1").verso.token.vision;
 
-/** The token's dialog, opened from its panel's ⋯. */
+/** The token's dialog, opened from its panel's ⋯ (the HUD, a right
+ *  click's in Tokens mode, ADR 0124). */
 async function dialogOf(app, page) {
-  await app.select("t1");
+  await app.hud("t1");
   await page.getByTestId("board-token-panel-menu").click();
   await page.getByTestId("board-token-panel-settings").click();
   const dialog = page.getByTestId("board-token-dialog");

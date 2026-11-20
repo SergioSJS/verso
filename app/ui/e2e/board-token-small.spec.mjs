@@ -11,10 +11,11 @@
 //   the ring thins to 1 px and the selected box goes outside the cell.
 // - I-B. On the board a 10-unit token's face covered the stroke round its
 //   cell, 13 units over 10, and its selected box, the cell, cut across the
-//   portrait with the ring outside it. The face is the cell, as in Jogar.
+//   portrait with the ring outside it. The face is the cell, as Jogar had it.
 //
 // The PAINTED pixels are read: a token whose picture is a flat blue, on the
-// board and in Jogar, light and dark.
+// board (selected by the board's state, then by a click in Tokens mode, ADR
+// 0124 R2; Jogar went with R7), light and dark.
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -117,7 +118,7 @@ test.describe("a token small on the screen keeps its picture; on the board its f
     test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
   });
 
-  test("grid 10 at 50 % and 120 %, on the board and in Jogar, light and dark: the picture seen, selected or not; the box in the accent", async ({ app, page }) => {
+  test("grid 10 at 50 % and 120 %, on the board, light and dark, selected by a click in Tokens mode too: the picture seen, selected or not; the box in the accent", async ({ app, page }) => {
     const grid = 10;
     await open(app, page, grid);
     const face = '.board-card-slot[data-card="ana"] [data-testid="board-token"]';
@@ -150,44 +151,38 @@ test.describe("a token small on the screen keeps its picture; on the board its f
         }
       }
     }
-    // Jogar, zoomed by Ctrl and the wheel about the token to each zoom.
-    await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: {} } }));
-    await page.getByTestId("board-scene-bar-play").click();
-    const stage = page.getByTestId("board-play-stage");
-    await expect(stage).toBeVisible();
-    const tok = page.locator('[data-testid="board-play-token"][data-token="ana"]');
-    await expect(tok).toBeAttached();
-    const zoomTo = async (target) => {
-      for (let i = 0; i < 80; i++) {
-        const z = Number(await stage.getAttribute("data-zoom"));
-        if (Math.abs(Math.log(z / target)) < 0.06) return z;
-        const b = await tok.boundingBox();
-        await page.evaluate(
-          ([x, y, dy]) => {
-            const el = document.querySelector('[data-testid="board-play-stage"]');
-            el.dispatchEvent(new WheelEvent("wheel", { clientX: x, clientY: y, deltaY: dy, deltaMode: 0, ctrlKey: true, bubbles: true, cancelable: true }));
-          },
-          [b.x + b.width / 2, b.y + b.height / 2, Math.max(-10, Math.min(10, -Math.log(target / z) * 100))],
-        );
-        await page.waitForTimeout(30);
-      }
-      return Number(await stage.getAttribute("data-zoom"));
-    };
+    // Selected as a person selects it in Tokens mode (Jogar's twin, which
+    // went with ADR 0124 R7): a click on it, then Esc lets it go.
+    await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+    const chosen = () => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().selectedElementIds.ana === true);
     for (const [palette, dark, name] of themes) {
       await theme(page, palette, dark);
       await page.waitForTimeout(200);
       const seal = await accent(page);
-      for (const target of [0.5, 1.2]) {
-        await zoomTo(target);
-        for (const selected of [false, true]) {
-          if (selected) await tok.focus();
-          else if ((await tok.getAttribute("aria-pressed")) === "true") await page.keyboard.press("Escape");
+      for (const z of [0.5, 1.2]) {
+        await page.evaluate(
+          ([z, x, y]) => {
+            const a = window.__VERSO_TEST__.board;
+            const s = a.getAppState();
+            a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / (2 * z) - x, scrollY: s.height / (2 * z) - y, selectedElementIds: {} } });
+          },
+          [z, grid * 12.5, grid * 9.5],
+        );
+        await page.waitForTimeout(500);
+        for (const selected of [true, false]) {
+          if (selected) {
+            const c = await app.centerOf("ana");
+            await page.mouse.click(c.x, c.y);
+          } else {
+            await page.getByTestId("board-tokens-mode").focus();
+            await page.keyboard.press("Escape");
+          }
+          await expect.poll(chosen).toBe(selected);
           await page.waitForTimeout(500);
-          await expect(tok).toHaveAttribute("aria-pressed", selected ? "true" : "false");
-          const tb = await tok.boundingBox();
-          const at = `${name}, Jogar at ${target * 100} %, ${selected ? "selected" : "not selected"}`;
-          const { pic, box } = await marks(page, { x: tb.x, y: tb.y, w: tb.width, h: tb.height }, seal);
-          expect.soft(dist(pic, BLUE), `${at}: the picture in the middle of a ${tb.width.toFixed(0)} px token (${pic})`).toBeLessThan(45);
+          const at = `${name}, Tokens mode at ${z * 100} %, ${selected ? "clicked" : "let go"}`;
+          const cell = await cellOnBoard(page);
+          const { pic, box } = await marks(page, cell, seal);
+          expect.soft(dist(pic, BLUE), `${at}: the picture in the middle of a ${cell.w.toFixed(0)} px token (${pic})`).toBeLessThan(45);
           if (selected) expect.soft(dist(box, seal), `${at}: the box in the accent ${seal} (${box})`).toBeLessThan(60);
           else expect.soft(dist(box, seal), `${at}: no box (${box})`).toBeGreaterThan(60);
         }

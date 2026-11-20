@@ -8,6 +8,7 @@ import { CARD_COMMAND } from "./command";
 import { mapStrings } from "./mapStrings";
 import { MapTiles, SecretBadge, useMapInfo } from "./mapsView";
 import { DataBody, DataControls, useDiagramAvailable, useFileText } from "./dataCard";
+import { isHidden } from "./hidden";
 import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, nodeData, nodeName, type Outline } from "./model";
 import { PageCard } from "./page";
 import { isToken, labelsOf } from "./token";
@@ -617,7 +618,7 @@ export type Overlay = { x: number; y: number; svg: string };
  * shape selected over a card shows its handles. What is drawn above a card
  * in the board's order is drawn again over it, cut to the card's shape. */
 export function CardLayer({
-  cards,
+  cards: given,
   overlays,
   view,
   live,
@@ -666,10 +667,16 @@ export function CardLayer({
 }): JSX.Element {
   const z = view.zoom;
   const laidOut = z >= LAYOUT_ZOOM;
+  const master = host.tokens?.master() ?? false;
+  // A window that does not run the table draws nothing hidden from the
+  // players, whatever it holds (Jogar's filter, kept on the board when Jogar
+  // went, ADR 0124 R7): the server never serves one (its projection), and
+  // were one ever to arrive, no card, token, name or plate of it reaches
+  // the page.
+  const cards = useMemo(() => (host.tokens && !master ? given.filter((e) => !isHidden(e)) : given), [given, master, host.tokens]);
   // Tokens are named per viewer, over what this window was served.
   const labels = useMemo(() => labelsOf(cards), [cards]);
   const picked = useMemo(() => new Set(selected ?? []), [selected]);
-  const master = host.tokens?.master() ?? false;
   const keep = useRef({ editing, active });
   keep.current = { editing, active };
   // The wheel inside an entered card scrolls the card. Excalidraw pans the

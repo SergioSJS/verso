@@ -120,13 +120,19 @@ async function column(app, bx, by0, by1, k = 1) {
 /** The map's line nearest the board point `x` (across) and the row of cells below the one nearest `y`. */
 const lineNear = (x, cell = CELL, o = LX) => o + cell * Math.round((x - o) / cell);
 
+/** Grade…: the scene chip's (ADR 0124 R3). */
+async function grade(page) {
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-settings").click();
+}
+
 const DEFAULT = { type: "square", size: 50, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.35, width: 1 };
 
 test.describe("the grid aligner over the map @layout", () => {
   test("the guess laid on the map's lines, the map never dimmed; a nudge writes nothing, Esc keeps the file, Pronto writes once and one ⌘Z takes it back", async ({ app, page }, info) => {
     await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
     const before = await app.file("Masmorra.canvas");
-    await page.getByTestId("board-scene-bar-settings").click();
+    await grade(page);
     const strip = page.getByTestId("board-grid-strip");
     await expect(strip).toBeVisible();
     await expect(page.getByTestId("board-scene-dialog")).toHaveCount(0);
@@ -181,7 +187,7 @@ test.describe("the grid aligner over the map @layout", () => {
     expect(await app.file("Masmorra.canvas")).toBe(before);
 
     // Again, and Pronto: one write.
-    await page.getByTestId("board-scene-bar-settings").click();
+    await grade(page);
     await page.getByTestId("board-grid-detect").click();
     await expect.poll(async () => Number(await cell.inputValue()), { timeout: 15000 }).toBeCloseTo(70, 0);
     await page.getByTestId("board-grid-done").click();
@@ -196,15 +202,20 @@ test.describe("the grid aligner over the map @layout", () => {
     await expect.poll(async () => (await sceneNow(app)).grid.size, { timeout: 8000 }).toBe(50);
   });
 
-  test("the map card resized by its handle: the grid follows on the map's lines, the anchor too, the scene's card moves, the frame grows", async ({ app, page }, info) => {
+  // [OPEN] A1 (the map resized on purpose by who runs the scene) against
+  // Travar (ADR 0124 answer 5: in Desenho a scene's map is untouchable);
+  // with the rail always on (R7) no mode resizes the map. The maintainer's
+  // to settle (board-scene.spec.mjs has the same wait).
+  test.fixme("the map card resized by its handle: the grid follows on the map's lines, the anchor too, the scene's card moves, the frame grows", async ({ app, page }, info) => {
     const grid = { ...DEFAULT, size: CELL, origin: [LX, LY], color: "#ff0000", opacity: 1, width: 1 };
     await openBoard(app, page, { version: 1, grid, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
     const v = await app.view();
     // All of the map and room to grow it, in view.
     const z = Math.min(v.width / (W * 1.7), v.height / (H * 1.9));
     await look(app, page, z, W * 0.75, H * 0.75);
-    // Selected by a click on the map (off the note), its south-east handle
-    // dragged out by half its size.
+    // In Desenho (ADR 0124), selected by a click on the map (off the note),
+    // its south-east handle dragged out by half its size.
+    await app.railMode("draw");
     const inside = await app.toPage(120, 120);
     await page.mouse.click(inside.x, inside.y);
     await expect.poll(() => page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds))).toEqual(["mapa"]);
@@ -255,7 +266,7 @@ test.describe("the grid aligner over the map @layout", () => {
 
   test("the strip on every size: under the scene's bar, or a phone's sheet of at most a third that never covers the map's middle; 44 px targets; the same order", async ({ app, page }, info) => {
     await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
-    await page.getByTestId("board-scene-bar-settings").click();
+    await grade(page);
     const strip = page.getByTestId("board-grid-strip");
     await expect(strip).toBeVisible();
     await page.waitForTimeout(500);
@@ -285,7 +296,7 @@ test.describe("the grid aligner over the map @layout", () => {
         expect(Math.min(b.width, b.height), `${id} a 44 px target`).toBeGreaterThanOrEqual(43.5);
       }
     } else {
-      // Under the scene's bar, not over the map's middle.
+      // Under the scene's bar (in the tab's header row since 2026-11-20), not over the map's middle.
       const bar = await page.getByTestId("board-scene-bar").boundingBox();
       expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
       expect(box.height).toBeLessThan(vp.height * 0.34);

@@ -12,7 +12,7 @@
 //   the mode said politely and shown by aria-pressed and a frame;
 // - T X M P N J G choose (Alt + the letter in Desenho), Esc never changes
 //   the mode; the editors open as modes, their bars a sub-column with no
-//   Concluir; the top bar keeps the switches and the session, ⋯ holds Jogar;
+//   Concluir; the top bar keeps the switches and the session;
 // - Tokens mode: a left click selects (the square box), the right button
 //   opens the token's buttons, a drag shows the path and the distance in
 //   the scene's units and moves the token (judged), the map pans, Delete
@@ -58,7 +58,6 @@ function layout(value, depth = 0) {
 }
 
 async function furnish(app, seat = "owner") {
-  await app.page.addInitScript(() => localStorage.setItem("verso.board.rail", "1"));
   await app.open(`?vault=empty&table=${seat}`);
   await app.writeOutside("Mundo/Heroina.md", "---\ntipo: personagem\n---\n# Heroína\n");
   await app.writeOutside("Mundo/Pista.md", "# Pista\n\nUma pegada no barro.\n");
@@ -100,15 +99,16 @@ test("the rail: the modes in order on the right, Tokens at a table, keys, focus 
   const canvas = await page.locator(".board-canvas").boundingBox();
   expect(canvas.x + canvas.width - (r.x + r.width)).toBeLessThan(24);
   expect(r.height).toBeGreaterThan(r.width * 3);
-  // The top bar: no mode and no tools any more; Desfazer; Jogar behind ⋯.
+  // The top bar: no mode and no tools any more; Desfazer; no Jogar, no switch (R7).
   const bar = page.getByTestId("board-scene-bar");
   await expect(bar.getByTestId("board-scene-bar-ruler")).toHaveCount(0);
   await expect(bar.getByTestId("board-scene-bar-walls-edit")).toHaveCount(0);
   await expect(bar.locator(".tbar-btn[data-testid='board-scene-bar-play']")).toHaveCount(0);
   await expect(bar.getByTestId("board-play-undo")).toBeVisible();
   await page.getByTestId("board-scene-bar-more").click();
-  await expect(page.getByTestId("board-rail-switch")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("board-scene-bar-more-menu").getByTestId("board-scene-bar-play")).toBeVisible();
+  await expect(page.getByTestId("board-scene-bar-more-menu")).toBeVisible();
+  await expect(page.getByTestId("board-rail-switch")).toHaveCount(0);
+  await expect(page.getByTestId("board-scene-bar-play")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await shoot(page, info, "rail-01-desktop");
 
@@ -266,18 +266,13 @@ test("a ping: a press held still on the map, or K, shows a ring and the name for
   await expect(page.getByTestId("board-ping")).toHaveCount(0);
 });
 
-test("a note's card opens beside in Tokens mode; the rail switched off gives the old bar back", async ({ app, page }) => {
+test("a note's card opens beside in Tokens mode", async ({ app, page }) => {
   await furnish(app);
   await app.show("pista");
   await app.settledView();
   const c = await app.centerOf("pista");
   await page.mouse.click(c.x, c.y);
   await expect(page.locator(".pane .leaf:not([hidden]):not(:has(.board-root))", { hasText: "Uma pegada no barro" }).first()).toBeVisible();
-  await page.getByTestId("board-scene-bar-more").first().click();
-  await page.getByTestId("board-rail-switch").click();
-  await expect(page.getByTestId("board-rail")).toHaveCount(0);
-  await expect(page.getByTestId("board-scene-bar-ruler")).toBeVisible();
-  await expect(page.locator(".board-tokens-mode")).toHaveCount(0);
 });
 
 test("a player's rail: Tokens · Desenho · Medir · Notas", async ({ app, page }) => {

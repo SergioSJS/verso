@@ -2,14 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// "Bring everyone here" (ADR 0121 item 13, step T7b) against a real `verso
-// serve`: a game master and a player who only sees, in their own browsers.
-// The game master brings everyone to a place: the player's camera moves
-// there, and nothing hidden is told with it — no id, no note's name in
-// anything the player's window holds, scene or presence. The player has no
-// such button, and a "bring" a player forges in their own presence moves the
-// game master's camera nowhere (the server relays it from no one else). The
-// play view opens for both, each on what the board serves them.
+// "Trazer todos aqui" (ADR 0121 item 13, step T7b; ADR 0124 item 2, Juntar)
+// against a real `verso serve`: a game master and a player who only sees, in
+// their own browsers. The player lands on the board itself, in Tokens mode
+// (ADR 0124 R7: Jogar is gone). The game master brings everyone to a place:
+// the player's window asks first, and with no answer in 5 s her camera moves
+// there, with a way back; nothing hidden is told with it — no id, no note's
+// name in anything the player's window holds, scene, presence or page. The
+// player has no such button, and a "bring" a player forges in their own
+// presence moves the game master's camera nowhere (the server relays it from
+// no one else).
 
 import { expect, test } from "@playwright/test";
 import { seeBoard } from "./access-helpers.mjs";
@@ -106,7 +108,7 @@ const BOARD = JSON.stringify({
   edges: [],
 });
 
-test("the game master brings a player to a place and nothing hidden is told; the player cannot bring", async ({ browser, page: gm }, info) => {
+test("the game master brings a player to a place: she is asked, then moved, and nothing hidden is told; the player cannot bring", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(240_000);
   const opened = [];
@@ -133,14 +135,22 @@ test("the game master brings a player to a place and nothing hidden is told; the
     await seeBoard(bruno.page);
     await expect.poll(async () => (await scene(bruno.page)).map((e) => e.id).includes("t-face"), { timeout: 30_000 }).toBe(true);
 
-    // The player has no button to bring everyone; the game master has.
+    // The player has no button to bring everyone, on the bar or in the scene
+    // chip's menu; the game master has.
+    await expect(bruno.page.getByTestId("board-scene-bar-player")).toBeVisible();
     await expect(bruno.page.getByTestId("board-scene-bar-bring")).toHaveCount(0);
+    await bruno.page.getByTestId("board-scene-bar-scene").click();
+    await expect(bruno.page.getByTestId("board-scene-bar-scene-menu")).toBeVisible();
+    await expect(bruno.page.getByTestId("board-scene-bar-scene-bring")).toHaveCount(0);
+    await bruno.page.keyboard.press("Escape");
     await expect(gm.getByTestId("board-scene-bar-bring")).toBeVisible();
 
-    // The game master looks at a far corner of the scene and brings everyone there.
+    // The game master looks at a far corner of the scene and brings everyone
+    // there: Bruno's window asks; with no answer in 5 s it moves.
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: -1900, scrollY: -1400, zoom: { value: 1 } } }));
     const home = await view(bruno.page);
     await gm.getByTestId("board-scene-bar-bring").click();
+    await expect(bruno.page.getByTestId("board-bring-ask")).toBeVisible({ timeout: 15_000 });
     await expect(bruno.page.getByTestId("board-bring-said")).toHaveText("O mestre moveu a sua visão.", { timeout: 15_000 });
     await expect
       .poll(
@@ -151,6 +161,7 @@ test("the game master brings a player to a place and nothing hidden is told; the
         { timeout: 15_000 },
       )
       .toBe(true);
+    await expect(bruno.page.getByTestId("board-bring-ask")).toHaveCount(0);
 
     // Nothing hidden came with it: not in the scene, not in the presence, not in the words.
     const seen = JSON.stringify(await scene(bruno.page));
@@ -164,13 +175,12 @@ test("the game master brings a player to a place and nothing hidden is told; the
     await bruno.page.getByTestId("board-bring-back").click();
     await expect.poll(async () => Math.abs((await view(bruno.page)).x - home.x) < 1, { timeout: 15_000 }).toBe(true);
 
-    // The play view of each is what the board serves each: the hidden card and the note's name are never there for Bruno.
-    await bruno.page.getByTestId("board-scene-bar-play").click();
-    await expect(bruno.page.getByTestId("board-play")).toBeVisible();
-    await expect(bruno.page.getByTestId("board-play-token")).toHaveCount(1);
-    expect(await bruno.page.getByTestId("board-play").innerText()).not.toContain("Barao");
-    expect(await bruno.page.getByTestId("board-play").innerHTML()).not.toContain("Barao");
-    await bruno.page.keyboard.press("Escape");
+    // What the board shows Bruno is what it serves him (Jogar's own copy of
+    // the scene is gone): one token, the faceless one, and the hidden card
+    // and the note's name are nowhere in his page.
+    expect((await scene(bruno.page)).filter((e) => e.canvas?.verso?.token).map((e) => e.id)).toEqual(["t-face"]);
+    const page = await bruno.page.content();
+    for (const leak of ["zqhid", "zqescondido", "Barao"]) expect(page, leak).not.toContain(leak);
 
     // A bring Bruno forges in his own presence is relayed to nobody: the game master's camera stays.
     const gmBefore = await view(gm);
@@ -178,6 +188,7 @@ test("the game master brings a player to a place and nothing hidden is told; the
     await gm.waitForTimeout(2500);
     expect(await view(gm)).toEqual(gmBefore);
     await expect(gm.getByTestId("board-bring-back")).toHaveCount(0);
+    await expect(gm.getByTestId("board-bring-ask")).toHaveCount(0);
     expect(await heard(gm)).not.toContain('"bring"');
   } finally {
     for (const c of opened) await c.close().catch(() => {});

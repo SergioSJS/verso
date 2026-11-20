@@ -7,7 +7,7 @@
 // trackpad's. When the system says a notched wheel turned it
 // (app/src-tauri/src/wheel.rs, the harness's `wheelPrecise`), a notch is a
 // fixed step of about 10 %, about the pointer: over a table tool's layer
-// on the board and on Jogar's stage. The system's word set by the harness.
+// on the board, through a mode's layer and in Tokens mode. The system's word set by the harness.
 
 import { test, expect } from "./fixtures.mjs";
 
@@ -18,7 +18,7 @@ test.beforeEach(async ({}, info) => {
   test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines and a mouse");
 });
 
-test("a slow notch of a wheel the system names zooms about 10 %, on the board's tools and in Jogar", async ({ app, page }) => {
+test("a slow notch of a wheel the system names zooms about 10 %, through Medir's layer and in Tokens mode", async ({ app, page }) => {
   await app.open("");
   await app.writeOutside("Cena.canvas", JSON.stringify(BOARD, null, "\t"));
   await app.folderChanged(["Cena.canvas"], true);
@@ -27,8 +27,8 @@ test("a slow notch of a wheel the system names zooms about 10 %, on the board's 
   await app.settledView();
   await page.evaluate(() => window.__harness.wheelPrecise(false));
   const zoom = () => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().zoom.value);
-  // The board, through the ruler's layer.
-  await page.getByTestId("board-scene-bar-ruler").click();
+  // The board, through the ruler's layer (Medir).
+  await app.railMode("measure");
   await expect(page.getByTestId("board-ruler")).toBeVisible();
   const at = await page.locator(".excalidraw").boundingBox();
   await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
@@ -41,31 +41,20 @@ test("a slow notch of a wheel the system names zooms about 10 %, on the board's 
   }
   await expect.poll(async () => (await zoom()) / 0.5, { message: "the board: ten slow notches" }).toBeGreaterThan(1.1 ** 10 * 0.95);
   expect((await zoom()) / 0.5).toBeLessThan(1.1 ** 10 * 1.05);
-  await page.getByTestId("board-scene-bar-ruler").click();
-  // Jogar's stage: one slow notch in, one out.
-  await page.getByTestId("board-scene-bar-play").click();
-  const stage = page.getByTestId("board-play-stage");
-  await expect(stage).toBeVisible();
-  const sb = await stage.boundingBox();
-  await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+  // Tokens mode (Jogar's stage before ADR 0124 R7): one slow notch in, one out.
+  await app.railMode("tokens");
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
   await page.waitForTimeout(400);
-  const z0 = Number(await stage.getAttribute("data-zoom"));
+  const z0 = await zoom();
   await page.mouse.wheel(0, -4);
-  await expect.poll(async () => Number(await stage.getAttribute("data-zoom")) / z0, { message: "Jogar: a slow notch in" }).toBeGreaterThan(1.09);
-  expect(Number(await stage.getAttribute("data-zoom")) / z0).toBeLessThan(1.11);
+  await expect.poll(async () => (await zoom()) / z0, { message: "Tokens: a slow notch in" }).toBeGreaterThan(1.09);
+  expect((await zoom()) / z0).toBeLessThan(1.11);
   await page.waitForTimeout(400);
-  const z1 = Number(await stage.getAttribute("data-zoom"));
+  const z1 = await zoom();
   await page.mouse.wheel(0, 4);
-  await expect.poll(async () => Number(await stage.getAttribute("data-zoom")) / z1, { message: "Jogar: a slow notch out" }).toBeLessThan(1 / 1.09);
+  await expect.poll(async () => (await zoom()) / z1, { message: "Tokens: a slow notch out" }).toBeLessThan(1 / 1.09);
 });
 
-// The gate of 2026-11-19 (d), I-D: on the plain board (the selection tool,
-// no table tool on) a notch panned four units, Excalidraw's own wheel. The
-// maintainer: "a roda do mouse deveria dar zoom", the model decided on
-// 2026-11-18 ("como Figma") on the whole board that holds a scene: a
-// mouse's wheel zooms about the pointer, a trackpad's two fingers pan, a
-// pinch and Ctrl or ⌘ with the wheel zoom. A board with no scene keeps
-// Excalidraw's own wheel.
 test("on the plain board that holds a scene, a notch zooms about the pointer; two fingers pan", async ({ app, page }) => {
   await app.open("");
   await app.writeOutside("Cena.canvas", JSON.stringify(BOARD, null, "\t"));
