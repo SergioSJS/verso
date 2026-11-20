@@ -64,6 +64,7 @@ import { copyFilesInto, newUntitled, takeBackMove, treeHasKeys } from "./files";
 import { windowDrop } from "./windowDrop";
 import { focusesList, loadFocuses, selectFocus } from "./focuses";
 import { LAST_FOLDER, nameFolderButton, popout, secondary } from "./folder";
+import { hearFolderPermission } from "./folderPermission";
 import { hearServers, openServerFolder, parseServerKey } from "./dialogs/servers";
 import { hearLocalServer } from "./dialogs/localServer";
 import { hearSync } from "./dialogs/sync";
@@ -726,6 +727,9 @@ if (!popout) void listen<[string, string]>("open-note", (e) => {
  * terminal reaches the installed app on macOS by an open event): the host
  * keeps it and names the window with no folder that takes it; that window
  * opens it. */
+// A folder whose first read waits on macOS's permission, or was refused
+// (ADR 0051, as built 2026-11-20): said, not a blank window.
+if (!popout) hearFolderPermission();
 if (!popout) void listen<string>("folder-handed", (e) => {
   if (e.payload === getCurrentWindow().label) void openOpened(() => commands.openInitial());
 });

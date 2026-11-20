@@ -20,6 +20,12 @@ in the real app.
 
 ## Not yet checked
 
+### The Mac beta signed with a fixed identity, and the macOS permission line (ADR 0051 as built 2026-11-20, feat/beta-signing)
+
+- [ ] **Permissions kept across installs** (A, this Mac, the installed beta): open a folder under ~/Documents in *Verso Beta*, allow it; run `scripts/install-beta.sh` again (it says *signed with "Apple Development: …"*) and open the beta: macOS does not ask for Documents (or Downloads, or the Keychain item) again.
+- [ ] **The waiting line** (A): with the beta's Files and Folders permission reset (`tccutil reset SystemPolicyDocumentsFolder com.versomd.app.beta`), open a folder under ~/Documents: while macOS's prompt is up, the window says *Esperando a permissão do macOS para abrir esta pasta…* where the folder would be, not a blank window; *Permitir* opens the folder and the line goes.
+- [ ] **The refused line** (A): reset again and answer *Não permitir*: the window says *O macOS não deixou o Verso ler esta pasta.* with the way to *Ajustes do Sistema › Privacidade e Segurança › Arquivos e Pastas*; allowing it there and opening the folder again works.
+
 ### Scenes and their grid (ADR 0121 T1, V.55, feat/after-beta3, 2026-11-15)
 
 - [ ] **The grid on the phone** (A, the maintainer's phone, the installed beta): a board with a big map made a hex scene (a 4000 px map, cells of 40): pan and zoom smoothly at 390 × 844 and sideways; the grid follows the map without lag; the dialog fits, scrolls, every field reachable, Cancel always visible.

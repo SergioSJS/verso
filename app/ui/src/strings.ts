@@ -140,6 +140,12 @@ export type Strings = Record<
   indexingUncounted: (file: string) => string;
   indexingDone: string;
   openingFolder: string;
+  /** The first read of a folder waits on, or was refused by, macOS's
+   *  privacy settings (Files and Folders; ADR 0051, as built 2026-11-20). */
+  folderWaitTitle: string;
+  folderWaitBody: string;
+  folderRefusedTitle: string;
+  folderRefusedBody: string;
   demoVaultNew: (n: number) => string;
   demoVaultSummary: (created: number, updated: number, kept: number) => string;
   demoVaultTrashed: (n: number) => string;
@@ -154,6 +160,10 @@ export const pt: Strings = {
   indexingUncounted: (file) => `Indexando…${file ? ` · ${file}` : ""}`,
   indexingDone: "Indexação concluída.",
   openingFolder: "Abrindo pasta e escaneando arquivos…",
+  folderWaitTitle: "Esperando a permissão do macOS para abrir esta pasta…",
+  folderWaitBody: "Se o macOS perguntar se o Verso pode acessar a pasta, responda na janela dele: a pasta abre assim que ele deixar.",
+  folderRefusedTitle: "O macOS não deixou o Verso ler esta pasta.",
+  folderRefusedBody: "Abra Ajustes do Sistema › Privacidade e Segurança › Arquivos e Pastas, permita o Verso no lugar desta pasta (Documentos, Mesa, Downloads, iCloud Drive…) e abra a pasta de novo.",
   demoVaultNew: (n) => (n === 1 ? "1 novo" : `${n} novos`),
   demoVaultTrashed: (n) => (n === 1 ? "1 nota antiga do tutorial foi para a lixeira" : `${n} notas antigas do tutorial foram para a lixeira`),
   demoVaultSummary: (c, u, k) => `${c} ${c === 1 ? "criado" : "criados"}, ${u} ${u === 1 ? "atualizado" : "atualizados"}, ${k} ${k === 1 ? "mantido" : "mantidos"}`,
@@ -344,6 +354,10 @@ export const en: Strings = {
   indexingUncounted: (file) => `Indexing…${file ? ` · ${file}` : ""}`,
   indexingDone: "Indexing complete.",
   openingFolder: "Opening folder and scanning files…",
+  folderWaitTitle: "Waiting for macOS permission to open this folder…",
+  folderWaitBody: "If macOS asks whether Verso may access the folder, answer in its window: the folder opens as soon as it allows it.",
+  folderRefusedTitle: "macOS did not let Verso read this folder.",
+  folderRefusedBody: "Open System Settings › Privacy & Security › Files and Folders, allow Verso for this folder's place (Documents, Desktop, Downloads, iCloud Drive…) and open the folder again.",
   demoVaultNew: (n) => (n === 1 ? "1 new" : `${n} new`),
   demoVaultTrashed: (n) => (n === 1 ? "1 old tutorial note went to the trash" : `${n} old tutorial notes went to the trash`),
   demoVaultSummary: (c, u, k) => `${c} created, ${u} updated, ${k} kept`,

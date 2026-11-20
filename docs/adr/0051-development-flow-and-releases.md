@@ -264,6 +264,15 @@ same on every build and across a renewal of that certificate (same common
 name). Ad hoc remains the last resort. No hardened runtime or entitlements
 were added; the script now verifies the signed bundle
 (`codesign --verify --deep --strict`).
+The second half of D1: a folder whose first read waits on macOS's
+Files and Folders prompt says so. The host (`app/src-tauri/src/folder_access.rs`)
+lists one entry of a folder under Desktop, Documents, Downloads, iCloud
+Drive, `~/Library/CloudStorage` or `/Volumes` beside the opening
+(`verso_fs::may_list`); no answer after 1.5 s, and the window is told
+(event `folder-permission`, `waiting`) and says *Esperando a permissão do
+macOS para abrir esta pasta…* where the folder would be; refused
+(permission denied), it says so and names System Settings › Privacy &
+Security › Files and Folders (`refused`). No path crosses.
 
 **Amendment (2026-11-14): channels — beta and final, and 0.9.**
 `[DECIDED 2026-11-14]` The release cut as 0.8.5-beta.1 is released as

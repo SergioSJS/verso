@@ -15,6 +15,7 @@ import { fail } from "./errors";
 import { showTableClosed } from "./tableClosed";
 import { forgetFiles, forgetMoves } from "./files";
 import { loadFolderLayer } from "./folderLayer";
+import { openingAnswered, refusedJustNow } from "./folderPermission";
 import { loadFocuses } from "./focuses";
 import { currentFolder, LAST_FOLDER, nameFolderButton, secondary, setCurrentFolder, setFolderName } from "./folder";
 import { layout, newSpace, openIn, setCurrent, showSpace, Space, spaces } from "./layout/spaces";
@@ -87,8 +88,15 @@ export async function openFolderBy(
   }
   ui.status.textContent = t.openingFolder;
   const r = await run();
+  openingAnswered();
   if (r.status !== "ok") {
     ui.status.textContent = "";
+    // macOS refused the folder (folderPermission.ts): said already, where
+    // the folder would be and how to allow it — not a fault of Verso's.
+    if (refusedJustNow()) {
+      ui.status.textContent = t.folderRefusedTitle;
+      return false;
+    }
     // A closed table is a state to wait out, said where the folder would be
     // (tableClosed.ts), not a fault: no ERROR in the log.
     if (isTableClosed(r.error)) {
