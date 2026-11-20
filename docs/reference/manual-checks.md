@@ -2043,3 +2043,10 @@ Built and tested in Docker (WebKit and Chromium) and against a real `verso serve
 2. **Alt + a letter in Desenho on the Mac app** (A, unticked): ⌥T, ⌥P… change the mode (the keys are read by their place: ⌥T types †), and Excalidraw's own ⌥ keys (⌥R, ⌥/…) still work.
 3. **A finger's hold on a phone** (A, unticked): a finger held still on the map in Tokens mode pings, with no text selection, magnifier or callout from the system; a finger's drag on her token moves it with the path shown; two fingers pinch.
 4. **The ping between devices** (A, unticked): the game master's desktop app and a player's phone at a server's table, the server deployed first: his ping shows on her phone in her scene, never in a scene she does not see.
+
+## The sub-rail: a mode's tools beside the rail (lesson 20, ADR 0124 item 4, 2026-11-19)
+
+Built and tested in Docker (chromium, webkit, phone-webkit, tablet-webkit); what only a device shows:
+
+1. **The sub-rail on the maintainer's phone and on an iPad** (A, unticked): with the rail on, Paredes, Névoa, Teleporte and Medir show their tools as a row above the bottom bar (phone) or a column beside the rail (iPad); every icon takes a tap; the brush's size and ⋯ open whole on the screen, above or beside their icon; nothing covers the map's middle.
+2. **VoiceOver on the Mac app** (A, unticked): from the rail, → reaches the sub-rail, *Ferramentas: …* or the tool's name is read with its count, a tool chosen is said, ← goes back.
