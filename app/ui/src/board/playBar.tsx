@@ -2,35 +2,28 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The table's bar (ADR 0121 item 13; the gate's D5; redone at the
-// maintainer's word of 2026-11-18, "faz mais sentido serem apenas ícones
-// com hover rápido mostrando o que é"): one row docked above the board's
-// canvas and Play's stage alike, in the same place and order in both
-// modes, for the scene nearest the view's middle (when the board has
-// several, its name is a chip that opens their menu, as ⋯ does: the bar's
-// own look, never the system's bare select, 2026-11-19). Icons only, each with its name as a tooltip after 200 ms
-// (barTip.tsx) and as its accessible name, in four groups with a divider
-// between them (barModel.ts):
-//   mode     ▶ Jogar · ✎ Preparar (a player: Ver o board), one switch
-//   tools    Régua · Paredes · Névoa · Grade (and a slot for more): one at
-//            a time, each its own small bar under this one while open
-//   switches the walls shown, fog mode (2026-11-19: the game master sees
-//            everything unless it is on), the pause: on or off, said by
-//            the icon pressed, never by changing words
-//   session  (a player: Meu token) · Desfazer (the viewer's last step
-//            taken back; a game master's too, as on a phone he has no ⌘Z,
-//            2026-11-19) · Trazer todos · Chamar todos · Janela do jogador · in Jogar
-//            ＋ Token (a note picked, its token at the view's middle;
-//            2026-11-18, last so the others keep their place) · ⋯
-// The game master's line of where the players are sits between the title
-// and the icons. It never wraps and never hides every name: short of room
-// its words "Nesta cena:" / "Em outra:" become icons, then the line one
-// chip ("2 aqui · 1 fora") that opens the names (whereLine.tsx; a phone
-// starts there). Only then, where the row is still short, the first icons
-// stay and the rest go behind ⋯ in the same order (on a phone ⋯ is a
-// sheet). ⋯ also holds the rare actions: token vision turned on, the fog
-// covered all — in a scene with vision, its exploration begun again instead
-// (asked first) — or revealed all (asked first).
+// The table's bar (ADR 0121 item 13; ADR 0124 item 5, the top bar on the
+// mode rail): one row docked above the board's canvas, for the scene nearest
+// the view's middle. Icons only, each with its name as a tooltip after
+// 200 ms (barTip.tsx) and as its accessible name, in this order
+// (barModel.ts):
+//   the scene chip  the scene's name; its menu lists the scenes the viewer
+//                   is served (choosing one glides there) and, for who runs
+//                   the table, the scene's acts (bring, pause, grid,
+//                   settings)
+//   where           the game master's line of where the players are
+//   switches        Modo névoa, the walls shown, the pause: on or off, said
+//                   by the icon pressed, never by changing words
+//   session         Desfazer (the viewer's last step taken back; a phone has
+//                   no ⌘Z) · Trazer todos aqui · Janela do jogador · ⋯
+// The where line never wraps and never hides every name: short of room its
+// words "Nesta cena:" / "Em outra:" become icons, then the line one chip
+// ("2 aqui · 1 fora") that opens the names (whereLine.tsx; a phone starts
+// there). Only then, where the row is still short, the first icons stay and
+// the rest go behind ⋯ in the same order (on a phone ⋯ is a sheet). ⋯ also
+// holds the rare actions: token vision turned on, the fog covered all — in
+// a scene with vision, its exploration begun again instead (asked first) —
+// or revealed all (asked first).
 
 import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type PlayStrings } from "./playStrings";
@@ -48,7 +41,6 @@ type Toggle = Act & { on: boolean };
 
 export type PlayBarProps = {
   ps: PlayStrings;
-  mode: "prepare" | "play";
   title: string;
   scenes: readonly { id: string; name: string }[];
   scene: string;
@@ -56,31 +48,15 @@ export type PlayBarProps = {
   /** The bar's own name for the tests and its extra classes. */
   testId: string;
   className?: string | undefined;
-  /** The player window: whose eyes it shows. */
-  windowed?: string | undefined;
-  /** ▶ Jogar and ✎ Preparar; `player`: the second is "Ver o board". */
-  modes?: { play: () => void; prepare: () => void; player?: boolean } | undefined;
-  /** "Meu token": the camera to the viewer's own token (Play, a player). */
-  mine?: Act | undefined;
   /** The viewer's own last step taken back (a phone has no ⌘Z): a
    *  player's token move, or the game master's move or board step. */
   undo?: (Act & { off: boolean }) | undefined;
-  /** The tools, one at a time. */
-  ruler?: Toggle | undefined;
-  walls?: Toggle | undefined;
-  fog?: Toggle | undefined;
-  grid?: Act | undefined;
-  /** Jogar's "＋ Token": a note picked, its token at the view's middle. */
-  addToken?: Act | undefined;
-  /** Tools given by other parts of the board, after these (the teleport points). */
-  tools?: readonly BarTool[] | undefined;
   /** The switches. */
   seen?: Toggle | undefined;
   fogMode?: Toggle | undefined;
   pause?: Toggle | undefined;
   /** The session. */
   bring?: Act | undefined;
-  callAll?: Act | undefined;
   window?: Act | undefined;
   /** Behind ⋯: token vision turned on in a scene that has none. */
   visionOn?: Act | undefined;
@@ -89,30 +65,21 @@ export type PlayBarProps = {
   fogAll?: { cover: () => void; reveal: () => void; restart?: (() => void) | undefined } | undefined;
   /** Where the players are: the game master's one line (a chip where it has no room, and on a phone). */
   where?: WhereLine | undefined;
-  /** Play's zoom, shown here only behind ⋯ on a narrow pane. */
-  zoom?: { in: () => void; out: () => void; fit: () => void } | undefined;
-  full?: { on: boolean; toggle: () => void } | undefined;
   /** A phone: ⋯ opens a sheet at the foot. */
   sheet?: boolean | undefined;
-  /** Behind ⋯, last: the mode rail's switch, and on the rail the scene's
-   *  settings and Jogar (ADR 0124, until steps R3 and R7). */
-  extra?: readonly MenuItem[] | undefined;
-  /** The bar on the mode rail: its switches in the ADR's order. */
-  railed?: boolean | undefined;
   /** The scene chip's own acts, after its scenes (ADR 0124 item 10: bring
    *  everyone, pause, the grid, the scene's settings), for the scene it
-   *  names. On the rail the chip is shown even for one scene. */
+   *  names. */
   sceneActs?: readonly MenuItem[] | undefined;
 };
 
-/** The pane's width under which the bar is narrow: Play's zoom goes behind
- *  ⋯ and the line of where the players are starts as its chip. */
+/** The pane's width under which the bar is narrow: the line of where the
+ *  players are starts as its chip. */
 export const BAR_FORMS = { icons: 560 } as const;
 
 export function PlayBar(p: PlayBarProps): JSX.Element {
   const { ps } = p;
-  const play = p.mode === "play";
-  const pre = play ? "board-play" : "board-scene-bar";
+  const pre = "board-scene-bar";
   const bar = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   // How many icons stay on the row; the rest go behind ⋯.
@@ -154,34 +121,16 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const on = ps.stateOn;
   const off = ps.stateOff;
   const entries: BarEntry[] = [];
-  if (p.modes) {
-    const m = p.modes;
-    entries.push({ id: "play", group: "mode", d: ICO.resume, label: ps.open, desc: ps.openDesc, run: play ? () => undefined : m.play, pressed: play, testId: play ? "board-play-play" : "board-scene-bar-play" });
-    entries.push({ id: "prepare", group: "mode", icon: m.player ? "board" : "edit", label: m.player ? ps.seeBoard : ps.prepare, desc: m.player ? ps.seeBoardTitle : ps.prepareTitle, run: play ? m.prepare : () => undefined, pressed: !play, testId: play ? "board-play-prepare" : "board-scene-bar-prepare" });
-  }
-  const tool = (id: string, t: Toggle | undefined, d: string, testId: string): void => {
-    if (t) entries.push({ id, group: "tools", d, label: t.label, desc: t.title, run: t.run, pressed: t.on, testId });
-  };
-  tool("ruler", p.ruler, ICO.ruler, `${pre}-ruler`);
-  tool("walls", p.walls, ICO.walls, play ? "board-play-walls-edit" : "board-scene-bar-walls-edit");
-  tool("fog", p.fog, ICO.fog, play ? "board-play-fog" : "board-scene-bar-fog");
-  if (p.grid) entries.push({ id: "grid", group: "tools", d: ICO.grid, label: p.grid.label, desc: p.grid.title, run: p.grid.run, testId: play ? "board-play-grid-settings" : "board-scene-bar-settings" });
-  for (const t of p.tools ?? []) entries.push({ id: t.id, group: "tools", ...(t.icon ? { icon: t.icon } : {}), ...(t.d ? { d: t.d } : {}), label: t.label, desc: t.desc, run: t.toggle, pressed: t.on, testId: t.testId ?? `${pre}-${t.id}` });
   const sw = (id: string, t: Toggle | undefined, look: { icon?: IconName; d?: string }, testId: string, alert = false): void => {
     if (t) entries.push({ id, group: "toggles", ...look, label: t.label, desc: t.title, run: t.run, pressed: t.on, alert, testId });
   };
-  // Modo névoa, the walls shown, Pausar (ADR 0124 item 5): the rail's order,
-  // with the rail off too (QA of 2026-11-20, F13).
+  // Modo névoa, the walls shown, Pausar (ADR 0124 item 5).
   sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);
-  sw("seen", p.seen, { d: p.seen?.on ? ICO.doors : ICO.doorsOff }, play ? "board-play-walls" : "board-scene-bar-walls");
+  sw("seen", p.seen, { d: p.seen?.on ? ICO.doors : ICO.doorsOff }, "board-scene-bar-walls");
   sw("pause", p.pause, { d: ICO.pause }, `${pre}-pause`, true);
-  if (p.mine) entries.push({ id: "mine", group: "session", d: ICO.bring, label: p.mine.label, desc: p.mine.title, run: p.mine.run, testId: "board-play-mine" });
   if (p.undo) entries.push({ id: "undo", group: "session", icon: "undo", label: p.undo.label, desc: p.undo.title, run: p.undo.run, disabled: p.undo.off, testId: "board-play-undo" });
   if (p.bring) entries.push({ id: "bring", group: "session", d: ICO.bring, label: p.bring.label, desc: p.bring.title, run: p.bring.run, testId: `${pre}-bring` });
-  if (p.callAll) entries.push({ id: "callAll", group: "session", icon: "bell", label: p.callAll.label, desc: p.callAll.title, run: p.callAll.run, testId: `${pre}-call-all` });
   if (p.window) entries.push({ id: "window", group: "session", d: ICO.window, label: p.window.label, desc: p.window.title, run: p.window.run, testId: `${pre}-window` });
-  if (p.addToken) entries.push({ id: "addToken", group: "session", icon: "plus", label: p.addToken.label, desc: p.addToken.title, run: p.addToken.run, testId: "board-play-add-token" });
-  if (p.full) entries.push({ id: "full", group: "session", icon: "maximize", label: p.full.on ? ps.exitFullscreen : ps.fullscreen, desc: "F", run: p.full.toggle, pressed: p.full.on, testId: "board-play-full" });
 
   const { row, rest } = split(entries, shown);
   const cut = dividers(row);
@@ -198,7 +147,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
     if (el.scrollWidth > el.clientWidth + 1 && row.length > 2) setShown(row.length - 1);
   });
 
-  // Behind ⋯: what did not fit, then the rare actions, then (narrow) the names and the zoom.
+  // Behind ⋯: what did not fit, then the rare actions.
   const own: MenuItem[] = [];
   if (p.visionOn) own.push({ id: "visionOn", icon: "eye", label: p.visionOn.label, desc: p.visionOn.title, run: p.visionOn.run, testId: `${pre}-vision-on` });
   if (p.fogAll) {
@@ -206,21 +155,12 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
     else own.push({ id: "cover", icon: "eyeOff", label: ps.fogCoverAll, run: p.fogAll.cover, testId: `${pre}-fog-cover-all` });
     own.push({ id: "reveal", icon: "eye", label: ps.fogRevealAll, desc: ps.fogRevealAllTitle, run: p.fogAll.reveal, testId: `${pre}-fog-reveal-all` });
   }
-  const zooms: MenuItem[] = p.zoom && narrow
-    ? [
-        { id: "out", icon: "zoomOut", label: ps.zoomOut, run: p.zoom.out, testId: "board-play-out" },
-        { id: "in", icon: "zoomIn", label: ps.zoomIn, run: p.zoom.in, testId: "board-play-in" },
-        { id: "fit", icon: "maximize", label: ps.fit, run: p.zoom.fit, testId: "board-play-fit" },
-      ]
-    : [];
   const sep = (id: string): MenuItem => ({ id, label: "", run: () => undefined, sep: true });
   const items: MenuItem[] = [...rest.map(asItem)];
   if (own.length > 0) items.push(...(items.length > 0 ? [sep("own-sep")] : []), ...own);
-  if (zooms.length > 0) items.push(...(items.length > 0 ? [sep("zoom-sep")] : []), ...zooms);
-  if (p.extra && p.extra.length > 0) items.push(...(items.length > 0 ? [sep("extra-sep")] : []), ...p.extra);
 
   // The scenes' menu: each a choice, the one shown checked.
-  const sceneId = play ? "board-play-scene" : "board-scene-bar-scene";
+  const sceneId = "board-scene-bar-scene";
   const sceneName = p.scenes.find((s) => s.id === p.scene)?.name ?? p.title;
   const sceneItems: MenuItem[] = p.scenes.map((s) => ({ id: `scene-${s.id}`, label: s.name, run: () => p.onScene(s.id), checked: s.id === p.scene, testId: `${sceneId}-${s.id}` }));
   const sceneActs = p.sceneActs ?? [];
@@ -243,12 +183,10 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
       <Ico {...(e.icon ? { name: e.icon } : {})} {...(e.d ? { d: e.d } : {})} />
     </button>
   );
-  const modes = row.filter((e) => e.group === "mode");
-  const others = row.filter((e) => e.group !== "mode");
 
   return (
-    <div className={`board-play-bar board-table-bar is-${p.mode}${narrow ? " is-narrow" : ""}${p.className ? ` ${p.className}` : ""}`} ref={bar} role="toolbar" aria-label={p.title} data-testid={p.testId} data-shown={row.length} data-rest={rest.length}>
-      {p.scenes.length > 1 || sceneActs.length > 0 || p.railed ? (
+    <div className={`board-play-bar board-table-bar is-prepare${narrow ? " is-narrow" : ""}${p.className ? ` ${p.className}` : ""}`} ref={bar} role="toolbar" aria-label={p.title} data-testid={p.testId} data-shown={row.length} data-rest={rest.length}>
+      {p.scenes.length > 0 ? (
         <BarMore
           ps={ps}
           items={sceneItems}
@@ -271,11 +209,6 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
         />
       ) : (
         <h2 className="board-play-title">{p.title}</h2>
-      )}
-      {p.windowed !== undefined && (
-        <span className="board-play-as" data-testid="board-play-as">
-          {ps.asPlayer(p.windowed)}
-        </span>
       )}
       {where && form !== "chip" ? (
         <WhereLineView line={where} form={form} boxRef={whereBox} />
@@ -306,12 +239,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
         <span className="board-play-spacer" />
       )}
       <span className="board-play-acts tbar-row">
-        {modes.length > 0 && (
-          <span className="tbar-mode" role="group" aria-label={ps.modeGroup} data-testid={`${pre}-mode`}>
-            {modes.map(button)}
-          </span>
-        )}
-        {others.map((e) => (
+        {row.map((e) => (
           <span key={e.id} className="tbar-slot">
             {cut.has(e.id) && <span className="tbar-div" aria-hidden="true" />}
             {button(e)}

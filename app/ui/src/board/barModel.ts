@@ -5,20 +5,18 @@
 // The table bar's order and its tools, with no DOM (the maintainer,
 // 2026-11-18: "faz mais sentido serem apenas ícones com hover rápido
 // mostrando o que é"; the bar "mistura ferramentas e interruptores").
-// Icons only, in four groups always in this order — the mode (Jogar ·
-// Preparar), the tools (one at a time: Régua, Paredes, Névoa, Grade, a
-// slot for more), the switches (on or off, said by the icon pressed) and
-// the session (Trazer todos, Chamar todos, Janela do jogador, ⋯) — the
-// same order in both modes and on every size: where the row is short the
-// first entries stay and the rest go behind ⋯ in the same order.
+// Icons only, in two groups always in this order — the switches (on or
+// off, said by the icon pressed) and the session (Desfazer, Trazer todos
+// aqui, Janela do jogador, ⋯) — the same order on every size: where the
+// row is short the first entries stay and the rest go behind ⋯ in the same
+// order. The modes and their tools are the rail's (ADR 0124, railModel.ts).
 
 import { type IconName } from "../icons";
 
-export type BarGroup = "mode" | "tools" | "toggles" | "session";
-export const GROUPS: readonly BarGroup[] = ["mode", "tools", "toggles", "session"];
+export type BarGroup = "toggles" | "session";
+export const GROUPS: readonly BarGroup[] = ["toggles", "session"];
 
-/** One icon of the bar. A switch has `pressed`; a tool has `pressed` too
- *  (it is on while it is open). */
+/** One icon of the bar. A switch has `pressed`. */
 export type BarEntry = {
   id: string;
   group: BarGroup;
@@ -45,12 +43,11 @@ export function ordered(entries: readonly BarEntry[]): BarEntry[] {
   return GROUPS.flatMap((g) => entries.filter((e) => e.group === g));
 }
 
-/** The first `shown` entries stay on the row; the mode is never put away.
- *  The rest go behind ⋯ in the same order, before the menu's own items. */
+/** The first `shown` entries stay on the row; the rest go behind ⋯ in the
+ *  same order, before the menu's own items. */
 export function split(entries: readonly BarEntry[], shown: number): { row: BarEntry[]; rest: BarEntry[] } {
   const all = ordered(entries);
-  const modes = all.filter((e) => e.group === "mode").length;
-  const n = Math.max(modes, Math.min(all.length, shown));
+  const n = Math.max(0, Math.min(all.length, shown));
   return { row: all.slice(0, n), rest: all.slice(n) };
 }
 
@@ -75,6 +72,6 @@ export function toClose(was: Readonly<Record<string, boolean>>, now: Readonly<Re
   return Object.keys(now).filter((k) => k !== keep && now[k]);
 }
 
-/** A tool of the bar given by a part of the board (the teleport points'
- *  editor, a later step, comes in here). */
+/** A tool given by a part of the board (the teleport points' editor): a
+ *  mode of the rail opens it. */
 export type BarTool = { id: string; label: string; desc?: string; icon?: IconName; d?: string; on: boolean; toggle: () => void; testId?: string };

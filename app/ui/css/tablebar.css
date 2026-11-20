@@ -71,8 +71,6 @@
    the title yields first, the line keeps its full words as its tooltip. */
 .board-table-bar:has(.board-play-where) .board-play-title { flex: 0 3 auto; min-width: 4rem; }
 .board-table-bar .board-play-where { flex: 1 1 auto; min-width: 0; margin-left: .6rem; }
-/* Play's one-time help lies under the bar: it yields while a tooltip is shown. */
-body:has(> .bar-tip) .board-play-help { visibility: hidden; }
 /* Short of room the line never hides every name (the real round of
    2026-11-18: "Nesta cena: …"): its words give way to an icon each, then
    the line becomes one chip that opens the names (whereLine.tsx). */

@@ -19,12 +19,12 @@ const pt = {
   /** The pill's visible name of a hit points bar. */
   hpShort: "PV",
   barOff: "Sem barra: desligada nos Ajustes do token.",
-  /** "Mover livre" (Jogar, the game master's; moveFree.ts). */
+  /** "Mover livre" (the game master's; moveFree.ts). */
   free: "Mover livre",
   freeOn: "ligado",
   freeOff: "desligado",
-  freeTitle: "Desligado: seus movimentos em Jogar respeitam as paredes, como os de um jogador. Ligue para atravessá-las (ou segure Alt ao arrastar)",
-  freeOnTitle: "Ligado: seus movimentos em Jogar atravessam as paredes. Clique para desligar",
+  freeTitle: "Desligado: seus movimentos no modo Tokens respeitam as paredes, como os de um jogador. Ligue para atravessá-las (ou segure Alt ao arrastar)",
+  freeOnTitle: "Ligado: seus movimentos no modo Tokens atravessam as paredes. Clique para desligar",
   hpToken: "PV deste token",
   barSheet: (label: string) => `${label} da ficha`,
   barToken: (label: string) => `${label} deste token`,
@@ -64,8 +64,8 @@ const en: typeof pt = {
   free: "Move freely",
   freeOn: "on",
   freeOff: "off",
-  freeTitle: "Off: your moves in Play are held by the walls, as a player's are. Turn it on to pass them (or hold Alt while dragging)",
-  freeOnTitle: "On: your moves in Play pass the walls. Click to turn it off",
+  freeTitle: "Off: your moves in Tokens mode are held by the walls, as a player's are. Turn it on to pass them (or hold Alt while dragging)",
+  freeOnTitle: "On: your moves in Tokens mode pass the walls. Click to turn it off",
   hpToken: "HP (this token)",
   barSheet: (label) => `${label} (sheet)`,
   barToken: (label) => `${label} (this token)`,

@@ -41,12 +41,7 @@
   .vtt-menu-item { min-height: 2.75rem; }
 }
 
-
-/* Play's stage: the tokens never take the pointer (the stage hits them by
-   their padded circle); their plates are drawn at one size on the screen. */
-.board-play .board-play-token, .board-play .board-play-token.is-mine { pointer-events: none; }
-.board-play-world .board-token-name, .board-play-world .board-token-bar { display: none; }
-.board-play-walls { z-index: 1; }
+/* A token's name plate on the board (tokenPlate.tsx): drawn at one size on the screen. */
 .board-play-plates { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .board-play-plate { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 9rem; }
 .board-play-plate-name { max-width: 9rem; padding: 1px 6px; border-radius: 6px; background: color-mix(in oklch, var(--paper) 80%, transparent); color: var(--ink); font: 600 11px/1.3 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 3px oklch(0% 0 0 / .35); }
@@ -60,19 +55,7 @@
 .board-play-plate-bar.is-hurt .board-play-plate-fill { background: oklch(72% 0.14 85); }
 .board-play-plate-bar.is-badly .board-play-plate-fill { background: oklch(60% 0.17 35); }
 .board-play-plate-value { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 8px/1 var(--ui); color: #fff; text-shadow: 0 0 2px #000; }
-/* A token hidden from the players: its own card draws the dimmed ring and the eye-slash badge (token.css), not the whole token faded. */
-.board-play .board-play-token.is-hidden { opacity: 1; outline: 0; }
-.board-play-ring { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--seal); box-shadow: 0 0 0 2px color-mix(in oklch, var(--paper) 80%, transparent); }
 .board-play-acts { display: inline-flex; align-items: center; gap: .3rem; flex-wrap: nowrap; }
-/* Play's zoom: three buttons at the stage's foot on the right (the gate's
-   D5: they left the bar; behind its "Mais" on a narrow pane). */
-.board-play-zoom { position: absolute; right: .6rem; bottom: .6rem; z-index: 31; display: flex; flex-direction: column; gap: .3rem; }
-.board-play-zoom .vtt-btn { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; box-shadow: 0 2px 8px -4px oklch(0% 0 0 / .45); }
-@media (pointer: coarse) { .board-play-zoom .vtt-btn { width: 2.75rem; min-width: 2.75rem; height: 2.75rem; } }
-.board-play-help { position: absolute; left: 50%; top: .8rem; transform: translateX(-50%); z-index: 33; display: flex; align-items: center; gap: .7rem; width: min(92vw, 30rem); max-width: calc(100% - 2rem); box-sizing: border-box; margin: 0; padding: .45rem .5rem .45rem .9rem; border-radius: 10px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .5); font: .88rem var(--ui); }
-.board-play-help button { min-height: 2rem; padding: 0 .7rem; border-radius: 7px; border: 1px solid var(--hair); background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
-/* The dialogs a table opens from Play (the grid, a token's settings, the
-   token maker) lie over it. */
 .board-export { z-index: 45; }
 /* While a token is selected on the board Excalidraw has no handles for it
    (board/tokenGuard.ts): its line about leaving a crop is not said. */
@@ -80,19 +63,9 @@
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .board-play-bar { flex-wrap: nowrap; }
   .board-play-title { flex: 1 1 auto; font-size: .95rem; }
-  .board-play-help { top: auto; bottom: 1rem; }
-  .board-play-help span { flex: 1 1 auto; }
-  .board-play .board-move-notice { bottom: 5.5rem; }
 }
-.board-play-count { color: var(--ink-3); font: .75rem var(--ui); white-space: nowrap; }
 .board-edit-balloon .board-edit-btn, .board-edit-balloon .board-edit-check, .board-edit-done { display: inline-flex; align-items: center; gap: .3rem; }
 .board-edit-balloon .vtt-ico, .board-edit-done .vtt-ico { width: 15px; height: 15px; }
-/* While Play is open the board under it is not drawn at all: nothing of
-   Excalidraw (its phone toolbar is fixed to the window) shows over the table. */
-.board-main[data-playing] > .board-canvas { visibility: hidden; }
-/* Excalidraw's own buttons set themselves visible again (its narrow
-   layout's undo, copy, delete row showed through the stage in a split). */
-.board-main[data-playing] > .board-canvas * { visibility: hidden !important; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .board-play-title { flex: 1 1 0; min-width: 0; }
   .board-play-acts { flex-wrap: nowrap; }
@@ -101,22 +74,11 @@
    over the scene's bar and the map (the QA's m1): not shown there. */
 .board-root:has(> .board-table-bar) .board-canvas .excalidraw .HintViewer { display: none; }
 /* A door's button keeps its round size wherever it is mounted (the window's
-   touch rule gives every button 44 px of height, which made Play's ovals). */
+   touch rule gives every button 44 px of height, which made ovals). */
 .board-door { min-width: 0; min-height: 0; box-sizing: border-box; }
-@media (pointer: coarse) { .board-play .board-door { min-height: 0 !important; } }
-/* In Play the stage decides what a press hits — a token first, then a door
-   (board/playHit.ts; the gate's D1): the buttons stay, for the keyboard. */
-.board-play .board-door { pointer-events: none; }
-/* On a phone the pause is said at the top, under Play's bar: the token's
-   sheet at the foot never hides it. */
-@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  .board-play-stage { order: 2; }
-  .board-play-paused { order: 1; border-top: 0; border-bottom: 1px solid var(--ink-3); }
-}
 
-/* The table's bar (the gate's D5): one row docked above the board's canvas
-   and Play's stage alike, the same height in both modes, never wrapping
-   (playBar.tsx picks words, icons, or four and "Mais" by the pane's width). */
+/* The table's bar (the gate's D5): one row docked above the board's canvas,
+   never wrapping (playBar.tsx puts what does not fit behind "Mais"). */
 .board-table-bar { position: relative; z-index: 34; flex: none; height: 2.75rem; box-sizing: border-box; padding: 0 .6rem; gap: .35rem; }
 .board-table-bar .board-play-title { flex: 0 1 auto; min-width: 4rem; font-size: .98rem; }
 .board-table-bar .board-play-scenes .tbar-btn.is-chip { max-width: 14rem; }
@@ -125,21 +87,8 @@
 .board-table-bar.is-prepare .vtt-btn { min-height: 2rem; }
 @media (pointer: coarse) { .board-table-bar { height: 3.4rem; } }
 .vtt-menu-sep { margin: .25rem .2rem; border: 0; border-top: 1px solid var(--hair); }
-/* A player on a phone: the bar floats over the stage's top right, the map
-   starts under the tabs (the gate's D9); the tab already names the board. */
-.board-table-bar.is-play.is-player.is-phone { position: absolute; top: .4rem; right: .4rem; height: auto; padding: 0; border: 0; background: none; }
-.board-table-bar.is-play.is-player.is-phone :is(.board-play-title, .board-play-spacer, .board-play-scenes) { display: none; }
-.board-table-bar.is-play.is-player.is-phone .vtt-btn { box-shadow: 0 2px 10px -4px oklch(0% 0 0 / .5); }
-.board-play.is-player.is-phone .board-play-paused { padding-right: 10rem; }
-/* The board's selected token: the accent's 2 px circle, as in Play (D19). */
+/* The board's selected token: the accent's 2 px circle (D19). */
 .board-token-ring { position: absolute; left: 0; top: 0; z-index: 5; border-radius: 50%; border: 2px solid var(--seal); box-shadow: 0 0 0 2px color-mix(in oklch, var(--paper) 80%, transparent); pointer-events: none; will-change: transform; }
-.board-table-bar.is-play.is-player.is-phone .vtt-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
-/* While Play is open the board's own panel and ring for the same token are not drawn (Play has its own). */
-.board-main[data-playing] > :is(.board-token-panel, .board-token-ring) { display: none; }
-/* The game master's token view in Jogar (2026-11-18): the board's chip,
-   "Vendo como Bia · Ver tudo", drawn over the stage at its top. */
-.board-play-vision { position: absolute; inset: 0; z-index: 32; pointer-events: none; }
-.board-play-vision .board-vision-view { --edit-top: .6rem; }
 /* On a phone "Vendo como" keeps whose view it is (the real round of
    2026-11-18: "Nenhum fantasma · Ver tudo" and no name): the title stays
    on the bar beside "Ver tudo", "Vendo como" gives way first, the token's
@@ -153,8 +102,8 @@
 }
 
 /* The map picture's guard (ADR 0121 item 9, the gate's B1, mapPicture.tsx):
-   its question over Preparar and Jogar alike, and the chip that stays in
-   Preparar while the players can still open a scene's map picture. */
+   its question, and the chip that stays while the players can still open a
+   scene's map picture. */
 .board-map-guard-ask, .board-map-guard-chip { position: absolute; z-index: 45; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .6rem; padding: .55rem .75rem; border-radius: 10px; border: 1px solid color-mix(in oklch, var(--seal) 40%, var(--ink-3)); background: var(--paper); color: var(--ink); font: .84rem/1.35 var(--ui); box-shadow: 0 10px 30px -12px oklch(0% 0 0 / .5); }
 .board-map-guard-ask { left: 50%; bottom: 1rem; transform: translateX(-50%); width: min(40rem, calc(100% - 1.5rem)); background: var(--seal-wash); }
 .board-map-guard-acts { display: flex; gap: .4rem; margin-left: auto; }

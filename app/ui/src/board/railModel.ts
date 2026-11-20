@@ -10,8 +10,9 @@
 // roving focus of a vertical toolbar, and the phone's bottom bar (the
 // first that fit, the rest behind ⋯ in the same order).
 //
-// The rail grows behind a switch until Jogar is removed (step R7): this
-// window's choice, kept in this browser only, off until it is turned on.
+// The rail is the board's at a table since Jogar was removed (step R7): the
+// switch it grew behind is gone, and an "off" this browser kept from it is
+// ignored (`verso.board.rail` is no longer read).
 
 /** The modes, in the rail's order (ADR 0124 item 1). */
 export const MODES = ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "light", "sound"] as const;
@@ -189,8 +190,6 @@ export function phoneBar<T>(items: readonly T[], width: number, divider = 0, sid
   return { row: items.slice(0, n), rest: items.slice(n) };
 }
 
-/** The switch the rail grows behind (until step R7): this browser's. */
-export const RAIL_KEY = "verso.board.rail";
 /** The mode this browser last used on a board, by the board's path. */
 const MODE_KEY = (path: string): string => `verso.board.rail.mode:${path}`;
 
@@ -201,24 +200,6 @@ const store = (): Storage | null => {
     return null;
   }
 };
-
-/** Whether this browser shows the rail (off until turned on). */
-export function railOn(): boolean {
-  try {
-    return store()?.getItem(RAIL_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function setRailOn(on: boolean): void {
-  try {
-    if (on) store()?.setItem(RAIL_KEY, "1");
-    else store()?.removeItem(RAIL_KEY);
-  } catch {
-    // A browser that keeps nothing: the switch lasts this page.
-  }
-}
 
 export function rememberedMode(path: string): string | null {
   try {

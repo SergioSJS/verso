@@ -153,12 +153,11 @@ type BarSwitch = { on: boolean; toggle: () => void };
 export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch | null; seen: BarSwitch | null; fog: BarSwitch | null; ruler: BarSwitch | null; tools: readonly BarTool[] };
 
 /** A tool of the bar opened from Play (it comes back to Play when closed). */
-export type PlayTool = "ruler" | "walls" | "fog" | "grid";
 
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "chip" | "viewing" | "fogMode" | "again" | "sees" | "veil" | "restart">; tool: (id: PlayTool, then?: () => void, scene?: string) => void };
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -693,7 +692,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // whichever way it was opened; one opened from Play comes back to Play.
   const extraTools: BarTool[] = tp.tool ? [tp.tool] : [];
   useEffect(() => setTpOn(tp.tool?.on === true), [tp.tool?.on]);
-  const one = useOneTool([
+  useOneTool([
     { id: "ruler", on: ruling, close: () => (setRuling(false), setMine(null)) },
     { id: "walls", on: walls.verb?.on === true, close: () => walls.verb?.toggle() },
     { id: "fog", on: fog.verb?.on === true, close: () => fog.verb?.toggle() },
@@ -709,19 +708,6 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     root.classList.toggle("is-table-tool", tableTool);
     return () => root.classList.remove("is-table-tool");
   }, [ready, tableTool]);
-  const toolFromPlay = (id: PlayTool, then?: () => void, scene?: string): void => {
-    // The grid aligner opened from Jogar: on the board, back to Jogar after.
-    if (id === "grid") {
-      if (!scene) return;
-      if (then) one.back(id, then);
-      align.open(scene, "bar");
-      return;
-    }
-    const t = id === "ruler" ? ruler : id === "walls" ? walls.verb : fog.verb;
-    if (!t) return;
-    if (then) one.back(id, then);
-    if (!t.on) t.toggle();
-  };
   // A wheel and two fingers over a tool's layer move the board (boardNav.ts).
   useEffect(() => {
     const root = canvas.current?.closest<HTMLElement>(".excalidraw");
@@ -898,13 +884,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), vision: (ctx, v, dpr) => visionDraw.current?.(ctx, v, dpr), seeing: { chip: vision.chip, viewing: vision.viewing, fogMode: vision.fogMode, again: vision.again, sees: vision.sees, veil: vision.veil, restart: vision.restart }, editing: () => {
-      if (walls.verb?.on) walls.verb.toggle();
-      if (fog.verb?.on) fog.verb.toggle();
-      if (ruling) toggleRuler();
-      if (tp.tool?.on) tp.tool.toggle();
-      if (align.on) align.close();
-    }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }), tool: toolFromPlay },
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
   };
 }
 

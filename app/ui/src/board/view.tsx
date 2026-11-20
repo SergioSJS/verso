@@ -46,7 +46,7 @@ import { useScenes } from "./sceneLayer";
 import { useBorn, useHiddenUi } from "./hiddenLayer";
 import { useTokens } from "./tokenLayer";
 import { useSceneCopy } from "./sceneCopyLayer";
-import { usePlay } from "./playLayer";
+import { tvOf, useTable } from "./tableLayer";
 import { tokenHomes } from "./play";
 import { useTokenGuard } from "./tokenGuard";
 import { useRailState } from "./railState";
@@ -623,7 +623,9 @@ function Board({
   const { freeEdges, orbitOnCards, looseFresh, liftDrawn } = useSceneFixes(own, loose);
   // A token and a map card are never entered nor resized (ADR 0121 P0-1).
   const rail = useRailState();
-  const guard = useTokenGuard({ api, host, runs: !readOnly && asReader === null && (host.tokens?.master() ?? true) && !rail.on, container });
+  // On the rail every window's Desenho locks the tokens and a scene's map
+  // (Travar, decided 2026-11-19): the guard treats them as a player's.
+  const guard = useTokenGuard({ api, host, runs: false, container });
   const guardRef = useRef(guard);
   guardRef.current = guard;
 
@@ -994,7 +996,7 @@ function Board({
     open: (id, aside) => {
       const e = byId(id) ?? revealed.find((r) => r.id === id);
       if (e) openNode(e, aside);
-      if (e && rail.on && rail.mode === "notes") api.current?.updateScene({ appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.NEVER });
+      if (e && rail.mode === "notes") api.current?.updateScene({ appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: CaptureUpdateAction.NEVER });
     },
     move: mapAct.movePin,
   };
@@ -1005,11 +1007,11 @@ function Board({
   const reader = readerActions({ api, host, doc, flush: () => flushRef.current(), own, restored, rekey: () => void (workKey.current = ""), remeasure: remeasureWhenFontsIn, asReader, setAsReader, reading, notABoard: s.notABoard });
   const toggleReader = reader.toggle;
   const secretIds = reader.secretIds;
-  const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container, railed: rail.on });
+  const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container, railed: true });
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
-  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick, watch, view: liveRef, phone, container, hud: rail.on && rail.mode === "tokens" ? rail.hud : undefined });
+  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick, watch, view: liveRef, phone, container, hud: rail.mode === "tokens" ? rail.hud : undefined });
   const copied = useSceneCopy({ api, container, lang: host.lang, touched });
-  const play = usePlay({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, tick, live: liveRef, phone, container, touched, sp: scenes.play, panelFor: tok.panelFor, watch, rail, notes: notesActs({ api: api as never, host, center, add, maps: mapAct as never }) });
+  const play = useTable({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, live: liveRef, phone, container, touched, sp: scenes.play, watch, rail, notes: notesActs({ api: api as never, host, center, add, maps: mapAct as never }) });
   const mapTools = (
     <>
     <MapTools
@@ -1028,7 +1030,6 @@ function Board({
     {scenes.tools}
     {hid.tools}
     {tok.tools}
-    {play.tools}
     </>
   );
   const mapsPanel = (
@@ -1248,7 +1249,7 @@ function Board({
       }}
     >
       {play.bar}
-      <div className="board-main" data-playing={play.playing ? "" : undefined}>
+      <div className="board-main">
         <div
           className="board-canvas"
           // Excalidraw offers a link editor for any embeddable selected; a
@@ -1324,7 +1325,7 @@ function Board({
             onDuplicate={copied.onDuplicate as never}
             onPointerUpdate={host.room ? (p) => host.room?.pointer(p.pointer.x, p.pointer.y, p.pointer.tool, p.button) : undefined}
             theme={dark ? "dark" : "light"}
-            viewModeEnabled={(readOnly && !annotating) || asReader !== null}
+            viewModeEnabled={(readOnly && !annotating) || asReader !== null || tvOf() !== null /* the TV edits nothing (R6) */}
             langCode={host.lang.toLowerCase().startsWith("pt") ? "pt-BR" : "en"}
             validateEmbeddable={(link: string) => link === MARKER}
             onLinkOpen={(element, event) => {

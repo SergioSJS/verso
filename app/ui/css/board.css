@@ -2,9 +2,8 @@
 .leaf.board-face .sheet { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .leaf.board-face .flags:empty { display: none; }
 /* The leaf's notice ("Você só lê esta pasta.") on a board: off the pane's
-   edge; in Play, not said (she moves her token there; the gate's D9). */
+   edge. */
 .leaf.board-face .flags { padding: 0 .75rem; }
-.leaf.board-face:has(.board-play) .flags { display: none; }
 /* The board's own layers stay inside it: a phone's side drawer is over the board, tools and all. */
 .board-host { flex: 1; min-height: 0; display: flex; flex-direction: column; isolation: isolate; }
 .board-host[hidden] { display: none; }

@@ -36,8 +36,9 @@ export async function lensPage(token: string, start: (board: string | null) => P
   if (!v) return ended();
   document.documentElement.dataset.host = "server";
   document.documentElement.dataset.visitor = "lens";
-  // The player window (ADR 0121 T7b'): the address names a board; the page
-  // shows that board's scene on a screen of its own and follows the room.
+  // The player window (ADR 0121 T7b'; ADR 0124 R6): the address names a
+  // board; the page shows that board as she is served it, on a screen of its
+  // own, and follows the room (board/tvLayer.tsx).
   const windowed = playWindowOf(location.hash);
   if (windowed) {
     document.documentElement.dataset.playWindow = "1";
@@ -46,8 +47,8 @@ export async function lensPage(token: string, start: (board: string | null) => P
   }
   startVisitorBridge(token, ended, "/v", windowed !== null);
   addEventListener("verso:role", (e) => (document.documentElement.dataset.role = (e as CustomEvent<string | null>).detail ?? ""));
-  // On a TV the banner would stay over the scene: the window says whose eyes
-  // these are in its own bar.
+  // On a TV the banner would stay over the board: the window says whose eyes
+  // these are in its own corner.
   if (!windowed) addEventListener("verso:folder-shown", () => notice(ps.lensBanner(v.name), "info", true), { once: true });
   await start(windowed?.board ?? null);
 }

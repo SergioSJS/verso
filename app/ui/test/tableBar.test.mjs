@@ -1,8 +1,9 @@
 // The table bar's order and its tools (the maintainer, 2026-11-18: icons
 // only, grouped; the tools one at a time), and the board's pinch through a
-// tool's layer, the parts with no DOM: the groups always in the order mode,
-// tools, switches, session; a short row keeps the first icons and puts the
-// rest behind ⋯ in the same order, never the mode; a divider where a group
+// tool's layer, the parts with no DOM: the groups always in the order
+// switches, session (the modes and their tools are the rail's since Jogar
+// went, ADR 0124 R7); a short row keeps the first icons and puts the
+// rest behind ⋯ in the same order; a divider where a group
 // starts; opening a tool closes every other one; a pinch keeps the board
 // point under the fingers and is held to Excalidraw's zoom range.
 
@@ -25,25 +26,22 @@ const nav = await import("./.bundles/tableBar/boardNav.mjs");
 
 const e = (id, group) => ({ id, group, label: id, run: () => undefined, testId: id });
 // Given out of order, as a caller might push them.
-const ALL = [e("bring", "session"), e("ruler", "tools"), e("play", "mode"), e("pause", "toggles"), e("walls", "tools"), e("prepare", "mode"), e("seen", "toggles"), e("window", "session")];
+const ALL = [e("bring", "session"), e("fogMode", "toggles"), e("undo", "session"), e("pause", "toggles"), e("seen", "toggles"), e("window", "session")];
 
 describe("the table bar's order", () => {
-  test("groups in the order mode, tools, switches, session; within a group as given", () => {
-    assert.deepEqual(m.ordered(ALL).map((x) => x.id), ["play", "prepare", "ruler", "walls", "pause", "seen", "bring", "window"]);
+  test("groups in the order switches, session; within a group as given", () => {
+    assert.deepEqual(m.ordered(ALL).map((x) => x.id), ["fogMode", "pause", "seen", "bring", "undo", "window"]);
   });
   test("a short row keeps the first icons; the rest go behind ⋯ in the same order", () => {
-    const { row, rest } = m.split(ALL, 5);
-    assert.deepEqual(row.map((x) => x.id), ["play", "prepare", "ruler", "walls", "pause"]);
-    assert.deepEqual(rest.map((x) => x.id), ["seen", "bring", "window"]);
+    const { row, rest } = m.split(ALL, 4);
+    assert.deepEqual(row.map((x) => x.id), ["fogMode", "pause", "seen", "bring"]);
+    assert.deepEqual(rest.map((x) => x.id), ["undo", "window"]);
     assert.deepEqual(m.split(ALL, Infinity).rest, []);
-  });
-  test("the mode is never put away", () => {
-    assert.deepEqual(m.split(ALL, 0).row.map((x) => x.id), ["play", "prepare"]);
-    assert.deepEqual(m.split(ALL, 1).row.map((x) => x.id), ["play", "prepare"]);
+    assert.deepEqual(m.split(ALL, 0).row, []);
   });
   test("a divider before each group that follows another", () => {
-    assert.deepEqual([...m.dividers(m.ordered(ALL))], ["ruler", "pause", "bring"]);
-    assert.deepEqual([...m.dividers([e("a", "tools"), e("b", "tools")])], []);
+    assert.deepEqual([...m.dividers(m.ordered(ALL))], ["bring"]);
+    assert.deepEqual([...m.dividers([e("a", "session"), e("b", "session")])], []);
   });
   test("an icon put away becomes an item with its name and state", () => {
     const it = m.asItem({ ...e("seen", "toggles"), pressed: true, desc: "d" });

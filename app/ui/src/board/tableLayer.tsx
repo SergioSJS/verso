@@ -1,0 +1,583 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The table on the board (ADR 0121 item 13; ADR 0124, one board for
+// everyone since Jogar was removed, step R7): the mode rail and its modes
+// (`railLayer.tsx`), the top bar (the scene chip, where they are, the
+// switches, Desfazer · Trazer todos aqui · Janela do jogador · ⋯), Jogar's
+// pieces on the board (`railPlay.tsx`), and "Trazer todos aqui": the game
+// master's act that moves every viewer's camera to a rectangle, and what a
+// viewer does when it comes — her window asks first and moves after 5 s
+// with no "Não"; the camera glides there (jumps, with reduced motion),
+// waits for a drag in progress, announces it politely without naming the
+// place, and keeps "Voltar para onde eu estava". What is sent is a
+// rectangle and a number, never an element's id; the server relays it only
+// from the game master (`presence.rs`).
+//
+// The player window (`/v/`, ADR 0121 T7b'; ADR 0124 R6, the TV) is this
+// board as the chosen player is served it: read-only, in Tokens mode with no
+// rail (the canvas pans and zooms, nothing is selected or moved), full
+// screen with F, and it follows "Trazer todos aqui" at once, with no
+// question and no way back (`tvLayer.tsx`). The board (`view.tsx`) only
+// places what this returns.
+
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { isHidden } from "./hidden";
+import { type El } from "./model";
+import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, distinctNames, meets, playScenes, rectOf, sceneNear } from "./play";
+import { type ScenesPlay } from "./sceneLayer";
+import { PlayBar } from "./playBar";
+import { type Box } from "./scene";
+import { type Watch } from "./mapsView";
+import { ask } from "../dialog";
+import { type PlayStrings, playStrings } from "./playStrings";
+import { type ViewNow } from "./sceneDraw";
+import { MoveNotice } from "./moveNotice";
+import { BoardIcon, ICO } from "./tools";
+import { type BoardHost, type BoardVerb } from "./types";
+import { useMoves } from "./useMoves";
+import { useUndo } from "./useUndo";
+import { nodeData } from "./model";
+import { sceneOf } from "./scene";
+import { visionOf } from "./vision";
+import { visionStrings } from "./visionStrings";
+import { turnVisionOn } from "./visionQuick";
+import { type Land, useWhere } from "./useWhere";
+import { useTeleportFollow } from "./teleportFollow";
+import { addTokenFromPicker } from "./playAdd";
+import { guardedOf, useMapGuard } from "./mapPicture";
+import { Ico } from "./vttUi";
+import { PLAYERS } from "./fog";
+import { type RailState } from "./railState";
+import { useRail } from "./railLayer";
+import { useRailPlay } from "./railPlay";
+import { type NotesActs } from "./railNotes";
+import { railStrings } from "./railStrings";
+import { askLeft, PING } from "./ping";
+import { type MenuItem } from "./barModel";
+import { TvChrome, tvOf } from "./tvLayer";
+
+export { tvOf };
+
+type Deps = {
+  api: RefObject<ExcalidrawImperativeAPI | null>;
+  host: BoardHost;
+  writable: boolean;
+  selected: El | undefined;
+  elements: readonly El[];
+  live: RefObject<ViewNow>;
+  phone: boolean;
+  /** The board's own element: its keys move a selected token (T10). */
+  container?: RefObject<HTMLDivElement | null>;
+  /** Set when the person changed the board: what the board then saves. */
+  touched?: { current: boolean };
+  /** What the scenes give the table (doors, quick fog, the grid's aligner,
+   *  token vision, the editors). */
+  sp?: ScenesPlay;
+  /** The board's view as it moves: the bar names the scene nearest its middle. */
+  watch?: Watch;
+  /** The mode rail's state (ADR 0124), the board's. */
+  rail: RailState;
+  /** Notas mode's acts (R8), the board's. */
+  notes?: NotesActs | undefined;
+};
+
+/** Excalidraw's own zoom range. */
+const BOARD_ZOOM: [number, number] = [0.1, 30];
+/** How long a glide takes, and how long a viewer's drag is waited for. */
+const GLIDE_MS = 380;
+const WAIT_MS = 5000;
+
+const reduced = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The camera that shows `rect` in Excalidraw: its zoom held to its range. */
+function boardCamera(rect: { x: number; y: number; width: number; height: number }, w: number, h: number): Cam {
+  const c = cameraAt(rect, w, h);
+  const zoom = Math.min(BOARD_ZOOM[1], Math.max(BOARD_ZOOM[0], c.zoom));
+  return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
+}
+
+export function useTable({ api, host, writable, selected, elements, live, phone, container, touched, sp, watch, rail, notes }: Deps): { panel: JSX.Element | null; verbs: () => BoardVerb[]; bar: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null } {
+  const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
+  const rs = useMemo(() => railStrings(host.lang), [host.lang]);
+  const tv = useMemo(tvOf, []);
+  // The player window is never the game master's: whatever the board holds, a hidden thing is not drawn.
+  const master = !tv && writable && (host.tokens?.master() ?? false);
+  const scenes = useMemo(() => playScenes(elements, host.lang, host.strings), [elements, host.lang, host.strings]);
+  // Tokens moved by keys and drops, and the scene's pause (ADR 0121 T10):
+  // the player window moves nothing.
+  const mv = useMoves({ api, host, scenes, elements, master, container: tv ? undefined : container, touched });
+  // ⌘Z: the board's steps and this window's own moves, one order (the decision of 2026-11-19).
+  const undo = useUndo({ api, container: tv ? undefined : container, mv, master });
+  const glide = useRef(0);
+  // Where this viewer was before the game master moved them: the way back.
+  const before = useRef<Cam | null>(null);
+  const [moved, setMoved] = useState(false);
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
+  // Where a call or a "go there" lands (set by useRailPlay, below).
+  const railLanding = useRef<((id: string, at: Land) => void) | null>(null);
+
+  const stop = (): void => {
+    if (glide.current) window.cancelAnimationFrame(glide.current);
+    glide.current = 0;
+  };
+  /** Move a camera from one place to another: at once with reduced motion. */
+  const run = (from: Cam, to: Cam, apply: (c: Cam) => void): void => {
+    stop();
+    if (reduced()) {
+      apply(to);
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now: number): void => {
+      const t = (now - t0) / GLIDE_MS;
+      apply(between(from, to, t));
+      glide.current = t < 1 ? window.requestAnimationFrame(step) : 0;
+    };
+    glide.current = window.requestAnimationFrame(step);
+  };
+  useEffect(() => stop, []);
+
+  const boardCam = (): Cam => {
+    const s = api.current?.getAppState();
+    return { scrollX: s?.scrollX ?? 0, scrollY: s?.scrollY ?? 0, zoom: s?.zoom?.value ?? 1 };
+  };
+  const setBoard = (c: Cam): void => {
+    // The view is set on purpose (a bring, a landing): the board no longer
+    // fits itself to its pane when the pane settles.
+    if (touched) touched.current = true;
+    api.current?.updateScene({ appState: { scrollX: c.scrollX, scrollY: c.scrollY, zoom: { value: c.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+  const viewBox = (): Box | null => {
+    const v = live.current;
+    return v && v.width > 0 ? rectOf(v, v.width, v.height) : null;
+  };
+
+  // Bring everyone here: the rectangle of what this window shows (or of the
+  // one thing selected on the board), told to the room.
+  const canBring = master && host.room !== undefined;
+  const bring = (): void => {
+    if (!canBring) return;
+    const view = viewBox();
+    if (!view) return;
+    // A selected element that is hidden is never the place: where it is would be told.
+    const picked = selected && !selected.isDeleted ? selected : null;
+    const rect = bringTarget(view, picked ? { x: picked.x, y: picked.y, width: picked.width, height: picked.height } : null, picked ? isHidden(picked) : false);
+    bringAll(rect);
+  };
+  /** Everyone's view to `rect` (Juntar, decided 2026-11-19): the room's
+   *  viewers of this board (the TV too), and every player who is elsewhere,
+   *  called to the scene the place lies on — her window asks her first and
+   *  lands where he called her (play/where.ts). */
+  const bringAll = (rect: Box): void => {
+    host.room?.bring([rect.x, rect.y, rect.width, rect.height]);
+    host.status(ps.brought);
+    const w = host.where;
+    if (!w || !w.runs()) return;
+    const mid = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    // The scene the place lies on, else the one nearest it (the chip's).
+    const sc = scenesRef.current.filter((x) => mid.x >= x.box.x && mid.y >= x.box.y && mid.x <= x.box.x + x.box.width && mid.y <= x.box.y + x.box.height).sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height)[0] ?? sceneNear(scenesRef.current, rect);
+    const away = (w.people() ?? []).filter((p) => p.board !== w.board()).map((p) => p.by_id);
+    if (!sc || away.length === 0) return;
+    void w.summon(sc.id, away, [rect.x, rect.y, rect.width, rect.height]).then((r) => host.status(r ? `${ps.brought} ${rs.called(r.reached)}` : rs.callFailed));
+  };
+
+  // "Trazer todos aqui" (ADR 0124, Juntar decided 2026-11-19): a player's
+  // window asks first, and moves after 5 s with no "Não"; the player
+  // window (the TV) always follows, with no question.
+  const [asking, setAsking] = useState<{ who: string; started: number; go: () => void; left: number } | null>(null);
+  useEffect(() => {
+    if (!asking) return;
+    const t = window.setInterval(() => {
+      const left = askLeft(asking.started, performance.now());
+      if (left > 0) return setAsking((a) => (a && a.left !== left ? { ...a, left } : a));
+      window.clearInterval(t);
+      setAsking(null);
+      asking.go();
+    }, 200);
+    return () => window.clearInterval(t);
+  }, [asking?.started]);
+  // What a viewer does when the game master brings everyone to `rect`.
+  const arrive = (rect: Box, who = ""): void => {
+    if (tv) {
+      // The TV goes to the place when it lies on a scene it is served.
+      if (scenesRef.current.some((s) => meets(rect, s.box))) arriveNow(rect);
+      return;
+    }
+    if (!master) {
+      setAsking({ who, started: performance.now(), left: PING.askMs / 1000, go: () => arriveNow(rect) });
+      return;
+    }
+    arriveNow(rect);
+  };
+  const arriveNow = (rect: Box): void => {
+    // The TV has no way back: nobody stands at it to press it.
+    if (!tv) {
+      if (!before.current) before.current = boardCam();
+      setMoved(true);
+    }
+    const go = (): void => {
+      const v = live.current;
+      if (!v || v.width <= 0) return;
+      run(boardCam(), boardCamera(rect, v.width, v.height), setBoard);
+    };
+    // A drag in progress is not dropped by the camera (N-M10): the move waits.
+    const began = performance.now();
+    const wait = (): void => {
+      if (busy(api.current?.getAppState() as never) && performance.now() - began < WAIT_MS) window.setTimeout(wait, 150);
+      else go();
+    };
+    wait();
+  };
+  const arriveRef = useRef(arrive);
+  arriveRef.current = arrive;
+
+  useEffect(() => {
+    const room = host.room;
+    if (!room) return;
+    const seen = new Map<string, number>();
+    // A bring already in the presence when this window comes is old.
+    for (const [id, p] of room.people()) if (p.bring) seen.set(id, p.bring.n);
+    return room.watchPeople(() => {
+      for (const [id, p] of room.people()) {
+        const b = p.bring;
+        if (!b || seen.get(id) === b.n) continue;
+        seen.set(id, b.n);
+        arriveRef.current({ x: b.rect[0], y: b.rect[1], width: b.rect[2], height: b.rect[3] }, p.username);
+      }
+    });
+  }, [host.room]);
+
+  const back = (): void => {
+    // A glide still under way would carry the camera on to the place after it was sent back.
+    stop();
+    const b = before.current;
+    before.current = null;
+    setMoved(false);
+    if (b) run(boardCam(), b, setBoard);
+  };
+  const dismiss = (): void => {
+    before.current = null;
+    setMoved(false);
+  };
+
+  // The player window (T7b'): the game master of a table on a server opens
+  // the scene in view as a chosen player sees it, on a screen of its own.
+  const playerWindow = master && host.tokens?.playWindow?.can() ? host.tokens.playWindow : undefined;
+  const openWindow = (testId: string): void => {
+    if (!playerWindow) return;
+    const scene = sceneNear(scenesRef.current, viewBox());
+    const r = document.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
+    playerWindow.open({ x: r ? r.left : 40, y: r ? r.bottom : 80 }, scene?.id ?? null);
+  };
+
+  // The game master pauses the scene in view.
+  const near = mv.canPause && !tv ? sceneNear(scenesRef.current, viewBox()) : null;
+  const nearPaused = near ? mv.paused.has(near.id) : false;
+  const togglePause = (): void => {
+    const sc = sceneNear(scenesRef.current, viewBox());
+    if (sc) mv.togglePause(sc);
+  };
+  const pausedNames = scenes.filter((x) => mv.paused.has(x.id)).map((x) => x.name);
+
+  // Where everyone is (ADR 0121 item 13): this window says where it plays;
+  // a call or the game master's "go there" moves the board there.
+  const landAt = (id: string | null, at: Land): void => {
+    if (railLanding.current && !tv && id !== null) railLanding.current(id, at);
+  };
+  // The board's scene the bar names: the one nearest the view's middle.
+  const [nearId, setNearId] = useState<string | null>(null);
+  useEffect(() => (watch ? watch((v) => setNearId(sceneNear(scenesRef.current, v.width > 0 ? rectOf(v, v.width, v.height) : null)?.id ?? null)) : undefined), [watch]);
+  const looking = (scenes.find((x) => x.id === nearId) ?? scenes[0])?.id ?? null;
+  const wh = useWhere({ host, scenes, elements, open: null, looking, master, windowed: tv !== null, movable: mv.movable, land: landAt, view: viewBox, container, railed: true });
+  const player = !tv && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true && host.pause.solo?.() !== true;
+
+  const toScene = (id: string): void => {
+    const sc = scenesRef.current.find((x) => x.id === id);
+    const v = live.current;
+    if (!sc || !v || v.width <= 0) return;
+    setNearId(id);
+    run(boardCam(), boardCamera(sc.box, v.width, v.height), setBoard);
+  };
+
+  // The outline's scenes: each glides the board there.
+  const panel =
+    scenes.length > 0 && !tv ? (
+      <section className="board-play-panel" data-testid="board-play-panel">
+        <h3>{ps.scenes}</h3>
+        <ul aria-label={ps.scenes}>
+          {scenes.map((s) => (
+            <li key={s.id}>
+              <button type="button" className="board-outline-item" onClick={() => toScene(s.id)} data-scene-row={s.id}>
+                {rs.sceneGo(s.name)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
+
+  // A teleported token takes the view with it (ADR 0121 item 21, T14): the
+  // board's view goes there, for the token this window moved.
+  const centredOn = (b: Box, zoom: number, w: number, h: number): Cam => ({ zoom, scrollX: w / (2 * zoom) - (b.x + b.width / 2), scrollY: h / (2 * zoom) - (b.y + b.height / 2) });
+  // His view "Seeing as" a token follows it as hers does (2026-11-18).
+  const seeingAs = master && sp?.seeing.viewing ? (sp.seeing.sees?.token ?? selected?.id ?? null) : null;
+  const followNote = useTeleportFollow({
+    elements,
+    scenes,
+    looking,
+    master,
+    windowed: tv !== null,
+    movable: mv.movable,
+    lastMoved: mv.lastMoved,
+    selected: selected?.id ?? null,
+    seeingAs,
+    lang: host.lang,
+    toBox: (box) => {
+      const v = live.current;
+      if (v && v.width > 0) run(boardCam(), centredOn(box, v.zoom, v.width, v.height), setBoard);
+    },
+  });
+
+  const barScene = scenes.find((x) => x.id === nearId) ?? scenes[0];
+  const revealAll = (id: string): void => {
+    void ask(ps.fogRevealAsk, { yes: ps.fogRevealYes, no: ps.cancel }).then((yes) => {
+      if (yes) sp?.fog?.all(id, "reveal");
+    });
+  };
+  // The pause is one switch: its name stays, its icon pressed says it (2026-11-18).
+  const pauseOf = (sc: PlayScene): { on: boolean; run: () => void; label: string; title: string } | undefined => {
+    if (!mv.canPause || tv) return undefined;
+    const on = mv.paused.has(sc.id);
+    return { on, run: () => mv.togglePause(sc), label: mv.ms.pause, title: on ? mv.ms.resumeTitle : mv.ms.pauseTitle };
+  };
+  const scenesShort = distinctNames(scenes);
+  // Token vision behind ⋯: the quick switch.
+  const vsw = visionStrings(host.lang);
+  const restOf = (id: string): Record<string, unknown> | undefined => {
+    const f = elements.find((e) => e.id === id && !e.isDeleted);
+    return f ? sceneOf(nodeData(f), host.lang)?.rest : undefined;
+  };
+  const hasVision = (id: string): boolean => {
+    const rest = restOf(id);
+    return rest !== undefined && visionOf(rest) !== null;
+  };
+  const visionOnOf = (s: PlayScene) =>
+    master && !hasVision(s.id) && scenes.length > 0
+      ? {
+          label: vsw.quickOn,
+          title: vsw.quickOnTitle,
+          run: () => {
+            const a = api.current;
+            const r = a ? turnVisionOn(a, s.id, s.box, host.lang) : null;
+            if (!r) return;
+            if (touched) touched.current = true;
+            host.status(vsw.quickDone(r.names, r.range === null ? "" : `${r.range.toLocaleString(host.lang)} ${r.unit}`.trim()));
+          },
+        }
+      : undefined;
+  // The map picture of a scene with vision or fog, kept from the players
+  // (the gate's B1): a chip while one is readable (mapPicture.tsx).
+  const sceneIds = useMemo(() => new Set(scenes.map((s) => s.id)), [scenes]);
+  const visionIds = useMemo(() => new Set(scenes.filter((s) => hasVision(s.id)).map((s) => s.id)), [scenes, elements]);
+  const guarded = useMemo(
+    () =>
+      guardedOf(
+        scenes,
+        (id) => visionIds.has(id) || (sp?.fog?.painted(id) ?? null) !== null,
+        (id) => {
+          const p = restOf(id)?.[PLAYERS];
+          return typeof p === "string" ? p : null;
+        },
+      ),
+    [scenes, elements, visionIds, sp?.fog],
+  );
+  const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, scenes: sceneIds, vision: visionIds, open: null, raised: pausedNames.length > 0 });
+  const window_ = playerWindow ? (testId: string) => ({ label: ps.windowShort, title: ps.windowTitle, run: () => openWindow(testId) }) : undefined;
+  // In a scene with vision cover-all does nothing to see (painted fog never
+  // hides sight): its exploration begun again instead, asked first (the
+  // maintainer, 2026-11-19: "não faz porra nenhuma").
+  const restartOf = (id: string): (() => void) | undefined => {
+    const r = sp?.seeing.restart;
+    if (!r || !hasVision(id)) return undefined;
+    const name = scenes.find((x) => x.id === id)?.name ?? "";
+    return () =>
+      void ask(vsw.resetAsk(name), { yes: vsw.resetYes, no: ps.cancel }).then((yes) => {
+        if (yes) r(id);
+      });
+  };
+  const fogAll = (id: string) => (sp?.fog ? { cover: () => sp.fog?.all(id, "cover"), reveal: () => revealAll(id), restart: restartOf(id) } : undefined);
+  const wallsSeen = (sw: { on: boolean; toggle: () => void } | null | undefined) => (sw ? { label: ps.wallsShown, title: ps.wallsTitle, on: sw.on, run: sw.toggle } : undefined);
+  const bringTo = canBring ? (r: Box): void => bringAll(r) : undefined;
+  // Jogar's pieces on the board (R4): her landing, Meu token, C, her lines.
+  const railActive = scenes.length > 0 && tv === null;
+  const rp = useRailPlay({
+    on: railActive,
+    player,
+    host,
+    ps,
+    rs,
+    scenes,
+    elements,
+    selected,
+    movable: mv.movable,
+    placed: mv.placed,
+    live,
+    move: (to, glides) => {
+      const v = live.current;
+      if (!v || v.width <= 0) return;
+      const zoom = Math.min(BOARD_ZOOM[1], Math.max(BOARD_ZOOM[0], to.zoom));
+      const mid = { x: v.width / (2 * to.zoom) - to.scrollX, y: v.height / (2 * to.zoom) - to.scrollY };
+      const c = { zoom, scrollX: v.width / (2 * zoom) - mid.x, scrollY: v.height / (2 * zoom) - mid.y };
+      if (glides) run(boardCam(), c, setBoard);
+      else {
+        stop();
+        setBoard(c);
+      }
+    },
+    waiting: wh.waiting,
+  });
+  railLanding.current = rp.landOn;
+  const boardAddToken = master
+    ? (sc: PlayScene): void => {
+        const v = live.current;
+        if (v && v.width > 0) addTokenFromPicker({ api, host, ps, touched, focus: () => container?.current?.querySelector<HTMLElement>(".board-tokens-mode")?.focus({ preventScroll: true }) }, sc, { scrollX: v.scrollX, scrollY: v.scrollY, zoom: v.zoom }, v.width, v.height);
+      }
+    : undefined;
+  const railed = useRail({ rail, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: false, tv: tv !== null, sp, mv, bringTo, bringHere: canBring ? bring : undefined, addToken: boardAddToken, mine: rp.mine, sheet: rp.sheet, notes });
+  // The scene chip's acts (ADR 0124 item 10), for the scene it names: bring
+  // everyone (Foundry's Activate), pause it, its grid (the aligner) and its
+  // settings — who runs the table only.
+  const sceneActs = (sc: PlayScene, runs: boolean): MenuItem[] => {
+    if (!runs || !sp) return [];
+    const out: MenuItem[] = [];
+    if (canBring) out.push({ id: "scene-bring", d: ICO.bring, label: rs.sceneBring, desc: rs.sceneBringTitle, title: rs.sceneBringTitle, run: bring, testId: "board-scene-bar-scene-bring" });
+    const pz = pauseOf(sc);
+    if (pz) out.push({ id: "scene-pause", d: ICO.pause, label: rs.scenePause, title: pz.title, run: pz.run, pressed: pz.on, testId: "board-scene-bar-scene-pause" });
+    out.push({ id: "scene-grid", d: ICO.grid, label: ps.grid, title: ps.gridTitle, run: () => sp.align(sc.id), testId: "board-scene-bar-settings" });
+    out.push({ id: "scene-settings", icon: "gear", label: rs.sceneSettings, title: rs.sceneSettingsTitle, run: () => sp.settings(sc.id), testId: "board-scene-bar-scene-settings" });
+    return out;
+  };
+  let bar: JSX.Element | null = null;
+  if (barScene && !tv && sp) {
+    const b = sp.bar(barScene.id);
+    // The scene chip, the where line, the switches, then Desfazer · Trazer
+    // todos aqui · Janela do jogador · ⋯ (ADR 0124 item 5).
+    bar = (
+      <PlayBar
+        ps={ps}
+        title={ps.title(barScene.name)}
+        scenes={scenesShort}
+        scene={barScene.id}
+        onScene={toScene}
+        testId={b.runs ? "board-scene-bar" : "board-scene-bar-player"}
+        className={`is-railed${b.runs ? "" : " is-player"}`}
+        sheet={phone}
+        undo={{ label: mv.ms.undo, title: master ? mv.ms.undoMasterTitle : mv.ms.undoTitle, run: () => undo.run(false), off: !undo.can.undo }}
+        seen={b.runs ? wallsSeen(b.seen) : undefined}
+        fogMode={b.runs && sp.seeing.fogMode ? sp.seeing.fogMode : undefined}
+        pause={pauseOf(barScene)}
+        bring={b.runs && bringTo ? { label: rs.bring, title: rs.bringTitle, run: bring } : undefined}
+        window={b.runs ? window_?.("board-scene-bar-window") : undefined}
+        visionOn={b.runs ? visionOnOf(barScene) : undefined}
+        fogAll={b.runs && master ? fogAll(barScene.id) : undefined}
+        where={b.runs ? (wh.line ?? undefined) : undefined}
+        sceneActs={sceneActs(barScene, b.runs)}
+      />
+    );
+  }
+  // The phone's sheet of the board's verbs.
+  const verbs = (): BoardVerb[] => {
+    if (scenes.length === 0 || tv) return [];
+    const out: BoardVerb[] = [];
+    if (near) out.push({ id: "pause", label: nearPaused ? mv.ms.resume : mv.ms.pause, icon: nearPaused ? ICO.resume : ICO.pause, run: togglePause });
+    if (canBring) out.push({ id: "bring", label: rs.bring, icon: ICO.bring, run: bring });
+    if (playerWindow) out.push({ id: "window", label: ps.window, icon: ICO.window, run: () => openWindow("none") });
+    return out;
+  };
+
+  // A bring's question (Juntar): Não within 5 s keeps her view.
+  const askNote = asking ? (
+    <div className="board-bring-note is-on board-bring-ask" data-testid="board-bring-ask">
+      <span role="status" aria-live="polite">
+        {rs.bringAsk(asking.who)}
+      </span>
+      <button
+        type="button"
+        title={rs.bringNoTitle}
+        onClick={() => {
+          setAsking(null);
+          host.status(rs.bringStayed);
+        }}
+        data-testid="board-bring-no"
+      >
+        {rs.bringNo} <span className="board-bring-left" data-testid="board-bring-left">{rs.bringLeft(asking.left)}</span>
+      </button>
+    </div>
+  ) : null;
+  // Moved by the game master: the way back.
+  const bringNote = tv ? null : (
+    <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
+      <span role="status" aria-live="polite" data-testid="board-bring-said">
+        {moved ? ps.moved : ""}
+      </span>
+      {moved && (
+        <>
+          <button type="button" onClick={back} data-testid="board-bring-back">
+            <Ico name="arrowLeft" />
+            {ps.back}
+          </button>
+          <button type="button" onClick={dismiss} aria-label={ps.dismiss} title={ps.dismiss} data-testid="board-bring-dismiss">
+            <Ico name="close" />
+          </button>
+        </>
+      )}
+    </div>
+  );
+  const pauseNote =
+    pausedNames.length > 0 && !tv ? (
+      <p className="board-pause-note is-railed" data-testid="board-pause-note">
+        <BoardIcon d={ICO.pause} />
+        <span>
+          {mv.canPause ? mv.ms.pausedBannerMaster : mv.ms.pausedBanner}: {pausedNames.join(", ")}
+        </span>
+      </p>
+    ) : null;
+  const dialog = (
+    <>
+      <MoveNotice said={mv.said} ms={mv.ms} testId="board-move-said" />
+      {guard.chip}
+      {guard.box}
+      {followNote}
+    </>
+  );
+  // The notes stand in one stack at the board's top, inside its canvas,
+  // under its top tools and clear of the rail's foot line and a phone's
+  // rows: the pause, a bring's or a call's question, Back, the call's
+  // notice, her own lines.
+  const layer = tv ? (
+    <>
+      {railed.layer}
+      <TvChrome ps={ps} name={tv.name} scenes={scenes} scene={tv.scene} live={live} land={(rect) => {
+        const v = live.current;
+        if (v && v.width > 0) setBoard(boardCamera(rect, v.width, v.height));
+      }} />
+    </>
+  ) : (
+    <>
+      {railed.layer}
+      <div className="board-rail-stack" data-testid="board-rail-stack">
+        {pauseNote}
+        {askNote}
+        {bringNote}
+        {wh.notice}
+        {rp.notes}
+      </div>
+    </>
+  );
+  return { panel, verbs, bar, layer, dialog };
+}

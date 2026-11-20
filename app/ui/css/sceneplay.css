@@ -1,50 +1,15 @@
-/* ---------- The play view and "Bring everyone here" (ADR 0121 item 13; T7a, T7b) ----------
-   The scene on a screen of its own over the board: a bar of buttons, then the
-   stage — the map, the grid on a canvas, the tokens — that takes the drag, the
-   wheel and the keys. Buttons are at least 44 px for a finger; the bar wraps at a
-   phone's width and the title gives way before a button does. The only animation
-   here is the arrival curtain's fade (below); the camera's glide is the script's,
-   and both are a jump with reduced motion. */
-.board-play { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font-family: var(--ui); outline: none; }
+/* ---------- The table on the board and "Trazer todos aqui" (ADR 0121 item 13;
+   ADR 0124, one board since Jogar was removed) ----------
+   The top bar's row, the pause's note, a viewer's way back, the player window.
+   The camera's glide is the script's, and a jump with reduced motion. */
 .board-play-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; padding: .4rem .6rem; border-bottom: 1px solid var(--hair); background: var(--paper); }
 .board-play-title { margin: 0; font-family: var(--display); font-size: 1.05rem; color: var(--heading-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
 .board-play-spacer { flex: 1 1 0; }
-.board-play-btn { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
-.board-play-btn svg { width: 1.2rem; height: 1.2rem; }
-.board-play-btn:hover { border-color: var(--ink-3); }
-.board-play-btn:focus-visible, .board-play-stage:focus-visible, .board-bring-note button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
-.board-play-stage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; background: var(--paper-2, var(--paper)); user-select: none; -webkit-user-select: none; }
-.board-play-stage:active { cursor: grabbing; }
-.board-play-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
-/* While a token is held, the tokens are drawn over the walls (`.board-play-walls`, z-index 1) and the doors' buttons: the held one is never under a wall's line (the gate of 2026-11-19 (d)). */
-.board-play-world.is-holding { z-index: 3; }
-.board-play-map { position: absolute; display: block; max-width: none; image-rendering: auto; object-fit: contain; }
-.board-play-blank { position: absolute; background: var(--paper); box-shadow: inset 0 0 0 2px var(--hair); }
-.board-play-grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.board-play-token { position: absolute; }
-.board-play-token.is-hidden { opacity: .45; outline: 3px dashed var(--ink-3); outline-offset: 2px; border-radius: 50%; }
-.board-play-note { margin: 0; padding: .3rem .8rem; color: var(--ink-3); font-size: .85rem; }
 .board-play-panel h3 { margin: .6rem 0 .3rem; }
 
-/* A token the viewer moves (ADR 0121 T10): it takes the pointer (the world
-   around it does not) and shows the hand; nothing animates. Its focus and
-   its drag draw no ring of their own: a focused token is the selected one,
-   marked by its square box (token.css). An outline here was in the world's
-   units, so the stage's zoom made it the thick band of the maintainer's
-   shots of 2026-11-19 (about 10 px round Ana, grid 10, while she moved).
-   The pause is said in words beside two bars, never by colour alone, on
-   the play view's foot and on the board's top. */
-.board-play-token.is-mine { pointer-events: auto; cursor: grab; touch-action: none; border-radius: 50%; }
-.board-play-token.is-mine img { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
-/* Not faded while dragged: a token with opacity is painted as a group in
-   the world's units, snapped to a whole unit before the stage's zoom, so
-   at 1800 % it was drawn up to a cell's 18 px off the place it holds (its
-   HUD and the pointer's), the gate of 2026-11-19's ring spec in both
-   engines. */
-.board-play-token.is-dragged { cursor: grabbing; }
-.board-play-token[aria-disabled="true"] { cursor: not-allowed; }
-.board-play-paused, .board-pause-note { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .45rem .8rem; border-top: 1px solid var(--ink-3); background: var(--paper); color: var(--ink); font-family: var(--ui); font-weight: 600; }
-.board-play-paused svg, .board-pause-note svg { width: 1.1rem; height: 1.1rem; flex: none; }
+/* The pause is said in words beside two bars, never by colour alone. */
+.board-pause-note { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .45rem .8rem; border-top: 1px solid var(--ink-3); background: var(--paper); color: var(--ink); font-family: var(--ui); font-weight: 600; }
+.board-pause-note svg { width: 1.1rem; height: 1.1rem; flex: none; }
 .board-pause-note { position: absolute; left: 50%; bottom: .9rem; transform: translateX(-50%); z-index: 35; max-width: calc(100% - 1.5rem); border: 1px solid var(--ink-3); border-radius: 10px; box-shadow: 0 10px 30px -12px oklch(0% 0 0 / .5); }
 
 /* The viewer's way back after the game master moved their view. Present as a
@@ -56,11 +21,11 @@
   .board-bring-note.is-on { flex-wrap: wrap; justify-content: center; }
 }
 
-/* The player window (ADR 0121 T7b'): the lens's page opened for a screen. The scene
-   fills the page whatever the app's chrome is behind it, has no way back to a board,
-   and says whose eyes it shows; a bar of large buttons for a TV and a finger. While
-   no scene is served it says it waits. */
-html[data-play-window] .board-play { position: fixed; inset: 0; z-index: 9999; }
+/* The player window (ADR 0121 T7b'; ADR 0124 R6, the TV): the lens's page opened
+   for a screen is the board as the chosen player is served it, filling the page
+   whatever the app's chrome is behind it, with no tool and no way back; a small
+   corner says whose eyes it shows and holds full screen. While no scene is
+   served it says it waits. */
 /* The app's chrome is not part of that screen: the page's frame (ribbon, side
    bars, dividers, the tabs and the status bar) goes, and the work area is the
    whole page. `.work` contains its layout for its container queries, which
@@ -74,14 +39,23 @@ html[data-play-window] .work > .spaces,
 html[data-play-window] .work > .status-bar,
 html[data-play-window] .pane > :is(.tabs, .tabs-restore, .tabs-divider) { display: none !important; }
 html[data-play-window] body > .work { position: fixed; inset: 0; z-index: 9998; container-type: normal; }
-/* Nor does the pane's tab paint over Jogar's bar (scenario 15 of the real round
-   of 2026-11-18: "Cripta dos Sussu… ×" over the scene's menu): the board's host
-   isolates its layers, which held Jogar's z-index under the chosen tab's. In this
-   window Jogar is the page, so the host does not isolate it. */
+/* The board is the page: no tab paints over it (scenario 15 of the real round
+   of 2026-11-18), the leaf's own head and flags go, and Excalidraw's tools,
+   menus and footer are not drawn — only the canvas, the table's layers and the
+   corner. */
 html[data-play-window] .board-host { isolation: auto; }
-html[data-play-window] .board-play-as { color: var(--ink-3); font-size: .95rem; white-space: nowrap; }
-html[data-play-window] .board-play-wait { display: grid; place-items: center; text-align: center; font-size: 1.4rem; color: var(--ink-3); }
-html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed; }
+html[data-play-window] .board-root { position: fixed; inset: 0; z-index: 9999; background: var(--paper); }
+html[data-play-window] .board-canvas .excalidraw .layer-ui__wrapper,
+html[data-play-window] .board-canvas .excalidraw .App-menu,
+html[data-play-window] .board-canvas .excalidraw .App-bottom-bar,
+html[data-play-window] .board-canvas .excalidraw .footer-center { display: none !important; }
+.board-tv-bar { position: absolute; top: .6rem; right: .6rem; z-index: 45; display: flex; align-items: center; gap: .5rem; padding: .25rem .25rem .25rem .7rem; border: 1px solid var(--hair); border-radius: 10px; background: color-mix(in oklch, var(--paper) 88%, transparent); color: var(--ink-3); font: .95rem var(--ui); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .45); }
+.board-tv-as { white-space: nowrap; }
+.board-tv-full { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
+.board-tv-full svg { width: 1.2rem; height: 1.2rem; }
+.board-tv-full:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+.board-tv-wait { position: absolute; inset: 0; z-index: 44; display: grid; place-items: center; padding: 1rem; text-align: center; font: 1.4rem var(--ui); color: var(--ink-3); background: var(--paper); pointer-events: none; }
+.board-tv-wait p { margin: 0; }
 
 /* A token's move refused (ADR 0121 T10): a short line where the player
    looks, for a few seconds; the live region it always was. */
@@ -89,45 +63,14 @@ html[data-play-window] .board-bring-note.is-on { z-index: 10000; position: fixed
 .board-move-notice.is-shown { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .board-move-notice { transition: none; } }
 /* A token arrived in another scene by a teleport (ADR 0121 item 21): said
-   over Play and the board alike, under the table's bar. */
+   under the table's bar. */
 .board-move-notice.board-teleport-notice { top: 4.25rem; bottom: auto; z-index: 41; }
 /* On a phone the board's tools are at the foot: the note sits above them. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) { .board-pause-note { bottom: 4.6rem; } }
-/* A narrow pane that is not a phone (a sheet beside the board) has the
-   board's tools at its foot too: measured by the pane, not the window (D12;
-   playLayer.tsx reads the pane's width from the board's view). */
-.board-pause-note.is-narrow { bottom: 4.6rem; }
-/* Where everyone is (ADR 0121 item 13): the game master's one line in Play's bar, and a called player's note. */
+/* Where everyone is (ADR 0121 item 13): the game master's one line in the top bar, and a called player's note. */
 .board-play-where { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ui); font-size: .85rem; color: var(--ink-2, var(--ink)); }
 .board-play-where-key { color: var(--ink-3); }
 .board-play-where-name { border: 0; background: none; padding: 0 .1rem; font: inherit; color: var(--ink); text-decoration: underline; text-decoration-color: var(--hair); text-underline-offset: 2px; cursor: pointer; }
 .board-play-where-name.is-out { text-decoration: none; cursor: default; color: var(--ink-3); }
 .board-play-where-name:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 .board-called-note.is-on { bottom: 4.6rem; }
-/* The board's note cards in Jogar, for who runs the scene (ADR 0121 item 13, 2026-11-18): read-only, over the fog's veil and under the tokens; a click (the stage's) or Enter opens the note beside. */
-.board-play-note { position: absolute; box-sizing: border-box; overflow: hidden; border-radius: 8px; border: 1px solid var(--hair); background: var(--paper); box-shadow: 0 8px 22px -12px oklch(0% 0 0 / .5); }
-.board-play-note > .board-card { pointer-events: none; }
-.board-play-note.is-hidden { opacity: .55; outline: 3px dashed var(--ink-3); outline-offset: 2px; }
-.board-play-note:focus-visible { outline: 3px solid var(--seal); outline-offset: 3px; }
-.board-play-stage[data-over="note"] { cursor: pointer; }
-/* The scene's drawings and annotations (ADR 0121 item 13, P1-3): one picture between the grid and the fog, read-only. */
-.board-play-drawing { position: absolute; pointer-events: none; line-height: 0; }
-.board-play-drawing > svg { display: block; overflow: visible; }
-
-/* A scene arrived at is shown in one frame (the UX review of 2026-11-19, I5):
-   while its map and sight come, a curtain of the stage's own colour covers the
-   stage at once, and goes in a short fade (none with reduced motion). It never
-   takes the pointer. */
-.board-play-curtain { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: var(--paper-2, var(--paper)); opacity: 0; transition: opacity .14s ease-out; }
-.board-play-curtain.is-on { opacity: 1; transition: none; }
-@media (prefers-reduced-motion: reduce) { .board-play-curtain { transition: none; } }
-
-/* A table player with no token in the scene (I6): said on the stage, under the
-   bar, with the ways out; wraps on a phone. */
-.board-play-alone { position: absolute; left: 50%; top: .8rem; transform: translateX(-50%); z-index: 34; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem .7rem; width: max-content; max-width: calc(100% - 1.5rem); box-sizing: border-box; padding: .5rem .7rem; border-radius: 10px; border: 1px solid var(--ink-3); background: var(--paper); color: var(--ink); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .5); font: .9rem var(--ui); }
-.board-play-alone p { margin: 0; flex: 1 1 14rem; min-width: 0; }
-.board-play-alone-acts { display: flex; flex-wrap: wrap; gap: .4rem; }
-.board-play-alone button { min-height: 2.75rem; padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; font: inherit; }
-.board-play-alone button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
-/* On a phone the bar floats over the stage's top: the line sits at its foot. */
-.board-play.is-phone .board-play-alone { top: auto; bottom: 1rem; }

@@ -29,10 +29,6 @@ const pt = {
   /** An undo, and a redo, of anything else: the status bar's line. */
   undoneAny: "Desfeito.",
   redone: "Refeito.",
-  /** A note dropped on Jogar by who does not run the scene. */
-  playOnly: "Em Jogar só quem conduz a cena põe notas nela.",
-  /** Something else than a note dropped on Jogar. */
-  playNotesOnly: "Em Jogar só notas entram na cena (viram token ou cartão); outros arquivos vão no board, em Preparar.",
 };
 
 const en: typeof pt = {
@@ -54,8 +50,6 @@ const en: typeof pt = {
   undone: (names) => (names.length === 1 ? `Undone: ${names[0]}` : `Undone: ${names.length} tokens`),
   undoneAny: "Undone.",
   redone: "Redone.",
-  playOnly: "In Play only who runs the scene puts notes on it.",
-  playNotesOnly: "In Play only notes go on the scene (as a token or a card); other files go on the board, in Prepare.",
 };
 
 export type DropAskStrings = typeof pt;

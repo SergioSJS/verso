@@ -18,12 +18,14 @@
 //   pointer code starts no resize or rotation (`maybeHandleResize` returns
 //   at once), while a drag of the element still moves it. Seen in
 //   Excalidraw's source (renderInteractiveScene, maybeHandleResize) and
-//   held by e2e/board-play-mode.spec.mjs, which fails if a later build
+//   held by e2e/board-token-guard.spec.mjs, which fails if a later build
 //   changes it;
 // - for a window that does not run the scene (a player, a reader), a press
 //   on a token selects it (its panel) and never drags it: a player's drag
 //   on the board was never sent (the real-server QA, 2026-11-17, M1); she
-//   moves her token in Play, or by the arrows, both judged by the server;
+//   moves her token in Tokens mode (ADR 0124), or by the arrows, both
+//   judged by the server — on the rail every window's Desenho is so
+//   (Travar, decided 2026-11-19);
 // - a map card inside a scene is never nudged by an arrow key nor carried
 //   by a selection's drag (pressHit.ts; the maintainer's test, 2026-11-18:
 //   the map moved while he only moved a token); in a window that does not
@@ -31,13 +33,12 @@
 //   2026-11-19, A1) moves and resizes it on purpose: a first press selects
 //   it alone, with Excalidraw's handles; a press on it then selected drags
 //   it, and its handles resize it — its scene follows (useMapFollow.ts);
-// - a finger's press is judged as in Play (pressHit.ts `touchHit`, the
+// - a finger's press is judged as in Tokens mode (pressHit.ts `touchHit`, the
 //   polish round of 2026-11-19): a token, then a door button, each 44 px
 //   across at any zoom, the nearest winning and a token always before a
 //   door; a token grabbed near it, not on it, is handed to Excalidraw as a
 //   press inside it, the whole gesture moved by the same offset, so a drag
 //   carries it as far as the finger goes;
-// - while Play is open no key deletes or cuts anything from the board;
 // - a double click on a token opens its note beside the board;
 // - a right click on the one picture card selected is the window's picture
 //   menu, as it was while the picture was entered.
@@ -180,13 +181,13 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
     };
     const canvas = (): HTMLCanvasElement | null => el.querySelector<HTMLCanvasElement>("canvas.excalidraw__canvas.interactive");
     // The Prepare board's door buttons (doorButtons.tsx) on the screen; Play's take no pointer.
-    const doorButtons = (): HTMLElement[] => Array.from(el.querySelectorAll<HTMLElement>(".board-doors .board-door")).filter((b) => !b.closest(".board-play") && b.style.display !== "none" && b.getClientRects().length > 0);
+    const doorButtons = (): HTMLElement[] => Array.from(el.querySelectorAll<HTMLElement>(".board-doors .board-door")).filter((b) => b.style.display !== "none" && b.getClientRects().length > 0);
     const doorOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? (t.closest<HTMLElement>(".board-door") ?? null) : null);
     const down = (e: PointerEvent): void => {
       if (ours.has(e) || (e.button !== 0 && e.pointerType === "mouse")) return;
       const a = api.current;
       const onDoor = doorOf(e.target);
-      if (!a || !(e.target instanceof HTMLCanvasElement || (onDoor && e.pointerType === "touch" && !onDoor.closest(".board-play")))) return;
+      if (!a || !(e.target instanceof HTMLCanvasElement || (onDoor && e.pointerType === "touch"))) return;
       if (e.pointerType === "touch" && held && held.id !== e.pointerId) {
         const h = held;
         held = null;
@@ -289,24 +290,8 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
         e.stopPropagation();
       }
     };
-    // While Play is open nothing is deleted from the board by a key, nor
-    // cut: Delete takes a token off in Preparar only (the maintainer's
-    // test, 2026-11-18). Play's own keys never reach Excalidraw; this holds
-    // a focus left on the board under it.
-    const playing = (): boolean => el.closest(".board-main")?.hasAttribute("data-playing") ?? false;
-    const cut = (e: ClipboardEvent): void => {
-      if (playing() && el.contains(document.activeElement) && !typing(document.activeElement)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
     // An arrow key nudges what is selected: never a map inside a scene.
     const key = (e: KeyboardEvent): void => {
-      if ((e.key === "Delete" || e.key === "Backspace" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "x")) && playing() && !typing(e.target)) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
       if (!e.key.startsWith("Arrow") || typing(e.target)) return;
       const a = api.current;
       if (!a) return;
@@ -357,11 +342,9 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
     el.addEventListener("keydown", key, true);
     el.addEventListener("contextmenu", menu, true);
     el.addEventListener("click", click, true);
-    document.addEventListener("cut", cut, true);
     return () => {
       el.removeEventListener("contextmenu", menu, true);
       el.removeEventListener("click", click, true);
-      document.removeEventListener("cut", cut, true);
       el.removeEventListener("pointerdown", down, true);
       el.removeEventListener("pointermove", move, true);
       el.removeEventListener("pointerup", up, true);

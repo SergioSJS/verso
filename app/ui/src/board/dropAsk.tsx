@@ -51,9 +51,8 @@ function DropAskDialog({ lang, names, pinnable, onDone }: { lang: string; names:
   const chose = useRef(false);
   useEffect(() => {
     back.current = document.activeElement;
-    // In Jogar its stage has the keys (⌘Z there is the board's undo).
     const main = box.current?.closest(".board-main, .leaf");
-    board.current = main?.querySelector<HTMLElement>(".board-play-stage") ?? main?.querySelector<HTMLElement>(".board-canvas .excalidraw") ?? null;
+    board.current = main?.querySelector<HTMLElement>(".board-canvas .excalidraw") ?? null;
     first.current?.focus();
     return () => {
       // Answered, the board has the keys: one ⌘Z takes what was put back

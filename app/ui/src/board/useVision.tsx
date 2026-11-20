@@ -541,8 +541,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         {shown ? told : ""}
       </span>
     ) : null;
-  // Jogar draws the same chip in its own layer (the board's is hidden there),
-  // and fog mode sits on both bars: offered where a scene has vision or
+  // Fog mode sits on the top bar: offered where a scene has vision or
   // painted fog.
   const fogged = seeing.length > 0 || scenes.some((s) => s.scene.rest[FOGGED] === true || s.scene.rest["fog"] !== undefined);
   const fogMode = runs && fogged ? { label: vs.fogMode, title: vs.fogModeTitle, on: fogOn, run: () => setFogOn((o) => !o) } : null;

@@ -70,7 +70,7 @@ const pt = {
   // The game master's token view, told to a screen reader only (no chip, 2026-11-19).
   viewOf: (name: string) => `Visão de ${name}`,
   viewEnded: "Vendo tudo de novo.",
-  // The token view in Jogar: why nothing shows (2026-11-18, the maintainer's test).
+  // The token view: why nothing shows (2026-11-18, the maintainer's test).
   blind: (name: string) => `${name} não vê nada: confira o alcance em Ajustes do token.`,
   // Fog mode (the maintainer, 2026-11-19), and the quick switch.
   fogMode: "Modo névoa",

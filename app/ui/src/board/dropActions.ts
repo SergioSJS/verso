@@ -9,15 +9,12 @@
 // the scene. The staircase counter is a ref the component holds (hook rules).
 // Notes dropped on a scene are asked "Token ou cartão?" once for the drop
 // (ADR 0121 P1-6): a token made at once (one change), a card, or a pin.
-// Dropped on Jogar's stage, the point is read through Jogar's camera and
-// asked the same; only who runs the scene puts anything there (2026-11-18).
 
 import { newTokenFor } from "./tokenFace";
 import type { ClipboardEvent, DragEvent, RefObject } from "react";
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import { sayDone } from "./doneLine";
 import { type DropChoice } from "./dropAsk";
-import { stagePoint } from "./playAdd";
 import { dropAskStrings } from "./dropAskStrings";
 import { imageFileName } from "./imageRoute";
 import { pinMapAt as mapAt } from "./maps";
@@ -60,8 +57,6 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
   const sceneAt = (clientX?: number, clientY?: number): [number, number] => {
     const a = api.current;
     if (!a || clientX === undefined || clientY === undefined) return center();
-    const played = stagePoint(clientX, clientY);
-    if (played) return [played.x, played.y];
     const p = viewportCoordsToSceneCoords({ clientX, clientY }, a.getAppState());
     return [p.x, p.y];
   };
@@ -137,11 +132,6 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
     return true;
   };
   const addPath = async (path: string, clientX?: number, clientY?: number, nth = 0): Promise<void> => {
-    // On Jogar: only who runs the scene (his window asks), and only notes.
-    if (clientX !== undefined && clientY !== undefined && stagePoint(clientX, clientY) && (!ask() || ext(path) !== "md")) {
-      host.status(ask() ? dropAskStrings(host.lang).playNotesOnly : dropAskStrings(host.lang).playOnly);
-      return;
-    }
     const [x, y] = sceneAt(clientX, clientY);
     if (asked(path, x, y)) return;
     // A note dropped on a map is pinned there (ADR 0090 item 3).

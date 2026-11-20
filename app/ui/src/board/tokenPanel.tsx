@@ -108,10 +108,8 @@ function barsOver(root: HTMLElement, w: number, h: number): ScreenBox[] {
   const bands: ScreenBox[] = [];
   if (pane) {
     const scope = root.closest(".board-root") ?? root.parentElement ?? document;
-    // In Play the board's own tools lie under Play, unseen.
-    const play = root.closest(".board-play") !== null;
     for (const e of Array.from(scope.querySelectorAll<HTMLElement>(BARS))) {
-      if (root.contains(e) || (play && e.closest(".board-canvas") !== null)) continue;
+      if (root.contains(e)) continue;
       const r = e.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
       const b = { left: r.left - pane.left, top: r.top - pane.top, width: r.width, height: r.height };
@@ -128,42 +126,15 @@ function barsOver(root: HTMLElement, w: number, h: number): ScreenBox[] {
  *  once, not per frame as the view pans). */
 const plateSize = new WeakMap<HTMLElement, { key: string; width: number; height: number }>();
 
-/** Play's plates of names (playTokens.tsx) and their tokens, in the stage's
- *  pixels as the HUD is placed: the plate under its own token `tok`, and
- *  the others. Read from the plates' own place (their style, no layout)
- *  and their size. */
+/** The plates the HUD keeps clear of: the selected token's own (the
+ *  board draws only that one beside the HUD). */
 function platesAround(root: HTMLElement, tok: ScreenBox): HudAvoid {
-  const layer = root.parentElement?.querySelector(".board-play-plates");
-  if (!layer) return { own: boardPlate(root, tok), others: [] };
-  let own: ScreenBox | null = null;
-  const others: ScreenBox[] = [];
-  for (const e of Array.from(layer.querySelectorAll<HTMLElement>(":scope > .board-play-plate"))) {
-    const x = parseFloat(e.style.left);
-    const y = parseFloat(e.style.top);
-    const side = Number(e.dataset["side"] ?? 0);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    const key = `${e.className}|${e.style.maxWidth}|${e.textContent ?? ""}`;
-    let size = plateSize.get(e);
-    if (!size || size.key !== key) {
-      size = { key, width: e.offsetWidth, height: e.offsetHeight };
-      plateSize.set(e, size);
-    }
-    const plate = { left: x - size.width / 2, top: y, width: size.width, height: size.height };
-    // Its own: centred under the token, 3 px below it (playTokens.tsx).
-    if (Math.abs(x - (tok.left + tok.width / 2)) < 2 && Math.abs(y - (tok.top + tok.height + 3)) < 2) {
-      own = plate;
-      continue;
-    }
-    others.push(plate);
-    if (side > 0) others.push({ left: x - side / 2, top: y - 3 - side, width: side, height: side });
-  }
-  return { own, others };
+  return { own: boardPlate(root, tok), others: [] };
 }
 
 /** On the board, the selected token's own plate (tokenPlate.tsx), centred
  *  under it, 3 px below (the gate of 2026-11-19 (d): at about 100 % a small
- *  token's note button touched its name plate; Jogar's columns kept clear
- *  of theirs, the board's did not know of it). */
+ *  token's note button touched its name plate). */
 function boardPlate(root: HTMLElement, tok: ScreenBox): ScreenBox | null {
   const e = root.closest(".board-main")?.querySelector<HTMLElement>(".board-cards-plane > .board-token-plate.is-selected");
   if (!e) return null;

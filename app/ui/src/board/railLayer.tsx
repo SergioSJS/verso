@@ -65,8 +65,11 @@ type Deps = {
   selected: El | undefined;
   master: boolean;
   writable: boolean;
-  /** The player window or Jogar open: no rail (the stage is Jogar's). */
+  /** No rail, no input of its own. */
   hidden: boolean;
+  /** The player window (the TV, R6): Tokens mode with no rail — the canvas
+   *  pans and zooms, nothing is selected, moved, pinged or opened. */
+  tv?: boolean | undefined;
   sp?: ScenesPlay | undefined;
   mv: Moves;
   /** The game master's "Trazer todos aqui" to a rectangle (a room's). */
@@ -95,7 +98,7 @@ const sceneAt = (scenes: readonly PlayScene[], p: { x: number; y: number }): Pla
 export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean } {
   const { rail, host, api, sp, scenes, master } = d;
   const rs = useMemo(() => railStrings(host.lang), [host.lang]);
-  const active = rail.on && scenes.length > 0 && !d.hidden;
+  const active = scenes.length > 0 && !d.hidden && !d.tv;
   const pings = usePings({ host, rs, scenes, live: d.live, watch: d.watch });
 
   // What the scenes offer now: the editors (who runs the scene), the ruler.
@@ -176,11 +179,6 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     if (isEditor(mode) && ts[mode] && !ts[mode]!.on) ts[mode]!.toggle();
     if (!isEditor(mode)) for (const t of EDITORS) if (ts[t]?.on) ts[t]!.toggle();
   }, [mode, active]);
-  // The rail put away: every editor it opened is shut with it.
-  useEffect(() => {
-    if (rail.on) return;
-    if (isEditor(mode)) rail.setMode("tokens");
-  }, [rail.on]);
 
   // Excalidraw's own toolbar is Desenho's sub-column: hidden in the others.
   useEffect(() => {
@@ -404,8 +402,6 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [active]);
 
-  if (!active) return { layer: d.hidden ? null : pings.layer, active };
-
   const walls = sp?.walls;
   const doors = (): { scene: string; wall: string; x: number; y: number }[] => (master && walls && walls.seen.on ? doorsOf(walls.scenes).map((x) => ({ scene: x.s.id, wall: x.w.id, x: x.x, y: x.y })) : []);
   const open = (file: string): void => {
@@ -434,6 +430,30 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       pointer={host.room ? (x, y, down) => host.room?.pointer(x, y, "pointer", down ? "down" : "up") : undefined}
     />
   );
+  if (d.tv && scenes.length > 0 && !d.hidden) {
+    const tvInput = (
+      <TokensMode
+        rs={rs}
+        lang={host.lang}
+        api={api}
+        scenes={scenes}
+        elements={[]}
+        movable={() => false}
+        placed={d.mv.placed}
+        moveTo={() => undefined}
+        doors={() => []}
+        selected={null}
+        select={() => undefined}
+        hud={null}
+        setHud={() => undefined}
+        open={() => undefined}
+        ping={() => undefined}
+      />
+    );
+    return { layer: <>{tvInput}{pings.layer}</>, active: false };
+  }
+  if (!active) return { layer: d.hidden ? null : pings.layer, active };
+
   const tokenTools: SubTool[] = master
     ? [
         ...(d.addToken ? [{ id: "add", label: rs.addToken, title: rs.addTokenTitle, run: () => { const sc = sceneInView(); if (sc) d.addToken?.(sc); }, icon: "plus" as const, testId: "board-rail-add-token" }] : []),
