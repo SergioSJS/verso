@@ -190,7 +190,10 @@ export function fixDuplicates(d: Duplication): Fixed | null {
   const first = copies[0];
   const o = first ? d.prev.find((e) => e.id === first.orig && !e.isDeleted) : undefined;
   const was = first ? d.originals.get(first.orig) : undefined;
-  const stepped = !!first && !!o && was !== undefined && o["versionNonce"] === was["versionNonce"] && Math.abs(first.el.x - o.x) <= 20 && Math.abs(first.el.y - o.y) <= 20;
+  // The original this board's own as it is (not another board's frame of
+  // the same id, two imports), and the copy a step off it.
+  const own = !!o && was !== undefined && o["versionNonce"] === was["versionNonce"] && o["version"] === was["version"] && JSON.stringify(o.customData ?? null) === JSON.stringify(was.customData ?? null);
+  const stepped = !!first && !!o && own && Math.abs(first.el.x - o.x) <= 20 && Math.abs(first.el.y - o.y) <= 20;
   if (!d.dragging && stepped && o && first) {
     dy = o.y - first.el.y;
     for (let i = 0; i < 64; i++) {
