@@ -2078,3 +2078,13 @@ Built and tested in Docker (chromium and webkit at the desktop and at 390 × 844
 2. **Alt's free angle and point on the Mac** (A, unticked): with Alt held, the cone aims to any degree and its origin is the point pressed.
 3. **The server first** (A, unticked): with an old server a player's area is refused as a key only the game master writes, and players are served none; update the server before the apps.
 4. **VoiceOver** (A, unticked): Tab to the area's layer, Enter places one at the view's middle, 1–4 choose the shape, the placed area is said (*Redonda de 20 ft*), R, + and − are said with the new reading.
+
+## Teleport to another board (lesson 20, ADR 0121 item 21, 2026-11-20)
+
+Built and tested in Docker (the harness in chromium at the desktop and at 390 × 844; a real `verso serve` with a player); what only a device or a person shows:
+
+1. **The installed Mac app, solo** (A, unticked): a step onto a point to another board opens that board's tab on the token; the board it left is saved without the token (its file in Obsidian).
+2. **A table across devices, the server deployed first** (A, unticked): a player's phone steps onto a point to another board; her phone and her TV (the player window) open that board on her token; the game master's desktop sees the token leave.
+3. **The picker on a phone** (A, unticked): *Outro quadro…* opens whole on the maintainer's phone; the three lists take a tap.
+4. **VoiceOver** (A, unticked): the picker's three lists are read with their labels; *Agora leva a Torre, só ida.* is said.
+

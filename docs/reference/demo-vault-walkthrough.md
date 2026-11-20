@@ -2842,3 +2842,15 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *Névoa* / *Fog*: the 
 6. Her annotation in the lit half is taken and shown to her and to the others; one reaching into the covered half is refused as outside her sight. Level: S, A.
 7. Open the board in Obsidian: the frame is a plain group, nothing rewritten. Level: A.
 8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
+
+## Teleport to another board (lesson 20, ADR 0121 item 21, the maintainer's "ambos!" of 2026-11-19)
+
+1. Two boards in one folder: *Cripta* (cells of 70) and *Torre* (cells of 210), each with a scene; a teleport point in the Torre's scene. In the Cripta choose **Teleporte**, put a point, pick it, **Outro quadro…**: the picker lists the folder's other boards, then the chosen board's scenes, then that scene's points (*Ponto 1 de 1*); a scene with none says so. **Ligar**: the bar says *Agora leva a Torre, só ida.*, the point is named *⇒ Torre* on the board, and the Torre's file is unchanged. Level: U (`test/teleportFar.test.mjs`), H (`e2e/board-teleport-far.spec.mjs`).
+2. Solo (a folder of this computer), in Jogar: a token that steps onto the point leaves the Cripta and the Torre opens on its scene with the token in the middle of the screen, three times bigger (one cell of 210); the Torre's file holds the card at 210 × 210, the Cripta's no longer does; Obsidian opens both. At the desktop and at 390 × 844. Level: H (painted pixels), A.
+3. Rename or delete the Torre, open **Teleporte** in the Cripta: *1 ponto leva a um quadro ou ponto que não existe mais…*, the point named *⇒ Torre ?*; a token stepping on it stands there. Level: U, A.
+4. At a UniVerso table, a player who sees both boards steps onto a shown point to the Torre: her window opens the Torre centred on her token, at its cells there; the game master's Cripta no longer holds it; the Torre's file does. Level: S (`board_far_tests.rs`), E (`e2e-server/board-teleport-far.spec.mjs`).
+5. The game master pauses the Torre's scene: her step onto the shown point is refused with *Topo está pausada pelo mestre.* and the token stays. A hidden point to a board she is not shown is a plain step onto its square; no byte of that board (its name, scenes, points) reaches her window. Level: S (leak canaries), E.
+6. The game master's own judged move across boards (his Jogar): the Torre gets the token, the Cripta lets it go, and the player who moves that token is called to the Torre (her window and her TV follow). Level: A.
+7. Crash safety: a token on both boards after a crash halfway loses the copy it left at the next far teleport of the folder; one on neither is given to the far board again from the server's row (schema 34). Level: S.
+8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 says the new part. Level: A.
+

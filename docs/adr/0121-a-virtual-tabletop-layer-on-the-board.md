@@ -4926,6 +4926,99 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     (`hitReach`, shared with `hitDoor`). Drawing sizes and mouse behaviour
     are unchanged.
 
+    **As built (across boards, 2026-11-20).** `[DECIDED 2026-11-19]` (the
+    maintainer: *"ambos!"* — between scenes of one board and between
+    boards), replacing for this the `[PROPOSED]` "both points are on one
+    board" above; the decisions of 2026-11-18 (the token moves and the view
+    of whoever controls it centres on it; a paused far end: shown, refused by
+    name, hidden, the token stands) and 2026-11-19 (a token's size is in
+    cells wherever it lands; the player's window follows her token to the
+    other board as a call lands her, the TV too) hold across boards as
+    within one. What the code chose where nothing was decided is
+    `[PROPOSED]`, his to confirm:
+    - *How a point names the far end* `[PROPOSED]`: the point keeps `to`
+      (the far point's id) and gains `"board": "<path>"`, the other board's
+      path from the folder's root, as a card's `file` names a note; the
+      scene is not written (the far point is found by its id in whatever
+      scene of that board holds it). A `board` that is not a `.canvas`,
+      climbs (`..`), starts at `/` or holds `\`, `:` or a control character
+      leaves the point leading nowhere — never to this board
+      (`verso_core::board_teleport_far::path_ok`). Such a point never lands
+      on its own board, whatever ids that board holds. Core
+      `board_teleport_far.rs` (`far_after`, `landing_there`), window
+      `teleportFar.ts`, shared vectors `board_teleport_far_vectors.json`.
+    - *How he picks it* `[PROPOSED]`: in *Teleporte* a picked point's balloon
+      offers *Outro quadro…* / *Another board…*: three lists, the folder's
+      other boards, then that board's scenes, then that scene's points
+      (*Ponto 1 de 2*), and *Ligar*. The link is **one way**; the other board
+      is read, never written (to come back he links a point there to this
+      one the same way). *Desligar do outro quadro* unlinks. On the board the
+      point is named *⇒ Torre*. `teleportFarPicker.tsx`, `setFar` in
+      `teleportEdit.ts`.
+    - *Orphans* `[PROPOSED]` (as B5's pair left behind): the other board
+      renamed, moved, deleted, or without the point — the point leads
+      nowhere (a plain move on the server and in the window), *⇒ Torre ?* on
+      the board, and the editor says *1 ponto leva a um quadro ou ponto que
+      não existe mais: ligue-o de novo ou remova-o.* Nothing is rewritten
+      (invariant 7); a rename does not follow the link (`teleportFarOrphans.ts`).
+    - *A player's move, on the server* (`crates/verso-server/src/board_far.rs`,
+      a child of `collab_players_moves`): judged before the room takes
+      anything (`Judge::of` reads the far end, `far::end_of`): the far board
+      must be a board of her table (the same root), served to her
+      (`is_hidden_in`), the far point found there in a scene she sees (the
+      far file's projection with her locks, `classes_of_own`), and not
+      paused (`table_pause`). A shown point that cannot teleport refuses as a
+      point of this board does — unseen, the plain *blocked*; paused,
+      `PAUSED_THERE` + the scene's id + a line break + its name (she sees
+      that scene), named by the window from the name when its own scenes do
+      not hold the id. A hidden one is a plain move onto its square. Then,
+      **the far board first**: a row in the server's database holds the
+      token's card (schema 34, `board_far_moves`, one per token), then the
+      card goes into the far board's room when one is open (an entry above
+      every version of it there, no frame or group of the board it left,
+      counted as an edit `edit:verso-far` so its windows write it), else into
+      its file (read, laid in, written over the revision read by the core's
+      board writer: atomic, Obsidian's layout). Only then is her put made the
+      token's tombstone here (`isDeleted`). Her windows (her account's, at
+      this folder, no share's — her TV, a lens of her account, among them)
+      hear `board-teleport` with the call's payload (`TableSummon`: the
+      board, the scene, her box): they open that board on its scene, the
+      camera on her token (`hearTeleport`, `play/where.ts`). **No contract
+      change**; a new event.
+    - *Never a token lost* `[PROPOSED]`: the order alone keeps it (given
+      before let go); a crash between leaves it on both boards. Each far
+      teleport of the folder first sweeps the rows older than 30 s
+      (`far::sweep`): on both files, the copy on the board it left goes (by
+      that file, when its room is not open); on neither file (the far room
+      had not written it), it is given to the far board's file again from
+      the row; a row is dropped once the far file holds it and the near one
+      does not. The far room is only tried (`try_lock`, 150 ms), never waited
+      for while this room is held: busy, the teleport does not happen and the
+      token stands on the point. Her undo does not cross boards (the token
+      left). Not built: a sweep at the server's start (only at the next far
+      teleport of that folder).
+    - *The game master's and solo play's move* `[PROPOSED]`: only a judged
+      move (his Jogar), as within a board; the window reads the far board,
+      lays the card in and writes it through `write_board` over the revision
+      read, then deletes the token here and opens the far board on it
+      (`teleportFarMove.ts`); a write refused gives nothing (a shown point
+      says *blocked*, a hidden one sets the token down on its square). His
+      own move is not stopped by a pause (as his moves never are). At a
+      table, the players who move that token are called to the far board
+      (`table_summon`), so their windows and a TV follow.
+    Canaries: core `board_teleport_far_tests.rs` (a served point keeps no
+    `board`, no `to`); server `board_far_tests.rs` (her token lands on the
+    Torre's file at 210 × 210 and is gone from the hall's room; her windows
+    told; a paused far scene refused by name; a board she is not served,
+    hidden point a plain move and shown point *blocked*, with every frame
+    checked for its name, scenes and points; a token on both files after a
+    crash loses the copy it left; one on neither is given again; a teleport
+    in flight left alone; a busy far room gives nothing); window
+    `test/teleportFar.test.mjs`; e2e `board-teleport-far` (harness, the
+    painted token at the desktop and at 390 × 844) and
+    `e2e-server/board-teleport-far` (a real server, a player). **The server
+    first**: an old server takes such a move as a plain one.
+
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
     written for a table; `[DECIDED 2026-11-16]` (as proposed) where he has
@@ -5033,7 +5126,7 @@ was decided.)
 | T11b | Map tiles cut by the game master's device, uploaded within bounds, masked one at a time on the fine raster, keyed by (board, scene, picture hash); client caches keyed by account; **Watabou's two pictures**; maskings per second measured first; **built 2026-11-17** (item 9, "As built (T11b)": a masked tile 0.5–1.2 ms, 120 maskings a second per account, lossless WebP from `image-webp`; the play view draws the fog; no schema change) | L | T11a |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight; **built 2026-11-17** (item 10, "As built (T12)": a sight 17–72 µs at 6–24 cells and 0.66–1.16 ms unlimited at 4,000 walls, a door recomputing only the sights it touches; server schema 32) | XL | T11; his confirmation of the combination rule and the ghosts' rules (Status 11, 12: decided 2026-11-17) |
 | T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first** | L–XL | T12 |
-| T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules); **built 2026-11-18** (item 21, "As built (T14)": the points in the scene's record, the landing on the core and the server, the Teleporte tool, the drawing, the view following; across boards later; no schema change) | M | T10, T11; T12 where vision is on |
+| T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules); **built 2026-11-18** (item 21, "As built (T14)": the points in the scene's record, the landing on the core and the server, the Teleporte tool, the drawing, the view following; no schema change; across boards built 2026-11-20, item 21's "As built (across boards)", server schema 34) | M | T10, T11; T12 where vision is on |
 
 T0 to T9 can each ship alone (T0b right after T0; T4b, T7b' and T7b after
 the step they extend); none is free of secrecy work: T3 and T4 depend on
