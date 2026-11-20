@@ -2793,7 +2793,7 @@ Lesson 20 (*Board e Relações* / *Board and Relations*): *Tokens* item 4 and *J
 Lesson 20 (*Board e Relações* / *Board and Relations*), *O trilho de modos (prévia)* / *The mode rail (preview)* and *Ping e Trazer todos aqui*. Automated: `e2e/board-rail.spec.mjs` (Chromium, WebKit; the phone's bar at 390 × 844), `e2e-server/board-rail.spec.mjs` (a real table), `test/rail.test.mjs`, the server's `presence.rs` and `tests_board_bring.rs`.
 
 1. In a copy of the test world, open a board with a scene; the scene bar's **⋯** → **Trilho de modos (prévia)**: the rail on the right, Tokens pressed; the bar above has no ▶ Jogar and no tools, **Desfazer** is there, and **⋯** holds *Grade…*, *Abrir Jogar* and the switch. *Grade…* opens the grid aligner's strip (no dialog): the rail and its sub-rail step aside while it is open, its keys (+ − [ ], the arrows, the letters) move the grid and never change the mode; **Pronto** or **Esc** gives the rail back; *Mais da cena…* opens the scene's settings. Level: E.
-2. Click the map, then **P**, **M**, **N**, **G**, **J**, **X**, **Alt+T**: each mode pressed in turn; Paredes, Medir, Névoa and Teleporte show their tools in a second narrow rail of icons, flush against the rail's left side (*the sub-rail*), with no **Concluir**; Notas and Som have none; **Esc** never changes the mode; in Desenho Excalidraw's toolbar is back and **T** is Excalidraw's. Level: E.
+2. Click the map, then **P**, **M**, **N**, **G**, **J**, **X**, **Alt+T**: each mode pressed in turn; Paredes, Medir, Névoa and Teleporte show their tools in a second narrow rail of icons, flush against the rail's left side (*the sub-rail*), with no **Concluir**; Notas has its own (R8, below), Som none; **Esc** never changes the mode; in Desenho Excalidraw's toolbar is back and **T** is Excalidraw's. Level: E.
 3. Tab to the rail: one stop; ↑ ↓ Home End move, Enter chooses; VoiceOver says *Modos da mesa*, the buttons' names and *Modo Paredes* on a change. Level: E, A (VoiceOver).
 4. Tokens mode: click Ana (the square box, no buttons), right-click her (the round buttons), drag her two squares: the dashed ghost on the squares, the path and *3 m*, then the move; drag the floor: the map pans; **Delete**: nothing goes. A drag through a wall is stopped (Alt passes). Level: E.
 5. Hold the mouse still on the map: a ring and *Você* for about two seconds; **K** over another spot: the same. Level: E.
@@ -2847,3 +2847,14 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 7, an
 4. A board where her only token is in another scene, looking at the first: *Você não tem token nesta cena…* at the top with *Ir ao seu token em Torre*; the button glides there and the line goes. Level: E.
 5. Two windows at a server's table (deploy nothing new: R4 changes no server): the player on another board; the game master's **Trazer todos aqui**: she sees *O mestre está chamando você para uma cena* with **Não** and the seconds; Não keeps her there; again with no answer, the scene's board opens on her token, not Jogar. A player on the same board gets *O mestre está trazendo todos para cá*, as before. Level: E.
 6. At 390 × 844 and on a tablet: the pause, her lines and a question stand in one stack at the board's top, inside it, over neither the rail, its tools, the foot's line nor the bar above. Level: E.
+
+## Notas mode's tools (lesson 20, ADR 0124 step R8, 2026-11-20)
+
+Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 6. Automated: `e2e/board-rail-notes.spec.mjs` (chromium, webkit, phone and tablet sizes; shots `notes-*.png`).
+
+1. With the rail on, **J** (Notas): the second rail holds *Alfinete · Nova nota aqui · Cartão · Esconder* and, at a server's table, *Revelar…*; Esconder and Revelar… are dimmed with nothing selected (their tip says what to select). Level: E.
+2. The view's middle on a scene's map: **Cartão**, pick *Pista*: its card at the middle, no *Token, cartão ou alfinete?* question. **Alfinete**, pick a note: pinned on the map there. **Nova nota aqui**, name *Altar*: `Altar.md` made beside the board and pinned there (no map there: its card). Level: E.
+3. Click a note's card: it is selected (Excalidraw's frame) and its note opens beside; **Esconder**: pressed, the card is secret (its badge), the file's `verso.secret` true; again: back. Level: E.
+4. A secret pin selected at a server's table: **Revelar…** opens the reveal menu (the whole table or chosen players), as the maps tools' did. Level: E (deploy nothing new).
+5. As a player who may draw: Notas has **Cartão** only. Level: E.
+6. At 390 × 844: the tools are a row above the bottom bar, each tappable, over nothing. Level: E.

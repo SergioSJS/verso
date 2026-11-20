@@ -397,8 +397,8 @@ marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
 default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
 **Partly built (2026-11-19, branch `feat/mode-rail`): R1, R2, the ping and the sub-rail (answer 8)**;
-2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2), **R3** and **R4**;
-behind a switch until R7; R5–R9 not built. See *As built* at the end.
+2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2), **R3**, **R4** and **R8**;
+behind a switch until R7; R5–R7 and R9 not built. See *As built* at the end.
 
 **Forks, his to answer** (recommendation in brackets):
 
@@ -647,6 +647,21 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     question, *Voltar*, the call's notice and her lines stand in one
     column at the board's top under its tools (`--rail-under`); at the
     foot they lay over the rail's hint line and a phone's rows.
+- **R8, Notas mode** (built 2026-11-20, `railNotes.ts`): its sub-rail
+  gathers what the board already did with notes — *Alfinete* (the maps
+  tools' *Fixar uma nota aqui…*), *Nova nota aqui* (a note made in the
+  board's folder, `BoardHost.newNote`, then pinned at the view's middle;
+  `[PROPOSED]` on no map there, its card; a name already taken pins that
+  note), *Cartão* (a note's card at the view's middle; the drop's question
+  stays for drops), *Esconder* (the card's *Secreto*, `verso.secret`,
+  pressed while secret) and, where a table serves secret pins, *Revelar…*
+  (0110 R1/R2, the selected secret pin). `[PROPOSED]` what they act on: a
+  click on a card or a pin in Notas **selects it** and still opens its note
+  beside; Esconder and Revelar… are dimmed with nothing fit selected, their
+  tip saying what to select. `[PROPOSED]` a player (or a reader) who may
+  draw has *Cartão* only, judged by the room as any of her annotations; a
+  card she may not place is refused there. *Dragging cards and pins* in
+  Notas (item 2's table) is not built: they move in Desenho, as before.
 - **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
-  on the board); T as *target*.
+  on the board); T as *target*; dragging cards and pins in Notas.
 
