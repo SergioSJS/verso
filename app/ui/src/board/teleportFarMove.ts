@@ -1,0 +1,56 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The game master's judged move, or solo play's, onto a point of another
+// board (ADR 0121 item 21, teleportFar.ts): the window makes the teleport
+// the server makes for a player (board_far.rs), in the same order, so that
+// no token is ever lost — the far board's file is given the token first,
+// read and written over the revision read through the contract (the core
+// lays it over the file in Obsidian's layout, atomically: invariants 9 and
+// 11), and only then does the board it leaves let it go. A write refused
+// (the far board changed meanwhile, its room busy with edits) gives
+// nothing: the token stays on this board. Then the far board opens on its
+// scene, the camera on the token, as a call lands a player (ADR 0124 R4).
+
+import { commands } from "../bindings";
+import { requestPlay, summon } from "../play/where";
+import { type El, nodeData } from "./model";
+import type { Rect } from "./moveJudge";
+import { type Far, landingThere, scenesOfCanvas, withCard } from "./teleportFar";
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The token `el` (of `cells` cells) given to the far board's file, at its
+ *  box there: where it landed, or null when nothing was given. `here` is
+ *  the board it leaves (a point to itself gives nothing). */
+export async function giveFar(el: El, far: Far, cells: number, here: string | null): Promise<{ scene: string; rect: Rect } | null> {
+  if (here !== null && far.board === here) return null;
+  const node = nodeData(el);
+  if (!node) return null;
+  const r = await commands.readText(far.board);
+  if (r.status !== "ok") return null;
+  let doc: unknown;
+  try {
+    doc = JSON.parse(r.data.text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(doc)) return null;
+  const land = landingThere(scenesOfCanvas(doc), far.to, cells);
+  if (!land) return null;
+  const [x, y, x2, y2] = land.rect;
+  const card = { ...node, id: el.id, x, y, width: x2 - x, height: y2 - y };
+  const w = await commands.writeBoard(far.board, JSON.stringify(withCard(doc, card)), r.data.revision);
+  return w.status === "ok" ? land : null;
+}
+
+/** The far board opened on the scene the token landed in, the camera on
+ *  it; at a table, the players who move the token (`who`) called there too,
+ *  so that their windows — and a TV showing one of them — follow it, as
+ *  the server's own teleport tells a player's (the call: they are served
+ *  that board or are told nothing). */
+export function followFar(board: string, land: { scene: string; rect: Rect }, who: readonly string[] | null = null): void {
+  requestPlay({ board, scene: land.scene, focus: null, rect: [...land.rect], called: false, back: null });
+  if (who && who.length > 0) void summon(board, land.scene, who, [...land.rect]);
+}

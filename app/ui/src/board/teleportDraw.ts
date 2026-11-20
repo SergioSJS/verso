@@ -15,6 +15,7 @@
 // name (teleportLabels.ts; 2026-11-19, two near stairs in the Cripta). A player is drawn only the points she is
 // served (the shown ones, with no destination): the disc alone.
 
+import { boardName } from "./teleportFar";
 import { type BoardPoint } from "./teleportEdit";
 import type { ViewNow } from "./sceneDraw";
 import { type LabelBox, type LabelIn, placeLabels } from "./teleportLabels";
@@ -49,7 +50,7 @@ export function labelAt(r: number, half: number, gap: number): number {
  *  with its links and names, else only the shown ones as discs. `only`
  *  keeps one scene's (Play); `cell` gives a scene's cell (board units), the
  *  footprint a token on a point covers. How many were drawn. */
-export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly BoardPoint[], v: ViewNow, dpr: number, opts: { master: boolean; only?: string | undefined; look?: TpLook | undefined; cell?: ((scene: string) => number | undefined) | undefined }): number {
+export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly BoardPoint[], v: ViewNow, dpr: number, opts: { master: boolean; only?: string | undefined; look?: TpLook | undefined; cell?: ((scene: string) => number | undefined) | undefined; orphan?: ((id: string) => boolean) | undefined }): number {
   const z = v.zoom;
   if (v.width <= 0 || z <= 0) return 0;
   const look = opts.look ?? NO_TP_LOOK;
@@ -161,11 +162,17 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
     }
     discs.push({ x: sx - r - dpr, y: sy - r - dpr, w: 2 * (r + dpr), h: 2 * (r + dpr) });
     if (!opts.master) continue;
-    // The name of the scene at the other end, when it is another.
-    const q = p.to ? byId.get(p.to) : points.find((x) => x.to === p.id);
-    if (!q || q.scene === p.scene) continue;
-    const mark = p.to === q.id ? (q.to === p.id ? "↔" : "→") : "←";
-    const text = `${mark} ${q.sceneName}`;
+    // The name of the scene at the other end, when it is another; of the
+    // board, when it leads to another board ("⇒ Torre", "⇒ Torre ?" when
+    // that board or its point is no longer there).
+    let text: string;
+    if (p.board !== undefined) text = `⇒ ${boardName(p.board)}${opts.orphan?.(p.id) ? " ?" : ""}`;
+    else {
+      const q = p.to ? byId.get(p.to) : points.find((x) => x.to === p.id && x.board === undefined);
+      if (!q || q.scene === p.scene || q.board !== undefined) continue;
+      const mark = p.to === q.id ? (q.to === p.id ? "↔" : "→") : "←";
+      text = `${mark} ${q.sceneName}`;
+    }
     ctx.font = FONT(dpr);
     const half = ((opts.cell?.(p.scene) ?? 0) * z * dpr) / 2;
     // Past its own struck-through eye, when hidden (the eye is in `discs`).
