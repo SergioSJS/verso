@@ -757,8 +757,8 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   player's phone no longer shows *Você só lê esta pasta* over the board;
   the map's *picture still seen* chip stands in the notes' stack at the top
   (at the foot it lay over the fog editor's question).
-- **Two forks found by the port** `[OPEN]` (his to answer; the two tests
-  wait as `test.fixme`):
+- **Forks found by the port** `[OPEN]` (his to answer; the first two
+  tests wait as `test.fixme`):
   1. *A1 against Travar*: 0121's A1 (2026-11-19) lets who runs the scene
      move and resize its map on purpose (a selected map dragged); answer 5
      (*Travar*) makes the map untouchable in Desenho, and on the rail no
@@ -770,6 +770,14 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
      sight still fades over a glide's time (about 160 ms behind). Glide the
      board's tokens, or drop the fade where nothing glides?
      (`board-camera.spec` *a key step in solo play with Modo névoa*.)
+  3. *A reader's strokes*: 0121 T10c lets one who only sees the board
+     draw inside a scene whose *Jogadores podem anotar aqui* is on; item 7
+     (`[PROPOSED]`, built with R1) gives her Tokens, Medir and Notas, no
+     Desenho, so on the always-on rail she can place annotation cards but
+     no longer draw. Keep item 7, or give her Desenho inside such a scene?
+     (The server still judges her strokes as T10c says;
+     `e2e-server/board-annotations.spec` puts her stroke on her board
+     directly.)
 - **One header line** `[DECIDED 2026-11-20]` (the maintainer: two rows above
   the canvas waste the screen, *"muito espaço, pouca utilidade na tela,
   quando redimensionar a tela"*): off a phone the top bar is part of the
