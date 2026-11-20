@@ -283,7 +283,7 @@ const LESSONS = [
       "• Enviar para trás e Trazer para a frente existem em todo cartão.\n" +
       "• Num UniVerso, Oculto dos leitores esconde um alfinete de quem só lê; Ver como leitor mostra como fica.\n" +
       "• Uma imagem PNG grande é cortada em ladrilhos: abre rápido, até no celular.\n" +
-      "• A grade da cena é quadrada, hexagonal ou Sem grade (a escala fica para a régua); Grade, na barra da cena, a alinha sobre o mapa, e ▶ Jogar abre a cena como mesa.",
+      "• A grade da cena é quadrada, hexagonal ou Sem grade (a escala fica para a régua); Grade…, no menu do chip da cena, a alinha sobre o mapa, e o trilho de modos, na borda do board, troca entre mover tokens, desenhar, medir e o resto.",
     challenge: "Desafio: faça da imagem uma cena Sem grade, fixe a nota Porto Cinzento nela, aproxime e afaste (o alfinete não cresce) e pare o ponteiro sobre ele.",
     practice(b, x, y, f) {
       b.write("d-map-w", x + 20, y + 20, "faça disto um mapa 🗺️", { size: 32, color: GREY, frame: f });

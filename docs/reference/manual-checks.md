@@ -1972,7 +1972,7 @@ The room's judge, the author the server stamps, every write path, the card per v
 
 ## Prepare and Play (ADR 0121 item 13, the redesign's P0, 2026-11-17)
 
-The harness specs (`e2e/board-play-mode.spec.mjs`, `e2e/board-play.spec.mjs`, `e2e/board-token-moves.spec.mjs`, Docker) and a real `verso serve` driven from a Linux browser (VM 104) cover the web. What only real devices and the installed app can show:
+The harness specs (`e2e/board-play-mode.spec.mjs` — since 2026-11-20 `e2e/board-token-guard.spec.mjs` —, `e2e/board-play.spec.mjs`, `e2e/board-token-moves.spec.mjs`, Docker) and a real `verso serve` driven from a Linux browser (VM 104) cover the web. What only real devices and the installed app can show:
 
 1. **The installed beta as game master against a UniVerso over plain HTTP** (A, the Mac): the scene's bar with words and icons; ten clicks on tokens at 50 % zoom, no handles and no Excalidraw panel, the grid, fog and walls never hidden; ▶ Jogar at the same place; Preparar back at the same place.
 2. **A player's phone** (A, a real phone at 390 × 844 and landscape): the board opens in Jogar; her token dragged with one finger five times out of five; a pinch zooms; a tap on her token gives the sheet with HP and *Ficha*; the pause banner above the bottom bar.
@@ -1982,7 +1982,7 @@ The harness specs (`e2e/board-play-mode.spec.mjs`, `e2e/board-play.spec.mjs`, `e
 
 ## The table after the acceptance gate (ADR 0121 item 13, the gate's D1–D19, 2026-11-17)
 
-Run on a real `verso serve` over HTTP from Chromium on VM 104 (game master and player, desktop and 390 × 844, light and dark); `e2e/board-play-mode.spec.mjs` and `e2e/board-fog.spec.mjs` hold the rest. What only a device shows:
+Run on a real `verso serve` over HTTP from Chromium on VM 104 (game master and player, desktop and 390 × 844, light and dark); `e2e/board-play-mode.spec.mjs` (since 2026-11-20 `e2e/board-token-guard.spec.mjs`) and `e2e/board-fog.spec.mjs` hold the rest. What only a device shows:
 
 1. **The installed beta on the Mac as game master** (A): the docked bar at 1500 px, a split and a narrow window; ▶ Jogar and Preparar without the map moving; the token panel beside a token on the board; a locked door unlocked, then opened.
 2. **A real phone, WebKit** (A): the game master's Jogar opens with 32 px cells; taps on monsters near doors never toggle a door; the player's floating bar (*Ver o board · Meu token · Mais*) under the notch, and her camera following her token near the edge.
@@ -2090,6 +2090,12 @@ Built and tested in Docker (chromium, webkit, five phone widths, light and dark)
 
 1. **The bottom bar on the maintainer's phone** (A, unticked): as the game master at a server's table, the bar shows seven modes and ⋯ with nothing cut at either edge; ⋯ holds Som and Trazer todos aqui; the line at the foot speaks of taps.
 2. **The synced table's Pausar on the Mac app** (A, unticked): a table folder of a server synced to the Mac, opened by its owner: once synced, Pausar, Janela do jogador and the where line are on the bar; pausing reaches a player's window on the server.
-3. **The rail's switch across two Mac windows** (A, unticked): turned in one window, the other shows or hides the rail at once.
+3. **The rail's switch across two Mac windows** (A, unticked): turned in one window, the other shows or hides the rail at once. *(Gone with R7 on 2026-11-20: the rail is always on; nothing to check.)*
 4. **The foot's line at 1180 px on the Mac app** (A, unticked): with the files panel open, the line clears the zoom and undo buttons.
 
+## Jogar removed, the player window on the board, one header line (ADR 0124 steps R6 and R7, 2026-11-20)
+
+Built and tested in Docker (the harness in chromium, webkit, tablet and phone sizes, light and dark; a real `verso serve` for the player window). The earlier sections' steps that open **Jogar** (▶ Jogar, Preparar, *Ver o board*, Jogar's bar) are done on the board now: the same act in Tokens mode, the bar in the tab's header row. What only devices show:
+
+1. **The player window on a TV** (A, unticked): the Mac app as game master at a server's table opens **Janela do jogador** for a player on a second screen: the board as she is served it, no rail, no bar, only the corner with her name and full screen; **F** fills the screen; his **Trazer todos aqui** moves it at once with no question; nothing hidden (a wall, a door, a hidden token or card, the covered map) shows.
+2. **One header line on the Mac app** (A, unticked): a board with a scene at 1440, 1180 and 900 px and in a split: one row above the board (the path, the scene chip, the where line, the switches, Desfazer · Trazer todos aqui · Janela do jogador · ⋯, Board | Texto, who is here), nothing cut, the menus over the board; a board with no scene keeps its row.

@@ -398,7 +398,9 @@ default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
 **Partly built (2026-11-19, branch `feat/mode-rail`): R1, R2, the ping and the sub-rail (answer 8)**;
 2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2), **R3**, **R4**, **R8** and **R5**;
-behind a switch until R7; R6, R7 and R9 not built. See *As built* at the end.
+then **R6** and **R7** (Jogar deleted, the rail always on, the switch gone, the
+player window on the board) and the **one header line** (the maintainer's
+request of 2026-11-20); R9 not built. See *As built* at the end.
 
 **Forks, his to answer** (recommendation in brackets):
 
@@ -712,6 +714,76 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   B2 the bar would have offered solo play's pause, kept on this computer.
   The tables are now asked again on `seat-changed` (`campaign.ts`,
   `e2e/board-rail-seat.spec.mjs`).
-- **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
-  on the board); T as *target*; dragging cards and pins in Notas.
+- **R6, the player window on the board** (built 2026-11-20,
+  `tvLayer.tsx`, `tableLayer.tsx`, `play/lensPage.ts`; no server or
+  contract change): the `/v/` page of a *Janela do jogador* mounts the
+  board itself as the lens serves it (every answer the server's for the
+  chosen player, none worked out on the page): read-only (view mode), in
+  Tokens mode with no rail, no sub-rail, no top bar and no HUD; a drag
+  pans, the wheel and a pinch zoom, nothing is selected, moved or written.
+  A small corner says whose eyes it shows and holds full screen (also
+  **F**). It lands on the scene it was opened for, fitted, else the first
+  it is served (`[PROPOSED]`), and with no scene served it says it waits.
+  *Trazer todos aqui* moves it at once, with no question and no *Voltar*
+  (answer 2). Pings are drawn there now. The canaries kept on the board:
+  nothing of a wall, a door, a hidden token, a hidden card or the fog's
+  covered map is in the page (`e2e/board-play-window.spec.mjs`,
+  `e2e-server/board-play-window.spec.mjs`, against a real server).
+- **R7, Jogar deleted** (built 2026-11-20): `playView`, `playTokens`,
+  `playNotes`, `playDrawings`, `playFog`, `playLayer` (its living parts are
+  `tableLayer.tsx`) and the bar's *mode* and *tools* groups. The rail's
+  switch is gone and a remembered "off" is ignored (`railState.ts`): every
+  board with a scene has the rail. The tests written for Jogar were
+  rewritten on the board, each with a board twin or, where the piece went
+  with Jogar, a written reason in place of the test (Jogar's own zoom
+  buttons, *Preparar*, its copies of note cards and drawings, which the
+  board draws itself); `board-play-drawings`, `board-play-notes` and
+  `board-play-notes-shots` are deleted as item 13 says; `board-play-mode`
+  became `board-token-guard.spec.mjs` and `board-play-crowd`
+  `board-hud-crowd.spec.mjs`. Fixed with the ported tests, each a piece
+  Jogar had and the board lacked: the game master's key steps in Tokens are
+  judged (walls, doors, stairs), as Jogar's were, and free in Desenho
+  (`useMoves.ts`, the rail's mode written on Excalidraw's root at each
+  placing, as it is made again once ready); a window that does not run the
+  table draws no hidden card or token (`cards.tsx`, Jogar's own filter);
+  Esc on the page lets the board's selected token go; a teleport lands the
+  view in one frame with the token (it glided, the token already gone);
+  *Trazer todos aqui* waits for a press held in Tokens mode, not only
+  Excalidraw's; the HUD avoids the neighbours' name plates; the walls
+  editor keeps its O (a tool's layer names its letters in `data-keys` and
+  the rail leaves them); the rail's keys ignore a dialog's; a scene's
+  *align again* badge is pressable over the Tokens layer; the board's
+  dialogs lie over the rail's bottom bar on a phone (z-index 115); a
+  player's phone no longer shows *Você só lê esta pasta* over the board;
+  the map's *picture still seen* chip stands in the notes' stack at the top
+  (at the foot it lay over the fog editor's question).
+- **Two forks found by the port** `[OPEN]` (his to answer; the two tests
+  wait as `test.fixme`):
+  1. *A1 against Travar*: 0121's A1 (2026-11-19) lets who runs the scene
+     move and resize its map on purpose (a selected map dragged); answer 5
+     (*Travar*) makes the map untouchable in Desenho, and on the rail no
+     mode moves it. In which mode is the map moved, if any?
+     (`board-scene.spec` *who runs the scene drags its map on purpose*,
+     `board-grid-align.spec` *the map card resized by its handle*.)
+  2. *The sight and a token's step*: Jogar glided a token and faded its
+     sight in with the glide; the board sets a token down at once, but the
+     sight still fades over a glide's time (about 160 ms behind). Glide the
+     board's tokens, or drop the fade where nothing glides?
+     (`board-camera.spec` *a key step in solo play with Modo névoa*.)
+- **One header line** `[DECIDED 2026-11-20]` (the maintainer: two rows above
+  the canvas waste the screen, *"muito espaço, pouca utilidade na tela,
+  quando redimensionar a tela"*): off a phone the top bar is part of the
+  tab's own header row (`leaves/board.ts`'s `headBar`, a React portal from
+  `tableLayer.tsx`), in this order: the folder's path, the scene chip, the
+  where line, the toggles, the session (Desfazer · Trazer todos aqui ·
+  Janela do jogador · ⋯), then Board | Texto and who is here. The row never
+  wraps: `[PROPOSED]` the path gives way first, under its fade, down to a
+  few letters; then the where line takes its shorter forms and the icons go
+  behind ⋯ in the same order (the bar measures the whole row, not its own
+  place). A board with no scene keeps its row as before, the text face
+  shows no bar, and a phone, whose tab row is hidden on a board, keeps the
+  bar docked above the canvas. Tested on the painted pixels at 1440, 1180
+  and 900 px, a tablet, 390 × 844, light and dark, and a split view
+  (`e2e/board-head-line.spec.mjs`).
+- **Not yet:** T as *target*; dragging cards and pins in Notas.
 

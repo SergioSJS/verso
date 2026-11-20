@@ -30,6 +30,15 @@
   again before building (the second reading above,
   [0032](0032-author-and-reviewer-roles.md)).
 - Status in the briefing: not present.
+- **Pointer (2026-11-20, ADR 0124 step R7):** item 13's play view (*Jogar*,
+  ▶ Jogar / Preparar / *Ver o board*), its decided (a) *a table player opens
+  straight into Jogar*, and the as-built table bar's *mode* and *tools*
+  groups are superseded in part by
+  [0124](0124-the-vtt-mode-rail.md) (Proposed; its maintainer's decisions of
+  2026-11-19 removed Jogar): one board for everyone with the mode rail
+  always on; the player window (T7b') shows the board itself. Built on
+  `feat/after-beta3`; the text of item 13 below is kept as the record of
+  what was decided and built before.
 - Builds on: [0057](0057-board-json-canvas.md) (the board),
   [0090](0090-maps-on-the-board.md) (maps, pins, `secret`, tiles),
   [0120](0120-maps-from-watabous-generators.md) (`verso.walls`, one frame per
