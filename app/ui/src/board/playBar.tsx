@@ -99,6 +99,10 @@ export type PlayBarProps = {
   extra?: readonly MenuItem[] | undefined;
   /** The bar on the mode rail: its switches in the ADR's order. */
   railed?: boolean | undefined;
+  /** The scene chip's own acts, after its scenes (ADR 0124 item 10: bring
+   *  everyone, pause, the grid, the scene's settings), for the scene it
+   *  names; given, the chip is shown even for one scene. */
+  sceneActs?: readonly MenuItem[] | undefined;
 };
 
 /** The pane's width under which the bar is narrow: Play's zoom goes behind
@@ -219,6 +223,8 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const sceneId = play ? "board-play-scene" : "board-scene-bar-scene";
   const sceneName = p.scenes.find((s) => s.id === p.scene)?.name ?? p.title;
   const sceneItems: MenuItem[] = p.scenes.map((s) => ({ id: `scene-${s.id}`, label: s.name, run: () => p.onScene(s.id), checked: s.id === p.scene, testId: `${sceneId}-${s.id}` }));
+  const sceneActs = p.sceneActs ?? [];
+  if (sceneActs.length > 0) sceneItems.push(sep("scene-acts-sep"), ...sceneActs);
 
   const stateOf = (e: BarEntry): string | undefined => (e.group === "toggles" ? (e.id === "pause" ? (e.pressed ? ps.statePaused : ps.stateRunning) : e.pressed ? on : off) : undefined);
   const button = (e: BarEntry): JSX.Element => (
@@ -242,7 +248,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
 
   return (
     <div className={`board-play-bar board-table-bar is-${p.mode}${narrow ? " is-narrow" : ""}${p.className ? ` ${p.className}` : ""}`} ref={bar} role="toolbar" aria-label={p.title} data-testid={p.testId} data-shown={row.length} data-rest={rest.length}>
-      {p.scenes.length > 1 ? (
+      {p.scenes.length > 1 || sceneActs.length > 0 ? (
         <BarMore
           ps={ps}
           items={sceneItems}

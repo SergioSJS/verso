@@ -73,6 +73,12 @@ const pt = {
   pingOf: (who: string) => `${who} marcou um ponto`,
   distance: (d: string) => d,
   hudKey: "Shift+F10 abre os botões do token selecionado",
+  sceneBring: "Trazer todos para cá",
+  sceneBringTitle: "Leva a visão de cada um para o que você vê desta cena (cada jogador pode dizer Não em 5 s)",
+  scenePause: "Pausar esta cena",
+  sceneSettings: "Ajustes da cena…",
+  sceneSettingsTitle: "Nome, mapa, grade, visão e o resto da cena",
+  sceneGo: (name: string) => `Ir para ${name}`,
 };
 
 type RailStrings = Omit<typeof pt, "mode" | "desc"> & { mode: Record<ModeId, string>; desc: Record<ModeId, string> };
@@ -113,6 +119,12 @@ const en: RailStrings = {
   pingOf: (who) => `${who} pinged a spot`,
   distance: (d) => d,
   hudKey: "Shift+F10 opens the selected token's buttons",
+  sceneBring: "Bring everyone here",
+  sceneBringTitle: "Brings everyone's view to what you see of this scene (each player may say No within 5 s)",
+  scenePause: "Pause this scene",
+  sceneSettings: "Scene settings…",
+  sceneSettingsTitle: "The scene's name, map, grid, vision and the rest",
+  sceneGo: (name) => `Go to ${name}`,
 };
 
 export type { RailStrings };

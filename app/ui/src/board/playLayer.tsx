@@ -109,6 +109,7 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
 
 export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched, sp, panelFor, watch, rail }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[]; playing: boolean; bar: JSX.Element | null; layer: JSX.Element | null } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
+  const rs = useMemo(() => railStrings(host.lang), [host.lang]);
   const windowed = useMemo(windowedAs, []);
   // The player window is never the game master's: whatever the board holds, a hidden thing is not drawn.
   const master = !windowed && writable && (host.tokens?.master() ?? false);
@@ -136,6 +137,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   scenesRef.current = scenes;
   const elementsRef = useRef(elements);
   elementsRef.current = elements;
+  // The board glided to a scene (set once `toScene` is made, below).
+  const toSceneRef = useRef<(id: string) => void>(() => undefined);
 
   const shown: PlayScene | undefined = open ? scenes.find((s) => s.id === open) : undefined;
   // The scene went (made a plain group again, deleted): the play view closes.
@@ -441,7 +444,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const playView = (): Box | null => (shown && camRef.current && size.current.w > 0 ? rectOf(camRef.current, size.current.w, size.current.h) : null);
   // Out of Play ("Ver o board"), this window is where its bar's scene is.
   const looking = (scenes.find((x) => x.id === nearId) ?? scenes[0])?.id ?? null;
-  const wh = useWhere({ host, scenes, elements, open: shown?.id ?? null, looking, master, windowed: windowed !== null, movable: mv.movable, land: landAt, view: playView, container });
+  const wh = useWhere({ host, scenes, elements, open: shown?.id ?? null, looking, master, windowed: windowed !== null, movable: mv.movable, land: landAt, view: playView, container, railed: rail?.on === true });
   const player = !windowed && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true && host.pause.solo?.() !== true;
   useEffect(() => {
     // On the mode rail she lands on the board, in Tokens mode (ADR 0124 item 6).
@@ -462,8 +465,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         <ul aria-label={ps.scenes}>
           {scenes.map((s) => (
             <li key={s.id}>
-              <button type="button" className="board-outline-item" onClick={() => openScene(s.id)} data-scene-row={s.id}>
-                {ps.sceneRow(s.name)}
+              <button type="button" className="board-outline-item" onClick={() => (rail?.on ? toSceneRef.current(s.id) : openScene(s.id))} data-scene-row={s.id}>
+                {rail?.on ? rs.sceneGo(s.name) : ps.sceneRow(s.name)}
               </button>
             </li>
           ))}
@@ -581,6 +584,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     setNearId(id);
     run(boardCam(), boardCamera(sc.box, v.width, v.height), setBoard);
   };
+  toSceneRef.current = toScene;
   // The fog painted from Play comes back to Play on the same scene (D8).
   const openSceneRef = useRef(openScene);
   openSceneRef.current = openScene;
@@ -679,7 +683,6 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   };
   // The mode rail (ADR 0124): its modes, Tokens mode and the ping over the
   // board; Jogar stays, behind ⋯, until step R7.
-  const rs = railStrings(host.lang);
   const bringTo = canBring
     ? (r: Box): void => {
         host.room?.bring([r.x, r.y, r.width, r.height]);
@@ -697,11 +700,23 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const railItems = (id: string): MenuItem[] =>
     rail
       ? [
-          ...(railOn && master && sp ? [{ id: "rail-scene", icon: "gear" as const, label: ps.grid, desc: ps.gridTitle, run: () => sp.align(id), testId: "board-scene-bar-settings" }] : []),
           ...(railOn ? [{ id: "rail-play", d: ICO.resume, label: rs.playOld, desc: ps.openDesc, run: () => openScene(id), testId: "board-scene-bar-play" }] : []),
           { id: "rail-switch", icon: "panelRight" as const, label: rs.switchOn, desc: rs.switchTitle, run: () => rail.setOn(!railOn), pressed: railOn, testId: "board-rail-switch" },
         ]
       : [];
+  // The scene chip's acts on the rail (ADR 0124 item 10), for the scene it
+  // names: bring everyone (Foundry's Activate), pause it, its grid (the
+  // aligner) and its settings — who runs the table only.
+  const sceneActs = (sc: PlayScene, runs: boolean): MenuItem[] => {
+    if (!runs || !sp) return [];
+    const out: MenuItem[] = [];
+    if (canBring) out.push({ id: "scene-bring", d: ICO.bring, label: rs.sceneBring, desc: rs.sceneBringTitle, title: rs.sceneBringTitle, run: bring, testId: "board-scene-bar-scene-bring" });
+    const pz = pauseOf(sc);
+    if (pz) out.push({ id: "scene-pause", d: ICO.pause, label: rs.scenePause, title: pz.title, run: pz.run, pressed: pz.on, testId: "board-scene-bar-scene-pause" });
+    out.push({ id: "scene-grid", d: ICO.grid, label: ps.grid, title: ps.gridTitle, run: () => sp.align(sc.id), testId: "board-scene-bar-settings" });
+    out.push({ id: "scene-settings", icon: "gear", label: rs.sceneSettings, title: rs.sceneSettingsTitle, run: () => sp.settings(sc.id), testId: "board-scene-bar-scene-settings" });
+    return out;
+  };
   let bar: JSX.Element | null = null;
   if (shown && !windowed) {
     const b = sp?.bar(shown.id);
@@ -765,6 +780,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         fogAll={b.runs && master ? fogAll(barScene.id) : undefined}
         where={b.runs ? (wh.line ?? undefined) : undefined}
         extra={railItems(barScene.id)}
+        sceneActs={sceneActs(barScene, b.runs)}
       />
     ) : (
       <PlayBar

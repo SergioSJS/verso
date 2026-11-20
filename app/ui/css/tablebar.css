@@ -5,6 +5,12 @@
    switches (on: filled; off: faint; the pause, on, in amber) and the session.
    The name of each is a tooltip of our own after 200 ms (barTip.tsx), at once
    for the keyboard's focus. A finger gets 44 px; ⋯ is a sheet on a phone. */
+/* The bar's menus, sheets and tips lie over the board under it: its top
+   tools (Excalidraw's top bar is z-index 100 on a touch screen), the mode
+   rail (62 on a phone, rail.css) and its rows — a menu or a phone's sheet
+   lay under them (ADR 0124 R3's layout test). Excalidraw's dialogs (1000)
+   stay over it. */
+.board-table-bar { position: relative; z-index: 110; }
 .board-table-bar .tbar-row { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .tbar-slot { display: inline-flex; align-items: center; gap: 2px; }
 .tbar-div { flex: none; width: 1px; height: 1.25rem; margin: 0 .4rem; background: var(--hair); }

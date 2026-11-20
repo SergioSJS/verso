@@ -1,0 +1,173 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The top bar on the mode rail (ADR 0124 step R3, items 5 and 10):
+//
+// - in order: the scene chip, the game master's where line, the toggles
+//   (Modo névoa, the walls shown, Pausar), the session (Desfazer · Trazer
+//   todos aqui · Janela do jogador · ⋯);
+// - the chip names the scene nearest the view's middle, also with one
+//   scene; its menu lists the scenes (choosing one glides the board there)
+//   and, for who runs the table, Trazer todos para cá, Pausar esta cena,
+//   Grade… (the grid aligner) and Ajustes da cena…; Grade… is no longer
+//   in ⋯;
+// - a player's bar is the chip (the scenes only), Desfazer and ⋯;
+// - the where line on the rail is of the scene looked at;
+// - the outline's scenes glide the board instead of opening Jogar;
+// - at a desktop's and a phone's size the bar is one row and its menus lie
+//   whole inside the window.
+
+import { test, expect } from "./fixtures.mjs";
+import { boardOf, furnish, inside, overlap, railBoxes, shoot } from "./board-rail-kit.mjs";
+
+const PEOPLE = [
+  { by_id: "acc-bia", name: "Bia", board: "Mundo/Cena.canvas", scene: "cena" },
+  { by_id: "acc-caio", name: "Caio", board: null, scene: null },
+];
+const chip = (page) => page.getByTestId("board-scene-bar-scene");
+const chipMenu = (page) => page.getByTestId("board-scene-bar-scene-menu");
+const middle = async (app) => {
+  const v = await app.view();
+  return { x: v.width / (2 * v.zoom) - v.scrollX, y: v.height / (2 * v.zoom) - v.scrollY };
+};
+const entries = (page, testId) => page.getByTestId(testId).locator(".tbar-btn").evaluateAll((bs) => bs.map((b) => b.dataset.testid));
+
+test("the game master's bar: the chip, the switches, the session; the chip's menu goes, brings, pauses and opens the scene's settings", async ({ app, page }, info) => {
+  await furnish(app, { board: boardOf({ two: true }) });
+  const bar = page.getByTestId("board-scene-bar");
+  // The order of item 5: the chip first, then the switches, then the session, then ⋯.
+  const got = await entries(page, "board-scene-bar");
+  expect(got[0]).toBe("board-scene-bar-scene");
+  const at = (id) => got.indexOf(id);
+  // (Trazer todos aqui needs a room: the server's suite has it, e2e-server/board-rail.spec.mjs.)
+  for (const id of ["board-scene-bar-walls", "board-scene-bar-pause", "board-play-undo", "board-scene-bar-window", "board-scene-bar-more"]) expect(at(id), id).toBeGreaterThan(0);
+  expect(at("board-scene-bar-walls")).toBeLessThan(at("board-scene-bar-pause"));
+  expect(at("board-scene-bar-pause")).toBeLessThan(at("board-play-undo"));
+  expect(at("board-play-undo")).toBeLessThan(at("board-scene-bar-window"));
+  expect(at("board-scene-bar-window")).toBeLessThan(at("board-scene-bar-more"));
+  // No tools and no Chamar todos on the rail's bar (Trazer todos aqui is the one call).
+  for (const id of ["board-scene-bar-ruler", "board-scene-bar-walls-edit", "board-scene-bar-fog", "board-scene-bar-call-all"]) await expect(bar.getByTestId(id)).toHaveCount(0);
+  // Grade… left ⋯ for the chip's menu.
+  await page.getByTestId("board-scene-bar-more").click();
+  await expect(page.getByTestId("board-scene-bar-more-menu").getByTestId("board-scene-bar-settings")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // The chip names the scene in view.
+  await expect(chip(page)).toHaveAccessibleName("Cena: Cripta");
+  await chip(page).click();
+  const menu = chipMenu(page);
+  await expect(menu.getByRole("menuitemradio", { name: "Cripta" })).toHaveAttribute("aria-checked", "true");
+  await expect(menu.getByRole("menuitemradio", { name: "Torre" })).toHaveAttribute("aria-checked", "false");
+  const acts = await menu.getByRole("menuitem").evaluateAll((xs) => xs.map((x) => x.textContent.trim()));
+  expect(acts).toEqual(["Pausar esta cena", "Grade…", "Ajustes da cena…"]);
+  await shoot(page, info, "top-01-chip-menu");
+  // Ir: the board glides to the Torre, the chip names it.
+  const before = await app.view();
+  await menu.getByRole("menuitemradio", { name: "Torre" }).click();
+  await app.settledView(before);
+  const m = await middle(app);
+  expect(m.x).toBeGreaterThan(3000);
+  expect(m.x).toBeLessThan(3700);
+  await expect(chip(page)).toHaveAccessibleName("Cena: Torre");
+  // Pausar esta cena: the scene named, the bar's switch pressed too.
+  await chip(page).click();
+  await chipMenu(page).getByTestId("board-scene-bar-scene-pause").click();
+  await expect(page.getByTestId("board-pause-note")).toHaveText("Cena pausada: só você move: Torre");
+  await expect(page.getByTestId("board-scene-bar-pause")).toHaveAttribute("aria-pressed", "true");
+  await chip(page).click();
+  await expect(chipMenu(page).getByTestId("board-scene-bar-scene-pause")).toHaveAttribute("aria-pressed", "true");
+  await chipMenu(page).getByTestId("board-scene-bar-scene-pause").click();
+  await expect(page.getByTestId("board-pause-note")).toHaveCount(0);
+  // Ajustes da cena…: the scene's dialog.
+  await chip(page).click();
+  await chipMenu(page).getByTestId("board-scene-bar-scene-settings").click();
+  await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("board-scene-dialog")).toHaveCount(0);
+  // Grade…: the grid aligner's strip.
+  await chip(page).click();
+  await chipMenu(page).getByTestId("board-scene-bar-settings").click();
+  await expect(page.getByTestId("board-grid-strip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("board-grid-strip")).toBeHidden();
+});
+
+test("one scene: the chip still names it and holds its acts", async ({ app, page }) => {
+  await furnish(app);
+  await expect(chip(page)).toHaveAccessibleName("Cena: Cripta");
+  await chip(page).click();
+  await expect(chipMenu(page).getByRole("menuitemradio")).toHaveCount(1);
+  await expect(chipMenu(page).getByTestId("board-scene-bar-scene-settings")).toBeVisible();
+});
+
+test("a player's bar: the chip with the scenes only, Desfazer and ⋯", async ({ app, page }) => {
+  await furnish(app, { seat: "player", board: boardOf({ two: true }) });
+  const got = await entries(page, "board-scene-bar-player");
+  expect(got).toEqual(["board-scene-bar-scene", "board-play-undo", "board-scene-bar-more"]);
+  await chip(page).click();
+  await expect(chipMenu(page).getByRole("menuitemradio")).toHaveCount(2);
+  await expect(chipMenu(page).getByRole("menuitem")).toHaveCount(0);
+});
+
+test("the where line on the rail is of the scene looked at", async ({ app, page }) => {
+  await furnish(app, { board: boardOf({ two: true }) });
+  await page.evaluate((p) => window.__harness.where.told(p, "Mundo"), PEOPLE);
+  await expect(page.getByTestId("board-play-where-here").or(page.getByTestId("board-play-where-chip"))).toHaveText(/Nesta cena: Bia|1 aqui · 1 fora/);
+  await chip(page).click();
+  const before = await app.view();
+  await chipMenu(page).getByRole("menuitemradio", { name: "Torre" }).click();
+  await app.settledView(before);
+  await expect(page.getByTestId("board-play-where-here").or(page.getByTestId("board-play-where-chip"))).toHaveText(/Nesta cena: ninguém|0 aqui · 2 fora/);
+});
+
+test("the outline's scenes glide the board on the rail, never open Jogar", async ({ app, page }) => {
+  await furnish(app, { board: boardOf({ two: true }) });
+  const row = page.locator('[data-scene-row="torre"]');
+  await page.getByTestId("board-tool-outline").click();
+  await expect(row).toHaveText("Ir para Torre");
+  const before = await app.view();
+  await row.click();
+  await app.settledView(before);
+  expect((await middle(app)).x).toBeGreaterThan(3000);
+  await expect(page.getByTestId("board-play")).toHaveCount(0);
+  await expect(chip(page)).toHaveAccessibleName("Cena: Torre");
+});
+
+test("@layout the top bar at this size: one row, its chip's menu whole in the window", async ({ app, page }, info) => {
+  await furnish(app, { board: boardOf({ two: true }) });
+  const bar = page.getByTestId("board-scene-bar");
+  expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  const b = await railBoxes(page);
+  expect(overlap(b.bar, b.rail)).toBe(false);
+  const vp = page.viewportSize();
+  const win = { x: 0, y: 0, width: vp.width, height: vp.height };
+  expect(inside(await chip(page).boundingBox(), win)).toBe(true);
+  await chip(page).click();
+  const menu = await chipMenu(page).boundingBox();
+  expect(inside(menu, win), "the chip's menu inside the window").toBe(true);
+  // Each item whole in the window and painted on top (a phone's sheet lay
+  // under the rail's bottom bar: its last item could not be tapped).
+  for (const it of await chipMenu(page).locator(".vtt-menu-item").all()) {
+    const box = await it.boundingBox();
+    expect(inside(box, win)).toBe(true);
+    expect(await it.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return top !== null && e.contains(top);
+    }), `${await it.textContent()} on top`).toBe(true);
+  }
+  await shoot(page, info, "top-02-layout");
+  // ⋯'s items too.
+  await page.keyboard.press("Escape");
+  await page.getByTestId("board-scene-bar-more").click();
+  for (const it of await page.getByTestId("board-scene-bar-more-menu").locator(".vtt-menu-item").all()) {
+    expect(inside(await it.boundingBox(), win)).toBe(true);
+    expect(await it.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return top !== null && e.contains(top);
+    })).toBe(true);
+  }
+  await shoot(page, info, "top-03-more");
+});

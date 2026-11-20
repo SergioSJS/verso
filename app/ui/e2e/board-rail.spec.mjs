@@ -697,16 +697,16 @@ test("the sub-rail's keys: → enters it from the rail, ↑ ↓ rove, ← goes b
 
 // ---------------------------------------------------------------------------
 // The grid aligner (ADR 0121 item 2) on the rail (the merge of 2026-11-20):
-// the rail's ⋯ › Grade… opens the aligner's strip, no dialog; while it is
+// the scene chip's Grade… (R3; it was the rail's ⋯) opens the aligner's strip, no dialog; while it is
 // open the rail and its sub-rail step aside (on a phone the sheet would lie
 // over them) and its keys are the aligner's, never a mode's; Pronto writes
 // once and gives the rail back where it was.
-test("@layout the rail's Grade… opens the grid aligner: the rail steps aside, its keys are the aligner's, Pronto gives it back", async ({ app, page }) => {
+test("@layout the scene chip's Grade… opens the grid aligner: the rail steps aside, its keys are the aligner's, Pronto gives it back", async ({ app, page }) => {
   await furnish(app);
   const rail = page.getByTestId("board-rail");
   expect(await pressed(page)).toBe("tokens");
   await expect(page.getByTestId("board-rail-sub")).toBeVisible();
-  await page.getByTestId("board-scene-bar-more").first().click();
+  await page.getByTestId("board-scene-bar-scene").click();
   await page.getByTestId("board-scene-bar-settings").click();
   const strip = page.getByTestId("board-grid-strip");
   await expect(strip).toBeVisible();
@@ -730,7 +730,7 @@ test("@layout the rail's Grade… opens the grid aligner: the rail steps aside, 
   // Again: + makes the cell one larger (Tokens mode kept every single
   // character from the board); Esc writes nothing.
   const before = await app.file("Mundo/Cena.canvas");
-  await page.getByTestId("board-scene-bar-more").first().click();
+  await page.getByTestId("board-scene-bar-scene").click();
   await page.getByTestId("board-scene-bar-settings").click();
   await expect(strip).toBeVisible();
   await expect(rail).toBeHidden();

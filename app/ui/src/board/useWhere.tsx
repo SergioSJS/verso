@@ -62,6 +62,9 @@ type Deps = {
   view: () => Box | null;
   /** The board's own element: shown again (its tab chosen), it says where it plays. */
   container?: RefObject<HTMLDivElement | null> | undefined;
+  /** The mode rail (ADR 0124): one board, no Play; the line is of the
+   *  scene looked at. */
+  railed?: boolean | undefined;
 };
 
 const boundsOf = (bs: readonly Box[]): Box | null => {
@@ -77,7 +80,7 @@ function landOn(boxes: readonly Box[]): Land {
   return box ? { kind: "token", box, side: Math.min(...boxes.map((b) => Math.min(b.width, b.height))) } : null;
 }
 
-export function useWhere({ host, scenes, elements, open, looking = null, master, windowed, movable, land, view, container }: Deps): {
+export function useWhere({ host, scenes, elements, open: playing, looking = null, master, windowed, movable, land, view, container, railed = false }: Deps): {
   line: WhereLine | null;
   notice: JSX.Element | null;
   callAll: { label: string; title: string; run: () => void } | undefined;
@@ -91,7 +94,9 @@ export function useWhere({ host, scenes, elements, open, looking = null, master,
   deps.current = { scenes, elements, movable, land };
 
   // Where this window plays, said when it changes; and that it left.
-  const here = open ?? looking;
+  const here = playing ?? looking;
+  // The scene the line and the calls are of: Play's, or on the rail the one looked at.
+  const open = playing ?? (railed ? looking : null);
   useEffect(() => {
     if (w) w.here(here);
   }, [w, here]);
