@@ -544,6 +544,17 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       const a = api.current;
       const st = a?.getAppState();
       if (!a || !st || st.editingTextElement || st.newElement) return;
+      // Esc lets a selected token go (the gate of 2026-11-19 (d)), as in
+      // Jogar: a selection of tokens alone is emptied.
+      if (e.key === "Escape") {
+        const picked = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+        const all = a.getSceneElements() as unknown as El[];
+        if (picked.length > 0 && picked.every((id) => tokenOf(nodeData(all.find((x) => x.id === id) ?? ({} as El))) !== null)) {
+          e.preventDefault();
+          a.updateScene({ appState: { selectedElementIds: {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
+        }
+        return;
+      }
       // A scene's map in the selection is not counted (it never moves but by
       // the scene dialog, pressHit.ts): a token selected with it is stepped
       // a cell, and Excalidraw's nudge never runs (the maintainer's report

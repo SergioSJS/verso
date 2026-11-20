@@ -460,6 +460,21 @@ export function PlayView(p: PlayViewProps): JSX.Element {
   // A refused move's line goes when a drag starts or a move is accepted (D11).
   const [hush, setHush] = useState(0);
 
+  // Esc lets the selected token go wherever the focus went (the gate of
+  // 2026-11-19 (d): after a click on the window's tab strip, Esc reached
+  // nothing of Jogar's and the token stayed boxed). Inside Jogar, `onKey`.
+  useEffect(() => {
+    if (!sel) return;
+    const esc = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== "Escape" || e.defaultPrevented || typing(e.target)) return;
+      const t = e.target;
+      if (t instanceof Element && t !== document.body && (root.current?.contains(t) || t.closest('[role="dialog"], [role="alertdialog"], [role="menu"]'))) return;
+      setSel(null);
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [sel, setSel]);
+
   const onKey = (e: KeyboardEvent): void => {
     e.stopPropagation();
     if (e.key === "Escape") {
