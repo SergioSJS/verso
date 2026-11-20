@@ -57,6 +57,7 @@ import { useOneTool } from "./useOneTool";
 import { Railed, railedNow } from "./railState";
 import { waitFit } from "./waitFit";
 import { useTeleports } from "./useTeleports";
+import { useLights } from "./useLights";
 import { boxAt, dropCentre, sceneHolding } from "./tokenFit";
 import { tokenOf } from "./token";
 
@@ -206,6 +207,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The teleport points (ADR 0121 item 21, T14): under the fog for a
   // viewer who does not run the scene, over the walls for one who does.
   const tpDraw = useRef<{ draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; over: boolean } | null>(null);
+  // The lights (ADR 0121 item 11, T13): drawn for who runs the scene only.
+  const ltDraw = useRef<((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | null>(null);
   const fogExtra = useRef<FogExtra | null>(null);
 
   // The grid and the badges, drawn for the view now; once a frame at most.
@@ -251,6 +254,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsDraw.current?.(ctx, v, dpr);
       if (over) visionDraw.current?.(ctx, v, dpr);
       if (tpDraw.current?.over) tpDraw.current.draw(ctx, v, dpr);
+      ltDraw.current?.(ctx, v, dpr);
       const rulers: DrawnRuler[] = [];
       const add = (r: Ruler, color: string): void => {
         const s = scenesRef.current.find((x) => x.id === r.scene && x.scene.grid && x.drift === "ok");
@@ -709,9 +713,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The teleport points (ADR 0121 item 21, T14): the editor and what is drawn.
   const tp = useTeleports({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   tpDraw.current = tp;
+  const lt = useLights({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
+  ltDraw.current = lt.draw;
   // The tools one at a time (2026-11-18): opening one closes the other,
   // whichever way it was opened; one opened from Play comes back to Play.
-  const extraTools: BarTool[] = tp.tool ? [tp.tool] : [];
+  const extraTools: BarTool[] = [...(tp.tool ? [tp.tool] : []), ...(lt.tool ? [lt.tool] : [])];
   useEffect(() => setTpOn(tp.tool?.on === true), [tp.tool?.on]);
   const one = useOneTool([
     { id: "ruler", on: ruling, close: () => (setRuling(false), setMine(null)) },
@@ -816,6 +822,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       {fog.layer}
       {walls.layer}
       {tp.layer}
+      {lt.layer}
       {align.layer}
     </Railed.Provider>
   ) : null;
@@ -934,6 +941,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       if (fog.verb?.on) fog.verb.toggle();
       if (ruling) toggleRuler();
       if (tp.tool?.on) tp.tool.toggle();
+      if (lt.tool?.on) lt.tool.toggle();
       if (align.on) align.close();
     }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }), tool: toolFromPlay },
   };

@@ -21,6 +21,8 @@ import { type MakerStrings } from "./tokenMakerStrings";
 import { type TokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
 import { TokenVisionFields } from "./visionFields";
+import { TokenLightFields } from "./lightFields";
+import { lightStrings } from "./lightStrings";
 import { isParty, withParty } from "./solo";
 import { type VisionStrings } from "./visionStrings";
 import { VttButton } from "./vttUi";
@@ -167,6 +169,7 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
           <small>{ts.barHint}</small>
         </fieldset>
         <TokenVisionFields vs={vision.vs} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} grid={vision.grid} players={host.players?.() ?? []} />
+        <TokenLightFields ls={lightStrings(host.lang)} token={t} onChange={setT} unit={vision.unit} />
         {host.solo?.there() === true && (
           <label className="board-scene-check" title={vision.vs.partyHint}>
             <input type="checkbox" checked={isParty(t)} onChange={(e) => setT((w) => withParty(w, e.target.checked))} data-testid="board-token-party" /> {vision.vs.party}

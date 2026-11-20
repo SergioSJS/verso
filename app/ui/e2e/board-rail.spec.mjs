@@ -7,7 +7,7 @@
 // turned on here before the window loads):
 //
 // - the rail on the board's right edge once the board has a scene: the
-//   game master's modes in the ADR's order (no Iluminação), Tokens chosen
+//   game master's modes in the ADR's order (Iluminação with T13), Tokens chosen
 //   at a table; a vertical toolbar named "Modos da mesa", roving focus,
 //   the mode said politely and shown by aria-pressed and a frame;
 // - T X M P N J G choose (Alt + the letter in Desenho), Esc never changes
@@ -39,7 +39,7 @@ const BOARD = {
   ],
   edges: [],
 };
-const MODES = ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "sound"];
+const MODES = ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "light", "sound"];
 
 /** A board in Obsidian's own layout (another is asked about when saved). */
 function layout(value, depth = 0) {
@@ -78,6 +78,16 @@ async function furnish(app, seat = "owner") {
 }
 
 const modes = (page) => page.getByTestId("board-rail").locator(":scope > .board-rail-btn[data-mode], :scope .board-rail-menu [data-testid^='board-rail-']").evaluateAll((bs) => bs.map((b) => b.dataset.mode ?? b.dataset.testid.replace("board-rail-", "")));
+/** Every mode of the rail in its order, ⋯'s too (a phone's bar holds
+ *  seven and ⋯ since Iluminação came, ADR 0124 item 9). */
+const allModes = async (page) => {
+  const more = page.getByTestId("board-rail-more");
+  if ((await more.count()) === 0) return modes(page);
+  await more.click();
+  const all = await modes(page);
+  await page.keyboard.press("Escape");
+  return all;
+};
 const pressed = (page) => page.getByTestId("board-rail").locator('.board-rail-btn[aria-pressed="true"]').getAttribute("data-mode");
 const el = (page, id) => page.evaluate((i) => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === i && !e.isDeleted) ?? null, id);
 const selection = (page) => page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds));
@@ -296,7 +306,7 @@ test.describe("on a phone", () => {
     const rail = page.getByTestId("board-rail");
     await expect(rail).toHaveClass(/is-phone/);
     await expect(rail).toHaveAttribute("aria-orientation", "horizontal");
-    expect(await modes(page)).toEqual(MODES);
+    expect(await allModes(page)).toEqual(MODES);
     const r = await rail.boundingBox();
     const canvas = await page.locator(".board-canvas").boundingBox();
     expect(Math.abs(canvas.y + canvas.height - (r.y + r.height))).toBeLessThan(4);
@@ -332,7 +342,7 @@ async function railAtThisSize(app, page, info, tag) {
   const rail = page.getByTestId("board-rail");
   const r = await rail.boundingBox();
   expect(inside(r, canvas), "the rail inside the board").toBe(true);
-  expect(await modes(page)).toEqual(MODES);
+  expect(await allModes(page)).toEqual(MODES);
   for (const b of await rail.locator(":scope > .board-rail-btn").all()) {
     const box = await b.boundingBox();
     expect(inside(box, r)).toBe(true);

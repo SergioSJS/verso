@@ -29,6 +29,7 @@ const p = await import("./.bundles/rail/ping.mjs");
 const { railStrings } = await import("./.bundles/rail/railStrings.mjs");
 
 const ALL = { measure: true, walls: true, fog: true, teleport: true, light: false, noDraw: null };
+// Iluminação is offered once built (T13): `light` true where the editor is.
 const WHY = { noMeasure: "sem grade" };
 const ids = (list) => list.map((x) => x.id);
 const key = (k, more = {}) => ({ key: k, code: /^[a-z]$/i.test(k) ? `Key${k.toUpperCase()}` : "", altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...more });

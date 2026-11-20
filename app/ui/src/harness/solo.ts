@@ -31,7 +31,7 @@ async function packed(bits: Uint8Array): Promise<string> {
   return btoa(bin);
 }
 
-type El = { id: string; x: number; y: number; width: number; height: number; isDeleted?: boolean; customData?: { canvas?: { file?: string; verso?: { scene?: { vision?: unknown }; token?: Record<string, unknown> } } } };
+type El = { id: string; x: number; y: number; width: number; height: number; isDeleted?: boolean; customData?: { canvas?: { file?: string; verso?: { scene?: { vision?: unknown; [k: string]: unknown }; token?: Record<string, unknown> } } } };
 
 export class SoloHarness {
   reach = 120;
@@ -57,13 +57,34 @@ export class SoloHarness {
       if (token && eyes.length === 0) refuse("no such token");
       const insight = new Uint8Array(cols * rows);
       const centre = (t: El): [number, number] => [t.x + t.width / 2, t.y + t.height / 2];
+      // A dark scene (T13): only what a light's disc holds, or the eye's
+      // darkvision (the harness's rule: discs, no walls; the core's is
+      // `board_light`).
+      const sc = frame.customData.canvas.verso.scene as Record<string, unknown>;
+      const dark = "light" in sc && sc["light"] !== "daylight" && sc["light"] !== "dim";
+      const grid = sc["grid"] as { size?: number; distance?: number } | undefined;
+      const scale = grid?.size && grid.distance ? grid.size / grid.distance : 1;
+      const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+      const discs: [number, number, number][] = [];
+      for (const l of Array.isArray(sc["lights"]) ? (sc["lights"] as Record<string, unknown>[]) : []) discs.push([frame.x + num(l["x"]), frame.y + num(l["y"]), Math.max(num(l["bright"]), num(l["dim"])) * scale]);
+      for (const t of tokens) {
+        const l = t.customData?.canvas?.verso?.token?.["light"] as Record<string, unknown> | undefined;
+        if (l) discs.push([...centre(t), Math.max(num(l["bright"]), num(l["dim"])) * scale]);
+      }
+      const lit = (x: number, y: number, t: El): boolean => {
+        if (!dark) return true;
+        const v = t.customData?.canvas?.verso?.token?.["vision"] as Record<string, unknown> | undefined;
+        const [cx, cy] = centre(t);
+        if (Math.hypot(x - cx, y - cy) <= num(v?.["darkvision"]) * scale) return true;
+        return discs.some(([lx, ly, r]) => Math.hypot(x - lx, y - ly) <= r);
+      };
       for (const t of eyes) {
         const [cx, cy] = centre(t);
         for (let r = 0; r < rows; r++)
           for (let c = 0; c < cols; c++) {
             const x = frame.x + (c + 0.5) * STEP;
             const y = frame.y + (r + 0.5) * STEP;
-            if (Math.hypot(x - cx, y - cy) <= this.reach) insight[r * cols + c] = 1;
+            if (Math.hypot(x - cx, y - cy) <= this.reach && lit(x, y, t)) insight[r * cols + c] = 1;
           }
       }
       const key = `${path}\n${frame.id}`;
