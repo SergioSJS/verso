@@ -53,6 +53,7 @@ import { navThrough } from "./boardNav";
 import { fading } from "./visionDraw";
 import { useOneTool } from "./useOneTool";
 import { Railed, railedNow } from "./railState";
+import { waitFit } from "./waitFit";
 import { useTeleports } from "./useTeleports";
 import { boxAt, dropCentre, sceneHolding } from "./tokenFit";
 import { tokenOf } from "./token";
@@ -202,6 +203,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const fogExtra = useRef<FogExtra | null>(null);
 
   // The grid and the badges, drawn for the view now; once a frame at most.
+  const phoneNow = useRef(phone);
+  phoneNow.current = phone;
   const paint = useCallback((): void => {
     if (frame.current) return;
     frame.current = window.requestAnimationFrame(() => {
@@ -259,6 +262,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         const bx = Math.round((s.box.x + v.scrollX) * v.zoom);
         const by = Math.round((s.box.y + v.scrollY) * v.zoom);
         b.style.transform = `translate(${bx}px, ${by}px)`;
+        // Its words kept inside the view (`--wait-x`, `--wait-w`; the
+        // real-server round of 2026-11-20, F12: a pasted copy's corner near
+        // the view's right edge sent "O mestre precisa abrir esta cena…" off it).
+        const fit = waitFit(bx, Math.round(s.box.width * v.zoom), v.width, railedNow.on && !phoneNow.current ? 60 : 8);
+        b.style.setProperty("--wait-x", `${fit.x}px`);
+        b.style.setProperty("--wait-w", `${fit.w}px`);
         // The scene's top edge out of the view: its warnings come down with it.
         if (by < 0) {
           b.dataset["inside"] = "";

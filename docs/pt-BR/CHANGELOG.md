@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** a linha da jogadora *O mestre precisa abrir esta cena para preparar o mapa…* fica dentro da vista numa cena cujo canto está perto da borda da vista (uma cópia colada); antes saía pela borda direita.
 - **Corrigido (jogadores podiam seguir a mão do mestre):** o cursor ao vivo e o nome de outra pessoa, como os do mestre, não chegam mais a uma jogadora onde ela não pode ver: sob a névoa, ou fora da visão dela numa cena com visão. No resto aparece como antes; o mestre continua vendo os cursores dos jogadores. Os pings não mudam. Atualize o servidor primeiro.
 - **Uma cena colada chega no ponteiro**, no mesmo board ou em outro, como qualquer colagem, mesmo sobre outra cena; antes ia para o lado da original. **⌘D** continua pondo a cópia ao lado da original.
 - **A caixa quadrada de um token selecionado tem um contorno fino** do papel do tema dos dois lados do destaque, então ela se lê num mapa da própria cor do destaque (o vermelho-escuro do tema claro sobre um tapete vermelho).
