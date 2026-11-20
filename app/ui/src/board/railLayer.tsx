@@ -269,7 +269,14 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     // island may come after the rail, outside its UI wrapper): read once a
     // frame at most.
     let frame = 0;
-    const kids = new MutationObserver(() => {
+    // Only what can move the rail's measures: Excalidraw's islands and
+    // toolbars, its root made again, the foot's line. Excalidraw redraws
+    // its UI often (a nudge, a drag); reading the boxes at each of those
+    // cost the board a forced layout a frame.
+    const MEASURED = ".excalidraw, .Island, .App-toolbar, .board-edit-foot, .layer-ui__wrapper__footer-left, .layer-ui__wrapper__footer-right, .footer-center, .layer-ui__wrapper__top-right, .excalidraw-ui-top-right";
+    const counts = (n: Node): boolean => n instanceof Element && (n.matches(MEASURED) || n.querySelector(MEASURED) !== null);
+    const kids = new MutationObserver((records) => {
+      if (!records.some((r) => Array.from(r.addedNodes).some(counts) || Array.from(r.removedNodes).some(counts))) return;
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
