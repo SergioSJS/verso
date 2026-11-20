@@ -174,12 +174,19 @@ export function roveTo(i: number, key: string, n: number, flat = false): number 
  *  inside 16 px gutters (ADR 0124 item 9: at 390 px, seven and ⋯). */
 export const fitting = (width: number, side = 44): number => Math.max(1, Math.floor((width - 32) / side));
 
-/** A phone's bottom bar: the first modes that fit, the rest behind ⋯ in
- *  the same order (⋯ takes one place when there is a rest). */
-export function phoneBar<T>(modes: readonly T[], fit: number): { row: T[]; rest: T[] } {
-  if (modes.length <= fit) return { row: [...modes], rest: [] };
-  const n = Math.max(1, fit - 1);
-  return { row: modes.slice(0, n), rest: modes.slice(n) };
+/** The divider before the rail's foot on a phone's bar: 1 px and 3 px each side. */
+export const FOOT_DIVIDER = 7;
+
+/** A phone's bottom bar `width` px wide (ADR 0124 item 9; "same order on
+ *  every size"): `items` are the modes then the rail's foot (Trazer todos
+ *  aqui, Meu token), in the desktop's order. All of them when they fit with
+ *  the foot's divider (`divider` px); else the first that fit beside ⋯, the
+ *  rest behind it in the same order, the foot last (QA of 2026-11-20, F3:
+ *  the foot was not counted and nine buttons overflowed 390 px). */
+export function phoneBar<T>(items: readonly T[], width: number, divider = 0, side = 44): { row: T[]; rest: T[] } {
+  if (items.length * side + divider <= width - 32) return { row: [...items], rest: [] };
+  const n = Math.max(1, fitting(width, side) - 1);
+  return { row: items.slice(0, n), rest: items.slice(n) };
 }
 
 /** The switch the rail grows behind (until step R7): this browser's. */

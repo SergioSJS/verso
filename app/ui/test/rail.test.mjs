@@ -207,10 +207,25 @@ describe("the rail's focus and the phone's bar", () => {
   test("at 390 px eight places: seven modes and ⋯, the rest behind it in the same order", () => {
     assert.equal(m.fitting(390), 8);
     const modes = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
-    const { row, rest } = m.phoneBar(modes, m.fitting(390));
+    const { row, rest } = m.phoneBar(modes, 390);
     assert.deepEqual(row, ["a", "b", "c", "d", "e", "f", "g"]);
     assert.deepEqual(rest, ["h", "i"]);
-    assert.deepEqual(m.phoneBar(modes.slice(0, 8), 8), { row: modes.slice(0, 8), rest: [] });
+    assert.deepEqual(m.phoneBar(modes.slice(0, 8), 390), { row: modes.slice(0, 8), rest: [] });
+  });
+  test("the game master's eight modes and Trazer todos aqui (QA F3): seven and ⋯ at 390 px, the foot behind ⋯ last; nothing past the bar from 320 to 430 px", () => {
+    const gm = ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "sound", "bring"];
+    const at390 = m.phoneBar(gm, 390, m.FOOT_DIVIDER);
+    assert.deepEqual(at390.row, gm.slice(0, 7));
+    assert.deepEqual(at390.rest, ["sound", "bring"]);
+    for (let w = 320; w <= 430; w += 2) {
+      const { row, rest } = m.phoneBar(gm, w, m.FOOT_DIVIDER);
+      const used = (row.length + (rest.length > 0 ? 1 : 0)) * 44 + (rest.length === 0 ? m.FOOT_DIVIDER : 0);
+      assert.ok(used <= w - 32, `${w} px: ${used} px of buttons`);
+      assert.deepEqual([...row, ...rest], gm, `${w} px: the same order`);
+    }
+    // A player's four modes and Meu token fit at 320 px.
+    const her = ["tokens", "draw", "measure", "notes", "mine"];
+    assert.deepEqual(m.phoneBar(her, 320, m.FOOT_DIVIDER), { row: her, rest: [] });
   });
 });
 

@@ -11,6 +11,8 @@ import { expect } from "./fixtures.mjs";
 import { drawDungeon, WALLS } from "./board-vtt-dungeon.mjs";
 
 export const OUT = process.env.SHOTS;
+/** A folder synced with its server, the owner's (the board's room comes up). */
+const SYNCED = { key: "harness", on: true, server: "https://notas.casa", folder: "f1", folder_name: "Campanha", role: "owner", state: "synced", sending: 0, receiving: 0, deletions: null, conflicts: [], refused: [], cloud_only: [], log: [], last: "2026-10-11T12:00:00Z", message: null, problem: null, versions: null, revoked: null, cloud: null };
 export const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
 
 /** One scene (Cripta), its map, a token and a note's card beside it; a
@@ -47,9 +49,16 @@ export function layout(value, depth = 0) {
 
 /** The board opened with the rail on: at a table as `seat` (owner or
  *  player), or `solo` in a folder of this computer with no table. */
-export async function furnish(app, { seat = "owner", solo = false, board = boardOf(), rail = true } = {}) {
+export async function furnish(app, { seat = "owner", solo = false, board = boardOf(), rail = true, live = false } = {}) {
   if (rail) await app.page.addInitScript(() => localStorage.setItem("verso.board.rail", "1"));
   await app.open(solo ? "?vault=empty" : `?vault=empty&table=${seat}`);
+  // `live`: the folder syncs with its server and the board's room is up
+  // (the game master's Trazer todos aqui needs a room).
+  if (live) {
+    await app.page.evaluate(() => (window.__harness.rooms.up = true));
+    await app.page.evaluate((st) => (window.__harness.core.handlers.folder_sync = () => st), SYNCED);
+    await app.emit("sync-status", SYNCED);
+  }
   await app.writeOutside("Mundo/Heroina.md", "---\ntipo: personagem\n---\n# Heroína\n");
   await app.writeOutside("Mundo/Pista.md", "# Pista\n\nUma pegada no barro.\n");
   await drawDungeon(app.page, "Mundo/mapa.png");

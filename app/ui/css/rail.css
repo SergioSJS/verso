@@ -22,7 +22,8 @@
 .board-rail-btn[aria-disabled="true"]:hover { background: transparent; color: var(--ink-2); }
 .board-rail-div { flex: none; width: 70%; height: 1px; margin: 3px 0; background: var(--hair); }
 .board-rail-more-wrap { position: relative; display: inline-flex; }
-.board-rail-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 3; }
+/* Above its ⋯ (the menus' own `top` set back: with both, it fell below the screen). */
+.board-rail-menu { position: absolute; right: 0; top: auto; bottom: calc(100% + 6px); z-index: 3; }
 @media (pointer: coarse) { .board-rail { --rail-btn: 44px; } }
 @media (forced-colors: active) { .board-rail-btn.is-on { border-color: Highlight; } }
 
@@ -118,7 +119,7 @@
 /* The phone: the rail a bottom bar in the same order; the sub-column a row above it. */
 .board-rail.is-phone { --rail-btn: 44px; left: 0; right: 0; top: auto; bottom: 0; flex-direction: row; justify-content: center; gap: 0; padding: 0 16px calc(env(safe-area-inset-bottom)); border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
 .board-rail.is-phone .board-rail-div { width: 1px; height: 60%; margin: 0 3px; }
-.board-rail.is-phone .board-rail-menu { right: 0; bottom: calc(100% + 6px); }
+.board-rail.is-phone .board-rail-menu { right: 0; top: auto; bottom: calc(100% + 6px); }
 .excalidraw--mobile .board-rail { z-index: 62; }
 /* The phone: the sub-rail a row of the same icons, in the same order, just
    above the bar of modes (45 px); the foot's line above the row, or above

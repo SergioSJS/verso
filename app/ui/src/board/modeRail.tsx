@@ -20,7 +20,7 @@
 import { type JSX, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type IconName } from "../icons";
 import { useBarTip } from "./barTip";
-import { MODE_KEYS, type ModeId, type RailMode, fitting, phoneBar, roveTo } from "./railModel";
+import { FOOT_DIVIDER, MODE_KEYS, type ModeId, type RailMode, phoneBar, roveTo } from "./railModel";
 import { type RailStrings } from "./railStrings";
 import { SubBtn, SubRail, subRailEntry } from "./subRail";
 import { ICO } from "./tools";
@@ -57,7 +57,7 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
   const box = useRef<HTMLDivElement>(null);
   const { bind, tip } = useBarTip();
   const [width, setWidth] = useState(390);
-  const [more, setMore] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [focus, setFocus] = useState(() => Math.max(0, modes.findIndex((m) => m.id === mode)));
   useLayoutEffect(() => {
     const el = box.current?.parentElement;
@@ -68,20 +68,29 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
     w.observe(el);
     return () => w.disconnect();
   }, [phone]);
-  const { row, rest } = phone ? phoneBar(modes, fitting(width)) : { row: [...modes], rest: [] as RailMode[] };
+  // On a phone the foot (Trazer todos aqui, Meu token) is the bar's last
+  // place: it stays in the row when everything fits, else goes behind ⋯ last.
+  type Item = RailMode | "foot";
+  const items: Item[] = foot ? [...modes, "foot"] : [...modes];
+  const bar = phone ? phoneBar(items, width, foot ? FOOT_DIVIDER : 0) : { row: items, rest: [] as Item[] };
+  const row = bar.row.filter((x): x is RailMode => x !== "foot");
+  const rest = bar.rest.filter((x): x is RailMode => x !== "foot");
+  const footIn = foot !== undefined && bar.rest.includes("foot") ? undefined : foot;
+  const footOut = foot !== undefined && bar.rest.includes("foot") ? foot : undefined;
+  const more = bar.rest.length > 0;
   // The focus follows the mode when it changes by a key or elsewhere.
   useEffect(() => {
     const i = row.findIndex((m) => m.id === mode);
     if (i >= 0) setFocus(i);
   }, [mode]);
   useEffect(() => {
-    if (!more) return;
+    if (!menu) return;
     const away = (e: PointerEvent): void => {
-      if (!box.current?.contains(e.target as Node)) setMore(false);
+      if (!box.current?.contains(e.target as Node)) setMenu(false);
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
-  }, [more]);
+  }, [menu]);
   const alt = mode === "draw";
   const pick = (m: RailMode): void => {
     if (m.off !== null) return;
@@ -99,7 +108,7 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
       }
       return;
     }
-    const n = row.length + (foot ? 1 : 0) + (rest.length > 0 ? 1 : 0);
+    const n = row.length + (footIn ? 1 : 0) + (more ? 1 : 0);
     const to = roveTo(i, e.key, n, phone);
     if (to === null) return;
     e.preventDefault();
@@ -139,39 +148,48 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
   return (
     <div className={`board-rail${phone ? " is-phone" : ""}`} ref={box} role="toolbar" aria-orientation={phone ? "horizontal" : "vertical"} aria-label={rs.rail} data-testid="board-rail" data-mode={mode} onPointerDown={(e) => e.stopPropagation()}>
       {row.map(button)}
-      {rest.length > 0 && (
+      {more && (
         <span className="board-rail-more-wrap">
           <button
             type="button"
             className={`board-rail-btn is-more${rest.some((m) => m.id === mode) ? " is-on" : ""}`}
             aria-label={rs.more}
             aria-haspopup="menu"
-            aria-expanded={more}
+            aria-expanded={menu}
             tabIndex={focus === at ? 0 : -1}
             data-testid="board-rail-more"
-            onClick={() => setMore((o) => !o)}
+            onClick={() => setMenu((o) => !o)}
             onKeyDown={(e) => onKey(e, at)}
             {...bind("more", rs.more)}
           >
             <Ico name="more" />
           </button>
-          {more && (
-            <div className="vtt-menu board-rail-menu" role="menu" aria-label={rs.more}>
+          {menu && (
+            <div className="vtt-menu board-rail-menu" role="menu" aria-label={rs.more} data-testid="board-rail-menu">
               {rest.map((m) => (
-                <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === mode} aria-disabled={m.off !== null ? true : undefined} className="vtt-menu-item" data-testid={`board-rail-${m.id}`} onClick={() => (setMore(false), pick(m))}>
+                <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === mode} aria-disabled={m.off !== null ? true : undefined} className="vtt-menu-item" data-testid={`board-rail-${m.id}`} onClick={() => (setMenu(false), pick(m))}>
                   <Ico {...LOOK[m.id]} />
                   <span>{rs.mode[m.id]}</span>
                 </button>
               ))}
+              {footOut && (
+                <>
+                  <hr className="vtt-menu-sep" />
+                  <button type="button" role="menuitem" className="vtt-menu-item" title={footOut.title} data-testid={footOut.testId} onClick={() => (setMenu(false), footOut.run())}>
+                    <Ico d={footOut.d} />
+                    <span>{footOut.label}</span>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </span>
       )}
-      {foot && (
+      {footIn && (
         <>
           <span className="board-rail-div" aria-hidden="true" />
-          <button type="button" className="board-rail-btn is-foot" aria-label={foot.label} tabIndex={focus === at + (rest.length > 0 ? 1 : 0) ? 0 : -1} data-testid={foot.testId} onClick={foot.run} onKeyDown={(e) => onKey(e, at + (rest.length > 0 ? 1 : 0))} {...bind("foot", foot.label, foot.title)}>
-            <Ico d={foot.d} />
+          <button type="button" className="board-rail-btn is-foot" aria-label={footIn.label} tabIndex={focus === at + (more ? 1 : 0) ? 0 : -1} data-testid={footIn.testId} onClick={footIn.run} onKeyDown={(e) => onKey(e, at + (more ? 1 : 0))} {...bind("foot", footIn.label, footIn.title)}>
+            <Ico d={footIn.d} />
           </button>
         </>
       )}
