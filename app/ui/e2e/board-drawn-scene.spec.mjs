@@ -182,3 +182,35 @@ test("a player's board and Jogar draw a drawn scene's tiles where its frame lies
   await expect(under).toHaveAttribute("data-drawn", "1");
   await expect.poll(() => painted(under), { timeout: 8000 }).toBeGreaterThan(500);
 });
+
+// The cost of the cut (the standing rule: measured): a 2,000 × 1,500
+// dungeon drawn as 1,200 walls and 100 rooms, cut at two pixels a unit
+// (4,000 × 3,000). Its times are printed (`MEASURE`), the window's own
+// (`__VERSO_TEST__.fogCuts`).
+test("measured: a large drawn dungeon's cut", async ({ app, page }, info) => {
+  test.skip(info.project.name !== "chromium", "one browser");
+  test.setTimeout(120_000);
+  const board = "Mundo/Masmorra.canvas";
+  await atTable(app, "owner", board);
+  await page.evaluate(() => {
+    const h = window.__harness.core.handlers;
+    window.__drawnDone = false;
+    h.table_fog_tiles = () => ({ picture: "", hash: "zqbig", needed: true, ready: window.__drawnDone, have: 0, total: 0 });
+    h.table_fog_tiles_put = (a) => {
+      window.__drawnDone ||= a.upload.last;
+      return { picture: "", hash: "zqbig", needed: true, ready: window.__drawnDone, have: 0, total: 0 };
+    };
+  });
+  const drawing = [];
+  for (let i = 0; i < 1200; i++) drawing.push(base(`w${i}`, "line", (i % 40) * 50, Math.floor(i / 40) * 50, 50, 0, { backgroundColor: "transparent", strokeColor: "#1e1e1e", points: [[0, 0], [50, 0]], seed: i }));
+  for (let i = 0; i < 100; i++) drawing.push(base(`r${i}`, "rectangle", (i % 10) * 200 + 20, Math.floor(i / 10) * 150 + 20, 150, 100, { backgroundColor: "transparent", seed: 5000 + i }));
+  const frame = { id: "cena", type: "group", label: "Masmorra", x: 0, y: 0, width: 2000, height: 1500, verso: { scene: { version: 1, drawn: true, grid: GRID } } };
+  await app.writeOutside(board, layout({ nodes: [frame], edges: [], verso: { version: 1, drawing } }));
+  await app.folderChanged([board], true);
+  await app.quickOpen("Masmorra");
+  await app.boardReady();
+  await expect.poll(() => page.evaluate(() => window.__drawnDone), { timeout: 90_000 }).toBe(true);
+  const cuts = await page.evaluate(() => window.__VERSO_TEST__.fogCuts);
+  console.log(`MEASURE drawn cut 4000×3000: ${JSON.stringify(cuts)}`);
+  expect(cuts.length).toBeGreaterThan(0);
+});

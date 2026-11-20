@@ -277,7 +277,10 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           // A drawn scene's drawing, made one picture here; else the
           // picture the server names.
           if (!s.drawing && !st.picture) continue;
+          const t0 = performance.now();
           const blob = s.drawing ? await s.drawing() : await pictureBlob(now.current.host.fileSrc(st.picture));
+          // The drawing rendered, or the picture downloaded (a test's measure).
+          const source = performance.now() - t0;
           if (!blob) throw new Error("the picture could not be read");
           let last = st;
           const size = { w: 0, h: 0 };
@@ -298,7 +301,7 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           );
           // Where the time went, for a test that asks (`__VERSO_TEST__`).
           const test = (window as unknown as { __VERSO_TEST__?: { fogCuts?: unknown[] } }).__VERSO_TEST__;
-          if (test) (test.fogCuts ??= []).push({ ...cut.times, upload, scene: s.id, at: performance.now() });
+          if (test) (test.fogCuts ??= []).push({ ...cut.times, upload, source, scene: s.id, at: performance.now() });
           const said = last.ready ? words.prepared(s.name) : words.prepareFailed(s.name, "");
           say(said, last.ready ? words.preparedShort : words.failedShort);
           if (!r.gone) now.current.host.status(said);
