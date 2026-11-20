@@ -3760,6 +3760,137 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       lit sight, figures proposed and measured in T13 (Q19's list carries
       none); measuring first, on VM 107 and the maintainer's phone.
 
+    **As built (T13, 2026-11-20): dynamic lighting.** Branch
+    `feat/lighting`. No schema change, no contract change (no new command):
+    the server judges, so **deploy the server first** — an app against an
+    old server shows a dark scene as daylight (nothing leaks: the old
+    allowlist already serves none of the new keys).
+
+    *Measured first* (release build, Apple M3 Max, one core;
+    `crates/verso-core/tests/board_light.rs`, ignored tests run by hand).
+    The sizes were set from real maps (research of 2026-11-20, sources
+    below): a Dungeondraft/Universal VTT export holds 30–350 walls and
+    0–40 lights (Evermist's `cave-map.dd2vtt`, 65 × 39 cells: 351 walls, 40
+    lights); a large Foundry scene 1,632 walls and 53 lights (the Map
+    Splitter example); Atlas VTT's own cost scene 1,000 walls and 40 lights;
+    an unsimplified cave 10,000–20,000. A move is a party of six tokens of
+    12 cells, one carrying a torch of 8 cells, stepping one cell: the lit
+    squares made again (the placed lights kept, the torch computed) and the
+    six sights narrowed.
+
+    | Scene | Walls | Lights | Light walls read | All lit, cold | A move, mean (worst) |
+    |---|---|---|---|---|---|
+    | typical, 4 × 4 rooms | 400 | 30 | 0.06 ms | 0.34 ms | **19 µs** (104 µs) |
+    | large, 7 × 7 rooms | 2,000 | 60 | 0.29 ms | 1.19 ms | **44 µs** (189 µs) |
+    | stress dungeon (T12's) | 4,000 | 30 | 0.63 ms | 0.59 ms | **35 µs** (172 µs) |
+    | stress dungeon | 4,000 | 100 | 0.61 ms | 2.21 ms | **74 µs** (102 µs) |
+    | stress outdoor | 4,000 | 30 | 0.63 ms | 1.34 ms | **56 µs** (437 µs) |
+    | cave | 20,000 | 60 | 4.58 ms | 2.85 ms | **79 µs** (385 µs) |
+
+    A door toggled with 100 lights in 100 rooms (4,000 walls): the lit
+    squares again in 62 µs (kept, 45 µs: only the lights the door touches
+    are computed). Most of a move is putting the kept lights together
+    (70 µs of 74 at 100 lights); a sight narrowed is one word-wise `and`.
+    Against T12's per-step sight (26 µs at 12 cells) lighting at most
+    triples a move's cost at real sizes and stays under 0.1 ms; at a
+    phone-class core 5–10 times slower, under 1 ms. **The algorithm chosen
+    by the measure**: each light is a sight of its own — T12's angular sweep
+    (`sight_of`, kept by its place, reach, walls and the doors that matter)
+    over the walls that stop light — so no new geometry is built and a
+    torch carried one cell computes only itself; the lit squares are the
+    lights' squares put together once a round (`VisionScene::lit`), and a
+    token's sight is narrowed to them (or its darkvision) in its own window
+    (`VisionScene::lit_sight`, `board_light::narrow`). The fallback the
+    item names (*lighting recomputed on drop only*) was not needed. VM 107
+    and the phone: manual checks.
+
+    *Compared* (the maintainer, 2026-11-20: compare with Atlas VTT and
+    Foundry VTT; Atlas's code read, none copied; Foundry's public
+    documentation only, ADR 0009):
+
+    | | Where and how | Cost and limits | What Verso does lighter |
+    |---|---|---|---|
+    | **Atlas VTT** (Obsidian plugin, AGPL-3.0 since 0.1.7; [repo](https://github.com/atlas-vtt/atlas-vtt), commit 6faf59e9) | in the window only, no server; a light's polygon by rays cast at every wall end (`src/app/vision/visibility.ts`, a culled sweep in `culledSweep.ts`), walls in a uniform grid (`wallGrid.ts`); each light kept until it moves or the walls near it change; lights put together on the GPU into a light map (`pixi/lighting/engine/PolygonLightMap.ts`) | light-map textures of 100–270 MB on large maps (`engine/LightingEngine.ts`); its cost scene 1,000 walls, 40 lights (`engine/__tests__/costScene.ts`) | no GPU and no texture: squares of 8 units as bits (a light's window, kilobytes); computed once on the server for every viewer, the phone draws only what it is served; walls and lights never reach a player (Atlas's player window holds the whole scene) |
+    | **Foundry VTT** (proprietary; [lighting](https://foundryvtt.com/article/lighting/), [walls](https://foundryvtt.com/article/walls/), [`ClockwiseSweepPolygon`](https://foundryvtt.com/api/v13/classes/foundry.canvas.geometry.ClockwiseSweepPolygon.html), [v9 notes](https://foundryvtt.com/releases/9.231)) | on each user's machine: a clockwise sweep over wall ends with a quadtree, per light and per token, then the canvas composites light and vision; bright and dim radii, an emission angle, a darkness level synced to all, wall restrictions per sense (sight, light, move, sound) | "most calculations under a millisecond" (v9 notes); no official wall count, the advice is fewer, longer walls ([content guide](https://foundryvtt.com/article/content-creation-guide/)); Performance Mode lowers the canvas | the same sweep family, but once on the server and kept per light; every client is sent its outcome only, so a phone does no geometry and a player's client never holds a wall or a light (Foundry sends the whole scene to every client) |
+    | **Roll20** ([blog](https://bloghub.roll20.net/posts/a-new-light/), [help](https://help.roll20.net/hc/articles/360051768974)) | WebGL in the browser; barriers, one-way walls, doors, windows; bright and dim light, night vision, Daylight Mode; paid accounts | no published figure; its help says every segment counts at each update (freehand walls were turned off for it) | as above: the server's squares, no GPU, nothing of the lighting in the browser |
+
+    Real-map sources: [Hinnful/Evermist](https://github.com/Hinnful/Evermist), [ByteBard97/foundry_to_uvtt](https://github.com/ByteBard97/foundry_to_uvtt), [mixtli/dungeon-lab](https://github.com/mixtli/dungeon-lab), [pdbethke/kirby-terrain](https://github.com/pdbethke/kirby-terrain), [MasterCoookie/DND_Dreams](https://github.com/MasterCoookie/DND_Dreams) (`.dd2vtt`/`.uvtt` counted), [Map Splitter](https://foundryvtt.com/packages/map-splitter), [dd-import](https://www.foundryvtt-hub.com/package/dd-import) (a cave's wall count by a fidelity slider), [MergeWalls](https://foundryvtt.com/packages/mergewalls).
+
+    *The core* (`verso_core::board_light`, pure): a scene's level
+    `verso.scene.light` (`"daylight"` absent, `"dim"`, `"dark"`); its lights
+    `verso.scene.lights` (`{id, x, y, bright, dim, angle, facing, color}`,
+    the place from the scene's corner in board units, the radii in the
+    grid's units as a token's range); a token's `verso.token.light`
+    (`{bright, dim, angle, color}`) and `vision.darkvision` (grid units).
+    A wall's `blocks` read once more: `light` true for `sight+light`
+    (absent), `light` and a kind this build does not know; the walls that
+    stop light read only when a scene is dark (`light_walls_of`, kept by
+    scene like the sight's). Every path that makes a sight narrows it: the
+    server's (`table_sight::Vision::sight`, the lit squares once a round per
+    scene, a live drag's judged place carrying its torch), solo play's
+    (`board_solo`), so the game master's token view and *Visão dos
+    jogadores* show the dark as the player is served it.
+
+    *The window*: **Iluminação** on the mode rail (ADR 0124; the sun, `L`),
+    for who runs the scene (`useLights.tsx`, `lightLayer.tsx`, `lights.ts`,
+    `lightDraw.ts`, `lightStrings.ts`): its sub-rail holds the scene's
+    darkness **Dia · Penumbra · Escuro** (the picked light's scene, else the
+    one in the view's middle); a click puts a torch at its cell's centre, a
+    click picks, a drag moves (written on release), a balloon sets the two
+    radii and the colour or removes it; arrows, Enter, Delete and Esc do the
+    same; each change one step of the board's history. The lights are drawn
+    for him only: an amber disc with a sun at one size, and with the editor
+    open the bright radius filled and the dim one fainter with a dashed
+    edge (not colour alone). The token's dialog: *Luz que carrega* (bright,
+    dim) and *Visão no escuro* (`lightFields.tsx`); a range written keeps a
+    token's other vision keys (`vision.ts`, a fix: it dropped them). The
+    harness's solo sight learned the dark (discs, as its sight is). Lesson
+    20 in both vaults; `e2e/board-lighting.spec.mjs` (painted pixels,
+    desktop and 390 × 844, light and dark, chromium and WebKit),
+    `test/lights.test.mjs`.
+
+    *Canaries* (item 14's row): `board_light_tests.rs` (daylight and dim
+    change nothing; dark with no light nothing; a placed light only inside
+    sight; a torch; darkvision within its range, never past the sight's; a
+    *Só luz* wall stops light not sight, *Só visão* the other way, *Só
+    movimento* neither; an unreadable light none; radii in the grid's
+    units); against a real server `tests_board_light.rs` — dark, a lamp
+    moved, a torch on the orc behind the shut door: her sight narrows and
+    her unlit card goes, the lamp's id, colour, `lights`, `light`,
+    `bright`, `dim` and `darkvision` in no message nor base; the token view
+    equals her squares; the door opened shows the orc in its torch's light
+    with its `light` cut, his unlit card never; darkvision near her only —
+    **seen failing** with the narrowing turned off; and
+    `e2e-server/board-lighting.spec.mjs` (her browser: the lit card shown,
+    the unlit one and every word of the lighting absent from the page and
+    every websocket frame).
+
+    *Chosen in the code*, `[PROPOSED]`, his to confirm: (1) the level's
+    words `daylight`, `dim`, `dark`, absent daylight, an unknown word dark
+    (fails closed); (2) **dim shows what daylight shows** (dim light lets
+    one see) and is drawn for nobody — serving the players a shade would
+    serve the level; (3) **time of day is not built**: he sets the level
+    (a clock mapped to the levels later, if wanted); (4) bright and dim
+    both light what they reach (the difference is drawn for him only);
+    `dim` is the outer radius (Foundry's convention), raised to `bright`
+    when smaller; (5) a square is lit only when wholly inside a light's
+    reach among the walls that stop light (N-B4's rule, as sight's); (6) a
+    token's light is turned with its vision's `facing`, its darkvision has
+    its vision's cone and never passes its range; (7) a light outside its
+    scene, or one it cannot read, lights nothing; (8) lighting acts only in
+    a scene with vision; (9) **no bound on lights** (the maintainer,
+    2026-11-20: Verso caps neither walls nor lights; Q19's 4,000 walls
+    stays as decided until he says otherwise — the measure above runs
+    20,000); (10) a new light is a torch, 4 and 8 cells in the grid's units
+    (200 and 400 board units with no grid); (11) his drawing of a light's
+    radii is not cut by walls (his token view shows the true lit sight);
+    (12) Q16 (*a lit outline implies its source*) is built as the item
+    describes, still `[OPEN]` for him; (13) a Universal VTT import still
+    drops its lights (T9's `[PROPOSED]`): importing them as placed lights
+    is left for him to ask; (14) **Iluminação** is also a tool of the
+    table's bar beside *Teleporte* (`extraTools`), which goes with that bar
+    (ADR 0124 R7).
+
 12. **Initiative in the Table panel.** `[DECIDED 2026-11-15] Q9` — **much
     simpler than proposed** (the maintainer: *"essa parada de iniciativa ta
     com uma complexidade que acho que não precisa, seria basicamente. uma
@@ -5125,7 +5256,7 @@ was decided.)
 | T11a′ | Each fog stroke an item of its own in the board file under its scene (the maintainer's (b), item 8), never served, written by no player, the squares painted from the items and a stroke more laid on the kept ones; **built 2026-11-17** (item 8, "As built (T11a′)"; no schema change) | M | T11a |
 | T11b | Map tiles cut by the game master's device, uploaded within bounds, masked one at a time on the fine raster, keyed by (board, scene, picture hash); client caches keyed by account; **Watabou's two pictures**; maskings per second measured first; **built 2026-11-17** (item 9, "As built (T11b)": a masked tile 0.5–1.2 ms, 120 maskings a second per account, lossless WebP from `image-webp`; the play view draws the fog; no schema change) | L | T11a |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight; **built 2026-11-17** (item 10, "As built (T12)": a sight 17–72 µs at 6–24 cells and 0.66–1.16 ms unlimited at 4,000 walls, a door recomputing only the sights it touches; server schema 32) | XL | T11; his confirmation of the combination rule and the ghosts' rules (Status 11, 12: decided 2026-11-17) |
-| T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first** | L–XL | T12 |
+| T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first**; **built 2026-11-20** (item 11, "As built (T13)"; no schema change; time of day `[PROPOSED]` not built) | L–XL | T12 |
 | T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules); **built 2026-11-18** (item 21, "As built (T14)": the points in the scene's record, the landing on the core and the server, the Teleporte tool, the drawing, the view following; no schema change; across boards built 2026-11-20, item 21's "As built (across boards)", server schema 34) | M | T10, T11; T12 where vision is on |
 
 T0 to T9 can each ship alone (T0b right after T0; T4b, T7b' and T7b after
@@ -5258,7 +5389,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first). Built 2026-11-20: T13 (dynamic lighting: lights placed and carried, the scene's darkness, darkvision, a token's sight narrowed to what is lit on the server; item 11's "As built (T13)"; no schema change; the server first).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):

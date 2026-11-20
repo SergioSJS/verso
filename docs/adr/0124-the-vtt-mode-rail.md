@@ -615,3 +615,13 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   on the board); T as *target*; Space as *Pausar*; C, H, *Meu token* (R4);
   the scene chip's menu of item 10 (R3).
 
+
+**As built: Iluminação (0121 T13, 2026-11-20, `feat/lighting`).** The
+mode is offered once the board has a scene and its lights' editor
+(`railLayer.tsx`'s editors: Medir, Paredes, Névoa, Teleporte, Iluminação),
+in its place after Teleporte, the sun, `L`. Its sub-rail: the scene's
+darkness **Dia · Penumbra · Escuro** (`Segmented`, icons there); a light's
+radii, colour and *Remover* in its balloon beside it, not in the column.
+With nine modes a phone's bar at 390 px holds seven and ⋯ (item 9),
+Iluminação and Som behind it (`e2e/board-rail.spec.mjs` reads ⋯ too).
+What it does: 0121 item 11's "As built (T13)".
