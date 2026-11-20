@@ -73,6 +73,7 @@
 /* On a board with a scene, Excalidraw's line of hints under its toolbar lay
    over the scene's bar and the map (the QA's m1): not shown there. */
 .board-root:has(> .board-table-bar) .board-canvas .excalidraw .HintViewer { display: none; }
+.leaf:has(.board-head-bar .board-table-bar) .board-canvas .excalidraw .HintViewer { display: none; }
 /* A door's button keeps its round size wherever it is mounted (the window's
    touch rule gives every button 44 px of height, which made ovals). */
 .board-door { min-width: 0; min-height: 0; box-sizing: border-box; }

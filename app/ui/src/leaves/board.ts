@@ -104,6 +104,8 @@ export class BoardLeaf extends TextLeaf {
   override readonly kind: Kind = "board";
   readonly boardHost = h("div", "board-host");
   readonly boardModes = h("div", "modes");
+  /** The header row's place for the table's top bar (empty off a scene). */
+  readonly headBar = h("div", "board-head-bar");
   /** Who sees this board, and what the person may do with it (ADR 0113). */
   readonly access = new NoteAccess(() => this.path);
   private board: BoardHandle | null = null;
@@ -162,7 +164,9 @@ export class BoardLeaf extends TextLeaf {
       return b;
     };
     this.boardModes.append(mode("board", "board", boardText.boardMode), mode("source", "source", boardText.textMode));
-    this.el.querySelector(".leaf-head")?.append(this.boardModes, this.access.el);
+    // The table's top bar joins this row (ADR 0124, 2026-11-20): the path,
+    // the bar, then Board | Texto and who is here (board/tableLayer.tsx).
+    this.el.querySelector(".leaf-head")?.append(this.headBar, this.boardModes, this.access.el);
     this.host.before(this.boardHost);
     this.paintFace();
   }
@@ -324,6 +328,7 @@ export class BoardLeaf extends TextLeaf {
       // A reader of a synced folder is present on the board, not drawing
       // (ADR 0082 item 4).
       readOnly: () => !may(this.path, "edit") || (this.room !== null && !this.room.writable),
+      headBar: this.headBar,
       room: this.room ?? undefined,
       changed: () => this.setDirty(true),
       settled: () => {

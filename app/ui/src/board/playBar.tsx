@@ -91,9 +91,11 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const [form, setForm] = useState<WhereForm>("full");
   const whereBox = useRef<HTMLSpanElement>(null);
   const { bind, tip } = useBarTip();
-  // The pane's width (the bar's parent), read as it changes.
+  // The pane's width, read as it changes: the tab's header row the bar
+  // sits in (tableLayer.tsx), else the bar's parent. Not the bar's own
+  // place there, which narrows as icons go behind ⋯.
   useLayoutEffect(() => {
-    const el = bar.current?.parentElement;
+    const el = bar.current?.closest<HTMLElement>(".leaf-head") ?? bar.current?.parentElement;
     if (!el) return;
     let was = -1;
     const read = (): void => {
@@ -140,7 +142,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
     const el = bar.current;
     if (!el || width <= 0) return;
     const line = whereBox.current;
-    if (where && form !== "chip" && line && line.scrollWidth > line.clientWidth + 1) {
+    if (where && form !== "chip" && line && line.scrollWidth > line.clientWidth) {
       setForm(narrowerForm(form, true));
       return;
     }

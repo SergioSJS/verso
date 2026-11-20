@@ -25,6 +25,7 @@
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isHidden } from "./hidden";
 import { type El } from "./model";
 import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, distinctNames, meets, playScenes, rectOf, sceneNear } from "./play";
@@ -467,7 +468,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     const b = sp.bar(barScene.id);
     // The scene chip, the where line, the switches, then Desfazer · Trazer
     // todos aqui · Janela do jogador · ⋯ (ADR 0124 item 5).
-    bar = (
+    const top = (
       <PlayBar
         ps={ps}
         title={ps.title(barScene.name)}
@@ -489,6 +490,11 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
         sceneActs={sceneActs(barScene, b.runs)}
       />
     );
+    // Off a phone the bar is part of the tab's one header row (the
+    // maintainer, 2026-11-20: "muito espaço, pouca utilidade na tela"):
+    // the path, then the bar, then Board | Texto and who is here. A phone
+    // hides that row on a board (boardphone.css): the bar stays docked.
+    bar = host.headBar && !phone ? createPortal(top, host.headBar) : top;
   }
   // The phone's sheet of the board's verbs.
   const verbs = (): BoardVerb[] => {

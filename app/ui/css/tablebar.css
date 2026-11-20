@@ -94,3 +94,21 @@
 .board-table-bar.is-narrow .board-play-where-wrap { margin-left: 0; }
 /* In the chip's list a name out of any scene is said like the others, not as a heading. */
 .board-play-where-wrap .vtt-menu-note[data-testid^="board-play-where-item-"] { border-bottom: 0; margin: 0; padding: .35rem .6rem .35rem 2.15rem; color: var(--ink-3); font-size: .85rem; }
+/* One header row (the maintainer, 2026-11-20: "muito espaço, pouca utilidade
+   na tela"): off a phone the bar is part of the tab's header row, between the
+   folder's path and Board | Texto with who is here (board/tableLayer.tsx).
+   The row never wraps: the path gives way first, under its fade, down to a
+   few letters; then the where line takes its shorter forms and the bar's
+   icons go behind ⋯ in their order (playBar.tsx). A board with no scene
+   keeps its row as before; a phone hides the row on a board, and its bar
+   stays docked above the canvas. */
+.board-head-bar { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; }
+.board-head-bar:empty, .leaf:not(.board-face) .board-head-bar { display: none; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) { flex-wrap: nowrap; gap: .5rem; padding-top: .3rem; padding-bottom: .3rem; border-bottom: 1px solid var(--hair); }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 0 100000 auto; min-width: 3.5rem; }
+.leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .modes { margin-left: 0; }
+.board-head-bar .board-table-bar { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; border-bottom: 0; background: none; }
+/* In the row the scene chip yields to its name's ellipsis, never under the
+   where chip beside it; past its least width the icons go behind ⋯. */
+.board-head-bar .board-play-scenes { flex: 0 1 auto; min-width: 7rem; }
+.board-head-bar .board-play-scenes .tbar-btn.is-chip { flex: 0 1 auto; max-width: min(14rem, 100%); }

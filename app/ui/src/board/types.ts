@@ -101,6 +101,11 @@ export type BoardHost = {
   /** The person only reads the folder (a reader on a server, ADR 0076
    *  item 11): the board is shown and never written. */
   readOnly?: () => boolean;
+  /** The tab's own header row, where the table's top bar goes off a phone
+   *  (ADR 0124, the maintainer's one header line of 2026-11-20): between
+   *  the folder's path and Board | Texto. Absent: the bar stays docked
+   *  above the canvas. */
+  headBar?: HTMLElement | undefined;
   /** The user changed the board: the tab has unsaved work from now on,
    *  before the save's delay runs out. */
   changed?: () => void;
