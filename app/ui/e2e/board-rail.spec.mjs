@@ -413,6 +413,50 @@ for (const [w, h] of [
   });
 }
 
+// The Mac review of 2026-11-20 (M5a): at 1180 px wide the undo island cut
+// the first letter of the foot's line (the board's tools at the top, the
+// line at the very foot, between the zoom-and-undo island and help). Here
+// the left island is made as wide as it reaches under the line's start:
+// the line keeps clear of it, whole; and at every desktop width too.
+test("the foot's line clear of the bottom islands", async ({ app, page }, info) => {
+  test.skip(!["chromium", "webkit"].includes(info.project.name), "the desktop projects");
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await furnish(app);
+  const foot = page.locator(".board-edit-foot").first();
+  await expect(foot).toBeVisible();
+  await expect(page.locator(".excalidraw .footer-center .board-ex-tools")).toHaveCount(0);
+  const islands = page.locator(".excalidraw .layer-ui__wrapper__footer-left > *, .excalidraw .layer-ui__wrapper__footer-right > *");
+  const clear = async (w) => {
+    const fb = await foot.boundingBox();
+    for (const isl of await islands.all()) {
+      if (!(await isl.isVisible())) continue;
+      const ib = await isl.boundingBox();
+      expect(overlap(fb, ib), `${w} px: the foot's line over a bottom island: ${JSON.stringify({ fb, ib })}`).toBe(false);
+    }
+    expect(inside(fb, await page.locator(".board-canvas").boundingBox()), `${w} px: the foot's line inside the board`).toBe(true);
+    expect(await foot.locator(".board-edit-hint").evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `${w} px: the line whole`).toBe(true);
+  };
+  // The zoom-and-undo island reaching 120 px under the line's start (a narrow pane's case).
+  const fb = await foot.boundingBox();
+  await page.locator(".excalidraw .layer-ui__wrapper__footer-left > *").first().evaluate((el, to) => {
+    const r = el.getBoundingClientRect();
+    el.style.width = `${Math.round(to - r.left)}px`;
+    el.style.maxWidth = "none";
+  }, fb.x + 120);
+  await page.waitForTimeout(300);
+  await clear("a wide island");
+  if (OUT) await page.screenshot({ path: `${OUT}/foot-island-${info.project.name}.png` });
+  await page.locator(".excalidraw .layer-ui__wrapper__footer-left > *").first().evaluate((el) => {
+    el.style.width = "";
+    el.style.maxWidth = "";
+  });
+  for (let w = 860; w <= 2000; w += 60) {
+    await page.setViewportSize({ width: w, height: 820 });
+    await page.waitForTimeout(150);
+    await clear(w);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // The sub-rail (the maintainer, 2026-11-19: "os botões que abrem a partir do
 // primeiro trilho deveriam abrir um novo trilho logo ao lado, coladinho do

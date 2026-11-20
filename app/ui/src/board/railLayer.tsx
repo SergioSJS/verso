@@ -209,13 +209,23 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   // under them, at any size (the maintainer, 2026-11-19: responsiveness).
   useEffect(() => {
     if (!active) return;
-    const root = d.container?.current?.querySelector<HTMLElement>(".excalidraw");
-    if (!root) return;
-    const parts = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>(".layer-ui__wrapper__top-right > *, .excalidraw-ui-top-right > *, .layer-ui__wrapper .Island, .App-top-bar .Island"));
+    const host = d.container?.current;
+    if (!host) return;
+    // Excalidraw's root is read at each placing: it is made again once the
+    // board is ready, and what was set on the first one was lost with it
+    // (found by the foot's test, 2026-11-20).
+    let root: HTMLElement | null = null;
     const watch = new ResizeObserver(() => place());
     const seen = new Set<HTMLElement>();
     const place = (): void => {
-      const box = root.getBoundingClientRect();
+      const now = host.querySelector<HTMLElement>(".excalidraw");
+      if (!now) return;
+      if (now !== root) {
+        root = now;
+        watch.observe(now);
+      }
+      const parts = (): HTMLElement[] => Array.from(now.querySelectorAll<HTMLElement>(".layer-ui__wrapper__top-right > *, .excalidraw-ui-top-right > *, .layer-ui__wrapper .Island, .App-top-bar .Island"));
+      const box = now.getBoundingClientRect();
       const list = parts();
       for (const e of list) if (!seen.has(e)) (seen.add(e), watch.observe(e));
       // Only what lies over the rail's column (the right edge, near the top) counts.
@@ -224,7 +234,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         return r.height > 0 && r.right > box.right - 80 && r.top < box.top + box.height / 3 && r.height < box.height / 3 && getComputedStyle(e).visibility !== "hidden";
       });
       const bottom = Math.max(0, ...over.map((e) => e.getBoundingClientRect().bottom - box.top));
-      root.style.setProperty("--rail-top", `${Math.round(Math.max(56, bottom + 8))}px`);
+      now.style.setProperty("--rail-top", `${Math.round(Math.max(56, bottom + 8))}px`);
       // And under whatever stands at the top's middle (Excalidraw's toolbar
       // in Desenho): where the pause's note goes.
       const mid = box.left + box.width / 2;
@@ -233,10 +243,28 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         return r.height > 0 && r.left < mid + 180 && r.right > mid - 180 && r.top < box.top + box.height / 3 && r.height < box.height / 3 && getComputedStyle(e).visibility !== "hidden";
       });
       const under = Math.max(bottom, ...middle.map((e) => e.getBoundingClientRect().bottom - box.top));
-      root.style.setProperty("--rail-under", `${Math.round(Math.max(56, under + 8))}px`);
+      now.style.setProperty("--rail-under", `${Math.round(Math.max(56, under + 8))}px`);
+      // The foot's line, centred, between the board's bottom islands that
+      // stand at its height (zoom and undo on the left, help on the right):
+      // at 1180 px the undo island cut its first letter (the Mac review of
+      // 2026-11-20, M5a). Narrower, it wraps.
+      const foot = now.querySelector<HTMLElement>(".board-edit-foot");
+      const fb = foot?.getBoundingClientRect();
+      if (fb && fb.height > 0) {
+        const islands = Array.from(now.querySelectorAll<HTMLElement>(".layer-ui__wrapper__footer-left > *, .layer-ui__wrapper__footer-right > *, .footer-center > :not(.board-ex-tools)"));
+        // Watched too: the zoom's island grows with its number (the line
+        // itself is not: its width follows from this).
+        for (const e of islands) if (!seen.has(e)) (seen.add(e), watch.observe(e));
+        const low = islands
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0 && r.top < fb.bottom && r.bottom > fb.bottom - 12);
+        const left = Math.max(box.left, ...low.filter((r) => r.left + r.width / 2 < mid).map((r) => r.right));
+        const right = Math.min(box.right, ...low.filter((r) => r.left + r.width / 2 >= mid).map((r) => r.left));
+        const half = Math.min(mid - left, right - mid) - 8;
+        now.style.setProperty("--rail-foot-max", `${Math.round(Math.max(160, 2 * half))}px`);
+      } else now.style.removeProperty("--rail-foot-max");
     };
     place();
-    watch.observe(root);
     // Any part added later, wherever Excalidraw puts it (its top-right
     // island may come after the rail, outside its UI wrapper): read once a
     // frame at most.
@@ -248,13 +276,14 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         place();
       });
     });
-    kids.observe(root, { childList: true, subtree: true });
+    kids.observe(host, { childList: true, subtree: true });
     return () => {
       watch.disconnect();
       kids.disconnect();
       window.cancelAnimationFrame(frame);
-      root.style.removeProperty("--rail-top");
-      root.style.removeProperty("--rail-under");
+      root?.style.removeProperty("--rail-top");
+      root?.style.removeProperty("--rail-under");
+      root?.style.removeProperty("--rail-foot-max");
     };
   }, [active, mode]);
 

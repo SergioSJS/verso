@@ -64,7 +64,7 @@
 @media (pointer: coarse) { .board-sub-menuitem { min-height: 44px; } .board-sub-size { min-height: 44px; } }
 .board-rail-note { color: var(--ink-2); }
 /* Its line of what to do now, at the board's foot. */
-.board-edit-foot { position: absolute; left: 50%; bottom: 1rem; z-index: 2; transform: translateX(-50%); display: flex; justify-content: center; width: max-content; max-width: calc(100% - 7rem); font: .8rem var(--ui); color: var(--ink); pointer-events: none; }
+.board-edit-foot { position: absolute; left: 50%; bottom: 1rem; z-index: 2; transform: translateX(-50%); display: flex; justify-content: center; width: max-content; max-width: min(calc(100% - 7rem), var(--rail-foot-max, 100%)); font: .8rem var(--ui); color: var(--ink); pointer-events: none; }
 .board-edit-foot > * { pointer-events: auto; }
 .board-edit-foot.is-quiet > * { pointer-events: none; opacity: .92; }
 /* The slim line keeps its paper on a narrow board too (the editors' bottom
