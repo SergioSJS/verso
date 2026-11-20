@@ -16,7 +16,8 @@
 #  2. Builds the bundle the way release.yml builds it: `tauri build --bundles
 #     app` with the beta's identifier and name (Info.plist merged, the .md
 #     and data-file document types, the icons, ui-web/ — whatever the configuration says),
-#     then `verso` (the command line) beside `verso-app`, signed with "Verso Local Signing" (scripts/mac/local-signing-cert.sh) or ad hoc.
+#     then `verso` (the command line) beside `verso-app`, signed with "Verso Local Signing" (scripts/mac/local-signing-cert.sh),
+#     else the keychain's Apple Development identity, else ad hoc (see step 2).
 #     Natively (arch -arm64): an x86_64 Node under Rosetta breaks the native
 #     packages. `cargo clean -p verso-app` first, so the embedded window is
 #     never a stale one. With the Command Line Tools' MacOSX27.0.sdk beside
