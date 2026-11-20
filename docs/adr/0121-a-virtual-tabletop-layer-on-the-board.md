@@ -919,6 +919,90 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    pane's foot; Jogar's most zoom is the board's 3000 % (`play.ts`,
    `ZOOM_MAX`; it stopped at 1600 %).
 
+   **As built after the gate of 2026-11-19 (c).** *The band round a
+   moving token* (M1, the maintainer's shots 32 and 33: Jogar, grid 10,
+   a round band of the accent about 10 px thick, twice Ana's width, while
+   she moved): not `--ring-k` (the ring and the box were right in every
+   frame), but Jogar's own focus and drag outline,
+   `.board-play-token:focus-visible` / `.is-mine:focus-visible` /
+   `.is-dragged` (`outline: 3px` and `outline-offset: 3px`), set on a
+   token laid out in the world's units and so scaled by the stage's zoom
+   (18 px at 300 % on a 10-unit cell). Gone: a focused token is the
+   selected one, marked by its box (`token.css`); the dead
+   `.is-fogged::after` dashed ring went with it. The same canary found a
+   second fault: a token placed by fractional `left`/`top` in the scaled
+   world is painted snapped to a whole world unit, up to a cell's 18 px
+   off its box at 1800 % (a drag, a free move); Jogar's tokens are now
+   placed by `transform: translate()` (`playTokens.tsx placed`), the
+   glide's own `translate` on top, and a dragged token is no longer faded
+   (an opacity group was snapped the same way). Canary: e2e
+   `board-token-ring-moving`, the PAINTED pixels on the rim, between the
+   rim and the box, past the box, and of the box, still, mid-drag,
+   mid-glide of a key's step and of another viewer's move, board and
+   Jogar, grid 10 at 50, 300 and 1800 %, grid 64 at 50 and 300 % (at
+   1800 % a 64-unit token is larger than the window), Chromium and WebKit
+   (failed first in Jogar mid-drag in both).
+
+   *The grid's opacity* (M2, "zero é zero"): item 2's ink is the scene's
+   opacity, linear, 0 to 1, with no floor (`gridInk.ts`): the slider
+   starts at 0 (`sceneDialog.tsx`, it started at 0.1), the record is read
+   as written (`scene.ts`, it raised anything under 0.1), `auto` chooses
+   the colour only (it lifted the line to the 3:1 floor of item 16,
+   about a third over a dark map, whatever the slider said; `autoInk`
+   still works that floor out, offered, never imposed), and at 0 no line
+   is stroked on the board, in Jogar (the same `drawGrids`) or in the
+   board's picture (`sceneExport.ts`). This overrides item 16's floor for
+   the grid's lines at the maintainer's word; a player's view and the
+   game master's draw the same lines. Canaries: `test/gridInk.test.mjs`,
+   `test/scene.test.mjs`, e2e `board-grid-opacity` (painted pixels across
+   the lines at 0, 35 and 100 %, board and Jogar, both engines; the
+   slider's minimum), each failed first.
+
+   *Copies of an unmarked painted scene made in Obsidian* (B2 a, the
+   gate's IMPORTANT, a visibility leak by the maintainer's rule). Obsidian
+   gives a pasted node a new id and keeps its `verso` record verbatim.
+   Three more rules in `Fogs::of_seen`, all fail-closed, none writing the
+   file (invariant 7), each for a scene with no live fog item of its own:
+   (1) its record names a map that is not a live element of the board —
+   a copy pasted into another board, or cut and pasted (the map went with
+   the cut): covered whole; (2) with no map named, while live fog items
+   name a scene that is not on the board (a cut scene's items stay):
+   covered whole; (3) with no map named, its record (without `fogged`)
+   equal to a painted mapless scene's: covered whole. The reader's
+   projection (`canvas_secret::fog_of`) reads the board's fog when a scene
+   names a map not among its nodes. What (1) also covers: a scene whose
+   map card was deleted, for the players, until he aligns it again (the
+   window shows that scene drifted, "gone", already); the way out of any
+   of the three is to paint the scene, which gives it items of its own.
+   *Residual risk, said:* a copy of an unmarked painted scene with **no
+   map**, pasted into **another** board, carries no evidence in its record
+   (no map to name, no items there, its record not compared across boards):
+   it is served uncovered until the game master paints it. Only a
+   development build of 2026-11-17 to 2026-11-19 made such a scene (no
+   release has fog items without the mark), and a mapless scene is offered
+   fog only by its largest picture. Closing it needs knowledge across
+   boards (a folder-wide list of painted scenes' records) or a write; not
+   done. Canaries: core `board_scene_copy` (another board; cut and pasted,
+   with and without a map; a mapless copy beside its original; the rules
+   narrow: a plain scene beside stray items, a mapless scene of another
+   record) and server `tests_board_fog` (another board's file read by
+   every path; cut and pasted in the room, with and without a map; a
+   mapless copy), each failed first. Two fixtures gained the map card
+   their scene names (`board_fog_tests` `of_items`, `tests_board_scene`'s
+   room): a scene naming a map not there is now covered.
+
+   *The players' picture by a copy's map card* (B2 b): `withheld` (item 9)
+   named the original's map node by id, so a copy's map card (a new id)
+   served the game master's picture with the secret rooms. `Fogs` now
+   keeps `withheld_files`, the picture files of those map nodes, and
+   `hides` withholds any card naming one, whatever its id; in another
+   board the copy's record names a map not there, and rule (1) covers it.
+   Canaries: core `board_scene_copy` and server `tests_board_fog` (the
+   picture a file the player may see; same board and another), failed
+   first. The window's own fog drawing (`useFog`, `playFog`) does not
+   mirror rules (1)–(3): the players are served by the core; at a table
+   the game master's fog mode shows the server's union.
+
 5. **Who moves a token.** `[DECIDED 2026-11-15] Q3` — the maintainer,
    rejecting the contradiction reading: *"elementos dentro de uma cena têm
    permissões restritas, não faz sentido ficar tudo liberado; o objetivo é
