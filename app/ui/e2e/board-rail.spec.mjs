@@ -285,6 +285,8 @@ test("a player's rail: Tokens · Desenho · Medir · Notas", async ({ app, page 
   const got = await modes(page);
   expect(got).toEqual(["tokens", "draw", "measure", "notes"]);
   expect(await pressed(page)).toBe("tokens");
+  // Her Tokens mode has no tools of its own: no second rail.
+  await expect(page.getByTestId("board-rail-sub")).toHaveCount(0);
 });
 
 test.describe("on a phone", () => {
@@ -410,3 +412,285 @@ for (const [w, h] of [
     });
   });
 }
+
+// ---------------------------------------------------------------------------
+// The sub-rail (the maintainer, 2026-11-19: "os botões que abrem a partir do
+// primeiro trilho deveriam abrir um novo trilho logo ao lado, coladinho do
+// primeiro, e não uma janela gigante ocupando espaço"): a mode's tools are a
+// second narrow column of icons flush against the rail's left side (a row
+// just above the bottom bar on a phone), their options small pop-outs, the
+// counts in tooltips; a mode with no tools has none.
+
+const sub = (page) => page.getByTestId("board-rail-sub");
+const flatNow = async (page) => (await page.getByTestId("board-rail").getAttribute("class")).includes("is-phone");
+const subTools = (page) => sub(page).locator("[data-sub-item]").evaluateAll((bs) => bs.map((b) => b.dataset.testid));
+const shootSub = async (page, info, what) => {
+  if (OUT) await page.screenshot({ path: `${OUT}/sub-${info.project.name}-${what}.png` });
+};
+/** Polled until a sub-rail's box stops moving (a mode just chosen). */
+const settledSub = async (page) => {
+  let last = "";
+  await expect
+    .poll(async () => {
+      const b = await sub(page).boundingBox();
+      const now = JSON.stringify(b && [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]);
+      const same = now === last;
+      last = now;
+      return same;
+    })
+    .toBe(true);
+};
+
+/** The sub-rail at this size: narrow, flush beside the rail (a row just above
+ *  it on a phone), icons only and named, nothing cut off, nothing over the
+ *  rail, the foot's line, the board's own tools or the map's middle. */
+async function subFits(page, what) {
+  await settledSub(page);
+  const flat = await flatNow(page);
+  const canvas = await page.locator(".board-canvas").boundingBox();
+  const r = await page.getByTestId("board-rail").boundingBox();
+  const s = await sub(page).boundingBox();
+  await expect(sub(page)).toHaveAttribute("role", "toolbar");
+  await expect(sub(page)).toHaveAttribute("aria-orientation", flat ? "horizontal" : "vertical");
+  if (flat) {
+    expect(s.height, `${what}: the row's height`).toBeLessThanOrEqual(48);
+    expect(s.y + s.height, `${what}: the row above the bar`).toBeLessThanOrEqual(r.y + 1);
+    expect(r.y - (s.y + s.height), `${what}: the row just above the bar`).toBeLessThanOrEqual(12);
+  } else {
+    expect(s.width, `${what}: the sub-rail's width`).toBeLessThanOrEqual(48);
+    expect(Math.abs(s.x + s.width - r.x), `${what}: flush against the rail`).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(s.y - r.y), `${what}: level with the rail`).toBeLessThanOrEqual(2);
+  }
+  expect(inside(s, canvas), `${what}: inside the board`).toBe(true);
+  expect(overlap(s, r), `${what}: over the rail`).toBe(false);
+  // Nothing cut off: the column scrolls nothing away.
+  const cut = await sub(page).locator(".board-sub-col").evaluate((c) => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1);
+  expect(cut, `${what}: a tool cut off`).toBe(false);
+  // Icons only, each named; every one inside the sub-rail and painted.
+  for (const b of await sub(page).locator("[data-sub-item]").all()) {
+    const box = await b.boundingBox();
+    expect(inside(box, s), `${what}: a tool outside its rail`).toBe(true);
+    expect((await b.innerText()).trim(), `${what}: words on an icon`).toBe("");
+    expect((await b.getAttribute("aria-label")) ?? "", `${what}: a tool with no name`).not.toBe("");
+    const painted = await b.evaluate((e) => {
+      const g = e.querySelector("svg, .board-edit-swatch, .board-sub-dot");
+      const rb = g?.getBoundingClientRect();
+      return !!rb && rb.width >= 4 && rb.height >= 4;
+    });
+    expect(painted, `${what}: an icon not drawn`).toBe(true);
+  }
+  // The foot's line, the board's own tools: never over it nor the rail.
+  for (const f of await page.locator(".board-edit-foot").all()) {
+    if (!(await f.isVisible())) continue;
+    const fb = await f.boundingBox();
+    expect(overlap(fb, s), `${what}: the foot's line over the sub-rail`).toBe(false);
+    expect(overlap(fb, r), `${what}: the foot's line over the rail`).toBe(false);
+    expect(inside(fb, canvas), `${what}: the foot's line cut off`).toBe(true);
+  }
+  for (const isl of await page.locator(".excalidraw .Island").all()) {
+    if (!(await isl.isVisible())) continue;
+    expect(overlap(await isl.boundingBox(), s), `${what}: the board's tools over the sub-rail`).toBe(false);
+  }
+  // The map's middle stays clear.
+  const mid = await page.evaluate(([x, y]) => {
+    const e = document.elementFromPoint(x, y);
+    return e?.closest(".board-sub, .board-rail, .board-edit-foot, .board-sub-pop") ? e.className : null;
+  }, [canvas.x + canvas.width / 2, canvas.y + canvas.height / 2]);
+  expect(mid, `${what}: the map's middle covered`).toBeNull();
+  return { s, r, canvas, flat };
+}
+
+/** A press on a board point, let go where it was. */
+const tapAt = async (app, page, bx, by) => {
+  const p = await app.toPage(bx, by);
+  await page.mouse.click(p.x, p.y);
+};
+/** A drag between two board points. */
+const dragOn = async (app, page, [ax, ay], [bx, by]) => {
+  const a = await app.toPage(ax, ay);
+  const b = await app.toPage(bx, by);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up();
+};
+
+test("@layout the sub-rail: a narrow column flush beside the rail, each tool works, nothing overlaps", async ({ app, page }, info) => {
+  test.setTimeout(120_000);
+  await furnish(app);
+
+  // Tokens: ＋ Token and Mover livre, icons beside the rail.
+  expect(await subTools(page)).toEqual(["board-rail-add-token", "board-rail-free"]);
+  await subFits(page, "tokens");
+  await shootSub(page, info, "tokens");
+  const free = page.getByTestId("board-rail-free");
+  await expect(free).toHaveAttribute("aria-pressed", "false");
+  await free.click();
+  await expect(free).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("board-sub-said")).toHaveText("Mover livre: ligado");
+  await free.click();
+  await expect(free).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("board-rail-add-token").click();
+  const field = page.getByRole("combobox", { name: "Abrir…" });
+  // A phone's keyboard is not raised by itself.
+  if (!info.project.use.isMobile) await expect(field).toBeFocused();
+  await field.fill("Pista");
+  await expect(page.locator(".quick:not([hidden]) .quick-list li").first()).toContainText("Pista");
+  await field.press("Enter");
+  await expect.poll(async () => (await page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().filter((e) => !e.isDeleted && e.customData?.canvas?.file === "Mundo/Pista.md" && e.customData.canvas.verso?.token).length))).toBe(1);
+
+  // Paredes: four tools; a wall drawn with Desenhar; the count in the tooltip.
+  await page.getByTestId("board-rail-walls").click();
+  // At a table the board is served: ⋯ holds "Start again from the file".
+  expect(await subTools(page)).toEqual(["board-walls-mode-draw", "board-walls-mode-door", "board-walls-mode-select", "board-walls-mode-toggle", "board-walls-more"]);
+  await subFits(page, "walls");
+  const walls0 = await page.getByTestId("board-walls-text").textContent();
+  await page.getByTestId("board-walls-mode-door").click();
+  await expect(page.getByTestId("board-walls")).toHaveAttribute("data-mode", "door");
+  await expect(page.getByTestId("board-sub-said")).toHaveText("Porta");
+  await page.getByTestId("board-walls-mode-draw").click();
+  await expect(page.getByTestId("board-walls-mode-draw")).toHaveAttribute("aria-pressed", "true");
+  await tapAt(app, page, 9 * 70, 12 * 70);
+  await tapAt(app, page, 11 * 70, 12 * 70);
+  await page.keyboard.press("Escape");
+  const n = (t) => Number(/^(\d+)/.exec(t)[1]);
+  await expect.poll(async () => n(await page.getByTestId("board-walls-text").textContent())).toBe(n(walls0) + 1);
+  if (!info.project.use.hasTouch) {
+    await page.getByTestId("board-sub-head").hover();
+    await expect(page.getByTestId("bar-tip")).toContainText(/\d+ paredes?, \d+ portas?/);
+  }
+  await shootSub(page, info, "walls");
+
+  // Névoa: cover / reveal, the four shapes, ⋯; a rectangle painted; the brush's size a pop-out.
+  await page.getByTestId("board-rail-fog").click();
+  expect(await subTools(page)).toEqual(["board-fog-cover", "board-fog-reveal", "board-fog-shape-rect", "board-fog-shape-poly", "board-fog-shape-brush", "board-fog-shape-cells", "board-fog-more"]);
+  await subFits(page, "fog");
+  await page.getByTestId("board-fog-shape-rect").click();
+  await page.getByTestId("board-fog-cover").click();
+  await expect(page.getByTestId("board-fog-cover")).toHaveAttribute("aria-pressed", "true");
+  const alpha = () =>
+    page.evaluate(([x, y]) => {
+      const s = window.__VERSO_TEST__.board.getAppState();
+      const c = document.querySelector('[data-testid="board-scene-grid"]');
+      const z = s.zoom.value * (window.devicePixelRatio || 1);
+      const d = c.getContext("2d").getImageData(Math.round((x + s.scrollX) * z) - 3, Math.round((y + s.scrollY) * z) - 3, 6, 6).data;
+      let a = 0;
+      for (let i = 3; i < d.length; i += 4) a += d[i];
+      return a / (d.length / 4);
+    }, [4 * 70, 8 * 70]);
+  const before = await alpha();
+  await dragOn(app, page, [3 * 70, 7 * 70], [5 * 70, 9 * 70]);
+  await expect(page.getByTestId("board-fog-said")).toHaveText(/1 área coberta/);
+  await expect.poll(alpha, { message: "the fog painted where the rectangle was" }).toBeGreaterThan(before + 20);
+  await page.getByTestId("board-fog-shape-brush").click();
+  expect(await subTools(page)).toContain("board-fog-size-open");
+  await subFits(page, "fog-brush");
+  await page.getByTestId("board-fog-size-open").click();
+  const pop = page.getByTestId("board-fog-size-pop");
+  await expect(pop).toBeVisible();
+  await expect(page.getByTestId("board-fog-size")).toBeFocused();
+  const pb = await pop.boundingBox();
+  const { s: fs, r: fr, canvas, flat } = await subFits(page, "fog-brush-open");
+  expect(inside(pb, canvas), "the size's pop-out inside the board").toBe(true);
+  expect(await pop.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && Array.from(e.querySelectorAll("*")).every((c) => c.getBoundingClientRect().right <= e.getBoundingClientRect().right + 1)), "the size's pop-out cuts its contents").toBe(true);
+  expect(overlap(pb, fs), "the pop-out over its sub-rail").toBe(false);
+  expect(overlap(pb, fr), "the pop-out over the rail").toBe(false);
+  if (flat) expect(pb.y + pb.height).toBeLessThanOrEqual(fs.y);
+  else expect(pb.x + pb.width).toBeLessThanOrEqual(fs.x);
+  const size0 = Number(await page.getByTestId("board-fog-size").inputValue());
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => Number(await page.getByTestId("board-fog-size").inputValue())).toBe(size0 + 8);
+  await shootSub(page, info, "fog-brush");
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+  await expect(page.getByTestId("board-fog-size-open")).toBeFocused();
+  await dragOn(app, page, [8 * 70, 3 * 70], [10 * 70, 3 * 70]);
+  await expect(page.getByTestId("board-fog-said")).toHaveText(/2 áreas cobertas/);
+  // ⋯: its menu beside it, inside the board.
+  await page.getByTestId("board-fog-more").click();
+  const menu = page.getByTestId("board-fog-more-menu");
+  await expect(menu.getByTestId("board-fog-reveal-all")).toBeVisible();
+  const mb = await menu.boundingBox();
+  expect(inside(mb, canvas), "the ⋯ menu inside the board").toBe(true);
+  // Painted on paper, not see-through.
+  expect(await menu.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+  expect(await menu.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(overlap(mb, fs), "the ⋯ menu over its sub-rail").toBe(false);
+  await shootSub(page, info, "fog-more");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  // Teleporte: two switches; two points placed.
+  await page.getByTestId("board-rail-teleport").click();
+  expect(await subTools(page)).toEqual(["board-tp-oneway", "board-tp-shown"]);
+  await subFits(page, "teleport");
+  const one = page.getByTestId("board-tp-oneway");
+  const was = await one.getAttribute("aria-pressed");
+  await one.click();
+  await expect(one).toHaveAttribute("aria-pressed", was === "true" ? "false" : "true");
+  await one.click();
+  await expect(one).toHaveAttribute("aria-pressed", was);
+  await tapAt(app, page, 2 * 70 + 35, 9 * 70 + 35);
+  await expect(page.getByTestId("board-teleports")).toHaveAttribute("data-pending", "1");
+  await tapAt(app, page, 6 * 70 + 35, 11 * 70 + 35);
+  await expect(page.getByTestId("board-tp-count")).toHaveText("2 pontos");
+  await shootSub(page, info, "teleport");
+
+  // Medir: the ruler; its two tools, off until something is measured.
+  await page.getByTestId("board-rail-measure").click();
+  expect(await subTools(page)).toEqual(["board-ruler-back", "board-ruler-clear"]);
+  await subFits(page, "measure");
+  await expect(page.getByTestId("board-ruler-clear")).toBeDisabled();
+  await dragOn(app, page, [3 * 70 + 35, 8 * 70 + 35], [6 * 70 + 35, 8 * 70 + 35]);
+  await expect(page.getByTestId("board-ruler-text")).toHaveText(/4,5\s?m/);
+  await expect(page.getByTestId("board-ruler-clear")).toBeEnabled();
+  await shootSub(page, info, "measure");
+  await page.getByTestId("board-ruler-clear").click();
+  await expect(page.getByTestId("board-ruler-text")).toHaveText("Nenhuma medida");
+
+  // Notas and Som have no tools: no sub-rail.
+  await page.getByTestId("board-rail-notes").click();
+  await expect(page.getByTestId("board-rail-notes")).toHaveAttribute("aria-pressed", "true");
+  await expect(sub(page)).toHaveCount(0);
+  await expect(page.getByTestId("board-rail-note")).toBeVisible();
+  await shootSub(page, info, "notes");
+});
+
+test("the sub-rail's keys: → enters it from the rail, ↑ ↓ rove, ← goes back; tools are said", async ({ app, page }) => {
+  await furnish(app);
+  await page.getByTestId("board-rail-walls").click();
+  const rail = page.getByTestId("board-walls-mode-draw");
+  await page.getByTestId("board-rail-walls").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(rail).toBeFocused();
+  await expect(sub(page).locator('[data-sub-item][tabindex="0"]')).toHaveCount(1);
+  await expect(sub(page)).toHaveAttribute("aria-label", "Paredes e portas");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("board-walls-mode-door")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(page.getByTestId("board-walls-more")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rail).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByTestId("board-walls-mode-toggle")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("board-walls")).toHaveAttribute("data-mode", "toggle");
+  await expect(page.getByTestId("board-sub-said")).toHaveText("Abrir e fechar");
+  // ← back to the rail, on the mode; → again lands on the tool kept.
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByTestId("board-rail-walls")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("board-walls-mode-toggle")).toBeFocused();
+  // The count is the toolbar's description.
+  const desc = await sub(page).evaluate((e) => document.getElementById(e.getAttribute("aria-describedby"))?.textContent);
+  expect(desc).toMatch(/\d+ paredes?, \d+ portas?/);
+  // Notas has no tools: no sub-rail, → stays on the rail.
+  await page.getByTestId("board-rail-notes").click();
+  await expect(sub(page)).toHaveCount(0);
+  await page.getByTestId("board-rail-notes").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("board-rail-notes")).toBeFocused();
+});
+
