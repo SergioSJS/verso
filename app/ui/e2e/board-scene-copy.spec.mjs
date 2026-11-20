@@ -289,3 +289,34 @@ test("one ⌘Z takes a duplicated scene away whole, its fog with it", async ({ a
   const alfa = await fileOf(app, "Alfa.canvas");
   expect(alfa.verso.drawing.filter((d) => d.customData?.verso?.fog).map((d) => d.id).sort()).toEqual(["fa1", "fa2"]);
 });
+
+// A token standing in the scene but in no frame of it — put there live by
+// "＋ Adicionar token", or moved in by a teleport — goes with the scene
+// copied whole (the real-Mac review of 2026-11-20, M2: ⌘C/⌘V and ⌘D left
+// such tokens behind).
+const loosen = (page, id) =>
+  page.evaluate((tid) => {
+    const a = window.__VERSO_TEST__.board;
+    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === tid ? { ...e, frameId: null, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)) });
+  }, id);
+
+test("a token put in a scene live goes with the scene duplicated (⌘D) and copied (⌘C)", async ({ app, page }) => {
+  await stage(app, page);
+  await open(app, page, "Alfa", "Cripta");
+  await loosen(page, "t1");
+  expect(await page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1").frameId)).toBeNull();
+  // ⌘C: the clipboard holds the token.
+  const clip = JSON.parse(await copy(app, page, "wb-scene"));
+  expect(clip.elements.some((e) => e.customData?.canvas?.verso?.token)).toBe(true);
+  // ⌘D: the copy has a token of its own, in its box.
+  await app.select("wb-scene");
+  await focusBoard(page);
+  await page.keyboard.press("ControlOrMeta+d");
+  await bySave(async () => scenesOf(await fileOf(app, "Alfa.canvas")).length).toBe(2);
+  const alfa = await fileOf(app, "Alfa.canvas");
+  const copied = scenesOf(alfa).find((n) => n.id !== "wb-scene");
+  const tokens = alfa.nodes.filter((n) => n.verso?.token);
+  expect(tokens.length).toBe(2);
+  expect(tokens.some((t) => t.x >= copied.x && t.x < copied.x + copied.width)).toBe(true);
+  expect(alfa.nodes.find((n) => n.id === "t1").x).toBe(70);
+});

@@ -28,12 +28,17 @@
 //   beside it; a paste lands at the pointer, as Excalidraw puts it; an
 //   Alt-drag lands where the pointer lets go;
 // - a map card pasted alone into another scene is offered as that scene's
-//   map.
+//   map;
+// - what stands in a scene goes with it (`strays`): a token put there by
+//   "＋ Adicionar token" or moved there by a teleport was in no scene's
+//   frame, or in the one it left, and stayed behind (the real-Mac review
+//   of 2026-11-20, M2); set right just before the copy.
 //
 // Pure: no DOM, no Excalidraw. The window's hook is `sceneCopyLayer.tsx`.
 
 import { type ItemOp, FOGGED, boundsOf, itemData, itemOf, isFogItem } from "./fog";
-import { type CanvasNode, type El, isMap, nodeData } from "./model";
+import { type CanvasNode, type El, isMap, isNode, nodeData } from "./model";
+import { isToken } from "./token";
 import { type Scene, sceneOf, withScene } from "./scene";
 import { pointId } from "./teleportEdit";
 
@@ -330,4 +335,28 @@ export function asMapOf(frame: El, card: El, lang = "en"): El["customData"] | nu
   const box: [number, number, number, number] = [r(card.x - frame.x), r(card.y - frame.y), r(card.width), r(card.height)];
   const node = withScene({ ...s.node, id: frame.id }, { ...s.scene, map: card.id, anchor: { size, box } });
   return { ...(frame.customData ?? {}), canvas: node };
+}
+
+/** The cards standing in the scenes `scenes` (frame ids) whose frame is not
+ *  that scene's: a token whose middle lies in the scene's box (the
+ *  smallest frame round it, as the file is read, `model.ts`) but in no
+ *  frame or another's, and a card in none. Each with the frame it is the
+ *  scene's by; empty when all are. */
+export function strays(els: readonly El[], scenes: readonly string[], lang = "en"): { id: string; frameId: string }[] {
+  if (scenes.length === 0) return [];
+  const frames = els.filter((e) => e.type === "frame" && !e.isDeleted);
+  const out: { id: string; frameId: string }[] = [];
+  for (const e of els) {
+    if (e.isDeleted || e.type === "frame" || !isNode(e)) continue;
+    const n = nodeData(e);
+    const token = !!n && isToken(n);
+    if (!token && e.frameId) continue;
+    const [cx, cy] = [e.x + e.width / 2, e.y + e.height / 2];
+    const home = frames
+      .filter((f) => cx >= f.x && cx <= f.x + f.width && cy >= f.y && cy <= f.y + f.height)
+      .sort((a, b) => a.width * a.height - b.width * b.height)[0];
+    if (!home || home.id === e.frameId || !scenes.includes(home.id) || !sceneEl(home, lang)) continue;
+    out.push({ id: e.id, frameId: home.id });
+  }
+  return out;
 }

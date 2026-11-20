@@ -184,6 +184,22 @@ describe("a scene pasted on its own board (F7)", () => {
   });
 });
 
+describe("what stands in a scene goes with it (M2)", () => {
+  const tok = (id, x, frameId) => ({ id, type: "embeddable", x, y: 100, width: 50, height: 50, frameId, customData: { canvas: { id, type: "file", file: "Heroina.md", x, y: 100, width: 50, height: 50, verso: { token: { size: 1 } } } } });
+  test("a token in a scene's box but in no frame, or in another's, is set in it; one already in it is not", () => {
+    const els = [...board(), tok("loose", 100, null), tok("left", 200, "torre"), tok("home", 300, "wb-scene"), tok("out", 2000, null)];
+    assert.deepEqual(sc.strays(els, ["wb-scene"]), [
+      { id: "loose", frameId: "wb-scene" },
+      { id: "left", frameId: "wb-scene" },
+    ]);
+  });
+  test("only for the scenes asked", () => {
+    const els = [...board(), tok("loose", 100, null)];
+    assert.deepEqual(sc.strays(els, ["torre"]), []);
+    assert.deepEqual(sc.strays(els, []), []);
+  });
+});
+
 describe("an Alt-drag", () => {
   test("lands where the pointer lets go", () => {
     const prev = board();

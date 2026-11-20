@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed:** a scene copied whole (**⌘C**/**⌘V**, **⌘D**, **Alt**-drag, cut) takes along the tokens standing in it that were put there with **＋ Add a token** or arrived by a teleport; they were left behind.
 - **Fixed:** a token that teleports into another scene is drawn over that scene's map on the board; it kept its old place in the board's order, under the map, and only its name plate showed. Tokens are now always drawn over the other cards, as in Play.
 - With the mode rail, a picture dropped or pasted on the board outside **Drawing** lands unselected (no handles, no panel of properties); arrange it in **Drawing**. While the grid aligner's strip is open, Excalidraw's panel of properties steps aside instead of lying under it.
 - **Fixed:** a player's line *The game master needs to open this scene to prepare the map…* stays inside the view on a scene whose corner lies near the view's edge (a pasted copy); it ran off the right edge.

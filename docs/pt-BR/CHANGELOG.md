@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** uma cena copiada inteira (**⌘C**/**⌘V**, **⌘D**, arrastar com **Alt**, recortar) leva junto os tokens que estão nela e foram postos com **＋ Adicionar token** ou chegaram por um teleporte; antes ficavam para trás.
 - **Corrigido:** um token que se teleporta para outra cena é desenhado sobre o mapa dessa cena no board; ele mantinha o lugar antigo na ordem do board, debaixo do mapa, e só a placa de nome aparecia. Os tokens agora são sempre desenhados acima dos outros cartões, como no Jogar.
 - Com o trilho de modos, uma imagem solta ou colada no board fora do **Desenho** chega sem seleção (sem alças, sem painel de propriedades); arrume-a no **Desenho**. Enquanto a faixa do alinhador da grade está aberta, o painel de propriedades do Excalidraw sai do caminho em vez de ficar debaixo dela.
 - **Corrigido:** a linha da jogadora *O mestre precisa abrir esta cena para preparar o mapa…* fica dentro da vista numa cena cujo canto está perto da borda da vista (uma cópia colada); antes saía pela borda direita.
