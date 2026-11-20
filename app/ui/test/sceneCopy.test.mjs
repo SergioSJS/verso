@@ -271,6 +271,12 @@ describe("a scene pasted into another board (the maintainer's two Watabou boards
     assert.equal(byId(r.elements, "p-wb-scene").y, 40);
     assert.equal(byId(r.elements, "p-wb-map").x, 100);
   });
+  test("a paste laid where its originals were, over B's scene, moves aside all the same", () => {
+    const prev = other();
+    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 0, 0, clipboard(), (id) => `p-${id}`);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.ok(byId(r.elements, "p-wb-scene").x >= 500);
+  });
   test("a paste just a step off on another board is still a paste, never moved aside", () => {
     const prev = other();
     const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 10, 10, clipboard(), (id) => `p-${id}`);

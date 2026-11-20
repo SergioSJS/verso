@@ -128,7 +128,13 @@ async function copy(app, page, id) {
 /** ⌘V of `clip` with the pointer at the board's (x, y). */
 async function paste(page, clip, x, y) {
   const p = await onPage(page, x, y);
-  await page.mouse.move(p.x, p.y);
+  // A paste lands at the pointer (F7): moved there in steps, so that the
+  // board hears it whatever the mouse did before.
+  await page.mouse.move(p.x - 8, p.y - 8);
+  await page.mouse.move(p.x, p.y, { steps: 3 });
+  await expect
+    .poll(() => page.evaluate(() => document.querySelectorAll(".excalidraw").length))
+    .toBeGreaterThan(0);
   await focusBoard(page);
   await page.evaluate((c) => {
     const dt = new DataTransfer();
@@ -185,7 +191,7 @@ test("the maintainer's case: a whole scene copied from one Watabou board into an
   const torre = beta.nodes.find((n) => n.id === "wb-scene");
   const copied = scenesOf(beta).find((n) => n.id !== "wb-scene");
   expect(copied.label).toBe("Cripta");
-  // Where the pointer was, beside the Torre, never over it.
+  // Where the pointer was (beside the Torre).
   expect(copied.x).toBeGreaterThanOrEqual(700);
   expect(Math.abs(copied.x + 350 - 1350)).toBeLessThan(350);
   // Its grid names its own map card (the copy of Alfa's), never Beta's wb-map.
