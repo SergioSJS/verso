@@ -27,8 +27,8 @@ export type UvttWords = {
   hideNote: string;
   makes: (folder: string, hidden: boolean) => string;
   tooBig: (name: string, mb: number, most: number) => string;
-  why: Record<Exclude<Why, "tooManyWalls" | "tooBig">, string>;
-  tooManyWalls: (n: number, most: number) => string;
+  why: Record<Exclude<Why, "tooBig">, string>;
+  manyWalls: (n: number) => string;
   exists: string;
   made: (folder: string) => string;
   madeHidden: string;
@@ -62,7 +62,7 @@ const pt: UvttWords = {
     badImage: "A imagem do arquivo não é PNG nem WebP.",
     badResolution: "O tamanho do mapa ou os pixels por quadrado do arquivo estão fora do que o Verso aceita.",
   },
-  tooManyWalls: (n, most) => `O mapa tem ${n.toLocaleString("pt-BR")} segmentos de parede e o limite é ${most.toLocaleString("pt-BR")}: importar só uma parte deixaria buracos por onde um jogador passa. Simplifique as paredes no programa de origem.`,
+  manyWalls: (n) => `Este mapa tem ${n.toLocaleString("pt-BR")} paredes; pode ficar lento no celular`,
   exists: "Já existe algo com esse nome nessa pasta.",
   made: (folder) => `Mapa importado em “${folder}”.`,
   madeHidden: " Escondido dos jogadores até você mostrar.",
@@ -96,7 +96,7 @@ const en: UvttWords = {
     badImage: "The file's picture is neither a PNG nor a WebP.",
     badResolution: "The map's size or the pixels per square in the file are outside what Verso accepts.",
   },
-  tooManyWalls: (n, most) => `The map has ${n.toLocaleString("en-US")} wall segments and the limit is ${most.toLocaleString("en-US")}: importing only part of them would leave gaps a player walks through. Simplify the walls in the program that made it.`,
+  manyWalls: (n) => `This map has ${n.toLocaleString("en-US")} walls; it may be slow on a phone`,
   exists: "Something with that name is already in that folder.",
   made: (folder) => `Map imported in “${folder}”.`,
   madeHidden: " Hidden from the players until you show it.",
@@ -104,4 +104,5 @@ const en: UvttWords = {
   untitled: "Map",
 };
 
-export const uw: UvttWords = LANG.toLowerCase().startsWith("pt") ? pt : en;
+export const uvttWords = (lang: string): UvttWords => (lang.toLowerCase().startsWith("pt") ? pt : en);
+export const uw: UvttWords = uvttWords(LANG);

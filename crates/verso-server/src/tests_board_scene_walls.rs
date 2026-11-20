@@ -2,7 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The scene's walls and doors (ADR 0121 item 7, step T8).
+//! The scene's walls and doors (ADR 0121 item 7, step T8). 4,000 segments is
+//! the size the measurements below use (0.28 MB a scene); it is not a bound
+//! (ADR 0121 Q19, 2026-11-20: no limit, a warning in the editor above 10,000).
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -179,6 +181,40 @@ fn fifty_wall_edits_and_fifty_door_toggles_send_a_players_shadow_nothing() {
         let frame = ana.element("s").expect("the scene");
         assert!(frame["customData"]["canvas"]["verso"]["scene"]["walls"].is_null());
         assert!(!ana.has_text("zqsecretdoor") && !ana.has_text("zqlockedwall"));
+    });
+}
+
+/// ADR 0121 Q19 (decided 2026-11-20): a scene's segments have no bound; 4,000
+/// is a size that was measured, not a limit. A scene of 12,000 segments (above
+/// the editor's 10,000 warning) is taken by the room from the game master and
+/// reaches a player like a small one: the scene is there, its walls and doors
+/// are not.
+#[test]
+fn a_scene_of_twelve_thousand_walls_is_taken_and_a_player_is_served_it_like_a_small_one() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let ana_id = m.ana_id.clone();
+        access(&m, &[(&ana_id, Level::Edit)]);
+        let gm = master_draws(&mut m).await;
+        // The game master draws 12,000 more segments into the scene.
+        let big = scene_frame(12_000, true);
+        let walls = &big["customData"]["canvas"]["verso"]["scene"]["walls"]["segments"];
+        assert_eq!(walls.as_array().map(Vec::len), Some(12_003));
+        let (sent, _) = send(&mut m.owner, &put(&gm, "s", 10, 20, &big), &[]).await;
+        assert!(
+            sent.get("ok").is_some(),
+            "the room refused the scene: {sent}"
+        );
+        // A player joins: she is served the scene as one without walls, like the small one.
+        let (joined, ana, _) = join(&mut m.ana, CANARIES).await;
+        assert_eq!(joined["ok"]["kind"], "board", "{joined}");
+        let frame = ana.element("s").expect("the scene");
+        assert!(frame["customData"]["canvas"]["verso"]["scene"]["walls"].is_null());
+        assert!(
+            !ana.has_text("zqsecretdoor")
+                && !ana.has_text("zqlockedwall")
+                && !ana.has_text("zqwall11999")
+        );
     });
 }
 

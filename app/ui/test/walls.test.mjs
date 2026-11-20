@@ -76,12 +76,14 @@ describe("The format", () => {
 });
 
 describe("The edits", () => {
-  test("a wall of no length is no wall; a door starts shut; the cap holds", () => {
+  test("a wall of no length is no wall; a door starts shut; no cap holds", () => {
     assert.equal(w.make("x", [5, 5], [5, 5], false), null);
     assert.deepEqual(w.make("x", [0, 0], [5, 0], true).door, { open: false, locked: false, secret: false });
     let ws = w.noWalls();
-    ws = { ...ws, list: Array.from({ length: w.WALLS_MOST }, (_, i) => w.make(`w${i}`, [0, i], [9, i], false)) };
-    assert.equal(w.add(ws, w.make("more", [0, 0], [1, 1], false)), null);
+    ws = { ...ws, list: Array.from({ length: w.WALLS_WARN }, (_, i) => w.make(`w${i}`, [0, i], [9, i], false)) };
+    const more = w.add(ws, w.make("more", [0, 0], [1, 1], false));
+    assert.equal(more.list.length, w.WALLS_WARN + 1);
+    assert.equal(w.add(more, w.make("more2", [0, 1], [1, 2], false)).list.length, w.WALLS_WARN + 2);
   });
 
   test("opening a locked door unlocks it; a wall is no door", () => {
@@ -168,7 +170,7 @@ describe("Where a change goes", () => {
   });
 
   test("the message of a toggle is tiny and the scene's node is not (the decision's point, at the cap)", () => {
-    const big = { version: 1, segments: Array.from({ length: w.WALLS_MOST }, (_, i) => ({ id: `w${String(i).padStart(5, "0")}`, line: [i % 80 * 25 + 12.5, Math.floor(i / 80) * 25 + 0.5, i % 80 * 25 + 37.5, Math.floor(i / 80) * 25 + 0.5], ...(i % 10 === 0 ? { door: {} } : {}) })) };
+    const big = { version: 1, segments: Array.from({ length: 4000 }, (_, i) => ({ id: `w${String(i).padStart(5, "0")}`, line: [i % 80 * 25 + 12.5, Math.floor(i / 80) * 25 + 0.5, i % 80 * 25 + 37.5, Math.floor(i / 80) * 25 + 0.5], ...(i % 10 === 0 ? { door: {} } : {}) })) };
     const node = JSON.stringify({ type: "group", verso: { scene: { walls: big } } });
     const ws = w.wallsOf(big);
     const { plays } = w.split(ws, new Map(), w.toggleDoor(ws, "w00010"));
@@ -204,9 +206,17 @@ describe("An import's walls as a scene's", () => {
     assert.equal(new Set(out.map((x) => x.id)).size, out.length);
   });
 
-  test("never more than the cap", () => {
-    const lines = Array.from({ length: w.WALLS_MOST + 50 }, (_, i) => [0, i, 9, i]);
-    assert.equal(w.fromWatabou({ lines }, [0, 0]).length, w.WALLS_MOST);
+  test("no cap: every line of a big import is a wall", () => {
+    const lines = Array.from({ length: w.WALLS_WARN + 50 }, (_, i) => [0, i, 9, i]);
+    assert.equal(w.fromWatabou({ lines }, [0, 0]).length, w.WALLS_WARN + 50);
+  });
+
+  test("the many-walls warning, in both languages, names the count in the language's own format", () => {
+    assert.equal(wallStrings("pt-BR").many(12000), "Este mapa tem 12.000 paredes; pode ficar lento no celular");
+    assert.equal(wallStrings("en").many(12000), "This map has 12,000 walls; it may be slow on a phone");
+    assert.equal(w.crossesWarn(9999, 10000), true);
+    assert.equal(w.crossesWarn(10000, 10001), false);
+    assert.equal(w.crossesWarn(9998, 9999), false);
   });
 });
 

@@ -26,8 +26,12 @@ export type Door = { open: boolean; locked: boolean; secret: boolean };
 export type Line = [number, number, number, number];
 export type Wall = { id: string; line: Line; blocks: Blocks; door: Door | null };
 
-/** At most this many segments in one scene (ADR 0121 item 22's bound). */
-export const WALLS_MOST = 4000;
+/** From this many segments a scene is said to be heavy for a phone (ADR 0121
+ *  Q19, decided 2026-11-20): a warning, never a limit. */
+export const WALLS_WARN = 10000;
+
+/** Whether going from `before` to `after` segments crosses the warning. */
+export const crossesWarn = (before: number, after: number): boolean => before < WALLS_WARN && after >= WALLS_WARN;
 
 /** The scene's walls as read: the ones this build understands, what it does
  *  not (kept), and the other keys of the `walls` object. */
@@ -230,7 +234,7 @@ export const asDoor = (ws: Walls, id: string, door: boolean): Walls => edit(ws, 
 
 export const remove = (ws: Walls, id: string): Walls => ({ ...ws, list: ws.list.filter((w) => w.id !== id) });
 
-export const add = (ws: Walls, w: Wall): Walls | null => (ws.list.length >= WALLS_MOST ? null : { ...ws, list: [...ws.list, w] });
+export const add = (ws: Walls, w: Wall): Walls => ({ ...ws, list: [...ws.list, w] });
 
 /** What a wall is, for a status line and a screen reader: its kind and
  *  state, and how long it is (`long`, in words: "2 cells") — never its
@@ -250,7 +254,7 @@ export function describe(w: Wall, k: Kinds, long: (length: number) => string): s
  *  scene's, relative to its corner: a door (1), a portcullis (4) and a
  *  special door (5) shut, an archway or an opening (2, 0) open, a secret one
  *  (6) secret, a locked one (7) locked. Stairs (3) are not walls and are
- *  left out. Never more than [`WALLS_MOST`]. */
+ *  left out. Every line is kept: there is no limit. */
 export function fromWatabou(raw: unknown, corner: Pt, taken: ReadonlySet<string> = new Set()): Wall[] {
   if (!isRecord(raw)) return [];
   const ids = new Set(taken);
@@ -263,7 +267,7 @@ export function fromWatabou(raw: unknown, corner: Pt, taken: ReadonlySet<string>
   // Ids in order (a fresh scene's own: the same import gives the same file).
   let n = 0;
   const put = (l: Line | null, door: Door | null): void => {
-    if (!l || out.length >= WALLS_MOST) return;
+    if (!l) return;
     let id = (++n).toString(36);
     while (ids.has(id)) id = (++n).toString(36);
     ids.add(id);

@@ -7,7 +7,7 @@
 //! whether it is locked is **play state** kept in the server's database per
 //! table (`db/table_doors.rs`), never in the board's file: the file's door
 //! says only how it starts, and a toggle is one small message instead of the
-//! scene's whole node (0.28 MB at the 4,000-segment cap).
+//! scene's whole node (0.28 MB at 4,000 segments, a measured size: a scene has no segment bound, ADR 0121 Q19).
 //!
 //! - `table_doors`: the doors of a board whose state the table keeps. **The
 //!   game master's alone**: a player is refused, so no door's state (and

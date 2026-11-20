@@ -20,7 +20,6 @@
 // ADR 0121 item 7 "Measured (T9)").
 
 import { MAX_CELL, MIN_CELL } from "../board/scene";
-import { WALLS_MOST } from "../board/walls";
 
 /** The most bytes of one file read. The picture is 3/4 of it, so under the
  *  32 MB a file of the folder may be (`MAX_IMAGE_BYTES`); measured in item 7. */
@@ -52,8 +51,8 @@ export type Uvtt = {
   imageKind: "png" | "webp";
 };
 
-export type Why = "notJson" | "notUvtt" | "noImage" | "badImage" | "badResolution" | "tooManyWalls" | "tooBig";
-export type Read = ({ ok: true } & Uvtt) | { ok: false; why: Why; count?: number };
+export type Why = "notJson" | "notUvtt" | "noImage" | "badImage" | "badResolution" | "tooBig";
+export type Read = ({ ok: true } & Uvtt) | { ok: false; why: Why };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -183,8 +182,6 @@ export function readUvtt(text: string, size: number = text.length): Read {
     }
     portals.push({ line: [a[0], a[1], c[0], c[1]], closed: !isRecord(p) || p["closed"] !== false });
   }
-  const count = segments.length + portals.length;
-  if (count > WALLS_MOST) return { ok: false, why: "tooManyWalls", count };
   return {
     ok: true,
     squares: size2,

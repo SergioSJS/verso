@@ -20,6 +20,7 @@ import { openNote } from "../layout/spaces";
 import { focusOnOpen } from "../screen/openFocus";
 import { allFolders, openFolders, revealInTree } from "../tree/tree";
 import { rememberImportParent } from "../watabou/dialog";
+import { WALLS_WARN } from "../board/walls";
 import { type Uvtt, MAX_UVTT_BYTES, readUvtt } from "./read";
 import { folderName, importUvtt } from "./importUvtt";
 import { realOps } from "./realOps";
@@ -114,11 +115,12 @@ export function showUvttImport(folder: string, files: File[] = []): void {
     }
     const r = readUvtt(await f.text(), f.size);
     if (!r.ok) {
-      lines = [r.why === "tooManyWalls" ? uw.tooManyWalls(r.count ?? 0, 4000) : r.why === "tooBig" ? uw.tooBig(f.name, Math.ceil(f.size / MB), MAX_UVTT_BYTES / MB) : uw.why[r.why]];
+      lines = [r.why === "tooBig" ? uw.tooBig(f.name, Math.ceil(f.size / MB), MAX_UVTT_BYTES / MB) : uw.why[r.why]];
       return say();
     }
     chosen = { name: f.name, map: r };
     lines = [uw.summary(r.squares[0], r.squares[1], r.cell, r.segments.length, r.portals.length)];
+    if (r.segments.length + r.portals.length > WALLS_WARN) lines.push(uw.manyWalls(r.segments.length + r.portals.length));
     if (r.lights > 0) lines.push(uw.lights(r.lights));
     if (r.skipped > 0) lines.push(uw.skipped(r.skipped));
     if (r.origin[0] !== 0 || r.origin[1] !== 0) lines.push(uw.origin);

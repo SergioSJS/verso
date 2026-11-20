@@ -6,7 +6,7 @@
 //! step T10), pure: a put that only moves a token is a move, anything else
 //! is not; the older entries a move takes away go with it; what a window
 //! that only sees the board may send; and the room's whole check measured
-//! at 4,000 walls.
+//! at 4,000 walls (a measured size, not a bound: ADR 0121 Q19).
 
 use std::collections::BTreeMap;
 

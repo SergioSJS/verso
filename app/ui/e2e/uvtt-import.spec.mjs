@@ -77,7 +77,7 @@ test("a map: the dialog says what it is and what it makes, then a folder with th
   expect(await bytesOf(page, "gruta/gruta.png")).toEqual(Array.from(PNG));
 });
 
-test("a file over the bound, a file that is not a map and too many walls are refused with a word and nothing is written", async ({ app, page }) => {
+test("a file over the bound and a file that is not a map are refused with a word and nothing is written; a map of more than 10,000 walls is taken, with a warning", async ({ app, page }) => {
   await app.open("?vault=empty");
   const before = await app.files();
   const dialog = await importDialog(app, page);
@@ -88,10 +88,10 @@ test("a file over the bound, a file that is not a map and too many walls are ref
   await input.setInputFiles({ name: "x.uvtt", mimeType: "application/json", buffer: Buffer.from("{\"hello\": 1}") });
   await expect(dialog.locator(".wb-import-seen")).toContainText("não tem a forma de um mapa Universal VTT");
   const many = [];
-  for (let i = 0; i < 4001; i++) many.push([pt(0, i), pt(1, i + 0.5)]);
+  for (let i = 0; i < 10001; i++) many.push([pt(0, i), pt(1, i + 0.5)]);
   await input.setInputFiles(upload("cheio.dd2vtt", { ...MAP, line_of_sight: many, objects_line_of_sight: [], portals: [] }));
-  await expect(dialog.locator(".wb-import-seen")).toContainText("4.001 segmentos de parede e o limite é 4.000");
-  await expect(dialog.getByRole("button", { name: "Importar", exact: true })).toBeDisabled();
+  await expect(dialog.locator(".wb-import-seen")).toContainText("Este mapa tem 10.001 paredes; pode ficar lento no celular");
+  await expect(dialog.getByRole("button", { name: "Importar", exact: true })).toBeEnabled();
   expect(await app.files()).toEqual(before);
 });
 

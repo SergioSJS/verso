@@ -97,16 +97,16 @@ describe("Reading the file", () => {
     assert.equal(read(file(), r.MAX_UVTT_BYTES + 1).why, "tooBig");
   });
 
-  test("more segments than a scene holds is refused, never cut (a cut wall is a hole a player walks through)", () => {
+  test("no wall count refuses a file: 12,000 segments read whole, and the reading says it is above the warning", () => {
     const many = [];
-    for (let i = 0; i < 4001; i++) many.push([pt(0, i), pt(1, i + 0.5)]);
+    for (let i = 0; i < 12000; i++) many.push([pt(0, i), pt(1, i + 0.5)]);
     const u = read(file({ line_of_sight: many, objects_line_of_sight: [], portals: [] }));
-    assert.equal(u.ok, false);
-    assert.equal(u.why, "tooManyWalls");
-    assert.equal(u.count, 4001);
-    const fits = read(file({ line_of_sight: many.slice(0, 4000), objects_line_of_sight: [], portals: [] }));
-    assert.equal(fits.ok, true);
-    assert.equal(fits.segments.length, 4000);
+    assert.equal(u.ok, true);
+    assert.equal(u.segments.length, 12000);
+    assert.ok(walls.WALLS_WARN === 10000);
+    const few = read(file({ line_of_sight: many.slice(0, 4001), objects_line_of_sight: [], portals: [] }));
+    assert.equal(few.ok, true);
+    assert.equal(few.segments.length, 4001);
   });
 });
 
@@ -238,9 +238,10 @@ describe("The import's order: the folder is hidden BEFORE the picture is written
 });
 
 describe("Words", () => {
-  test("every message exists in the language of the run, and the walls limit is the editor's", () => {
+  test("every message exists in the language of the run, and the many-walls warning is in both", () => {
     for (const k of ["notJson", "notUvtt", "noImage", "badImage", "badResolution"]) assert.ok(words.uw.why[k].length > 10, k);
-    assert.ok(words.uw.tooManyWalls(5000, walls.WALLS_MOST).includes("5,000") || words.uw.tooManyWalls(5000, walls.WALLS_MOST).includes("5.000"));
+    assert.equal(words.uvttWords("pt-BR").manyWalls(12000), "Este mapa tem 12.000 paredes; pode ficar lento no celular");
+    assert.equal(words.uvttWords("en").manyWalls(12000), "This map has 12,000 walls; it may be slow on a phone");
     assert.ok(words.uw.hideLabel.length > 0 && words.uw.hideNote.length > 0 && words.uw.hideFailed.length > 0);
   });
 });

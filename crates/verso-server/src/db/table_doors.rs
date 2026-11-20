@@ -29,8 +29,9 @@ CREATE TABLE table_doors (
 ) WITHOUT ROWID;
 ";
 
-/// The most doors a table keeps state for (a scene holds at most 4,000
-/// segments; this is a bound against a runaway, not a limit played into).
+/// The most doors a table keeps state for (a scene has no segment bound,
+/// ADR 0121 Q19, but a table only keeps the state of doors that were played; this is
+/// a bound against a runaway, not a limit played into).
 pub const DOORS_MOST: usize = 20_000;
 
 /// The longest id of a scene or a wall that is kept.

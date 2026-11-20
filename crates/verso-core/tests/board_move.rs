@@ -246,7 +246,7 @@ fn walls_with_no_line_are_left_out_and_odd_scenes_have_no_walls() {
     assert!(Scene::of_node(&json!({ "id": "n", "x": 0, "y": 0 })).is_none());
 }
 
-/// 4,000 walls, the scene's bound (item 7, Q19), in a lattice of short
+/// 4,000 walls, a measured size and not a bound (item 7, Q19: no limit), in a lattice of short
 /// segments over a 7,000-unit scene, as an imported dungeon has them; a
 /// one-cell key move and a long drop judged. Run with
 /// `cargo test -p verso-core --release --test board_move -- --ignored --nocapture`.

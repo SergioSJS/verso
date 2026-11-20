@@ -5,7 +5,7 @@
 //! The teleport's landing (ADR 0121 item 21, step T14): the shared vectors
 //! (`board_teleport_vectors.json`, the window's mirror reads them too), the
 //! points read with the scene (also through `scene_cache`), and a
-//! measurement at the bound of 4,000 walls and 200 points.
+//! measurement at 4,000 walls (a measured size, not a bound) and 200 points.
 
 use serde_json::{Value, json};
 
@@ -298,7 +298,7 @@ fn a_stretched_or_turned_grid_lands_a_token_on_its_cells() {
     );
 }
 
-/// The landing at the bound: a scene of 4,000 walls and 200 points, read
+/// The landing at a measured size: a scene of 4,000 walls and 200 points, read
 /// once, then a one-cell move judged and its landing asked. Run with
 /// `cargo test -p verso-core --release --lib board_teleport -- --ignored --nocapture`.
 #[test]

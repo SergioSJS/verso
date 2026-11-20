@@ -4,7 +4,7 @@
 
 //! Players' annotations inside a scene as the room's check and the file
 //! laid over see them (ADR 0121 T10b), pure; and the check of one
-//! annotation measured at the scene's bound of 4,000 walls.
+//! annotation measured at 4,000 walls (a measured size, not a bound: ADR 0121 Q19).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -786,7 +786,7 @@ fn an_area_taken_is_stamped_with_her_account_and_keeps_its_author() {
     );
 }
 
-/// An area's put at the scene's bound of 4,000 walls, 500 strokes and 200
+/// An area's put at 4,000 walls (a measured size, not a bound; Q19), 500 strokes and 200
 /// areas (ADR 0121 item 3, the standing rule: measured): the room's whole
 /// check and, of it, the area's own judge, and the bytes an area sends.
 /// `cargo test -p verso-server --release measured_area -- --ignored --nocapture`.

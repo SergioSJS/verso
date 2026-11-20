@@ -4,8 +4,8 @@
 
 //! The compiled scene (ADR 0121 T11a; the fog research's first
 //! recommendation, the finding of T10): a scene's node is the board's
-//! heaviest element — its walls make it up to 0.28 MB at the bound of
-//! 4,000 segments — and every change of the board read it again: the move's
+//! heaviest element — its walls make it 0.28 MB at 4,000
+//! segments (a measured size, not a bound: ADR 0121 Q19) — and every change of the board read it again: the move's
 //! judge, the scenes' boxes, each player's projection (measured in T10:
 //! 1.35–1.5 ms to parse it, several times per move). Kept here, once per
 //! text: an element's JSON at least [`BIG`] bytes long is parsed once, and

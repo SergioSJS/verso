@@ -22,7 +22,7 @@ import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPoi
 import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented, balloonRoom } from "./editBar";
 import { railedNow } from "./railState";
 import { type Box, type Grid, type Pt } from "./scene";
-import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_MOST, add, describe, edit, endAt, lineCells, make, remove, snapWall, stepWall, toggleDoor, wallAt, wallId } from "./walls";
+import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_WARN, add, crossesWarn, describe, edit, endAt, lineCells, make, remove, snapWall, stepWall, toggleDoor, wallAt, wallId } from "./walls";
 import type { ViewNow } from "./sceneDraw";
 import type { EditorLook } from "./wallsDraw";
 import { type Hint, type WallStrings } from "./wallsStrings";
@@ -124,13 +124,10 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
     return Math.max(REACH_PX / z, 1);
   };
 
-  const write = (s: WallScene, next: Walls | null, said: string): boolean => {
-    if (!next) {
-      say(ws.most(WALLS_MOST));
-      return false;
-    }
+  const write = (s: WallScene, next: Walls, said: string): boolean => {
     commit(s.id, next);
-    say(said);
+    // Said once, in the move that crosses the warning (ADR 0121 Q19).
+    say(crossesWarn(s.walls.list.length, next.list.length) ? `${said} ${ws.many(next.list.length)}` : said);
     return true;
   };
 
@@ -479,7 +476,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       <span className="sr-only" role="status" aria-live="polite" data-testid="board-walls-said">
         {said}
       </span>
-      <EditBar icon={ICO.walls} title={ws.walls} count={ws.count(all.length - doors, doors)} countTestId="board-walls-text" more={more} doneLabel={ws.done} doneTestId="board-walls-done" onDone={onDone} hint={ws.hint(hint, tap)} chips={chips}>
+      <EditBar icon={ICO.walls} title={ws.walls} count={ws.count(all.length - doors, doors)} countTestId="board-walls-text" more={more} doneLabel={ws.done} doneTestId="board-walls-done" onDone={onDone} hint={all.length >= WALLS_WARN ? `${ws.many(all.length)}. ${ws.hint(hint, tap)}` : ws.hint(hint, tap)} chips={chips}>
         <Segmented label={ws.modes} items={modes} value={ui.mode} onPick={(m) => (setUi({ mode: m, preview: [], chain: [] }), root.current?.focus({ preventScroll: true }))} />
       </EditBar>
       {shown && (
