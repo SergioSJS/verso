@@ -3,14 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Where a token goes (ADR 0121 item 4): the scene whose box holds a point,
-// and a token's box there — its side in cells of the scene's grid, centred
+// and a token's box there — its sides in cells of the scene's grid, centred
 // on the point and snapped to the grid when the scene snaps. The same for
 // "Tornar token" on a card (tokenLayer.tsx) and for a note dropped on a
 // scene and made a token at once (dropActions.ts). Pure: no Excalidraw.
 
 import { type CanvasNode, type El, nodeData } from "./model";
 import { type Box, type Grid, sceneOf, snapBox } from "./scene";
-import { type Token, tokenSide, withToken } from "./token";
+import { type Token, tokenDims, withToken } from "./token";
 
 type Frame = { type: string; isDeleted?: boolean; x: number; y: number; width: number; height: number };
 
@@ -43,8 +43,8 @@ export function gridAt(els: readonly Frame[], p: { x: number; y: number }, lang:
  *  the scene's grid there when it snaps (rounded to the hundredth). */
 export function tokenBox(els: readonly Frame[], centre: { x: number; y: number }, size: number, lang: string): Box {
   const at = gridAt(els, centre, lang);
-  const side = tokenSide(size, at?.grid ?? null);
-  let box = { x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side };
+  const { width, height } = tokenDims(size, at?.grid ?? null);
+  let box = { x: centre.x - width / 2, y: centre.y - height / 2, width, height };
   if (at?.grid.snap) {
     const to = snapBox(at.grid, { ...box, x: box.x - at.box.x, y: box.y - at.box.y });
     box = { ...box, x: Math.round((to.x + at.box.x) * 100) / 100, y: Math.round((to.y + at.box.y) * 100) / 100 };

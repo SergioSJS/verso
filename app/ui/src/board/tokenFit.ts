@@ -6,15 +6,16 @@
 // maintainer's rule of 2026-11-19, after a token teleported into a pasted
 // Torre of bigger cells arrived tiny: "tem que dar uma adaptada nesse
 // tamanho"). Wherever a token is set down, its box becomes `verso.token.size`
-// cells of the cell of the scene it lands in — the grid's `size`, a "Sem
-// grade" scene's kept scale, 70 units with no grid at all (`tokenSide`) —
+// cells of the cell of the scene it lands in — the grid's `size` across and
+// `sizeY` down, a "Sem grade" scene's kept scale, 70 units with no grid at
+// all (`tokenDims`) —
 // and its place snaps as that scene snaps a token. The same rule as the
 // core's teleport landing (`board_teleport::box_in`, `teleports.ts`), for
 // the moves the window makes: a drag let go on the board, a paste, a move
 // or an undo across scenes (useMoves.ts, sceneLayer.tsx). Pure.
 
 import { type Box, type Grid, snapBox } from "./scene";
-import { tokenSide } from "./token";
+import { tokenDims } from "./token";
 
 export type FitScene = { box: Box; grid: Grid | null };
 
@@ -34,8 +35,8 @@ export function sceneHolding<S extends { box: Box }>(scenes: readonly S[], p: { 
  *  snapped as the scene snaps (`snap`: false keeps it where it is, as a
  *  grid that needs aligning again). */
 export function boxAt(s: FitScene, centre: { x: number; y: number }, cells: number, snap = true): Box {
-  const side = tokenSide(cells, s.grid);
-  const box = { x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side };
+  const { width, height } = tokenDims(cells, s.grid);
+  const box = { x: centre.x - width / 2, y: centre.y - height / 2, width, height };
   if (!snap || !s.grid?.snap) return { ...box, x: round(box.x), y: round(box.y) };
   const to = snapBox(s.grid, { ...box, x: box.x - s.box.x, y: box.y - s.box.y });
   return { ...box, x: round(to.x + s.box.x), y: round(to.y + s.box.y) };
@@ -51,17 +52,17 @@ export function fitToken(scenes: readonly FitScene[], asked: Box, cells: number,
   if (keep === "corner") {
     const order = [...scenes].sort((a, b) => area(a.box) - area(b.box));
     for (const s of order) {
-      const side = tokenSide(cells, s.grid);
-      if (!holds(s.box, { x: asked.x + side / 2, y: asked.y + side / 2 })) continue;
-      if (same(side, asked.width) && same(side, asked.height)) return null;
-      return { x: asked.x, y: asked.y, width: side, height: side };
+      const d = tokenDims(cells, s.grid);
+      if (!holds(s.box, { x: asked.x + d.width / 2, y: asked.y + d.height / 2 })) continue;
+      if (same(d.width, asked.width) && same(d.height, asked.height)) return null;
+      return { x: asked.x, y: asked.y, ...d };
     }
     return null;
   }
   const centre = { x: asked.x + asked.width / 2, y: asked.y + asked.height / 2 };
   const s = sceneHolding(scenes, centre);
   if (!s) return null;
-  const side = tokenSide(cells, s.grid);
-  if (same(side, asked.width) && same(side, asked.height)) return null;
+  const d = tokenDims(cells, s.grid);
+  if (same(d.width, asked.width) && same(d.height, asked.height)) return null;
   return boxAt(s, centre, cells);
 }

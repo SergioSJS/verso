@@ -117,7 +117,10 @@ export type Refusal = "wall" | "taken" | "most";
  *  quarter of a cell to one of its segments; on another point; the scene
  *  full), or null. */
 export function refusal(s: TpSource, rel: Pt, points: readonly BoardPoint[]): Refusal | null {
-  const quarter = (s.scene.grid?.size ?? NO_GRID_CELL) / 4;
+  // A stretched grid's shorter side: two neighbouring cells' centres are
+  // never nearer than it.
+  const g = s.scene.grid;
+  const quarter = (g ? Math.min(g.size, g.sizeY || g.size) : NO_GRID_CELL) / 4;
   if (wallsOf(s.scene.rest["walls"]).list.some((w) => distToLine(w.line, rel) < quarter)) return "wall";
   const mine = points.filter((p) => p.scene === s.id);
   if (mine.some((p) => Math.hypot(p.rel[0] - rel[0], p.rel[1] - rel[1]) < quarter)) return "taken";

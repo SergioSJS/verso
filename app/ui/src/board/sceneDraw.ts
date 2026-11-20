@@ -7,11 +7,14 @@
 // cell adds three of its six sides; its neighbours add the rest), never
 // over a card that lies in the scene above its map, and not at all where
 // the cells are too small on screen to be told apart. One thin line, put
-// on the device's pixels (gridInk.ts), crisp at every zoom. Measured on a scene
+// on the device's pixels (gridInk.ts), crisp at every zoom — a grid that is
+// not turned; a turned square grid's lines are cut to the view as they lie
+// (`gridLines`), a stretched or turned hex cell is drawn by its corners
+// (A11 of 2026-11-19). Measured on a scene
 // of 200 × 200 cells (e2e/board-scene.spec.mjs): the time of the last
 // drawing is on the canvas, `data-draw-ms`.
 
-import { type Box, type Grid, cellLabel, cellsIn, cornersOf, firstCell, centreOf } from "./scene";
+import { type Box, type Grid, cellLabel, cellsIn, cornersOf, firstCell, gridLines, labelAt } from "./scene";
 import { crisp, drawn, gridInk, lineWidth } from "./gridInk";
 
 /** The view, as the board's layers have it. */
@@ -43,7 +46,9 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
   const vx1 = vx0 + v.width / z;
   const vy1 = vy0 + v.height / z;
   for (const { box, grid: g, holes, light } of scenes) {
-    if (!g.shown || g.size * z < MIN_CELL_PX) continue;
+    const down = g.sizeY || g.size;
+    const least = Math.min(g.size, down);
+    if (!g.shown || least * z < MIN_CELL_PX) continue;
     const x0 = Math.max(vx0, box.x);
     const y0 = Math.max(vy0, box.y);
     const x1 = Math.min(vx1, box.x + box.width);
@@ -59,21 +64,33 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
     const py = (y: number): number => sy(box.y + y);
     let cells: [number, number][] | null = null;
     const w = lineWidth(g.width, dpr);
-    if (g.type === "square") {
+    if (g.type === "square" && !g.angle) {
+      // Upright (stretched or not): on the device's pixels, crisp.
       const s = g.size;
       const c0 = Math.floor((rel[0] - g.origin[0]) / s);
       const c1 = Math.ceil((rel[2] - g.origin[0]) / s);
-      const r0 = Math.floor((rel[1] - g.origin[1]) / s);
-      const r1 = Math.ceil((rel[3] - g.origin[1]) / s);
+      const r0 = Math.floor((rel[1] - g.origin[1]) / down);
+      const r1 = Math.ceil((rel[3] - g.origin[1]) / down);
       for (let c = c0; c <= c1; c++) {
         const x = crisp(px(g.origin[0] + c * s), w);
         path.moveTo(x, py(rel[1]));
         path.lineTo(x, py(rel[3]));
       }
       for (let r = r0; r <= r1; r++) {
-        const y = crisp(py(g.origin[1] + r * s), w);
+        const y = crisp(py(g.origin[1] + r * down), w);
         path.moveTo(px(rel[0]), y);
         path.lineTo(px(rel[2]), y);
+      }
+    } else if (g.type === "square") {
+      // Turned: each line cut to the view as it lies (no pixel to hold it to).
+      const lines = gridLines(g, rel, MOST_CELLS);
+      if (!lines) {
+        ctx.restore();
+        continue;
+      }
+      for (const [a, b] of lines) {
+        path.moveTo(px(a[0]), py(a[1]));
+        path.lineTo(px(b[0]), py(b[1]));
       }
     } else {
       cells = cellsIn(g, rel, MOST_CELLS);
@@ -101,7 +118,7 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
       ctx.lineWidth = w;
       ctx.stroke(path);
     }
-    if (g.numbers && g.size * z >= NUMBER_CELL_PX) numbers(ctx, g, rel, cells, px, py, dpr);
+    if (g.numbers && least * z >= NUMBER_CELL_PX) numbers(ctx, g, rel, [box.width, box.height], cells, px, py, dpr);
     // Where a card of the scene lies above its map, no line.
     for (const h of holes) ctx.clearRect(sx(h.x), sy(h.y), h.width * z * dpr, h.height * z * dpr);
     ctx.restore();
@@ -113,6 +130,7 @@ function numbers(
   ctx: CanvasRenderingContext2D,
   g: Grid,
   rel: readonly [number, number, number, number],
+  area: readonly [number, number],
   hexCells: [number, number][] | null,
   px: (x: number) => number,
   py: (y: number) => number,
@@ -120,7 +138,7 @@ function numbers(
 ): void {
   const cells = hexCells ?? cellsIn(g, rel, MOST_CELLS);
   if (!cells) return;
-  const first = firstCell(g);
+  const first = firstCell(g, area);
   ctx.font = `${10 * dpr}px system-ui, sans-serif`;
   ctx.textBaseline = "top";
   ctx.textAlign = g.type === "square" ? "left" : "center";
@@ -130,9 +148,7 @@ function numbers(
   for (const c of cells) {
     const label = cellLabel(g, c, first);
     if (!label) continue;
-    const [cx, cy] = centreOf(g, c);
-    const x = g.type === "square" ? cx - g.size * 0.44 : cx;
-    const y = g.type === "square" ? cy - g.size * 0.46 : cy - g.size * 0.42;
+    const [x, y] = labelAt(g, c);
     ctx.strokeText(label, px(x), py(y));
     ctx.fillText(label, px(x), py(y));
   }

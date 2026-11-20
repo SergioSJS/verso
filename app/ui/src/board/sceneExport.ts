@@ -10,7 +10,7 @@
 
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { type El, nodeData } from "./model";
-import { type Grid, type Pt, cellsIn, cornersOf, driftOf, sceneOf } from "./scene";
+import { type Grid, type Pt, cellsIn, cornersOf, driftOf, gridLines, isPlain, sceneOf } from "./scene";
 
 /** At most this many cells of one scene go into a picture. */
 const MOST = 20000;
@@ -24,6 +24,11 @@ function inkOf(g: Grid): string {
 /** The polylines of a grid over `box`, in the board's units. */
 export function gridPolylines(g: Grid, box: { x: number; y: number; width: number; height: number }): Pt[][] {
   const out: Pt[][] = [];
+  if (g.type === "square" && !isPlain(g)) {
+    // Stretched or turned: the grid's lines as they lie, cut to the frame.
+    const lines = gridLines(g, [0, 0, box.width, box.height], MOST) ?? [];
+    return lines.map(([a, b]) => [[box.x + a[0], box.y + a[1]], [box.x + b[0], box.y + b[1]]]);
+  }
   if (g.type === "square") {
     const s = g.size;
     const c0 = Math.ceil(-g.origin[0] / s);

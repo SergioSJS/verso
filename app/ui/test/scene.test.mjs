@@ -286,6 +286,16 @@ test("every `verso` key the board writes is classed by the core's inventory (N-I
   for (const k of ["secret", "traced"]) assert.ok(drawn.has(k), k);
 });
 
+test("every key a grid is written with, stretched and turned too, is served by the core's allowlist (A11)", () => {
+  const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_scene.rs", import.meta.url), "utf8");
+  const m = /pub const PUBLIC_GRID_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+  assert.ok(m);
+  const keys = new Set([...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]));
+  const made = sc.withScene({ id: "g", type: "group" }, { grid: { ...sc.defaultGrid("en", "hex-pointy", 60), sizeY: 40, angle: 10 }, map: null, anchor: null, rest: {} });
+  for (const k of Object.keys(made.verso.scene.grid)) assert.ok(keys.has(k), `grid.${k} is not served`);
+  assert.ok(keys.has("sizeY") && keys.has("angle"));
+});
+
 test("every key the board writes outside `verso` is JSON Canvas's own, served by the core (T0)", () => {
   const nodeOut = new Set([...list("NODE_CANVAS"), "verso"]);
   const edgeOut = new Set([...list("EDGE_CANVAS"), "verso"]);

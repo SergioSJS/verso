@@ -19,6 +19,11 @@
 
 import { type Grid, type Pt, cellAt, centreOf, perCell } from "./scene";
 
+// A stretched or turned grid (A11 of 2026-11-19) is measured in its own
+// space: `cellAt` gives the cells as the grid lies, and an arrow steps a
+// column or a row of the grid itself (*chosen in the code*: on a turned
+// grid Right is the grid's next column, not the screen's right).
+
 /** The most points one ruler holds: a start, waypoints, an end. The
  *  server's bound is the same (`presence.rs`, `RULER_POINTS_MOST`). */
 export const RULER_POINTS_MOST = 32;
@@ -129,11 +134,14 @@ export function stepKey(g: Grid, key: string, alt: boolean, shift: boolean, from
   } else if (key === "ArrowUp" || key === "ArrowDown") d = [0, sign(key, "ArrowUp", "ArrowDown") * s];
   else if (key === "ArrowLeft" || key === "ArrowRight") d = [sign(key, "ArrowLeft", "ArrowRight") * h, alt ? -s / 2 : s / 2];
   if (!d) return null;
-  // Cell by cell, so that five steps are five cells whatever the snap.
+  // Cell by cell, so that five steps are five cells whatever the snap; in
+  // the grid's own space (the regular grid of origin 0), so a stretched or
+  // turned grid steps its own columns and rows.
+  const regular: Grid = { ...g, origin: [0, 0], sizeY: g.size, angle: 0 };
   let at = cellAt(g, from);
   for (let i = 0; i < n; i++) {
-    const [cx, cy] = centreOf(g, at);
-    at = cellAt(g, [cx + d[0], cy + d[1]]);
+    const [cx, cy] = centreOf(regular, at);
+    at = cellAt(regular, [cx + d[0], cy + d[1]]);
   }
   return centreOf(g, at);
 }

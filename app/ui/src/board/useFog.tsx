@@ -36,7 +36,7 @@ import { type Squares } from "./fogTiles";
 import { EDIT_ICO, EditBar, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
 import { type FogShape, type FogStrings, fogStrings } from "./fogStrings";
 import { type El, nodeData } from "./model";
-import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, sceneOf, withScene } from "./scene";
+import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, firstCell, sceneOf, withScene } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { ICO, ToolButton } from "./tools";
 import { isToken } from "./token";
@@ -557,7 +557,8 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     : [];
   const more2 = scene ? extra?.current?.(scene.id) : undefined;
   if (more2) more.push(...more2.more);
-  const cellName = grid ? fs.cell(cellLabel(grid, cell) ?? `${cell[0]}, ${cell[1]}`) : "";
+  // Numbered as the scene draws them (a turned grid from its first cell in the scene).
+  const cellName = grid && scene ? fs.cell(cellLabel(grid, cell, firstCell(grid, [scene.box.width, scene.box.height])) ?? `${cell[0]}, ${cell[1]}`) : "";
   const tap = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
   // Only what applies now: a polygon's last point taken back, the polygon closed.
   const chips = shape === "poly" ? [...(poly.length > 0 ? [{ label: fs.undoPoint, run: () => setPoly((p) => p.slice(0, -1)), testId: "board-fog-back" }] : []), ...(poly.length >= 3 ? [{ label: fs.finish, run: finish, testId: "board-fog-finish" }] : [])] : [];

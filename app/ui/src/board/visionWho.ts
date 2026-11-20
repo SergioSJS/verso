@@ -16,7 +16,7 @@
 //   again, its range is 12 cells of the scene's grid in its own units
 //   (18 m at 1.5 m a cell), never "unlimited" by surprise.
 
-import type { Grid } from "./scene";
+import { type Grid, meanCell } from "./scene";
 import type { Token } from "./token";
 import { VISION } from "./vision";
 
@@ -70,9 +70,10 @@ export function sightOn(t: Token): boolean {
 /** The range a token is given when its sight is turned on: 12 cells, in
  *  the grid's units (a cell is `distance` of them); in board units with no
  *  grid's measure (70 a cell with no grid at all, as a token's box). */
-export function onRange(grid: Pick<Grid, "size" | "distance"> | null): number {
+export function onRange(grid: (Pick<Grid, "size" | "distance"> & { sizeY?: number }) | null): number {
   if (!grid) return ON_CELLS * 70;
-  const d = Number.isFinite(grid.distance) && grid.distance > 0 ? grid.distance : grid.size;
+  // With no measure, board units: a stretched cell's geometric mean.
+  const d = Number.isFinite(grid.distance) && grid.distance > 0 ? grid.distance : meanCell(grid);
   return Math.round(ON_CELLS * d * 1000) / 1000;
 }
 

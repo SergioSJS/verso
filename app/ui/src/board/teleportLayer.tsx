@@ -20,7 +20,7 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Chip, EditBar } from "./editBar";
-import { type Pt } from "./scene";
+import { type Pt, fromGridSpace } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { type BoardPoint, type Changed, type End, type TpSource, link, pairOf, pointNear, refusal, removePoint, sceneAtPoint, setShown, setWay, snapped, wayOf } from "./teleportEdit";
 import { hitReach } from "./playHit";
@@ -231,10 +231,14 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
       if (!c) return;
       const s = scenesRef.current.find((x) => x.id === c.scene);
       if (!s) return;
-      const cell = s.scene.grid?.size ?? NO_GRID_CELL;
-      const step = (e.shiftKey ? 5 : 1) * cell;
-      const dx = k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0;
-      const dy = k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0;
+      const g = s.scene.grid;
+      const step = (e.shiftKey ? 5 : 1) * (g?.size ?? NO_GRID_CELL);
+      const sx = k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0;
+      const sy = k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0;
+      // A column or a row of the grid as it lies (stretched, turned).
+      const o = g ? fromGridSpace(g, [0, 0]) : [0, 0];
+      const q = g ? fromGridSpace(g, [sx, sy]) : [sx, sy];
+      const [dx, dy] = [q[0]! - o[0]!, q[1]! - o[1]!];
       const to: Pt = u.cursor ? [c.x + dx, c.y + dy] : [c.x, c.y];
       const there = sceneAtPoint(scenesRef.current, to) ?? s;
       const rel = snapped(there.scene.grid, [to[0] - there.box.x, to[1] - there.box.y]);

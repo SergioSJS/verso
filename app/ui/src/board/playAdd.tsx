@@ -21,7 +21,7 @@ import { type El, newNode, toElements } from "./model";
 import { type Cam, type PlayScene, tokensIn } from "./play";
 import { boardPoint, spotFor, viewMiddle } from "./playCards";
 import { type PlayStrings } from "./playStrings";
-import { noteName, tokenSide, withToken } from "./token";
+import { noteName, tokenDims, withToken } from "./token";
 import { asNewToken, NEW_TOKEN } from "./tokenPlace";
 import { tokenStrings } from "./tokenStrings";
 import { type BoardHost } from "./types";
@@ -62,7 +62,8 @@ export function addTokenFromPicker({ api, host, ps, touched, focus }: Deps, scen
     const a = api.current;
     if (!a) return;
     const els = a.getSceneElements() as unknown as El[];
-    const side = tokenSide(NEW_TOKEN.size, scene.grid);
+    const dims = tokenDims(NEW_TOKEN.size, scene.grid);
+    const side = Math.max(dims.width, dims.height);
     const taken = tokensIn(els, scene).map((t) => ({ x: t.el.x, y: t.el.y, width: t.el.width, height: t.el.height }));
     const at = spotFor(viewMiddle(cam, w, h), side, scene.box, taken);
     const node = withToken(asNewToken(newNode("file", path, [at.x, at.y], randomId()), els, host.lang), face);

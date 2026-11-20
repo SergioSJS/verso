@@ -518,13 +518,20 @@ export function reachOf(has: boolean, v: unknown, scale: number): { range: numbe
   return { range, angle, facing };
 }
 
-/** Board units per unit of the grid's measure (`board_vision::scale_of`). */
+/** Board units per unit of the grid's measure (`board_vision::scale_of`):
+ *  a stretched cell counts as the geometric mean of its two sides,
+ *  `sqrt(size · sizeY)` (*chosen in the code*: a range is a circle, and the
+ *  mean keeps the cell's area); `sizeY` read as `scene.ts` reads it. */
 export function scaleOf(scene: unknown): number {
   const g = isRecord(scene) ? scene["grid"] : undefined;
   const num = (k: string): number | null => (isRecord(g) && finite(g[k]) && g[k] > 0 ? g[k] : null);
   const size = num("size");
   const distance = num("distance");
-  return size !== null && distance !== null ? size / distance : 1;
+  if (size === null || distance === null || !isRecord(g)) return 1;
+  const raw = g["sizeY"];
+  const y = finite(raw) ? Math.min(4000, Math.max(4, raw)) : size;
+  const cell = Math.abs(y - size) <= 0.001 ? size : Math.sqrt(size * y);
+  return cell / distance;
 }
 
 /** The box a sight is swept in: the scene's a unit larger, cut to the

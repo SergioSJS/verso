@@ -18,7 +18,9 @@
 // centred on that point, in the smallest scene holding it, at its size in
 // cells of that scene's cell (`verso.token.size`; 70 units a cell with no
 // grid, a "Sem grade" scene its kept scale), snapped as that scene snaps a
-// token (a square grid's corner to a cell's corner, else centred): the
+// token (a square grid's corner to a cell's corner, a turned one's centre
+// to its cell's centre, else centred; a stretched grid's box `size` wide
+// and `sizeY` high, A11 of 2026-11-19): the
 // maintainer's case of 2026-11-19, a token teleported into bigger cells
 // arrives bigger. Never on an arrival: the teleport's own write is no
 // move, so a two-way link never loops.
@@ -26,9 +28,10 @@
 import { type Rect, sceneAt } from "./moveJudge";
 
 export type Point = { id: string; at: [number, number]; to: string | null; shown: boolean };
-/** A scene's cell as a token's box reads it: its side, and on a square grid
- *  that snaps the board point of cell (0, 0)'s corner (core `Cell`). */
-export type Cell = { size: number; square: [number, number] | null };
+/** A scene's cell as a token's box reads it: its sides (`size` across,
+ *  `sizeY` down), its turn in degrees, and on a square grid that snaps the
+ *  board point of cell (0, 0)'s corner, the grid's origin (core `Cell`). */
+export type Cell = { size: number; sizeY: number; angle: number; square: [number, number] | null };
 /** No `cell`: 70 units, centred (a scene with no grid). */
 export type TpScene = { id: string; rect: Rect; points: readonly Point[]; cell?: Cell };
 export type Landing = { point: string; to: string; scene: string; shown: boolean; rect: Rect };
@@ -43,18 +46,24 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 export const NO_GRID_CELL = 70;
 const MIN_CELL = 4;
 const MAX_CELL = 4000;
+const MAX_ANGLE = 90;
 const GRID_TYPES = ["square", "hex-pointy", "hex-flat"];
+const NONE: Cell = { size: NO_GRID_CELL, sizeY: NO_GRID_CELL, angle: 0, square: null };
+/** Degrees to radians, as the core's `f64::to_radians`. */
+const RAD = Math.PI / 180;
 
 /** The cell of a scene's `verso.scene` whose group's corner is (x, y), as
  *  `scene.ts` reads its grid (core `cell_of`). */
 export function cellOf(scene: unknown, x: number, y: number): Cell {
   const g = isRecord(scene) ? scene["grid"] : undefined;
-  if (!isRecord(g) || !GRID_TYPES.includes(g["type"] as string)) return { size: NO_GRID_CELL, square: null };
+  if (!isRecord(g) || !GRID_TYPES.includes(g["type"] as string)) return { ...NONE };
   const size = g["size"];
-  if (!finite(size) || size < MIN_CELL || size > MAX_CELL) return { size: NO_GRID_CELL, square: null };
+  if (!finite(size) || size < MIN_CELL || size > MAX_CELL) return { ...NONE };
   const o = g["origin"];
   const origin: [number, number] = Array.isArray(o) && o.length === 2 && finite(o[0]) && finite(o[1]) ? [o[0], o[1]] : [0, 0];
-  return { size, square: g["type"] === "square" && g["snap"] !== false ? [x + origin[0], y + origin[1]] : null };
+  const sy = finite(g["sizeY"]) ? Math.min(MAX_CELL, Math.max(MIN_CELL, g["sizeY"])) : size;
+  const angle = finite(g["angle"]) ? Math.min(MAX_ANGLE, Math.max(-MAX_ANGLE, g["angle"])) + 0 : 0;
+  return { size, sizeY: Math.abs(sy - size) <= 0.001 ? size : sy, angle, square: g["type"] === "square" && g["snap"] !== false ? [x + origin[0], y + origin[1]] : null };
 }
 
 /** A token's size in cells as its node says (`tokenOf`; core `token_cells`). */
@@ -64,17 +73,47 @@ export function tokenCells(node: unknown): number {
   return finite(n) ? Math.max(1, Math.min(8, Math.round(n))) : 1;
 }
 
-/** A token's box of `cells` cells of `cell`, centred on `at`, snapped as
- *  the scene snaps a token (core `box_in`). */
+/** The core's rounding of a turned grid's box: to the hundredth, halves up. */
+const hundredth = (n: number): number => Math.floor(n * 100 + 0.5) / 100;
+
+/** The centre of the cell of a turned square grid of origin `o` (on the
+ *  board) holding `p` (core `turned_centre`: the same operations). */
+function turnedCentre(cell: Cell, o: [number, number], p: [number, number]): [number, number] {
+  const s = Math.sin(cell.angle * RAD);
+  const c = Math.cos(cell.angle * RAD);
+  const dx = p[0] - o[0];
+  const dy = p[1] - o[1];
+  const gx = dx * c + dy * s;
+  let gy = -dx * s + dy * c;
+  if (cell.sizeY !== cell.size) gy = (gy * cell.size) / cell.sizeY;
+  const qx = (Math.floor(gx / cell.size) + 0.5) * cell.size;
+  const qy = (Math.floor(gy / cell.size) + 0.5) * cell.size;
+  const uy = cell.sizeY === cell.size ? qy : (qy * cell.sizeY) / cell.size;
+  return [o[0] + (qx * c - uy * s), o[1] + (qx * s + uy * c)];
+}
+
+/** A token's box of `cells` cells of `cell` (that many of `size` across and
+ *  of `sizeY` down), centred on `at`, snapped as the scene snaps a token
+ *  (core `box_in`: a square grid's corner to a cell's corner; a turned
+ *  one's centre to its cell's centre, to the hundredth; else centred). */
 export function boxIn(cell: Cell, at: [number, number], cells: number): Rect {
-  const side = Math.max(1, cells) * cell.size;
-  let x = at[0] - side / 2;
-  let y = at[1] - side / 2;
+  const n = Math.max(1, cells);
+  const w = n * cell.size;
+  const sy = Number.isFinite(cell.sizeY) && cell.sizeY > 0 ? cell.sizeY : cell.size;
+  const h = n * sy;
+  let x = at[0] - w / 2;
+  let y = at[1] - h / 2;
   if (cell.square) {
-    x = cell.square[0] + Math.floor((x - cell.square[0]) / cell.size + 0.5) * cell.size;
-    y = cell.square[1] + Math.floor((y - cell.square[1]) / cell.size + 0.5) * cell.size;
+    if (!cell.angle) {
+      x = cell.square[0] + Math.floor((x - cell.square[0]) / cell.size + 0.5) * cell.size;
+      y = cell.square[1] + Math.floor((y - cell.square[1]) / sy + 0.5) * sy;
+    } else {
+      const [cx, cy] = turnedCentre({ ...cell, sizeY: sy }, cell.square, at);
+      x = hundredth(cx - w / 2);
+      y = hundredth(cy - h / 2);
+    }
   }
-  return [x, y, x + side, y + side];
+  return [x, y, x + w, y + h];
 }
 
 /** The points of a scene's `verso.scene` whose group's corner is (x, y). */
@@ -122,7 +161,7 @@ export function landing(scenes: readonly TpScene[], to: Rect, cells = 1): Landin
   if (!end || end.id === best.id) return null;
   const scene = sceneAt(scenes, [end.at[0], end.at[1], end.at[0], end.at[1]]);
   if (!scene) return null;
-  const rect = boxIn(scene.cell ?? { size: NO_GRID_CELL, square: null }, end.at, cells);
+  const rect = boxIn(scene.cell ?? NONE, end.at, cells);
   return { point: best.id, to: end.id, scene: scene.id, shown: best.shown, rect };
 }
 

@@ -21,7 +21,7 @@ import { Ico } from "./vttUi";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented } from "./editBar";
 import { type Box, type Grid, type Pt } from "./scene";
-import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_MOST, add, describe, edit, endAt, make, remove, snapWall, stepWall, toggleDoor, wallAt, wallId } from "./walls";
+import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_MOST, add, describe, edit, endAt, lineCells, make, remove, snapWall, stepWall, toggleDoor, wallAt, wallId } from "./walls";
 import type { ViewNow } from "./sceneDraw";
 import type { EditorLook } from "./wallsDraw";
 import { type Hint, type WallStrings } from "./wallsStrings";
@@ -101,16 +101,23 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
     return s && w ? { s, w } : null;
   };
   const at = (s: WallScene) => (p: Pt): string => {
-    const k = s.grid ? s.grid.size : 1;
+    // In cells across and down (a stretched grid's own sides).
+    const kx = s.grid ? s.grid.size : 1;
+    const ky = s.grid ? s.grid.sizeY || s.grid.size : 1;
     const f = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-    return ws.at(f.format(p[0] / k), f.format(p[1] / k));
+    return ws.at(f.format(p[0] / kx), f.format(p[1] / ky));
   };
   const kinds = { wall: ws.wall, door: ws.door, open: ws.open, shut: ws.shut, locked: ws.locked, secret: ws.secret, blocks: ws.blocks };
   const long = (s: WallScene) => (length: number): string => {
     const f = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
     return s.grid ? ws.cellsLong(f.format(length / s.grid.size)) : ws.unitsLong(f.format(length));
   };
-  const tell = (s: WallScene, w: Wall): string => describe(w, kinds, long(s));
+  // A wall's length in cells is measured in the grid's own space.
+  const tell = (s: WallScene, w: Wall): string => {
+    const g = s.grid;
+    const f = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+    return describe(w, kinds, g ? () => ws.cellsLong(f.format(lineCells(g, w.line))) : long(s));
+  };
   const reach = (s: WallScene): number => {
     const z = api.current?.getAppState().zoom.value ?? 1;
     return Math.max(REACH_PX / z, 1);
@@ -130,7 +137,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
   const act = (s: WallScene, rel: Pt, key: boolean): void => {
     const u = uiRef.current;
     const p = snapWall(s.grid, rel);
-    const near = (): Wall | null => wallAt(s.walls.list, rel, key ? Math.max(reach(s), s.grid ? s.grid.size / 2 : 0) : reach(s));
+    const near = (): Wall | null => wallAt(s.walls.list, rel, key ? Math.max(reach(s), s.grid ? Math.min(s.grid.size, s.grid.sizeY || s.grid.size) / 2 : 0) : reach(s));
     if (u.scene !== s.id) setUi({ scene: s.id, preview: [], chain: [], picked: null, end: null });
     if (u.mode === "draw") {
       const last = u.scene === s.id ? u.preview[0] : undefined;

@@ -18,7 +18,7 @@
 //   the one before, and a refusal drops those still waiting (item 5: judged
 //   one cell at a time, stopped at the first refused).
 
-import { type Box, type Grid, snapBox } from "./scene";
+import { type Box, type Grid, type Pt, fromGridSpace, isPlain, snapBox } from "./scene";
 
 /** A cell where a scene has no grid (the token's own default, T4). */
 export const NO_GRID_CELL = 70;
@@ -71,13 +71,24 @@ export function keyDirection(key: string, hex: boolean): [number, number] | null
 
 const SQRT3 = Math.sqrt(3);
 
+/** A step of the grid's own space as the board's: stretched and turned as
+ *  the grid lies (A11 of 2026-11-19). */
+function onBoard(g: Grid, v: Pt): [number, number] {
+  if (isPlain(g)) return [v[0], v[1]];
+  const o = fromGridSpace(g, [0, 0]);
+  const p = fromGridSpace(g, v);
+  return [p[0] - o[0], p[1] - o[1]];
+}
+
 /** The six steps to a hex cell's neighbours, in board units. */
 function hexSteps(g: Grid): [number, number][] {
   const s = g.size;
   const h = (s * SQRT3) / 2;
-  return g.type === "hex-pointy"
-    ? [[s, 0], [s / 2, -h], [-s / 2, -h], [-s, 0], [-s / 2, h], [s / 2, h]]
-    : [[0, -s], [h, -s / 2], [h, s / 2], [0, s], [-h, s / 2], [-h, -s / 2]];
+  const regular: Pt[] =
+    g.type === "hex-pointy"
+      ? [[s, 0], [s / 2, -h], [-s / 2, -h], [-s, 0], [-s / 2, h], [s / 2, h]]
+      : [[0, -s], [h, -s / 2], [h, s / 2], [0, s], [-h, s / 2], [-h, -s / 2]];
+  return regular.map((v) => onBoard(g, v));
 }
 
 /** The step one key press makes, in board units: one cell toward the key's
@@ -90,7 +101,9 @@ export function stepOf(grid: Grid | null, key: string, shift: boolean): [number,
   if (!dir) return null;
   if (!grid || !hex) {
     const s = grid?.size ?? NO_GRID_CELL;
-    return [dir[0] * s, dir[1] * s];
+    // A square grid's column or row, as it lies (*chosen in the code*: on a
+    // turned grid a key steps the grid's own axes, as the ruler does).
+    return grid ? onBoard(grid, [dir[0] * s, dir[1] * s]) : [dir[0] * s, dir[1] * s];
   }
   const len = Math.hypot(dir[0], dir[1]);
   const [kx, ky] = [dir[0] / len, dir[1] / len];

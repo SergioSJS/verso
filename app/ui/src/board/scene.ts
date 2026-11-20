@@ -19,13 +19,21 @@
 // served are the core's allowlist, `verso_core::canvas_scene`):
 //
 //   version  1
-//   grid     { type, size, origin: [x, y], unit, distance, diagonals,
-//              numbers, snap, shown, color, opacity, width }
+//   grid     { type, size, sizeY?, angle?, origin: [x, y], unit, distance,
+//              diagonals, numbers, snap, shown, color, opacity, width }
 //   anchor   { size: [w, h], map: "<node id>", box: [x, y, w, h], hash }
 //
 // `size` is the distance between the centres of two neighbouring cells (a
 // square's side; a hex's width across its flats). `origin` is a corner of
 // cell (0, 0) on a square grid and the centre of cell (0, 0) on a hex one.
+// A stretched or turned grid (the maintainer's A11 of 2026-11-19) adds
+// `sizeY`, the cell along the grid's own y axis (`size` stays the x one),
+// and `angle`, its turn about the origin in degrees, clockwise on the
+// screen; each is written only when it says something (a `sizeY` other
+// than `size`, an `angle` other than 0), so a grid of before reads and
+// writes back byte for byte. Such a grid is an affine frame: a point p of
+// the scene is q = S⁻¹·R(−angle)·(p − origin) in the grid's own space,
+// S = diag(1, sizeY / size), where it is the regular grid of origin 0.
 // Any other key of the scene (a later step's fog or walls) is kept as read.
 
 import type { Affine } from "../watabou/picture";
@@ -40,7 +48,12 @@ export type GridColor = "auto" | "dark" | "light" | string;
 
 export type Grid = {
   type: GridType;
+  /** The cell along the grid's x axis. */
   size: number;
+  /** The cell along the grid's y axis (`size` when not stretched). */
+  sizeY: number;
+  /** The grid's turn about its origin, degrees clockwise on the screen. */
+  angle: number;
   origin: [number, number];
   unit: string;
   distance: number;
@@ -67,6 +80,8 @@ export const DIAGONALS: readonly Diagonals[] = ["5-10-5", "equal", "euclid"];
 /** The smallest and largest cell, in the board's units. */
 export const MIN_CELL = 4;
 export const MAX_CELL = 4000;
+/** The largest turn a grid is read with, either way, in degrees. */
+export const MAX_ANGLE = 90;
 
 const SQRT3 = Math.sqrt(3);
 
@@ -79,7 +94,7 @@ const round = (n: number): number => Math.round(n * 1000) / 1000;
  *  Portuguese, 5 ft in English (ADR 0121 item 2). */
 export function defaultGrid(lang: string, type: GridType = "square", size = 50): Grid {
   const pt = lang.toLowerCase().startsWith("pt");
-  return { type, size, origin: [0, 0], unit: pt ? "m" : "ft", distance: pt ? 1.5 : 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.35, width: 1 };
+  return { type, size, sizeY: size, angle: 0, origin: [0, 0], unit: pt ? "m" : "ft", distance: pt ? 1.5 : 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.35, width: 1 };
 }
 
 /** "Sem grade" / "No grid" (the polish round of 2026-11-19): a grid that
@@ -98,9 +113,14 @@ function gridOf(v: unknown, lang: string): Grid | null {
   const size = finite(v["size"]) && v["size"] >= MIN_CELL && v["size"] <= MAX_CELL ? v["size"] : null;
   if (!type || size === null) return null;
   const d = defaultGrid(lang, type, size);
+  // Held to the cell's bounds; as good as `size` (a thousandth, what the
+  // file keeps) is `size`, so it is not written back.
+  const y = finite(v["sizeY"]) ? Math.min(MAX_CELL, Math.max(MIN_CELL, v["sizeY"])) : size;
   return {
     type,
     size,
+    sizeY: Math.abs(y - size) <= 0.001 ? size : y,
+    angle: finite(v["angle"]) ? Math.min(MAX_ANGLE, Math.max(-MAX_ANGLE, v["angle"])) + 0 : 0,
     origin: pair(v["origin"]) ?? d.origin,
     unit: typeof v["unit"] === "string" ? v["unit"].slice(0, 16) : d.unit,
     distance: finite(v["distance"]) && v["distance"] > 0 ? v["distance"] : d.distance,
@@ -141,9 +161,13 @@ export function sceneData(s: Scene): Record<string, unknown> {
   const out: Record<string, unknown> = { version: 1, ...s.rest };
   if (s.grid) {
     const g = s.grid;
+    const extra: Record<string, number> = {};
+    if (Math.abs(ySize(g) - g.size) > 0.001) extra["sizeY"] = round(ySize(g));
+    if (round(turnOf(g)) !== 0) extra["angle"] = round(turnOf(g));
     out["grid"] = {
       type: g.type,
       size: round(g.size),
+      ...extra,
       origin: [round(g.origin[0]), round(g.origin[1])],
       unit: g.unit,
       distance: g.distance,
@@ -179,15 +203,91 @@ export function withScene<T extends object>(node: T, scene: Scene | null): T {
 /** Positive remainder. */
 const mod = (a: number, n: number): number => ((a % n) + n) % n;
 
+/** Degrees to radians, as the core's `f64::to_radians` (the same product). */
+const RAD = Math.PI / 180;
+
+/** A grid's `sizeY` and `angle`, read defensively (a grid built by hand
+ *  without them is plain). */
+const ySize = (g: Pick<Grid, "size"> & { sizeY?: number }): number => (finite(g.sizeY) && g.sizeY > 0 ? g.sizeY : g.size);
+const turnOf = (g: { angle?: number }): number => (finite(g.angle) ? g.angle : 0);
+
+/** Whether the grid is neither stretched nor turned: today's arithmetic,
+ *  exactly as it always was. */
+export const isPlain = (g: Grid): boolean => ySize(g) === g.size && turnOf(g) === 0;
+
+/** A point of the scene (relative to its corner) in the grid's own space:
+ *  q = S⁻¹·R(−angle)·(p − origin), where the grid is the regular one of
+ *  origin 0 and cell `size`. */
+export function toGridSpace(g: Grid, p: Pt): Pt {
+  const dx = p[0] - g.origin[0];
+  const dy = p[1] - g.origin[1];
+  const a = turnOf(g);
+  let x = dx;
+  let y = dy;
+  if (a !== 0) {
+    const c = Math.cos(a * RAD);
+    const s = Math.sin(a * RAD);
+    x = dx * c + dy * s;
+    y = -dx * s + dy * c;
+  }
+  const sy = ySize(g);
+  if (sy !== g.size) y = (y * g.size) / sy;
+  return [x, y];
+}
+
+/** A point of the grid's own space back in the scene's. */
+export function fromGridSpace(g: Grid, q: Pt): Pt {
+  const sy = ySize(g);
+  const ux = q[0];
+  const uy = sy === g.size ? q[1] : (q[1] * sy) / g.size;
+  const a = turnOf(g);
+  if (a === 0) return [g.origin[0] + ux, g.origin[1] + uy];
+  const c = Math.cos(a * RAD);
+  const s = Math.sin(a * RAD);
+  return [g.origin[0] + (ux * c - uy * s), g.origin[1] + (ux * s + uy * c)];
+}
+
+/** A square grid not turned (stretched or not): its cells are boxes. */
+const upright = (g: Grid): boolean => g.type === "square" && turnOf(g) === 0;
+
+/** The cell of the regular grid (origin 0, cell `s`) holding `q`. */
+function regularCellAt(type: GridType, s: number, q: Pt): Pt {
+  const [x, y] = q;
+  if (type === "square") return [Math.floor(x / s), Math.floor(y / s)];
+  const h = (s * SQRT3) / 2;
+  const [cq, cr] = type === "hex-pointy" ? [x / s - y / h / 2, y / h] : [x / h, y / s - x / h / 2];
+  return hexRound(cq, cr);
+}
+
+/** A cell's centre on the regular grid (origin 0, cell `s`). */
+function regularCentre(type: GridType, s: number, c: Pt): Pt {
+  if (type === "square") return [(c[0] + 0.5) * s, (c[1] + 0.5) * s];
+  const h = (s * SQRT3) / 2;
+  if (type === "hex-pointy") return [s * (c[0] + c[1] / 2), c[1] * h];
+  return [c[0] * h, s * (c[1] + c[0] / 2)];
+}
+
+/** A cell's corners on the regular grid about its centre `cx, cy`,
+ *  clockwise from the top. */
+function regularCorners(type: GridType, s: number, cx: number, cy: number): Pt[] {
+  if (type === "square") {
+    const h = s / 2;
+    return [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]];
+  }
+  const R = s / SQRT3;
+  const start = type === "hex-pointy" ? -90 : -120;
+  return Array.from({ length: 6 }, (_, k) => {
+    const a = ((start + 60 * k) * Math.PI) / 180;
+    return [cx + R * Math.cos(a), cy + R * Math.sin(a)] as Pt;
+  });
+}
+
 /** The cell (column and row; on a hex grid its axial `q` and `r`) that
  *  holds the point `p`, given relative to the scene's corner. */
 export function cellAt(g: Grid, p: Pt): Pt {
-  const [x, y] = [p[0] - g.origin[0], p[1] - g.origin[1]];
-  const s = g.size;
-  if (g.type === "square") return [Math.floor(x / s), Math.floor(y / s)];
-  const h = (s * SQRT3) / 2;
-  const [q, r] = g.type === "hex-pointy" ? [x / s - y / h / 2, y / h] : [x / h, y / s - x / h / 2];
-  return hexRound(q, r);
+  if (isPlain(g)) return regularCellAt(g.type, g.size, [p[0] - g.origin[0], p[1] - g.origin[1]]);
+  if (upright(g)) return [Math.floor((p[0] - g.origin[0]) / g.size), Math.floor((p[1] - g.origin[1]) / ySize(g))];
+  return regularCellAt(g.type, g.size, toGridSpace(g, p));
 }
 
 /** The axial cell nearest fractional axial coordinates. */
@@ -206,27 +306,27 @@ function hexRound(q: number, r: number): Pt {
 
 /** The centre of a cell, relative to the scene's corner. */
 export function centreOf(g: Grid, c: Pt): Pt {
-  const s = g.size;
   const [ox, oy] = g.origin;
-  if (g.type === "square") return [ox + (c[0] + 0.5) * s, oy + (c[1] + 0.5) * s];
-  const h = (s * SQRT3) / 2;
-  if (g.type === "hex-pointy") return [ox + s * (c[0] + c[1] / 2), oy + c[1] * h];
-  return [ox + c[0] * h, oy + s * (c[1] + c[0] / 2)];
+  if (upright(g)) return [ox + (c[0] + 0.5) * g.size, oy + (c[1] + 0.5) * ySize(g)];
+  const q = regularCentre(g.type, g.size, c);
+  if (isPlain(g)) return [ox + q[0], oy + q[1]];
+  return fromGridSpace(g, q);
 }
 
 /** The corners of a cell, clockwise from the top (relative to the scene). */
 export function cornersOf(g: Grid, c: Pt): Pt[] {
-  const [cx, cy] = centreOf(g, c);
-  if (g.type === "square") {
+  if (upright(g)) {
+    const [cx, cy] = centreOf(g, c);
     const h = g.size / 2;
-    return [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]];
+    const v = ySize(g) / 2;
+    return [[cx - h, cy - v], [cx + h, cy - v], [cx + h, cy + v], [cx - h, cy + v]];
   }
-  const R = g.size / SQRT3;
-  const start = g.type === "hex-pointy" ? -90 : -120;
-  return Array.from({ length: 6 }, (_, k) => {
-    const a = ((start + 60 * k) * Math.PI) / 180;
-    return [cx + R * Math.cos(a), cy + R * Math.sin(a)] as Pt;
-  });
+  if (isPlain(g)) {
+    const [cx, cy] = centreOf(g, c);
+    return regularCorners(g.type, g.size, cx, cy);
+  }
+  const [qx, qy] = regularCentre(g.type, g.size, c);
+  return regularCorners(g.type, g.size, qx, qy).map((q) => fromGridSpace(g, q));
 }
 
 /** The centre of the cell nearest `p`. */
@@ -235,12 +335,15 @@ export function snapPoint(g: Grid, p: Pt): Pt {
 }
 
 /** Where a card whose box is `b` (relative to the scene) snaps: on a square
- *  grid its corner to the nearest corner of a cell, so a card of one cell
- *  fills one; on a hex grid its centre to the nearest cell's centre. */
+ *  grid not turned its corner to the nearest corner of a cell (a cell's
+ *  width across, its height down), so a card of one cell fills one; on a
+ *  turned square grid and on a hex grid its centre to the nearest cell's
+ *  centre. */
 export function snapBox(g: Grid, b: Box): { x: number; y: number } {
-  if (g.type === "square") {
+  if (upright(g)) {
     const s = g.size;
-    return { x: g.origin[0] + Math.round((b.x - g.origin[0]) / s) * s, y: g.origin[1] + Math.round((b.y - g.origin[1]) / s) * s };
+    const sy = ySize(g);
+    return { x: g.origin[0] + Math.round((b.x - g.origin[0]) / s) * s, y: g.origin[1] + Math.round((b.y - g.origin[1]) / sy) * sy };
   }
   const [cx, cy] = snapPoint(g, [b.x + b.width / 2, b.y + b.height / 2]);
   return { x: cx - b.width / 2, y: cy - b.height / 2 };
@@ -266,19 +369,34 @@ function letters(n: number): string {
 }
 
 /** The first column and row the scene numbers: those of the first cell
- *  whose centre lies inside it. */
-export function firstCell(g: Grid): Pt {
+ *  whose centre lies inside it. Near the scene's corner on a grid that is
+ *  not turned; on a turned one the least column and row of any cell whose
+ *  centre lies in `area` (the scene's width and height), when it is given
+ *  and not too many cells (*chosen in the code*: a turned grid's first
+ *  column can lie anywhere along the scene's edges). */
+export function firstCell(g: Grid, area?: readonly [number, number]): Pt {
+  const turned = turnOf(g) !== 0;
+  const key = turned && area ? JSON.stringify([g.type, g.size, ySize(g), turnOf(g), g.origin, area]) : null;
+  if (key !== null && firstMemo?.key === key) return firstMemo.first;
+  const scan = key !== null && area ? cellsIn(g, [0, 0, area[0], area[1]]) : null;
   let col = Infinity;
   let row = Infinity;
-  for (const c of cellsIn(g, [0, 0, 3 * g.size, 3 * g.size]) ?? []) {
+  for (const c of scan ?? cellsIn(g, [0, 0, 3 * g.size, 3 * ySize(g)]) ?? []) {
     const [cx, cy] = centreOf(g, c);
     if (cx <= 1e-6 || cy <= 1e-6) continue;
+    if (scan && area && (cx >= area[0] || cy >= area[1])) continue;
     const [i, j] = offsetOf(g, c);
     col = Math.min(col, i);
     row = Math.min(row, j);
   }
-  return [Number.isFinite(col) ? col : 0, Number.isFinite(row) ? row : 0];
+  const first: Pt = [Number.isFinite(col) ? col : 0, Number.isFinite(row) ? row : 0];
+  if (key !== null) firstMemo = { key, first };
+  return first;
 }
+
+/** The last turned grid's first cell: the numbers are drawn every frame,
+ *  the scene's cells scanned once. */
+let firstMemo: { key: string; first: Pt } | null = null;
 
 /** A cell's number as the scene shows it — "A1" on a square grid, "0101"
  *  on a hex grid (ADR 0121 item 2) — counted from `first`; null for a cell
@@ -292,38 +410,169 @@ export function cellLabel(g: Grid, c: Pt, first: Pt = firstCell(g)): string | nu
   return `${String(i + 1).padStart(2, "0")}${String(j + 1).padStart(2, "0")}`;
 }
 
-/** The cells of `g` whose shape may meet `view` (a rectangle relative to
- *  the scene, `[x0, y0, x1, y1]`), in rows; at most `most` of them (null
- *  past that: too many to draw at this zoom). */
-export function cellsIn(g: Grid, view: readonly [number, number, number, number], most = 20000): Pt[] | null {
-  const s = g.size;
+/** The rectangle `view` (relative to the scene) in the grid's space: the
+ *  box round its four corners there. */
+function gridBounds(g: Grid, view: readonly [number, number, number, number]): [number, number, number, number] {
+  const ps = [toGridSpace(g, [view[0], view[1]]), toGridSpace(g, [view[2], view[1]]), toGridSpace(g, [view[2], view[3]]), toGridSpace(g, [view[0], view[3]])];
+  const xs = ps.map((p) => p[0]);
+  const ys = ps.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/** The cells of the regular grid (origin 0, cell `s`) whose shape may meet
+ *  `v` (in the grid's space), in rows; null past `most`. */
+function regularCellsIn(type: GridType, s: number, v: readonly [number, number, number, number], most: number): Pt[] | null {
   const out: Pt[] = [];
-  if (g.type === "square") {
-    const [c0, r0] = cellAt(g, [view[0], view[1]]);
-    const [c1, r1] = cellAt(g, [view[2], view[3]]);
+  if (type === "square") {
+    const [c0, r0] = [Math.floor(v[0] / s), Math.floor(v[1] / s)];
+    const [c1, r1] = [Math.floor(v[2] / s), Math.floor(v[3] / s)];
     if ((c1 - c0 + 1) * (r1 - r0 + 1) > most) return null;
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push([c, r]);
     return out;
   }
   const h = (s * SQRT3) / 2;
   // In offset columns and rows, one cell of margin all round.
-  const [ox, oy] = g.origin;
-  if (g.type === "hex-pointy") {
-    const r0 = Math.floor((view[1] - oy) / h) - 1;
-    const r1 = Math.ceil((view[3] - oy) / h) + 1;
-    const c0 = Math.floor((view[0] - ox) / s) - 1;
-    const c1 = Math.ceil((view[2] - ox) / s) + 1;
+  if (type === "hex-pointy") {
+    const r0 = Math.floor(v[1] / h) - 1;
+    const r1 = Math.ceil(v[3] / h) + 1;
+    const c0 = Math.floor(v[0] / s) - 1;
+    const c1 = Math.ceil(v[2] / s) + 1;
     if ((c1 - c0 + 1) * (r1 - r0 + 1) > most) return null;
     for (let r = r0; r <= r1; r++) for (let col = c0; col <= c1; col++) out.push([col - (r - (r & 1)) / 2, r]);
     return out;
   }
-  const q0 = Math.floor((view[0] - ox) / h) - 1;
-  const q1 = Math.ceil((view[2] - ox) / h) + 1;
-  const w0 = Math.floor((view[1] - oy) / s) - 1;
-  const w1 = Math.ceil((view[3] - oy) / s) + 1;
+  const q0 = Math.floor(v[0] / h) - 1;
+  const q1 = Math.ceil(v[2] / h) + 1;
+  const w0 = Math.floor(v[1] / s) - 1;
+  const w1 = Math.ceil(v[3] / s) + 1;
   if ((q1 - q0 + 1) * (w1 - w0 + 1) > most) return null;
   for (let row = w0; row <= w1; row++) for (let q = q0; q <= q1; q++) out.push([q, row - (q - (q & 1)) / 2]);
   return out;
+}
+
+/** The cells of `g` whose shape may meet `view` (a rectangle relative to
+ *  the scene, `[x0, y0, x1, y1]`), in rows; at most `most` of them (null
+ *  past that: too many to draw at this zoom). A turned grid's are those
+ *  of the box round the view's corners in the grid's space. */
+export function cellsIn(g: Grid, view: readonly [number, number, number, number], most = 20000): Pt[] | null {
+  if (upright(g)) {
+    const [c0, r0] = cellAt(g, [view[0], view[1]]);
+    const [c1, r1] = cellAt(g, [view[2], view[3]]);
+    if ((c1 - c0 + 1) * (r1 - r0 + 1) > most) return null;
+    const out: Pt[] = [];
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push([c, r]);
+    return out;
+  }
+  if (isPlain(g)) {
+    const [ox, oy] = g.origin;
+    return regularCellsIn(g.type, g.size, [view[0] - ox, view[1] - oy, view[2] - ox, view[3] - oy], most);
+  }
+  return regularCellsIn(g.type, g.size, gridBounds(g, view), most);
+}
+
+/** A line segment, relative to the scene. */
+export type Segment = [Pt, Pt];
+
+/** The segment a–b cut to the rectangle `r` (Liang–Barsky), or null. */
+function clip(a: Pt, b: Pt, r: readonly [number, number, number, number]): Segment | null {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  let t0 = 0;
+  let t1 = 1;
+  const sides: [number, number][] = [[-dx, a[0] - r[0]], [dx, r[2] - a[0]], [-dy, a[1] - r[1]], [dy, r[3] - a[1]]];
+  for (const [p, q] of sides) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return null;
+  }
+  if (t1 - t0 < 1e-12) return null;
+  return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
+}
+
+/** The lines of a square grid over the rectangle `rel` (relative to the
+ *  scene, `[x0, y0, x1, y1]`), each cut to it: its columns' lines, then its
+ *  rows'. Null past `most` lines (too many to draw at this zoom). Any
+ *  square grid, stretched or turned; empty for a hex one (drawn cell by
+ *  cell, `cornersOf`). */
+export function gridLines(g: Grid, rel: readonly [number, number, number, number], most = 20000): Segment[] | null {
+  if (g.type !== "square") return [];
+  const s = g.size;
+  const [gx0, gy0, gx1, gy1] = gridBounds(g, rel);
+  const c0 = Math.ceil(gx0 / s);
+  const c1 = Math.floor(gx1 / s);
+  const r0 = Math.ceil(gy0 / s);
+  const r1 = Math.floor(gy1 / s);
+  if (c1 - c0 + 1 + (r1 - r0 + 1) > most) return null;
+  const out: Segment[] = [];
+  for (let c = c0; c <= c1; c++) {
+    const seg = clip(fromGridSpace(g, [c * s, gy0]), fromGridSpace(g, [c * s, gy1]), rel);
+    if (seg) out.push(seg);
+  }
+  for (let r = r0; r <= r1; r++) {
+    const seg = clip(fromGridSpace(g, [gx0, r * s]), fromGridSpace(g, [gx1, r * s]), rel);
+    if (seg) out.push(seg);
+  }
+  return out;
+}
+
+/** Where a number is written in a cell: near its top-left corner on a
+ *  square grid, near its top on a hex one (in the grid's space, so it
+ *  turns and stretches with the cell). */
+export function labelAt(g: Grid, c: Pt): Pt {
+  const k = g.type === "square" ? [-0.44, -0.46] : [0, -0.42];
+  if (upright(g)) {
+    const [cx, cy] = centreOf(g, c);
+    return [cx + k[0]! * g.size, cy + k[1]! * ySize(g)];
+  }
+  const [qx, qy] = regularCentre(g.type, g.size, c);
+  return fromGridSpace(g, [qx + k[0]! * g.size, qy + k[1]! * g.size]);
+}
+
+/** The geometric mean of a cell's two sides: board units a cell stands
+ *  for where one length is wanted (a range's circle, a vision's scale) —
+ *  `size` itself on a grid that is not stretched. */
+export function meanCell(g: Pick<Grid, "size"> & { sizeY?: number }): number {
+  const sy = ySize(g);
+  return sy === g.size ? g.size : Math.sqrt(g.size * sy);
+}
+
+/** The grid that lies on a picture whose box went from `from` to `to`
+ *  (both relative to the scene): its origin carried with the picture, its
+ *  cells scaled as the picture across (`kx`) and down (`ky`). Exact when
+ *  the grid is not turned, or the picture kept its proportions. A turned
+ *  grid on a picture stretched unevenly becomes a grid of skewed cells,
+ *  which no grid is: *chosen in the code*, the closest grid — its x axis
+ *  the picture's (the angle and length of the scaled x axis), its y side
+ *  such that a cell keeps the scaled cell's area, so the count of cells
+ *  across the picture stays. */
+export function scaleGrid(g: Grid, from: Box, to: Box): Grid {
+  const kx = from.width > 0 ? to.width / from.width : 1;
+  const ky = from.height > 0 ? to.height / from.height : kx;
+  const origin: Pt = [round(to.x + (g.origin[0] - from.x) * kx), round(to.y + (g.origin[1] - from.y) * ky)];
+  const sy = ySize(g);
+  const a = turnOf(g);
+  let size = g.size * kx;
+  let sizeY = sy * ky;
+  let angle = a;
+  if (a !== 0 && Math.abs(kx - ky) > 1e-9) {
+    const c = Math.cos(a * RAD);
+    const s = Math.sin(a * RAD);
+    // The scaled x axis, and the scaled cell's area.
+    const ux = g.size * kx * c;
+    const uy = g.size * ky * s;
+    size = Math.hypot(ux, uy);
+    sizeY = (g.size * sy * kx * ky) / size;
+    angle = Math.atan2(uy, ux) / RAD;
+  }
+  const bound = (n: number): number => Math.min(MAX_CELL, Math.max(MIN_CELL, round(n)));
+  const x = bound(size);
+  const y = bound(sizeY);
+  return { ...g, size: x, sizeY: Math.abs(y - x) <= 0.001 ? x : y, angle: Math.min(MAX_ANGLE, Math.max(-MAX_ANGLE, round(angle))) + 0, origin };
 }
 
 /** The distance a cell stands for, as the scene says it: "5 ft", "1,5 m". */
@@ -404,18 +653,17 @@ export function driftOf(scene: Scene, group: Box, map: Box | null, hash?: string
 }
 
 /** The grid laid again on its map as the map lies now: moved and scaled as
- *  the map card moved and scaled inside the group since it was aligned
- *  ("Follow the map"). The grid as it is when there is no map to follow. */
+ *  the map card moved and scaled inside the group since it was aligned,
+ *  across and down each by its own (`scaleGrid`; "Follow the map"). The grid as it is when there is no map to follow. */
 export function followMap(scene: Scene, group: Box, map: { id: string; box: Box } | null, hash: string | null): Scene {
   const g = scene.grid;
   const a = scene.anchor;
   if (!g || !a || !a.box || !map) return aligned(scene, group, map, hash);
-  const [bx, by, bw] = a.box;
-  const k = bw > 0 ? map.box.width / bw : 1;
-  const nx = map.box.x - group.x;
-  const ny = map.box.y - group.y;
-  const grid: Grid = { ...g, size: round(g.size * k), origin: [round(nx + (g.origin[0] - bx) * k), round(ny + (g.origin[1] - by) * k)] };
-  return aligned({ ...scene, grid }, group, map, hash);
+  const [bx, by, bw, bh] = a.box;
+  const from: Box = { x: bx, y: by, width: bw, height: bh };
+  const to: Box = { x: map.box.x - group.x, y: map.box.y - group.y, width: map.box.width, height: map.box.height };
+  // Across and down apart: a picture stretched unevenly stretches its grid.
+  return aligned({ ...scene, grid: scaleGrid(g, from, to) }, group, map, hash);
 }
 
 /** How much of a picture is hashed in plain code before the window is let

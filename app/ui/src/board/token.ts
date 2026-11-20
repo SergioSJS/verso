@@ -97,10 +97,21 @@ export function withToken(node: CanvasNode, t: Token | null): CanvasNode {
   return out;
 }
 
-/** The side of a token's box, in board units: `size` cells of the grid
- *  (on a hex grid, its width across the flats), or 70 per cell with none. */
+/** A token's box, in board units: `size` cells of the grid across (on a
+ *  hex grid, its width across the flats) and `size` of its cells down (a
+ *  stretched grid's `sizeY`), or 70 per cell with none. On a turned grid
+ *  the box stays upright, centred on its cell (`snapBox`). */
+export function tokenDims(size: number, grid: Grid | null): { width: number; height: number } {
+  const n = Math.max(1, size);
+  if (!grid) return { width: n * 70, height: n * 70 };
+  const sy = Number.isFinite(grid.sizeY) && grid.sizeY > 0 ? grid.sizeY : grid.size;
+  return { width: n * grid.size, height: n * sy };
+}
+
+/** The width of a token's box, in board units (`tokenDims`): its side on
+ *  a grid that is not stretched. */
 export function tokenSide(size: number, grid: Grid | null): number {
-  return Math.max(1, size) * (grid ? grid.size : 70);
+  return tokenDims(size, grid).width;
 }
 
 /** Whether the token is served as its public face only: the server made it

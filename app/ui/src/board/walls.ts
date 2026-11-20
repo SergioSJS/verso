@@ -18,7 +18,7 @@
 // only when true: `{}` is a shut door, nobody has locked, everyone knows).
 // A segment this build cannot read is kept as read and written back.
 
-import { type Grid, type Pt, cellAt, cornersOf } from "./scene";
+import { type Grid, type Pt, cellAt, cornersOf, fromGridSpace, isPlain, toGridSpace } from "./scene";
 
 export type Blocks = "sight+light" | "sight" | "light" | "move";
 export const BLOCKS: readonly Blocks[] = ["sight+light", "sight", "light", "move"];
@@ -120,9 +120,17 @@ const dist = (a: Pt, b: Pt): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
  *  nearest corner or edge middle of the cell; with no grid, a whole unit. */
 export function snapWall(g: Grid | null, p: Pt): Pt {
   if (!g) return [Math.round(p[0]), Math.round(p[1])];
-  if (g.type === "square") {
+  if (g.type === "square" && !g.angle) {
     const h = g.size / 2;
-    return [r2(g.origin[0] + Math.round((p[0] - g.origin[0]) / h) * h), r2(g.origin[1] + Math.round((p[1] - g.origin[1]) / h) * h)];
+    const v = (g.sizeY || g.size) / 2;
+    return [r2(g.origin[0] + Math.round((p[0] - g.origin[0]) / h) * h), r2(g.origin[1] + Math.round((p[1] - g.origin[1]) / v) * v)];
+  }
+  if (g.type === "square") {
+    // Turned: the half-cell lattice in the grid's own space.
+    const h = g.size / 2;
+    const q = toGridSpace(g, p);
+    const back = fromGridSpace(g, [Math.round(q[0] / h) * h, Math.round(q[1] / h) * h]);
+    return [r2(back[0]), r2(back[1])];
   }
   const c = cornersOf(g, cellAt(g, p));
   const cand: Pt[] = [...c, ...c.map((q, i) => [(q[0] + c[(i + 1) % c.length]![0]) / 2, (q[1] + c[(i + 1) % c.length]![1]) / 2] as Pt)];
@@ -139,8 +147,21 @@ export function stepWall(g: Grid | null, key: string, shift: boolean, from: Pt):
   if (!dx && !dy) return null;
   const unit = g ? g.size / 2 : 10;
   const n = shift ? 2 : 1;
+  if (g?.type === "square" && !isPlain(g)) {
+    // A column or a row of the grid's own half cells (stretched, turned).
+    const q = toGridSpace(g, from);
+    return snapWall(g, fromGridSpace(g, [q[0] + dx * unit * n, q[1] + dy * unit * n]));
+  }
   const to: Pt = [from[0] + dx * unit * n, from[1] + dy * unit * n];
   return g ? (g.type === "square" ? snapWall(g, to) : [r2(to[0]), r2(to[1])]) : [Math.round(to[0]), Math.round(to[1])];
+}
+
+/** A wall's length in cells of the grid, measured in the grid's own space
+ *  (a stretched grid's cells are longer one way than the other). */
+export function lineCells(g: Grid, l: Line): number {
+  const a = toGridSpace(g, [l[0], l[1]]);
+  const b = toGridSpace(g, [l[2], l[3]]);
+  return Math.hypot(b[0] - a[0], b[1] - a[1]) / g.size;
 }
 
 /** The distance of the point `p` to the segment `l`. */
