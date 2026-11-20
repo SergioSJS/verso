@@ -2839,13 +2839,13 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 8. Au
 
 ## Jogar's pieces on the board (lesson 20, ADR 0124 step R4, item 6, 2026-11-20)
 
-Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 7, and *Ping e Trazer todos aqui*. Automated: `e2e/board-rail-play.spec.mjs` (chromium, webkit; the notes' stack at every size; shots `play-*.png`), `e2e-server/board-rail.spec.mjs` (Juntar at a real table: a player on another board asked, then landed on her token; her chip without the secret scene), `test/rail.test.mjs` (H and C, their collisions).
+Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 7, and *Ping e Trazer todos aqui*. Automated: `e2e/board-rail-play.spec.mjs` (chromium, webkit; the notes' stack at every size; shots `play-*.png`), `e2e-server/board-rail.spec.mjs` (Juntar at a real table: a player on another board asked, then landed where he called her; a call to the secret scene keeps her; her chip without the secret scene), `test/rail.test.mjs` (H and C, their collisions).
 
 1. At a table, as a player with the rail on, open a board where she has a token: the board (not Jogar) with the camera on her token, 36–96 px across; the first time, the help line (*Arraste o seu token… H… C…*); **Entendi** puts it away for good. Level: E.
 2. Her rail ends, after a divider, with **Meu token**; pan far away, press **H** (or click it): the board glides to her token, at least 44 px across. Without a token of hers on the board, no Meu token. Level: E.
 3. **C** with nothing selected: her token's sheet opens beside; a token selected: its sheet. As the game master with nothing selected: *Nenhum token selecionado…*. Level: E.
 4. A board where her only token is in another scene, looking at the first: *Você não tem token nesta cena…* at the top with *Ir ao seu token em Torre*; the button glides there and the line goes. Level: E.
-5. Two windows at a server's table (deploy nothing new: R4 changes no server): the player on another board; the game master's **Trazer todos aqui**: she sees *O mestre está chamando você para uma cena* with **Não** and the seconds; Não keeps her there; again with no answer, the scene's board opens on her token, not Jogar. A player on the same board gets *O mestre está trazendo todos para cá*, as before. Level: E.
+5. Two windows at a server's table (deploy nothing new: R4 changes no server): the player on another board; the game master's **Trazer todos aqui**: she sees *O mestre está chamando você para uma cena* with **Não** and the seconds; Não keeps her there; again with no answer, the scene's board opens, not Jogar, centred on the place he called her to (his view or his selection), not on her token (the maintainer, 2026-11-20). His view on a scene she is not served: she is not asked, *O mestre chamou você para uma cena que você não vê…* shows and she stays. A player on the same board gets *O mestre está trazendo todos para cá*, as before. Level: E.
 6. At 390 × 844 and on a tablet: the pause, her lines and a question stand in one stack at the board's top, inside it, over neither the rail, its tools, the foot's line nor the bar above. Level: E.
 
 ## Notas mode's tools (lesson 20, ADR 0124 step R8, 2026-11-20)
@@ -2858,3 +2858,17 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 6. Au
 4. A secret pin selected at a server's table: **Revelar…** opens the reveal menu (the whole table or chosen players), as the maps tools' did. Level: E (deploy nothing new).
 5. As a player who may draw: Notas has **Cartão** only. Level: E.
 6. At 390 × 844: the tools are a row above the bottom bar, each tappable, over nothing. Level: E.
+
+## The rail on a phone, and the QA round's fixes (lesson 20, ADR 0124 step R5, items 5, 9 and 10, 2026-11-20)
+
+Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, items 8 and 9, and *Ping e Trazer todos aqui*. Automated: `e2e/board-rail-phone.spec.mjs` (320, 360, 390, 412 and 430 px, light and dark, on the painted pixels; shots `phone-*.png`), `e2e/board-rail.spec.mjs` (the foot's line from 860 to 1500 px), `e2e/board-rail-top.spec.mjs` (the switch from another window, scenes named alike), `e2e/board-rail-pause.spec.mjs` (a player's pause note), `e2e/board-rail-seat.spec.mjs` (a synced table's game master), `e2e/board-fog-mode.spec.mjs` (the rail-off bar's order), `e2e/board-where.spec.mjs` (Jogar's chip), `test/rail.test.mjs`, `test/where.test.mjs`, `test/play.test.mjs`.
+
+1. At 390 × 844 as the game master of a live table, the rail on: the bottom bar holds Tokens · Desenho · Medir · Paredes · Névoa · Notas · Teleporte and **⋯**, every button whole on the screen; **⋯** lists *Som*, then after a line *Trazer todos aqui*. At 320 px: five modes and ⋯; at 430 px: eight and ⋯ (with Trazer todos aqui). A player: Tokens · Desenho · Medir · Notas · Meu token, no ⋯. Level: E.
+2. On the phone, Tokens: the foot's line reads *Toque seleciona · toque de novo: botões do token…*, with no right button and no (K). Paredes: its tools a row just above the bar. Desenho: Excalidraw's own toolbar just above the bar, whole. Light and dark. Level: E.
+3. With the rail off, the bar's switches read Modo névoa · paredes · Pausar. Level: E.
+4. Three scenes named *Cripta*: the chip's menu lists *Cripta (1)*, *Cripta (2)*, *Cripta (3)* from the top of the board down. A player served two of them sees only her two (numbered among themselves). Level: E.
+5. Two windows of the app on one folder: turning *Trilho de modos (prévia)* in one shows or hides the rail in the other at once. Level: E.
+6. A desktop window 1180 px wide, the rail on: the line at the foot stands clear of the zoom and undo buttons (it wraps if it must). Level: E.
+7. Jogar (rail off), a board with two scenes: choosing the other scene in the chip shows it whole. Level: E.
+8. A table folder synced to the Mac (Sincronizar) by its owner, opened before the link comes up: once *Sincronizada*, the bar has **Pausar**, **Janela do jogador** and the where line; Pausar pauses for the players (the server's), not only this computer. Level: A (needs a server; see manual checks).
+

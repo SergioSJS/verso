@@ -2075,7 +2075,7 @@ Built and tested in Docker (chromium, webkit, phone and tablet sizes); what only
 
 Built and tested in Docker (harness and a real `verso serve`); what only devices show:
 
-1. **A call between devices** (A, unticked): the game master's Mac app and the maintainer's phone at a server's table, both with the rail on, the phone on another board: his **Trazer todos aqui** asks the phone (*O mestre está chamando você para uma cena*, Não and the seconds); no answer opens the scene's board on her token.
+1. **A call between devices** (A, unticked): the game master's Mac app and the maintainer's phone at a server's table, both with the rail on, the phone on another board: his **Trazer todos aqui** asks the phone (*O mestre está chamando você para uma cena*, Não and the seconds); no answer opens the scene's board centred where he called her (his view or selection), not on her token.
 2. **Her landing on the phone** (A, unticked): the phone's player opens the board: her token in view at a comfortable size, the help line with the touch words, **Meu token** at the end of the bottom bar.
 
 ## Notas mode's tools (ADR 0124 step R8, 2026-11-20)
@@ -2083,3 +2083,13 @@ Built and tested in Docker (harness and a real `verso serve`); what only devices
 Built and tested in Docker; what only a device shows:
 
 1. **Nova nota aqui on the Mac app** (A, unticked): the name asked, the note made in the board's folder (Finder shows it), pinned on the scene's map at the view's middle; one ⌘Z takes the pin back (the note stays).
+
+## The rail on a phone and the QA round's fixes (ADR 0124 step R5, 2026-11-20)
+
+Built and tested in Docker (chromium, webkit, five phone widths, light and dark); what only devices show:
+
+1. **The bottom bar on the maintainer's phone** (A, unticked): as the game master at a server's table, the bar shows seven modes and ⋯ with nothing cut at either edge; ⋯ holds Som and Trazer todos aqui; the line at the foot speaks of taps.
+2. **The synced table's Pausar on the Mac app** (A, unticked): a table folder of a server synced to the Mac, opened by its owner: once synced, Pausar, Janela do jogador and the where line are on the bar; pausing reaches a player's window on the server.
+3. **The rail's switch across two Mac windows** (A, unticked): turned in one window, the other shows or hides the rail at once.
+4. **The foot's line at 1180 px on the Mac app** (A, unticked): with the files panel open, the line clears the zoom and undo buttons.
+

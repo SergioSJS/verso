@@ -397,8 +397,8 @@ marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
 default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
 **Partly built (2026-11-19, branch `feat/mode-rail`): R1, R2, the ping and the sub-rail (answer 8)**;
-2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2), **R3**, **R4** and **R8**;
-behind a switch until R7; R5–R7 and R9 not built. See *As built* at the end.
+2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2), **R3**, **R4**, **R8** and **R5**;
+behind a switch until R7; R6, R7 and R9 not built. See *As built* at the end.
 
 **Forks, his to answer** (recommendation in brackets):
 
@@ -640,7 +640,8 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     opens another board (*O mestre está chamando você para uma cena*, Não
     and the seconds; a single *Chamar* too: the call carries no word of
     which it is, and telling would need a contract change); no answer in
-    5 s lands her on her token there. Tested against a real server
+    5 s lands her on her token there (superseded on 2026-11-20: she lands
+    where he called her, below). Tested against a real server
     (`e2e-server/board-rail.spec.mjs`), with her chip listing no scene she
     is not served.
   - *The notes' stack* `[PROPOSED]`: on the rail the pause, a bring's
@@ -662,6 +663,55 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   draw has *Cartão* only, judged by the room as any of her annotations; a
   card she may not place is refused there. *Dragging cards and pins* in
   Notas (item 2's table) is not built: they move in Desenho, as before.
+- **Where a call lands** `[DECIDED 2026-11-20]` (the maintainer: when the
+  player does nothing for 5 s she is moved to *where the GM called*): on the
+  rail a call's landing is the place it carries — the rectangle *Trazer
+  todos aqui* already sends (his selection's box, else his view), fitted
+  and centred — never her token there (`whereModel.ts landingOf`,
+  `railPlay.tsx`). A call with no place still lands on her token, else the
+  scene. Off the rail (Jogar, until R7) as before. `[PROPOSED]` before she
+  is asked, her window reads her own copy of the board (the projection
+  the server serves her) for the scene; one she is not served is never
+  opened: *O mestre chamou você para uma cena que você não vê. Você ficou
+  onde estava.* No contract or server change (the rectangle was on the
+  wire). Only her view moves, never her token. Tested in
+  `test/where.test.mjs` and `e2e-server/board-rail.spec.mjs`.
+- **R5, the phone** (built 2026-11-20): the bottom bar, the tools' row
+  and Excalidraw's own phone toolbar in Desenho were built with R1 and the
+  sub-rail; R5 fixed and tested them on the painted pixels, at 320, 360,
+  390, 412 and 430 px, light and dark (`e2e/board-rail-phone.spec.mjs`).
+  Found by the QA round (F3): the rail's foot was not counted, so the game
+  master's eight modes and *Trazer todos aqui* (nine 44 px buttons and a
+  divider) ran past both edges at 390 px. The foot is now the bar's last
+  place (`railModel.ts phoneBar`): all stay in the row when they fit with
+  its divider, else the first that fit beside ⋯ and the rest behind ⋯ in
+  the same order, the foot last after a line. At 390 px: seven modes and
+  ⋯ (Som, Trazer todos aqui), item 9's *seven plus ⋯*. A player's four
+  modes and Meu token fit at 320 px. Found by the pixel test and fixed
+  with it: the bar's ⋯ menu opened below the screen (the menus' `top`
+  and the rail's `bottom` both set). The foot's line speaks of a finger on
+  a touch screen (F11: *Toque seleciona · toque de novo…*, no right button,
+  no K).
+- **The QA round's other fixes** (2026-11-20): the rail-off bar's switches
+  in the rail's order (F13); the foot's line kept between the board's
+  bottom islands (measured as `--rail-foot-max`; it wraps; M5a — found
+  with it: the rail's measures were set on Excalidraw's first root, which
+  the board makes again once ready, so `--rail-top` and `--rail-under`
+  could be lost; the root is now read at each placing); the
+  rail's switch heard from another window (its storage event, M5b);
+  `[PROPOSED]` scenes named alike numbered in the chip's menu in the
+  board's reading order, top to bottom then left to right (*Cripta (1)*,
+  *Cripta (2)*), counting only the scenes the viewer is served (M5c);
+  Jogar's chip fits the scene chosen (M3). F10 (a player's pause over the
+  foot's line) had been fixed by the pause note's move to the top; it got
+  its test. M4 (no Pausar for the owner of a table on the Mac): the server
+  had told the device `seat: master, table: true` (kept in its sync
+  state); the window had asked for the tables when it opened, before the
+  sync's link was up, and the seat's arrival (`seat-changed`) asked the
+  capabilities again but not the tables — so no table was known, and with
+  B2 the bar would have offered solo play's pause, kept on this computer.
+  The tables are now asked again on `seat-changed` (`campaign.ts`,
+  `e2e/board-rail-seat.spec.mjs`).
 - **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
   on the board); T as *target*; dragging cards and pins in Notas.
 
