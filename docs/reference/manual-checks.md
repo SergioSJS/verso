@@ -2063,3 +2063,10 @@ Built and tested in Docker (chromium, webkit, phone-webkit, tablet-webkit); what
 
 1. **Two windows of the Mac app on one folder** (A, unticked): a folder of the Mac with no table, the same board open in two windows (one on a TV or a second screen): pausing in one shows *Cena pausada* in the other at once; going on removes it in both; the board's file is unchanged.
 2. **Space on the Mac app** (A, unticked): with the rail on, in Tokens mode after a click on the map, a tap of Space pauses and goes on; Space held with a trackpad drag pans and pauses nothing.
+
+## The rail's top bar (ADR 0124 step R3, 2026-11-20)
+
+Built and tested in Docker (chromium, webkit, phone and tablet sizes); what only a device shows:
+
+1. **The chip's sheet on the maintainer's phone** (A, unticked): with the rail on, the chip's menu opens as a sheet over the rail's bottom bar; *Ajustes da cena…*, the last item, takes a tap; the sheet closes with a tap on the veil.
+2. **VoiceOver on the Mac app** (A, unticked): the chip reads *Cena: Cripta, menu*; in its menu the scenes are choices (one checked) and *Pausar esta cena* says pressed or not.

@@ -396,8 +396,9 @@ Sizes as 0121's: S days, M about a week, L two to three weeks.
 marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
 default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
-**Partly built (2026-11-19, branch `feat/mode-rail`): R1, R2, the ping and the sub-rail (answer 8)**,
-behind a switch until R7; R3–R9 not built. See *As built* at the end.
+**Partly built (2026-11-19, branch `feat/mode-rail`): R1, R2, the ping and the sub-rail (answer 8)**;
+2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2) and **R3**;
+behind a switch until R7; R4–R9 not built. See *As built* at the end.
 
 **Forks, his to answer** (recommendation in brackets):
 
@@ -591,7 +592,26 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   tablet's wide island; measured as `--rail-under`), no longer at the foot,
   where it lay over the foot's line and a phone's rows of tools. Tested at
   every size in `e2e/board-rail-pause.spec.mjs`.
+- **R3, the top bar** (built 2026-11-20, `playBar.tsx`'s `sceneActs`,
+  `playLayer.tsx`): the order of item 5 — the scene chip, the game master's
+  where line, the toggles, then Desfazer · Trazer todos aqui · Janela do
+  jogador · ⋯ (*Chamar todos* is not on the rail's bar: Juntar makes
+  *Trazer todos aqui* the one call, R4). The chip names the scene nearest
+  the view's middle, `[PROPOSED]` **also on a board with one scene** (it is
+  where the scene's acts live). Its menu: the scenes the viewer is served,
+  as choices (choosing one is *Ir*: the board glides there); then, for who
+  runs the table, *Trazer todos para cá* (the bar's act, for what he sees
+  of that scene; it needs a room), *Pausar esta cena* (pressed while
+  paused), **Grade…** (the aligner; it left ⋯, item 4) and *Ajustes da
+  cena…* (the scene's dialog) — `[PROPOSED]` both kept, as the aligner
+  replaced the dialog's alignment (above) but not its other fields. A
+  player's bar: the chip (her scenes, no acts), Desfazer, ⋯. The where
+  line (`useWhere`'s `railed`) is of the scene looked at, as Jogar's is of
+  the scene open. The outline's *Scenes* read *Ir para …* and glide the
+  board. Found by the layout test and fixed with it: on a tablet and a
+  phone the bar's menus and sheets lay under Excalidraw's top bar
+  (z-index 100) and the rail's bottom bar (62); the bar is now a stacking
+  layer of its own over the board (110), under Excalidraw's dialogs.
 - **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
-  on the board); T as *target*; C, H, *Meu token* (R4); the scene chip's
-  menu of item 10 (R3).
+  on the board); T as *target*; C, H, *Meu token* (R4).
 

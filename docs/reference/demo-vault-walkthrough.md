@@ -2824,3 +2824,15 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, items 2 an
 4. With a teleport point (shown) into the paused scene, move a token onto it: it stays, and *<cena> está pausada.* is said. Level: E.
 5. Tokens mode, the focus on the board: **Espaço** tapped pauses the scene in view, again lets it go on; held while the map is dragged it only pans; in Medir, Paredes or Névoa it pauses nothing (the tool's key). Level: E.
 6. At 390 × 844 and on a tablet: the note lies at the top, inside the board, over neither the rail's bar, the tools' row, the line at the foot nor the bar above; in Desenho it stays under Excalidraw's toolbar. Level: E.
+
+## The rail's top bar: the scene chip and its menu (lesson 20, ADR 0124 step R3, items 5 and 10, 2026-11-20)
+
+Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 8. Automated: `e2e/board-rail-top.spec.mjs` (chromium, webkit, phone-webkit, phone-chromium, tablet-webkit; shots `top-*.png` with `SHOTS`); the grid aligner from the chip in `e2e/board-rail.spec.mjs`.
+
+1. A board with two scenes, the rail on, at a table: the bar above reads, left to right, the chip *Cripta*, *Nesta cena: …*, the switches (Modo névoa, paredes, Pausar), then Desfazer · Trazer todos aqui · Janela do jogador · ⋯; no ruler, walls, fog or *Chamar todos* in it. Level: E.
+2. The chip's menu: *Cripta* checked, *Torre*; then *Trazer todos para cá*, *Pausar esta cena*, *Grade…*, *Ajustes da cena…*. Choose *Torre*: the board glides there and the chip says *Torre*; the where line is now of the Torre. Level: E.
+3. *Pausar esta cena*: the bar's Pausar pressed, the note at the top names the Torre; again: it goes on. *Ajustes da cena…* opens the scene's dialog; *Grade…* the aligner's strip (Esc closes it). ⋯ holds *Abrir Jogar* and the rail's switch, no *Grade…*. Level: E.
+4. A board with one scene: the chip is there, its menu with the one scene and the acts. Level: E.
+5. As a player: the chip (her scenes only, no acts), Desfazer, ⋯. Level: E.
+6. The board's outline (its button at the top right): the scenes read *Ir para Torre*; a click glides the board, Jogar does not open. Level: E.
+7. At 390 × 844 and on a tablet (820 × 1180): the bar is one row; the chip's menu (a sheet on a phone) and ⋯ lie whole on the screen, over the rail's bar and the board's top tools, each item tappable. Level: E.
