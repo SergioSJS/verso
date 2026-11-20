@@ -41,6 +41,10 @@ pub struct Sight {
     /// eyes this sight was made with, so that an edit judged against it
     /// is judged with the same.
     pub eyes: Arc<crate::board_vision::Eyes>,
+    /// The fogged scenes as this viewer sees them: where another person's
+    /// cursor is told her (`Fogs::shows_cursor`; the real-server round of
+    /// 2026-11-20, F2).
+    pub fogs: Arc<crate::board_fog::Fogs>,
 }
 
 impl Sight {
@@ -487,6 +491,8 @@ fn see_as(
         eyes: Arc::clone(eyes),
         ..Sight::default()
     };
+    let fogs = Arc::new(fogs);
+    sight.fogs = Arc::clone(&fogs);
     for id in &ids {
         let class = if gone.contains(id) {
             Class::Gone

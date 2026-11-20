@@ -1341,9 +1341,9 @@ pub(super) fn presence(server: &Server, r: &Room, sender: &str, stamped: &[u8]) 
         if to.is_empty() {
             continue;
         }
-        let Ok(cut) = crate::presence::for_player(stamped, &|id| {
-            matches!(sh.sight.class.get(id), Some(Class::Open | Class::Locked))
-        }) else {
+        let open = |id: &str| matches!(sh.sight.class.get(id), Some(Class::Open | Class::Locked));
+        let at = |p: [f64; 2]| sh.sight.fogs.shows_cursor(p);
+        let Ok(cut) = crate::presence::for_player(stamped, &open, &at) else {
             continue;
         };
         server.push(

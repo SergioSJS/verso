@@ -1172,6 +1172,31 @@ impl Fogs {
         self.scenes.is_empty() && self.withheld.is_empty() && self.withheld_files.is_empty()
     }
 
+    /// Whether another person's cursor at the board point `p` is told this
+    /// viewer (the maintainer's decision of 2026-11-20, F2: the game
+    /// master's cursor, streamed to the players, followed his hand through
+    /// hidden rooms): outside every fogged scene, yes; in one with vision,
+    /// only on a square in her sight now (explored keeps the map, never
+    /// what moves there); in one without, only on a square not covered. A
+    /// point in a scene but off its squares is not (fails closed). A ping
+    /// is not a cursor: it is told by its scene (`presence::for_player`).
+    #[must_use]
+    pub fn shows_cursor(&self, p: [f64; 2]) -> bool {
+        self.scenes.iter().all(|s| {
+            let r = &s.rect;
+            if !(p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]) {
+                return true;
+            }
+            let Some((c, row)) = crate::board_vision::square_at(&s.made.raster, p) else {
+                return false;
+            };
+            match &s.seen {
+                Some(seen) => seen.insight.get(c, row),
+                None => !s.made.bits.get(c, row),
+            }
+        })
+    }
+
     /// Whether the element `v` (id `id`) is not served a player for the fog
     /// (Q13): it touches a covered square of a scene it lies in, by its
     /// shape; or it is the map picture of a scene with fog, or of a scene

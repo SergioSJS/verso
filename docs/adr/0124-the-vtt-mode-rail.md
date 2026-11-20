@@ -565,6 +565,25 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   sheet lies over nothing of theirs; the aligner's keys (+ − [ ], the
   arrows, every letter) are its own and never choose a mode; **Pronto**
   or **Esc** gives the rail back. Tested in `e2e/board-rail.spec.mjs`.
+- **Another person's cursor where a player cannot see**
+  `[DECIDED 2026-11-20]` (the maintainer, after the real-server QA's F2:
+  the game master's live cursor and name went to every player in each
+  presence frame and were drawn over her fog, so she could follow where he
+  hovered in hidden rooms): hidden where the viewer cannot see. Built on
+  the server, as the ping's filter: `presence::for_player` tells a
+  player's shadow the `pointer` (its point and tool alone) and its
+  `button` only where `Fogs::shows_cursor` (`board_fog.rs`) says she sees
+  — off every fogged scene; in a scene with vision on a square in her
+  sight **now** (explored keeps the map, never what moves there); in one
+  without, on a square not covered; a point in a scene but off its
+  squares is not (fails closed). The coordinates never reach her frames;
+  the window draws a person with no `pointer` without a cursor, so it
+  needed no change. The game master, whose windows see the whole board,
+  still hears every player's cursor. Pings keep B4 (ring and name over
+  the fog). Tests: `presence.rs` (unit) and `tests_board_cursor.rs`
+  (rooms: painted fog, vision, the game master's side), seen failing
+  before. No contract change; **deploy the server first**: an old server
+  keeps relaying the cursor.
 - **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
   on the board); T as *target*; Space as *Pausar*; C, H, *Meu token* (R4);
   the scene chip's menu of item 10 (R3).

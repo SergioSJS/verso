@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed (players could follow the game master's hand):** another person's live cursor and name, such as the game master's, no longer reach a player where she cannot see: under the fog, or outside her sight in a scene with vision. Elsewhere it shows as before; the game master still sees the players' cursors. Pings are unchanged. Update the server first.
 - **A pasted scene lands at the pointer**, in the same board or another, as any paste does, even over another scene; it was moved beside its source. **⌘D** still puts the duplicate beside the original.
 - **A selected token's square box has a thin halo** of the theme's paper on both sides of the accent, so it reads on a map of the accent's own colour (the light theme's dark red on a red carpet).
 - **Fixed:** in the grid aligner's strip, the arrow keys on a focused slider or list (Opacity, the colour) change that control, not the grid; they moved the grid 1 px and left the slider where it was.
