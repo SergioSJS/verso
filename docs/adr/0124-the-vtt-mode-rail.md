@@ -397,8 +397,8 @@ marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
 default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
 **Partly built (2026-11-19, branch `feat/mode-rail`): R1, R2, the ping and the sub-rail (answer 8)**;
-2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2) and **R3**;
-behind a switch until R7; R4–R9 not built. See *As built* at the end.
+2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2), **R3** and **R4**;
+behind a switch until R7; R5–R9 not built. See *As built* at the end.
 
 **Forks, his to answer** (recommendation in brackets):
 
@@ -612,6 +612,41 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   phone the bar's menus and sheets lay under Excalidraw's top bar
   (z-index 100) and the rail's bottom bar (62); the bar is now a stacking
   layer of its own over the board (110), under Excalidraw's dialogs.
+- **R4, Jogar's pieces on the board** (built 2026-11-20, `railPlay.tsx`,
+  `play/callAsk.ts`; no server change):
+  - *Landing*: a table's player lands on the board with the camera on her
+    tokens (`landCam`), once per board shown; `[PROPOSED]` her tokens are
+    waited for up to 4 s (what she edits comes with the table's state). A
+    call (or the game master's *go there*) lands her on the board the same
+    way, never in Jogar.
+  - *Meu token*: the foot of her rail after a divider, and **H** (Alt+H in
+    Desenho); hidden while she has no token on this board; it glides to
+    her token in the scene in view, else her first (`mineCam`, ≥ 44 px).
+  - **C** (decided 2026-11-19): the selected token's sheet beside;
+    `[PROPOSED]` a player with nothing selected gets her own token's; with
+    nothing to open it says so. H and C collide with no window key nor
+    Excalidraw's Alt keys (`test/rail.test.mjs`).
+  - *The no-token line*: I6's words with the way to her token in another
+    scene, for the scene in view.
+  - *Help*: `[PROPOSED]` one line the first time a player plays on the rail
+    (its keys; touch words on a touch screen), **Entendi** keeps it away in
+    this browser.
+  - *Trazer todos aqui* (Juntar): the bar's, the chip's, the rail's foot
+    (the selection's box, else his view, as the bar's), Shift + hold and
+    Shift+K all do one act: the room's bring (this board's viewers and the
+    TV) and, `[PROPOSED]` for the players his where list places elsewhere,
+    `table_summon` to the scene the place lies on. Unchanged on the wire.
+    `[PROPOSED]` on the rail **every call asks first**, before her window
+    opens another board (*O mestre está chamando você para uma cena*, Não
+    and the seconds; a single *Chamar* too: the call carries no word of
+    which it is, and telling would need a contract change); no answer in
+    5 s lands her on her token there. Tested against a real server
+    (`e2e-server/board-rail.spec.mjs`), with her chip listing no scene she
+    is not served.
+  - *The notes' stack* `[PROPOSED]`: on the rail the pause, a bring's
+    question, *Voltar*, the call's notice and her lines stand in one
+    column at the board's top under its tools (`--rail-under`); at the
+    foot they lay over the rail's hint line and a phone's rows.
 - **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
-  on the board); T as *target*; C, H, *Meu token* (R4).
+  on the board); T as *target*.
 

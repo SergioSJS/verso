@@ -2836,3 +2836,14 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 8. Au
 5. As a player: the chip (her scenes only, no acts), Desfazer, ⋯. Level: E.
 6. The board's outline (its button at the top right): the scenes read *Ir para Torre*; a click glides the board, Jogar does not open. Level: E.
 7. At 390 × 844 and on a tablet (820 × 1180): the bar is one row; the chip's menu (a sheet on a phone) and ⋯ lie whole on the screen, over the rail's bar and the board's top tools, each item tappable. Level: E.
+
+## Jogar's pieces on the board (lesson 20, ADR 0124 step R4, item 6, 2026-11-20)
+
+Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 7, and *Ping e Trazer todos aqui*. Automated: `e2e/board-rail-play.spec.mjs` (chromium, webkit; the notes' stack at every size; shots `play-*.png`), `e2e-server/board-rail.spec.mjs` (Juntar at a real table: a player on another board asked, then landed on her token; her chip without the secret scene), `test/rail.test.mjs` (H and C, their collisions).
+
+1. At a table, as a player with the rail on, open a board where she has a token: the board (not Jogar) with the camera on her token, 36–96 px across; the first time, the help line (*Arraste o seu token… H… C…*); **Entendi** puts it away for good. Level: E.
+2. Her rail ends, after a divider, with **Meu token**; pan far away, press **H** (or click it): the board glides to her token, at least 44 px across. Without a token of hers on the board, no Meu token. Level: E.
+3. **C** with nothing selected: her token's sheet opens beside; a token selected: its sheet. As the game master with nothing selected: *Nenhum token selecionado…*. Level: E.
+4. A board where her only token is in another scene, looking at the first: *Você não tem token nesta cena…* at the top with *Ir ao seu token em Torre*; the button glides there and the line goes. Level: E.
+5. Two windows at a server's table (deploy nothing new: R4 changes no server): the player on another board; the game master's **Trazer todos aqui**: she sees *O mestre está chamando você para uma cena* with **Não** and the seconds; Não keeps her there; again with no answer, the scene's board opens on her token, not Jogar. A player on the same board gets *O mestre está trazendo todos para cá*, as before. Level: E.
+6. At 390 × 844 and on a tablet: the pause, her lines and a question stand in one stack at the board's top, inside it, over neither the rail, its tools, the foot's line nor the bar above. Level: E.

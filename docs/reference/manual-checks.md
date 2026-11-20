@@ -2070,3 +2070,10 @@ Built and tested in Docker (chromium, webkit, phone and tablet sizes); what only
 
 1. **The chip's sheet on the maintainer's phone** (A, unticked): with the rail on, the chip's menu opens as a sheet over the rail's bottom bar; *Ajustes da cena…*, the last item, takes a tap; the sheet closes with a tap on the veil.
 2. **VoiceOver on the Mac app** (A, unticked): the chip reads *Cena: Cripta, menu*; in its menu the scenes are choices (one checked) and *Pausar esta cena* says pressed or not.
+
+## Jogar's pieces on the board (ADR 0124 step R4, 2026-11-20)
+
+Built and tested in Docker (harness and a real `verso serve`); what only devices show:
+
+1. **A call between devices** (A, unticked): the game master's Mac app and the maintainer's phone at a server's table, both with the rail on, the phone on another board: his **Trazer todos aqui** asks the phone (*O mestre está chamando você para uma cena*, Não and the seconds); no answer opens the scene's board on her token.
+2. **Her landing on the phone** (A, unticked): the phone's player opens the board: her token in view at a comfortable size, the help line with the touch words, **Meu token** at the end of the bottom bar.
