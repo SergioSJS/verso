@@ -9,7 +9,8 @@
 // face shows the picture, or the initials when there is none, and the
 // eye-slash badge; nothing else is written on it.
 
-import { type JSX, memo, type RefObject, useLayoutEffect, useRef } from "react";
+import { type JSX, memo, type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { type Box, type PlateBox, stackPlates } from "./plateStack";
 import { isHidden } from "./hidden";
 import { type CanvasNode, type El } from "./model";
 import { barShown, plateShown } from "./playHit";
@@ -91,6 +92,44 @@ export function TokenMarks({ tokens, scrollX, scrollY, z, host, tick, plane }: {
     watch.observe(from, { attributes: true, attributeFilter: ["style"] });
     return () => watch.disconnect();
   }, [plane, tokens.length > 0]);
+  // The plates kept off one another and off the pins (plateStack.ts, F9):
+  // after each layout, and when a plate's size changes (its name or bar
+  // come once its note is read).
+  const stack = useCallback(() => {
+    const at = own.current;
+    if (!at) return;
+    const els = Array.from(at.querySelectorAll<HTMLElement>(":scope > .board-token-plate"));
+    const boxes: PlateBox[] = els.map((el) => {
+      const w = el.offsetWidth;
+      return { id: el.dataset["tokenPlate"] ?? "", x: parseFloat(el.style.left) - w / 2, y: parseFloat(el.style.top), w, h: el.offsetHeight, first: el.classList.contains("is-selected") };
+    });
+    const r0 = at.getBoundingClientRect();
+    const pins: Box[] = Array.from(at.closest(".excalidraw")?.querySelectorAll<HTMLElement>(".board-pins .board-pin:not(.is-far) .board-pin-mark") ?? []).map((m) => {
+      const r = m.getBoundingClientRect();
+      return { x: r.left - r0.left, y: r.top - r0.top, w: r.width, h: r.height };
+    });
+    const down = stackPlates(boxes, pins);
+    for (const el of els) {
+      const dy = down.get(el.dataset["tokenPlate"] ?? "");
+      if (dy) el.style.setProperty("--plate-dy", `${Math.round(dy)}px`);
+      else el.style.removeProperty("--plate-dy");
+    }
+  }, []);
+  useLayoutEffect(stack);
+  useEffect(() => {
+    const at = own.current;
+    if (!at || typeof ResizeObserver !== "function") return;
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(stack);
+    });
+    for (const el of Array.from(at.querySelectorAll(":scope > .board-token-plate"))) ro.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
+  }, [tokens, stack]);
   if (tokens.length === 0) return null;
   return (
     <div className="board-cards board-token-marks" aria-hidden="true" data-testid="board-token-marks">

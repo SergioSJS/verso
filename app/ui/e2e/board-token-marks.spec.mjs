@@ -297,3 +297,52 @@ test.describe("a selected token's box on a map of its own colour", () => {
     }
   });
 });
+
+// Two tokens side by side: their plates never over one another (F9: "PV
+// atual PV a s 28/28"); each one's bar painted whole. Ana is at full health
+// (her bar's fill green to its right end); Bia, beside her, nearly out (her
+// bar mostly its empty track): before, Bia's plate lay over the right half
+// of Ana's.
+test.describe("two tokens side by side", () => {
+  test("their plates do not cover each other; each bar reads whole @layout", async ({ app, page }, info) => {
+    test.skip(/tablet/.test(info.project.name), "a computer's and a phone's");
+    await app.open("?vault=empty");
+    const sheet = (name, now) => `# ${name}\n\n\`\`\`statblock\nlayout: cairn-monster\nname: ${name}\nhp: 28\nhp_current: ${now}\n\`\`\`\n`;
+    await app.writeOutside("Ana.md", sheet("Ana", 28));
+    await app.writeOutside("Bia.md", sheet("Bia", 2));
+    const nodes = [
+      { id: "cena", type: "group", label: "Sala", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: { ...GRID, shown: false } } } },
+      token("ana", "Ana.md", 250, 150, "Ana"),
+      token("bia", "Bia.md", 300, 150, "Bia"),
+    ];
+    await app.writeOutside("Sala.canvas", layout({ nodes, edges: [] }));
+    await app.folderChanged(["Sala.canvas", "Ana.md", "Bia.md"], true);
+    await app.quickOpen("Sala");
+    await app.boardReady();
+    // At 100 %: 50 px tokens, their bars shown.
+    await page.evaluate(() => {
+      const a = window.__VERSO_TEST__.board;
+      const s = a.getAppState();
+      a.updateScene({ appState: { zoom: { value: 1 }, scrollX: s.width / 2 - 300, scrollY: s.height / 2 - 200 } });
+    });
+    await app.settledView();
+    const bar = (id) => page.locator(`[data-testid="board-token-plate"][data-token-plate="${id}"] [data-testid="board-token-plate-bar"]`);
+    await expect(bar("ana")).toBeVisible();
+    await expect(bar("bia")).toBeVisible();
+    await page.waitForTimeout(500);
+    const plate = (id) => page.locator(`[data-testid="board-token-plate"][data-token-plate="${id}"]`).boundingBox();
+    const [a, b] = [await plate("ana"), await plate("bia")];
+    const over = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    expect(over, `the plates meet: ${JSON.stringify([a, b])}`).toBe(false);
+    // Painted: Ana's bar green to its right end, just inside it.
+    const ab = await bar("ana").boundingBox();
+    const [end] = await painted(page, [{ x: ab.x + ab.width - 4, y: ab.y + ab.height / 2 - 1, width: 2, height: 2 }]);
+    const fill = await bar("ana").locator(".board-play-plate-fill").evaluate((el) => {
+      const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      g.fillStyle = getComputedStyle(el).backgroundColor;
+      g.fillRect(0, 0, 1, 1);
+      return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    });
+    expect(Math.min(...end.map((p) => dist(p, fill))), `Ana's bar's right end painted in her fill (${JSON.stringify(end)} vs ${fill})`).toBeLessThan(40);
+  });
+});
