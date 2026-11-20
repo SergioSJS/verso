@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** um token que se teleporta para outra cena é desenhado sobre o mapa dessa cena no board; ele mantinha o lugar antigo na ordem do board, debaixo do mapa, e só a placa de nome aparecia. Os tokens agora são sempre desenhados acima dos outros cartões, como no Jogar.
 - Com o trilho de modos, uma imagem solta ou colada no board fora do **Desenho** chega sem seleção (sem alças, sem painel de propriedades); arrume-a no **Desenho**. Enquanto a faixa do alinhador da grade está aberta, o painel de propriedades do Excalidraw sai do caminho em vez de ficar debaixo dela.
 - **Corrigido:** a linha da jogadora *O mestre precisa abrir esta cena para preparar o mapa…* fica dentro da vista numa cena cujo canto está perto da borda da vista (uma cópia colada); antes saía pela borda direita.
 - **Corrigido (jogadores podiam seguir a mão do mestre):** o cursor ao vivo e o nome de outra pessoa, como os do mestre, não chegam mais a uma jogadora onde ela não pode ver: sob a névoa, ou fora da visão dela numa cena com visão. No resto aparece como antes; o mestre continua vendo os cursores dos jogadores. Os pings não mudam. Atualize o servidor primeiro.

@@ -755,6 +755,18 @@ export function CardLayer({
     cull(live.current ?? view);
     onLaidOut(view);
   });
+  // The tokens over every other card, whatever the board's order: a token
+  // teleported into another scene kept its place in the order, under that
+  // scene's map, which covered its portrait and left only its plate (the
+  // real-Mac review of 2026-11-20, M1). Jogar draws its tokens over the map
+  // the same way. The others keep the board's order.
+  const stacked = useMemo(() => {
+    const isTok = (e: El): boolean => {
+      const n = nodeData(e);
+      return !!n && isToken(n);
+    };
+    return [...cards.filter((e) => !isTok(e)), ...cards.filter(isTok)];
+  }, [cards]);
   // The tokens' plates: their name and bar under them, on top of every
   // card; those of the tokens the viewer may see over the fog too, with
   // their selected boxes (tokenPlate.tsx `TokenMarks`).
@@ -770,7 +782,7 @@ export function CardLayer({
     <div className={`board-cards${active ? " has-active" : ""}`} ref={layer}>
       <div className="board-cards-plane" ref={plane}>
         {under?.(view, overlays)}
-        {cards.map((e) => {
+        {stacked.map((e) => {
           const node = nodeData(e);
           if (!node) return null;
           // The card fills the shape up to the inner edge of its stroke: the
