@@ -46,9 +46,6 @@
    their padded circle); their plates are drawn at one size on the screen. */
 .board-play .board-play-token, .board-play .board-play-token.is-mine { pointer-events: none; }
 .board-play-world .board-token-name, .board-play-world .board-token-bar { display: none; }
-.board-play-token:focus-visible { outline: 3px solid var(--seal); outline-offset: 3px; border-radius: 50%; }
-.board-play-token.is-fogged { opacity: .9; filter: none; }
-.board-play-token.is-fogged::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px dashed rgb(214 222 255 / .9); }
 .board-play-walls { z-index: 1; }
 .board-play-plates { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .board-play-plate { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 9rem; }

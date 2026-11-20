@@ -25,13 +25,21 @@
 .board-play-panel h3 { margin: .6rem 0 .3rem; }
 
 /* A token the viewer moves (ADR 0121 T10): it takes the pointer (the world
-   around it does not), shows the hand, and a ring while it has the focus or is
-   dragged; nothing animates. The pause is said in words beside two bars, never
-   by colour alone, on the play view's foot and on the board's top. */
+   around it does not) and shows the hand; nothing animates. Its focus and
+   its drag draw no ring of their own: a focused token is the selected one,
+   marked by its square box (token.css). An outline here was in the world's
+   units, so the stage's zoom made it the thick band of the maintainer's
+   shots of 2026-11-19 (about 10 px round Ana, grid 10, while she moved).
+   The pause is said in words beside two bars, never by colour alone, on
+   the play view's foot and on the board's top. */
 .board-play-token.is-mine { pointer-events: auto; cursor: grab; touch-action: none; border-radius: 50%; }
 .board-play-token.is-mine img { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
-.board-play-token.is-mine:focus-visible, .board-play-token.is-dragged { outline: 3px solid var(--seal); outline-offset: 3px; }
-.board-play-token.is-dragged { cursor: grabbing; opacity: .85; }
+/* Not faded while dragged: a token with opacity is painted as a group in
+   the world's units, snapped to a whole unit before the stage's zoom, so
+   at 1800 % it was drawn up to a cell's 18 px off the place it holds (its
+   HUD and the pointer's), the gate of 2026-11-19's ring spec in both
+   engines. */
+.board-play-token.is-dragged { cursor: grabbing; }
 .board-play-token[aria-disabled="true"] { cursor: not-allowed; }
 .board-play-paused, .board-pause-note { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .45rem .8rem; border-top: 1px solid var(--ink-3); background: var(--paper); color: var(--ink); font-family: var(--ui); font-weight: 600; }
 .board-play-paused svg, .board-pause-note svg { width: 1.1rem; height: 1.1rem; flex: none; }
