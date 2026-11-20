@@ -797,7 +797,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    fixed width on the screen (2.5 px; `--face-k` and Jogar's
    `--world-zoom` undo the face's scale, `css/token.css`), where the
    3-px frame had been scaled with the map (51 px round a 13-unit token
-   at 1600 %). Selected, the same ring is 4 px in the accent
+   at 1600 %). Selected (superseded the same day: a square box round its
+   cell, "The selected token's mark" below), the same ring is 4 px in the accent
    (`.board-token.is-selected`; the board passes its selection to
    `CardLayer`, Jogar its `sel`): the board's `.board-token-ring` and
    Jogar's `.board-play-ring` are gone, and Jogar's focus outline on a
@@ -863,12 +864,31 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    inset shadow of `.board-token` and its picture (`position: absolute;
    inset: 0`) was painted over it, so a token with a portrait showed no
    ring and no selection (the gold rim seen was the portrait's own). It is
-   now `.board-token::after`, above the picture: 2.5 px on the screen,
-   4 px in the accent when selected, divided by `--ring-k` as before. The
-   computed-style canary could not see this; e2e `board-token-ring` now
-   also reads the PAINTED pixels on the rim of a token with a flat
-   picture, selected and not, on the board and in Jogar at 50, 300 and
-   1800 % (failed first in both engines). *A copy of a scene painted
+   now `.board-token::after`, above the picture, 2.5 px on the screen,
+   laid out in the screen's pixels and scaled back by `--ring-k` (WebKit
+   snaps a shadow's width to whole pixels of the face before its scale:
+   at 1800 % a ring of 2.5 / 6.5 face px was none). The computed-style
+   canary could not see this; e2e `board-token-ring` now also reads the
+   PAINTED pixels on the rim of a token with a flat picture, selected and
+   not, on the board and in Jogar at 50, 300 and 1800 % (failed first in
+   both engines).
+
+   **The selected token's mark.** `[DECIDED 2026-11-19]` — the
+   maintainer, after the gate: a selected token is marked as Foundry marks
+   a controlled one, a **square** box round its cell, not a ring, in the
+   active theme's accent (*"pode ser alguma cor padrão do tema, pode ser
+   até massa absorvermos os temas nisso"*): `--seal` (ADR 0109), never a
+   fixed colour. The token's ring stays its thin neutral frame, selected
+   or not. *As built:* `.board-token.is-selected::before`, a 2.5 px inset
+   box over the picture at the token's cell (on the board the face covers
+   the stroke round the cell: `--cell-in-x`, `--cell-in-y` from
+   `cards.tsx`), laid out in the screen's pixels as the ring; on the
+   board Excalidraw's own selection box is not drawn while the selection
+   is of tokens alone (`view.tsx`, `--color-selection: transparent`, set
+   in the commit before its canvas is drawn), so there is one box, ours.
+   Canary: e2e `board-token-ring`'s painted pixels, the box in the light
+   default palette's accent and in Ardósia dark's, board and Jogar, 50,
+   300 and 1800 %, both engines. *A copy of a scene painted
    before its mark* (B2, a visibility leak): a scene painted before the
    `fogged` mark has items but no mark, and a copy of its node made
    outside the window has neither. Two rules: the core, with no change to

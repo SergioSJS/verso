@@ -12,7 +12,8 @@ test release.
 
 ## Unreleased
 
-- **Fixed:** a token with a portrait shows its ring, and a selected one its thick accent ring. The ring was drawn under the token's picture, so a selected token looked like any other and the gold rim seen was the portrait's own; it is now drawn over the picture, on the board and in Play, at the same width on the screen at any zoom.
+- **Fixed:** a token with a portrait shows its ring: it was drawn under the token's picture, so the rim one saw was the portrait's own, and a selected token looked like any other. The ring, a thin neutral line of the same width on the screen at any zoom, is now drawn over the picture.
+- **A selected token is marked by a square box round its square**, as Foundry marks a token you control, in the accent colour of the theme in use (light or dark, any palette), over its picture, on the board and in Play; the board no longer draws its own selection rectangle round it. Its ring stays the thin neutral line.
 - **Fixed (players could see a covered scene):** a scene whose fog was painted before this version, copied outside Verso (in Obsidian, or by an older Verso), was shown to the players with no fog at all. Such a copy is now covered whole until the game master paints it; and Verso marks a painted scene the next time the game master changes the board (never just by opening it), so a later copy is covered too.
 - **Mouse wheel on the Mac:** a notch of a mouse's wheel zooms about 10 %, however slowly it is turned; a slow notch zoomed less than 1 %. A trackpad's two fingers still pan and a pinch still zooms as before.
 - **Fixed:** a player can move her token when its size does not match the scene's squares (a token teleported before this version, or a grid changed since): it takes its size in squares as it moves, as the game master's does in Play, where his own move of it was refused too. ⌘Z after a teleport of a token of a size of its own brings it back at that size, where it failed.
