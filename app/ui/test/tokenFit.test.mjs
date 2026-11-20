@@ -76,3 +76,25 @@ describe("a teleport lands at its size in cells of the far scene (the window's m
     assert.equal(tp.tokenCells(null), 1);
   });
 });
+
+// The gate of 2026-11-19 (d), 123-missized-board-drag.png: the Cripta's
+// cell set to 32, a token still 64 × 64 dragged on the board and let go
+// with the pointer in the cell at 832,576; its box's centre, a corner of
+// four cells, put it a cell off (at 832,512 by the gate's read). A token
+// that takes a new size where it is let go lands in the cell under the
+// pointer; one of its size keeps its box's centre.
+describe("A wrong-size token let go lands in the cell under the pointer", () => {
+  const cripta = { box: { x: 0, y: 0, width: 2048, height: 1536 }, grid: grid(32) };
+  test("a 64 box let go, the pointer in the cell at 832,576: that cell", () => {
+    const b = { x: 824, y: 547, width: 64, height: 64 };
+    const at = { x: 845, y: 590 };
+    const c = fit.dropCentre(b, at, 1, cripta.grid);
+    assert.deepEqual(fit.boxAt(cripta, c, 1), { x: 832, y: 576, width: 32, height: 32 });
+  });
+  test("the box's centre where the pointer is not in it, or the token is of its size", () => {
+    const b = { x: 824, y: 547, width: 64, height: 64 };
+    assert.deepEqual(fit.dropCentre(b, { x: 2000, y: 2000 }, 1, cripta.grid), { x: 856, y: 579 });
+    assert.deepEqual(fit.dropCentre(b, null, 1, cripta.grid), { x: 856, y: 579 });
+    assert.deepEqual(fit.dropCentre({ x: 820, y: 570, width: 32, height: 32 }, { x: 822, y: 572 }, 1, cripta.grid), { x: 836, y: 586 });
+  });
+});

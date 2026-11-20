@@ -42,6 +42,18 @@ export function boxAt(s: FitScene, centre: { x: number; y: number }, cells: numb
   return { ...box, x: round(to.x + s.box.x), y: round(to.y + s.box.y) };
 }
 
+/** The point a token let go with its box at `b` is set down about: the
+ *  pointer `at`, where it lies in the box and the token takes a new size
+ *  there (`cells` of `grid`'s cell); else the box's centre. A token of the
+ *  wrong size dropped by a drag lands in the cell under the pointer (the
+ *  gate of 2026-11-19 (d): its box's centre put it a cell off). */
+export function dropCentre(b: Box, at: { x: number; y: number } | null | undefined, cells: number, grid: Grid | null): { x: number; y: number } {
+  const centre = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  if (!at || !holds(b, at)) return centre;
+  const d = tokenDims(cells, grid);
+  return same(d.width, b.width) && same(d.height, b.height) ? centre : { x: at.x, y: at.y };
+}
+
 /** A token set down with its box at `asked` (its size as it has it now):
  *  its box at its size in the scene it lands in, or null when that is the
  *  size it has (or it lands in no scene). `keep` "centre" keeps the asked

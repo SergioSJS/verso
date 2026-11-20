@@ -51,7 +51,7 @@ import { navThrough } from "./boardNav";
 import { fading } from "./visionDraw";
 import { useOneTool } from "./useOneTool";
 import { useTeleports } from "./useTeleports";
-import { boxAt, sceneHolding } from "./tokenFit";
+import { boxAt, dropCentre, sceneHolding } from "./tokenFit";
 import { tokenOf } from "./token";
 
 /** A map that cannot be read here (a player's, served as tiles): taken as
@@ -393,7 +393,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const picked = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
       // Snapped in the drag's own step: one ⌘Z takes both back (the audit
       // of 2026-11-19: two presses), and a token's drag is one move.
-      if (picked.length > 0) snap(picked, CaptureUpdateAction.EVENTUALLY);
+      if (picked.length > 0) snap(picked, CaptureUpdateAction.EVENTUALLY, picked.length === 1 ? down.lastCoords : null);
     });
     on(a.getSceneElements(), a.getAppState());
     return () => {
@@ -403,7 +403,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     // `snap` reads the latest scenes through its ref.
   }, [ready, api, host, writable, paint]);
 
-  const snap = (ids: readonly string[], capture: Capture = CaptureUpdateAction.IMMEDIATELY): void => {
+  const snap = (ids: readonly string[], capture: Capture = CaptureUpdateAction.IMMEDIATELY, at: { x: number; y: number } | null = null): void => {
     const a = api.current;
     if (!a) return;
     const els = a.getSceneElements();
@@ -422,7 +422,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const tok = tokenOf(n);
       const home = tok ? sceneHolding(lives, centre) : null;
       if (tok && home) {
-        const to = boxAt({ box: home.box, grid: home.scene.grid }, centre, tok.size, home.drift === "ok");
+        // A new size there: about the pointer it was let go at (tokenFit.ts `dropCentre`).
+        const to = boxAt({ box: home.box, grid: home.scene.grid }, dropCentre(b, at, tok.size, home.scene.grid), tok.size, home.drift === "ok");
         const far = (a: number, c: number): boolean => Math.abs(a - c) > 0.25;
         if (far(to.x, b.x) || far(to.y, b.y) || far(to.width, b.width) || far(to.height, b.height)) moved.set(id, to);
         continue;
