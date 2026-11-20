@@ -753,6 +753,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         onScene={toScene}
         testId={b.runs ? "board-scene-bar" : "board-scene-bar-player"}
         className={`is-railed${b.runs ? "" : " is-player"}`}
+        railed
         sheet={phone}
         undo={{ label: mv.ms.undo, title: master ? mv.ms.undoMasterTitle : mv.ms.undoTitle, run: () => undo.run(false), off: !undo.can.undo }}
         seen={b.runs ? wallsSeen(b.seen) : undefined}
