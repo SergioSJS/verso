@@ -94,6 +94,9 @@ export type PlayBarProps = {
   full?: { on: boolean; toggle: () => void } | undefined;
   /** A phone: ⋯ opens a sheet at the foot. */
   sheet?: boolean | undefined;
+  /** Behind ⋯, last: the mode rail's switch, and on the rail the scene's
+   *  settings and Jogar (ADR 0124, until steps R3 and R7). */
+  extra?: readonly MenuItem[] | undefined;
 };
 
 /** The pane's width under which the bar is narrow: Play's zoom goes behind
@@ -206,6 +209,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const items: MenuItem[] = [...rest.map(asItem)];
   if (own.length > 0) items.push(...(items.length > 0 ? [sep("own-sep")] : []), ...own);
   if (zooms.length > 0) items.push(...(items.length > 0 ? [sep("zoom-sep")] : []), ...zooms);
+  if (p.extra && p.extra.length > 0) items.push(...(items.length > 0 ? [sep("extra-sep")] : []), ...p.extra);
 
   // The scenes' menu: each a choice, the one shown checked.
   const sceneId = play ? "board-play-scene" : "board-scene-bar-scene";

@@ -1,0 +1,329 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The mode rail on the board (ADR 0124, steps R1 and R2, and the ping):
+// what the table's layer (`playLayer.tsx`) puts over the board once the
+// board has a scene and this browser shows the rail. One mode at a time:
+//
+// - Medir, Paredes, Névoa and Teleporte open today's editors (the ruler,
+//   the walls, the fog, the teleport points), whose bars become the mode's
+//   sub-column with no Concluir: leaving a mode is choosing another. An
+//   editor opened some other way (Jogar's bar, a phone's sheet) brings its
+//   mode; one closed by itself (no scene left to measure) brings Tokens.
+// - Tokens (`tokensMode.tsx`): only tokens, doors and notes answer, the
+//   rest pans; Excalidraw gets no pointer and no key.
+// - Desenho is Excalidraw, the tokens and the scene's maps locked (the
+//   guard, `tokenGuard.ts`, as for a player: a press selects, never drags).
+// - Notas: a click on a card opens its note beside (its tools are R8);
+//   Som: a placeholder listing what comes; the canvas pans.
+//
+// The keys (`railModel.ts`): T X M P N J G, Alt + the letter in Desenho; K
+// pings where the pointer is (Shift + K: "Trazer todos aqui"); outside
+// Desenho, Delete, Backspace, ⌘X and Excalidraw's tool letters reach
+// nothing. Esc never changes the mode. A mode change is said politely.
+// The game master's mode is remembered for this board in this browser; a
+// player always lands in Tokens.
+
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { doorsOf } from "./doorButtons";
+import { type El, nodeData } from "./model";
+import { isToken } from "./token";
+import { moveFree } from "./moveFree";
+import { type PlayScene, rectOf } from "./play";
+import { bringAt } from "./ping";
+import { usePings } from "./pingLayer";
+import { type ModeId, type Offered, type Seat, boardKey, landing, modeForKey, pingForKey, railModes, rememberMode, rememberedMode } from "./railModel";
+import { type RailState } from "./railState";
+import { railStrings } from "./railStrings";
+import { ModeRail, SubColumn, type SubTool } from "./modeRail";
+import { type ScenesPlay } from "./sceneLayer";
+import { type ViewNow } from "./sceneDraw";
+import { typing } from "./tokenGuard";
+import { TokensMode } from "./tokensMode";
+import { ICO } from "./tools";
+import { type BoardHost } from "./types";
+import { type Moves } from "./useMoves";
+
+type Box = { x: number; y: number; width: number; height: number };
+
+type Deps = {
+  rail: RailState;
+  host: BoardHost;
+  api: RefObject<ExcalidrawImperativeAPI | null>;
+  container?: RefObject<HTMLDivElement | null> | undefined;
+  live: RefObject<ViewNow>;
+  watch?: ((cb: (v: ViewNow) => void) => () => void) | undefined;
+  phone: boolean;
+  scenes: readonly PlayScene[];
+  elements: readonly El[];
+  selected: El | undefined;
+  master: boolean;
+  writable: boolean;
+  /** The player window or Jogar open: no rail (the stage is Jogar's). */
+  hidden: boolean;
+  sp?: ScenesPlay | undefined;
+  mv: Moves;
+  /** The game master's "Trazer todos aqui" to a rectangle (a room's). */
+  bringTo?: ((rect: Box) => void) | undefined;
+  /** The game master's "＋ Token" at the view's middle. */
+  addToken?: ((scene: PlayScene) => void) | undefined;
+};
+
+/** The modes whose editor the board already has. */
+const EDITORS = ["measure", "walls", "fog", "teleport"] as const;
+type Editor = (typeof EDITORS)[number];
+const isEditor = (m: ModeId): m is Editor => (EDITORS as readonly string[]).includes(m);
+
+const holds = (b: Box, p: { x: number; y: number }): boolean => p.x >= b.x && p.y >= b.y && p.x <= b.x + b.width && p.y <= b.y + b.height;
+const sceneAt = (scenes: readonly PlayScene[], p: { x: number; y: number }): PlayScene | null =>
+  [...scenes].filter((s) => holds(s.box, p)).sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height)[0] ?? null;
+
+export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean } {
+  const { rail, host, api, sp, scenes, master } = d;
+  const rs = useMemo(() => railStrings(host.lang), [host.lang]);
+  const active = rail.on && scenes.length > 0 && !d.hidden;
+  const pings = usePings({ host, rs, scenes, live: d.live, watch: d.watch });
+
+  // What the scenes offer now: the editors (who runs the scene), the ruler.
+  const anyId = scenes[0]?.id;
+  const bits = anyId && sp ? sp.bar(anyId) : null;
+  const ruler = sp ? (scenes.map((s) => sp.bar(s.id).ruler).find((r) => r !== null) ?? null) : null;
+  const tp = bits?.tools.find((t) => t.id === "teleports") ?? bits?.tools[0] ?? null;
+  const tools: Record<Editor, { on: boolean; toggle: () => void } | null> = {
+    measure: ruler,
+    walls: bits?.runs && bits.walls ? bits.walls : null,
+    fog: bits?.runs && bits.fog ? bits.fog : null,
+    teleport: bits?.runs && tp ? { on: tp.on, toggle: tp.toggle } : null,
+  };
+  const seat: Seat = master ? "master" : host.room?.reader === true ? "reader" : "player";
+  const offered: Offered = { measure: ruler !== null, walls: tools.walls !== null, fog: tools.fog !== null, teleport: tools.teleport !== null, light: false, noDraw: d.writable ? null : rs.noDraw };
+  const modes = railModes(seat, offered, { noMeasure: rs.noMeasure });
+  const modesKey = modes.map((m) => `${m.id}:${m.off === null ? 1 : 0}`).join(",");
+  const mode = rail.mode;
+  const [said, setSaid] = useState("");
+  const [free, setFree] = useState(moveFree.on());
+  useEffect(() => moveFree.watch(setFree), []);
+
+  // Where the window lands, once per board shown with its rail.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (!active) {
+      landed.current = false;
+      return;
+    }
+    if (landed.current) return;
+    landed.current = true;
+    rail.setMode(landing(seat, master ? rememberedMode(host.name()) : null, modes));
+  }, [active, modesKey]);
+
+  // A mode chosen by a key: the focus, lost with the surface it was on,
+  // goes to the new mode's (Excalidraw's own in Desenho).
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    const t = window.setTimeout(() => {
+      const ae = document.activeElement;
+      if (ae && ae !== document.body) return;
+      const root = d.container?.current?.querySelector<HTMLElement>(".excalidraw");
+      const to = mode === "draw" ? root : root?.querySelector<HTMLElement>(".board-tokens-mode, .board-ruler, .board-walls, .board-fog, [data-board-tool]");
+      to?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [mode]);
+  const choose = (m: ModeId): void => {
+    if (m === "tokens" || !isEditor(m) || tools[m]) {
+      const root = d.container?.current?.closest(".board-root");
+      refocus.current = root !== null && root !== undefined && root.contains(document.activeElement);
+      rail.setMode(m);
+      setSaid(rs.said(m));
+      if (master) rememberMode(host.name(), m);
+    }
+  };
+
+  // The mode's editor open, the others shut; an editor opened elsewhere
+  // brings its mode, one shut by itself brings Tokens.
+  const on: Record<Editor, boolean> = { measure: tools.measure?.on === true, walls: tools.walls?.on === true, fog: tools.fog?.on === true, teleport: tools.teleport?.on === true };
+  const onKey = EDITORS.map((t) => (on[t] ? 1 : 0)).join("");
+  const was = useRef(on);
+  const toolsRef = useRef(tools);
+  toolsRef.current = tools;
+  useEffect(() => {
+    const before = was.current;
+    was.current = on;
+    if (!active) return;
+    const opened = EDITORS.find((t) => on[t] && !before[t] && t !== mode);
+    if (opened) return void rail.setMode(opened);
+    if (isEditor(mode) && before[mode] && !on[mode]) rail.setMode("tokens");
+  }, [onKey, active]);
+  useEffect(() => {
+    if (!active) return;
+    const ts = toolsRef.current;
+    if (isEditor(mode) && ts[mode] && !ts[mode]!.on) ts[mode]!.toggle();
+    if (!isEditor(mode)) for (const t of EDITORS) if (ts[t]?.on) ts[t]!.toggle();
+  }, [mode, active]);
+  // The rail put away: every editor it opened is shut with it.
+  useEffect(() => {
+    if (rail.on) return;
+    if (isEditor(mode)) rail.setMode("tokens");
+  }, [rail.on]);
+
+  // Excalidraw's own toolbar is Desenho's sub-column: hidden in the others.
+  useEffect(() => {
+    let root: HTMLElement | null = null;
+    let frame = 0;
+    let tries = 0;
+    // Excalidraw's root may come a few frames after the board's scenes.
+    const mark = (): void => {
+      root = d.container?.current?.querySelector<HTMLElement>(".excalidraw") ?? null;
+      if (!root) {
+        if (tries++ < 60) frame = window.requestAnimationFrame(mark);
+        return;
+      }
+      if (active) root.dataset["railMode"] = mode;
+      else delete root.dataset["railMode"];
+    };
+    mark();
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (root) delete root.dataset["railMode"];
+    };
+  }, [active, mode]);
+
+  // The pointer's last point over the board, for K.
+  const point = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const el = d.container?.current;
+    if (!el || !active) return;
+    const moved = (e: PointerEvent): void => {
+      const v = d.live.current;
+      const r = el.getBoundingClientRect();
+      if (!v || v.zoom <= 0) return;
+      point.current = { x: (e.clientX - r.left) / v.zoom - v.scrollX, y: (e.clientY - r.top) / v.zoom - v.scrollY };
+    };
+    const left = (): void => void (point.current = null);
+    el.addEventListener("pointermove", moved, true);
+    el.addEventListener("pointerleave", left);
+    return () => {
+      el.removeEventListener("pointermove", moved, true);
+      el.removeEventListener("pointerleave", left);
+    };
+  }, [active]);
+
+  const view = (): Box | null => {
+    const v = d.live.current;
+    return v && v.width > 0 ? rectOf(v, v.width, v.height) : null;
+  };
+  /** A ping at a board point (in a scene, else nothing); `bring`: the game
+   *  master's Shift, everyone brought there too. */
+  const pingAt = (at: { x: number; y: number }, bring: boolean): void => {
+    const sc = sceneAt(scenes, at);
+    if (!sc) return;
+    pings.ping(sc, at);
+    const v = view();
+    if (bring && master && d.bringTo && v) d.bringTo(bringAt(v, at));
+  };
+  const selectedToken = d.selected && !d.selected.isDeleted && d.mv.movable(d.selected) ? d.selected : undefined;
+
+  const select = (id: string | null): void => {
+    api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+
+  // The keys, before Excalidraw's (it listens on the document).
+  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master });
+  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master };
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (e: KeyboardEvent): void => {
+      const root = d.container?.current?.closest(".board-root");
+      if (!root || !(e.target instanceof Node) || !root.contains(e.target) || typing(e.target) || e.repeat) return;
+      const k = keysRef.current;
+      const stop = (): void => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      const m = modeForKey(e, k.mode, k.modes);
+      if (m) {
+        stop();
+        if (m !== k.mode) k.choose(m);
+        return;
+      }
+      const pk = pingForKey(e, k.mode);
+      if (pk) {
+        stop();
+        const s = k.selectedToken;
+        const v = view();
+        const at = point.current ?? (s ? { x: s.x + s.width / 2, y: s.y + s.height / 2 } : v ? { x: v.x + v.width / 2, y: v.y + v.height / 2 } : null);
+        if (at) k.pingAt(at, pk === "bring" && k.master);
+        return;
+      }
+      if ((k.mode === "tokens" || k.mode === "notes" || k.mode === "sound") && boardKey(e, k.mode, k.selectedToken !== undefined) === "keep") stop();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [active]);
+
+  if (!active) return { layer: d.hidden ? null : pings.layer, active };
+
+  const walls = sp?.walls;
+  const doors = (): { scene: string; wall: string; x: number; y: number }[] => (master && walls && walls.seen.on ? doorsOf(walls.scenes).map((x) => ({ scene: x.s.id, wall: x.w.id, x: x.x, y: x.y })) : []);
+  const open = (file: string): void => {
+    if (host.exists(file)) host.openFile(file, true);
+  };
+  const input = (kind: "tokens" | "notes" | "pan"): JSX.Element => (
+    <TokensMode
+      key={kind}
+      rs={rs}
+      lang={host.lang}
+      api={api}
+      scenes={scenes}
+      elements={kind === "tokens" ? d.elements : d.elements.filter((e) => !isToken(nodeData(e)))}
+      movable={kind === "tokens" ? d.mv.movable : () => false}
+      placed={d.mv.placed}
+      moveTo={d.mv.moveTo}
+      doors={kind === "tokens" ? doors : () => []}
+      flip={walls?.flip}
+      selected={kind === "tokens" ? (d.selected?.id ?? null) : null}
+      select={kind === "tokens" ? select : () => undefined}
+      hud={rail.hud}
+      setHud={kind === "tokens" ? rail.setHud : () => undefined}
+      open={kind === "pan" ? () => undefined : open}
+      ping={pingAt}
+    />
+  );
+  const view0 = (): PlayScene | undefined => {
+    const v = view();
+    const mid = v ? { x: v.x + v.width / 2, y: v.y + v.height / 2 } : null;
+    return (mid ? sceneAt(scenes, mid) : null) ?? scenes[0];
+  };
+  const tokenTools: SubTool[] = master
+    ? [
+        ...(d.addToken ? [{ id: "add", label: rs.addToken, title: rs.addTokenTitle, run: () => { const sc = view0(); if (sc) d.addToken?.(sc); }, testId: "board-rail-add-token" }] : []),
+        { id: "free", label: rs.free, title: rs.freeTitle, run: () => moveFree.toggle(), pressed: free, d: ICO.walls, testId: "board-rail-free" },
+      ]
+    : [];
+  const foot = master && d.bringTo ? { label: rs.bring, title: rs.bringTitle, run: () => {
+    const v = view();
+    if (v) d.bringTo?.(v);
+  }, testId: "board-rail-bring", d: ICO.bring } : undefined;
+
+  const layer = (
+    <>
+      {mode === "tokens" && input("tokens")}
+      {mode === "notes" && input("notes")}
+      {mode === "sound" && input("pan")}
+      {pings.layer}
+      <ModeRail rs={rs} modes={modes} mode={mode} choose={choose} foot={foot} phone={d.phone} />
+      {mode === "tokens" && <SubColumn rs={rs} mode="tokens" tools={tokenTools} hint={rs.tokensHint} />}
+      {mode === "notes" && <SubColumn rs={rs} mode="notes" tools={[]} note={rs.notesSoon} hint={rs.notesHint} />}
+      {mode === "sound" && <SubColumn rs={rs} mode="sound" tools={[]} note={rs.soundSoon} />}
+      <span className="sr-only" role="status" aria-live="polite" data-testid="board-rail-said">
+        {said}
+      </span>
+    </>
+  );
+  return { layer, active };
+}

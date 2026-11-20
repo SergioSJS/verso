@@ -1,0 +1,105 @@
+/* ---------- The VTT mode rail (ADR 0124, steps R1 and R2) ----------
+   A vertical toolbar on the board's right edge, under the board's top-right
+   toolbar (board/modeRail.tsx): one mode at a time, the one chosen framed
+   and its icon filled (never colour alone), 32 px with a mouse and 44 px
+   with a finger. A mode's sub-column stands just left of it (the editors'
+   own bars, railed: editBar.tsx); its line of what to do now at the board's
+   foot. On a phone the rail is a bottom bar in the same order and the
+   sub-column a row above it. Excalidraw's own toolbar is Desenho's
+   sub-column: hidden in every other mode. Tokens mode is a layer over the
+   canvas (board/tokensMode.tsx) with the drag's path, ghost and distance;
+   the pings (board/pingLayer.tsx) an expanding ring and a name. */
+.board-rail { --rail-btn: 32px; position: absolute; right: 10px; top: var(--rail-top, 4.4rem); z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 8px 22px -12px oklch(0% 0 0 / .45); font: .8rem var(--ui); }
+.board-rail-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--rail-btn); height: var(--rail-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 8px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
+.board-rail-btn .vtt-ico { width: 18px; height: 18px; }
+.board-rail-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+.board-rail-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+/* The mode chosen: a frame, a wash and the icon filled; a notch on the rail's edge. */
+.board-rail-btn.is-on { border-color: var(--seal); background: var(--seal-wash); color: var(--seal); }
+.board-rail-btn.is-on .vtt-ico path { fill: color-mix(in oklch, currentColor 28%, transparent); }
+.board-rail:not(.is-phone) > .board-rail-btn.is-on::after { content: ""; position: absolute; right: -7px; top: 22%; bottom: 22%; width: 3px; border-radius: 2px; background: var(--seal); }
+.board-rail-btn[aria-disabled="true"] { opacity: .42; cursor: not-allowed; }
+.board-rail-btn[aria-disabled="true"]:hover { background: transparent; color: var(--ink-2); }
+.board-rail-div { flex: none; width: 70%; height: 1px; margin: 3px 0; background: var(--hair); }
+.board-rail-more-wrap { position: relative; display: inline-flex; }
+.board-rail-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 3; }
+@media (pointer: coarse) { .board-rail { --rail-btn: 44px; } }
+@media (forced-colors: active) { .board-rail-btn.is-on { border-color: Highlight; } }
+
+/* A mode's sub-column: the editors' bars stacked beside the rail. */
+.board-edit.is-railed { left: auto; right: calc(10px + 2 * 4px + 2px + 32px + 8px); top: var(--rail-top, 4.4rem); transform: none; align-items: stretch; width: 12.5rem; max-width: calc(100% - 6rem); }
+@media (pointer: coarse) { .board-edit.is-railed { right: calc(10px + 2 * 4px + 2px + 44px + 8px); } }
+.board-edit.is-railed .board-edit-bar { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: .3rem; padding: .5rem; max-height: min(34rem, calc(100cqh - 9rem)); overflow-y: auto; border-radius: 10px; }
+.board-edit.is-railed .board-edit-title { padding-bottom: .25rem; border-bottom: 1px solid var(--hair); }
+.board-edit.is-railed .board-edit-seg { flex-wrap: wrap; }
+.board-edit.is-railed .board-edit-count { white-space: normal; }
+.board-edit.is-railed .board-edit-more { align-self: flex-start; }
+.board-rail-tool { display: inline-flex; align-items: center; gap: .4rem; justify-content: flex-start; width: 100%; }
+.board-rail-tool[aria-pressed="true"] { background: var(--seal-wash); color: var(--seal); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
+.board-rail-note { margin: 0; color: var(--ink-2); font: .78rem/1.35 var(--ui); }
+/* Its line of what to do now, at the board's foot. */
+.board-edit-foot { position: absolute; left: 50%; bottom: 1rem; z-index: 2; transform: translateX(-50%); display: flex; justify-content: center; width: max-content; max-width: calc(100% - 7rem); font: .8rem var(--ui); color: var(--ink); pointer-events: none; }
+.board-edit-foot > * { pointer-events: auto; }
+.board-edit-foot.is-quiet > * { pointer-events: none; opacity: .92; }
+
+/* Excalidraw's toolbar is Desenho's sub-column: away in the other modes. */
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top .shapes-section,
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-bottom-bar { visibility: hidden; }
+
+/* The table's bar on the rail: no mode and no tools in it any more. */
+.board-table-bar.is-railed .tbar-mode { display: none; }
+
+/* Tokens mode: the pointer is the layer's, never Excalidraw's. */
+.board-tokens-mode { position: absolute; inset: 0; z-index: 3; touch-action: none; outline: none; cursor: default; }
+.board-tokens-mode[data-over="token"] { cursor: grab; }
+.board-tokens-mode.is-dragging { cursor: grabbing; }
+.board-tokens-mode:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
+.excalidraw.is-space .board-tokens-mode { cursor: grab; }
+.excalidraw.is-panning .board-tokens-mode { cursor: grabbing; }
+/* The pins and their labels stay above it: a click opens one. */
+.excalidraw[data-rail-mode="tokens"] .board-pins, .excalidraw[data-rail-mode="notes"] .board-pins { z-index: 4; }
+/* The drag's ruler: the path from where the token stands, its ghost on the cells, the distance. */
+.board-tokens-ruler { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.board-tokens-path-under { stroke: oklch(0% 0 0 / .55); stroke-width: 7; stroke-linecap: round; }
+.board-tokens-path { stroke: var(--seal); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 6; }
+.board-tokens-from { fill: var(--seal); stroke: var(--paper); stroke-width: 2; }
+.board-tokens-ghost { fill: color-mix(in oklch, var(--seal) 18%, transparent); stroke: var(--seal); stroke-width: 2.5; stroke-dasharray: 6 4; }
+.board-tokens-far-bg { fill: var(--paper); stroke: var(--seal); stroke-width: 1.5; }
+.board-tokens-far { fill: var(--ink); font: 650 13px var(--ui); }
+
+/* The pings: a ring that grows twice, a dot and the pinger's name, two seconds. */
+.board-pings { position: absolute; inset: 0; z-index: 7; overflow: hidden; pointer-events: none; }
+.board-ping { --ping: var(--seal); position: absolute; width: 0; height: 0; }
+.board-ping-ring { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--ping); box-shadow: 0 0 0 1.5px oklch(100% 0 0 / .8); animation: board-ping-grow 1s ease-out both; }
+.board-ping-ring.is-late { animation-delay: .5s; }
+.board-ping-dot { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--ping); box-shadow: 0 0 0 2px oklch(100% 0 0 / .9); animation: board-ping-fade 2s ease-in both; }
+.board-ping-name { position: absolute; left: 14px; top: -34px; padding: 1px 7px; border-radius: 6px; border: 1.5px solid var(--ping); background: var(--paper); color: var(--ink); font: 650 .78rem/1.5 var(--ui); white-space: nowrap; animation: board-ping-fade 2s ease-in both; }
+@keyframes board-ping-grow { from { transform: scale(.35); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
+@keyframes board-ping-fade { 0%, 75% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .board-ping-ring { animation: board-ping-fade 2s ease-in both; transform: scale(1.7); }
+  .board-ping-ring.is-late { display: none; }
+}
+
+/* "Trazer todos aqui" asked: Não, and the seconds left. */
+.board-bring-ask button { font-weight: 650; }
+.board-bring-left { margin-left: .3rem; font-variant-numeric: tabular-nums; opacity: .75; }
+
+/* The phone: the rail a bottom bar in the same order; the sub-column a row above it. */
+.board-rail.is-phone { --rail-btn: 44px; left: 0; right: 0; top: auto; bottom: 0; flex-direction: row; justify-content: center; gap: 0; padding: 0 16px calc(env(safe-area-inset-bottom)); border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
+.board-rail.is-phone .board-rail-div { width: 1px; height: 60%; margin: 0 3px; }
+.board-rail.is-phone .board-rail-menu { right: 0; bottom: calc(100% + 6px); }
+.excalidraw--mobile .board-rail { z-index: 62; }
+.excalidraw--mobile .board-edit.is-railed { left: 8px; right: 8px; top: auto; bottom: 52px; width: auto; max-width: none; z-index: 2; }
+.excalidraw--mobile .board-edit.is-railed .board-edit-bar { flex-direction: row; align-items: center; max-height: none; overflow-x: auto; overflow-y: hidden; }
+.excalidraw--mobile .board-edit.is-railed .board-edit-title { border-bottom: 0; padding-bottom: 0; }
+.excalidraw--mobile .board-edit-foot { bottom: calc(52px + 4.2rem); max-width: calc(100% - 16px); }
+.excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
+/* A narrow pane that is no phone: the sub-column stays beside the rail
+   (the editors' bottom sheet is for their own bar, off the rail). */
+@container board-edit (max-width: 640px) {
+  .board-edit.is-railed { top: var(--rail-top, 4.4rem); bottom: auto; left: auto; width: 11rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; pointer-events: none; }
+  .board-edit.is-railed .board-edit-bar { padding: .5rem; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .35); }
+  .board-edit.is-railed .board-edit-title, .board-edit.is-railed .board-edit-bar > .board-edit-count { display: flex; }
+}
+.excalidraw--mobile .board-edit.is-railed .board-edit-bar > .board-edit-count { display: none; }

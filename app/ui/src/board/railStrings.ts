@@ -5,11 +5,11 @@
 // What the VTT mode rail, Tokens mode and the ping say (ADR 0124), in both
 // of the interface's languages (ADR 0035).
 
-import { MAC } from "../platform";
+import { prettyKeys } from "../keyNames";
 import { MODE_KEYS, type ModeId } from "./railModel";
 
-const ALT = MAC ? "⌥" : "Alt+";
-const keyOf = (id: ModeId, alt: boolean): string => `${alt ? ALT : ""}${MODE_KEYS[id].toUpperCase()}`;
+/** The mode's key as this machine writes it: T, or ⌥T / Alt+T in Desenho. */
+const keyOf = (id: ModeId, alt: boolean): string => (alt ? prettyKeys(`Alt-${MODE_KEYS[id]}`) : MODE_KEYS[id].toUpperCase());
 
 const ptMode: Record<ModeId, string> = { tokens: "Tokens", draw: "Desenho", measure: "Medir", walls: "Paredes", fog: "Névoa", notes: "Notas", teleport: "Teleporte", light: "Iluminação", sound: "Som" };
 const enMode: Record<ModeId, string> = { tokens: "Tokens", draw: "Drawing", measure: "Measure", walls: "Walls", fog: "Fog", notes: "Notes", teleport: "Teleport", light: "Lighting", sound: "Sound" };
@@ -69,6 +69,7 @@ const pt = {
   bringLeft: (n: number) => `${n} s`,
   bringStayed: "Você ficou onde estava.",
   pinged: "Você marcou um ponto.",
+  you: "Você",
   pingOf: (who: string) => `${who} marcou um ponto`,
   distance: (d: string) => d,
   hudKey: "Shift+F10 abre os botões do token selecionado",
@@ -108,6 +109,7 @@ const en: RailStrings = {
   bringLeft: (n) => `${n} s`,
   bringStayed: "You stayed where you were.",
   pinged: "You pinged a spot.",
+  you: "You",
   pingOf: (who) => `${who} pinged a spot`,
   distance: (d) => d,
   hudKey: "Shift+F10 opens the selected token's buttons",
