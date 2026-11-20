@@ -235,6 +235,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    | `verso.scene.vision`, explored state, ghosts | only the player's own sight outline, explored area and ghosts (items 10, 15) |
    | `verso.token` | the public face (Q12) of a token they see; nothing else |
    | teleport points (item 21) | nothing, unless the game master shows one |
+   | `verso.scene.drawn`, the mark of a drawn scene (built 2026-11-20, "As built: a drawn frame made a scene" under item 9) | nothing (her window learns that a scene's tiles are a drawing from `table_fog_map`'s `drawn`) |
    | any key the projection does not know | nothing |
 
    `[PROPOSED]` **How painted fog and sight combine** (N-B4; his to confirm
@@ -2346,7 +2347,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    dungeon is not offered until its import writes one group per room — it
    withholds fog from the Watabou dungeons he built; the cost of lifting it
    (the author's estimate) is 0120's importer writing one group per room,
-   S–M, in or before T11. (Watabou's *picture* of a dungeon is a map like
+   S–M, in or before T11. **Reversed 2026-11-19 by the maintainer** (*"pq não
+   posso transformar um quadro da ferramenta de quadro em uma cena? deveria
+   ser possível"*): a drawn frame made a scene has fog and vision, its
+   drawing served to a player only as tiles; no group per room is needed
+   (built 2026-11-20: "As built: a drawn frame made a scene", item 9). (Watabou's *picture* of a dungeon is a map like
    any other, under item 9.)
    A player may move their own token into fog (only walls and the pause
    refuse a move, Q14b, item 20); being their own, it stays shown to them.
@@ -2504,7 +2509,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    shapes; a player's squares are decoded once (`DecompressionStream`) into a
    picture of a pixel a square, drawn solid with one `drawImage`, her own
    tokens left drawn; only on a view or fog change. Fog is offered only on a
-   scene whose map is a picture (Status 5). The first stroke on a scene asks
+   scene whose map is a picture (Status 5; reversed 2026-11-19, built
+   2026-11-20: every scene, a drawn one's drawing its map, item 9). The first stroke on a scene asks
    to set the map picture to *Does not see* through the one access model
    (Q6b; the dialog says a device that holds it keeps it). Not built: *room
    from walls* (later: a flood over the fine raster bounded by the walls,
@@ -2898,6 +2904,129 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    picture's pixels past its scene's box covered; the players' picture named
    by the game master (no name convention); the play view's and board's
    refused move said in a short visible line as well as politely.
+
+   **As built (a drawn frame made a scene, 2026-11-20; the maintainer's
+   decision of 2026-11-19, reversing Status 5).** *"pq não posso transformar
+   um quadro da ferramenta de quadro em uma cena? deveria ser possível"*: a
+   frame drawn with the board's frame tool, walls, rooms and shapes drawn
+   inside it, becomes a scene **with fog and vision**. Design memo:
+   `~/.cache/verso-kit/frame-scene-2026-11-20.md`.
+
+   *What a drawn scene is* (`verso_core::scene_drawing`): a scene **marked**
+   `verso.scene.drawn: true` that names no map picture. The game master's
+   window writes the mark when it makes a frame with no picture a scene
+   (*Fazer uma cena*, whose status then says *o desenho dentro dela é o
+   mapa*), when the scene dialog is saved, and with the first fog stroke on
+   a scene with no picture (an older scene); a map named wins over the
+   mark. The mark is never read from a missing `map` alone: a player's
+   projection cuts `map` (and the mark), and the projection of a projection
+   must be itself (`canvas_secret`'s rule; the core test
+   `a_players_projection_of_a_drawn_scene_projected_again_is_itself`). A
+   scene with no mark is judged element by element as before (Q13) — never
+   served more. The mark is outside `PUBLIC_SCENE_KEYS`: no player is
+   served it (item 1's table).
+
+   *The no-leak rule* (`Fogs::hides`, every path that projects: the room's
+   shadow and its frames, the file read, sync, readers, Jogar): in a drawn
+   scene that has fog for the viewer (some square covered, or vision on),
+   **every element of its drawing meeting the scene's box is Gone for a
+   player — lit or not**: strokes, shapes, lines, arrows, drawn text, an
+   element of an unknown kind (fails closed); not a card, a token, a pin, an
+   edge, a fog item, an area (its own rule, item 3) nor a player's
+   annotation (Q13 as before; the room's check now judges a taken
+   annotation as the room will keep it, stamped with her account, so her
+   stroke in a lit part of a drawn scene is taken and one reaching into the
+   dark is refused as outside her sight). An element crossing the box
+   belongs to it (N-I2's border rule). With nothing covered, the drawing is
+   served as vectors and `table_fog_map` answers *whole*, as for a picture.
+
+   *Its map, as tiles* (`table_fog_tiles.rs`, `Source::Drawing`): the
+   scene's tiles lie in its frame's box, cut by the game master's window and
+   masked by the server exactly as a picture's (item 9's T11b, unchanged).
+   They are named by the **stamp the server reads of the drawing now** — the
+   frame's box and every live drawing element within 64 units of it, its
+   look without the per-edit noise (`version`, `versionNonce`, `updated`,
+   `index`), each element a 64-bit digest, the digests SHA-256 —, the room's
+   elements over the file's as for the squares. The window never computes
+   it: `table_fog_tiles` gives it as `hash` (with `picture` empty), the
+   upload must carry it, and tiles of any other stamp are never served. So
+   an edit inside the frame makes the old tiles stale at once: the players
+   see the scene covered there until his window cuts the drawing again —
+   never a thing he moved out of a lit room shown where it was (the
+   server's canary). The file and the room read one drawing alike (no
+   re-cut when a room closes). `FogMap` gains `drawn` (additive, absent:
+   false): a player's window draws a drawing's tiles with Excalidraw's dark
+   filter on a dark board, as the drawing itself is drawn, and Jogar no
+   longer says *Esta cena não tem imagem de mapa* over a drawing.
+
+   *The game master's window* (`drawnMap.ts`, `drawnRender.ts`,
+   `useDrawnMap.ts`): what is baked is only what a player would be served of
+   the drawing with no fog — Jogar's drawings (no card, token, pin, fog item
+   or tracing; nothing hidden, nor the bound text of a hidden shape), and
+   neither an area, a player's annotation, nor what is bound to or grouped
+   with a hidden card — rendered by Excalidraw's own `exportToCanvas`, the
+   frame as the export's frame (its exact box, no outline, no name), at
+   **two pixels a board unit** (fewer past 8,192 pixels a side), transparent,
+   light colours, and handed to the cutter (`cutPicture`, lossless). It
+   cuts when the server says the players need tiles (fog or vision), and
+   asks again once the drawing has been **still for 1.2 s** after an edit,
+   never per frame of a drag; a refusal because the drawing changed while it
+   was cut is not said (its newer signature asks again). Fog and vision are
+   offered on every scene; the fog bar's *Figura dos jogadores…* only on a
+   picture's. Obsidian sees a plain group (the keys under `verso`).
+
+   *Measured* (the standing rule). Core, release, the Mac (`scene_drawing_tests.rs`
+   `measured_drawn_scene`, a 2,000 × 1,500 frame of 4,000 walls and 400
+   rooms): the stamp first took **11.8 ms** (each element copied into sorted
+   JSON), then 6.5 ms streamed, then **2.5 ms** — each element streamed into
+   one buffer and digested with a 64-bit SipHash, the digests by SHA-256
+   (the Mac's `sha2` has no hardware path; SHA-256 over every element's
+   bytes was 4 ms of the 5); the projection's rule over every element first
+   3.1 ms, then **1.3 ms** (the shape made once for both tests, plain
+   lookups). Window, Chromium in Docker (4 CPUs, software rendering;
+   `e2e/board-drawn-scene.spec.mjs`, "measured"): a 2,000 × 1,500 dungeon
+   of 1,300 elements rendered in **83 ms** and cut into 257 tiles (688 KB)
+   in **300 ms**, encoding 229 of them. Nothing is written to the folder,
+   synced or kept in history for the drawing's map: its tiles are a cache
+   outside the folder, as a picture's. *Residual, said*: the per-element
+   digest is std's `DefaultHasher`, deterministic within a Rust release, so
+   a server built with another Rust may name the same drawing anew: the
+   players see a drawn scene covered until the game master's window cuts it
+   once more (a cache, never a leak).
+
+   *Canaries* (each seen failing, the rule turned off once): the server's
+   `tests_board_drawn_scene.rs` — Ana, who edits the board, and Bia, who only
+   sees it, are served no stroke of the drawing, not even the lit room's, on
+   the room's shadow, its base, `read_text`, `read_file_text` and
+   `sync_read`; her tiles hold no red pixel of the covered half; an edit
+   inside the frame makes her map *missing* at once and the upload of the
+   older stamp is refused (seen failing with the stamp blind to the
+   drawing); a player never uploads; with nothing covered the drawing is
+   served as before; her annotation in the lit half is taken and served
+   back. The core's `scene_drawing_tests.rs` (what is the drawing; a picture
+   scene unchanged; the stamp's stability and changes; the file and the room
+   alike; the idempotent projection). The end-to-end
+   `e2e-server/board-drawn-scene.spec.mjs` (a real server: his window cuts
+   by itself; her board and Jogar hold no red pixel, no element of the
+   drawing, nor `drawn` in the file she reads) and the harness's
+   `e2e/board-drawn-scene.spec.mjs` (the mark, fog offered, the tiles hold
+   the red room and never the hidden blue one; her board and Jogar at
+   1500 × 1000 and 390 × 844 paint the tiles' pixels on the screen).
+
+   *Chosen in the code*, `[PROPOSED]`, his to confirm (the memo's forks):
+   tiles only, outside the folder, over the candidate of a picture file
+   written into the folder and the drawn elements hidden (each edit would
+   rewrite a 1–5 MB picture into history and every device, the file's hide
+   would come after its first byte could be synced, and stale tiles could
+   not be told); the mark (not a missing map) as what makes a scene drawn;
+   every drawing element of a fogged drawn scene withheld, lit or not; the
+   drawing served as vectors while nothing is covered; two pixels a unit;
+   1.2 s of stillness before a new cut; the dark filter over a drawing's
+   tiles. *Not built*: the game master's "view as a player" fetches no
+   tiles (a drawn scene shows there without its drawing); a picture scene's
+   extra drawing is not baked into its tiles (still element by element,
+   Q13); a frame with a picture dropped in after it was made a scene is a
+   drawn scene until the dialog names the picture.
 
    **As built (tiles in parts, 2026-11-17).** The game master's window sent
    every tile of the test map (65, PNG) in one `table_fog_tiles_put` of
@@ -5047,7 +5176,7 @@ in its item; nothing here is decided until he answers):
 | 2 | **The painted fog's scope**: one per scene (the author's reading), or per player / party / token like sight **DECIDED 2026-11-17: one painted fog per scene, the same for every player** (the maintainer: *"todos recomendado"*); sight per token is T12's | item 8, Q4 | T11 |
 | 3 | **Q4's storage as read from his answer** (painted fog in the scene node, compacted; explored state on the server) — he wrote neither "A" nor "sugestão" **DECIDED 2026-11-17: as read** — painted fog in the scene node, compacted; the explored state on the server (1 bit per fine square, run-length compressed) | item 8, Q4 | T11 |
 | 4 | **What "Reset fog" restores**: fully covered, or back to how he prepared it **DECIDED 2026-11-17: back to how he prepared it** — the explored memory cleared, his painted fog kept | item 8, Q4 | T11 |
-| 5 | **The drawn-dungeon rule**: no fog on a drawn dungeon until its import writes one group per room (cost: 0120's importer, S–M) **DECIDED 2026-11-17: as proposed** — a drawn dungeon has no fog for now; to play with fog, import it as a picture (Watabou's two pictures) | item 8, Q13 | T11 |
+| 5 | **The drawn-dungeon rule**: no fog on a drawn dungeon until its import writes one group per room (cost: 0120's importer, S–M) **DECIDED 2026-11-17: as proposed** — a drawn dungeon has no fog for now; to play with fog, import it as a picture (Watabou's two pictures). **Reversed 2026-11-19 by the maintainer** (*"pq não posso transformar um quadro da ferramenta de quadro em uma cena? deveria ser possível"*; one map concept, the scene); **built 2026-11-20** ("As built: a drawn frame made a scene", item 9) | item 8, Q13 | T11 |
 | 6 | ~~Readers' "new things start hidden" mode: wanted or not~~ **decided 2026-11-16**: a toggle for the game master, built in T5 | item 6 | — |
 | 7 | **Q20's "nor translated"** and the record of which Atlas files a PR read | item 17 | the first PR that reads Atlas's source |
 | 8 | ~~The token maker's visuals~~ **Decided 2026-11-16**: as proposed (round crop, ring, a new file beside the note) | item 19 | T4b |
