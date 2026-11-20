@@ -34,6 +34,7 @@ import { viewerImage } from "./visionDraw";
 import { useFogUpload } from "./fogMapView";
 import { type Squares } from "./fogTiles";
 import { EDIT_ICO, EditBar, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
+import { railedNow } from "./railState";
 import { type FogShape, type FogStrings, fogStrings } from "./fogStrings";
 import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, sceneOf, withScene } from "./scene";
@@ -480,7 +481,8 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     if (e.key === "Escape") {
       e.preventDefault();
       if (poly.length) setPoly([]);
-      else onDone();
+      // On the rail Esc never leaves the mode (ADR 0124 item 6).
+      else if (!railedNow.on) onDone();
       return;
     }
     if (shape === "poly" && e.key === "Enter") {

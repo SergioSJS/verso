@@ -20,6 +20,7 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Chip, EditBar } from "./editBar";
+import { railedNow } from "./railState";
 import { type Pt } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { type BoardPoint, type Changed, type End, type TpSource, link, pairOf, pointNear, refusal, removePoint, sceneAtPoint, setShown, setWay, snapped, wayOf } from "./teleportEdit";
@@ -223,7 +224,8 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
       stop();
       if (u.pending) return cancel();
       if (u.picked) return setUi({ picked: null });
-      return onDone();
+      // On the rail Esc never leaves the mode (ADR 0124 item 6).
+      return railedNow.on ? undefined : onDone();
     }
     if (k.startsWith("Arrow")) {
       stop();

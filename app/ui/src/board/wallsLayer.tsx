@@ -20,6 +20,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { Ico } from "./vttUi";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Chip, EDIT_ICO, EditBar, MoreMenu, type SegItem, Segmented } from "./editBar";
+import { railedNow } from "./railState";
 import { type Box, type Grid, type Pt } from "./scene";
 import { BLOCKS, type Blocks, type Line, type Wall, type Walls, WALLS_MOST, add, describe, edit, endAt, make, remove, snapWall, stepWall, toggleDoor, wallAt, wallId } from "./walls";
 import type { ViewNow } from "./sceneDraw";
@@ -372,7 +373,8 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       stop();
       if (u.preview.length > 0) return finish();
       if (u.picked) return setUi({ picked: null, end: null });
-      return onDone();
+      // On the rail Esc never leaves the mode (ADR 0124 item 6).
+      return railedNow.on ? undefined : onDone();
     }
     if (scenesRef.current.length === 0) return;
     if (k.startsWith("Arrow")) {

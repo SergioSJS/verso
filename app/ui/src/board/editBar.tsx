@@ -12,10 +12,11 @@
 // sheet at the foot. What belongs to a picked piece is the editor's own
 // balloon beside it (`wallsLayer.tsx`), never this bar.
 
-import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BoardIcon } from "./tools";
 import { Ico } from "./vttUi";
 import { type IconName } from "../icons";
+import { Railed } from "./railState";
 
 /** The bar's icons (16 × 16 strokes, as `ICO` in `tools.tsx`). */
 export const EDIT_ICO = {
@@ -191,11 +192,15 @@ type BarProps = {
  *  layer under it does not paint or move for them. */
 export function EditBar({ icon, title, who, children, count, countTestId, status, more, doneLabel, doneTestId, onDone, hint, chips, ask }: BarProps): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
+  // On the mode rail (ADR 0124 item 4) the bar is the mode's sub-column,
+  // beside the rail, with no Concluir (leaving a mode is choosing another);
+  // its line of what to do now stays at the foot of the board.
+  const railed = useContext(Railed);
   // Docked under the board's own toolbar, wherever it ends.
   useLayoutEffect(() => {
     const el = box.current;
     const root = el?.closest(".excalidraw");
-    if (!el || !root) return;
+    if (!el || !root || railed) return;
     const place = (): void => {
       // The tools' island itself: the top row's left column grows with
       // Excalidraw's shape properties while something is selected.
@@ -206,7 +211,49 @@ export function EditBar({ icon, title, who, children, count, countTestId, status
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, []);
+  }, [railed]);
+  const line = ask ?? (
+    <div className="board-edit-hint">
+      <span className="board-edit-count is-phone">
+        {count}
+      </span>
+      <span className="board-edit-hint-text">{hint}</span>
+      {chips.map((c) => (
+        <button key={c.testId} type="button" className={`board-edit-chip${c.icon ? " has-icon" : ""}`} title={c.title} onClick={c.run} disabled={c.disabled} data-testid={c.testId}>
+          {c.icon && <Ico name={c.icon} />}
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+  if (railed)
+    return (
+      <>
+        <div className="board-edit is-railed" ref={box} role="toolbar" aria-orientation="vertical" aria-label={title} data-testid="board-rail-sub" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <div className="board-edit-bar">
+            <span className="board-edit-title">
+              <span className="icon">
+                <BoardIcon d={icon} />
+              </span>
+              <span className="board-edit-name">{title}</span>
+            </span>
+            {children}
+            <span className="board-edit-count" data-testid={countTestId}>
+              {count}
+            </span>
+            {status ? (
+              <span className="board-edit-status" data-testid="board-edit-status">
+                {status}
+              </span>
+            ) : null}
+            {more}
+          </div>
+        </div>
+        <div className="board-edit-foot" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {line}
+        </div>
+      </>
+    );
   return (
     <div className="board-edit" ref={box} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <div className="board-edit-bar">
@@ -240,20 +287,7 @@ export function EditBar({ icon, title, who, children, count, countTestId, status
           {doneLabel}
         </button>
       </div>
-      {ask ?? (
-        <div className="board-edit-hint">
-          <span className="board-edit-count is-phone">
-            {count}
-          </span>
-          <span className="board-edit-hint-text">{hint}</span>
-          {chips.map((c) => (
-            <button key={c.testId} type="button" className={`board-edit-chip${c.icon ? " has-icon" : ""}`} title={c.title} onClick={c.run} disabled={c.disabled} data-testid={c.testId}>
-              {c.icon && <Ico name={c.icon} />}
-              {c.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {line}
     </div>
   );
 }
