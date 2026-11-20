@@ -584,6 +584,19 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   (rooms: painted fog, vision, the game master's side), seen failing
   before. No contract change; **deploy the server first**: an old server
   keeps relaying the cursor.
+- **What is put on the board outside Desenho** `[PROPOSED]` (the
+  real-server QA's F14, 2026-11-20: a picture dropped in Tokens mode
+  arrived selected, with Excalidraw's transform handles and its panel of
+  properties, though Tokens mode is Excalidraw off): what a drop, a
+  pasted file or a picked picture puts on the board is selected only in
+  Desenho; in the other modes only the tokens among it are (their square
+  box), so a picture lands where it was dropped, unselected, and is
+  arranged in Desenho (`tokenSelection.ts newSelection`, from `view.tsx
+  add`). The mode is not changed by a drop. And while the grid aligner's
+  strip is open, Excalidraw's panel of the selection's properties steps
+  aside (`display: none`, as its bottom bar), which the strip lay over in
+  Desenho. Test: `e2e/board-drop-mode.spec.mjs` (painted pixels where the
+  panel was), seen failing before.
 - **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
   on the board); T as *target*; Space as *Pausar*; C, H, *Meu token* (R4);
   the scene chip's menu of item 10 (R3).

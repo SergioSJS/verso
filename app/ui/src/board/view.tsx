@@ -83,7 +83,7 @@ import {
   type Crop,
   type El
 } from "./model";
-import { markTokenSelection } from "./tokenSelection";
+import { markTokenSelection, newSelection } from "./tokenSelection";
 import { type BoardState, remeasureTargets, remoteScene, stateOver } from "./roomModel";
 import { relationKeyOk } from "./relation";
 import { InsertMenu, TopRightTools } from "./tools";
@@ -770,7 +770,7 @@ function Board({
     if (els.length === 0) return;
     a.updateScene({
       elements: [...a.getSceneElementsIncludingDeleted(), ...els],
-      appState: { selectedElementIds: Object.fromEntries(els.map((e) => [e.id, true])) } as never,
+      appState: { selectedElementIds: newSelection(els as unknown as El[], rail.on && rail.mode !== "draw") } as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
   };

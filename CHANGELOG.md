@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- With the mode rail, a picture dropped or pasted on the board outside **Drawing** lands unselected (no handles, no panel of properties); arrange it in **Drawing**. While the grid aligner's strip is open, Excalidraw's panel of properties steps aside instead of lying under it.
 - **Fixed:** a player's line *The game master needs to open this scene to prepare the map…* stays inside the view on a scene whose corner lies near the view's edge (a pasted copy); it ran off the right edge.
 - **Fixed (players could follow the game master's hand):** another person's live cursor and name, such as the game master's, no longer reach a player where she cannot see: under the fog, or outside her sight in a scene with vision. Elsewhere it shows as before; the game master still sees the players' cursors. Pings are unchanged. Update the server first.
 - **A pasted scene lands at the pointer**, in the same board or another, as any paste does, even over another scene; it was moved beside its source. **⌘D** still puts the duplicate beside the original.
