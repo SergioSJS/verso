@@ -35,7 +35,7 @@
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::board_fog::{Rect, place_of, rect_of, shape_of};
+use crate::board_fog::{Rect, Shape, place_of, rect_of, shape_of};
 
 /// What the stamp reads round the frame (board units): an element near its
 /// edge counts, so a change of one the window's bake may reach is never
@@ -84,22 +84,50 @@ fn raw_node(v: &Value) -> bool {
 /// (fails closed: withheld under a drawn scene's fog).
 #[must_use]
 pub fn is_drawing(v: &Value) -> bool {
-    v.pointer("/customData/canvas").is_none()
-        && !raw_node(v)
-        && !crate::board_fog::is_item(v)
-        && !crate::board_area::is_area(v)
-        && !crate::board_vision::is_annotation(v)
+    // Read with plain lookups, not paths: the stamp asks it of every
+    // element of the board. The same keys as `board_fog::is_item`,
+    // `board_area::is_area` and `board_vision::is_annotation` read on a
+    // drawn element (the tests hold them together).
+    let data = v.get("customData");
+    if data.and_then(|d| d.get("canvas")).is_some() || raw_node(v) {
+        return false;
+    }
+    let theirs = data.and_then(|d| d.get("verso"));
+    let own = v.get("verso");
+    let has =
+        |k: &str| theirs.and_then(|x| x.get(k)).is_some() || own.and_then(|x| x.get(k)).is_some();
+    let by = |x: Option<&Value>| {
+        x.and_then(|x| x.get(crate::canvas_keys::AUTHOR))
+            .is_some_and(|b| !b.is_null())
+    };
+    !has("fog") && theirs.and_then(|x| x.get("area")).is_none() && !by(theirs) && !by(own)
 }
 
-/// Whether the element's shape meets the box `r` (its border included: an
-/// element crossing it belongs to the scene, Q13's border rule). An element
-/// with no place meets every box (fails closed).
-fn meets(v: &Value, r: &Rect, margin: f64) -> bool {
-    let Some(shape) = shape_of(v) else {
+/// Whether the shape (its bounds) meets the box `r`, its border included: an
+/// element crossing it belongs to the scene (Q13's border rule). No shape (no
+/// place) meets every box (fails closed).
+fn meets(shape: Option<&Shape>, r: &Rect) -> bool {
+    let Some(shape) = shape else {
         return true;
     };
     let b = shape.bounds();
-    b[2] >= r[0] - margin && b[0] <= r[2] + margin && b[3] >= r[1] - margin && b[1] <= r[3] + margin
+    b[2] >= r[0] && b[0] <= r[2] && b[3] >= r[1] && b[1] <= r[3]
+}
+
+/// Whether the element may reach the box `r` grown by `margin`, read from
+/// its place alone (no shape made: the stamp reads every element of the
+/// board): a line's points lie within its width and height of its corner
+/// either way, so the box is that wide each side. No place: near (fails
+/// closed).
+fn near(v: &Value, r: &Rect, margin: f64) -> bool {
+    let Some(p) = place_of(v) else {
+        return true;
+    };
+    let (w, h) = (p[2].abs(), p[3].abs());
+    p[0] + w >= r[0] - margin
+        && p[0] - w <= r[2] + margin
+        && p[1] + h >= r[1] - margin
+        && p[1] - h <= r[3] + margin
 }
 
 /// Whether a player is not served the element `v` for a fogged drawn scene
@@ -107,28 +135,56 @@ fn meets(v: &Value, r: &Rect, margin: f64) -> bool {
 /// the box. She is served the drawing as masked tiles instead.
 #[must_use]
 pub fn withheld(v: &Value, rect: &Rect) -> bool {
-    !deleted(v) && is_drawing(v) && meets(v, rect, 0.0)
+    withheld_shaped(v, shape_of(v).as_ref(), rect)
 }
 
-/// An element as the stamp reads it: its keys sorted, but the noise.
-fn canonical(v: &Value) -> Value {
+/// [`withheld`] with the element's shape already made (the projection makes
+/// it once for every test of an element).
+#[must_use]
+pub fn withheld_shaped(v: &Value, shape: Option<&Shape>, rect: &Rect) -> bool {
+    !deleted(v) && is_drawing(v) && meets(shape, rect)
+}
+
+/// An element written for the stamp as it reads it: its keys in order, but
+/// the noise; a number in one form (40 and 40.0 alike). Written into one
+/// buffer and digested once per element, never copied as JSON (measured: a
+/// copy of each element cost 12 ms a stamp on a 4,400-element dungeon).
+fn feed(out: &mut Vec<u8>, v: &Value, top: bool) {
     match v {
         Value::Object(o) => {
             let mut keys: Vec<&String> = o.keys().collect();
-            keys.sort();
-            let mut out = serde_json::Map::new();
+            keys.sort_unstable();
+            out.push(b'{');
             for k in keys {
-                if NOISE.contains(&k.as_str()) {
+                if top && NOISE.contains(&k.as_str()) {
                     continue;
                 }
                 if let Some(x) = o.get(k) {
-                    out.insert(k.clone(), canonical(x));
+                    out.extend_from_slice(&k.len().to_le_bytes());
+                    out.extend_from_slice(k.as_bytes());
+                    feed(out, x, false);
                 }
             }
-            Value::Object(out)
+            out.push(b'}');
         }
-        Value::Array(a) => Value::Array(a.iter().map(canonical).collect()),
-        other => other.clone(),
+        Value::Array(a) => {
+            out.push(b'[');
+            for x in a {
+                feed(out, x, false);
+            }
+            out.push(b']');
+        }
+        Value::String(t) => {
+            out.push(b'"');
+            out.extend_from_slice(&t.len().to_le_bytes());
+            out.extend_from_slice(t.as_bytes());
+        }
+        Value::Number(n) => {
+            out.push(b'#');
+            out.extend_from_slice(&n.as_f64().unwrap_or(f64::NAN).to_bits().to_le_bytes());
+        }
+        Value::Bool(b) => out.push(if *b { b't' } else { b'f' }),
+        Value::Null => out.push(b'n'),
     }
 }
 
@@ -155,16 +211,26 @@ pub fn stamp<'a>(els: impl Iterator<Item = (&'a str, &'a Value)>, scene: &str) -
     }
     let p = frame?;
     let r = rect_of(p);
-    parts.retain(|(_, v)| meets(v, &r, STAMP_MARGIN));
+    parts.retain(|(_, v)| near(v, &r, STAMP_MARGIN));
     parts.sort_by(|a, b| a.0.cmp(b.0));
     let mut h = Sha256::new();
     h.update(FORM.as_bytes());
     h.update(format!("\0{:.3}\0{:.3}\0{:.3}\0{:.3}\0", r[0], r[1], r[2], r[3]).as_bytes());
+    let mut buf: Vec<u8> = Vec::with_capacity(1024);
     for (id, v) in parts {
-        h.update(id.as_bytes());
-        h.update([0]);
-        h.update(canonical(v).to_string().as_bytes());
-        h.update([0]);
+        buf.clear();
+        buf.extend_from_slice(&id.len().to_le_bytes());
+        buf.extend_from_slice(id.as_bytes());
+        feed(&mut buf, v, true);
+        // Each element by a fast 64-bit digest, the digests by SHA-256:
+        // SHA-256 over every element's bytes cost 4 ms of the 5 ms a stamp
+        // took on a 4,400-element dungeon (measured on the Mac, whose sha2
+        // has no hardware path). The stamp only tells one drawing from the
+        // next (the game master's own elements; a player's are not read),
+        // so a 64-bit digest an element is ample.
+        let mut one = std::hash::DefaultHasher::new();
+        std::hash::Hasher::write(&mut one, &buf);
+        h.update(std::hash::Hasher::finish(&one).to_le_bytes());
     }
     Some(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }

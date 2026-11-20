@@ -1229,19 +1229,20 @@ impl Fogs {
         if self.scenes.iter().any(|s| s.map.as_deref() == Some(id)) {
             return true;
         }
+        let node = v.pointer("/customData/canvas");
+        let edge = node.is_some_and(|n| n.get("fromNode").is_some() || n.get("toNode").is_some());
+        let shape = shape_of(v);
         // A drawn scene (marked, no map picture: its drawing is its map, the
         // maintainer's decision of 2026-11-19): every element of its drawing
         // is withheld, lit or not — she is served it as masked tiles.
-        if self
-            .scenes
-            .iter()
-            .any(|s| s.drawn && s.id != id && crate::scene_drawing::withheld(v, &s.rect))
-        {
+        if self.scenes.iter().any(|s| {
+            s.drawn
+                && s.id != id
+                && crate::scene_drawing::withheld_shaped(v, shape.as_ref(), &s.rect)
+        }) {
             return true;
         }
-        let node = v.pointer("/customData/canvas");
-        let edge = node.is_some_and(|n| n.get("fromNode").is_some() || n.get("toNode").is_some());
-        let Some(shape) = shape_of(v) else {
+        let Some(shape) = shape else {
             return !edge;
         };
         let token = crate::canvas_token::is_token_value(node.unwrap_or(v));

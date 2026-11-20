@@ -228,3 +228,73 @@ fn a_players_projection_of_a_drawn_scene_projected_again_is_itself() {
     );
     assert_eq!(crate::canvas_secret::project(&read), read);
 }
+
+/// The cost of the stamp and of the projection's rule on a large drawn
+/// dungeon: 4,000 walls drawn as lines and 400 rooms, in a 2,000 × 1,500
+/// frame (`cargo test --release -p verso-core --lib -- --ignored measured_drawn`).
+#[test]
+#[ignore = "a measurement: run in release"]
+fn measured_drawn_scene() {
+    use std::time::Instant;
+    let mut els: Vec<Value> = vec![frame(None, 2000.0)];
+    els[0]["height"] = json!(1500);
+    els[0]["customData"]["canvas"]["height"] = json!(1500);
+    for i in 0..4000_u32 {
+        let (x, y) = (f64::from(i % 80) * 25.0, f64::from(i / 80) * 30.0);
+        els.push(json!({ "id": format!("w{i}"), "type": "line", "x": x, "y": y, "width": 25, "height": 0,
+            "points": [[0, 0], [25, 0]], "strokeColor": "#1e1e1e", "strokeWidth": 2, "version": 3, "versionNonce": i, "seed": i }));
+    }
+    for i in 0..400_u32 {
+        els.push(rect(
+            &format!("r{i}"),
+            f64::from(i % 20) * 100.0,
+            f64::from(i / 20) * 75.0,
+        ));
+    }
+    let mut fog = cover_right();
+    fog["customData"]["verso"]["fog"]["op"] = json!(["rect", "cover", 1000, 0, 1000, 1500]);
+    els.push(fog);
+    let pairs: Vec<(&str, &Value)> = els
+        .iter()
+        .map(|e| (e["id"].as_str().unwrap_or(""), e))
+        .collect();
+    let t = Instant::now();
+    let rounds = 20;
+    let mut s = String::new();
+    for _ in 0..rounds {
+        s = stamp(pairs.iter().copied(), "s").unwrap_or_default();
+    }
+    let stamped = t.elapsed() / rounds;
+    let fogs = Fogs::of(pairs.iter().copied());
+    let t = Instant::now();
+    let hidden = pairs
+        .iter()
+        .filter(|(id, v)| fogs.hides(id, v, false))
+        .count();
+    let judged = t.elapsed();
+    println!(
+        "MEASURE drawn scene 2,000 × 1,500, {} elements: the stamp {stamped:?} ({}…), every element judged {judged:?} ({hidden} withheld)",
+        els.len(),
+        &s[..8]
+    );
+    assert_eq!(hidden, 4400);
+}
+
+#[test]
+fn the_drawing_is_read_as_the_fog_the_areas_and_the_annotations_read_it() {
+    let cases = [
+        rect("plain", 0.0, 0.0),
+        cover_right(),
+        json!({ "id": "f", "type": "rectangle", "x": 0, "y": 0, "verso": { "fog": {} } }),
+        json!({ "id": "a", "type": "ellipse", "x": 0, "y": 0, "customData": { "verso": { "area": { "of": "s" } } } }),
+        json!({ "id": "n", "type": "freedraw", "x": 0, "y": 0, "customData": { "verso": { "by": "ana" } } }),
+        json!({ "id": "o", "type": "freedraw", "x": 0, "y": 0, "verso": { "by": "ana" } }),
+        json!({ "id": "z", "type": "freedraw", "x": 0, "y": 0, "customData": { "verso": { "by": null } } }),
+    ];
+    for v in &cases {
+        let slow = !crate::board_fog::is_item(v)
+            && !crate::board_area::is_area(v)
+            && !crate::board_vision::is_annotation(v);
+        assert_eq!(is_drawing(v), slow, "{v}");
+    }
+}
