@@ -111,6 +111,22 @@ test("the rail off: the bar's switches in the rail's order", async ({ app, page 
   expect(toggles).toEqual(["board-scene-bar-fog-mode", "board-scene-bar-walls", "board-scene-bar-pause"]);
 });
 
+// The Mac review of 2026-11-20 (M5b): the switch turned in one window of
+// the app did not reach another; the settings do (their storage event).
+test("the rail's switch turned in another window is heard here", async ({ app, page }) => {
+  await furnish(app);
+  await page.evaluate(() => {
+    localStorage.removeItem("verso.board.rail");
+    window.dispatchEvent(new StorageEvent("storage", { key: "verso.board.rail", oldValue: "1", newValue: null }));
+  });
+  await expect(page.getByTestId("board-rail")).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.setItem("verso.board.rail", "1");
+    window.dispatchEvent(new StorageEvent("storage", { key: "verso.board.rail", oldValue: null, newValue: "1" }));
+  });
+  await expect(page.getByTestId("board-rail")).toBeVisible();
+});
+
 test("a player's bar: the chip with the scenes only, Desfazer and ⋯", async ({ app, page }) => {
   await furnish(app, { seat: "player", board: boardOf({ two: true }) });
   const got = await entries(page, "board-scene-bar-player");

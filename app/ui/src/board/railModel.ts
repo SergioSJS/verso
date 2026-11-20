@@ -183,7 +183,7 @@ export function phoneBar<T>(modes: readonly T[], fit: number): { row: T[]; rest:
 }
 
 /** The switch the rail grows behind (until step R7): this browser's. */
-const RAIL_KEY = "verso.board.rail";
+export const RAIL_KEY = "verso.board.rail";
 /** The mode this browser last used on a board, by the board's path. */
 const MODE_KEY = (path: string): string => `verso.board.rail.mode:${path}`;
 

@@ -12,7 +12,7 @@
 // table's layer, which draws the rail and its modes.
 
 import { createContext, useCallback, useEffect, useState } from "react";
-import { type ModeId, railOn, setRailOn } from "./railModel";
+import { type ModeId, RAIL_KEY, railOn, setRailOn } from "./railModel";
 
 export type RailState = {
   on: boolean;
@@ -24,7 +24,8 @@ export type RailState = {
   setHud: (id: string | null) => void;
 };
 
-/** Every board's rail hears the switch at once. */
+/** Every board's rail in this window hears the switch at once; the other
+ *  windows by the storage event. */
 const hear = new Set<(on: boolean) => void>();
 
 export function useRailState(): RailState {
@@ -33,7 +34,16 @@ export function useRailState(): RailState {
   const [hud, setHud] = useState<string | null>(null);
   useEffect(() => {
     hear.add(setOnState);
-    return () => void hear.delete(setOnState);
+    // Another window of the app turned it (its storage event), as the
+    // settings reach the other windows (QA of 2026-11-20, M5b).
+    const other = (e: StorageEvent): void => {
+      if (e.key === RAIL_KEY || e.key === null) setOnState(railOn());
+    };
+    addEventListener("storage", other);
+    return () => {
+      hear.delete(setOnState);
+      removeEventListener("storage", other);
+    };
   }, []);
   const setOn = useCallback((v: boolean): void => {
     setRailOn(v);
