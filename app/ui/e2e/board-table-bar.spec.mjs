@@ -200,7 +200,7 @@ test("with a table tool on, Excalidraw's selection tool no longer looks active: 
   await expect.poll(async () => (await looks()).sel).toBe(before.sel);
 });
 
-test("with each tool on, the wheel zooms the board about the pointer, alone or with Ctrl or ⌘, as Play does; with none, it pans", async ({ app, page }) => {
+test("with each tool on, the wheel zooms the board about the pointer, alone or with Ctrl or ⌘, as Play does; with none too, on a board that holds a scene", async ({ app, page }) => {
   await furnish(app);
   // What the browser sent (decided 2026-11-18, "como Figma": a trackpad's
   // two fingers pan; boardNav.ts `fromTrackpad`: a notch is a multiple of
@@ -221,12 +221,25 @@ test("with each tool on, the wheel zooms the board about the pointer, alone or w
     const v = await view(page);
     return { x: (mid.x - at.x) / v.zoom - v.x, y: (mid.y - at.y) / v.zoom - v.y };
   };
-  // No tool on: the wheel alone is Excalidraw's own, it moves the board and does not zoom.
+  // No tool on: on a board that holds a scene a mouse's notch zooms about
+  // the pointer too (950e196f, the gate of 2026-11-19 (d) I-D: "a roda do
+  // mouse deveria dar zoom"); a trackpad's two fingers pan. It panned here,
+  // Excalidraw's own wheel, before.
   await page.mouse.move(mid.x, mid.y);
   let was = await view(page);
-  await page.mouse.wheel(0, 120);
-  await expect.poll(async () => JSON.stringify(await view(page))).not.toBe(JSON.stringify(was));
-  expect((await view(page)).zoom).toBe(was.zoom);
+  {
+    const before = await under();
+    await page.mouse.wheel(0, 120);
+    if (await fromPad()) {
+      await expect.poll(async () => (await view(page)).y).toBeCloseTo(was.y - 120 / was.zoom, 1);
+      expect((await view(page)).zoom).toBe(was.zoom);
+    } else {
+      await expect.poll(async () => Math.sign((await view(page)).zoom - was.zoom)).toBe(-1);
+      const after = await under();
+      expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+      expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+    }
+  }
   // Each tool on (the real-server round of 2026-11-18: the wheel only panned there).
   for (const [tool, layer] of [["board-scene-bar-ruler", "board-ruler"], ["board-scene-bar-walls-edit", "board-walls"], ["board-scene-bar-fog", "board-fog"], ["board-scene-bar-teleports", "board-teleports"]]) {
     await page.getByTestId(tool).click();
