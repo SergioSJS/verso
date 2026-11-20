@@ -122,3 +122,28 @@ describe("the words", () => {
     assert.equal(en.tokenElsewhere("Cripta"), "Your token is in Cripta: here you only see what the game master shows.");
   });
 });
+
+describe("where a call lands (the maintainer, 2026-11-20: where the game master called)", () => {
+  const rect = [500, 400, 300, 200];
+  const mine = { kind: "token", box: { x: 210, y: 280, width: 70, height: 70 }, side: 70 };
+  const place = { kind: "rect", box: { x: 500, y: 400, width: 300, height: 200 } };
+  test("a call on the rail lands on his place, never on her token there", () => {
+    assert.deepEqual(m.landingOf({ called: true, rect }, true, mine), place);
+    assert.deepEqual(m.landingOf({ called: true, rect }, true, null), place);
+  });
+  test("a call that carries no place lands on her token, else the scene", () => {
+    assert.deepEqual(m.landingOf({ called: true, rect: null }, true, mine), mine);
+    assert.equal(m.landingOf({ called: true, rect: null }, true, null), null);
+  });
+  test("off the rail (Jogar) and for any other request, the tokens first, then the place", () => {
+    assert.deepEqual(m.landingOf({ called: true, rect }, false, mine), mine);
+    assert.deepEqual(m.landingOf({ called: false, rect }, true, mine), mine);
+    assert.deepEqual(m.landingOf({ called: false, rect }, true, null), place);
+  });
+  test("a scene is served when her copy of the board names it; a hidden one is not", () => {
+    const text = JSON.stringify({ nodes: [{ id: "cena", type: "group", label: "Cripta", verso: { scene: { version: 1 } } }] });
+    assert.equal(m.servedScene(text, "cena"), true);
+    assert.equal(m.servedScene(text, "zqcovil"), false);
+    assert.equal(m.servedScene("not json", "cena"), false);
+  });
+});

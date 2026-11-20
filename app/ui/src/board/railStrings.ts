@@ -97,6 +97,7 @@ const pt = {
   helpTouch: "Arraste o seu token para movê-lo. O botão Meu token, no fim do trilho, centra nele, e segurar o dedo parado no mapa marca um ponto para todos.",
   helpOk: "Entendi",
   callAsk: "O mestre está chamando você para uma cena",
+  callUnseen: "O mestre chamou você para uma cena que você não vê. Você ficou onde estava.",
   called: (n: number) => (n === 1 ? "Uma janela em outro lugar foi chamada." : `${n} janelas em outro lugar foram chamadas.`),
   callFailed: "Não foi possível chamar quem está em outro lugar.",
 };
@@ -163,6 +164,7 @@ const en: RailStrings = {
   helpTouch: "Drag your token to move it. The My token button, at the rail's end, centres on it, and holding a finger still on the map pings a spot for everyone.",
   helpOk: "Got it",
   callAsk: "The game master is calling you to a scene",
+  callUnseen: "The game master called you to a scene you do not see. You stayed where you were.",
   called: (n) => (n === 1 ? "One window elsewhere was called." : `${n} windows elsewhere were called.`),
   callFailed: "Those elsewhere could not be called.",
 };

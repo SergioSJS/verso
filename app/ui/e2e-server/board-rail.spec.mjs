@@ -159,11 +159,12 @@ test("the rail at a table: her drag on the board is judged, the pings reach only
 
 // ADR 0124 R4 (Juntar, decided 2026-11-19): "Trazer todos aqui" also calls
 // the players who are elsewhere. On another board, her window asks first
-// (Não and the seconds); with no answer it opens the board and lands on her
-// own token there, on the board, never in Jogar. Her scene chip lists only
+// (Não and the seconds); with no answer it opens the board and lands on the
+// place he called her to (the maintainer, 2026-11-20), on the board, never
+// in Jogar; a call to a scene she is not served is said and she stays. Her scene chip lists only
 // the scenes she is served (a visibility canary: the secret scene's name
 // never reaches her).
-test("Juntar: a player on another board is asked, then lands on her token; her chip lists only her scenes", async ({ browser, page: gm }, info) => {
+test("Juntar: a player on another board is asked, then lands where he called her; a scene she is not served keeps her; her chip lists only her scenes", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(180_000);
   const tag = `juntar-${info.project.name}`;
@@ -217,17 +218,45 @@ test("Juntar: a player on another board is asked, then lands on her token; her c
     await her.getByTestId("table-call-no").click();
     await her.waitForTimeout(6000);
     expect(await her.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "n1"))).toBe(true);
-    // Again, no answer: the scene's board opens, her token in view, not Jogar.
+    // Called to a scene she is not served (his view on the secret Zqcovil):
+    // told plainly, never asked, and she stays on the other board.
+    const centre = async (page, cx, cy, z) => {
+      const s = await page.evaluate(() => window.__VERSO_TEST__.board.getAppState());
+      await look(page, s.width / (2 * z) - cx, s.height / (2 * z) - cy, z);
+    };
+    await centre(gm, 1750, 350, 1);
+    await gm.waitForTimeout(800);
+    await gm.getByTestId("board-scene-bar-bring").click();
+    await expect(her.getByTestId("table-call-unseen")).toBeVisible({ timeout: 15_000 });
+    await expect(her.getByTestId("table-call-ask")).toHaveCount(0);
+    await her.waitForTimeout(6000);
+    expect(await her.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "n1"))).toBe(true);
+    expect(await heard(her)).not.toContain("zqcovil");
+    // Again, on a spot of the Cripta away from her token, no answer: the
+    // scene's board opens, not Jogar, her view centred on the place he
+    // called her to — not on her token (the maintainer, 2026-11-20).
+    await centre(gm, 560, 560, 2);
+    await gm.waitForTimeout(800);
     await gm.getByTestId("board-scene-bar-bring").click();
     await expect(her.getByTestId("table-call-ask")).toBeVisible({ timeout: 15_000 });
     await expect(her.getByTestId("table-call-ask")).toHaveCount(0, { timeout: 10_000 });
     await expect.poll(() => her.evaluate(() => window.__VERSO_TEST__.board?.getSceneElements().some((e) => e.id === "t-ana") ?? false), { timeout: 30_000 }).toBe(true);
     await expect(her.getByTestId("board-play")).toHaveCount(0);
     await expect.poll(async () => {
-      const t = await toPage(her, 245, 315);
-      const vp = her.viewportSize();
-      return t.x > 0 && t.y > 0 && t.x < vp.width && t.y < vp.height;
+      const s = await her.evaluate(() => window.__VERSO_TEST__.board.getAppState());
+      const z = s.zoom.value;
+      const mid = { x: s.width / (2 * z) - s.scrollX, y: s.height / (2 * z) - s.scrollY };
+      return Math.hypot(mid.x - 560, mid.y - 560) < 40;
     }, { timeout: 15_000 }).toBe(true);
+    // Her token's middle (245, 315) lies outside the board's view of her window.
+    const seen = await her.evaluate(() => {
+      const s = window.__VERSO_TEST__.board.getAppState();
+      const z = s.zoom.value;
+      const x = 245 + s.scrollX;
+      const y = 315 + s.scrollY;
+      return x >= 0 && y >= 0 && x <= s.width / z && y <= s.height / z;
+    });
+    expect(seen, "her token is not where he called her").toBe(false);
     expect(await heard(her)).not.toContain("zqcovil");
   } finally {
     for (const c of opened) await c.close().catch(() => {});

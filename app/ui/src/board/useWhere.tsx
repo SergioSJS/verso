@@ -28,7 +28,7 @@ import { type PlayScene, boxOf, tokensIn } from "./play";
 import { type Box } from "./scene";
 import { tokenNote } from "./token";
 import { type BoardHost, type PlayAt } from "./types";
-import { placeWords, roundBox, splitPlaces } from "./whereModel";
+import { landingOf, placeWords, roundBox, splitPlaces } from "./whereModel";
 import { type WhereStrings, whereStrings } from "../play/whereStrings";
 import { Ico } from "./vttUi";
 
@@ -135,10 +135,11 @@ export function useWhere({ host, scenes, elements, open: playing, looking = null
     let at: Land = null;
     if (sc) {
       const toks = tokensIn(els, sc);
-      if (r.focus === "mine") at = landOn(toks.filter((t) => deps.current.movable(t.el)).map((t) => boxOf(t.el)));
+      let named: Land = null;
+      if (r.focus === "mine") named = landOn(toks.filter((t) => deps.current.movable(t.el)).map((t) => boxOf(t.el)));
       else if (r.focus) {
         const who = r.focus.account;
-        at = landOn(
+        named = landOn(
           toks
             .filter((t) => {
               const note = tokenNote(t.node);
@@ -147,7 +148,8 @@ export function useWhere({ host, scenes, elements, open: playing, looking = null
             .map((t) => boxOf(t.el)),
         );
       }
-      if (!at && r.rect) at = { kind: "rect", box: { x: r.rect[0], y: r.rect[1], width: r.rect[2], height: r.rect[3] } };
+      // A call on the rail lands on the game master's place (2026-11-20).
+      at = landingOf(r, railed, named);
     }
     deps.current.land(sc ? sc.id : null, at);
     w.here(sc ? sc.id : null);

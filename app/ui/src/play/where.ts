@@ -23,9 +23,9 @@ import { noteState, tableFor } from "../campaign";
 import { openNote } from "../layout/spaces";
 import { fail } from "../errors";
 import type { BoardWhere, PlayAt } from "../board/types";
-import { scenesInCanvas } from "../board/whereModel";
+import { scenesInCanvas, servedScene } from "../board/whereModel";
 import { runsAt } from "./runs";
-import { askCall } from "./callAsk";
+import { askCall, callUnseen } from "./callAsk";
 import { railOn } from "../board/railModel";
 
 /** How long a request waits for its board to hold the scene. */
@@ -183,7 +183,8 @@ let heardSummon = false;
 const seen = new Set<string>();
 
 /** The game master's call, heard once per window: the board opens on its
- *  scene, the camera on her own token there (else the place he gave). */
+ *  scene, the camera on her own token there (else the place he gave); on
+ *  the mode rail, asked first, on the place he called her to (2026-11-20). */
 export function hearSummon(): void {
   if (heardSummon) return;
   heardSummon = true;
@@ -196,8 +197,13 @@ export function hearSummon(): void {
     const back = current && !(current.board === s.board && current.scene === s.scene) ? { ...current } : null;
     const go = (): void => requestPlay({ board: s.board, scene: s.scene, focus: "mine", rect, called: true, back });
     // On the mode rail she is asked first (Juntar, ADR 0124); off it, Jogar's call as before.
-    if (railOn()) askCall(go);
-    else go();
+    if (!railOn()) return go();
+    // A scene she is not served on that board (her own copy of it, as the
+    // server serves it) is never opened: she is told plainly and stays.
+    void commands.readText(s.board).then((r) => {
+      if (r.status === "ok" && servedScene(r.data.text, s.scene)) askCall(go);
+      else callUnseen();
+    });
   });
 }
 

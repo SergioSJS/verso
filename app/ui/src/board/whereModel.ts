@@ -94,3 +94,21 @@ export function whereEntries<N extends { id: string }>(here: readonly N[], elsew
     ...(elsewhere.length > 0 ? [{ kind: "head" as const, part: "elsewhere" as const }, ...elsewhere.map((n) => ({ kind: "name" as const, part: "elsewhere" as const, n }))] : []),
   ];
 }
+
+type Rect4 = readonly [number, number, number, number];
+type Spot = { x: number; y: number; width: number; height: number };
+
+/** Where a request lands on a board (the maintainer, 2026-11-20: "move
+ *  her to WHERE THE GM CALLED"): a call on the mode rail that carries the
+ *  game master's place lands on that place, whatever tokens she has there;
+ *  any other request on the tokens it names (`tokens`, hers or a player's),
+ *  else on the place it carries, else on the scene (null). */
+export function landingOf<T>(r: { called: boolean; rect: Rect4 | null }, railed: boolean, tokens: T | null): { kind: "rect"; box: Spot } | T | null {
+  const rect = r.rect ? { kind: "rect" as const, box: { x: r.rect[0], y: r.rect[1], width: r.rect[2], height: r.rect[3] } } : null;
+  if (r.called && railed && rect) return rect;
+  return tokens ?? rect;
+}
+
+/** Whether a call's scene is one she is served on that board, from her own
+ *  copy of its file (`scenesInCanvas`): only then does her window go. */
+export const servedScene = (text: string, scene: string): boolean => scenesInCanvas(text).has(scene);

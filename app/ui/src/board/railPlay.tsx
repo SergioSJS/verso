@@ -7,7 +7,8 @@
 //
 // - She lands on the board with the camera on her own token (`landCam`:
 //   her tokens' box grown by four cells, the token 36–96 px across), once
-//   per board shown; a scene she is called to lands her the same way.
+//   per board shown. A call lands her on the place the game master called
+//   her to (2026-11-20), centred; with no place, on her token there.
 // - *Meu token* (H; Alt+H in Desenho): the foot of her rail, after a
 //   divider, hidden while she has no token on this board; it glides to her
 //   token in the scene in view (else her first), at least 44 px across.
@@ -172,19 +173,45 @@ export function useRailPlay(d: Deps): {
     else d.host.status(rs.noSheet);
   };
 
-  const landOn = (id: string, at: Land): void => {
-    const sc = scenes.find((x) => x.id === id);
+  // A call's (or a "go there"'s) landing, kept until the board can take it:
+  // a board just opened may not know its size yet when the call arrives.
+  const toLand = useRef<{ id: string; at: Land; first: boolean; since: number } | null>(null);
+  const [landTries, setLandTries] = useState(0);
+  const tryLand = (): boolean => {
+    const want = toLand.current;
+    if (!want) return true;
+    const sc = scenes.find((x) => x.id === want.id);
     const s = size();
-    if (!sc || !s) return;
+    if (!sc || !s) return false;
+    toLand.current = null;
     let to: Cam | null = null;
-    if (at?.kind === "token") to = landCam(at.box, at.side, sc.grid?.size ?? at.side, sc.box, s.w, s.h);
+    if (want.at?.kind === "token") to = landCam(want.at.box, want.at.side, sc.grid?.size ?? want.at.side, sc.box, s.w, s.h);
+    // The place the game master called her to, centred (2026-11-20: "where
+    // the GM called", not her token there).
+    else if (want.at?.kind === "rect") to = fitRect(want.at.box, s.w, s.h, 0.03);
     else {
       const own = player ? mineIn(sc) : [];
-      to = own.length > 0 ? landing(sc, own) : null;
-      if (!to) to = fitRect(at?.kind === "rect" ? at.box : sc.box, s.w, s.h, 0.03);
+      to = (own.length > 0 ? landing(sc, own) : null) ?? fitRect(sc.box, s.w, s.h, 0.03);
     }
-    d.move(to, true);
+    // On a board just opened it is at once, as her first landing is.
+    d.move(to, !want.first);
+    return true;
   };
+  const landOn = (id: string, at: Land): void => {
+    // This board's landing: her own first landing, whose effect may run
+    // just after, never undoes it.
+    const first = landed.current === null || landed.current < 0;
+    if (d.on && player) landed.current = performance.now();
+    toLand.current = { id, at, first, since: performance.now() };
+    if (!tryLand()) setLandTries((n) => n + 1);
+  };
+  useEffect(() => {
+    const want = toLand.current;
+    if (!want || tryLand()) return;
+    if (performance.now() - want.since > LAND_WAIT_MS) return void (toLand.current = null);
+    const t = window.setTimeout(() => setLandTries((n) => n + 1), 100);
+    return () => window.clearTimeout(t);
+  }, [landTries, scenes]);
 
   // Her lines: no token in the scene in view; the first help.
   const [help, setHelp] = useState(() => !helpSeen());

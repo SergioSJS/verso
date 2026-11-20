@@ -24,6 +24,20 @@ function close(): void {
   open = null;
 }
 
+/** A call to a scene she is not served: said plainly, and she stays. */
+export function callUnseen(): void {
+  close();
+  const rs = railStrings(LANG);
+  ui.status.textContent = rs.callUnseen;
+  const el = h("div", "board-bring-note is-on table-call-ask", rs.callUnseen);
+  el.dataset["testid"] = "table-call-unseen";
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-live", "polite");
+  document.body.append(el);
+  const timer = window.setTimeout(close, 6000);
+  open = { el, timer };
+}
+
 /** Ask her, then `go` unless she says Não within 5 s. */
 export function askCall(go: () => void): void {
   close();
