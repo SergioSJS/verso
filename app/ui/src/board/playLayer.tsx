@@ -779,7 +779,12 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         title={ps.title(shown.name)}
         scenes={scenesShort}
         scene={shown.id}
-        onScene={(id) => openScene(id)}
+        onScene={(id) => {
+          openScene(id);
+          // Another scene from Jogar's chip: fitted, never the board's view
+          // left behind on the last one (the Mac review of 2026-11-20, M3).
+          if (id !== shown.id) from.current = null;
+        }}
         testId="board-play-bar"
         className={playerClass}
         sheet={phone}

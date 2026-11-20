@@ -87,6 +87,35 @@ const PEOPLE = [
 ];
 const calls = (page) => page.evaluate(() => window.__harness.where.calls.map((c) => ({ board: c.board, scene: c.scene, who: c.who, rect: c.rect !== null })));
 
+// The Mac review of 2026-11-20 (M3): in Jogar, another scene chosen in the
+// chip kept the view on the last one, a sliver of the new one at its edge:
+// Jogar opened on the board's own view (left under it) when that view met
+// the scene. From the chip the scene is fitted.
+test("Jogar's chip: another scene is shown whole, whatever the board's view under Jogar", async ({ app, page }) => {
+  await furnish(app, "?vault=empty&table=owner");
+  await openBoard(app, "Cena");
+  await page.getByTestId("board-scene-bar-play").click();
+  await expect(page.getByTestId("board-play-bar")).toBeVisible();
+  await pickScene(page, "cripta");
+  // The board under Jogar looking between the two scenes (it meets the Torre's left edge).
+  await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    const st = a.getAppState();
+    a.updateScene({ appState: { zoom: { value: st.width / 1600 }, scrollX: -1000, scrollY: 0 } });
+  });
+  await pickScene(page, "torre");
+  await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
+  const middleX = async () => {
+    const st = page.getByTestId("board-play-stage");
+    const z = Number(await st.getAttribute("data-zoom"));
+    const [sx] = (await st.getAttribute("data-scroll")).split(",").map(Number);
+    const box = await st.boundingBox();
+    return box.width / (2 * z) - sx;
+  };
+  await expect.poll(middleX, { timeout: 5000 }).toBeGreaterThan(2400);
+  expect(await middleX()).toBeLessThan(3000);
+});
+
 // The Windows round of 2026-11-19: the scene's menu in Jogar's bar was the
 // system's bare select ("Torre"), unlike every other control of the bar. It
 // is the bar's own chip and menu, as ⋯ is, first in the bar on every size,
