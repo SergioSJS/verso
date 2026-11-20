@@ -46,6 +46,11 @@ import { guardedOf, useMapGuard } from "./mapPicture";
 import { Ico } from "./vttUi";
 import { PLAYERS } from "./fog";
 import { MAC } from "../platform";
+import { type RailState } from "./railState";
+import { useRail } from "./railLayer";
+import { railStrings } from "./railStrings";
+import { askLeft, PING } from "./ping";
+import { type MenuItem } from "./barModel";
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -67,6 +72,8 @@ type Deps = {
   panelFor?: (id: string, extra?: PanelExtra) => JSX.Element | null;
   /** The board's view as it moves: the bar names the scene nearest its middle. */
   watch?: Watch;
+  /** The mode rail's state (ADR 0124), the board's. */
+  rail?: RailState | undefined;
 };
 
 /** This page is the player window (ADR 0121 T7b'): the lens's page opened for
@@ -100,7 +107,7 @@ function boardCamera(rect: { x: number; y: number; width: number; height: number
   return { zoom, scrollX: w / (2 * zoom) - (rect.x + rect.width / 2), scrollY: h / (2 * zoom) - (rect.y + rect.height / 2) };
 }
 
-export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched, sp, panelFor, watch }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[]; playing: boolean; bar: JSX.Element | null } {
+export function usePlay({ api, host, writable, selected, elements, tick, live, phone, container, touched, sp, panelFor, watch, rail }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; verbs: () => BoardVerb[]; playing: boolean; bar: JSX.Element | null; layer: JSX.Element | null } {
   const ps: PlayStrings = useMemo(() => playStrings(host.lang), [host.lang]);
   const windowed = useMemo(windowedAs, []);
   // The player window is never the game master's: whatever the board holds, a hidden thing is not drawn.
@@ -260,9 +267,31 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     host.status(ps.brought);
   };
 
+  // "Trazer todos aqui" on the rail (ADR 0124, Juntar decided 2026-11-19):
+  // a player's window asks first, and moves after 5 s with no "Não"; the
+  // player window (the TV) always follows, with no question.
+  const [asking, setAsking] = useState<{ who: string; started: number; go: () => void; left: number } | null>(null);
+  useEffect(() => {
+    if (!asking) return;
+    const t = window.setInterval(() => {
+      const left = askLeft(asking.started, performance.now());
+      if (left > 0) return setAsking((a) => (a && a.left !== left ? { ...a, left } : a));
+      window.clearInterval(t);
+      setAsking(null);
+      asking.go();
+    }, 200);
+    return () => window.clearInterval(t);
+  }, [asking?.started]);
   // What a viewer does when the game master brings everyone to `rect`.
-  const arrive = (rect: { x: number; y: number; width: number; height: number }): void => {
+  const arrive = (rect: { x: number; y: number; width: number; height: number }, who = ""): void => {
     if (windowed && scenesRef.current.length === 0) return;
+    if (rail?.on && !windowed && !master) {
+      setAsking({ who, started: performance.now(), left: PING.askMs / 1000, go: () => arriveNow(rect) });
+      return;
+    }
+    arriveNow(rect);
+  };
+  const arriveNow = (rect: { x: number; y: number; width: number; height: number }): void => {
     if (!before.current) {
       const id = openRef.current;
       before.current = id && camRef.current ? { kind: "play", scene: id, cam: camRef.current } : { kind: "board", scene: null, cam: boardCam() };
@@ -321,7 +350,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         const b = p.bring;
         if (!b || seen.get(id) === b.n) continue;
         seen.set(id, b.n);
-        arriveRef.current({ x: b.rect[0], y: b.rect[1], width: b.rect[2], height: b.rect[3] });
+        arriveRef.current({ x: b.rect[0], y: b.rect[1], width: b.rect[2], height: b.rect[3] }, p.username);
       }
     });
   }, [host.room]);
@@ -415,7 +444,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const wh = useWhere({ host, scenes, elements, open: shown?.id ?? null, looking, master, windowed: windowed !== null, movable: mv.movable, land: landAt, view: playView, container });
   const player = !windowed && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true;
   useEffect(() => {
-    if (!player || left.current || open || scenes.length === 0 || wh.waiting()) return;
+    // On the mode rail she lands on the board, in Tokens mode (ADR 0124 item 6).
+    if (!player || left.current || open || scenes.length === 0 || wh.waiting() || rail?.on) return;
     const mine = scenes.find((sc) => tokensIn(elements, sc).some((t) => mv.movable(t.el)));
     left.current = true;
     openScene((mine ?? scenes[0])?.id);
@@ -647,6 +677,31 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     const ex = container?.current?.querySelector<HTMLElement>(".excalidraw");
     ex?.dispatchEvent(new KeyboardEvent("keydown", { key: redo ? "Z" : "z", code: "KeyZ", shiftKey: redo, metaKey: MAC, ctrlKey: !MAC, bubbles: true, cancelable: true }));
   };
+  // The mode rail (ADR 0124): its modes, Tokens mode and the ping over the
+  // board; Jogar stays, behind ⋯, until step R7.
+  const rs = railStrings(host.lang);
+  const bringTo = canBring
+    ? (r: Box): void => {
+        host.room?.bring([r.x, r.y, r.width, r.height]);
+        host.status(ps.brought);
+      }
+    : undefined;
+  const boardAddToken = master
+    ? (sc: PlayScene): void => {
+        const v = live.current;
+        if (v && v.width > 0) addTokenFromPicker({ api, host, ps, touched, focus: () => container?.current?.querySelector<HTMLElement>(".board-tokens-mode")?.focus({ preventScroll: true }) }, sc, { scrollX: v.scrollX, scrollY: v.scrollY, zoom: v.zoom }, v.width, v.height);
+      }
+    : undefined;
+  const railed = useRail({ rail: rail ?? NO_RAIL, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: windowed !== null || shown !== undefined, sp, mv, bringTo, addToken: boardAddToken });
+  const railOn = rail?.on === true;
+  const railItems = (id: string): MenuItem[] =>
+    rail
+      ? [
+          ...(railOn && master && sp ? [{ id: "rail-scene", icon: "gear" as const, label: ps.grid, desc: ps.gridTitle, run: () => sp.settings(id), testId: "board-scene-bar-settings" }] : []),
+          ...(railOn ? [{ id: "rail-play", d: ICO.resume, label: rs.playOld, desc: ps.openDesc, run: () => openScene(id), testId: "board-scene-bar-play" }] : []),
+          { id: "rail-switch", icon: "panelRight" as const, label: rs.switchOn, desc: rs.switchTitle, run: () => rail.setOn(!railOn), pressed: railOn, testId: "board-rail-switch" },
+        ]
+      : [];
   let bar: JSX.Element | null = null;
   if (shown && !windowed) {
     const b = sp?.bar(shown.id);
@@ -686,7 +741,32 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   } else if (barScene && !windowed && sp) {
     const b = sp.bar(barScene.id);
     const ss = b.ss;
-    bar = (
+    bar = railOn ? (
+      // On the rail (ADR 0124 item 5): the scene chip, the where line, the
+      // switches, then Desfazer · Trazer todos aqui · Janela do jogador · ⋯.
+      <PlayBar
+        ps={ps}
+        mode="prepare"
+        title={ps.title(barScene.name)}
+        scenes={scenesShort}
+        scene={barScene.id}
+        onScene={toScene}
+        testId={b.runs ? "board-scene-bar" : "board-scene-bar-player"}
+        className={`is-railed${b.runs ? "" : " is-player"}`}
+        railed
+        sheet={phone}
+        undo={{ label: mv.ms.undo, title: master ? mv.ms.undoMasterTitle : mv.ms.undoTitle, run: () => undo.run(false), off: !undo.can.undo }}
+        seen={b.runs ? wallsSeen(b.seen) : undefined}
+        fogMode={b.runs && sp.seeing.fogMode ? sp.seeing.fogMode : undefined}
+        pause={pauseOf(barScene)}
+        bring={b.runs && bringTo ? { label: rs.bring, title: rs.bringTitle, run: bring } : undefined}
+        window={b.runs ? window_?.("board-scene-bar-window") : undefined}
+        visionOn={b.runs ? visionOnOf(barScene) : undefined}
+        fogAll={b.runs && master ? fogAll(barScene.id) : undefined}
+        where={b.runs ? (wh.line ?? undefined) : undefined}
+        extra={railItems(barScene.id)}
+      />
+    ) : (
       <PlayBar
         ps={ps}
         mode="prepare"
@@ -697,6 +777,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         testId={b.runs ? "board-scene-bar" : "board-scene-bar-player"}
         className={b.runs ? undefined : "is-player"}
         sheet={phone}
+        extra={railItems(barScene.id)}
         modes={{ ...modes, play: modes.play(barScene.id) }}
         ruler={b.ruler ? { label: ss.ruler, title: ss.rulerTitle, on: b.ruler.on, run: b.ruler.toggle } : undefined}
         walls={b.runs && b.walls ? { label: ss.barWalls, title: ss.barWallsTitle, on: b.walls.on, run: b.walls.toggle } : undefined}
@@ -778,6 +859,24 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       {guard.box}
       {wh.notice}
       {followNote}
+      {asking && (
+        <div className="board-bring-note is-on board-bring-ask" data-testid="board-bring-ask">
+          <span role="status" aria-live="polite">
+            {rs.bringAsk(asking.who)}
+          </span>
+          <button
+            type="button"
+            title={rs.bringNoTitle}
+            onClick={() => {
+              setAsking(null);
+              host.status(rs.bringStayed);
+            }}
+            data-testid="board-bring-no"
+          >
+            {rs.bringNo} <span className="board-bring-left" data-testid="board-bring-left">{rs.bringLeft(asking.left)}</span>
+          </button>
+        </div>
+      )}
       <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
         <span role="status" aria-live="polite" data-testid="board-bring-said">
           {moved ? ps.moved : ""}
@@ -796,5 +895,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       </div>
     </>
   );
-  return { tools, dialog, panel, verbs, playing: shown !== undefined, bar };
+  return { tools, dialog, panel, verbs, playing: shown !== undefined, bar, layer: railed.layer };
 }
+
+/** No rail (a board without the board's own state, as in a test). */
+const NO_RAIL: RailState = { on: false, setOn: () => undefined, mode: "tokens", setMode: () => undefined, hud: null, setHud: () => undefined };

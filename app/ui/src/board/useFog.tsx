@@ -33,7 +33,8 @@ import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
 import { useFogUpload } from "./fogMapView";
 import { type Squares } from "./fogTiles";
-import { EDIT_ICO, EditBar, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
+import { EDIT_ICO, EditBar, EditChoice, EditRange, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
+import { railedNow } from "./railState";
 import { type FogShape, type FogStrings, fogStrings } from "./fogStrings";
 import { type El, nodeData } from "./model";
 import { type Box, type Grid, type Pt, type Scene, cellAt, cellLabel, cornersOf, firstCell, sceneOf, withScene } from "./scene";
@@ -480,7 +481,8 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     if (e.key === "Escape") {
       e.preventDefault();
       if (poly.length) setPoly([]);
-      else onDone();
+      // On the rail Esc never leaves the mode (ADR 0124 item 6).
+      else if (!railedNow.on) onDone();
       return;
     }
     if (shape === "poly" && e.key === "Enter") {
@@ -618,22 +620,10 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
         chips={chips}
         ask={askBox ?? more2?.ask ?? null}
       >
-        {scenes.length > 1 && (
-          <select className="board-edit-select" value={scene?.id ?? ""} onChange={(e) => setTarget(e.target.value)} aria-label={fs.group} data-testid="board-fog-scene">
-            {scenes.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        )}
+        {scenes.length > 1 && <EditChoice label={fs.group} value={scene?.id ?? ""} options={scenes} onPick={setTarget} testId="board-fog-scene" d={ICO.map} />}
         <Segmented label={fs.sense} items={senses} value={sense} onPick={setSense} className="board-edit-sense" />
         <Segmented label={fs.shape} items={shapes} value={shape} onPick={(x) => (setShape(x), setPoly([]), root.current?.focus({ preventScroll: true }))} className="board-edit-shapes" />
-        {shape === "brush" && (
-          <label className="board-edit-size" title={fs.size}>
-            <input type="range" min={8} max={200} step={4} value={size} aria-label={fs.size} onChange={(e) => setSize(Number(e.target.value))} data-testid="board-fog-size" />
-          </label>
-        )}
+        {shape === "brush" && <EditRange label={fs.size} value={size} min={8} max={200} step={4} onChange={setSize} testId="board-fog-size" />}
       </EditBar>
     </div>
   );

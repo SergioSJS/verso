@@ -541,6 +541,8 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     const ours = (t: EventTarget | null): boolean => t instanceof Node && (el.contains(t) || (t instanceof Element && t.closest(".board-token-hud") !== null && t.closest('.board-play, [role="menu"]') === null));
     const onKey = (e: KeyboardEvent): void => {
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !ours(e.target)) return;
+      // The mode rail's and a tool's own arrows (roving focus, ADR 0124) are theirs.
+      if (e.target instanceof Element && e.target.closest(".board-rail, .board-sub, .board-edit") !== null) return;
       const a = api.current;
       const st = a?.getAppState();
       if (!a || !st || st.editingTextElement || st.newElement) return;

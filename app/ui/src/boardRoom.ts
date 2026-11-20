@@ -24,6 +24,7 @@ import { type CollabHandlers, fromB64, joinRoom, REMOTE, RoomSession, roomSide, 
 import { backgroundOf, type CanvasDoc, type El, parseCanvas } from "./board/model";
 import type { BoardPane, BoardPerson as Person, BoardRoomLink } from "./board/types";
 import { type Bring, bringOf } from "./board/play";
+import { PING, type Ping, pingOf } from "./board/ping";
 import { type Ruler, rulerOf } from "./board/ruler";
 import { canvasOf, changedElements, entryKey, Layouts, mergeScene, outrankedKeys, parseKey, type Rank, rankOf, resolve, sameSubstance, sendable, unsent } from "./board/roomModel";
 import { nodeData } from "./board/model";
@@ -760,6 +761,15 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   }
   private bringTimer: number | undefined;
 
+  /** A ping (ADR 0124): a point of a scene and a number, put down again
+   *  after a moment, so a window that comes later sees no old one. */
+  ping(scene: string, at: [number, number]): void {
+    window.clearTimeout(this.pingTimer);
+    this.awareness.setLocalStateField("ping", { scene, at, n: Date.now() } satisfies Ping);
+    this.pingTimer = window.setTimeout(() => this.awareness.setLocalStateField("ping", null), PING.presenceMs);
+  }
+  private pingTimer: number | undefined;
+
   watchPeople(cb: () => void): () => void {
     this.peopleWatchers.add(cb);
     return () => void this.peopleWatchers.delete(cb);
@@ -776,7 +786,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     const out = new Map<string, Person>();
     for (const [id, state] of this.awareness.getStates()) {
       if (id === this.doc.clientID) continue;
-      const s = state as { user?: { name?: string; color?: string; colorLight?: string }; pointer?: Person["pointer"]; button?: "up" | "down"; selected?: string[]; ruler?: unknown; bring?: unknown };
+      const s = state as { user?: { name?: string; color?: string; colorLight?: string }; pointer?: Person["pointer"]; button?: "up" | "down"; selected?: string[]; ruler?: unknown; bring?: unknown; ping?: unknown };
       const name = s.user?.name;
       if (!name) continue;
       const stroke = s.user?.color ?? "#b5651d";
@@ -787,6 +797,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       if (ruler) person.ruler = ruler;
       const bring = bringOf(s.bring);
       if (bring) person.bring = bring;
+      const ping = pingOf(s.ping);
+      if (ping) person.ping = ping;
       if (Array.isArray(s.selected)) person.selectedElementIds = Object.fromEntries(s.selected.filter((x) => typeof x === "string").map((x) => [x, true] as const));
       out.set(String(id), person);
     }
@@ -810,6 +822,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     window.clearTimeout(this.pointerTimer);
     window.clearTimeout(this.rulerTimer);
     window.clearTimeout(this.bringTimer);
+    window.clearTimeout(this.pingTimer);
     this.panes.clear();
     super.leave();
   }

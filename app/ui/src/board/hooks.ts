@@ -208,6 +208,8 @@ export type BoardPreview = {
 
 const PRESS_MS = 450;
 const STILL_PX = 8;
+/** The board's own controls, over the cards. */
+const CONTROLS = ".board-rail, .board-sub, .board-edit, .board-edit-foot, .board-edit-balloon, .board-token-hud, [role='menu']";
 
 export function useCardPreview(canvas: RefObject<HTMLDivElement | null>, preview: BoardPreview | undefined): void {
   useEffect(() => {
@@ -231,12 +233,16 @@ export function useCardPreview(canvas: RefObject<HTMLDivElement | null>, preview
     };
     const move = (e: PointerEvent): void => {
       if (e.pointerType === "touch") return;
-      preview.at(e.buttons ? null : nameAt(e.clientX, e.clientY), e.clientX, e.clientY, e.metaKey || e.ctrlKey);
+      // Over the board's own controls (the mode rail, a tool's sub-rail, its
+      // bar or pop-out) no card under them is named: a card's preview would
+      // stand over the button and take its click.
+      const over = e.target instanceof Element && e.target.closest(CONTROLS) !== null;
+      preview.at(e.buttons || over ? null : nameAt(e.clientX, e.clientY), e.clientX, e.clientY, e.metaKey || e.ctrlKey);
     };
     const leave = (e: PointerEvent): void => preview.at(null, e.clientX, e.clientY, false);
     let held: { id: number; x: number; y: number; timer: number } | null = null;
     const down = (e: PointerEvent): void => {
-      if (e.pointerType !== "touch" || !e.isPrimary) return;
+      if (e.pointerType !== "touch" || !e.isPrimary || (e.target instanceof Element && e.target.closest(CONTROLS) !== null)) return;
       const el = nameAt(e.clientX, e.clientY);
       if (!el) return;
       const x = e.clientX;
@@ -291,8 +297,10 @@ export function useCardButtons(canvas: RefObject<HTMLDivElement | null>): void {
       }
       return null;
     };
+    /** On the board's own controls (the rail, a sub-rail): theirs, never a card's under them. */
+    const ours = (e: PointerEvent): boolean => e.target instanceof Element && e.target.closest(CONTROLS) !== null;
     const down = (e: PointerEvent): void => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || ours(e)) return;
       const b = buttonAt(e.clientX, e.clientY);
       if (!b) return;
       pressed = b;
@@ -314,7 +322,7 @@ export function useCardButtons(canvas: RefObject<HTMLDivElement | null>): void {
         slide(pressed, e.clientX, "input");
         return;
       }
-      const b = e.buttons ? null : buttonAt(e.clientX, e.clientY);
+      const b = e.buttons || ours(e) ? null : buttonAt(e.clientX, e.clientY);
       if (b === hover) return;
       hover?.classList.remove("is-hover");
       b?.classList.add("is-hover");

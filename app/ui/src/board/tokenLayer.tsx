@@ -79,6 +79,10 @@ type Deps = {
   /** The board's canvas element (`.board-canvas`): its history, for the
    *  one step "Tornar token" and its dialog make. */
   container?: RefObject<HTMLDivElement | null> | undefined;
+  /** In the rail's Tokens mode (ADR 0124) a left click selects and only a
+   *  right click opens the token's floating buttons: the token they are
+   *  open for (null: none). Undefined: they open with the selection. */
+  hud?: string | null | undefined;
 };
 
 /** A card just made a token by "Tornar token", until its dialog closes:
@@ -90,7 +94,7 @@ type Fresh = { id: string; was: Record<string, unknown>; step: unknown; off: () 
  *  round its token now (after it drew). */
 export type PanelExtra = { aside?: boolean; onClose?: () => void; className?: string | undefined; fogged?: boolean; panelRef?: (e: HTMLElement | null) => void; place?: () => void };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone, container }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   // Notes dropped on a scene: "Token ou cartão?" (P1-6), asked by the window that makes tokens.
@@ -309,7 +313,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
     api.current?.updateScene({ appState: { selectedElementIds: {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
     panelEl.current?.closest(".board-main")?.querySelector<HTMLElement>(".board-canvas .excalidraw")?.focus({ preventScroll: true });
   };
-  const tokenPanel = sel && data && selToken ? panelFor(sel.id, { panelRef: (e) => void (panelEl.current = e), onClose: letGo, place: () => view?.current && placeRef.current(view.current) }) : null;
+  const tokenPanel = sel && data && selToken && (hud === undefined || hud === sel.id) ? panelFor(sel.id, { panelRef: (e) => void (panelEl.current = e), onClose: letGo, place: () => view?.current && placeRef.current(view.current) }) : null;
   const list = useMemo(() => tokensOf(elements), [elements]);
   othersRef.current = useMemo(() => list.filter((t) => t.el.id !== sel?.id).map(({ el }) => ({ x: el.x, y: el.y, width: el.width, height: el.height })), [list, sel?.id]);
   const panel =
@@ -413,5 +417,5 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   // (token.css `.board-token.is-selected`; the maintainer's shots of
   // 2026-11-19, a stack of four rings round one token).
   const shown = tokenPanel || dialog || maker || asker.dialog || gone;
-  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null, panelFor, ask: master ? asker.ask : null };
+  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null || (hud !== undefined && selToken !== null), panelFor, ask: master ? asker.ask : null };
 }

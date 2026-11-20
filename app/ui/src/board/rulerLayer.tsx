@@ -23,6 +23,7 @@ import { type Ruler, reading, released, snapToCell, stepKey, withWaypoint } from
 import { type Box, type Grid, type Pt } from "./scene";
 import { type SceneStrings } from "./sceneStrings";
 import { EditBar } from "./editBar";
+import { railedNow } from "./railState";
 import { SECOND_TAP } from "./boardNav";
 import { ICO } from "./tools";
 
@@ -189,7 +190,8 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
       e.preventDefault();
       e.stopPropagation();
       if (r) put(null, true);
-      else onDone();
+      // On the rail Esc never leaves the mode (ADR 0124 item 6).
+      else if (!railedNow.on) onDone();
       return;
     }
     if (e.key === "Backspace" || e.key === "Delete") {
@@ -272,8 +274,8 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
         onDone={onDone}
         hint={ss.rulerHint}
         chips={[
-          { label: ss.rulerBack, icon: "undo", run: back, testId: "board-ruler-back", disabled: !mine },
-          { label: ss.rulerClear, icon: "trash", run: () => put(null, true), testId: "board-ruler-clear", disabled: !mine },
+          { label: ss.rulerBack, icon: "undo", run: back, testId: "board-ruler-back", disabled: !mine, tool: true },
+          { label: ss.rulerClear, icon: "trash", run: () => put(null, true), testId: "board-ruler-clear", disabled: !mine, tool: true },
         ]}
       >
         {null}

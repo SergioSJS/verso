@@ -94,6 +94,11 @@ export type PlayBarProps = {
   full?: { on: boolean; toggle: () => void } | undefined;
   /** A phone: ⋯ opens a sheet at the foot. */
   sheet?: boolean | undefined;
+  /** Behind ⋯, last: the mode rail's switch, and on the rail the scene's
+   *  settings and Jogar (ADR 0124, until steps R3 and R7). */
+  extra?: readonly MenuItem[] | undefined;
+  /** The bar on the mode rail: its switches in the ADR's order. */
+  railed?: boolean | undefined;
 };
 
 /** The pane's width under which the bar is narrow: Play's zoom goes behind
@@ -161,8 +166,10 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const sw = (id: string, t: Toggle | undefined, look: { icon?: IconName; d?: string }, testId: string, alert = false): void => {
     if (t) entries.push({ id, group: "toggles", ...look, label: t.label, desc: t.title, run: t.run, pressed: t.on, alert, testId });
   };
+  // On the mode rail (ADR 0124 item 5): Modo névoa, the walls shown, Pausar.
+  if (p.railed) sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);
   sw("seen", p.seen, { d: p.seen?.on ? ICO.doors : ICO.doorsOff }, play ? "board-play-walls" : "board-scene-bar-walls");
-  sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);
+  if (!p.railed) sw("fogMode", p.fogMode, { icon: "eyeOff" }, `${pre}-fog-mode`);
   sw("pause", p.pause, { d: ICO.pause }, `${pre}-pause`, true);
   if (p.mine) entries.push({ id: "mine", group: "session", d: ICO.bring, label: p.mine.label, desc: p.mine.title, run: p.mine.run, testId: "board-play-mine" });
   if (p.undo) entries.push({ id: "undo", group: "session", icon: "undo", label: p.undo.label, desc: p.undo.title, run: p.undo.run, disabled: p.undo.off, testId: "board-play-undo" });
@@ -206,6 +213,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
   const items: MenuItem[] = [...rest.map(asItem)];
   if (own.length > 0) items.push(...(items.length > 0 ? [sep("own-sep")] : []), ...own);
   if (zooms.length > 0) items.push(...(items.length > 0 ? [sep("zoom-sep")] : []), ...zooms);
+  if (p.extra && p.extra.length > 0) items.push(...(items.length > 0 ? [sep("extra-sep")] : []), ...p.extra);
 
   // The scenes' menu: each a choice, the one shown checked.
   const sceneId = play ? "board-play-scene" : "board-scene-bar-scene";

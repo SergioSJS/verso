@@ -396,7 +396,8 @@ Sizes as 0121's: S days, M about a week, L two to three weeks.
 marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
 default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
-Not built.
+**Partly built (2026-11-19, branch `feat/mode-rail`): R1, R2, the ping and the sub-rail (answer 8)**,
+behind a switch until R7; R3–R9 not built. See *As built* at the end.
 
 **Forks, his to answer** (recommendation in brackets):
 
@@ -425,4 +426,135 @@ Not built.
 6. **Fontes** `[DECIDED 2026-11-19]`: positional sound sources come together with item 3 (built last, with the Ambiente channel), not after T13.
 7. **Ping** `[DECIDED 2026-11-19]`: yes, a plain ping for everyone, HIGH priority.
 
+8. **The sub-column is a second rail** `[DECIDED 2026-11-19]` (after seeing slice 1): "os botões que abrem a partir do primeiro trilho deveriam abrir um novo trilho logo ao lado, coladinho do primeiro, e não uma janela gigante ocupando espaço". A mode's tools are a second narrow vertical rail of icons, flush against the first on its left, as Foundry's layer tools; icons only, each with the 200 ms tooltip and an accessible name; a tool's own options (the brush's size, cover or reveal, a one-way stair) are small pop-outs from its icon or icon toggles in the same column, never a panel; the hint stays the slim line at the foot; the counts go to tooltips or a tiny badge; a mode with no tools has no second rail. Responsive at every size: on a phone the tools are a row of icons just above the bottom bar, in the same order; nothing covers the map's middle, overlaps or is cut off. Keys: its own vertical toolbar with roving focus; from the rail → enters it and ← goes back; tools are said; strings in both languages.
+
 Also from the same day, for the Tokens mode (Foundry-like): the selected token is marked by a square box in the theme's accent colour; dragging a token shows its path and distance before the drop; the right button opens the token's floating buttons, a left click selects; `T` marks a token as a target (later).
+
+**As built (R1, R2 and the ping, 2026-11-19, `feat/mode-rail`).** What the
+code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
+
+- **The switch** `[PROPOSED]`: the rail grows behind *Trilho de modos
+  (prévia)* / *Mode rail (preview)* in the table bar's ⋯, this browser's
+  choice (`localStorage`, `railModel.ts`), **off by default**, so Jogar and
+  the old bar stay as they were until R7 removes them and the switch.
+  The existing tests run the old UI; the rail has its own
+  (`e2e/board-rail.spec.mjs`, `e2e-server/board-rail.spec.mjs`).
+- **R1, the rail** (`railModel.ts`, `modeRail.tsx`, `railLayer.tsx`): on
+  the board's right edge once it has a scene, the order and seats of
+  items 1 and 7 (Iluminação absent; Medir with no aligned grid and Desenho
+  where she may not draw stay in place, dimmed, the reason in the
+  tooltip). Medir, Paredes, Névoa and Teleporte open today's editors as
+  modes; their bars (`editBar.tsx`, railed) are the sub-column, with no
+  Concluir, their hint line at the board's foot (the sub-column is now
+  the sub-rail, below); an editor's Esc lets go
+  of what is in progress and never closes it. An editor opened another way
+  (Jogar's bar, a phone's sheet) brings its mode; one that closes by
+  itself (no scene left to measure) brings Tokens. Excalidraw's toolbar is
+  hidden in every mode but Desenho. Keys as item 8, checked against
+  `keys.ts` and Excalidraw's Alt keys (`test/rail.test.mjs`); outside
+  Desenho, Delete, Backspace, ⌘X, ⌘D and Excalidraw's tool letters reach
+  nothing (W A S D pass while a token is selected). A vertical toolbar
+  with roving focus, `aria-pressed` with a 2 px frame, a filled icon and a
+  notch, the mode said politely; strings in both languages
+  (`railStrings.ts`). The game master's mode remembered per board in this
+  browser; a player lands in Tokens, **on the board** (no longer pushed
+  into Jogar while the switch is on). Desenho locks tokens (`Travar`):
+  the guard treats them as a player's, a press selects, never drags.
+  *Notas* is, for now, a click that opens a card's note beside (its tools
+  are R8); *Som* a note listing what comes (R9). The phone: a bottom bar
+  in the same order, 44 px, ⋯ for what does not fit; the sub-column a row
+  above it; Excalidraw's own bar lifted over it in Desenho.
+- **The top bar on the rail** (an R3 start): the scene (chip or title),
+  where they are, the switches, then Desfazer · Trazer todos aqui · Janela
+  do jogador · ⋯; ⋯ holds *Grade…* (the scene's settings), *Abrir Jogar* and the
+  switch. A player's: the scene, Desfazer, ⋯.
+- **R2, Tokens mode** (`tokensMode.tsx`): an input layer over the canvas
+  (`data-board-tool`, so the wheel, a pinch, Space and the middle button
+  are `boardNav.ts`'s), Jogar's hit rule on the board's camera. A left
+  click selects (the square box of 0121); the **right button** opens the
+  HUD (`tokenLayer.tsx` shows it only for that token; Shift+F10 or the
+  menu key too); a drag of a token she moves shows a ghost snapped to the
+  cells, the path from where it stands and the distance in the scene's
+  units (`ruler.ts reading`), and drops through `useMoves.moveTo` — judged
+  by the walls for the game master (Alt or *Mover livre* passes them), by
+  the room for a player; a door's button opens or shuts (game master); a
+  note's card opens beside; a double click opens a token's note beside;
+  anything else pans. Pins stay clickable over the layer. Esc lets go of
+  the drag, then the HUD, then the selection. Sub-rail: *＋ Token*,
+  *Mover livre* (game master). Served paths unchanged.
+- **The ping** (`ping.ts`, `pingLayer.tsx`, `boardRoom.ts`): a press held
+  still 450 ms on a scene in Tokens mode, or **K** `[PROPOSED]` (the ADR
+  names no key; K is Excalidraw's laser, a pointing gesture; Alt+K in
+  Desenho) at the pointer, else the selected token, else the view's
+  middle. A presence `{scene, at, n}` for 2.6 s, never written; the server
+  keeps it to that form from anyone and tells a player one only on a scene
+  her shadow holds (`presence.rs`, unit and room tests with canaries); a
+  window shows one only inside a scene it has. A ring that grows twice, a
+  dot and the name for 2 s (no growth with reduced motion), said politely.
+  A ping off every scene does nothing. Moving after a ping pans.
+  `[DECIDED 2026-11-19]` (the maintainer's answer B4): a ping in a fogged
+  area shows the players only the ring and the name, drawn over the fog;
+  nothing under it is revealed.
+  **No contract or bindings change**: the presence is opaque to the
+  contract. An old server drops the field for players, so **deploy the
+  server first** for players to see pings.
+- **Trazer todos aqui** (Juntar): the game master's Shift + hold or
+  Shift+K brings everyone to his view centred on the spot (and pings it);
+  the rail's foot and the top bar bring to the selection or the view. On
+  a player's window **with the rail on** a line asks *«Mestre» está
+  trazendo todos para cá* with **Não** and the seconds left; Não keeps her
+  view, no answer moves it after 5 s; the player window follows at once,
+  with no question. **Not yet:** calling those on other boards in the same
+  act (today's *Chamar todos* stays in Jogar's bar) — R4.
+- **The sub-rail** (answer 8, built 2026-11-19, `subRail.tsx`): a
+  mode's tools in a second vertical toolbar of icons, flush against the
+  rail's left side and level with its top; on a phone a row of the same
+  icons just above the bar of modes. The editors' bars render into it on
+  the rail (`Segmented`, `MoreMenu` and `EditToggle`, `EditRange`,
+  `EditChoice` in `editBar.tsx` are icons there, words on the old bar).
+  Tools today: Tokens (game master) **＋** and *Mover livre*; Paredes
+  *Desenhar · Porta · Selecionar · Abrir e fechar* and ⋯ (a served
+  board); Névoa *Cobrir · Revelar*, *Retângulo · Polígono · Pincel ·
+  Células*, the brush's size (with Pincel), the scene painted (with two
+  scenes or more) and ⋯; Teleporte *Só ida* and *Visível aos jogadores*
+  (switches); Medir *Tirar o último ponto* and *Limpar*. Notas, Som and a
+  player's Tokens have none. What the code chose `[PROPOSED]`:
+  - Widths: 32 px buttons, the rail 37 px wide; 42 px buttons and 47 px
+    on touch (under the ADR's 44 px, to keep the column under 48 px); a
+    phone's row 40 px buttons. Its right side has no border and touches
+    the rail.
+  - A **head**: the mode's icon, not a button, whose tooltip holds the
+    tool's name and the **count**; the count is also the toolbar's
+    description (`aria-describedby`), and on touch, where no tooltip
+    shows, it stays in the line at the foot. No badge: an upload's
+    progress (the fog's pictures) is in the foot's line.
+  - **Pop-outs** left of the column (above a phone's row), level with
+    their icon and kept inside the board: the brush's size (its icon a
+    dot as big as the brush; name, slider and number), ⋯'s menu, the
+    scene painted. Esc or a press elsewhere closes them and gives the
+    focus back to the icon.
+  - What applies only now (a line's *Desfazer ponto* and *Concluir
+    linha*, a door's *Cancelar*, the fog's polygon's) stays as chips in
+    the foot's line; the ruler's two, always there, are tools of the rail.
+  - Notas' and Som's notes of what comes go to the foot's line.
+  - Keys: ↑ ↓ Home End rove inside it (← → on a phone's row); from the
+    rail **→ or ←** enters it and from it **← or →** goes back (both, as
+    it stands left of the rail; ↑ and ↓ on a phone). A tool chosen by
+    Enter keeps the focus (the editors took it to their layer to draw by
+    keys); a choice is said by its name, a switch with *ligado* /
+    *desligado*.
+  - *＋ Token*'s accessible name is *Adicionar token* / *Add a token*
+    (its icon is the +).
+  - Found by its e2e and fixed with it: a note's card under the rail took
+    a tool's click (a card's buttons and preview are found by the
+    pointer's place, `hooks.ts`): over the board's own controls no card
+    is pressed or previewed; and the rail stayed under Excalidraw's
+    top-right island when the island came after it (the whole board is
+    watched now, read once a frame).
+  - Tests: `e2e/board-rail.spec.mjs`, seen failing on the commit before,
+    green in chromium, webkit, phone-webkit and tablet-webkit (Docker),
+    with shots of each mode at each size.
+- **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
+  on the board); T as *target*; Space as *Pausar*; C, H, *Meu token* (R4);
+  the scene chip's menu of item 10 (R3).
+

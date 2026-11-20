@@ -1,0 +1,148 @@
+/* ---------- The VTT mode rail (ADR 0124, steps R1 and R2) ----------
+   A vertical toolbar on the board's right edge, under the board's top-right
+   toolbar (board/modeRail.tsx): one mode at a time, the one chosen framed
+   and its icon filled (never colour alone), 32 px with a mouse and 44 px
+   with a finger. A mode's sub-column stands just left of it (the editors'
+   own bars, railed: editBar.tsx); its line of what to do now at the board's
+   foot. On a phone the rail is a bottom bar in the same order and the
+   sub-column a row above it. Excalidraw's own toolbar is Desenho's
+   sub-column: hidden in every other mode. Tokens mode is a layer over the
+   canvas (board/tokensMode.tsx) with the drag's path, ghost and distance;
+   the pings (board/pingLayer.tsx) an expanding ring and a name. */
+.board-rail { --rail-btn: 32px; position: absolute; right: 10px; top: var(--rail-top, 4.4rem); z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 8px 22px -12px oklch(0% 0 0 / .45); font: .8rem var(--ui); }
+.board-rail-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--rail-btn); height: var(--rail-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 8px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
+.board-rail-btn .vtt-ico { width: 18px; height: 18px; }
+.board-rail-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+.board-rail-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+/* The mode chosen: a frame, a wash and the icon filled; a notch on the rail's edge. */
+.board-rail-btn.is-on { border-color: var(--seal); background: var(--seal-wash); color: var(--seal); }
+.board-rail-btn.is-on .vtt-ico path { fill: color-mix(in oklch, currentColor 28%, transparent); }
+.board-rail:not(.is-phone) > .board-rail-btn.is-on::after { content: ""; position: absolute; right: -7px; top: 22%; bottom: 22%; width: 3px; border-radius: 2px; background: var(--seal); }
+.board-rail-btn[aria-disabled="true"] { opacity: .42; cursor: not-allowed; }
+.board-rail-btn[aria-disabled="true"]:hover { background: transparent; color: var(--ink-2); }
+.board-rail-div { flex: none; width: 70%; height: 1px; margin: 3px 0; background: var(--hair); }
+.board-rail-more-wrap { position: relative; display: inline-flex; }
+.board-rail-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 3; }
+@media (pointer: coarse) { .board-rail { --rail-btn: 44px; } }
+@media (forced-colors: active) { .board-rail-btn.is-on { border-color: Highlight; } }
+
+/* A mode's sub-rail (board/subRail.tsx; the maintainer, 2026-11-19: "um
+   novo trilho logo ao lado, coladinho do primeiro"): a second narrow column
+   of icons flush against the rail's left side, its top level with the
+   rail's; a tool's options pop out beside its icon. The rail is 32 px a
+   button + 4 px padding + 1 px border each side (44 px on touch). */
+.board-sub { --sub-btn: 32px; --rail-w: calc(32px + 10px); position: absolute; z-index: 9; top: var(--rail-top, 4.4rem); right: calc(10px + var(--rail-w)); display: flex; max-height: calc(100% - var(--rail-top, 4.4rem) - 4.5rem); padding: 3px 2px; border: 1px solid var(--hair); border-right: 0; border-radius: 10px 0 0 10px; background: var(--paper); box-shadow: -6px 8px 18px -12px oklch(0% 0 0 / .45); font: .8rem var(--ui); }
+@media (pointer: coarse) { .board-sub { --sub-btn: 42px; --rail-w: calc(44px + 10px); } }
+.board-sub-col { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.board-sub-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.board-sub-col > * + .board-sub-group, .board-sub-group + * { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--hair); }
+.board-sub-head { display: grid; place-items: center; flex: none; width: var(--sub-btn); height: 22px; color: var(--ink-3); }
+.board-sub-head .vtt-ico { width: 15px; height: 15px; }
+.board-sub-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--sub-btn); height: var(--sub-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 7px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
+.board-sub-btn .vtt-ico { width: 17px; height: 17px; }
+.board-sub-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
+.board-sub-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: -1px; }
+/* Chosen or on: a frame, a wash and the colour (never colour alone). */
+.board-sub-btn[aria-pressed="true"], .board-sub-btn[aria-expanded="true"] { border-color: var(--seal); background: var(--seal-wash); color: var(--seal); }
+.board-sub-btn:disabled { opacity: .4; cursor: not-allowed; }
+.board-sub-btn:disabled:hover { background: transparent; color: var(--ink-2); }
+.board-sub-btn.is-danger { color: var(--red, var(--seal)); }
+.board-sub-btn .board-edit-swatch { width: 14px; height: 14px; }
+.board-sub-dot { display: block; border-radius: 50%; background: currentColor; }
+@media (forced-colors: active) { .board-sub-btn[aria-pressed="true"] { border-color: Highlight; } }
+/* The pop-outs: beside the column (above a phone's row), never cut by it. */
+.board-sub-pops { position: absolute; inset: 0; pointer-events: none; }
+.board-sub-pop { position: absolute; z-index: 3; display: flex; flex-direction: column; width: max-content; max-width: min(18rem, 80vw); padding: .3rem; border-radius: 8px; background: var(--paper); border: 1px solid var(--hair); box-shadow: 0 10px 28px -12px oklch(0% 0 0 / .5); pointer-events: auto; }
+.board-sub-menuitem { padding: .45rem .6rem; border-radius: 5px; color: var(--ink); text-align: left; white-space: nowrap; }
+.board-sub-menuitem:hover, .board-sub-menuitem:focus-visible { background: var(--paper-3); }
+.board-sub-menuitem[aria-checked="true"] { font-weight: 650; color: var(--seal); }
+/* The brush's size: its name above, the slider and the number under it. */
+.board-sub-pop .board-sub-size { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .2rem .5rem; padding: .25rem .4rem; color: var(--ink); white-space: nowrap; }
+.board-sub-pop .board-sub-size > span { grid-column: 1 / -1; color: var(--ink-2); font-size: .75rem; }
+.board-sub-pop .board-sub-size input { width: 9rem; margin: 0; }
+.board-sub-value { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+@media (pointer: coarse) { .board-sub-menuitem { min-height: 44px; } .board-sub-size { min-height: 44px; } }
+.board-rail-note { color: var(--ink-2); }
+/* Its line of what to do now, at the board's foot. */
+.board-edit-foot { position: absolute; left: 50%; bottom: 1rem; z-index: 2; transform: translateX(-50%); display: flex; justify-content: center; width: max-content; max-width: calc(100% - 7rem); font: .8rem var(--ui); color: var(--ink); pointer-events: none; }
+.board-edit-foot > * { pointer-events: auto; }
+.board-edit-foot.is-quiet > * { pointer-events: none; opacity: .92; }
+/* The slim line keeps its paper on a narrow board too (the editors' bottom
+   sheet made it bare, for their own bar off the rail). */
+.board-edit-foot .board-edit-hint { justify-content: center; padding: .2rem .6rem; background: var(--paper); box-shadow: 0 0 0 1px var(--hair); }
+.board-edit-foot .board-edit-ask { justify-content: flex-start; background: var(--seal-wash); box-shadow: 0 0 0 1px color-mix(in oklch, var(--seal) 40%, transparent); }
+
+/* Excalidraw's toolbar is Desenho's sub-column: away in the other modes. */
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top .shapes-section,
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-bottom-bar { visibility: hidden; }
+
+/* The table's bar on the rail: no mode and no tools in it any more. */
+.board-table-bar.is-railed .tbar-mode { display: none; }
+
+/* Tokens mode: the pointer is the layer's, never Excalidraw's. */
+.board-tokens-mode { position: absolute; inset: 0; z-index: 3; touch-action: none; outline: none; cursor: default; }
+.board-tokens-mode[data-over="token"] { cursor: grab; }
+.board-tokens-mode.is-dragging { cursor: grabbing; }
+.board-tokens-mode:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
+.excalidraw.is-space .board-tokens-mode { cursor: grab; }
+.excalidraw.is-panning .board-tokens-mode { cursor: grabbing; }
+/* The pins and their labels stay above it: a click opens one. */
+.excalidraw[data-rail-mode="tokens"] .board-pins, .excalidraw[data-rail-mode="notes"] .board-pins { z-index: 4; }
+/* The drag's ruler: the path from where the token stands, its ghost on the cells, the distance. */
+.board-tokens-ruler { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.board-tokens-path-under { stroke: oklch(0% 0 0 / .55); stroke-width: 7; stroke-linecap: round; }
+.board-tokens-path { stroke: var(--seal); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 6; }
+.board-tokens-from { fill: var(--seal); stroke: var(--paper); stroke-width: 2; }
+.board-tokens-ghost { fill: color-mix(in oklch, var(--seal) 18%, transparent); stroke: var(--seal); stroke-width: 2.5; stroke-dasharray: 6 4; }
+.board-tokens-far-bg { fill: var(--paper); stroke: var(--seal); stroke-width: 1.5; }
+.board-tokens-far { fill: var(--ink); font: 650 13px var(--ui); }
+
+/* The pings: a ring that grows twice, a dot and the pinger's name, two seconds. */
+.board-pings { position: absolute; inset: 0; z-index: 7; overflow: hidden; pointer-events: none; }
+.board-ping { --ping: var(--seal); position: absolute; width: 0; height: 0; }
+.board-ping-ring { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--ping); box-shadow: 0 0 0 1.5px oklch(100% 0 0 / .8); animation: board-ping-grow 1s ease-out both; }
+.board-ping-ring.is-late { animation-delay: .5s; }
+.board-ping-dot { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--ping); box-shadow: 0 0 0 2px oklch(100% 0 0 / .9); animation: board-ping-fade 2s ease-in both; }
+.board-ping-name { position: absolute; left: 14px; top: -34px; padding: 1px 7px; border-radius: 6px; border: 1.5px solid var(--ping); background: var(--paper); color: var(--ink); font: 650 .78rem/1.5 var(--ui); white-space: nowrap; animation: board-ping-fade 2s ease-in both; }
+@keyframes board-ping-grow { from { transform: scale(.35); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
+@keyframes board-ping-fade { 0%, 75% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .board-ping-ring { animation: board-ping-fade 2s ease-in both; transform: scale(1.7); }
+  .board-ping-ring.is-late { display: none; }
+}
+
+/* "Trazer todos aqui" asked: Não, and the seconds left. */
+.board-bring-ask button { font-weight: 650; }
+.board-bring-left { margin-left: .3rem; font-variant-numeric: tabular-nums; opacity: .75; }
+
+/* The phone: the rail a bottom bar in the same order; the sub-column a row above it. */
+.board-rail.is-phone { --rail-btn: 44px; left: 0; right: 0; top: auto; bottom: 0; flex-direction: row; justify-content: center; gap: 0; padding: 0 16px calc(env(safe-area-inset-bottom)); border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
+.board-rail.is-phone .board-rail-div { width: 1px; height: 60%; margin: 0 3px; }
+.board-rail.is-phone .board-rail-menu { right: 0; bottom: calc(100% + 6px); }
+.excalidraw--mobile .board-rail { z-index: 62; }
+/* The phone: the sub-rail a row of the same icons, in the same order, just
+   above the bar of modes (45 px); the foot's line above the row, or above
+   the bar where a mode has no tools. */
+.excalidraw:has(> .board-rail.is-phone) .board-sub { --sub-btn: 40px; top: auto; right: auto; left: 50%; bottom: 50px; transform: translateX(-50%); max-height: none; max-width: calc(100% - 16px); padding: 2px 3px; border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .4); }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col, .excalidraw:has(> .board-rail.is-phone) .board-sub-group { flex-direction: row; }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col { overflow-x: auto; overflow-y: hidden; }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-col > * + .board-sub-group, .excalidraw:has(> .board-rail.is-phone) .board-sub-group + * { margin: 0 0 0 2px; padding: 0 0 0 3px; border-top: 0; border-left: 1px solid var(--hair); }
+.excalidraw:has(> .board-rail.is-phone) .board-sub-head { display: none; }
+.excalidraw:has(> .board-rail.is-phone) .board-edit-foot { bottom: 52px; max-width: calc(100% - 16px); }
+.excalidraw:has(> .board-rail.is-phone):has(.board-sub) .board-edit-foot { bottom: calc(50px + 40px + 6px + 8px); }
+/* Upright, Excalidraw's own bar (Desenho's row) stands just above the rail's;
+   sideways it is a column at the right edge, so the rail's bar stops short of it. */
+@media (max-width: 760px) and (orientation: portrait), (pointer: coarse) and (max-height: 500px) and (orientation: portrait) {
+  .board-canvas .excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
+}
+@media (max-width: 760px) and (orientation: landscape), (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .board-canvas .excalidraw--mobile .board-rail.is-phone { right: var(--rail, 0px); }
+  .board-canvas .excalidraw--mobile[data-rail-mode] .App-bottom-bar { bottom: 45px !important; }
+}
+/* Where a tooltip cannot be seen (a finger), the count is in the foot's line. */
+@media (pointer: coarse) { .board-edit-foot .board-edit-hint .board-edit-count.is-phone { display: inline; color: var(--ink); } }
+/* Where the board's tools sit in its footer (a narrow desktop pane), or
+   Excalidraw's own bar is at the foot (a tablet), the line of what to do
+   now stands above them. */
+.excalidraw:has(.footer-center .board-ex-tools) .board-edit-foot { bottom: 4.6rem; }
+.excalidraw--mobile:not(:has(> .board-rail.is-phone)) .board-edit-foot { bottom: 7.5rem; }

@@ -52,6 +52,7 @@ import { type BarTool } from "./barModel";
 import { navThrough } from "./boardNav";
 import { fading } from "./visionDraw";
 import { useOneTool } from "./useOneTool";
+import { Railed, railedNow } from "./railState";
 import { useTeleports } from "./useTeleports";
 import { boxAt, dropCentre, sceneHolding } from "./tokenFit";
 import { tokenOf } from "./token";
@@ -141,6 +142,8 @@ type Deps = {
   reoverlay: (els: readonly ExcalidrawElement[]) => void;
   /** The board's box: its right-click menu gets "Fazer uma cena". */
   container?: RefObject<HTMLDivElement | null>;
+  /** The mode rail is on (ADR 0124): the editors' bars are its sub-columns. */
+  railed?: boolean;
 };
 
 type BarSwitch = { on: boolean; toggle: () => void };
@@ -164,8 +167,9 @@ type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
 export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
+  const railedAs = useMemo(() => (railed ? { lang: host.lang } : null), [railed, host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
   const hashesRef = useRef(hashes);
   hashesRef.current = hashes;
@@ -748,8 +752,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const tools: JSX.Element | null =
     entry && sel && data ? <ToolButton named label={entry === "convert" ? ss.convertScene : ss.makeScene} title={entry === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle} onClick={() => runEntry(entry, sel, data)} icon={ICO.grid} testId="board-tool-scene" /> : null;
 
+  railedNow.on = railed;
   const layer = ready ? (
-    <>
+    <Railed.Provider value={railedAs}>
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-others">
         {othersSaid}
       </div>
@@ -785,7 +790,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       {walls.layer}
       {tp.layer}
       {align.layer}
-    </>
+    </Railed.Provider>
   ) : null;
 
   const shown = open ? scenes.find((s) => s.id === open.id) : undefined;

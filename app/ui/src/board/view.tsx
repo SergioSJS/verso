@@ -48,6 +48,7 @@ import { useSceneCopy } from "./sceneCopyLayer";
 import { usePlay } from "./playLayer";
 import { tokenHomes } from "./play";
 import { useTokenGuard } from "./tokenGuard";
+import { useRailState } from "./railState";
 import { hideLocal, keepShown, type ShownTracing, type Tracing, tracingLook, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
 import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
@@ -620,7 +621,8 @@ function Board({
   const arrowHint = looseOn ? (phone ? s.looseOnHintPhone : s.looseOnHint) : phone ? s.looseHintPhone : touchOnly ? s.looseHintTouch : s.looseHint;
   const { freeEdges, orbitOnCards, looseFresh, liftDrawn } = useSceneFixes(own, loose);
   // A token and a map card are never entered nor resized (ADR 0121 P0-1).
-  const guard = useTokenGuard({ api, host, runs: !readOnly && asReader === null && (host.tokens?.master() ?? true), container });
+  const rail = useRailState();
+  const guard = useTokenGuard({ api, host, runs: !readOnly && asReader === null && (host.tokens?.master() ?? true) && !rail.on, container });
   const guardRef = useRef(guard);
   guardRef.current = guard;
 
@@ -1001,11 +1003,11 @@ function Board({
   const reader = readerActions({ api, host, doc, flush: () => flushRef.current(), own, restored, rekey: () => void (workKey.current = ""), remeasure: remeasureWhenFontsIn, asReader, setAsReader, reading, notABoard: s.notABoard });
   const toggleReader = reader.toggle;
   const secretIds = reader.secretIds;
-  const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container });
+  const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container, railed: rail.on });
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
-  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick, watch, view: liveRef, phone, container });
+  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick, watch, view: liveRef, phone, container, hud: rail.on && rail.mode === "tokens" ? rail.hud : undefined });
   const copied = useSceneCopy({ api, container, lang: host.lang, touched });
-  const play = usePlay({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, tick, live: liveRef, phone, container, touched, sp: scenes.play, panelFor: tok.panelFor, watch });
+  const play = usePlay({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, tick, live: liveRef, phone, container, touched, sp: scenes.play, panelFor: tok.panelFor, watch, rail });
   const mapTools = (
     <>
     <MapTools
@@ -1395,6 +1397,7 @@ function Board({
               layerHost,
             )}
           {layerHost && scenes.layer && createPortal(scenes.layer, layerHost)}
+          {layerHost && play.layer && createPortal(play.layer, layerHost)}
           {layerHost && hid.layer && createPortal(hid.layer, layerHost)}
           {layerHost &&
             createPortal(

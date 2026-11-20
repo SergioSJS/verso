@@ -1,0 +1,122 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// What the VTT mode rail, Tokens mode and the ping say (ADR 0124), in both
+// of the interface's languages (ADR 0035).
+
+import { prettyKeys } from "../keyNames";
+import { MODE_KEYS, type ModeId } from "./railModel";
+
+/** The mode's key as this machine writes it: T, or ⌥T / Alt+T in Desenho. */
+const keyOf = (id: ModeId, alt: boolean): string => (alt ? prettyKeys(`Alt-${MODE_KEYS[id]}`) : MODE_KEYS[id].toUpperCase());
+
+const ptMode: Record<ModeId, string> = { tokens: "Tokens", draw: "Desenho", measure: "Medir", walls: "Paredes", fog: "Névoa", notes: "Notas", teleport: "Teleporte", light: "Iluminação", sound: "Som" };
+const enMode: Record<ModeId, string> = { tokens: "Tokens", draw: "Drawing", measure: "Measure", walls: "Walls", fog: "Fog", notes: "Notes", teleport: "Teleport", light: "Lighting", sound: "Sound" };
+
+const ptDesc: Record<ModeId, string> = {
+  tokens: "Só os tokens respondem: clique seleciona, botão direito abre os botões, arrastar move; o resto arrasta o mapa",
+  draw: "O board do Excalidraw: desenhar, escrever, pôr cartões; tokens e o mapa da cena ficam travados",
+  measure: "A régua: arraste para medir",
+  walls: "Paredes e portas da cena",
+  fog: "Pintar e tirar a névoa",
+  notes: "Notas como cartão ou alfinete: clique abre ao lado",
+  teleport: "Pontos de teleporte entre cenas",
+  light: "Luzes da cena",
+  sound: "O som da cena (em breve)",
+};
+const enDesc: Record<ModeId, string> = {
+  tokens: "Only tokens answer: a click selects, the right button opens its buttons, a drag moves it; anything else pans the map",
+  draw: "Excalidraw's board: draw, write, place cards; tokens and the scene's map stay locked",
+  measure: "The ruler: drag to measure",
+  walls: "The scene's walls and doors",
+  fog: "Paint and clear the fog",
+  notes: "Notes as cards or pins: a click opens one beside",
+  teleport: "Teleport points between scenes",
+  light: "The scene's lights",
+  sound: "The scene's sound (coming)",
+};
+
+const pt = {
+  rail: "Modos da mesa",
+  mode: ptMode,
+  desc: ptDesc,
+  tip: (id: ModeId, alt: boolean) => `${ptMode[id]} (${keyOf(id, alt)})`,
+  said: (id: ModeId) => `Modo ${ptMode[id]}`,
+  sub: (id: ModeId) => `Ferramentas: ${ptMode[id]}`,
+  more: "Mais modos",
+  noMeasure: "Nenhuma cena com grade alinhada para medir",
+  noDraw: "Você não pode desenhar neste board",
+  switchOn: "Trilho de modos (prévia)",
+  switchTitle: "Os modos da mesa numa coluna à direita, como no Foundry (ADR 0124). O Jogar continua no ⋯",
+  playOld: "Abrir Jogar",
+  select: "Selecionar",
+  selectTitle: "Clique seleciona um token; botão direito abre os botões dele; arrastar move",
+  addToken: "Adicionar token",
+  addTokenTitle: "Escolha uma nota: o token dela vai para o meio da vista",
+  free: "Mover livre",
+  freeTitle: "Mover sem paredes nem portas (também com Alt ao soltar)",
+  tokensHint: "Clique seleciona · botão direito: botões do token · arraste para mover · segure para marcar um ponto (K)",
+  notesHint: "Clique num cartão ou alfinete abre a nota ao lado. Para pôr uma nota, arraste-a do painel de arquivos para o board.",
+  notesSoon: "Em breve aqui: alfinete, nova nota, cartão, esconder e revelar.",
+  soundSoon: "O som da cena vem depois: tocar e parar, volume, repetir, tocar ao chamar todos, e fontes de som no mapa.",
+  soundTitle: "Som da cena",
+  bring: "Trazer todos aqui",
+  bringTitle: "Leva a visão de cada um para cá (cada jogador pode dizer Não em 5 s); a janela da TV sempre vem. Também: Shift + segurar no mapa, ou Shift+K",
+  bringAsk: (who: string) => `${who || "O mestre"} está trazendo todos para cá`,
+  bringNo: "Não",
+  bringNoTitle: "Ficar onde estou",
+  bringLeft: (n: number) => `${n} s`,
+  bringStayed: "Você ficou onde estava.",
+  pinged: "Você marcou um ponto.",
+  you: "Você",
+  pingOf: (who: string) => `${who} marcou um ponto`,
+  distance: (d: string) => d,
+  hudKey: "Shift+F10 abre os botões do token selecionado",
+};
+
+type RailStrings = Omit<typeof pt, "mode" | "desc"> & { mode: Record<ModeId, string>; desc: Record<ModeId, string> };
+
+const en: RailStrings = {
+  rail: "Table modes",
+  mode: enMode,
+  desc: enDesc,
+  tip: (id, alt) => `${enMode[id]} (${keyOf(id, alt)})`,
+  said: (id) => `${enMode[id]} mode`,
+  sub: (id) => `${enMode[id]} tools`,
+  more: "More modes",
+  noMeasure: "No scene with an aligned grid to measure on",
+  noDraw: "You may not draw on this board",
+  switchOn: "Mode rail (preview)",
+  switchTitle: "The table's modes in a column on the right, as in Foundry (ADR 0124). Play stays in ⋯",
+  playOld: "Open Play",
+  select: "Select",
+  selectTitle: "A click selects a token; the right button opens its buttons; a drag moves it",
+  addToken: "Add a token",
+  addTokenTitle: "Pick a note: its token goes to the middle of the view",
+  free: "Free move",
+  freeTitle: "Move through walls and doors (also with Alt on the drop)",
+  tokensHint: "Click selects · right button: the token's buttons · drag to move · hold to ping a spot (K)",
+  notesHint: "A click on a card or a pin opens its note beside. To place a note, drag it from the files panel onto the board.",
+  notesSoon: "Coming here: pin, new note, card, hide and reveal.",
+  soundSoon: "The scene's sound comes later: play and stop, volume, loop, play on bringing everyone, and sound sources on the map.",
+  soundTitle: "Scene sound",
+  bring: "Bring everyone here",
+  bringTitle: "Brings everyone's view here (each player may say No within 5 s); the TV window always comes. Also: Shift + hold on the map, or Shift+K",
+  bringAsk: (who) => `${who || "The game master"} is bringing everyone here`,
+  bringNo: "No",
+  bringNoTitle: "Stay where I am",
+  bringLeft: (n) => `${n} s`,
+  bringStayed: "You stayed where you were.",
+  pinged: "You pinged a spot.",
+  you: "You",
+  pingOf: (who) => `${who} pinged a spot`,
+  distance: (d) => d,
+  hudKey: "Shift+F10 opens the selected token's buttons",
+};
+
+export type { RailStrings };
+
+export function railStrings(lang: string): RailStrings {
+  return lang.toLowerCase().startsWith("pt") ? pt : en;
+}

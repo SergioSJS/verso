@@ -10,6 +10,7 @@ import { type BoardStrings } from "./strings";
 import type { BoardPreview } from "./hooks";
 import type { Bring } from "./play";
 import type { Ruler } from "./ruler";
+import type { Ping } from "./ping";
 
 /** One of the others on a board edited together, as Excalidraw draws a
  *  collaborator: pointer, selection, name and colour (ADR 0082 item 12). */
@@ -23,6 +24,8 @@ export type BoardPerson = {
   /** "Bring everyone here" (ADR 0121 item 13): a rectangle of the board
    *  this person moved everyone's view to, and the call's number. */
   bring?: Bring;
+  /** A ping (ADR 0124): a point in a scene, shown a moment. */
+  ping?: Ping;
   selectedElementIds?: Record<string, true>;
   id: string;
 };
@@ -74,6 +77,10 @@ export type BoardRoomLink = {
    *  one else): everyone's view to this rectangle `[x, y, width, height]`
    *  of the board. A presence for a few seconds, never written. */
   bring: (rect: [number, number, number, number]) => void;
+  /** A ping at a point of a scene (ADR 0124), anyone's: a presence for a
+   *  moment, never written; the server tells a player only one on a scene
+   *  she sees. */
+  ping?: (scene: string, at: [number, number]) => void;
   /** The others on the board now. */
   people: () => Map<string, BoardPerson>;
   /** `cb` is called when the others on the board change; the way to stop. */

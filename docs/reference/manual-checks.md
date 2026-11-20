@@ -2040,3 +2040,19 @@ The grid aligner and the map that moves with its scene (ADR 0121 item 2, 2026-11
 1. **Detection on real maps in the Mac app** (A, unticked): drop a few real gridded maps (a Dungeondraft export at 256, a Czepeku or Forgotten Adventures map, a scan): the guess and its reason, the time it takes (the strip says *Procurando…* at most 3 s), the window never held still meanwhile; the loupe and *Cantos* over the real pixels.
 2. **The map resized on the Mac app with a table on the server** (A, S, unticked): the game master pulls a fogged scene's map corner while a player watches on the phone: no uncovered tile at any moment; after it, the fog and the tokens where they belong on the map.
 3. **Detection on a phone** (A, unticked): Settings › Board › *Detectar a grade dos mapas* is *Só quando eu pedir* by default; *Detectar* on a 4000 px map finishes and the page stays responsive.
+
+## The mode rail, Tokens mode and the ping (lesson 20, ADR 0124 R1, R2 and the ping, 2026-11-19)
+
+Built and tested in Docker (WebKit and Chromium) and against a real `verso serve`; what only a device shows:
+
+1. **The right button on the Mac app** (A, unticked): with the rail on, a two-finger click on the trackpad and a mouse's right button on a token open its round buttons; no system menu shows.
+2. **Alt + a letter in Desenho on the Mac app** (A, unticked): ⌥T, ⌥P… change the mode (the keys are read by their place: ⌥T types †), and Excalidraw's own ⌥ keys (⌥R, ⌥/…) still work.
+3. **A finger's hold on a phone** (A, unticked): a finger held still on the map in Tokens mode pings, with no text selection, magnifier or callout from the system; a finger's drag on her token moves it with the path shown; two fingers pinch.
+4. **The ping between devices** (A, unticked): the game master's desktop app and a player's phone at a server's table, the server deployed first: his ping shows on her phone in her scene, never in a scene she does not see.
+
+## The sub-rail: a mode's tools beside the rail (lesson 20, ADR 0124 item 4, 2026-11-19)
+
+Built and tested in Docker (chromium, webkit, phone-webkit, tablet-webkit); what only a device shows:
+
+1. **The sub-rail on the maintainer's phone and on an iPad** (A, unticked): with the rail on, Paredes, Névoa, Teleporte and Medir show their tools as a row above the bottom bar (phone) or a column beside the rail (iPad); every icon takes a tap; the brush's size and ⋯ open whole on the screen, above or beside their icon; nothing covers the map's middle.
+2. **VoiceOver on the Mac app** (A, unticked): from the rail, → reaches the sub-rail, *Ferramentas: …* or the tool's name is read with its count, a tool chosen is said, ← goes back.

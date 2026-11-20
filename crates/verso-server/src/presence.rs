@@ -256,22 +256,54 @@ fn bring_of(v: &Value) -> Option<Value> {
     Some(json!({ "rect": kept, "n": n }))
 }
 
+/// A ping (ADR 0124: a plain ping everyone at the table sees, the
+/// maintainer's "alta prioridade" of 2026-11-19) as it is told: the scene it
+/// marks, a point in board units and a number that tells one ping from the
+/// next — nothing else of what the window sent. Who pinged is the state's
+/// own `user`, stamped by the server. `None` when it is not of that form:
+/// fails closed.
+fn ping_of(v: &Value) -> Option<Value> {
+    let scene = v
+        .get("scene")?
+        .as_str()
+        .filter(|s| !s.is_empty() && s.len() <= 128)?;
+    let at = v.get("at")?.as_array().filter(|a| a.len() == 2)?;
+    let (x, y) = (at[0].as_f64()?, at[1].as_f64()?);
+    if !x.is_finite() || !y.is_finite() || x.abs() > 1.0e9 || y.abs() > 1.0e9 {
+        return None;
+    }
+    let n = v.get("n")?.as_u64().filter(|n| *n < (1_u64 << 53))?;
+    Some(json!({ "scene": scene, "at": [x, y], "n": n }))
+}
+
 /// A presence already stamped, with its `bring` kept only from the game
 /// master (`master`) and only in the form `bring_of` tells: from anyone else
 /// it is dropped, so a player cannot move the others' cameras, and whatever
-/// else it carried (an element's id) goes with it.
+/// else it carried (an element's id) goes with it. A `ping`, anyone's, is
+/// kept only in the form `ping_of` tells.
 pub fn bring_checked(bytes: &[u8], master: bool) -> Result<Vec<u8>, String> {
     let entries = decode(bytes)?
         .into_iter()
         .map(|mut e| {
             if let Ok(mut v) = serde_json::from_str::<Value>(&e.state)
                 && let Some(fields) = v.as_object_mut()
-                && let Some(b) = fields.remove("bring")
             {
-                if master && let Some(ok) = bring_of(&b) {
-                    fields.insert("bring".to_owned(), ok);
+                let mut changed = false;
+                if let Some(b) = fields.remove("bring") {
+                    if master && let Some(ok) = bring_of(&b) {
+                        fields.insert("bring".to_owned(), ok);
+                    }
+                    changed = true;
                 }
-                e.state = v.to_string();
+                if let Some(p) = fields.remove("ping") {
+                    if let Some(ok) = ping_of(&p) {
+                        fields.insert("ping".to_owned(), ok);
+                    }
+                    changed = true;
+                }
+                if changed {
+                    e.state = v.to_string();
+                }
             }
             e
         })
@@ -281,9 +313,9 @@ pub fn bring_checked(bytes: &[u8], master: bool) -> Result<Vec<u8>, String> {
 
 /// A presence already stamped, as a player in a board's shadow is told it: only
 /// the fields a board draws — who (`user`), where the pointer is, which button,
-/// the `selected` ids `keep` names, and a `ruler` only when `keep` names the
-/// scene it measures on (Q14: a ruler is told to an account only while what it
-/// shows is something that account sees). An allowlist, so that a field a window
+/// the `selected` ids `keep` names, and a `ruler` and a `ping` only when `keep`
+/// names the scene they are on (Q14: a ruler is told to an account only while
+/// what it shows is something that account sees). An allowlist, so that a field a window
 /// adds later, with the id of an element in it, is never told (ADR 0113
 /// section H). A window gone (`null`) stays gone.
 pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, String> {
@@ -314,6 +346,14 @@ pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, 
                 }
                 if let Some(b) = fields.get("bring").and_then(bring_of) {
                     out.insert("bring".to_owned(), b);
+                }
+                // A ping only where it marks a scene this account sees: a
+                // point in it and nothing more, however the spot is covered
+                // (the game master's choice to ping there).
+                if let Some(p) = fields.get("ping").and_then(ping_of)
+                    && p.get("scene").and_then(Value::as_str).is_some_and(keep)
+                {
+                    out.insert("ping".to_owned(), p);
                 }
                 e.state = Value::Object(out).to_string();
             }
@@ -590,5 +630,59 @@ mod tests {
         assert!(got.get("bring").is_none(), "{got}");
         assert!(!got.to_string().contains("zqcanary"));
         assert_eq!(got["user"]["name"], "Ana");
+    }
+
+    const PING: &str = r#"{"user":{"name":"Ana"},"ping":{"scene":"cena","at":[120.5,-40],"n":3,"id":"zqcanary","name":"zqnote"}}"#;
+
+    #[test]
+    fn a_ping_in_a_scene_a_player_sees_is_told_as_its_scene_a_point_and_a_number() {
+        let got = told(PING, &["cena"]);
+        assert_eq!(
+            got["ping"],
+            json!({ "scene": "cena", "at": [120.5, -40.0], "n": 3 })
+        );
+        assert!(!got.to_string().contains("zqcanary") && !got.to_string().contains("zqnote"));
+    }
+
+    #[test]
+    fn a_ping_in_a_scene_a_player_does_not_see_is_never_told() {
+        let got = told(PING, &["outra"]);
+        assert!(got.get("ping").is_none(), "{got}");
+        assert!(!got.to_string().contains("cena"));
+    }
+
+    #[test]
+    fn a_ping_that_is_not_one_is_dropped_whatever_is_seen() {
+        for bad in [
+            r#"{"ping":"cena"}"#,
+            r#"{"ping":{"at":[1,2],"n":1}}"#,
+            r#"{"ping":{"scene":"","at":[1,2],"n":1}}"#,
+            r#"{"ping":{"scene":["cena"],"at":[1,2],"n":1}}"#,
+            r#"{"ping":{"scene":"cena","at":[1],"n":1}}"#,
+            r#"{"ping":{"scene":"cena","at":["a",2],"n":1}}"#,
+            r#"{"ping":{"scene":"cena","at":[1e300,2],"n":1}}"#,
+            r#"{"ping":{"scene":"cena","at":[1,2]}}"#,
+            r#"{"ping":{"scene":"cena","at":[1,2],"n":-1}}"#,
+            r#"{"ping":{"scene":"cena","at":[1,2],"n":1.5}}"#,
+        ] {
+            assert!(told(bad, &["cena"]).get("ping").is_none(), "{bad}");
+            let cut = bring_checked(&update(&[(7, bad)]), false).unwrap();
+            assert!(states(&cut)[0].1.get("ping").is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn anyones_ping_is_relayed_to_the_whole_board_as_a_point_only() {
+        // A player pings as well as the game master (ADR 0124: a plain ping
+        // for everyone), and what she sent past the point is not told.
+        for master in [false, true] {
+            let cut = bring_checked(&update(&[(7, PING)]), master).unwrap();
+            let got = &states(&cut)[0].1;
+            assert_eq!(
+                got["ping"],
+                json!({ "scene": "cena", "at": [120.5, -40.0], "n": 3 })
+            );
+            assert!(!got.to_string().contains("zqcanary"), "{got}");
+        }
     }
 }
