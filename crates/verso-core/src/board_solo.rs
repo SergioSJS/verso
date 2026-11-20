@@ -274,12 +274,14 @@ fn served(sc: &VisionScene, t: &TokenAt, insight: &Bits) -> bool {
             .is_some_and(|(c, r)| insight.get(c, r))
 }
 
-/// The squares of `tokens`' sights put together, doors as the file says.
+/// The squares of `tokens`' sights put together, doors as the file says,
+/// each narrowed to what is lit in a dark scene (T13).
 fn sight_of<'a>(sc: &VisionScene, tokens: impl Iterator<Item = &'a TokenAt>) -> Bits {
     let ra = &sc.raster;
     let mut insight = Bits::new(ra.cols, ra.rows, false);
+    let lit = sc.lit(&|t| t.rect, &|_, _| None);
     for t in tokens {
-        if let Some(p) = sc.sight(t, &t.rect, &|_, _| None) {
+        if let Some(p) = sc.lit_sight(t, &t.rect, &|_, _| None, lit.as_ref()) {
             p.or_into(&mut insight);
         }
     }

@@ -19,7 +19,7 @@
 //! range); the cone's width (360, all around, when absent) and its middle
 //! (0 is east, 90 south). A token with no `vision` sees all around without
 //! limit; a range of 0 sees nothing. Never served (`canvas_token`).
-//! `darkvision` is T13's (item 11): read there, ignored here.
+//! `darkvision` is T13's (item 11, `board_light`): its sight in the dark.
 //!
 //! **What a player is shown** (Status 11, decided 2026-11-18 by the
 //! maintainer, replacing 2026-11-17's *painted fog wins over sight*: *"a
@@ -315,6 +315,11 @@ pub struct TokenAt {
     pub secret: bool,
     /// Which players see through it.
     pub through: Through,
+    /// The light it carries (T13): its radius in board units and its
+    /// cone's width.
+    pub light: Option<(f64, f64)>,
+    /// Its darkvision's range in board units (T13).
+    pub darkvision: Option<f64>,
 }
 
 impl TokenAt {
@@ -342,6 +347,12 @@ pub struct VisionScene {
     /// The tokens whose centre lies in it (the smallest scene with vision
     /// that holds it).
     pub tokens: Vec<TokenAt>,
+    /// Its light level (T13, `board_light`).
+    pub level: crate::board_light::Level,
+    /// The lights placed in it, on the board.
+    pub lights: Vec<Reach>,
+    /// The walls that stop light, read only when the scene is dark.
+    pub light_walls: Option<Arc<Walls>>,
 }
 
 /// The walls kept by the scene they were read of (held, so it is the same
@@ -402,14 +413,24 @@ pub fn scenes_of<'a>(
             let Some(raster) = Raster::of(&rect) else {
                 continue;
             };
+            let scale = scale_of(sc);
+            let level = crate::board_light::level_of(sc);
+            let dark = level == crate::board_light::Level::Dark;
             scenes.push(VisionScene {
                 id: id.to_owned(),
                 rect,
                 raster,
                 settings,
-                scale: scale_of(sc),
+                scale,
                 walls: walls_of(&scene),
                 tokens: Vec::new(),
+                level,
+                lights: if dark {
+                    crate::board_light::lights_of(sc, [p[0], p[1]], &rect, scale)
+                } else {
+                    Vec::new()
+                },
+                light_walls: dark.then(|| crate::board_light::light_walls_of(&scene)),
             });
         } else if crate::canvas_token::is_token_value(node) {
             tokens.push((id.to_owned(), v));
@@ -439,6 +460,8 @@ pub fn scenes_of<'a>(
             face: ghost_face(node),
             secret: crate::board_sight::is_secret(v),
             through: through_of(node),
+            light: crate::board_light::carried_of(node, scale),
+            darkvision: crate::board_light::darkvision_of(node, scale),
         });
     }
     scenes

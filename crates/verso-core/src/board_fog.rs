@@ -351,6 +351,54 @@ impl Bits {
 }
 
 impl Bits {
+    /// `self ∧ other`, of the same size (ADR 0121 T13: a sight narrowed to
+    /// what is lit).
+    pub fn and(&mut self, other: &Self) {
+        if self.words.len() == other.words.len() {
+            for (a, b) in self.words.iter_mut().zip(&other.words) {
+                *a &= *b;
+            }
+        }
+    }
+
+    /// The `cols` × `rows` squares of `self` whose first is at row `r0`,
+    /// column `c0` (what lies past `self` is clear): a patch's window of a
+    /// whole raster's bits (T13).
+    #[must_use]
+    pub fn window(&self, r0: u32, c0: u32, cols: u32, rows: u32) -> Self {
+        let mut out = Self::new(cols, rows, false);
+        let tail = cols % 64;
+        for r in 0..rows {
+            let sr = r0 as usize + r as usize;
+            if sr >= self.rows as usize {
+                break;
+            }
+            let src = sr * self.stride;
+            for wi in 0..out.stride {
+                let sc = c0 as usize + wi * 64;
+                let (si, shift) = (sc / 64, sc % 64);
+                let lo = if si < self.stride {
+                    self.words[src + si] >> shift
+                } else {
+                    0
+                };
+                let hi = if shift != 0 && si + 1 < self.stride {
+                    self.words[src + si + 1] << (64 - shift)
+                } else {
+                    0
+                };
+                let mut w = lo | hi;
+                if tail != 0 && wi + 1 == out.stride {
+                    w &= (1_u64 << tail) - 1;
+                }
+                out.words[r as usize * out.stride + wi] = w;
+            }
+        }
+        out
+    }
+}
+
+impl Bits {
     /// `self ∨ other`, of the same size (ADR 0121 T12: sights put together).
     pub fn or(&mut self, other: &Self) {
         if self.words.len() == other.words.len() {
