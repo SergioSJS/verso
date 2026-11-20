@@ -910,7 +910,7 @@ export function PlayView(p: PlayViewProps): JSX.Element {
           </button>
         </p>
       )}
-      {!scene.map && fogMap?.state !== "ready" && (
+      {!scene.map && fogMap?.state !== "ready" && (drawn.length === 0 || fogMap?.state === "missing" || fogMapUnknown(fogMap)) && (
         <p className="board-play-note" role="status">
           {fogMapUnknown(fogMap) ? ps.mapUnavailable : fogMap?.state === "missing" ? ps.mapPreparing : ps.noMap}
         </p>

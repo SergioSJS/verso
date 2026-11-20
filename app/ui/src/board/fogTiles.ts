@@ -202,9 +202,10 @@ export type CutTimes = { decode: number; draw: number; encode: number; base64: n
  *  time, never more than {@link PUT_MOST} of base64 at once, coarsest level
  *  last, one part at a time and in order; the next part is cut while the
  *  one before is being uploaded (the cutting and the network overlap).
- *  Refused past {@link SIDE_MOST}. */
+ *  Refused past {@link SIDE_MOST}. A canvas is cut as a picture is: a
+ *  drawn scene's drawing, made one picture by the window (`drawnMap.ts`). */
 export async function cutPicture(
-  blob: Blob,
+  blob: Blob | HTMLCanvasElement,
   painted: boolean,
   each: (tiles: CutTile[], done: number, total: number) => Promise<void>,
   sized: (width: number, height: number) => void = () => undefined,

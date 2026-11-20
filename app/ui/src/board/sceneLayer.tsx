@@ -16,6 +16,7 @@ type Capture = (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction];
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { withDrawn } from "./drawnMap";
 import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
 import { isBarePicture } from "./cards";
@@ -589,8 +590,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     const first: Scene = { grid: plain ? gridless(host.lang) : defaultGrid(host.lang), map: null, anchor: null, rest: {} };
     write(frameId, first, CaptureUpdateAction.EVENTUALLY);
     const s = liveOf(frameId);
-    write(frameId, s ? await anchored(s, s.scene) : first);
-    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : ss.sceneMade(s?.name ?? ss.untitled));
+    // A frame with no picture: its drawing is its map (drawnMap.ts).
+    write(frameId, s ? withDrawn(await anchored(s, s.scene), s.map !== null) : first);
+    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : s && s.map === null ? ss.sceneMadeDrawn(s.name) : ss.sceneMade(s?.name ?? ss.untitled));
     // The aligner, its guess drawn over the map (decided 2026-11-19).
     align.open(frameId, "made");
   };
@@ -860,7 +862,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         vision={
           sees
-            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), hasMap: shown.map !== null, table: host.sight?.there() === true }
+            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), hasMap: true, table: host.sight?.there() === true }
             : undefined
         }
         onClose={() => setOpen(null)}
@@ -884,7 +886,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const annotated = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
             const scene = sees ? withVision(annotated, to) : annotated;
             const s = await anchored(shown, { ...scene, grid });
-            write(shown.id, s);
+            write(shown.id, withDrawn(s, shown.map !== null));
             host.status(ss.sceneSaved);
           })();
         }}

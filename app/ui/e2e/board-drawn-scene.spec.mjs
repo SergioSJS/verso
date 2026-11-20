@@ -1,0 +1,182 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// A drawn frame made a scene, with fog and vision (the maintainer's
+// decision of 2026-11-19: "pq não posso transformar um quadro da
+// ferramenta de quadro em uma cena? deveria ser possível"), against the
+// harness:
+// - "Fazer uma cena" on a frame with no picture marks the scene drawn, says
+//   its drawing is its map, and the scene offers fog;
+// - the game master's window cuts the frame's drawing into the tiles the
+//   server asks for (a red room drawn: red pixels in them; a hidden blue
+//   one: none), at two pixels a board unit, by the stamp the server gave;
+// - a table player's board and Jogar (desktop and 390 × 844) draw those
+//   tiles where the frame lies — painted pixels on the screen — and never
+//   say the scene has no map.
+// That a player is never served the drawing's strokes, nor a tile under the
+// fog or of an older drawing, is the server's: canaries in
+// `crates/verso-server/src/tests_board_drawn_scene.rs` and the server suite's
+// `e2e-server/board-drawn-scene.spec.mjs`.
+
+import { test, expect } from "./fixtures.mjs";
+
+const GRID = { type: "square", size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.7, width: 1 };
+const base = (id, type, x, y, w, h, more = {}) => ({ id, type, x, y, width: w, height: h, angle: 0, strokeColor: "#e03131", backgroundColor: "#e03131", fillStyle: "solid", strokeWidth: 2, strokeStyle: "solid", roughness: 0, opacity: 100, groupIds: [], frameId: "cena", roundness: null, seed: 7, version: 2, versionNonce: 2, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false, ...more });
+const RED = base("sala", "rectangle", 40, 60, 200, 150);
+const HIDDEN = base("cofre", "rectangle", 360, 60, 200, 150, { strokeColor: "#1971c2", backgroundColor: "#1971c2", customData: { verso: { secret: true } } });
+
+/** A board file as Verso writes it: tabs, scalars inline. */
+function layout(value, depth = 0) {
+  const scalar = (v) => v === null || typeof v !== "object";
+  const tab = (n) => "\t".repeat(n);
+  if (Array.isArray(value)) {
+    if (value.every(scalar)) return `[${value.map((v) => layout(v, depth + 1)).join(",")}]`;
+    return `[\n${value.map((v) => tab(depth + 1) + layout(v, depth + 1)).join(",\n")}\n${tab(depth)}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value);
+    if (entries.every(([, v]) => scalar(v))) return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",")}}`;
+    return `{\n${entries.map(([k, v]) => `${tab(depth + 1)}${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",\n")}\n${tab(depth)}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** A table the harness's `who` sits at, the board released. */
+async function atTable(app, who, board) {
+  await app.open(`?vault=empty&table=${who}`);
+  await app.page.evaluate((b) => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set(b, { path: b, released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+  }, board);
+}
+
+/** The red and blue pixels (opaque enough) of PNG or WebP tiles, base64. */
+const colours = (page, tiles) =>
+  page.evaluate(async (list) => {
+    let [red, blue] = [0, 0];
+    for (const d of list) {
+      const blob = await (await fetch(`data:image/png;base64,${d}`)).blob();
+      const bmp = await createImageBitmap(blob);
+      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      const g = c.getContext("2d");
+      g.drawImage(bmp, 0, 0);
+      const px = g.getImageData(0, 0, bmp.width, bmp.height).data;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 128) continue;
+        if (px[i] > 180 && px[i + 1] < 90 && px[i + 2] < 90) red++;
+        if (px[i + 2] > 150 && px[i] < 80) blue++;
+      }
+    }
+    return { red, blue };
+  }, tiles);
+
+test("a frame with a drawing made a scene: fog offered, and his window cuts the drawing — never a hidden shape — into the tiles", async ({ app, page }, info) => {
+  test.skip(!["chromium", "webkit"].includes(info.project.name), "the game master's computer");
+  const board = "Mundo/Cena.canvas";
+  await atTable(app, "owner", board);
+  await page.evaluate(() => {
+    const h = window.__harness.core.handlers;
+    const got = (window.__drawnPuts = []);
+    let ready = false;
+    // As the server answers a drawn scene with fog: no picture, needed, the
+    // drawing's stamp; the tiles kept as they come.
+    h.table_fog_tiles = (a) => ({ picture: "", hash: "zqstamp", needed: a.scene === "cena", ready, have: 0, total: 0 });
+    h.table_fog_tiles_put = (a) => {
+      if (a.upload.hash !== "zqstamp") throw { kind: "refused", message: "the drawing changed since it was cut: cut it again" };
+      got.push({ w: a.upload.width, h: a.upload.height, last: a.upload.last, tiles: a.upload.tiles });
+      ready ||= a.upload.last;
+      return { picture: "", hash: "zqstamp", needed: true, ready, have: 0, total: 0 };
+    };
+  });
+  const frame = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 600, height: 400 };
+  await app.writeOutside(board, layout({ nodes: [frame], edges: [], verso: { version: 1, drawing: [RED, HIDDEN] } }));
+  await app.folderChanged([board], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  // The frame selected: "Fazer uma cena", named.
+  await app.select("cena");
+  await page.getByTestId("board-tool-scene").click();
+  await expect(page.locator("#status")).toContainText(/o desenho dentro dela é o mapa|the drawing inside it is its map/);
+  await expect.poll(async () => JSON.parse(await app.file(board)).nodes.find((n) => n.id === "cena")?.verso?.scene?.drawn ?? null, { timeout: 8000 }).toBe(true);
+  // The aligner opens on a new scene: closed, the scene offers fog.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("board-scene-bar-fog")).toBeVisible();
+  // The server says the players need tiles: the drawing is cut, once.
+  await expect.poll(() => page.evaluate(() => window.__drawnPuts.some((p) => p.last)), { timeout: 15_000 }).toBe(true);
+  const puts = await page.evaluate(() => window.__drawnPuts);
+  expect(puts.every((p) => p.w === 1200 && p.h === 800)).toBe(true);
+  const top = puts.flatMap((p) => p.tiles).filter((t) => t.level === 0);
+  expect(top.length).toBe(5 * 4);
+  const { red, blue } = await colours(page, top.map((t) => t.data));
+  expect(red, "the red room drawn into the tiles").toBeGreaterThan(40_000);
+  expect(blue, "a hidden shape never baked").toBe(0);
+});
+
+/** A player's squares of the 600 × 400 scene: its right half covered. */
+const halfCovered = (page) =>
+  page.evaluate(async () => {
+    const [cols, rows] = [12, 8];
+    const packed = new Uint8Array(Math.ceil((cols * rows) / 8));
+    for (let r = 0; r < rows; r++) for (let c = cols / 2; c < cols; c++) packed[(r * cols + c) >> 3] |= 1 << ((r * cols + c) & 7);
+    const z = new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+    let bin = "";
+    for (const b of z) bin += String.fromCharCode(b);
+    return { v: 1, step: 50, cols, rows, bits: btoa(bin) };
+  });
+
+test("a player's board and Jogar draw a drawn scene's tiles where its frame lies, painted, and never say it has no map", async ({ app, page }, info) => {
+  test.skip(!["chromium", "phone-webkit"].includes(info.project.name), "a computer and a phone of 390 × 844");
+  const board = "Mundo/Cena.canvas";
+  await atTable(app, "player", board);
+  await page.evaluate(() => {
+    // The server's tiles of the drawing: its left half red (the lit room),
+    // its right half not served (under her fog).
+    const red = document.createElement("canvas");
+    red.width = red.height = 256;
+    const g = red.getContext("2d");
+    g.fillStyle = "#e03131";
+    g.fillRect(0, 0, 256, 256);
+    const data = red.toDataURL("image/png").split(",")[1];
+    const h = window.__harness.core.handlers;
+    h.table_fog_map = () => ({ state: "ready", width: 1200, height: 800, levels: 4, tile: 256, x: 0, y: 0, w: 600, h: 400, picture: "zqdrawn", drawn: true });
+    h.table_fog_tiles_get = (a) => a.tiles.map((t) => ({ level: t.level, x: t.x, y: t.y, data: t.x * 256 * 2 ** t.level < 600 ? data : null, later: false }));
+  });
+  const fog = await halfCovered(page);
+  // As the server serves her the board: the scene (its mark and map cut),
+  // its squares; no stroke of the drawing.
+  const frame = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID, fog } } };
+  await app.writeOutside(board, layout({ nodes: [frame], edges: [] }));
+  await app.folderChanged([board], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  // A table player lands in Jogar: the drawing's tiles, painted.
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  const map = page.getByTestId("board-fog-map");
+  await expect(map).toHaveAttribute("data-drawn", "1");
+  await expect(map.locator("img.map-tile").first()).toBeVisible();
+  await expect(page.locator(".board-play-note")).toHaveCount(0);
+  const painted = async () => {
+    const box = await map.boundingBox();
+    const shot = await page.screenshot({ clip: { x: box.x, y: box.y, width: Math.max(1, box.width / 2), height: box.height } });
+    return page.evaluate(async (b64) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      const g = c.getContext("2d");
+      g.drawImage(bmp, 0, 0);
+      const px = g.getImageData(0, 0, bmp.width, bmp.height).data;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i] > 180 && px[i + 1] < 90 && px[i + 2] < 90) n++;
+      return n;
+    }, shot.toString("base64"));
+  };
+  await expect.poll(painted, { timeout: 8000 }).toBeGreaterThan(500);
+  // Her board (Preparar): the same tiles beneath the cards.
+  await page.getByTestId("board-play-prepare").click();
+  await app.settledView();
+  await expect(page.locator(".board-fog-map-slot").getByTestId("board-fog-map")).toHaveAttribute("data-drawn", "1");
+  await expect.poll(painted, { timeout: 8000 }).toBeGreaterThan(500);
+});

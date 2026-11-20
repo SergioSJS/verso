@@ -15,9 +15,11 @@
 // serves a player only squares, never an item, and nothing that touches
 // the squares.
 //
-// Fog is offered only on a scene whose map is a picture (ADR 0121 Status 5,
-// decided 2026-11-17: a drawn dungeon has no fog yet; import it as a
-// picture). The first stroke on a scene asks the game master to set the
+// Fog is offered on every scene: one whose map is a picture, and a drawn one
+// (the maintainer's decision of 2026-11-19, reversing Status 5 of
+// 2026-11-17: a frame's drawing is its map, served to a player only as
+// tiles his window cuts of it, `drawnMap.ts`). The first stroke on a
+// picture's scene asks the game master to set the
 // map's picture to "Does not see" (Q6b): while the scene has fog its
 // picture is served to the players only as tiles (T11b): his device cuts
 // them when the server has none (`fogMapView.tsx`); a scene's "players'
@@ -32,6 +34,9 @@ import { type FogDrawn, type GmVeil, drawFogs } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
 import { useFogUpload } from "./fogMapView";
+import { DRAWN } from "./drawnMap";
+import { drawDrawing } from "./drawnRender";
+import { useDrawnSigs } from "./useDrawnMap";
 import { type Squares } from "./fogTiles";
 import { EDIT_ICO, EditBar, EditChoice, EditRange, MoreMenu, type MoreItem, type SegItem, Segmented } from "./editBar";
 import { railedNow } from "./railState";
@@ -149,7 +154,9 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
       return { s, fog: paintedOf(mine, rest !== undefined, bad.has(s.id) || bad.has("*") || orphaned(s.scene.rest, mine)) };
     });
   }, [scenes, api]);
-  const paintable = useMemo(() => scenes.filter((s) => s.map), [scenes]);
+  // Every scene: a picture's, or a drawn one's whose map is the drawing in
+  // its frame (the maintainer's decision of 2026-11-19, `drawnMap.ts`).
+  const paintable = scenes;
   const can = gm && paintable.length > 0;
   const on = open && can;
   useEffect(() => paint(), [on]);
@@ -209,6 +216,10 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   // picture (a scene with vision needs them never painted, Status 11);
   // its fog (each stroke: one that covers may follow reveals that did
   // not), vision and players' picture only say when to ask again.
+  // A drawn scene's drawing is cut in place of a picture, asked again once
+  // the drawing has been still a moment (`useDrawnMap.ts`).
+  const drawnScenes = useMemo(() => paintable.filter((s) => !s.map && s.scene.map === null && s.scene.rest[DRAWN] === true), [paintable]);
+  const sigs = useDrawnSigs(api, drawnScenes, gm);
   const uploads = useMemo(
     () =>
       paintable.map((s) => {
@@ -216,9 +227,14 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
         const players = typeof s.scene.rest[PLAYERS] === "string" ? (s.scene.rest[PLAYERS] as string) : null;
         const painted = fog?.kind === "painted" ? `${fog.base}${fog.ops.length}` : fog ? "s" : "-";
         const why = `${painted}:${visionOf(s.scene.rest) ? "v" : "-"}:${players ?? ""}`;
+        const sig = sigs.get(s.id);
+        if (sig !== undefined) {
+          const drawing = (): Promise<HTMLCanvasElement | null> => drawDrawing((api.current?.getSceneElements() ?? []) as unknown as El[], s.id);
+          return { id: s.id, name: s.name, picture: null, why: `${why}:${sig}`, drawing };
+        }
         return { id: s.id, name: s.name, picture: players ?? s.map?.file ?? null, why };
       }),
-    [paintable, fogs],
+    [paintable, fogs, sigs, api],
   );
   // Only the game master himself cuts the tiles (a co-game-master's window
   // is refused by the server: item 22): told by who may pause the scene.
@@ -276,11 +292,15 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     if (!el) return "more";
     const gone = new Set(next.drop);
     // The scene says its fog is painted, with its first item: a copy that
-    // leaves the items behind is then covered whole (fog.ts `FOGGED`).
-    const mark = now.rest[FOGGED] === true ? null : s.id;
+    // leaves the items behind is then covered whole (fog.ts `FOGGED`). A
+    // scene with no picture says it is drawn (its drawing is its map:
+    // `drawnMap.ts`), in the same write.
+    const drawnNow = !s.map && now.map === null;
+    const mark = now.rest[FOGGED] === true && (!drawnNow || now.rest[DRAWN] === true) ? null : s.id;
     const marked = (e: (typeof all)[number]): (typeof all)[number] => {
       const n = nodeData(e as unknown as El);
-      return n ? newElementWith(e, { customData: { ...e.customData, canvas: withScene(n, { ...now, rest: { ...now.rest, [FOGGED]: true } }) } } as never) : e;
+      const rest = { ...now.rest, [FOGGED]: true, ...(drawnNow ? { [DRAWN]: true } : {}) };
+      return n ? newElementWith(e, { customData: { ...e.customData, canvas: withScene(n, { ...now, rest }) } } as never) : e;
     };
     a.updateScene({
       elements: [...all.map((e) => (gone.has(e.id) ? newElementWith(e, { isDeleted: true }) : e.id === mark ? marked(e) : e)), el],
@@ -543,7 +563,9 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
         // ⋯'s "Reset exploration" does what is meant, 2026-11-19).
         ...(visionOf(scene.scene.rest) ? [] : [{ label: fs.coverAll, run: () => commit(scene, "covered"), testId: "board-fog-cover-all" }]),
         { label: fs.revealAll, run: () => commit(scene, "clear"), testId: "board-fog-reveal-all" },
-        {
+        // A players' picture is a picture's (Watabou's two pictures): a
+        // drawn scene has none.
+        ...(scene.map === null ? [] : [{
           label: fs.players,
           title: fs.playersTitle,
           run: () =>
@@ -553,7 +575,7 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
               askIfShown(scene, p);
             }),
           testId: "board-fog-players",
-        },
+        }]),
         ...(typeof scene.scene.rest[PLAYERS] === "string" ? [{ label: fs.playersOff, run: () => setPlayers(scene, null), testId: "board-fog-players-off" }] : []),
       ]
     : [];

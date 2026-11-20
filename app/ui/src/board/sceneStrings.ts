@@ -7,7 +7,7 @@
 
 const pt = {
   makeScene: "Fazer uma cena",
-  makeSceneTitle: "Torna o grupo selecionado (ou um grupo novo em volta da imagem selecionada) uma cena: o lugar do mapa, com grade para o jogo ou sem grade para um mapa de região ou de cidade; alfinetes de notas, tokens, paredes, névoa e visão funcionam nela",
+  makeSceneTitle: "Torna o grupo selecionado (ou um grupo novo em volta da imagem selecionada) uma cena: o lugar do mapa, com grade para o jogo ou sem grade para um mapa de região ou de cidade; alfinetes de notas, tokens, paredes, névoa e visão funcionam nela. Num grupo sem imagem, o desenho dentro dele é o mapa",
   convertScene: "Transformar em cena",
   convertSceneTitle: "Este mapa vem de uma versão anterior: transforma-o numa cena sem grade, com os alfinetes onde estão. Desfazer volta tudo num passo só",
   sceneConverted: (name: string) => `“${name}” agora é uma cena sem grade.`,
@@ -65,6 +65,7 @@ const pt = {
   keep: "Manter a grade onde está",
   keepTitle: "A grade fica onde está, e a cena passa a valer como está agora",
   sceneMade: (name: string) => `“${name}” agora é uma cena.`,
+  sceneMadeDrawn: (name: string) => `“${name}” agora é uma cena: o desenho dentro dela é o mapa, e a névoa e a visão valem sobre ele.`,
   sceneUnmade: (name: string) => `“${name}” não é mais uma cena.`,
   sceneSaved: "Cena atualizada.",
   gridOf: (name: string, kind: string, per: string) => `Cena ${name}: grade ${kind}, cada célula ${per}`,
@@ -86,7 +87,7 @@ const pt = {
 
 const en: typeof pt = {
   makeScene: "Make a scene",
-  makeSceneTitle: "Makes the selected group (or a new group round the selected picture) a scene: the map's place, with a grid for play or with no grid for a region or city map; note pins, tokens, walls, fog and vision work in it",
+  makeSceneTitle: "Makes the selected group (or a new group round the selected picture) a scene: the map's place, with a grid for play or with no grid for a region or city map; note pins, tokens, walls, fog and vision work in it. In a group with no picture, the drawing inside it is the map",
   convertScene: "Turn into a scene",
   convertSceneTitle: "This map comes from an earlier version: turns it into a scene with no grid, its pins where they are. Undo takes it all back in one step",
   sceneConverted: (name) => `“${name}” is now a scene with no grid.`,
@@ -144,6 +145,7 @@ const en: typeof pt = {
   keep: "Keep the grid where it is",
   keepTitle: "The grid stays where it is, and the scene counts as it is now",
   sceneMade: (name) => `“${name}” is now a scene.`,
+  sceneMadeDrawn: (name) => `“${name}” is now a scene: the drawing inside it is its map, and fog and vision work over it.`,
   sceneUnmade: (name) => `“${name}” is no longer a scene.`,
   sceneSaved: "Scene updated.",
   gridOf: (name, kind, per) => `Scene ${name}: ${kind} grid, each cell ${per}`,
