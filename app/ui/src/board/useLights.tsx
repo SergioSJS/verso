@@ -1,0 +1,81 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The lights on the board (ADR 0121 item 11, step T13): who has the editor
+// (who runs the scene: the game master, a co-game-master, the folder's
+// owner outside a table), the tool that opens it (the rail's Iluminação
+// mode, ADR 0124; one tool at a time, sceneLayer.tsx's `extraTools`), what
+// the board's canvas draws for him, and the writing of an edit — one step
+// of the board's history. A window that does not run the scene draws
+// nothing: a player is served no light (only what her token sees lit).
+
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type BarTool } from "./barModel";
+import { type BoardLight, boardLights, scaleOf } from "./lights";
+import { type LightLook, NO_LIGHT_LOOK, SUN, drawLights } from "./lightDraw";
+import { LightLayer } from "./lightLayer";
+import { lightStrings } from "./lightStrings";
+import { type Scene } from "./scene";
+import type { ViewNow } from "./sceneDraw";
+import { type Changed, type TpSource } from "./teleportEdit";
+import { type BoardHost } from "./types";
+
+type Deps = {
+  api: RefObject<ExcalidrawImperativeAPI | null>;
+  host: BoardHost;
+  runs: boolean;
+  scenes: readonly TpSource[];
+  fresh: () => readonly TpSource[];
+  writeMany: (changed: ReadonlyMap<string, Scene>) => void;
+  paint: () => void;
+  watch: (cb: (v: ViewNow) => void) => () => void;
+};
+
+export type Lights_ = {
+  /** What the board's canvas draws (over the walls), for who runs it. */
+  draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void;
+  layer: JSX.Element | null;
+  tool: BarTool | null;
+};
+
+export function useLights({ api, host, runs, scenes, fresh, writeMany, paint, watch }: Deps): Lights_ {
+  const ls = useMemo(() => lightStrings(host.lang), [host.lang]);
+  const [open, setOpen] = useState(false);
+  const look = useRef<LightLook>(NO_LIGHT_LOOK);
+  const dragged = useRef<{ id: string; x: number; y: number } | null>(null);
+  const lights = useMemo(() => (runs ? boardLights(scenes) : []), [scenes, runs]);
+  const lightsRef = useRef<readonly BoardLight[]>(lights);
+  lightsRef.current = lights;
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
+  const can = runs && scenes.length > 0;
+  const on = open && can;
+  useEffect(() => {
+    if (open && !can) setOpen(false);
+  }, [open, can]);
+  useEffect(() => paint(), [lights, on, paint]);
+
+  const draw: Lights_["draw"] = (ctx, v, dpr) => {
+    if (!runs) return;
+    const d = dragged.current;
+    const list = d ? lightsRef.current.map((l) => (l.id === d.id ? { ...l, x: d.x, y: d.y } : l)) : lightsRef.current;
+    const scale = (id: string): number => scaleOf(scenesRef.current.find((s) => s.id === id)?.scene.grid ?? null);
+    const n = drawLights(ctx, list, v, dpr, { full: on, scale, look: on ? look.current : undefined });
+    ctx.canvas.dataset["lights"] = String(n);
+  };
+  const edit = (f: (scenes: readonly TpSource[]) => Changed): void => {
+    const changed = f(fresh());
+    if (changed.size > 0) writeMany(changed);
+  };
+  const close = (): void => {
+    look.current = NO_LIGHT_LOOK;
+    dragged.current = null;
+    setOpen(false);
+    paint();
+  };
+  const layer = on ? <LightLayer ls={ls} api={api} scenes={scenes} lights={lights} look={look} dragged={dragged} paint={paint} edit={edit} onDone={close} status={host.status} watch={watch} /> : null;
+  const tool: BarTool | null = can ? { id: "lights", label: ls.tool, desc: ls.toolDesc, d: SUN, on, toggle: () => (on ? close() : setOpen(true)), testId: "board-scene-bar-lights" } : null;
+  return { draw, layer, tool };
+}

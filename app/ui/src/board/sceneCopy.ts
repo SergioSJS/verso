@@ -24,17 +24,24 @@
 //   than its original;
 // - a fog item copied on its own is refused, with a word: it would paint
 //   the original's scene;
-// - a duplicate (⌘D) or a paste that lands over another frame moves to
-//   the right, beside it; an Alt-drag lands where the pointer lets go;
+// - a duplicate (⌘D) that lands over another frame moves to the right,
+//   beside it; a paste lands at the pointer, as Excalidraw puts it; an
+//   Alt-drag lands where the pointer lets go;
 // - a map card pasted alone into another scene is offered as that scene's
-//   map.
+//   map;
+// - what stands in a scene goes with it (`strays`): a token put there by
+//   "＋ Adicionar token" or moved there by a teleport was in no scene's
+//   frame, or in the one it left, and stayed behind (the real-Mac review
+//   of 2026-11-20, M2); set right just before the copy.
 //
 // Pure: no DOM, no Excalidraw. The window's hook is `sceneCopyLayer.tsx`.
 
 import { type ItemOp, FOGGED, boundsOf, itemData, itemOf, isFogItem } from "./fog";
-import { type CanvasNode, type El, isMap, nodeData } from "./model";
+import { type CanvasNode, type El, isMap, isNode, nodeData } from "./model";
+import { isToken } from "./token";
 import { type Scene, sceneOf, withScene } from "./scene";
 import { pointId } from "./teleportEdit";
+import { type Area, areaOf, boundsOf as areaBounds, isArea, outline, withArea } from "./area";
 
 /** The key a scene's frame carries in the clipboard only: its fog items
  *  came with it (`carryFog`). Never kept on the board. */
@@ -118,6 +125,40 @@ function freshItem(id: string, of: string, n: number, op: ItemOp, at: { x: numbe
   };
 }
 
+/** An area's `customData` for a copy in the scene `of` (ADR 0121 item 3):
+ *  its author never copied — the server stamps the one who pastes — nor its
+ *  name (a copy is who copied it's; the game master's when unnamed). */
+function areaCopyData(customData: unknown, a: Area, of: string): NonNullable<El["customData"]> {
+  const cd = withArea(customData, { ...a, of });
+  const verso = { ...(cd["verso"] as Record<string, unknown>) };
+  delete verso["by"];
+  const area = { ...(verso["area"] as Record<string, unknown>) };
+  delete area["who"];
+  verso["area"] = area;
+  return { ...cd, verso } as NonNullable<El["customData"]>;
+}
+
+/** An area made for a copy of its scene, the scene's frame at `at`. */
+function freshArea(id: string, a: Area, of: string, at: Box, scene: Scene): Fresh {
+  const b = scene.grid ? areaBounds(outline(a, scene.grid)) : { x: a.at[0], y: a.at[1], width: 1, height: 1 };
+  const tenth = (v: number): number => Math.round(v * 10) / 10;
+  return {
+    id,
+    type: "rectangle",
+    x: tenth(at.x + b.x),
+    y: tenth(at.y + b.y),
+    width: Math.max(1, tenth(b.width)),
+    height: Math.max(1, tenth(b.height)),
+    strokeColor: "transparent",
+    backgroundColor: "transparent",
+    roughness: 0,
+    opacity: 0,
+    locked: true,
+    frameId: of,
+    customData: areaCopyData(undefined, a, of),
+  };
+}
+
 /** `customData` without the clipboard's key, the node's id made the element's. */
 function cleanData(e: El): El["customData"] {
   const cd = e.customData;
@@ -149,14 +190,14 @@ export function fixDuplicates(d: Duplication): Fixed | null {
   }
 
   // The scenes copied: the duplicate, its original's id, its record.
-  type Copy = { el: El; orig: string; node: CanvasNode; scene: Scene; carried: boolean; items: number };
+  type Copy = { el: El; orig: string; node: CanvasNode; scene: Scene; carried: boolean; items: number; areas: number };
   const copies: Copy[] = [];
   for (const e of dups) {
     const s = sceneEl(e, lang);
     if (!s) continue;
     const orig = d.dupToOrig.get(e.id) as string;
     const carried = isRecord(e.customData) && e.customData[CARRIED] === true;
-    copies.push({ el: e, orig, node: { ...s.node, id: e.id }, scene: s.scene, carried, items: 0 });
+    copies.push({ el: e, orig, node: { ...s.node, id: e.id }, scene: s.scene, carried, items: 0, areas: 0 });
   }
   const byOrig = new Map(copies.map((c) => [c.orig, c] as const));
 
@@ -176,17 +217,44 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     put(e, { customData: { ...(now(e).customData ?? {}), ...itemData(c.el.id, it.n, it.op) } });
   }
 
-  // Where the copies land: beside what they would cover (not an Alt-drag,
-  // whose copies start where the originals are and follow the pointer).
+  // Areas copied (ADR 0121 item 3): with their scene, pointed at the copy,
+  // their author not carried; alone, refused as a fog item is.
+  for (const e of dups) {
+    if (!isArea(e)) continue;
+    const a = areaOf(e);
+    const c = a ? byOrig.get(a.of) : undefined;
+    if (!a || !c) {
+      veto.add(e.id);
+      said.refused += 1;
+      continue;
+    }
+    c.areas += 1;
+    put(e, { frameId: c.el.id, customData: areaCopyData(now(e).customData, a, c.el.id) } as Partial<El>);
+  }
+
+  // Where the copies land. A duplicate (⌘D, the menu's Duplicate) is made
+  // a step off its original (Excalidraw's half a grid cell): back on the
+  // original's row, then beside what it would cover. A paste lands where
+  // Excalidraw put it, round the pointer, over whatever lies there, as any
+  // paste of Excalidraw's (the real-server round of 2026-11-20, F7: a
+  // scene pasted into empty space was moved beside its source); an
+  // Alt-drag follows the pointer.
   const frames = d.prev.filter((e) => e.type === "frame" && !e.isDeleted).map(boxOf);
   let dx = 0;
   let dy = 0;
-  if (!d.dragging && copies.length > 0) {
-    // A duplicate made a step off its original (Excalidraw's ⌘D): back on
-    // the original's row, then moved aside.
-    const first = copies[0] as Copy;
-    const o = d.prev.find((e) => e.id === first.orig && !e.isDeleted);
-    if (o && Math.abs(first.el.x - o.x) <= 20 && Math.abs(first.el.y - o.y) <= 20) dy = o.y - first.el.y;
+  const first = copies[0];
+  const o = first ? d.prev.find((e) => e.id === first.orig && !e.isDeleted) : undefined;
+  const was = first ? d.originals.get(first.orig) : undefined;
+  // The original this board's own as it is (not another board's frame of
+  // the same id, two imports), and the copy a step off it.
+  const own = !!o && was !== undefined && o["versionNonce"] === was["versionNonce"] && o["version"] === was["version"] && JSON.stringify(o.customData ?? null) === JSON.stringify(was.customData ?? null);
+  const stepped = !!first && !!o && own && Math.abs(first.el.x - o.x) <= 20 && Math.abs(first.el.y - o.y) <= 20;
+  // A paste Excalidraw laid where its originals were, not at the pointer
+  // (seen now and then in WebKit): over a frame there, moved aside as a
+  // duplicate is, never left over its source.
+  const unmoved = !!first && was !== undefined && first.el.x === was.x && first.el.y === was.y;
+  if (!d.dragging && (stepped || unmoved) && first) {
+    if (stepped && o) dy = o.y - first.el.y;
     for (let i = 0; i < 64; i++) {
       let move = 0;
       for (const c of copies) {
@@ -269,6 +337,15 @@ export function fixDuplicates(d: Duplication): Fixed | null {
       }
     }
     if (c.items > 0) rest[FOGGED] = true;
+    // Its areas, when they did not come with it (a duplicate on this board).
+    if (!c.carried && c.areas === 0 && sameBoard) {
+      for (const e of d.prev) {
+        const a = e.isDeleted ? null : areaOf(e);
+        if (!a || a.of !== c.orig) continue;
+        fresh.push(freshArea(d.newId(), a, c.el.id, at, c.scene));
+        c.areas += 1;
+      }
+    }
     const node = withScene(c.node, { ...c.scene, map, anchor, rest });
     put(c.el, { customData: { ...(now(c.el).customData ?? {}), canvas: node } });
     said.scenes.push(c.node.label ?? "");
@@ -306,7 +383,8 @@ export function carryFog(json: string, board: readonly El[], lang = "en"): strin
   const scenes = new Set(els.filter((e) => isRecord(e) && sceneEl(e, lang)).map((e) => e.id));
   if (scenes.size === 0) return json;
   const have = new Set(els.map((e) => e.id));
-  const items = board.filter((e) => !e.isDeleted && isFogItem(e) && !have.has(e.id) && scenes.has(itemOf(e)?.of ?? ""));
+  // The fog items, and the areas (ADR 0121 item 3), of the scenes copied.
+  const items = board.filter((e) => !e.isDeleted && !have.has(e.id) && ((isFogItem(e) && scenes.has(itemOf(e)?.of ?? "")) || (isArea(e) && scenes.has(areaOf(e)?.of ?? ""))));
   const marked = els.map((e) => (scenes.has(e.id) ? { ...e, customData: { ...(e.customData ?? {}), [CARRIED]: true } } : e));
   return JSON.stringify({ ...data, elements: [...marked, ...items] });
 }
@@ -321,4 +399,28 @@ export function asMapOf(frame: El, card: El, lang = "en"): El["customData"] | nu
   const box: [number, number, number, number] = [r(card.x - frame.x), r(card.y - frame.y), r(card.width), r(card.height)];
   const node = withScene({ ...s.node, id: frame.id }, { ...s.scene, map: card.id, anchor: { size, box } });
   return { ...(frame.customData ?? {}), canvas: node };
+}
+
+/** The cards standing in the scenes `scenes` (frame ids) whose frame is not
+ *  that scene's: a token whose middle lies in the scene's box (the
+ *  smallest frame round it, as the file is read, `model.ts`) but in no
+ *  frame or another's, and a card in none. Each with the frame it is the
+ *  scene's by; empty when all are. */
+export function strays(els: readonly El[], scenes: readonly string[], lang = "en"): { id: string; frameId: string }[] {
+  if (scenes.length === 0) return [];
+  const frames = els.filter((e) => e.type === "frame" && !e.isDeleted);
+  const out: { id: string; frameId: string }[] = [];
+  for (const e of els) {
+    if (e.isDeleted || e.type === "frame" || !isNode(e)) continue;
+    const n = nodeData(e);
+    const token = !!n && isToken(n);
+    if (!token && e.frameId) continue;
+    const [cx, cy] = [e.x + e.width / 2, e.y + e.height / 2];
+    const home = frames
+      .filter((f) => cx >= f.x && cx <= f.x + f.width && cy >= f.y && cy <= f.y + f.height)
+      .sort((a, b) => a.width * a.height - b.width * b.height)[0];
+    if (!home || home.id === e.frameId || !scenes.includes(home.id) || !sceneEl(home, lang)) continue;
+    out.push({ id: e.id, frameId: home.id });
+  }
+  return out;
 }

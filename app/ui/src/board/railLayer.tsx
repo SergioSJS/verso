@@ -87,7 +87,7 @@ type Deps = {
 };
 
 /** The modes whose editor the board already has. */
-const EDITORS = ["measure", "walls", "fog", "teleport"] as const;
+const EDITORS = ["measure", "walls", "fog", "teleport", "light"] as const;
 type Editor = (typeof EDITORS)[number];
 const isEditor = (m: ModeId): m is Editor => (EDITORS as readonly string[]).includes(m);
 
@@ -105,15 +105,17 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const anyId = scenes[0]?.id;
   const bits = anyId && sp ? sp.bar(anyId) : null;
   const ruler = sp ? (scenes.map((s) => sp.bar(s.id).ruler).find((r) => r !== null) ?? null) : null;
-  const tp = bits?.tools.find((t) => t.id === "teleports") ?? bits?.tools[0] ?? null;
+  const tp = bits?.tools.find((t) => t.id === "teleports") ?? null;
+  const lt = bits?.tools.find((t) => t.id === "lights") ?? null;
   const tools: Record<Editor, { on: boolean; toggle: () => void } | null> = {
     measure: ruler,
     walls: bits?.runs && bits.walls ? bits.walls : null,
     fog: bits?.runs && bits.fog ? bits.fog : null,
     teleport: bits?.runs && tp ? { on: tp.on, toggle: tp.toggle } : null,
+    light: bits?.runs && lt ? { on: lt.on, toggle: lt.toggle } : null,
   };
   const seat: Seat = master ? "master" : host.room?.reader === true ? "reader" : "player";
-  const offered: Offered = { measure: ruler !== null, walls: tools.walls !== null, fog: tools.fog !== null, teleport: tools.teleport !== null, light: false, noDraw: d.writable ? null : rs.noDraw };
+  const offered: Offered = { measure: ruler !== null, walls: tools.walls !== null, fog: tools.fog !== null, teleport: tools.teleport !== null, light: tools.light !== null, noDraw: d.writable ? null : rs.noDraw };
   const modes = railModes(seat, offered, { noMeasure: rs.noMeasure });
   const modesKey = modes.map((m) => `${m.id}:${m.off === null ? 1 : 0}`).join(",");
   const mode = rail.mode;
@@ -160,7 +162,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
 
   // The mode's editor open, the others shut; an editor opened elsewhere
   // brings its mode, one shut by itself brings Tokens.
-  const on: Record<Editor, boolean> = { measure: tools.measure?.on === true, walls: tools.walls?.on === true, fog: tools.fog?.on === true, teleport: tools.teleport?.on === true };
+  const on: Record<Editor, boolean> = { measure: tools.measure?.on === true, walls: tools.walls?.on === true, fog: tools.fog?.on === true, teleport: tools.teleport?.on === true, light: tools.light?.on === true };
   const onKey = EDITORS.map((t) => (on[t] ? 1 : 0)).join("");
   const was = useRef(on);
   const toolsRef = useRef(tools);

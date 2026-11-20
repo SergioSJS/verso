@@ -60,5 +60,7 @@
 .board-fog-map-slot { position: absolute; pointer-events: none; }
 .board-fog-map { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .board-fog-map .map-tile { image-rendering: auto; }
+/* A drawn scene's tiles in a dark board: Excalidraw's own dark filter, as over the drawing itself. */
+.board-fog-map.is-drawn-dark { filter: invert(93%) hue-rotate(180deg); }
 /* What is drawn on the map (her own strokes), again over its tiles (T11b). */
 .board-fog-map-over { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

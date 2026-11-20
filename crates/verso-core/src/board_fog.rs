@@ -351,6 +351,54 @@ impl Bits {
 }
 
 impl Bits {
+    /// `self ∧ other`, of the same size (ADR 0121 T13: a sight narrowed to
+    /// what is lit).
+    pub fn and(&mut self, other: &Self) {
+        if self.words.len() == other.words.len() {
+            for (a, b) in self.words.iter_mut().zip(&other.words) {
+                *a &= *b;
+            }
+        }
+    }
+
+    /// The `cols` × `rows` squares of `self` whose first is at row `r0`,
+    /// column `c0` (what lies past `self` is clear): a patch's window of a
+    /// whole raster's bits (T13).
+    #[must_use]
+    pub fn window(&self, r0: u32, c0: u32, cols: u32, rows: u32) -> Self {
+        let mut out = Self::new(cols, rows, false);
+        let tail = cols % 64;
+        for r in 0..rows {
+            let sr = r0 as usize + r as usize;
+            if sr >= self.rows as usize {
+                break;
+            }
+            let src = sr * self.stride;
+            for wi in 0..out.stride {
+                let sc = c0 as usize + wi * 64;
+                let (si, shift) = (sc / 64, sc % 64);
+                let lo = if si < self.stride {
+                    self.words[src + si] >> shift
+                } else {
+                    0
+                };
+                let hi = if shift != 0 && si + 1 < self.stride {
+                    self.words[src + si + 1] << (64 - shift)
+                } else {
+                    0
+                };
+                let mut w = lo | hi;
+                if tail != 0 && wi + 1 == out.stride {
+                    w &= (1_u64 << tail) - 1;
+                }
+                out.words[r as usize * out.stride + wi] = w;
+            }
+        }
+        out
+    }
+}
+
+impl Bits {
     /// `self ∨ other`, of the same size (ADR 0121 T12: sights put together).
     pub fn or(&mut self, other: &Self) {
         if self.words.len() == other.words.len() {
@@ -916,6 +964,9 @@ pub struct SceneFog {
     pub corner: [f64; 2],
     /// The map node the scene names (`verso.scene.map`).
     pub map: Option<String>,
+    /// A drawn scene (`scene_drawing::is_drawn`): its drawing is its map,
+    /// served to a player only as tiles.
+    pub drawn: bool,
     /// The squares covered for the viewer: the painted fog; in a scene with
     /// vision (T12) only where it is neither in sight nor explored.
     pub made: Arc<Made>,
@@ -1015,7 +1066,9 @@ impl Shape {
         [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]
     }
 
-    fn bounds(&self) -> Rect {
+    /// Its bounds on the board, its thickness included.
+    #[must_use]
+    pub fn bounds(&self) -> Rect {
         let (pts, h) = match self {
             Self::Outline(p) => (p, 0.0),
             Self::Line(p, h) => (p, *h),
@@ -1172,6 +1225,31 @@ impl Fogs {
         self.scenes.is_empty() && self.withheld.is_empty() && self.withheld_files.is_empty()
     }
 
+    /// Whether another person's cursor at the board point `p` is told this
+    /// viewer (the maintainer's decision of 2026-11-20, F2: the game
+    /// master's cursor, streamed to the players, followed his hand through
+    /// hidden rooms): outside every fogged scene, yes; in one with vision,
+    /// only on a square in her sight now (explored keeps the map, never
+    /// what moves there); in one without, only on a square not covered. A
+    /// point in a scene but off its squares is not (fails closed). A ping
+    /// is not a cursor: it is told by its scene (`presence::for_player`).
+    #[must_use]
+    pub fn shows_cursor(&self, p: [f64; 2]) -> bool {
+        self.scenes.iter().all(|s| {
+            let r = &s.rect;
+            if !(p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]) {
+                return true;
+            }
+            let Some((c, row)) = crate::board_vision::square_at(&s.made.raster, p) else {
+                return false;
+            };
+            match &s.seen {
+                Some(seen) => seen.insight.get(c, row),
+                None => !s.made.bits.get(c, row),
+            }
+        })
+    }
+
     /// Whether the element `v` (id `id`) is not served a player for the fog
     /// (Q13): it touches a covered square of a scene it lies in, by its
     /// shape; or it is the map picture of a scene with fog, or of a scene
@@ -1201,7 +1279,18 @@ impl Fogs {
         }
         let node = v.pointer("/customData/canvas");
         let edge = node.is_some_and(|n| n.get("fromNode").is_some() || n.get("toNode").is_some());
-        let Some(shape) = shape_of(v) else {
+        let shape = shape_of(v);
+        // A drawn scene (marked, no map picture: its drawing is its map, the
+        // maintainer's decision of 2026-11-19): every element of its drawing
+        // is withheld, lit or not — she is served it as masked tiles.
+        if self.scenes.iter().any(|s| {
+            s.drawn
+                && s.id != id
+                && crate::scene_drawing::withheld_shaped(v, shape.as_ref(), &s.rect)
+        }) {
+            return true;
+        }
+        let Some(shape) = shape else {
             return !edge;
         };
         let token = crate::canvas_token::is_token_value(node.unwrap_or(v));

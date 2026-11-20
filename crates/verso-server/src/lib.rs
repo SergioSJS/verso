@@ -494,7 +494,13 @@ mod tests_board_annotations;
 #[cfg(test)]
 mod tests_board_annotations_free;
 #[cfg(test)]
+mod tests_board_areas;
+#[cfg(test)]
 mod tests_board_bring;
+#[cfg(test)]
+mod tests_board_cursor;
+#[cfg(test)]
+mod tests_board_drawn_scene;
 #[cfg(test)]
 mod tests_board_fog;
 #[cfg(test)]
@@ -505,6 +511,8 @@ mod tests_board_hidden;
 mod tests_board_keys;
 #[cfg(test)]
 mod tests_board_leaks;
+#[cfg(test)]
+mod tests_board_light;
 #[cfg(test)]
 mod tests_board_moves;
 #[cfg(test)]

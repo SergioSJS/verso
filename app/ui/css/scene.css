@@ -31,6 +31,31 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-ruler { position: absolute; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; outline: none; }
 .board-ruler:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
 
+/* ---------- Area templates (ADR 0121 item 3, amended 2026-11-20) ----------
+   The layer that places, picks and moves areas while the tool is on (the
+   areas themselves are drawn on the scene's canvas, over the fog); the tip
+   naming who placed the area under the pointer; the settings (origin,
+   size, width, opening, colour), a pop-out of the sub-rail or the bar's
+   own controls. Buttons 44 px for a finger. */
+.board-area { position: absolute; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; outline: none; }
+.board-area:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
+.excalidraw.is-space .board-area { cursor: grab; }
+.excalidraw.is-panning .board-area { cursor: grabbing; }
+.board-area-tip { position: absolute; z-index: 2; padding: .2rem .5rem; border-radius: 6px; background: var(--ink); color: var(--paper); font: 600 .78rem var(--ui); white-space: nowrap; pointer-events: none; }
+.board-area-settings { display: flex; flex-direction: column; gap: .35rem; padding: .2rem .25rem; color: var(--ink); font: .8rem var(--ui); }
+.board-edit-bar .board-area-settings { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.board-area-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.board-area-label { min-width: 4.5rem; color: var(--ink-2); font-size: .75rem; }
+.board-area-chip, .board-area-step, .board-area-clear { min-height: 32px; padding: 0 .55rem; border: 1px solid var(--hair); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.board-area-chip[aria-checked="true"] { border-color: var(--seal); color: var(--seal); font-weight: 650; box-shadow: inset 0 0 0 1px var(--seal); }
+.board-area-step { min-width: 32px; padding: 0; font-weight: 650; }
+.board-area-value { min-width: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; font-weight: 650; }
+.board-area-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--hair); }
+.board-area-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--seal); }
+.board-area-clear { align-self: flex-start; }
+.board-area-clear:disabled { opacity: .55; }
+@media (pointer: coarse) { .board-area-chip, .board-area-step, .board-area-clear { min-height: 44px; } .board-area-step { min-width: 44px; } .board-area-swatch { width: 36px; height: 36px; } }
+
 /* ---------- Hidden from the players (ADR 0121 step T5) ----------
    A drawn element the players do not receive: a dashed outline and a lock
    at its corner (not colour alone); and the bar that asks before everything
@@ -97,6 +122,9 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-edit-check { display: inline-flex; align-items: center; gap: .3rem; height: 28px; padding: 0 .3rem; white-space: nowrap; }
 .board-edit-check input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; }
 .board-edit-check select { height: 26px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; }
+/* The lights' editor (ADR 0121 T13): a radius in the grid's units, a colour. */
+.board-edit-check input[type="number"] { width: 4.5rem; height: 26px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; padding: 0 .3rem; }
+.board-edit-check input[type="color"] { width: 2rem; height: 26px; padding: 0 2px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); }
 @media (pointer: coarse) {
   .board-edit-btn, .board-edit-chip, .board-edit-select, .board-edit-check, .board-edit-check select, .board-edit-menu button { min-height: 44px; min-width: 44px; }
   .board-edit-check input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
@@ -172,7 +200,7 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-cards.has-active ~ .board-vision-ghosts { z-index: 3; }
 /* A player's fogged map whose tiles the game master's window has not made
    yet: said on the scene, not left a black square. */
-.board-fog-wait { position: absolute; left: .5rem; top: .5rem; width: max-content; max-width: min(24rem, calc(100vw - 2rem)); padding: .5rem .75rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .5); font: .85rem/1.35 var(--ui); pointer-events: none; }
+.board-fog-wait { position: absolute; left: var(--wait-x, .5rem); top: calc(var(--down, 0px) + .5rem); width: max-content; max-width: var(--wait-w, min(24rem, calc(100vw - 2rem))); box-sizing: border-box; padding: .5rem .75rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .5); font: .85rem/1.35 var(--ui); pointer-events: none; }
 /* Space held, or a pan under way, over a tool's layer: the board pans (boardNav.ts). */
 .excalidraw.is-space .board-walls, .excalidraw.is-space .board-ruler { cursor: grab; }
 .excalidraw.is-panning .board-walls, .excalidraw.is-panning .board-ruler { cursor: grabbing; }
@@ -197,6 +225,9 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-grid-align:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
 .excalidraw--mobile > .board-grid-align { z-index: 61; }
 .excalidraw:has(> .board-grid-align) .App-bottom-bar { visibility: hidden; }
+/* Nor Excalidraw's panel of the selection's properties: in Desenho it lay
+   under the strip (the real-server round of 2026-11-20, F14). */
+.excalidraw:has(> .board-grid-align) .selected-shape-actions { display: none; }
 .excalidraw.is-space .board-grid-align { cursor: grab; }
 .excalidraw.is-panning .board-grid-align { cursor: grabbing; }
 .board-grid-strip { position: absolute; left: 50%; top: var(--edit-top, 3.75rem); z-index: 2; transform: translateX(-50%); display: flex; flex-direction: column; gap: .3rem; width: max-content; max-width: calc(100% - 1.5rem); padding: .3rem .45rem; border: 1px solid var(--hair); border-radius: var(--radius-m, 8px); background: var(--paper); color: var(--ink); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .35); font: .8rem var(--ui); cursor: default; touch-action: manipulation; box-sizing: border-box; }

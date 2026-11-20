@@ -17,6 +17,7 @@
 // beside the rail as the editors' do (`subRail.tsx`); a mode with no tools
 // (Som, a player's Tokens) has none. → or ← enters it.
 
+import { SUN } from "./lightDraw";
 import { type JSX, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type IconName } from "../icons";
 import { useBarTip } from "./barTip";
@@ -37,7 +38,7 @@ const LOOK: Record<ModeId, { name?: IconName; d?: string }> = {
   fog: { d: ICO.fog },
   notes: { name: "note" },
   teleport: { d: ICO.teleport },
-  light: { name: "sparkles" },
+  light: { d: SUN },
   sound: { name: "music" },
 };
 

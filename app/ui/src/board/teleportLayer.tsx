@@ -23,7 +23,9 @@ import { type Chip, EditBar, EditToggle, balloonRoom } from "./editBar";
 import { railedNow } from "./railState";
 import { type Pt, fromGridSpace } from "./scene";
 import type { ViewNow } from "./sceneDraw";
-import { type BoardPoint, type Changed, type End, type TpSource, link, pairOf, pointNear, refusal, removePoint, sceneAtPoint, setShown, setWay, snapped, wayOf } from "./teleportEdit";
+import { type BoardPoint, type Changed, type End, type TpSource, link, pairOf, pointNear, refusal, removePoint, sceneAtPoint, setFar, setShown, setWay, snapped, wayOf } from "./teleportEdit";
+import { boardName } from "./teleportFar";
+import { TeleportFarPicker } from "./teleportFarPicker";
 import { hitReach } from "./playHit";
 import { type TpLook, TP_RADIUS } from "./teleportDraw";
 import { type TeleportStrings } from "./teleportStrings";
@@ -55,11 +57,16 @@ type Props = {
   onDone: () => void;
   status: (text: string) => void;
   watch: (cb: (v: ViewNow) => void) => () => void;
+  /** This board's path (a point to another board never names it). */
+  here?: string | null;
+  /** The points leading to a board or a point no longer there. */
+  orphans?: ReadonlySet<string>;
 };
 
 const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
-export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneWay, shown, onDone, status, watch }: Props): JSX.Element {
+export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneWay, shown, onDone, status, watch, here = null, orphans = new Set() }: Props): JSX.Element {
+  const [farOpen, setFarOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const balloon = useRef<HTMLDivElement>(null);
   const [ui, setUiState] = useState<Ui>({ pending: null, picked: null, cursor: null });
@@ -136,6 +143,7 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
   };
 
   const describe = (p: BoardPoint): string => {
+    if (p.board !== undefined) return ts.describeFar(boardName(p.board), orphans.has(p.id), p.shown);
     const q = pairOf(pointsRef.current, p.id);
     return ts.describe(wayOf(pointsRef.current, p.id), q ? q.sceneName : null, p.shown);
   };
@@ -163,6 +171,14 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
     const both = wayOf(pointsRef.current, p.id) !== "both";
     edit((now) => setWay(now, p.id, both));
     say(both ? ts.nowBoth : ts.nowOneWay);
+  };
+  const linkFar = (far: { board: string; to: string } | null): void => {
+    const p = picked();
+    setFarOpen(false);
+    if (!p) return;
+    edit((now) => setFar(now, p.id, far));
+    say(far ? ts.linkedFar(boardName(far.board)) : ts.unlinkedFar);
+    root.current?.focus({ preventScroll: true });
   };
   const relink = (): void => {
     const p = picked();
@@ -319,7 +335,7 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
           ref={balloon}
           className="board-edit-balloon"
           role="group"
-          aria-label={`${ts.point}: ${ts.describe(way, pairOf(points, sel.id)?.sceneName ?? null, sel.shown)}`}
+          aria-label={`${ts.point}: ${sel.board !== undefined ? ts.describeFar(boardName(sel.board), orphans.has(sel.id), sel.shown) : ts.describe(way, pairOf(points, sel.id)?.sceneName ?? null, sel.shown)}`}
           data-testid="board-tp-picked"
           data-picked={sel.id}
           onPointerDown={(e) => e.stopPropagation()}
@@ -339,7 +355,17 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
             <Ico name={sel.shown ? "eye" : "eyeOff"} />
             {ts.shown}
           </label>
-          {way === "none" ? (
+          {sel.board !== undefined ? (
+            <button type="button" className="board-edit-btn" title={ts.unlinkedFar} onClick={() => linkFar(null)} data-testid="board-tp-far-unlink">
+              <Ico name="close" />
+              {ts.farUnlink}
+            </button>
+          ) : null}
+          <button type="button" className="board-edit-btn" title={ts.farTitleBtn} onClick={() => setFarOpen(true)} data-testid="board-tp-far">
+            <Ico d={ICO.teleport} />
+            {ts.far}
+          </button>
+          {sel.board !== undefined ? null : way === "none" ? (
             <button type="button" className="board-edit-btn" title={ts.relinkTitle} onClick={relink} data-testid="board-tp-relink">
               <Ico name="link" />
               {ts.relink}
@@ -356,6 +382,12 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
           </button>
         </div>
       )}
+      {orphans.size > 0 && (
+        <p className="board-tp-orphans" role="status" aria-live="polite" data-testid="board-tp-orphans">
+          {ts.orphans(orphans.size)}
+        </p>
+      )}
+      {farOpen && sel && <TeleportFarPicker ts={ts} here={here} onPick={linkFar} onClose={() => setFarOpen(false)} />}
     </div>
   );
 }

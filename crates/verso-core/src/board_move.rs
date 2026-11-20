@@ -85,6 +85,10 @@ pub struct Wall {
     /// (absent), `sight`, or a kind this build does not know (fails
     /// closed); `light` and `move` do not. Every wall blocks a move.
     pub sight: bool,
+    /// Whether it stops light (ADR 0121 T13, item 11): its `blocks` is
+    /// `sight+light` (absent), `light`, or a kind this build does not know
+    /// (fails closed: less light, less shown); `sight` and `move` do not.
+    pub light: bool,
     /// The segment's box, for the scan's quick rejection.
     bbox: Rect,
 }
@@ -103,6 +107,7 @@ impl Wall {
             line,
             door,
             sight: true,
+            light: true,
             bbox,
         }
     }
@@ -111,6 +116,13 @@ impl Wall {
     #[must_use]
     pub fn seeing(mut self, sight: bool) -> Self {
         self.sight = sight;
+        self
+    }
+
+    /// The wall with whether it stops light.
+    #[must_use]
+    pub fn lighting(mut self, light: bool) -> Self {
+        self.light = light;
         self
     }
 }
@@ -163,12 +175,13 @@ impl Scene {
                 .get("door")
                 .filter(|d| d.is_object())
                 .map(|d| d.get("open") == Some(&Value::Bool(true)));
-            let sight = !matches!(
-                seg.get("blocks").and_then(Value::as_str),
-                Some("light" | "move")
-            );
+            let blocks = seg.get("blocks").and_then(Value::as_str);
+            let sight = !matches!(blocks, Some("light" | "move"));
+            let light = !matches!(blocks, Some("sight" | "move"));
             walls.push(
-                Wall::new(&wid, [x + n[0], y + n[1], x + n[2], y + n[3]], door).seeing(sight),
+                Wall::new(&wid, [x + n[0], y + n[1], x + n[2], y + n[3]], door)
+                    .seeing(sight)
+                    .lighting(light),
             );
         }
         Self {

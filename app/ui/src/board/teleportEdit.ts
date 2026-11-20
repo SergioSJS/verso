@@ -22,7 +22,7 @@ export type TpSource = { id: string; name: string; box: Box; scene: Scene };
 
 /** A point of the board: where it is (board units and in its scene), where
  *  it leads, whether players see it. */
-export type BoardPoint = { id: string; scene: string; sceneName: string; x: number; y: number; rel: Pt; to: string | null; shown: boolean };
+export type BoardPoint = { id: string; scene: string; sceneName: string; x: number; y: number; rel: Pt; to: string | null; shown: boolean; board?: string };
 
 /** The cell a scene with no grid is measured with (a quarter of it keeps a
  *  point off a wall). */
@@ -58,7 +58,10 @@ export function boardPoints(scenes: readonly TpSource[]): BoardPoint[] {
       n++;
       const rel: Pt = [at[0] as number, at[1] as number];
       const to = isRecord(e) && typeof e["to"] === "string" && e["to"] !== "" ? e["to"] : null;
-      out.push({ id, scene: s.id, sceneName: s.name, x: s.box.x + rel[0], y: s.box.y + rel[1], rel, to, shown: isRecord(e) && e["shown"] === true });
+      const point: BoardPoint = { id, scene: s.id, sceneName: s.name, x: s.box.x + rel[0], y: s.box.y + rel[1], rel, to, shown: isRecord(e) && e["shown"] === true };
+      // A point leading to another board (teleportFar.ts): no pair here.
+      if (isRecord(e) && typeof e["board"] === "string" && e["board"] !== "") point.board = e["board"];
+      out.push(point);
     }
   }
   return out;
@@ -68,9 +71,9 @@ export function boardPoints(scenes: readonly TpSource[]): BoardPoint[] {
  *  that leads to it; null for none. */
 export function pairOf(points: readonly BoardPoint[], id: string): BoardPoint | null {
   const p = points.find((x) => x.id === id);
-  if (!p) return null;
-  if (p.to !== null) return points.find((x) => x.id === p.to) ?? null;
-  return points.find((x) => x.to === id) ?? null;
+  if (!p || p.board !== undefined) return null;
+  if (p.to !== null) return points.find((x) => x.id === p.to && x.board === undefined) ?? null;
+  return points.find((x) => x.to === id && x.board === undefined) ?? null;
 }
 
 /** How a point is linked: leads both ways, leads there only, is arrived at
@@ -151,8 +154,11 @@ const patch = (list: readonly unknown[], id: string, f: (e: Record<string, unkno
   });
   return hit ? next : null;
 };
+/** The entry leading to `to` on this board (or nowhere): any other board
+ *  it led to is let go. */
 const leadsTo = (e: Record<string, unknown>, to: string | null): Record<string, unknown> => {
   const out = { ...e };
+  delete out["board"];
   if (to) out["to"] = to;
   else delete out["to"];
   return out;
@@ -249,4 +255,30 @@ export function pointNear(points: readonly BoardPoint[], p: Pt, reach: number): 
     }
   }
   return best;
+}
+
+/** The point `id` made to lead to the point `to` of another board, `board`
+ *  from the folder's root (teleportFar.ts; one way: the other board is not
+ *  written, its own point leads back if the game master links it so), or
+ *  let go of it (`null`: an arrival only). A point that led to `id` on this
+ *  board now leads nowhere. */
+export function setFar(scenes: readonly TpSource[], id: string, far: { board: string; to: string } | null): Changed {
+  return each(scenes, (_s, list) => {
+    let hit = false;
+    const next = list.map((e) => {
+      if (!isRecord(e)) return e;
+      if (idOf(e) === id) {
+        hit = true;
+        const out = leadsTo(e, far ? far.to : null);
+        if (far) out["board"] = far.board;
+        return out;
+      }
+      if (e["to"] === id && !("board" in e)) {
+        hit = true;
+        return leadsTo(e, null);
+      }
+      return e;
+    });
+    return hit ? next : null;
+  });
 }

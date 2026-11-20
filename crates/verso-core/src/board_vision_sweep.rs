@@ -190,16 +190,30 @@ impl Walls {
     /// The walls of `scene` that stop sight (its doors among them).
     #[must_use]
     pub fn of(scene: &Scene) -> Self {
+        Self::stopping(scene, false)
+    }
+
+    /// The walls of `scene` that stop light (ADR 0121 T13: `blocks` of
+    /// `sight+light`, `light` or a kind this build does not know), its
+    /// doors among them; told apart from the sight's by their hash.
+    #[must_use]
+    pub fn of_light(scene: &Scene) -> Self {
+        Self::stopping(scene, true)
+    }
+
+    fn stopping(scene: &Scene, light: bool) -> Self {
         let mut h = std::collections::hash_map::DefaultHasher::new();
+        light.hash(&mut h);
         scene.rect.map(f64::to_bits).hash(&mut h);
         let mut doors: Vec<(String, bool)> = Vec::new();
         let mut raw: Vec<Seg> = Vec::new();
         for w in &scene.walls {
+            let stops = if light { w.light } else { w.sight };
             w.line.map(f64::to_bits).hash(&mut h);
-            w.sight.hash(&mut h);
+            stops.hash(&mut h);
             w.door.hash(&mut h);
             w.id.hash(&mut h);
-            if !w.sight {
+            if !stops {
                 continue;
             }
             let door = match w.door {

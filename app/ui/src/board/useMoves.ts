@@ -48,6 +48,8 @@ import { type MoveStrings, moveStrings } from "./moveStrings";
 import { type PlayScene } from "./play";
 import { tokenNote, tokenOf } from "./token";
 import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports";
+import { type Far, farAfter } from "./teleportFar";
+import { followFar, giveFar } from "./teleportFarMove";
 import { fitToken } from "./tokenFit";
 import { type MoveAnswer, MoveQueue, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
@@ -319,9 +321,11 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       return say(a === "blocked" ? ms.undoBlocked : a === "paused" || a.startsWith("there:") ? ms.undoPaused : ms.undoRefused);
     }
     if (a.startsWith("there:")) {
-      // A shown point's far end paused: its scene by the name this window has.
-      const id = a.slice("there:".length);
-      return say(ms.pausedThere(scenesRef.current.find((x) => x.id === id)?.name ?? ms.pausedThereUnknown));
+      // A shown point's far end paused: its scene by the name this window
+      // has; on another board, by the name the room gave after a line break
+      // (board_far.rs: a scene she sees there).
+      const [id = "", far = ""] = a.slice("there:".length).split("\n");
+      return say(ms.pausedThere(scenesRef.current.find((x) => x.id === id)?.name ?? (far || ms.pausedThereUnknown)));
     }
     say(a === "blocked" ? ms.blocked : a === "paused" ? ms.paused : ms.refused);
   };
@@ -336,6 +340,23 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       () => answered(id, false),
     );
     return p;
+  };
+
+  /** The token `id` onto the point `far` of another board, from where it was
+   *  set down at `asked`: given to that board, then let go of here, the far
+   *  board opened on it. Not given: a shown point says "blocked"; a hidden
+   *  one sets the token down on its square, as a plain move (Status 15). */
+  const goFar = async (id: string, far: Far, cells: number, asked: { x: number; y: number }): Promise<MoveAnswer> => {
+    const a = api.current;
+    const cur = a?.getSceneElementsIncludingDeleted().find((e) => e.id === id && !e.isDeleted) as unknown as El | undefined;
+    const land = a && cur ? await giveFar(cur, far, cells, host.where?.board() ?? null) : null;
+    if (!a || !cur || !land) return far.shown ? "blocked" : ((await send(id, () => asked, false)) ?? "ok");
+    last.current = { id, at: performance.now() };
+    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id ? newElementWith(e, { isDeleted: true }) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+    if (touched) touched.current = true;
+    const note = (nodeData(cur) as { file?: unknown } | null)?.file;
+    followFar(far.board, land, typeof note === "string" ? (host.where?.editors(note) ?? null) : null);
+    return "ok";
   };
 
   /** The token `id` to (x, y): put into the room (judged there), or, with no
@@ -393,6 +414,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // Preparar, an Alt-drag or Mover livre sets the token down on the
       // point (the gate of 2026-11-18). Its far end paused: as the server.
       // An undo never fires a point.
+      // Onto a point of another board: the far board given the token
+      // first, then it goes from this one (teleportFarMove.ts).
+      const away = replay.kind === "back" || !judged ? null : farAfter(scenes, from, box);
+      if (away) return answer(id, goFar(id, away, cells, { x: to.x, y: to.y }));
       const far = replay.kind === "back" ? null : moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s), cells);
       if (far?.kind === "paused") return answer(id, Promise.resolve<MoveAnswer>(`there:${far.scene}`));
       if (far?.kind === "lands") {

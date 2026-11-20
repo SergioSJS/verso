@@ -15,6 +15,7 @@ import { commands } from "../bindings";
 import { type BoardSession, joinBoard, visitBoard } from "../boardRoom";
 import { may } from "../access";
 import { refusedInsideLine } from "../board/annotateStrings";
+import { refusedAreaLine } from "../board/areaStrings";
 import { refusedMoveLine } from "../board/moveStrings";
 import { type CollabHandlers, canCollab, type JoinAnswer, joinBusy, joinPending, type LocalWhy, refusedLine, tableMadeLine } from "../collab";
 import { localSaid } from "../coeditWords";
@@ -100,7 +101,7 @@ export function boardHandlers(this: BoardLeaf): CollabHandlers {
     // whose a thing is.
     refused: (why) => {
       const lang = document.documentElement.lang;
-      ui.status.textContent = refusedMoveLine(why, lang) ?? refusedInsideLine(why, lang) ?? refusedLine();
+      ui.status.textContent = refusedMoveLine(why, lang) ?? refusedAreaLine(why, lang) ?? refusedInsideLine(why, lang) ?? refusedLine();
     },
     local: (why) => void this.boardWentLocal(why),
     live: () => {

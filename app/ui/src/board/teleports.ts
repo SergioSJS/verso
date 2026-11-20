@@ -27,7 +27,9 @@
 
 import { type Rect, sceneAt } from "./moveJudge";
 
-export type Point = { id: string; at: [number, number]; to: string | null; shown: boolean };
+/** `board`: the other board its `to` lies on, from the folder's root
+ *  (teleportFar.ts); absent: this board. */
+export type Point = { id: string; at: [number, number]; to: string | null; shown: boolean; board?: string };
 /** A scene's cell as a token's box reads it: its sides (`size` across,
  *  `sizeY` down), its turn in degrees, and on a square grid that snaps the
  *  board point of cell (0, 0)'s corner, the grid's origin (core `Cell`). */
@@ -126,16 +128,41 @@ export function pointsOf(scene: unknown, x: number, y: number): Point[] {
     const id = p["id"];
     const at = p["at"];
     if (typeof id !== "string" || id === "" || !Array.isArray(at) || at.length !== 2 || !at.every(finite)) continue;
-    const to = typeof p["to"] === "string" && p["to"] !== "" ? p["to"] : null;
-    out.push({ id, at: [x + (at[0] as number), y + (at[1] as number)], to, shown: p["shown"] === true });
+    // Another board's point (core `board_teleport_far`): a `board` that
+    // names no board leaves it leading nowhere, never to this board.
+    const hasBoard = "board" in p;
+    const board = typeof p["board"] === "string" && boardPathOk(p["board"]) ? p["board"] : null;
+    const to = typeof p["to"] === "string" && p["to"] !== "" && (!hasBoard || board !== null) ? p["to"] : null;
+    const point: Point = { id, at: [x + (at[0] as number), y + (at[1] as number)], to, shown: p["shown"] === true };
+    if (board !== null) point.board = board;
+    out.push(point);
   }
   return out;
 }
 
 const holds = (r: Rect, p: [number, number]): boolean => p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3];
 
-/** Where a move whose box ends at `to` takes a token of `cells` cells; null for a plain move. */
-export function landing(scenes: readonly TpScene[], to: Rect, cells = 1): Landing | null {
+/** The longest board path a point may name, in bytes (core `PATH_MOST`). */
+export const PATH_MOST = 1024;
+
+/** Whether `path` may name another board (core `board_teleport_far::path_ok`):
+ *  a `.canvas` from the folder's root that climbs nowhere. */
+export function boardPathOk(path: string): boolean {
+  return (
+    path !== "" &&
+    new TextEncoder().encode(path).length <= PATH_MOST &&
+    path.endsWith(".canvas") &&
+    !path.startsWith("/") &&
+    !/[\\:]/.test(path) &&
+    ![...path].some((ch) => /\p{Cc}/u.test(ch)) &&
+    path.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..")
+  );
+}
+
+/** The point a move whose box ends at `to` fires (core `picked`): of the
+ *  points under the box that lead somewhere, the nearest its centre, then
+ *  the smaller id — on this board or another. */
+export function pickedPoint(scenes: readonly TpScene[], to: Rect): Point | null {
   const c: [number, number] = [(to[0] + to[2]) / 2, (to[1] + to[3]) / 2];
   let best: Point | null = null;
   let bestD = Infinity;
@@ -149,7 +176,14 @@ export function landing(scenes: readonly TpScene[], to: Rect, cells = 1): Landin
       }
     }
   }
-  if (!best || best.to === null) return null;
+  return best;
+}
+
+/** Where a move whose box ends at `to` takes a token of `cells` cells; null for a plain move. */
+export function landing(scenes: readonly TpScene[], to: Rect, cells = 1): Landing | null {
+  const best = pickedPoint(scenes, to);
+  // A point to another board lands nowhere on this one (teleportFar.ts).
+  if (!best || best.to === null || best.board !== undefined) return null;
   let end: Point | null = null;
   for (const s of scenes) {
     for (const p of s.points) {

@@ -11,7 +11,7 @@ import { openFolder, openNote } from "../layout/spaces";
 import { onAct } from "../notify";
 import { hearNews } from "./news";
 import { hearShown, setShownOpener } from "./show";
-import { hearSummon } from "./where";
+import { hearSummon, hearTeleport } from "./where";
 
 let installed = false;
 
@@ -23,5 +23,6 @@ export function installPlay(): void {
   hearNews();
   // The game master's call to a scene (ADR 0121 item 13).
   hearSummon();
+  hearTeleport();
   onAct("dashboard", (root) => openFolder(root ?? ""));
 }

@@ -205,6 +205,30 @@ export function hearSummon(): void {
   });
 }
 
+// --- A player's window, her token teleported to another board -------------
+
+let heardTeleport = false;
+
+/** Her token went to another board through a teleport point (ADR 0121 item
+ *  21; `board-teleport`, the call's payload, told by the server only to her
+ *  own windows): that board opens on its scene, the camera on her token
+ *  there, as a call lands her — no notice of a call, nothing to go back to. */
+export function hearTeleport(): void {
+  if (heardTeleport) return;
+  heardTeleport = true;
+  void listen<TableSummon>("board-teleport", (e) => {
+    const s = e.payload;
+    const key = `tp\u0000${s.table}\u0000${s.n}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    // The server's landing is its box's corners (board_far.rs); a request's
+    // place is `[x, y, width, height]`.
+    const c = s.rect && s.rect.length === 4 && s.rect.every((n) => typeof n === "number" && Number.isFinite(n)) ? s.rect : null;
+    const rect: [number, number, number, number] | null = c ? [c[0]!, c[1]!, c[2]! - c[0]!, c[3]! - c[1]!] : null;
+    requestPlay({ board: s.board, scene: s.scene, focus: "mine", rect, called: false, back: null });
+  });
+}
+
 // --- A board's part -------------------------------------------------------
 
 /** What a board's play view is given (`BoardHost.where`). */

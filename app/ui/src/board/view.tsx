@@ -84,7 +84,7 @@ import {
   type Crop,
   type El
 } from "./model";
-import { markTokenSelection } from "./tokenSelection";
+import { markTokenSelection, newSelection } from "./tokenSelection";
 import { type BoardState, remeasureTargets, remoteScene, stateOver } from "./roomModel";
 import { relationKeyOk } from "./relation";
 import { InsertMenu, TopRightTools } from "./tools";
@@ -773,7 +773,7 @@ function Board({
     if (els.length === 0) return;
     a.updateScene({
       elements: [...a.getSceneElementsIncludingDeleted(), ...els],
-      appState: { selectedElementIds: Object.fromEntries(els.map((e) => [e.id, true])) } as never,
+      appState: { selectedElementIds: newSelection(els as unknown as El[], rail.mode !== "draw") } as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
   };
@@ -1010,7 +1010,7 @@ function Board({
   const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container, railed: true });
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
   const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick, watch, view: liveRef, phone, container, hud: rail.mode === "tokens" ? rail.hud : undefined });
-  const copied = useSceneCopy({ api, container, lang: host.lang, touched });
+  const copied = useSceneCopy({ api, container, lang: host.lang, touched, may: () => !readOnly && asReader === null && (host.tokens?.master() ?? true) });
   const play = useTable({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, live: liveRef, phone, container, touched, sp: scenes.play, watch, rail, notes: notesActs({ api: api as never, host, center, add, maps: mapAct as never }) });
   const mapTools = (
     <>
@@ -1393,7 +1393,7 @@ function Board({
                 host={host}
                 tick={tick}
                 plane={plane}
-                under={scenes.under}
+                under={scenes.under} sees={scenes.play.seeing.sees}
                 selected={selected}
               />
               </ViewWatch.Provider>,

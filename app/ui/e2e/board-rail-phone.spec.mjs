@@ -22,7 +22,7 @@
 import { test, expect } from "./fixtures.mjs";
 import { furnish, inside, overlap, OUT } from "./board-rail-kit.mjs";
 
-const GM = ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "sound"];
+const GM = ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "light", "sound"];
 
 /** For each box of the page, how many of its pixels differ clearly from its
  *  own corner (the bar's paper): an icon painted there has many. */
@@ -156,7 +156,7 @@ test.describe("a phone, 390 × 844, light and dark", () => {
       expect(fb.x).toBeGreaterThanOrEqual(0);
       expect(fb.x + fb.width).toBeLessThanOrEqual(390);
       await shot("1-tokens");
-      // ⋯: Som and Trazer todos aqui, in order; Som chosen from there.
+      // ⋯: Iluminação, Som and Trazer todos aqui, in order; Som chosen from there.
       await page.getByTestId("board-rail-more").click();
       await expect(page.getByTestId("board-rail-menu")).toBeVisible();
       await shot("2-more");

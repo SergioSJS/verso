@@ -330,6 +330,20 @@ fn lands_inside(root: &Path, mut probe: PathBuf, hops: u32) -> bool {
     }
 }
 
+/// Whether the system lets this process list the directory `path`: it is
+/// opened and its first entry read, nothing else. On a Mac this is the read
+/// that waits while macOS asks the person whether the app may read a folder
+/// of Desktop, Documents, Downloads, iCloud Drive or another volume, and
+/// fails with permission denied when the answer was no: the host times it
+/// to say so (ADR 0051, as built 2026-11-20). No file is read.
+pub fn may_list(path: &Path) -> std::io::Result<()> {
+    let mut entries = std::fs::read_dir(path)?;
+    if let Some(entry) = entries.next() {
+        entry?;
+    }
+    Ok(())
+}
+
 /// A symbolic link at `at` to `target`, for the tests of the crates above,
 /// which may not touch the disk themselves (ADR 0026 rule 5): a folder
 /// with a link in it is how a note is reached under another name.

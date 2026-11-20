@@ -185,8 +185,11 @@ export function FogMapTiles({ host, map, scene, view, scale, label, onReady }: {
   useEffect(() => onReady?.(coarse), [coarse, onReady]);
   if (map.state !== "ready") return null;
   const pct = (n: number, of: number): string => `${(n / of) * 100}%`;
+  // A drawn scene's tiles are its drawing cut in light colours: drawn in the
+  // board's theme as Excalidraw draws the drawing itself (its dark filter).
+  const themed = map.drawn === true && host.dark();
   return (
-    <div className="board-fog-map" role="img" aria-label={label} data-testid="board-fog-map" data-scene={scene.id} data-level={level}>
+    <div className={themed ? "board-fog-map is-drawn-dark" : "board-fog-map"} role="img" aria-label={label} data-testid="board-fog-map" data-scene={scene.id} data-level={level} data-drawn={map.drawn === true ? "1" : undefined}>
       {wanted.map(({ t, key }) => {
         const url = heldTile(key);
         if (!url) return null;
@@ -212,7 +215,16 @@ export function FogMapTiles({ host, map, scene, view, scale, label, onReady }: {
  *  change whether its players need tiles (its painted fog, its vision, a
  *  players' picture) — only a reason to ask the server again, never the
  *  answer. */
-export type UploadScene = { id: string; name: string; picture: string | null; why: string };
+export type UploadScene = {
+  id: string;
+  name: string;
+  picture: string | null;
+  why: string;
+  /** A drawn scene's drawing made one picture (`drawnMap.ts`): cut in
+   *  place of a picture, by the stamp the server gives (never the
+   *  window's own). */
+  drawing?: (() => Promise<HTMLCanvasElement | null>) | undefined;
+};
 
 /** The game master's device makes the tiles the players need (ADR 0121
  *  item 9, Q6 (b2)). Whether a scene's players need them is the server's
@@ -227,7 +239,7 @@ export type UploadScene = { id: string; name: string; picture: string | null; wh
 export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm: boolean, fs: FogStrings): { said: string; short: string } {
   const [told, setTold] = useState({ said: "", short: "" });
   const ft = host.fogTiles;
-  const key = scenes.map((s) => `${s.id}:${s.picture ?? ""}:${s.why}`).join("|");
+  const key = scenes.map((s) => `${s.id}:${s.picture ?? (s.drawing ? "drawn" : "")}:${s.why}`).join("|");
   const now = useRef({ host, scenes, fs });
   now.current = { host, scenes, fs };
   const run = useRef({ busy: false, again: false, gone: false });
@@ -256,20 +268,26 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
       // The table is known once the folder's state has come.
       for (let i = 0; i < 30 && !ft.there() && !r.gone; i++) await new Promise((res) => window.setTimeout(res, 1000));
       if (!ft.there()) return;
-      for (const s of now.current.scenes.filter((x) => x.picture)) {
+      for (const s of now.current.scenes.filter((x) => x.picture || x.drawing)) {
         if (r.gone) return;
         const words = now.current.fs;
         try {
           const st = await ft.state(s.id);
-          if (!st.needed || st.ready || !st.picture) continue;
-          const blob = await pictureBlob(now.current.host.fileSrc(st.picture));
+          if (!st.needed || st.ready) continue;
+          // A drawn scene's drawing, made one picture here; else the
+          // picture the server names.
+          if (!s.drawing && !st.picture) continue;
+          const t0 = performance.now();
+          const blob = s.drawing ? await s.drawing() : await pictureBlob(now.current.host.fileSrc(st.picture));
+          // The drawing rendered, or the picture downloaded (a test's measure).
+          const source = performance.now() - t0;
           if (!blob) throw new Error("the picture could not be read");
           let last = st;
           const size = { w: 0, h: 0 };
           let upload = 0;
           const cut = await cutPicture(
             blob,
-            isPainted(st.picture),
+            !s.drawing && isPainted(st.picture),
             async (tiles, done, total) => {
               const t = performance.now();
               last = await ft.put(s.id, { hash: st.hash, width: size.w, height: size.h, tiles, last: done === total });
@@ -283,12 +301,15 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           );
           // Where the time went, for a test that asks (`__VERSO_TEST__`).
           const test = (window as unknown as { __VERSO_TEST__?: { fogCuts?: unknown[] } }).__VERSO_TEST__;
-          if (test) (test.fogCuts ??= []).push({ ...cut.times, upload, scene: s.id, at: performance.now() });
+          if (test) (test.fogCuts ??= []).push({ ...cut.times, upload, source, scene: s.id, at: performance.now() });
           const said = last.ready ? words.prepared(s.name) : words.prepareFailed(s.name, "");
           say(said, last.ready ? words.preparedShort : words.failedShort);
           if (!r.gone) now.current.host.status(said);
         } catch (e) {
           if (r.gone) return;
+          // The drawing changed while it was cut: its newer signature asks
+          // again, so nothing went wrong to say.
+          if (s.drawing && /drawing changed/.test(String((e as { message?: unknown } | null)?.message ?? e))) continue;
           // The server's own words stay in the log, never on the screen.
           console.warn("fog tiles", e);
           const said = words.prepareFailed(s.name, words.prepareWhy);

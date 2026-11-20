@@ -105,7 +105,7 @@ touchable.
 |---|---|---|---|
 | Tokens | A token (padded circle, 28 px with a mouse, 44 px with a finger): select (HUD), drag (judged); a door's button (GM); a note card or pin: opens it beside; else pan; wheel / pinch zoom | Takes no pointer and no key | All |
 | Desenho | Excalidraw as today; tokens and a scene's map are untouchable (fork *Travar?*) | Everything | GM; a player as her permission allows (inside a scene: the annotation switch, 0121 T10b/T10c) |
-| Medir | The ruler (0121 item 3); later area templates | None | All |
+| Medir | The ruler (0121 item 3); area templates (*Área*, built 2026-11-20) | None | All |
 | Paredes | The walls and doors editor (0121 item 7) | None | GM, co-GM |
 | Névoa | The fog brush (0121 item 8) | None | GM, co-GM |
 | Notas | Place a note as a pin or a card (0090), drag cards and pins | None | GM; a player places her annotation cards (T10b) |
@@ -793,5 +793,86 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   bar docked above the canvas. Tested on the painted pixels at 1440, 1180
   and 900 px, a tablet, 390 × 844, light and dark, and a split view
   (`e2e/board-head-line.spec.mjs`).
+- **Another person's cursor where a player cannot see**
+  `[DECIDED 2026-11-20]` (the maintainer, after the real-server QA's F2:
+  the game master's live cursor and name went to every player in each
+  presence frame and were drawn over her fog, so she could follow where he
+  hovered in hidden rooms): hidden where the viewer cannot see. Built on
+  the server, as the ping's filter: `presence::for_player` tells a
+  player's shadow the `pointer` (its point and tool alone) and its
+  `button` only where `Fogs::shows_cursor` (`board_fog.rs`) says she sees
+  — off every fogged scene; in a scene with vision on a square in her
+  sight **now** (explored keeps the map, never what moves there); in one
+  without, on a square not covered; a point in a scene but off its
+  squares is not (fails closed). The coordinates never reach her frames;
+  the window draws a person with no `pointer` without a cursor, so it
+  needed no change. The game master, whose windows see the whole board,
+  still hears every player's cursor. Pings keep B4 (ring and name over
+  the fog). Tests: `presence.rs` (unit) and `tests_board_cursor.rs`
+  (rooms: painted fog, vision, the game master's side), seen failing
+  before. No contract change; **deploy the server first**: an old server
+  keeps relaying the cursor.
+- **What is put on the board outside Desenho** `[PROPOSED]` (the
+  real-server QA's F14, 2026-11-20: a picture dropped in Tokens mode
+  arrived selected, with Excalidraw's transform handles and its panel of
+  properties, though Tokens mode is Excalidraw off): what a drop, a
+  pasted file or a picked picture puts on the board is selected only in
+  Desenho; in the other modes only the tokens among it are (their square
+  box), so a picture lands where it was dropped, unselected, and is
+  arranged in Desenho (`tokenSelection.ts newSelection`, from `view.tsx
+  add`). The mode is not changed by a drop. And while the grid aligner's
+  strip is open, Excalidraw's panel of the selection's properties steps
+  aside (`display: none`, as its bottom bar), which the strip lay over in
+  Desenho. Test: `e2e/board-drop-mode.spec.mjs` (painted pixels where the
+  panel was), seen failing before.
+- **Medir's second tool, *Área*** (2026-11-20; ADR 0121 item 3's
+  amendment, the maintainer's ten answers of 2026-11-19): Medir's
+  sub-rail begins with **Régua · Área**; with *Área*, its tools are the
+  four shapes (*Redonda · Quadrada · Cone · Linha*), *Ajustes da área* (a
+  pop-out: origin — cruzamento, centro da casa, um token —, size in the
+  scene's units, a line's width, a cone's opening, colour, *Apagar
+  todas* / *minhas*) and *Apagar a área*; on a phone the same icons in a
+  row above the bar, a tap places. A player's and a reader's Medir have
+  it too (answer 1). The keys of item 8 are untouched: R, + −, 1–4,
+  arrows, Enter and Delete act only while the area's layer has the focus,
+  and none is a mode's letter (`test/rail.test.mjs`'s collision list
+  unchanged). `[PROPOSED]` the choice *Régua · Área* is the first group of
+  both tools' sub-rails, so the mode keeps one column. (The merge into
+  `feat/after-beta3`, 2026-11-20: with the rail always on, R7, the
+  sub-rail is the only place of the choice; the areas are drawn on the
+  board only, Jogar being gone.)
+- **The merge of `feat/lighting` into `feat/after-beta3`** (2026-11-20;
+  the stack beta-signing → area → frame-scene → board-teleport →
+  lighting, built while Jogar still stood): what it did in Jogar is on the
+  board now, and 0121's "As built" notes that name Jogar read "the board".
+  A teleport to another board (0121 item 21) opens the far board in
+  **Tokens** mode with the view centred on the token, as a call lands a
+  player (R4): the game master's and solo play's own move asks it of the
+  far board (`teleportFarMove.ts followFar`; `[PROPOSED]` the rail's mode
+  remembered for that board set to Tokens, and a request that is no call
+  and names no token landing on its place as on a token, centred at
+  play's zoom, never fitted, `useWhere.tsx`), a player's window told by
+  `board-teleport` lands on her token there. The drawn scene's tiles and
+  the areas are drawn on the board only; the drawing's elements of a scene
+  (once Jogar's `drawingsIn`) moved to `drawnMap.ts`, the bake's one user.
+  Iluminação and Área are the rail's only ways in (no table bar's tool).
+  Tests that asserted Jogar were ported to the board (`e2e/board-area`,
+  `board-drawn-scene`, `board-teleport-far`, `board-fog`;
+  `e2e-server/board-drawn-scene`, `board-teleport-far`), each with its
+  board twin or a written reason.
 - **Not yet:** T as *target*; dragging cards and pins in Notas.
 
+
+**As built: Iluminação (0121 T13, 2026-11-20, `feat/lighting`).** The
+mode is offered once the board has a scene and its lights' editor
+(`railLayer.tsx`'s editors: Medir, Paredes, Névoa, Teleporte, Iluminação),
+in its place after Teleporte, the sun, `L`. Its sub-rail: the scene's
+darkness **Dia · Penumbra · Escuro** (`Segmented`, icons there); a light's
+radii, colour and *Remover* in its balloon beside it, not in the column.
+With nine modes and the foot a phone's bar at 390 px holds seven modes
+and ⋯ (item 9), Iluminação, Som and *Trazer todos aqui* behind it in that
+order (R5's `phoneBar`; `e2e/board-rail.spec.mjs` and
+`e2e/board-rail-phone.spec.mjs` read ⋯ too). Since the merge into
+`feat/after-beta3` (2026-11-20, R7) the rail's Iluminação is the only way
+in: the table bar's tool of the rail off went with Jogar.
+What it does: 0121 item 11's "As built (T13)".

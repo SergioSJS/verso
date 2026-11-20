@@ -99,7 +99,7 @@ await esbuild.build({
   outfile: "test/.bundles/syncCloudForm.test-bundle.mjs",
   logLevel: "error",
 });
-const { drawCloudForm, chooser, deviceNameRow } = await import("./.bundles/syncCloudForm.test-bundle.mjs");
+const { drawCloudForm, chooser, deviceNameRow, keyringWords } = await import("./.bundles/syncCloudForm.test-bundle.mjs");
 
 const item = (title, desc, control) => {
   const row = document.createElement("div");
@@ -287,5 +287,19 @@ describe("A folder that syncs with a cloud", () => {
     const box = document.createElement("div");
     drawSyncOn(box, status({ provider: "s3", label: "s3://cofre/Verso", deletions: "kept", notes: [] }), async () => {}, () => null, () => {});
     assert.match(box.querySelector(".sync-cloud").textContent, /guarda versões anteriores/);
+  });
+});
+
+describe("A keychain that cannot be used (M6)", () => {
+  test("a Mac is told about its Keychain, never to install a Linux keyring; in both languages", () => {
+    for (const lang of ["pt", "en"]) {
+      const mac = keyringWords(lang, "mac");
+      for (const said of [mac.check, mac.run]) {
+        assert.match(said, /Acesso às Chaves|Keychain Access/);
+        assert.doesNotMatch(said, /GNOME|KWallet/);
+      }
+      assert.match(keyringWords(lang, "windows").run, /Credenciais|Credential Manager/);
+      assert.match(keyringWords(lang, "linux").run, /GNOME Keyring/);
+    }
   });
 });

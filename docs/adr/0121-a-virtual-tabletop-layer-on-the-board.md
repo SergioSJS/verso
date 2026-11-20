@@ -244,6 +244,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    | `verso.scene.vision`, explored state, ghosts | only the player's own sight outline, explored area and ghosts (items 10, 15) |
    | `verso.token` | the public face (Q12) of a token they see; nothing else |
    | teleport points (item 21) | nothing, unless the game master shows one |
+   | `verso.scene.drawn`, the mark of a drawn scene (built 2026-11-20, "As built: a drawn frame made a scene" under item 9) | nothing (her window learns that a scene's tiles are a drawing from `table_fog_map`'s `drawn`) |
    | any key the projection does not know | nothing |
 
    `[PROPOSED]` **How painted fog and sight combine** (N-B4; his to confirm
@@ -492,7 +493,20 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    a turn 1.1–1.3 s; cell errors ≤ 0.1 px, origins ≤ 0.6 px. The live count
    of the map's lines the grid lies on takes 4–6 ms in the worker at
    2048 px. On the maintainer's two maps (2048 × 1536, read only) it says
-   "none" in 0.3 s: neither picture has a drawn grid (the 64 is his). *The
+   "none" in 0.3 s: neither picture has a drawn grid (the 64 is his).
+   *Stretched a third and turned* (the real-server QA's F6, 2026-11-20: an
+   80 × 60 grid turned 3° said "none"): the two periods of a square grid
+   may differ past 6 % (to 1.6×) only when both are strong (0.3, three
+   times "no grid") and the grid then lies on the map's lines at full
+   resolution (half of them; else "none": the bench's false grids of two
+   periods of the art do not); and a square grid's refinement is made
+   again at the residual turn it measures (at most three passes, kept the
+   one whose lines lie best), as such a map is first seen at 0° with half
+   its turn measured. *Measured* (node, one thread): the QA's 1440 × 900
+   map found 80.03 × 60.01 at 2.99° (support 1) in 0.13 s (was "none" in
+   0.06 s); a synthetic 2400 × 1600 at 80 × 60 and 3° in 0.98 s (was
+   "none" in 0.86 s); the existing cases and "no grid" unchanged
+   (`gridDetect.test.mjs`). *The
    strip* (`useGridAlign.tsx`, `gridAlignStrip.tsx`, `gridAlignModel.ts`):
    opened by the bar's *Grade* (also from Jogar, coming back after), by
    *Fazer uma cena* and *Transformar em cena* (with the guess run), and by
@@ -625,6 +639,163 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    (mouse, Space, a second finger's tap, a click after a measure;
    Chromium and WebKit). The token view's own handling of an open tool
    (Esc's order, its tip over the ruler's bar) is the fog round's.
+
+   **Area templates, *Área* — amendment, as built (2026-11-20).** The
+   maintainer asked on 2026-11-19 for *"uma ferramenta de posicionar réguas
+   para avaliar área, por exemplo pra medir área de efeito de uma bola de
+   fogo … controlado e apagado por quem criou ou pelo mestre … áreas
+   quadradas, redondas, cone, linha"*. The research and design memo
+   (`~/.cache/verso-kit/area-templates-2026-11-19.md`: Foundry, Roll20,
+   Atlas VTT, D&D 2014/2024, PF2e) put ten forks; **his answers of
+   2026-11-19 are decided** and win over the memo where they differ:
+
+   1. `[DECIDED 2026-11-19]` A player who only sees the board places areas
+      too; each person changes or deletes **only her own**; the game master
+      (and a co-game-master) any.
+   2. `[DECIDED 2026-11-19]` The origin is chosen: a **grid intersection**,
+      a **cell's centre** or **a token**; it works on square, hex and
+      gridless scenes, stretched and turned grids included.
+   3. `[DECIDED 2026-11-19]` **No rule of cells hit**: *"o gabarito é só
+      pra marcar"* — no cell is computed or tinted, no token is listed.
+   4. `[DECIDED 2026-11-19]` Walls never cut an area; it is drawn over
+      everything.
+   5. `[DECIDED 2026-11-19]` It is **painted over the fog and outside
+      sight** (*"é gabarito, não vai estar fisicamente no mapa"*): served
+      to everyone at the table the scene is served to, whatever the fog
+      and the sight. **This differs from the cursor's rule** (0124's
+      *Another person's cursor where a player cannot see*, 2026-11-20) and
+      from Q13's for the game master's items: an area is not an object of
+      the map. It is never served with a scene the viewer is not served (a
+      secret scene, one the room does not hold): it is Gone with it.
+   6. `[DECIDED 2026-11-19]` **Only the pause** stops placing or changing
+      one; the switch *Jogadores podem anotar aqui* does not.
+   7. `[DECIDED 2026-11-19]` Who placed it is shown simply, **on hover over
+      its origin**.
+   8. `[DECIDED 2026-11-19]` Auras and areas attached to a token: later.
+   9. `[DECIDED 2026-11-19]` No live aiming broadcast: only the placed area
+      is shared.
+   10. `[DECIDED 2026-11-19]` Its name in the interface: **Área** / **Area**.
+
+   **The element.** An area is a drawn element of the board (an entry of
+   the room, an element of the file's `verso.drawing`) that no one sees as
+   drawn — a rectangle, `opacity` 0, `locked`, in its scene's frame
+   (`frameId`), its box the area's outline's — carrying
+   `customData.verso.area`:
+   `{ of, shape: "circle"|"square"|"cone"|"line", at: [x, y], size, width?,
+   dir?, angle?, from?: "corner"|"centre"|"token"|"free", color?, who? }`.
+   `at` is relative to the scene's corner (as the fog items' places);
+   `size` and `width` in cells of the scene's grid, said in its units
+   (*20 ft*, *6 m*); `dir` in degrees in the grid's own axes; `angle` a
+   cone's opening; `who` the placer's name. The core's
+   `verso_core::board_area` holds the allowlist (`KEYS`) and the bounds
+   (`check`: 60 cells, a line 20 wide, a name of 64 letters); the window's
+   twin is `board/area.ts` (`test/area.test.mjs` reads the core's lists).
+
+   **Served** (item 1, amended): `canvas_keys::DRAWN_SERVED` gains `area`,
+   **cut through its own allowlist** (a key of it outside `KEYS` is not
+   served, and a player's put that brings one is refused, `GM_KEYS`).
+   **Q0's N-I3 widened**: a player now writes one key outside what she was
+   served before, `verso.area`, judged. The author's account stays
+   `customData.verso.by`, stamped by the server and **never served**
+   (`stamp_puts`, as T10b's); the **name** `who` is served (answer 7) —
+   names are what every window at the table already shows in its
+   presence. `board_sight::see_as` (core) never hides an area for the fog
+   or the sight (answer 5) and makes it Gone when its scene `of` is not
+   shown (fails closed).
+
+   **Judged** (`board_annotate::judge_area`, from the room's check, before
+   the annotations' rule): the pause first (as every edit inside a scene);
+   then, for a table player, a change or deletion of an area only when the
+   room's latest entry of it is hers (`by`, *Só quem pôs esta área, ou o
+   mestre, a muda.*); what she puts an area in its bounds, of a drawn
+   element, lying in the scene it names (*not an area*), in her own name
+   (`who` is the name the server knows her account by, read from its
+   database only when an edit puts an area; *an area in another's name*).
+   No fog, sight or switch is asked. The file a player's window makes, one
+   who only sees the board and an offline queue go through the same judge
+   (T10b's table: `file_annotations`, `reader_annotates`); `write_text`,
+   `sync_put`, `history_restore` stay refused whole. The game master is not
+   judged. **The server changes what it accepts and serves: deploy the
+   server first** (an old server refuses a player's area as an unserved
+   key and serves none).
+
+   **The window.** A tool of the **Medir** mode (ADR 0124's sub-rail:
+   *Régua · Área* first, then the four shapes, *Ajustes da área* — origin,
+   size, a line's width, a cone's opening, five colours, *Apagar todas* /
+   *minhas* — and *Apagar a área*); without the rail, the same choice
+   opens it from the ruler's bar. A press takes the origin as the settings
+   say (Alt or a scene with no snap: the point itself); a token's origin is
+   its centre for a circle or a square, and for a cone or a line the point
+   of its edge the aim leaves by; a drag aims (eight directions on a square
+   grid, twelve on a hex one, fifteen degrees with no snap, Alt free); a
+   tap places with the last aim; **one write on release**, nothing while
+   aiming (answer 9). A press on the origin of one's own chooses it
+   (framed by a square in the theme's accent), a drag moves it (the origin
+   snapped again), arrows step it a cell, R / Shift+R turn it, + / −
+   resize it, Delete deletes it, Enter places one at the view's middle,
+   1–4 pick the shape, Esc lets go (never leaves the mode on the rail);
+   each a step of the window's own history, so ⌘Z undoes only what this
+   window did. The pointer over an origin names its placer (*Área de Ana*;
+   *Área do mestre* when unnamed); on touch, a tap on another's origin says
+   it at the foot. Drawn on the scene canvas over the grid, the fog, the
+   sight and the walls, under the rulers (`areaDraw.ts`): a light fill, a
+   dashed outline on a pale edge, a dot at the origin; only the areas in
+   view, once a frame at most. A scene follows its map card with its areas
+   (`sceneFollow.ts`); a copy or a paste of a scene carries its areas,
+   pointed at the copy, author and name not carried (`sceneCopy.ts`); an
+   area pasted alone is refused. An area is no annotation: *Limpar
+   anotações dos jogadores* does not count it, it cannot be hidden
+   (`hidden.ts`). One who only sees the board sends her areas in every
+   scene (`annotations.ts readerSendsArea`, `boardRoom.ts areasIn`; the
+   tool hands her writes to the room itself, `areaLayer.tsx told`, so her
+   board sends nothing else where she may not annotate), and a
+   player's window sends an area though it is `locked` (a shadow's locked
+   markers are never sent; an area is no marker, `boardRoom.ts mute`).
+   Refusals are said in both languages (`areaStrings.ts`).
+
+   **Chosen in the code**, `[PROPOSED]`, his to confirm:
+   - a square from an **intersection** lies in the quarter its aim points
+     to (Foundry's rectangle from its corner); from a cell's centre or a
+     token it is centred there;
+   - a cone's end is **round** (the arc at its length); its opening
+     **53.13°** by default (D&D's: its width its length), 90° offered;
+   - the size comes from the settings (first 20 ft round, 15 ft square and
+     cone, 30 ft × 5 ft line, at 5 ft a cell), the drag only aims; the
+     last size per shape, the origin and the colour are this window's
+     memory, never written;
+   - `who` is the placer's name, written by her window and checked by the
+     server; the game master's window writes his when it knows it (in a
+     room), else none (*Área do mestre*);
+   - areas are drawn over the rulers' layer's ground but **under the
+     rulers**; the Excalidraw element is invisible (`opacity` 0), so a
+     program that knows nothing of `verso.area` shows nothing (the memo's
+     derived outline was not taken: it would draw twice in Verso);
+   - *Apagar todas as áreas* (the game master) / *Apagar minhas áreas* (a
+     player) is in the settings, one history step, said with its count; no
+     question asked (⌘Z brings them back).
+
+   Tests: `board_area` (core: bounds, the projection over the fog and
+   without its scene, canaries `zqarea`, `zqaccount`), `canvas_keys`
+   (the allowlist's cut), `board_annotate_tests` (her own only, in her
+   name, the bounds, the pause only, never the switch or the fog, the
+   stamp), `tests_board_areas` (a real room: Ana places, Bia sees it over
+   the game master's fog and cannot change it, her account never served,
+   the pause), `test/area.test.mjs` and `test/sceneCopy.test.mjs` (the
+   window), `e2e/board-area.spec.mjs` (painted pixels over the fog at the
+   desktop and at 390 × 844, light and dark; the cone's aim; chosen,
+   resized, deleted, ⌘Z; the settings; the old bar) and
+   `e2e-server/board-areas.spec.mjs` (players at a real table: placed in
+   the fog with the switch off, the game master's area in a secret scene
+   never reaching her, Bia refused, the pause). **Measured** (the standing
+   rule; `measured_area_at_four_thousand_walls`, release, on the Mac while
+   a Docker suite ran): at 4,000 walls, 500 strokes and 200 areas, an
+   area's put costs the room's whole check 14.6 ms (the projection of the
+   room, as an annotation's), of it the area's own judge 21 µs; an area
+   sends about 290 bytes. In the window, 200 areas' outlines on a turned,
+   stretched grid take 0.45 ms, and are kept between frames (a pan
+   computes nothing); reading the board's areas, 0.09 ms, only when its
+   elements change. Not built: auras (answer 8), a label typed on an
+   area, a scene menu's *Apagar todas as áreas…*.
 
 4. **Tokens.** `[DECIDED 2026-11-15] Q2` — **(a), a token is a note's file
    card** (the maintainer: *"A, a gente pode usar parametros do frontmatter
@@ -2185,7 +2356,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    dungeon is not offered until its import writes one group per room — it
    withholds fog from the Watabou dungeons he built; the cost of lifting it
    (the author's estimate) is 0120's importer writing one group per room,
-   S–M, in or before T11. (Watabou's *picture* of a dungeon is a map like
+   S–M, in or before T11. **Reversed 2026-11-19 by the maintainer** (*"pq não
+   posso transformar um quadro da ferramenta de quadro em uma cena? deveria
+   ser possível"*): a drawn frame made a scene has fog and vision, its
+   drawing served to a player only as tiles; no group per room is needed
+   (built 2026-11-20: "As built: a drawn frame made a scene", item 9). (Watabou's *picture* of a dungeon is a map like
    any other, under item 9.)
    A player may move their own token into fog (only walls and the pause
    refuse a move, Q14b, item 20); being their own, it stays shown to them.
@@ -2343,7 +2518,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    shapes; a player's squares are decoded once (`DecompressionStream`) into a
    picture of a pixel a square, drawn solid with one `drawImage`, her own
    tokens left drawn; only on a view or fog change. Fog is offered only on a
-   scene whose map is a picture (Status 5). The first stroke on a scene asks
+   scene whose map is a picture (Status 5; reversed 2026-11-19, built
+   2026-11-20: every scene, a drawn one's drawing its map, item 9). The first stroke on a scene asks
    to set the map picture to *Does not see* through the one access model
    (Q6b; the dialog says a device that holds it keeps it). Not built: *room
    from walls* (later: a flood over the fine raster bounded by the walls,
@@ -2737,6 +2913,129 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    picture's pixels past its scene's box covered; the players' picture named
    by the game master (no name convention); the play view's and board's
    refused move said in a short visible line as well as politely.
+
+   **As built (a drawn frame made a scene, 2026-11-20; the maintainer's
+   decision of 2026-11-19, reversing Status 5).** *"pq não posso transformar
+   um quadro da ferramenta de quadro em uma cena? deveria ser possível"*: a
+   frame drawn with the board's frame tool, walls, rooms and shapes drawn
+   inside it, becomes a scene **with fog and vision**. Design memo:
+   `~/.cache/verso-kit/frame-scene-2026-11-20.md`.
+
+   *What a drawn scene is* (`verso_core::scene_drawing`): a scene **marked**
+   `verso.scene.drawn: true` that names no map picture. The game master's
+   window writes the mark when it makes a frame with no picture a scene
+   (*Fazer uma cena*, whose status then says *o desenho dentro dela é o
+   mapa*), when the scene dialog is saved, and with the first fog stroke on
+   a scene with no picture (an older scene); a map named wins over the
+   mark. The mark is never read from a missing `map` alone: a player's
+   projection cuts `map` (and the mark), and the projection of a projection
+   must be itself (`canvas_secret`'s rule; the core test
+   `a_players_projection_of_a_drawn_scene_projected_again_is_itself`). A
+   scene with no mark is judged element by element as before (Q13) — never
+   served more. The mark is outside `PUBLIC_SCENE_KEYS`: no player is
+   served it (item 1's table).
+
+   *The no-leak rule* (`Fogs::hides`, every path that projects: the room's
+   shadow and its frames, the file read, sync, readers, Jogar): in a drawn
+   scene that has fog for the viewer (some square covered, or vision on),
+   **every element of its drawing meeting the scene's box is Gone for a
+   player — lit or not**: strokes, shapes, lines, arrows, drawn text, an
+   element of an unknown kind (fails closed); not a card, a token, a pin, an
+   edge, a fog item, an area (its own rule, item 3) nor a player's
+   annotation (Q13 as before; the room's check now judges a taken
+   annotation as the room will keep it, stamped with her account, so her
+   stroke in a lit part of a drawn scene is taken and one reaching into the
+   dark is refused as outside her sight). An element crossing the box
+   belongs to it (N-I2's border rule). With nothing covered, the drawing is
+   served as vectors and `table_fog_map` answers *whole*, as for a picture.
+
+   *Its map, as tiles* (`table_fog_tiles.rs`, `Source::Drawing`): the
+   scene's tiles lie in its frame's box, cut by the game master's window and
+   masked by the server exactly as a picture's (item 9's T11b, unchanged).
+   They are named by the **stamp the server reads of the drawing now** — the
+   frame's box and every live drawing element within 64 units of it, its
+   look without the per-edit noise (`version`, `versionNonce`, `updated`,
+   `index`), each element a 64-bit digest, the digests SHA-256 —, the room's
+   elements over the file's as for the squares. The window never computes
+   it: `table_fog_tiles` gives it as `hash` (with `picture` empty), the
+   upload must carry it, and tiles of any other stamp are never served. So
+   an edit inside the frame makes the old tiles stale at once: the players
+   see the scene covered there until his window cuts the drawing again —
+   never a thing he moved out of a lit room shown where it was (the
+   server's canary). The file and the room read one drawing alike (no
+   re-cut when a room closes). `FogMap` gains `drawn` (additive, absent:
+   false): a player's window draws a drawing's tiles with Excalidraw's dark
+   filter on a dark board, as the drawing itself is drawn, and Jogar no
+   longer says *Esta cena não tem imagem de mapa* over a drawing.
+
+   *The game master's window* (`drawnMap.ts`, `drawnRender.ts`,
+   `useDrawnMap.ts`): what is baked is only what a player would be served of
+   the drawing with no fog — Jogar's drawings (no card, token, pin, fog item
+   or tracing; nothing hidden, nor the bound text of a hidden shape), and
+   neither an area, a player's annotation, nor what is bound to or grouped
+   with a hidden card — rendered by Excalidraw's own `exportToCanvas`, the
+   frame as the export's frame (its exact box, no outline, no name), at
+   **two pixels a board unit** (fewer past 8,192 pixels a side), transparent,
+   light colours, and handed to the cutter (`cutPicture`, lossless). It
+   cuts when the server says the players need tiles (fog or vision), and
+   asks again once the drawing has been **still for 1.2 s** after an edit,
+   never per frame of a drag; a refusal because the drawing changed while it
+   was cut is not said (its newer signature asks again). Fog and vision are
+   offered on every scene; the fog bar's *Figura dos jogadores…* only on a
+   picture's. Obsidian sees a plain group (the keys under `verso`).
+
+   *Measured* (the standing rule). Core, release, the Mac (`scene_drawing_tests.rs`
+   `measured_drawn_scene`, a 2,000 × 1,500 frame of 4,000 walls and 400
+   rooms): the stamp first took **11.8 ms** (each element copied into sorted
+   JSON), then 6.5 ms streamed, then **2.5 ms** — each element streamed into
+   one buffer and digested with a 64-bit SipHash, the digests by SHA-256
+   (the Mac's `sha2` has no hardware path; SHA-256 over every element's
+   bytes was 4 ms of the 5); the projection's rule over every element first
+   3.1 ms, then **1.3 ms** (the shape made once for both tests, plain
+   lookups). Window, Chromium in Docker (4 CPUs, software rendering;
+   `e2e/board-drawn-scene.spec.mjs`, "measured"): a 2,000 × 1,500 dungeon
+   of 1,300 elements rendered in **83 ms** and cut into 257 tiles (688 KB)
+   in **300 ms**, encoding 229 of them. Nothing is written to the folder,
+   synced or kept in history for the drawing's map: its tiles are a cache
+   outside the folder, as a picture's. *Residual, said*: the per-element
+   digest is std's `DefaultHasher`, deterministic within a Rust release, so
+   a server built with another Rust may name the same drawing anew: the
+   players see a drawn scene covered until the game master's window cuts it
+   once more (a cache, never a leak).
+
+   *Canaries* (each seen failing, the rule turned off once): the server's
+   `tests_board_drawn_scene.rs` — Ana, who edits the board, and Bia, who only
+   sees it, are served no stroke of the drawing, not even the lit room's, on
+   the room's shadow, its base, `read_text`, `read_file_text` and
+   `sync_read`; her tiles hold no red pixel of the covered half; an edit
+   inside the frame makes her map *missing* at once and the upload of the
+   older stamp is refused (seen failing with the stamp blind to the
+   drawing); a player never uploads; with nothing covered the drawing is
+   served as before; her annotation in the lit half is taken and served
+   back. The core's `scene_drawing_tests.rs` (what is the drawing; a picture
+   scene unchanged; the stamp's stability and changes; the file and the room
+   alike; the idempotent projection). The end-to-end
+   `e2e-server/board-drawn-scene.spec.mjs` (a real server: his window cuts
+   by itself; her board and Jogar hold no red pixel, no element of the
+   drawing, nor `drawn` in the file she reads) and the harness's
+   `e2e/board-drawn-scene.spec.mjs` (the mark, fog offered, the tiles hold
+   the red room and never the hidden blue one; her board and Jogar at
+   1500 × 1000 and 390 × 844 paint the tiles' pixels on the screen).
+
+   *Chosen in the code*, `[PROPOSED]`, his to confirm (the memo's forks):
+   tiles only, outside the folder, over the candidate of a picture file
+   written into the folder and the drawn elements hidden (each edit would
+   rewrite a 1–5 MB picture into history and every device, the file's hide
+   would come after its first byte could be synced, and stale tiles could
+   not be told); the mark (not a missing map) as what makes a scene drawn;
+   every drawing element of a fogged drawn scene withheld, lit or not; the
+   drawing served as vectors while nothing is covered; two pixels a unit;
+   1.2 s of stillness before a new cut; the dark filter over a drawing's
+   tiles. *Not built*: the game master's "view as a player" fetches no
+   tiles (a drawn scene shows there without its drawing); a picture scene's
+   extra drawing is not baked into its tiles (still element by element,
+   Q13); a frame with a picture dropped in after it was made a scene is a
+   drawn scene until the dialog names the picture.
 
    **As built (tiles in parts, 2026-11-17).** The game master's window sent
    every tile of the test map (65, PNG) in one `table_fog_tiles_put` of
@@ -3469,6 +3768,137 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     - **Bounds**: a bound on light sources per scene and on the cost of the
       lit sight, figures proposed and measured in T13 (Q19's list carries
       none); measuring first, on VM 107 and the maintainer's phone.
+
+    **As built (T13, 2026-11-20): dynamic lighting.** Branch
+    `feat/lighting`. No schema change, no contract change (no new command):
+    the server judges, so **deploy the server first** — an app against an
+    old server shows a dark scene as daylight (nothing leaks: the old
+    allowlist already serves none of the new keys).
+
+    *Measured first* (release build, Apple M3 Max, one core;
+    `crates/verso-core/tests/board_light.rs`, ignored tests run by hand).
+    The sizes were set from real maps (research of 2026-11-20, sources
+    below): a Dungeondraft/Universal VTT export holds 30–350 walls and
+    0–40 lights (Evermist's `cave-map.dd2vtt`, 65 × 39 cells: 351 walls, 40
+    lights); a large Foundry scene 1,632 walls and 53 lights (the Map
+    Splitter example); Atlas VTT's own cost scene 1,000 walls and 40 lights;
+    an unsimplified cave 10,000–20,000. A move is a party of six tokens of
+    12 cells, one carrying a torch of 8 cells, stepping one cell: the lit
+    squares made again (the placed lights kept, the torch computed) and the
+    six sights narrowed.
+
+    | Scene | Walls | Lights | Light walls read | All lit, cold | A move, mean (worst) |
+    |---|---|---|---|---|---|
+    | typical, 4 × 4 rooms | 400 | 30 | 0.06 ms | 0.34 ms | **19 µs** (104 µs) |
+    | large, 7 × 7 rooms | 2,000 | 60 | 0.29 ms | 1.19 ms | **44 µs** (189 µs) |
+    | stress dungeon (T12's) | 4,000 | 30 | 0.63 ms | 0.59 ms | **35 µs** (172 µs) |
+    | stress dungeon | 4,000 | 100 | 0.61 ms | 2.21 ms | **74 µs** (102 µs) |
+    | stress outdoor | 4,000 | 30 | 0.63 ms | 1.34 ms | **56 µs** (437 µs) |
+    | cave | 20,000 | 60 | 4.58 ms | 2.85 ms | **79 µs** (385 µs) |
+
+    A door toggled with 100 lights in 100 rooms (4,000 walls): the lit
+    squares again in 62 µs (kept, 45 µs: only the lights the door touches
+    are computed). Most of a move is putting the kept lights together
+    (70 µs of 74 at 100 lights); a sight narrowed is one word-wise `and`.
+    Against T12's per-step sight (26 µs at 12 cells) lighting at most
+    triples a move's cost at real sizes and stays under 0.1 ms; at a
+    phone-class core 5–10 times slower, under 1 ms. **The algorithm chosen
+    by the measure**: each light is a sight of its own — T12's angular sweep
+    (`sight_of`, kept by its place, reach, walls and the doors that matter)
+    over the walls that stop light — so no new geometry is built and a
+    torch carried one cell computes only itself; the lit squares are the
+    lights' squares put together once a round (`VisionScene::lit`), and a
+    token's sight is narrowed to them (or its darkvision) in its own window
+    (`VisionScene::lit_sight`, `board_light::narrow`). The fallback the
+    item names (*lighting recomputed on drop only*) was not needed. VM 107
+    and the phone: manual checks.
+
+    *Compared* (the maintainer, 2026-11-20: compare with Atlas VTT and
+    Foundry VTT; Atlas's code read, none copied; Foundry's public
+    documentation only, ADR 0009):
+
+    | | Where and how | Cost and limits | What Verso does lighter |
+    |---|---|---|---|
+    | **Atlas VTT** (Obsidian plugin, AGPL-3.0 since 0.1.7; [repo](https://github.com/atlas-vtt/atlas-vtt), commit 6faf59e9) | in the window only, no server; a light's polygon by rays cast at every wall end (`src/app/vision/visibility.ts`, a culled sweep in `culledSweep.ts`), walls in a uniform grid (`wallGrid.ts`); each light kept until it moves or the walls near it change; lights put together on the GPU into a light map (`pixi/lighting/engine/PolygonLightMap.ts`) | light-map textures of 100–270 MB on large maps (`engine/LightingEngine.ts`); its cost scene 1,000 walls, 40 lights (`engine/__tests__/costScene.ts`) | no GPU and no texture: squares of 8 units as bits (a light's window, kilobytes); computed once on the server for every viewer, the phone draws only what it is served; walls and lights never reach a player (Atlas's player window holds the whole scene) |
+    | **Foundry VTT** (proprietary; [lighting](https://foundryvtt.com/article/lighting/), [walls](https://foundryvtt.com/article/walls/), [`ClockwiseSweepPolygon`](https://foundryvtt.com/api/v13/classes/foundry.canvas.geometry.ClockwiseSweepPolygon.html), [v9 notes](https://foundryvtt.com/releases/9.231)) | on each user's machine: a clockwise sweep over wall ends with a quadtree, per light and per token, then the canvas composites light and vision; bright and dim radii, an emission angle, a darkness level synced to all, wall restrictions per sense (sight, light, move, sound) | "most calculations under a millisecond" (v9 notes); no official wall count, the advice is fewer, longer walls ([content guide](https://foundryvtt.com/article/content-creation-guide/)); Performance Mode lowers the canvas | the same sweep family, but once on the server and kept per light; every client is sent its outcome only, so a phone does no geometry and a player's client never holds a wall or a light (Foundry sends the whole scene to every client) |
+    | **Roll20** ([blog](https://bloghub.roll20.net/posts/a-new-light/), [help](https://help.roll20.net/hc/articles/360051768974)) | WebGL in the browser; barriers, one-way walls, doors, windows; bright and dim light, night vision, Daylight Mode; paid accounts | no published figure; its help says every segment counts at each update (freehand walls were turned off for it) | as above: the server's squares, no GPU, nothing of the lighting in the browser |
+
+    Real-map sources: [Hinnful/Evermist](https://github.com/Hinnful/Evermist), [ByteBard97/foundry_to_uvtt](https://github.com/ByteBard97/foundry_to_uvtt), [mixtli/dungeon-lab](https://github.com/mixtli/dungeon-lab), [pdbethke/kirby-terrain](https://github.com/pdbethke/kirby-terrain), [MasterCoookie/DND_Dreams](https://github.com/MasterCoookie/DND_Dreams) (`.dd2vtt`/`.uvtt` counted), [Map Splitter](https://foundryvtt.com/packages/map-splitter), [dd-import](https://www.foundryvtt-hub.com/package/dd-import) (a cave's wall count by a fidelity slider), [MergeWalls](https://foundryvtt.com/packages/mergewalls).
+
+    *The core* (`verso_core::board_light`, pure): a scene's level
+    `verso.scene.light` (`"daylight"` absent, `"dim"`, `"dark"`); its lights
+    `verso.scene.lights` (`{id, x, y, bright, dim, angle, facing, color}`,
+    the place from the scene's corner in board units, the radii in the
+    grid's units as a token's range); a token's `verso.token.light`
+    (`{bright, dim, angle, color}`) and `vision.darkvision` (grid units).
+    A wall's `blocks` read once more: `light` true for `sight+light`
+    (absent), `light` and a kind this build does not know; the walls that
+    stop light read only when a scene is dark (`light_walls_of`, kept by
+    scene like the sight's). Every path that makes a sight narrows it: the
+    server's (`table_sight::Vision::sight`, the lit squares once a round per
+    scene, a live drag's judged place carrying its torch), solo play's
+    (`board_solo`), so the game master's token view and *Visão dos
+    jogadores* show the dark as the player is served it.
+
+    *The window*: **Iluminação** on the mode rail (ADR 0124; the sun, `L`),
+    for who runs the scene (`useLights.tsx`, `lightLayer.tsx`, `lights.ts`,
+    `lightDraw.ts`, `lightStrings.ts`): its sub-rail holds the scene's
+    darkness **Dia · Penumbra · Escuro** (the picked light's scene, else the
+    one in the view's middle); a click puts a torch at its cell's centre, a
+    click picks, a drag moves (written on release), a balloon sets the two
+    radii and the colour or removes it; arrows, Enter, Delete and Esc do the
+    same; each change one step of the board's history. The lights are drawn
+    for him only: an amber disc with a sun at one size, and with the editor
+    open the bright radius filled and the dim one fainter with a dashed
+    edge (not colour alone). The token's dialog: *Luz que carrega* (bright,
+    dim) and *Visão no escuro* (`lightFields.tsx`); a range written keeps a
+    token's other vision keys (`vision.ts`, a fix: it dropped them). The
+    harness's solo sight learned the dark (discs, as its sight is). Lesson
+    20 in both vaults; `e2e/board-lighting.spec.mjs` (painted pixels,
+    desktop and 390 × 844, light and dark, chromium and WebKit),
+    `test/lights.test.mjs`.
+
+    *Canaries* (item 14's row): `board_light_tests.rs` (daylight and dim
+    change nothing; dark with no light nothing; a placed light only inside
+    sight; a torch; darkvision within its range, never past the sight's; a
+    *Só luz* wall stops light not sight, *Só visão* the other way, *Só
+    movimento* neither; an unreadable light none; radii in the grid's
+    units); against a real server `tests_board_light.rs` — dark, a lamp
+    moved, a torch on the orc behind the shut door: her sight narrows and
+    her unlit card goes, the lamp's id, colour, `lights`, `light`,
+    `bright`, `dim` and `darkvision` in no message nor base; the token view
+    equals her squares; the door opened shows the orc in its torch's light
+    with its `light` cut, his unlit card never; darkvision near her only —
+    **seen failing** with the narrowing turned off; and
+    `e2e-server/board-lighting.spec.mjs` (her browser: the lit card shown,
+    the unlit one and every word of the lighting absent from the page and
+    every websocket frame).
+
+    *Chosen in the code*, `[PROPOSED]`, his to confirm: (1) the level's
+    words `daylight`, `dim`, `dark`, absent daylight, an unknown word dark
+    (fails closed); (2) **dim shows what daylight shows** (dim light lets
+    one see) and is drawn for nobody — serving the players a shade would
+    serve the level; (3) **time of day is not built**: he sets the level
+    (a clock mapped to the levels later, if wanted); (4) bright and dim
+    both light what they reach (the difference is drawn for him only);
+    `dim` is the outer radius (Foundry's convention), raised to `bright`
+    when smaller; (5) a square is lit only when wholly inside a light's
+    reach among the walls that stop light (N-B4's rule, as sight's); (6) a
+    token's light is turned with its vision's `facing`, its darkvision has
+    its vision's cone and never passes its range; (7) a light outside its
+    scene, or one it cannot read, lights nothing; (8) lighting acts only in
+    a scene with vision; (9) **no bound on lights** (the maintainer,
+    2026-11-20: Verso caps neither walls nor lights; Q19's 4,000 walls
+    stays as decided until he says otherwise — the measure above runs
+    20,000); (10) a new light is a torch, 4 and 8 cells in the grid's units
+    (200 and 400 board units with no grid); (11) his drawing of a light's
+    radii is not cut by walls (his token view shows the true lit sight);
+    (12) Q16 (*a lit outline implies its source*) is built as the item
+    describes, still `[OPEN]` for him; (13) a Universal VTT import still
+    drops its lights (T9's `[PROPOSED]`): importing them as placed lights
+    is left for him to ask; (14) **Iluminação** is also a tool of the
+    table's bar beside *Teleporte* (`extraTools`), which goes with that bar
+    (ADR 0124 R7).
 
 12. **Initiative in the Table panel.** `[DECIDED 2026-11-15] Q9` — **much
     simpler than proposed** (the maintainer: *"essa parada de iniciativa ta
@@ -4637,6 +5067,99 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     (`hitReach`, shared with `hitDoor`). Drawing sizes and mouse behaviour
     are unchanged.
 
+    **As built (across boards, 2026-11-20).** `[DECIDED 2026-11-19]` (the
+    maintainer: *"ambos!"* — between scenes of one board and between
+    boards), replacing for this the `[PROPOSED]` "both points are on one
+    board" above; the decisions of 2026-11-18 (the token moves and the view
+    of whoever controls it centres on it; a paused far end: shown, refused by
+    name, hidden, the token stands) and 2026-11-19 (a token's size is in
+    cells wherever it lands; the player's window follows her token to the
+    other board as a call lands her, the TV too) hold across boards as
+    within one. What the code chose where nothing was decided is
+    `[PROPOSED]`, his to confirm:
+    - *How a point names the far end* `[PROPOSED]`: the point keeps `to`
+      (the far point's id) and gains `"board": "<path>"`, the other board's
+      path from the folder's root, as a card's `file` names a note; the
+      scene is not written (the far point is found by its id in whatever
+      scene of that board holds it). A `board` that is not a `.canvas`,
+      climbs (`..`), starts at `/` or holds `\`, `:` or a control character
+      leaves the point leading nowhere — never to this board
+      (`verso_core::board_teleport_far::path_ok`). Such a point never lands
+      on its own board, whatever ids that board holds. Core
+      `board_teleport_far.rs` (`far_after`, `landing_there`), window
+      `teleportFar.ts`, shared vectors `board_teleport_far_vectors.json`.
+    - *How he picks it* `[PROPOSED]`: in *Teleporte* a picked point's balloon
+      offers *Outro quadro…* / *Another board…*: three lists, the folder's
+      other boards, then that board's scenes, then that scene's points
+      (*Ponto 1 de 2*), and *Ligar*. The link is **one way**; the other board
+      is read, never written (to come back he links a point there to this
+      one the same way). *Desligar do outro quadro* unlinks. On the board the
+      point is named *⇒ Torre*. `teleportFarPicker.tsx`, `setFar` in
+      `teleportEdit.ts`.
+    - *Orphans* `[PROPOSED]` (as B5's pair left behind): the other board
+      renamed, moved, deleted, or without the point — the point leads
+      nowhere (a plain move on the server and in the window), *⇒ Torre ?* on
+      the board, and the editor says *1 ponto leva a um quadro ou ponto que
+      não existe mais: ligue-o de novo ou remova-o.* Nothing is rewritten
+      (invariant 7); a rename does not follow the link (`teleportFarOrphans.ts`).
+    - *A player's move, on the server* (`crates/verso-server/src/board_far.rs`,
+      a child of `collab_players_moves`): judged before the room takes
+      anything (`Judge::of` reads the far end, `far::end_of`): the far board
+      must be a board of her table (the same root), served to her
+      (`is_hidden_in`), the far point found there in a scene she sees (the
+      far file's projection with her locks, `classes_of_own`), and not
+      paused (`table_pause`). A shown point that cannot teleport refuses as a
+      point of this board does — unseen, the plain *blocked*; paused,
+      `PAUSED_THERE` + the scene's id + a line break + its name (she sees
+      that scene), named by the window from the name when its own scenes do
+      not hold the id. A hidden one is a plain move onto its square. Then,
+      **the far board first**: a row in the server's database holds the
+      token's card (schema 34, `board_far_moves`, one per token), then the
+      card goes into the far board's room when one is open (an entry above
+      every version of it there, no frame or group of the board it left,
+      counted as an edit `edit:verso-far` so its windows write it), else into
+      its file (read, laid in, written over the revision read by the core's
+      board writer: atomic, Obsidian's layout). Only then is her put made the
+      token's tombstone here (`isDeleted`). Her windows (her account's, at
+      this folder, no share's — her TV, a lens of her account, among them)
+      hear `board-teleport` with the call's payload (`TableSummon`: the
+      board, the scene, her box): they open that board on its scene, the
+      camera on her token (`hearTeleport`, `play/where.ts`). **No contract
+      change**; a new event.
+    - *Never a token lost* `[PROPOSED]`: the order alone keeps it (given
+      before let go); a crash between leaves it on both boards. Each far
+      teleport of the folder first sweeps the rows older than 30 s
+      (`far::sweep`): on both files, the copy on the board it left goes (by
+      that file, when its room is not open); on neither file (the far room
+      had not written it), it is given to the far board's file again from
+      the row; a row is dropped once the far file holds it and the near one
+      does not. The far room is only tried (`try_lock`, 150 ms), never waited
+      for while this room is held: busy, the teleport does not happen and the
+      token stands on the point. Her undo does not cross boards (the token
+      left). Not built: a sweep at the server's start (only at the next far
+      teleport of that folder).
+    - *The game master's and solo play's move* `[PROPOSED]`: only a judged
+      move (his Jogar), as within a board; the window reads the far board,
+      lays the card in and writes it through `write_board` over the revision
+      read, then deletes the token here and opens the far board on it
+      (`teleportFarMove.ts`); a write refused gives nothing (a shown point
+      says *blocked*, a hidden one sets the token down on its square). His
+      own move is not stopped by a pause (as his moves never are). At a
+      table, the players who move that token are called to the far board
+      (`table_summon`), so their windows and a TV follow.
+    Canaries: core `board_teleport_far_tests.rs` (a served point keeps no
+    `board`, no `to`); server `board_far_tests.rs` (her token lands on the
+    Torre's file at 210 × 210 and is gone from the hall's room; her windows
+    told; a paused far scene refused by name; a board she is not served,
+    hidden point a plain move and shown point *blocked*, with every frame
+    checked for its name, scenes and points; a token on both files after a
+    crash loses the copy it left; one on neither is given again; a teleport
+    in flight left alone; a busy far room gives nothing); window
+    `test/teleportFar.test.mjs`; e2e `board-teleport-far` (harness, the
+    painted token at the desktop and at 390 × 844) and
+    `e2e-server/board-teleport-far` (a real server, a player). **The server
+    first**: an old server takes such a move as a plain one.
+
 22. **Roles inside a scene** (N-I7; before T4, the first step that serves a
     player something a share editor is not served). The rules above are
     written for a table; `[DECIDED 2026-11-16]` (as proposed) where he has
@@ -4743,8 +5266,8 @@ was decided.)
 | T11a′ | Each fog stroke an item of its own in the board file under its scene (the maintainer's (b), item 8), never served, written by no player, the squares painted from the items and a stroke more laid on the kept ones; **built 2026-11-17** (item 8, "As built (T11a′)"; no schema change) | M | T11a |
 | T11b | Map tiles cut by the game master's device, uploaded within bounds, masked one at a time on the fine raster, keyed by (board, scene, picture hash); client caches keyed by account; **Watabou's two pictures**; maskings per second measured first; **built 2026-11-17** (item 9, "As built (T11b)": a masked tile 0.5–1.2 ms, 120 maskings a second per account, lossless WebP from `image-webp`; the play view draws the fog; no schema change) | L | T11a |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight; **built 2026-11-17** (item 10, "As built (T12)": a sight 17–72 µs at 6–24 cells and 0.66–1.16 ms unlimited at 4,000 walls, a door recomputing only the sights it touches; server schema 32) | XL | T11; his confirmation of the combination rule and the ghosts' rules (Status 11, 12: decided 2026-11-17) |
-| T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first** | L–XL | T12 |
-| T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules); **built 2026-11-18** (item 21, "As built (T14)": the points in the scene's record, the landing on the core and the server, the Teleporte tool, the drawing, the view following; across boards later; no schema change) | M | T10, T11; T12 where vision is on |
+| T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first**; **built 2026-11-20** (item 11, "As built (T13)"; no schema change; time of day `[PROPOSED]` not built) | L–XL | T12 |
+| T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules); **built 2026-11-18** (item 21, "As built (T14)": the points in the scene's record, the landing on the core and the server, the Teleporte tool, the drawing, the view following; no schema change; across boards built 2026-11-20, item 21's "As built (across boards)", server schema 34) | M | T10, T11; T12 where vision is on |
 
 T0 to T9 can each ship alone (T0b right after T0; T4b, T7b' and T7b after
 the step they extend); none is free of secrecy work: T3 and T4 depend on
@@ -4876,7 +5399,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first). Built 2026-11-20: T13 (dynamic lighting: lights placed and carried, the scene's darkness, darkvision, a token's sight narrowed to what is lit on the server; item 11's "As built (T13)"; no schema change; the server first).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
@@ -4887,7 +5410,7 @@ in its item; nothing here is decided until he answers):
 | 2 | **The painted fog's scope**: one per scene (the author's reading), or per player / party / token like sight **DECIDED 2026-11-17: one painted fog per scene, the same for every player** (the maintainer: *"todos recomendado"*); sight per token is T12's | item 8, Q4 | T11 |
 | 3 | **Q4's storage as read from his answer** (painted fog in the scene node, compacted; explored state on the server) — he wrote neither "A" nor "sugestão" **DECIDED 2026-11-17: as read** — painted fog in the scene node, compacted; the explored state on the server (1 bit per fine square, run-length compressed) | item 8, Q4 | T11 |
 | 4 | **What "Reset fog" restores**: fully covered, or back to how he prepared it **DECIDED 2026-11-17: back to how he prepared it** — the explored memory cleared, his painted fog kept | item 8, Q4 | T11 |
-| 5 | **The drawn-dungeon rule**: no fog on a drawn dungeon until its import writes one group per room (cost: 0120's importer, S–M) **DECIDED 2026-11-17: as proposed** — a drawn dungeon has no fog for now; to play with fog, import it as a picture (Watabou's two pictures) | item 8, Q13 | T11 |
+| 5 | **The drawn-dungeon rule**: no fog on a drawn dungeon until its import writes one group per room (cost: 0120's importer, S–M) **DECIDED 2026-11-17: as proposed** — a drawn dungeon has no fog for now; to play with fog, import it as a picture (Watabou's two pictures). **Reversed 2026-11-19 by the maintainer** (*"pq não posso transformar um quadro da ferramenta de quadro em uma cena? deveria ser possível"*; one map concept, the scene); **built 2026-11-20** ("As built: a drawn frame made a scene", item 9) | item 8, Q13 | T11 |
 | 6 | ~~Readers' "new things start hidden" mode: wanted or not~~ **decided 2026-11-16**: a toggle for the game master, built in T5 | item 6 | — |
 | 7 | **Q20's "nor translated"** and the record of which Atlas files a PR read | item 17 | the first PR that reads Atlas's source |
 | 8 | ~~The token maker's visuals~~ **Decided 2026-11-16**: as proposed (round crop, ring, a new file beside the note) | item 19 | T4b |

@@ -89,8 +89,12 @@ export function tokenVisionData(v: TokenVision): Record<string, unknown> | null 
 /** The token with its vision set; its other keys kept. */
 export function withTokenVision(t: Token, v: TokenVision): Token {
   const rest = { ...t.rest };
-  const d = tokenVisionData(v);
-  if (d) rest[VISION] = d;
+  // Its other keys (darkvision, T13; who sees through it) kept.
+  const was = isRecord(rest[VISION]) ? (rest[VISION] as Record<string, unknown>) : {};
+  const kept: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(was)) if (k !== "range" && k !== "angle" && k !== "facing") kept[k] = x;
+  const d = { ...kept, ...(tokenVisionData(v) ?? {}) };
+  if (Object.keys(d).length > 0) rest[VISION] = d;
   else delete rest[VISION];
   return { ...t, rest };
 }

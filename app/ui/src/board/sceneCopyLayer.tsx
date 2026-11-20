@@ -22,7 +22,7 @@ import { CaptureUpdateAction, newElementWith, restoreElements } from "@excalidra
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type El, nodeData } from "./model";
-import { CLIPBOARD, type Said, asMapOf, carryFog, fixDuplicates } from "./sceneCopy";
+import { CLIPBOARD, type Said, asMapOf, carryFog, fixDuplicates, strays } from "./sceneCopy";
 import { sceneCopyStrings } from "./sceneCopyStrings";
 import { sceneOf } from "./scene";
 
@@ -31,6 +31,8 @@ type Deps = {
   container: RefObject<HTMLDivElement | null>;
   lang: string;
   touched: RefObject<boolean>;
+  /** Whether this window may set the board's elements right (who runs it). */
+  may?: () => boolean;
 };
 
 /** How long the line stays (ms), held while the pointer or focus is on it. */
@@ -45,7 +47,7 @@ const newId = (): string => {
 const writable = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button", "range"].includes(t.type)));
 
-export function useSceneCopy({ api, container, lang, touched }: Deps): {
+export function useSceneCopy({ api, container, lang, touched, may = () => true }: Deps): {
   onDuplicate: (next: readonly unknown[], prev: readonly unknown[], data: { duplicateIdToOrigId: Map<string, string>; originalElements: Map<string, unknown> }) => unknown[] | void;
   notice: JSX.Element | null;
 } {
@@ -56,10 +58,29 @@ export function useSceneCopy({ api, container, lang, touched }: Deps): {
   // A pointer held down on the board: a duplication then is an Alt-drag.
   const down = useRef(false);
 
+  const mayRef = useRef(may);
+  mayRef.current = may;
+
   useEffect(() => {
     const root = container.current;
     if (!root) return;
-    const press = (): void => {
+    // What stands in a selected scene made its own before Excalidraw copies
+    // it (`strays`): its own listeners run after these, on the scene as set.
+    const settle = (): void => {
+      const a = api.current;
+      if (!a || !mayRef.current()) return;
+      const all = a.getSceneElementsIncludingDeleted() as unknown as El[];
+      const picked = a.getAppState().selectedElementIds as Record<string, boolean>;
+      const scenes = all.filter((x) => picked[x.id] && x.type === "frame" && !x.isDeleted).map((x) => x.id);
+      const fix = new Map(strays(all, scenes, langRef.current).map((f) => [f.id, f.frameId] as const));
+      if (fix.size === 0) return;
+      a.updateScene({ elements: all.map((e) => (fix.has(e.id) ? newElementWith(e as never, { frameId: fix.get(e.id) } as never) : e)) as never, captureUpdate: CaptureUpdateAction.NEVER });
+    };
+    const key = (e: KeyboardEvent): void => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "d" && !writable(e.target)) settle();
+    };
+    const press = (e: PointerEvent): void => {
+      if (e.altKey) settle();
       down.current = true;
     };
     const lift = (): void => {
@@ -73,6 +94,7 @@ export function useSceneCopy({ api, container, lang, touched }: Deps): {
       const a = api.current;
       const dt = e.clipboardData;
       if (!a || !dt || !root.contains(document.activeElement) || writable(e.target)) return;
+      settle();
       const board = a.getSceneElements() as unknown as El[];
       const picked = a.getAppState().selectedElementIds as Record<string, boolean>;
       if (!board.some((x) => picked[x.id] && x.type === "frame" && sceneOf(nodeData(x)) !== null)) return;
@@ -92,15 +114,25 @@ export function useSceneCopy({ api, container, lang, touched }: Deps): {
         delete (dt as unknown as Record<string, unknown>)["getData"];
       }, 0);
     };
+    // A cut carries no fog (the paste is covered whole), but its members.
+    const cutting = (e: ClipboardEvent): void => {
+      if (root.contains(document.activeElement) && !writable(e.target)) settle();
+    };
     root.addEventListener("pointerdown", press, true);
+    root.addEventListener("contextmenu", settle, true);
+    window.addEventListener("keydown", key, true);
     window.addEventListener("pointerup", lift, true);
     window.addEventListener("pointercancel", lift, true);
     window.addEventListener("copy", copy, true);
+    window.addEventListener("cut", cutting, true);
     return () => {
       root.removeEventListener("pointerdown", press, true);
+      root.removeEventListener("contextmenu", settle, true);
+      window.removeEventListener("keydown", key, true);
       window.removeEventListener("pointerup", lift, true);
       window.removeEventListener("pointercancel", lift, true);
       window.removeEventListener("copy", copy, true);
+      window.removeEventListener("cut", cutting, true);
     };
   }, [api, container]);
 

@@ -38,13 +38,27 @@
    on the board as in Jogar (cards.tsx); a token under 16 px on the screen
    has its box outside the cell (`--box-o`, above). Excalidraw's own box and
    handles are not drawn for a selection of tokens (tokenSelection.ts). */
-.board-token.is-selected::before { content: ""; position: absolute; left: calc(-1 * var(--box-o) / var(--ring-k)); top: calc(-1 * var(--box-o) / var(--ring-k)); width: calc(100% * var(--ring-k) + 2 * var(--box-o)); height: calc(100% * var(--ring-k) + 2 * var(--box-o)); transform: scale(calc(1 / var(--ring-k))); transform-origin: 0 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 0 2.5px var(--seal); }
+/* Its halo: a pixel of the theme's paper round the accent, outside the
+   box, so it reads on a map of the accent's own colour (the light theme's
+   dark red on a red carpet, the real-server round of 2026-11-20, F8); not
+   inside, where on a token of a few pixels it dulled the ring. */
+.board-token { --box-ink: inset 0 0 0 2.5px var(--seal), 0 0 0 1px var(--paper); }
+.board-token.is-selected::before { content: ""; position: absolute; left: calc(-1 * var(--box-o) / var(--ring-k)); top: calc(-1 * var(--box-o) / var(--ring-k)); width: calc(100% * var(--ring-k) + 2 * var(--box-o)); height: calc(100% * var(--ring-k) + 2 * var(--box-o)); transform: scale(calc(1 / var(--ring-k))); transform-origin: 0 0; z-index: 3; pointer-events: none; box-shadow: var(--box-ink); }
 .board-token-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .board-token-initials { font-weight: 700; font-size: 34cqmin; letter-spacing: .02em; color: var(--ink-2); user-select: none; }
 /* The name and the bars are the plate's, under the token (tokenPlate.tsx on
    the board, playTokens.tsx in Jogar), at one size on the screen; nothing is
    written over the portrait (the maintainer's shot of 2026-11-19). */
 .board-token-plate { pointer-events: none; z-index: 2; }
+/* The marks of the tokens the viewer may see, over the scene's canvas (the
+   fog's veil, the shade outside a token's sight): their plates and the
+   selected ones' square boxes (tokenPlate.tsx `TokenMarks`), the box drawn
+   there and not on the card. */
+.board-cards.board-token-marks { z-index: 3; }
+/* A plate kept off another, or off a pin, goes down (plateStack.ts, F9). */
+.board-token-marks .board-token-plate { margin-top: var(--plate-dy, 0px); }
+.board-card-slot[data-marked] .board-token.is-selected::before { content: none; }
+.board-token-box { position: absolute; box-sizing: border-box; pointer-events: none; box-shadow: inset 0 0 0 2.5px var(--seal), 0 0 0 1px var(--paper); }
 .board-play-plate .board-play-plate-bar { height: 14px; width: max-content; max-width: 12rem; }
 :is(.board-play-plates, .board-cards-plane) > .board-play-plate { max-width: 12rem; }
 .board-play-plate .board-play-plate-bar.is-second { height: 12px; }

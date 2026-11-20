@@ -20,6 +20,12 @@ in the real app.
 
 ## Not yet checked
 
+### The Mac beta signed with a fixed identity, and the macOS permission line (ADR 0051 as built 2026-11-20, feat/beta-signing)
+
+- [ ] **Permissions kept across installs** (A, this Mac, the installed beta): open a folder under ~/Documents in *Verso Beta*, allow it; run `scripts/install-beta.sh` again (it says *signed with "Apple Development: …"*) and open the beta: macOS does not ask for Documents (or Downloads, or the Keychain item) again.
+- [ ] **The waiting line** (A): with the beta's Files and Folders permission reset (`tccutil reset SystemPolicyDocumentsFolder com.versomd.app.beta`), open a folder under ~/Documents: while macOS's prompt is up, the window says *Esperando a permissão do macOS para abrir esta pasta…* where the folder would be, not a blank window; *Permitir* opens the folder and the line goes.
+- [ ] **The refused line** (A): reset again and answer *Não permitir*: the window says *O macOS não deixou o Verso ler esta pasta.* with the way to *Ajustes do Sistema › Privacidade e Segurança › Arquivos e Pastas*; allowing it there and opening the folder again works.
+
 ### Scenes and their grid (ADR 0121 T1, V.55, feat/after-beta3, 2026-11-15)
 
 - [ ] **The grid on the phone** (A, the maintainer's phone, the installed beta): a board with a big map made a hex scene (a 4000 px map, cells of 40): pan and zoom smoothly at 390 × 844 and sideways; the grid follows the map without lag; the dialog fits, scrolls, every field reachable, Cancel always visible.
@@ -76,6 +82,13 @@ in the real app.
 - [ ] **The phone drawing it** (A, 390 × 844): pan and zoom a scene with a large explored area and several ghosts; nothing stutters (one small picture drawn per frame of view), the dimmed explored area and the ghosts' clock are readable.
 - [ ] **The game master's token view** (A, the Mac and the phone): click a player's token: only its sight, explored and ghosts show; *See all*, Esc or the ground bring the whole scene back; *Remove ghost* removes it from the players' boards too.
 - [ ] **VoiceOver** (A, the Mac, as a player): the scene's sentence says what is in sight and what was last seen, made only of what was served.
+
+### A drawn frame made a scene, with fog and vision (ADR 0121, feat/frame-scene, 2026-11-20)
+
+- [ ] **The server before the apps** (A, at the next release): `table_fog_map` gained `drawn` and the server serves a drawn scene's tiles; update servers first, then apps.
+- [ ] **Two real devices** (A, the Mac as the game master, the phone as a player): a frame with a dungeon drawn in it (no picture) made a scene, fog painted over half; the Mac's fog bar counts the drawing's tiles up and says ready; on the phone the drawing shows only where no fog lies, on the board and in Jogar, light and dark theme; a wall moved on the Mac shows on the phone a moment after it is let go, never the old wall where it was.
+- [ ] **The cut's cost on the Mac app** (A, WebKit): a 2,000 × 1,500-unit dungeon (4,000 × 3,000 pixels): note `__VERSO_TEST__.fogCuts`' time and tiles; and a 4,000-wall frame's re-cut after a small edit.
+- [ ] **Obsidian** (A): the board opens and shows the frame as a group; nothing rewritten.
 
 ### The map under fog as tiles (ADR 0121 T11b, V.55, feat/after-beta3, 2026-11-17)
 
@@ -2105,3 +2118,31 @@ Built and tested in Docker (the harness in chromium, webkit, tablet and phone si
 Tested in Docker (`e2e/status-bar-line.spec.mjs`, chromium and webkit, 900 px, 1100 to 1320 px every 20 px, 1440 px). What only the app shows:
 
 1. **The status bar between 1100 and 1320 px on the Mac app** (A, unticked): with the files panel open, the bar stays one line whatever its message; nothing breaks letter by letter; the side bars' buttons are whole.
+
+## Area templates, *Área* (lesson 20, ADR 0121 item 3's amendment, 2026-11-20)
+
+Built and tested in Docker (chromium and webkit at the desktop and at 390 × 844, light and dark; a real `verso serve` with two players); what only a device or a person shows:
+
+1. **On the maintainer's phone and on an iPad** (A, unticked): Medir · Área from the bottom bar; a tap places an area, a drag with one finger aims a cone, two fingers still pinch; the settings' pop-out opens whole above its icon; nothing covers the map's middle.
+2. **Alt's free angle and point on the Mac** (A, unticked): with Alt held, the cone aims to any degree and its origin is the point pressed.
+3. **The server first** (A, unticked): with an old server a player's area is refused as a key only the game master writes, and players are served none; update the server before the apps.
+4. **VoiceOver** (A, unticked): Tab to the area's layer, Enter places one at the view's middle, 1–4 choose the shape, the placed area is said (*Redonda de 20 ft*), R, + and − are said with the new reading.
+
+## Teleport to another board (lesson 20, ADR 0121 item 21, 2026-11-20)
+
+Built and tested in Docker (the harness in chromium at the desktop and at 390 × 844; a real `verso serve` with a player); what only a device or a person shows:
+
+1. **The installed Mac app, solo** (A, unticked): a step onto a point to another board opens that board's tab on the token; the board it left is saved without the token (its file in Obsidian).
+2. **A table across devices, the server deployed first** (A, unticked): a player's phone steps onto a point to another board; her phone and her TV (the player window) open that board on her token; the game master's desktop sees the token leave.
+3. **The picker on a phone** (A, unticked): *Outro quadro…* opens whole on the maintainer's phone; the three lists take a tap.
+4. **VoiceOver** (A, unticked): the picker's three lists are read with their labels; *Agora leva a Torre, só ida.* is said.
+
+
+## Dynamic lighting (lesson 20, ADR 0121 item 11, T13, 2026-11-20)
+
+Built and tested in Docker (the harness in chromium and WebKit at the desktop and at 390 × 844, light and dark; a real `verso serve` with a player); what only a device or a person shows:
+
+1. **The cost on the 1-core VM 107 and the maintainer's phone** (A, unticked): a dark scene of the size of a real map (a Dungeondraft export, 20–40 lights) with four players moving: no lag felt on a move or a door. The core measures under 0.1 ms a move on the Mac (ADR 0121 T13 *Measured*); the VM and the phone are the budget the ADR names.
+2. **A table across devices, the server deployed first** (A, unticked): the game master makes a scene dark and moves a torch; a player's phone and her TV show only what her token sees lit, the floor going dark as the torch leaves it.
+3. **The rail's Iluminação on the phone** (A, unticked): behind the bar's ⋯ (seven modes and ⋯ at 390 px); the balloon's number fields take the phone's decimal keyboard.
+4. **VoiceOver** (A, unticked): the level's three buttons are read with their names and pressed state; *Luz posta em Cripta.* and *Cripta: escuro.* are said.

@@ -88,10 +88,13 @@ pub const EDGE_SERVED: [&str; 15] = [
 
 /// The keys of a drawn element's `customData.verso`: `traced` is served
 /// (the import's tracing, hidden in the game master's window as in the
-/// player's); `secret` leaves the element out (`canvas_secret`), and so does
-/// `fog`, a stroke of a scene's painted fog (ADR 0121 T11a′, `board_fog`:
-/// never served, whatever it holds).
-pub const DRAWN_SERVED: [&str; 1] = ["traced"];
+/// player's); `area`, an area template (ADR 0121 item 3, amended
+/// 2026-11-20, `board_area`), served through its own allowlist
+/// (`board_area::KEYS`): a key of it outside that is not; `secret` leaves
+/// the element out (`canvas_secret`), and so does `fog`, a stroke of a
+/// scene's painted fog (ADR 0121 T11a′, `board_fog`: never served, whatever
+/// it holds).
+pub const DRAWN_SERVED: [&str; 2] = ["traced", "area"];
 pub const DRAWN_GONE: [&str; 2] = ["secret", "fog"];
 
 /// The keys of a node outside `verso` a player is served: JSON Canvas 1.0's
@@ -182,7 +185,21 @@ fn entries(of: &Json) -> &[(String, Json)] {
 /// Whether a `verso` object holds a key the inventory does not class (or
 /// is no object at all).
 fn verso_needs_cut(kind: Kind, verso: &Json) -> bool {
-    !matches!(verso, Json::Object(_)) || entries(verso).iter().any(|(k, _)| !kind.in_verso(k))
+    !matches!(verso, Json::Object(_))
+        || entries(verso)
+            .iter()
+            .any(|(k, v)| !kind.in_verso(k) || area_needs_cut(kind, k, v))
+}
+
+/// Whether a drawn element's `area` holds a key its allowlist does not
+/// (`board_area::KEYS`), or is no object.
+fn area_needs_cut(kind: Kind, key: &str, v: &Json) -> bool {
+    kind == Kind::Drawn
+        && key == crate::board_area::KEY
+        && (!matches!(v, Json::Object(_))
+            || entries(v)
+                .iter()
+                .any(|(k, _)| !crate::board_area::served(k)))
 }
 
 /// Whether the item (read as the file's projection reads it: every key
@@ -211,7 +228,21 @@ fn cut_verso_of(kind: Kind, of: &mut Json) {
             if k == VERSO
                 && let Json::Object(inner) = v
             {
-                inner.retain(|(ik, _)| kind.in_verso(ik));
+                inner.retain(|(ik, iv)| {
+                    kind.in_verso(ik)
+                        && !(kind == Kind::Drawn
+                            && ik == crate::board_area::KEY
+                            && !matches!(iv, Json::Object(_)))
+                });
+                if kind == Kind::Drawn {
+                    for (ik, iv) in inner.iter_mut() {
+                        if ik == crate::board_area::KEY
+                            && let Json::Object(area) = iv
+                        {
+                            area.retain(|(ak, _)| crate::board_area::served(ak));
+                        }
+                    }
+                }
             }
         }
     }
@@ -251,6 +282,20 @@ fn unserved_verso(kind: Kind, path: &[&str], v: &Value, out: &mut Unserved) {
             for (k, x) in m {
                 if !kind.in_verso(k) {
                     out.push((at(k), x.clone()));
+                } else if kind == Kind::Drawn && k == crate::board_area::KEY {
+                    // An area through its own allowlist (`board_area`).
+                    match x.as_object() {
+                        Some(area) => {
+                            for (ak, av) in area {
+                                if !crate::board_area::served(ak) {
+                                    let mut p = at(k);
+                                    p.push(ak.clone());
+                                    out.push((p, av.clone()));
+                                }
+                            }
+                        }
+                        None => out.push((at(k), x.clone())),
+                    }
                 }
             }
         }
@@ -437,6 +482,63 @@ mod tests {
         let mut v = odd.clone();
         cut_value(Kind::Node, &mut v);
         assert_eq!(v, json!({ "id": "a", "type": "text" }));
+    }
+
+    #[test]
+    fn an_area_is_served_through_its_own_allowlist() {
+        let drawn = json!({ "id": "a", "type": "rectangle", "customData": { "verso": {
+            "by": "zqaccount",
+            "area": { "of": "s", "shape": "circle", "at": [1, 2], "size": 4, "who": "Ana",
+                "zqarea": { "x": 1 } } } } });
+        let un = unserved(Kind::Drawn, &drawn);
+        let paths: Vec<Vec<String>> = un.iter().map(|(p, _)| p.clone()).collect();
+        assert!(paths.contains(&vec!["customData".into(), "verso".into(), "by".into()]));
+        assert!(paths.contains(&vec![
+            "customData".into(),
+            "verso".into(),
+            "area".into(),
+            "zqarea".into()
+        ]));
+        let mut v = drawn.clone();
+        cut_value(Kind::Drawn, &mut v);
+        let text = v.to_string();
+        assert!(!text.contains("zqarea") && !text.contains("zqaccount"));
+        assert!(text.contains("\"who\":\"Ana\"") && text.contains("\"shape\":\"circle\""));
+        // The file's own reading cuts the same.
+        let mut j = Canvas::parse(&drawn.to_string()).unwrap().root;
+        assert!(needs_cut(Kind::Drawn, &j));
+        cut(Kind::Drawn, &mut j);
+        assert!(!needs_cut(Kind::Drawn, &j));
+        let written = Canvas {
+            root: j,
+            trailing: String::new(),
+        }
+        .write();
+        assert!(!written.contains("zqarea") && written.contains("\"who\""));
+        // An area that is no object is not served at all.
+        let odd =
+            json!({ "id": "a", "type": "rectangle", "customData": { "verso": { "area": "zq" } } });
+        let mut o = odd.clone();
+        cut_value(Kind::Drawn, &mut o);
+        assert!(!o.to_string().contains("zq"));
+        let mut j = Canvas::parse(&odd.to_string()).unwrap().root;
+        assert!(needs_cut(Kind::Drawn, &j));
+        cut(Kind::Drawn, &mut j);
+        assert!(
+            !Canvas {
+                root: j,
+                trailing: String::new()
+            }
+            .write()
+            .contains("zq")
+        );
+        // A player's put that brings a key outside it brings one unserved.
+        let mut shown = drawn.clone();
+        cut_value(Kind::Drawn, &mut shown);
+        assert!(!brings_unserved(Kind::Drawn, Some(&drawn), &shown));
+        let mut forged = shown.clone();
+        forged["customData"]["verso"]["area"]["by"] = json!("acc-bia");
+        assert!(brings_unserved(Kind::Drawn, Some(&drawn), &forged));
     }
 
     #[test]

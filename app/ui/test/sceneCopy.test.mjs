@@ -6,7 +6,7 @@
 // pointed at it (carried by the clipboard, or the original's on this
 // board), or, when it cannot, the copy is covered whole; a fog item alone
 // is refused and the original's fog never changes; a duplicate lands
-// beside the original; a map card pasted into another scene is offered as
+// beside the original, a paste at the pointer; a map card pasted into another scene is offered as
 // its map; and the clipboard carries the scenes' fog (`carryFog`).
 
 import { describe, test } from "node:test";
@@ -172,6 +172,34 @@ describe("a scene duplicated on its board (⌘D)", () => {
   });
 });
 
+describe("a scene pasted on its own board (F7)", () => {
+  test("lands at the pointer, where Excalidraw put it, never moved beside its source", () => {
+    const prev = board();
+    // The clipboard's copy of the board's own scene, centred at a pointer in empty space below it, its box over the source's corner.
+    const d = duplicate(prev, ["wb-scene", "wb-map"], 300, 350);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.equal(byId(r.elements, "wb-scene-copy").x, 300);
+    assert.equal(byId(r.elements, "wb-scene-copy").y, 350);
+    for (const it of r.fresh) assert.ok(it.x >= 300, "its fog where it landed");
+  });
+});
+
+describe("what stands in a scene goes with it (M2)", () => {
+  const tok = (id, x, frameId) => ({ id, type: "embeddable", x, y: 100, width: 50, height: 50, frameId, customData: { canvas: { id, type: "file", file: "Heroina.md", x, y: 100, width: 50, height: 50, verso: { token: { size: 1 } } } } });
+  test("a token in a scene's box but in no frame, or in another's, is set in it; one already in it is not", () => {
+    const els = [...board(), tok("loose", 100, null), tok("left", 200, "torre"), tok("home", 300, "wb-scene"), tok("out", 2000, null)];
+    assert.deepEqual(sc.strays(els, ["wb-scene"]), [
+      { id: "loose", frameId: "wb-scene" },
+      { id: "left", frameId: "wb-scene" },
+    ]);
+  });
+  test("only for the scenes asked", () => {
+    const els = [...board(), tok("loose", 100, null)];
+    assert.deepEqual(sc.strays(els, ["torre"]), []);
+    assert.deepEqual(sc.strays(els, []), []);
+  });
+});
+
 describe("an Alt-drag", () => {
   test("lands where the pointer lets go", () => {
     const prev = board();
@@ -235,11 +263,25 @@ describe("a scene pasted into another board (the maintainer's two Watabou boards
     assert.equal(sceneIn(byId(r.elements, "p-wb-scene")).fogged, true);
   });
 
-  test("a paste over B's scene moves to its right", () => {
+  test("a paste lands at the pointer, where Excalidraw put it, even over B's scene (F7)", () => {
     const prev = other();
-    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 100, 0, clipboard(), (id) => `p-${id}`);
+    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 100, 40, clipboard(), (id) => `p-${id}`);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.equal(byId(r.elements, "p-wb-scene").x, 100);
+    assert.equal(byId(r.elements, "p-wb-scene").y, 40);
+    assert.equal(byId(r.elements, "p-wb-map").x, 100);
+  });
+  test("a paste laid where its originals were, over B's scene, moves aside all the same", () => {
+    const prev = other();
+    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 0, 0, clipboard(), (id) => `p-${id}`);
     const r = sc.fixDuplicates({ ...d, newId, random: seq() });
     assert.ok(byId(r.elements, "p-wb-scene").x >= 500);
+  });
+  test("a paste just a step off on another board is still a paste, never moved aside", () => {
+    const prev = other();
+    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 10, 10, clipboard(), (id) => `p-${id}`);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.equal(byId(r.elements, "p-wb-scene").x, 10);
   });
 });
 
@@ -314,5 +356,42 @@ describe("an import's ids are its own", () => {
     assert.equal(scene.label, "Gruta");
     assert.notEqual(b.nodes[0].id, scene.id, "two imports, two ids");
     assert.deepEqual(scene.verso.scene.walls, doc.nodes[0].verso.scene.walls, "the walls' own ids kept");
+  });
+});
+
+describe("a scene's areas go with it (ADR 0121 item 3)", () => {
+  const area = (id, of, who) => ({ id, type: "rectangle", x: 50, y: 50, width: 100, height: 100, locked: true, opacity: 0, frameId: of, customData: { verso: { by: "acc-ana", area: { of, shape: "circle", at: [100, 100], size: 1, who } } } });
+
+  test("a duplicate on its board: each area of the original made again, pointed at the copy, no author carried", () => {
+    const prev = [...board(), area("ar1", "wb-scene", "Ana")];
+    const r = sc.fixDuplicates({ ...duplicate(prev, ["wb-scene", "wb-map"], 10, 10), newId, random: seq() });
+    const areas = r.fresh.filter((e) => e.customData.verso.area);
+    assert.equal(areas.length, 1);
+    const a = areas[0];
+    assert.equal(a.customData.verso.area.of, "wb-scene-copy");
+    assert.deepEqual(a.customData.verso.area.at, [100, 100]);
+    assert.equal(a.frameId, "wb-scene-copy");
+    assert.equal(a.customData.verso.by, undefined);
+    assert.equal(a.customData.verso.area.who, undefined);
+    assert.equal(byId(r.elements, "ar1"), byId(prev, "ar1"), "the original's untouched");
+  });
+
+  test("pasted with its scene: pointed at the copy; alone: refused", () => {
+    const prev = [...board(), area("ar1", "wb-scene", "Ana")];
+    const withIt = sc.fixDuplicates({ ...duplicate(prev, ["wb-scene", "wb-map", "ar1"], 10, 10), newId, random: seq() });
+    const copied = byId(withIt.elements, "ar1-copy");
+    assert.equal(copied.customData.verso.area.of, "wb-scene-copy");
+    assert.equal(copied.customData.verso.by, undefined);
+    assert.equal(withIt.fresh.filter((e) => e.customData.verso.area).length, 0, "not made twice");
+    const alone = sc.fixDuplicates({ ...duplicate(prev, ["ar1"], 10, 10), newId, random: seq() });
+    assert.equal(byId(alone.elements, "ar1-copy"), undefined);
+    assert.equal(alone.said.refused, 1);
+  });
+
+  test("the clipboard carries a copied scene's areas", () => {
+    const b = [...board(), area("ar1", "wb-scene", "Ana"), area("ar2", "torre", "Bia")];
+    const json = JSON.stringify({ type: sc.CLIPBOARD, elements: [byId(b, "wb-scene")] });
+    const ids = JSON.parse(sc.carryFog(json, b)).elements.map((e) => e.id);
+    assert.ok(ids.includes("ar1") && !ids.includes("ar2"));
   });
 });

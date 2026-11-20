@@ -69,7 +69,7 @@ test("the bar is one row of icons in groups; tooltips come fast; switches keep t
   expect(grouped(prep)).toBe(true);
   expect(prep[0].id).toBe("board-scene-bar-scene");
   // No mode and no tools on the bar: the rail holds them (ADR 0124).
-  for (const id of ["board-scene-bar-play", "board-scene-bar-prepare", "board-scene-bar-ruler", "board-scene-bar-walls-edit", "board-scene-bar-fog", "board-scene-bar-teleports"]) await expect(page.getByTestId(id)).toHaveCount(0);
+  for (const id of ["board-scene-bar-play", "board-scene-bar-prepare", "board-scene-bar-ruler", "board-scene-bar-walls-edit", "board-scene-bar-fog", "board-scene-bar-teleports", "board-scene-bar-lights"]) await expect(page.getByTestId(id)).toHaveCount(0);
   expect(prep.find((b) => b.id === "board-scene-bar-walls")?.group).toBe("toggles");
   // The session: the player window here (Trazer todos needs a room, which this harness has not).
   expect(prep.find((b) => b.id === "board-scene-bar-window")?.group).toBe("session");

@@ -23,13 +23,13 @@ use crate::tests_board_players::{PATH, join, send};
 use crate::tests_campaign::Mesa;
 
 /// The canary: the right half (x ≥ 400) is red, the left half green.
-fn colour(x: u32, _y: u32) -> [u8; 3] {
+pub(crate) fn colour(x: u32, _y: u32) -> [u8; 3] {
     if x >= 400 { [255, 0, 0] } else { [0, 160, 40] }
 }
 
 /// A tile of the 800 × 600 picture, as a device cuts it (each of its
 /// pixels the picture's at the corner of its footprint), as lossless WebP.
-fn cut(level: u32, tx: u32, ty: u32, paint: fn(u32, u32) -> [u8; 3]) -> Option<Vec<u8>> {
+pub(crate) fn cut(level: u32, tx: u32, ty: u32, paint: fn(u32, u32) -> [u8; 3]) -> Option<Vec<u8>> {
     cut_of((800, 600), (level, tx, ty), paint)
 }
 
@@ -51,7 +51,7 @@ fn cut_of(
 }
 
 /// Every tile of the pyramid, `(level, x, y)`.
-fn every() -> Vec<(u32, u32, u32)> {
+pub(crate) fn every() -> Vec<(u32, u32, u32)> {
     every_of((800, 600))
 }
 
@@ -83,7 +83,7 @@ async fn picture(m: &mut Mesa, path: &str, paint: fn(u32, u32) -> [u8; 3]) {
     assert!(made.get("ok").is_some(), "{made}");
 }
 
-fn args(extra: Value) -> Value {
+pub(crate) fn args(extra: Value) -> Value {
     let mut a = json!({ "table": null, "board": PATH, "scene": "s" });
     if let (Some(a), Some(e)) = (a.as_object_mut(), extra.as_object()) {
         a.extend(e.clone());
@@ -108,7 +108,7 @@ async fn upload(m: &mut Mesa, paint: fn(u32, u32) -> [u8; 3]) -> Value {
         .await
 }
 
-fn asked() -> Value {
+pub(crate) fn asked() -> Value {
     json!(
         every()
             .into_iter()
@@ -119,7 +119,7 @@ fn asked() -> Value {
 
 /// The served tiles' red pixels and green ones (opaque), and how many
 /// tiles were served.
-fn pixels(got: &Value) -> (usize, usize, usize) {
+pub(crate) fn pixels(got: &Value) -> (usize, usize, usize) {
     let (mut red, mut green, mut served) = (0, 0, 0);
     for t in got["ok"].as_array().into_iter().flatten() {
         let Some(d) = t["data"].as_str() else {

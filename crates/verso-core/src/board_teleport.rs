@@ -17,8 +17,9 @@
 //! leads and a hidden point never. `at` is relative to the scene group's
 //! corner, in board units; `to` absent makes an arrival only (a one-way
 //! link); `shown` absent hides the point. Ids are unique across the board;
-//! the two ends lie in two scenes of the same board, or in one scene
-//! (never across boards).
+//! the two ends lie in two scenes of the same board, or in one scene — or,
+//! with `"board": "<path>"`, `to` names a point of another board
+//! (`board_teleport_far`): such a point never lands on this one.
 //!
 //! **When it fires** (item 21's rules): a move that ends with the token's
 //! box over a point that leads somewhere — the box holding the point, its
@@ -215,6 +216,11 @@ pub struct Point {
     pub to: Option<String>,
     /// Shown to players (absent: hidden).
     pub shown: bool,
+    /// The board its `to` lies on, when it is another board of the folder
+    /// (`board_teleport_far`, the maintainer's "ambos!" of 2026-11-19): the
+    /// path from the folder's root, as a card's `file` names a note. `None`:
+    /// this board.
+    pub board: Option<String>,
 }
 
 fn finite(v: &Value) -> Option<f64> {
@@ -248,15 +254,24 @@ pub fn points_of(scene: Option<&Value>, x: f64, y: f64) -> Vec<Point> {
         if at.len() != 2 || n.len() != 2 {
             continue;
         }
+        // Another board's point (`board_teleport_far`): a `board` that names
+        // no board leaves the point leading nowhere, never to this board.
+        let board = p.get("board").map(|b| {
+            b.as_str()
+                .filter(|b| crate::board_teleport_far::path_ok(b))
+                .map(str::to_owned)
+        });
+        let to = p
+            .get("to")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty() && !matches!(board, Some(None)))
+            .map(str::to_owned);
         out.push(Point {
             id: id.to_owned(),
             at: [x + n[0], y + n[1]],
-            to: p
-                .get("to")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned),
+            to,
             shown: p.get("shown") == Some(&Value::Bool(true)),
+            board: board.flatten(),
         });
     }
     out
@@ -296,11 +311,10 @@ fn area(r: &Rect) -> f64 {
     (r[2] - r[0]) * (r[3] - r[1])
 }
 
-/// Where a move whose box ends at `to` takes a token of `cells` cells
-/// ([`token_cells`]), if it ends on a point that leads somewhere (the
-/// module's rules); `None` for a plain move.
-#[must_use]
-pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect, cells: f64) -> Option<Landing> {
+/// The point a move whose box ends at `to` fires: of the points under the
+/// box that lead somewhere, the one nearest its centre (of two as near, the
+/// smaller id), on this board or another.
+pub(crate) fn picked<'a, S: AsRef<Scene>>(scenes: &'a [S], to: &Rect) -> Option<&'a Point> {
     let c = [(to[0] + to[2]) / 2.0, (to[1] + to[3]) / 2.0];
     let mut best: Option<(&Point, f64)> = None;
     for p in scenes.iter().flat_map(|s| s.as_ref().points.iter()) {
@@ -313,7 +327,29 @@ pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect, cells: f64) -> Option<L
             best = Some((p, d));
         }
     }
-    let (from, _) = best?;
+    best.map(|(p, _)| p)
+}
+
+/// The scene holding `at`, the smallest of those that do.
+pub(crate) fn scene_holding<S: AsRef<Scene>>(scenes: &[S], at: [f64; 2]) -> Option<&Scene> {
+    scenes
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|s| contains(&s.rect, at))
+        .min_by(|a, b| area(&a.rect).total_cmp(&area(&b.rect)))
+}
+
+/// Where a move whose box ends at `to` takes a token of `cells` cells
+/// ([`token_cells`]), if it ends on a point that leads somewhere (the
+/// module's rules); `None` for a plain move.
+#[must_use]
+pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect, cells: f64) -> Option<Landing> {
+    let from = picked(scenes, to)?;
+    // A point that leads to another board lands nowhere on this one
+    // (`board_teleport_far`), whatever ids this board holds.
+    if from.board.is_some() {
+        return None;
+    }
     let want = from.to.as_deref()?;
     // The far end: one point of that id on the board (two would be a
     // guess), not the point itself.
@@ -325,11 +361,7 @@ pub fn landing<S: AsRef<Scene>>(scenes: &[S], to: &Rect, cells: f64) -> Option<L
     if found.next().is_some() || end.id == from.id {
         return None;
     }
-    let scene = scenes
-        .iter()
-        .map(AsRef::as_ref)
-        .filter(|s| contains(&s.rect, end.at))
-        .min_by(|a, b| area(&a.rect).total_cmp(&area(&b.rect)))?;
+    let scene = scene_holding(scenes, end.at)?;
     Some(Landing {
         point: from.id.clone(),
         shown: from.shown,

@@ -1,0 +1,172 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Dynamic lighting (ADR 0121 item 11, step T13), against a real server:
+//! the leak canary of item 14's row *Lights, darkness, darkvision*. The
+//! vision scene of `tests_board_vision` made dark by the game master, a
+//! lamp of his placed and moved, a torch on the orc behind the shut door.
+//! A player is served only what her token sees lit — never a light, its
+//! place, radius or colour, the scene's level, another token's light, nor
+//! what lies in her sight unlit — and the game master's token view shows
+//! her the same.
+
+use serde_json::{Value, json};
+use yrs::Doc;
+
+use crate::collab_board::tests::put;
+use crate::tests_board_players::{Copy, PATH, clean, hear, join, send};
+use crate::tests_board_vision::{SHUT, door, element, nodes, served_fog, staged};
+use crate::tests_campaign::Mesa;
+
+/// What a player is never served of the lighting, whatever she sees.
+const LIGHTING: &[&str] = &[
+    "zqlamp",
+    "#zq1234",
+    "\"lights\"",
+    "\"light\"",
+    "\"bright\"",
+    "\"dim\"",
+    "darkvision",
+];
+
+fn never() -> Vec<&'static str> {
+    let mut all: Vec<&str> = LIGHTING.to_vec();
+    all.extend(["zqleste", "zqmapa", "Barão", "zqwall", "\"segments\""]);
+    all
+}
+
+fn shut() -> Vec<&'static str> {
+    let mut all: Vec<&str> = LIGHTING.to_vec();
+    all.extend(SHUT);
+    all
+}
+
+/// The game master's window writes the node `id` (at `index`) of the
+/// board changed by `change`.
+async fn gm_puts(
+    m: &mut Mesa,
+    gm: &Doc,
+    (id, index): (&str, &str),
+    version: i64,
+    change: impl Fn(&mut Value),
+) {
+    let mut n = nodes(&json!({}))
+        .into_iter()
+        .find(|n| n["id"] == id)
+        .expect("the node");
+    change(&mut n);
+    let u = put(gm, id, version, 90 + version, &element(&n, index));
+    let (sent, _) = send(&mut m.owner, &u, &[]).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+}
+
+/// The scene made dark, `lights` placed (the orc's torch set apart).
+fn dark(lights: Value) -> impl Fn(&mut Value) {
+    move |n: &mut Value| {
+        n["verso"]["scene"]["light"] = json!("dark");
+        n["verso"]["scene"]["lights"] = lights.clone();
+    }
+}
+
+fn lamp(x: i64, y: i64) -> Value {
+    json!([{ "id": "zqlamp", "x": x, "y": y, "bright": 40, "dim": 100, "color": "#zq1234" }])
+}
+
+/// How many squares she is served in sight now.
+fn in_sight(c: &Copy) -> usize {
+    let fog = served_fog(c);
+    let Some(bits) = fog["sight"].as_str() else {
+        return 0;
+    };
+    let ra = verso_core::board_fog::Raster::of(&[0.0, 0.0, 800.0, 400.0]).expect("raster");
+    let mask = json!({ "v": 1, "step": fog["step"], "cols": fog["cols"], "rows": fog["rows"], "bits": bits });
+    verso_core::board_fog::start_of(Some(&mask), &ra).count()
+}
+
+fn view_squares(view: &Value) -> usize {
+    let ra = verso_core::board_fog::Raster::of(&[0.0, 0.0, 800.0, 400.0]).expect("raster");
+    let o = &view["ok"];
+    let mask = json!({ "v": 1, "step": o["step"], "cols": o["cols"], "rows": o["rows"], "bits": o["sight"] });
+    verso_core::board_fog::start_of(Some(&mask), &ra).count()
+}
+
+async fn follow(m: &mut Mesa, ana: &Copy, canaries: &[&str]) {
+    let h = hear(&mut m.ana, 600, canaries).await;
+    assert!(!h.iter().any(|e| e["event"] == "collab-closed"), "{h:?}");
+    ana.take(&h);
+}
+
+#[test]
+fn a_player_is_served_only_what_her_token_sees_lit() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        // In daylight (T12): her room in sight, her card west shown.
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        let day = in_sight(&ana);
+        assert!(day > 0 && ana.element("lit").is_some());
+        // Dark, a lamp far from her card, a torch on the orc behind the
+        // shut door: her sight narrows to the lamp's reach, her card goes.
+        gm_puts(&mut m, &gm, ("s", "a0"), 2, dark(lamp(300, 60))).await;
+        gm_puts(&mut m, &gm, ("t-orc", "a5"), 2, |n| {
+            n["verso"]["token"]["light"] = json!({ "dim": 80, "color": "#zq1234" });
+        })
+        .await;
+        follow(&mut m, &ana, &shut()).await;
+        let lamp_lit = in_sight(&ana);
+        assert!(lamp_lit > 0 && lamp_lit < day, "{lamp_lit} of {day}");
+        assert!(ana.element("lit").is_none(), "her card is unlit");
+        assert!(ana.element("t-ana").is_some(), "her own token stays hers");
+        clean("her base", &ana.base(), &shut());
+        // The game master's token view shows him what she is served.
+        let view = m
+            .owner
+            .call(
+                "table_sight_view",
+                json!({ "board": PATH, "scene": "s", "token": "t-ana" }),
+            )
+            .await;
+        assert_eq!(view_squares(&view), lamp_lit, "{view}");
+        // He moves the lamp onto her card: it comes, the lamp does not.
+        gm_puts(&mut m, &gm, ("s", "a0"), 3, dark(lamp(60, 320))).await;
+        follow(&mut m, &ana, &shut()).await;
+        assert!(ana.element("lit").is_some(), "lit now");
+        // The door opened: the orc stands in his own torch's light, seen
+        // through the gap; his card east, unlit, never comes; his torch is
+        // cut from the token she is served.
+        assert!(door(&mut m, true).await.get("ok").is_some());
+        follow(&mut m, &ana, &never()).await;
+        let orc = ana.element("t-orc").expect("the orc, lit by its torch");
+        assert!(!orc.to_string().contains("zq1234"), "{orc}");
+        assert!(ana.element("dark").is_none(), "his card east is unlit");
+        clean("her base", &ana.base(), &never());
+        // Daylight again: everything in sight is shown again.
+        gm_puts(&mut m, &gm, ("s", "a0"), 4, |n| {
+            n["verso"]["scene"]["light"] = json!("daylight");
+        })
+        .await;
+        follow(&mut m, &ana, &never()).await;
+        assert!(in_sight(&ana) >= day, "daylight shows her room again");
+    });
+}
+
+#[test]
+fn darkvision_shows_her_the_dark_near_her_token_only() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        gm_puts(&mut m, &gm, ("s", "a0"), 2, dark(json!([]))).await;
+        let (_, ana, _) = join(&mut m.ana, &shut()).await;
+        assert_eq!(in_sight(&ana), 0, "dark, no light, no darkvision");
+        // Her token given darkvision of 60 (the grid has no distance: board
+        // units): she sees around her, not her card 140 units away.
+        gm_puts(&mut m, &gm, ("t-ana", "a4"), 2, |n| {
+            n["verso"]["token"]["vision"] = json!({ "darkvision": 60 });
+        })
+        .await;
+        follow(&mut m, &ana, &shut()).await;
+        assert!(in_sight(&ana) > 0);
+        assert!(ana.element("lit").is_none());
+        let mine = ana.element("t-ana").expect("her token");
+        assert!(!mine.to_string().contains("darkvision"), "{mine}");
+    });
+}

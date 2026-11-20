@@ -23,6 +23,7 @@ import { type BoardPoint, type Changed, type TpSource, boardPoints } from "./tel
 import { NO_TP_LOOK, type TpLook, drawTeleports } from "./teleportDraw";
 import { TeleportLayer } from "./teleportLayer";
 import { teleportStrings } from "./teleportStrings";
+import { useFarOrphans } from "./teleportFarOrphans";
 import { ICO } from "./tools";
 import { type BoardHost } from "./types";
 
@@ -67,10 +68,12 @@ export function useTeleports({ api, host, runs, scenes, fresh, writeMany, paint,
   useEffect(() => {
     if (open && !can) setOpen(false);
   }, [open, can]);
-  useEffect(() => paint(), [points, on, paint]);
+  // The points to another board no longer there (read once the editor opens).
+  const orphans = useFarOrphans(points, on);
+  useEffect(() => paint(), [points, on, paint, orphans]);
 
   const draw: Teleports_["draw"] = (ctx, v, dpr) => {
-    const n = drawTeleports(ctx, pointsRef.current, v, dpr, { master: runs, look: on ? look.current : undefined, cell: (id) => scenes.find((s) => s.id === id)?.scene.grid?.size });
+    const n = drawTeleports(ctx, pointsRef.current, v, dpr, { master: runs, look: on ? look.current : undefined, cell: (id) => scenes.find((s) => s.id === id)?.scene.grid?.size, orphan: (id) => orphans.has(id) });
     ctx.canvas.dataset["teleports"] = String(n);
   };
   const edit = (f: (scenes: readonly TpSource[]) => Changed): void => {
@@ -96,6 +99,8 @@ export function useTeleports({ api, host, runs, scenes, fresh, writeMany, paint,
       onDone={close}
       status={host.status}
       watch={watch}
+      here={host.where?.board() ?? null}
+      orphans={orphans}
     />
   ) : null;
   const tool: BarTool | null = can ? { id: "teleports", label: ts.tool, desc: ts.toolDesc, d: ICO.teleport, on, toggle: () => (on ? close() : setOpen(true)), testId: "board-scene-bar-teleports" } : null;

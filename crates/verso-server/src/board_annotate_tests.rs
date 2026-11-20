@@ -18,6 +18,11 @@ use crate::board_sight::{GM_KEYS, INSIDE, OUTSIDE_SIGHT, Op, check_with, see};
 const ANA: &str = "acc-ana";
 const BIA: &str = "acc-bia";
 
+/// The name the server knows each account by (an area's `who`).
+fn name_of(account: &str) -> &'static str {
+    if account == ANA { "Ana" } else { "Bia" }
+}
+
 fn scene_with(walls: Value, side: i64, annotate: Option<bool>) -> Value {
     let mut sc = json!({ "version": 1, "grid": { "type": "square", "size": 70 }, "walls": walls });
     if annotate == Some(false) {
@@ -89,6 +94,7 @@ fn checked(
     let taken = std::cell::RefCell::default();
     let a = annotator.map(|account| Annotator {
         account,
+        name: Some(name_of(account)),
         taken: &taken,
     });
     let m = Moves {
@@ -316,6 +322,7 @@ fn what_the_check_took_as_hers_is_stamped_with_her_account_and_nothing_else_is()
     let taken = std::cell::RefCell::default();
     let a = Annotator {
         account: BIA,
+        name: Some("Bia"),
         taken: &taken,
     };
     let m = Moves {
@@ -522,7 +529,13 @@ fn measured_annotation_at_four_thousand_walls() {
     let boxes = crate::board_scene::scenes_of_room(&r);
     let t = std::time::Instant::now();
     for _ in 0..runs {
-        assert!(judge(&r, "new", Some(&d), (&["s"], &boxes)).is_ok());
+        let taken = std::cell::RefCell::default();
+        let a = Annotator {
+            account: ANA,
+            name: Some("Ana"),
+            taken: &taken,
+        };
+        assert!(judge(&r, "new", Some(&d), (&["s"], &boxes), &a).is_ok());
     }
     let judged = t.elapsed() / runs;
     let ids = BTreeSet::from(["new".to_owned()]);
@@ -557,4 +570,274 @@ fn measured_annotation_at_four_thousand_walls() {
         with[0].1.len(),
         stamped.len()
     );
+}
+
+/// An area (ADR 0121 item 3, amended 2026-11-20) of the scene `s`: a
+/// rectangle no one sees (its own outline drawn by the windows), at `x`,
+/// in `who`'s name, stamped `by` (none: a new one, or the game master's).
+fn area(id: &str, x: i64, version: i64, who: &str, by: Option<&str>) -> Value {
+    let mut verso = json!({ "area": { "of": "s", "shape": "cone", "at": [x + 10, 110], "size": 3,
+        "dir": 0, "angle": 53.13, "from": "corner", "color": "#e8590c", "who": who } });
+    if let Some(a) = by {
+        verso["by"] = json!(a);
+    }
+    json!({ "id": id, "type": "rectangle", "x": x, "y": 100, "width": 150, "height": 80,
+        "opacity": 0, "locked": true, "frameId": "s", "version": version, "versionNonce": version,
+        "customData": { "verso": verso } })
+}
+
+#[test]
+fn a_player_places_an_area_in_her_name_and_changes_only_her_own() {
+    let r = room(&[
+        scene(None),
+        area("ana", 100, 1, "Ana", Some(ANA)),
+        area("gm", 300, 1, "Mestre", None),
+    ]);
+    let f = Play::FILE;
+    // Placed, by Ana and by Bia, each in her own name.
+    assert_eq!(
+        checked(&r, &[put(&area("new", 100, 1, "Ana", None))], Some(ANA), &f),
+        Ok(())
+    );
+    assert_eq!(
+        checked(&r, &[put(&area("new", 100, 1, "Bia", None))], Some(BIA), &f),
+        Ok(())
+    );
+    // In another's name: refused.
+    assert_eq!(
+        checked(&r, &[put(&area("new", 100, 1, "Bia", None))], Some(ANA), &f),
+        Err(NOT_YOUR_NAME)
+    );
+    // Her own moved, turned, deleted; and as a deletion of its entry.
+    let mut turned = area("ana", 120, 2, "Ana", None);
+    turned["customData"]["verso"]["area"]["dir"] = json!(90);
+    assert_eq!(checked(&r, &[put(&turned)], Some(ANA), &f), Ok(()));
+    let mut gone = area("ana", 100, 2, "Ana", None);
+    gone["isDeleted"] = json!(true);
+    assert_eq!(checked(&r, &[put(&gone)], Some(ANA), &f), Ok(()));
+    let entry = key(&area("ana", 100, 1, "Ana", Some(ANA)));
+    assert_eq!(
+        checked(&r, &[Op::Del(entry.clone())], Some(ANA), &f),
+        Ok(())
+    );
+    // Another's — a player's or the game master's — never.
+    for v in [turned.clone(), gone.clone()] {
+        assert_eq!(checked(&r, &[put(&v)], Some(BIA), &f), Err(NOT_YOUR_AREA));
+    }
+    assert_eq!(
+        checked(&r, &[Op::Del(entry)], Some(BIA), &f),
+        Err(NOT_YOUR_AREA)
+    );
+    let mut his = area("gm", 300, 2, "Ana", None);
+    his["customData"]["verso"]["area"]["size"] = json!(6);
+    assert_eq!(checked(&r, &[put(&his)], Some(ANA), &f), Err(NOT_YOUR_AREA));
+    // An area made of another's annotation, or a drawing of her area: no.
+    let r2 = room(&[scene(None), stroke("hers", 100, 1, Some(BIA))]);
+    let mut over = area("hers", 100, 2, "Ana", None);
+    over["type"] = json!("rectangle");
+    assert_eq!(
+        checked(&r2, &[put(&over)], Some(ANA), &f),
+        Err(NOT_YOUR_AREA)
+    );
+    let r3 = room(&[scene(None), area("ana", 100, 1, "Ana", Some(ANA))]);
+    assert_eq!(
+        checked(&r3, &[put(&stroke("ana", 100, 2, None))], Some(ANA), &f),
+        Err(verso_core::board_area::NOT_AN_AREA)
+    );
+}
+
+#[test]
+fn an_area_out_of_its_bounds_or_of_another_scene_is_refused() {
+    let r = room(&[scene(None)]);
+    let f = Play::FILE;
+    let with = |k: &str, v: Value| {
+        let mut a = area("new", 100, 1, "Ana", None);
+        a["customData"]["verso"]["area"][k] = v;
+        a
+    };
+    for bad in [
+        with("size", json!(61)),
+        with("shape", json!("star")),
+        with("of", json!("zqother")),
+        with("zqkey", json!(1)),
+        {
+            let mut t = area("new", 100, 1, "Ana", None);
+            t["type"] = json!("image");
+            t
+        },
+    ] {
+        assert_eq!(
+            checked(&r, &[put(&bad)], Some(ANA), &f),
+            Err(verso_core::board_area::NOT_AN_AREA),
+            "{bad}"
+        );
+    }
+    // Her author forged: a key she is not served (the room's own words).
+    let mut forged = area("new", 100, 1, "Ana", None);
+    forged["customData"]["verso"]["by"] = json!(BIA);
+    assert_eq!(checked(&r, &[put(&forged)], Some(ANA), &f), Err(GM_KEYS));
+}
+
+#[test]
+fn only_the_pause_stops_an_area_never_the_switch_nor_the_fog() {
+    let paused = |_: &str| true;
+    let play = Play {
+        door: &|_, _| None,
+        paused: &paused,
+    };
+    let f = Play::FILE;
+    let r = room(&[scene(None), area("ana", 100, 1, "Ana", Some(ANA))]);
+    assert_eq!(
+        checked(
+            &r,
+            &[put(&area("new", 100, 1, "Ana", None))],
+            Some(ANA),
+            &play
+        ),
+        Err(PAUSED)
+    );
+    assert_eq!(
+        checked(
+            &r,
+            &[put(&area("ana", 120, 2, "Ana", None))],
+            Some(ANA),
+            &play
+        ),
+        Err(PAUSED)
+    );
+    // The switch "Players may annotate here" off (answer 6): taken.
+    let off = room(&[scene(Some(false)), area("ana", 100, 1, "Ana", Some(ANA))]);
+    assert_eq!(
+        checked(
+            &off,
+            &[put(&area("new", 100, 1, "Ana", None))],
+            Some(ANA),
+            &f
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        checked(
+            &off,
+            &[put(&area("ana", 120, 2, "Ana", None))],
+            Some(ANA),
+            &f
+        ),
+        Ok(())
+    );
+    // Wholly in the fog (answer 5: it only marks, drawn over it): taken.
+    let dark = room(&[scene(None), map(), fog("zqfog", 1, json!(["all", "cover"]))]);
+    assert_eq!(
+        checked(
+            &dark,
+            &[put(&area("new", 100, 1, "Ana", None))],
+            Some(ANA),
+            &f
+        ),
+        Ok(())
+    );
+    // No annotator (a share's window, T10's refusal): never.
+    assert_eq!(
+        checked(&r, &[put(&area("new", 100, 1, "Ana", None))], None, &f),
+        Err(INSIDE)
+    );
+}
+
+#[test]
+fn an_area_taken_is_stamped_with_her_account_and_keeps_its_author() {
+    let r = room(&[scene(None)]);
+    let sight = see(&r, &|_| None);
+    let taken = std::cell::RefCell::default();
+    let a = Annotator {
+        account: ANA,
+        name: Some("Ana"),
+        taken: &taken,
+    };
+    let m = Moves {
+        may_move: &|_| false,
+        play: &Play::FILE,
+        annotator: Some(&a),
+        own: &|_| false,
+        undos: None,
+    };
+    let v = area("new", 100, 1, "Ana", None);
+    let lenses: crate::board_sight::Lenses<'_> = (&|_| None, &|_| true);
+    assert_eq!(
+        check_with(&[put(&v)], &r, &sight, &BTreeMap::new(), lenses, Some(&m)),
+        Ok(())
+    );
+    let stamped = stamp_puts(vec![(key(&v), v.to_string())], &taken.borrow(), ANA);
+    let s: Value = serde_json::from_str(&stamped[0].1).unwrap();
+    assert_eq!(author_of(&s), Some(ANA));
+    assert_eq!(s["customData"]["verso"]["area"]["who"], "Ana");
+    // Without her name known, no area of hers is taken.
+    let unknown = Annotator {
+        account: ANA,
+        name: None,
+        taken: &taken,
+    };
+    let m2 = Moves {
+        annotator: Some(&unknown),
+        ..m
+    };
+    assert_eq!(
+        check_with(&[put(&v)], &r, &sight, &BTreeMap::new(), lenses, Some(&m2)),
+        Err(NOT_YOUR_NAME)
+    );
+}
+
+/// An area's put at the scene's bound of 4,000 walls, 500 strokes and 200
+/// areas (ADR 0121 item 3, the standing rule: measured): the room's whole
+/// check and, of it, the area's own judge, and the bytes an area sends.
+/// `cargo test -p verso-server --release measured_area -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement for ADR 0121 item 3: cargo test -p verso-server --release measured_area -- --ignored --nocapture"]
+fn measured_area_at_four_thousand_walls() {
+    let mut segs = Vec::new();
+    for i in 0..4000 {
+        let (cx, cy) = (f64::from(i % 63) * 110.0, 1000.0 + f64::from(i / 63) * 90.0);
+        segs.push(json!({ "id": format!("w{i}"), "line": [cx, cy, cx + 60.0, cy + 30.0] }));
+    }
+    let mut items = vec![scene_with(
+        json!({ "version": 1, "segments": segs }),
+        7000,
+        None,
+    )];
+    for i in 0..500 {
+        items.push(stroke(&format!("s{i}"), 100 + i, 1, Some(ANA)));
+    }
+    for i in 0..200 {
+        let by = if i % 2 == 0 { ANA } else { BIA };
+        items.push(area(&format!("ar{i}"), 100 + i, 1, name_of(by), Some(by)));
+    }
+    let r = room(&items);
+    let new = area("new", 300, 1, "Ana", None);
+    let mut moved = area("ar0", 140, 2, "Ana", None);
+    moved["customData"]["verso"]["area"]["dir"] = json!(90);
+    let runs = 50_u32;
+    for (what, v) in [("a new area", &new), ("her area moved", &moved)] {
+        let ops = [put(v)];
+        let t = std::time::Instant::now();
+        for _ in 0..runs {
+            assert!(checked(&r, &ops, Some(ANA), &Play::FILE).is_ok());
+        }
+        let whole = t.elapsed() / runs;
+        let boxes = crate::board_scene::scenes_of_room(&r);
+        let taken = std::cell::RefCell::default();
+        let a = Annotator {
+            account: ANA,
+            name: Some("Ana"),
+            taken: &taken,
+        };
+        let id = v["id"].as_str().unwrap_or_default();
+        let t = std::time::Instant::now();
+        for _ in 0..runs {
+            assert!(judge(&r, id, Some(v), (&["s"], &boxes), &a).is_ok());
+        }
+        let judged = t.elapsed() / runs;
+        println!(
+            "MEASURE {what} at 4,000 walls, 500 strokes and 200 areas: the room's whole check {whole:?}, of it the area's judge {judged:?}; {} bytes as sent",
+            v.to_string().len()
+        );
+    }
 }

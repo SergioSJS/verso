@@ -16,6 +16,7 @@ type Capture = (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction];
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { withDrawn } from "./drawnMap";
 import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
 import { isBarePicture } from "./cards";
@@ -29,6 +30,7 @@ import { mapAt } from "./maps";
 import { type Ruler, reading } from "./ruler";
 import { type DrawnRuler, drawRulers } from "./rulerDraw";
 import { RulerLayer } from "./rulerLayer";
+import { type Areas_, MeasureChoice, useAreas } from "./areaLayer";
 import { SceneDialog } from "./sceneDialog";
 import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
 import { lightOf } from "./mapLight";
@@ -53,7 +55,9 @@ import { navThrough } from "./boardNav";
 import { fading } from "./visionDraw";
 import { useOneTool } from "./useOneTool";
 import { Railed, railedNow } from "./railState";
+import { waitFit } from "./waitFit";
 import { useTeleports } from "./useTeleports";
+import { useLights } from "./useLights";
 import { boxAt, dropCentre, sceneHolding } from "./tokenFit";
 import { tokenOf } from "./token";
 
@@ -183,6 +187,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // others', both a presence — told through the room, never written.
   const [ruling, setRuling] = useState(false);
   const [mine, setMine] = useState<Ruler | null>(null);
+  // The Medir mode's two tools (ADR 0121 item 3, amended 2026-11-20): the
+  // ruler, and the area templates drawn over everything (`areaLayer.tsx`).
+  const [measureTool, setMeasureTool] = useState<"ruler" | "area">("ruler");
+  const areaDraw = useRef<Areas_["draw"] | null>(null);
   const [others, setOthers] = useState<{ id: string; name: string; color: string; ruler: Ruler }[]>([]);
   const rulersRef = useRef<{ mine: Ruler | null; others: typeof others }>({ mine: null, others: [] });
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -198,9 +206,13 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The teleport points (ADR 0121 item 21, T14): under the fog for a
   // viewer who does not run the scene, over the walls for one who does.
   const tpDraw = useRef<{ draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; over: boolean } | null>(null);
+  // The lights (ADR 0121 item 11, T13): drawn for who runs the scene only.
+  const ltDraw = useRef<((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | null>(null);
   const fogExtra = useRef<FogExtra | null>(null);
 
   // The grid and the badges, drawn for the view now; once a frame at most.
+  const phoneNow = useRef(phone);
+  phoneNow.current = phone;
   const paint = useCallback((): void => {
     if (frame.current) return;
     frame.current = window.requestAnimationFrame(() => {
@@ -241,6 +253,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsDraw.current?.(ctx, v, dpr);
       if (over) visionDraw.current?.(ctx, v, dpr);
       if (tpDraw.current?.over) tpDraw.current.draw(ctx, v, dpr);
+      ltDraw.current?.(ctx, v, dpr);
       const rulers: DrawnRuler[] = [];
       const add = (r: Ruler, color: string): void => {
         const s = scenesRef.current.find((x) => x.id === r.scene && x.scene.grid && x.drift === "ok");
@@ -250,6 +263,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       };
       for (const o of rulersRef.current.others) add(o.ruler, o.color);
       if (rulersRef.current.mine) add(rulersRef.current.mine, OWN_RULER);
+      // The areas over the fog, the sight and the walls (answers 4 and 5),
+      // under the rulers.
+      areaDraw.current?.(ctx, v, dpr);
       drawRulers(ctx, rulers, v, dpr);
       c.dataset["rulers"] = String(rulers.length);
       for (const b of Array.from(badges.current?.children ?? []) as HTMLElement[]) {
@@ -258,6 +274,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         const bx = Math.round((s.box.x + v.scrollX) * v.zoom);
         const by = Math.round((s.box.y + v.scrollY) * v.zoom);
         b.style.transform = `translate(${bx}px, ${by}px)`;
+        // Its words kept inside the view (`--wait-x`, `--wait-w`; the
+        // real-server round of 2026-11-20, F12: a pasted copy's corner near
+        // the view's right edge sent "O mestre precisa abrir esta cena…" off it).
+        const fit = waitFit(bx, Math.round(s.box.width * v.zoom), v.width, railedNow.on && !phoneNow.current ? 60 : 8);
+        b.style.setProperty("--wait-x", `${fit.x}px`);
+        b.style.setProperty("--wait-w", `${fit.w}px`);
         // The scene's top edge out of the view: its warnings come down with it.
         if (by < 0) {
           b.dataset["inside"] = "";
@@ -571,8 +593,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     const first: Scene = { grid: plain ? gridless(host.lang) : defaultGrid(host.lang), map: null, anchor: null, rest: {} };
     write(frameId, first, CaptureUpdateAction.EVENTUALLY);
     const s = liveOf(frameId);
-    write(frameId, s ? await anchored(s, s.scene) : first);
-    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : ss.sceneMade(s?.name ?? ss.untitled));
+    // A frame with no picture: its drawing is its map (drawnMap.ts).
+    write(frameId, s ? withDrawn(await anchored(s, s.scene), s.map !== null) : first);
+    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : s && s.map === null ? ss.sceneMadeDrawn(s.name) : ss.sceneMade(s?.name ?? ss.untitled));
     // The aligner, its guess drawn over the map (decided 2026-11-19).
     align.open(frameId, "made");
   };
@@ -653,6 +676,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   };
 
   const measurable = scenes.filter((s) => s.scene.grid && s.drift === "ok");
+  const measuredScenes = useMemo(() => measurable.map((s) => ({ id: s.id, box: s.box, grid: s.scene.grid as Grid })), [scenes]);
   const canRule = measurable.length > 0;
   // No scene to measure on any more: the ruler is put down.
   useEffect(() => {
@@ -688,9 +712,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The teleport points (ADR 0121 item 21, T14): the editor and what is drawn.
   const tp = useTeleports({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   tpDraw.current = tp;
+  const lt = useLights({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
+  ltDraw.current = lt.draw;
   // The tools one at a time (2026-11-18): opening one closes the other,
   // whichever way it was opened; one opened from Play comes back to Play.
-  const extraTools: BarTool[] = tp.tool ? [tp.tool] : [];
+  const extraTools: BarTool[] = [...(tp.tool ? [tp.tool] : []), ...(lt.tool ? [lt.tool] : [])];
   useEffect(() => setTpOn(tp.tool?.on === true), [tp.tool?.on]);
   useOneTool([
     { id: "ruler", on: ruling, close: () => (setRuling(false), setMine(null)) },
@@ -738,13 +764,20 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const tools: JSX.Element | null =
     entry && sel && data ? <ToolButton named label={entry === "convert" ? ss.convertScene : ss.makeScene} title={entry === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle} onClick={() => runEntry(entry, sel, data)} icon={ICO.grid} testId="board-tool-scene" /> : null;
 
+  // The areas (ADR 0121 item 3): anyone who sees the board places them; the
+  // server judges whose each is.
+  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || host.room?.reader === true, reads: !writable && host.room?.reader === true, paint });
+  areaDraw.current = areas.draw;
+  const measure = <MeasureChoice lang={host.lang} value={measureTool} onPick={setMeasureTool} />;
+
   railedNow.on = railed;
   const layer = ready ? (
     <Railed.Provider value={railedAs}>
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-others">
         {othersSaid}
       </div>
-      {ruling && canRule && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measurable.map((s) => ({ id: s.id, box: s.box, grid: s.scene.grid as Grid }))} mine={mine} setMine={setMine} onDone={toggleRuler} />}
+      {ruling && canRule && measureTool === "ruler" && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measuredScenes} mine={mine} setMine={setMine} onDone={toggleRuler} measure={measure} />}
+      {areas.layer(ruling && canRule && measureTool === "area", toggleRuler, measure)}
       <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
       <div className="board-scene-badges" ref={badges}>
         {scenes.map((s) => (
@@ -775,6 +808,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       {fog.layer}
       {walls.layer}
       {tp.layer}
+      {lt.layer}
       {align.layer}
     </Railed.Provider>
   ) : null;
@@ -821,7 +855,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         vision={
           sees
-            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), hasMap: shown.map !== null, table: host.sight?.there() === true }
+            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), hasMap: true, table: host.sight?.there() === true }
             : undefined
         }
         onClose={() => setOpen(null)}
@@ -845,7 +879,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const annotated = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
             const scene = sees ? withVision(annotated, to) : annotated;
             const s = await anchored(shown, { ...scene, grid });
-            write(shown.id, s);
+            write(shown.id, withDrawn(s, shown.map !== null));
             host.status(ss.sceneSaved);
           })();
         }}

@@ -54,6 +54,7 @@
 import { type El, isPin, nodeData } from "./model";
 import { type Box, type Pt, type Scene, anchorNow, scaleGrid, withScene } from "./scene";
 import { type FogOp, type ItemOp, boundsOf, isFogItem, itemData, itemOf } from "./fog";
+import { areaOf, boundsOf as areaBounds, isArea, outline, withArea } from "./area";
 import { boxAt } from "./tokenFit";
 import { tokenOf } from "./token";
 
@@ -146,7 +147,7 @@ function membersOf(inp: FollowIn): { el: El; geo: Geo }[] {
   };
   const out: { el: El; geo: Geo }[] = [];
   for (const e of inp.els) {
-    if (e.isDeleted || e.type === "frame" || e.id === inp.map || isFogItem(e)) continue;
+    if (e.isDeleted || e.type === "frame" || e.id === inp.map || isFogItem(e) || isArea(e)) continue;
     // A text bound to a container goes with it.
     const container = typeof e.containerId === "string" ? byId.get(e.containerId) : undefined;
     if (container ? container.type !== "frame" && container.id !== inp.map && ofScene(container) : ofScene(e)) out.push({ el: e, geo: geo(e) });
@@ -301,6 +302,17 @@ export function followMapCard(inp: FollowIn): FollowOut | null {
       height: Math.max(1, tenth(b[3] - b[1])),
       customData: { ...(e.customData ?? {}), ...itemData(it.of, it.n, op) },
     });
+  }
+  // Its areas (ADR 0121 item 3): the origin carried as a fog stroke's
+  // place; the size stays in cells, so it follows the cell; the (unseen)
+  // element's box laid round the outline.
+  for (const e of inp.els) {
+    const a = e.isDeleted ? null : areaOf(e);
+    if (!a || a.of !== inp.scene) continue;
+    const at = R(a.at);
+    const moved = { ...a, at: [r2(at[0]), r2(at[1])] as Pt };
+    const b = scene.grid ? areaBounds(outline(moved, scene.grid)) : { x: at[0], y: at[1], width: 1, height: 1 };
+    patches.set(e.id, { x: tenth(next.x + b.x), y: tenth(next.y + b.y), width: Math.max(1, tenth(b.width)), height: Math.max(1, tenth(b.height)), customData: withArea(e.customData, moved) });
   }
   return { patches, scene, frame: next };
 }

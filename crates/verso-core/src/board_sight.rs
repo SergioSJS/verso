@@ -41,6 +41,10 @@ pub struct Sight {
     /// eyes this sight was made with, so that an edit judged against it
     /// is judged with the same.
     pub eyes: Arc<crate::board_vision::Eyes>,
+    /// The fogged scenes as this viewer sees them: where another person's
+    /// cursor is told her (`Fogs::shows_cursor`; the real-server round of
+    /// 2026-11-20, F2).
+    pub fogs: Arc<crate::board_fog::Fogs>,
 }
 
 impl Sight {
@@ -474,12 +478,28 @@ fn see_as(
     if !fogs.is_empty() {
         let before = gone.clone();
         for (_, id, v) in &parsed {
-            if !gone.contains(*id) && fogs.hides(id, v, owned(v, own)) {
+            // An area is drawn over the fog and outside sight (ADR 0121
+            // item 3, the maintainer's answer 5 of 2026-11-19): never hidden
+            // by them.
+            if !gone.contains(*id)
+                && !crate::board_area::is_area(v)
+                && fogs.hides(id, v, owned(v, own))
+            {
                 gone.insert((*id).to_owned());
             }
         }
         spread(&parsed, &mut gone, &shut);
         fogged = gone.difference(&before).cloned().collect();
+    }
+    // An area is served only with its scene: one whose scene is not shown
+    // (a secret scene, one gone, one the room does not hold) is Gone
+    // (fails closed).
+    for (_, id, v) in &parsed {
+        if crate::board_area::is_area(v)
+            && crate::board_area::scene_of(v).is_none_or(|s| !ids.contains(s) || gone.contains(s))
+        {
+            gone.insert((*id).to_owned());
+        }
     }
     let mut sight = Sight {
         shut,
@@ -487,6 +507,8 @@ fn see_as(
         eyes: Arc::clone(eyes),
         ..Sight::default()
     };
+    let fogs = Arc::new(fogs);
+    sight.fogs = Arc::clone(&fogs);
     for id in &ids {
         let class = if gone.contains(id) {
             Class::Gone

@@ -14,6 +14,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
+use verso_contract::ContractError;
 use verso_core::board_move::{Play, Rect};
 use yrs::Any;
 
@@ -27,9 +28,17 @@ use crate::state::Server;
 /// An edit's puts, by the room's keys.
 type Puts = [(String, String)];
 
-/// Where each teleported token lands, by its id (`landed`): its box there,
-/// its size in cells of that scene's cell (decided 2026-11-19).
-type Landed = BTreeMap<String, Rect>;
+#[path = "board_far.rs"]
+pub(super) mod far;
+
+/// Where each teleported token lands (`landed`), by its id: on this board,
+/// its box there, its size in cells of that scene's cell (decided
+/// 2026-11-19); on another board (`far`), the teleport to make.
+#[derive(Default)]
+pub(super) struct Landed {
+    here: BTreeMap<String, Rect>,
+    far: BTreeMap<String, far::Going>,
+}
 
 /// The table's facts for one edit.
 pub(super) struct Judge {
@@ -44,6 +53,9 @@ pub(super) struct Judge {
     /// The table player whose annotations inside a scene are judged (ADR
     /// 0121 T10b; one who only sees the board too, T10c, `reader_may`).
     annotator: Option<String>,
+    /// Her account's name, read only when the edit puts an area (ADR 0121
+    /// item 3: an area's `who` is it, `board_annotate::judge_area`).
+    name: Option<String>,
     /// The ids the room's check took as her annotations (to be stamped).
     taken: RefCell<BTreeSet<String>>,
     /// Her view of the table: whose tokens the fog never hides from her
@@ -51,6 +63,11 @@ pub(super) struct Judge {
     view: Arc<Veil>,
     /// Her last moves this edit's undo may reverse (`board_undo`).
     undos: BTreeMap<String, Last>,
+    /// The folder's key and the board (`far`).
+    at: (String, String),
+    /// Her moves onto a point of another board, by token: the point's
+    /// far end as she may reach it (`far::end_of`).
+    far: BTreeMap<String, (verso_core::board_teleport_far::Far, far::End)>,
 }
 
 impl Judge {
@@ -61,7 +78,7 @@ impl Judge {
     /// player's.
     pub(super) fn of(
         server: &Server,
-        (client, account, board): (&str, &str, &str),
+        (client, account, board, key): (&str, &str, &str, &str),
         veil: Option<&Arc<Veil>>,
         room: &Entries,
         (notes_of, facts, undos): (&Puts, &[(String, Any)], &Undos),
@@ -91,15 +108,56 @@ impl Judge {
         });
         let paused = crate::table_pause::paused(server, &folder, &root, board);
         let flagged = crate::board_undo::flagged(facts.iter().map(|(k, v)| (k.as_str(), v)));
-        Some(Self {
+        // Her name, for an area's `who`: read only when some put names an area.
+        let name = notes_of
+            .iter()
+            .any(|(_, json)| json.contains("\"area\""))
+            .then(|| server.db.account(account).ok().flatten().map(|a| a.name))
+            .flatten();
+        let mut judge = Self {
             may,
             doors,
             paused,
             annotator: Some(account.to_owned()),
+            name,
             taken: RefCell::default(),
             view,
             undos: undos.candidates(account, &flagged, room),
-        })
+            at: (key.to_owned(), board.to_owned()),
+            far: BTreeMap::new(),
+        };
+        judge.far = judge.far_ends(server, notes_of, room);
+        Some(judge)
+    }
+
+    /// Her moves onto a point of another board, each with its far end
+    /// (read only when a move ends on such a point; never her undo's).
+    fn far_ends(
+        &self,
+        server: &Server,
+        puts: &Puts,
+        room: &Entries,
+    ) -> BTreeMap<String, (verso_core::board_teleport_far::Far, far::End)> {
+        let mut out = BTreeMap::new();
+        let mut scenes = None;
+        for (k, json) in puts {
+            let (Some((_, from, to)), Some((id, _, _))) = (token_move(room, k, json), key_of(k))
+            else {
+                continue;
+            };
+            if self.undoes(id, (&from, &to)) {
+                continue;
+            }
+            let s = scenes.get_or_insert_with(|| crate::board_moves::scenes_of_room(room));
+            let Some(f) = verso_core::board_teleport_far::far_after(s, &from, &to) else {
+                continue;
+            };
+            let cells = crate::board_moves::cells_in(room, id);
+            let at = (self.at.0.as_str(), self.at.1.as_str());
+            let end = far::end_of(server, at, &self.view, &f, cells);
+            out.insert(id.to_owned(), (f, end));
+        }
+        out
     }
 
     fn door(&self, scene: &str, wall: &str) -> Option<bool> {
@@ -132,6 +190,7 @@ impl Judge {
             .as_deref()
             .map(|account| crate::board_annotate::Annotator {
                 account,
+                name: self.name.as_deref(),
                 taken: &self.taken,
             });
         f(&Moves {
@@ -189,7 +248,11 @@ impl Judge {
                 }
                 continue;
             }
-            let at = landed.get(id);
+            // A token gone to another board is no move of this one's.
+            if landed.far.contains_key(id) {
+                continue;
+            }
+            let at = landed.here.get(id);
             let last = Last {
                 account: account.to_owned(),
                 from,
@@ -237,9 +300,12 @@ pub(super) fn file_judge(
         doors,
         paused,
         annotator: Some(account.to_owned()),
+        name: None,
         taken: RefCell::default(),
         view,
         undos: BTreeMap::new(),
+        at: (String::new(), board.to_owned()),
+        far: BTreeMap::new(),
     })
 }
 
@@ -297,11 +363,12 @@ pub(super) fn landed(
     ops: &[crate::board_sight::Op],
     room: &Entries,
     unseen: &dyn Fn(&str) -> bool,
-) -> Landed {
+) -> Result<Landed, ContractError> {
     let mut out = BTreeMap::new();
-    if judge.is_none() {
-        return out;
-    }
+    let Some(j) = judge else {
+        return Ok(Landed::default());
+    };
+    let far = going(j, ops)?;
     let mut scenes = None;
     for op in ops {
         let crate::board_sight::Op::Put(k, json) = op else {
@@ -329,7 +396,50 @@ pub(super) fn landed(
             out.insert(id.to_owned(), l.rect);
         }
     }
-    out
+    Ok(Landed { here: out, far })
+}
+
+/// Her judged moves onto a point of another board (`far`): a shown point
+/// whose teleport cannot happen refuses the edit (its words: `far::refusal`);
+/// one that lands is to be made; a hidden one that cannot is a plain move.
+fn going(
+    j: &Judge,
+    ops: &[crate::board_sight::Op],
+) -> Result<BTreeMap<String, far::Going>, ContractError> {
+    let mut out = BTreeMap::new();
+    for op in ops {
+        let crate::board_sight::Op::Put(k, _) = op else {
+            continue;
+        };
+        let Some((f, end)) = key_of(k).and_then(|(id, _, _)| j.far.get(id)) else {
+            continue;
+        };
+        if let Some(why) = far::refusal(f, end) {
+            return Err(crate::collab::refused(&why));
+        }
+        let (far::End::Lands { scene, rect }, Some(account), Some(t)) =
+            (end, j.annotator.as_ref(), j.view.table(&j.at.1))
+        else {
+            continue;
+        };
+        let Some((id, _, _)) = key_of(k) else {
+            continue;
+        };
+        out.insert(
+            id.to_owned(),
+            far::Going {
+                key: j.at.0.clone(),
+                folder: j.view.folder.clone(),
+                root: t.root.clone(),
+                account: account.clone(),
+                from: j.at.1.clone(),
+                to: f.board.clone(),
+                scene: scene.clone(),
+                rect: *rect,
+            },
+        );
+    }
+    Ok(out)
 }
 
 /// The scene a refused edit's move onto a shown teleport point would have
@@ -375,21 +485,37 @@ fn number(x: f64) -> serde_json::Value {
 /// room's own write is never judged again: an arrival on a point never
 /// fires.
 pub(super) fn teleported(
+    server: &Server,
     puts: Vec<(String, String)>,
     room: &Entries,
     landed: &Landed,
 ) -> Vec<(String, String)> {
-    if landed.is_empty() {
+    if landed.here.is_empty() && landed.far.is_empty() {
         return puts;
     }
-    puts.into_iter()
+    // To another board (`far`): the far board given the token first, then
+    // her put made its tombstone here; not given, the token stands.
+    let mut far_gone = BTreeMap::new();
+    if let Some(g) = landed.far.values().next() {
+        far::sweep(server, &g.key, &g.folder);
+    }
+    for (id, g) in &landed.far {
+        let element = crate::board_sight::latest_of(room, id);
+        if element.is_some_and(|e| far::deliver(server, g, (id, &e))) {
+            far_gone.insert(id.clone(), g);
+        }
+    }
+    let puts = puts
+        .into_iter()
         .map(|(k, json)| {
             let Some((id, v, n)) = crate::collab_board::parse_key(&k) else {
                 return (k, json);
             };
-            let Some(at) = landed.get(id) else {
+            let gone = far_gone.contains_key(id);
+            let at = landed.here.get(id);
+            if !gone && at.is_none() {
                 return (k, json);
-            };
+            }
             let Ok(serde_json::Value::Object(mut e)) =
                 serde_json::from_str::<serde_json::Value>(&json)
             else {
@@ -403,17 +529,29 @@ pub(super) fn teleported(
                 .max()
                 .unwrap_or(0);
             let version = v.max(top) + 1;
-            e.insert("x".to_owned(), number(at[0]));
-            e.insert("y".to_owned(), number(at[1]));
-            e.insert("width".to_owned(), number(at[2] - at[0]));
-            e.insert("height".to_owned(), number(at[3] - at[1]));
+            match at {
+                Some(at) if !gone => {
+                    e.insert("x".to_owned(), number(at[0]));
+                    e.insert("y".to_owned(), number(at[1]));
+                    e.insert("width".to_owned(), number(at[2] - at[0]));
+                    e.insert("height".to_owned(), number(at[3] - at[1]));
+                }
+                // Given to the other board: its tombstone here.
+                _ => {
+                    e.insert("isDeleted".to_owned(), serde_json::Value::Bool(true));
+                }
+            }
             e.insert("version".to_owned(), serde_json::Value::from(version));
             (
                 format!("{id}\n{version}\n{n}"),
                 serde_json::Value::Object(e).to_string(),
             )
         })
-        .collect()
+        .collect();
+    for g in far_gone.values() {
+        far::tell(server, g);
+    }
+    puts
 }
 
 /// The facts of a player's edit the room keeps: an undo's (`board_undo`)

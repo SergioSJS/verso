@@ -9,9 +9,12 @@
 // top bar's ⋯ covers or reveals all (reveal asked first); each stroke is
 // written once, as an item of its own in the board's drawing (never the
 // scene's node), and drawn half transparent for him. A scene with no map
-// picture (a drawn dungeon) is offered no Névoa (Status 5). A player's
-// board draws a fogged scene's tiles and her squares, her own strokes over
-// the tiles. What a player is served — squares, never the strokes, and
+// picture (a drawn dungeon) is offered Névoa too, its drawing its map (the
+// maintainer's decision of 2026-11-19, reversing Status 5;
+// `board-drawn-scene.spec.mjs`), and its first stroke marks it drawn. A
+// player's board draws a fogged scene's tiles and her squares, her own
+// strokes over the tiles. What a player is served — squares, never the
+// strokes, and
 // nothing that touches them — is the server's: canaries in
 // `crates/verso-server/src/tests_board_fog.rs`.
 
@@ -219,16 +222,28 @@ test("the shape being painted is drawn live under the pointer, mid-drag, and wri
   await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(2);
 });
 
-test("a scene with no map picture is offered no fog", async ({ app, page }) => {
-  await openBoard(app, "Cena.canvas", false);
-  // Paredes on the rail, Névoa not there at all (no dead button).
+test("a scene with no map picture is offered Névoa, and its first stroke marks it drawn (2026-11-19)", async ({ app, page }) => {
+  const path = "Cena.canvas";
+  await openBoard(app, path, false);
   await expect(page.getByTestId("board-rail-walls")).toBeVisible();
-  await expect(page.getByTestId("board-rail-fog")).toHaveCount(0);
-  // Nor its key: N chooses nothing.
-  await page.getByTestId("board-tokens-mode").focus();
-  await page.keyboard.press("n");
-  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
-  await expect(page.getByTestId("board-fog")).toHaveCount(0);
+  await mode(page, "fog");
+  await expect(page.getByTestId("board-fog")).toBeVisible();
+  // No picture: no "players' picture" to name.
+  await page.getByTestId("board-fog-more").click();
+  await expect(page.getByTestId("board-fog-reveal-all")).toBeVisible();
+  await expect(page.getByTestId("board-fog-players")).toHaveCount(0);
+  await page.getByTestId("board-fog-more").click();
+  await page.getByTestId("board-fog-cover").click();
+  await page.getByTestId("board-fog-shape-rect").click();
+  const a = await onPage(page, 100, 100);
+  const b = await onPage(page, 300, 250);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await fogOf(app, path)).ops.length, { timeout: 8000 }).toBe(1);
+  const node = JSON.parse(await app.file(path)).nodes.find((n) => n.id === "cena");
+  expect(node.verso.scene).toMatchObject({ drawn: true, fogged: true });
 });
 
 /** A player's squares of the scene: its right half covered (50 units each). */

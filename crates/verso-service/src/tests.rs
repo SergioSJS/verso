@@ -738,3 +738,36 @@ fn a_loose_file_under_two_spellings_is_one_tab() {
     assert_eq!(first.key, again.key);
     assert_eq!(service.loose_files("w").len(), 1);
 }
+
+/// A folder the system will not list (on a Mac, its privacy settings
+/// refusing it) opens empty, its walk's problem on the folder itself a
+/// permission denied: the opening says it was refused, so the host tells the
+/// window why (ADR 0051, as built 2026-11-20). A file inside refused, or the
+/// folder itself gone, is not that.
+#[test]
+fn a_folder_the_system_will_not_list_opens_refused() {
+    let io = |path: &str, kind: std::io::ErrorKind| verso_core::WalkProblem::Io {
+        path: path.to_owned(),
+        kind: kind.to_string(),
+        error: std::io::Error::from(kind).to_string(),
+    };
+    assert!(refused_listing(&[io(
+        "",
+        std::io::ErrorKind::PermissionDenied
+    )]));
+    assert!(!refused_listing(&[io(
+        "a",
+        std::io::ErrorKind::PermissionDenied
+    )]));
+    assert!(!refused_listing(&[io("", std::io::ErrorKind::NotFound)]));
+    assert!(!refused_listing(&[]));
+    // A folder it lists opens as ever.
+    let dir = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let service = Service::new(Some(config.path().to_owned()));
+    let path = dir.path().to_owned();
+    let opened = service
+        .open("a", move |c| Workspace::open(&path, c))
+        .unwrap();
+    assert!(!opened.refused());
+}

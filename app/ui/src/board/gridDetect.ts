@@ -109,6 +109,17 @@ const NONE = 0.1;
 /** A square grid's two periods may differ this much (a stretched scan, A11).
  *  Looser (1.15 was tried) found false grids of two near periods of the art. */
 const STRETCH = 1.06;
+/** Past it, up to this (a map stretched a third, 80 × 60: the real-server
+ *  round of 2026-11-20, F6) only when both periods are strong ([`WIDE_S`])
+ *  and the grid found then lies on the map's lines at full resolution
+ *  ([`WIDE_LINES`]): a false grid of two periods of the art does not. */
+const WIDE = 1.6;
+const WIDE_S = 0.3;
+const WIDE_LINES = 0.5;
+/** A residual turn measured by the refinement, larger than this (degrees),
+ *  is refined again at it, at most [`TURN_PASSES`] times in all. */
+const TURN_AGAIN = 0.1;
+const TURN_PASSES = 3;
 /** The hex angles must agree within this (the bench's). */
 const AGREE = 1.04;
 /** The clip of a full-resolution central difference (the bench's). */
@@ -429,7 +440,7 @@ function turnSearch(G: Grads, over: () => boolean): { theta: number; guess: numb
   return { theta: best, guess };
 }
 
-type Cand = { type: GridKind; score: number; Lx: number; Ly: number };
+type Cand = { type: GridKind; score: number; Lx: number; Ly: number; wide?: boolean };
 type Analysis = { best: Cand; per: Period[]; profs: Prof[]; theta: number };
 
 function analyse(G: Grads, theta: number, t: Ms): Analysis {
@@ -452,7 +463,9 @@ function analyse(G: Grads, theta: number, t: Ms): Analysis {
   };
   const avg = (ix: number[]): number => ix.reduce((a, i) => a + Lof(i), 0) / ix.length;
   const cands: Cand[] = [
-    { type: "square", score: agree(STRETCH, 0, 3) ? Math.min(S(0), S(3)) : 0, Lx: Lof(0), Ly: Lof(3) },
+    agree(STRETCH, 0, 3) || !agree(WIDE, 0, 3) || Math.min(S(0), S(3)) < WIDE_S
+      ? { type: "square", score: agree(STRETCH, 0, 3) ? Math.min(S(0), S(3)) : 0, Lx: Lof(0), Ly: Lof(3) }
+      : { type: "square", score: Math.min(S(0), S(3)), Lx: Lof(0), Ly: Lof(3), wide: true },
     { type: "hex-pointy", score: agree(AGREE, 0, 2, 4) ? Math.min(S(0), S(2), S(4)) : 0, Lx: avg([0, 2, 4]), Ly: avg([0, 2, 4]) },
     { type: "hex-flat", score: agree(AGREE, 1, 3, 5) ? Math.min(S(1), S(3), S(5)) : 0, Lx: avg([1, 3, 5]), Ly: avg([1, 3, 5]) },
   ];
@@ -1108,11 +1121,25 @@ export async function detectGrid(input: DetectInput, opts: DetectOptions = {}): 
 
   try {
     if (best.type === "square") {
-      const fams = await fullPass(src, turned === 0 ? [0, 90] : [turned, turned + 90], guard);
-      t = lap("fullPass", t);
-      const u = famLine(fams[0], best.Lx * at.sx, turn, turned !== 0), v = famLine(fams[1], best.Ly * at.sy, turn, turned !== 0);
-      t = lap("refine", t);
-      return finish(squareFrom(u.line, v.line), Math.min(u.sup, v.sup), false);
+      // Refined at the turn measured, again while it measures one more
+      // (a stretched grid turned 3° was first seen at 0°, its turn
+      // measured half: F6), the pass whose lines lie best kept.
+      let th = turned;
+      let kept: { g: GridIn; sup: number } | null = null;
+      for (let pass = 0; pass < TURN_PASSES; pass++) {
+        const fams = await fullPass(src, [th, th + 90], guard);
+        t = lap("fullPass", t);
+        const u = famLine(fams[0], best.Lx * at.sx, turn, th !== 0), v = famLine(fams[1], best.Ly * at.sy, turn, th !== 0);
+        t = lap("refine", t);
+        const g = squareFrom(u.line, v.line);
+        const sup = Math.min(u.sup, v.sup);
+        if (!kept || sup > kept.sup) kept = { g, sup };
+        if (!turn || sup >= WIDE_LINES || Math.abs(g.angle - th) < TURN_AGAIN || Math.abs(g.angle) > ROT_MAX + 0.5 || over()) break;
+        th = g.angle;
+        ms.turnAgain = (ms.turnAgain ?? 0) + 1;
+      }
+      if (!kept || (best.wide && kept.sup < WIDE_LINES)) return none();
+      return finish(kept.g, kept.sup, false);
     }
     const pointy = best.type === "hex-pointy";
     const dirs: [number, number] = pointy ? [turned, turned + 60] : [turned + 90, turned + 150];

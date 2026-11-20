@@ -57,6 +57,16 @@ pub const NOT_AN_ANNOTATION: &str =
 pub const HELD_WORDS: &str =
     "a text card holds words you are not shown: you move it, its words stay";
 
+/// Why a table player's change of an area someone else placed is refused
+/// (ADR 0121 item 3, the maintainer's answer 1 of 2026-11-19: each person
+/// changes or deletes only her own; the game master any, unjudged here).
+pub const NOT_YOUR_AREA: &str =
+    "not your area: only who placed an area, or the game master, changes it";
+
+/// Why a table player's area that names another as its author is refused:
+/// `who` is her own name, as the server knows it.
+pub const NOT_YOUR_NAME: &str = "an area in another's name: it says who placed it";
+
 /// The drawn elements a player may add inside a scene: Excalidraw's strokes,
 /// shapes and text. Not a picture, a frame, an embed.
 const DRAWN: [&str; 7] = [
@@ -82,7 +92,7 @@ pub fn author_of(v: &Value) -> Option<&str> {
 }
 
 /// `v` with `account` as its author, where [`author_of`] reads it.
-fn stamp(v: &mut Value, account: &str) {
+pub(crate) fn stamp(v: &mut Value, account: &str) {
     let at = if node(v).is_some() {
         v.pointer_mut("/customData/canvas")
     } else {
@@ -173,7 +183,12 @@ pub fn judge(
     id: &str,
     put: Option<&Value>,
     (inside, scenes): (&[&str], &[(String, [f64; 4])]),
+    who: &Annotator<'_>,
 ) -> Result<(), &'static str> {
+    // An area (ADR 0121 item 3): its own rule, before the annotations'.
+    if let Some(answer) = judge_area(room, id, put, inside, who) {
+        return answer;
+    }
     if inside.iter().any(|s| !open(room, s)) {
         return Err(crate::board_sight::INSIDE);
     }
@@ -187,6 +202,58 @@ pub fn judge(
         Some(v) if !is_annotation(v) => Err(NOT_AN_ANNOTATION),
         _ => Ok(()),
     }
+}
+
+/// A table player's put or deletion of an area inside a scene (ADR 0121
+/// item 3, amended 2026-11-20; the maintainer's answers of 2026-11-19), the
+/// pause already said: `None` when neither what is there nor what she puts
+/// is an area (the annotations' rule then). An area is not an annotation:
+/// the switch "Players may annotate here" does not stop it (answer 6); one
+/// who only sees the board places one too (answer 1); **each changes or
+/// deletes only her own** — the author the server stamped, never served
+/// ([`stamp_puts`]) — and what she puts is an area in its bounds
+/// (`board_area::check`), of a drawn element, in her own name, lying in the
+/// scene it names. No fog, no sight is asked: an area only marks, and is
+/// drawn over them (answers 3 and 5).
+fn judge_area(
+    room: &Entries,
+    id: &str,
+    put: Option<&Value>,
+    inside: &[&str],
+    who: &Annotator<'_>,
+) -> Option<Result<(), &'static str>> {
+    use verso_core::board_area as area;
+    let was = latest_of(room, id);
+    let area_was = was.as_ref().is_some_and(area::is_area);
+    let area_put = put.is_some_and(area::is_area);
+    if !area_was && !area_put {
+        return None;
+    }
+    if let Some(w) = &was
+        && author_of(w) != Some(who.account)
+    {
+        return Some(Err(NOT_YOUR_AREA));
+    }
+    let Some(v) = put else {
+        return Some(Ok(()));
+    };
+    let Some(a) = area::area_of(v) else {
+        return Some(Err(area::NOT_AN_AREA));
+    };
+    if let Err(why) = area::check(a) {
+        return Some(Err(why));
+    }
+    let drawn = v.pointer("/customData/canvas").is_none()
+        && v.get("type")
+            .and_then(Value::as_str)
+            .is_some_and(|t| DRAWN.contains(&t) && t != "text");
+    if !drawn || !area::scene_of(v).is_some_and(|s| inside.contains(&s)) {
+        return Some(Err(area::NOT_AN_AREA));
+    }
+    if who.name.is_none() || area::who_of(v) != who.name {
+        return Some(Err(NOT_YOUR_NAME));
+    }
+    Some(Ok(()))
 }
 
 /// Whether a put of a window that only sees the board (`reader_may`, ADR
@@ -219,6 +286,9 @@ pub fn reader_annotates(
 /// [`stamp_puts`].
 pub struct Annotator<'a> {
     pub account: &'a str,
+    /// Her name as the server knows it: an area's `who` must be it
+    /// (`judge_area`); `None` (not known): no area of hers is taken.
+    pub name: Option<&'a str>,
     pub taken: &'a RefCell<BTreeSet<String>>,
 }
 

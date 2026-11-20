@@ -9,9 +9,12 @@
 // face shows the picture, or the initials when there is none, and the
 // eye-slash badge; nothing else is written on it.
 
-import { type JSX, memo } from "react";
+import { type JSX, memo, type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { type Box, type PlateBox, stackPlates } from "./plateStack";
+import { isHidden } from "./hidden";
 import { type CanvasNode, type El } from "./model";
 import { barShown, plateShown } from "./playHit";
+import { type Sees, seenBy } from "./seeingAs";
 import { useTokenFace } from "./tokenCard";
 import { type BoardHost } from "./types";
 
@@ -39,10 +42,20 @@ const Plate = memo(function Plate({ t, host, tick }: { t: One; host: BoardHost; 
   );
 });
 
+type Tok = { e: El; node: CanvasNode; label: string; shared: boolean; selected: boolean };
+
+/** Whether the viewer may see the token `e`: always, but in the game
+ *  master's token view (`sees`, fog mode on and a token picked), where only
+ *  what that token's player is served is (seeingAs.ts, the server's rule).
+ *  A player's window holds only the tokens she was served. */
+export function mayLift(e: El, sees: Sees | null | undefined): boolean {
+  return !sees || seenBy(sees, { id: e.id, hidden: isHidden(e), at: { left: e.x, top: e.y, width: e.width, height: e.height } });
+}
+
 /** The plates of the board's tokens, on the cards' plane, placed for the
  *  view the cards are laid out for (`scrollX`, `scrollY`, zoom `z`): under
  *  each token wide enough on the screen to carry one (`plateShown`). */
-export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { tokens: readonly { e: El; node: CanvasNode; label: string; shared: boolean; selected: boolean }[]; scrollX: number; scrollY: number; z: number; host: BoardHost; tick: number }): JSX.Element {
+export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { tokens: readonly Tok[]; scrollX: number; scrollY: number; z: number; host: BoardHost; tick: number }): JSX.Element {
   return (
     <>
       {tokens.map(({ e, node, label, shared, selected }) => {
@@ -53,5 +66,84 @@ export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { token
         return <Plate key={e.id} t={t} host={host} tick={tick} />;
       })}
     </>
+  );
+}
+
+/** The marks of the tokens the viewer may see (`mayLift`) — their plates
+ *  and the selected ones' square boxes — in a layer of their own over the
+ *  scene's canvas: the fog's veil and the game master's shade outside a
+ *  token's sight are drawn there, over the cards, and cut a plate at the
+ *  fog's edge in two ("na 1", "uais 28/28") and dimmed the selected one's
+ *  (the real-server round of 2026-11-20, F4). A token she may not see has
+ *  none here: its plate stays on the cards' plane, under the fog, and a
+ *  token she was not served is in no layer at all. The layer's plane
+ *  follows the cards' plane (`plane`) while the view moves. */
+export function TokenMarks({ tokens, scrollX, scrollY, z, host, tick, plane }: { tokens: readonly Tok[]; scrollX: number; scrollY: number; z: number; host: BoardHost; tick: number; plane: RefObject<HTMLDivElement | null> }): JSX.Element | null {
+  const own = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const from = plane.current;
+    const to = own.current;
+    if (!from || !to) return;
+    const copy = (): void => {
+      if (to.style.transform !== from.style.transform) to.style.transform = from.style.transform;
+    };
+    copy();
+    const watch = new MutationObserver(copy);
+    watch.observe(from, { attributes: true, attributeFilter: ["style"] });
+    return () => watch.disconnect();
+  }, [plane, tokens.length > 0]);
+  // The plates kept off one another and off the pins (plateStack.ts, F9):
+  // after each layout, and when a plate's size changes (its name or bar
+  // come once its note is read).
+  const stack = useCallback(() => {
+    const at = own.current;
+    if (!at) return;
+    const els = Array.from(at.querySelectorAll<HTMLElement>(":scope > .board-token-plate"));
+    const boxes: PlateBox[] = els.map((el) => {
+      const w = el.offsetWidth;
+      return { id: el.dataset["tokenPlate"] ?? "", x: parseFloat(el.style.left) - w / 2, y: parseFloat(el.style.top), w, h: el.offsetHeight, first: el.classList.contains("is-selected") };
+    });
+    const r0 = at.getBoundingClientRect();
+    const pins: Box[] = Array.from(at.closest(".excalidraw")?.querySelectorAll<HTMLElement>(".board-pins .board-pin:not(.is-far) .board-pin-mark") ?? []).map((m) => {
+      const r = m.getBoundingClientRect();
+      return { x: r.left - r0.left, y: r.top - r0.top, w: r.width, h: r.height };
+    });
+    const down = stackPlates(boxes, pins);
+    for (const el of els) {
+      const dy = down.get(el.dataset["tokenPlate"] ?? "");
+      if (dy) el.style.setProperty("--plate-dy", `${Math.round(dy)}px`);
+      else el.style.removeProperty("--plate-dy");
+    }
+  }, []);
+  useLayoutEffect(stack);
+  useEffect(() => {
+    const at = own.current;
+    if (!at || typeof ResizeObserver !== "function") return;
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(stack);
+    });
+    for (const el of Array.from(at.querySelectorAll(":scope > .board-token-plate"))) ro.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
+  }, [tokens, stack]);
+  if (tokens.length === 0) return null;
+  return (
+    <div className="board-cards board-token-marks" aria-hidden="true" data-testid="board-token-marks">
+      <div className="board-cards-plane" ref={own}>
+        {tokens.flatMap(({ e, selected }) => {
+          if (!selected) return [];
+          const w = e.width * z;
+          const h = e.height * z;
+          // Outside the cell when the token is small on the screen (token.css `--box-o`).
+          const o = Math.max(0, Math.min(2.5, (16 - Math.min(w, h)) / 2));
+          return [<span key={`box:${e.id}`} className="board-token-box" data-token-box={e.id} style={{ left: (e.x + scrollX) * z - o, top: (e.y + scrollY) * z - o, width: w + 2 * o, height: h + 2 * o }} />];
+        })}
+        <BoardPlates tokens={tokens} scrollX={scrollX} scrollY={scrollY} z={z} host={host} tick={tick} />
+      </div>
+    </div>
   );
 }

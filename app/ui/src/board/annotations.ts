@@ -20,6 +20,7 @@
 import { type El, nodeData } from "./model";
 import type { BoardRoomLink } from "./types";
 import { type Box, type Scene, sceneOf } from "./scene";
+import { isArea } from "./area";
 
 /** The key the server stamps an annotation's author under. */
 export const AUTHOR = "by";
@@ -61,7 +62,8 @@ export function annotationsIn(els: readonly El[], id: string, box: Box): string[
   const live = els.filter((e) => !e.isDeleted);
   const ids = new Set<string>();
   for (const e of live) {
-    if (authorOf(e) === null) continue;
+    // An area is no annotation (ADR 0121 item 3): its own tool deletes it.
+    if (authorOf(e) === null || isArea(e)) continue;
     if (e.frameId === id || meets({ x: e.x, y: e.y, width: e.width, height: e.height }, box)) ids.add(e.id);
   }
   for (const e of live) {
@@ -113,6 +115,30 @@ export function readerSends(e: El, was: El | undefined, open: readonly { id: str
   return isAnnotationKind(e) && inOne(e, open) && (!was || inOne(was, open));
 }
 
+/** Whether the window of one who only sees the board sends its change of
+ *  the area `e` (ADR 0121 item 3, answer 1: she places areas too, in any
+ *  scene, whatever the annotation switch): an area lying in a scene, of an
+ *  element new or an area already. The room judges whose it is. */
+export function readerSendsArea(e: El, was: El | undefined, scenes: readonly { id: string; box: Box }[]): boolean {
+  return isArea(e) && inOne(e, scenes) && (!was || isArea(was));
+}
+
+/** Whether one who only sees the board places areas now (some scene is on
+ *  the board): the room is told the scenes, so that her window sends her
+ *  areas there (`readerSendsArea`). Her board sends nothing else for it:
+ *  the area's tool hands its own writes to the room (`areaLayer.tsx`). */
+export function readerAreas(room: BoardRoomLink | null | undefined, reads: boolean, els: readonly El[]): boolean {
+  const all: { id: string; box: Box }[] = [];
+  if (reads && room?.reader === true) {
+    for (const e of els) {
+      if (e.isDeleted || e.type !== "frame" || !sceneOf(nodeData(e))) continue;
+      all.push({ id: e.id, box: { x: e.x, y: e.y, width: e.width, height: e.height } });
+    }
+  }
+  room?.areasIn?.(all);
+  return all.length > 0;
+}
+
 /** Whether one who only sees the board (`room.reader`; `reads`: her board
  *  is read-only, and of this build) draws now (ADR 0121 T10c): some scene
  *  of `els` lets players annotate. The room is told those scenes, so that
@@ -120,5 +146,7 @@ export function readerSends(e: El, was: El | undefined, open: readonly { id: str
 export function readerAnnotating(room: BoardRoomLink | null | undefined, reads: boolean, els: readonly El[]): boolean {
   const open = reads && room?.reader === true ? openScenes(els) : [];
   room?.annotateIn?.(open);
+  // And the scenes she places areas in (ADR 0121 item 3): every one.
+  readerAreas(room, reads, els);
   return open.length > 0;
 }

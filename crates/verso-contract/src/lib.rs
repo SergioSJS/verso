@@ -101,7 +101,8 @@ pub use sync::{
 };
 mod picked;
 pub use picked::{
-    FilesDropped, FilesOver, PickSkip, PickedFile, PickedFiles, RecentFolder, SkippedPick,
+    FilesDropped, FilesOver, FolderPermission, FolderPermissionState, PickSkip, PickedFile,
+    PickedFiles, RecentFolder, SkippedPick,
 };
 mod server_copy;
 pub use server_copy::{CopyPlace, ServerCopyPlan};

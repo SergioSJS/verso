@@ -66,6 +66,8 @@ pub(crate) struct Vision {
     painted: HashMap<String, Arc<Made>>,
     /// The sights made this round, by token id.
     sights: Mutex<HashMap<String, Option<Arc<Patch>>>>,
+    /// The squares lit this round, by scene id (T13; `None`: not dark).
+    lit: Mutex<HashMap<String, Option<Arc<Bits>>>>,
     /// The units worked out this round, by (scene, unit).
     units: Mutex<HashMap<(String, String), Arc<UnitNow>>>,
     /// Each scene's shape now (`scene_anchor::shape_of`): its memories hold
@@ -219,6 +221,7 @@ impl Vision {
             doors,
             painted,
             sights: Mutex::default(),
+            lit: Mutex::default(),
             units: Mutex::default(),
             shapes,
         })
@@ -316,12 +319,27 @@ impl Vision {
         }
     }
 
+    /// The squares of a dark scene lit now (T13): every light, placed or
+    /// carried, where the room (or a live drag) has it, the doors as the
+    /// table keeps them; made once a round.
+    fn lit(&self, sc: &VisionScene) -> Option<Arc<Bits>> {
+        if let Some(hit) = guard(&self.lit).get(&sc.id) {
+            return hit.clone();
+        }
+        let made = sc
+            .lit(&|t| self.place(t), &|s, w| self.door(s, w))
+            .map(Arc::new);
+        guard(&self.lit).insert(sc.id.clone(), made.clone());
+        made
+    }
+
     fn sight(&self, sc: &VisionScene, t: &TokenAt) -> Option<Arc<Patch>> {
         if let Some(hit) = guard(&self.sights).get(&t.id) {
             return hit.clone();
         }
         let at = self.place(t);
-        let made = sc.sight(t, &at, &|s, w| self.door(s, w));
+        let lit = self.lit(sc);
+        let made = sc.lit_sight(t, &at, &|s, w| self.door(s, w), lit.as_deref());
         guard(&self.sights).insert(t.id.clone(), made.clone());
         made
     }

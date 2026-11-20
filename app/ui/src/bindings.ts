@@ -3165,6 +3165,13 @@ export type FogMap = {
 	h: number | null,
 	/**  What tells these tiles from another picture's: the window's cache key. */
 	picture: string,
+	/**
+	 *  The tiles are a drawn scene's drawing (no map picture: the frame's
+	 *  strokes, shapes and text, cut by the game master's window), drawn in
+	 *  the board's theme as the drawing itself is. Absent from an older
+	 *  server: a picture.
+	 */
+	drawn?: boolean,
 };
 
 /**  How a scene's map stands for the asker (`table_fog_map`). */
@@ -3441,6 +3448,31 @@ export type FolderLayer = {
 	 */
 	warnings: string[],
 };
+
+/**
+ *  What the host says of a folder being opened whose first read waits on,
+ *  or was refused by, the system's privacy settings (event
+ *  `folder-permission`; on a Mac, Desktop, Documents, Downloads, iCloud Drive
+ *  and other volumes ask the person first). `window` is the label of the
+ *  window opening it: every window hears the event. No path crosses (ADR
+ *  0026 rule 4).
+ */
+export type FolderPermission = {
+	window: string,
+	state: FolderPermissionState,
+};
+
+export type FolderPermissionState = 
+/**
+ *  No answer yet after a moment: the system is likely asking the
+ *  person whether Verso may read the folder.
+ */
+"waiting" | 
+/**
+ *  The system would not let Verso read the folder: the person allows
+ *  it in the system's settings and opens the folder again.
+ */
+"refused";
 
 /**
  *  A folder at 90 % of its quota or more (event `folder-quota`, ADR 0077

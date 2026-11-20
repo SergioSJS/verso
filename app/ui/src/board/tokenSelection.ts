@@ -25,6 +25,16 @@ export function tokensAlone(ids: readonly string[], byId: ReadonlyMap<string, El
   );
 }
 
+/** What is selected of the elements `els` just put on the board (a drop, a
+ *  paste of a file, a picked picture): all of them, but in a mode of the
+ *  rail where Excalidraw is off (`off`: Tokens, Medir, Notas…; ADR 0124)
+ *  only the tokens among them. A picture dropped in Tokens mode arrived
+ *  selected, with Excalidraw's handles and its panel of properties (the
+ *  real-server round of 2026-11-20, F14); a token keeps its square box. */
+export function newSelection(els: readonly El[], off: boolean): Record<string, true> {
+  return Object.fromEntries(els.filter((e) => !off || isToken(nodeData(e))).map((e) => [e.id, true] as const));
+}
+
 /** The tokens held (dragged) on each board, and who hears of them: the
  *  card layer draws a held token over the scene's walls and sight
  *  (cards.tsx; the gate of 2026-11-19 (d): a token dragged across a wall

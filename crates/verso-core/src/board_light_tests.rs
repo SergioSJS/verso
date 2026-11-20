@@ -1,0 +1,225 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use super::*;
+use crate::board_vision::scenes_of;
+use serde_json::json;
+
+/// A scene of 800 × 400 with vision and the light level `level`, a wall
+/// across it at x = 400 of kind `blocks` with a gap from y = 180 to 220
+/// (an open doorway), `lights` placed, Ana's token west at (200, 200)
+/// with `ana` merged into her token.
+fn board(level: Option<&str>, blocks: &str, lights: Value, ana: Value) -> Value {
+    let mut scene = json!({ "version": 1, "vision": {}, "lights": lights,
+        "walls": { "segments": [
+          { "id": "w1", "line": [400, 0, 400, 180], "blocks": blocks },
+          { "id": "w2", "line": [400, 220, 400, 400], "blocks": blocks } ] } });
+    if let Some(l) = level {
+        scene["light"] = json!(l);
+    }
+    let mut token = json!({ "name": "Ana" });
+    if let (Some(t), Some(a)) = (token.as_object_mut(), ana.as_object()) {
+        for (k, v) in a {
+            t.insert(k.clone(), v.clone());
+        }
+    }
+    json!({ "nodes": [
+        { "id": "s", "type": "group", "x": 0, "y": 0, "width": 800, "height": 400,
+          "verso": { "scene": scene } },
+        { "id": "ana", "type": "file", "file": "Ana.md", "x": 160, "y": 160, "width": 80, "height": 80,
+          "verso": { "token": token } }
+    ], "edges": [] })
+}
+
+fn scenes(c: &Value) -> Vec<VisionScene> {
+    let nodes: Vec<(String, Value)> = c["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|n| {
+            (
+                n["id"].as_str().unwrap_or_default().to_owned(),
+                json!({ "id": n["id"], "customData": { "canvas": n } }),
+            )
+        })
+        .collect();
+    scenes_of(nodes.iter().map(|(id, v)| {
+        let scene = Scene::of_node(&v["customData"]["canvas"]).map(Arc::new);
+        (id.as_str(), v, scene)
+    }))
+}
+
+/// What Ana sees on `c`, as a whole raster's bits.
+fn ana_sees(c: &Value) -> Bits {
+    let all = scenes(c);
+    let sc = &all[0];
+    let t = sc.tokens.iter().find(|t| t.id == "ana");
+    let mut b = Bits::new(sc.raster.cols, sc.raster.rows, false);
+    let lit = sc.lit(&|t| t.rect, &|_, _| None);
+    if let Some(t) = t
+        && let Some(p) = sc.lit_sight(t, &t.rect, &|_, _| None, lit.as_ref())
+    {
+        p.or_into(&mut b);
+    }
+    b
+}
+
+fn at(c: &Value, b: &Bits, x: f64, y: f64) -> bool {
+    let all = scenes(c);
+    all[0]
+        .square_at([x, y])
+        .is_some_and(|(col, row)| b.get(col, row))
+}
+
+#[test]
+fn daylight_and_dim_change_nothing() {
+    for level in [None, Some("daylight"), Some("dim")] {
+        let c = board(level, "sight+light", json!([]), json!({}));
+        let b = ana_sees(&c);
+        assert!(at(&c, &b, 100.0, 100.0), "{level:?}");
+        assert!(at(&c, &b, 600.0, 200.0), "through the doorway, {level:?}");
+        let all = scenes(&c);
+        assert!(all[0].light_walls.is_none(), "light read only when dark");
+    }
+}
+
+#[test]
+fn in_the_dark_with_no_light_nothing_is_seen() {
+    let c = board(Some("dark"), "sight+light", json!([]), json!({}));
+    assert!(!ana_sees(&c).any());
+    // A word this build does not know is dark (fails closed).
+    let c = board(Some("dusk?"), "sight+light", json!([]), json!({}));
+    assert!(!ana_sees(&c).any());
+}
+
+#[test]
+fn a_placed_light_shows_only_what_it_lights_inside_sight() {
+    // A light east of the wall, 2 units a cell (no grid: board units).
+    let lights = json!([{ "id": "l1", "x": 600, "y": 200, "bright": 60, "dim": 120 }]);
+    let c = board(Some("dark"), "sight+light", lights, json!({}));
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 600.0, 200.0), "lit and seen through the doorway");
+    assert!(
+        !at(&c, &b, 600.0, 330.0),
+        "lit but behind the wall from her"
+    );
+    assert!(
+        !at(&c, &b, 760.0, 200.0),
+        "in sight, past the light's reach"
+    );
+    assert!(!at(&c, &b, 200.0, 200.0), "her own square is dark");
+    // An unreadable light gives none.
+    let bad = json!([{ "id": "l1", "x": 600, "y": 200, "bright": "far" }]);
+    assert!(!ana_sees(&board(Some("dark"), "sight+light", bad, json!({}))).any());
+}
+
+#[test]
+fn a_carried_torch_lights_around_its_token() {
+    let c = board(
+        Some("dark"),
+        "sight+light",
+        json!([]),
+        json!({ "light": { "bright": 40, "dim": 80 } }),
+    );
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 200.0, 200.0));
+    assert!(at(&c, &b, 250.0, 200.0));
+    assert!(!at(&c, &b, 100.0, 50.0), "past the torch's 80 units");
+}
+
+#[test]
+fn darkvision_sees_unlit_within_its_range() {
+    let c = board(
+        Some("dark"),
+        "sight+light",
+        json!([]),
+        json!({ "vision": { "darkvision": 100 } }),
+    );
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 200.0, 200.0));
+    assert!(at(&c, &b, 260.0, 200.0));
+    assert!(!at(&c, &b, 40.0, 40.0), "past 100 units");
+    // Never past the token's own range.
+    let c = board(
+        Some("dark"),
+        "sight+light",
+        json!([]),
+        json!({ "vision": { "range": 40, "darkvision": 100 } }),
+    );
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 200.0, 200.0));
+    assert!(!at(&c, &b, 260.0, 200.0));
+}
+
+#[test]
+fn a_sight_wall_lets_light_by_and_a_light_wall_stops_it() {
+    // A light west of the wall, close to it; Ana west too. Probing east,
+    // past the wall, under a light whose reach crosses it.
+    let lights = json!([{ "id": "l1", "x": 380, "y": 100, "dim": 120 }]);
+    // `light`: sight passes (she would see east), light stops: dark east.
+    let c = board(Some("dark"), "light", lights.clone(), json!({}));
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 360.0, 100.0), "lit on her side");
+    assert!(!at(&c, &b, 440.0, 60.0), "the light wall stops the light");
+    // `sight`: sight stops at the wall, light passes, but she cannot see it.
+    let c = board(Some("dark"), "sight", lights.clone(), json!({}));
+    let b = ana_sees(&c);
+    assert!(!at(&c, &b, 440.0, 60.0), "her sight stops at the wall");
+    // `move`: neither stopped.
+    let c = board(Some("dark"), "move", lights, json!({}));
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 440.0, 60.0));
+}
+
+#[test]
+fn a_light_outside_the_scene_gives_none() {
+    let lights = json!([{ "id": "l1", "x": 900, "y": 200, "dim": 800 }]);
+    assert!(!ana_sees(&board(Some("dark"), "sight+light", lights, json!({}))).any());
+}
+
+#[test]
+fn radii_are_in_the_grids_units() {
+    // A grid of 50 units a cell, 5 feet a cell: a light of 10 feet is 100.
+    let mut c = board(
+        Some("dark"),
+        "sight+light",
+        json!([{ "id": "l1", "x": 200, "y": 200, "dim": 10 }]),
+        json!({}),
+    );
+    c["nodes"][0]["verso"]["scene"]["grid"] = json!({ "size": 50, "distance": 5 });
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 260.0, 200.0));
+    assert!(!at(&c, &b, 330.0, 200.0));
+}
+
+#[test]
+fn narrowing_keeps_a_patch_in_its_window() {
+    let ra = Raster::of(&[0.0, 0.0, 800.0, 400.0]).unwrap_or(Raster {
+        x: 0.0,
+        y: 0.0,
+        step: 8.0,
+        cols: 100,
+        rows: 50,
+    });
+    let mut sight = Bits::new(70, 10, false);
+    for r in 0..10 {
+        sight.fill(r, 0, 69, true);
+    }
+    let p = Patch {
+        r0: 5,
+        c0: 13,
+        bits: sight,
+    };
+    let mut lit = Bits::new(ra.cols, ra.rows, false);
+    lit.fill(7, 20, 90, true);
+    let n = narrow(&p, &lit, None).map(|n| n.bits);
+    let n = n.unwrap_or_else(|| Bits::new(1, 1, false));
+    assert_eq!(
+        n.count(),
+        63,
+        "row 7, columns 20..=82 of the patch's 13..=82"
+    );
+    assert!(n.get(7, 2) && !n.get(6, 2) && n.get(69, 2));
+    assert!(narrow(&p, &Bits::new(ra.cols, ra.rows, false), None).is_none());
+}

@@ -61,6 +61,22 @@ describe("moving and resizing the preview", () => {
     assert.deepEqual(m.keyStep("]", false, false), { turn: 0.1 });
     assert.equal(m.keyStep("a", false, false), null);
   });
+  test("a key in a control of the strip is the control's: a slider's arrows move the slider, not the grid (F5)", () => {
+    for (const k of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "+", "-"]) {
+      assert.equal(m.controlKeeps("INPUT", "range", k), true, `range ${k}`);
+      assert.equal(m.controlKeeps("SELECT", "", k), true, `select ${k}`);
+      assert.equal(m.controlKeeps("INPUT", "number", k), true, `number ${k}`);
+    }
+    // Esc closes the aligner and Enter is Pronto from a slider or a checkbox.
+    assert.equal(m.controlKeeps("INPUT", "range", "Escape"), false);
+    assert.equal(m.controlKeeps("INPUT", "range", "Enter"), false);
+    assert.equal(m.controlKeeps("INPUT", "checkbox", "Enter"), false);
+    assert.equal(m.controlKeeps("SELECT", "", "Escape"), false);
+    // A text field keeps even Esc; a button or the layer itself keeps nothing.
+    assert.equal(m.controlKeeps("INPUT", "text", "Escape"), true);
+    assert.equal(m.controlKeeps("BUTTON", "", "ArrowLeft"), false);
+    assert.equal(m.controlKeeps("DIV", "", "ArrowLeft"), false);
+  });
 });
 
 describe("Medir N casas (A13)", () => {

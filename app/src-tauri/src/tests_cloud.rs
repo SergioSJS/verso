@@ -389,7 +389,12 @@ fn the_form_is_checked_before_anything_is_asked_or_kept() {
     let none = Memory::without_keyring();
     let (answer, _) = ask(&|_| {}, "segredo", &none);
     assert_eq!(answer.problem.as_deref(), Some("no_keyring"));
-    assert!(answer.message.unwrap().starts_with("no keyring"));
+    assert!(
+        answer
+            .message
+            .unwrap()
+            .starts_with(crate::secrets::NO_KEYRING)
+    );
     // A secret over the keychain's limit.
     let (answer, _) = ask(&|_| {}, &"x".repeat(3000), &secrets);
     assert_eq!(answer.problem.as_deref(), Some("invalid"));

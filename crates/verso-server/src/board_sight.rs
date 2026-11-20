@@ -552,6 +552,11 @@ pub fn check_with(
     let unseen =
         |id: &str| sight.unseen(id) || matches!(disk.get(id), Some(Class::Locked | Class::Gone));
     let mut touched: BTreeSet<&str> = BTreeSet::new();
+    // The puts taken as a player's annotations: judged below as the room
+    // will keep them, stamped with her account (`board_annotate::stamp_puts`)
+    // — in a drawn scene (no map picture) the drawing is withheld from her
+    // but her annotations (`verso_core::scene_drawing`).
+    let mut annotations: BTreeSet<&str> = BTreeSet::new();
     let mut after = room.clone();
     let scenes = crate::board_scene::scenes_of_room(room);
     for op in ops {
@@ -663,9 +668,10 @@ pub fn check_with(
             // below as anywhere.
             match moves.and_then(|m| m.annotator) {
                 Some(a) => {
-                    crate::board_annotate::judge(room, id, put.as_ref(), (&inside, &scenes))?;
+                    crate::board_annotate::judge(room, id, put.as_ref(), (&inside, &scenes), a)?;
                     if put.is_some() {
                         a.taken.borrow_mut().insert(id.to_owned());
+                        annotations.insert(id);
                     }
                 }
                 None => return Err(INSIDE),
@@ -717,7 +723,20 @@ pub fn check_with(
                         return Err("a card of a file you do not see");
                     }
                 }
-                after.insert(k.clone(), json.clone());
+                let author = moves.and_then(|m| m.annotator).map(|a| a.account);
+                match author {
+                    Some(account)
+                        if annotations.contains(id)
+                            && crate::board_annotate::author_of(&v).is_none() =>
+                    {
+                        let mut stamped = v.clone();
+                        crate::board_annotate::stamp(&mut stamped, account);
+                        after.insert(k.clone(), stamped.to_string());
+                    }
+                    _ => {
+                        after.insert(k.clone(), json.clone());
+                    }
+                }
             }
             Op::Del(k) => {
                 after.remove(k);

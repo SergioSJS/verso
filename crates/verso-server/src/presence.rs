@@ -311,14 +311,34 @@ pub fn bring_checked(bytes: &[u8], master: bool) -> Result<Vec<u8>, String> {
     Ok(encode(&entries))
 }
 
+/// A cursor as it is told: its point in board units and its tool (the
+/// pointer or the laser). `None` when it is not of that form: fails closed.
+fn pointer_of(v: &Value) -> Option<(f64, f64, &'static str)> {
+    let (x, y) = (v.get("x")?.as_f64()?, v.get("y")?.as_f64()?);
+    if !x.is_finite() || !y.is_finite() || x.abs() > 1.0e9 || y.abs() > 1.0e9 {
+        return None;
+    }
+    let tool = if v.get("tool").and_then(Value::as_str) == Some("laser") {
+        "laser"
+    } else {
+        "pointer"
+    };
+    Some((x, y, tool))
+}
+
 /// A presence already stamped, as a player in a board's shadow is told it: only
-/// the fields a board draws — who (`user`), where the pointer is, which button,
+/// the fields a board draws — who (`user`), where the pointer is and which
+/// button only where `seen_at` says she sees that point,
 /// the `selected` ids `keep` names, and a `ruler` and a `ping` only when `keep`
 /// names the scene they are on (Q14: a ruler is told to an account only while
 /// what it shows is something that account sees). An allowlist, so that a field a window
 /// adds later, with the id of an element in it, is never told (ADR 0113
 /// section H). A window gone (`null`) stays gone.
-pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, String> {
+pub fn for_player(
+    bytes: &[u8],
+    keep: &dyn Fn(&str) -> bool,
+    seen_at: &dyn Fn([f64; 2]) -> bool,
+) -> Result<Vec<u8>, String> {
     let entries = decode(bytes)?
         .into_iter()
         .map(|mut e| {
@@ -326,9 +346,22 @@ pub fn for_player(bytes: &[u8], keep: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, 
                 && let Some(fields) = v.as_object()
             {
                 let mut out = serde_json::Map::new();
-                for k in ["user", "pointer", "button"] {
-                    if let Some(x) = fields.get(k) {
-                        out.insert(k.to_owned(), x.clone());
+                if let Some(x) = fields.get("user") {
+                    out.insert("user".to_owned(), x.clone());
+                }
+                // The pointer only where she sees (`seen_at`, the
+                // maintainer's decision of 2026-11-20, F2): the game
+                // master's cursor in a covered room is never told, nor its
+                // button. Its point and its tool alone.
+                if let Some(p) = fields.get("pointer").and_then(pointer_of)
+                    && seen_at([p.0, p.1])
+                {
+                    out.insert(
+                        "pointer".to_owned(),
+                        json!({ "x": p.0, "y": p.1, "tool": p.2 }),
+                    );
+                    if let Some(b) = fields.get("button") {
+                        out.insert("button".to_owned(), b.clone());
                     }
                 }
                 if let Some(list) = fields.get("selected").and_then(Value::as_array) {
@@ -517,8 +550,53 @@ mod tests {
     }
 
     fn told(state: &str, seen: &[&str]) -> Value {
-        let cut = for_player(&update(&[(7, state)]), &|id| seen.contains(&id)).unwrap();
+        let cut = for_player(&update(&[(7, state)]), &|id| seen.contains(&id), &|_| true).unwrap();
         states(&cut).remove(0).1
+    }
+
+    /// What a player is told of a cursor where she sees only x < 400.
+    fn cursor_told(state: &str) -> Value {
+        let cut = for_player(&update(&[(7, state)]), &|_| true, &|p| p[0] < 400.0).unwrap();
+        states(&cut).remove(0).1
+    }
+
+    #[test]
+    fn a_cursor_where_a_player_does_not_see_is_never_told() {
+        let got = cursor_told(
+            r#"{"user":{"name":"Mestre"},"pointer":{"x":612.25,"y":300,"tool":"pointer"},"button":"down"}"#,
+        );
+        assert!(
+            got.get("pointer").is_none() && got.get("button").is_none(),
+            "{got}"
+        );
+        assert!(!got.to_string().contains("612.25"));
+        // Who is there is still told.
+        assert_eq!(got["user"]["name"], "Mestre");
+    }
+
+    #[test]
+    fn a_cursor_where_she_sees_is_told_as_its_point_and_tool_only() {
+        let got = cursor_told(
+            r#"{"user":{"name":"Mestre"},"pointer":{"x":112.75,"y":100.5,"tool":"laser","id":"zqcanary"},"button":"up"}"#,
+        );
+        assert_eq!(
+            got["pointer"],
+            json!({ "x": 112.75, "y": 100.5, "tool": "laser" })
+        );
+        assert_eq!(got["button"], "up");
+        assert!(!got.to_string().contains("zqcanary"));
+    }
+
+    #[test]
+    fn a_cursor_that_is_not_one_is_dropped() {
+        for bad in [
+            r#"{"pointer":{"x":"1","y":2}}"#,
+            r#"{"pointer":{"x":1}}"#,
+            r#"{"pointer":{"x":1e300,"y":2}}"#,
+            r#"{"pointer":[1,2]}"#,
+        ] {
+            assert!(cursor_told(bad).get("pointer").is_none(), "{bad}");
+        }
     }
 
     const RULER: &str = r#"{"user":{"name":"Ana"},"ruler":{"scene":"cena","points":[[10,20],[60.5,20]],"secret":"zqcanary"}}"#;
