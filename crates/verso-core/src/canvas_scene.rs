@@ -384,6 +384,22 @@ mod tests {
         assert!(!needs_cut(&node0(fine)));
     }
 
+    /// The game master's map lock (ADR 0124 fork 1, 2026-11-20): his own
+    /// switch, never served — a player never moves a map.
+    #[test]
+    fn the_map_lock_is_never_served() {
+        let board = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1,
+            "grid":{"type":"square","size":50},"mapLock":"off"}}}]}"#;
+        let mut n = node0(board);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        let text = with_node0(board, n);
+        assert!(!text.contains("mapLock"), "{text}");
+        let mut v: Value = serde_json::from_str(board).unwrap();
+        cut_value(&mut v["nodes"][0]);
+        assert!(v["nodes"][0]["verso"]["scene"].get("mapLock").is_none());
+    }
+
     #[test]
     fn it_fails_closed_on_what_is_no_object() {
         for odd in [
