@@ -18,7 +18,7 @@
  *        { op: "support", id, handle, grid }   { op: "cancel", id }   { op: "drop", handle }
  *   out  { id, guess, handle, width, height }  { id, support }  { evicted: handle } */
 
-import { detectGrid, support, type Edges, type GridIn, type Picture } from "./gridDetect";
+import { detectGrid, edgesOfPicture, support, type Edges, type GridIn, type Picture } from "./gridDetect";
 import { decide, guessGrid, readName, sizeSuggestions, skipsAnalysis } from "./gridGuess";
 
 const SMALL = 2048;
@@ -134,9 +134,36 @@ async function detect(d: { id: number; blob: Blob; fileName: string; budgetMs?: 
   }
 }
 
+/** The picture's edges alone, no analysis (the strip's live count when
+ *  detection is off: a phone, or the setting): decoded and reduced as a
+ *  detection would, kept under a handle. */
+async function edgesOnly(d: { id: number; blob: Blob }): Promise<void> {
+  let full: ImageBitmap | null = null;
+  try {
+    full = await createImageBitmap(d.blob);
+    const W = full.width, H = full.height;
+    const small = Math.max(W, H) > SMALL ? await createImageBitmap(full, { ...fit(W, H, SMALL), resizeQuality: "high" }) : full;
+    const px = pixelsOf(small);
+    if (small !== full) small.close();
+    const handle = ++handles;
+    kept.set(handle, edgesOfPicture(px, W, H));
+    while (kept.size > KEEP) {
+      const old = kept.keys().next().value as number;
+      kept.delete(old);
+      ctx.postMessage({ evicted: old });
+    }
+    ctx.postMessage({ id: d.id, handle, width: W, height: H });
+  } catch {
+    ctx.postMessage({ id: d.id, handle: null, width: 0, height: 0 });
+  } finally {
+    full?.close();
+  }
+}
+
 ctx.onmessage = (e: MessageEvent) => {
   const d = e.data as { op: string; id: number; handle?: number; grid?: GridIn; blob?: Blob; fileName?: string; budgetMs?: number; rotation?: boolean };
-  if (d.op === "detect" && d.blob) void detect({ id: d.id, blob: d.blob, fileName: d.fileName ?? "", budgetMs: d.budgetMs, rotation: d.rotation });
+  if (d.op === "edges" && d.blob) void edgesOnly({ id: d.id, blob: d.blob });
+  else if (d.op === "detect" && d.blob) void detect({ id: d.id, blob: d.blob, fileName: d.fileName ?? "", budgetMs: d.budgetMs, rotation: d.rotation });
   else if (d.op === "cancel") {
     const j = jobs.get(d.id);
     if (j) j.aborted = true;

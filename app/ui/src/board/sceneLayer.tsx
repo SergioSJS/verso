@@ -20,7 +20,9 @@ import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
 import { isBarePicture } from "./cards";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
-import { type Box, type Drift, type Grid, type Pt, type Scene, alignByClicks, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
+import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
+import { type AlignPreview, useGridAlign } from "./useGridAlign";
+import { useMapFollow } from "./useMapFollow";
 import { type SceneEntry, sceneEntry } from "./sceneEntry";
 import { useSceneMenu } from "./sceneMenu";
 import { mapAt } from "./maps";
@@ -42,7 +44,7 @@ import { type FogExtra, type FogPlay, type Fog_, useFog } from "./useFog";
 import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
 import { visionStrings } from "./visionStrings";
-import { FogMapTiles, useFogMaps } from "./fogMapView";
+import { FogMapTiles, placeOf, useFogMaps } from "./fogMapView";
 import { fogStrings } from "./fogStrings";
 import { type Overlay, type View } from "./cards";
 import { type OverBox } from "./overlays";
@@ -148,12 +150,12 @@ type BarSwitch = { on: boolean; toggle: () => void };
 export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch | null; seen: BarSwitch | null; fog: BarSwitch | null; ruler: BarSwitch | null; tools: readonly BarTool[] };
 
 /** A tool of the bar opened from Play (it comes back to Play when closed). */
-export type PlayTool = "ruler" | "walls" | "fog";
+export type PlayTool = "ruler" | "walls" | "fog" | "grid";
 
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "chip" | "viewing" | "fogMode" | "again" | "sees" | "veil" | "restart">; tool: (id: PlayTool, then?: () => void) => void };
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; editing: () => void; vision: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "chip" | "viewing" | "fogMode" | "again" | "sees" | "veil" | "restart">; tool: (id: PlayTool, then?: () => void, scene?: string) => void };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -172,7 +174,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const lightsRef = useRef(new Map<string, number | null>());
   const scenesRef = useRef<Live[]>([]);
   const [open, setOpen] = useState<{ id: string; grid?: Grid } | null>(null);
-  const [aligning, setAligning] = useState<{ id: string; grid: Grid; first: Pt | null; bad: boolean } | null>(null);
+  // The grid aligner's preview, drawn in place of the scene's grid (useGridAlign.tsx).
+  const alignPreview = useRef<() => AlignPreview | null>(() => null);
   // The ruler (ADR 0121 item 3): the mode, this window's ruler and the
   // others', both a presence — told through the room, never written.
   const [ruling, setRuling] = useState(false);
@@ -215,9 +218,14 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       if (!ctx) return;
       // The board's own ground under a scene whose map cannot be read.
       const ground = host.dark() ? 0.02 : 0.9;
-      const drawn: Drawn[] = scenesRef.current
-        .filter((s) => s.scene.grid && s.drift === "ok")
-        .map((s) => ({ box: s.box, grid: s.scene.grid as Grid, holes: s.holes, light: s.map ? (lightsRef.current.get(s.map.file) ?? DARK_MAP) : ground }));
+      // While aligning, the scene's preview in place of its grid, whatever
+      // its drift (nothing written yet: only this window draws it).
+      const pv = alignPreview.current();
+      const drawn: Drawn[] = scenesRef.current.flatMap((s): Drawn[] => {
+        const light = s.map ? (lightsRef.current.get(s.map.file) ?? DARK_MAP) : ground;
+        if (pv && pv.id === s.id) return pv.grid ? [{ box: s.box, grid: pv.grid, holes: s.holes, light, align: pv.align }] : [];
+        return s.scene.grid && s.drift === "ok" ? [{ box: s.box, grid: s.scene.grid, holes: s.holes, light }] : [];
+      });
       const ms = drawGrids(ctx, drawn, v, dpr);
       if (drawn.length > 0) openStep("grid");
       c.dataset["drawMs"] = ms.toFixed(2);
@@ -413,7 +421,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const e = els.find((x) => x.id === id);
       if (!e || e.type !== "embeddable" || e.locked) continue;
       const n = nodeData(e as unknown as El);
-      if (!n || isMap(n) || isPin(n)) continue;
+      // A scene's map card is never snapped: it follows its scene (useMapFollow.ts).
+      if (!n || isMap(n) || isPin(n) || lives.some((s) => s.scene.map === id)) continue;
       const b = boxOf(e);
       const centre = { x: b.x + b.width / 2, y: b.y + b.height / 2, width: 0, height: 0 };
       // A token let go in a scene (dragged from another, pasted, dropped)
@@ -463,6 +472,31 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The scene's node written back on its frame.
   const write = (id: string, scene: Scene | null, capture?: Capture): void => writeMany(new Map([[id, scene]]), capture);
 
+  // The grid aligner (decisions of 2026-11-19): its strip, its preview
+  // drawn by `paint`, one write at *Pronto*.
+  const align = useGridAlign({
+    api,
+    host,
+    phone,
+    watch,
+    live,
+    paint,
+    scenes,
+    hashOf,
+    save: (s, grid) => void anchored(s as Live, { ...s.scene, grid }).then((sc) => write(s.id, sc)),
+    more: (id) => setOpen({ id }),
+    follow: (s) => {
+      const m = s.map;
+      void (m ? hashOf(m.file) : Promise.resolve(null)).then((h) => write(s.id, followMap(s.scene, s.box, m ? { id: m.id, box: m.box } : null, h)));
+    },
+    keep: (s) => void anchored(s as Live, s.scene).then((sc) => write(s.id, sc)),
+  });
+  alignPreview.current = align.preview;
+  // A scene's map card moved or resized by its handles: the grid, the
+  // anchor and everything of the scene follow in the drag's own step (A1).
+  const mapRuns = writable && (host.tokens ? host.tokens.master() : true);
+  const follow = useMapFollow({ api, host, writable, runs: mapRuns, ready, scenesOf: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current) });
+
   // The walls and doors (ADR 0121 item 7, T8): the game master's editor, and what it draws.
   const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint, watch });
   wallsDraw.current = walls.draw;
@@ -473,14 +507,14 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // Any table tool open (walls, fog, the ruler, the scene's settings, the
   // teleport points) puts the token view away (2026-11-19).
   const [tpOn, setTpOn] = useState(false);
-  const vision = useVision({ api, host, writable, scenes, selected, data, editing: walls.verb?.on === true || fog.verb?.on === true || ruling || open !== null || tpOn, ready, paint, doors: walls.played });
+  const vision = useVision({ api, host, writable, scenes, selected, data, editing: walls.verb?.on === true || fog.verb?.on === true || ruling || open !== null || align.on || tpOn, ready, paint, doors: walls.played });
   visionDraw.current = vision.draw;
   visionOver.current = vision.over;
   visionVeil.current = vision.veil;
   fogExtra.current = vision.extra;
   // A player's map under fog, as tiles (ADR 0121 item 9, T11b): drawn
   // beneath the cards, the fog's squares over them.
-  const fogScenes = useMemo(() => scenes.map((s) => ({ id: s.id, name: s.name, squares: fog.squares.get(s.id) ?? null })), [scenes, fog.squares]);
+  const fogScenes = useMemo(() => scenes.map((s) => ({ id: s.id, name: s.name, squares: fog.squares.get(s.id) ?? null, place: placeOf(s.box, s.scene.grid) })), [scenes, fog.squares]);
   const fogMaps = useFogMaps(host, fogScenes, host.tokens?.master() === true);
   // Her own drawing on a fogged map is drawn again over its tiles, as over
   // a card (the tiles lie above Excalidraw's canvas): the boxes told to the
@@ -536,7 +570,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     const s = liveOf(frameId);
     write(frameId, s ? await anchored(s, s.scene) : first);
     host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : ss.sceneMade(s?.name ?? ss.untitled));
-    setOpen({ id: frameId });
+    // The aligner, its guess drawn over the map (decided 2026-11-19).
+    align.open(frameId, "made");
   };
 
   /** A new group round a picture card, made a scene; `plain`: an earlier
@@ -585,7 +620,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     const el = main.length === 1 ? main[0] : ids.length === 0 && at ? mapAt(els, at.x, at.y) : undefined;
     const node = el ? nodeData(el) : null;
     const kind = entryOf(el, node, lives);
-    if (!kind || !el || !node) return null;
+    // A scene's locked map: moved or resized by its handles once unlocked
+    // for the drag (useMapFollow.ts), locked again by the follow.
+    if (!kind || !el || !node) return el && follow.moveMap?.can(el.id) ? { label: follow.moveMap.label, title: follow.moveMap.title, run: () => follow.moveMap?.run(el.id) } : null;
     return { label: kind === "convert" ? ss.convertScene : ss.makeScene, title: kind === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle, run: () => runEntry(kind, el, node) };
   }, (id) => {
     // The picture card right-clicked, whatever is selected.
@@ -656,19 +693,26 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     { id: "ruler", on: ruling, close: () => (setRuling(false), setMine(null)) },
     { id: "walls", on: walls.verb?.on === true, close: () => walls.verb?.toggle() },
     { id: "fog", on: fog.verb?.on === true, close: () => fog.verb?.toggle() },
-    { id: "grid", on: open !== null || aligning !== null, close: () => (setOpen(null), setAligning(null)) },
+    { id: "grid", on: open !== null || align.on, close: () => (setOpen(null), align.close()) },
     ...extraTools.map((t) => ({ id: t.id, on: t.on, close: t.toggle })),
   ]);
   // One tool looks active (the UX review of 2026-11-19, I9): while a table
   // tool is on, Excalidraw's own toolbar shows none of its tools pressed.
-  const tableTool = ruling || walls.verb?.on === true || fog.verb?.on === true || extraTools.some((t) => t.on);
+  const tableTool = ruling || align.on || walls.verb?.on === true || fog.verb?.on === true || extraTools.some((t) => t.on);
   useEffect(() => {
     const root = canvas.current?.closest<HTMLElement>(".excalidraw");
     if (!ready || !root) return;
     root.classList.toggle("is-table-tool", tableTool);
     return () => root.classList.remove("is-table-tool");
   }, [ready, tableTool]);
-  const toolFromPlay = (id: PlayTool, then?: () => void): void => {
+  const toolFromPlay = (id: PlayTool, then?: () => void, scene?: string): void => {
+    // The grid aligner opened from Jogar: on the board, back to Jogar after.
+    if (id === "grid") {
+      if (!scene) return;
+      if (then) one.back(id, then);
+      align.open(scene, "bar");
+      return;
+    }
     const t = id === "ruler" ? ruler : id === "walls" ? walls.verb : fog.verb;
     if (!t) return;
     if (then) one.back(id, then);
@@ -704,30 +748,6 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const tools: JSX.Element | null =
     entry && sel && data ? <ToolButton named label={entry === "convert" ? ss.convertScene : ss.makeScene} title={entry === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle} onClick={() => runEntry(entry, sel, data)} icon={ICO.grid} testId="board-tool-scene" /> : null;
 
-  // Aligning by two clicks: a layer over the board takes them.
-  const alignLayer = aligning && (
-    <AlignLayer
-      ss={ss}
-      state={aligning}
-      api={api}
-      onPoint={(p) => {
-        const s = liveOf(aligning.id);
-        if (!s) return setAligning(null);
-        const rel: Pt = [p[0] - s.box.x, p[1] - s.box.y];
-        if (!aligning.first) return setAligning({ ...aligning, first: rel, bad: false });
-        const got = alignByClicks(aligning.grid.type, aligning.first, rel);
-        if (!got) return setAligning({ ...aligning, first: null, bad: true });
-        host.status(ss.aligned(new Intl.NumberFormat(host.lang).format(got.size)));
-        setAligning(null);
-        setOpen({ id: aligning.id, grid: { ...aligning.grid, size: got.size, origin: got.origin } });
-      }}
-      onCancel={() => {
-        setOpen({ id: aligning.id, grid: aligning.grid });
-        setAligning(null);
-      }}
-    />
-  );
-
   const layer = ready ? (
     <>
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-others">
@@ -746,7 +766,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             )}
             {s.drift !== "ok" &&
               (writable ? (
-                <button type="button" className="board-scene-needs" title={ss.drift[s.drift]} onClick={() => setOpen({ id: s.id })} data-testid="board-scene-needs">
+                <button type="button" className="board-scene-needs" title={ss.drift[s.drift]} onClick={() => align.open(s.id, "drift")} data-testid="board-scene-needs">
                   {ss.needsAlign}
                 </button>
               ) : (
@@ -764,7 +784,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       {fog.layer}
       {walls.layer}
       {tp.layer}
-      {alignLayer}
+      {align.layer}
     </>
   ) : null;
 
@@ -794,7 +814,6 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         lang={host.lang}
         name={shown.name}
         grid={open.grid ?? shown.scene.grid}
-        mapWidth={shown.map ? shown.map.box.width : null}
         drift={shown.drift}
         players={
           runs
@@ -815,9 +834,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             : undefined
         }
         onClose={() => setOpen(null)}
-        onAlign={(grid) => {
+        onAlign={() => {
           setOpen(null);
-          setAligning({ id: shown.id, grid, first: null, bad: false });
+          align.open(shown.id, "bar");
         }}
         onApply={(grid, annotate, sight) => {
           setOpen(null);
@@ -874,57 +893,18 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), vision: (ctx, v, dpr) => visionDraw.current?.(ctx, v, dpr), seeing: { chip: vision.chip, viewing: vision.viewing, fogMode: vision.fogMode, again: vision.again, sees: vision.sees, veil: vision.veil, restart: vision.restart }, editing: () => {
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), vision: (ctx, v, dpr) => visionDraw.current?.(ctx, v, dpr), seeing: { chip: vision.chip, viewing: vision.viewing, fogMode: vision.fogMode, again: vision.again, sees: vision.sees, veil: vision.veil, restart: vision.restart }, editing: () => {
       if (walls.verb?.on) walls.verb.toggle();
       if (fog.verb?.on) fog.verb.toggle();
       if (ruling) toggleRuler();
       if (tp.tool?.on) tp.tool.toggle();
+      if (align.on) align.close();
     }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }), tool: toolFromPlay },
   };
 }
 
 function kindOf(ss: SceneStrings, g: Grid): string {
   return g.type === "square" ? ss.square : g.type === "hex-pointy" ? ss.hexPointy : ss.hexFlat;
-}
-
-function AlignLayer({ ss, state, api, onPoint, onCancel }: { ss: SceneStrings; state: { grid: Grid; first: Pt | null; bad: boolean }; api: RefObject<ExcalidrawImperativeAPI | null>; onPoint: (p: Pt) => void; onCancel: () => void }): JSX.Element {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    root.current?.focus();
-  }, []);
-  const say = state.bad ? ss.alignBad : state.first ? ss.alignSecond : state.grid.type === "square" ? ss.alignSquare : ss.alignHex;
-  return (
-    <div
-      className="board-scene-align"
-      ref={root}
-      tabIndex={-1}
-      data-testid="board-scene-aligning"
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const a = api.current;
-        if (!a) return;
-        const p = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, a.getAppState());
-        onPoint([p.x, p.y]);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          onCancel();
-        }
-      }}
-    >
-      <div className="board-scene-align-bar" onPointerDown={(e) => e.stopPropagation()}>
-        <span role="status" aria-live="polite">
-          {say}
-        </span>
-        <button type="button" onClick={onCancel}>
-          {ss.alignCancel}
-        </button>
-      </div>
-    </div>
-  );
 }
 
 /** What is drawn on a player's fogged map, again over its tiles (in the

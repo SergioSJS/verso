@@ -105,6 +105,10 @@ export type Settings = {
   boardFont: "hand" | "sans" | "mono";
   boardGrid: boolean;
   boardDoubleClick: "card" | "drawn";
+  /** When the grid aligner looks for a map's grid in its picture (ADR 0121
+   *  item 2, A2 of 2026-11-19): absent, the device's default ("auto" on a
+   *  computer, "ask" on a phone). */
+  boardGridDetect?: "auto" | "ask";
   /** View › Open console, the window's inspector (ADR 0051, 2026-09-30). */
   devtools: boolean;
   /** A single click in a list opens a preview tab (2026-09-30). */

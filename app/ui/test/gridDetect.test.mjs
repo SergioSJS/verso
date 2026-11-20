@@ -178,7 +178,9 @@ const readerOf = (map, W) => (x, y, w, h) => {
 async function run(W, H, o, opts = {}) {
   const { map, truth } = genMap(W, H, o);
   const small = gd.reduceGrey(map, W, H);
-  const { result, edges } = await gd.detectGrid({ small, fullW: W, fullH: H, read: readerOf(map, W) }, opts);
+  // Accuracy, not the budget (its own test below): a machine busy with
+  // other work (the e2e suite in Docker) ran the 3 s out mid-refine.
+  const { result, edges } = await gd.detectGrid({ small, fullW: W, fullH: H, read: readerOf(map, W) }, { budgetMs: 120000, ...opts });
   return { result, edges, truth };
 }
 

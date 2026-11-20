@@ -560,7 +560,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     close();
     sp?.tool(tool, () => {
       if (scenesRef.current.some((x) => x.id === id)) openSceneRef.current(id);
-    });
+    }, id);
   };
   const revealAll = (id: string): void => {
     void ask(ps.fogRevealAsk, { yes: ps.fogRevealYes, no: ps.cancel }).then((yes) => {
@@ -669,7 +669,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         ruler={runs && b?.ruler ? { label: ss.ruler, title: ps.rulerPlay, on: false, run: () => toolFrom("ruler", shown.id) } : undefined}
         walls={runs && b?.walls ? { label: ss.barWalls, title: ps.wallsEditPlay, on: false, run: () => toolFrom("walls", shown.id) } : undefined}
         fog={runs && sp.fog ? { label: ss.barFog, title: ps.fogEditTitle, on: false, run: () => toolFrom("fog", shown.id) } : undefined}
-        grid={runs ? { label: ps.grid, title: ps.gridTitle, run: () => sp.settings(shown.id) } : undefined}
+        grid={runs ? { label: ps.grid, title: ps.gridTitle, run: () => toolFrom("grid", shown.id) } : undefined}
         addToken={addToken(shown)}
         seen={wallsSeen(sp?.walls?.seen)}
         fogMode={master && sp?.seeing.fogMode ? sp.seeing.fogMode : undefined}
@@ -701,7 +701,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
         ruler={b.ruler ? { label: ss.ruler, title: ss.rulerTitle, on: b.ruler.on, run: b.ruler.toggle } : undefined}
         walls={b.runs && b.walls ? { label: ss.barWalls, title: ss.barWallsTitle, on: b.walls.on, run: b.walls.toggle } : undefined}
         fog={b.runs && b.fog ? { label: ss.barFog, title: ss.barFogTitle, on: b.fog.on, run: b.fog.toggle } : undefined}
-        grid={b.runs ? { label: ss.barGrid, title: ss.sceneSettingsTitle, run: () => sp.settings(barScene.id) } : undefined}
+        grid={b.runs ? { label: ss.barGrid, title: ss.alignTitle, run: () => sp.align(barScene.id) } : undefined}
         tools={b.runs ? b.tools : undefined}
         seen={b.runs ? wallsSeen(b.seen) : undefined}
         fogMode={b.runs && sp.seeing.fogMode ? sp.seeing.fogMode : undefined}

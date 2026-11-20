@@ -426,6 +426,10 @@ export type BoardPrefs = {
   open: "fit" | "last";
   /** What a double click on an empty spot creates: a Markdown text card, or Excalidraw's drawn text. */
   doubleClick: "card" | "drawn";
+  /** When the grid aligner looks for the grid in a map's picture (decision
+   *  A2 of 2026-11-19, optional): "auto" as it opens, "ask" only on
+   *  *Detectar*; absent, the device's default (a computer "auto", a phone "ask"). */
+  gridDetect?: "auto" | "ask" | undefined;
 };
 
 export type SavedView = { scrollX: number; scrollY: number; zoom: number };

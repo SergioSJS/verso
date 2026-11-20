@@ -10,9 +10,6 @@
 .board-scene-needs { display: inline-block; margin: .35rem; padding: .25rem .55rem; border-radius: 6px; font: .8rem var(--ui); color: var(--ink); background: var(--seal-wash); border: 1px solid color-mix(in oklch, var(--seal) 45%, transparent); pointer-events: auto; max-width: min(22rem, calc(100vw - 2rem)); }
 button.board-scene-needs { cursor: pointer; min-height: 2rem; }
 button.board-scene-needs::before { content: "⚠ "; }
-.board-scene-align { position: absolute; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; outline: none; }
-.board-scene-align-bar { position: absolute; left: 50%; top: .6rem; transform: translateX(-50%); display: flex; align-items: center; gap: .6rem; max-width: calc(100% - 2rem); padding: .45rem .7rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 8px 24px -12px oklch(0% 0 0 / .4); font: .85rem var(--ui); cursor: default; }
-.board-scene-align-bar button { padding: .3rem .7rem; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); min-height: 2rem; }
 .board-scene-dialog .board-export-box { width: min(30rem, 100%); }
 .board-scene-grid-fields { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1rem; font-size: .9rem; }
 .board-scene-field { display: flex; flex-direction: column; gap: .2rem; min-width: 0; flex: 1; }
@@ -177,8 +174,8 @@ button.board-scene-needs::before { content: "⚠ "; }
    yet: said on the scene, not left a black square. */
 .board-fog-wait { position: absolute; left: .5rem; top: .5rem; width: max-content; max-width: min(24rem, calc(100vw - 2rem)); padding: .5rem .75rem; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .5); font: .85rem/1.35 var(--ui); pointer-events: none; }
 /* Space held, or a pan under way, over a tool's layer: the board pans (boardNav.ts). */
-.excalidraw.is-space .board-walls, .excalidraw.is-space .board-ruler, .excalidraw.is-space .board-scene-align { cursor: grab; }
-.excalidraw.is-panning .board-walls, .excalidraw.is-panning .board-ruler, .excalidraw.is-panning .board-scene-align { cursor: grabbing; }
+.excalidraw.is-space .board-walls, .excalidraw.is-space .board-ruler { cursor: grab; }
+.excalidraw.is-panning .board-walls, .excalidraw.is-panning .board-ruler { cursor: grabbing; }
 
 /* A scene copied whole says what happened (sceneCopyLayer.tsx): above the
    token's line, so the two never cover each other. */
@@ -190,4 +187,55 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-scene-copied button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .board-scene-copied { bottom: 9.5rem; }
+}
+/* The grid aligner (useGridAlign.tsx; decisions of 2026-11-19): a layer
+   over the board that never dims the map, a slim strip under the scene's
+   bar on a computer and a tablet, a bottom sheet of at most a third of the
+   height on a phone, the same controls in the same order. */
+.board-grid-align { position: absolute; inset: 0; z-index: 8; cursor: move; touch-action: none; outline: none; container: board-grid / inline-size; }
+.board-grid-align[data-measuring] { cursor: crosshair; }
+.board-grid-align:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
+.excalidraw--mobile > .board-grid-align { z-index: 61; }
+.excalidraw:has(> .board-grid-align) .App-bottom-bar { visibility: hidden; }
+.excalidraw.is-space .board-grid-align { cursor: grab; }
+.excalidraw.is-panning .board-grid-align { cursor: grabbing; }
+.board-grid-strip { position: absolute; left: 50%; top: var(--edit-top, 3.75rem); z-index: 2; transform: translateX(-50%); display: flex; flex-direction: column; gap: .3rem; width: max-content; max-width: calc(100% - 1.5rem); padding: .3rem .45rem; border: 1px solid var(--hair); border-radius: var(--radius-m, 8px); background: var(--paper); color: var(--ink); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .35); font: .8rem var(--ui); cursor: default; touch-action: manipulation; box-sizing: border-box; }
+.board-grid-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; }
+.board-grid-field { display: inline-flex; align-items: center; gap: .2rem; flex-wrap: nowrap; }
+.board-grid-field input[type="number"], .board-grid-measure-cells input { width: 4.4rem; height: 28px; box-sizing: border-box; font: inherit; }
+.board-grid-label { opacity: .75; white-space: nowrap; }
+.board-grid-unit { opacity: .75; }
+.board-grid-gap { flex: 1 1 0; }
+.board-grid-type-icon { display: none; }
+/* The type and the line's width: one segmented control each, the pressed one in the seal. */
+.board-grid-strip .board-edit-seg { display: inline-flex; border: 1px solid var(--hair); border-radius: 6px; overflow: hidden; }
+.board-grid-strip .board-edit-seg button { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; height: 28px; min-width: 28px; padding: 0 .55rem; border: 0; border-right: 1px solid var(--hair); background: var(--paper); color: var(--ink); white-space: nowrap; cursor: pointer; font: inherit; }
+.board-grid-strip .board-edit-seg button:last-child { border-right: 0; }
+.board-grid-strip .board-edit-seg button:hover { background: var(--paper-3); }
+.board-grid-strip .board-edit-seg button[aria-checked="true"], .board-grid-strip .board-edit-seg button[aria-pressed="true"], .board-grid-strip .board-edit-btn[aria-pressed="true"] { background: var(--seal-wash, var(--paper-3)); color: var(--seal); font-weight: 600; }
+.board-grid-strip .board-scene-width-sample { display: inline-block; width: 1.2rem; background: currentColor; }
+.board-grid-strip select { height: 28px; font: inherit; }
+.board-grid-opacity { display: inline-flex; align-items: center; gap: .25rem; }
+.board-grid-opacity input { width: 5.5rem; }
+.board-grid-status { gap: .5rem; font-size: .78rem; }
+.board-grid-status [role="status"] { flex: 1 1 14rem; min-width: 0; }
+.board-grid-hits { font-variant-numeric: tabular-nums; padding: .05rem .4rem; border-radius: 999px; background: var(--paper-3, oklch(0% 0 0 / .06)); white-space: nowrap; }
+.board-grid-suggest, .board-grid-drift, .board-grid-measure-cells { display: inline-flex; align-items: center; gap: .3rem; flex-wrap: wrap; }
+.board-grid-corners { justify-content: center; }
+.board-grid-corner { position: relative; margin: 0; border: 1px solid var(--hair); border-radius: 6px; overflow: hidden; background: var(--paper); flex: none; }
+.board-grid-corner canvas, .board-grid-loupe canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The handles: a 44 px target on a touch screen, a small mark seen over any map. */
+.board-grid-handle { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; border: 0; background: transparent; cursor: grab; touch-action: none; z-index: 1; }
+.board-grid-handle::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 2px solid #fff; border-radius: 50%; background: oklch(0% 0 0 / .45); box-shadow: 0 0 0 1px #000; box-sizing: border-box; }
+.board-grid-handle.is-size::after { border-radius: 2px; transform: rotate(45deg); }
+.board-grid-handle:focus-visible::after { box-shadow: 0 0 0 3px var(--seal); }
+@media (pointer: coarse) { .board-grid-handle { width: 44px; height: 44px; margin: -22px 0 0 -22px; } }
+.board-grid-mark { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; pointer-events: none; box-sizing: border-box; }
+.board-grid-loupe { position: absolute; z-index: 3; border-radius: 50%; overflow: hidden; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, 0 8px 22px -8px oklch(0% 0 0 / .5); background: var(--paper); pointer-events: none; }
+@container board-grid (max-width: 640px) {
+  .board-grid-strip { top: auto; bottom: 0; left: 0; right: 0; transform: none; width: auto; max-width: none; max-height: 34%; overflow-y: auto; padding: .45rem .5rem calc(.45rem + env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; border-radius: 12px 12px 0 0; box-shadow: 0 -8px 24px -14px oklch(0% 0 0 / .45); }
+  .board-grid-strip .board-edit-btn, .board-grid-strip .board-edit-chip, .board-grid-strip .board-edit-seg button, .board-grid-strip select { min-height: 44px; min-width: 44px; }
+  .board-grid-field input[type="number"], .board-grid-measure-cells input { height: 44px; width: 4.2rem; }
+  .board-grid-types .board-edit-word { font-size: .72rem; }
+  .board-grid-label { display: none; }
 }

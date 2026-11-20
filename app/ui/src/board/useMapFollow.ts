@@ -38,6 +38,8 @@ export type MapFollowDeps = {
   /** Who runs the scene: the game master, a co-game-master; the folder's
    *  owner outside a table. */
   runs: boolean;
+  /** Excalidraw is up (its API there to listen to). */
+  ready: boolean;
   /** The board's scenes as they are now (sceneLayer's `livesOf`). */
   scenesOf: () => readonly FollowLive[];
 };
@@ -46,7 +48,7 @@ export type MapFollowDeps = {
  *  map card's) whose map card is locked. */
 export type MoveMap = { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void };
 
-export function useMapFollow({ api, host, writable, runs, scenesOf }: MapFollowDeps): { moveMap: MoveMap | null } {
+export function useMapFollow({ api, host, writable, runs, ready, scenesOf }: MapFollowDeps): { moveMap: MoveMap | null } {
   const ms = useMemo(() => mapFollowStrings(host.lang), [host.lang]);
   const scenesRef = useRef(scenesOf);
   scenesRef.current = scenesOf;
@@ -124,7 +126,7 @@ export function useMapFollow({ api, host, writable, runs, scenesOf }: MapFollowD
       offUp();
       offChange();
     };
-  }, [api, on, ms]);
+  }, [api, on, ms, ready]);
 
   const mapOf = (id: string): { map: string; name: string } | null => {
     const s = scenesRef.current().find((x) => x.id === id || x.map?.id === id);

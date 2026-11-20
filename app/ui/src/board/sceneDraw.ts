@@ -21,7 +21,14 @@ import { crisp, drawn, gridInk, lineWidth } from "./gridInk";
 export type ViewNow = { scrollX: number; scrollY: number; zoom: number; width: number; height: number };
 
 /** `light`: the mean luminance of the scene's map (its `auto` ink). */
-export type Drawn = { box: Box; grid: Grid; holes: readonly Box[]; light: number };
+/** `align`: the grid aligner's preview (decision A4 of 2026-11-19): drawn
+ *  whatever the grid's look, one device pixel wide, as a two-tone dash —
+ *  black and white alternating — that reads over any map, never dimming it
+ *  and never hiding a line of it under a halo. */
+export type Drawn = { box: Box; grid: Grid; holes: readonly Box[]; light: number; align?: boolean };
+
+/** The alignment ink's dash, in device pixels. */
+export const ALIGN_DASH = 4;
 
 /** Below this many pixels a cell is not drawn. */
 export const MIN_CELL_PX = 6;
@@ -45,10 +52,10 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
   const vy0 = -v.scrollY;
   const vx1 = vx0 + v.width / z;
   const vy1 = vy0 + v.height / z;
-  for (const { box, grid: g, holes, light } of scenes) {
+  for (const { box, grid: g, holes, light, align } of scenes) {
     const down = g.sizeY || g.size;
     const least = Math.min(g.size, down);
-    if (!g.shown || least * z < MIN_CELL_PX) continue;
+    if ((!g.shown && !align) || least * z < MIN_CELL_PX) continue;
     const x0 = Math.max(vx0, box.x);
     const y0 = Math.max(vy0, box.y);
     const x1 = Math.min(vx1, box.x + box.width);
@@ -63,7 +70,7 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
     const px = (x: number): number => sx(box.x + x);
     const py = (y: number): number => sy(box.y + y);
     let cells: [number, number][] | null = null;
-    const w = lineWidth(g.width, dpr);
+    const w = align ? 1 : lineWidth(g.width, dpr);
     if (g.type === "square" && !g.angle) {
       // Upright (stretched or not): on the device's pixels, crisp.
       const s = g.size;
@@ -111,14 +118,27 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
         }
       }
     }
-    // One line, no halo (gridInk.ts); none at all at opacity 0.
-    if (drawn(g)) {
+    if (align) {
+      // Black dashes, then white ones in their gaps: full opacity, one pixel.
+      ctx.lineWidth = w;
+      ctx.lineCap = "butt";
+      ctx.setLineDash([ALIGN_DASH, ALIGN_DASH]);
+      ctx.strokeStyle = "rgb(0,0,0)";
+      ctx.lineDashOffset = 0;
+      ctx.stroke(path);
+      ctx.strokeStyle = "rgb(255,255,255)";
+      ctx.lineDashOffset = ALIGN_DASH;
+      ctx.stroke(path);
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+    } else if (drawn(g)) {
+      // One line, no halo (gridInk.ts); none at all at opacity 0.
       ctx.lineJoin = "round";
       ctx.strokeStyle = gridInk(g, light);
       ctx.lineWidth = w;
       ctx.stroke(path);
     }
-    if (g.numbers && least * z >= NUMBER_CELL_PX) numbers(ctx, g, rel, [box.width, box.height], cells, px, py, dpr);
+    if (!align && g.numbers && least * z >= NUMBER_CELL_PX) numbers(ctx, g, rel, [box.width, box.height], cells, px, py, dpr);
     // Where a card of the scene lies above its map, no line.
     for (const h of holes) ctx.clearRect(sx(h.x), sy(h.y), h.width * z * dpr, h.height * z * dpr);
     ctx.restore();

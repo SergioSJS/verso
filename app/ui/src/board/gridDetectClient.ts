@@ -122,6 +122,22 @@ export function detectGrid(blob: Blob, fileName: string, opts: DetectOpts = {}):
   return asked;
 }
 
+/** The picture's edges kept by the worker with no analysis (the live count
+ *  when detection is off): its handle and size, or null. Never rejects. */
+export function edgesFor(blob: Blob): Promise<{ handle: number; width: number; height: number } | null> {
+  const w = worker();
+  if (!w) return Promise.resolve(null);
+  const id = ++ids;
+  return new Promise((resolve) => {
+    waiting.set(id, (d) => {
+      if (!d || d.handle == null) return resolve(null);
+      alive.add(d.handle);
+      resolve({ handle: d.handle, width: d.width ?? 0, height: d.height ?? 0 });
+    });
+    w.postMessage({ op: "edges", id, blob });
+  });
+}
+
 /** One support asked at a time; a newer ask replaces the one waiting
  *  (which gets null), so a drag shows the latest grid's figure. */
 let busy = false;

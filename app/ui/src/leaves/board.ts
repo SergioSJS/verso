@@ -455,6 +455,10 @@ export class BoardLeaf extends TextLeaf {
         get doubleClick() {
           return settings.boardDoubleClick;
         },
+        // Read each time the grid aligner opens (Settings › Board).
+        get gridDetect() {
+          return settings.boardGridDetect;
+        },
       },
       lastView: () => {
         try {

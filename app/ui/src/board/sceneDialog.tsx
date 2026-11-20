@@ -2,13 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// A scene's settings (ADR 0121 step T1): its grid — first what a game
-// master changes most (shown or not, the line's width, opacity and colour),
-// then the cell's size (and aligning by clicks), the type and where it
-// starts, the units and diagonals, snapping and numbers — set by fields,
-// so that a keyboard and a screen reader do all of it; aligning by two
-// clicks on the map is offered beside them, and "Follow the map" / "Keep
-// the grid here" when the scene no longer lies as it was aligned. To the
+// A scene's settings (ADR 0121 step T1): what does not need the map in
+// view — the grid's type, the units and diagonals, snapping and numbers —
+// set by fields, so that a keyboard and a screen reader do all of it. The
+// grid's size, place, turn and look are set over the map in the grid
+// aligner's strip (useGridAlign.tsx, decided 2026-11-19), which the first
+// button opens; "Follow the map" / "Keep the grid here" when the scene no
+// longer lies as it was aligned. To the
 // game master, the switch "Players may annotate here" and "Clear the
 // players' annotations" (ADR 0121 T10b), and token vision (T12): a change
 // of who shares sight is asked first, saying who gains what.
@@ -26,8 +26,6 @@ export type SceneDialogProps = {
   lang: string;
   name: string;
   grid: Grid | null;
-  /** The map picture's width on the board, when the scene has one. */
-  mapWidth: number | null;
   drift: Drift;
   /** The players' annotations (T10b): shown only to who runs the scene. */
   players?: { as: AnnotateStrings; on: boolean; count: number; onClear: () => void };
@@ -35,26 +33,20 @@ export type SceneDialogProps = {
    *  a change of scope merges the players' memories (asked first). */
   vision?: { vs: VisionStrings; now: SceneVision | null; hasMap: boolean; table: boolean };
   onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null) => void;
-  onAlign: (grid: Grid) => void;
+  /** The grid aligner (useGridAlign.tsx): the size, the place, the turn and the look are set over the map. */
+  onAlign: () => void;
   onFollow: () => void;
   onKeep: () => void;
   onUnmake: () => void;
   onClose: () => void;
 };
 
-/** The line's widths offered, in the screen's pixels (gridInk.ts). */
-const WIDTHS = [
-  [1, "widthThin"],
-  [2, "widthMedium"],
-  [3, "widthThick"],
-] as const;
-
 const num = (s: string, fallback: number): number => {
   const n = Number(s.replace(",", "."));
   return Number.isFinite(n) ? n : fallback;
 };
 
-export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vision, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
+export function SceneDialog({ ss, lang, name, grid, drift, players, vision, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
   // "Sem grade" (2026-11-19): a grid neither drawn nor snapped to, kept for
   // its scale; an older scene with no grid at all opens so too.
   const [type, setType] = useState<GridType | "none">(isGridless(grid) ? "none" : (grid?.type ?? "square"));
@@ -64,7 +56,6 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
   const [asking, setAsking] = useState(false);
   const base = grid ?? noGrid(lang);
   const [g, setG] = useState<Grid>(base);
-  const [across, setAcross] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.querySelector<HTMLElement>("select, input, button")?.focus();
@@ -72,7 +63,6 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
   const set = <K extends keyof Grid>(k: K, v: Grid[K]): void => setG((was) => ({ ...was, [k]: v }));
   const size = Math.min(MAX_CELL, Math.max(MIN_CELL, g.size));
   const result = (): Grid | null => (type === "none" ? { ...g, size, shown: false, snap: false } : { ...g, type, size });
-  const custom = g.color.startsWith("#");
   const id = (k: string): string => `scene-${k}`;
   const field = (k: string, label: string, input: JSX.Element, hint?: string): JSX.Element => (
     <label className="board-scene-field" htmlFor={id(k)}>
@@ -111,70 +101,14 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
           </div>
         )}
         <div className="board-scene-grid-fields">
-          {!gridless && (
-            <fieldset className="board-scene-look">
-              <legend>{ss.look}</legend>
-              <label className="board-scene-check">
-                <input type="checkbox" checked={g.shown} onChange={(e) => set("shown", e.target.checked)} data-testid="board-scene-shown" /> {ss.shown}
-              </label>
-              <div className="board-scene-field" role="group" aria-label={ss.width}>
-                <span>{ss.width}</span>
-                <div className="board-export-row board-scene-widths">
-                  {WIDTHS.map(([w, word]) => (
-                    <button key={w} type="button" aria-pressed={Math.round(g.width) === w} onClick={() => set("width", w)} data-testid={`board-scene-width-${w}`}>
-                      <span className="board-scene-width-sample" style={{ height: `${w}px` }} aria-hidden="true" />
-                      {ss[word]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {field("opacity", ss.opacity, <input id={id("opacity")} type="range" min={0} max={1} step={0.05} value={g.opacity} onChange={(e) => set("opacity", num(e.target.value, g.opacity))} data-testid="board-scene-opacity" />)}
-              <div className="board-scene-pair">
-                {field(
-                  "color",
-                  ss.color,
-                  <select id={id("color")} value={custom ? "custom" : g.color} onChange={(e) => set("color", e.target.value === "custom" ? "#1f6feb" : e.target.value)} data-testid="board-scene-color">
-                    <option value="auto">{ss.colorAuto}</option>
-                    <option value="dark">{ss.colorDark}</option>
-                    <option value="light">{ss.colorLight}</option>
-                    <option value="custom">{ss.colorCustom}</option>
-                  </select>,
-                )}
-                {custom && <input type="color" aria-label={ss.color} value={g.color} onChange={(e) => set("color", e.target.value)} />}
-              </div>
-              {g.color === "auto" && <small className="board-scene-hint">{ss.colorAutoHint}</small>}
-            </fieldset>
-          )}
           <fieldset className="board-scene-look">
             <legend>{gridless ? ss.scale : ss.sizeAndPlace}</legend>
             {gridless && <small className="board-scene-hint" data-testid="board-scene-nogrid-hint">{ss.noGridHint}</small>}
-            <>
-                {field("size", ss.cellSize, <input id={id("size")} type="number" inputMode="decimal" min={MIN_CELL} max={MAX_CELL} step="any" value={g.size} onChange={(e) => set("size", num(e.target.value, g.size))} data-testid="board-scene-size" />, ss.cellSizeHint)}
-                <div className="board-export-actions">
-                  <button type="button" onClick={() => onAlign({ ...g, type: type === "none" ? g.type : type })} data-testid="board-scene-align">
-                    {ss.alignClicks}
-                  </button>
-                </div>
-                {mapWidth !== null ? (
-                  <div className="board-scene-pair">
-                    {field("across", ss.across, <input id={id("across")} type="number" inputMode="numeric" min={1} step={1} value={across} onChange={(e) => setAcross(e.target.value)} />)}
-                    <button
-                      type="button"
-                      className="board-scene-fit"
-                      title={ss.acrossTitle}
-                      disabled={!(num(across, 0) >= 1)}
-                      onClick={() => {
-                        const n = Math.round(num(across, 0));
-                        if (n >= 1) set("size", Math.round((mapWidth / n) * 1000) / 1000);
-                      }}
-                    >
-                      {ss.acrossApply}
-                    </button>
-                  </div>
-                ) : (
-                  <small className="board-scene-hint">{ss.noMap}</small>
-                )}
-              </>
+            <div className="board-export-actions">
+              <button type="button" className="primary" title={ss.alignTitle} onClick={() => onAlign()} data-testid="board-scene-align">
+                {ss.alignClicks}
+              </button>
+            </div>
             {field(
               "type",
               ss.gridType,
@@ -195,15 +129,6 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
                 <option value="hex-flat">{ss.hexFlat}</option>
                 <option value="none">{ss.noGrid}</option>
               </select>,
-            )}
-            {!gridless && (
-              <>
-                <div className="board-scene-pair">
-                  {field("ox", ss.originX, <input id={id("ox")} type="number" inputMode="decimal" step="any" value={g.origin[0]} onChange={(e) => set("origin", [num(e.target.value, g.origin[0]), g.origin[1]])} />)}
-                  {field("oy", ss.originY, <input id={id("oy")} type="number" inputMode="decimal" step="any" value={g.origin[1]} onChange={(e) => set("origin", [g.origin[0], num(e.target.value, g.origin[1])])} />)}
-                </div>
-                <small className="board-scene-hint">{ss.originHint}</small>
-              </>
             )}
           </fieldset>
           <>
