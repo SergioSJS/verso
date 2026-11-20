@@ -7,7 +7,7 @@
 // and a player who sees the boards and edits her sheet, in their own
 // browsers. Her step onto a point of the hall that leads to the Torre (a
 // board of cells three times bigger): her window opens the Torre's board in
-// Tokens mode (Jogar is gone, ADR 0124 R7), centred on her token, at its
+// Tokens mode (Jogar is gone, ADR 0124 R7), on her token as a call lands, at its
 // size in the Torre's cells; the game master's hall no
 // longer holds it; the Torre's file does. A shown point into a paused scene
 // of the Torre refuses the step naming the scene; a hidden point to a board
@@ -93,16 +93,17 @@ async function stage(browser, gm, info, name, start, opened) {
 /** The scene `id` is on the board her window shows. */
 const showing = (page, id) => page.evaluate((i) => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === i), id);
 
-/** How far (px) the board's view middle is from her token's centre. */
-const offCentre = (page) =>
+/** Her token well inside the board's view (40 px from each edge), and
+ *  never fitted to the screen. */
+const wellInside = (page) =>
   page.evaluate(() => {
     const a = window.__VERSO_TEST__.board;
     const s = a.getAppState();
     const e = a.getSceneElements().find((x) => x.id === "t-ana");
-    if (!e) return Infinity;
+    if (!e) return false;
     const z = s.zoom.value;
-    const mid = { x: s.width / (2 * z) - s.scrollX, y: s.height / (2 * z) - s.scrollY };
-    return Math.max(Math.abs(mid.x - (e.x + e.width / 2)), Math.abs(mid.y - (e.y + e.height / 2))) * z;
+    const [x, y, w, h] = [(e.x + s.scrollX) * z, (e.y + s.scrollY) * z, e.width * z, e.height * z];
+    return x >= 40 && y >= 40 && x + w <= s.width - 40 && y + h <= s.height - 40 && w <= Math.min(s.width, s.height) * 0.8;
   });
 
 test.describe("a player's teleport to another board", () => {
@@ -124,8 +125,11 @@ test.describe("a player's teleport to another board", () => {
     // stays open behind it, as after a call.)
     await expect.poll(() => showing(ana, "torre"), { timeout: 30_000 }).toBe(true);
     await expect.poll(() => token(ana), { timeout: 30_000 }).toEqual([210, 210, 210, 210]);
-    await expect(ana.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
-    await expect.poll(() => offCentre(ana), { timeout: 10_000 }).toBeLessThan(8);
+    // The hall's tab stays open behind it, its rail hidden: the shown one.
+    await expect(ana.locator('[data-testid="board-rail"]:visible')).toHaveAttribute("data-mode", "tokens");
+    // A call's landing (playCam.ts landCam): centred on her token unless
+    // the scene's edge holds the view; her token well inside it.
+    await expect.poll(() => wellInside(ana), { timeout: 10_000 }).toBe(true);
     // The game master's hall no longer holds it; the Torre's file does.
     await expect.poll(() => token(gm), { timeout: 30_000 }).toBeNull();
     const text = (await invoke(gm, "read_text", { path: "Torre.canvas" })).text;
