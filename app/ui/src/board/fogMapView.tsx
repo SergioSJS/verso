@@ -23,7 +23,22 @@ import { openStep } from "./openTimes";
 
 /** A scene as the tiles need it: its id, name, and what makes its map
  *  change for a player (the squares served, or none). */
-export type FogScene = { id: string; name: string; squares: Squares | null };
+export type FogScene = {
+  id: string;
+  name: string;
+  squares: Squares | null;
+  /** Where the scene lies as its window reads it (its box, its grid:
+   *  `placeOf`): its map asked again when it changes — the game master
+   *  moved or resized the map card and the scene followed it
+   *  (sceneFollow.ts), so the map's box the server tells has moved. */
+  place?: string | undefined;
+};
+
+/** A scene's place, for {@link FogScene}'s `place`: its box and its grid's
+ *  origin and cell, which follow its map card. */
+export function placeOf(box: { x: number; y: number; width: number; height: number }, grid: { origin: readonly number[]; size: number; sizeY?: number; angle?: number } | null): string {
+  return JSON.stringify([box.x, box.y, box.width, box.height, grid ? [grid.origin, grid.size, grid.sizeY ?? grid.size, grid.angle ?? 0] : null]);
+}
 
 /** What a scene's map stands as when the server could not be asked or
  *  refused: not "no map" (that is an answer), only a map not known. Told by
@@ -43,7 +58,7 @@ export function fogMapUnknown(m: FogMap | undefined): boolean {
 export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master: boolean): ReadonlyMap<string, FogMap> {
   const [maps, setMaps] = useState<ReadonlyMap<string, FogMap>>(new Map());
   const ft = host.fogTiles;
-  const key = scenes.map((s) => `${s.id}:${s.squares ? "f" : "-"}`).join("|");
+  const key = scenes.map((s) => `${s.id}:${s.squares ? "f" : "-"}:${s.place ?? ""}`).join("|");
   useEffect(() => {
     if (!ft || master || scenes.length === 0) {
       setMaps(new Map());
@@ -92,7 +107,8 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
       gone = true;
       window.clearTimeout(timer);
     };
-    // The scenes' ids and whether each has fog say when to ask again.
+    // The scenes' ids, whether each has fog and where each lies say when to
+    // ask again.
   }, [ft, master, key]);
   return maps;
 }
