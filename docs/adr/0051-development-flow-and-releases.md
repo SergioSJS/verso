@@ -249,6 +249,22 @@ that identity when the keychain has it, and otherwise signs ad hoc and says so
 in one line. The designated requirement is then the certificate's hash,
 the same on every build. `release.yml` is unchanged.
 
+*As built (2026-11-20):* the maintainer confirmed the goal again (D1 of
+2026-11-19, *"sim"*: stable signing so macOS stops asking for
+Documents/Downloads/Keychain after every install). The self-signed identity
+above is not in the Mac's keychain (it needs the keychain password and a
+trust dialog), so every install was still ad hoc. `scripts/install-beta.sh`
+now falls back, when "Verso Local Signing" is absent, to the Apple
+Development identity already in the login keychain for the iOS build
+([0119](0119-an-ios-and-ipados-app-through-altstore.md)), chosen by its
+SHA-1 hash; codesign uses its key with no prompt and no password. Its designated requirement is
+`identifier "com.versomd.app.beta" and anchor apple generic and certificate
+leaf[subject.CN] = "Apple Development: …" and certificate 1[…] exists`, the
+same on every build and across a renewal of that certificate (same common
+name). Ad hoc remains the last resort. No hardened runtime or entitlements
+were added; the script now verifies the signed bundle
+(`codesign --verify --deep --strict`).
+
 **Amendment (2026-11-14): channels — beta and final, and 0.9.**
 `[DECIDED 2026-11-14]` The release cut as 0.8.5-beta.1 is released as
 **0.9.0-beta.1** (the maintainer: *"Essa nova versão deve ser a 0.9"*,
