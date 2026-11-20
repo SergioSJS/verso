@@ -1,10 +1,16 @@
 /* Status bar */
 .status-bar { display: flex; align-items: center; gap: 1rem; padding: .3rem clamp(1rem, 3vw, 2.4rem); border-top: 1px solid var(--hair); font-size: .76rem; color: var(--ink-3); min-height: 1.9rem; min-width: 0; overflow: hidden; }
-/* The status line wraps rather than cut (the Windows round of 2026-11-19: a
-   narrow pane read "O termina…" for the terminal's exit code): a long word
-   breaks too, and the bar grows by a line while the message stands. */
-.status-bar .status { min-width: 0; overflow-wrap: anywhere; white-space: normal; line-height: 1.3; }
-.status-keys { margin-left: auto; flex: none; }
+/* The bar is one line at every width (2026-11-20: between about 1150 and
+   1300 px the status line was squeezed to nothing and wrapped one letter a
+   line, the bar 173 px tall). Nothing in it wraps: the status keeps a room
+   of its own and is cut with an ellipsis only past it; what else the bar
+   holds gives way first (below), the keys' hints by the work area's width
+   and then whole, from the last, as they no longer fit (they wrap onto a
+   second line the bar never shows). This replaces the Windows round's wrap
+   of 2026-11-19, which let a long word break letter by letter. */
+.status-bar > * { white-space: nowrap; }
+.status-bar .status { flex: 1 1 10rem; min-width: min(7rem, 30%); overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.status-keys { margin-left: auto; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; height: 1.5rem; overflow: hidden; }
 /* The bar's toggles and its bug button are the way back to the side bars: never
    squeezed, never clipped (2026-10-30: at a narrow width the right bar's toggle
    went past the bar's end). What else the bar holds shrinks first, cut with an
@@ -13,10 +19,9 @@
 .status-bar > :not(.bar-toggle):not(.status-keys):not(.status) { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
 @container (max-width: 760px) { .status-bar .status-words, .status-bar .status-live { display: none; } }
 @container (max-width: 560px) { .status-bar .index-progress-label, .status-bar .status-keys { display: none; } .status-bar { gap: .45rem; padding-inline: .6rem; } }
-@container (max-width: 820px) { .status-keys button:not([data-cmd="palette"]) { display: none; } }
+@container (max-width: 1000px) { .status-keys button:not([data-cmd="palette"]) { display: none; } }
 @container (max-width: 520px) { .status-words { display: none; } }
-.status { flex: 1; }
-.status-keys { white-space: nowrap; display: inline-flex; gap: .2rem; align-items: center; }
+.status-keys { white-space: nowrap; display: inline-flex; gap: 0 .2rem; align-items: center; }
 .status-keys button { font: inherit; color: inherit; padding: .1rem .3rem; border-radius: 4px; display: inline-flex; align-items: center; gap: .3rem; }
 .status-keys button:hover { color: var(--ink); background: var(--paper-3); }
 .status-keys kbd { margin-right: .15em; }

@@ -2099,3 +2099,9 @@ Built and tested in Docker (the harness in chromium, webkit, tablet and phone si
 
 1. **The player window on a TV** (A, unticked): the Mac app as game master at a server's table opens **Janela do jogador** for a player on a second screen: the board as she is served it, no rail, no bar, only the corner with her name and full screen; **F** fills the screen; his **Trazer todos aqui** moves it at once with no question; nothing hidden (a wall, a door, a hidden token or card, the covered map) shows.
 2. **One header line on the Mac app** (A, unticked): a board with a scene at 1440, 1180 and 900 px and in a split: one row above the board (the path, the scene chip, the where line, the switches, Desfazer · Trazer todos aqui · Janela do jogador · ⋯, Board | Texto, who is here), nothing cut, the menus over the board; a board with no scene keeps its row.
+
+## The status bar is one line (2026-11-20)
+
+Tested in Docker (`e2e/status-bar-line.spec.mjs`, chromium and webkit, 900 px, 1100 to 1320 px every 20 px, 1440 px). What only the app shows:
+
+1. **The status bar between 1100 and 1320 px on the Mac app** (A, unticked): with the files panel open, the bar stays one line whatever its message; nothing breaks letter by letter; the side bars' buttons are whole.
