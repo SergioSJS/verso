@@ -430,6 +430,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   // his view, as the bar's); a player's: Meu token.
   const foot = !master ? d.mine : d.bringHere ? { label: rs.bring, title: rs.bringTitle, run: d.bringHere, testId: "board-rail-bring", d: ICO.bring } : undefined;
 
+  // A finger's words where the pointer is a finger (QA of 2026-11-20, F11).
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const layer = (
     <>
       {mode === "tokens" && input("tokens")}
@@ -437,8 +439,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       {mode === "sound" && input("pan")}
       {pings.layer}
       <ModeRail rs={rs} modes={modes} mode={mode} choose={choose} foot={foot} phone={d.phone} />
-      {mode === "tokens" && <SubColumn rs={rs} lang={host.lang} mode="tokens" tools={tokenTools} hint={rs.tokensHint} />}
-      {mode === "notes" && <SubColumn rs={rs} lang={host.lang} mode="notes" tools={noteTools} hint={rs.notesHint} />}
+      {mode === "tokens" && <SubColumn rs={rs} lang={host.lang} mode="tokens" tools={tokenTools} hint={touch ? rs.tokensHintTouch : rs.tokensHint} />}
+      {mode === "notes" && <SubColumn rs={rs} lang={host.lang} mode="notes" tools={noteTools} hint={touch ? rs.notesHintTouch : rs.notesHint} />}
       {mode === "sound" && <SubColumn rs={rs} lang={host.lang} mode="sound" tools={[]} note={rs.soundSoon} />}
       <span className="sr-only" role="status" aria-live="polite" data-testid="board-rail-said">
         {said}

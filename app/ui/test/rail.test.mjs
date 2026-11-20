@@ -215,6 +215,15 @@ describe("the rail's focus and the phone's bar", () => {
 });
 
 describe("the rail's words", () => {
+  test("a finger's hints name no mouse button, no click and no key (QA of 2026-11-20, F11)", () => {
+    for (const lang of ["pt-BR", "en"]) {
+      const r = railStrings(lang);
+      for (const k of ["tokensHintTouch", "notesHintTouch", "helpTouch"]) {
+        assert.ok(r[k], `${lang} ${k}`);
+        assert.doesNotMatch(r[k], /bot[aã]o direito|right button|\(K\)|\bClique|\bClick|\bmouse\b/i, `${lang} ${k}: ${r[k]}`);
+      }
+    }
+  });
   test("both languages say every mode, its key in its tooltip, and the same things", () => {
     const pt = railStrings("pt-BR");
     const en = railStrings("en");
