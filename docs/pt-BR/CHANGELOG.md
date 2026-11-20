@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **A caixa quadrada de um token selecionado tem um contorno fino** do papel do tema dos dois lados do destaque, então ela se lê num mapa da própria cor do destaque (o vermelho-escuro do tema claro sobre um tapete vermelho).
 - **Corrigido:** na faixa do alinhador da grade, as setas num controle deslizante ou numa lista com foco (Opacidade, a cor) mudam esse controle, não a grade; antes moviam a grade 1 px e deixavam o controle onde estava.
 - **Corrigido:** a placa de nome de um token e a caixa quadrada de seleção são desenhadas acima da névoa e da sombra do mestre fora da visão de um token: o token da própria jogadora na borda da névoa se lê inteiro (lia-se "na 1" e "uais 28/28"), e as placas do mestre não ficam mais apagadas. Só para tokens que quem olha pode ver: na vista do mestre como um token (modo névoa ligado, um token escolhido), um token que ele não vê não mostra nada sobre a névoa.
 - **Uma pasta esperando a permissão do macOS diz isso.** Ao abrir uma pasta em Documentos, Mesa, Downloads, iCloud Drive ou outro volume, o Mac pergunta antes se o Verso pode lê-la; enquanto essa pergunta está na tela, a janela agora diz *Esperando a permissão do macOS para abrir esta pasta…* em vez de ficar em branco. Se o macOS disser não, a janela diz isso e onde permitir: Ajustes do Sistema › Privacidade e Segurança › Arquivos e Pastas.

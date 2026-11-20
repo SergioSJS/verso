@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **A selected token's square box has a thin halo** of the theme's paper on both sides of the accent, so it reads on a map of the accent's own colour (the light theme's dark red on a red carpet).
 - **Fixed:** in the grid aligner's strip, the arrow keys on a focused slider or list (Opacity, the colour) change that control, not the grid; they moved the grid 1 px and left the slider where it was.
 - **Fixed:** a token's name plate and its selected square box are drawn over the fog and the game master's shade outside a token's sight: a player's own token at the fog's edge reads whole (it read "na 1" and "uais 28/28"), and the game master's plates are no longer dimmed. Only for tokens the viewer may see: in the game master's view as a token (fog mode on, a token picked), a token it does not see shows nothing over the fog.
 - **A folder waiting on macOS's permission says so.** Opening a folder in Documents, Desktop, Downloads, iCloud Drive or another volume, the Mac asks first whether Verso may read it; while that question is up, the window now says *Waiting for macOS permission to open this folder…* instead of staying blank. If macOS says no, the window says so and where to allow it: System Settings › Privacy & Security › Files and Folders.

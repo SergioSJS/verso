@@ -214,3 +214,86 @@ test.describe("a token's marks over the fog", () => {
     expect(platePx.filter((p) => dist(p, fog) < 12).length / platePx.length, "nothing of it drawn over the fog").toBeGreaterThan(0.95);
   });
 });
+
+// A selected token's square box in the theme's accent (the maintainer's
+// rule) with a thin halo of the theme's paper on both sides: on a map of
+// the accent's own colour (the light theme's dark red on the Cripta's red
+// carpet, the real-server round of 2026-11-20, F8) the box still reads.
+// Painted pixels across the box's edge, in a light and a dark theme.
+test.describe("a selected token's box on a map of its own colour", () => {
+  test("a halo of the paper round the accent: the box reads on any map @layout", async ({ app, page }, info) => {
+    test.skip(/tablet/.test(info.project.name), "a computer's and a phone's");
+    await app.open("?vault=empty");
+    const paperOf = () =>
+      page.evaluate(() => {
+        const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+        g.fillStyle = getComputedStyle(document.body).backgroundColor;
+        g.fillRect(0, 0, 1, 1);
+        return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+      });
+    for (const [palette, dark, name] of [["", false, "light"], ["slate", true, "slate-dark"]]) {
+      await page.evaluate(([palette, dark]) => {
+        const r = document.documentElement;
+        if (palette) r.dataset.palette = palette;
+        else delete r.dataset.palette;
+        r.dataset.theme = dark ? "dark" : "light";
+      }, [palette, dark]);
+      await page.waitForTimeout(200);
+      // The accent, resolved, painted as the map: the token stands on its own colour.
+      const seal = await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--seal)";
+        document.body.appendChild(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+        g.fillStyle = c;
+        g.fillRect(0, 0, 1, 1);
+        return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+      });
+      const file = `Tapete ${name}.png`;
+      await page.evaluate(async ([rgb, file]) => {
+        const c = new OffscreenCanvas(64, 64);
+        const g = c.getContext("2d");
+        g.fillStyle = `rgb(${rgb.join(",")})`;
+        g.fillRect(0, 0, 64, 64);
+        window.__harness.core.put(file, new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()));
+      }, [seal, file]);
+      const board = `Sala ${name}.canvas`;
+      await app.writeOutside("Heroina.md", "# Heroína\n");
+      const nodes = [
+        { id: "cena", type: "group", label: "Sala", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: { ...GRID, shown: false }, map: "mapa" } } },
+        { id: "mapa", type: "file", file, x: 0, y: 0, width: 600, height: 400 },
+        token("t1", "Heroina.md", 250, 150, "Heroína"),
+      ];
+      await app.writeOutside(board, layout({ nodes, edges: [] }));
+      await app.folderChanged([board, file, "Heroina.md"], true);
+      await app.quickOpen(`Sala ${name}`);
+      await app.boardReady();
+      await fit(app);
+      await app.select("t1");
+      await expect(page.getByTestId("board-token-marks").locator('[data-token-box="t1"]')).toHaveCount(1);
+      await page.waitForTimeout(400);
+      const paper = await paperOf();
+      // Into the cell's top left corner along its diagonal, from 2 px
+      // outside to 3.5 px in: off the round face, which starts further in.
+      const cell = await page.evaluate(() => {
+        const a = window.__VERSO_TEST__.board;
+        const s = a.getAppState();
+        const e = a.getSceneElements().find((x) => x.id === "t1");
+        const z = s.zoom.value;
+        return { x: (e.x + s.scrollX) * z + s.offsetLeft, y: (e.y + s.scrollY) * z + s.offsetTop, h: e.height * z };
+      });
+      const rects = [];
+      for (let d = -2; d <= 3.5; d += 0.5) rects.push({ x: cell.x + d, y: cell.y + d, width: 1, height: 1 });
+      const across = (await painted(page, rects)).map((p) => p[0]);
+      const map = across[0];
+      expect(dist(map, seal), `${name}: the map is the accent's own colour`).toBeLessThan(20);
+      // Somewhere across the edge a pixel of the paper, far from the map's colour.
+      const best = across.reduce((a, b) => (dist(b, seal) > dist(a, seal) ? b : a));
+      expect(dist(best, seal), `${name}: the box told apart from a map of its colour (${JSON.stringify(across)})`).toBeGreaterThan(Math.min(90, dist(paper, seal) * 0.6));
+      // And the accent itself still painted there.
+      expect(across.some((p) => dist(p, seal) < 30), `${name}: the box in the accent`).toBe(true);
+    }
+  });
+});
