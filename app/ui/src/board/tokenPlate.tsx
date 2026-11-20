@@ -48,9 +48,8 @@ export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { token
       {tokens.map(({ e, node, label, shared, selected }) => {
         const side = Math.min(e.width, e.height) * z;
         if (!plateShown(Math.min(e.width, e.height), z) && !selected) return null;
-        // Under the token's face, which covers its stroke and a unit more (cards.tsx `inset`).
-        const out = (typeof e["strokeWidth"] === "number" ? (e["strokeWidth"] as number) : 1) / 2 + 1;
-        const t: One = { id: e.id, node, label, shared, selected, x: (e.x + e.width / 2 + scrollX) * z, y: (e.y + e.height + out + scrollY) * z + 3, side };
+        // Under the token's face, its cell (cards.tsx `inset`).
+        const t: One = { id: e.id, node, label, shared, selected, x: (e.x + e.width / 2 + scrollX) * z, y: (e.y + e.height + scrollY) * z + 3, side };
         return <Plate key={e.id} t={t} host={host} tick={tick} />;
       })}
     </>

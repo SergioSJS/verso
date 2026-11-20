@@ -140,7 +140,9 @@ async function check(page, face, cellOf, seal, where) {
   const r = f0.width / 2;
   // Past the cell's corner (its box's own accent is there) out to most of
   // the token's width.
-  const corner = (c0.w / 2) * Math.SQRT2 - r;
+  // (A token under 16 px has its box outside its cell, 2.5 px: the gate of
+  // 2026-11-19 (d), token.css; past that box's outer corner.)
+  const corner = (c0.w / 2 + (c0.w < 16 ? 2.5 : 0)) * Math.SQRT2 - r;
   const outside = [];
   for (let d = Math.max(2, corner + 3); d <= Math.max(corner + 8, f0.width * 0.8); d += Math.max(1.5, f0.width / 40)) outside.push(d);
   // Between the rim and the box's inner corner (where a ring drawn wider

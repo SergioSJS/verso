@@ -17,20 +17,30 @@ import { type CSSProperties, type JSX, type ReactNode } from "react";
 /** The width a token's face is laid out at, in CSS pixels. */
 export const TOKEN_FACE = 96;
 
+/** The width a face `w` units wide, seen at `zoom`, is laid out at. */
+export const faceSide = (w: number, zoom: number): number => Math.max(TOKEN_FACE, zoom * Math.max(1e-3, w));
+
 /** The style of the box a token's face is laid out in: `TOKEN_FACE` wide
  *  (as tall as the box's proportions say), scaled to `w` × `h` of the
- *  token's units, seen at `zoom`. */
+ *  token's units, seen at `zoom`. Seen larger than that (the board zoomed
+ *  in), it is laid out at the size it is seen and never scaled up: WebKit
+ *  draws a moving layer from its pixels as laid out, and a portrait laid
+ *  out at 96 px and stretched to 180 was coarse while it was dragged (the
+ *  gate of 2026-11-19 (d)). */
 export function faceStyle(w: number, h: number, zoom: number): CSSProperties {
   const ww = Math.max(1e-3, w);
+  const side = faceSide(ww, zoom);
   return {
-    width: `${TOKEN_FACE}px`,
-    height: `${(TOKEN_FACE * Math.max(1e-3, h)) / ww}px`,
-    transform: `scale(${(zoom * ww) / TOKEN_FACE})`,
+    width: `${side}px`,
+    height: `${(side * Math.max(1e-3, h)) / ww}px`,
+    transform: `scale(${(zoom * ww) / side})`,
     transformOrigin: "0 0",
     // The face's pixel on the screen (times the world's zoom where a
     // parent scales it, `--world-zoom`): the token's ring is drawn a fixed
-    // width on the screen, never scaled with the map (token.css).
-    "--face-k": (zoom * ww) / TOKEN_FACE,
+    // width on the screen, never scaled with the map (token.css), and its
+    // side on the screen read from it (`--face-w`).
+    "--face-k": (zoom * ww) / side,
+    "--face-w": `${side}px`,
   } as CSSProperties;
 }
 

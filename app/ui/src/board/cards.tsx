@@ -21,7 +21,7 @@ import { openStep } from "./openTimes";
 import { audioTarget } from "../audio/state";
 import { type Box } from "./pictureCut";
 import { PictureView } from "./pictureView";
-import { faceStyle, TOKEN_FACE } from "./tokenFaceBox";
+import { faceSide, faceStyle } from "./tokenFaceBox";
 import { BoardPlates } from "./tokenPlate";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
@@ -762,8 +762,11 @@ export function CardLayer({
           const token = isToken(node);
           const bare = token || isBarePicture(node, host);
           // Excalidraw's stroke spreads past half its width by its
-          // antialiasing: a picture covers one unit more.
-          const inset = bare ? -(sw / 2 + 1) : sw / 2;
+          // antialiasing: a picture covers one unit more. A token's face is
+          // its cell, as in Jogar (the gate of 2026-11-19 (d), I-B: covering
+          // the stroke, a 10-unit token was 13 wide and its selected box,
+          // the cell, cut across its portrait); its box shows no stroke.
+          const inset = token ? 0 : bare ? -(sw / 2 + 1) : sw / 2;
           const w = Math.max(1, e.width - 2 * inset);
           const h = Math.max(1, e.height - 2 * inset);
           // A token draws itself round (token.css): its slot is not cut
@@ -794,9 +797,7 @@ export function CardLayer({
           // view's smallest font made its name and value cover it).
           const box = (
             token
-              ? // The token's own cell inside its face (it covers the stroke
-                // round it): where its selected box is drawn (token.css).
-                { ...faceStyle(w, h, z), "--cell-in-x": -inset / w, "--cell-in-y": -inset / h }
+              ? faceStyle(w, h, z)
               : flat
               ? { width: `${w * z}px`, height: `${h * z}px`, "--pic-pad": `${pad * z}px` }
               : {
@@ -814,13 +815,15 @@ export function CardLayer({
             <div
               key={e.id}
               data-card={e.id}
-              className={`board-card-slot${active === e.id ? " is-active" : ""}${close ? " is-close" : ""}${Math.max(w, h) * z > HUGE ? " is-huge" : ""}`}
+              className={`board-card-slot${token ? " is-token" : ""}${active === e.id ? " is-active" : ""}${close ? " is-close" : ""}${Math.max(w, h) * z > HUGE ? " is-huge" : ""}`}
               style={{
                 left: `${(e.x + inset + view.scrollX) * z}px`,
                 top: `${(e.y + inset + view.scrollY) * z}px`,
                 width: `${w * z}px`,
                 height: `${h * z}px`,
-                clipPath: `path("${cardPath(w * z, h * z, r * z)}")`,
+                // A token draws itself round and is not cut: its selected
+                // box, outside its cell when it is small (token.css), is seen.
+                ...(token ? {} : { clipPath: `path("${cardPath(w * z, h * z, r * z)}")` }),
                 ...(angle ? { transform: `rotate(${angle}rad)`, transformOrigin: "50% 50%" } : {}),
               }}
             >
@@ -855,7 +858,7 @@ export function CardLayer({
                       flat
                         ? { left: `${(over.x - e.x - inset) * z}px`, top: `${(over.y - e.y - inset) * z}px`, transform: `scale(${z})`, transformOrigin: "0 0" }
                         : token
-                          ? { left: `${((over.x - e.x - inset) * TOKEN_FACE) / w}px`, top: `${((over.y - e.y - inset) * TOKEN_FACE) / w}px`, transform: `scale(${w / TOKEN_FACE})`, transformOrigin: "0 0" }
+                          ? { left: `${((over.x - e.x - inset) * faceSide(w, z)) / w}px`, top: `${((over.y - e.y - inset) * faceSide(w, z)) / w}px`, transform: `scale(${w / faceSide(w, z)})`, transformOrigin: "0 0" }
                           : { left: `${over.x - e.x - inset}px`, top: `${over.y - e.y - inset}px` }
                     }
                     dangerouslySetInnerHTML={{ __html: over.svg }}

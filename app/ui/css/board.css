@@ -311,6 +311,8 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
    painted again at its size when the cards are laid out after a zoom. */
 .board-cards-plane { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; transform-origin: 0 0; will-change: transform; }
 .board-card-slot { position: absolute; left: 0; top: 0; overflow: hidden; will-change: transform; }
+/* A token is round by itself; its selected box may lie outside its cell (token.css). */
+.board-card-slot.is-token { overflow: visible; }
 .board-card-slot.is-huge { will-change: auto; }
 /* Far from the view: kept, with what it drew, and not laid out. */
 .board-card-slot.is-far { display: none; }
