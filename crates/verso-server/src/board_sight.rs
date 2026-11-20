@@ -663,7 +663,7 @@ pub fn check_with(
             // below as anywhere.
             match moves.and_then(|m| m.annotator) {
                 Some(a) => {
-                    crate::board_annotate::judge(room, id, put.as_ref(), (&inside, &scenes))?;
+                    crate::board_annotate::judge(room, id, put.as_ref(), (&inside, &scenes), a)?;
                     if put.is_some() {
                         a.taken.borrow_mut().insert(id.to_owned());
                     }

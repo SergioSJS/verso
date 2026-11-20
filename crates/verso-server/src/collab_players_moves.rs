@@ -44,6 +44,9 @@ pub(super) struct Judge {
     /// The table player whose annotations inside a scene are judged (ADR
     /// 0121 T10b; one who only sees the board too, T10c, `reader_may`).
     annotator: Option<String>,
+    /// Her account's name, read only when the edit puts an area (ADR 0121
+    /// item 3: an area's `who` is it, `board_annotate::judge_area`).
+    name: Option<String>,
     /// The ids the room's check took as her annotations (to be stamped).
     taken: RefCell<BTreeSet<String>>,
     /// Her view of the table: whose tokens the fog never hides from her
@@ -91,11 +94,18 @@ impl Judge {
         });
         let paused = crate::table_pause::paused(server, &folder, &root, board);
         let flagged = crate::board_undo::flagged(facts.iter().map(|(k, v)| (k.as_str(), v)));
+        // Her name, for an area's `who`: read only when some put names an area.
+        let name = notes_of
+            .iter()
+            .any(|(_, json)| json.contains("\"area\""))
+            .then(|| server.db.account(account).ok().flatten().map(|a| a.name))
+            .flatten();
         Some(Self {
             may,
             doors,
             paused,
             annotator: Some(account.to_owned()),
+            name,
             taken: RefCell::default(),
             view,
             undos: undos.candidates(account, &flagged, room),
@@ -132,6 +142,7 @@ impl Judge {
             .as_deref()
             .map(|account| crate::board_annotate::Annotator {
                 account,
+                name: self.name.as_deref(),
                 taken: &self.taken,
             });
         f(&Moves {
@@ -237,6 +248,7 @@ pub(super) fn file_judge(
         doors,
         paused,
         annotator: Some(account.to_owned()),
+        name: None,
         taken: RefCell::default(),
         view,
         undos: BTreeMap::new(),
