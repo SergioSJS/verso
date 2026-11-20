@@ -24,8 +24,9 @@
 //   than its original;
 // - a fog item copied on its own is refused, with a word: it would paint
 //   the original's scene;
-// - a duplicate (⌘D) or a paste that lands over another frame moves to
-//   the right, beside it; an Alt-drag lands where the pointer lets go;
+// - a duplicate (⌘D) that lands over another frame moves to the right,
+//   beside it; a paste lands at the pointer, as Excalidraw puts it; an
+//   Alt-drag lands where the pointer lets go;
 // - a map card pasted alone into another scene is offered as that scene's
 //   map.
 //
@@ -176,17 +177,22 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     put(e, { customData: { ...(now(e).customData ?? {}), ...itemData(c.el.id, it.n, it.op) } });
   }
 
-  // Where the copies land: beside what they would cover (not an Alt-drag,
-  // whose copies start where the originals are and follow the pointer).
+  // Where the copies land. A duplicate (⌘D, the menu's Duplicate) is made
+  // a step off its original (Excalidraw's half a grid cell): back on the
+  // original's row, then beside what it would cover. A paste lands where
+  // Excalidraw put it, round the pointer, over whatever lies there, as any
+  // paste of Excalidraw's (the real-server round of 2026-11-20, F7: a
+  // scene pasted into empty space was moved beside its source); an
+  // Alt-drag follows the pointer.
   const frames = d.prev.filter((e) => e.type === "frame" && !e.isDeleted).map(boxOf);
   let dx = 0;
   let dy = 0;
-  if (!d.dragging && copies.length > 0) {
-    // A duplicate made a step off its original (Excalidraw's ⌘D): back on
-    // the original's row, then moved aside.
-    const first = copies[0] as Copy;
-    const o = d.prev.find((e) => e.id === first.orig && !e.isDeleted);
-    if (o && Math.abs(first.el.x - o.x) <= 20 && Math.abs(first.el.y - o.y) <= 20) dy = o.y - first.el.y;
+  const first = copies[0];
+  const o = first ? d.prev.find((e) => e.id === first.orig && !e.isDeleted) : undefined;
+  const was = first ? d.originals.get(first.orig) : undefined;
+  const stepped = !!first && !!o && was !== undefined && o["versionNonce"] === was["versionNonce"] && Math.abs(first.el.x - o.x) <= 20 && Math.abs(first.el.y - o.y) <= 20;
+  if (!d.dragging && stepped && o && first) {
+    dy = o.y - first.el.y;
     for (let i = 0; i < 64; i++) {
       let move = 0;
       for (const c of copies) {

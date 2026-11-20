@@ -6,7 +6,7 @@
 // pointed at it (carried by the clipboard, or the original's on this
 // board), or, when it cannot, the copy is covered whole; a fog item alone
 // is refused and the original's fog never changes; a duplicate lands
-// beside the original; a map card pasted into another scene is offered as
+// beside the original, a paste at the pointer; a map card pasted into another scene is offered as
 // its map; and the clipboard carries the scenes' fog (`carryFog`).
 
 import { describe, test } from "node:test";
@@ -172,6 +172,18 @@ describe("a scene duplicated on its board (⌘D)", () => {
   });
 });
 
+describe("a scene pasted on its own board (F7)", () => {
+  test("lands at the pointer, where Excalidraw put it, never moved beside its source", () => {
+    const prev = board();
+    // The clipboard's copy of the board's own scene, centred at a pointer in empty space below it, its box over the source's corner.
+    const d = duplicate(prev, ["wb-scene", "wb-map"], 300, 350);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.equal(byId(r.elements, "wb-scene-copy").x, 300);
+    assert.equal(byId(r.elements, "wb-scene-copy").y, 350);
+    for (const it of r.fresh) assert.ok(it.x >= 300, "its fog where it landed");
+  });
+});
+
 describe("an Alt-drag", () => {
   test("lands where the pointer lets go", () => {
     const prev = board();
@@ -235,11 +247,19 @@ describe("a scene pasted into another board (the maintainer's two Watabou boards
     assert.equal(sceneIn(byId(r.elements, "p-wb-scene")).fogged, true);
   });
 
-  test("a paste over B's scene moves to its right", () => {
+  test("a paste lands at the pointer, where Excalidraw put it, even over B's scene (F7)", () => {
     const prev = other();
-    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 100, 0, clipboard(), (id) => `p-${id}`);
+    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 100, 40, clipboard(), (id) => `p-${id}`);
     const r = sc.fixDuplicates({ ...d, newId, random: seq() });
-    assert.ok(byId(r.elements, "p-wb-scene").x >= 500);
+    assert.equal(byId(r.elements, "p-wb-scene").x, 100);
+    assert.equal(byId(r.elements, "p-wb-scene").y, 40);
+    assert.equal(byId(r.elements, "p-wb-map").x, 100);
+  });
+  test("a paste just a step off on another board is still a paste, never moved aside", () => {
+    const prev = other();
+    const d = duplicate(prev, ["wb-scene", "wb-map", "f1", "f2"], 10, 10, clipboard(), (id) => `p-${id}`);
+    const r = sc.fixDuplicates({ ...d, newId, random: seq() });
+    assert.equal(byId(r.elements, "p-wb-scene").x, 10);
   });
 });
 

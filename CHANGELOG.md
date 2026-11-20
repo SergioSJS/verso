@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **A pasted scene lands at the pointer**, in the same board or another, as any paste does, even over another scene; it was moved beside its source. **⌘D** still puts the duplicate beside the original.
 - **A selected token's square box has a thin halo** of the theme's paper on both sides of the accent, so it reads on a map of the accent's own colour (the light theme's dark red on a red carpet).
 - **Fixed:** in the grid aligner's strip, the arrow keys on a focused slider or list (Opacity, the colour) change that control, not the grid; they moved the grid 1 px and left the slider where it was.
 - **Fixed:** a token's name plate and its selected square box are drawn over the fog and the game master's shade outside a token's sight: a player's own token at the fog's edge reads whole (it read "na 1" and "uais 28/28"), and the game master's plates are no longer dimmed. Only for tokens the viewer may see: in the game master's view as a token (fog mode on, a token picked), a token it does not see shows nothing over the fog.

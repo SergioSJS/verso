@@ -177,7 +177,7 @@ Uma cena **inteira** se copia como qualquer coisa do board: selecione a moldura 
 
 1. A grade continua alinhada no **mapa da cópia**, sem pedir *realinhar*; as paredes, as portas, os tokens e a **névoa** vêm junto, apontados para ela; a névoa da original não muda.
 2. Os **teleportes** ganham pontos novos: um par copiado inteiro continua levando um ao outro, e um ponto cujo par ficou na outra cena fica desligado, dito numa linha (*1 teleporte desligado: o par ficou na outra cena*); ligue de novo com **Teleporte**.
-3. Ela chega onde você cola ou, se cair em cima de outra moldura, **ao lado**. Assim se juntam dois mapas importados do Watabou num board só: copie a cena de um, cole no outro e ligue as escadas.
+3. Colada, ela chega **no ponteiro**, onde você cola, mesmo sobre outra moldura; duplicada (**⌘D**), ela vai para **o lado** da original. Assim se juntam dois mapas importados do Watabou num board só: copie a cena de um, cole no outro e ligue as escadas.
 4. Uma cena que chega sem a névoa (copiada de outro app, ou recortada) chega **coberta inteira** e diz isso: revele o que os jogadores podem ver. Vale também para uma cena pintada copiada **no Obsidian** — colada em outro board, recortada e colada, ou sem mapa: para os jogadores ela fica coberta inteira até você pintá-la, e uma cena cujo mapa não está mais no board fica coberta até você alinhá-la de novo. A **figura do mestre** de uma cena com figura dos jogadores (as duas do Watabou) nunca vai aos jogadores, em cópia nenhuma. Um traço de névoa sozinho não se cola. Um mapa colado em outra cena oferece **Usar como mapa desta cena**.
 
 ### Onde cada um está, e Chamar

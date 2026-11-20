@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Uma cena colada chega no ponteiro**, no mesmo board ou em outro, como qualquer colagem, mesmo sobre outra cena; antes ia para o lado da original. **⌘D** continua pondo a cópia ao lado da original.
 - **A caixa quadrada de um token selecionado tem um contorno fino** do papel do tema dos dois lados do destaque, então ela se lê num mapa da própria cor do destaque (o vermelho-escuro do tema claro sobre um tapete vermelho).
 - **Corrigido:** na faixa do alinhador da grade, as setas num controle deslizante ou numa lista com foco (Opacidade, a cor) mudam esse controle, não a grade; antes moviam a grade 1 px e deixavam o controle onde estava.
 - **Corrigido:** a placa de nome de um token e a caixa quadrada de seleção são desenhadas acima da névoa e da sombra do mestre fora da visão de um token: o token da própria jogadora na borda da névoa se lê inteiro (lia-se "na 1" e "uais 28/28"), e as placas do mestre não ficam mais apagadas. Só para tokens que quem olha pode ver: na vista do mestre como um token (modo névoa ligado, um token escolhido), um token que ele não vê não mostra nada sobre a névoa.

@@ -177,7 +177,7 @@ A **whole** scene is copied as anything on the board is: select its frame and us
 
 1. Its grid stays aligned on **the copy's map**, with no *align again*; its walls, doors, tokens and **fog** come with it, pointed at it; the original's fog does not change.
 2. Its **teleports** get new points: a pair copied whole still leads each to the other, and a point whose pair stayed in the other scene is unlinked, said in a line (*1 teleport unlinked: the other end stayed in the other scene*); link it again with **Teleport**.
-3. It lands where you paste or, if it would fall on another frame, **beside** it. This is how two maps imported from Watabou are joined in one board: copy one's scene, paste it into the other, and link the stairs.
+3. Pasted, it lands **at the pointer**, where you paste, even over another frame; duplicated (**⌘D**), it goes **beside** the original. This is how two maps imported from Watabou are joined in one board: copy one's scene, paste it into the other, and link the stairs.
 4. A scene that arrives without its fog (copied from another app, or cut) arrives **covered whole** and says so: reveal what the players may see. So does a painted scene copied **in Obsidian** — pasted into another board, cut and pasted, or with no map: for the players it stays covered whole until you paint it, and a scene whose map is no longer on the board stays covered until you align it again. The **game master's picture** of a scene with a players' picture (Watabou's two) never goes to the players, in any copy. A fog stroke alone is not pasted. A map pasted into another scene offers **Use as this scene's map**.
 
 ### Where everyone is, and Call
