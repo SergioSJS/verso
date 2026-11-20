@@ -25,7 +25,7 @@ in the real app.
 - [ ] **The grid on the phone** (A, the maintainer's phone, the installed beta): a board with a big map made a hex scene (a 4000 px map, cells of 40): pan and zoom smoothly at 390 × 844 and sideways; the grid follows the map without lag; the dialog fits, scrolls, every field reachable, Cancel always visible.
 - [ ] **Contrast** (A): the automatic two-tone lines seen over a light parchment map and a dark cave map; *Escura*, *Clara* and a colour with low opacity.
 - [ ] **Obsidian** (O, the Mac with Obsidian on the same folder): a scene shows as a group with its picture; move the group in Obsidian, reopen in Verso: the grid is still right; resize the group, or move the picture inside it, in Obsidian: Verso shows *A grade precisa ser alinhada de novo*; Obsidian kept every `verso` key.
-- [ ] **Two clicks on a touch screen** (A, the phone): *Alinhar clicando no mapa* with a finger: the two taps align the grid; the bar's Cancel works.
+- [ ] **The grid aligner by touch** (A, the phone): *Grade* opens the bottom sheet (at most a third of the screen, the map's middle above it); a finger on the ◯ handle moves the grid, on the ◇ handle sizes its cell, elsewhere moves the view; two fingers zoom; the ×4 loupe sits above the finger; *Medir N casas* by two taps; *Pronto* and *Cancelar* work. (Replaces the two clicks on one cell, decided 2026-11-19.)
 - [ ] **A player at the table** (A, two accounts on a UniVerso): the player sees the grid; a drag of a card inside the scene snaps back (refused), outside it works.
 
 ### The ruler (ADR 0121 T3, V.55, feat/after-beta3, 2026-11-16)
@@ -2034,3 +2034,9 @@ Built and tested in Docker (WebKit and Chromium), where the fault never showed; 
 
 1. **The map at 1400 % and past on the Mac app** (A, unticked): with `~/.cache/verso-kit/zoom-check/zoom-check.sh` (its head says how), on a copy of *Mesa Teste Noite*: the board at 300, 800, 1300, 1400, 1600 and 1800 % and Jogar at about 280, 735 and 1585 %, each PASS (the map within 2 px of its place, its pixels from the right part of the map); a pan at 1600 % never shows an empty edge.
 2. **The token's face at the page's 0.9 zoom on the Mac app** (A, unticked): the *pantano* scene's Ana at 1600 %: no letter or figures over her portrait, the plate's name about 11 px at every zoom, one thin ring.
+
+The grid aligner and the map that moves with its scene (ADR 0121 item 2, 2026-11-19/20), built and tested in Docker (WebKit, Chromium, a phone's and a tablet's size); what only the real app and devices show:
+
+1. **Detection on real maps in the Mac app** (A, unticked): drop a few real gridded maps (a Dungeondraft export at 256, a Czepeku or Forgotten Adventures map, a scan): the guess and its reason, the time it takes (the strip says *Procurando…* at most 3 s), the window never held still meanwhile; the loupe and *Cantos* over the real pixels.
+2. **The map resized on the Mac app with a table on the server** (A, S, unticked): the game master pulls a fogged scene's map corner while a player watches on the phone: no uncovered tile at any moment; after it, the fog and the tokens where they belong on the map.
+3. **Detection on a phone** (A, unticked): Settings › Board › *Detectar a grade dos mapas* is *Só quando eu pedir* by default; *Detectar* on a 4000 px map finishes and the page stays responsive.
