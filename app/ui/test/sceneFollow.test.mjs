@@ -40,6 +40,7 @@ function board(g = grid()) {
     anchor: { size: [FRAME.width, FRAME.height], box: [MAP.x - FRAME.x, MAP.y - FRAME.y, MAP.width, MAP.height], hash: "ab".repeat(16) },
     walls: { version: 1, segments: [{ id: "w1", line: [100, 100, 300, 100] }, { id: "d1", line: [300, 100, 300, 200], door: { secret: true } }] },
     teleports: [{ id: "tp1", at: [400, 300], to: "tp9" }],
+    lights: [{ id: "l1", x: 400, y: 300, bright: 4, dim: 8, color: "#ffcc00" }],
     fogged: true,
   };
   const node = (id, type, more, box) => ({ id, type: "embeddable", ...box, frameId: "s1", customData: { canvas: { id, type, x: box.x, y: box.y, width: box.width, height: box.height, ...more } } });
@@ -156,6 +157,11 @@ describe("The map card resized evenly (twice its size)", () => {
     assert.deepEqual([rest.teleports[0].at[0] + out.frame.x, rest.teleports[0].at[1] + out.frame.y], [700, 500]);
     assert.equal(rest.teleports[0].to, "tp9");
     assert.equal(rest.fogged, true);
+  });
+  test("the scene's lights follow (their place; their radii, in the grid's units, follow the cell)", () => {
+    const l = out.scene.rest.lights[0];
+    assert.deepEqual([l.x + out.frame.x, l.y + out.frame.y], [700, 500]);
+    assert.deepEqual([l.bright, l.dim, l.color, l.id], [4, 8, "#ffcc00", "l1"]);
   });
   test("fog strokes follow, their elements' boxes with them", () => {
     const f1 = fog.itemOf(after(els, out, "f1"));

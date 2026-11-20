@@ -5,15 +5,17 @@
 // What a press on the board lands on, for the guard that keeps a scene's
 // map card in place (tokenGuard.ts; the maintainer's test of 2026-11-18: the
 // map dragged 160 px in Preparar left the picture off its grid and walls).
-// A scene's map card moves only by the scene dialog's align tools:
-// a press on it selects it (its menu) and never drags it, an arrow key does
-// not nudge it, and a drag of a selection that holds it leaves it behind.
+// A scene's map card is locked unless the game master unlocks it
+// (mapLock.ts): a press on it selects it (its menu) and never drags it, an
+// arrow key does not nudge it, and a drag of a selection that holds it
+// leaves it behind; unlocked, who runs the scene drags and resizes it.
 // Pure: no Excalidraw, no DOM.
 
 import { type El, isMap, nodeData } from "./model";
 import { sceneMapCard } from "./play";
 import { hitPlay } from "./playHit";
-import { sceneOf } from "./scene";
+import { mapLocked } from "./mapLock";
+import { type Scene, sceneOf } from "./scene";
 import { isToken } from "./token";
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -61,22 +63,37 @@ export function topHit(els: readonly El[], p: { x: number; y: number }): El | un
  *  report of 2026-11-19, a map moved from 0,0 to 1,1 by the arrows while
  *  he only moved a token, the scene drawn on it in Jogar all the same). */
 export function isMapInScene(e: El | undefined, els: readonly El[], lang: string): boolean {
-  if (!e || e.isDeleted || e.type !== "embeddable") return false;
+  return sceneOfMap(e, els, lang) !== null;
+}
+
+/** The scene whose map the element is (`isMapInScene`'s rule), or null. */
+export function sceneOfMap(e: El | undefined, els: readonly El[], lang: string): Scene | null {
+  if (!e || e.isDeleted || e.type !== "embeddable") return null;
   const n = nodeData(e);
-  if (!n || isToken(n)) return false;
+  if (!n || isToken(n)) return null;
   const marked = isMap(n);
   const cx = e.x + e.width / 2;
   const cy = e.y + e.height / 2;
   let cards: El[] | null = null;
-  return els.some((f) => {
-    if (f.type !== "frame" || f.isDeleted) return false;
+  for (const f of els) {
+    if (f.type !== "frame" || f.isDeleted) continue;
     const sc = sceneOf(nodeData(f), lang);
-    if (!sc) return false;
-    if (sc.map === e.id || (marked && cx >= f.x && cy >= f.y && cx <= f.x + f.width && cy <= f.y + f.height)) return true;
-    if (sc.map) return false;
+    if (!sc) continue;
+    if (sc.map === e.id || (marked && cx >= f.x && cy >= f.y && cx <= f.x + f.width && cy <= f.y + f.height)) return sc;
+    if (sc.map) continue;
     cards ??= els.filter((x) => x.type === "embeddable" && !x.isDeleted);
-    return sceneMapCard(null, { x: f.x, y: f.y, width: f.width, height: f.height }, cards)?.id === e.id;
-  });
+    if (sceneMapCard(null, { x: f.x, y: f.y, width: f.width, height: f.height }, cards)?.id === e.id) return sc;
+  }
+  return null;
+}
+
+/** Whether a scene's map may be moved and resized here: its scene's map
+ *  unlocked (mapLock.ts, the game master's switch) and this window runs
+ *  the scene (`runs`). A locked map, or anyone else's window: never. */
+export function mapFree(e: El | undefined, els: readonly El[], lang: string, runs: boolean): boolean {
+  if (!runs) return false;
+  const sc = sceneOfMap(e, els, lang);
+  return sc !== null && !mapLocked(sc);
 }
 
 /** The ids of a selection less the scenes' maps in it (`isMapInScene`). */

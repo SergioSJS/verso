@@ -10,8 +10,9 @@
 // button opens; "Follow the map" / "Keep the grid here" when the scene no
 // longer lies as it was aligned. To the
 // game master, the switch "Players may annotate here" and "Clear the
-// players' annotations" (ADR 0121 T10b), and token vision (T12): a change
-// of who shares sight is asked first, saying who gains what.
+// players' annotations" (ADR 0121 T10b), token vision (T12): a change
+// of who shares sight is asked first, saying who gains what; and the map
+// lock (*Mapa travado*, mapLock.ts, 2026-11-20).
 
 import { type JSX, useEffect, useRef, useState } from "react";
 import { type Diagonals, type Drift, type Grid, type GridType, gridless as noGrid, isGridless, MAX_CELL, MIN_CELL } from "./scene";
@@ -32,7 +33,9 @@ export type SceneDialogProps = {
   /** Token vision (T12): the game master's alone. `table`: at a table, where
    *  a change of scope merges the players' memories (asked first). */
   vision?: { vs: VisionStrings; now: SceneVision | null; hasMap: boolean; table: boolean };
-  onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null) => void;
+  /** The map lock (mapLock.ts): who runs a scene that has a map. */
+  mapLock?: { label: string; hint: string; on: boolean };
+  onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null, mapLocked: boolean | null) => void;
   /** The grid aligner (useGridAlign.tsx): the size, the place, the turn and the look are set over the map. */
   onAlign: () => void;
   onFollow: () => void;
@@ -46,11 +49,13 @@ const num = (s: string, fallback: number): number => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-export function SceneDialog({ ss, lang, name, grid, drift, players, vision, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
+export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapLock, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
   // "Sem grade" (2026-11-19): a grid neither drawn nor snapped to, kept for
   // its scale; an older scene with no grid at all opens so too.
   const [type, setType] = useState<GridType | "none">(isGridless(grid) ? "none" : (grid?.type ?? "square"));
   const [annotate, setAnnotate] = useState(players?.on ?? true);
+  const [locked, setLocked] = useState(mapLock?.on ?? true);
+  const lockOut = mapLock ? locked : null;
   const [sees, setSees] = useState<SceneVision | null>(vision?.now ?? null);
   const [askScope, setAskScope] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -160,6 +165,16 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, onAp
               </fieldset>}
             </>
         </div>
+        {mapLock && (
+          <fieldset className="board-scene-look" data-testid="board-scene-map">
+            <label className="board-scene-check">
+              <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} aria-describedby={id("map-lock-hint")} data-testid="board-scene-map-lock" /> {mapLock.label}
+            </label>
+            <small className="board-scene-hint" id={id("map-lock-hint")}>
+              {mapLock.hint}
+            </small>
+          </fieldset>
+        )}
         {players && (
           <fieldset className="board-scene-look" data-testid="board-scene-players">
             <label className="board-scene-check">
@@ -188,7 +203,7 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, onAp
           </fieldset>
         )}
         {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false))} hasMap={vision.hasMap} />}
-        {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees)} />}
+        {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees, lockOut)} />}
         <div className="board-export-actions">
           <button type="button" title={ss.unmakeTitle} onClick={onUnmake} data-testid="board-scene-unmake">
             {ss.unmake}
@@ -203,7 +218,7 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, onAp
             onClick={() => {
               const was = vision?.now;
               if (vision?.table && was && sees && was.scope !== sees.scope) setAskScope(true);
-              else onApply(result(), annotate, vision ? sees : null);
+              else onApply(result(), annotate, vision ? sees : null, lockOut);
             }}
             data-testid="board-scene-apply"
           >

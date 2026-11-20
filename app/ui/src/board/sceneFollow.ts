@@ -14,8 +14,9 @@
 //   kept: the scene never says it needs aligning again;
 // - its tokens at their size in cells of the scaled cell, centred where
 //   their centre went and snapped as the scene snaps (they keep their cell);
-// - its walls and doors, teleport points and fog strokes (each relative to
-//   the scene's corner, rebased on the frame's new corner);
+// - its walls and doors, teleport points, lights and fog strokes (each
+//   relative to the scene's corner, rebased on the frame's new corner);
+// - its areas (their origin carried as a fog stroke's);
 // - its pins (their centre), cards, drawn elements and texts;
 // - the frame grown to hold the map and all that followed (never shrunk).
 //
@@ -263,6 +264,16 @@ export function followMapCard(inp: FollowIn): FollowOut | null {
       if (!isRecord(p) || !Array.isArray(p["at"]) || p["at"].length !== 2 || !p["at"].every(finite)) return p;
       const a = R(p["at"] as number[]);
       return { ...p, at: [r2(a[0]), r2(a[1])] };
+    });
+  }
+  // Its lights (ADR 0121 T13): their place from the scene's corner; their
+  // radii are in the grid's units and follow the cell.
+  const lights = rest["lights"];
+  if (Array.isArray(lights)) {
+    rest["lights"] = lights.map((l) => {
+      if (!isRecord(l) || !finite(l["x"]) || !finite(l["y"])) return l;
+      const a = R([l["x"], l["y"]]);
+      return { ...l, x: r2(a[0]), y: r2(a[1]) };
     });
   }
 

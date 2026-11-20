@@ -232,13 +232,11 @@ test.describe("the grid aligner over the map @layout", () => {
     expect(g.angle ?? 0).toBe(g0.angle ?? 0);
   });
 
-  // [OPEN] A1 (the map resized on purpose by who runs the scene) against
-  // Travar (ADR 0124 answer 5: in Desenho a scene's map is untouchable);
-  // with the rail always on (R7) no mode resizes the map. The maintainer's
-  // to settle (board-scene.spec.mjs has the same wait).
-  test.fixme("the map card resized by its handle: the grid follows on the map's lines, the anchor too, the scene's card moves, the frame grows", async ({ app, page }, info) => {
+  // A1 against Travar, settled on 2026-11-20 (ADR 0124 fork 1): the map
+  // is resized once its scene's map is unlocked (mapLock.ts).
+  test("the map card resized by its handle once unlocked: the grid follows on the map's lines, the anchor too, the scene's card moves, the frame grows", async ({ app, page }, info) => {
     const grid = { ...DEFAULT, size: CELL, origin: [LX, LY], color: "#ff0000", opacity: 1, width: 1 };
-    await openBoard(app, page, { version: 1, grid, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
+    await openBoard(app, page, { version: 1, grid, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] }, mapLock: "off" });
     const v = await app.view();
     // All of the map and room to grow it, in view.
     const z = Math.min(v.width / (W * 1.7), v.height / (H * 1.9));

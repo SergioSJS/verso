@@ -14,11 +14,11 @@
 // press of the map card here, so it is never followed. Nothing at all for a
 // reader or a player (`runs`).
 //
-// A map card an import marked (`verso.map`, Watabou, UVTT) is locked and
-// cannot be grabbed: "Mover ou redimensionar o mapa" (`moveMap`) unlocks it
-// and selects it, with no step of its own; the follow locks it again in
-// its own write (one step: the card back where it was, locked, on ⌘Z); let
-// go without a move, it is locked again with no step either.
+// The follow runs only for a map that moved, which only an unlocked map
+// does (mapLock.ts: the game master's *Destravar mapa*, 2026-11-20; locked
+// by default). `lock` is that switch: one step writes the scene's record
+// and the map card's own Excalidraw lock (an imported map, `verso.map`, is
+// locked there too) together, so ⌘Z takes both back.
 
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
@@ -26,9 +26,13 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { mapFollowStrings } from "./mapFollowStrings";
 import { type El } from "./model";
-import { type Scene } from "./scene";
+import { mapLocked, withMapLock } from "./mapLock";
+import { isMap, nodeData } from "./model";
+import { type Scene, withScene } from "./scene";
 import { type FollowLive, type Held, followsAfter, heldAt } from "./sceneFollow";
 import { type BoardHost } from "./types";
+
+type Capture = (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction];
 
 export type MapFollowDeps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -44,18 +48,16 @@ export type MapFollowDeps = {
   scenesOf: () => readonly FollowLive[];
 };
 
-/** "Mover ou redimensionar o mapa": for a scene (its frame's id, or its
- *  map card's) whose map card is locked. */
-export type MoveMap = { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void };
+/** *Travar mapa* / *Destravar mapa* for a scene (its frame's id, or its
+ *  map card's) that has a map: null for one that has none. */
+export type MapLock = { of: (id: string) => { locked: boolean; label: string; title: string; run: () => void } | null; set: (id: string, locked: boolean, capture?: Capture) => void };
 
-export function useMapFollow({ api, host, writable, runs, ready, scenesOf }: MapFollowDeps): { moveMap: MoveMap | null } {
+export function useMapFollow({ api, host, writable, runs, ready, scenesOf }: MapFollowDeps): { lock: MapLock | null } {
   const ms = useMemo(() => mapFollowStrings(host.lang), [host.lang]);
   const scenesRef = useRef(scenesOf);
   scenesRef.current = scenesOf;
   const hostRef = useRef(host);
   hostRef.current = host;
-  // The map card "Mover ou redimensionar o mapa" unlocked, to lock again.
-  const relock = useRef<string | null>(null);
   const on = writable && runs;
 
   useEffect(() => {
@@ -92,13 +94,7 @@ export function useMapFollow({ api, host, writable, runs, ready, scenesOf }: Map
       const follows = followsAfter(was, els, records, selectedNow(), hostRef.current.lang);
       if (follows.length === 0) return;
       const patches = new Map<string, Record<string, unknown>>();
-      for (const f of follows) {
-        for (const [id, p] of f.out.patches) patches.set(id, p);
-        if (relock.current === f.held.map) {
-          patches.set(f.held.map, { locked: true });
-          relock.current = null;
-        }
-      }
+      for (const f of follows) for (const [id, p] of f.out.patches) patches.set(id, p);
       a.updateScene({
         elements: a.getSceneElementsIncludingDeleted().map((e) => {
           const p = patches.get(e.id);
@@ -109,53 +105,51 @@ export function useMapFollow({ api, host, writable, runs, ready, scenesOf }: Map
       });
       hostRef.current.status(follows.map((f) => ms.followed(f.held.name)).join(" "));
     });
-    // A map unlocked to move, let go of without a move: locked again, no step.
-    const offChange = a.onChange((_els, st) => {
-      const id = relock.current;
-      if (!id || st.selectedElementsAreBeingDragged || st.selectedElementIds[id]) return;
-      relock.current = null;
-      window.setTimeout(() => {
-        a.updateScene({
-          elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === id && !e.locked ? newElementWith(e, { locked: true }) : e)),
-          captureUpdate: CaptureUpdateAction.NEVER,
-        });
-      }, 0);
-    });
     return () => {
       offDown();
       offUp();
-      offChange();
     };
   }, [api, on, ms, ready]);
 
-  const mapOf = (id: string): { map: string; name: string } | null => {
+  const mapOf = (id: string): { scene: FollowLive; map: string; name: string } | null => {
     const s = scenesRef.current().find((x) => x.id === id || x.map?.id === id);
-    return s?.map && s.scene.map === s.map.id ? { map: s.map.id, name: s.name ?? "" } : null;
+    return s?.map ? { scene: s, map: s.map.id, name: s.name ?? "" } : null;
   };
-  const moveMap: MoveMap | null = on
+  const set = (id: string, locked: boolean, capture: Capture = CaptureUpdateAction.IMMEDIATELY): void => {
+    const a = api.current;
+    const m = mapOf(id);
+    if (!a || !m) return;
+    const sceneId = m.scene.id;
+    const next = withMapLock(m.scene.scene, locked);
+    const st = a.getAppState();
+    a.updateScene({
+      elements: a.getSceneElementsIncludingDeleted().map((e) => {
+        if (e.id === sceneId) {
+          const node = nodeData(e as unknown as El);
+          return node ? newElementWith(e as ExcalidrawElement, { customData: { ...(e.customData ?? {}), canvas: withScene(node, next) } } as never) : e;
+        }
+        if (e.id !== m.map) return e;
+        // Excalidraw's own lock: off while unlocked; an imported map's on again.
+        const node = nodeData(e as unknown as El);
+        const want = locked ? node !== null && isMap(node) : false;
+        return e.locked === want ? e : newElementWith(e as ExcalidrawElement, { locked: want });
+      }),
+      // Locked: the map let go of, so no handle is left on it.
+      ...(locked && st.selectedElementIds[m.map] ? { appState: { selectedElementIds: {} } as never } : {}),
+      captureUpdate: capture,
+    });
+    hostRef.current.status(locked ? ms.locked(m.name) : ms.unlocked(m.name));
+  };
+  const lock: MapLock | null = on
     ? {
-        label: ms.moveMap,
-        title: ms.moveMapTitle,
-        can: (id) => {
+        of: (id) => {
           const m = mapOf(id);
-          const el = m ? api.current?.getSceneElements().find((e) => e.id === m.map) : undefined;
-          return el?.locked === true;
+          if (!m) return null;
+          const locked = mapLocked(m.scene.scene);
+          return { locked, label: locked ? ms.unlock : ms.lock, title: locked ? ms.unlockTitle : ms.lockTitle, run: () => set(id, !locked) };
         },
-        run: (id) => {
-          const a = api.current;
-          const m = mapOf(id);
-          if (!a || !m) return;
-          relock.current = m.map;
-          a.updateScene({
-            elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === m.map && e.locked ? newElementWith(e, { locked: false }) : e)),
-            appState: { selectedElementIds: { [m.map]: true }, activeLockedId: null } as never,
-            // No step of its own: taken with the move that follows, or
-            // undone by the lock again with none.
-            captureUpdate: CaptureUpdateAction.EVENTUALLY,
-          });
-          hostRef.current.status(ms.unlocked(m.name));
-        },
+        set,
       }
     : null;
-  return { moveMap };
+  return { lock };
 }

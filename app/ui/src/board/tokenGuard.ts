@@ -30,9 +30,11 @@
 //   by a selection's drag (pressHit.ts; the maintainer's test, 2026-11-18:
 //   the map moved while he only moved a token); in a window that does not
 //   run the scene it is never dragged at all. Who runs the scene (decided
-//   2026-11-19, A1) moves and resizes it on purpose: a first press selects
-//   it alone, with Excalidraw's handles; a press on it then selected drags
-//   it, and its handles resize it — its scene follows (useMapFollow.ts);
+//   2026-11-19, A1) moves and resizes it on purpose once he unlocked it
+//   (*Destravar mapa*, the scene's own switch, mapLock.ts, 2026-11-20): a
+//   first press selects it alone, with Excalidraw's handles; a press on it
+//   then selected drags it, and its handles resize it — its scene follows
+//   (useMapFollow.ts). Locked (the default), nobody does;
 // - a finger's press is judged as in Tokens mode (pressHit.ts `touchHit`, the
 //   polish round of 2026-11-19): a token, then a door button, each 44 px
 //   across at any zoom, the nearest winning and a token always before a
@@ -50,7 +52,7 @@ import { flushSync } from "react-dom";
 import { isBarePicture } from "./cards";
 import { type El, isMap, isNode, nodeData } from "./model";
 import { DRAG_FROM } from "./playHit";
-import { isMapInScene, topHit, touchHit, withoutMaps } from "./pressHit";
+import { isMapInScene, mapFree, topHit, touchHit, withoutMaps } from "./pressHit";
 import { sceneOf } from "./scene";
 import { isToken, tokenNote } from "./token";
 import { type BoardHost } from "./types";
@@ -66,7 +68,7 @@ export const typing = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || !!t.closest(".board-card-editor") || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button", "range"].includes(t.type)));
 
 /** What the guard does to an element: never entered; also no handles. */
-export function guardOf(e: El, els: readonly El[], host: BoardHost, runs = false): { enter: boolean; handles: boolean } {
+export function guardOf(e: El, els: readonly El[], host: BoardHost, mapRuns = false): { enter: boolean; handles: boolean } {
   if (e.type !== "embeddable" || !isNode(e)) return { enter: false, handles: false };
   const n = nodeData(e);
   if (!n) return { enter: false, handles: false };
@@ -74,8 +76,9 @@ export function guardOf(e: El, els: readonly El[], host: BoardHost, runs = false
   const picture = isMap(n) || isBarePicture(n, host);
   if (!picture) return { enter: false, handles: false };
   const inScene = els.some((f) => f.type === "frame" && !f.isDeleted && sceneOf(nodeData(f), host.lang) !== null && inside(e, f));
-  // Who runs the scene keeps the handles of its map (A1, 2026-11-19).
-  return { enter: true, handles: inScene && !runs };
+  // Who runs the scene keeps the handles of its map while it is unlocked
+  // (A1, 2026-11-19; the lock, 2026-11-20).
+  return { enter: true, handles: inScene && !mapFree(e, els, host.lang, mapRuns) };
 }
 
 type Deps = {
@@ -97,6 +100,9 @@ export type Guard = {
 export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
   const runsRef = useRef(runs);
   runsRef.current = runs;
+  // Who runs the scene, for its map (not its tokens: Travar keeps those in
+  // Desenho): the game master, a co-game-master, the folder's owner.
+  const mapRuns = (): boolean => !(host.readOnly?.() ?? false) && (host.tokens ? host.tokens.master() : true);
   const pending = useRef(false);
 
   const els = (): El[] => (api.current?.getSceneElements() ?? []) as unknown as El[];
@@ -110,7 +116,7 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
     const enteredEl = entered ? all.find((e) => e.id === entered) : undefined;
     const blockEnter = enteredEl ? guardOf(enteredEl, all, host).enter : false;
     const one = ids.length === 1 ? all.find((e) => e.id === ids[0]) : undefined;
-    const want = one && guardOf(one, all, host, runsRef.current).handles ? one.id : null;
+    const want = one && guardOf(one, all, host, mapRuns()).handles ? one.id : null;
     const cropping = state.croppingElementId ?? null;
     // Only a crop of ours is taken back: an Excalidraw image's own crop stays.
     const ours = cropping === null || all.some((e) => e.id === cropping && e.type === "embeddable");
@@ -228,10 +234,12 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
       const token = runsRef.current ? undefined : (near?.token ?? [...all].reverse().find((x) => x.type === "embeddable" && isToken(nodeData(x)) && p.x >= x.x && p.x <= x.x + x.width && p.y >= x.y && p.y <= x.y + x.height));
       const top = token ? undefined : topHit(all, p);
       const map = top && isMapInScene(top, all, host.lang) ? top : undefined;
-      // Who runs the scene, pressing the map already selected alone: Excalidraw's
-      // own drag (A1, 2026-11-19); the scene follows when it is let go.
+      // Who runs the scene, pressing its unlocked map already selected
+      // alone: Excalidraw's own drag (A1, 2026-11-19; the lock, 2026-11-20);
+      // the scene follows when it is let go.
       const sel = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
-      if (map && !token && runsRef.current && !e.shiftKey && sel.length === 1 && sel[0] === map.id) return;
+      const free = map !== undefined && mapFree(map, all, host.lang, mapRuns());
+      if (map && !token && free && !e.shiftKey && sel.length === 1 && sel[0] === map.id) return;
       const hit = token ?? map;
       if (!hit) {
         // A selection dragged or pressed: its maps inside a scene let go first.
@@ -247,7 +255,7 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
       // ⇧ adds the map to the selection, or takes it out, as Excalidraw would.
       const was = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
       const next = map && e.shiftKey ? (was.includes(hit.id) ? was.filter((k) => k !== hit.id) : [...was, hit.id]) : [hit.id];
-      a.updateScene({ appState: { selectedElementIds: Object.fromEntries(next.map((k) => [k, true])), croppingElementId: next.length === 1 && !(map && runsRef.current) ? next[0] : null } as never, captureUpdate: CaptureUpdateAction.NEVER });
+      a.updateScene({ appState: { selectedElementIds: Object.fromEntries(next.map((k) => [k, true])), croppingElementId: next.length === 1 && !free ? next[0] : null } as never, captureUpdate: CaptureUpdateAction.NEVER });
     };
     const move = (e: PointerEvent): void => {
       if (ours.has(e)) return;

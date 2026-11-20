@@ -16,7 +16,7 @@ const enMode: Record<ModeId, string> = { tokens: "Tokens", draw: "Drawing", meas
 
 const ptDesc: Record<ModeId, string> = {
   tokens: "Só os tokens respondem: clique seleciona, botão direito abre os botões, arrastar move; o resto arrasta o mapa",
-  draw: "O board do Excalidraw: desenhar, escrever, pôr cartões; tokens e o mapa da cena ficam travados",
+  draw: "O board do Excalidraw: desenhar, escrever, pôr cartões; os tokens ficam travados, e o mapa da cena enquanto estiver travado",
   measure: "A régua: arraste para medir",
   walls: "Paredes e portas da cena",
   fog: "Pintar e tirar a névoa",
@@ -27,7 +27,7 @@ const ptDesc: Record<ModeId, string> = {
 };
 const enDesc: Record<ModeId, string> = {
   tokens: "Only tokens answer: a click selects, the right button opens its buttons, a drag moves it; anything else pans the map",
-  draw: "Excalidraw's board: draw, write, place cards; tokens and the scene's map stay locked",
+  draw: "Excalidraw's board: draw, write, place cards; tokens stay locked, and so does the scene's map while it is locked",
   measure: "The ruler: drag to measure",
   walls: "The scene's walls and doors",
   fog: "Paint and clear the fog",

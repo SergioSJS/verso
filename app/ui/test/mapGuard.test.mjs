@@ -87,3 +87,23 @@ describe("A map inside a scene", () => {
     assert.equal(ph.withoutMaps(["tok", "x"], els, "en"), null);
   });
 });
+
+describe("The map lock (decided 2026-11-20, ADR 0124 fork 1)", () => {
+  const unlocked = { ...scene, customData: { canvas: { ...scene.customData.canvas, verso: { scene: { grid: { type: "square", size: 50 }, mapLock: "off" } } } } };
+  test("a scene that says nothing is locked: nobody moves its map", () => {
+    assert.equal(ph.mapFree(map, [scene, map], "en", true), false);
+    assert.equal(ph.mapFree(map, [scene, map], "en", false), false);
+  });
+  test("unlocked, who runs the scene moves its map; anyone else never", () => {
+    assert.equal(ph.mapFree(map, [unlocked, map], "en", true), true);
+    assert.equal(ph.mapFree(map, [unlocked, map], "en", false), false);
+  });
+  test("only a scene's map: a card that is none, or a token, is not freed by it", () => {
+    assert.equal(ph.mapFree(token, [unlocked, token], "en", true), false);
+    assert.equal(ph.mapFree(card("foto", 10, 10, 100, 100), [unlocked], "en", true), false);
+  });
+  test("its scene's lock, not another's", () => {
+    const two = { ...plain, id: "t", customData: { canvas: { ...plain.customData.canvas, id: "t", verso: { scene: { grid: { type: "square", size: 50 }, mapLock: "off" } } } } };
+    assert.equal(ph.mapFree(map, [scene, two, map], "en", true), false);
+  });
+});

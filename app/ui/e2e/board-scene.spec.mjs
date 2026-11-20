@@ -217,14 +217,12 @@ test.describe("a scene's map is never dragged by accident", () => {
     expect(await at(app, "foto")).toEqual([0, 0]);
   });
 
-  // [OPEN] A1 (2026-11-19: who runs the scene moves and resizes its map on
-  // purpose, the scene following) against Travar (ADR 0124 answer 5, the
-  // same day: in Desenho tokens and a scene's map are untouchable). With
-  // the rail always on (R7) Desenho is where the board's elements are
-  // pressed, and the map does not move there; no mode moves it. The
-  // maintainer's to settle; the test waits for it.
-  test.fixme("who runs the scene drags its map on purpose once selected; its grid and anchor follow", async ({ app, page }) => {
-    await openBoard(app, [group, MAP, CARD]);
+  // A1 (2026-11-19) against Travar, settled by the maintainer on
+  // 2026-11-20 (ADR 0124 fork 1): the map lock is the scene's own switch,
+  // locked by default; unlocked, who runs the scene drags it in Desenho and
+  // everything of the scene follows.
+  test("who runs the scene drags its map on purpose once unlocked and selected; its grid and anchor follow", async ({ app, page }) => {
+    await openBoard(app, [{ ...group, verso: { scene: { ...group.verso.scene, mapLock: "off" } } }, MAP, CARD]);
     await app.railMode("draw");
     const from = await app.toPage(500, 400);
     await page.mouse.click(from.x, from.y);
@@ -240,6 +238,23 @@ test.describe("a scene's map is never dragged by accident", () => {
     const sc = (await nodeOf(app, "cena")).verso.scene;
     expect(sc.grid.origin[0] - sc.anchor.box[0]).toBeCloseTo(0, 1);
     await expect(page.getByTestId("board-scene-needs")).toHaveCount(0);
+  });
+
+  test("locked (the default) the map selected and dragged stays where it was, its handles never shown", async ({ app, page }) => {
+    await openBoard(app, [group, MAP, CARD]);
+    await app.railMode("draw");
+    const from = await app.toPage(500, 400);
+    await page.mouse.click(from.x, from.y);
+    expect(await selected(app)).toEqual(["foto"]);
+    const v = await app.view();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 100 * v.zoom, from.y + 50 * v.zoom, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    expect(await at(app, "foto")).toEqual([0, 0]);
+    // No handles: the guard's crop names the map (tokenGuard.ts).
+    expect(await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().croppingElementId)).toBe("foto");
   });
 
   // A card over the map dragged after it: fails in Docker on the commit

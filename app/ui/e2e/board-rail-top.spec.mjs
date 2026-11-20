@@ -10,8 +10,8 @@
 // - the chip names the scene nearest the view's middle, also with one
 //   scene; its menu lists the scenes (choosing one glides the board there)
 //   and, for who runs the table, Trazer todos para cá, Pausar esta cena,
-//   Grade… (the grid aligner) and Ajustes da cena…; Grade… is no longer
-//   in ⋯;
+//   Grade… (the grid aligner), Destravar mapa / Travar mapa (the scene's
+//   map lock, 2026-11-20) and Ajustes da cena…; Grade… is no longer in ⋯;
 // - a player's bar is the chip (the scenes only), Desfazer and ⋯;
 // - the where line on the rail is of the scene looked at;
 // - the outline's scenes glide the board instead of opening Jogar;
@@ -60,7 +60,7 @@ test("the game master's bar: the chip, the switches, the session; the chip's men
   await expect(menu.getByRole("menuitemradio", { name: "Cripta" })).toHaveAttribute("aria-checked", "true");
   await expect(menu.getByRole("menuitemradio", { name: "Torre" })).toHaveAttribute("aria-checked", "false");
   const acts = await menu.getByRole("menuitem").evaluateAll((xs) => xs.map((x) => x.textContent.trim()));
-  expect(acts).toEqual(["Pausar esta cena", "Grade…", "Ajustes da cena…"]);
+  expect(acts).toEqual(["Pausar esta cena", "Grade…", "Destravar mapa", "Ajustes da cena…"]);
   await shoot(page, info, "top-01-chip-menu");
   // Ir: the board glides to the Torre, the chip names it.
   const before = await app.view();
@@ -211,4 +211,37 @@ test("@layout the top bar at this size: one row, its chip's menu whole in the wi
     })).toBe(true);
   }
   await shoot(page, info, "top-03-more");
+});
+
+// The map lock (the maintainer, 2026-11-20, ADR 0124 fork 1): the game
+// master's switch per scene, locked by default; in the chip's menu and the
+// scene's settings; written in the scene's record, so it is the board's
+// state, never a mode's.
+test("the map lock: locked by default; Destravar mapa in the chip's menu and Mapa travado in the scene's settings write the scene", async ({ app, page }) => {
+  await furnish(app);
+  const sceneNow = async () => JSON.parse(await app.file("Mundo/Cena.canvas")).nodes.find((n) => n.id === "cena").verso.scene;
+  expect((await sceneNow()).mapLock).toBeUndefined();
+  await chip(page).click();
+  const item = chipMenu(page).getByTestId("board-scene-bar-map-lock");
+  await expect(item).toHaveText(/Destravar mapa/);
+  await item.click();
+  await expect.poll(async () => (await sceneNow()).mapLock, { timeout: 8000 }).toBe("off");
+  await chip(page).click();
+  await expect(chipMenu(page).getByTestId("board-scene-bar-map-lock")).toHaveText(/Travar mapa/);
+  await page.keyboard.press("Escape");
+  // The scene's settings show it unlocked; ticked again, it is locked.
+  await chip(page).click();
+  await chipMenu(page).getByTestId("board-scene-bar-scene-settings").click();
+  const box = page.getByTestId("board-scene-map-lock");
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await page.getByTestId("board-scene-apply").click();
+  await expect.poll(async () => (await sceneNow()).mapLock, { timeout: 8000 }).toBeUndefined();
+  // A player's chip holds no lock (she never moves a map).
+});
+
+test("a player's chip has no map lock", async ({ app, page }) => {
+  await furnish(app, { seat: "player" });
+  await chip(page).click();
+  await expect(chipMenu(page).getByTestId("board-scene-bar-map-lock")).toHaveCount(0);
 });

@@ -465,6 +465,9 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     const pz = pauseOf(sc);
     if (pz) out.push({ id: "scene-pause", d: ICO.pause, label: rs.scenePause, title: pz.title, run: pz.run, pressed: pz.on, testId: "board-scene-bar-scene-pause" });
     out.push({ id: "scene-grid", d: ICO.grid, label: ps.grid, title: ps.gridTitle, run: () => sp.align(sc.id), testId: "board-scene-bar-settings" });
+    // The map lock (mapLock.ts, the maintainer's 2026-11-20): pressed while locked.
+    const lk = sp.mapLock(sc.id);
+    if (lk) out.push({ id: "scene-map-lock", icon: lk.locked ? "lock" : "unlock", label: lk.label, title: lk.title, run: lk.run, testId: "board-scene-bar-map-lock" });
     out.push({ id: "scene-settings", icon: "gear", label: rs.sceneSettings, title: rs.sceneSettingsTitle, run: () => sp.settings(sc.id), testId: "board-scene-bar-scene-settings" });
     return out;
   };

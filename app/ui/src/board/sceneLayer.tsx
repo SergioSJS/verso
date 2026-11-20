@@ -23,7 +23,9 @@ import { isBarePicture } from "./cards";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
 import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
 import { type AlignPreview, useGridAlign } from "./useGridAlign";
-import { useMapFollow } from "./useMapFollow";
+import { type MapLock, useMapFollow } from "./useMapFollow";
+import { mapLocked, withMapLock } from "./mapLock";
+import { mapFollowStrings } from "./mapFollowStrings";
 import { type SceneEntry, sceneEntry } from "./sceneEntry";
 import { useSceneMenu } from "./sceneMenu";
 import { mapAt } from "./maps";
@@ -160,7 +162,7 @@ export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch |
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -643,9 +645,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     const el = main.length === 1 ? main[0] : ids.length === 0 && at ? mapAt(els, at.x, at.y) : undefined;
     const node = el ? nodeData(el) : null;
     const kind = entryOf(el, node, lives);
-    // A scene's locked map: moved or resized by its handles once unlocked
-    // for the drag (useMapFollow.ts), locked again by the follow.
-    if (!kind || !el || !node) return el && follow.moveMap?.can(el.id) ? { label: follow.moveMap.label, title: follow.moveMap.title, run: () => follow.moveMap?.run(el.id) } : null;
+    // A scene's map: *Destravar mapa* / *Travar mapa*, the scene's own
+    // switch (mapLock.ts, 2026-11-20), as in the scene chip's menu.
+    if (!kind || !el || !node) {
+      const lk = el ? follow.lock?.of(el.id) : null;
+      return lk ? { label: lk.label, title: lk.title, run: lk.run } : null;
+    }
     return { label: kind === "convert" ? ss.convertScene : ss.makeScene, title: kind === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle, run: () => runEntry(kind, el, node) };
   }, (id) => {
     // The picture card right-clicked, whatever is selected.
@@ -855,12 +860,13 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), hasMap: true, table: host.sight?.there() === true }
             : undefined
         }
+        mapLock={runs && follow.lock && shown.map ? { label: mapFollowStrings(host.lang).mapLocked, hint: mapFollowStrings(host.lang).mapLockedHint, on: mapLocked(shown.scene) } : undefined}
         onClose={() => setOpen(null)}
         onAlign={() => {
           setOpen(null);
           align.open(shown.id, "bar");
         }}
-        onApply={(grid, annotate, sight) => {
+        onApply={(grid, annotate, sight, lockNow) => {
           setOpen(null);
           const was = visionOf(shown.scene.rest);
           void (async () => {
@@ -874,8 +880,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
               }
             }
             const annotated = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
-            const scene = sees ? withVision(annotated, to) : annotated;
+            const seen = sees ? withVision(annotated, to) : annotated;
+            const scene = lockNow === null ? seen : withMapLock(seen, lockNow);
             const s = await anchored(shown, { ...scene, grid });
+            // The map card's own lock in the same step (useMapFollow.ts).
+            if (lockNow !== null && lockNow !== mapLocked(shown.scene)) follow.lock?.set(shown.id, lockNow, CaptureUpdateAction.EVENTUALLY);
             write(shown.id, withDrawn(s, shown.map !== null));
             host.status(ss.sceneSaved);
           })();
@@ -915,7 +924,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
   };
 }
 

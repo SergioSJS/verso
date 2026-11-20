@@ -6,16 +6,26 @@
 // the interface's languages (ADR 0035).
 
 const pt = {
-  moveMap: "Mover ou redimensionar o mapa",
-  moveMapTitle: "Destrava o mapa da cena para arrastá-lo ou puxar uma alça; a grade, os tokens, as paredes, as portas, a névoa e os desenhos da cena o acompanham, e ele trava de novo ao soltar. Desfazer volta tudo num passo só",
-  unlocked: (name: string) => `Mapa de “${name}” destravado: arraste-o ou puxe uma alça.`,
+  unlock: "Destravar mapa",
+  unlockTitle: "Deixa você arrastar o mapa da cena ou puxar uma alça (em Desenho); a grade, os tokens, as paredes, as portas, a névoa, os teleportes, as áreas e as luzes da cena o acompanham. Os jogadores nunca movem o mapa",
+  lock: "Travar mapa",
+  lockTitle: "Ninguém move nem redimensiona o mapa da cena",
+  mapLocked: "Mapa travado",
+  mapLockedHint: "Destravado, você arrasta o mapa ou puxa uma alça em Desenho, e tudo da cena vai junto. Os jogadores nunca movem o mapa.",
+  unlocked: (name: string) => `Mapa de “${name}” destravado: em Desenho, arraste-o ou puxe uma alça.`,
+  locked: (name: string) => `Mapa de “${name}” travado.`,
   followed: (name: string) => `“${name}” acompanhou o mapa: a grade, os tokens, as paredes e a névoa foram junto.`,
 };
 
 const en: typeof pt = {
-  moveMap: "Move or resize the map",
-  moveMapTitle: "Unlocks the scene's map to drag it or pull a handle; the scene's grid, tokens, walls, doors, fog and drawings follow it, and it locks again when let go. Undo takes it all back in one step",
-  unlocked: (name) => `“${name}” map unlocked: drag it or pull a handle.`,
+  unlock: "Unlock map",
+  unlockTitle: "Lets you drag the scene's map or pull a handle (in Drawing); the scene's grid, tokens, walls, doors, fog, teleports, areas and lights follow it. Players never move the map",
+  lock: "Lock map",
+  lockTitle: "Nobody moves or resizes the scene's map",
+  mapLocked: "Map locked",
+  mapLockedHint: "Unlocked, you drag the map or pull a handle in Drawing, and everything of the scene goes with it. Players never move the map.",
+  unlocked: (name) => `“${name}” map unlocked: in Drawing, drag it or pull a handle.`,
+  locked: (name) => `“${name}” map locked.`,
   followed: (name) => `“${name}” followed its map: the grid, tokens, walls and fog went with it.`,
 };
 
