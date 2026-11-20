@@ -134,14 +134,16 @@ function platesAround(root: HTMLElement, tok: ScreenBox): HudAvoid {
   return { own: boardPlate(root, tok), others: otherPlates(root, tok) };
 }
 
-/** The other tokens' plates within `NEAR` px of the token. */
+/** The other tokens' plates within `NEAR` px of the token: on the cards'
+ *  plane, and on the marks' layer over the fog, which holds the plates of
+ *  the tokens the viewer may see (tokenPlate.tsx `TokenMarks`, F4). */
 const NEAR = 240;
 function otherPlates(root: HTMLElement, tok: ScreenBox): ScreenBox[] {
-  const plane = root.closest(".board-main")?.querySelector<HTMLElement>(".board-cards-plane");
+  const main = root.closest(".board-main");
   const pane = (root.offsetParent as HTMLElement | null)?.getBoundingClientRect();
-  if (!plane || !pane) return [];
+  if (!main || !pane) return [];
   const out: ScreenBox[] = [];
-  for (const e of Array.from(plane.querySelectorAll<HTMLElement>(":scope > .board-token-plate:not(.is-selected)"))) {
+  for (const e of Array.from(main.querySelectorAll<HTMLElement>(".board-cards-plane > .board-token-plate:not(.is-selected)"))) {
     const r = e.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
     const b = { left: r.left - pane.left, top: r.top - pane.top, width: r.width, height: r.height };
