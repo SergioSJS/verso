@@ -14,8 +14,11 @@
 // on, the wheel does what it does in Play (`playView.tsx`, `wheelView`, one
 // function; decided 2026-11-18 by the maintainer, "como Figma"): a mouse's
 // wheel, Ctrl or ⌘ with it, and a trackpad's pinch (a wheel with Ctrl)
-// zoom about the pointer; a trackpad's two fingers pan. With no tool on, the board's wheel is
-// Excalidraw's own. Two fingers on a tool's layer (a phone, a tablet) zoom
+// zoom about the pointer; a trackpad's two fingers pan. With no tool on,
+// the same on a board that holds a scene, over its drawing (the gate of
+// 2026-11-19 (d), I-D: a notch on the plain board panned, Excalidraw's own
+// wheel; the maintainer, "a roda do mouse deveria dar zoom"); a board with
+// no scene keeps Excalidraw's own wheel. Two fingers on a tool's layer (a phone, a tablet) zoom
 // and pan the board; the tool's own stroke under the first finger is
 // cancelled. On the ruler a second finger that only taps is a waypoint of
 // the drag under the first (the triage of 2026-11-19): its pinch waits
@@ -35,9 +38,9 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 /** The layers that are tools over the board. */
-export const TOOL_LAYERS = ".board-ruler, .board-walls, .board-fog, .board-scene-align, [data-board-tool]";
+export const TOOL_LAYERS = ".board-ruler, .board-walls, .board-fog, .board-grid-align, [data-board-tool]";
 /** Their bars and balloons keep their own wheel and fingers. */
-const OWN = ".board-edit, .board-edit-balloon, [role='menu'], .board-scene-align-bar";
+const OWN = ".board-edit, .board-edit-balloon, [role='menu'], .board-grid-strip";
 
 /** Excalidraw's own zoom range (Jogar's most is the same, play.ts). */
 export const ZOOM: [number, number] = [0.1, 30];
@@ -51,6 +54,27 @@ const TAP_MS = 350;
 const TAP_PX = 6;
 
 const inTool = (t: EventTarget | null): boolean => t instanceof Element && t.closest(TOOL_LAYERS) !== null && t.closest(OWN) === null;
+
+/** Over the board's drawing itself, with no tool on: Excalidraw's canvas
+ *  or the cards drawn over it — never an entered card (its wheel scrolls
+ *  it, cards.tsx) nor Excalidraw's menus and islands. */
+const onDrawing = (t: EventTarget | null): boolean =>
+  t instanceof Element && (t instanceof HTMLCanvasElement || t.closest(".board-cards") !== null) && t.closest(".board-card-slot.is-active") === null && t.closest(OWN) === null;
+
+/** Whether the board holds a scene (a group with `verso.scene`), read once
+ *  per list of elements Excalidraw hands back. */
+const scened = new WeakMap<object, boolean>();
+function holdsScene(els: readonly unknown[]): boolean {
+  let got = scened.get(els);
+  if (got === undefined) {
+    got = els.some((e) => {
+      const c = (e as { isDeleted?: boolean; customData?: { canvas?: { type?: unknown; verso?: { scene?: unknown } } } }) ?? {};
+      return !c.isDeleted && c.customData?.canvas?.type === "group" && c.customData.canvas.verso?.scene !== undefined;
+    });
+    scened.set(els, got);
+  }
+  return got;
+}
 
 /** The view after a pinch: the board point under the fingers' first middle
  *  stays under their middle now, the zoom scaled by how far they spread. */
@@ -253,9 +277,10 @@ export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI
     return { x: p.x - r.left, y: p.y - r.top };
   };
   const wheel = (e: WheelEvent): void => {
-    if ((e as unknown as Record<symbol, boolean>)[HANDED] || !inTool(e.target)) return;
+    if ((e as unknown as Record<symbol, boolean>)[HANDED]) return;
     const a = api();
     if (!a) return;
+    if (!inTool(e.target) && !(onDrawing(e.target) && holdsScene(a.getSceneElements()))) return;
     e.preventDefault();
     e.stopPropagation();
     const p = local({ x: e.clientX, y: e.clientY });
