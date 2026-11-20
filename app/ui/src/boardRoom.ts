@@ -29,7 +29,8 @@ import { type Ruler, rulerOf } from "./board/ruler";
 import { canvasOf, changedElements, entryKey, Layouts, mergeScene, outrankedKeys, parseKey, type Rank, rankOf, resolve, sameSubstance, sendable, unsent } from "./board/roomModel";
 import { nodeData } from "./board/model";
 import { isToken } from "./board/token";
-import { readerSends } from "./board/annotations";
+import { readerSends, readerSendsArea } from "./board/annotations";
+import { isArea } from "./board/area";
 import type { Box } from "./board/scene";
 import { answerOf, type MoveAnswer } from "./board/tokenMove";
 
@@ -124,6 +125,13 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       for (const p of this.panes) p.people(people);
       for (const w of this.peopleWatchers) w();
     });
+  }
+
+  /** This person's name, as the room was told it when she joined (the
+   *  server's own: the presence it relays is stamped with it). */
+  get me(): string {
+    const st = this.awareness.getLocalState() as { user?: { name?: unknown } } | null;
+    return typeof st?.user?.name === "string" ? st.user.name : "";
   }
 
   /** Whether this window is in a shadow of the room: a player's, made by the
@@ -232,9 +240,11 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     return this.shadow;
   }
 
-  /** Whether `e` is one this window never sends: a locked element of a shadow. */
+  /** Whether `e` is one this window never sends: a locked element of a
+   *  shadow (a marker) — never an area, locked so that Excalidraw leaves it
+   *  alone, placed and changed by its own tool (ADR 0121 item 3). */
   private mute(e: El): boolean {
-    return this.shadow && e["locked"] === true;
+    return this.shadow && e["locked"] === true && !isArea(e);
   }
 
   /** Whether a window drew the file into the room yet. */
@@ -347,10 +357,16 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
    *  annotation where she may annotate, or a token's move (the room judges
    *  both: whose token, the walls, the pause, the switch). */
   private sends(e: El, was: El | undefined): boolean {
-    return this.open_.length > 0 && (isToken(nodeData(e)) || readerSends(e, was, this.open_));
+    return (this.open_.length > 0 && (isToken(nodeData(e)) || readerSends(e, was, this.open_))) || readerSendsArea(e, was, this.areas_);
   }
   annotateIn(open: readonly { id: string; box: Box }[] | null): void {
     this.open_ = !this.writable && this.reader && open ? open : [];
+  }
+  /** The scenes this window, which only sees the board, places areas in
+   *  (ADR 0121 item 3): every scene of the board. */
+  private areas_: readonly { id: string; box: Box }[] = [];
+  areasIn(scenes: readonly { id: string; box: Box }[] | null): void {
+    this.areas_ = !this.writable && this.reader && scenes ? scenes : [];
   }
 
   /** The board changed: what it changed goes to the room, in a moment.
@@ -360,7 +376,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // Out of the room for good (closed, left): the board is drawn again.
     // One who only sees the board says only a person's edit, and only where
     // she may annotate (ADR 0121 T10c).
-    if (!(this.writable || (this.open_.length > 0 && user)) || !this.open) return;
+    if (!(this.writable || ((this.open_.length > 0 || this.areas_.length > 0) && user)) || !this.open) return;
     this.dragging = dragging ?? null;
     if (user) this.edited = true;
     // The room's state is on its way: kept, and sent after it is in.
@@ -391,7 +407,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // by itself since (`pushSoon`).
     const p = this.pending ?? this.last;
     this.pending = null;
-    if (!p || !(this.writable || this.open_.length > 0) || !this.open) return;
+    if (!p || !(this.writable || this.open_.length > 0 || this.areas_.length > 0) || !this.open) return;
     const held = this.resolved();
     let changed = changedElements(p.scene, this.known).filter((e) => {
       // Already put at this very rank: a scene the board said before the

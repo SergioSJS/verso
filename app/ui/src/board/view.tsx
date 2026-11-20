@@ -58,7 +58,7 @@ import { DrawingPreview, DrawingView } from "./drawing";
 import { FONT_ID, fontReady, fontsOf } from "./fonts";
 import { useCardButtons, useCardPreview, useHintSlot, useMenuName, useTidyContextMenu, useToolbarSlot, useToolsBelow } from "./hooks";
 import { type OverBox, useOverlays } from "./overlays";
-import { readerAnnotating } from "./annotations";
+import { readerAnnotating, readerAreas } from "./annotations";
 import { useSceneFixes } from "./arrows";
 import {
   backgroundOf,
@@ -165,7 +165,7 @@ function Board({
   // One who only sees the board draws in a scene whose switch is on (ADR 0121 T10c).
   const annotating = readerAnnotating(host.room, readOnly && !newer, elements);
   const annotatingRef = useRef(annotating);
-  annotatingRef.current = annotating;
+  annotatingRef.current = readerAreas(host.room, readOnly && !newer, elements) || annotating; // her areas go too (ADR 0121 item 3)
   const [selected, setSelected] = useState<string[]>([]);
   /** Bumped when the folder changes: the cards draw their notes again. */
   const [tick, setTick] = useState(0);

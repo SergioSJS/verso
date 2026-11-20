@@ -38,13 +38,15 @@ type Props = {
   mine: Ruler | null;
   setMine: (r: Ruler | null) => void;
   onDone: () => void;
+  /** The Medir mode's choice, *Régua · Área* (`areaLayer.tsx`), first in its bar. */
+  measure?: JSX.Element;
 };
 
 const TAP_PX = 6;
 
 const inside = (b: Box, p: Pt): boolean => p[0] >= b.x && p[0] <= b.x + b.width && p[1] >= b.y && p[1] <= b.y + b.height;
 
-export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Props): JSX.Element {
+export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone, measure }: Props): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState("");
   const [shown, setShown] = useState("");
@@ -278,7 +280,7 @@ export function RulerLayer({ ss, lang, api, scenes, mine, setMine, onDone }: Pro
           { label: ss.rulerClear, icon: "trash", run: () => put(null, true), testId: "board-ruler-clear", disabled: !mine, tool: true },
         ]}
       >
-        {null}
+        {measure ?? null}
       </EditBar>
     </div>
   );

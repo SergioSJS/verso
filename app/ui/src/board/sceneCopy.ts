@@ -41,6 +41,7 @@ import { type CanvasNode, type El, isMap, isNode, nodeData } from "./model";
 import { isToken } from "./token";
 import { type Scene, sceneOf, withScene } from "./scene";
 import { pointId } from "./teleportEdit";
+import { type Area, areaOf, boundsOf as areaBounds, isArea, outline, withArea } from "./area";
 
 /** The key a scene's frame carries in the clipboard only: its fog items
  *  came with it (`carryFog`). Never kept on the board. */
@@ -124,6 +125,40 @@ function freshItem(id: string, of: string, n: number, op: ItemOp, at: { x: numbe
   };
 }
 
+/** An area's `customData` for a copy in the scene `of` (ADR 0121 item 3):
+ *  its author never copied — the server stamps the one who pastes — nor its
+ *  name (a copy is who copied it's; the game master's when unnamed). */
+function areaCopyData(customData: unknown, a: Area, of: string): NonNullable<El["customData"]> {
+  const cd = withArea(customData, { ...a, of });
+  const verso = { ...(cd["verso"] as Record<string, unknown>) };
+  delete verso["by"];
+  const area = { ...(verso["area"] as Record<string, unknown>) };
+  delete area["who"];
+  verso["area"] = area;
+  return { ...cd, verso } as NonNullable<El["customData"]>;
+}
+
+/** An area made for a copy of its scene, the scene's frame at `at`. */
+function freshArea(id: string, a: Area, of: string, at: Box, scene: Scene): Fresh {
+  const b = scene.grid ? areaBounds(outline(a, scene.grid)) : { x: a.at[0], y: a.at[1], width: 1, height: 1 };
+  const tenth = (v: number): number => Math.round(v * 10) / 10;
+  return {
+    id,
+    type: "rectangle",
+    x: tenth(at.x + b.x),
+    y: tenth(at.y + b.y),
+    width: Math.max(1, tenth(b.width)),
+    height: Math.max(1, tenth(b.height)),
+    strokeColor: "transparent",
+    backgroundColor: "transparent",
+    roughness: 0,
+    opacity: 0,
+    locked: true,
+    frameId: of,
+    customData: areaCopyData(undefined, a, of),
+  };
+}
+
 /** `customData` without the clipboard's key, the node's id made the element's. */
 function cleanData(e: El): El["customData"] {
   const cd = e.customData;
@@ -155,14 +190,14 @@ export function fixDuplicates(d: Duplication): Fixed | null {
   }
 
   // The scenes copied: the duplicate, its original's id, its record.
-  type Copy = { el: El; orig: string; node: CanvasNode; scene: Scene; carried: boolean; items: number };
+  type Copy = { el: El; orig: string; node: CanvasNode; scene: Scene; carried: boolean; items: number; areas: number };
   const copies: Copy[] = [];
   for (const e of dups) {
     const s = sceneEl(e, lang);
     if (!s) continue;
     const orig = d.dupToOrig.get(e.id) as string;
     const carried = isRecord(e.customData) && e.customData[CARRIED] === true;
-    copies.push({ el: e, orig, node: { ...s.node, id: e.id }, scene: s.scene, carried, items: 0 });
+    copies.push({ el: e, orig, node: { ...s.node, id: e.id }, scene: s.scene, carried, items: 0, areas: 0 });
   }
   const byOrig = new Map(copies.map((c) => [c.orig, c] as const));
 
@@ -180,6 +215,21 @@ export function fixDuplicates(d: Duplication): Fixed | null {
     c.items += 1;
     maxN.set(c.el.id, Math.max(maxN.get(c.el.id) ?? 0, it.n));
     put(e, { customData: { ...(now(e).customData ?? {}), ...itemData(c.el.id, it.n, it.op) } });
+  }
+
+  // Areas copied (ADR 0121 item 3): with their scene, pointed at the copy,
+  // their author not carried; alone, refused as a fog item is.
+  for (const e of dups) {
+    if (!isArea(e)) continue;
+    const a = areaOf(e);
+    const c = a ? byOrig.get(a.of) : undefined;
+    if (!a || !c) {
+      veto.add(e.id);
+      said.refused += 1;
+      continue;
+    }
+    c.areas += 1;
+    put(e, { frameId: c.el.id, customData: areaCopyData(now(e).customData, a, c.el.id) } as Partial<El>);
   }
 
   // Where the copies land. A duplicate (⌘D, the menu's Duplicate) is made
@@ -287,6 +337,15 @@ export function fixDuplicates(d: Duplication): Fixed | null {
       }
     }
     if (c.items > 0) rest[FOGGED] = true;
+    // Its areas, when they did not come with it (a duplicate on this board).
+    if (!c.carried && c.areas === 0 && sameBoard) {
+      for (const e of d.prev) {
+        const a = e.isDeleted ? null : areaOf(e);
+        if (!a || a.of !== c.orig) continue;
+        fresh.push(freshArea(d.newId(), a, c.el.id, at, c.scene));
+        c.areas += 1;
+      }
+    }
     const node = withScene(c.node, { ...c.scene, map, anchor, rest });
     put(c.el, { customData: { ...(now(c.el).customData ?? {}), canvas: node } });
     said.scenes.push(c.node.label ?? "");
@@ -324,7 +383,8 @@ export function carryFog(json: string, board: readonly El[], lang = "en"): strin
   const scenes = new Set(els.filter((e) => isRecord(e) && sceneEl(e, lang)).map((e) => e.id));
   if (scenes.size === 0) return json;
   const have = new Set(els.map((e) => e.id));
-  const items = board.filter((e) => !e.isDeleted && isFogItem(e) && !have.has(e.id) && scenes.has(itemOf(e)?.of ?? ""));
+  // The fog items, and the areas (ADR 0121 item 3), of the scenes copied.
+  const items = board.filter((e) => !e.isDeleted && !have.has(e.id) && ((isFogItem(e) && scenes.has(itemOf(e)?.of ?? "")) || (isArea(e) && scenes.has(areaOf(e)?.of ?? ""))));
   const marked = els.map((e) => (scenes.has(e.id) ? { ...e, customData: { ...(e.customData ?? {}), [CARRIED]: true } } : e));
   return JSON.stringify({ ...data, elements: [...marked, ...items] });
 }

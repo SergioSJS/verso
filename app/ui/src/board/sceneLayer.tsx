@@ -29,6 +29,7 @@ import { mapAt } from "./maps";
 import { type Ruler, reading } from "./ruler";
 import { type DrawnRuler, drawRulers } from "./rulerDraw";
 import { RulerLayer } from "./rulerLayer";
+import { type Areas_, MeasureChoice, useAreas } from "./areaLayer";
 import { SceneDialog } from "./sceneDialog";
 import { type Drawn, drawGrids, type ViewNow } from "./sceneDraw";
 import { lightOf } from "./mapLight";
@@ -185,6 +186,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // others', both a presence — told through the room, never written.
   const [ruling, setRuling] = useState(false);
   const [mine, setMine] = useState<Ruler | null>(null);
+  // The Medir mode's two tools (ADR 0121 item 3, amended 2026-11-20): the
+  // ruler, and the area templates drawn over everything (`areaLayer.tsx`).
+  const [measureTool, setMeasureTool] = useState<"ruler" | "area">("ruler");
+  const areaDraw = useRef<Areas_["draw"] | null>(null);
   const [others, setOthers] = useState<{ id: string; name: string; color: string; ruler: Ruler }[]>([]);
   const rulersRef = useRef<{ mine: Ruler | null; others: typeof others }>({ mine: null, others: [] });
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -254,6 +259,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       };
       for (const o of rulersRef.current.others) add(o.ruler, o.color);
       if (rulersRef.current.mine) add(rulersRef.current.mine, OWN_RULER);
+      // The areas over the fog, the sight and the walls (answers 4 and 5),
+      // under the rulers.
+      areaDraw.current?.(ctx, v, dpr);
       drawRulers(ctx, rulers, v, dpr);
       c.dataset["rulers"] = String(rulers.length);
       for (const b of Array.from(badges.current?.children ?? []) as HTMLElement[]) {
@@ -663,6 +671,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   };
 
   const measurable = scenes.filter((s) => s.scene.grid && s.drift === "ok");
+  const measuredScenes = useMemo(() => measurable.map((s) => ({ id: s.id, box: s.box, grid: s.scene.grid as Grid })), [scenes]);
   const canRule = measurable.length > 0;
   // No scene to measure on any more: the ruler is put down.
   useEffect(() => {
@@ -761,13 +770,20 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const tools: JSX.Element | null =
     entry && sel && data ? <ToolButton named label={entry === "convert" ? ss.convertScene : ss.makeScene} title={entry === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle} onClick={() => runEntry(entry, sel, data)} icon={ICO.grid} testId="board-tool-scene" /> : null;
 
+  // The areas (ADR 0121 item 3): anyone who sees the board places them; the
+  // server judges whose each is.
+  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || host.room?.reader === true, paint });
+  areaDraw.current = areas.draw;
+  const measure = <MeasureChoice lang={host.lang} value={measureTool} onPick={setMeasureTool} />;
+
   railedNow.on = railed;
   const layer = ready ? (
     <Railed.Provider value={railedAs}>
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-others">
         {othersSaid}
       </div>
-      {ruling && canRule && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measurable.map((s) => ({ id: s.id, box: s.box, grid: s.scene.grid as Grid }))} mine={mine} setMine={setMine} onDone={toggleRuler} />}
+      {ruling && canRule && measureTool === "ruler" && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measuredScenes} mine={mine} setMine={setMine} onDone={toggleRuler} measure={measure} />}
+      {areas.layer(ruling && canRule && measureTool === "area", toggleRuler, measure)}
       <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
       <div className="board-scene-badges" ref={badges}>
         {scenes.map((s) => (

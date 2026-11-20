@@ -13,6 +13,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { Overlay } from "./cards";
 import { isFogItem } from "./fog";
+import { isArea } from "./area";
 import { isNode, type El } from "./model";
 
 /** A box drawn over Excalidraw's canvas that is no card (a player's map
@@ -88,7 +89,7 @@ export function useOverlays(
           // A fog stroke (an invisible item) is never drawn: in the picture
           // it only widened the box — six copies over a scene's cards, drawn
           // in the wrong place on a phone (the real-server QA, M7).
-          if (o.type === "embeddable" || o.type === "iframe" || o.type === "frame" || o.type === "magicframe" || isFogItem(o)) continue;
+          if (o.type === "embeddable" || o.type === "iframe" || o.type === "frame" || o.type === "magicframe" || isFogItem(o) || isArea(o)) continue;
           const [ox0, oy0, ox1, oy1] = bounds[j]!;
           if (ox1 < cx0 || ox0 > cx1 || oy1 < cy0 || oy0 > cy1) continue;
           above.push(o);
@@ -103,7 +104,7 @@ export function useOverlays(
       // all of it, in the board's order — her own strokes on the map.
       for (const b of boxes?.current ?? []) {
         const above = els.filter((o, j) => {
-          if (o.type === "embeddable" || o.type === "iframe" || o.type === "frame" || o.type === "magicframe" || isFogItem(o)) return false;
+          if (o.type === "embeddable" || o.type === "iframe" || o.type === "frame" || o.type === "magicframe" || isFogItem(o) || isArea(o)) return false;
           const [ox0, oy0, ox1, oy1] = bounds[j]!;
           return !(ox1 < b.x || ox0 > b.x + b.w || oy1 < b.y || oy0 > b.y + b.h);
         });

@@ -11,6 +11,7 @@
 // version of it is ever sent without the flag.
 
 import { isFogItem } from "./fog";
+import { isArea } from "./area";
 import { flagged } from "./maps";
 import { type CanvasNode, type El, isSecret } from "./model";
 
@@ -42,7 +43,8 @@ export function isHidden(e: El): boolean {
  *  fog item (ADR 0121 T11a′: never served whatever it holds, and never
  *  counted among what the game master hid). */
 export function canHide(e: El): boolean {
-  return !e.isDeleted && e.type !== "frame" && !isFogItem(e);
+  // Nor an area (ADR 0121 item 3): a marker for the whole table, deleted, never hidden.
+  return !e.isDeleted && e.type !== "frame" && !isFogItem(e) && !isArea(e);
 }
 
 /** The element's `customData` with the flag set or taken off; every other

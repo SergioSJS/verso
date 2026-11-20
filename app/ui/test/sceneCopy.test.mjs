@@ -358,3 +358,40 @@ describe("an import's ids are its own", () => {
     assert.deepEqual(scene.verso.scene.walls, doc.nodes[0].verso.scene.walls, "the walls' own ids kept");
   });
 });
+
+describe("a scene's areas go with it (ADR 0121 item 3)", () => {
+  const area = (id, of, who) => ({ id, type: "rectangle", x: 50, y: 50, width: 100, height: 100, locked: true, opacity: 0, frameId: of, customData: { verso: { by: "acc-ana", area: { of, shape: "circle", at: [100, 100], size: 1, who } } } });
+
+  test("a duplicate on its board: each area of the original made again, pointed at the copy, no author carried", () => {
+    const prev = [...board(), area("ar1", "wb-scene", "Ana")];
+    const r = sc.fixDuplicates({ ...duplicate(prev, ["wb-scene", "wb-map"], 10, 10), newId, random: seq() });
+    const areas = r.fresh.filter((e) => e.customData.verso.area);
+    assert.equal(areas.length, 1);
+    const a = areas[0];
+    assert.equal(a.customData.verso.area.of, "wb-scene-copy");
+    assert.deepEqual(a.customData.verso.area.at, [100, 100]);
+    assert.equal(a.frameId, "wb-scene-copy");
+    assert.equal(a.customData.verso.by, undefined);
+    assert.equal(a.customData.verso.area.who, undefined);
+    assert.equal(byId(r.elements, "ar1"), byId(prev, "ar1"), "the original's untouched");
+  });
+
+  test("pasted with its scene: pointed at the copy; alone: refused", () => {
+    const prev = [...board(), area("ar1", "wb-scene", "Ana")];
+    const withIt = sc.fixDuplicates({ ...duplicate(prev, ["wb-scene", "wb-map", "ar1"], 10, 10), newId, random: seq() });
+    const copied = byId(withIt.elements, "ar1-copy");
+    assert.equal(copied.customData.verso.area.of, "wb-scene-copy");
+    assert.equal(copied.customData.verso.by, undefined);
+    assert.equal(withIt.fresh.filter((e) => e.customData.verso.area).length, 0, "not made twice");
+    const alone = sc.fixDuplicates({ ...duplicate(prev, ["ar1"], 10, 10), newId, random: seq() });
+    assert.equal(byId(alone.elements, "ar1-copy"), undefined);
+    assert.equal(alone.said.refused, 1);
+  });
+
+  test("the clipboard carries a copied scene's areas", () => {
+    const b = [...board(), area("ar1", "wb-scene", "Ana"), area("ar2", "torre", "Bia")];
+    const json = JSON.stringify({ type: sc.CLIPBOARD, elements: [byId(b, "wb-scene")] });
+    const ids = JSON.parse(sc.carryFog(json, b)).elements.map((e) => e.id);
+    assert.ok(ids.includes("ar1") && !ids.includes("ar2"));
+  });
+});

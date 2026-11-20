@@ -31,6 +31,31 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-ruler { position: absolute; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; outline: none; }
 .board-ruler:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
 
+/* ---------- Area templates (ADR 0121 item 3, amended 2026-11-20) ----------
+   The layer that places, picks and moves areas while the tool is on (the
+   areas themselves are drawn on the scene's canvas, over the fog); the tip
+   naming who placed the area under the pointer; the settings (origin,
+   size, width, opening, colour), a pop-out of the sub-rail or the bar's
+   own controls. Buttons 44 px for a finger. */
+.board-area { position: absolute; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; outline: none; }
+.board-area:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
+.excalidraw.is-space .board-area { cursor: grab; }
+.excalidraw.is-panning .board-area { cursor: grabbing; }
+.board-area-tip { position: absolute; z-index: 2; padding: .2rem .5rem; border-radius: 6px; background: var(--ink); color: var(--paper); font: 600 .78rem var(--ui); white-space: nowrap; pointer-events: none; }
+.board-area-settings { display: flex; flex-direction: column; gap: .35rem; padding: .2rem .25rem; color: var(--ink); font: .8rem var(--ui); }
+.board-edit-bar .board-area-settings { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.board-area-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.board-area-label { min-width: 4.5rem; color: var(--ink-2); font-size: .75rem; }
+.board-area-chip, .board-area-step, .board-area-clear { min-height: 32px; padding: 0 .55rem; border: 1px solid var(--hair); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.board-area-chip[aria-checked="true"] { border-color: var(--seal); color: var(--seal); font-weight: 650; box-shadow: inset 0 0 0 1px var(--seal); }
+.board-area-step { min-width: 32px; padding: 0; font-weight: 650; }
+.board-area-value { min-width: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; font-weight: 650; }
+.board-area-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--hair); }
+.board-area-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--seal); }
+.board-area-clear { align-self: flex-start; }
+.board-area-clear:disabled { opacity: .55; }
+@media (pointer: coarse) { .board-area-chip, .board-area-step, .board-area-clear { min-height: 44px; } .board-area-step { min-width: 44px; } .board-area-swatch { width: 36px; height: 36px; } }
+
 /* ---------- Hidden from the players (ADR 0121 step T5) ----------
    A drawn element the players do not receive: a dashed outline and a lock
    at its corner (not colour alone); and the bar that asks before everything

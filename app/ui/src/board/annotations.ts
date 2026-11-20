@@ -20,6 +20,7 @@
 import { type El, nodeData } from "./model";
 import type { BoardRoomLink } from "./types";
 import { type Box, type Scene, sceneOf } from "./scene";
+import { isArea } from "./area";
 
 /** The key the server stamps an annotation's author under. */
 export const AUTHOR = "by";
@@ -61,7 +62,8 @@ export function annotationsIn(els: readonly El[], id: string, box: Box): string[
   const live = els.filter((e) => !e.isDeleted);
   const ids = new Set<string>();
   for (const e of live) {
-    if (authorOf(e) === null) continue;
+    // An area is no annotation (ADR 0121 item 3): its own tool deletes it.
+    if (authorOf(e) === null || isArea(e)) continue;
     if (e.frameId === id || meets({ x: e.x, y: e.y, width: e.width, height: e.height }, box)) ids.add(e.id);
   }
   for (const e of live) {
@@ -111,6 +113,29 @@ const inOne = (e: El, open: readonly { id: string; box: Box }[]): boolean =>
  *  takes the room's version again. */
 export function readerSends(e: El, was: El | undefined, open: readonly { id: string; box: Box }[]): boolean {
   return isAnnotationKind(e) && inOne(e, open) && (!was || inOne(was, open));
+}
+
+/** Whether the window of one who only sees the board sends its change of
+ *  the area `e` (ADR 0121 item 3, answer 1: she places areas too, in any
+ *  scene, whatever the annotation switch): an area lying in a scene, of an
+ *  element new or an area already. The room judges whose it is. */
+export function readerSendsArea(e: El, was: El | undefined, scenes: readonly { id: string; box: Box }[]): boolean {
+  return isArea(e) && inOne(e, scenes) && (!was || isArea(was));
+}
+
+/** Whether one who only sees the board places areas now (some scene is on
+ *  the board): the room is told the scenes, so that her window sends her
+ *  areas there (`readerSendsArea`). */
+export function readerAreas(room: BoardRoomLink | null | undefined, reads: boolean, els: readonly El[]): boolean {
+  const all: { id: string; box: Box }[] = [];
+  if (reads && room?.reader === true) {
+    for (const e of els) {
+      if (e.isDeleted || e.type !== "frame" || !sceneOf(nodeData(e))) continue;
+      all.push({ id: e.id, box: { x: e.x, y: e.y, width: e.width, height: e.height } });
+    }
+  }
+  room?.areasIn?.(all);
+  return all.length > 0;
 }
 
 /** Whether one who only sees the board (`room.reader`; `reads`: her board
