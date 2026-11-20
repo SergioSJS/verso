@@ -36,10 +36,16 @@ function ringsRound(page, face) {
     const look = (el, pseudo, r, scale) => {
       const cs = getComputedStyle(el, pseudo);
       if (pseudo && (cs.content === "none" || cs.content === "normal")) return;
+      // A pseudo-element's own scale (the ring is laid out in the screen's
+      // pixels and scaled back, token.css).
+      const m = pseudo && cs.transform.startsWith("matrix(") ? parseFloat(cs.transform.slice(7)) : 1;
+      if (Number.isFinite(m) && m > 0) scale *= m;
       if (cs.display === "none" || cs.visibility !== "visible" || Number(cs.opacity) === 0) return;
       const near = Math.abs(r.left + r.width / 2 - cx) < t.width * 0.2 && Math.abs(r.top + r.height / 2 - cy) < t.height * 0.2;
       const sized = r.width > t.width * 0.8 && r.width < t.width * 1.8;
       if (!near || !sized) return;
+      // The selected token's square box (token.css) is no ring.
+      if (parseFloat(cs.borderTopLeftRadius) === 0 && pseudo === "::before") return;
       const what = [];
       if (cs.borderTopStyle !== "none" && px(cs.borderTopWidth) > 0) what.push(["border", px(cs.borderTopWidth) * scale]);
       if (cs.outlineStyle !== "none" && px(cs.outlineWidth) > 0) what.push(["outline", px(cs.outlineWidth) * scale]);
@@ -234,14 +240,19 @@ test.describe("the face carries no text; the plate is the name and the bar", () 
 });
 
 // The gate of 2026-11-19 (B1): the ring was an inset shadow of the token
-// itself, painted UNDER its picture: a selected token with a portrait
-// looked like an unselected one, and the gold rim one saw was the
-// portrait's own. The suite read the computed shadow and passed. Here the
-// PAINTED pixels are read, on the rim of a token with a picture (a flat
-// blue), on the board and in Jogar, at about 50, 300 and 1800 %: just
-// inside the rim the ring's colour (the accent when selected), and a few
-// pixels further in the picture again (the ring about 2.5 px, selected
-// about 4, never scaled with the map).
+// itself, painted UNDER its picture: a token with a portrait showed no ring
+// and no selection, and the gold rim one saw was the portrait's own. The
+// suite read the computed shadow and passed. Then the maintainer's rule of
+// the same day: a selected token is marked as Foundry marks a controlled
+// one, a SQUARE box round its cell in the theme's accent (ADR 0109: "pode
+// ser alguma cor padrão do tema"), the ring staying its thin neutral frame.
+// Here the PAINTED pixels are read, on a token with a picture (a flat
+// blue), on the board and in Jogar, at about 50, 300 and 1800 %, in two
+// themes (the default palette light, Ardósia dark): just inside the rim
+// the ring's neutral colour, selected or not, a few pixels further in the
+// picture again (the ring about 2.5 px); at the cell's edge, beside a
+// corner, the box in THAT theme's accent when selected, none when not, and
+// a few pixels further in no accent (about 2.5 px, never scaled).
 const BLUE = [43, 74, 122];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -264,7 +275,7 @@ async function painted(page, points) {
   );
 }
 
-/** The accent (`--seal`) as painted: resolved through a canvas. */
+/** The theme's accent (`--seal`) as painted: resolved through a canvas. */
 const accent = (page) =>
   page.evaluate(() => {
     const probe = document.createElement("span");
@@ -278,33 +289,57 @@ const accent = (page) =>
     return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
   });
 
-/** The token's rim, read along its diagonal (down and to the right of its
- *  centre: no plate, badge or button of the HUD lies inside its box): the
- *  colour 1.5 px inside the rim and `inner` px inside. */
-async function rim(page, face, inner) {
+/** A theme: the palette (none: the default) and light or dark. */
+const theme = (page, palette, dark) =>
+  page.evaluate(
+    ([palette, dark]) => {
+      const r = document.documentElement;
+      if (palette) r.dataset.palette = palette;
+      else delete r.dataset.palette;
+      r.dataset.theme = dark ? "dark" : "light";
+    },
+    [palette, dark],
+  );
+
+/** What is painted round the token whose face is `face`, its cell `cell`
+ *  (page px): along the face's diagonal (down and right of its centre: no
+ *  plate, badge or button lies inside its box) 1.5 px inside the rim and
+ *  5 px in; beside the cell's top left corner (a fifth down its left
+ *  side, off the round face) across the box's width at the cell's edge,
+ *  and 6 px in. */
+async function look(page, face, cell, seal) {
   const b = await page.locator(face).boundingBox();
   const r = b.width / 2;
-  const at = (d) => [b.x + r + (r - d) * Math.SQRT1_2, b.y + r + (r - d) * Math.SQRT1_2];
-  const [edge, deep] = await painted(page, [at(1.5), at(inner)]);
-  return { edge, deep, side: b.width };
+  const diag = (d) => [b.x + r + (r - d) * Math.SQRT1_2, b.y + r + (r - d) * Math.SQRT1_2];
+  const y = cell.y + cell.h * 0.2;
+  // The box read across its width at the cell's edge (0.3, 1.2 and 2.1 px
+  // in; a pixel's rounding of the card's place at 1800 %): its colour the
+  // one nearest the accent, by the caller.
+  const [edge, deep, inside, ...across] = await painted(page, [diag(1.5), diag(5), [cell.x + 6, y], [cell.x + 0.3, y], [cell.x + 1.2, y], [cell.x + 2.1, y]]);
+  const box = across.reduce((a, b) => (dist(b, seal) < dist(a, seal) ? b : a));
+  // How far the ring's sample lies from the cell's edge: on a token a few
+  // pixels wide the box round the cell reaches the ring there.
+  const [ex, ey] = diag(1.5);
+  const clear = Math.min(ex - cell.x, ey - cell.y, cell.x + cell.w - ex, cell.y + cell.h - ey);
+  return { edge, deep, box, inside, side: b.width, clear };
 }
 
-const ringPainted = async (page, face, selected, seal, where) => {
-  const { edge, deep, side } = await rim(page, face, selected ? 6.5 : 5);
+const marked = async (page, face, cell, selected, seal, where) => {
+  const { edge, deep, box, inside, side, clear } = await look(page, face, cell, seal);
   const at = `${where}, ${selected ? "selected" : "not selected"}, the token ${side.toFixed(0)} px`;
   expect.soft(dist(deep, BLUE), `${at}: inside the ring the picture (${deep})`).toBeLessThan(40);
-  if (selected) expect.soft(dist(edge, seal), `${at}: the rim painted in the accent ${seal} (${edge})`).toBeLessThan(60);
-  else {
-    expect.soft(dist(edge, BLUE), `${at}: the rim painted over the picture (${edge})`).toBeGreaterThan(60);
-    expect.soft(dist(edge, seal), `${at}: the rim not in the accent (${edge})`).toBeGreaterThan(60);
-  }
+  expect.soft(dist(edge, BLUE), `${at}: the ring painted over the picture (${edge})`).toBeGreaterThan(60);
+  if (!selected || clear > 4) expect.soft(dist(edge, seal), `${at}: the ring neutral, not the accent (${edge})`).toBeGreaterThan(60);
+  if (selected) expect.soft(dist(box, seal), `${at}: the square box in the theme's accent ${seal} (${box})`).toBeLessThan(60);
+  else expect.soft(dist(box, seal), `${at}: no box (${box})`).toBeGreaterThan(60);
+  expect.soft(dist(inside, seal), `${at}: the box no wider than a few px (${inside})`).toBeGreaterThan(60);
 };
 
-test.describe("the ring is painted over the token's picture", () => {
+test.describe("a token's ring over its picture, and its square box when selected, in the theme's accent", () => {
   test.beforeEach(async ({}, info) => {
     test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
   });
-  test("on the board and in Jogar, at 50, 300 and 1800 %, selected and not", async ({ app, page }, info) => {
+  test("on the board and in Jogar, at 50, 300 and 1800 %, selected and not, light and dark", async ({ app, page }, info) => {
     if (OUT) mkdirSync(OUT, { recursive: true });
     const grid = 32;
     await app.open("");
@@ -324,30 +359,52 @@ test.describe("the ring is painted over the token's picture", () => {
     await app.quickOpen("Pantano");
     await app.boardReady();
     await app.settledView();
-    const seal = await accent(page);
-    expect(dist(seal, BLUE), "the accent is told apart from the picture").toBeGreaterThan(100);
     const face = '.board-card-slot[data-card="ana"] [data-testid="board-token"]';
-    for (const z of [0.5, 3, 18]) {
-      for (const selected of [false, true]) {
-        await page.evaluate(
-          ([z, x, y, selected]) => {
-            const a = window.__VERSO_TEST__.board;
-            const s = a.getAppState();
-            a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / (2 * z) - x, scrollY: s.height / (2 * z) - y, selectedElementIds: selected ? { ana: true } : {} } });
-          },
-          [z, grid * 12.5, grid * 9.5, selected],
-        );
-        await page.waitForTimeout(700);
-        await expect(page.locator(`${face} .board-token-picture`)).toBeVisible();
-        await ringPainted(page, face, selected, seal, `board at ${z * 100} %`);
-        if (OUT) {
-          const b = await page.locator(face).boundingBox();
-          const w = Math.min(b.width + 120, 600);
-          await page.screenshot({ path: `${OUT}/rim-${PHASE}-${info.project.name}-board-${z * 100}-${selected ? "sel" : "unsel"}.png`, clip: { x: Math.max(0, b.x + b.width - w + 60), y: Math.max(0, b.y + b.height - w + 60), width: w, height: w } });
+    /** The token's cell on the page, from the board's element. */
+    const cellOnBoard = () =>
+      page.evaluate(() => {
+        const a = window.__VERSO_TEST__.board;
+        const s = a.getAppState();
+        const e = a.getSceneElements().find((x) => x.id === "ana");
+        const z = s.zoom.value;
+        return { x: (e.x + s.scrollX) * z + s.offsetLeft, y: (e.y + s.scrollY) * z + s.offsetTop, w: e.width * z, h: e.height * z };
+      });
+    const themes = [
+      ["", false, "light"],
+      ["slate", true, "slate-dark"],
+    ];
+    const seals = [];
+    for (const [palette, dark, name] of themes) {
+      await theme(page, palette, dark);
+      await page.waitForTimeout(200);
+      const seal = await accent(page);
+      seals.push(seal);
+      expect(dist(seal, BLUE), `${name}: the accent is told apart from the picture`).toBeGreaterThan(60);
+      for (const z of [0.5, 3, 18]) {
+        for (const selected of [false, true]) {
+          await page.evaluate(
+            ([z, x, y, selected]) => {
+              const a = window.__VERSO_TEST__.board;
+              const s = a.getAppState();
+              a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / (2 * z) - x, scrollY: s.height / (2 * z) - y, selectedElementIds: selected ? { ana: true } : {} } });
+            },
+            [z, grid * 12.5, grid * 9.5, selected],
+          );
+          await page.waitForTimeout(700);
+          await expect(page.locator(`${face} .board-token-picture`)).toBeVisible();
+          await marked(page, face, await cellOnBoard(), selected, seal, `${name}, board at ${z * 100} %`);
+          if (OUT) {
+            const b = await page.locator(face).boundingBox();
+            const w = Math.min(b.width + 120, 600);
+            await page.screenshot({ path: `${OUT}/box-${info.project.name}-${name}-board-${z * 100}-${selected ? "sel" : "unsel"}.png`, clip: { x: Math.max(0, b.x - 60), y: Math.max(0, b.y - 60), width: w, height: w } });
+          }
         }
       }
+      // On the board, a selected token has no second box (Excalidraw's own, hidden).
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".excalidraw")).getPropertyValue("--color-selection").trim())).toBe("transparent");
     }
-    // Jogar: opened, then zoomed about the token by Ctrl and the wheel (a pinch) to each zoom.
+    expect(dist(seals[0], seals[1]), `the two themes' accents differ (${seals[0]} / ${seals[1]})`).toBeGreaterThan(60);
+    // Jogar: zoomed about the token by Ctrl and the wheel (a pinch) to each zoom.
     await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: {} } }));
     await page.getByTestId("board-scene-bar-play").click();
     const stage = page.getByTestId("board-play-stage");
@@ -371,19 +428,25 @@ test.describe("the ring is painted over the token's picture", () => {
       }
       return Number(await stage.getAttribute("data-zoom"));
     };
-    for (const target of [0.5, 3, 18]) {
-      const z = await zoomTo(target);
-      expect(Math.abs(Math.log(z / target)), `Jogar reaches ${target * 100} % (at ${(z * 100).toFixed(0)} %)`).toBeLessThan(0.06);
-      for (const selected of [false, true]) {
-        if (selected) await tok.focus();
-        else if ((await tok.getAttribute("aria-pressed")) === "true") await page.keyboard.press("Escape");
-        await page.waitForTimeout(500);
-        await expect(tok).toHaveAttribute("aria-pressed", selected ? "true" : "false");
-        await ringPainted(page, pface, selected, seal, `Jogar at ${target * 100} %`);
-        if (OUT) {
-          const b = await page.locator(pface).boundingBox();
-          const w = Math.min(b.width + 120, 600);
-          await page.screenshot({ path: `${OUT}/rim-${PHASE}-${info.project.name}-jogar-${target * 100}-${selected ? "sel" : "unsel"}.png`, clip: { x: Math.max(0, b.x + b.width - w + 60), y: Math.max(0, b.y + b.height - w + 60), width: w, height: w } });
+    for (const [palette, dark, name] of themes) {
+      await theme(page, palette, dark);
+      await page.waitForTimeout(200);
+      const seal = await accent(page);
+      for (const target of [0.5, 3, 18]) {
+        const z = await zoomTo(target);
+        expect(Math.abs(Math.log(z / target)), `Jogar reaches ${target * 100} % (at ${(z * 100).toFixed(0)} %)`).toBeLessThan(0.06);
+        for (const selected of [false, true]) {
+          if (selected) await tok.focus();
+          else if ((await tok.getAttribute("aria-pressed")) === "true") await page.keyboard.press("Escape");
+          await page.waitForTimeout(500);
+          await expect(tok).toHaveAttribute("aria-pressed", selected ? "true" : "false");
+          const tb = await tok.boundingBox();
+          await marked(page, pface, { x: tb.x, y: tb.y, w: tb.width, h: tb.height }, selected, seal, `${name}, Jogar at ${target * 100} %`);
+          if (OUT) {
+            const b = await page.locator(pface).boundingBox();
+            const w = Math.min(b.width + 120, 600);
+            await page.screenshot({ path: `${OUT}/box-${info.project.name}-${name}-jogar-${target * 100}-${selected ? "sel" : "unsel"}.png`, clip: { x: Math.max(0, b.x - 60), y: Math.max(0, b.y - 60), width: w, height: w } });
+          }
         }
       }
     }

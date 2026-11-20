@@ -97,7 +97,8 @@ test.describe("A: a token hidden from the players", () => {
     await expect(hidden).toHaveAttribute("aria-label", /escondido dos jogadores/);
     // Not by colour alone: the eye-slash badge, a shape, alone; no dashed
     // ring and the face not dimmed (one ring round a token, 2026-11-19).
-    expect(await hidden.evaluate((e) => getComputedStyle(e, "::after").content)).toMatch(/^(none|normal)$/);
+    // (Its ::after is its one ring since the gate of 2026-11-19: never dashed.)
+    expect(await hidden.evaluate((e) => [getComputedStyle(e, "::after").borderTopStyle, getComputedStyle(e, "::after").outlineStyle].includes("dashed"))).toBe(false);
     expect(await hidden.locator(":is(.board-token-picture, .board-token-initials)").first().evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
     const shown = page.locator('[data-testid="board-token"][data-token="t1"]');
     await expect(shown.getByTestId("board-token-hidden")).toHaveCount(0);

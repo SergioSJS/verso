@@ -82,6 +82,7 @@ import {
   type Crop,
   type El
 } from "./model";
+import { isToken } from "./token";
 import { type BoardState, remeasureTargets, remoteScene, stateOver } from "./roomModel";
 import { relationKeyOk } from "./relation";
 import { InsertMenu, TopRightTools } from "./tools";
@@ -156,6 +157,8 @@ function Board({
   /** A font came in while a text was being typed or drawn (`remeasure`). */
   const remeasureLater = useRef(false);
   const container = useRef<HTMLDivElement>(null);
+  /** Whether the selection is of tokens alone (Excalidraw's box hidden). */
+  const tokensOnly = useRef(false);
   const [dark, setDark] = useState(host.dark());
   const [showOutline, setShowOutline] = useState(false);
   const [annotations, setAnnotations] = useState(false);
@@ -727,6 +730,20 @@ function Board({
       const entered = guardRef.current.onChange(state);
       setActive((was) => (was === entered ? was : entered));
       const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
+      // A selection of tokens alone is marked by their square boxes
+      // (token.css, decided 2026-11-19): Excalidraw's own box is not drawn
+      // round it. Set here, in the commit, before its canvas is drawn in
+      // that commit's effects.
+      const onlyTokens = ids.length > 0 && ids.every((id) => {
+        const e = cardById.current.get(id);
+        return e !== undefined && isToken(nodeData(e));
+      });
+      if (onlyTokens !== tokensOnly.current) {
+        tokensOnly.current = onlyTokens;
+        const root = container.current?.querySelector<HTMLElement>(".excalidraw");
+        if (onlyTokens) root?.style.setProperty("--color-selection", "transparent");
+        else root?.style.removeProperty("--color-selection");
+      }
       setSelected((was) => {
         if (was.length === ids.length && was.every((v, i) => v === ids[i])) return was;
         host.room?.selected(ids);

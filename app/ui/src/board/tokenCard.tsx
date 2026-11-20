@@ -82,7 +82,7 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
   return { ts, token, note, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
 }
 
-function TokenCardOf({ id, node, host, tick, label, players, shared, selected = false }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean; shared?: boolean; /** Selected: its one ring thicker, in the accent (token.css). */ selected?: boolean }): JSX.Element {
+function TokenCardOf({ id, node, host, tick, label, players, shared, selected = false }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean; shared?: boolean; /** Selected: a square box round its cell, in the theme's accent (token.css). */ selected?: boolean }): JSX.Element {
   // The face: the picture, or the initials when there is none, and the
   // eye-slash badge; the name and the bars are the plate's, under the
   // token at one size on the screen (tokenPlate.tsx, playTokens.tsx), never

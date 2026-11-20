@@ -766,7 +766,9 @@ export function CardLayer({
           const inset = bare ? -(sw / 2 + 1) : sw / 2;
           const w = Math.max(1, e.width - 2 * inset);
           const h = Math.max(1, e.height - 2 * inset);
-          const r = token ? Math.min(w, h) / 2 : bare ? 0 : Math.max(0, Math.min(cornerRadius(e) - inset, w / 2, h / 2));
+          // A token draws itself round (token.css): its slot is not cut
+          // round, so its selected square box round its cell is seen whole.
+          const r = token || bare ? 0 : Math.max(0, Math.min(cornerRadius(e) - inset, w / 2, h / 2));
           // A picture alone is laid out at its element's own box, whatever
           // the cover round it (2026-11-18: a map stretched over the stroke's
           // cover sat a unit and a half off its walls and grid, 30 px at a
@@ -792,7 +794,9 @@ export function CardLayer({
           // view's smallest font made its name and value cover it).
           const box = (
             token
-              ? faceStyle(w, h, z)
+              ? // The token's own cell inside its face (it covers the stroke
+                // round it): where its selected box is drawn (token.css).
+                { ...faceStyle(w, h, z), "--cell-in-x": -inset / w, "--cell-in-y": -inset / h }
               : flat
               ? { width: `${w * z}px`, height: `${h * z}px`, "--pic-pad": `${pad * z}px` }
               : {
