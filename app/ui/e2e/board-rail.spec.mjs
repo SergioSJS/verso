@@ -714,20 +714,33 @@ test("@layout the rail's Grade… opens the grid aligner: the rail steps aside, 
   // The rail and the sub-rail out of the strip's way, at every size.
   await expect(rail).toBeHidden();
   await expect(page.getByTestId("board-rail-sub")).toBeHidden();
-  // Its keys: a nudge, the cell one larger, and a mode's letter that
-  // changes no mode and leaves the strip open.
+  // Its keys: a nudge, and a mode's letter that changes no mode and leaves
+  // the strip open.
   await page.getByTestId("board-grid-align").focus();
   await page.keyboard.press("Shift+ArrowRight");
-  await page.keyboard.press("Shift+Equal");
   await page.keyboard.press("p");
   await page.keyboard.press("m");
   await expect(strip).toBeVisible();
-  await expect.poll(async () => Number(await page.getByTestId("board-grid-cell").inputValue())).toBeCloseTo(71, 0);
   await page.getByTestId("board-grid-done").click();
   await expect(strip).toBeHidden();
   const grid = async () => JSON.parse(await app.file("Mundo/Cena.canvas")).nodes.find((n) => n.id === "cena").verso.scene.grid;
-  await expect.poll(async () => (await grid()).size, { timeout: 8000 }).toBeCloseTo(71, 0);
-  expect((await grid()).origin[0]).not.toBe(0);
+  await expect.poll(async () => (await grid()).origin[0], { timeout: 8000 }).toBeCloseTo(10, 0);
+  expect((await grid()).size).toBe(70);
+  await expect(rail).toBeVisible();
+  // Again: + makes the cell one larger (Tokens mode kept every single
+  // character from the board); Esc writes nothing.
+  const before = await app.file("Mundo/Cena.canvas");
+  await page.getByTestId("board-scene-bar-more").first().click();
+  await page.getByTestId("board-scene-bar-settings").click();
+  await expect(strip).toBeVisible();
+  await expect(rail).toBeHidden();
+  await page.getByTestId("board-grid-align").focus();
+  await page.keyboard.press("Shift+Equal");
+  await expect.poll(async () => Number(await page.getByTestId("board-grid-cell").inputValue())).toBeCloseTo(71, 0);
+  await page.keyboard.press("Escape");
+  await expect(strip).toBeHidden();
+  await page.waitForTimeout(600);
+  expect(await app.file("Mundo/Cena.canvas")).toBe(before);
   // The rail back, in the mode it had.
   await expect(rail).toBeVisible();
   expect(await pressed(page)).toBe("tokens");
