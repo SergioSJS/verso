@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido:** quando o Chaveiro do Mac recusa guardar uma senha ou a chave deste aparelho (o pedido recusado, ou trancado), o Verso diz para permitir ali ou no Acesso às Chaves; antes dava o conselho do Linux de instalar o GNOME Keyring ou o KWallet. No Windows, nomeia o Gerenciador de Credenciais.
 - **Corrigido:** uma cena copiada inteira (**⌘C**/**⌘V**, **⌘D**, arrastar com **Alt**, recortar) leva junto os tokens que estão nela e foram postos com **＋ Adicionar token** ou chegaram por um teleporte; antes ficavam para trás.
 - **Corrigido:** um token que se teleporta para outra cena é desenhado sobre o mapa dessa cena no board; ele mantinha o lugar antigo na ordem do board, debaixo do mapa, e só a placa de nome aparecia. Os tokens agora são sempre desenhados acima dos outros cartões, como no Jogar.
 - Com o trilho de modos, uma imagem solta ou colada no board fora do **Desenho** chega sem seleção (sem alças, sem painel de propriedades); arrume-a no **Desenho**. Enquanto a faixa do alinhador da grade está aberta, o painel de propriedades do Excalidraw sai do caminho em vez de ficar debaixo dela.

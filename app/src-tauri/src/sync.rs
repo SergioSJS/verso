@@ -573,7 +573,7 @@ pub(crate) fn problem_of(e: &ContractError, cloud: bool) -> &'static str {
         // A cloud (ADR 0104): the sign-in, the keyring, the service that
         // cannot keep a write safe.
         ErrorKind::Refused if e.message.starts_with("cloud sign-in refused") => "cloud_auth",
-        ErrorKind::Refused if e.message.starts_with("no keyring") => "no_keyring",
+        ErrorKind::Refused if e.message.starts_with(crate::secrets::NO_KEYRING) => "no_keyring",
         ErrorKind::Refused if cloud => "cloud_refused",
         ErrorKind::Refused if e.message.contains(crate::compat::BEHIND) => "version",
         ErrorKind::Refused => "signed_out",
