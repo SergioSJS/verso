@@ -52,7 +52,6 @@ import { type Overlay, type View } from "./cards";
 import { type OverBox } from "./overlays";
 import { type BarTool } from "./barModel";
 import { navThrough } from "./boardNav";
-import { fading } from "./visionDraw";
 import { useOneTool } from "./useOneTool";
 import { Railed, railedNow } from "./railState";
 import { waitFit } from "./waitFit";
@@ -289,8 +288,6 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           b.style.removeProperty("--down");
         }
       }
-      // A sight fading to the new one (visionDraw.ts): drawn again next frame.
-      if (fading()) paint();
     });
   }, [live, host]);
 

@@ -1,7 +1,6 @@
 // The edge of sight drawn straight (sightEdge.ts; the maintainer,
 // 2026-11-18: "essa visão de escada não dá pra ser linha reta?"), and the
-// sight faded with the token's glide (visionDraw.ts `fadeAt`; "o contorno
-// vai na frente, depois o token"):
+// sight drawn at once with the token (visionDraw.ts; no fade, 2026-11-20):
 // - a player's edge runs along chords of her squares in sight: every chord
 //   lies in those squares (a closed region), every pixel of a covered
 //   square and the pixel round it stays solid, explored never lighter, and
@@ -10,7 +9,7 @@
 //   well under the staircase's);
 // - with the window's own sweep (the game master, solo play) the edge lies
 //   on the true line within a pixel;
-// - a fade lands when the last token on its way lands, never before;
+// - a new picture is drawn at once, nothing of the one before mixed in;
 // - the cost, before and after, printed.
 
 import { describe, test } from "node:test";
@@ -203,21 +202,19 @@ describe("the edge along the window's own sweep (game master, solo)", () => {
   });
 });
 
-describe("the sight fades with the token's glide", () => {
-  test("it lands when the last token on its way lands, never before", () => {
-    const t0 = 1000;
-    assert.equal(vd.fadeAt(t0, t0, 0), 0);
-    // Nothing gliding: a glide's own time.
-    assert.ok(vd.fadeAt(t0, t0 + glide.GLIDE_MS - 1, 0) < 1);
-    assert.equal(vd.fadeAt(t0, t0 + glide.GLIDE_MS, 0), 1);
-    // A token lands at t0 + 230: half-way at the middle, whole only then.
-    const until = t0 + 230;
-    assert.ok(Math.abs(vd.fadeAt(t0, t0 + 115, until) - 0.5) < 1e-9);
-    assert.ok(vd.fadeAt(t0, t0 + 200, until) < 1);
-    assert.equal(vd.fadeAt(t0, until, until), 1);
-    // The token's own ease: a glide from rest to rest.
-    assert.equal(glide.ease(0.5), 0.5);
-    assert.ok(glide.ease(0.25) < 0.25);
+describe("the sight lands with the token, at once", () => {
+  // The maintainer, 2026-11-20 (ADR 0124 fork 2): no fade and no glide; a
+  // token's sight comes with the token's drop or key step, in one frame.
+  test("a new picture of the same scene is drawn alone, with nothing of the one before", () => {
+    const calls = [];
+    const canvas = { width: 100, height: 100 };
+    const ctx = { canvas, drawImage: (img) => calls.push(img), set imageSmoothingEnabled(_) {}, set imageSmoothingQuality(_) {} };
+    const a = { id: "before" };
+    const b = { id: "after" };
+    vd.drawMask(ctx, a, 0, 0, 100, 100);
+    vd.drawMask(ctx, b, 0, 0, 100, 100);
+    assert.deepEqual(calls, [a, b]);
+    assert.equal(vd.fading, undefined, "no fade is kept");
   });
 });
 

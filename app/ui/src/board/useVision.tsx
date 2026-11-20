@@ -129,6 +129,13 @@ function openDoors(doors: unknown, scene: string): Map<string, boolean> {
   return out;
 }
 
+/** How long to wait before asking again: nothing when the last ask is
+ *  older than `ms` (one change lands at once), else `ms` (a stream of
+ *  changes asked once they stop). */
+function quietFor(last: { current: number }, ms: number): number {
+  return performance.now() - last.current >= ms ? 0 : ms;
+}
+
 /** The tokens whose sight the players' outline of scene `s` may be made of:
  *  those whose centre lies in it and in no smaller scene with vision (the
  *  core's rule); at a table not those no player sees through (`who: "gm"`),
@@ -240,6 +247,9 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const name = tok && tokData ? (labelsOf((api.current?.getSceneElements() ?? []) as unknown as El[]).own.get(tok.id) || shownName(tokData) || vs.noName) : "";
   const [view, setView] = useState<{ token: string; scene: string; pic: Picture | null; line: ShapeSet | null; ghosts: Ghost[]; why: "blind" | null; sees: Sees | null } | null>(null);
   const viewRef = useRef(view);
+  /** When the token's view and the players' fog were last asked. */
+  const askedView = useRef(-Infinity);
+  const askedPlayers = useRef(-Infinity);
   viewRef.current = view;
   const viewKey = viewing ? `${viewing.token}\n${viewing.scene.id}` : "";
   useEffect(() => {
@@ -251,6 +261,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     let gone = false;
     const { token, scene } = viewing;
     const ask = async (): Promise<void> => {
+      askedView.current = performance.now();
       const r = await look(scene, token);
       if (gone) return;
       const sq = r && r.sight ? await bitsOf(r.sight, r.cols * r.rows) : null;
@@ -283,10 +294,11 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       else if (why === "blind" && (first || viewRef.current?.why !== "blind")) say(vs.blind(name));
       else if (first) setTold(vs.viewOf(name));
     };
-    // A new token at once; the room's changes a moment after they stop (in
-    // solo play the host answers at once: a step's sight lands with the
-    // token, `visionDraw.ts`'s fade).
-    const t = window.setTimeout(() => void ask(), viewRef.current?.token === token ? (solo ? 30 : 300) : 0);
+    // A new token at once; a change at once too (a drop, a key step: the
+    // sight lands with the token, ADR 0124 fork 2, decided 2026-11-20),
+    // and while changes keep coming (a drag's live places) a moment after
+    // they stop, never per pointer move.
+    const t = window.setTimeout(() => void ask(), viewRef.current?.token === token ? quietFor(askedView, solo ? 30 : 300) : 0);
     return () => {
       gone = true;
       window.clearTimeout(t);
@@ -323,6 +335,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     }
     let gone = false;
     const t = window.setTimeout(() => {
+      askedPlayers.current = performance.now();
       void (async () => {
         const pics: Picture[] = [];
         const shapes: ShapeSet[] = [];
@@ -363,7 +376,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         }
         if (!gone) setPlayers({ pics, shapes });
       })();
-    }, 300);
+    }, quietFor(askedPlayers, 300));
     return () => {
       gone = true;
       window.clearTimeout(t);
@@ -504,7 +517,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
       ctx.beginPath();
       ctx.rect(sx(p.box.x), sy(p.box.y), p.box.width * z, p.box.height * z);
       ctx.clip();
-      drawMask(ctx, p.image, sx(p.box.x), sy(p.box.y), p.cols * p.step * z, p.rows * p.step * z, `vision:${p.box.x},${p.box.y}`);
+      drawMask(ctx, p.image, sx(p.box.x), sy(p.box.y), p.cols * p.step * z, p.rows * p.step * z);
       ctx.restore();
     }
     painter(ctx, shapesRef.current, v, dpr);

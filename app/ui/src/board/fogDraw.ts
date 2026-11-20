@@ -232,7 +232,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
       ctx.fillRect(sx(b.x), sy(b.y), b.width * z, b.height * z);
     } else {
       const q = s.squares;
-      drawMask(ctx, q.image, sx(b.x), sy(b.y), q.cols * q.step * z, q.rows * q.step * z, `fog:${b.x},${b.y}`);
+      drawMask(ctx, q.image, sx(b.x), sy(b.y), q.cols * q.step * z, q.rows * q.step * z);
     }
     // Her own tokens: hers to see wherever they stand.
     // Round, as a token is drawn: a square hole showed the board's paper in

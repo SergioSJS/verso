@@ -39,6 +39,7 @@ import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { answered } from "./glide";
+import { type ModeId, stepKey } from "./railModel";
 import { type Asked, releases } from "./moveAsked";
 import { type El, nodeData } from "./model";
 import { lessMaps } from "./pressHit";
@@ -605,6 +606,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // Several tokens and nothing else: the group steps a cell (the triage
       // of 2026-11-19); with anything else selected, Excalidraw's nudge.
       if (ids.length > 1) {
+        if (!stepKey(e, el.querySelector<HTMLElement>(".excalidraw")?.dataset["railMode"] as ModeId | undefined)) return;
         const toks = ids.map((id) => all.find((x) => x.id === id));
         if (!toks.every((t) => t !== undefined && movableRef.current(t))) return;
         if (groupRef.current(ids, e.key, e.shiftKey)) {
@@ -619,7 +621,11 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // In the rail's Tokens mode a key is judged as a drop is there (Jogar's
       // rule, ADR 0124 item 6: the walls stop it, a teleport point carries
       // it); in Desenho the game master's is free, as before.
-      const judged = el.querySelector<HTMLElement>(".excalidraw")?.dataset["railMode"] === "tokens";
+      const mode = el.querySelector<HTMLElement>(".excalidraw")?.dataset["railMode"] as ModeId | undefined;
+      const judged = mode === "tokens";
+      // W A S D as the arrows outside Desenho; Desenho's letters are
+      // Excalidraw's (the maintainer, 2026-11-20).
+      if (!stepKey(e, mode)) return;
       if (stepRef.current(tok.id, e.key, e.shiftKey, judged)) {
         e.preventDefault();
         e.stopPropagation();

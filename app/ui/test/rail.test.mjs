@@ -142,6 +142,27 @@ describe("the rail's keys", () => {
       }
     }
   });
+  test("W A S D step a selected token as the arrows do, in Tokens (and every mode but Desenho); Desenho keeps Excalidraw's letters (decided 2026-11-20)", () => {
+    // The step letters are no mode's, nor the ping's, Meu token's or the sheet's.
+    const taken = [...Object.values(m.MODE_KEYS), m.PING_KEY, m.MINE_KEY];
+    for (const l of m.STEP_LETTERS) assert.ok(!taken.includes(l), `${l} is the rail's`);
+    // C is the sheet: never a step (a hex grid's south-east is S or D with Shift).
+    assert.ok(!m.STEP_LETTERS.includes(m.SHEET_KEY));
+    for (const k of ["w", "a", "s", "d", "W"]) {
+      assert.equal(m.stepKey(key(k), "tokens"), true, k);
+      assert.equal(m.boardKey(key(k), "tokens", true), "pass", k);
+      assert.equal(m.stepKey(key(k), "draw"), false, `${k} is Excalidraw's in Desenho`);
+    }
+    // A hex grid's slanted neighbours pass to the token too.
+    for (const k of ["q", "e", "z"]) assert.equal(m.boardKey(key(k), "tokens", true), "pass", k);
+    // The arrows step in every mode, Desenho too (free there, as before).
+    for (const k of ["ArrowUp", "ArrowLeft"]) for (const mode of ["tokens", "draw"]) assert.equal(m.stepKey(key(k), mode), true, `${k} in ${mode}`);
+    // Never with a modifier; never a letter that is no step.
+    assert.equal(m.stepKey(key("w", { metaKey: true }), "tokens"), false);
+    assert.equal(m.stepKey(key("r"), "tokens"), false);
+    // No rail (a board with no scene): as before, the letters step.
+    assert.equal(m.stepKey(key("d"), undefined), true);
+  });
   test("H is Meu token and C the sheet: plain outside Desenho, Alt + the letter in it; never with ⌘, Ctrl or Shift", () => {
     assert.equal(m.actForKey(key("h"), "tokens"), "mine");
     assert.equal(m.actForKey(key("c"), "notes"), "sheet");

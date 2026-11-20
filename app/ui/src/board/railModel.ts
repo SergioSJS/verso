@@ -141,11 +141,30 @@ export function pauseForKey(e: KeyLike, current: ModeId): boolean {
   return e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && PAUSE_MODES.includes(current);
 }
 
+/** The letters that step a selected token a cell (tokenMove.ts
+ *  `keyDirection`): W A S D as the arrows, and a hex grid's slanted
+ *  neighbours Q E Z. C is the sheet (decided 2026-11-19), so a hex grid's
+ *  south-east is S or D (with Shift, the other of two as near). */
+export const STEP_LETTERS = ["w", "a", "s", "d", "q", "e", "z"] as const;
+
+/** Whether a key may step a selected token (the maintainer, 2026-11-20: W A
+ *  S D exactly as the arrows, judged, in Tokens): the arrows in every mode
+ *  (Desenho's are free, as before); the letters in every mode but Desenho,
+ *  whose letters are Excalidraw's tools. `mode` undefined: no rail (a board
+ *  with no scene), the letters step as they did. Never with a modifier but
+ *  Shift (a hex tie's other neighbour). */
+export function stepKey(e: KeyLike, mode: ModeId | undefined): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return true;
+  if (e.key.length !== 1 || !(STEP_LETTERS as readonly string[]).includes(e.key.toLowerCase())) return false;
+  return mode !== "draw";
+}
+
 /** What becomes of a key on the board outside Desenho, where Excalidraw
  *  takes no key (ADR 0124 item 2): `pass` to whoever listens (the token's
  *  steps, ⌘Z, Space, Esc), `keep` from Excalidraw (Delete, Backspace and
- *  ⌘X delete nothing; its tools' letters do not change its tool). W A S D
- *  pass while a token is selected (they step it, as built). */
+ *  ⌘X delete nothing; its tools' letters do not change its tool). The step
+ *  letters (`STEP_LETTERS`) pass while a token is selected. */
 export function boardKey(e: KeyLike, mode: ModeId, tokenSelected: boolean): "pass" | "keep" {
   if (mode === "draw") return "pass";
   const k = e.key;
@@ -153,7 +172,7 @@ export function boardKey(e: KeyLike, mode: ModeId, tokenSelected: boolean): "pas
   if (e.ctrlKey || e.metaKey) return letterOf(e) === "x" || letterOf(e) === "d" ? "keep" : "pass";
   if (e.altKey) return "pass";
   if (k.length !== 1 || k === " ") return "pass";
-  if (/^[wasd]$/i.test(k) && tokenSelected) return "pass";
+  if (tokenSelected && (STEP_LETTERS as readonly string[]).includes(k.toLowerCase())) return "pass";
   return "keep";
 }
 

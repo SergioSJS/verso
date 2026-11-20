@@ -282,14 +282,11 @@ test.describe("the camera of the table", () => {
 });
 
 test.describe("the sight lands with the token", () => {
-  // Finding of the R7 port (2026-11-20): Jogar glided a token a cell and
-  // faded its sight in with the glide; the board moves the token at once
-  // (cards.tsx: "the board does not glide") and still fades the sight over
-  // a glide's time (visionDraw.ts), so the sight now lands about 160 ms
-  // after the token — the maintainer's report 4 the other way round. Glide
-  // the board's tokens or drop the fade where nothing glides: his to choose;
-  // the test waits for it.
-  test.fixme("a key step in solo play with Modo névoa: the sight comes with the token, never ahead, never a glide behind", async ({ app, page }, info) => {
+  // Finding of the R7 port (2026-11-20): the board set a token down at once
+  // and still faded its sight over a glide's time, about 160 ms behind.
+  // The maintainer's answer (ADR 0124 fork 2, 2026-11-20): no fade and no
+  // glide; the sight lands with the token's drop or key step.
+  test("a key step in solo play with Modo névoa: the sight comes with the token, never ahead, never a glide behind", async ({ app, page }, info) => {
     test.skip(/phone|tablet/.test(info.project.name), "a key step: a desktop's");
     await app.open("?vault=empty");
     const scene = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 400, verso: { scene: { version: 1, grid: { ...GRID, size: 50 }, vision: {} } } };

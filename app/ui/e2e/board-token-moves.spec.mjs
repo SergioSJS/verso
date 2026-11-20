@@ -177,3 +177,28 @@ test("on the board, a selected token moves one cell a key and Excalidraw's own n
   await page.keyboard.press("s");
   await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1")?.y)).toBe(210);
 });
+
+test("W A S D step a token as the arrows in Tokens; in Desenho the letters are Excalidraw's, the arrows still step (decided 2026-11-20)", async ({ app, page }) => {
+  await app.open("");
+  await openBoard(app);
+  const tokenY = () => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1")?.y);
+  await app.pickToken("t1");
+  await page.keyboard.press("s");
+  await expect.poll(tokenY).toBe(210);
+  await page.keyboard.press("w");
+  await expect.poll(tokenY).toBe(140);
+  await page.keyboard.press("d");
+  await expect.poll(() => tokenX(page)).toBe(210);
+  // Desenho: D is Excalidraw's diamond, the token stays; an arrow steps it.
+  await app.railMode("draw");
+  await app.select("t1");
+  await page.locator(".board-canvas .excalidraw").focus();
+  await page.keyboard.press("d");
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type)).toBe("diamond");
+  expect(await tokenX(page)).toBe(210);
+  await page.keyboard.press("Escape");
+  await app.select("t1");
+  await page.locator(".board-canvas .excalidraw").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => tokenX(page)).toBe(280);
+});
