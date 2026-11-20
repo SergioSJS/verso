@@ -529,3 +529,94 @@ fn a_vision_scene_never_painted_serves_her_map_by_her_sight() {
         );
     });
 }
+
+/// The scene's frame as the game master's window writes it, at `x` and
+/// `width`, its anchor `anchor`.
+fn framed(version: i64, x: i64, width: i64, anchor: Value) -> (&'static str, i64, Value) {
+    let scene = json!({ "id": "s", "type": "group", "label": "Cripta", "x": x, "y": 0, "width": width, "height": 600,
+        "verso": { "scene": { "version": 1, "map": "m", "grid": { "type": "square", "size": 50 }, "anchor": anchor } } });
+    let el = json!({ "type": "frame", "name": "Cripta", "x": x, "y": 0, "width": width, "height": 600, "index": "a0",
+        "link": "https://verso.invalid/board-node", "customData": { "canvas": scene } });
+    ("s", version, el)
+}
+
+/// The map card at `x` (its node and element).
+fn card_at(version: i64, x: i64) -> (&'static str, i64, Value) {
+    let n = json!({ "id": "m", "type": "file", "file": "zqmapa.png", "x": x, "y": 0, "width": 800, "height": 600 });
+    ("m", version, crate::tests_board_fog::element(&n, "a1"))
+}
+
+#[test]
+fn a_map_card_dragged_ahead_of_its_scene_serves_no_tile_until_the_scene_follows() {
+    // The maintainer's A1 of 2026-11-19: the game master drags the map
+    // card; each beat of the drag reaches the room before the drop's one
+    // write moves the scene's fog with it. The card 100 to the left: its
+    // red half (picture x ≥ 400) would lie at board x ≥ 300, the fog still
+    // from 400 — a red band served, but for the drift check (ADR 0121 Q0).
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        picture(&mut m, "zqmapa.png", colour).await;
+        let (_, _ana, _) = join(&mut m.ana, CANARIES).await;
+        let send_all = |items: Vec<(&'static str, i64, Value)>| {
+            let ups: Vec<Vec<u8>> = items
+                .iter()
+                .map(|(id, v, e)| put(&gm, id, *v, 9, e))
+                .collect();
+            yrs::merge_updates_v1(ups.iter().map(Vec::as_slice)).unwrap()
+        };
+        // The scene anchored on its card as it lies.
+        let anchored = send_all(vec![framed(
+            2,
+            0,
+            800,
+            json!({ "size": [800, 600], "box": [0, 0, 800, 600] }),
+        )]);
+        let (sent, _) = send(&mut m.owner, &anchored, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let done = upload(&mut m, colour).await;
+        assert_eq!(done["ok"]["ready"], true, "{done}");
+        let before = m
+            .ana
+            .call("table_fog_tiles_get", args(json!({ "tiles": asked() })))
+            .await;
+        let (red, green, _) = pixels(&before);
+        assert_eq!(red, 0, "anchored: a red pixel served");
+        assert!(green > 100_000, "anchored: the clear half served ({green})");
+        // A beat of the drag: the card moved, the scene not yet.
+        let beat = send_all(vec![card_at(2, -100)]);
+        let (sent, _) = send(&mut m.owner, &beat, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        for win in [&mut m.ana, &mut m.bia] {
+            let got = win
+                .call("table_fog_tiles_get", args(json!({ "tiles": asked() })))
+                .await;
+            let (red, _, served) = pixels(&got);
+            assert_eq!(
+                (red, served),
+                (0, 0),
+                "mid-drag: {red} red pixels, {served} tiles served"
+            );
+        }
+        // The drop: the frame grown to the card's corner, the anchor
+        // rewritten; the fog, relative to the new corner, where it was on
+        // the picture (sceneFollow.ts).
+        let follow = send_all(vec![framed(
+            3,
+            -100,
+            900,
+            json!({ "size": [900, 600], "box": [0, 0, 800, 600] }),
+        )]);
+        let (sent, _) = send(&mut m.owner, &follow, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let after = m
+            .ana
+            .call("table_fog_tiles_get", args(json!({ "tiles": asked() })))
+            .await;
+        let (red, green, _) = pixels(&after);
+        assert_eq!(red, 0, "followed: a red pixel served");
+        assert!(
+            green > 100_000,
+            "followed: the clear half served again ({green})"
+        );
+    });
+}

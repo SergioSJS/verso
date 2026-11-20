@@ -573,3 +573,42 @@ fn what_he_revealed_is_served_out_of_sight_the_map_only() {
         crate::tests_board_players::clean("her base", &ana.base(), SHUT);
     });
 }
+
+/// The map card resized inside its group (the maintainer's A1 of
+/// 2026-11-19: the scene follows its map): what she explored and her ghosts
+/// lie in the scene's own squares, over other pixels of the map now — they
+/// are forgotten, never served where the map no longer is what she saw
+/// (`table_shapes`, fails closed).
+#[test]
+fn her_memory_goes_when_the_map_card_is_resized_inside_its_group() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        hear(&mut m.ana, 200, SHUT).await;
+        assert!(door(&mut m, true).await.get("ok").is_some());
+        ana.take(&hear(&mut m.ana, 600, NEVER).await);
+        assert!(door(&mut m, false).await.get("ok").is_some());
+        ana.take(&hear(&mut m.ana, 600, NEVER).await);
+        assert!(!covered_at(&ana, 620.0, 200.0), "explored before");
+        assert!(served_fog(&ana)["ghosts"].to_string().contains("t-orc"));
+        // The map card half as wide, in its group.
+        let card = json!({ "id": "m", "type": "file", "file": "zqmapa.png", "x": 0, "y": 0, "width": 400, "height": 400 });
+        let u = put(&gm, "m", 2, 6, &element(&card, "a1"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        ana.take(&hear(&mut m.ana, 600, NEVER).await);
+        assert!(
+            covered_at(&ana, 620.0, 200.0),
+            "explored served over another part of the map"
+        );
+        assert!(
+            !served_fog(&ana)["ghosts"].to_string().contains("t-orc"),
+            "a ghost where the map moved"
+        );
+        // Her own sight stays: her own square, west of the wall.
+        assert!(!covered_at(&ana, 180.0, 200.0), "her sight");
+        // The shape her memory is made on now, kept on the server.
+        let kept = m.r.server.db.scene_shape(&m.id, "", (PATH, "s")).unwrap();
+        assert_eq!(kept.as_deref(), Some("800x400@0,0,400x400"));
+    });
+}

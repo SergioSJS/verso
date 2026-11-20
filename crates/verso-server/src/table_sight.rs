@@ -68,6 +68,9 @@ pub(crate) struct Vision {
     sights: Mutex<HashMap<String, Option<Arc<Patch>>>>,
     /// The units worked out this round, by (scene, unit).
     units: Mutex<HashMap<(String, String), Arc<UnitNow>>>,
+    /// Each scene's shape now (`scene_anchor::shape_of`): its memories hold
+    /// only when they were made on it.
+    shapes: HashMap<String, String>,
 }
 
 /// A unit of a scope as worked out now.
@@ -92,6 +95,12 @@ type UnitKey = (String, String, String, String, String);
 static UNITS: Mutex<Option<HashMap<UnitKey, Mem>>> = Mutex::new(None);
 /// How many units are kept in memory (each one scene's squares).
 const UNITS_KEPT: usize = 512;
+
+/// The shape each scene's memories were made on (`table_shapes`), by
+/// (folder, root, board, scene): read once, kept as written.
+type ShapeKey = (String, String, String, String);
+static SHAPES: Mutex<Option<HashMap<ShapeKey, Option<String>>>> = Mutex::new(None);
+const SHAPES_KEPT: usize = 4096;
 
 /// The last view of each viewer, by (room key, board, account, scene): the
 /// same `Arc` while it shows the same.
@@ -172,6 +181,20 @@ impl Vision {
         if scenes.is_empty() {
             return None;
         }
+        let by_id: HashMap<&str, &Value> =
+            els.iter().map(|(id, v, _)| (id.as_str(), &**v)).collect();
+        let shapes = scenes
+            .iter()
+            .filter_map(|sc| {
+                let el = *by_id.get(sc.id.as_str())?;
+                let map = el
+                    .pointer("/customData/canvas/verso/scene/map")
+                    .or_else(|| el.pointer("/verso/scene/map"))
+                    .and_then(Value::as_str)
+                    .and_then(|m| by_id.get(m).copied());
+                Some((sc.id.clone(), verso_core::scene_anchor::shape_of(el, map)))
+            })
+            .collect();
         let fogs = Fogs::of(els.iter().map(|(id, v, _)| (id.as_str(), &**v)));
         let painted = fogs
             .scenes
@@ -197,7 +220,80 @@ impl Vision {
             painted,
             sights: Mutex::default(),
             units: Mutex::default(),
+            shapes,
         })
+    }
+
+    /// Whether the scene's memories were made on its shape now: kept on the
+    /// server (`table_shapes`) as they were last written; another, and they
+    /// do not hold (fails closed). None kept yet: the shape now is adopted.
+    fn fits(&self, server: &Server, scene: &str) -> bool {
+        let Some(now) = self.shapes.get(scene) else {
+            return false;
+        };
+        let key: ShapeKey = (
+            self.folder.clone(),
+            self.root.clone(),
+            self.board.clone(),
+            scene.to_owned(),
+        );
+        let mut all = guard(&SHAPES);
+        let map = all.get_or_insert_with(HashMap::new);
+        if !map.contains_key(&key) {
+            if map.len() >= SHAPES_KEPT {
+                map.clear();
+            }
+            let Ok(kept) = server
+                .db
+                .scene_shape(&self.folder, &self.root, (&self.board, scene))
+            else {
+                return false;
+            };
+            // None kept (memories made before schema 33, or none yet): the
+            // shape now is adopted, as no shape was checked before it.
+            let kept = match kept {
+                Some(k) => Some(k),
+                None => {
+                    if server
+                        .db
+                        .scene_shape_adopted(&self.folder, &self.root, (&self.board, scene), now)
+                        .is_err()
+                    {
+                        return false;
+                    }
+                    Some(now.clone())
+                }
+            };
+            map.insert(key.clone(), kept);
+        }
+        map.get(&key)
+            .is_some_and(|k| k.as_deref() == Some(now.as_str()))
+    }
+
+    /// The scene's memories made anew on its shape now: its explored areas
+    /// and ghosts forgotten (the map card was resized or moved inside its
+    /// group: they lie over other pixels of it now), the shape kept.
+    fn reshape(&self, server: &Server, scene: &str) {
+        let Some(now) = self.shapes.get(scene) else {
+            return;
+        };
+        if server
+            .db
+            .scene_reshaped(&self.folder, &self.root, (&self.board, scene), now)
+            .is_err()
+        {
+            return;
+        }
+        forget_kept(&self.folder, &self.root, &self.board, scene);
+        let key: ShapeKey = (
+            self.folder.clone(),
+            self.root.clone(),
+            self.board.clone(),
+            scene.to_owned(),
+        );
+        guard(&SHAPES)
+            .get_or_insert_with(HashMap::new)
+            .insert(key, Some(now.clone()));
     }
 
     fn door(&self, scene: &str, wall: &str) -> Option<bool> {
@@ -265,6 +361,19 @@ impl Vision {
                 p.or_into(&mut insight);
             }
         }
+        // Memories made on another shape of the scene: forgotten when sight
+        // is written; on a read, not served (nothing is written then).
+        let mut fits = self.fits(server, &sc.id);
+        if !fits && write {
+            self.reshape(server, &sc.id);
+            fits = self.fits(server, &sc.id);
+        }
+        let mut scratch = (!fits).then(|| Mem {
+            explored: Bits::new(ra.cols, ra.rows, false),
+            ghosts: Vec::new(),
+            served: HashMap::new(),
+        });
+        let write = write && fits;
         let key: UnitKey = (
             self.folder.clone(),
             self.root.clone(),
@@ -274,7 +383,7 @@ impl Vision {
         );
         let mut all = guard(&UNITS);
         let map = all.get_or_insert_with(HashMap::new);
-        if !map.contains_key(&key) {
+        if scratch.is_none() && !map.contains_key(&key) {
             if map.len() >= UNITS_KEPT {
                 map.clear();
             }
@@ -299,7 +408,7 @@ impl Vision {
                 },
             );
         }
-        let Some(mem) = map.get_mut(&key) else {
+        let Some(mem) = scratch.as_mut().or_else(|| map.get_mut(&key)) else {
             return Arc::new(UnitNow {
                 explored: insight.clone(),
                 insight,
@@ -526,6 +635,12 @@ impl Vision {
                 Some(a) => format!("p:{a}"),
                 None => String::new(),
             },
+        };
+        // Memories made on another shape of the scene are not shown.
+        let unit = if self.fits(server, &sc.id) {
+            unit
+        } else {
+            String::new()
         };
         let spot = (self.board.as_str(), sc.id.as_str(), unit.as_str());
         let explored = if unit.is_empty() {

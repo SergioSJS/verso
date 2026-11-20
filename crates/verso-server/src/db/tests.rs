@@ -343,7 +343,7 @@ fn schema_17_keeps_a_released_note_the_whole_tables_and_a_hidden_one_hidden() {
         .conn()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 32);
+    assert_eq!(version, 33);
 }
 
 /// An audience is the table's, a set of its players or nobody; a grant
@@ -608,5 +608,37 @@ fn a_database_at_26_without_the_folder_trash_gains_it() {
         .conn()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 32);
+    assert_eq!(version, 33);
+}
+
+/// A scene whose memories predate schema 33 has no shape kept: the first
+/// one seen is adopted (nobody's explored areas forgotten by the upgrade),
+/// and a shape already kept is never replaced by adopting.
+#[test]
+fn a_scene_shape_is_adopted_once_and_never_overwritten_by_adopting() {
+    let db = db();
+    let at = now();
+    db.conn()
+        .execute_batch(&format!(
+            "INSERT INTO folders (id, dir, created) VALUES ('f', 'f', {at});"
+        ))
+        .unwrap();
+    let spot = ("Mesa.canvas", "cena");
+    assert_eq!(db.scene_shape("f", "", spot).unwrap(), None);
+    db.scene_shape_adopted("f", "", spot, "800x600|0,0,800,600")
+        .unwrap();
+    assert_eq!(
+        db.scene_shape("f", "", spot).unwrap().as_deref(),
+        Some("800x600|0,0,800,600")
+    );
+    db.scene_shape_adopted("f", "", spot, "other").unwrap();
+    assert_eq!(
+        db.scene_shape("f", "", spot).unwrap().as_deref(),
+        Some("800x600|0,0,800,600")
+    );
+    db.scene_reshaped("f", "", spot, "new").unwrap();
+    assert_eq!(
+        db.scene_shape("f", "", spot).unwrap().as_deref(),
+        Some("new")
+    );
 }

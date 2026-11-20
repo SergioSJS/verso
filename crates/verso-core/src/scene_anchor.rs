@@ -1,0 +1,197 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A scene's map card as the scene was made on it (ADR 0121 Q0, "Fail
+//! closed on drift"; the map card followed by its scene, the maintainer's
+//! A1 of 2026-11-19). Pure: JSON in, answers out.
+//!
+//! - [`anchor_holds`]: whether the scene's record (`verso.scene.anchor`:
+//!   the group's size, the map card's box in it) still says where the map
+//!   card lies. When it does not — the card dragged and its scene not yet
+//!   following it (each beat of a drag reaches the room before the drop's
+//!   one write), moved in Obsidian or by a merge — the scene's fog, walls
+//!   and memories no longer lie on the picture's pixels they were made on,
+//!   and a player is served no tile of its map (fails closed). The same
+//!   test as the game master's window's `driftOf` (`scene.ts`), half a
+//!   unit either way.
+//! - [`shape_of`]: what a scene's memories (the players' explored squares
+//!   and ghosts, kept on the server in the scene's own squares) were made
+//!   on — the group's size and the map card's box in it, as they lie. A
+//!   memory kept for another shape lies over other pixels of the map now:
+//!   it is not served, and is forgotten when sight is next written.
+
+use serde_json::Value;
+
+use crate::board_fog::place_of;
+
+/// The scene record of a group's node or element.
+fn scene_of(v: &Value) -> Option<&Value> {
+    v.pointer("/customData/canvas")
+        .unwrap_or(v)
+        .get("verso")?
+        .get("scene")
+        .filter(|s| s.is_object())
+}
+
+fn nums<const N: usize>(v: Option<&Value>) -> Option<[f64; N]> {
+    let a = v?.as_array()?;
+    if a.len() != N {
+        return None;
+    }
+    let mut out = [0.0; N];
+    for (o, n) in out.iter_mut().zip(a) {
+        *o = n.as_f64().filter(|x| x.is_finite())?;
+    }
+    Some(out)
+}
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 0.5
+}
+
+/// Whether the scene `scene` (a group's node or element) still lies as its
+/// anchor says, its map card at `map` (that card's node or element; `None`:
+/// not on the board). A scene with no anchor has nothing to drift from; one
+/// that names a map whose anchor holds no box, or whose card is gone, does
+/// not hold; an anchor that does not read does not hold either.
+#[must_use]
+pub fn anchor_holds(scene: &Value, map: Option<&Value>) -> bool {
+    let Some(s) = scene_of(scene) else {
+        return true;
+    };
+    let Some(a) = s.get("anchor") else {
+        return true;
+    };
+    let Some(g) = place_of(scene) else {
+        return false;
+    };
+    let Some(size) = nums::<2>(a.get("size")) else {
+        return false;
+    };
+    if !near(size[0], g[2]) || !near(size[1], g[3]) {
+        return false;
+    }
+    if s.get("map")
+        .and_then(Value::as_str)
+        .is_none_or(str::is_empty)
+    {
+        return true;
+    }
+    let (Some(b), Some(m)) = (nums::<4>(a.get("box")), map.and_then(place_of)) else {
+        return false;
+    };
+    near(b[0], m[0] - g[0]) && near(b[1], m[1] - g[1]) && near(b[2], m[2]) && near(b[3], m[3])
+}
+
+/// What a scene's memories are made on: its group's size and, when it names
+/// a map, the map card's box relative to the group's corner (to a tenth of
+/// a unit). Moving the group with its contents leaves it as it was.
+#[must_use]
+pub fn shape_of(scene: &Value, map: Option<&Value>) -> String {
+    let tenth = |n: f64| (n * 10.0).round() / 10.0;
+    let Some(g) = place_of(scene) else {
+        return String::new();
+    };
+    let mut out = format!("{}x{}", tenth(g[2]), tenth(g[3]));
+    let names = scene_of(scene)
+        .and_then(|s| s.get("map"))
+        .and_then(Value::as_str)
+        .is_some_and(|m| !m.is_empty());
+    if names {
+        match map.and_then(place_of) {
+            Some(m) => out.push_str(&format!(
+                "@{},{},{}x{}",
+                tenth(m[0] - g[0]),
+                tenth(m[1] - g[1]),
+                tenth(m[2]),
+                tenth(m[3])
+            )),
+            None => out.push_str("@-"),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn group(x: f64, y: f64, anchor: Value) -> Value {
+        json!({ "id": "s", "type": "frame", "x": x, "y": y, "width": 1000.0, "height": 800.0,
+            "customData": { "canvas": { "id": "s", "type": "group", "verso": { "scene": { "version": 1, "map": "m", "anchor": anchor } } } } })
+    }
+    fn card(x: f64, y: f64, w: f64, h: f64) -> Value {
+        json!({ "id": "m", "type": "embeddable", "x": x, "y": y, "width": w, "height": h })
+    }
+
+    #[test]
+    fn the_anchor_holds_while_the_card_lies_as_it_says() {
+        let a = json!({ "size": [1000, 800], "box": [100, 100, 600, 400] });
+        assert!(anchor_holds(
+            &group(0.0, 0.0, a.clone()),
+            Some(&card(100.0, 100.0, 600.0, 400.0))
+        ));
+        // The group moved with its card: no drift.
+        assert!(anchor_holds(
+            &group(50.0, 20.0, a.clone()),
+            Some(&card(150.2, 120.0, 600.0, 400.0))
+        ));
+    }
+
+    #[test]
+    fn a_card_moved_resized_or_gone_does_not_hold() {
+        let a = json!({ "size": [1000, 800], "box": [100, 100, 600, 400] });
+        let g = group(0.0, 0.0, a);
+        assert!(!anchor_holds(&g, Some(&card(130.0, 100.0, 600.0, 400.0))));
+        assert!(!anchor_holds(&g, Some(&card(100.0, 100.0, 1200.0, 800.0))));
+        assert!(!anchor_holds(&g, None));
+        // The group resized.
+        let mut big = g.clone();
+        big["width"] = json!(1200.0);
+        assert!(!anchor_holds(&big, Some(&card(100.0, 100.0, 600.0, 400.0))));
+        // An anchor naming no box, or one that does not read.
+        assert!(!anchor_holds(
+            &group(0.0, 0.0, json!({ "size": [1000, 800] })),
+            Some(&card(100.0, 100.0, 600.0, 400.0))
+        ));
+        assert!(!anchor_holds(
+            &group(0.0, 0.0, json!({ "size": "big" })),
+            Some(&card(100.0, 100.0, 600.0, 400.0))
+        ));
+    }
+
+    #[test]
+    fn no_anchor_nothing_to_drift_from() {
+        let g = json!({ "id": "s", "type": "frame", "x": 0, "y": 0, "width": 10, "height": 10,
+            "customData": { "canvas": { "type": "group", "verso": { "scene": { "version": 1 } } } } });
+        assert!(anchor_holds(&g, None));
+        assert!(anchor_holds(&json!({ "type": "frame" }), None));
+    }
+
+    #[test]
+    fn the_shape_follows_the_card_inside_the_group_not_the_group_on_the_board() {
+        let a = json!({ "size": [1000, 800], "box": [100, 100, 600, 400] });
+        let here = shape_of(
+            &group(0.0, 0.0, a.clone()),
+            Some(&card(100.0, 100.0, 600.0, 400.0)),
+        );
+        assert_eq!(here, "1000x800@100,100,600x400");
+        assert_eq!(
+            shape_of(
+                &group(300.0, 40.0, a.clone()),
+                Some(&card(400.0, 140.0, 600.0, 400.0))
+            ),
+            here
+        );
+        assert_ne!(
+            shape_of(
+                &group(0.0, 0.0, a.clone()),
+                Some(&card(100.0, 100.0, 1200.0, 800.0))
+            ),
+            here
+        );
+        assert_ne!(shape_of(&group(0.0, 0.0, a), None), here);
+    }
+}

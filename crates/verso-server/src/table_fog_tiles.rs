@@ -199,6 +199,15 @@ fn scene_of(
         _ => Some(Err(())),
     };
     let needed = fog.is_some() || fogs.withheld.iter().any(|m| m == map_id);
+    // The map card no longer where the scene's record says (dragged and its
+    // scene not yet following it, moved in Obsidian): the fog and the
+    // memories lie over other pixels of it, so no tile is served (ADR 0121
+    // Q0, fails closed; `scene_anchor`).
+    let fog = if needed && !verso_core::scene_anchor::anchor_holds(&node.1, Some(&map.1)) {
+        Some(Err(()))
+    } else {
+        fog
+    };
     Some(Scene {
         picture,
         node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
