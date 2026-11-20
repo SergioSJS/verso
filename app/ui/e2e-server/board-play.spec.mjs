@@ -151,6 +151,11 @@ test("the game master brings a player to a place: she is asked, then moved, and 
     const home = await view(bruno.page);
     await gm.getByTestId("board-scene-bar-bring").click();
     await expect(bruno.page.getByTestId("board-bring-ask")).toBeVisible({ timeout: 15_000 });
+    // What the room told her, read while the bring stands (it is put down
+    // a few seconds later, before her 5 s are up): no id, no name.
+    const told = await heard(bruno.page);
+    for (const leak of ["zqhid", "zqescondido", "Barao", "t-face", "cena"]) expect(told, leak).not.toContain(leak);
+    expect(told).toContain('"bring"');
     await expect(bruno.page.getByTestId("board-bring-said")).toHaveText("O mestre moveu a sua visão.", { timeout: 15_000 });
     await expect
       .poll(
@@ -166,9 +171,7 @@ test("the game master brings a player to a place: she is asked, then moved, and 
     // Nothing hidden came with it: not in the scene, not in the presence, not in the words.
     const seen = JSON.stringify(await scene(bruno.page));
     for (const leak of ["zqhid", "zqescondido", "Barao"]) expect(seen, leak).not.toContain(leak);
-    const told = await heard(bruno.page);
-    for (const leak of ["zqhid", "zqescondido", "Barao", "t-face", "cena"]) expect(told, leak).not.toContain(leak);
-    expect(told).toContain('"bring"');
+    for (const leak of ["zqhid", "zqescondido", "Barao", "t-face", "cena"]) expect(await heard(bruno.page), leak).not.toContain(leak);
     expect(await bruno.page.locator(".board-canvas").innerText()).not.toContain("zqescondido");
 
     // The way back.

@@ -67,7 +67,14 @@ async function openBoard(app, nodes, { scene = null, live = true } = {}) {
   await app.writeOutside(BOARD, layout(nodes));
   await app.folderChanged(["Goblin.md", BOARD, "Mapa.png"], true);
   await expect(app.page.locator("#notes")).toContainText(BOARD);
-  await app.quickOpen("Cena");
+  // The TV's page covers the app's frame (a real one opens its board from
+  // the address): the switcher's field is focused, not tapped through it.
+  await app.key("Mod+p");
+  const field = app.page.getByRole("combobox", { name: "Abrir…" });
+  await field.focus();
+  await field.fill("Cena");
+  await expect(app.page.locator(".quick:not([hidden]) .quick-list li").first()).toContainText("Cena");
+  await field.press("Enter");
   await app.boardReady();
   await app.settledView();
 }

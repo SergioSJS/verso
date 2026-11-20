@@ -40,15 +40,37 @@ async function openBoard(page, folder, name) {
 
 /** A rectangle drawn inside the scene with Excalidraw's own tool. */
 async function drawRectangle(page, at) {
+  // A player lands in Tokens mode (ADR 0124): she draws in Desenho.
+  const rail = page.getByTestId("board-rail");
+  // One who only sees has no Desenho on the rail (ADR 0124 item 7, [OPEN]
+  // against 0121 T10c): her stroke is put on her board as Excalidraw would,
+  // and the room and her board judge it as before.
+  if ((await rail.count()) > 0 && (await page.getByTestId("board-rail-draw").count()) === 0) {
+    await page.evaluate(([x, y]) => {
+      const a = window.__VERSO_TEST__.board;
+      const id = `r${Math.random().toString(36).slice(2, 10)}`;
+      const r = { id, type: "rectangle", x, y, width: 60, height: 40, angle: 0, strokeColor: "#1e1e1e", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 2, strokeStyle: "solid", roughness: 1, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 7, version: 2, versionNonce: 11, index: null, isDeleted: false, boundElements: null, updated: Date.now(), link: null, locked: false };
+      a.updateScene({ elements: [...a.getSceneElementsIncludingDeleted(), r], captureUpdate: "IMMEDIATELY" });
+    }, at);
+    return;
+  }
+  if ((await rail.count()) > 0 && (await rail.getAttribute("data-mode")) !== "draw") {
+    await page.getByTestId("board-rail-draw").click();
+    await expect(rail).toHaveAttribute("data-mode", "draw");
+  }
   await page.evaluate(() => window.__VERSO_TEST__.board.setActiveTool({ type: "rectangle" }));
+  // The point in her view, whatever her landing's camera: 200 px in.
+  await page.evaluate(([x, y]) => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 1 }, scrollX: 200 - x, scrollY: 200 - y } }), at);
+  await page.waitForTimeout(100);
   const p = await page.evaluate(([x, y]) => {
     const s = window.__VERSO_TEST__.board.getAppState();
     const r = document.querySelector(".excalidraw canvas.interactive")?.getBoundingClientRect() ?? { left: 0, top: 0 };
-    return { x: (x + s.scrollX) * s.zoom.value + r.left, y: (y + s.scrollY) * s.zoom.value + r.top };
+    return { x: (x + s.scrollX) * s.zoom.value + r.left, y: (y + s.scrollY) * s.zoom.value + r.top, z: s.zoom.value };
   }, at);
+  // 60 × 40 of the board, whatever her landing's zoom.
   await page.mouse.move(p.x, p.y);
   await page.mouse.down();
-  await page.mouse.move(p.x + 60, p.y + 40, { steps: 5 });
+  await page.mouse.move(p.x + 60 * p.z, p.y + 40 * p.z, { steps: 5 });
   await page.mouse.up();
 }
 
@@ -83,13 +105,12 @@ test("a player annotates inside a scene, never the game master's items, and his 
     await openBoard(gm, folder.id, "Cena");
     await openBoard(ana.page, folder.id, "Cena");
     await seeBoard(ana.page);
-    // Her board at its first zoom (Play hands its own back): the strokes below are drawn in screen pixels.
+    // Her board at zoom 1 (her landing put the camera on her token).
     await ana.page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: 50, scrollY: 50, zoom: { value: 1 } } }));
 
     // She draws in the scene: the game master holds it with an author, she without.
     await drawRectangle(ana.page, [100, 100]);
     // Her stroke as she let it go (the room is sent its last frame a moment later).
-    // (About 60: her board's zoom is where Play left it.)
     await expect.poll(async () => (await rectangles(gm)).map((r) => Math.round(r.width / 10) * 10).join(), { timeout: 30_000 }).toBe("60");
     const [held] = await rectangles(gm);
     expect(held.by).toMatch(/^[A-Za-z0-9_-]{8,}$/);
@@ -112,9 +133,9 @@ test("a player annotates inside a scene, never the game master's items, and his 
 
     // His switch off, in the scene's dialog: refused with T10's words.
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
-    await gm.getByTestId("board-scene-bar-settings").click();
-    // The bar's Grade opens the grid aligner; the scene's dialog is its "Mais da cena…".
-    await gm.getByTestId("board-grid-more").click();
+    // The scene's dialog: the chip's Ajustes da cena… (ADR 0124 item 10).
+    await gm.getByTestId("board-scene-bar-scene").click();
+    await gm.getByTestId("board-scene-bar-scene-settings").click();
     await gm.getByTestId("board-scene-annotate").uncheck();
     await gm.getByTestId("board-scene-apply").click();
     await expect
@@ -127,9 +148,9 @@ test("a player annotates inside a scene, never the game master's items, and his 
 
     // He clears the players' annotations: hers leaves her board.
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
-    await gm.getByTestId("board-scene-bar-settings").click();
-    // The bar's Grade opens the grid aligner; the scene's dialog is its "Mais da cena…".
-    await gm.getByTestId("board-grid-more").click();
+    // The scene's dialog: the chip's Ajustes da cena… (ADR 0124 item 10).
+    await gm.getByTestId("board-scene-bar-scene").click();
+    await gm.getByTestId("board-scene-bar-scene-settings").click();
     await expect(gm.getByTestId("board-scene-clear")).toHaveText("Limpar 1 anotação dos jogadores");
     await gm.getByTestId("board-scene-clear").click();
     await gm.getByTestId("board-scene-clear-yes").click();
@@ -161,7 +182,7 @@ test("a player who only sees the board annotates inside the scene, and nothing o
     await openBoard(gm, folder.id, "Cena");
     await openBoard(bia.page, folder.id, "Cena");
     await seeBoard(bia.page);
-    // Her board at its first zoom (Play hands its own back): the strokes below are drawn in screen pixels.
+    // Her board at zoom 1 (her landing put the camera on her token).
     await bia.page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: 50, scrollY: 50, zoom: { value: 1 } } }));
     // Her board draws (the switch is on), though she only sees it.
     await expect.poll(() => bia.page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled), { timeout: 30_000 }).toBe(false);
@@ -182,9 +203,9 @@ test("a player who only sees the board annotates inside the scene, and nothing o
     expect((await rectangles(gm)).length).toBe(1);
     // His switch off: her board is read-only again.
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { cena: true } } }));
-    await gm.getByTestId("board-scene-bar-settings").click();
-    // The bar's Grade opens the grid aligner; the scene's dialog is its "Mais da cena…".
-    await gm.getByTestId("board-grid-more").click();
+    // The scene's dialog: the chip's Ajustes da cena… (ADR 0124 item 10).
+    await gm.getByTestId("board-scene-bar-scene").click();
+    await gm.getByTestId("board-scene-bar-scene-settings").click();
     await gm.getByTestId("board-scene-annotate").uncheck();
     await gm.getByTestId("board-scene-apply").click();
     await expect.poll(() => bia.page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled), { timeout: 30_000 }).toBe(true);

@@ -145,7 +145,7 @@ test.describe("a player's undo at a table", () => {
 
   test("the game master's ⌘Z never takes back a move she made after his", async ({ browser, page: gm }, info) => {
     const { ana, step } = await stage(browser, gm, info, "after", [140, 210], opened);
-    // His move, by a key on the board (Tokens mode: his moves there are free).
+    // His move, by a key on the board (Tokens mode: judged, as a drop is).
     await gm.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { "t-ana": true } } }));
     await gm.locator(".board-tokens-mode").focus();
     await gm.keyboard.press("ArrowDown");

@@ -99,7 +99,8 @@ test("fog editing: the work of one pointer move, on a scene of 150 strokes", asy
   await app.quickOpen("Cena");
   await app.boardReady();
   await app.settledView();
-  await page.getByTestId("board-scene-bar-fog").click();
+  // Névoa is a mode of the rail (ADR 0124).
+  await app.railMode("fog");
   await expect(page.getByTestId("board-fog")).toBeVisible();
   await page.getByTestId("board-fog-cover").click();
   const out = {};

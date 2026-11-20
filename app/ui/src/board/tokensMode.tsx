@@ -123,11 +123,19 @@ export function TokensMode(p: Props): JSX.Element {
     const q = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, st);
     return { x: q.x, y: q.y };
   };
-  const tokenList = () =>
-    tokensOf(live.current.elements).map((t) => {
+  // Where the tokens are now: the board's own scene, not the elements last
+  // drawn into this layer, which follow a move from the room a render late
+  // (2026-11-20: the first click on a token another person had just moved
+  // hit nothing; the server's board-undo test). Only those this layer is
+  // given are counted (a mode with no tokens has none).
+  const tokenList = () => {
+    const given = new Set(live.current.elements.map((e) => e.id));
+    const now = (p.api.current?.getSceneElements() as unknown as readonly El[] | undefined)?.filter((e) => given.has(e.id)) ?? live.current.elements;
+    return tokensOf(now).map((t) => {
       const at = live.current.placed.get(t.el.id) ?? t.el;
       return { t, box: { x: at.x, y: at.y, width: t.el.width, height: t.el.height } };
     });
+  };
   const stopHold = (): void => {
     window.clearTimeout(hold.current);
     hold.current = 0;
