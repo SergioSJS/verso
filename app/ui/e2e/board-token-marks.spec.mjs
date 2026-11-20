@@ -216,7 +216,7 @@ test.describe("a token's marks over the fog", () => {
 });
 
 // A selected token's square box in the theme's accent (the maintainer's
-// rule) with a thin halo of the theme's paper on both sides: on a map of
+// rule) with a thin halo of the theme's paper round it: on a map of
 // the accent's own colour (the light theme's dark red on the Cripta's red
 // carpet, the real-server round of 2026-11-20, F8) the box still reads.
 // Painted pixels across the box's edge, in a light and a dark theme.
