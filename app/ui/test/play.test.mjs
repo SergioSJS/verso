@@ -164,3 +164,24 @@ describe("Which scene each token stands in (the UX review of 2026-11-19, I5)", (
     assert.equal(p.tokenHomes([tok("t1", 0, 0)]), "");
   });
 });
+
+describe("the scene chip's names (QA of 2026-11-20, M5c)", () => {
+  const box = (x, y) => ({ x, y, width: 100, height: 100 });
+  test("a shared name is numbered in the board's reading order; a lone name is left as it is", () => {
+    const got = p.distinctNames([
+      { id: "c", name: "Cripta", box: box(0, 900) },
+      { id: "t", name: "Torre", box: box(500, 0) },
+      { id: "a", name: "Cripta", box: box(800, 0) },
+      { id: "b", name: "cripta ", box: box(0, 0) },
+    ]);
+    assert.deepEqual(got, [
+      { id: "c", name: "Cripta (3)" },
+      { id: "t", name: "Torre" },
+      { id: "a", name: "Cripta (2)" },
+      { id: "b", name: "cripta (1)" },
+    ]);
+  });
+  test("only the scenes given count: a player's served list never numbers a hidden one", () => {
+    assert.deepEqual(p.distinctNames([{ id: "a", name: "Cripta", box: box(0, 500) }]), [{ id: "a", name: "Cripta" }]);
+  });
+});

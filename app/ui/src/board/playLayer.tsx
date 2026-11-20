@@ -18,7 +18,7 @@ import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useS
 import { isHidden } from "./hidden";
 import { coveredAt } from "./fog";
 import { type El } from "./model";
-import { type Cam, type PlayScene, between, boxOf, bringTarget, busy, cameraAt, fitRect, meets, playScenes, rectOf, sceneNear, tokensIn, zoomAt } from "./play";
+import { type Cam, type PlayScene, between, boxOf, bringTarget, busy, cameraAt, distinctNames, fitRect, meets, playScenes, rectOf, sceneNear, tokensIn, zoomAt } from "./play";
 import { type PlayTool, type ScenesPlay } from "./sceneLayer";
 import { PlayBar } from "./playBar";
 import { keepIn, landCam, mineCam, openCam } from "./playCam";
@@ -637,7 +637,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const playerClass = master ? undefined : `is-player${phone ? " is-phone" : ""}`;
   // One bar, docked above the canvas and the stage alike (D5); the player
   // window's own is drawn by Play itself.
-  const scenesShort = scenes.map((x) => ({ id: x.id, name: x.name }));
+  const scenesShort = distinctNames(scenes);
   // Token vision on the bars: fog mode (useVision.tsx) and the quick switch.
   const vsw = visionStrings(host.lang);
   const hasVision = (id: string): boolean => {

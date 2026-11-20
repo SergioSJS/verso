@@ -116,6 +116,23 @@ export function tokenHomes(els: readonly El[]): string {
   return out;
 }
 
+/** The scenes' names as the chip lists them (QA of 2026-11-20, M5c): a name
+ *  two scenes or more share is told apart by its number in the board's
+ *  reading order (top to bottom, then left to right) — "Cripta (1)",
+ *  "Cripta (2)". Only the scenes given are counted: a player's are the ones
+ *  she is served, so a hidden scene never shows in her numbers. */
+export function distinctNames(scenes: readonly { id: string; name: string; box: Box }[]): { id: string; name: string }[] {
+  const order = [...scenes].sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+  const nth = new Map<string, number>();
+  const count = new Map<string, number>();
+  for (const s of order) {
+    const k = s.name.trim().toLocaleLowerCase();
+    count.set(k, (count.get(k) ?? 0) + 1);
+    nth.set(s.id, count.get(k) ?? 1);
+  }
+  return scenes.map((s) => ((count.get(s.name.trim().toLocaleLowerCase()) ?? 0) > 1 ? { id: s.id, name: `${s.name.trim()} (${nth.get(s.id) ?? 1})` } : { id: s.id, name: s.name }));
+}
+
 /** The scene a view is looking at: the one the view's middle lies in, else
  *  the one it meets most, else the first. */
 export function sceneNear(scenes: readonly PlayScene[], view: Box | null): PlayScene | null {

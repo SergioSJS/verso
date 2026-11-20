@@ -127,6 +127,19 @@ test("the rail's switch turned in another window is heard here", async ({ app, p
   await expect(page.getByTestId("board-rail")).toBeVisible();
 });
 
+// The Mac review of 2026-11-20 (M5c): three scenes named alike were listed
+// with nothing to tell them apart. Each is numbered in the board's reading
+// order, in the chip and its menu.
+test("scenes named alike are numbered in the chip's menu", async ({ app, page }) => {
+  const board = boardOf({ two: true });
+  const torre = board.nodes.find((n) => n.id === "torre");
+  torre.label = "Cripta";
+  await furnish(app, { board });
+  await expect(chip(page)).toHaveAccessibleName("Cena: Cripta (1)");
+  await chip(page).click();
+  await expect(chipMenu(page).getByRole("menuitemradio")).toHaveText(["Cripta (1)", "Cripta (2)"]);
+});
+
 test("a player's bar: the chip with the scenes only, Desfazer and ⋯", async ({ app, page }) => {
   await furnish(app, { seat: "player", board: boardOf({ two: true }) });
   const got = await entries(page, "board-scene-bar-player");
