@@ -547,8 +547,11 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       const st = a?.getAppState();
       if (!a || !st || st.editingTextElement || st.newElement) return;
       // Esc lets a selected token go (the gate of 2026-11-19 (d)), as in
-      // Jogar: a selection of tokens alone is emptied.
+      // Jogar: a selection of tokens alone is emptied. The rail's Tokens
+      // mode has its own (ADR 0124 R2): what is in progress, then the
+      // buttons, then the selection, one per press.
       if (e.key === "Escape") {
+        if (e.target instanceof Element && e.target.closest(".board-tokens-mode") !== null) return;
         const picked = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
         const all = a.getSceneElements() as unknown as El[];
         if (picked.length > 0 && picked.every((id) => tokenOf(nodeData(all.find((x) => x.id === id) ?? ({} as El))) !== null)) {
