@@ -100,10 +100,12 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
 
   const els = (): El[] => (api.current?.getSceneElements() ?? []) as unknown as El[];
 
-  const onChange = (state: AppState): string | null => {
+  /** What a state asks of the guard: an entered card let go, the crop
+   *  (no handles) on the one element selected that takes none. */
+  const plan = (state: AppState): { entered: string | null; blockEnter: boolean; ours: boolean; want: string | null; fix: boolean } => {
     const entered = state.activeEmbeddable?.state === "active" ? state.activeEmbeddable.element.id : null;
     const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
-    const all = entered || ids.length === 1 ? els() : [];
+    const all = entered || ids.length === 1 || state.croppingElementId ? els() : [];
     const enteredEl = entered ? all.find((e) => e.id === entered) : undefined;
     const blockEnter = enteredEl ? guardOf(enteredEl, all, host).enter : false;
     const one = ids.length === 1 ? all.find((e) => e.id === ids[0]) : undefined;
@@ -111,14 +113,36 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
     const cropping = state.croppingElementId ?? null;
     // Only a crop of ours is taken back: an Excalidraw image's own crop stays.
     const ours = cropping === null || all.some((e) => e.id === cropping && e.type === "embeddable");
-    const fix = blockEnter || (ours && cropping !== want);
+    return { entered, blockEnter, ours, want, fix: blockEnter || (ours && cropping !== want) };
+  };
+  // The selection as the last change left it: Excalidraw enters a card
+  // clicked on its centre 100 ms after the click, and selects it again as
+  // it does (App.tsx, `setTimeout(… activeEmbeddable …, 100)`). A token let
+  // go by Esc within those 100 ms came back selected (e2e
+  // board-token-escape, most runs in WebKit): an entry the guard refuses
+  // gives back the selection it found.
+  const lastIds = useRef<string[]>([]);
+  const restore = useRef<{ entered: string; ids: string[] } | null>(null);
+  const onChange = (state: AppState): string | null => {
+    const { entered, blockEnter, fix } = plan(state);
+    const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
+    if (blockEnter && entered && !lastIds.current.includes(entered) && ids.length === 1 && ids[0] === entered) restore.current = { entered, ids: lastIds.current };
+    lastIds.current = ids;
     if (fix && !pending.current) {
       pending.current = true;
       window.setTimeout(() => {
         pending.current = false;
         const a = api.current;
         if (!a) return;
-        a.updateScene({ appState: { ...(blockEnter ? { activeEmbeddable: null } : {}), ...(ours ? { croppingElementId: want } : {}) } as never, captureUpdate: CaptureUpdateAction.NEVER });
+        // Planned again from the state as it is now, never the one that asked.
+        const st = a.getAppState();
+        const back = restore.current;
+        restore.current = null;
+        const sel = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
+        const undo = back && sel.length === 1 && sel[0] === back.entered ? { selectedElementIds: Object.fromEntries(back.ids.map((k) => [k, true])) } : null;
+        const now = plan(undo ? ({ ...st, ...undo, activeEmbeddable: null } as AppState) : st);
+        if (!now.fix && !undo) return;
+        a.updateScene({ appState: { ...(undo ?? {}), ...(now.blockEnter || undo ? { activeEmbeddable: null } : {}), ...(now.ours ? { croppingElementId: now.want } : {}) } as never, captureUpdate: CaptureUpdateAction.NEVER });
       }, 0);
     }
     return blockEnter ? null : entered;
