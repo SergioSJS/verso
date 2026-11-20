@@ -201,6 +201,17 @@ fn settings_and_vision_fail_closed() {
     );
 }
 
+/// A stretched grid's cell (`sizeY`; A11 of 2026-11-19) measures by its
+/// geometric mean, as the window's `scaleOf`: a cell of 80 by 20 is 40.
+#[test]
+fn a_stretched_cell_measures_by_its_geometric_mean() {
+    let s = scale_of(&json!({ "grid": { "size": 80, "sizeY": 20, "distance": 5 } }));
+    assert!((s - 8.0).abs() < 1e-12, "{s}");
+    let plain =
+        scale_of(&json!({ "grid": { "size": 70, "sizeY": 70, "angle": 30, "distance": 5 } }));
+    assert!((plain - 14.0).abs() < 1e-12, "{plain}");
+}
+
 /// A board: the scene of [`scene`] with vision, a token of Ana's west of the
 /// wall, a monster east of it, a card east and a card west, an annotation
 /// east, the map node.

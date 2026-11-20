@@ -171,6 +171,8 @@ fn a_scene_cell_is_its_grid_or_seventy() {
         c(json!({ "type": "square", "size": 64, "origin": [8, 4] })),
         Cell {
             size: 64.0,
+            size_y: 64.0,
+            angle: 0.0,
             square: Some([108.0, 14.0])
         }
     );
@@ -178,6 +180,8 @@ fn a_scene_cell_is_its_grid_or_seventy() {
         c(json!({ "type": "square", "size": 120, "shown": false, "snap": false })),
         Cell {
             size: 120.0,
+            size_y: 120.0,
+            angle: 0.0,
             square: None
         }
     );
@@ -185,6 +189,8 @@ fn a_scene_cell_is_its_grid_or_seventy() {
         c(json!({ "type": "hex-flat", "size": 90 })),
         Cell {
             size: 90.0,
+            size_y: 90.0,
+            angle: 0.0,
             square: None
         }
     );
@@ -197,6 +203,8 @@ fn a_scene_cell_is_its_grid_or_seventy() {
             c(bad),
             Cell {
                 size: NO_GRID_CELL,
+                size_y: NO_GRID_CELL,
+                angle: 0.0,
                 square: None
             }
         );
@@ -205,6 +213,8 @@ fn a_scene_cell_is_its_grid_or_seventy() {
     // A Sem grade scene of 120: a token lands 120 wide, centred, unsnapped.
     let sem = Cell {
         size: 120.0,
+        size_y: 120.0,
+        angle: 0.0,
         square: None,
     };
     assert_eq!(
@@ -219,6 +229,73 @@ fn a_scene_cell_is_its_grid_or_seventy() {
         (token_cells(&json!({ "verso": { "token": { "size": 99 } } })) - 8.0).abs() < f64::EPSILON
     );
     assert!((token_cells(&json!({ "verso": { "token": {} } })) - 1.0).abs() < f64::EPSILON);
+}
+
+/// A stretched or turned grid (`sizeY`, `angle`; A11 of 2026-11-19), read
+/// as the window reads it: a token's box is its cells of `size` wide and of
+/// `sizeY` high; on a square grid not turned its corner goes to a cell's
+/// corner, turned its centre to the centre of its cell (to the hundredth).
+#[test]
+fn a_stretched_or_turned_grid_lands_a_token_on_its_cells() {
+    let c = |g: Value| cell_of(Some(&json!({ "grid": g })), 100.0, 10.0);
+    assert_eq!(
+        c(json!({ "type": "square", "size": 50, "sizeY": 30, "angle": 15, "origin": [8, 4] })),
+        Cell {
+            size: 50.0,
+            size_y: 30.0,
+            angle: 15.0,
+            square: Some([108.0, 14.0])
+        }
+    );
+    let read = |more: Value| {
+        let mut g = json!({ "type": "square", "size": 50 });
+        for (k, v) in more.as_object().unwrap() {
+            g[k] = v.clone();
+        }
+        c(g)
+    };
+    let eq = |a: f64, b: f64| (a - b).abs() < 1e-12;
+    assert!(eq(read(json!({ "angle": 120 })).angle, 90.0));
+    assert!(eq(read(json!({ "angle": -200 })).angle, -90.0));
+    assert!(eq(read(json!({ "angle": "zq" })).angle, 0.0));
+    assert!(eq(read(json!({ "sizeY": 1 })).size_y, MIN_CELL));
+    assert!(eq(read(json!({ "sizeY": 99999 })).size_y, MAX_CELL));
+    assert!(eq(read(json!({ "sizeY": "zq" })).size_y, 50.0));
+    assert!(eq(read(json!({ "sizeY": 50.0004 })).size_y, 50.0));
+    // Stretched: corner to corner, 50 across and 30 down.
+    let st = Cell {
+        size: 50.0,
+        size_y: 30.0,
+        angle: 0.0,
+        square: Some([0.0, 0.0]),
+    };
+    assert_eq!(
+        box_in(&st, [260.0, 320.0], 1.0),
+        [250.0, 300.0, 300.0, 330.0]
+    );
+    assert_eq!(
+        box_in(&st, [260.0, 320.0], 2.0),
+        [200.0, 300.0, 300.0, 360.0]
+    );
+    // Turned a quarter: centred on the centre of the cell the point is in.
+    let tu = Cell {
+        size: 100.0,
+        size_y: 100.0,
+        angle: 90.0,
+        square: Some([0.0, 0.0]),
+    };
+    assert_eq!(box_in(&tu, [30.0, 60.0], 1.0), [0.0, 0.0, 100.0, 100.0]);
+    // A stretched hex: its cells' width and height, centred where it lands.
+    let hx = Cell {
+        size: 80.0,
+        size_y: 60.0,
+        angle: -20.0,
+        square: None,
+    };
+    assert_eq!(
+        box_in(&hx, [200.0, 200.0], 2.0),
+        [120.0, 140.0, 280.0, 260.0]
+    );
 }
 
 /// The landing at the bound: a scene of 4,000 walls and 200 points, read

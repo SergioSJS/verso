@@ -169,7 +169,10 @@ impl Vision {
 }
 
 /// How many board units one unit of the grid's measure is: a cell of
-/// `size` board units is `distance` units (1 with no grid).
+/// `size` board units is `distance` units (1 with no grid). A stretched
+/// cell (`sizeY`, A11 of 2026-11-19) counts as the geometric mean of its
+/// two sides, `sqrt(size · sizeY)` — *chosen in the code*: a range is a
+/// circle, and that mean keeps the cell's area (the window's `scaleOf`).
 #[must_use]
 pub fn scale_of(scene: &Value) -> f64 {
     let g = scene.get("grid");
@@ -178,9 +181,12 @@ pub fn scale_of(scene: &Value) -> f64 {
             .and_then(Value::as_f64)
             .filter(|x| x.is_finite() && *x > 0.0)
     };
-    match (num("size"), num("distance")) {
-        (Some(size), Some(distance)) => size / distance,
-        (Some(_), None) => 1.0,
+    match (num("size"), num("distance"), g) {
+        (Some(size), Some(distance), Some(g)) => {
+            let y = crate::board_teleport::size_y_of(g, size);
+            let cell = if y == size { size } else { (size * y).sqrt() };
+            cell / distance
+        }
         _ => 1.0,
     }
 }

@@ -960,7 +960,7 @@ mod tests {
     fn a_scene_is_served_its_grid_and_never_a_key_of_a_later_step() {
         let board = r#"{"nodes":[
             {"id":"s","type":"group","x":0,"y":0,"width":800,"height":600,
-             "verso":{"scene":{"version":1,"grid":{"type":"square","size":50,"zqgridkey":1},"map":"zqmapid","anchor":{"size":[800,600],"box":[0,0,9,9],"hash":"zqhash"},"fog":"zqfog"}}},
+             "verso":{"scene":{"version":1,"grid":{"type":"square","size":50,"sizeY":40,"angle":12,"zqgridkey":1},"map":"zqmapid","anchor":{"size":[800,600],"box":[0,0,9,9],"hash":"zqhash"},"fog":"zqfog"}}},
             {"id":"hid","type":"file","file":"zqmapa.png","x":0,"y":0,"width":9,"height":9,"verso":{"secret":true}}
         ]}"#;
         assert!(has_secret(board));
@@ -976,12 +976,15 @@ mod tests {
             assert!(!shown.contains(word), "{word} reached the reader: {shown}");
         }
         assert!(
-            shown.contains("\"square\"") && shown.contains("\"size\""),
+            shown.contains("\"square\"")
+                && shown.contains("\"size\"")
+                && shown.contains("\"sizeY\"")
+                && shown.contains("\"angle\""),
             "{shown}"
         );
         assert_eq!(project(&shown), shown);
         // Only public keys: the board is served as it is.
-        let fine = r#"{"nodes":[{"id":"s","type":"group","x":0,"y":0,"width":8,"height":6,"verso":{"scene":{"version":1,"grid":{"type":"hex-flat","size":50}}}}]}"#;
+        let fine = r#"{"nodes":[{"id":"s","type":"group","x":0,"y":0,"width":8,"height":6,"verso":{"scene":{"version":1,"grid":{"type":"hex-flat","size":50,"sizeY":44,"angle":-30}}}}]}"#;
         assert!(matches!(project(fine), Cow::Borrowed(_)));
     }
 

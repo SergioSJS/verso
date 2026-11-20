@@ -16,8 +16,8 @@
 //!
 //! Served, because a player's window needs them to draw the grid and they
 //! hold nothing of the game master's: `version`, and `grid` cut to
-//! [`PUBLIC_GRID_KEYS`] (its type, size, origin, units, diagonals rule,
-//! numbers, snap and look); and `annotate` (ADR 0121 T10b), the game
+//! [`PUBLIC_GRID_KEYS`] (its type, size, stretch and turn, origin, units,
+//! diagonals rule, numbers, snap and look); and `annotate` (ADR 0121 T10b), the game
 //! master's switch "Players may annotate here", only as `"off"`
 //! ([`annotates`]: absent is on, `"off"` is off, anything else is off too
 //! and not served). Not `false`: the projection takes a `false` for an
@@ -132,9 +132,11 @@ fn point_served_value(p: &Value) -> bool {
 }
 
 /// The keys of `verso.scene.grid` a reader is served.
-pub const PUBLIC_GRID_KEYS: [&str; 12] = [
+pub const PUBLIC_GRID_KEYS: [&str; 14] = [
     "type",
     "size",
+    "sizeY",
+    "angle",
     "origin",
     "unit",
     "distance",
@@ -355,6 +357,31 @@ mod tests {
         assert_eq!(keys, ["grid", "version"]);
         assert!(sc["grid"].get("zqgrid").is_none());
         assert_eq!(sc["grid"]["size"], 70);
+    }
+
+    /// A stretched and turned grid (A11 of 2026-11-19): `sizeY` and
+    /// `angle` are served with the rest of the grid; an unknown key is cut.
+    #[test]
+    fn a_stretched_turned_grid_is_served_its_two_keys() {
+        let board = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1,
+            "grid":{"type":"square","size":50,"sizeY":30,"angle":-15,"zqgridnew":1}}}}]}"#;
+        let mut n = node0(board);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        let text = with_node0(board, n);
+        assert!(
+            text.contains("\"sizeY\"") && text.contains("\"angle\""),
+            "{text}"
+        );
+        assert!(!text.contains("zqgridnew"), "{text}");
+        let mut v: Value = serde_json::from_str(board).unwrap();
+        cut_value(&mut v["nodes"][0]);
+        let g = &v["nodes"][0]["verso"]["scene"]["grid"];
+        assert_eq!(g["sizeY"], 30);
+        assert_eq!(g["angle"], -15);
+        assert!(g.get("zqgridnew").is_none());
+        let fine = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1,"grid":{"type":"square","size":50,"sizeY":30,"angle":-15}}}}]}"#;
+        assert!(!needs_cut(&node0(fine)));
     }
 
     #[test]

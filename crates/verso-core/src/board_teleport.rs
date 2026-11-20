@@ -28,7 +28,10 @@
 //! box of the token's size **in cells** (`verso.token.size`) of that
 //! scene's cell, centred on that point, in the smallest scene holding it —
 //! snapped as that scene snaps a token (a square grid's corner to a cell's
-//! corner; on a hex grid, or with no snapping, centred on the point). A
+//! corner; a turned square grid's centre to its cell's centre; on a hex
+//! grid, or with no snapping, centred on the point). A stretched grid's
+//! box is its cells of `size` wide and of `sizeY` high (A11 of
+//! 2026-11-19). A
 //! scene with no grid at all counts 70 units a cell, as the window does; a
 //! *Sem grade* scene keeps its scale (its grid's `size`, neither drawn nor
 //! snapped to). The maintainer's case of 2026-11-19: a token teleported
@@ -55,14 +58,49 @@ pub const NO_GRID_CELL: f64 = 70.0;
 pub const MIN_CELL: f64 = 4.0;
 pub const MAX_CELL: f64 = 4000.0;
 
+/// The largest turn a grid is read with, either way, in degrees.
+pub const MAX_ANGLE: f64 = 90.0;
+
 /// A scene's cell as a token's box reads it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cell {
-    /// Board units a cell (a square's side, a hex's width across its flats).
+    /// Board units a cell along the grid's x axis (a square's side, a
+    /// hex's width across its flats).
     pub size: f64,
-    /// On a square grid that snaps: the corner of cell (0, 0) on the board,
-    /// to which a token's corner is held. `None`: centred where it lands.
+    /// Board units a cell along the grid's y axis (`sizeY`; `size` when
+    /// the grid is not stretched).
+    pub size_y: f64,
+    /// The grid's turn about its origin, in degrees, clockwise on the
+    /// screen (`angle`; 0 when it has none).
+    pub angle: f64,
+    /// On a square grid that snaps: the corner of cell (0, 0) on the board
+    /// (the grid's origin), to which a token's corner is held — or, on a
+    /// turned grid, about which its cells turn. `None`: centred where it
+    /// lands.
     pub square: Option<[f64; 2]>,
+}
+
+/// A grid's `sizeY` as the window reads it (`scene.ts`, `gridOf`): a
+/// number held from [`MIN_CELL`] to [`MAX_CELL`], `size` when it is none or
+/// within a thousandth of `size`.
+#[must_use]
+pub fn size_y_of(g: &Value, size: f64) -> f64 {
+    match g.get("sizeY").and_then(finite) {
+        Some(y) => {
+            let y = y.clamp(MIN_CELL, MAX_CELL);
+            if (y - size).abs() <= 0.001 { size } else { y }
+        }
+        None => size,
+    }
+}
+
+/// A grid's `angle` as the window reads it: a number held to
+/// ±[`MAX_ANGLE`], else 0.
+#[must_use]
+pub fn angle_of(g: &Value) -> f64 {
+    g.get("angle")
+        .and_then(finite)
+        .map_or(0.0, |a| a.clamp(-MAX_ANGLE, MAX_ANGLE))
 }
 
 /// The cell of a scene's `verso.scene` whose group's corner is at
@@ -74,6 +112,8 @@ pub struct Cell {
 pub fn cell_of(scene: Option<&Value>, x: f64, y: f64) -> Cell {
     let none = Cell {
         size: NO_GRID_CELL,
+        size_y: NO_GRID_CELL,
+        angle: 0.0,
         square: None,
     };
     let Some(g) = scene.and_then(|s| s.get("grid")).filter(|g| g.is_object()) else {
@@ -96,6 +136,8 @@ pub fn cell_of(scene: Option<&Value>, x: f64, y: f64) -> Cell {
         .unwrap_or([0.0, 0.0]);
     Cell {
         size,
+        size_y: size_y_of(g, size),
+        angle: angle_of(g),
         square: (kind == "square" && snaps).then_some([x + origin[0], y + origin[1]]),
     }
 }
@@ -114,18 +156,53 @@ fn round_half_up(n: f64) -> f64 {
     (n + 0.5).floor()
 }
 
-/// A token's box of `cells` cells of `cell`, centred on `at`, snapped as
-/// the scene snaps a token (`scene.ts`, `snapBox`: a square grid's corner
-/// to the nearest cell corner; else centred).
+/// The window's rounding of a turned grid's box: to the hundredth.
+fn hundredth(n: f64) -> f64 {
+    round_half_up(n * 100.0) / 100.0
+}
+
+/// The centre of the cell of a turned square grid whose origin is `o` on
+/// the board that holds `p` (`scene.ts`: `snapPoint` through the grid's
+/// frame, the same operations in the same order).
+fn turned_centre(cell: &Cell, o: [f64; 2], p: [f64; 2]) -> [f64; 2] {
+    let (s, c) = cell.angle.to_radians().sin_cos();
+    let (dx, dy) = (p[0] - o[0], p[1] - o[1]);
+    let gx = dx * c + dy * s;
+    let mut gy = -dx * s + dy * c;
+    if cell.size_y != cell.size {
+        gy = gy * cell.size / cell.size_y;
+    }
+    let qx = ((gx / cell.size).floor() + 0.5) * cell.size;
+    let qy = ((gy / cell.size).floor() + 0.5) * cell.size;
+    let uy = if cell.size_y == cell.size {
+        qy
+    } else {
+        qy * cell.size_y / cell.size
+    };
+    [o[0] + (qx * c - uy * s), o[1] + (qx * s + uy * c)]
+}
+
+/// A token's box of `cells` cells of `cell` (that many cells of `size`
+/// wide and of `size_y` high), centred on `at`, snapped as the scene snaps
+/// a token (`scene.ts`, `snapBox`: a square grid's corner to the nearest
+/// cell corner; a turned one's centre to its cell's centre, to the
+/// hundredth; else centred).
 #[must_use]
 pub fn box_in(cell: &Cell, at: [f64; 2], cells: f64) -> Rect {
-    let side = cells.max(1.0) * cell.size;
-    let (mut x, mut y) = (at[0] - side / 2.0, at[1] - side / 2.0);
+    let n = cells.max(1.0);
+    let (w, h) = (n * cell.size, n * cell.size_y);
+    let (mut x, mut y) = (at[0] - w / 2.0, at[1] - h / 2.0);
     if let Some(o) = cell.square {
-        x = o[0] + round_half_up((x - o[0]) / cell.size) * cell.size;
-        y = o[1] + round_half_up((y - o[1]) / cell.size) * cell.size;
+        if cell.angle == 0.0 {
+            x = o[0] + round_half_up((x - o[0]) / cell.size) * cell.size;
+            y = o[1] + round_half_up((y - o[1]) / cell.size_y) * cell.size_y;
+        } else {
+            let [cx, cy] = turned_centre(cell, o, at);
+            x = hundredth(cx - w / 2.0);
+            y = hundredth(cy - h / 2.0);
+        }
     }
-    [x, y, x + side, y + side]
+    [x, y, x + w, y + h]
 }
 
 /// One teleport point, in board coordinates.

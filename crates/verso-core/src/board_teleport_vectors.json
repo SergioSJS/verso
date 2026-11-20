@@ -1,5 +1,5 @@
 {
-  "about": "ADR 0121 item 21, step T14: the teleport's vectors (a case's cells, the token's size in cells, default 1; the box lands that many cells of the far scene's cell, 2026-11-19), read by crates/verso-core/src/board_teleport_tests.rs and app/ui/test/teleports.test.mjs alike, so the window's mirror (board/teleports.ts) lands where the server does.",
+  "about": "ADR 0121 item 21, step T14: the teleport's vectors (a case's cells, the token's size in cells, default 1; the box lands that many cells of the far scene's cell, 2026-11-19; a stretched grid's cell `size` wide and `sizeY` high, a turned square grid's box centred on its cell's centre, A11 of 2026-11-19), read by crates/verso-core/src/board_teleport_tests.rs and app/ui/test/teleports.test.mjs alike, so the window's mirror (board/teleports.ts) lands where the server does.",
   "nodes": [
     { "id": "s-a", "type": "group", "x": 0, "y": 0, "width": 700, "height": 700,
       "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 70 },
@@ -32,7 +32,10 @@
         "teleports": [
           { "id": "tp-c1", "at": [105, 105], "to": "tp-d1" },
           { "id": "tp-c2", "at": [245, 105], "to": "tp-e1" },
-          { "id": "tp-c3", "at": [385, 105], "to": "tp-f1" }
+          { "id": "tp-c3", "at": [385, 105], "to": "tp-f1" },
+          { "id": "tp-c4", "at": [525, 105], "to": "tp-h1" },
+          { "id": "tp-c5", "at": [105, 245], "to": "tp-r1" },
+          { "id": "tp-c6", "at": [245, 245], "to": "tp-x1" }
         ] } } },
     { "id": "s-d", "type": "group", "x": 2100, "y": 0, "width": 630, "height": 630,
       "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 210 },
@@ -42,9 +45,18 @@
         "teleports": [ { "id": "tp-e1", "at": [210, 110] } ] } } },
     { "id": "s-f", "type": "group", "x": 3500, "y": 0, "width": 600, "height": 600,
       "verso": { "scene": { "version": 1, "grid": { "type": "hex-pointy", "size": 90 },
-        "teleports": [ { "id": "tp-f1", "at": [370, 170] } ] } } }
+        "teleports": [ { "id": "tp-f1", "at": [370, 170] } ] } } },
+    { "id": "s-h", "type": "group", "x": 4200, "y": 0, "width": 600, "height": 600,
+      "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 100, "sizeY": 60, "origin": [0, 0] },
+        "teleports": [ { "id": "tp-h1", "at": [250, 250] } ] } } },
+    { "id": "s-r", "type": "group", "x": 4900, "y": 0, "width": 600, "height": 600,
+      "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 100, "angle": 30, "origin": [300, 300] },
+        "teleports": [ { "id": "tp-r1", "at": [330, 360] } ] } } },
+    { "id": "s-x", "type": "group", "x": 5600, "y": 0, "width": 600, "height": 600,
+      "verso": { "scene": { "version": 1, "grid": { "type": "hex-flat", "size": 80, "sizeY": 60, "angle": -20 },
+        "teleports": [ { "id": "tp-x1", "at": [200, 200] } ] } } }
   ],
-  "points": { "s-a": 9, "s-b": 3, "s-c": 0, "s-g": 3, "s-d": 1, "s-e": 1, "s-f": 1 },
+  "points": { "s-a": 9, "s-b": 3, "s-c": 0, "s-g": 6, "s-d": 1, "s-e": 1, "s-f": 1, "s-h": 1, "s-r": 1, "s-x": 1 },
   "cases": [
     { "name": "onto a point in one scene: to its pair, in the smallest scene holding it", "to": [70, 70, 140, 140],
       "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "shown": true, "rect": [1560, 560, 1630, 630] } },
@@ -69,6 +81,12 @@
       "landing": { "point": "tp-c2", "to": "tp-e1", "scene": "s-e", "shown": false, "rect": [2950, 50, 3070, 170] } },
     { "name": "into a hex scene: its cell, centred on the point", "to": [1330, 1050, 1400, 1120], "cells": 2,
       "landing": { "point": "tp-c3", "to": "tp-f1", "scene": "s-f", "shown": false, "rect": [3780, 80, 3960, 260] } },
+    { "name": "into a stretched square scene (sizeY): cells 100 wide and 60 high, its corner on a cell's corner", "to": [1490, 1070, 1560, 1140],
+      "landing": { "point": "tp-c4", "to": "tp-h1", "scene": "s-h", "shown": false, "rect": [4400, 240, 4500, 300] } },
+    { "name": "into a turned square scene (angle): centred on the centre of the point's cell, to the hundredth", "to": [1070, 1210, 1140, 1280],
+      "landing": { "point": "tp-c5", "to": "tp-r1", "scene": "s-r", "shown": false, "rect": [5168.3, 318.3, 5268.3, 418.3] } },
+    { "name": "into a stretched and turned hex scene: its cell's width and height, centred on the point", "to": [1210, 1210, 1280, 1280],
+      "landing": { "point": "tp-c6", "to": "tp-x1", "scene": "s-x", "shown": false, "rect": [5760, 170, 5840, 230] } },
     { "name": "entries with no id or no place are no points", "to": [0, 0, 70, 70], "landing": null }
   ]
 }
