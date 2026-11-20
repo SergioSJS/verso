@@ -45,6 +45,12 @@ pub struct FogMap {
     pub h: f64,
     /// What tells these tiles from another picture's: the window's cache key.
     pub picture: String,
+    /// The tiles are a drawn scene's drawing (no map picture: the frame's
+    /// strokes, shapes and text, cut by the game master's window), drawn in
+    /// the board's theme as the drawing itself is. Absent from an older
+    /// server: a picture.
+    #[serde(default)]
+    pub drawn: bool,
 }
 
 /// A tile asked for: its level and place in the pyramid.

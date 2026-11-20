@@ -62,6 +62,7 @@ pub mod focuses;
 pub mod history;
 pub mod scene_anchor;
 pub mod scene_cache;
+pub mod scene_drawing;
 pub mod servers;
 pub mod session;
 pub mod sync;

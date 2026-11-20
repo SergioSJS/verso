@@ -500,6 +500,8 @@ mod tests_board_bring;
 #[cfg(test)]
 mod tests_board_cursor;
 #[cfg(test)]
+mod tests_board_drawn_scene;
+#[cfg(test)]
 mod tests_board_fog;
 #[cfg(test)]
 mod tests_board_fog_tiles;

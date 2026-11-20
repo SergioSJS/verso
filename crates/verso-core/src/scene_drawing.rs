@@ -1,0 +1,174 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A drawn frame made a scene, with fog and vision (ADR 0121, the
+//! maintainer's decision of 2026-11-19: *"pq não posso transformar um
+//! quadro da ferramenta de quadro em uma cena? deveria ser possível"*).
+//! Pure: JSON in, answers out.
+//!
+//! A scene the game master's window marks drawn (`verso.scene.drawn`, a
+//! key no player is served) that names no map picture (`verso.scene.map`)
+//! is a **drawn scene**: its map is the drawing inside its frame. The mark
+//! is his window's (made of a frame with no picture, or given fog or vision
+//! with none), never read from the absence of a map alone: a player's
+//! projection cuts `map` too, and the projection of a projection must be
+//! itself. A scene with no mark is judged element by element (Q13), as
+//! before — never served more. Under fog a player is
+//! served that drawing only as tiles, masked as a picture map's are
+//! (`fog_tiles`): the game master's window renders the frame's drawing and
+//! cuts it; the vectors themselves are never served to her
+//! ([`withheld`], read by `board_fog::Fogs::hides` on every projection path).
+//!
+//! - [`is_drawn`]: whether a scene record is marked drawn and names no map.
+//! - [`is_drawing`]: whether an element is a stroke, shape, line, arrow or
+//!   text of the drawing (not a card, a token, a pin, an edge, a fog item,
+//!   an area, nor a player's annotation, each served by its own rule).
+//! - [`withheld`]: whether a player is not served the element for a fogged
+//!   drawn scene of box `rect`: a drawing element meeting the box.
+//! - [`stamp`]: what the drawing of a scene is now, as the server reads the
+//!   board — the name its tiles are kept and served by. Any change of an
+//!   element in or near the frame, or of the frame's box, makes another
+//!   stamp, so tiles of an older drawing are never served (fails closed: a
+//!   thing moved out of a lit room is not shown where it was).
+
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use crate::board_fog::{Rect, place_of, rect_of, shape_of};
+
+/// What the stamp reads round the frame (board units): an element near its
+/// edge counts, so a change of one the window's bake may reach is never
+/// missed.
+pub const STAMP_MARGIN: f64 = 64.0;
+
+/// The keys of an element that change with every edit but not its look.
+const NOISE: [&str; 5] = ["version", "versionNonce", "updated", "index", "isDeleted"];
+
+/// What the stamp's form is: another form, another stamp.
+const FORM: &str = "verso-drawn-scene-1";
+
+/// The scene record's key that marks it drawn.
+pub const DRAWN: &str = "drawn";
+
+/// Whether the scene record `scene` (`verso.scene`) is a drawn scene:
+/// marked [`DRAWN`] (`true`), naming no map picture.
+#[must_use]
+pub fn is_drawn(scene: &Value) -> bool {
+    scene.get(DRAWN).and_then(Value::as_bool) == Some(true)
+        && scene
+            .get("map")
+            .and_then(Value::as_str)
+            .is_none_or(str::is_empty)
+}
+
+/// Whether the element is deleted.
+fn deleted(v: &Value) -> bool {
+    v.get("isDeleted").and_then(Value::as_bool) == Some(true)
+}
+
+/// Whether `v` is a canvas node as a file holds it (not wrapped in an
+/// element): a file, link or group node, or a text node (a drawn text
+/// carries its font size; a card's text does not).
+fn raw_node(v: &Value) -> bool {
+    match v.get("type").and_then(Value::as_str) {
+        Some("file" | "link" | "group") => true,
+        Some("text") => v.get("fontSize").is_none(),
+        _ => false,
+    }
+}
+
+/// Whether the element is part of a drawing: drawn (no canvas item: not a
+/// card, a token, a pin, a scene nor an edge), not a fog item, not an area,
+/// not a player's annotation. An element of an unknown kind is drawn
+/// (fails closed: withheld under a drawn scene's fog).
+#[must_use]
+pub fn is_drawing(v: &Value) -> bool {
+    v.pointer("/customData/canvas").is_none()
+        && !raw_node(v)
+        && !crate::board_fog::is_item(v)
+        && !crate::board_area::is_area(v)
+        && !crate::board_vision::is_annotation(v)
+}
+
+/// Whether the element's shape meets the box `r` (its border included: an
+/// element crossing it belongs to the scene, Q13's border rule). An element
+/// with no place meets every box (fails closed).
+fn meets(v: &Value, r: &Rect, margin: f64) -> bool {
+    let Some(shape) = shape_of(v) else {
+        return true;
+    };
+    let b = shape.bounds();
+    b[2] >= r[0] - margin && b[0] <= r[2] + margin && b[3] >= r[1] - margin && b[1] <= r[3] + margin
+}
+
+/// Whether a player is not served the element `v` for a fogged drawn scene
+/// of box `rect`: a live element of the drawing ([`is_drawing`]) that meets
+/// the box. She is served the drawing as masked tiles instead.
+#[must_use]
+pub fn withheld(v: &Value, rect: &Rect) -> bool {
+    !deleted(v) && is_drawing(v) && meets(v, rect, 0.0)
+}
+
+/// An element as the stamp reads it: its keys sorted, but the noise.
+fn canonical(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => {
+            let mut keys: Vec<&String> = o.keys().collect();
+            keys.sort();
+            let mut out = serde_json::Map::new();
+            for k in keys {
+                if NOISE.contains(&k.as_str()) {
+                    continue;
+                }
+                if let Some(x) = o.get(k) {
+                    out.insert(k.clone(), canonical(x));
+                }
+            }
+            Value::Object(out)
+        }
+        Value::Array(a) => Value::Array(a.iter().map(canonical).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The stamp of the drawing of scene `scene` among `els` (an element's id
+/// and its JSON: a room's elements, or a file's nodes and drawn elements):
+/// the frame's box and every live drawing element meeting the frame (with
+/// [`STAMP_MARGIN`]), in the order of their ids. `None` when `scene` is no
+/// scene with a place.
+#[must_use]
+pub fn stamp<'a>(els: impl Iterator<Item = (&'a str, &'a Value)>, scene: &str) -> Option<String> {
+    let mut frame: Option<[f64; 4]> = None;
+    let mut parts: Vec<(&str, &Value)> = Vec::new();
+    for (id, v) in els {
+        if id == scene {
+            let node = v.pointer("/customData/canvas").unwrap_or(v);
+            if node.get("verso").and_then(|x| x.get("scene")).is_some() {
+                frame = place_of(v);
+            }
+            continue;
+        }
+        if !deleted(v) && is_drawing(v) {
+            parts.push((id, v));
+        }
+    }
+    let p = frame?;
+    let r = rect_of(p);
+    parts.retain(|(_, v)| meets(v, &r, STAMP_MARGIN));
+    parts.sort_by(|a, b| a.0.cmp(b.0));
+    let mut h = Sha256::new();
+    h.update(FORM.as_bytes());
+    h.update(format!("\0{:.3}\0{:.3}\0{:.3}\0{:.3}\0", r[0], r[1], r[2], r[3]).as_bytes());
+    for (id, v) in parts {
+        h.update(id.as_bytes());
+        h.update([0]);
+        h.update(canonical(v).to_string().as_bytes());
+        h.update([0]);
+    }
+    Some(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+#[cfg(test)]
+#[path = "scene_drawing_tests.rs"]
+mod tests;

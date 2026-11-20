@@ -154,12 +154,21 @@ fn board_now(
     file_elements(&text)
 }
 
-/// A scene's map as the server reads it now.
-struct Scene {
+/// What a scene's tiles are cut from.
+enum Source {
     /// The picture the players are served (the players' picture, else the
     /// map node's), a path of the folder.
-    picture: String,
-    /// The map node's box on the board.
+    Picture(String),
+    /// The drawing inside a drawn scene's frame (no map picture: the
+    /// maintainer's decision of 2026-11-19), by the stamp the server reads
+    /// of it now (`verso_core::scene_drawing::stamp`).
+    Drawing(String),
+}
+
+/// A scene's map as the server reads it now.
+struct Scene {
+    source: Source,
+    /// The map node's box on the board (a drawn scene's: its frame's).
     node: [f64; 4],
     /// The players are served the map as tiles: some square is covered, or
     /// the scene names a players' picture.
@@ -168,6 +177,45 @@ struct Scene {
     /// for a players' picture with no fog. `Err`: read twice (the room's
     /// versions of its node) — every tile covered.
     fog: Option<Result<(Raster, Arc<verso_core::board_fog::Made>), ()>>,
+}
+
+/// A source as a blocking closure may hold it.
+#[derive(Clone)]
+enum Named {
+    Picture(String),
+    Drawing(String),
+}
+
+impl Named {
+    /// The hash its tiles are kept by: the picture's bytes', or the
+    /// drawing's stamp.
+    fn hash(&self, ws: &mut verso_core::Workspace) -> Result<String, verso_core::CoreError> {
+        match self {
+            Self::Picture(p) => ws.picture_hash(p),
+            Self::Drawing(stamp) => Ok(stamp.clone()),
+        }
+    }
+}
+
+impl Source {
+    fn named(&self) -> Named {
+        match self {
+            Self::Picture(p) => Named::Picture(p.clone()),
+            Self::Drawing(s) => Named::Drawing(s.clone()),
+        }
+    }
+
+    /// The picture's path; none for a drawing.
+    fn picture(&self) -> Option<&str> {
+        match self {
+            Self::Picture(p) => Some(p),
+            Self::Drawing(_) => None,
+        }
+    }
+
+    fn drawn(&self) -> bool {
+        matches!(self, Self::Drawing(_))
+    }
 }
 
 /// The scene `scene` of the board's elements and its map; `None` when it
@@ -181,6 +229,9 @@ fn scene_of(
         .iter()
         .find(|(id, v)| id == scene && scene_value(v).is_some())?;
     let s = scene_value(&node.1)?;
+    if verso_core::scene_drawing::is_drawn(s) {
+        return drawn_scene(els, (&node.1, scene), eyes);
+    }
     let map_id = s.get("map")?.as_str()?;
     let map = els.iter().find(|(id, _)| id == map_id)?;
     let file = file_value(&map.1)?;
@@ -209,9 +260,37 @@ fn scene_of(
         fog
     };
     Some(Scene {
-        picture,
+        source: Source::Picture(picture),
         node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
         needed,
+        fog,
+    })
+}
+
+/// A drawn scene (`verso.scene` names no map): its tiles are the drawing
+/// inside its frame, cut by the game master's window and named by the
+/// drawing's stamp now, so tiles of an older drawing are never served; they
+/// lie in the frame's box. Needed while its fog covers something for the
+/// asker, as a picture map's.
+fn drawn_scene(
+    els: &[(String, Value)],
+    (node, scene): (&Value, &str),
+    eyes: &verso_core::board_vision::Eyes,
+) -> Option<Scene> {
+    let stamp =
+        verso_core::scene_drawing::stamp(els.iter().map(|(id, v)| (id.as_str(), v)), scene)?;
+    let r = rect_of(place_of(node)?);
+    let fogs = Fogs::of_seen(els.iter().map(|(id, v)| (id.as_str(), v)), eyes);
+    let mine: Vec<_> = fogs.scenes.iter().filter(|f| f.id == scene).collect();
+    let fog = match mine.as_slice() {
+        [] => None,
+        [one] => Some(Ok((one.made.raster, Arc::clone(&one.made)))),
+        _ => Some(Err(())),
+    };
+    Some(Scene {
+        source: Source::Drawing(stamp),
+        node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
+        needed: fog.is_some(),
         fog,
     })
 }
@@ -222,11 +301,11 @@ fn ready_row(
     server: &Server,
     key: &str,
     (board, scene): (&str, &str),
-    picture: &str,
+    source: &Source,
 ) -> Result<(String, Option<verso_core::fog_tiles_store::FogRow>), ContractError> {
-    let (b, s, p) = (board.to_owned(), scene.to_owned(), picture.to_owned());
+    let (b, s, src) = (board.to_owned(), scene.to_owned(), source.named());
     server.service.with_key(key, move |ws| {
-        let hash = ws.picture_hash(&p)?;
+        let hash = src.hash(ws)?;
         let row = ws
             .fog_tiles_row(&b, &s)?
             .filter(|r| r.hash == hash && r.ready && r.width.max(r.height) <= SIDE_MOST);
@@ -318,6 +397,7 @@ fn map(
         w: 0.0,
         h: 0.0,
         picture: String::new(),
+        drawn: false,
     };
     let Some(sc) = found else {
         return Ok(empty(FogMapState::None));
@@ -325,7 +405,7 @@ fn map(
     if whole(place) || !sc.needed {
         return Ok(empty(FogMapState::Whole));
     }
-    let (hash, row) = ready_row(server, &place.key, at, &sc.picture)?;
+    let (hash, row) = ready_row(server, &place.key, at, &sc.source)?;
     let Some(row) = row else {
         return Ok(empty(FogMapState::Missing));
     };
@@ -351,6 +431,7 @@ fn map(
             .take(8)
             .map(|b| format!("{b:02x}"))
             .collect(),
+        drawn: sc.source.drawn(),
     })
 }
 
@@ -440,7 +521,7 @@ fn get(
     let Some(sc) = found else {
         return Ok(asked.iter().map(|t| none(t, false)).collect());
     };
-    let (hash, row) = ready_row(server, &place.key, (board, scene), &sc.picture)?;
+    let (hash, row) = ready_row(server, &place.key, (board, scene), &sc.source)?;
     let Some(row) = row else {
         return Ok(asked.iter().map(|t| none(t, false)).collect());
     };
@@ -533,14 +614,19 @@ fn state(
             total: 0,
         });
     };
-    let (b, s, p) = (board.to_owned(), scene.to_owned(), sc.picture.clone());
+    let (b, s, src) = (board.to_owned(), scene.to_owned(), sc.source.named());
     let (hash, row) = server.service.with_key(&place.key, move |ws| {
-        let hash = ws.picture_hash(&p)?;
+        let hash = src.hash(ws)?;
         Ok((hash, ws.fog_tiles_row(&b, &s)?))
     })?;
     let row = row.filter(|r| r.hash == hash);
     Ok(FogTilesState {
-        picture: place.rel(&sc.picture).unwrap_or_default(),
+        // A drawn scene names no picture: the window cuts its drawing.
+        picture: sc
+            .source
+            .picture()
+            .and_then(|p| place.rel(p))
+            .unwrap_or_default(),
         hash,
         needed: sc.needed,
         ready: row.as_ref().is_some_and(|r| r.ready),
@@ -604,17 +690,19 @@ fn put(
         .iter()
         .map(|t| tile_in(t, (up.width, up.height)))
         .collect::<Result<Vec<_>, _>>()?;
-    let (b, s, p, hash) = (
+    let (b, s, src, hash) = (
         board.to_owned(),
         scene.to_owned(),
-        sc.picture.clone(),
+        sc.source.named(),
         up.hash.clone(),
     );
     let kept = server.service.with_key(&place.key, move |ws| {
-        if ws.picture_hash(&p)? != hash {
-            return Ok(Err(
-                "the picture changed since it was cut: cut it again".to_owned()
-            ));
+        if src.hash(ws)? != hash {
+            return Ok(Err(match src {
+                Named::Picture(_) => "the picture changed since it was cut: cut it again",
+                Named::Drawing(_) => "the drawing changed since it was cut: cut it again",
+            }
+            .to_owned()));
         }
         ws.fog_tiles_put((&b, &s), (&hash, up.width, up.height), &tiles, up.last)
             .map_err(Into::into)

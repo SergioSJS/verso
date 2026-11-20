@@ -3165,6 +3165,13 @@ export type FogMap = {
 	h: number | null,
 	/**  What tells these tiles from another picture's: the window's cache key. */
 	picture: string,
+	/**
+	 *  The tiles are a drawn scene's drawing (no map picture: the frame's
+	 *  strokes, shapes and text, cut by the game master's window), drawn in
+	 *  the board's theme as the drawing itself is. Absent from an older
+	 *  server: a picture.
+	 */
+	drawn?: boolean,
 };
 
 /**  How a scene's map stands for the asker (`table_fog_map`). */

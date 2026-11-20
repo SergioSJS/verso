@@ -92,7 +92,7 @@ pub fn author_of(v: &Value) -> Option<&str> {
 }
 
 /// `v` with `account` as its author, where [`author_of`] reads it.
-fn stamp(v: &mut Value, account: &str) {
+pub(crate) fn stamp(v: &mut Value, account: &str) {
     let at = if node(v).is_some() {
         v.pointer_mut("/customData/canvas")
     } else {

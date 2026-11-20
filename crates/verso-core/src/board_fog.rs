@@ -916,6 +916,9 @@ pub struct SceneFog {
     pub corner: [f64; 2],
     /// The map node the scene names (`verso.scene.map`).
     pub map: Option<String>,
+    /// A drawn scene (`scene_drawing::is_drawn`): its drawing is its map,
+    /// served to a player only as tiles.
+    pub drawn: bool,
     /// The squares covered for the viewer: the painted fog; in a scene with
     /// vision (T12) only where it is neither in sight nor explored.
     pub made: Arc<Made>,
@@ -1015,7 +1018,9 @@ impl Shape {
         [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]
     }
 
-    fn bounds(&self) -> Rect {
+    /// Its bounds on the board, its thickness included.
+    #[must_use]
+    pub fn bounds(&self) -> Rect {
         let (pts, h) = match self {
             Self::Outline(p) => (p, 0.0),
             Self::Line(p, h) => (p, *h),
@@ -1222,6 +1227,16 @@ impl Fogs {
             return false;
         }
         if self.scenes.iter().any(|s| s.map.as_deref() == Some(id)) {
+            return true;
+        }
+        // A drawn scene (marked, no map picture: its drawing is its map, the
+        // maintainer's decision of 2026-11-19): every element of its drawing
+        // is withheld, lit or not — she is served it as masked tiles.
+        if self
+            .scenes
+            .iter()
+            .any(|s| s.drawn && s.id != id && crate::scene_drawing::withheld(v, &s.rect))
+        {
             return true;
         }
         let node = v.pointer("/customData/canvas");

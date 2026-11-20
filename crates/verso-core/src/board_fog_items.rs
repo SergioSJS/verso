@@ -354,6 +354,7 @@ impl super::Fogs {
                 rect,
                 corner: [p[0], p[1]],
                 map: scene.get("map").and_then(Value::as_str).map(str::to_owned),
+                drawn: crate::scene_drawing::is_drawn(scene),
                 made,
                 seen,
             };
