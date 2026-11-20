@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **The grid aligner finds strongly stretched and turned grids:** a map whose cells are a third wider than tall (80 × 60) and turned a few degrees is detected, with its turn; it said *No grid found in the picture*. A guess of such a grid is kept only when it lies on the map's own lines.
 - **Tokens' name plates never cover one another, nor a note's pin:** a plate that would lie over another, or over a pin, goes down just below it (the selected token's stays under its token). Each plate keeps its look: the name and the bar under the token, at one size on the screen.
 - **Fixed:** when the Mac's Keychain refuses to keep a password or this device's key (its prompt denied, or locked), Verso says to allow it there or in Keychain Access; it gave the Linux advice to install GNOME Keyring or KWallet. Windows names its Credential Manager.
 - **Fixed:** a scene copied whole (**⌘C**/**⌘V**, **⌘D**, **Alt**-drag, cut) takes along the tokens standing in it that were put there with **＋ Add a token** or arrived by a teleport; they were left behind.

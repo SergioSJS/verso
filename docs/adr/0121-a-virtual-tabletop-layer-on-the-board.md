@@ -483,7 +483,20 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    a turn 1.1–1.3 s; cell errors ≤ 0.1 px, origins ≤ 0.6 px. The live count
    of the map's lines the grid lies on takes 4–6 ms in the worker at
    2048 px. On the maintainer's two maps (2048 × 1536, read only) it says
-   "none" in 0.3 s: neither picture has a drawn grid (the 64 is his). *The
+   "none" in 0.3 s: neither picture has a drawn grid (the 64 is his).
+   *Stretched a third and turned* (the real-server QA's F6, 2026-11-20: an
+   80 × 60 grid turned 3° said "none"): the two periods of a square grid
+   may differ past 6 % (to 1.6×) only when both are strong (0.3, three
+   times "no grid") and the grid then lies on the map's lines at full
+   resolution (half of them; else "none": the bench's false grids of two
+   periods of the art do not); and a square grid's refinement is made
+   again at the residual turn it measures (at most three passes, kept the
+   one whose lines lie best), as such a map is first seen at 0° with half
+   its turn measured. *Measured* (node, one thread): the QA's 1440 × 900
+   map found 80.03 × 60.01 at 2.99° (support 1) in 0.13 s (was "none" in
+   0.06 s); a synthetic 2400 × 1600 at 80 × 60 and 3° in 0.98 s (was
+   "none" in 0.86 s); the existing cases and "no grid" unchanged
+   (`gridDetect.test.mjs`). *The
    strip* (`useGridAlign.tsx`, `gridAlignStrip.tsx`, `gridAlignModel.ts`):
    opened by the bar's *Grade* (also from Jogar, coming back after), by
    *Fazer uma cena* and *Transformar em cena* (with the guess run), and by

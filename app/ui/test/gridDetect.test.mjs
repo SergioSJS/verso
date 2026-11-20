@@ -217,6 +217,16 @@ describe("The grid found in the picture", () => {
     const r = await run(3000, 2000, { type: "square", cell: 140, ox: 37, oy: 91, line: 2, contrast: 60, seed: 12, angle: 2 });
     expectGrid(r);
   });
+  test("stretched a third and turned 3° (80 × 60, the real-server round's map, F6): found, with its turn", async () => {
+    const t0 = performance.now();
+    const r = await run(2400, 1600, { type: "square", cell: 80, cellY: 60, ox: 21, oy: 33, line: 2, contrast: 60, seed: 21, angle: 3 });
+    console.log(`80 × 60 at 3°: ${(performance.now() - t0).toFixed(0)} ms, ${r.result.ms?.turnAgain ?? 0} passes again`);
+    expectGrid(r, { cell: 0.3, origin: 2, angle: 0.1 });
+  });
+  test("stretched a third, not turned (80 × 60)", async () => {
+    const r = await run(2400, 1600, { type: "square", cell: 80, cellY: 60, ox: 5, oy: 9, line: 2, contrast: 60, seed: 22 });
+    expectGrid(r, { cell: 0.3, origin: 1 });
+  });
   test("a turn of −0.7°: seen at 0°, measured by the drift of the lines", async () => {
     const r = await run(3000, 2000, { type: "square", cell: 140, ox: 37, oy: 91, line: 2, contrast: 60, seed: 13, angle: -0.7 });
     expectGrid(r);

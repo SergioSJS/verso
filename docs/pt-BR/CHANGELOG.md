@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **O alinhador da grade acha grades bem esticadas e giradas:** um mapa cujas células são um terço mais largas que altas (80 × 60) e giradas alguns graus é detectado, com o giro; antes dizia *Nenhuma grade achada na imagem*. Um palpite assim só é mantido quando cai sobre as linhas do próprio mapa.
 - **As placas de nome dos tokens nunca cobrem umas às outras, nem um alfinete de nota:** uma placa que ficaria sobre outra, ou sobre um alfinete, desce logo abaixo (a do token selecionado fica sob o seu token). Cada placa mantém o visual: o nome e a barra sob o token, num tamanho fixo na tela.
 - **Corrigido:** quando o Chaveiro do Mac recusa guardar uma senha ou a chave deste aparelho (o pedido recusado, ou trancado), o Verso diz para permitir ali ou no Acesso às Chaves; antes dava o conselho do Linux de instalar o GNOME Keyring ou o KWallet. No Windows, nomeia o Gerenciador de Credenciais.
 - **Corrigido:** uma cena copiada inteira (**⌘C**/**⌘V**, **⌘D**, arrastar com **Alt**, recortar) leva junto os tokens que estão nela e foram postos com **＋ Adicionar token** ou chegaram por um teleporte; antes ficavam para trás.
