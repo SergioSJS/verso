@@ -6,7 +6,8 @@
 //! master's rectangle reaches a player who sees the board, as a rectangle and a
 //! number and nothing else; a player's own is never relayed to anyone; a
 //! player of the table who is not on that board hears nothing. The form of the
-//! field is `presence.rs`'s tests.
+//! field is `presence.rs`'s tests. A ping (ADR 0124) is told to a player
+//! only on what she sees, as a point and a number.
 
 use serde_json::json;
 
@@ -101,5 +102,46 @@ fn a_player_who_is_not_on_the_board_hears_no_bring() {
         assert!(sent.get("ok").is_some(), "{sent}");
         let told = said(&hear(&mut m.ana, 400, LEAKS).await);
         assert!(told.is_empty(), "{told}");
+    });
+}
+
+/// A ping (ADR 0124) from the game master on `scene`: what Ana hears of it.
+async fn ping_heard(scene: &str) -> String {
+    let mut m = mesa().await;
+    let ana_id = m.ana_id.clone();
+    access(&m, &[(&ana_id, Level::Edit)]);
+    let gm = master_seeds(&mut m).await;
+    let (_, _ana, _) = join(&mut m.ana, LEAKS).await;
+    let state = json!({
+        "user": { "name": "x", "color": "#aabbcc" },
+        "ping": { "scene": scene, "at": [140, 60], "n": 5, "note": "zqbody" },
+    });
+    let update = awareness(gm.client_id().get(), &state);
+    let (sent, _) = exchange(
+        &mut m.owner,
+        "collab_awareness",
+        json!({ "path": PATH, "update": update }),
+        &[],
+    )
+    .await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+    said(&hear(&mut m.ana, 400, LEAKS).await)
+}
+
+#[test]
+fn a_ping_on_what_a_player_sees_reaches_her_as_a_point_only() {
+    crate::tests::block_on(async {
+        let told = ping_heard("c-open").await;
+        assert!(told.contains("ping") && told.contains("140"), "{told}");
+        assert!(!told.contains("zqbody"), "{told}");
+    });
+}
+
+#[test]
+fn a_ping_on_what_a_player_does_not_see_never_reaches_her() {
+    crate::tests::block_on(async {
+        // `zqpin` is the game master's secret: neither the ping nor its id.
+        let told = ping_heard("zqpin").await;
+        assert!(!told.contains("ping") && !told.contains("zqpin"), "{told}");
     });
 }
