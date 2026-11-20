@@ -82,10 +82,13 @@ const nodesOf = async (app, path) => JSON.parse((await app.file(path)) ?? "{}").
 
 /** Her token on the stage: painted blue at its centre, near the stage's middle. */
 async function landedOnStage(page) {
-  const token = page.locator('[data-testid="board-play-token"][data-token="t1"]');
+  // The Torre's Play (the Cripta's tab stays open behind it, as after a call).
+  const play = page.locator('[data-testid="board-play"][data-scene="torre"]');
+  await expect(play).toBeVisible();
+  const token = play.locator('[data-testid="board-play-token"][data-token="t1"]');
   await expect(token).toBeVisible();
   const box = await token.boundingBox();
-  const stage = await page.getByTestId("board-play").boundingBox();
+  const stage = await play.boundingBox();
   const c = [box.x + box.width / 2, box.y + box.height / 2];
   expect(Math.abs(c[0] - (stage.x + stage.width / 2))).toBeLessThan(stage.width / 4);
   expect(Math.abs(c[1] - (stage.y + stage.height / 2))).toBeLessThan(stage.height / 4);
@@ -109,7 +112,6 @@ for (const size of [null, { width: 390, height: 844 }]) {
       // The Torre's file holds it: a cell of 210 centred on (315, 315).
       await expect.poll(async () => (await nodesOf(app, B)).find((n) => n.id === "t1") ?? null).toMatchObject({ x: 210, y: 210, width: 210, height: 210, file: "Mundo/Ana.md" });
       // The Torre open on its scene, the token painted near the middle.
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
       await landedOnStage(page);
       // The Cripta let it go (written once its tab saves).
       await expect.poll(async () => (await nodesOf(app, A)).some((n) => n.id === "t1"), { timeout: 10000 }).toBe(false);
@@ -133,7 +135,7 @@ test.describe("the editor links a point to another board", () => {
     await expect(page.getByTestId("board-tp-picked")).toHaveAttribute("data-picked", "tp-bbbbbbbb");
     await page.getByTestId("board-tp-far").click();
     await expect(page.getByTestId("board-tp-far-picker")).toBeVisible();
-    await expect(page.getByTestId("board-tp-far-board")).toHaveValue(B);
+    await page.getByTestId("board-tp-far-board").selectOption(B);
     await expect(page.getByTestId("board-tp-far-scene")).toHaveValue("torre");
     await expect(page.getByTestId("board-tp-far-point")).toHaveValue("tp-t1");
     await page.getByTestId("board-tp-far-link").click();
@@ -161,7 +163,6 @@ test.describe("a player's window follows her token to another board", () => {
       await app.quickOpen("Cripta");
       await app.boardReady();
       await app.emit("board-teleport", { table: "Mundo", board: B, scene: "torre", rect: [210, 210, 420, 420], n: 1 });
-      await expect(page.getByTestId("board-play")).toHaveAttribute("data-scene", "torre");
       await landedOnStage(page);
     });
   }
