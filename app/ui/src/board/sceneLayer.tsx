@@ -772,7 +772,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
 
   // The areas (ADR 0121 item 3): anyone who sees the board places them; the
   // server judges whose each is.
-  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || host.room?.reader === true, paint });
+  const areas = useAreas({ api, host, ready, scenes: measuredScenes, runs, places: writable || host.room?.reader === true, reads: !writable && host.room?.reader === true, paint });
   areaDraw.current = areas.draw;
   const measure = <MeasureChoice lang={host.lang} value={measureTool} onPick={setMeasureTool} />;
 
@@ -923,7 +923,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), vision: (ctx, v, dpr) => visionDraw.current?.(ctx, v, dpr), seeing: { chip: vision.chip, viewing: vision.viewing, fogMode: vision.fogMode, again: vision.again, sees: vision.sees, veil: vision.veil, restart: vision.restart }, editing: () => {
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), vision: (ctx, v, dpr) => {
+        visionDraw.current?.(ctx, v, dpr);
+        // The areas over Jogar's fog too (ADR 0121 item 3, answer 5).
+        areaDraw.current?.(ctx, v, dpr);
+      }, seeing: { chip: vision.chip, viewing: vision.viewing, fogMode: vision.fogMode, again: vision.again, sees: vision.sees, veil: vision.veil, restart: vision.restart }, editing: () => {
       if (walls.verb?.on) walls.verb.toggle();
       if (fog.verb?.on) fog.verb.toggle();
       if (ruling) toggleRuler();

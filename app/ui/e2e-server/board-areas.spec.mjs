@@ -133,7 +133,14 @@ test("players place areas over the fog whatever the annotation switch, change on
     await openBoard(bia.page, folder.id, "Cena");
     await expect.poll(async () => (await areas(bia.page)).length, { timeout: 30_000 }).toBe(2);
     expect(JSON.stringify(await areas(bia.page))).not.toContain("zqmestre");
-    // She moves Ana's: refused, said; his board keeps it where it was.
+    // Her tool does not pick Ana's: a press on its origin says whose it is.
+    await look(bia.page, 50, 50, 1);
+    await areaTool(bia.page);
+    const origin = await toPage(bia.page, 210, 210);
+    await bia.page.mouse.click(origin.x, origin.y);
+    await expect(bia.page.getByTestId("board-area-said")).toHaveText("Área de Ana");
+    await expect(bia.page.getByTestId("board-area")).not.toHaveAttribute("data-picked", /.+/);
+    // Sent all the same (a window that would): refused, said; his board keeps it where it was.
     const target = held[0].id;
     await bia.page.evaluate((i) => {
       const a = window.__VERSO_TEST__.board;
@@ -141,6 +148,9 @@ test("players place areas over the fog whatever the annotation switch, change on
         elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === i ? { ...e, x: e.x + 70, customData: { ...e.customData, verso: { ...e.customData.verso, area: { ...e.customData.verso.area, at: [e.customData.verso.area.at[0] + 70, e.customData.verso.area.at[1]] } } }, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)),
         captureUpdate: "IMMEDIATELY",
       });
+      const room = window.__VERSO_TEST__.boardRoom;
+      room.scene(a.getSceneElementsIncludingDeleted(), a.getAppState().viewBackgroundColor, true);
+      room.push();
     }, target);
     await expect(bia.page.locator("#status")).toHaveText("Só quem pôs esta área, ou o mestre, a muda.", { timeout: 30_000 });
     await bia.page.waitForTimeout(1000);

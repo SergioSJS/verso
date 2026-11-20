@@ -637,9 +637,9 @@ test("@layout the sub-rail: a narrow column flush beside the rail, each tool wor
   await expect(page.getByTestId("board-tp-count")).toHaveText("2 pontos");
   await shootSub(page, info, "teleport");
 
-  // Medir: the ruler; its two tools, off until something is measured.
+  // Medir: Régua · Área (ADR 0121 item 3), then the ruler's two tools, off until something is measured.
   await page.getByTestId("board-rail-measure").click();
-  expect(await subTools(page)).toEqual(["board-ruler-back", "board-ruler-clear"]);
+  expect(await subTools(page)).toEqual(["board-measure-ruler", "board-measure-area", "board-ruler-back", "board-ruler-clear"]);
   await subFits(page, "measure");
   await expect(page.getByTestId("board-ruler-clear")).toBeDisabled();
   await dragOn(app, page, [3 * 70 + 35, 8 * 70 + 35], [6 * 70 + 35, 8 * 70 + 35]);

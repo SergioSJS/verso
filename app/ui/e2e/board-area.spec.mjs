@@ -14,6 +14,7 @@
 //   the pointer over an origin names who placed it;
 // - the settings: the size in the scene's units, the origin (a cell's
 //   centre);
+// - without the rail, the ruler's bar offers it, and Jogar draws areas too;
 // - the same on a phone (390 × 844): the sub-rail is a row above the
 //   bottom bar, a tap places, nothing covers the map's middle;
 // - in light and in dark.
@@ -238,4 +239,8 @@ test("without the rail, the ruler's bar offers Área too", async ({ app, page },
   await page.getByTestId("board-area-done").click();
   await expect(page.getByTestId("board-area")).toHaveCount(0);
   await expect(page.getByTestId("board-scene-grid")).toHaveAttribute("data-areas", "1");
+  // Jogar draws it too, over its fog.
+  await page.getByTestId("board-scene-bar-play").click();
+  await expect(page.getByTestId("board-play")).toBeVisible();
+  await expect(page.getByTestId("board-play").locator('canvas[data-areas="1"]')).toHaveCount(1);
 });

@@ -736,7 +736,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    area pasted alone is refused. An area is no annotation: *Limpar
    anotações dos jogadores* does not count it, it cannot be hidden
    (`hidden.ts`). One who only sees the board sends her areas in every
-   scene (`annotations.ts readerSendsArea`, `boardRoom.ts areasIn`), and a
+   scene (`annotations.ts readerSendsArea`, `boardRoom.ts areasIn`; the
+   tool hands her writes to the room itself, `areaLayer.tsx told`, so her
+   board sends nothing else where she may not annotate), and a
    player's window sends an area though it is `locked` (a shadow's locked
    markers are never sent; an area is no marker, `boardRoom.ts mute`).
    Refusals are said in both languages (`areaStrings.ts`).

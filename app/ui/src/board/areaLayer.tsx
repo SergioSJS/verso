@@ -28,7 +28,7 @@
 
 import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useRef, useState } from "react";
 import { type Area, type AreaFrom, type AreaItem, type AreaShape, COLORS, CONE_ANGLES, FIRST_SIZE, MOST_CELLS, MOST_WIDTH, SHAPES, aimAt, areasIn, boundsOf, compass, holds, mayChange, outline, sizeText, snapOrigin, stepOrigin, tokenOrigin, withArea } from "./area";
 import { type DrawnArea, drawAreas } from "./areaDraw";
 import { type AreaStrings, areaStrings } from "./areaStrings";
@@ -92,6 +92,9 @@ type Deps = {
   runs: boolean;
   /** Whether this window may place one (it sees the board at a table, or it is the folder's). */
   places: boolean;
+  /** One who only sees the board: her board sends the room nothing by
+   *  itself where she may not annotate, so the tool hands it its writes. */
+  reads: boolean;
   paint: () => void;
 };
 
@@ -105,7 +108,7 @@ export type Areas_ = {
 };
 
 /** The board's areas, drawn; the tool that places and changes them. */
-export function useAreas({ api, host, ready, scenes, runs, places, paint }: Deps): Areas_ {
+export function useAreas({ api, host, ready, scenes, runs, places, reads, paint }: Deps): Areas_ {
   const s = areaStrings(host.lang);
   const items = useRef<AreaItem[]>([]);
   const version = useRef("");
@@ -192,41 +195,50 @@ export function useAreas({ api, host, ready, scenes, runs, places, paint }: Deps
 
   /** An area written: a new element, or the one `id` changed; one step of
    *  this window's history. */
-  const write = useCallback(
-    (id: string | null, a: Area): string | null => {
-      const ed = api.current;
-      const sc = sceneOf(a.of);
-      if (!ed || !sc) return null;
-      const area: Area = { ...a };
-      // A new one in her own name (answer 7; who runs the scene too, when
-      // known); one changed keeps the name of who placed it (the game
-      // master moving a player's area leaves it hers).
-      if (!id && me) area.who = me;
-      const b = boundsOf(outline(area, sc.grid).map((p) => [p[0] + sc.box.x, p[1] + sc.box.y] as Pt));
-      const box = { x: r2(b.x), y: r2(b.y), width: Math.max(1, r2(b.width)), height: Math.max(1, r2(b.height)) };
-      const all = ed.getSceneElementsIncludingDeleted();
-      if (id) {
-        ed.updateScene({ elements: all.map((e) => (e.id === id ? newElementWith(e, { ...box, isDeleted: false, customData: withArea(e.customData, area) } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-        return id;
-      }
-      const [el] = restoreElements(
-        [{ type: "rectangle", ...box, strokeColor: "transparent", backgroundColor: "transparent", roughness: 0, opacity: 0, locked: true, frameId: sc.id, customData: withArea(undefined, area) }] as never,
-        null,
-        { refreshDimensions: false },
-      );
-      if (!el) return null;
-      ed.updateScene({ elements: [...all, el], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-      return el.id;
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, me],
-  );
+  const write = (id: string | null, a: Area): string | null => {
+    const ed = api.current;
+    const sc = sceneOf(a.of);
+    if (!ed || !sc) return null;
+    const area: Area = { ...a };
+    // A new one in her own name (answer 7; who runs the scene too, when
+    // known); one changed keeps the name of who placed it (the game
+    // master moving a player's area leaves it hers).
+    if (!id && me) area.who = me;
+    const b = boundsOf(outline(area, sc.grid).map((p) => [p[0] + sc.box.x, p[1] + sc.box.y] as Pt));
+    const box = { x: r2(b.x), y: r2(b.y), width: Math.max(1, r2(b.width)), height: Math.max(1, r2(b.height)) };
+    const all = ed.getSceneElementsIncludingDeleted();
+    if (id) {
+      ed.updateScene({ elements: all.map((e) => (e.id === id ? newElementWith(e, { ...box, isDeleted: false, customData: withArea(e.customData, area) } as never) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+      told();
+      return id;
+    }
+    const [el] = restoreElements(
+      [{ type: "rectangle", ...box, strokeColor: "transparent", backgroundColor: "transparent", roughness: 0, opacity: 0, locked: true, frameId: sc.id, customData: withArea(undefined, area) }] as never,
+      null,
+      { refreshDimensions: false },
+    );
+    if (!el) return null;
+    ed.updateScene({ elements: [...all, el], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    told();
+    return el.id;
+  };
   const remove = (ids: readonly string[]): void => {
     const ed = api.current;
     if (!ed || ids.length === 0) return;
     const gone = new Set(ids);
     ed.updateScene({ elements: ed.getSceneElementsIncludingDeleted().map((e) => (gone.has(e.id) ? newElementWith(e, { isDeleted: true }) : e)), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    told();
   };
+  /** One who only sees the board: her write handed to the room at once (it
+   *  sends only her areas, `boardRoom.ts areasIn`); her board's own path
+   *  sends only where she may annotate. */
+  function told(): void {
+    const ed = api.current;
+    const room = host.room;
+    if (!reads || !ed || !room) return;
+    room.scene(ed.getSceneElementsIncludingDeleted() as unknown as El[], ed.getAppState().viewBackgroundColor, true);
+    room.push();
+  }
 
   const layer: Areas_["layer"] = (on, onDone, measure) =>
     on && ready ? (

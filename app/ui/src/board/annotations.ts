@@ -125,7 +125,8 @@ export function readerSendsArea(e: El, was: El | undefined, scenes: readonly { i
 
 /** Whether one who only sees the board places areas now (some scene is on
  *  the board): the room is told the scenes, so that her window sends her
- *  areas there (`readerSendsArea`). */
+ *  areas there (`readerSendsArea`). Her board sends nothing else for it:
+ *  the area's tool hands its own writes to the room (`areaLayer.tsx`). */
 export function readerAreas(room: BoardRoomLink | null | undefined, reads: boolean, els: readonly El[]): boolean {
   const all: { id: string; box: Box }[] = [];
   if (reads && room?.reader === true) {
@@ -145,5 +146,7 @@ export function readerAreas(room: BoardRoomLink | null | undefined, reads: boole
 export function readerAnnotating(room: BoardRoomLink | null | undefined, reads: boolean, els: readonly El[]): boolean {
   const open = reads && room?.reader === true ? openScenes(els) : [];
   room?.annotateIn?.(open);
+  // And the scenes she places areas in (ADR 0121 item 3): every one.
+  readerAreas(room, reads, els);
   return open.length > 0;
 }
