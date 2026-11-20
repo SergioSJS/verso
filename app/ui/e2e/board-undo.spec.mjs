@@ -204,9 +204,9 @@ test.describe("Preparar", () => {
     await expect.poll(() => at(page)).toEqual([140, 140]);
     await page.keyboard.press(REDO);
     await expect.poll(() => at(page)).toEqual([210, 140]);
-    // The scene's dialog, opened and closed with nothing changed.
+    // The grid aligner (the bar's Grade), opened and closed with nothing changed.
     await page.getByTestId("board-scene-bar-settings").click();
-    const dialog = page.getByTestId("board-scene-dialog");
+    const dialog = page.getByTestId("board-grid-strip");
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
@@ -223,10 +223,11 @@ test.describe("Preparar", () => {
     expect(await groups()).toBe(0);
     await app.select("foto");
     await page.getByTestId("board-tool-scene").click();
-    const dialog = page.getByTestId("board-scene-dialog");
+    // The grid aligner opens over the map (2026-11-19).
+    const dialog = page.getByTestId("board-grid-strip");
     await expect(dialog).toBeVisible();
     await expect.poll(groups).toBe(1);
-    // Its first scene record is written before the dialog shows (default grid, anchor).
+    // Its first scene record is written before the aligner shows (default grid, anchor).
     await expect.poll(async () => {
       const f = await page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.type === "frame")?.id);
       return f ? !!(await sceneRec(page, f))?.grid : false;

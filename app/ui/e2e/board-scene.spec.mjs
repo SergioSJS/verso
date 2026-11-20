@@ -11,9 +11,6 @@
 
 import { test, expect } from "./fixtures.mjs";
 
-/** A 1x1 PNG: the map's picture. */
-const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEgAF/QualzQAAAABJRU5ErkJggg==";
-
 /** A canvas as Verso writes one (the harness's own layout), so a save
  *  writes it as it is. */
 function layout(value, depth = 0) {
@@ -40,7 +37,14 @@ const bySave = async (check) => expect.poll(check, { timeout: 8000 }).toBeTruthy
 
 async function openBoard(app, nodes) {
   await app.open("");
-  await app.page.evaluate(([p, b]) => window.__harness.core.put(p, Uint8Array.from(atob(b), (c) => c.charCodeAt(0))), ["Mapa.png", PNG]);
+  // A flat map of 800 × 600 pixels: one of its pixels is one unit of the card.
+  await app.page.evaluate(async (p) => {
+    const c = new OffscreenCanvas(800, 600);
+    const g = c.getContext("2d");
+    g.fillStyle = "rgb(200,190,170)";
+    g.fillRect(0, 0, 800, 600);
+    window.__harness.core.put(p, new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()));
+  }, "Mapa.png");
   await app.writeOutside("Cena.canvas", layout({ nodes, edges: [] }));
   await app.folderChanged(["Cena.canvas", "Mapa.png"], true);
   await expect(app.page.locator("#notes")).toContainText("Cena.canvas");
@@ -51,12 +55,16 @@ async function openBoard(app, nodes) {
 async function makeHexScene(app, page) {
   await app.select("foto");
   await page.getByTestId("board-tool-scene").click();
-  const dialog = page.getByTestId("board-scene-dialog");
-  await expect(dialog).toBeVisible();
-  await page.getByTestId("board-scene-type").selectOption("hex-pointy");
-  await page.getByTestId("board-scene-size").fill("50");
-  await page.getByTestId("board-scene-apply").click();
-  await expect(dialog).toBeHidden();
+  // The grid aligner opens over the map (no modal): a flat picture has no
+  // grid to find, so it opens on "Sem grade" and says so.
+  const strip = page.getByTestId("board-grid-strip");
+  await expect(strip).toBeVisible();
+  await expect(page.getByTestId("board-scene-dialog")).toHaveCount(0);
+  await expect(page.getByTestId("board-grid-said")).toContainText(/grade|grid/i);
+  await page.getByTestId("board-grid-type-hex-pointy").click();
+  await page.getByTestId("board-grid-cell").fill("50");
+  await page.getByTestId("board-grid-done").click();
+  await expect(strip).toBeHidden();
   await bySave(async () => (await nodesOf(app)).find((n) => n.type === "group")?.verso?.scene?.grid?.type === "hex-pointy");
   return (await nodesOf(app)).find((n) => n.type === "group");
 }
@@ -118,14 +126,15 @@ test("a scene whose map moved inside it says so, and follows the map when asked"
   const needs = page.getByTestId("board-scene-needs");
   await expect(needs).toBeVisible();
   await needs.click();
-  await expect(page.getByTestId("board-scene-dialog")).toContainText("A imagem do mapa se moveu");
-  await page.getByTestId("board-scene-follow").click();
+  // The aligner opens with the drift's two ways beside its tools.
+  await expect(page.getByTestId("board-grid-strip")).toContainText("O mapa mudou");
+  await page.getByTestId("board-grid-follow").click();
   await bySave(async () => JSON.stringify((await nodeOf(app, "cena")).verso.scene.anchor.box) === JSON.stringify([40, 20, 800, 600]));
   expect((await nodeOf(app, "cena")).verso.scene.grid.origin).toEqual([40, 20]);
   await expect(needs).toHaveCount(0);
 });
 
-test("the scene's bar opens its settings, ordered by what is changed most; the toolbar has it too (2026-11-17)", async ({ app, page }) => {
+test("the scene's bar opens the grid aligner; its look is set there, and the scene's dialog is its 'Mais da cena…' (2026-11-19)", async ({ app, page }) => {
   const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0], color: "auto", opacity: 0.35, width: 1 }, map: "foto" };
   const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };
   await openBoard(app, [group, MAP]);
@@ -133,21 +142,21 @@ test("the scene's bar opens its settings, ordered by what is changed most; the t
   await expect(bar).toBeVisible();
   await expect(bar).toHaveAccessibleName("Cena: Cripta");
   await page.getByTestId("board-scene-bar-settings").click();
-  const dialog = page.getByTestId("board-scene-dialog");
-  await expect(dialog).toBeVisible();
-  // The look first: shown, the width in words, opacity, colour; the cell after.
-  const legends = await dialog.locator("legend").allTextContents();
-  expect(legends.slice(0, 2)).toEqual(["Aparência", "Tamanho e posição"]);
-  await expect(page.getByTestId("board-scene-shown")).toBeFocused();
-  await expect(page.getByTestId("board-scene-width-1")).toHaveAttribute("aria-pressed", "true");
-  await page.getByTestId("board-scene-width-3").click();
-  await page.getByTestId("board-scene-apply").click();
+  const strip = page.getByTestId("board-grid-strip");
+  await expect(strip).toBeVisible();
+  // The grid as it is: the bar never lays a guess over a grid already set.
+  await expect(page.getByTestId("board-grid-cell")).toHaveValue("50");
+  await expect(page.getByTestId("board-grid-width-1")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("board-grid-width-3").click();
+  await page.getByTestId("board-grid-done").click();
   await bySave(async () => (await nodeOf(app, "cena")).verso.scene.grid.width === 3);
-  // Nothing selected: the scene's bar's "Grade…" opens the scene.
+  // Nothing selected: the bar's Grade opens the scene; Mais da cena… its dialog.
   await app.select();
   await page.getByTestId("board-scene-bar-settings").click();
-  await expect(dialog).toBeVisible();
-  await expect(page.getByTestId("board-scene-width-3")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("board-grid-width-3")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("board-grid-more").click();
+  await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
+  await expect(strip).toBeHidden();
 });
 
 for (const size of [null, { width: 390, height: 844 }])
@@ -172,10 +181,12 @@ test(`a big scene is drawn in bounded time (measured${size ? ", phone size" : ""
 });
 
 // A scene's map stays where its grid and walls were drawn on it (the
-// maintainer's test of 2026-11-18: dragged 160 px in Preparar). A press on
-// it selects it and never drags it; an arrow key does not nudge it; a drag
-// of a selection holding it carries the rest and leaves the map.
-test.describe("a scene's map is never dragged", () => {
+// maintainer's test of 2026-11-18: dragged 160 px in Preparar). A first
+// press on it selects it and never drags it; an arrow key does not nudge
+// it; a drag of a selection holding it carries the rest and leaves the map.
+// Who runs the scene moves it on purpose (A1, 2026-11-19): a press on the
+// map already selected drags it, and the scene follows it (no realigning).
+test.describe("a scene's map is never dragged by accident", () => {
   const scene = { version: 1, grid: { type: "square", size: 50, origin: [0, 0] }, map: "foto", anchor: { size: [800, 600], box: [0, 0, 800, 600] } };
   const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 800, height: 600, verso: { scene } };
   const at = async (app, id) => {
@@ -193,6 +204,18 @@ test.describe("a scene's map is never dragged", () => {
     await page.mouse.up();
     expect(await selected(app)).toEqual(["foto"]);
     expect(await at(app, "foto")).toEqual([0, 0]);
+    // Selected, a second drag moves it on purpose; its grid and anchor follow.
+    const v = await app.view();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 100 * v.zoom, from.y + 50 * v.zoom, { steps: 10 });
+    await page.mouse.up();
+    await bySave(async () => (await nodeOf(app, "foto")).x !== 0);
+    const m = await nodeOf(app, "foto");
+    await bySave(async () => (await nodeOf(app, "cena")).verso.scene.anchor.box[0] === m.x - (await nodeOf(app, "cena")).x);
+    const sc = (await nodeOf(app, "cena")).verso.scene;
+    expect(sc.grid.origin[0] - sc.anchor.box[0]).toBeCloseTo(0, 1);
+    await expect(page.getByTestId("board-scene-needs")).toHaveCount(0);
   });
 
   // A card over the map dragged after it: fails in Docker on the commit

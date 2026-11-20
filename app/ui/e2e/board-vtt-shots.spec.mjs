@@ -230,6 +230,8 @@ test("the scene dialog: players may annotate here, and the grid options (07)", a
   await fit(app);
   await app.select("cena");
   await page.getByTestId("board-scene-bar-settings").click();
+  // The bar's Grade opens the grid aligner; the scene's dialog is its "Mais da cena…".
+  await page.getByTestId("board-grid-more").click();
   const dialog = page.getByTestId("board-scene-dialog");
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId("board-scene-annotate")).toBeChecked();

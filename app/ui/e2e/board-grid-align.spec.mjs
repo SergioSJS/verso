@@ -1,0 +1,305 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The grid aligner and the map that moves with its scene (the maintainer's
+// decisions of 2026-11-19, A1–A13, and "TEM QUE TER RESPONSIVIDADE"). The
+// PAINTED pixels are read: with the strip open the map is at full opacity,
+// never dimmed, and the two-tone aligning ink lies on the map's own lines
+// once the guess is laid (the name says 70px, the picture's analysis finds
+// the place); a nudge moves it and writes nothing; Esc leaves the file as
+// it was; Pronto writes once and one ⌘Z takes it back. Then a map card
+// resized by its handle: the grid's lines drawn after it still lie on the
+// map's lines, the anchor follows (no "realinhar"), the card in the scene
+// moves with it and the frame grows. And the strip on a phone is a bottom
+// sheet of at most a third of the height that never covers the map's
+// middle, with 44 px targets, in the same order as on a computer.
+// Shots to e2e/results/grid-align when run in Docker.
+
+import { existsSync, mkdirSync } from "node:fs";
+import { test, expect } from "./fixtures.mjs";
+
+const OUT = existsSync("/out/e2e") ? "/out/e2e/grid-align" : null;
+const FLOOR = [200, 190, 170];
+const CELL = 70;
+// The map's lines: 2 px wide, their middles at 13 + 70k across and 31 + 70k down.
+const LX = 13;
+const LY = 31;
+const W = 1400;
+const H = 1000;
+const UNDO = process.platform === "darwin" ? "Meta+z" : "Control+z";
+
+/** The board file as Obsidian lays it out (a file laid out otherwise asks,
+ *  at the first write, to be written whole in Obsidian's layout). */
+function layout(value, depth = 0) {
+  const scalar = (v) => v === null || typeof v !== "object";
+  const tab = (n) => "\t".repeat(n);
+  if (Array.isArray(value)) {
+    if (value.every(scalar)) return `[${value.map((v) => layout(v, depth + 1)).join(",")}]`;
+    return `[\n${value.map((v) => tab(depth + 1) + layout(v, depth + 1)).join(",\n")}\n${tab(depth)}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value);
+    if (entries.every(([, v]) => scalar(v))) return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",")}}`;
+    return `{\n${entries.map(([k, v]) => `${tab(depth + 1)}${JSON.stringify(k)}:${layout(v, depth + 1)}`).join(",\n")}\n${tab(depth)}}`;
+  }
+  return JSON.stringify(value);
+}
+
+const MAP = { id: "mapa", type: "file", file: "Cripta 70px.png", x: 0, y: 0, width: W, height: H };
+const NOTE = { id: "nota", type: "text", text: "Altar", x: 433, y: 381, width: 120, height: 60 };
+
+async function openBoard(app, page, scene) {
+  await app.open("");
+  await page.evaluate(
+    async ({ w, h, cell, floor }) => {
+      const c = new OffscreenCanvas(w, h);
+      const g = c.getContext("2d");
+      g.fillStyle = `rgb(${floor.join(",")})`;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = "rgb(40,40,40)";
+      for (let x = 12; x < w; x += cell) g.fillRect(x, 0, 2, h);
+      for (let y = 30; y < h; y += cell) g.fillRect(0, y, w, 2);
+      window.__harness.core.put("Cripta 70px.png", new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()));
+    },
+    { w: W, h: H, cell: CELL, floor: FLOOR },
+  );
+  const group = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: W, height: H, verso: { scene } };
+  await app.writeOutside("Masmorra.canvas", layout({ nodes: [group, MAP, NOTE], edges: [] }));
+  await app.folderChanged(["Masmorra.canvas", "Cripta 70px.png"], true);
+  await app.quickOpen("Masmorra");
+  await app.boardReady();
+}
+
+const sceneNow = async (app) => JSON.parse(await app.file("Masmorra.canvas")).nodes.find((n) => n.id === "cena").verso.scene;
+const nodeNow = async (app, id) => JSON.parse(await app.file("Masmorra.canvas")).nodes.find((n) => n.id === id);
+
+/** The view put at `zoom` with the board point (x, y) at the view's middle. */
+async function look(app, page, zoom, x, y) {
+  await page.evaluate(([z, bx, by]) => {
+    const a = window.__VERSO_TEST__.board;
+    const s = a.getAppState();
+    a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / 2 / z - bx, scrollY: s.height / 2 / z - by } });
+  }, [zoom, x, y]);
+  await page.waitForTimeout(400);
+}
+
+/** The page's painted pixels at `points` (page coordinates), from one shot. */
+async function pixels(page, points) {
+  const png = (await page.screenshot()).toString("base64");
+  return page.evaluate(
+    async ({ png, points }) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const c = document.createElement("canvas");
+      c.width = bmp.width;
+      c.height = bmp.height;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(bmp, 0, 0);
+      const k = bmp.width / window.innerWidth;
+      return points.map(([x, y]) => Array.from(g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data.slice(0, 3)));
+    },
+    { png, points },
+  );
+}
+
+const white = (p) => p[0] > 215 && p[1] > 215 && p[2] > 215;
+const red = (p) => p[0] > 190 && p[1] < 90 && p[2] < 90;
+const near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < d;
+
+/** Page points down a column of the map, inside one row of cells (between
+ *  two horizontal lines), at board x `bx`, three columns of device pixels wide. */
+async function column(app, bx, by0, by1, k = 1) {
+  const pts = [];
+  const a = await app.toPage(bx, by0);
+  const b = await app.toPage(bx, by1);
+  for (let y = a.y; y <= b.y; y += 1) for (const dx of [-1, 0, 1]) pts.push([Math.round(a.x) + dx, y]);
+  return pts;
+}
+
+/** The map's line nearest the board point `x` (across) and the row of cells below the one nearest `y`. */
+const lineNear = (x, cell = CELL, o = LX) => o + cell * Math.round((x - o) / cell);
+
+const DEFAULT = { type: "square", size: 50, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.35, width: 1 };
+
+test.describe("the grid aligner over the map @layout", () => {
+  test("the guess laid on the map's lines, the map never dimmed; a nudge writes nothing, Esc keeps the file, Pronto writes once and one ⌘Z takes it back", async ({ app, page }, info) => {
+    await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
+    const before = await app.file("Masmorra.canvas");
+    await page.getByTestId("board-scene-bar-settings").click();
+    const strip = page.getByTestId("board-grid-strip");
+    await expect(strip).toBeVisible();
+    await expect(page.getByTestId("board-scene-dialog")).toHaveCount(0);
+    // The picture's analysis, asked (a phone runs it only when asked).
+    await page.getByTestId("board-grid-detect").click();
+    await expect(page.getByTestId("board-grid-said")).toContainText(/imagem|picture/, { timeout: 15000 });
+    const cell = page.getByTestId("board-grid-cell");
+    await expect.poll(async () => Number(await cell.inputValue())).toBeCloseTo(70, 0);
+    // The live count of the map's lines it lies on.
+    await expect(page.getByTestId("board-grid-hits")).toBeVisible();
+    // The map's middle at a zoom of 1; on a phone, above the sheet.
+    const v0 = await app.view();
+    const midY = (await app.isPhone()) ? (v0.height * 0.66) / 2 : v0.height / 2;
+    await page.evaluate(([bx, by, my]) => {
+      const a = window.__VERSO_TEST__.board;
+      const s = a.getAppState();
+      a.updateScene({ appState: { zoom: { value: 1 }, scrollX: s.width / 2 - bx, scrollY: my - by } });
+    }, [700, 500, midY]);
+    await page.waitForTimeout(400);
+    const x = lineNear(700);
+    const y0 = LY + CELL * Math.round((500 - LY) / CELL) + 10;
+    const y1 = y0 + CELL - 20;
+    if (OUT) {
+      mkdirSync(OUT, { recursive: true });
+      const p = await app.toPage(x - 160, y0 - 110);
+      await page.screenshot({ path: `${OUT}/${info.project.name}-aligning.png`, clip: { x: Math.max(0, p.x), y: Math.max(0, p.y), width: 320, height: 240 } });
+      await page.screenshot({ path: `${OUT}/${info.project.name}-strip.png` });
+    }
+    const [onLine, offLine, floor] = await Promise.all([column(app, x, y0, y1), column(app, x + CELL / 2, y0, y1), app.toPage(x + CELL / 2, y0 + 20)]);
+    const px = await pixels(page, [...onLine, ...offLine, [floor.x, floor.y]]);
+    const a = px.slice(0, onLine.length);
+    const b = px.slice(onLine.length, onLine.length + offLine.length);
+    const f = px[px.length - 1];
+    // The ink on the map's line: its white dashes there.
+    expect(a.filter(white).length, `white dashes of the ink on the map's line at x=${x}`).toBeGreaterThan(5);
+    // Half a cell off: no ink, the map's own floor.
+    expect(b.filter(white).length, "no ink half a cell off the line").toBe(0);
+    // The map at full opacity: the floor's own colour.
+    expect(near(f, FLOOR, 8), `the floor ${f} not dimmed (${FLOOR})`).toBe(true);
+
+    // A nudge of 10 px: the ink leaves the line; nothing written.
+    await page.getByTestId("board-grid-align").focus();
+    await page.keyboard.press("Shift+ArrowRight");
+    const moved = await pixels(page, onLine);
+    expect(moved.filter(white).length, "the ink moved off the line").toBe(0);
+    await page.waitForTimeout(600);
+    expect(await app.file("Masmorra.canvas")).toBe(before);
+    // Esc: the grid as it was, the file untouched.
+    await page.keyboard.press("Escape");
+    await expect(strip).toBeHidden();
+    await page.waitForTimeout(600);
+    expect(await app.file("Masmorra.canvas")).toBe(before);
+
+    // Again, and Pronto: one write.
+    await page.getByTestId("board-scene-bar-settings").click();
+    await page.getByTestId("board-grid-detect").click();
+    await expect.poll(async () => Number(await cell.inputValue()), { timeout: 15000 }).toBeCloseTo(70, 0);
+    await page.getByTestId("board-grid-done").click();
+    await expect(strip).toBeHidden();
+    await expect.poll(async () => (await sceneNow(app)).grid.size, { timeout: 8000 }).toBeCloseTo(70, 1);
+    const g = (await sceneNow(app)).grid;
+    expect(((g.origin[0] % CELL) + CELL) % CELL).toBeCloseTo(LX, 0);
+    expect(((g.origin[1] % CELL) + CELL) % CELL).toBeCloseTo(LY, 0);
+    // One ⌘Z: the grid as it was before the aligner.
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press(UNDO);
+    await expect.poll(async () => (await sceneNow(app)).grid.size, { timeout: 8000 }).toBe(50);
+  });
+
+  test("the map card resized by its handle: the grid follows on the map's lines, the anchor too, the scene's card moves, the frame grows", async ({ app, page }, info) => {
+    const grid = { ...DEFAULT, size: CELL, origin: [LX, LY], color: "#ff0000", opacity: 1, width: 1 };
+    await openBoard(app, page, { version: 1, grid, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
+    const v = await app.view();
+    // All of the map and room to grow it, in view.
+    const z = Math.min(v.width / (W * 1.7), v.height / (H * 1.9));
+    await look(app, page, z, W * 0.75, H * 0.75);
+    // Selected by a click on the map (off the note), its south-east handle
+    // dragged out by half its size.
+    const inside = await app.toPage(120, 120);
+    await page.mouse.click(inside.x, inside.y);
+    await expect.poll(() => page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getAppState().selectedElementIds))).toEqual(["mapa"]);
+    const corner = await app.toPage(W, H);
+    await page.mouse.move(corner.x + 6, corner.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 6 + W * 0.5 * z, corner.y + 6 + H * 0.5 * z, { steps: 12 });
+    await page.mouse.up();
+    // The map at about 1.5 times; the grid scaled with it, the anchor its new box.
+    await expect.poll(async () => (await nodeNow(app, "mapa"))?.width ?? 0, { timeout: 8000 }).toBeGreaterThan(W * 1.3);
+    const map = await nodeNow(app, "mapa");
+    const k = map.width / W;
+    const ky = map.height / H;
+    await expect.poll(async () => (await sceneNow(app)).anchor.box[2], { timeout: 8000 }).toBeCloseTo(map.width, 0);
+    const sc = await sceneNow(app);
+    expect(sc.grid.size).toBeCloseTo(CELL * k, 1);
+    expect(sc.grid.sizeY ?? sc.grid.size).toBeCloseTo(CELL * ky, 1);
+    // No "realinhar": the scene lies as aligned.
+    await expect(page.getByTestId("board-scene-needs")).toHaveCount(0);
+    // The frame grew to hold the map; the note card moved with it.
+    const frame = await nodeNow(app, "cena");
+    expect(frame.width).toBeGreaterThanOrEqual(map.width - 0.5);
+    expect(frame.height).toBeGreaterThanOrEqual(map.height - 0.5);
+    const note = await nodeNow(app, "nota");
+    expect(note.x + note.width / 2).toBeCloseTo((NOTE.x + NOTE.width / 2) * k, -1);
+    // The PAINTED grid after the resize lies on the map's lines.
+    await look(app, page, 1, 700 * k, 500 * ky);
+    const x = LX * k + CELL * k * Math.round((700 * k - LX * k) / (CELL * k));
+    const row = LY * ky + CELL * ky * Math.round((500 * ky - LY * ky) / (CELL * ky));
+    const y0 = row + 12;
+    const y1 = row + CELL * ky - 12;
+    if (OUT) {
+      mkdirSync(OUT, { recursive: true });
+      const p = await app.toPage(x - 160, y0 - 110);
+      await page.screenshot({ path: `${OUT}/${info.project.name}-resized.png`, clip: { x: Math.max(0, p.x), y: Math.max(0, p.y), width: 320, height: 240 } });
+    }
+    const [on, off] = await Promise.all([column(app, x, y0, y1), column(app, x + (CELL * k) / 2, y0, y1)]);
+    const px = await pixels(page, [...on, ...off]);
+    expect(px.slice(0, on.length).filter(red).length, `the grid's red line on the map's line at x=${x.toFixed(1)}`).toBeGreaterThan(10);
+    expect(px.slice(on.length).filter(red).length, "no grid half a cell off").toBe(0);
+    // One ⌘Z: the map, its grid and the card back as they were.
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press(UNDO);
+    await expect.poll(async () => (await nodeNow(app, "mapa")).width, { timeout: 8000 }).toBe(W);
+    expect((await sceneNow(app)).grid.size).toBe(CELL);
+    expect((await nodeNow(app, "nota")).x).toBe(NOTE.x);
+  });
+
+  test("the strip on every size: under the scene's bar, or a phone's sheet of at most a third that never covers the map's middle; 44 px targets; the same order", async ({ app, page }, info) => {
+    await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
+    await page.getByTestId("board-scene-bar-settings").click();
+    const strip = page.getByTestId("board-grid-strip");
+    await expect(strip).toBeVisible();
+    await page.waitForTimeout(500);
+    const vp = page.viewportSize();
+    const box = await strip.boundingBox();
+    // Never wider than the window: no sideways scroll.
+    expect(box.x).toBeGreaterThanOrEqual(-0.5);
+    expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 0.5);
+    const order = await strip.locator("[data-testid]").evaluateAll((els) => els.map((e) => e.dataset.testid).filter((t) => /^board-grid-(type|cell$|smaller|bigger|linked|angle|left|right|detect|measure$|corners|look$|width|color|opacity|more|cancel|done)/.test(t)));
+    expect(order).toEqual([
+      "board-grid-type-square", "board-grid-type-hex-pointy", "board-grid-type-hex-flat", "board-grid-type-none",
+      "board-grid-smaller", "board-grid-cell", "board-grid-bigger", "board-grid-linked", "board-grid-angle", "board-grid-left", "board-grid-right",
+      "board-grid-detect", "board-grid-measure", "board-grid-corners", "board-grid-look", "board-grid-width-1", "board-grid-width-2", "board-grid-width-3", "board-grid-color", "board-grid-opacity", "board-grid-more", "board-grid-cancel", "board-grid-done",
+    ]);
+    const phone = await app.isPhone();
+    if (phone) {
+      // A bottom sheet of at most a third of the height.
+      const v = await app.view();
+      expect(box.y + box.height).toBeGreaterThan(v.top + v.height - 4);
+      expect(box.height).toBeLessThanOrEqual(v.height * 0.34 + 2);
+      // The map's middle above it.
+      const mid = await app.toPage(W / 2, H / 2);
+      expect(mid.y).toBeLessThan(box.y);
+      // 44 px targets.
+      for (const id of ["board-grid-done", "board-grid-detect", "board-grid-smaller", "board-grid-handle-move"]) {
+        const b = await page.getByTestId(id).boundingBox();
+        expect(Math.min(b.width, b.height), `${id} a 44 px target`).toBeGreaterThanOrEqual(43.5);
+      }
+    } else {
+      // Under the scene's bar, not over the map's middle.
+      const bar = await page.getByTestId("board-scene-bar").boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+      expect(box.height).toBeLessThan(vp.height * 0.34);
+    }
+    if (OUT) {
+      mkdirSync(OUT, { recursive: true });
+      await page.screenshot({ path: `${OUT}/${info.project.name}-sizes.png` });
+    }
+    // Cantos: four corners shown when asked, none by default (A6).
+    await expect(page.getByTestId("board-grid-corner-row")).toHaveCount(0);
+    await page.getByTestId("board-grid-corners").click();
+    await expect(page.getByTestId("board-grid-corner-row").locator("figure")).toHaveCount(4);
+    if (OUT) await page.screenshot({ path: `${OUT}/${info.project.name}-corners.png` });
+    await page.getByTestId("board-grid-cancel").click();
+    await expect(strip).toBeHidden();
+  });
+});

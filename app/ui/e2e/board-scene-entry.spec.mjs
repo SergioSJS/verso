@@ -19,8 +19,6 @@
 
 import { test, expect } from "./fixtures.mjs";
 
-/** A 1x1 PNG: the map's picture. */
-const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEgAF/QualzQAAAABJRU5ErkJggg==";
 
 function layout(value, depth = 0) {
   const scalar = (v) => v === null || typeof v !== "object";
@@ -54,7 +52,14 @@ const frames = (page) => page.evaluate(() => window.__VERSO_TEST__.board.getScen
 
 async function openBoard(app, nodes, query = "") {
   await app.open(query);
-  await app.page.evaluate(([p, b]) => window.__harness.core.put(p, Uint8Array.from(atob(b), (c) => c.charCodeAt(0))), ["Mapa.png", PNG]);
+  // A flat map of 800 × 600 pixels: one of its pixels is one unit of the card.
+  await app.page.evaluate(async (p) => {
+    const c = new OffscreenCanvas(800, 600);
+    const g = c.getContext("2d");
+    g.fillStyle = "rgb(200,190,170)";
+    g.fillRect(0, 0, 800, 600);
+    window.__harness.core.put(p, new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()));
+  }, "Mapa.png");
   await app.writeOutside("Taverna.md", "# Taverna\n");
   await app.writeOutside("Cena.canvas", layout({ nodes, edges: [] }));
   await app.folderChanged(["Cena.canvas", "Mapa.png", "Taverna.md"], true);
@@ -82,7 +87,9 @@ test("a picture offers one way into a scene, an icon with its quick tip; the sep
   await expect(page.getByTestId("board-tool-map")).toHaveCount(0);
   await shot(page, "scene-entry-corner");
   await make.click();
-  await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
+  // The grid aligner opens over the map, never a modal (2026-11-19).
+  await expect(page.getByTestId("board-grid-strip")).toBeVisible();
+  await expect(page.getByTestId("board-scene-dialog")).toHaveCount(0);
   await bySave(async () => (await nodesOf(app)).find((n) => n.type === "group")?.verso?.scene?.map === "foto");
 });
 
@@ -101,7 +108,7 @@ test("the right-click menu offers Fazer uma cena first, on a picture and on a fr
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/scene-entry-menu.png` });
   await item.click();
   await expect(page.locator(".board-canvas .context-menu, .menu:not([hidden])")).toHaveCount(0);
-  await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
+  await expect(page.getByTestId("board-grid-strip")).toBeVisible();
   await page.keyboard.press("Escape");
   await bySave(async () => (await nodesOf(app)).some((n) => n.type === "group" && n.id !== "quadro" && n.verso?.scene));
   // A frame: the same item.
@@ -117,11 +124,11 @@ test("Sem grade: nothing drawn, nothing snapped, the scale kept for the ruler; a
   await openBoard(app, [PICTURE]);
   await app.select("foto");
   await page.getByTestId("board-tool-scene").click();
-  await page.getByTestId("board-scene-type").selectOption("none");
-  await expect(page.getByTestId("board-scene-nogrid-hint")).toBeVisible();
-  // The scale: the cell's size and its distance stay to be set.
-  await page.getByTestId("board-scene-size").fill("80");
-  await page.getByTestId("board-scene-apply").click();
+  await page.getByTestId("board-grid-type-none").click();
+  await expect(page.getByTestId("board-grid-type-none")).toHaveAttribute("aria-checked", "true");
+  // The scale: the cell's size stays to be set (its distance in the dialog).
+  await page.getByTestId("board-grid-cell").fill("80");
+  await page.getByTestId("board-grid-done").click();
   await bySave(async () => (await nodesOf(app)).find((n) => n.type === "group")?.verso?.scene?.grid?.size === 80);
   const grid = (await nodesOf(app)).find((n) => n.type === "group").verso.scene.grid;
   expect(grid).toMatchObject({ shown: false, snap: false, size: 80 });
@@ -130,9 +137,9 @@ test("Sem grade: nothing drawn, nothing snapped, the scale kept for the ruler; a
   // Opened again, it says Sem grade; a grid chosen is drawn and snapped to again.
   await app.select();
   await page.getByTestId("board-scene-bar-settings").click();
-  await expect(page.getByTestId("board-scene-type")).toHaveValue("none");
-  await page.getByTestId("board-scene-type").selectOption("square");
-  await page.getByTestId("board-scene-apply").click();
+  await expect(page.getByTestId("board-grid-type-none")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("board-grid-type-square").click();
+  await page.getByTestId("board-grid-done").click();
   await bySave(async () => (await nodesOf(app)).find((n) => n.type === "group")?.verso?.scene?.grid?.shown === true);
   expect((await nodesOf(app)).find((n) => n.type === "group").verso.scene.grid).toMatchObject({ shown: true, snap: true, size: 80 });
 });
@@ -163,8 +170,8 @@ test("a map an earlier version marked opens as it was, and is turned into a scen
   const turn = page.getByTestId("board-maps-convert");
   await expect(turn).toHaveText("Transformar em cena");
   await turn.click();
-  await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
-  await expect(page.getByTestId("board-scene-type")).toHaveValue("none");
+  await expect(page.getByTestId("board-grid-strip")).toBeVisible();
+  await expect(page.getByTestId("board-grid-type-none")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await bySave(async () => (await nodesOf(app)).find((n) => n.type === "group")?.verso?.scene?.map === "foto");
   const nodes = await nodesOf(app);

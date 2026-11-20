@@ -138,6 +138,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await openBoard(app, [scene(), MAP, HERO]);
       await app.select("cena");
       await sceneButton(page).click();
+      await page.getByTestId("board-grid-more").click();
       await expect(page.getByTestId("board-scene-dialog")).toBeVisible();
       await page.getByTestId("board-scene-vision-on").check();
       await page.getByTestId("board-scene-vision-scope").selectOption("party");
@@ -147,6 +148,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       // Per token, live, no ghosts: who gains what is said before anything changes.
       await app.select("cena");
       await sceneButton(page).click();
+      await page.getByTestId("board-grid-more").click();
       await page.getByTestId("board-scene-vision-scope").selectOption("token");
       await page.getByTestId("board-scene-vision-live").check();
       await page.getByTestId("board-scene-vision-ghosts").uncheck();
@@ -160,6 +162,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       // Off: the key goes.
       await app.select("cena");
       await sceneButton(page).click();
+      await page.getByTestId("board-grid-more").click();
       await page.getByTestId("board-scene-vision-on").uncheck();
       await page.getByTestId("board-scene-apply").click();
       await expect.poll(async () => (await nodeOf(app, "cena")).verso.scene.vision, { timeout: 8000 }).toBeUndefined();

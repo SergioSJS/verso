@@ -142,9 +142,12 @@ test.describe("the grid's opacity: linear, and zero draws nothing", () => {
     await open(app, page, 0.35);
     await page.getByTestId("board-scene-bar-play").click();
     await expect(page.getByTestId("board-play-stage")).toBeVisible();
+    // Jogar's Grade opens the grid aligner on the board, and comes back after.
     await page.getByTestId("board-play-grid-settings").click();
-    const slider = page.getByTestId("board-scene-opacity");
+    const slider = page.getByTestId("board-grid-opacity");
     await expect(slider).toBeVisible();
     expect(await slider.getAttribute("min")).toBe("0");
+    await page.getByTestId("board-grid-cancel").click();
+    await expect(page.getByTestId("board-play-stage")).toBeVisible();
   });
 });

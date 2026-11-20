@@ -59,6 +59,7 @@ const sceneButton = (page) => page.getByTestId("board-scene-bar-settings");
 async function sceneDialog(app, page) {
   await app.select("cena");
   await sceneButton(page).click();
+  await page.getByTestId("board-grid-more").click();
   const dialog = page.getByTestId("board-scene-dialog");
   await expect(dialog).toBeVisible();
   return dialog;
