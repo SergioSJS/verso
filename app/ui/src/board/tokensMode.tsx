@@ -60,6 +60,9 @@ type Props = {
   open: (file: string) => void;
   /** A press held still at a board point; `bring`: with Shift. */
   ping: (at: { x: number; y: number }, bring: boolean) => void;
+  /** Where the pointer is, for the others on the board (Excalidraw's own
+   *  pointer, which takes no pointer here, told it before). */
+  pointer?: ((x: number, y: number, down: boolean) => void) | undefined;
 };
 
 type Grab = {
@@ -187,6 +190,10 @@ export function TokensMode(p: Props): JSX.Element {
   };
 
   const move = (e: ReactPointer<HTMLDivElement>): void => {
+    if (p.pointer && e.pointerType === "mouse") {
+      const q = boardAt(e);
+      if (q) p.pointer(q.x, q.y, e.buttons !== 0);
+    }
     const g = grab.current;
     if (!g || g.id !== e.pointerId) {
       // Over a token this person moves the pointer says it.

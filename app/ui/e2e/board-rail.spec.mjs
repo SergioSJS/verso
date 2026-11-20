@@ -210,6 +210,12 @@ test("Tokens mode: a click selects, the right button opens its buttons, a drag s
   await expect.poll(async () => (await el(page, "t1"))?.x).toBe(420);
   expect((await el(page, "t1")).y).toBe(280);
   expect(await selection(page)).toEqual(["t1"]);
+  // The rail's arrows move its focus, never the token selected.
+  await page.getByTestId("board-rail-tokens").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("board-rail-draw")).toBeFocused();
+  await page.waitForTimeout(300);
+  expect((await el(page, "t1")).y).toBe(280);
 
   // Anything else pans; Excalidraw gets no pointer (no box, no element).
   const spot = await floor(app);

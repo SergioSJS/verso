@@ -292,6 +292,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       setHud={kind === "tokens" ? rail.setHud : () => undefined}
       open={kind === "pan" ? () => undefined : open}
       ping={pingAt}
+      pointer={host.room ? (x, y, down) => host.room?.pointer(x, y, "pointer", down ? "down" : "up") : undefined}
     />
   );
   const view0 = (): PlayScene | undefined => {
