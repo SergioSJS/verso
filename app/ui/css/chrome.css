@@ -1,28 +1,33 @@
 /* Status bar */
-.status-bar { display: flex; align-items: center; gap: 1rem; padding: .3rem clamp(1rem, 3vw, 2.4rem); border-top: 1px solid var(--hair); font-size: .76rem; color: var(--ink-3); min-height: 1.9rem; min-width: 0; overflow: hidden; }
+/* One line of 24 px at every width (the maintainer, 2026-11-20, the space
+   audit item 1): a pointer's bar is a strip, not a toolbar. Its controls
+   are 20 px, their click area 24 px (WCAG 2.5.8, panes.css); a touch
+   screen's are sized in touch.css. */
+.status-bar { display: flex; align-items: center; gap: 1rem; height: 24px; min-height: 24px; padding: 0 clamp(1rem, 3vw, 2.4rem); border-top: 1px solid var(--hair); font-size: .74rem; line-height: 1.2; color: var(--ink-3); min-width: 0; overflow: hidden; }
+.status-bar .iconic, .status-bar .bar-toggle { padding: .15rem; }
+.status-bar .ghost:not(.iconic):not(.bar-toggle) { padding-block: .05rem; }
 /* The bar is one line at every width (2026-11-20: between about 1150 and
    1300 px the status line was squeezed to nothing and wrapped one letter a
    line, the bar 173 px tall). Nothing in it wraps: the status keeps a room
    of its own and is cut with an ellipsis only past it; what else the bar
-   holds gives way first (below), the keys' hints by the work area's width
-   and then whole, from the last, as they no longer fit (they wrap onto a
-   second line the bar never shows). This replaces the Windows round's wrap
-   of 2026-11-19, which let a long word break letter by letter. */
+   holds gives way first, by priority as the work area narrows (below): the
+   keys' hints, then the words' count and the live mark, then the index's
+   label and the palette's key (the keys' verbs are all in the palette).
+   The keys' row wraps what is left onto a line the bar never shows. */
 .status-bar > * { white-space: nowrap; }
 .status-bar .status { flex: 1 1 10rem; min-width: min(7rem, 30%); overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
-.status-keys { margin-left: auto; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; height: 1.5rem; overflow: hidden; }
+.status-keys { margin-left: auto; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; height: 20px; overflow: hidden; }
 /* The bar's toggles and its bug button are the way back to the side bars: never
    squeezed, never clipped (2026-10-30: at a narrow width the right bar's toggle
    went past the bar's end). What else the bar holds shrinks first, cut with an
    ellipsis, and the least useful goes, by the window's width. */
 .status-bar > .bar-toggle { flex: none; }
 .status-bar > :not(.bar-toggle):not(.status-keys):not(.status) { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
-@container (max-width: 760px) { .status-bar .status-words, .status-bar .status-live { display: none; } }
-@container (max-width: 560px) { .status-bar .index-progress-label, .status-bar .status-keys { display: none; } .status-bar { gap: .45rem; padding-inline: .6rem; } }
 @container (max-width: 1000px) { .status-keys button:not([data-cmd="palette"]) { display: none; } }
-@container (max-width: 520px) { .status-words { display: none; } }
+@container (max-width: 760px) { .status-bar .status-words, .status-bar .status-live { display: none; } .status-bar { gap: .7rem; } }
+@container (max-width: 560px) { .status-bar .index-progress-label, .status-bar .status-keys, .status-plain-http > span { display: none; } .status-bar { gap: .45rem; padding-inline: .6rem; } }
 .status-keys { white-space: nowrap; display: inline-flex; gap: 0 .2rem; align-items: center; }
-.status-keys button { font: inherit; color: inherit; padding: .1rem .3rem; border-radius: 4px; display: inline-flex; align-items: center; gap: .3rem; }
+.status-keys button { font: inherit; color: inherit; padding: 0 .3rem; height: 20px; border-radius: 4px; display: inline-flex; align-items: center; gap: .3rem; }
 .status-keys button:hover { color: var(--ink); background: var(--paper-3); }
 .status-keys kbd { margin-right: .15em; }
 .status-keys button.status-icon { padding: .15rem .3rem; }

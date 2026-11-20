@@ -14,9 +14,9 @@ const barHeight = (page) => page.locator("footer.status-bar").evaluate((e) => e.
 test("a tablet's status bar is close to the desktop's, its controls at least 24px", async ({ app, page, browser }) => {
   await app.open();
   const desktop = await barHeight(page);
-  // The desktop's own: about 31px, its ⌘ hints shown.
-  expect(desktop).toBeGreaterThan(24);
-  expect(desktop).toBeLessThan(40);
+  // The desktop's own: one line of 24px since 2026-11-20 (it was 31), its ⌘ hints shown.
+  expect(desktop).toBeGreaterThanOrEqual(23);
+  expect(desktop).toBeLessThanOrEqual(26);
   await expect(page.locator("footer.status-bar .status-keys")).toBeVisible();
 
   const tablet = await browser.newContext({ viewport: { width: 1389, height: 970 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, baseURL: page.url().replace(/\/harness\.html.*/, "") });
