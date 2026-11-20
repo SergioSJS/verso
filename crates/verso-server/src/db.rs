@@ -20,7 +20,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::crypto;
 
 /// The schema's version, in `PRAGMA user_version`.
-const SCHEMA: i64 = 33;
+const SCHEMA: i64 = 34;
 
 /// Schema 8: sharing a folder inside a folder (ADR 0081 items 1, 2, 9, 11
 /// and 15): a share is a path of one folder with an id of its own, its
@@ -568,6 +568,7 @@ impl Db {
             (31, table_explored::TABLE_EXPLORED),
             (32, table_ghosts::TABLE_GHOSTS),
             (33, table_shapes::TABLE_SHAPES),
+            (34, board_far::BOARD_FAR),
         ]
         .iter()
         .filter(|(at, _)| *at > version)
@@ -1414,12 +1415,14 @@ pub use campaign::{
 mod console;
 mod folder_bin;
 pub use folder_bin::{DeletedFolder, Reach};
+mod board_far;
 mod invitations;
 mod table_doors;
 mod table_explored;
 mod table_ghosts;
 mod table_pause;
 mod table_shapes;
+pub use board_far::{FAR_MOST, FarMove};
 pub use table_doors::{DOOR_ID_MOST, DOORS_MOST, DoorRow};
 pub use table_explored::EXPLORED_MOST;
 pub use table_ghosts::GHOSTS_MOST;

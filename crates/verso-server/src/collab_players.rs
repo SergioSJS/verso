@@ -1195,7 +1195,7 @@ pub(super) fn update(
     let judge = if !seeding && sh.veiled && scope.is_none() {
         moves::Judge::of(
             server,
-            (client, account, &r.path),
+            (client, account, &r.path, &r.key),
             veil.as_ref(),
             &room_held.0,
             (&puts_room, &facts_put, &r.board.undos),
@@ -1240,7 +1240,7 @@ pub(super) fn update(
     let unseen = |id: &str| {
         sh.sight.unseen(id) || matches!(sh.disk.class.get(id), Some(Class::Locked | Class::Gone))
     };
-    let landed = moves::landed(judge.as_ref(), &ops_room, &room_held.0, &unseen);
+    let landed = moves::landed(judge.as_ref(), &ops_room, &room_held.0, &unseen)?;
     // Taken: into the shadow, and — the player's own — into the room.
     let taken = super::decode(bytes)?;
     if !matches!(
@@ -1299,7 +1299,7 @@ pub(super) fn update(
     } else {
         (puts_room, dels)
     };
-    let puts_room = moves::teleported(puts_room, &room_held.0, &landed);
+    let puts_room = moves::teleported(server, puts_room, &room_held.0, &landed);
     let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &moves::room_facts(&facts_put)) else {
         return Ok(false);
     };

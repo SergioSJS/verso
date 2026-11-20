@@ -232,7 +232,9 @@ pub fn file_move(
     // A move onto a teleport point is the room's to make (ADR 0121 T14):
     // never taken from a file, which would leave the token on the point.
     let cells = verso_core::board_teleport::token_cells(disk_node);
-    if verso_core::board_teleport::landing_after(scenes, &from, &to, cells).is_some() {
+    if verso_core::board_teleport::landing_after(scenes, &from, &to, cells).is_some()
+        || verso_core::board_teleport_far::far_after(scenes, &from, &to).is_some()
+    {
         return None;
     }
     Some((theirs["x"].clone(), theirs["y"].clone()))
