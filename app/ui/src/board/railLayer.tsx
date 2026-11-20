@@ -284,6 +284,16 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const onKeyDown = (e: KeyboardEvent): void => {
       const root = d.container?.current?.closest(".board-root");
       if (!root || !(e.target instanceof Node) || !root.contains(e.target) || typing(e.target) || e.repeat) return;
+      // The grid aligner keeps its own keys (the arrows, + − [ ], Esc,
+      // Enter); a letter chooses no mode there and reaches no Excalidraw
+      // tool: it is put away by Pronto or Esc.
+      if (e.target instanceof Element && e.target.closest(".board-grid-align")) {
+        if (/^[a-z]$/i.test(e.key) && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
       const k = keysRef.current;
       const stop = (): void => {
         e.preventDefault();

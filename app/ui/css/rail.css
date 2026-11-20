@@ -146,3 +146,8 @@
    now stands above them. */
 .excalidraw:has(.footer-center .board-ex-tools) .board-edit-foot { bottom: 4.6rem; }
 .excalidraw--mobile:not(:has(> .board-rail.is-phone)) .board-edit-foot { bottom: 7.5rem; }
+/* The grid aligner (ADR 0121 item 2) opened from the rail's ⋯ takes the
+   board until Pronto or Esc: the rail, its sub-rail and their foot step
+   aside, as Excalidraw's bottom bar does, so its strip (a sheet on a
+   phone) lies over nothing of theirs. */
+.excalidraw:has(> .board-grid-align) > :is(.board-rail, .board-sub, .board-edit-foot) { visibility: hidden; }

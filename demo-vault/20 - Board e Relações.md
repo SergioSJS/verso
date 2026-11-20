@@ -110,7 +110,7 @@ Uma nova forma de jogar no **próprio board**, como no Foundry: em vez de Jogar 
 5. **Desenho** é o board do Excalidraw, com a barra dele de volta; os tokens e o mapa da cena ficam travados (mova tokens em Tokens).
 6. **Notas**: um clique num cartão ou alfinete abre a nota ao lado; para pôr uma nota, arraste-a da árvore de arquivos (as ferramentas próprias vêm depois).
 7. **Um jogador** com o trilho ligado chega **no board**, em Tokens (não em Jogar), e **arrasta o próprio token no board**; o trilho dele é **Tokens · Desenho · Medir · Notas** (quem só vê: Tokens · Medir · Notas).
-8. **A barra de cima** fica com a cena, onde estão os jogadores, os interruptores (**Modo névoa**, paredes à mostra, **Pausar**) e **Desfazer · Trazer todos aqui · Janela do jogador · ⋯** (no **⋯**: *Grade…* — os ajustes da cena —, *Abrir Jogar* e o interruptor do trilho).
+8. **A barra de cima** fica com a cena, onde estão os jogadores, os interruptores (**Modo névoa**, paredes à mostra, **Pausar**) e **Desfazer · Trazer todos aqui · Janela do jogador · ⋯** (no **⋯**: *Grade…* — o alinhador da grade, a mesma faixa de *Cenas e grade*; enquanto ela está aberta, o trilho sai do caminho até **Pronto** ou **Esc**, e *Mais da cena…* abre os ajustes da cena —, *Abrir Jogar* e o interruptor do trilho).
 9. **No celular** o trilho é uma **barra embaixo**, na mesma ordem, com botões de 44 pixels; as ferramentas do modo viram uma linha de ícones logo acima dela, na mesma ordem, e o que é de uma ferramenta abre acima do ícone.
 
 #### Ping e Trazer todos aqui

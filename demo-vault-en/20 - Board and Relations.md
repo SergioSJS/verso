@@ -110,7 +110,7 @@ A new way to play **on the board itself**, as in Foundry: instead of Play on a s
 5. **Drawing** is Excalidraw's board, with its own toolbar back; tokens and the scene's map stay locked (move tokens in Tokens).
 6. **Notes**: a click on a card or a pin opens the note beside; to place a note, drag it from the file tree (its own tools come later).
 7. **A player** with the rail on lands **on the board**, in Tokens (not in Play), and **drags her own token on the board**; her rail is **Tokens · Drawing · Measure · Notes** (one who only sees: Tokens · Measure · Notes).
-8. **The bar above** keeps the scene, where the players are, the switches (**Fog mode**, walls shown, **Pause**) and **Undo · Bring everyone here · Player window · ⋯** (in **⋯**: *Grid…* — the scene's settings —, *Open Play* and the rail's switch).
+8. **The bar above** keeps the scene, where the players are, the switches (**Fog mode**, walls shown, **Pause**) and **Undo · Bring everyone here · Player window · ⋯** (in **⋯**: *Grid…* — the grid aligner, the same strip as in *Scenes and grid*; while it is open the rail steps aside until **Done** or **Esc**, and *More of the scene…* opens the scene's settings —, *Open Play* and the rail's switch).
 9. **On a phone** the rail is a **bar at the bottom**, in the same order, with 44-pixel buttons; the mode's tools become a row of icons just above it, in the same order, and what belongs to a tool opens above its icon.
 
 #### Ping and Bring everyone here

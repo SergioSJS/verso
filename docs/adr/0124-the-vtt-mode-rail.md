@@ -554,6 +554,17 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   - Tests: `e2e/board-rail.spec.mjs`, seen failing on the commit before,
     green in chromium, webkit, phone-webkit and tablet-webkit (Docker),
     with shots of each mode at each size.
+- **The grid aligner on the rail** (the merge of `feat/mode-rail` into
+  `feat/after-beta3`, 2026-11-20): 0121 item 2 replaced the scene dialog's
+  two-click alignment by the grid aligner's strip, and its *Mais da cena…*
+  opens the scene's settings. So *Grade…* in the rail's ⋯ opens the
+  aligner, as *Grade* does on the old bar; item 4's "Grade… moves to the
+  scene's settings" reads as "the scene's settings start at the aligner".
+  `[PROPOSED]` while the strip is open the rail, its sub-rail and their
+  foot are hidden (as Excalidraw's bottom bar is), so on a phone the
+  sheet lies over nothing of theirs; the aligner's keys (+ − [ ], the
+  arrows, every letter) are its own and never choose a mode; **Pronto**
+  or **Esc** gives the rail back. Tested in `e2e/board-rail.spec.mjs`.
 - **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
   on the board); T as *target*; Space as *Pausar*; C, H, *Meu token* (R4);
   the scene chip's menu of item 10 (R3).

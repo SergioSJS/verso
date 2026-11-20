@@ -697,7 +697,7 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   const railItems = (id: string): MenuItem[] =>
     rail
       ? [
-          ...(railOn && master && sp ? [{ id: "rail-scene", icon: "gear" as const, label: ps.grid, desc: ps.gridTitle, run: () => sp.settings(id), testId: "board-scene-bar-settings" }] : []),
+          ...(railOn && master && sp ? [{ id: "rail-scene", icon: "gear" as const, label: ps.grid, desc: ps.gridTitle, run: () => sp.align(id), testId: "board-scene-bar-settings" }] : []),
           ...(railOn ? [{ id: "rail-play", d: ICO.resume, label: rs.playOld, desc: ps.openDesc, run: () => openScene(id), testId: "board-scene-bar-play" }] : []),
           { id: "rail-switch", icon: "panelRight" as const, label: rs.switchOn, desc: rs.switchTitle, run: () => rail.setOn(!railOn), pressed: railOn, testId: "board-rail-switch" },
         ]

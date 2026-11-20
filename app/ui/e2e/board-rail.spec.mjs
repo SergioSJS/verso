@@ -694,3 +694,42 @@ test("the sub-rail's keys: → enters it from the rail, ↑ ↓ rove, ← goes b
   await expect(page.getByTestId("board-rail-notes")).toBeFocused();
 });
 
+
+// ---------------------------------------------------------------------------
+// The grid aligner (ADR 0121 item 2) on the rail (the merge of 2026-11-20):
+// the rail's ⋯ › Grade… opens the aligner's strip, no dialog; while it is
+// open the rail and its sub-rail step aside (on a phone the sheet would lie
+// over them) and its keys are the aligner's, never a mode's; Pronto writes
+// once and gives the rail back where it was.
+test("@layout the rail's Grade… opens the grid aligner: the rail steps aside, its keys are the aligner's, Pronto gives it back", async ({ app, page }) => {
+  await furnish(app);
+  const rail = page.getByTestId("board-rail");
+  expect(await pressed(page)).toBe("tokens");
+  await expect(page.getByTestId("board-rail-sub")).toBeVisible();
+  await page.getByTestId("board-scene-bar-more").first().click();
+  await page.getByTestId("board-scene-bar-settings").click();
+  const strip = page.getByTestId("board-grid-strip");
+  await expect(strip).toBeVisible();
+  await expect(page.getByTestId("board-scene-dialog")).toHaveCount(0);
+  // The rail and the sub-rail out of the strip's way, at every size.
+  await expect(rail).toBeHidden();
+  await expect(page.getByTestId("board-rail-sub")).toBeHidden();
+  // Its keys: a nudge, the cell one larger, and a mode's letter that
+  // changes no mode and leaves the strip open.
+  await page.getByTestId("board-grid-align").focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+Equal");
+  await page.keyboard.press("p");
+  await page.keyboard.press("m");
+  await expect(strip).toBeVisible();
+  await expect.poll(async () => Number(await page.getByTestId("board-grid-cell").inputValue())).toBeCloseTo(71, 0);
+  await page.getByTestId("board-grid-done").click();
+  await expect(strip).toBeHidden();
+  const grid = async () => JSON.parse(await app.file("Mundo/Cena.canvas")).nodes.find((n) => n.id === "cena").verso.scene.grid;
+  await expect.poll(async () => (await grid()).size, { timeout: 8000 }).toBeCloseTo(71, 0);
+  expect((await grid()).origin[0]).not.toBe(0);
+  // The rail back, in the mode it had.
+  await expect(rail).toBeVisible();
+  expect(await pressed(page)).toBe("tokens");
+  await expect(page.getByTestId("board-rail-sub")).toBeVisible();
+});
