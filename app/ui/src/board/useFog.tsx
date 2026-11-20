@@ -218,7 +218,9 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   // not), vision and players' picture only say when to ask again.
   // A drawn scene's drawing is cut in place of a picture, asked again once
   // the drawing has been still a moment (`useDrawnMap.ts`).
-  const drawnScenes = useMemo(() => paintable.filter((s) => !s.map && s.scene.map === null && s.scene.rest[DRAWN] === true), [paintable]);
+  // As the server reads it: marked, naming no map (a picture dropped in
+  // later is the map once the dialog names it).
+  const drawnScenes = useMemo(() => paintable.filter((s) => s.scene.map === null && s.scene.rest[DRAWN] === true), [paintable]);
   const sigs = useDrawnSigs(api, drawnScenes, gm);
   const uploads = useMemo(
     () =>
