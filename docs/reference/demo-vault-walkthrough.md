@@ -2759,3 +2759,16 @@ Lesson 20 (*Board e Relações* / *Board and Relations*): *Cenas e grade* item 3
 7. A token of the wrong size (its box not cells × cell: made before, or a grid changed later): move it by keys and by a drag, as the game master and as its player: it moves and takes its size in cells; **⌘Z** brings back its square and its old size. Level: E, A.
 8. At 50 %, select a token beside another: the HUD's round buttons never cover the neighbour. Level: E.
 9. Jogar zooms to 3000 % (the board's own limit); the map stays under its walls. Level: E, A.
+
+## Tokens small on the screen, the wheel on the board, Esc and the held token (lesson 20, ADR 0121 item 4, the gate of 2026-11-19 (d))
+
+Lesson 20 (*Board e Relações* / *Board and Relations*): *Tokens* item 4 and *Jogar* items 5 and 6. Automated: `e2e/board-token-small.spec.mjs`, `e2e/board-token-handles.spec.mjs`, `e2e/board-token-escape.spec.mjs`, `e2e/board-token-held.spec.mjs`, `e2e/board-hud-neighbours.spec.mjs`, `e2e/board-wheel-notch.spec.mjs` (the PAINTED pixels in Chromium and WebKit), `test/tokenHud.test.mjs`, `test/tokenFit.test.mjs`.
+
+1. On a scene of grid 10 (the pantano), zoom the board to 50 %: each token still shows its portrait, with a 1 px ring; select one: its accent square lies just outside its square, the portrait inside. The same in Jogar. Level: E, A.
+2. Zoom the same scene to 300 % and 1800 % on the board: the token's face is its square, the selected square round it, the ring inside; drag it: the portrait stays sharp. Level: E, A.
+3. On the board, with no table tool open: a notch of a mouse's wheel zooms about 10 % about the pointer; a trackpad's two fingers pan; a pinch zooms. On a board with no scene the wheel pans, as before. Level: E, A (a real mouse).
+4. Select two tokens: only their accent squares, no square handles nor round rotate handle. Level: E.
+5. Select a token, press **Esc**: let go, on the board and in Jogar; in Jogar also after a click on the window's tab strip. Level: E.
+6. Drag a token across a wall and hold it: the token is drawn over the wall's line and the sight's shade, on the board and in Jogar. Level: E.
+7. Set the Cripta's cell to 32 with tokens still 64: drag one on the board and let go: it lands in the 32 square under the pointer; **⌘Z** brings it back. Level: E.
+8. The Cripta at 50 % in Jogar, Bia selected, Ana 2 two squares right: no round button lies over another; with tokens on every side, the buttons stay round Bia over a neighbour, never a strip at the foot. At about 100 %, a small token's note button keeps a few pixels from its name plate. Level: E.
