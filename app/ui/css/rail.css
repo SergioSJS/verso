@@ -151,8 +151,21 @@
    aside, as Excalidraw's bottom bar does, so its strip (a sheet on a
    phone) lies over nothing of theirs. */
 .excalidraw:has(> .board-grid-align) > :is(.board-rail, .board-sub, .board-edit-foot) { visibility: hidden; }
-/* The scene's pause on the rail (solo play's too, answer B2): a note at the
-   board's top middle, clear of the foot's line and of a phone's rows of
-   modes and tools; under the board's top tools (Excalidraw's toolbar in
-   Desenho, a tablet's wide island: railLayer.tsx measures them). */
-.excalidraw > .board-pause-note.is-railed { top: var(--rail-under, 3.5rem); bottom: auto; max-width: calc(100% - 7rem); }
+/* The rail's notes (the pause — solo play's too, answer B2 —, a bring's
+   or a call's question, Back, the call's notice, a player's lines): one
+   stack at the board's top middle, clear of the foot's line and of a
+   phone's rows of modes and tools; under the board's top tools
+   (Excalidraw's toolbar in Desenho, a tablet's wide island: railLayer.tsx
+   measures them as --rail-under). */
+.excalidraw > .board-rail-stack { position: absolute; top: var(--rail-under, 3.5rem); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: .4rem; width: max-content; max-width: calc(100% - 9rem); pointer-events: none; }
+.excalidraw:has(> .board-rail.is-phone) > .board-rail-stack { max-width: calc(100% - 16px); }
+.board-rail-stack:empty { display: none; }
+.board-rail-stack > * { pointer-events: auto; }
+.board-rail-stack > .board-pause-note.is-railed, .board-rail-stack > .board-bring-note.is-on { position: static; transform: none; max-width: 100%; }
+.board-rail-alone, .board-rail-help { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem .7rem; max-width: 100%; box-sizing: border-box; padding: .5rem .7rem; border-radius: 10px; border: 1px solid var(--ink-3); background: var(--paper); color: var(--ink); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .5); font: .9rem var(--ui); }
+.board-rail-alone p, .board-rail-help p { margin: 0; flex: 1 1 14rem; min-width: 0; }
+.board-rail-alone button, .board-rail-help button { min-height: 2.25rem; padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); font: inherit; cursor: pointer; }
+@media (pointer: coarse) { .board-rail-alone button, .board-rail-help button { min-height: 2.75rem; } }
+/* A call's question before the board opens (play/callAsk.ts): at the
+   window's top, over everything but dialogs. */
+.table-call-ask.is-on { position: fixed; top: 4.5rem; bottom: auto; left: 50%; transform: translateX(-50%); z-index: 990; }

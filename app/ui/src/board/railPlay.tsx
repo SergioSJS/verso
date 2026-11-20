@@ -1,0 +1,239 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Jogar's pieces on the board (ADR 0124 item 6, step R4), for the mode
+// rail: what a player had in Jogar, on the one board.
+//
+// - She lands on the board with the camera on her own token (`landCam`:
+//   her tokens' box grown by four cells, the token 36–96 px across), once
+//   per board shown; a scene she is called to lands her the same way.
+// - *Meu token* (H; Alt+H in Desenho): the foot of her rail, after a
+//   divider, hidden while she has no token on this board; it glides to her
+//   token in the scene in view (else her first), at least 44 px across.
+// - C: the selected token's sheet beside; a player with none selected, her
+//   own token's.
+// - With no token of hers in the scene in view, I6's line says so on the
+//   board, with the way to her token in another scene.
+// - The first time she plays on the rail, a short help line, once (this
+//   browser remembers it).
+//
+// The lines stand in the rail's stack of notes at the board's top
+// (`railLayer.tsx`), with the pause and a call's question.
+
+import { type JSX, type RefObject, useEffect, useRef, useState } from "react";
+import { type El } from "./model";
+import { type Cam, type PlayScene, fitRect, rectOf, sceneNear, tokensIn } from "./play";
+import { landCam, mineCam } from "./playCam";
+import { type PlayStrings } from "./playStrings";
+import { type RailFoot } from "./modeRail";
+import { type RailStrings } from "./railStrings";
+import { type Box } from "./scene";
+import { type ViewNow } from "./sceneDraw";
+import { ICO } from "./tools";
+import { tokenNote } from "./token";
+import { type BoardHost } from "./types";
+import { type Land } from "./useWhere";
+
+type Deps = {
+  /** The rail is on this board now (a scene, not the player window). */
+  on: boolean;
+  /** A table's player (not who runs it, not the TV). */
+  player: boolean;
+  host: BoardHost;
+  ps: PlayStrings;
+  rs: RailStrings;
+  scenes: readonly PlayScene[];
+  elements: readonly El[];
+  selected: El | undefined;
+  movable: (el: El) => boolean;
+  placed: ReadonlyMap<string, { x: number; y: number }>;
+  live: RefObject<ViewNow>;
+  /** The board's camera moved there: glided, or at once. */
+  move: (to: Cam, glide: boolean) => void;
+  /** A call's landing is waiting for this board: it lands her instead. */
+  waiting: () => boolean;
+};
+
+const HELP_KEY = "verso.board.rail.help";
+/** How long a player's landing waits for her tokens to be known. */
+const LAND_WAIT_MS = 4000;
+const helpSeen = (): boolean => {
+  try {
+    return localStorage.getItem(HELP_KEY) === "1";
+  } catch {
+    return true;
+  }
+};
+
+const boundsOf = (bs: readonly Box[]): Box | null => {
+  if (bs.length === 0) return null;
+  const x = Math.min(...bs.map((b) => b.x));
+  const y = Math.min(...bs.map((b) => b.y));
+  return { x, y, width: Math.max(...bs.map((b) => b.x + b.width)) - x, height: Math.max(...bs.map((b) => b.y + b.height)) - y };
+};
+
+export function useRailPlay(d: Deps): {
+  /** The player's rail foot: Meu token, or none. */
+  mine: RailFoot | undefined;
+  /** H. */
+  toMine: (() => void) | undefined;
+  /** C. */
+  sheet: () => void;
+  /** Where a call or a "go there" lands on the board. */
+  landOn: (scene: string, at: Land) => void;
+  /** Her lines in the stack of notes: no token here, the first help. */
+  notes: JSX.Element | null;
+} {
+  const { scenes, elements, player, ps, rs } = d;
+  const size = (): { w: number; h: number } | null => {
+    const v = d.live.current;
+    return v && v.width > 0 ? { w: v.width, h: v.height } : null;
+  };
+  const cam = (): Cam | null => {
+    const v = d.live.current;
+    return v && v.width > 0 ? { scrollX: v.scrollX, scrollY: v.scrollY, zoom: v.zoom } : null;
+  };
+  /** Her tokens in a scene, where they are now. */
+  const mineIn = (sc: PlayScene): Box[] =>
+    tokensIn(elements, sc)
+      .filter((t) => d.movable(t.el))
+      .map((t) => {
+        const at = d.placed.get(t.el.id) ?? t.el;
+        return { x: at.x, y: at.y, width: t.el.width, height: t.el.height };
+      });
+  const viewNow = (): Box | null => {
+    const v = d.live.current;
+    return v && v.width > 0 ? rectOf(v, v.width, v.height) : null;
+  };
+  const inView = (): PlayScene | null => sceneNear(scenes, viewNow());
+  const hasAny = player && scenes.some((sc) => mineIn(sc).length > 0);
+
+  /** The camera on her tokens of `sc` (landCam), or null. */
+  const landing = (sc: PlayScene, own: readonly Box[]): Cam | null => {
+    const box = boundsOf(own);
+    const s = size();
+    if (!box || !s) return null;
+    const side = Math.min(...own.map((b) => Math.min(b.width, b.height)));
+    return landCam(box, side, sc.grid?.size ?? side, sc.box, s.w, s.h);
+  };
+
+  // Once per board shown with the rail: on her token (a call waiting lands
+  // her). Her tokens may be known a moment after the board (what she edits
+  // comes with the table's state): tried again for a few seconds.
+  const landed = useRef<number | null>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (!d.on || !player) {
+      landed.current = null;
+      return;
+    }
+    const now = performance.now();
+    if (landed.current === null) landed.current = -now;
+    if (landed.current >= 0 || now + landed.current > LAND_WAIT_MS) return;
+    if (d.waiting()) return void (landed.current = now);
+    const sc = scenes.find((x) => mineIn(x).length > 0);
+    const to = sc ? landing(sc, mineIn(sc)) : null;
+    if (to) {
+      landed.current = now;
+      d.move(to, false);
+      return;
+    }
+    const t = window.setTimeout(() => setTries((n) => n + 1), 150);
+    return () => window.clearTimeout(t);
+  }, [d.on, player, scenes, tries, hasAny]);
+
+  const toMine = (): void => {
+    const here = inView();
+    const sc = here && mineIn(here).length > 0 ? here : scenes.find((x) => mineIn(x).length > 0);
+    const own = sc ? mineIn(sc) : [];
+    const c = cam();
+    const s = size();
+    if (!own[0] || !c || !s) return;
+    d.move(mineCam(c, own[0], s.w, s.h), true);
+  };
+
+  const sheet = (): void => {
+    const pick = (el: El | undefined): string | null => {
+      if (!el || el.isDeleted) return null;
+      for (const sc of scenes) {
+        const t = tokensIn(elements, sc).find((x) => x.el.id === el.id);
+        if (t) return tokenNote(t.node);
+      }
+      return null;
+    };
+    let note = pick(d.selected);
+    if (!note && player) {
+      const here = inView();
+      const own = [...(here ? [here] : []), ...scenes].flatMap((sc) => tokensIn(elements, sc).filter((t) => d.movable(t.el)));
+      note = own[0] ? tokenNote(own[0].node) : null;
+    }
+    if (note && d.host.exists(note)) d.host.openFile(note, true);
+    else d.host.status(rs.noSheet);
+  };
+
+  const landOn = (id: string, at: Land): void => {
+    const sc = scenes.find((x) => x.id === id);
+    const s = size();
+    if (!sc || !s) return;
+    let to: Cam | null = null;
+    if (at?.kind === "token") to = landCam(at.box, at.side, sc.grid?.size ?? at.side, sc.box, s.w, s.h);
+    else {
+      const own = player ? mineIn(sc) : [];
+      to = own.length > 0 ? landing(sc, own) : null;
+      if (!to) to = fitRect(at?.kind === "rect" ? at.box : sc.box, s.w, s.h, 0.03);
+    }
+    d.move(to, true);
+  };
+
+  // Her lines: no token in the scene in view; the first help.
+  const [help, setHelp] = useState(() => !helpSeen());
+  const [, setTick] = useState(0);
+  // The scene in view changes as the board moves: read again then.
+  useEffect(() => {
+    if (!d.on || !player) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 600);
+    return () => window.clearInterval(t);
+  }, [d.on, player]);
+  const here = d.on && player ? inView() : null;
+  const alone = here !== null && mineIn(here).length === 0;
+  const elsewhere = alone ? scenes.find((sc) => sc.id !== here?.id && mineIn(sc).length > 0) : undefined;
+  const goElsewhere = (sc: PlayScene): void => {
+    const to = landing(sc, mineIn(sc));
+    if (to) d.move(to, true);
+  };
+  const closeHelp = (): void => {
+    setHelp(false);
+    try {
+      localStorage.setItem(HELP_KEY, "1");
+    } catch {
+      // Nothing kept: shown again next time.
+    }
+  };
+  const notes =
+    d.on && player && (alone || help) ? (
+      <>
+        {alone && (
+          <div className="board-rail-alone" role="status" data-testid="board-rail-alone">
+            <p>{ps.alone}</p>
+            {elsewhere && (
+              <button type="button" onClick={() => goElsewhere(elsewhere)} data-testid="board-rail-alone-mine">
+                {ps.aloneMine(elsewhere.name)}
+              </button>
+            )}
+          </div>
+        )}
+        {help && (
+          <div className="board-rail-help" role="note" data-testid="board-rail-help">
+            <p>{typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? rs.helpTouch : rs.help}</p>
+            <button type="button" onClick={closeHelp} data-testid="board-rail-help-ok">
+              {rs.helpOk}
+            </button>
+          </div>
+        )}
+      </>
+    ) : null;
+
+  const mine: RailFoot | undefined = hasAny ? { label: ps.mine, title: rs.mineTitle, run: toMine, testId: "board-rail-mine", d: ICO.bring } : undefined;
+  return { mine, toMine: hasAny ? toMine : undefined, sheet, landOn, notes };
+}

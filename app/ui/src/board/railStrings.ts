@@ -79,6 +79,14 @@ const pt = {
   sceneSettings: "Ajustes da cena…",
   sceneSettingsTitle: "Nome, mapa, grade, visão e o resto da cena",
   sceneGo: (name: string) => `Ir para ${name}`,
+  mineTitle: "Leva a câmera até o seu token (H)",
+  noSheet: "Nenhum token selecionado para abrir a ficha.",
+  help: "Arraste o seu token para movê-lo. H centra no seu token, C abre a sua ficha, e segurar o mouse parado no mapa marca um ponto para todos (K).",
+  helpTouch: "Arraste o seu token para movê-lo. O botão Meu token, no fim do trilho, centra nele, e segurar o dedo parado no mapa marca um ponto para todos.",
+  helpOk: "Entendi",
+  callAsk: "O mestre está chamando você para uma cena",
+  called: (n: number) => (n === 1 ? "Uma janela em outro lugar foi chamada." : `${n} janelas em outro lugar foram chamadas.`),
+  callFailed: "Não foi possível chamar quem está em outro lugar.",
 };
 
 type RailStrings = Omit<typeof pt, "mode" | "desc"> & { mode: Record<ModeId, string>; desc: Record<ModeId, string> };
@@ -125,6 +133,14 @@ const en: RailStrings = {
   sceneSettings: "Scene settings…",
   sceneSettingsTitle: "The scene's name, map, grid, vision and the rest",
   sceneGo: (name) => `Go to ${name}`,
+  mineTitle: "Takes the camera to your token (H)",
+  noSheet: "No token selected to open its sheet.",
+  help: "Drag your token to move it. H centres on your token, C opens your sheet, and holding the mouse still on the map pings a spot for everyone (K).",
+  helpTouch: "Drag your token to move it. The My token button, at the rail's end, centres on it, and holding a finger still on the map pings a spot for everyone.",
+  helpOk: "Got it",
+  callAsk: "The game master is calling you to a scene",
+  called: (n) => (n === 1 ? "One window elsewhere was called." : `${n} windows elsewhere were called.`),
+  callFailed: "Those elsewhere could not be called.",
 };
 
 export type { RailStrings };

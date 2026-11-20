@@ -25,6 +25,8 @@ import { fail } from "../errors";
 import type { BoardWhere, PlayAt } from "../board/types";
 import { scenesInCanvas } from "../board/whereModel";
 import { runsAt } from "./runs";
+import { askCall } from "./callAsk";
+import { railOn } from "../board/railModel";
 
 /** How long a request waits for its board to hold the scene. */
 export const WAIT_MS = 8000;
@@ -192,7 +194,10 @@ export function hearSummon(): void {
     seen.add(key);
     const rect = s.rect && s.rect.length === 4 && s.rect.every((n) => typeof n === "number" && Number.isFinite(n)) ? (s.rect as [number, number, number, number]) : null;
     const back = current && !(current.board === s.board && current.scene === s.scene) ? { ...current } : null;
-    requestPlay({ board: s.board, scene: s.scene, focus: "mine", rect, called: true, back });
+    const go = (): void => requestPlay({ board: s.board, scene: s.scene, focus: "mine", rect, called: true, back });
+    // On the mode rail she is asked first (Juntar, ADR 0124); off it, Jogar's call as before.
+    if (railOn()) askCall(go);
+    else go();
   });
 }
 

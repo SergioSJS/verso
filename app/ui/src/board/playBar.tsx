@@ -101,7 +101,7 @@ export type PlayBarProps = {
   railed?: boolean | undefined;
   /** The scene chip's own acts, after its scenes (ADR 0124 item 10: bring
    *  everyone, pause, the grid, the scene's settings), for the scene it
-   *  names; given, the chip is shown even for one scene. */
+   *  names. On the rail the chip is shown even for one scene. */
   sceneActs?: readonly MenuItem[] | undefined;
 };
 
@@ -248,7 +248,7 @@ export function PlayBar(p: PlayBarProps): JSX.Element {
 
   return (
     <div className={`board-play-bar board-table-bar is-${p.mode}${narrow ? " is-narrow" : ""}${p.className ? ` ${p.className}` : ""}`} ref={bar} role="toolbar" aria-label={p.title} data-testid={p.testId} data-shown={row.length} data-rest={rest.length}>
-      {p.scenes.length > 1 || sceneActs.length > 0 ? (
+      {p.scenes.length > 1 || sceneActs.length > 0 || p.railed ? (
         <BarMore
           ps={ps}
           items={sceneItems}

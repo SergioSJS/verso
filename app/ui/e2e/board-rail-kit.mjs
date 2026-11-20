@@ -60,6 +60,9 @@ export async function furnish(app, { seat = "owner", solo = false, board = board
       const c = window.__harness.campaign;
       c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
       c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+      // The player (Ana) edits the heroine's sheet: its tokens are hers to move.
+      c.notes.set("Mundo/Heroina.md", { path: "Mundo/Heroina.md", released: true, secret_name: false, grant: { kind: "player", account: "acc-ana" } });
+      c.sets.set("Mundo/Heroina.md", { whole: "see", rows: new Map([["acc-ana", "edit"]]) });
       window.__harness.emit("campaign-changed", { paths: [] });
     });
   }

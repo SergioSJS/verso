@@ -25,6 +25,11 @@ export const MODE_KEYS: Readonly<Record<ModeId, string>> = { tokens: "t", draw: 
  *  the game master's "Trazer todos aqui" at the same spot. */
 export const PING_KEY = "k";
 
+/** A player's "Meu token" and any token's sheet (ADR 0124 item 8, decided
+ *  2026-11-19: H, C), by the same rule as the modes' letters. */
+export const MINE_KEY = "h";
+export const SHEET_KEY = "c";
+
 /** Excalidraw's own Alt keys (ADR 0124 item 8): the rail's Alt letters
  *  must collide with none of them. */
 export const EXCALIDRAW_ALT = ["Alt-/", "Alt-r", "Alt-s", "Alt-v", "Alt-z", "Alt-Shift-d", "Alt-Shift-c"] as const;
@@ -113,6 +118,15 @@ export function pingForKey(e: KeyLike, current: ModeId): "ping" | "bring" | null
   if (current === "draw" && !e.altKey) return null;
   if (letterOf(e) !== PING_KEY) return null;
   return e.shiftKey ? "bring" : "ping";
+}
+
+/** Whether a key is H (Meu token) or C (the sheet): a plain letter outside
+ *  Desenho, Alt + the letter anywhere; never with ⌘, Ctrl or Shift. */
+export function actForKey(e: KeyLike, current: ModeId): "mine" | "sheet" | null {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return null;
+  if (current === "draw" && !e.altKey) return null;
+  const l = letterOf(e);
+  return l === MINE_KEY ? "mine" : l === SHEET_KEY ? "sheet" : null;
 }
 
 /** The modes where Space, tapped, pauses the scene in view (ADR 0124 item

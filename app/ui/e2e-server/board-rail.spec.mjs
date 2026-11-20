@@ -156,3 +156,80 @@ test("the rail at a table: her drag on the board is judged, the pings reach only
     for (const c of opened) await c.close().catch(() => {});
   }
 });
+
+// ADR 0124 R4 (Juntar, decided 2026-11-19): "Trazer todos aqui" also calls
+// the players who are elsewhere. On another board, her window asks first
+// (Não and the seconds); with no answer it opens the board and lands on her
+// own token there, on the board, never in Jogar. Her scene chip lists only
+// the scenes she is served (a visibility canary: the secret scene's name
+// never reaches her).
+test("Juntar: a player on another board is asked, then lands on her token; her chip lists only her scenes", async ({ browser, page: gm }, info) => {
+  test.skip(info.project.name !== "chromium", "a room follows a window in front");
+  test.setTimeout(180_000);
+  const tag = `juntar-${info.project.name}`;
+  const opened = [];
+  try {
+    await gm.context().addInitScript(() => {
+      window.__VERSO_TEST__ = {};
+    });
+    await gm.context().addInitScript(railOn);
+    await signedIn(gm, ADMIN.email, ADMIN.password);
+    const folder = await api(gm, "POST", "/api/folders", { name: `Juntar ${tag}` });
+    await gm.goto(`/?folder=${folder.id}`);
+    await expect(gm.locator("#folder")).toHaveText(`Juntar ${tag}`, { timeout: 30_000 });
+    await invoke(gm, "create_note", { name: "Ficha", text: "# Ficha\n\na heroína\n" });
+    const laid = await invoke(gm, "board_text", { json: BOARD });
+    expect(await invoke(gm, "create_file", { path: "Cena.canvas", base64: Buffer.from(laid).toString("base64") })).toBe("Cena.canvas");
+    const other = await invoke(gm, "board_text", { json: JSON.stringify({ nodes: [{ id: "n1", type: "text", text: "Outro lugar", x: 0, y: 0, width: 200, height: 80 }, { id: "n2", type: "text", text: "Mais", x: 400, y: 0, width: 200, height: 80 }], edges: [] }) });
+    expect(await invoke(gm, "create_file", { path: "Outro.canvas", base64: Buffer.from(other).toString("base64") })).toBe("Outro.canvas");
+    await invoke(gm, "campaign_make", { root: "" });
+    const ana = await account(browser, gm, { email: `ana-${tag}@verso.test`, name: "Ana", password: "a senha da ana", folder: folder.id, role: "reader" });
+    opened.push(ana.context);
+    await ana.context.addInitScript(() => {
+      window.__VERSO_TEST__ = {};
+    });
+    await ana.context.addInitScript(railOn);
+    const set = (whole) => ({ kind: "set", set: { whole, rows: [] }, secret_name: null });
+    await invoke(gm, "access_set", { paths: ["Cena.canvas", "Outro.canvas"], change: set("see") });
+    await invoke(gm, "access_set", { paths: ["Ficha.md"], change: set("edit") });
+    await openBoard(gm, folder.id, "Cena");
+    const her = ana.page;
+    // Her chip on the scene board: her scenes only.
+    await openBoard(her, folder.id, "Cena");
+    await expect(her.getByTestId("board-rail")).toBeVisible({ timeout: 30_000 });
+    await her.getByTestId("board-scene-bar-scene").click();
+    await expect(her.getByTestId("board-scene-bar-scene-menu").getByRole("menuitemradio")).toHaveCount(1);
+    expect(await her.getByTestId("board-scene-bar-scene-menu").textContent()).not.toContain("Zqcovil");
+    await her.keyboard.press("Escape");
+    // Elsewhere: the other board, no scene there.
+    await her.keyboard.press("ControlOrMeta+p");
+    const box = her.getByRole("combobox", { name: "Abrir…" });
+    await box.fill("Outro");
+    await expect(her.locator(".quick:not([hidden]) .quick-list li").first()).toContainText("Outro");
+    await box.press("Enter");
+    await expect.poll(() => her.evaluate(() => window.__VERSO_TEST__.board?.getSceneElements().some((e) => e.id === "n1") ?? false), { timeout: 30_000 }).toBe(true);
+    // His list knows she is elsewhere.
+    await gm.waitForTimeout(1500);
+    await expect(gm.getByTestId("board-scene-bar")).toContainText("Em outra: Ana (Outro)");
+    // Trazer todos aqui: she is asked; Não keeps her on the other board.
+    await gm.getByTestId("board-scene-bar-bring").click();
+    await expect(her.getByTestId("table-call-ask")).toBeVisible({ timeout: 15_000 });
+    await her.getByTestId("table-call-no").click();
+    await her.waitForTimeout(6000);
+    expect(await her.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "n1"))).toBe(true);
+    // Again, no answer: the scene's board opens, her token in view, not Jogar.
+    await gm.getByTestId("board-scene-bar-bring").click();
+    await expect(her.getByTestId("table-call-ask")).toBeVisible({ timeout: 15_000 });
+    await expect(her.getByTestId("table-call-ask")).toHaveCount(0, { timeout: 10_000 });
+    await expect.poll(() => her.evaluate(() => window.__VERSO_TEST__.board?.getSceneElements().some((e) => e.id === "t-ana") ?? false), { timeout: 30_000 }).toBe(true);
+    await expect(her.getByTestId("board-play")).toHaveCount(0);
+    await expect.poll(async () => {
+      const t = await toPage(her, 245, 315);
+      const vp = her.viewportSize();
+      return t.x > 0 && t.y > 0 && t.x < vp.width && t.y < vp.height;
+    }, { timeout: 15_000 }).toBe(true);
+    expect(await heard(her)).not.toContain("zqcovil");
+  } finally {
+    for (const c of opened) await c.close().catch(() => {});
+  }
+});

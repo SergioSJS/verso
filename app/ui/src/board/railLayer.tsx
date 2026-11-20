@@ -35,11 +35,11 @@ import { moveFree } from "./moveFree";
 import { type PlayScene, rectOf } from "./play";
 import { bringAt } from "./ping";
 import { usePings } from "./pingLayer";
-import { type ModeId, type Offered, type Seat, boardKey, landing, modeForKey, pauseForKey, pingForKey, railModes, rememberMode, rememberedMode } from "./railModel";
+import { type ModeId, type Offered, type Seat, actForKey, boardKey, landing, modeForKey, pauseForKey, pingForKey, railModes, rememberMode, rememberedMode } from "./railModel";
 import { spaceTapped } from "./boardNav";
 import { type RailState } from "./railState";
 import { railStrings } from "./railStrings";
-import { ModeRail, SubColumn, type SubTool } from "./modeRail";
+import { ModeRail, type RailFoot, SubColumn, type SubTool } from "./modeRail";
 import { type ScenesPlay } from "./sceneLayer";
 import { type ViewNow } from "./sceneDraw";
 import { typing } from "./tokenGuard";
@@ -71,6 +71,12 @@ type Deps = {
   bringTo?: ((rect: Box) => void) | undefined;
   /** The game master's "＋ Token" at the view's middle. */
   addToken?: ((scene: PlayScene) => void) | undefined;
+  /** A player's "Meu token" (her rail's foot and H), when she has a token here. */
+  mine?: RailFoot | undefined;
+  /** The game master's "Trazer todos aqui" from the foot (the selection, else the view). */
+  bringHere?: (() => void) | undefined;
+  /** C: the selected token's sheet (a player's own, with none selected). */
+  sheet?: (() => void) | undefined;
 };
 
 /** The modes whose editor the board already has. */
@@ -302,8 +308,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       }
     : null;
   // The keys, before Excalidraw's (it listens on the document).
-  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master, pauseNow });
-  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master, pauseNow };
+  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet });
+  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet };
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -333,6 +339,14 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       if (m) {
         stop();
         if (m !== k.mode) k.choose(m);
+        return;
+      }
+      // H: her token; C: a token's sheet (ADR 0124 item 8, decided 2026-11-19).
+      const act = actForKey(e, k.mode);
+      const run = act === "mine" ? k.mine : act === "sheet" ? k.sheet : undefined;
+      if (run) {
+        stop();
+        run();
         return;
       }
       const pk = pingForKey(e, k.mode);
@@ -385,10 +399,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         { id: "free", label: rs.free, title: rs.freeTitle, run: () => moveFree.toggle(), pressed: free, d: ICO.walls, testId: "board-rail-free" },
       ]
     : [];
-  const foot = master && d.bringTo ? { label: rs.bring, title: rs.bringTitle, run: () => {
-    const v = view();
-    if (v) d.bringTo?.(v);
-  }, testId: "board-rail-bring", d: ICO.bring } : undefined;
+  // The game master's foot: Trazer todos aqui (the selection's box, else
+  // his view, as the bar's); a player's: Meu token.
+  const foot = !master ? d.mine : d.bringHere ? { label: rs.bring, title: rs.bringTitle, run: d.bringHere, testId: "board-rail-bring", d: ICO.bring } : undefined;
 
   const layer = (
     <>

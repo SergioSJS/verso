@@ -1,0 +1,165 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Jogar's pieces on the board (ADR 0124 step R4, item 6), in the browser
+// harness with the rail on:
+//
+// - a player lands on the board with the camera on her own token (36–96 px
+//   across), and a first-use help line shows once;
+// - *Meu token* is her rail's foot after a divider (hidden with no token on
+//   the board); it and H glide to her token, at least 44 px across;
+// - C opens a token's sheet beside: the selected one, else her own;
+// - with no token of hers in the scene in view, I6's line says so on the
+//   board, with the way to her token in another scene;
+// - a call (the game master's Trazer todos aqui to those elsewhere) asks
+//   her first: Não keeps her where she is, no answer in 5 s lands her on
+//   her token on the board — never in Jogar;
+// - the rail's notes stack at the board's top, inside it, over nothing of
+//   the rail's, at a desktop's and a phone's size.
+
+import { test, expect } from "./fixtures.mjs";
+import { boardOf, furnish, inside, overlap, railBoxes, shoot } from "./board-rail-kit.mjs";
+
+const T1 = { x: 280, y: 280, width: 70, height: 70 };
+/** Where a board box is on the screen, and how big. */
+const onScreen = async (app, b) => {
+  const v = await app.view();
+  return { x: (b.x + v.scrollX) * v.zoom, y: (b.y + v.scrollY) * v.zoom, width: b.width * v.zoom, height: b.height * v.zoom, vw: v.width, vh: v.height };
+};
+const look = (page, x, y, z) => page.evaluate(([a, b, c]) => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: a, scrollY: b, zoom: { value: c } } }), [x, y, z]);
+const heroineOpen = (page) => page.locator(".pane .leaf:not([hidden]):not(:has(.board-root))", { hasText: "Heroína" }).first();
+
+test("a player lands on her token; the first help once; Meu token and H take her back to it", async ({ app, page }, info) => {
+  // The help not seen yet in this browser (once: a window opened again keeps what it was told).
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("help-reset")) return;
+    sessionStorage.setItem("help-reset", "1");
+    localStorage.removeItem("verso.board.rail.help");
+  });
+  await furnish(app, { seat: "player", board: boardOf({ two: true }) });
+  // On her token: in view, 36–96 px across.
+  await expect.poll(async () => {
+    const s = await onScreen(app, T1);
+    return s.x >= 0 && s.y >= 0 && s.x + s.width <= s.vw && s.y + s.height <= s.vh && s.width >= 35 && s.width <= 97;
+  }).toBe(true);
+  await expect(page.getByTestId("board-play")).toHaveCount(0);
+  // The first-use help, once.
+  const help = page.getByTestId("board-rail-help");
+  await expect(help).toBeVisible();
+  await expect(help).toContainText("H centra no seu token");
+  await shoot(page, info, "play-01-landed");
+  await page.getByTestId("board-rail-help-ok").click();
+  await expect(help).toHaveCount(0);
+  // Meu token: the rail's foot, after a divider.
+  const mine = page.getByTestId("board-rail-mine");
+  await expect(mine).toBeVisible();
+  await expect(mine).toHaveAccessibleName("Meu token");
+  // Far away, then H.
+  await look(page, -2000, -2000, 0.3);
+  await page.getByTestId("board-tokens-mode").focus();
+  await page.keyboard.press("h");
+  await expect.poll(async () => {
+    const s = await onScreen(app, T1);
+    return Math.abs(s.x + s.width / 2 - s.vw / 2) < 4 && Math.abs(s.y + s.height / 2 - s.vh / 2) < 4 && s.width >= 43;
+  }).toBe(true);
+  // The foot does the same.
+  await look(page, -2000, -2000, 0.3);
+  await mine.click();
+  await expect.poll(async () => {
+    const s = await onScreen(app, T1);
+    return Math.abs(s.x + s.width / 2 - s.vw / 2) < 4;
+  }).toBe(true);
+  // Opened again: no help.
+  await furnish(app, { seat: "player", board: boardOf({ two: true }) });
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("board-rail-help")).toHaveCount(0);
+});
+
+test("C opens her own sheet beside, the selected token's when one is", async ({ app, page }) => {
+  await furnish(app, { seat: "player" });
+  await page.getByTestId("board-tokens-mode").focus();
+  await page.keyboard.press("c");
+  await expect(heroineOpen(page)).toBeVisible();
+});
+
+test("the game master: no Meu token; C with nothing selected says so", async ({ app, page }) => {
+  await furnish(app);
+  await expect(page.getByTestId("board-rail-mine")).toHaveCount(0);
+  await page.getByTestId("board-tokens-mode").focus();
+  await page.keyboard.press("c");
+  await expect(page.locator("#status")).toHaveText("Nenhum token selecionado para abrir a ficha.");
+  const at = await app.centerOf("t1");
+  await page.mouse.click(at.x, at.y);
+  await page.getByTestId("board-tokens-mode").focus();
+  await page.keyboard.press("c");
+  await expect(heroineOpen(page)).toBeVisible();
+});
+
+test("no token of hers in the scene in view: I6's line on the board, and the way to her token", async ({ app, page }, info) => {
+  const board = boardOf({ two: true, token: false });
+  await furnish(app, { seat: "player", board });
+  // Her only token is in the Torre; she looks at the Cripta.
+  await look(page, 0, 0, 0.6);
+  const alone = page.getByTestId("board-rail-alone");
+  await expect(alone).toContainText("Você não tem token nesta cena");
+  await shoot(page, info, "play-02-alone");
+  await page.getByTestId("board-rail-alone-mine").click();
+  await expect.poll(async () => {
+    const s = await onScreen(app, { x: 3140, y: 140, width: 70, height: 70 });
+    return s.x >= 0 && s.x + s.width <= s.vw;
+  }).toBe(true);
+  await expect(alone).toHaveCount(0);
+});
+
+test("a call asks her first: Não keeps her view; no answer lands her on her token on the board", async ({ app, page }) => {
+  await furnish(app, { seat: "player", board: boardOf({ two: true }) });
+  await look(page, -2400, 0, 0.5);
+  const summon = (n) => page.evaluate((k) => window.__harness.emit("table-summon", { table: "Mundo", board: "Mundo/Cena.canvas", scene: "torre", rect: [3000, 0, 700, 700], n: k }), n);
+  await summon(101);
+  const ask = page.getByTestId("table-call-ask");
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText("O mestre está chamando você para uma cena");
+  const before = await app.view();
+  await page.getByTestId("table-call-no").click();
+  await expect(ask).toHaveCount(0);
+  await page.waitForTimeout(600);
+  expect(await app.view()).toEqual(before);
+  // Again, with no answer: after 5 s she is on her token in the Torre, on the board.
+  await summon(102);
+  await expect(ask).toBeVisible();
+  await expect(page.getByTestId("table-call-left")).toHaveText(/^[1-5] s$/);
+  await expect(ask).toHaveCount(0, { timeout: 8000 });
+  await expect.poll(async () => {
+    const s = await onScreen(app, { x: 3140, y: 140, width: 70, height: 70 });
+    return s.x >= 0 && s.x + s.width <= s.vw && s.width >= 35;
+  }, { timeout: 8000 }).toBe(true);
+  await expect(page.getByTestId("board-play")).toHaveCount(0);
+});
+
+test("@layout the rail's notes at this size: one stack at the top, inside the board, over nothing of the rail's", async ({ app, page }, info) => {
+  // The help not seen yet in this browser (once: a window opened again keeps what it was told).
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("help-reset")) return;
+    sessionStorage.setItem("help-reset", "1");
+    localStorage.removeItem("verso.board.rail.help");
+  });
+  await furnish(app, { seat: "player", board: boardOf({ two: true, token: false }) });
+  await look(page, 0, 0, 0.6);
+  await page.evaluate(() => window.__harness.pauses.told("Mundo/Cena.canvas", ["cena"], "Mundo"));
+  await expect(page.getByTestId("board-rail-alone")).toBeVisible();
+  await expect(page.getByTestId("board-rail-help")).toBeVisible();
+  await expect(page.getByTestId("board-pause-note")).toBeVisible();
+  const canvas = await page.locator(".board-canvas").boundingBox();
+  const stack = await page.getByTestId("board-rail-stack").boundingBox();
+  expect(inside(stack, canvas), "the stack inside the board").toBe(true);
+  const b = await railBoxes(page);
+  for (const k of ["rail", "sub", "foot", "bar"]) expect(overlap(stack, b[k]), `the stack over the ${k}`).toBe(false);
+  for (const isl of await page.locator(".excalidraw .Island").all()) if (await isl.isVisible()) expect(overlap(stack, await isl.boundingBox()), "the stack over the board's top tools").toBe(false);
+  // Each note whole, none over another.
+  const notes = [];
+  for (const id of ["board-pause-note", "board-rail-alone", "board-rail-help"]) notes.push(await page.getByTestId(id).boundingBox());
+  for (const n of notes) expect(inside(n, canvas)).toBe(true);
+  for (let i = 0; i < notes.length; i++) for (let j = i + 1; j < notes.length; j++) expect(overlap(notes[i], notes[j])).toBe(false);
+  await shoot(page, info, "play-03-notes");
+});

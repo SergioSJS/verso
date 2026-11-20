@@ -48,6 +48,7 @@ import { PLAYERS } from "./fog";
 import { MAC } from "../platform";
 import { type RailState } from "./railState";
 import { useRail } from "./railLayer";
+import { useRailPlay } from "./railPlay";
 import { railStrings } from "./railStrings";
 import { askLeft, PING } from "./ping";
 import { type MenuItem } from "./barModel";
@@ -139,6 +140,8 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   elementsRef.current = elements;
   // The board glided to a scene (set once `toScene` is made, below).
   const toSceneRef = useRef<(id: string) => void>(() => undefined);
+  // On the rail, where a call or a "go there" lands (set by useRailPlay, below).
+  const railLanding = useRef<((id: string, at: Land) => void) | null>(null);
 
   const shown: PlayScene | undefined = open ? scenes.find((s) => s.id === open) : undefined;
   // The scene went (made a plain group again, deleted): the play view closes.
@@ -266,8 +269,23 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     // A selected element that is hidden is never the place: where it is would be told.
     const picked = !shown && selected && !selected.isDeleted ? selected : null;
     const rect = bringTarget(view, picked ? { x: picked.x, y: picked.y, width: picked.width, height: picked.height } : null, picked ? isHidden(picked) : false);
+    bringAll(rect);
+  };
+  /** Everyone's view to `rect`: the room's viewers of this board (the TV
+   *  too); on the rail (Juntar, decided 2026-11-19) also every player who
+   *  is elsewhere, called to the scene the place lies on — her window asks
+   *  her first and lands on her token there (play/where.ts). */
+  const bringAll = (rect: Box): void => {
     host.room?.bring([rect.x, rect.y, rect.width, rect.height]);
     host.status(ps.brought);
+    const w = host.where;
+    if (!rail?.on || shown || !w || !w.runs()) return;
+    const mid = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    // The scene the place lies on, else the one nearest it (the chip's).
+    const sc = scenesRef.current.filter((x) => mid.x >= x.box.x && mid.y >= x.box.y && mid.x <= x.box.x + x.box.width && mid.y <= x.box.y + x.box.height).sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height)[0] ?? sceneNear(scenesRef.current, rect);
+    const away = (w.people() ?? []).filter((p) => p.board !== w.board()).map((p) => p.by_id);
+    if (!sc || away.length === 0) return;
+    void w.summon(sc.id, away, [rect.x, rect.y, rect.width, rect.height]).then((r) => host.status(r ? `${ps.brought} ${rs.called(r.reached)}` : rs.callFailed));
   };
 
   // "Trazer todos aqui" on the rail (ADR 0124, Juntar decided 2026-11-19):
@@ -417,6 +435,11 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   // a call or the game master's "go there" opens a scene here.
   const landAt = (id: string | null, at: Land): void => {
     left.current = true;
+    // On the rail, the board itself goes there (ADR 0124 item 6).
+    if (railLanding.current && !windowed) {
+      if (id !== null) railLanding.current(id, at);
+      return;
+    }
     if (id === null) {
       if (openRef.current) close();
       return;
@@ -683,19 +706,43 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
   };
   // The mode rail (ADR 0124): its modes, Tokens mode and the ping over the
   // board; Jogar stays, behind ⋯, until step R7.
-  const bringTo = canBring
-    ? (r: Box): void => {
-        host.room?.bring([r.x, r.y, r.width, r.height]);
-        host.status(ps.brought);
+  const bringTo = canBring ? (r: Box): void => bringAll(r) : undefined;
+  // Jogar's pieces on the board (R4): her landing, Meu token, C, her lines.
+  const railActive = rail?.on === true && scenes.length > 0 && windowed === null && shown === undefined;
+  const rp = useRailPlay({
+    on: railActive,
+    player,
+    host,
+    ps,
+    rs,
+    scenes,
+    elements,
+    selected,
+    movable: mv.movable,
+    placed: mv.placed,
+    live,
+    move: (to, glide) => {
+      const v = live.current;
+      if (!v || v.width <= 0) return;
+      const zoom = Math.min(BOARD_ZOOM[1], Math.max(BOARD_ZOOM[0], to.zoom));
+      const mid = { x: v.width / (2 * to.zoom) - to.scrollX, y: v.height / (2 * to.zoom) - to.scrollY };
+      const c = { zoom, scrollX: v.width / (2 * zoom) - mid.x, scrollY: v.height / (2 * zoom) - mid.y };
+      if (glide) run(boardCam(), c, setBoard);
+      else {
+        stop();
+        setBoard(c);
       }
-    : undefined;
+    },
+    waiting: wh.waiting,
+  });
+  railLanding.current = rail?.on ? rp.landOn : null;
   const boardAddToken = master
     ? (sc: PlayScene): void => {
         const v = live.current;
         if (v && v.width > 0) addTokenFromPicker({ api, host, ps, touched, focus: () => container?.current?.querySelector<HTMLElement>(".board-tokens-mode")?.focus({ preventScroll: true }) }, sc, { scrollX: v.scrollX, scrollY: v.scrollY, zoom: v.zoom }, v.width, v.height);
       }
     : undefined;
-  const railed = useRail({ rail: rail ?? NO_RAIL, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: windowed !== null || shown !== undefined, sp, mv, bringTo, addToken: boardAddToken });
+  const railed = useRail({ rail: rail ?? NO_RAIL, host, api, container, live, watch, phone, scenes, elements, selected, master, writable, hidden: windowed !== null || shown !== undefined, sp, mv, bringTo, bringHere: canBring ? bring : undefined, addToken: boardAddToken, mine: rp.mine, sheet: rp.sheet });
   const railOn = rail?.on === true;
   const railItems = (id: string): MenuItem[] =>
     rail
@@ -822,6 +869,44 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
     return out;
   };
 
+  // A bring's question (Juntar): Não within 5 s keeps her view.
+  const askNote = asking ? (
+    <div className="board-bring-note is-on board-bring-ask" data-testid="board-bring-ask">
+      <span role="status" aria-live="polite">
+        {rs.bringAsk(asking.who)}
+      </span>
+      <button
+        type="button"
+        title={rs.bringNoTitle}
+        onClick={() => {
+          setAsking(null);
+          host.status(rs.bringStayed);
+        }}
+        data-testid="board-bring-no"
+      >
+        {rs.bringNo} <span className="board-bring-left" data-testid="board-bring-left">{rs.bringLeft(asking.left)}</span>
+      </button>
+    </div>
+  ) : null;
+  // Moved by the game master: the way back.
+  const bringNote = (
+    <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
+      <span role="status" aria-live="polite" data-testid="board-bring-said">
+        {moved ? ps.moved : ""}
+      </span>
+      {moved && (
+        <>
+          <button type="button" onClick={back} data-testid="board-bring-back">
+            <Ico name="arrowLeft" />
+            {ps.back}
+          </button>
+          <button type="button" onClick={dismiss} aria-label={ps.dismiss} title={ps.dismiss} data-testid="board-bring-dismiss">
+            <Ico name="close" />
+          </button>
+        </>
+      )}
+    </div>
+  );
   const pauseNote =
     pausedNames.length > 0 && !shown ? (
       <p className={`board-pause-note${narrowPane ? " is-narrow" : ""}${railed.active ? " is-railed" : ""}`} data-testid="board-pause-note">
@@ -875,50 +960,26 @@ export function usePlay({ api, host, writable, selected, elements, tick, live, p
       )}
       {guard.chip}
       {guard.box}
-      {wh.notice}
+      {!railed.active && wh.notice}
       {followNote}
-      {asking && (
-        <div className="board-bring-note is-on board-bring-ask" data-testid="board-bring-ask">
-          <span role="status" aria-live="polite">
-            {rs.bringAsk(asking.who)}
-          </span>
-          <button
-            type="button"
-            title={rs.bringNoTitle}
-            onClick={() => {
-              setAsking(null);
-              host.status(rs.bringStayed);
-            }}
-            data-testid="board-bring-no"
-          >
-            {rs.bringNo} <span className="board-bring-left" data-testid="board-bring-left">{rs.bringLeft(asking.left)}</span>
-          </button>
-        </div>
-      )}
-      <div className={`board-bring-note${moved ? " is-on" : ""}`} data-testid="board-bring-note">
-        <span role="status" aria-live="polite" data-testid="board-bring-said">
-          {moved ? ps.moved : ""}
-        </span>
-        {moved && (
-          <>
-            <button type="button" onClick={back} data-testid="board-bring-back">
-              <Ico name="arrowLeft" />
-              {ps.back}
-            </button>
-            <button type="button" onClick={dismiss} aria-label={ps.dismiss} title={ps.dismiss} data-testid="board-bring-dismiss">
-              <Ico name="close" />
-            </button>
-          </>
-        )}
-      </div>
+      {!railed.active && askNote}
+      {!railed.active && bringNote}
     </>
   );
-  // On the rail the note stands at the board's top, inside its canvas,
-  // clear of the rail's foot line and its phone rows (pause B2's layout).
+  // On the rail the notes stand in one stack at the board's top, inside its
+  // canvas, under its top tools and clear of the rail's foot line and a
+  // phone's rows (pause B2's and R4's layout): the pause, a bring's or a
+  // call's question, Back, the call's notice, her own lines.
   const layer = railed.active ? (
     <>
       {railed.layer}
-      {pauseNote}
+      <div className="board-rail-stack" data-testid="board-rail-stack">
+        {pauseNote}
+        {askNote}
+        {bringNote}
+        {wh.notice}
+        {rp.notes}
+      </div>
     </>
   ) : (
     railed.layer

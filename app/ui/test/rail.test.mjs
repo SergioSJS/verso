@@ -132,6 +132,24 @@ describe("the rail's keys", () => {
       }
     }
     assert.equal(new Set(ours).size, ours.length, "one letter per mode");
+    // H (Meu token) and C (the sheet), plain and with Alt (decided 2026-11-19).
+    for (const l of [m.MINE_KEY, m.SHEET_KEY]) {
+      assert.ok(!ours.includes(l), `${l} is a mode's letter`);
+      for (const combo of [l, `alt-${l}`]) {
+        assert.ok(!window.has(combo), `${combo} is a window key`);
+        assert.ok(!alt.has(combo), `${combo} is Excalidraw's`);
+      }
+    }
+  });
+  test("H is Meu token and C the sheet: plain outside Desenho, Alt + the letter in it; never with ⌘, Ctrl or Shift", () => {
+    assert.equal(m.actForKey(key("h"), "tokens"), "mine");
+    assert.equal(m.actForKey(key("c"), "notes"), "sheet");
+    assert.equal(m.actForKey(key("h"), "draw"), null);
+    assert.equal(m.actForKey({ ...key("h"), key: "˙", altKey: true }, "draw"), "mine");
+    assert.equal(m.actForKey({ ...key("c"), key: "ç", altKey: true }, "draw"), "sheet");
+    for (const more of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }]) assert.equal(m.actForKey(key("c", more), "tokens"), null);
+    assert.equal(m.actForKey(key("t"), "tokens"), null);
+    assert.equal(m.modeForKey(key("h"), "tokens", m.railModes("master", ALL, WHY)), null);
   });
 });
 
