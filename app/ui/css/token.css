@@ -32,7 +32,7 @@
    token's thin neutral frame (decided 2026-11-19). On the board the face
    covers the stroke round the cell (`--cell-in-x`, `--cell-in-y`, the
    share of the face outside the cell, cards.tsx); Excalidraw's own box is
-   not drawn for a selection of tokens (view.tsx `--color-selection`). */
+   not drawn for a selection of tokens (tokenSelection.ts, `--color-selection`). */
 .board-token.is-selected::before { content: ""; position: absolute; left: calc(var(--cell-in-x, 0) * 100%); top: calc(var(--cell-in-y, 0) * 100%); width: calc((1 - 2 * var(--cell-in-x, 0)) * 100% * var(--ring-k)); height: calc((1 - 2 * var(--cell-in-y, 0)) * 100% * var(--ring-k)); transform: scale(calc(1 / var(--ring-k))); transform-origin: 0 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 0 2.5px var(--seal); }
 /* Jogar: the focus is the selection (a focused token is selected), drawn by its ring. */
 .board-play .board-play-token.is-selected:focus-visible { outline: none; }

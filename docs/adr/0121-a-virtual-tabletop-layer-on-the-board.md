@@ -884,7 +884,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    the stroke round the cell: `--cell-in-x`, `--cell-in-y` from
    `cards.tsx`), laid out in the screen's pixels as the ring; on the
    board Excalidraw's own selection box is not drawn while the selection
-   is of tokens alone (`view.tsx`, `--color-selection: transparent`, set
+   is of tokens alone (`tokenSelection.ts` from `view.tsx`'s
+   `onChange`, `--color-selection: transparent`, set
    in the commit before its canvas is drawn), so there is one box, ours.
    Canary: e2e `board-token-ring`'s painted pixels, the box in the light
    default palette's accent and in Ardósia dark's, board and Jogar, 50,
