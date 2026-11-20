@@ -16,6 +16,8 @@
 .board-play-stage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; background: var(--paper-2, var(--paper)); user-select: none; -webkit-user-select: none; }
 .board-play-stage:active { cursor: grabbing; }
 .board-play-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+/* While a token is held, the tokens are drawn over the walls (`.board-play-walls`, z-index 1) and the doors' buttons: the held one is never under a wall's line (the gate of 2026-11-19 (d)). */
+.board-play-world.is-holding { z-index: 3; }
 .board-play-map { position: absolute; display: block; max-width: none; image-rendering: auto; object-fit: contain; }
 .board-play-blank { position: absolute; background: var(--paper); box-shadow: inset 0 0 0 2px var(--hair); }
 .board-play-grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

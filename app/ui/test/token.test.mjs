@@ -240,4 +240,22 @@ describe("Excalidraw's box for a selection of tokens alone", () => {
     sel.markTokenSelection(root, ["t1", "n"], byId);
     assert.equal(props.has("--color-selection"), false);
   });
+  // The gate of 2026-11-19 (d): a token dragged across a wall was drawn
+  // under it; the card layer draws the held ones again above (cards.tsx).
+  test("the tokens held while they are dragged, told to who hears", () => {
+    const root = { style: { setProperty() {}, removeProperty() {} } };
+    let told = 0;
+    const off = sel.hearHeld(root, () => told++);
+    sel.markTokenSelection(root, ["t1", "t2"], byId, false);
+    assert.deepEqual(sel.heldTokens(root), []);
+    sel.markTokenSelection(root, ["t1", "t2"], byId, true);
+    assert.deepEqual(sel.heldTokens(root), ["t1", "t2"]);
+    sel.markTokenSelection(root, ["t1", "t2"], byId, true);
+    assert.equal(told, 1, "told once, not at every frame of the drag");
+    sel.markTokenSelection(root, ["t1", "n"], byId, true);
+    assert.deepEqual(sel.heldTokens(root), [], "a card held with it: not tokens alone");
+    off();
+    sel.markTokenSelection(root, ["t1"], byId, true);
+    assert.equal(told, 2);
+  });
 });

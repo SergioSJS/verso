@@ -25,10 +25,34 @@ export function tokensAlone(ids: readonly string[], byId: ReadonlyMap<string, El
   );
 }
 
-/** Excalidraw's box on `root` hidden while the selection is tokens alone. */
-export function markTokenSelection(root: HTMLElement | null | undefined, ids: readonly string[], byId: ReadonlyMap<string, El>): void {
+/** The tokens held (dragged) on each board, and who hears of them: the
+ *  card layer draws a held token over the scene's walls and sight
+ *  (cards.tsx; the gate of 2026-11-19 (d): a token dragged across a wall
+ *  was drawn under its line and under the sight's shade). */
+const held = new WeakMap<HTMLElement, readonly string[]>();
+const hearers = new WeakMap<HTMLElement, Set<() => void>>();
+const NONE: readonly string[] = [];
+export function heldTokens(root: HTMLElement | null): readonly string[] {
+  return (root && held.get(root)) ?? NONE;
+}
+export function hearHeld(root: HTMLElement, run: () => void): () => void {
+  let set = hearers.get(root);
+  if (!set) hearers.set(root, (set = new Set()));
+  set.add(run);
+  return () => set.delete(run);
+}
+
+/** Excalidraw's box on `root` hidden while the selection is tokens alone;
+ *  `dragging`: the selection is being dragged. */
+export function markTokenSelection(root: HTMLElement | null | undefined, ids: readonly string[], byId: ReadonlyMap<string, El>, dragging = false): void {
   if (!root) return;
   const alone = tokensAlone(ids, byId);
+  const now = alone && dragging ? ids : NONE;
+  const was = heldTokens(root);
+  if (now.length !== was.length || now.some((id, i) => id !== was[i])) {
+    held.set(root, now);
+    for (const run of hearers.get(root) ?? []) run();
+  }
   quietHandles(root);
   if ((shown.get(root) ?? false) === alone) return;
   shown.set(root, alone);

@@ -729,7 +729,7 @@ function Board({
       setActive((was) => (was === entered ? was : entered));
       const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
       // Tokens alone: their square boxes, Excalidraw's own box not drawn.
-      markTokenSelection(container.current?.querySelector<HTMLElement>(".excalidraw"), ids, cardById.current);
+      markTokenSelection(container.current?.querySelector<HTMLElement>(".excalidraw"), ids, cardById.current, state.selectedElementsAreBeingDragged);
       setSelected((was) => {
         if (was.length === ids.length && was.every((v, i) => v === ids[i])) return was;
         host.room?.selected(ids);

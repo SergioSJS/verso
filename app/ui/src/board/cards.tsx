@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { nextPictureWait, pictureShouldRestart } from "./pictureRetry";
-import { type CSSProperties, type JSX, memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type JSX, memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CARD_COMMAND } from "./command";
 import { mapStrings } from "./mapStrings";
 import { MapTiles, SecretBadge, useMapInfo } from "./mapsView";
@@ -22,6 +22,7 @@ import { audioTarget } from "../audio/state";
 import { type Box } from "./pictureCut";
 import { PictureView } from "./pictureView";
 import { faceSide, faceStyle } from "./tokenFaceBox";
+import { hearHeld, heldTokens } from "./tokenSelection";
 import { BoardPlates } from "./tokenPlate";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
@@ -676,6 +677,14 @@ export function CardLayer({
   // event stops at the layer, before Excalidraw's own listener on its root.
   // With ⌘ or ⌃ it is a zoom, and the board still takes it.
   const layer = useRef<HTMLDivElement>(null);
+  // The tokens held (dragged): drawn again in a layer over the scene's
+  // walls and sight (tokenSelection.ts `heldTokens`).
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  useEffect(() => setRoot(layer.current?.closest<HTMLElement>(".excalidraw") ?? null), []);
+  const held = useSyncExternalStore(
+    useCallback((run: () => void) => (root ? hearHeld(root, run) : () => {}), [root]),
+    () => heldTokens(root),
+  );
   useEffect(() => {
     const el = layer.current;
     if (!el) return;
@@ -747,6 +756,7 @@ export function CardLayer({
     return node && isToken(node) ? [{ e, node, label: labels.own.get(e.id) ?? "", shared: labels.shared.has(e.id), selected: picked.has(e.id) }] : [];
   });
   return (
+    <>
     <div className={`board-cards${active ? " has-active" : ""}`} ref={layer}>
       <div className="board-cards-plane" ref={plane}>
         {under?.(view, overlays)}
@@ -871,6 +881,27 @@ export function CardLayer({
         <BoardPlates tokens={plates} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} tick={tick} />
       </div>
     </div>
+      {held.length > 0 && (
+        // A held token over the walls' lines and the sight's shade (the gate
+        // of 2026-11-19 (d)): its face drawn again, where the one beneath
+        // it is, in a layer above them (board.css), while it is dragged.
+        <div className="board-cards board-cards-held" aria-hidden="true" data-testid="board-cards-held">
+          <div className="board-cards-plane" style={{ transform: plane.current?.style.transform ?? "" }}>
+            {cards.flatMap((e) => {
+              const node = held.includes(e.id) ? nodeData(e) : null;
+              if (!node || !isToken(node)) return [];
+              return [
+                <div key={e.id} className="board-card-slot is-token" data-held={e.id} style={{ left: `${(e.x + view.scrollX) * z}px`, top: `${(e.y + view.scrollY) * z}px`, width: `${e.width * z}px`, height: `${e.height * z}px` }}>
+                  <div className="board-card-box" style={faceStyle(e.width, e.height, z)}>
+                    <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={null} active={false} shared={labels.shared.has(e.id)} selected={picked.has(e.id)} />
+                  </div>
+                </div>,
+              ];
+            })}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

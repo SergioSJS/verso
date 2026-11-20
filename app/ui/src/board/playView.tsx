@@ -858,7 +858,8 @@ export function PlayView(p: PlayViewProps): JSX.Element {
             <PlayNotes cards={cards} host={host} tick={tick} ps={ps} onOpen={openNote} />
           </div>
         )}
-        <div className="board-play-world" style={world}>
+        {/* A token held (dragged) is drawn over the walls and the doors (the gate of 2026-11-19 (d)), sceneplay.css. */}
+        <div className={`board-play-world${toks.some((t) => t.dragged) ? " is-holding" : ""}`} style={world}>
           <PlayTokenWorld toks={toks} host={host} tick={tick} ps={ps} moveLabel={(n) => moves?.ms.moveToken(n) ?? n} paused={moves?.paused === true && !master} onFocus={(id) => setSel(id)} onKey={tokenKey} said={moves?.said.n} />
           {ghosts.map((g) => (
             <GhostMark key={g.id} g={g} host={host} vs={vs} style={{ left: scene.box.x + g.x, top: scene.box.y + g.y, width: g.w, height: g.h }} />

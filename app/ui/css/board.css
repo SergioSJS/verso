@@ -298,6 +298,8 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
    selection canvas (z 2); above both while a card is entered. */
 .board-cards { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
 .board-cards.has-active { z-index: 3; }
+/* A token held (dragged) drawn again over the scene's grid, walls and sight (cards.tsx). */
+.board-cards.board-cards-held { z-index: 3; }
 /* The shape being drawn — Excalidraw's canvas of the new element, between
    the drawing and the selection — is above the cards while the pointer
    draws it, as the drawing over a card is once it is done. */
