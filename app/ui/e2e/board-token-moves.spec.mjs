@@ -101,7 +101,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-play")).toBeVisible();
       // A drag drops it on the grid (one cell and a bit to the right: snapped to the next cell).
       // The play view shows the token where it went at once.
-      await expect.poll(() => t.evaluate((e) => parseFloat(e.style.left))).toBe(210);
+      // (Placed by a transform, playTokens.tsx `placed`: its first term is the world's x.)
+      await expect.poll(() => t.evaluate((e) => parseFloat(/translate\(([-\d.e]+)px/.exec(e.style.transform)?.[1] ?? "NaN"))).toBe(210);
       const b = await t.boundingBox();
       const zoom = Number(await page.getByTestId("board-play-stage").getAttribute("data-zoom"));
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);

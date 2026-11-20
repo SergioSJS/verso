@@ -13,7 +13,7 @@
 // Enter opens a token's sheet, the arrows move one this viewer moves.
 // A token's move is drawn gliding, its plate with it (glide.ts).
 
-import { type JSX, type KeyboardEvent, memo, useEffect, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type JSX, type KeyboardEvent, memo, useEffect, useLayoutEffect, useRef } from "react";
 import { Glides } from "./glide";
 import { type Cam } from "./play";
 import { BAR_FROM, barShown, plateShown } from "./playHit";
@@ -59,6 +59,14 @@ const glideRef =
   (el: HTMLElement | null): (() => void) | undefined =>
     el ? glides.show(id, el, scale) : undefined;
 
+/** A token's box in the world, placed by a transform: a box placed by
+ *  `left` and `top` is painted snapped to a whole unit of the world before
+ *  the stage's zoom, so a token between cells (dragged, moved free) was
+ *  drawn up to a unit off the place it holds, 18 px at 1800 % (the ring
+ *  spec, 2026-11-19); a transform is drawn where it says. The glide's own
+ *  `translate` goes on top of it (glide.ts). */
+export const placed = (at: PlayTok["at"]): CSSProperties => ({ left: 0, top: 0, width: at.width, height: at.height, transform: `translate(${at.left}px, ${at.top}px)` });
+
 export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocus, onKey, said }: { toks: readonly PlayTok[]; host: BoardHost; tick: number; ps: PlayStrings; moveLabel: (name: string) => string; paused: boolean; onFocus: (id: string) => void; onKey: (e: KeyboardEvent<HTMLDivElement>, id: string) => void; /** Changes when a move is refused (useMoves's `said.n`). */ said?: number | undefined }): JSX.Element {
   // Where each token is: a change since the last render glides (dragged
   // ones are drawn under the pointer).
@@ -92,7 +100,7 @@ export function PlayTokenWorld({ toks, host, tick, ps, moveLabel, paused, onFocu
           key={t.el.id}
           ref={refOf(t.el.id)}
           className={`board-play-token${t.hidden ? " is-hidden" : ""}${t.mine ? " is-mine" : ""}${t.dragged ? " is-dragged" : ""}${t.selected ? " is-selected" : ""}`}
-          style={t.at}
+          style={placed(t.at)}
           data-testid="board-play-token"
           data-token={t.el.id}
           tabIndex={0}

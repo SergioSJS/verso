@@ -119,7 +119,7 @@ async function frames(page, name, keys, n) {
   const log = [];
   for (let i = 0; i < n; i++) {
     if (keys[i]) await page.keyboard.press(keys[i]);
-    log.push({ ms: i * 25, key: keys[i] ?? null, left: await t.evaluate((e) => e.style.left), top: await t.evaluate((e) => e.style.top), translate: await t.evaluate((e) => e.style.translate || "none") });
+    log.push({ ms: i * 25, key: keys[i] ?? null, at: await t.evaluate((e) => e.style.transform), translate: await t.evaluate((e) => e.style.translate || "none") });
     await page.screenshot({ path: `${DIR}/glide-${PHASE}-${name}-${String(i).padStart(2, "0")}.png`, clip });
     await page.clock.runFor(25);
   }
