@@ -12,7 +12,7 @@
 // drawing is on the canvas, `data-draw-ms`.
 
 import { type Box, type Grid, cellLabel, cellsIn, cornersOf, firstCell, centreOf } from "./scene";
-import { crisp, gridInk, lineWidth } from "./gridInk";
+import { crisp, drawn, gridInk, lineWidth } from "./gridInk";
 
 /** The view, as the board's layers have it. */
 export type ViewNow = { scrollX: number; scrollY: number; zoom: number; width: number; height: number };
@@ -94,11 +94,13 @@ export function drawGrids(ctx: CanvasRenderingContext2D, scenes: readonly Drawn[
         }
       }
     }
-    // One line, no halo (gridInk.ts).
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = gridInk(g, light);
-    ctx.lineWidth = w;
-    ctx.stroke(path);
+    // One line, no halo (gridInk.ts); none at all at opacity 0.
+    if (drawn(g)) {
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = gridInk(g, light);
+      ctx.lineWidth = w;
+      ctx.stroke(path);
+    }
     if (g.numbers && g.size * z >= NUMBER_CELL_PX) numbers(ctx, g, rel, cells, px, py, dpr);
     // Where a card of the scene lies above its map, no line.
     for (const h of holes) ctx.clearRect(sx(h.x), sy(h.y), h.width * z * dpr, h.height * z * dpr);

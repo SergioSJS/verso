@@ -33,9 +33,9 @@ import { Sha256 } from "../web/offline/sha256";
 
 export type GridType = "square" | "hex-pointy" | "hex-flat";
 export type Diagonals = "5-10-5" | "equal" | "euclid";
-/** How the lines are drawn: `auto` one colour chosen against the map's
- *  mean brightness, never under the 3:1 floor against it (gridInk.ts); or
- *  one colour. */
+/** How the lines are drawn: `auto` white or near-black, chosen against
+ *  the map's mean brightness (gridInk.ts); or one colour. Either at the
+ *  grid's opacity, linear (0: no line). */
 export type GridColor = "auto" | "dark" | "light" | string;
 
 export type Grid = {
@@ -109,7 +109,8 @@ function gridOf(v: unknown, lang: string): Grid | null {
     snap: v["snap"] !== false,
     shown: v["shown"] !== false,
     color: typeof v["color"] === "string" && /^(auto|dark|light|#[0-9a-f]{6})$/i.test(v["color"]) ? v["color"] : d.color,
-    opacity: finite(v["opacity"]) ? Math.min(1, Math.max(0.1, v["opacity"])) : d.opacity,
+    // Zero is zero (2026-11-19): no floor under the slider.
+    opacity: finite(v["opacity"]) ? Math.min(1, Math.max(0, v["opacity"])) : d.opacity,
     width: finite(v["width"]) ? Math.min(4, Math.max(0.5, v["width"])) : d.width,
   };
 }

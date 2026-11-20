@@ -32,6 +32,21 @@ const dungeon = await import("./.bundles/scene/watabou/dungeon.mjs");
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} is not ${b}`);
 const grid = (type, size = 60, origin = [0, 0]) => ({ ...sc.defaultGrid("en", type, size), origin });
 
+describe("The grid's opacity (zero é zero, 2026-11-19)", () => {
+  const node = (opacity) => ({ type: "group", verso: { scene: { version: 1, grid: { ...sc.defaultGrid("en", "square", 50), opacity } } } });
+  test("read as written, 0 included: no floor under the slider", () => {
+    for (const a of [0, 0.05, 0.35, 1]) assert.equal(sc.sceneOf(node(a)).grid.opacity, a);
+    assert.equal(sc.sceneOf(node(-1)).grid.opacity, 0);
+    assert.equal(sc.sceneOf(node(3)).grid.opacity, 1);
+  });
+  test("the board's picture has no line of a grid at 0", () => {
+    const frame = { id: "s", type: "frame", x: 0, y: 0, width: 200, height: 200, isDeleted: false, customData: { canvas: { id: "s", type: "group", x: 0, y: 0, width: 200, height: 200, ...node(0) } } };
+    assert.equal(ex.gridSkeletons([frame]).get("s"), undefined);
+    const half = { ...frame, customData: { canvas: { ...frame.customData.canvas, ...node(0.5) } } };
+    assert.ok(ex.gridSkeletons([half]).get("s").length > 0);
+  });
+});
+
 describe("The grid's arithmetic", () => {
   test("square: a point's cell, a cell's centre and corners", () => {
     const g = grid("square", 50, [10, 20]);

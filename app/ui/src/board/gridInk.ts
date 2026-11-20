@@ -2,11 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The ink of a scene's grid (ADR 0121 item 2 and item 16's 3:1 floor):
-// one thin line, no halo. `auto` reads the map's mean brightness: white
-// lines over a dark map, near-black over a light one, at the least opacity
-// that keeps the line at 3:1 against that mean (ADR 0109's floor), never
-// below the scene's own opacity. The width is in the screen's pixels, so
+// The ink of a scene's grid (ADR 0121 item 2): one thin line, no halo.
+// `auto` reads the map's mean brightness: white lines over a dark map,
+// near-black over a light one. The opacity is the scene's, linear, with
+// no floor under it, and at 0 nothing is drawn (the maintainer,
+// 2026-11-19: "zero é zero"; the 3:1 floor of item 16 had lifted the line
+// to a third or more whatever the slider said). `autoInk` still works out
+// the least opacity that keeps 3:1 against the map, for whoever offers it.
+// The width is in the screen's pixels, so
 // the thinnest is one pixel of the device on a screen of one or two
 // pixels a point, whatever the zoom. Pure: the map's brightness is read
 // by the scene layer (`sceneLayer.tsx`).
@@ -64,18 +67,23 @@ export function autoInk(lum: number): { rgb: number; alpha: number } {
   return { rgb: ink, alpha: Math.round(hi * 1000) / 1000 };
 }
 
-/** The line's colour. `lum` is the map's mean luminance (or the board's
- *  under a scene with no map readable). */
+/** Whether the grid's lines are drawn at all: shown, and at an opacity
+ *  above 0 (zero is zero). */
+export const drawn = (g: Grid): boolean => g.shown && g.opacity > 0;
+
+/** The line's colour, at the scene's opacity. `lum` is the map's mean
+ *  luminance (or the board's under a scene with no map readable): what
+ *  `auto` chooses its colour by. */
 export function gridInk(g: Grid, lum: number): string {
-  const a = g.opacity;
+  const a = Math.min(1, Math.max(0, g.opacity));
   if (g.color === "light") return `rgba(255,255,255,${a})`;
   if (g.color === "dark") return `rgba(20,20,20,${a})`;
   if (g.color.startsWith("#")) {
     const n = Number.parseInt(g.color.slice(1), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   }
-  const { rgb, alpha } = autoInk(lum);
-  return `rgba(${rgb},${rgb},${rgb},${Math.max(alpha, a)})`;
+  const { rgb } = autoInk(lum);
+  return `rgba(${rgb},${rgb},${rgb},${a})`;
 }
 
 /** The line's width in the canvas's pixels: `width` pixels of the device

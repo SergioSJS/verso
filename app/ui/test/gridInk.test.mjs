@@ -1,7 +1,8 @@
-// The grid's ink (ADR 0121 item 2; item 16's 3:1 floor): one thin line, no
-// halo; `auto` white over a dark map and near-black over a light one, at
-// the least opacity that keeps 3:1 against the map's mean; the width in
-// the device's pixels; a straight line put on a pixel's middle.
+// The grid's ink (ADR 0121 item 2): one thin line, no halo; `auto` white
+// over a dark map and near-black over a light one; the scene's opacity is
+// the line's, linear, nothing at 0 (the maintainer, 2026-11-19: "zero é
+// zero"; item 16's 3:1 floor is `autoInk`, offered, never imposed); the
+// width in the device's pixels; a straight line put on a pixel's middle.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,12 +41,22 @@ describe("The automatic ink", () => {
       assert.ok(c < 3.2, `${lum}: ${c} (only as strong as the floor asks)`);
     }
   });
-  test("one colour, no halo; the scene's opacity holds above the floor", () => {
+  // "Zero é zero" (the maintainer, 2026-11-19): the slider is the line's
+  // opacity, linear, with no floor under it; `auto` chooses the colour
+  // only. At 0 no line is drawn at all (`drawn`).
+  test("one colour, no halo; the scene's opacity is the line's, linear, with no floor", () => {
     assert.match(ink.gridInk(grid(), 0.03), /^rgba\(255,255,255,0\.\d+\)$/);
-    const floor = ink.autoInk(0.03).alpha;
-    assert.equal(ink.gridInk(grid({ opacity: 0.9 }), 0.03), "rgba(255,255,255,0.9)");
-    assert.equal(ink.gridInk(grid({ opacity: 0.1 }), 0.03), `rgba(255,255,255,${floor})`);
+    for (const a of [0, 0.05, 0.1, 0.35, 0.5, 0.9, 1]) {
+      assert.equal(ink.gridInk(grid({ opacity: a }), 0.03), `rgba(255,255,255,${a})`, `auto over a dark map at ${a}`);
+      assert.equal(ink.gridInk(grid({ opacity: a }), 0.85), `rgba(20,20,20,${a})`, `auto over a light map at ${a}`);
+      assert.equal(ink.gridInk(grid({ color: "light", opacity: a }), 0.5), `rgba(255,255,255,${a})`);
+    }
     assert.equal(ink.gridInk(grid({ color: "#102030", opacity: 0.5 }), 0.03), "rgba(16,32,48,0.5)");
+  });
+  test("at opacity 0 no line is drawn", () => {
+    assert.equal(ink.drawn(grid({ opacity: 0 })), false);
+    assert.equal(ink.drawn(grid({ opacity: 0.05 })), true);
+    assert.equal(ink.drawn(grid({ opacity: 0.35, shown: false })), false);
   });
   test("the mean luminance of pixels skips the transparent ones", () => {
     assert.equal(ink.meanLuminance([255, 255, 255, 255, 0, 0, 0, 0]), 1);

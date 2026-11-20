@@ -52,7 +52,8 @@ export function gridSkeletons(all: readonly ExcalidrawElement[]): Map<string, un
     if (f.type !== "frame" || f.isDeleted) continue;
     const scene = sceneOf(nodeData(f as unknown as El));
     const g = scene?.grid;
-    if (!scene || !g || !g.shown) continue;
+    // At opacity 0 no line (zero is zero, 2026-11-19).
+    if (!scene || !g || !g.shown || !(g.opacity > 0)) continue;
     const box = { x: f.x, y: f.y, width: f.width, height: f.height };
     const mapId = scene.map;
     const map = mapId ? all.find((e) => e.id === mapId && !e.isDeleted) : undefined;

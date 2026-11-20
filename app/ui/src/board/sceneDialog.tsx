@@ -128,7 +128,7 @@ export function SceneDialog({ ss, lang, name, grid, mapWidth, drift, players, vi
                   ))}
                 </div>
               </div>
-              {field("opacity", ss.opacity, <input id={id("opacity")} type="range" min={0.1} max={1} step={0.05} value={g.opacity} onChange={(e) => set("opacity", num(e.target.value, g.opacity))} data-testid="board-scene-opacity" />)}
+              {field("opacity", ss.opacity, <input id={id("opacity")} type="range" min={0} max={1} step={0.05} value={g.opacity} onChange={(e) => set("opacity", num(e.target.value, g.opacity))} data-testid="board-scene-opacity" />)}
               <div className="board-scene-pair">
                 {field(
                   "color",
