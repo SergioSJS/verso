@@ -117,7 +117,7 @@ for (const size of [null, { width: 390, height: 844 }])
         const ghosts = page.locator(".board-vision-ghosts");
         await expect.poll(async () => Number((await ghosts.getAttribute("data-players-fog")) ?? 0), { timeout: 8000 }).toBeGreaterThan(0);
         // In daylight Ana sees the floor south of her, far from any light.
-        await expect.poll(async () => (await pixel(page, 110, 300))?.a ?? 255, { timeout: 8000 }).toBeLessThan(40);
+        await expect.poll(async () => (await pixel(page, 115, 285))?.a ?? 255, { timeout: 8000 }).toBeLessThan(40);
 
         await mode(page, "light");
         await expect(page.getByTestId("board-lights")).toBeVisible();
@@ -143,16 +143,16 @@ for (const size of [null, { width: 390, height: 844 }])
         await page.getByTestId("board-light-level-dark").click();
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.light).toBe("dark");
         await expect(page.getByTestId("board-light-level-dark")).toHaveAttribute("aria-pressed", "true");
-        await expect.poll(async () => (await pixel(page, 110, 300))?.a ?? 0, { timeout: 8000 }).toBeGreaterThan(80);
+        await expect.poll(async () => (await pixel(page, 115, 285))?.a ?? 0, { timeout: 8000 }).toBeGreaterThan(80);
         // Leaving the mode: the light's disc goes, what it lights stays clear.
         await mode(page, "tokens");
         await expect(page.getByTestId("board-lights")).toHaveCount(0);
-        await expect.poll(async () => (await pixel(page, 300, 125))?.a ?? 255, { timeout: 8000 }).toBeLessThan(40);
+        await expect.poll(async () => (await pixel(page, 305, 140))?.a ?? 255, { timeout: 8000 }).toBeLessThan(40);
         // Daylight again: all she sees is clear.
         await mode(page, "light");
         await page.getByTestId("board-light-level-daylight").click();
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.light).toBeUndefined();
-        await expect.poll(async () => (await pixel(page, 110, 300))?.a ?? 255, { timeout: 8000 }).toBeLessThan(40);
+        await expect.poll(async () => (await pixel(page, 115, 285))?.a ?? 255, { timeout: 8000 }).toBeLessThan(40);
         // The light removed: the key goes with the last.
         await at(page, phone, 325, 125);
         await page.getByTestId("board-light-remove").click();
