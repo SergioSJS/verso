@@ -396,7 +396,8 @@ Sizes as 0121's: S days, M about a week, L two to three weeks.
 marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
 default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
-Not built.
+**Partly built (2026-11-19, branch `feat/mode-rail`): R1, R2 and the ping**,
+behind a switch until R7; R3–R9 not built. See *As built* at the end.
 
 **Forks, his to answer** (recommendation in brackets):
 
@@ -426,3 +427,80 @@ Not built.
 7. **Ping** `[DECIDED 2026-11-19]`: yes, a plain ping for everyone, HIGH priority.
 
 Also from the same day, for the Tokens mode (Foundry-like): the selected token is marked by a square box in the theme's accent colour; dragging a token shows its path and distance before the drop; the right button opens the token's floating buttons, a left click selects; `T` marks a token as a target (later).
+
+**As built (R1, R2 and the ping, 2026-11-19, `feat/mode-rail`).** What the
+code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
+
+- **The switch** `[PROPOSED]`: the rail grows behind *Trilho de modos
+  (prévia)* / *Mode rail (preview)* in the table bar's ⋯, this browser's
+  choice (`localStorage`, `railModel.ts`), **off by default**, so Jogar and
+  the old bar stay as they were until R7 removes them and the switch.
+  The existing tests run the old UI; the rail has its own
+  (`e2e/board-rail.spec.mjs`, `e2e-server/board-rail.spec.mjs`).
+- **R1, the rail** (`railModel.ts`, `modeRail.tsx`, `railLayer.tsx`): on
+  the board's right edge once it has a scene, the order and seats of
+  items 1 and 7 (Iluminação absent; Medir with no aligned grid and Desenho
+  where she may not draw stay in place, dimmed, the reason in the
+  tooltip). Medir, Paredes, Névoa and Teleporte open today's editors as
+  modes; their bars (`editBar.tsx`, railed) are the sub-column, with no
+  Concluir, their hint line at the board's foot; an editor's Esc lets go
+  of what is in progress and never closes it. An editor opened another way
+  (Jogar's bar, a phone's sheet) brings its mode; one that closes by
+  itself (no scene left to measure) brings Tokens. Excalidraw's toolbar is
+  hidden in every mode but Desenho. Keys as item 8, checked against
+  `keys.ts` and Excalidraw's Alt keys (`test/rail.test.mjs`); outside
+  Desenho, Delete, Backspace, ⌘X, ⌘D and Excalidraw's tool letters reach
+  nothing (W A S D pass while a token is selected). A vertical toolbar
+  with roving focus, `aria-pressed` with a 2 px frame, a filled icon and a
+  notch, the mode said politely; strings in both languages
+  (`railStrings.ts`). The game master's mode remembered per board in this
+  browser; a player lands in Tokens, **on the board** (no longer pushed
+  into Jogar while the switch is on). Desenho locks tokens (`Travar`):
+  the guard treats them as a player's, a press selects, never drags.
+  *Notas* is, for now, a click that opens a card's note beside (its tools
+  are R8); *Som* a note listing what comes (R9). The phone: a bottom bar
+  in the same order, 44 px, ⋯ for what does not fit; the sub-column a row
+  above it; Excalidraw's own bar lifted over it in Desenho.
+- **The top bar on the rail** (an R3 start): the scene (chip or title),
+  where they are, the switches, then Desfazer · Trazer todos aqui · Janela
+  do jogador · ⋯; ⋯ holds *Ajustes da cena…*, *Abrir Jogar* and the
+  switch. A player's: the scene, Desfazer, ⋯.
+- **R2, Tokens mode** (`tokensMode.tsx`): an input layer over the canvas
+  (`data-board-tool`, so the wheel, a pinch, Space and the middle button
+  are `boardNav.ts`'s), Jogar's hit rule on the board's camera. A left
+  click selects (the square box of 0121); the **right button** opens the
+  HUD (`tokenLayer.tsx` shows it only for that token; Shift+F10 or the
+  menu key too); a drag of a token she moves shows a ghost snapped to the
+  cells, the path from where it stands and the distance in the scene's
+  units (`ruler.ts reading`), and drops through `useMoves.moveTo` — judged
+  by the walls for the game master (Alt or *Mover livre* passes them), by
+  the room for a player; a door's button opens or shuts (game master); a
+  note's card opens beside; a double click opens a token's note beside;
+  anything else pans. Pins stay clickable over the layer. Esc lets go of
+  the drag, then the HUD, then the selection. Sub-column: *＋ Token*,
+  *Mover livre* (game master). Served paths unchanged.
+- **The ping** (`ping.ts`, `pingLayer.tsx`, `boardRoom.ts`): a press held
+  still 450 ms on a scene in Tokens mode, or **K** `[PROPOSED]` (the ADR
+  names no key; K is Excalidraw's laser, a pointing gesture; Alt+K in
+  Desenho) at the pointer, else the selected token, else the view's
+  middle. A presence `{scene, at, n}` for 2.6 s, never written; the server
+  keeps it to that form from anyone and tells a player one only on a scene
+  her shadow holds (`presence.rs`, unit and room tests with canaries); a
+  window shows one only inside a scene it has. A ring that grows twice, a
+  dot and the name for 2 s (no growth with reduced motion), said politely.
+  A ping off every scene does nothing. Moving after a ping pans.
+  **No contract or bindings change**: the presence is opaque to the
+  contract. An old server drops the field for players, so **deploy the
+  server first** for players to see pings.
+- **Trazer todos aqui** (Juntar): the game master's Shift + hold or
+  Shift+K brings everyone to his view centred on the spot (and pings it);
+  the rail's foot and the top bar bring to the selection or the view. On
+  a player's window **with the rail on** a line asks *«Mestre» está
+  trazendo todos para cá* with **Não** and the seconds left; Não keeps her
+  view, no answer moves it after 5 s; the player window follows at once,
+  with no question. **Not yet:** calling those on other boards in the same
+  act (today's *Chamar todos* stays in Jogar's bar) — R4.
+- **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
+  on the board); T as *target*; Space as *Pausar*; C, H, *Meu token* (R4);
+  the scene chip's menu of item 10 (R3).
+
