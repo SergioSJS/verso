@@ -703,7 +703,8 @@ test("@layout the sub-rail: a narrow column flush beside the rail, each tool wor
   await expect(page.getByTestId("board-rail-notes")).toHaveAttribute("aria-pressed", "true");
   await expect(sub(page)).toBeVisible();
   await shootSub(page, info, "notes");
-  await page.getByTestId("board-rail-sound").click();
+  // On a phone Som is behind the bar's ⋯ since Iluminação came (seven and ⋯).
+  await app.railMode("sound");
   await expect(sub(page)).toHaveCount(0);
   await expect(page.getByTestId("board-rail-note")).toBeVisible();
 });

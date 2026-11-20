@@ -206,14 +206,14 @@ test.describe("the grid aligner over the map @layout", () => {
     await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
     // The grid as the aligner leaves it with no key pressed (its own guess, if any).
     const strip = page.getByTestId("board-grid-strip");
-    await page.getByTestId("board-scene-bar-settings").click();
+    await grade(page);
     await expect(strip).toBeVisible();
     await page.getByTestId("board-grid-opacity").focus();
     await page.keyboard.press("Enter");
     await expect(strip).toBeHidden();
     await page.waitForTimeout(600);
     const g0 = (await sceneNow(app)).grid;
-    await page.getByTestId("board-scene-bar-settings").click();
+    await grade(page);
     await expect(strip).toBeVisible();
     const slider = page.getByTestId("board-grid-opacity");
     await slider.focus();

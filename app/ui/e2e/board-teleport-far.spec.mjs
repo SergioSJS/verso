@@ -89,12 +89,20 @@ async function centredOnBoard(app) {
   if (!els.some((e) => e.id === "torre")) return "not the Torre";
   const e = els.find((x) => x.id === "t1");
   if (!e) return "no token";
-  if ((await app.page.getByTestId("board-rail").getAttribute("data-mode")) !== "tokens") return "not in Tokens mode";
+  // The Cripta's tab stays open behind, its rail hidden: the shown one.
+  if ((await app.page.locator('[data-testid="board-rail"]:visible').getAttribute("data-mode")) !== "tokens") return "not in Tokens mode";
   const v = await app.view();
-  const mid = { x: v.width / (2 * v.zoom) - v.scrollX, y: v.height / (2 * v.zoom) - v.scrollY };
-  const off = Math.max(Math.abs(mid.x - (e.x + e.width / 2)), Math.abs(mid.y - (e.y + e.height / 2))) * v.zoom;
-  if (off > 8) return `the view's middle ${Math.round(off)} px off it`;
-  if (e.width * v.zoom > Math.min(v.width, v.height) * 0.8) return "fitted to the screen";
+  // Centred on it, as a call lands (playCam.ts landCam), unless the scene's
+  // edge holds the view (its `holdOn`): then the token well inside it.
+  const sx = (e.x + v.scrollX) * v.zoom;
+  const sy = (e.y + v.scrollY) * v.zoom;
+  const [sw, sh] = [e.width * v.zoom, e.height * v.zoom];
+  if (sx < 40 || sy < 40 || sx + sw > v.width - 40 || sy + sh > v.height - 40) return `the token at ${Math.round(sx)},${Math.round(sy)} not well inside the view`;
+  const off = Math.max(Math.abs(v.width / 2 - (sx + sw / 2)), Math.abs(v.height / 2 - (sy + sh / 2)));
+  const torre = els.find((x) => x.id === "torre");
+  const held = torre && ((torre.x + v.scrollX) * v.zoom >= -1 || (torre.y + v.scrollY) * v.zoom >= -1);
+  if (off > 8 && !held) return `the view's middle ${Math.round(off)} px off it`;
+  if (sw > Math.min(v.width, v.height) * 0.8) return "fitted to the screen";
   return "ok";
 }
 
@@ -103,7 +111,10 @@ async function centredOnBoard(app) {
 async function landedOnBoard(app, page) {
   await expect.poll(() => centredOnBoard(app), { timeout: 10000 }).toBe("ok");
   await app.settledView();
-  const c = await app.centerOf("t1");
+  // Its portrait painted, a third of the way left of its middle (a point
+  // marked there may be drawn at its very middle).
+  const e = (await app.scene()).find((x) => x.id === "t1");
+  const c = await app.toPage(e.x + e.width * 0.2, e.y + e.height / 2);
   await expect.poll(async () => dist((await painted(page, [[c.x, c.y]]))[0], BLUE)).toBeLessThan(40);
 }
 

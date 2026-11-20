@@ -164,9 +164,8 @@ for (const size of [null, { width: 390, height: 844 }])
       if (!phone && theme === "light")
         test("the token's dialog writes the light it carries and its darkvision", async ({ app, page }) => {
           await openBoard(app, false);
-          const c = await app.centerOf("t-ana");
-          await page.mouse.click(c.x, c.y);
-          await expect(page.getByTestId("board-token-panel")).toBeVisible();
+          // Its HUD as Tokens mode opens it (a left click only selects, R7).
+          await app.hud("t-ana");
           await page.getByTestId("board-token-panel-menu").click();
           await page.getByTestId("board-token-panel-settings").click();
           const dialog = page.getByTestId("board-token-dialog");

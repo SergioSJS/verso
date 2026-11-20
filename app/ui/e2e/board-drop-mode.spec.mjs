@@ -135,8 +135,9 @@ test("a picture dropped in Tokens mode lands unselected; in Desenho the aligner'
   expect(changed(shown, bare), "the panel painted there").toBeGreaterThan(0.02);
   await app.select(id);
   await expect(panel).toBeVisible();
-  // The aligner: the panel steps aside while its strip is open.
-  await page.getByTestId("board-scene-bar-more").first().click();
+  // The aligner (Grade…, the scene chip's, ADR 0124 R3): the panel steps
+  // aside while its strip is open.
+  await page.getByTestId("board-scene-bar-scene").click();
   await page.getByTestId("board-scene-bar-settings").click();
   const strip = page.getByTestId("board-grid-strip");
   await expect(strip).toBeVisible();
