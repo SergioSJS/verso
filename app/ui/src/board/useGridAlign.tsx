@@ -24,7 +24,7 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Box, type Drift, type Grid, type Pt, type Scene, defaultGrid, gridless, isGridless } from "./scene";
-import { type MapFrame, type AlignType, cellsBetween, cornerNodes, fromPicture, grown, handlesOf, keyStep, measured, moved, nodeNear, pixelOf, resized, sizeDragged, tidy, toPicture, turned, withPictureCell } from "./gridAlignModel";
+import { type MapFrame, type AlignType, cellsBetween, controlKeeps, cornerNodes, fromPicture, grown, handlesOf, keyStep, measured, moved, nodeNear, pixelOf, resized, sizeDragged, tidy, toPicture, turned, withPictureCell } from "./gridAlignModel";
 import { type ClientGuess, detectGrid, dropSupport, edgesFor, supportOf } from "./gridDetectClient";
 import { decide, readName, sizeSuggestions, type Reason } from "./gridGuess";
 import { type GridAlignStrings, gridAlignStrings } from "./gridAlignStrings";
@@ -324,7 +324,9 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
   const onKey = (e: React.KeyboardEvent): void => {
     const cur = sRef.current;
     if (!cur) return;
-    if (e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox") return;
+    // A text field keeps every key; a slider, a checkbox or a list all but Esc and Enter.
+    const t = e.target as HTMLElement;
+    if (t !== e.currentTarget && controlKeeps(t.tagName, t instanceof HTMLInputElement ? t.type : "", e.key)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();

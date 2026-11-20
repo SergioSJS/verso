@@ -73,6 +73,22 @@ export function turned(g: Grid, pivot: Pt, angle: number): Grid {
   return about(g, pivot, { size: g.size, sizeY: ySize(g), angle: Math.min(MAX_ANGLE, Math.max(-MAX_ANGLE, angle)) });
 }
 
+/** Whether a key pressed in a control of the aligner's strip is the
+ *  control's (`tag`, `type`: the element's; `key`: the key): a field of
+ *  text or number takes every key; a slider, a checkbox and a list take
+ *  every key but Esc (the aligner closes) and, on a slider or a checkbox,
+ *  Enter (Pronto). Not the grid's: 60 presses of ← on the focused
+ *  Opacidade slider moved the grid and left the slider where it was (the
+ *  real-server round of 2026-11-20, F5). */
+export function controlKeeps(tag: string, type: string, key: string): boolean {
+  const t = tag.toUpperCase();
+  if (t === "TEXTAREA") return key !== "Escape";
+  if (t === "SELECT") return key !== "Escape";
+  if (t !== "INPUT") return false;
+  if (type !== "range" && type !== "checkbox" && type !== "radio" && type !== "color") return true;
+  return key !== "Escape" && key !== "Enter";
+}
+
 /** The arrows' and +/−'s steps, in the picture's pixels (`k` board units
  *  each): arrows move 1 px, Shift 10, Alt 0.1; + and − change the cell by
  *  0.1 px, Shift 1 (the size step finer than the move: an error in it

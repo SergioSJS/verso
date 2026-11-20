@@ -196,6 +196,36 @@ test.describe("the grid aligner over the map @layout", () => {
     await expect.poll(async () => (await sceneNow(app)).grid.size, { timeout: 8000 }).toBe(50);
   });
 
+  test("the arrows on the focused Opacidade slider move the slider, never the grid (F5)", async ({ app, page }) => {
+    await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
+    // The grid as the aligner leaves it with no key pressed (its own guess, if any).
+    const strip = page.getByTestId("board-grid-strip");
+    await page.getByTestId("board-scene-bar-settings").click();
+    await expect(strip).toBeVisible();
+    await page.getByTestId("board-grid-opacity").focus();
+    await page.keyboard.press("Enter");
+    await expect(strip).toBeHidden();
+    await page.waitForTimeout(600);
+    const g0 = (await sceneNow(app)).grid;
+    await page.getByTestId("board-scene-bar-settings").click();
+    await expect(strip).toBeVisible();
+    const slider = page.getByTestId("board-grid-opacity");
+    await slider.focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowDown");
+    // Four steps of 0.05 down.
+    await expect.poll(async () => Number(await slider.inputValue())).toBeCloseTo(g0.opacity - 0.2, 2);
+    await expect(slider).toBeFocused();
+    // Pronto: the grid where it was, the opacity the slider's.
+    await page.getByTestId("board-grid-done").click();
+    await expect(strip).toBeHidden();
+    await expect.poll(async () => (await sceneNow(app)).grid.opacity, { timeout: 8000 }).toBeCloseTo(g0.opacity - 0.2, 2);
+    const g = (await sceneNow(app)).grid;
+    expect(g.origin).toEqual(g0.origin);
+    expect(g.size).toBe(g0.size);
+    expect(g.angle ?? 0).toBe(g0.angle ?? 0);
+  });
+
   test("the map card resized by its handle: the grid follows on the map's lines, the anchor too, the scene's card moves, the frame grows", async ({ app, page }, info) => {
     const grid = { ...DEFAULT, size: CELL, origin: [LX, LY], color: "#ff0000", opacity: 1, width: 1 };
     await openBoard(app, page, { version: 1, grid, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
