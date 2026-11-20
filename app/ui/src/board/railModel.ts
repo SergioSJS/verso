@@ -1,0 +1,205 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The VTT mode rail (ADR 0124, step R1), with no DOM: the modes and their
+// order, which a seat is offered, the mode a window lands in, the keys
+// (a plain letter in every mode but Desenho, where Excalidraw owns the
+// letters and Alt + the same letter works), the keys kept from Excalidraw
+// outside Desenho (it takes no key there: Delete deletes nothing), the
+// roving focus of a vertical toolbar, and the phone's bottom bar (the
+// first that fit, the rest behind ⋯ in the same order).
+//
+// The rail grows behind a switch until Jogar is removed (step R7): this
+// window's choice, kept in this browser only, off until it is turned on.
+
+/** The modes, in the rail's order (ADR 0124 item 1). */
+export const MODES = ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "light", "sound"] as const;
+export type ModeId = (typeof MODES)[number];
+
+/** Each mode's letter (ADR 0124 item 8): T X M P N J G L O. */
+export const MODE_KEYS: Readonly<Record<ModeId, string>> = { tokens: "t", draw: "x", measure: "m", walls: "p", fog: "n", notes: "j", teleport: "g", light: "l", sound: "o" };
+
+/** The ping's letter (`[PROPOSED]` here: the ADR names none; K is
+ *  Excalidraw's laser, a pointing gesture its users know). Shift + K is
+ *  the game master's "Trazer todos aqui" at the same spot. */
+export const PING_KEY = "k";
+
+/** Excalidraw's own Alt keys (ADR 0124 item 8): the rail's Alt letters
+ *  must collide with none of them. */
+export const EXCALIDRAW_ALT = ["Alt-/", "Alt-r", "Alt-s", "Alt-v", "Alt-z", "Alt-Shift-d", "Alt-Shift-c"] as const;
+
+/** Who looks at the board: who runs the table (a game master, a
+ *  co-game-master, the folder's owner with no table), a player, or one who
+ *  only sees it. */
+export type Seat = "master" | "player" | "reader";
+
+/** What the board offers now, for the modes that depend on it. */
+export type Offered = {
+  /** A scene the ruler measures on (a grid, aligned). */
+  measure: boolean;
+  /** Who runs the scene has the walls', fog's and teleport's editors. */
+  walls: boolean;
+  fog: boolean;
+  teleport: boolean;
+  /** Lighting is built (0121 T13): until then it is absent, no dead button. */
+  light: boolean;
+  /** Why this person may not draw here now, or null when she may. */
+  noDraw: string | null;
+};
+
+/** A mode as the rail shows it: offered, or dimmed with its reason. */
+export type RailMode = { id: ModeId; off: string | null };
+
+/** The modes a seat is offered, in the rail's order (ADR 0124 items 1 and
+ *  7): who runs the table has them all (Iluminação once built), a player
+ *  Tokens · Desenho · Medir · Notas, one who only sees Tokens · Medir ·
+ *  Notas. Medir with no scene to measure, and Desenho where she may not
+ *  draw, stay in their place dimmed, with the reason: the same order every
+ *  time (2026-11-14, "same order on every size"). */
+export function railModes(seat: Seat, has: Offered, why: { noMeasure: string }): RailMode[] {
+  const out: RailMode[] = [];
+  const add = (id: ModeId, off: string | null = null): void => void out.push({ id, off });
+  add("tokens");
+  if (seat !== "reader") add("draw", has.noDraw);
+  add("measure", has.measure ? null : why.noMeasure);
+  if (seat === "master") {
+    if (has.walls) add("walls");
+    if (has.fog) add("fog");
+  }
+  add("notes");
+  if (seat === "master") {
+    if (has.teleport) add("teleport");
+    if (has.light) add("light");
+    add("sound");
+  }
+  return out;
+}
+
+/** The mode a window lands in (ADR 0124 item 1): a player and one who only
+ *  sees, always Tokens; who runs the table, the one he last used on this
+ *  board when it is still offered, else Tokens. */
+export function landing(seat: Seat, remembered: string | null, modes: readonly RailMode[]): ModeId {
+  if (seat !== "master" || remembered === null) return "tokens";
+  const m = modes.find((x) => x.id === remembered && x.off === null);
+  return m ? m.id : "tokens";
+}
+
+type KeyLike = { key: string; code?: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean };
+
+/** The letter a key is, from its place on the keyboard when it has one
+ *  (Alt + T on a Mac types "†"). */
+export function letterOf(e: KeyLike): string {
+  const m = /^Key([A-Z])$/.exec(e.code ?? "");
+  return m ? m[1]!.toLowerCase() : e.key.length === 1 ? e.key.toLowerCase() : "";
+}
+
+/** The mode a key chooses, or null: a plain letter in every mode but
+ *  Desenho, Alt + the letter in any mode (in Desenho the only way). Never
+ *  with ⌘, Ctrl or Shift, and only a mode offered now. */
+export function modeForKey(e: KeyLike, current: ModeId, modes: readonly RailMode[]): ModeId | null {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return null;
+  if (current === "draw" && !e.altKey) return null;
+  const l = letterOf(e);
+  if (!l) return null;
+  const m = modes.find((x) => MODE_KEYS[x.id] === l && x.off === null);
+  return m ? m.id : null;
+}
+
+/** Whether a key is the ping (K; Shift + K: "Trazer todos aqui"), by the
+ *  same rule as the modes' letters. */
+export function pingForKey(e: KeyLike, current: ModeId): "ping" | "bring" | null {
+  if (e.ctrlKey || e.metaKey) return null;
+  if (current === "draw" && !e.altKey) return null;
+  if (letterOf(e) !== PING_KEY) return null;
+  return e.shiftKey ? "bring" : "ping";
+}
+
+/** What becomes of a key on the board outside Desenho, where Excalidraw
+ *  takes no key (ADR 0124 item 2): `pass` to whoever listens (the token's
+ *  steps, ⌘Z, Space, Esc), `keep` from Excalidraw (Delete, Backspace and
+ *  ⌘X delete nothing; its tools' letters do not change its tool). W A S D
+ *  pass while a token is selected (they step it, as built). */
+export function boardKey(e: KeyLike, mode: ModeId, tokenSelected: boolean): "pass" | "keep" {
+  if (mode === "draw") return "pass";
+  const k = e.key;
+  if (k === "Delete" || k === "Backspace") return "keep";
+  if (e.ctrlKey || e.metaKey) return letterOf(e) === "x" || letterOf(e) === "d" ? "keep" : "pass";
+  if (e.altKey) return "pass";
+  if (k.length !== 1 || k === " ") return "pass";
+  if (/^[wasd]$/i.test(k) && tokenSelected) return "pass";
+  return "keep";
+}
+
+/** Where the arrows take the focus in a toolbar of `n` buttons, from `i`:
+ *  up and down (left and right where it lies flat, a phone's bar), Home,
+ *  End; null for any other key. The ends wrap. */
+export function roveTo(i: number, key: string, n: number, flat = false): number | null {
+  if (n <= 0) return null;
+  const back = flat ? "ArrowLeft" : "ArrowUp";
+  const on = flat ? "ArrowRight" : "ArrowDown";
+  if (key === back) return (i - 1 + n) % n;
+  if (key === on) return (i + 1) % n;
+  if (key === "Home") return 0;
+  if (key === "End") return n - 1;
+  return null;
+}
+
+/** The buttons a bar `width` px wide holds, each `side` px with no gap,
+ *  inside 16 px gutters (ADR 0124 item 9: at 390 px, seven and ⋯). */
+export const fitting = (width: number, side = 44): number => Math.max(1, Math.floor((width - 32) / side));
+
+/** A phone's bottom bar: the first modes that fit, the rest behind ⋯ in
+ *  the same order (⋯ takes one place when there is a rest). */
+export function phoneBar<T>(modes: readonly T[], fit: number): { row: T[]; rest: T[] } {
+  if (modes.length <= fit) return { row: [...modes], rest: [] };
+  const n = Math.max(1, fit - 1);
+  return { row: modes.slice(0, n), rest: modes.slice(n) };
+}
+
+/** The switch the rail grows behind (until step R7): this browser's. */
+const RAIL_KEY = "verso.board.rail";
+/** The mode this browser last used on a board, by the board's path. */
+const MODE_KEY = (path: string): string => `verso.board.rail.mode:${path}`;
+
+const store = (): Storage | null => {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
+
+/** Whether this browser shows the rail (off until turned on). */
+export function railOn(): boolean {
+  try {
+    return store()?.getItem(RAIL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setRailOn(on: boolean): void {
+  try {
+    if (on) store()?.setItem(RAIL_KEY, "1");
+    else store()?.removeItem(RAIL_KEY);
+  } catch {
+    // A browser that keeps nothing: the switch lasts this page.
+  }
+}
+
+export function rememberedMode(path: string): string | null {
+  try {
+    return store()?.getItem(MODE_KEY(path)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberMode(path: string, mode: ModeId): void {
+  try {
+    store()?.setItem(MODE_KEY(path), mode);
+  } catch {
+    // Nothing kept: he lands in Tokens next time.
+  }
+}
