@@ -2813,3 +2813,14 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 3. Th
 5. A note's card under the sub-rail (the demo board's *Pista* beside the map): clicking the tool over it chooses the tool, never opens the note. Level: E.
 6. At 390 × 844 (and on the phone): the tools are a row of icons just above the bar of modes, in the same order, the line of what to do now above them; the brush's size and **⋯** open above their icon, whole on the screen. Level: E, A.
 7. On a tablet (820 × 1180): the sub-rail stands beside the rail, under the board's top-right tools (also while a token is selected and they take two rows). Level: E.
+
+## Pausar in solo play and Space as Pausar (lessons 20 and 26, the maintainer's answer B2 and ADR 0124 item 8, 2026-11-20)
+
+Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, items 2 and 8; lesson 26 (*Rodando uma Mesa* / *Running a Table*), *Pausar a cena* / *Pausing the scene*. Automated: `e2e/board-rail-pause.spec.mjs` (chromium, webkit, phone-webkit, tablet-webkit; shots `pause-*.png` with `SHOTS`), `test/rail.test.mjs` (Space's modes, the solo pause's storage and words).
+
+1. In a copy of the test world opened as a folder of this computer (no table), open a board with a scene, the rail on: the bar above has **Pausar a cena**; click it: pressed, and *Cena pausada: <cena>* stands at the board's top, under its tools; a screen reader hears *A cena <cena> foi pausada.* No word names a game master. Level: E.
+2. Close the board and open it again (or quit and reopen the app): still paused. The board's `.canvas` is unchanged (`git diff` in the copy shows nothing). Level: E.
+3. Open a second window of the app on the same folder and board: it shows the pause; let the scene go on in one: the other's note goes. Level: A (two windows).
+4. With a teleport point (shown) into the paused scene, move a token onto it: it stays, and *<cena> está pausada.* is said. Level: E.
+5. Tokens mode, the focus on the board: **Espaço** tapped pauses the scene in view, again lets it go on; held while the map is dragged it only pans; in Medir, Paredes or Névoa it pauses nothing (the tool's key). Level: E.
+6. At 390 × 844 and on a tablet: the note lies at the top, inside the board, over neither the rail's bar, the tools' row, the line at the foot nor the bar above; in Desenho it stays under Excalidraw's toolbar. Level: E.

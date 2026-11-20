@@ -4338,7 +4338,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     game master's switch (*Pause the scene* / *Go on with the scene*,
     `aria-pressed`) is in the play view's bar, in the board's toolbar for the
     scene in view, and in the phone's ⋯ sheet. Outside a server's table there
-    is no pause (the host's stub answers *no table*). Canaries
+    is no pause (the host's stub answers *no table*) — **but solo play's**,
+    since 2026-11-20 (the maintainer's answer B2; see ADR 0124's *As built*). Canaries
     (`tests_board_moves.rs`): the pause told to the game master's player and
     to one who only sees the board (event and read), her move refused as
     paused, her own `table_pause_set` refused, the game master's move taken

@@ -565,7 +565,33 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   sheet lies over nothing of theirs; the aligner's keys (+ − [ ], the
   arrows, every letter) are its own and never choose a mode; **Pronto**
   or **Esc** gives the rail back. Tested in `e2e/board-rail.spec.mjs`.
+- **Pausar in solo play** (the maintainer's answer B2 of 2026-11-19, built
+  2026-11-20, `play/scenePause.ts`, `play/soloPause.ts`): in a folder of
+  this computer with no table (the rule of solo sight, `soloHost.ts`) the
+  one who plays has the same switch, the same note and the same words but
+  for the game master (*Cena pausada*, *A cena Cripta foi pausada.*,
+  `moveStrings(lang, solo)`). It stops what applies alone: a teleport whose
+  far end is paused does not carry the token (0121 Status 15, already the
+  window's judge); his own moves are not judged. `[PROPOSED]` where it is
+  kept: this app's own storage (`localStorage`, by the folder and the board,
+  at most 500 scenes), never the board's file (0012), so it stays until he
+  goes on, as a table's does; every window of the app on the folder hears a
+  change (its storage event), which is how a second window on a TV honours
+  it — solo play has no `/v/` window. On a server's folder with no table
+  there is still no pause.
+- **Space as Pausar** (item 8, built 2026-11-20): `[PROPOSED]` the game
+  master's Space **tapped** (let go with no pan, `boardNav.ts`'s rule for a
+  tool's layer) in **Tokens, Notas and Som** pauses the scene in view or
+  lets it go on, said politely. Held with a drag it pans, as before. Not in
+  Desenho (Excalidraw's pan) nor in Medir, Paredes, Névoa and Teleporte,
+  whose Space acts at the keyboard's cursor (`pauseForKey`, tested in
+  `test/rail.test.mjs`).
+- **The pause's note on the rail** `[PROPOSED]`: at the board's top middle,
+  under whatever tools stand there (Excalidraw's toolbar in Desenho, a
+  tablet's wide island; measured as `--rail-under`), no longer at the foot,
+  where it lay over the foot's line and a phone's rows of tools. Tested at
+  every size in `e2e/board-rail-pause.spec.mjs`.
 - **Not yet:** pings drawn in Jogar and on the TV window (R6 puts the TV
-  on the board); T as *target*; Space as *Pausar*; C, H, *Meu token* (R4);
-  the scene chip's menu of item 10 (R3).
+  on the board); T as *target*; C, H, *Meu token* (R4); the scene chip's
+  menu of item 10 (R3).
 
