@@ -118,6 +118,7 @@ for (const size of [null, { width: 390, height: 844 }])
         await expect.poll(async () => Number((await ghosts.getAttribute("data-players-fog")) ?? 0), { timeout: 8000 }).toBeGreaterThan(0);
         // In daylight Ana sees the floor south of her, far from any light.
         await expect.poll(async () => (await pixel(page, 115, 285))?.a ?? 255, { timeout: 8000 }).toBeLessThan(40);
+        const clear = (await pixel(page, 115, 285)).a;
 
         await mode(page, "light");
         await expect(page.getByTestId("board-lights")).toBeVisible();
@@ -139,11 +140,12 @@ for (const size of [null, { width: 390, height: 844 }])
         await expect.poll(async () => (await pixel(page, 325, 125))?.amber ?? false).toBe(true);
         expect(await page.locator('[data-testid="board-scene-grid"]').getAttribute("data-lights")).toBe("1");
 
-        // Escuro: the floor south of her is unlit, covered; the lit floor clear.
+        // Escuro: the floor south of her is unlit — out of her sight now,
+        // only explored (she saw it by day): tinted; the lit floor clear.
         await page.getByTestId("board-light-level-dark").click();
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.light).toBe("dark");
         await expect(page.getByTestId("board-light-level-dark")).toHaveAttribute("aria-pressed", "true");
-        await expect.poll(async () => (await pixel(page, 115, 285))?.a ?? 0, { timeout: 8000 }).toBeGreaterThan(80);
+        await expect.poll(async () => (await pixel(page, 115, 285))?.a ?? 0, { timeout: 8000 }).toBeGreaterThan(clear + 25);
         // Leaving the mode: the light's disc goes, what it lights stays clear.
         await mode(page, "tokens");
         await expect(page.getByTestId("board-lights")).toHaveCount(0);
