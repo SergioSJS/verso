@@ -185,6 +185,20 @@ async function check(page, face, cellOf, seal, where) {
   }
 }
 
+/** The page's clock (held) run on until the token `tok` has left its box
+ *  `from` along `axis` but not reached the next cell: mid-glide. */
+async function midway(page, tok, from, axis) {
+  const side = axis === "x" ? from.width : from.height;
+  for (let i = 0; i < 60; i++) {
+    await page.clock.runFor(150);
+    const b = await tok.boundingBox();
+    const d = Math.abs(b[axis] - from[axis]);
+    if (d > Math.max(0.5, side * 0.08) && d < side * 0.92) return true;
+    if (d >= side * 0.92) return false;
+  }
+  return false;
+}
+
 const shot = async (page, face, name, info) => {
   if (!OUT) return;
   mkdirSync(OUT, { recursive: true });
@@ -285,6 +299,9 @@ test.describe("a token's ring and selection box at every frame of a move", () =>
       const tok = page.locator('[data-testid="board-play-token"][data-token="ana"]');
       await expect(tok).toBeVisible();
       const pface = '[data-testid="board-play-token"][data-token="ana"] [data-testid="board-token"]';
+      // The page's clock taken over once Jogar is open (held below while a
+      // glide is read).
+      await page.clock.install();
       const zoomTo = async (target) => {
         for (let i = 0; i < 90; i++) {
           const z = Number(await stage.getAttribute("data-zoom"));
@@ -329,21 +346,29 @@ test.describe("a token's ring and selection box at every frame of a move", () =>
         await tok.focus();
         await page.waitForTimeout(200);
 
-        // A key's step, mid-glide.
+        // A key's step, mid-glide: the page's clock held while it is read
+        // (a token mid-glide moving while it is shot made the reading
+        // depend on the machine's load).
         await page.evaluate(() => (window.__VERSO_TEST__.glideMs = 8000));
         await expect(tok).toBeFocused();
         const before = await tok.boundingBox();
+        await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 50));
         await page.keyboard.press("a");
-        await expect.poll(async () => Math.abs((await tok.boundingBox()).x - before.x), { message: `${tag}: the step is gliding`, timeout: 2500, intervals: [100] }).toBeGreaterThan(Math.max(0.5, before.width * 0.08));
+        const mid = await midway(page, tok, before, "x");
+        expect(mid, `${tag}: the step is gliding, mid-way`).toBe(true);
         await check(page, pface, cellOf, seal, `${tag}, mid-glide of a key's step`);
         await shot(page, pface, `jogar-g${grid}-${target * 100}-key`, info);
+        await page.clock.resume();
         await page.waitForTimeout(7500);
 
-        // Another viewer's move, mid-glide.
+        // Another viewer's move, mid-glide, the clock held the same way.
+        const was = await tok.boundingBox();
+        await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 50));
         await remote(page, 0, 1);
-        await page.waitForTimeout(1500);
+        expect(await midway(page, tok, was, "y"), `${tag}: the remote move is gliding, mid-way`).toBe(true);
         await check(page, pface, cellOf, seal, `${tag}, mid-glide of another viewer's move`);
         await shot(page, pface, `jogar-g${grid}-${target * 100}-remote`, info);
+        await page.clock.resume();
         await page.evaluate(() => delete window.__VERSO_TEST__.glideMs);
         await page.waitForTimeout(7000);
       }
