@@ -111,7 +111,10 @@ cp "$target/release/verso" "$new/Contents/MacOS/verso"
 sign_name="Verso Local Signing"
 identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
 dev_hash="$(printf '%s\n' "$identities" | awk -F'"' '/"Apple Development: /{split($1,a," "); print a[2] "\t" $2}' | sort -t "$(printf '\t')" -k2 | head -n1 | cut -f1)"
-if security find-identity -p codesigning 2>/dev/null | grep -qF "\"$sign_name\""; then
+# Both from the valid identities alone (`-v`): an expired or untrusted
+# "Verso Local Signing" is passed over for the next (Fable 2026-11-21
+# sound-web M7), never chosen to fail codesign.
+if printf '%s\n' "$identities" | grep -qF "\"$sign_name\""; then
   codesign --force --deep --sign "$sign_name" "$new"
   echo "signed with \"$sign_name\" (fixed identity: macOS keeps the beta's permissions)"
 elif [ -n "$dev_hash" ]; then
