@@ -85,42 +85,45 @@ for (const size of [null, { width: 390, height: 844 }]) {
   test.describe(size ? "on a phone" : "on a desktop", () => {
     if (size) test.use({ viewport: size, hasTouch: true });
 
-    test("the token's sight off and on again, its range, angle and facing, written and read back", async ({ app, page }) => {
+    test("the token's sight off and on again, its darkvision, angle and facing, written and read back", async ({ app, page }) => {
       await furnish(app);
       await openBoard(app, [scene({ vision: {} }), MAP, hero(undefined)]);
       let d = await dialogOf(app, page);
       // No vision: sees, all around without limit, its note's editors through it.
+      // No range field (2026-11-21): one field, darkvision.
       await expect(d.getByTestId("board-token-vision-on")).toBeChecked();
-      await expect(d.getByTestId("board-token-vision-range")).toHaveValue("");
+      await expect(d.getByTestId("board-token-vision-range")).toHaveCount(0);
+      await expect(d.getByTestId("board-token-darkvision")).toHaveValue("");
+      await expect(d.getByTestId("board-token-vision")).toContainText(/Visão no escuro \(ft\)|Darkvision \(ft\)/);
       await expect(d.getByTestId("board-token-vision-angle")).toHaveValue("360");
       await expect(d.getByTestId("board-token-vision-who-editors")).toBeChecked();
       // Off: a range of 0, the fields gone.
       await d.getByTestId("board-token-vision-on").uncheck();
-      await expect(d.getByTestId("board-token-vision-range")).toHaveCount(0);
+      await expect(d.getByTestId("board-token-darkvision")).toHaveCount(0);
       await expect(d.getByTestId("board-token-vision-who")).toHaveCount(0);
       await apply(app, page, { range: 0 });
       d = await dialogOf(app, page);
       await expect(d.getByTestId("board-token-vision-on")).not.toBeChecked();
-      await expect(d.getByTestId("board-token-vision-range")).toHaveCount(0);
-      // On again: 12 cells in the grid's units (60 ft), never unlimited by surprise.
+      await expect(d.getByTestId("board-token-darkvision")).toHaveCount(0);
+      // On again: the 0 taken away, no range given (in light it sees its whole line of sight).
       await d.getByTestId("board-token-vision-on").check();
-      await expect(d.getByTestId("board-token-vision-range")).toHaveValue("60");
-      await apply(app, page, { range: 60 });
+      await expect(d.getByTestId("board-token-darkvision")).toHaveValue("");
+      await apply(app, page, undefined);
       d = await dialogOf(app, page);
-      await expect(d.getByTestId("board-token-vision-range")).toHaveValue("60");
-      await d.getByTestId("board-token-vision-range").fill("45");
+      await d.getByTestId("board-token-darkvision").fill("45");
       await d.getByTestId("board-token-vision-angle").fill("120");
       await d.getByTestId("board-token-vision-facing").fill("90");
-      await apply(app, page, { range: 45, angle: 120, facing: 90 });
+      await apply(app, page, { darkvision: 45, angle: 120, facing: 90 });
       // Read back as written.
       d = await dialogOf(app, page);
       await expect(d.getByTestId("board-token-vision-on")).toBeChecked();
-      await expect(d.getByTestId("board-token-vision-range")).toHaveValue("45");
+      await expect(d.getByTestId("board-token-darkvision")).toHaveValue("45");
       await expect(d.getByTestId("board-token-vision-angle")).toHaveValue("120");
       await expect(d.getByTestId("board-token-vision-facing")).toHaveValue("90");
+      await expect(d.getByTestId("board-token-vision-old-range")).toHaveCount(0);
       await d.getByRole("button", { name: /^(Cancelar|Cancel)$/ }).click();
       await expect(page.getByTestId("board-token-dialog")).toHaveCount(0);
-      expect(await visionOf(app)).toEqual({ range: 45, angle: 120, facing: 90 });
+      expect(await visionOf(app)).toEqual({ darkvision: 45, angle: 120, facing: 90 });
     });
 
     test("who sees through the token: every player, chosen players, the game master alone, its note's editors again", async ({ app, page }) => {
@@ -145,16 +148,18 @@ for (const size of [null, { width: 390, height: 844 }]) {
       d = await dialogOf(app, page);
       await expect(d.getByTestId("board-token-vision-who-chosen")).toBeChecked();
       await expect(d.getByTestId("board-token-vision-chosen-acc-bia")).toBeChecked();
-      // Its range changed keeps who; the game master alone.
-      await d.getByTestId("board-token-vision-range").fill("40");
+      // Its darkvision given keeps who and the file's old range (said,
+      // never dropped: 2026-11-21); the game master alone.
+      await expect(d.getByTestId("board-token-vision-old-range")).toContainText("30 ft");
+      await d.getByTestId("board-token-darkvision").fill("40");
       await d.getByTestId("board-token-vision-who-gm").check();
-      await apply(app, page, { range: 40, who: "gm" });
+      await apply(app, page, { range: 30, darkvision: 40, who: "gm" });
       d = await dialogOf(app, page);
       await expect(d.getByTestId("board-token-vision-who-gm")).toBeChecked();
-      await expect(d.getByTestId("board-token-vision-range")).toHaveValue("40");
-      // Its note's editors again: the key left out, the range kept.
+      await expect(d.getByTestId("board-token-darkvision")).toHaveValue("40");
+      // Its note's editors again: the key left out, the rest kept.
       await d.getByTestId("board-token-vision-who-editors").check();
-      await apply(app, page, { range: 40 });
+      await apply(app, page, { range: 30, darkvision: 40 });
       d = await dialogOf(app, page);
       await expect(d.getByTestId("board-token-vision-who-editors")).toBeChecked();
     });

@@ -13,10 +13,11 @@
 //   master alone, as the core reads it (`board_vision::through_of`).
 // - **Off** is `range: 0`, which the core already reads as "sees nothing"
 //   (a token with no `vision` sees all around without limit). Turned on
-//   again, its range is 12 cells of the scene's grid in its own units
-//   (18 m at 1.5 m a cell), never "unlimited" by surprise.
+//   again, the 0 is taken away: in light it sees its whole line of sight
+//   (ADR 0121 item 11, 2026-11-21), in the dark what its darkvision gives.
+//   The range is no longer offered (decided 2026-11-21: one field,
+//   darkvision); an old range a file holds is kept as it is.
 
-import { type Grid, meanCell } from "./scene";
 import type { Token } from "./token";
 import { VISION } from "./vision";
 
@@ -25,8 +26,6 @@ export type WhoKind = Who["kind"];
 export const WHO_KINDS: readonly WhoKind[] = ["editors", "players", "chosen", "gm"];
 /** As the core: more ids than this read as no player. */
 export const WHO_MOST = 256;
-/** The cells a token sees when its sight is turned on. */
-export const ON_CELLS = 12;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -67,24 +66,17 @@ export function sightOn(t: Token): boolean {
   return v["range"] !== 0;
 }
 
-/** The range a token is given when its sight is turned on: 12 cells, in
- *  the grid's units (a cell is `distance` of them); in board units with no
- *  grid's measure (70 a cell with no grid at all, as a token's box). */
-export function onRange(grid: (Pick<Grid, "size" | "distance"> & { sizeY?: number }) | null): number {
-  if (!grid) return ON_CELLS * 70;
-  // With no measure, board units: a stretched cell's geometric mean.
-  const d = Number.isFinite(grid.distance) && grid.distance > 0 ? grid.distance : meanCell(grid);
-  return Math.round(ON_CELLS * d * 1000) / 1000;
-}
-
-/** The token with its sight turned on (12 cells, `range`) or off (0); its
- *  angle, facing and `who` kept. */
-export function withSight(t: Token, on: boolean, range: number): Token {
+/** The token with its sight turned off (`range: 0`) or on again (the 0
+ *  taken away); its angle, facing, darkvision, `who` and any other range
+ *  kept. */
+export function withSight(t: Token, on: boolean): Token {
   const rest = { ...t.rest };
   const was = rest[VISION];
   const v: Record<string, unknown> = isRecord(was) ? { ...was } : {};
-  v["range"] = on ? range : 0;
-  rest[VISION] = v;
+  if (!on) v["range"] = 0;
+  else if (v["range"] === 0) delete v["range"];
+  if (Object.keys(v).length > 0) rest[VISION] = v;
+  else delete rest[VISION];
   return { ...t, rest };
 }
 

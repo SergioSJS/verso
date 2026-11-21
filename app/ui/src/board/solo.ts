@@ -20,7 +20,8 @@ import { type El, nodeData } from "./model";
 import { type Box, type Grid } from "./scene";
 import { type Token, tokenOf } from "./token";
 
-/** How far a token sees when the quick switch gives it sight: 12 cells. */
+/** How far a token sees in the dark when the quick switch gives it sight
+ *  (its darkvision, decided 2026-11-21): 12 cells. */
 export const QUICK_CELLS = 12;
 
 const centreIn = (e: { x: number; y: number; width: number; height: number }, b: Box): boolean => {
@@ -86,22 +87,23 @@ export function withParty(t: Token, on: boolean): Token {
   return { ...t, rest };
 }
 
-/** The range the quick switch gives, in the grid's units (12 cells; null
- *  with no grid: unlimited, as a token with no range sees). */
+/** The darkvision the quick switch gives, in the grid's units (12 cells;
+ *  null with no grid: none, a token then sees only what is lit). */
 export const quickRange = (grid: Grid | null): number | null => (grid ? Math.round(QUICK_CELLS * grid.distance * 100) / 100 : null);
 
 /** What the quick switch writes to the scene's tokens: the party's tokens
- *  with no vision yet are given the quick range; the party is marked when
+ *  with no vision yet are given the quick darkvision (in light they see
+ *  their whole line of sight, ADR 0121 item 11); the party is marked when
  *  it came from the fallback rule (so a later public name changes nothing).
  *  Returns each token to change, by element id. */
 export function quickVision(tokens: readonly { el: { id: string }; token: Token }[], grid: Grid | null): Map<string, Token> {
   const party = new Set(partyOf(tokens));
-  const range = quickRange(grid);
+  const darkvision = quickRange(grid);
   const out = new Map<string, Token>();
   for (const t of tokens) {
     if (!party.has(t.el.id)) continue;
     let next = isParty(t.token) ? t.token : withParty(t.token, true);
-    if (!("vision" in next.rest) && range !== null) next = { ...next, rest: { ...next.rest, vision: { range } } };
+    if (!("vision" in next.rest) && darkvision !== null) next = { ...next, rest: { ...next.rest, vision: { darkvision } } };
     if (next !== t.token) out.set(t.el.id, next);
   }
   return out;

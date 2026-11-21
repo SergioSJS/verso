@@ -66,22 +66,19 @@ describe("who sees through a token", () => {
 });
 
 describe("a token's sight on or off", () => {
-  test("off is a range of 0, which the core reads as seeing nothing", () => {
+  test("off is a range of 0, which the core reads as seeing nothing; on again takes the 0 away", () => {
     assert.equal(w.sightOn(token({})), true, "no vision: all around, no limit");
     assert.equal(w.sightOn(token({ vision: { range: 0 } })), false);
     assert.equal(w.sightOn(token({ vision: 3 })), false);
-    const off = w.withSight(token({ vision: { angle: 90, who: "players" } }), false, 18);
-    assert.deepEqual(off.rest.vision, { angle: 90, who: "players", range: 0 });
+    const off = w.withSight(token({ vision: { angle: 90, who: "players", darkvision: 12 } }), false);
+    assert.deepEqual(off.rest.vision, { angle: 90, who: "players", darkvision: 12, range: 0 });
     assert.deepEqual(v.tokenVisionOf(off).range, 0);
-    const on = w.withSight(off, true, 18);
-    assert.deepEqual(on.rest.vision, { angle: 90, who: "players", range: 18 });
-  });
-
-  test("on again, 12 cells in the grid's units", () => {
-    assert.equal(w.onRange({ size: 64, distance: 1.5 }), 18);
-    assert.equal(w.onRange({ size: 70, distance: 5 }), 60);
-    assert.equal(w.onRange({ size: 40, distance: 0 }), 480, "no measure: board units");
-    assert.equal(w.onRange(null), 840, "no grid: 70 board units a cell");
+    // On again (2026-11-21): no range given, in light it sees its whole line of sight.
+    const on = w.withSight(off, true);
+    assert.deepEqual(on.rest.vision, { angle: 90, who: "players", darkvision: 12 });
+    assert.equal("vision" in w.withSight(w.withSight(token({}), false), true).rest, false, "nothing else: the key left out");
+    // An old range a file holds is never touched by the switch turned on.
+    assert.deepEqual(w.withSight(token({ vision: { range: 30 } }), true).rest.vision, { range: 30 });
   });
 });
 
@@ -90,7 +87,7 @@ describe("the words", () => {
     for (const lang of ["pt-BR", "en"]) {
       const s = words.visionStrings(lang);
       for (const k of w.WHO_KINDS) assert.ok(s.whos[k], `${lang} ${k}`);
-      assert.ok(s.who && s.sees && s.seesHint("18 m").includes("18 m") && s.chosenNone && s.chosenNobody && s.whoHint);
+      assert.ok(s.who && s.sees && s.seesHint && s.darkvision("m").includes("m") && s.darkvisionHint && s.oldRange("30 ft").includes("30 ft") && s.chosenNone && s.chosenNobody && s.whoHint);
     }
     assert.equal(words.visionStrings("pt-BR").whos.editors, "Quem edita a nota");
     assert.equal(words.visionStrings("pt-BR").whos.players, "Todos os jogadores da mesa");

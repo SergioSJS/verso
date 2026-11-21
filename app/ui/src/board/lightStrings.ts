@@ -4,7 +4,8 @@
 
 // What dynamic lighting says (ADR 0121 item 11, step T13), in both of the
 // interface's languages (ADR 0035): the game master's Iluminação editor,
-// and the token's light and darkvision in its dialog.
+// and the token's light in its dialog (its darkvision is in its Vision
+// section, `visionStrings`, decided 2026-11-21).
 
 import { type LightLevel } from "./lights";
 
@@ -58,8 +59,6 @@ const pt = {
   // The token's dialog.
   tokenLight: "Luz que carrega",
   tokenLightTitle: "Uma tocha ou lanterna: ilumina em volta do token, aonde ele for (vale nas cenas escuras)",
-  darkvision: "Visão no escuro",
-  darkvisionTitle: "Até esta distância o token vê sem luz (nunca além do alcance da visão)",
   none: "nenhuma",
 };
 
@@ -108,8 +107,6 @@ const en: typeof pt = {
   done: "Done",
   tokenLight: "Light it carries",
   tokenLightTitle: "A torch or a lantern: lights around the token wherever it goes (in dark scenes)",
-  darkvision: "Darkvision",
-  darkvisionTitle: "Within this distance the token sees with no light (never past its sight's range)",
   none: "none",
 };
 

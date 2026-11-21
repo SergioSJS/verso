@@ -168,7 +168,7 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
           </label>
           <small>{ts.barHint}</small>
         </fieldset>
-        <TokenVisionFields vs={vision.vs} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} grid={vision.grid} players={host.players?.() ?? []} />
+        <TokenVisionFields vs={vision.vs} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} players={host.players?.() ?? []} />
         <TokenLightFields ls={lightStrings(host.lang)} token={t} onChange={setT} unit={vision.unit} />
         {host.solo?.there() === true && (
           <label className="board-scene-check" title={vision.vs.partyHint}>

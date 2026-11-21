@@ -325,6 +325,25 @@ fn unlit_past_her_darkvision_is_not_seen_and_lit_past_it_is() {
     assert!(at(&c, &b, 600.0, 200.0), "lit, far past darkvision");
 }
 
+/// Decided 2026-11-21 (one field, darkvision): a token given darkvision
+/// and no range sees, in daylight and dim, its whole line of sight; the
+/// darkvision bounds only what is unlit in the dark.
+#[test]
+fn with_darkvision_and_no_range_she_sees_her_whole_line_of_sight_by_day() {
+    for level in [None, Some("dim")] {
+        let c = board(
+            level,
+            "sight+light",
+            json!([]),
+            json!({ "vision": { "darkvision": 60 } }),
+        );
+        let b = ana_sees(&c);
+        assert!(at(&c, &b, 380.0, 60.0), "past her darkvision, {level:?}");
+        assert!(at(&c, &b, 600.0, 200.0), "through the doorway, {level:?}");
+        assert!(!at(&c, &b, 600.0, 330.0), "behind the wall, {level:?}");
+    }
+}
+
 #[test]
 fn the_lit_squares_carry_a_bright_core_and_the_flicker() {
     let lights = json!([

@@ -66,6 +66,16 @@ describe("a token's vision", () => {
     assert.deepEqual(v.withTokenVision(t, { range: 30, angle: 360, facing: 0 }).rest, { darkvision: 60, vision: { range: 30 } });
   });
 
+  // The dialog no longer offers the range (2026-11-21): it writes the cone
+  // only, and an old range the file holds is kept as it is, never dropped.
+  test("the cone written keeps an old range, the darkvision and who as the file holds them", () => {
+    const t = v.withTokenCone(token({ vision: { range: 30, darkvision: 12, who: "players" } }), 120, 90);
+    assert.deepEqual(t.rest.vision, { range: 30, darkvision: 12, who: "players", angle: 120, facing: 90 });
+    assert.deepEqual(v.withTokenCone(t, 360, 90).rest.vision, { range: 30, darkvision: 12, who: "players" });
+    assert.deepEqual(v.withTokenCone(token({ vision: { range: "far" } }), 360, 0).rest.vision, { range: "far" }, "even one it cannot read");
+    assert.equal("vision" in v.withTokenCone(token({ vision: { angle: 90 } }), 360, 0).rest, false);
+  });
+
   test("a field's text: empty is unlimited, a comma a decimal point", () => {
     assert.equal(v.fieldNumber(""), null);
     assert.equal(v.fieldNumber(" 7,5 "), 7.5);

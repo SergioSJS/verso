@@ -168,6 +168,11 @@ fn darkvision_shows_her_the_dark_near_her_token_only() {
         assert!(ana.element("lit").is_none());
         let mine = ana.element("t-ana").expect("her token");
         assert!(!mine.to_string().contains("darkvision"), "{mine}");
+        // A lamp on her card, past her darkvision, her token with no range
+        // (2026-11-21: one field, darkvision): lit, it comes.
+        gm_puts(&mut m, &gm, ("s", "a0"), 3, dark(lamp(60, 320))).await;
+        follow(&mut m, &ana, &shut()).await;
+        assert!(ana.element("lit").is_some(), "lit, past her darkvision");
     });
 }
 

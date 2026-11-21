@@ -47,10 +47,11 @@ describe("the elements sent to the host", () => {
 });
 
 describe("the quick switch", () => {
-  test("gives the party 12 cells in the grid's units and marks it; a token's own vision and the others untouched", () => {
+  test("gives the party a darkvision of 12 cells in the grid's units and marks it; a token's own vision and the others untouched", () => {
     const els = [card("ana", 10, { size: 1 }), card("bia", 60, { size: 1, vision: { range: 3 } }), card("gob", 100, { size: 1, name: "Goblin" })];
     const out = s.quickVision(s.sceneTokens(els, BOX), GRID);
-    assert.deepEqual(out.get("ana").rest, { party: true, vision: { range: 18 } });
+    // Darkvision, not a range (2026-11-21): in light it sees its whole line of sight.
+    assert.deepEqual(out.get("ana").rest, { party: true, vision: { darkvision: 18 } });
     assert.deepEqual(out.get("bia").rest, { vision: { range: 3 }, party: true });
     assert.equal(out.has("gob"), false);
     assert.equal(s.quickRange(null), null);

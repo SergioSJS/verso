@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/scene.ts", "src/board/ruler.ts", "src/board/token.ts", "src/board/tokenFit.ts", "src/board/tokenMove.ts", "src/board/teleports.ts", "src/board/walls.ts", "src/board/sceneExport.ts", "src/board/sightShape.ts", "src/board/visionWho.ts"],
+  entryPoints: ["src/board/scene.ts", "src/board/ruler.ts", "src/board/token.ts", "src/board/tokenFit.ts", "src/board/tokenMove.ts", "src/board/teleports.ts", "src/board/walls.ts", "src/board/sceneExport.ts", "src/board/sightShape.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -30,7 +30,6 @@ const tp = await import("./.bundles/gridFrame/teleports.mjs");
 const wl = await import("./.bundles/gridFrame/walls.mjs");
 const ex = await import("./.bundles/gridFrame/sceneExport.mjs");
 const ss = await import("./.bundles/gridFrame/sightShape.mjs");
-const vw = await import("./.bundles/gridFrame/visionWho.mjs");
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} is not ${b}`);
 const nearPt = (a, b, eps = 1e-6) => {
@@ -289,7 +288,7 @@ describe("measured on a stretched grid", () => {
   test("vision: board units per unit of the measure are the cell's geometric mean", () => {
     near(ss.scaleOf({ grid: { size: 80, sizeY: 20, distance: 5 } }), 40 / 5);
     near(ss.scaleOf({ grid: { size: 70, distance: 5 } }), 14);
-    near(vw.onRange({ size: 80, sizeY: 20, distance: Number.NaN }), 12 * 40);
+    near(sc.meanCell({ size: 80, sizeY: 20 }), 40);
   });
 });
 
