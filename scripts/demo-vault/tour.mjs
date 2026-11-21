@@ -128,10 +128,10 @@ const STOPS = [
     canvasColor: "5",
     cards: [["n-abas", "10 - Abas, Painéis, Espaços de Trabalho e Janelas.md", 640]],
     tip:
-      "Um clique abre uma aba de pré-visualização, em itálico; um duplo clique a mantém. Arraste uma aba até a borda de um painel para dividir. " +
-      "Espaços de trabalho guardam conjuntos de abas; Nova janela abre outra janela, e uma nota pode ganhar uma janela só dela.",
+      "Um clique abre uma aba de pré-visualização, em itálico; um duplo clique a mantém. Com uma aba só, a barra de abas some e os botões dela vão para a linha do título. Arraste uma aba até a borda de um painel para dividir. " +
+      "Espaços de trabalho guardam conjuntos de abas; Nova janela abre outra janela, e uma nota pode ganhar uma janela só dela. ⌘⇧F, o modo foco, deixa só o trabalho na tela.",
     extra(b, x, y, f) {
-      keys(b, "d-abas", x + 740, y + 160, [[["⌘", "\\"], "dividir ao lado"], [["⌘", "T"], "novo espaço de trabalho"], [["⌘", "⇧", "T"], "reabrir a aba"], [["⌘", "W"], "fechar a aba"], [["⌘", "R"], "recarregar a janela"]], f);
+      keys(b, "d-abas", x + 740, y + 160, [[["⌘", "\\"], "dividir ao lado"], [["⌘", "T"], "novo espaço de trabalho"], [["⌘", "⇧", "T"], "reabrir a aba"], [["⌘", "W"], "fechar a aba"], [["⌘", "R"], "recarregar a janela"], [["⌘", "⇧", "F"], "modo foco"]], f);
     },
   },
   {

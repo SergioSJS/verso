@@ -2146,3 +2146,14 @@ Built and tested in Docker (the harness in chromium and WebKit at the desktop an
 2. **A table across devices, the server deployed first** (A, unticked): the game master makes a scene dark and moves a torch; a player's phone and her TV show only what her token sees lit, the floor going dark as the torch leaves it.
 3. **The rail's Iluminação on the phone** (A, unticked): behind the bar's ⋯ (seven modes and ⋯ at 390 px); the balloon's number fields take the phone's decimal keyboard.
 4. **VoiceOver** (A, unticked): the level's three buttons are read with their names and pressed state; *Luz posta em Cripta.* and *Cripta: escuro.* are said.
+
+## The chrome gives the room back (ADR 0076's amendment, 2026-11-20)
+
+Built and tested in Docker (the harness in chromium and WebKit at 1920 to 390 px, light and dark, a split view; `chrome-space.spec.mjs`, `chrome-polish.spec.mjs`). What only the app or a device shows:
+
+1. **The Mac app without its title bar, one tab, the tree closed** (A, unticked): the note's title row is the top row; nothing of it lies under the system's three buttons, and the row's empty part drags the window.
+2. **Windows and Linux** (A, unticked): the same with the app's own buttons at the right end and the menu button at the left; at 1000 px the tree's drawer opens over the work with the ribbon at its top.
+3. **An iPad held upright** (A, unticked): the tree is a drawer opened from the status bar's button; the ribbon's row at its top takes a finger; the right panel stays a column.
+4. **Focus mode on the Mac app** (A, unticked): ⌘⇧F is not taken by a menu of the host; the corner button stays above the board's rail and the toasts.
+5. **A UniVerso over plain HTTP in a new browser** (A, unticked): the toast *Conexão sem HTTPS* once, then only the status bar's mark.
+6. **VoiceOver** (A, unticked): the pane's buttons in the title row are read with their names; the focus mode's corner button is *Sair do modo foco (⇧⌘F)*.

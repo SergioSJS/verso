@@ -706,7 +706,7 @@
 			},
 			{"id":"d-busca-k32-t","type":"text","x":2601,"y":1793.5,"width":54,"height":35,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":0,"opacity":100,"frameId":"g-encontrar","text":"H","originalText":"H","fontSize":28,"fontFamily":5,"textAlign":"center","verticalAlign":"middle","containerId":"d-busca-k32","lineHeight":1.25},
 			{"id":"d-busca-w3","type":"text","x":2694,"y":1795,"width":297,"height":37.5,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":1,"opacity":100,"frameId":"g-encontrar","text":"replace everywhere","originalText":"replace everywhere","fontSize":30,"fontFamily":5,"textAlign":"left","verticalAlign":"top","lineHeight":1.25},
-			{"id":"d-abas-dica","type":"text","x":3340,"y":2030,"width":1320,"height":105.3,"strokeColor":"#343a40","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":1,"opacity":100,"frameId":"g-abas","text":"One click opens a preview tab, in italics; a double click keeps it. Drag a tab to a pane's edge to split. Workspaces keep sets of tabs; New window opens another window, and a note can get a window of its own.","originalText":"One click opens a preview tab, in italics; a double click keeps it. Drag a tab to a pane's edge to split. Workspaces keep sets of tabs; New window opens another window, and a note can get a window of its own.","fontSize":26,"fontFamily":6,"textAlign":"left","verticalAlign":"top","lineHeight":1.35,"autoResize":false},
+			{"id":"d-abas-dica","type":"text","x":3340,"y":2030,"width":1320,"height":140.4,"strokeColor":"#343a40","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":1,"opacity":100,"frameId":"g-abas","text":"One click opens a preview tab, in italics; a double click keeps it. With a single tab, the tab bar goes and its buttons move to the title's row. Drag a tab to a pane's edge to split. Workspaces keep sets of tabs; New window opens another window, and a note can get a window of its own. ⌘⇧F, focus mode, leaves only the work on screen.","originalText":"One click opens a preview tab, in italics; a double click keeps it. With a single tab, the tab bar goes and its buttons move to the title's row. Drag a tab to a pane's edge to split. Workspaces keep sets of tabs; New window opens another window, and a note can get a window of its own. ⌘⇧F, focus mode, leaves only the work on screen.","fontSize":26,"fontFamily":6,"textAlign":"left","verticalAlign":"top","lineHeight":1.35,"autoResize":false},
 			{
 				"id":"d-abas-k00",
 				"type":"rectangle",
@@ -943,6 +943,70 @@
 			},
 			{"id":"d-abas-k41-t","type":"text","x":4153,"y":1898.5,"width":54,"height":35,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":0,"opacity":100,"frameId":"g-abas","text":"R","originalText":"R","fontSize":28,"fontFamily":5,"textAlign":"center","verticalAlign":"middle","containerId":"d-abas-k41","lineHeight":1.25},
 			{"id":"d-abas-w4","type":"text","x":4246,"y":1900,"width":280.5,"height":37.5,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":1,"opacity":100,"frameId":"g-abas","text":"reload the window","originalText":"reload the window","fontSize":30,"fontFamily":5,"textAlign":"left","verticalAlign":"top","lineHeight":1.25},
+			{
+				"id":"d-abas-k50",
+				"type":"rectangle",
+				"x":4040,
+				"y":1985,
+				"width":84,
+				"height":72,
+				"strokeColor":"#495057",
+				"backgroundColor":"#f1f3f5",
+				"fillStyle":"solid",
+				"strokeWidth":2,
+				"strokeStyle":"solid",
+				"roughness":0,
+				"opacity":100,
+				"roundness":{"type":3},
+				"frameId":"g-abas",
+				"boundElements":[
+					{"id":"d-abas-k50-t","type":"text"}
+				]
+			},
+			{"id":"d-abas-k50-t","type":"text","x":4055,"y":2003.5,"width":54,"height":35,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":0,"opacity":100,"frameId":"g-abas","text":"⌘","originalText":"⌘","fontSize":28,"fontFamily":5,"textAlign":"center","verticalAlign":"middle","containerId":"d-abas-k50","lineHeight":1.25},
+			{
+				"id":"d-abas-k51",
+				"type":"rectangle",
+				"x":4138,
+				"y":1985,
+				"width":84,
+				"height":72,
+				"strokeColor":"#495057",
+				"backgroundColor":"#f1f3f5",
+				"fillStyle":"solid",
+				"strokeWidth":2,
+				"strokeStyle":"solid",
+				"roughness":0,
+				"opacity":100,
+				"roundness":{"type":3},
+				"frameId":"g-abas",
+				"boundElements":[
+					{"id":"d-abas-k51-t","type":"text"}
+				]
+			},
+			{"id":"d-abas-k51-t","type":"text","x":4153,"y":2003.5,"width":54,"height":35,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":0,"opacity":100,"frameId":"g-abas","text":"⇧","originalText":"⇧","fontSize":28,"fontFamily":5,"textAlign":"center","verticalAlign":"middle","containerId":"d-abas-k51","lineHeight":1.25},
+			{
+				"id":"d-abas-k52",
+				"type":"rectangle",
+				"x":4236,
+				"y":1985,
+				"width":84,
+				"height":72,
+				"strokeColor":"#495057",
+				"backgroundColor":"#f1f3f5",
+				"fillStyle":"solid",
+				"strokeWidth":2,
+				"strokeStyle":"solid",
+				"roughness":0,
+				"opacity":100,
+				"roundness":{"type":3},
+				"frameId":"g-abas",
+				"boundElements":[
+					{"id":"d-abas-k52-t","type":"text"}
+				]
+			},
+			{"id":"d-abas-k52-t","type":"text","x":4251,"y":2003.5,"width":54,"height":35,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":0,"opacity":100,"frameId":"g-abas","text":"F","originalText":"F","fontSize":28,"fontFamily":5,"textAlign":"center","verticalAlign":"middle","containerId":"d-abas-k52","lineHeight":1.25},
+			{"id":"d-abas-w5","type":"text","x":4344,"y":2005,"width":165,"height":37.5,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":1,"opacity":100,"frameId":"g-abas","text":"focus mode","originalText":"focus mode","fontSize":30,"fontFamily":5,"textAlign":"left","verticalAlign":"top","lineHeight":1.25},
 			{"id":"d-organizacao-dica","type":"text","x":40,"y":3330,"width":1320,"height":105.3,"strokeColor":"#343a40","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":1,"opacity":100,"frameId":"g-organizacao","text":"Stickers, colors and covers highlight notes and folders in the tree and in the header. Order items by hand or pin them to the folder; edit embedded notes in place and type : to suggest emoji in the text.","originalText":"Stickers, colors and covers highlight notes and folders in the tree and in the header. Order items by hand or pin them to the folder; edit embedded notes in place and type : to suggest emoji in the text.","fontSize":26,"fontFamily":6,"textAlign":"left","verticalAlign":"top","lineHeight":1.35,"autoResize":false},
 			{"id":"d-org-titulo","type":"text","x":740,"y":2750,"width":369.6,"height":40,"strokeColor":"#868e96","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":1,"opacity":100,"frameId":"g-organizacao","text":"actions and shortcuts","originalText":"actions and shortcuts","fontSize":32,"fontFamily":5,"textAlign":"left","verticalAlign":"top","lineHeight":1.25},
 			{

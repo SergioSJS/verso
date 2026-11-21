@@ -34,6 +34,8 @@
   that day with 0027's acceptance (*"Ajuste tudo que precisar. Está aprovado os ADRs"*).
   2026-11-14 — one top bar on a phone (item 6). 2026-11-15 — the side
   panels follow a sideways swipe on a phone (item 6, at the end).
+  2026-11-20 — the chrome gives the room back (the space audit's ten
+  items, at the end).
 
 ## Context
 
@@ -499,3 +501,74 @@ world wizard's actions stack top to bottom in their desktop order (they were
 reversed). The phone's top bar keeps its own order (the tabs' button at the
 right end, under the thumb): it has no single desktop row to follow, and the
 maintainer kept it.
+
+**Amended on 2026-11-20 — the chrome gives the room back** (as built). The
+maintainer, after a space audit of the window (*"muito espaço, pouca
+utilidade na tela, quando redimensionar a tela"*; the audit measured, at six
+window sizes, what share of the window is the work — a board's map, a
+note's text — and what share is the frame around it), approved every item
+of its proposal on 2026-11-20. What was built, item by item:
+
+1. **The status bar is one line of 26 px**, 24 inside its hairline (the
+   click areas of 24 px fit), at every width (it was 31 px,
+   and between about 1150 and 1300 px it wrapped to 173 px). Nothing in it
+   wraps; by the work area's width the keys' hints go first, then the
+   words' count and the live mark, then the index's label and the palette's
+   key (their verbs are all in the palette). A tablet keeps its own sizes
+   (touch.css).
+2. **Up to 1100 px the file list is a drawer**, the phone's: over the page,
+   opened by the status bar's toggle, its keys and the palette, closed by a
+   click beside it, Escape, or opening a file. It ends above the status
+   bar, which stays over its veil and answers, as a phone's bottom bar. The right panel stays a
+   column. `DRAWER_MEDIA` (screen/phone.ts) is the CSS's `max-width: 1100px`
+   with a phone's query.
+3. **The ribbon is the drawer's first row** there, inside it (it wraps with
+   the drawer's width), the same icons in the same order. A phone keeps its bottom bar and the drawer's foot.
+4. **A pane with one tab draws no tab bar.** Its tools — back, forward, the
+   tabs' ⋯, vertical tabs, new note, maximize, close, in that order — end
+   the tab's own header row; a second tab in the pane brings the bar back
+   with them (each pane of a split decides for itself). A pane under 700 px
+   folds them into its ⋯, the same verbs in the same order; a right click
+   on the row, and the ⋯'s *Tab actions…*, open the tab's menu. Not on a phone (its top bar is the tabs' row), not with
+   vertical tabs, not for a view with no header row (an image, a terminal).
+   *Settings › Editor › Tab bar with a single tab* keeps the bar; *Hide the
+   tab bar* is unchanged. In a window without the system's title bar
+   ([0072](0072-window-controls-in-the-app.md)) a header row of the top
+   row is pushed clear of the window's buttons as the tab bar was.
+   A drawing or a web page shown in a note's place keeps the row above it.
+5. **A note's header is one row** at the top of its sheet: the title and
+   its tools, the modes, and with one tab the pane's tools. The folder's
+   path is shown above it only for a note in a subfolder. The row stays at
+   the top while the text scrolls under it, its title smaller then. The
+   empty *Add property* row is folded; it comes back while the pointer is
+   over the header row or the keyboard is in it, and the palette's *Add
+   property* (and a phone's ⋯) adds one anywhere.
+6. **A phone shows the note's title once**, in its top bar; the title row's
+   tools — sticker, rename, cover, bookmark, who sees it, *Add property* —
+   are a *This note* section of the ⋯ sheet, in the row's order. The row
+   shows only for an unsaved note's Save, or while the name is renamed.
+7. **Focus mode**, asked for, never the default: ⌘⇧F (Ctrl+Shift+F; free
+   in Verso, the hosts' menus and Excalidraw) hides the ribbon, the file
+   list, the workspaces' and the tabs' bars and the status bar; a toast
+   says so and how to come back. The ways back: the same keys, a small
+   button in the window's bottom-right corner, and the palette's command.
+   Kept per folder window, as its tabs are.
+8. **The board's foot** no longer repeats the screen: Excalidraw's undo
+   and redo are hidden on a board with a scene (its row has Desfazer; the
+   phone's top bar still presses them), and its "?" on every board (its
+   help stays in the ☰ menu). The foot's line of what to do shows for 6 s
+   when a mode or its words change, then leaves; a question, a chip and the
+   rail's note stay.
+9. **The plain-HTTP notice is a toast** shown once for the server, gone by
+   itself after a few seconds; the status bar's *no HTTPS* mark, with *How
+   to turn on HTTPS*, and the settings' lines keep saying it.
+10. **A wide pane centres the note's column** — the header row, the
+    properties and the text — at the width the text already had
+    (note/head.ts). None with the full measure or an infobox.
+
+Checked by `e2e/chrome-space.spec.mjs` (the audit's measure: a point every
+8 px and what is on top there, at 1920, 1440, 1180, 900, 768 and 390 px,
+light and dark, a split at 1440; and every chrome button found on the
+painted pixels) and `e2e/chrome-polish.spec.mjs` (each item's way back).
+The audit itself: `~/.cache/verso-kit/space-audit-1120/proposal.md` on the
+maintainer's machine.
