@@ -186,6 +186,12 @@ describe("the rail's keys", () => {
     // Every mode is answered: a new mode must say how it steps.
     for (const mode of m.MODES) assert.ok(["judged", "free", null].includes(m.stepIn(mode)), mode);
   });
+  test("Tokens mode finds the tokens again only when an element changed, not on each pointer move (Fable 2026-11-21 board-ui M7)", () => {
+    const src = readFileSync(new URL("../src/board/tokensMode.tsx", import.meta.url), "utf8");
+    const list = src.slice(src.indexOf("const tokenList = () => {"), src.indexOf("const stopHold"));
+    assert.match(list, /if \(!c \|\| c\.given !== given \|\| c\.stamp !== stamp\) \{/);
+    assert.match(list, /const stamp = all \? elementsStamp\(all\) : "";/);
+  });
   test("a player's window reads the scene in view when the view moves, never on a timer (Fable 2026-11-21 board-ui M6)", () => {
     const src = readFileSync(new URL("../src/board/railPlay.tsx", import.meta.url), "utf8");
     assert.doesNotMatch(src, /setInterval\(/, "no tick with nothing changing");

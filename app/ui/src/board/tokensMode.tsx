@@ -32,6 +32,7 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useRef, useState } from "react";
 import { type El, nodeData } from "./model";
+import { elementsStamp } from "./lightCache";
 import { type PlayScene, pressHeld } from "./play";
 import { DOUBLE, DRAG_FROM, type HitDoor, hitPlay } from "./playHit";
 import { cardAt, notesIn } from "./playCards";
@@ -133,10 +134,21 @@ export function TokensMode(p: Props): JSX.Element {
   // (2026-11-20: the first click on a token another person had just moved
   // hit nothing; the server's board-undo test). Only those this layer is
   // given are counted (a mode with no tokens has none).
+  // The tokens themselves are found again only when an element changed
+  // (Fable 2026-11-21 board-ui M7: a set of every element and a filter of
+  // the board on each pointer move); where each is, read at use.
+  const tokCache = useRef<{ given: readonly El[]; stamp: string; toks: ReturnType<typeof tokensOf> } | null>(null);
   const tokenList = () => {
-    const given = new Set(live.current.elements.map((e) => e.id));
-    const now = (p.api.current?.getSceneElements() as unknown as readonly El[] | undefined)?.filter((e) => given.has(e.id)) ?? live.current.elements;
-    return tokensOf(now).map((t) => {
+    const all = p.api.current?.getSceneElements() as unknown as readonly El[] | undefined;
+    const given = live.current.elements;
+    const stamp = all ? elementsStamp(all) : "";
+    let c = tokCache.current;
+    if (!c || c.given !== given || c.stamp !== stamp) {
+      const ids = new Set(given.map((e) => e.id));
+      c = { given, stamp, toks: tokensOf(all?.filter((e) => ids.has(e.id)) ?? given) };
+      tokCache.current = c;
+    }
+    return c.toks.map((t) => {
       const at = live.current.placed.get(t.el.id) ?? t.el;
       return { t, box: { x: at.x, y: at.y, width: t.el.width, height: t.el.height } };
     });
