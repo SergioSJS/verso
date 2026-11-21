@@ -171,7 +171,10 @@ test("the rail: the modes in order on the right, Tokens at a table, keys, focus 
   await expect(page.getByTestId("board-rail-sound")).toBeFocused();
   await page.keyboard.press("Enter");
   expect(await pressed(page)).toBe("sound");
-  await expect(page.getByTestId("board-rail-note")).toBeVisible();
+  // Som has its tool since ADR 0124 item 11 (built 2026-11-20): Som da cena.
+  await expect(page.getByTestId("board-sound-scene")).toBeVisible();
+  // Its layer takes the keys, as Iluminação's does: back on the rail, Home.
+  await page.getByTestId("board-rail-sound").focus();
   await page.keyboard.press("Home");
   await expect(first).toBeFocused();
   await page.keyboard.press(" ");
@@ -698,15 +701,15 @@ test("@layout the sub-rail: a narrow column flush beside the rail, each tool wor
   await page.getByTestId("board-ruler-clear").click();
   await expect(page.getByTestId("board-ruler-text")).toHaveText("Nenhuma medida");
 
-  // Notas has its tools since R8 (e2e/board-rail-notes.spec.mjs); Som none yet: no sub-rail.
+  // Notas has its tools since R8 (e2e/board-rail-notes.spec.mjs); Som its Som da cena since ADR 0124 item 11 (e2e/board-sound.spec.mjs).
   await page.getByTestId("board-rail-notes").click();
   await expect(page.getByTestId("board-rail-notes")).toHaveAttribute("aria-pressed", "true");
   await expect(sub(page)).toBeVisible();
   await shootSub(page, info, "notes");
   // On a phone Som is behind the bar's ⋯ since Iluminação came (seven and ⋯).
   await app.railMode("sound");
-  await expect(sub(page)).toHaveCount(0);
-  await expect(page.getByTestId("board-rail-note")).toBeVisible();
+  await expect(sub(page)).toBeVisible();
+  expect(await subTools(page)).toEqual(["board-sound-scene"]);
 });
 
 test("the sub-rail's keys: → enters it from the rail, ↑ ↓ rove, ← goes back; tools are said", async ({ app, page }) => {
@@ -738,11 +741,13 @@ test("the sub-rail's keys: → enters it from the rail, ↑ ↓ rove, ← goes b
   // The count is the toolbar's description.
   const desc = await sub(page).evaluate((e) => document.getElementById(e.getAttribute("aria-describedby"))?.textContent);
   expect(desc).toMatch(/\d+ paredes?, \d+ portas?/);
-  // Som has no tools: no sub-rail, → stays on the rail.
+  // Som has its tool (ADR 0124 item 11): → enters on Som da cena, ← goes back.
   await page.getByTestId("board-rail-sound").click();
-  await expect(sub(page)).toHaveCount(0);
+  await expect(sub(page)).toBeVisible();
   await page.getByTestId("board-rail-sound").focus();
   await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("board-sound-scene")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
   await expect(page.getByTestId("board-rail-sound")).toBeFocused();
 });
 
