@@ -33,6 +33,18 @@
 .status-keys button.status-icon { padding: .15rem .3rem; }
 .status-keys button.status-icon svg { width: 14px; height: 14px; }
 
+/* Focus mode (2026-11-20, src/focusMode.ts): the ribbon, the file list, the
+   workspaces' and the tabs' bars and the status bar leave; the work keeps
+   its header row. The way back is a small button in the window's corner,
+   over the work (and its keys, and the palette). */
+html.focus-mode body, html.focus-mode body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, min(320px, 34vw)); }
+html.focus-mode body.no-right, html.focus-mode body.no-side.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
+html.focus-mode :is(.ribbon, aside.side, #side-divider, .spaces, .status-bar, .frame-strip, .bottom-bar), html.focus-mode .pane > :is(.tabs, .tabs-restore, .tabs-divider) { display: none !important; }
+.focus-exit { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); z-index: 15; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; color: var(--ink-2); background: var(--paper-2); box-shadow: 0 0 0 1px var(--hair), 0 4px 14px -6px oklch(0% 0 0 / .3); opacity: .75; }
+.focus-exit:hover, .focus-exit:focus-visible { opacity: 1; color: var(--ink); background: var(--paper-3); }
+.focus-exit .icon { width: 16px; height: 16px; }
+@media (pointer: coarse) { .focus-exit { width: 44px; height: 44px; } }
+
 /* Progress bar (top line & status bar) */
 .top-progress {
   position: fixed;

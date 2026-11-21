@@ -24,6 +24,7 @@ import { historyStrings } from "./dialogs/historyStrings";
 import { bookmarks, toggleBookmark } from "./bookmarks";
 import { hasCapability } from "./capabilities";
 import { narrow, sideShown, toggleRight, toggleSide } from "./chrome";
+import { focusModeOn, toggleFocusMode } from "./focusMode";
 import { insertTemplate, saveAsTemplate } from "./daily";
 import { DEMO_LANG, importDemoVault } from "./demo";
 import { openRoller } from "./dice/roller";
@@ -83,6 +84,8 @@ export const DEFAULT_KEYS: Record<string, string> = {
   reopen: "Mod-Shift-t", "graph-note": "Mod-Shift-g", "new-space": "Mod-t", maximize: "Mod-Shift-m", "close-pane": "Mod-Shift-w", "close-tab": "Mod-w", "next-tab": "Mod-Shift-]", "prev-tab": "Mod-Shift-[", "nav-back": "Mod-[", "nav-forward": "Mod-]",
   // Also View › Open Console's own key (the host's menu), shown here.
   "open-console": "Mod-Alt-i",
+  // Focus mode (2026-11-20): free in Verso, the host's menus and Excalidraw.
+  "focus-mode": "Mod-Shift-f",
   // Notion's keys for blocks (ADR 0061 D8 b): they displace select to the
   // note's start and end, and the comment toggle; the daily note moved to
   // ⌘⇧D for ⌘D.
@@ -347,6 +350,7 @@ export function allCommands(all = false): Command[] {
     { id: "move-file", label: `${t.moveTo}…`, need: Boolean(leaf?.path) && leaf?.kind !== "graph", run: () => leaf?.path && movePrompt(leaf.path) },
     { id: "reopen", label: t.reopen, need: hasFolder, run: () => { let b = closedTabs.pop(); while (b !== undefined && !allNotes.includes(b) && !allFiles.includes(b)) b = closedTabs.pop(); if (b) openNote(b, false); } },
     { id: "toggle-side", label: t.toggleSide.split(" (")[0] ?? t.toggleSide, run: () => toggleSide() },
+    { id: "focus-mode", label: focusModeOn() ? t.focusModeExit : t.focusMode, run: () => toggleFocusMode() },
     { id: "toggle-right", label: t.toggleRight.split(" (")[0] ?? t.toggleRight, run: () => toggleRight() },
     { id: "hide-tabs", label: pane?.tabsHidden ? t.showTabs : t.hideTabs, need: Boolean(pane), run: () => pane?.setTabsHidden(!pane.tabsHidden) },
     { id: "vertical-tabs", label: pane?.vertical ? t.horizontalTabs : t.verticalTabs, need: Boolean(pane), run: () => pane?.setVertical(!pane.vertical) },

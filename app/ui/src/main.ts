@@ -53,6 +53,7 @@ import { installLongPress } from "./touch";
 import { installPreview } from "./preview/install";
 import { installScreen } from "./screen/frame";
 import { installNotify } from "./notify";
+import { installFocusMode } from "./focusMode";
 import { installSources } from "./notify/sources";
 import { installServerTable } from "./table/join";
 import { installTableSound } from "./table/sound/run";
@@ -405,11 +406,11 @@ narrow.addEventListener("change", () => {
   document.body.classList.remove("side-open", "right-open");
   paintExpanded();
 });
-// While a drawer is open on a phone, the page beside it is covered by a
 drawer.addEventListener("change", () => {
   document.body.classList.remove("side-open");
   paintToggles();
 });
+// While a drawer is open on a phone, the page beside it is covered by a
 // clear veil (css/base.css): a tap on it closes the drawer (the handler
 // below) without also pressing what is under it, and a sideways finger on
 // it stays the page's (screen/swipe.ts closes the drawer with it) instead of
@@ -431,7 +432,6 @@ document.addEventListener("mousedown", (e) => {
   if (document.body.classList.contains("right-open") && !at.closest(".right, #toggle-right, .bar-right, .menu, .confirm, .table-lightbox, .quick")) document.body.classList.remove("right-open");
   paintExpanded();
 });
-toggleSideButton.addEventListener("click", toggleSide);
 // Escape closes the file list's drawer from the keyboard, the focus back on its toggle.
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented || !drawer.matches || !document.body.classList.contains("side-open")) return;
@@ -442,6 +442,7 @@ document.addEventListener("keydown", (e) => {
   paintToggles();
   if (toggleSideButton.checkVisibility()) toggleSideButton.focus();
 });
+toggleSideButton.addEventListener("click", toggleSide);
 toggleRightButton.addEventListener("click", toggleRight);
 // The drawer's own way out on a phone: a named close, as the side's.
 const rightClose = el<HTMLButtonElement>("right-close");
@@ -490,6 +491,7 @@ installScreen();
 // Notifications (ADR 0084): the bells, the centre, where each kind comes
 // from.
 installNotify(() => settingsDialog.show("notify"));
+installFocusMode();
 installDropHost();
 // What a page embedded in a note downloads goes into the folder (ADR 0120 item 6).
 installPageDownloads();
