@@ -58,7 +58,7 @@ fn ana_sees(c: &Value) -> Bits {
     let mut b = Bits::new(sc.raster.cols, sc.raster.rows, false);
     let lit = sc.lit(&|t| t.rect, &|_, _| None);
     if let Some(t) = t
-        && let Some(p) = sc.lit_sight(t, &t.rect, &|_, _| None, lit.as_ref())
+        && let Some(p) = sc.lit_sight(t, &t.rect, &|_, _| None, lit.as_ref().map(|l| &l.any))
     {
         p.or_into(&mut b);
     }
@@ -80,7 +80,11 @@ fn daylight_and_dim_change_nothing() {
         assert!(at(&c, &b, 100.0, 100.0), "{level:?}");
         assert!(at(&c, &b, 600.0, 200.0), "through the doorway, {level:?}");
         let all = scenes(&c);
-        assert!(all[0].light_walls.is_none(), "light read only when dark");
+        assert_eq!(
+            all[0].light_walls.is_some(),
+            level == Some("dim"),
+            "light read only when not daylight (dim: drawn)"
+        );
     }
 }
 
@@ -222,4 +226,139 @@ fn narrowing_keeps_a_patch_in_its_window() {
     );
     assert!(n.get(7, 2) && !n.get(6, 2) && n.get(69, 2));
     assert!(narrow(&p, &Bits::new(ra.cols, ra.rows, false), None).is_none());
+}
+
+/// The maintainer's rule A of 2026-11-20: a lit place is hidden only by a
+/// wall; a light shows what it lights to a token that has it in line of
+/// sight even beyond the token's own range; unlit, only darkvision.
+#[test]
+fn a_lit_place_beyond_her_range_is_seen_down_the_line_of_sight() {
+    // A lamp east of the doorway, Ana west with a range of 60 units only.
+    let lights = json!([{ "id": "l1", "x": 600, "y": 200, "bright": 60, "dim": 120 }]);
+    let c = board(
+        Some("dark"),
+        "sight+light",
+        lights.clone(),
+        json!({ "vision": { "range": 60 } }),
+    );
+    let b = ana_sees(&c);
+    assert!(
+        at(&c, &b, 600.0, 200.0),
+        "lit, 400 units off, past her range of 60: seen through the doorway"
+    );
+    assert!(
+        !at(&c, &b, 600.0, 330.0),
+        "lit but behind the wall from her"
+    );
+    assert!(!at(&c, &b, 200.0, 200.0), "her own square is unlit");
+    // The same range in daylight: T12's range still bounds her sight.
+    let c = board(
+        None,
+        "sight+light",
+        lights,
+        json!({ "vision": { "range": 60 } }),
+    );
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 200.0, 200.0));
+    assert!(!at(&c, &b, 600.0, 200.0), "daylight: her range");
+}
+
+#[test]
+fn unlit_past_her_darkvision_is_not_seen_and_lit_past_it_is() {
+    // Darkvision of 60, no range; a lamp far east lights round itself.
+    let lights = json!([{ "id": "l1", "x": 600, "y": 200, "dim": 60 }]);
+    let c = board(
+        Some("dark"),
+        "sight+light",
+        lights,
+        json!({ "vision": { "darkvision": 60 } }),
+    );
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 210.0, 200.0), "within darkvision");
+    assert!(!at(&c, &b, 330.0, 200.0), "unlit, past darkvision");
+    assert!(at(&c, &b, 600.0, 200.0), "lit, far past darkvision");
+}
+
+#[test]
+fn the_lit_squares_carry_a_bright_core_and_the_flicker() {
+    let lights = json!([
+        { "id": "l1", "x": 600, "y": 200, "bright": 40, "dim": 120, "flicker": true },
+        { "id": "l2", "x": 100, "y": 100, "dim": 40 }
+    ]);
+    let c = board(Some("dark"), "sight+light", lights, json!({}));
+    let all = scenes(&c);
+    let sc = &all[0];
+    let lit = sc.lit(&|t| t.rect, &|_, _| None).unwrap_or_else(|| Lit {
+        any: Bits::new(1, 1, false),
+        core: Bits::new(1, 1, false),
+        waver: Bits::new(1, 1, false),
+    });
+    let on = |b: &Bits, x: f64, y: f64| sc.square_at([x, y]).is_some_and(|(c, r)| b.get(c, r));
+    assert!(on(&lit.core, 600.0, 200.0) && on(&lit.any, 600.0, 200.0));
+    assert!(
+        on(&lit.any, 690.0, 200.0) && !on(&lit.core, 690.0, 200.0),
+        "dim only"
+    );
+    assert!(on(&lit.waver, 600.0, 200.0), "the flickering lamp");
+    assert!(
+        on(&lit.any, 100.0, 100.0) && !on(&lit.waver, 100.0, 100.0),
+        "a steady lamp"
+    );
+    assert!(!on(&lit.core, 100.0, 100.0), "no bright radius: no core");
+    // What a viewer is drawn: only what she sees, and the flicker as one bit.
+    let mut half = Bits::new(sc.raster.cols, sc.raster.rows, false);
+    for r in 0..sc.raster.rows {
+        half.fill(r, 0, sc.raster.cols / 2 - 1, true);
+    }
+    let g = lit.seen_by(&half).unwrap_or_else(|| Glow {
+        lit: Bits::new(1, 1, false),
+        core: Bits::new(1, 1, false),
+        waver: true,
+    });
+    assert!(on(&g.lit, 100.0, 100.0) && !on(&g.lit, 600.0, 200.0));
+    assert!(
+        !g.waver,
+        "the flickering lamp's squares are out of her sight"
+    );
+    let served = g.served(&sc.raster).to_string();
+    for word in [
+        "\"light\"",
+        "\"lights\"",
+        "\"bright\"",
+        "\"dim\"",
+        "l1",
+        "l2",
+        "flicker",
+    ] {
+        assert!(!served.contains(word), "{word} in {served}");
+    }
+}
+
+#[test]
+fn a_bright_core_is_a_whole_square_inside_its_radius() {
+    let ra = Raster {
+        x: 0.0,
+        y: 0.0,
+        step: 8.0,
+        cols: 20,
+        rows: 20,
+    };
+    let mut all = Bits::new(20, 20, false);
+    for r in 0..20 {
+        all.fill(r, 0, 19, true);
+    }
+    let p = Patch {
+        r0: 0,
+        c0: 0,
+        bits: all,
+    };
+    // A radius of 16 round (80, 80): the 2 × 2 squares touching the centre
+    // (far corners at √(8²+8²) ≈ 11.3) are in; the next ring's nearest
+    // (far corner at √(8²+16²) ≈ 17.9) is out.
+    let w = within(&p, &ra, [80.0, 80.0], 16.0);
+    assert!(w.bits.get(9, 9) && w.bits.get(10, 10) && w.bits.get(9, 10));
+    assert!(!w.bits.get(9, 8) && !w.bits.get(11, 9));
+    assert_eq!(w.bits.count(), 4);
+    // A radius of 18 takes the 8 of the next ring nearest the centre.
+    assert_eq!(within(&p, &ra, [80.0, 80.0], 18.0).bits.count(), 12);
 }

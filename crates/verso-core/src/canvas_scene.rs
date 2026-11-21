@@ -75,6 +75,21 @@ pub fn annotates(scene: Option<&Value>) -> bool {
     scene.and_then(|s| s.get(ANNOTATE)).is_none()
 }
 
+/// How dark a scene is drawn, served as [`GLOOM`] (ADR 0121 item 11, B of
+/// 2026-11-20: the level is no secret, its key and words are the game
+/// master's): its `light` read as `board_light::level_of` reads it — 1
+/// dim, 2 dark (a word this build does not know is dark), none in
+/// daylight. Never the light's own key nor its words (the canaries).
+pub const GLOOM: &str = "gloom";
+
+fn gloom_of(light: Option<&Value>) -> Option<u8> {
+    let level = crate::board_light::level_of(&match light {
+        Some(l) => serde_json::json!({ "light": l }),
+        None => serde_json::json!({}),
+    });
+    Some(crate::board_light::gloom_of(level)).filter(|g| *g > 0)
+}
+
 /// What a value of `verso.scene` is, to [`kept`].
 #[derive(Clone, Copy)]
 struct Shape {
@@ -150,6 +165,16 @@ pub const PUBLIC_GRID_KEYS: [&str; 14] = [
     "width",
 ];
 
+/// A light level's value as serde reads it (a word, or anything else:
+/// dark, fails closed).
+fn json_value(j: &Json) -> Value {
+    match j {
+        Json::String(s) => Value::String(s.value.clone()),
+        Json::Null => Value::Null,
+        _ => Value::Bool(true),
+    }
+}
+
 fn entries(of: &Json) -> &[(String, Json)] {
     match of {
         Json::Object(e) => e,
@@ -216,7 +241,11 @@ pub fn cut(node: &mut Json) {
             if k != "scene" {
                 continue;
             }
+            let gloom = gloom_of(values(scene, "light").last().map(json_value).as_ref());
             retain(scene, |k, v| kept(k, shape_of(v)));
+            if let (Json::Object(parts), Some(g)) = (&mut *scene, gloom) {
+                parts.push((GLOOM.to_owned(), Json::Number(g.to_string())));
+            }
             if let Json::Object(parts) = scene {
                 for (_, grid) in parts.iter_mut().filter(|(k, _)| k == "grid") {
                     retain(grid, |k, _| PUBLIC_GRID_KEYS.contains(&k));
@@ -270,6 +299,7 @@ pub fn cut_value(node: &mut Value) {
     match verso.get_mut("scene") {
         None => {}
         Some(Value::Object(scene)) => {
+            let gloom = gloom_of(scene.get("light"));
             scene.retain(|k, v| {
                 kept(
                     k,
@@ -280,6 +310,9 @@ pub fn cut_value(node: &mut Value) {
                     },
                 )
             });
+            if let Some(g) = gloom {
+                scene.insert(GLOOM.to_owned(), Value::from(g));
+            }
             if let Some(Value::Object(grid)) = scene.get_mut("grid") {
                 grid.retain(|k, _| PUBLIC_GRID_KEYS.contains(&k.as_str()));
             }
@@ -436,6 +469,54 @@ mod tests {
             !PUBLIC_SCENE_KEYS.contains(&crate::board_sound::SOUND)
                 && !PUBLIC_SCENE_KEYS.contains(&crate::board_sound::SOUNDS)
         );
+    }
+
+    #[test]
+    fn the_darkness_is_served_as_a_number_never_the_level_nor_a_light() {
+        // B of 2026-11-20: Penumbra and Escuro drawn for the players too.
+        for (level, gloom) in [
+            (Some("\"dark\""), Some(2_u64)),
+            (Some("\"dim\""), Some(1)),
+            (Some("\"zqdusk\""), Some(2)),
+            (Some("\"daylight\""), None),
+            (None, None),
+        ] {
+            let light = level.map_or(String::new(), |l| format!(r#""light":{l},"#));
+            let board = format!(
+                r##"{{"nodes":[{{"id":"s","type":"group","verso":{{"scene":{{"version":1,{light}"gloom":7,
+                "lights":[{{"id":"zqlamp","x":10,"y":20,"bright":2,"dim":4,"color":"#a1b2c3","flicker":true}}]}}}}}}]}}"##
+            );
+            let mut n = node0(&board);
+            assert!(needs_cut(&n));
+            cut(&mut n);
+            let text = with_node0(&board, n);
+            let mut v: Value = serde_json::from_str(&board).unwrap();
+            cut_value(&mut v["nodes"][0]);
+            let sc = &v["nodes"][0]["verso"]["scene"];
+            assert_eq!(
+                sc.get(GLOOM).and_then(Value::as_u64),
+                gloom,
+                "{level:?}: {sc}"
+            );
+            let want = gloom.map_or(String::new(), |g| format!(r#""gloom":{g}"#));
+            assert_eq!(text.contains(r#""gloom""#), gloom.is_some(), "{text}");
+            assert!(gloom.is_none() || text.contains(&want), "{text}");
+            for t in [text, sc.to_string()] {
+                for word in [
+                    "zqlamp",
+                    "a1b2c3",
+                    "\"light\"",
+                    "\"lights\"",
+                    "\"bright\"",
+                    "\"dim\"",
+                    "zqdusk",
+                    "flicker",
+                    "\"gloom\":7",
+                ] {
+                    assert!(!t.contains(word), "{word} served: {t}");
+                }
+            }
+        }
     }
 
     #[test]

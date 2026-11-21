@@ -539,7 +539,7 @@ fn see_as(
                     v["boundElements"] = b;
                 }
                 cut_element(&mut v);
-                serve_fog(&fogs, id, v.pointer_mut("/customData/canvas"));
+                serve_fog(&fogs, &sight.eyes, id, v.pointer_mut("/customData/canvas"));
                 v
             }
         };
@@ -583,14 +583,42 @@ fn clone_but_walls(v: &Value) -> Value {
 /// A scene's node, cut, given the fog a player is served of it (ADR 0121
 /// item 1: the covered squares, never the strokes), when it has a fog that
 /// covers something.
-fn serve_fog(fogs: &crate::board_fog::Fogs, id: &str, node: Option<&mut Value>) {
-    let (Some(n), Some(f)) = (node, fogs.scenes.iter().find(|s| s.id == id)) else {
+fn serve_fog(
+    fogs: &crate::board_fog::Fogs,
+    eyes: &crate::board_vision::Eyes,
+    id: &str,
+    node: Option<&mut Value>,
+) {
+    let Some(scene) = node
+        .and_then(|n| n.pointer_mut("/verso/scene"))
+        .and_then(Value::as_object_mut)
+    else {
         return;
     };
-    if let Some(scene) = n.pointer_mut("/verso/scene").and_then(Value::as_object_mut) {
+    let fog = fogs.scenes.iter().find(|s| s.id == id);
+    if let Some(f) = fog {
         scene.insert("fog".to_owned(), f.made.served.clone());
         // A shown teleport point only where she is shown the floor (B2).
         f.keep_points(scene);
+    }
+    // The light she is drawn (ADR 0121 item 11, C of 2026-11-20): in a
+    // scene with vision what her sight holds lit; in one without, its lit
+    // squares the painted fog leaves her. Never a light.
+    let glow = match fog.and_then(|f| f.seen.as_ref()) {
+        Some(seen) => seen.glow.clone(),
+        None => eyes.glows.get(id).and_then(|g| {
+            let (ra, lit) = &**g;
+            let mut open = crate::board_fog::Bits::new(ra.cols, ra.rows, true);
+            match fog {
+                Some(f) if f.made.raster == *ra => open.clear_where(&f.made.bits),
+                Some(_) => return None,
+                None => {}
+            }
+            lit.seen_by(&open).map(|x| x.served(ra))
+        }),
+    };
+    if let Some(g) = glow {
+        scene.insert("glow".to_owned(), g);
     }
 }
 
@@ -687,7 +715,7 @@ pub fn shape_canvas_seen(
                     crate::canvas_token::cut_value(&mut n);
                     crate::canvas_keys::cut_value(crate::canvas_keys::Kind::Node, &mut n);
                     let id = n.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
-                    serve_fog(&fogs, &id, Some(&mut n));
+                    serve_fog(&fogs, &sight.eyes, &id, Some(&mut n));
                     kept.push(n);
                 }
                 Class::Locked => {
