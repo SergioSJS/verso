@@ -37,7 +37,7 @@ export function imageRoute(seat: string, atTable: boolean, mayEdit: boolean, may
   return maySend ? "server" : "no-send";
 }
 
-const KNOWN = /\.(png|jpe?g|gif|webp|avif|bmp|svg|tiff?|heic|ico|mp3|wav|ogg|m4a|flac|aac|pdf)$/i;
+const KNOWN = /\.(png|jpe?g|gif|webp|avif|bmp|svg|tiff?|heic|ico|mp3|wav|ogg|m4a|flac|aac|pdf|mp4|m4v|webm|mov)$/i;
 // What a browser names a pasted or dropped picture it has no name for: a name that says nothing, whatever its extension.
 const GENERIC = /^(image|blob)?(\.png)?$/i;
 

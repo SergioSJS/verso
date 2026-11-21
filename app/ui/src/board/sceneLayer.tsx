@@ -21,8 +21,9 @@ import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
 import { isBarePicture, isBareVideo } from "./cards";
 import { isVideoFile } from "./videoMap";
+import { VideoCard } from "./videoCard";
 import { WeatherCanvas } from "./weatherLayer";
-import { weatherOf, withWeather } from "./weather";
+import { type Weather, weatherOf, withWeather } from "./weather";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
 import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
@@ -169,7 +170,7 @@ export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch |
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; daylight: Lights_["daylight"]; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; daylight: Lights_["daylight"]; weather: (id: string) => { now: Weather | null; set: (w: Weather | null) => void } | null; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -562,7 +563,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // overlays, which are asked again when a map comes or goes.
   const boxes = fogScenes.flatMap((sc) => {
     const m = fogMaps.get(sc.id);
-    return m && m.state === "ready" ? [{ id: sc.id, x: m.x, y: m.y, w: m.w, h: m.h }] : [];
+    return m && shownAsMap(m) ? [{ id: sc.id, x: m.x, y: m.y, w: m.w, h: m.h }] : [];
   });
   const boxKey = boxes.map((b) => `${b.id}:${b.x},${b.y},${b.w},${b.h}`).join("|");
   useEffect(() => {
@@ -572,7 +573,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const under = (v: View, over: ReadonlyMap<string, Overlay>): JSX.Element | null => {
     const shownMaps = fogScenes.flatMap((sc) => {
       const m = fogMaps.get(sc.id);
-      return m && m.state === "ready" ? [{ sc, m }] : [];
+      return m && shownAsMap(m) ? [{ sc, m }] : [];
     });
     if (shownMaps.length === 0 || v.zoom <= 0) return null;
     const z = v.zoom;
@@ -582,7 +583,13 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       <>
         {shownMaps.map(({ sc, m }) => (
           <div key={sc.id} className="board-fog-map-slot" style={{ left: `${(m.x + v.scrollX) * z}px`, top: `${(m.y + v.scrollY) * z}px`, width: `${m.w * z}px`, height: `${m.h * z}px` }}>
-            <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} />
+            {m.state === "video" ? (
+              // A video map that hides nothing from her: read at the scene's
+              // own address, never its path (B1 of 2026-11-21).
+              <VideoCard file={m.video ?? ""} host={host} name={fsx.mapOf(sc.name)} unreadable={ambienceStrings(host.lang).videoUnreadable} />
+            ) : (
+              <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} loading={fsx.loading} />
+            )}
             {over.has(`fog:${sc.id}`) && <MapOver over={over.get(`fog:${sc.id}`)!} map={m} z={z} />}
           </div>
         ))}
@@ -591,6 +598,20 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   };
   const missing = fogScenes.flatMap((sc) => (fogMaps.get(sc.id)?.state === "missing" ? [fogStrings(host.lang).missing(sc.name)] : [])).join(" ");
   fogDraw.current = fog.draw;
+
+  // The scene chip's "Clima ›" (UX 4 of the real-app test of 2026-11-21):
+  // the scene's weather, read and written as its settings write it.
+  const weatherOfScene = (id: string): { now: Weather | null; set: (w: Weather | null) => void } | null => {
+    const s = scenes.find((x) => x.id === id);
+    if (!s || !writable) return null;
+    return {
+      now: weatherOf(s.scene.rest),
+      set: (w) => {
+        const live = liveOf(id);
+        if (live) write(id, withWeather(live.scene, w));
+      },
+    };
+  };
 
   const liveOf = (id: string): Live | undefined => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current).find((s) => s.id === id);
 
@@ -611,7 +632,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     const s = liveOf(frameId);
     // A frame with no picture: its drawing is its map (drawnMap.ts).
     write(frameId, s ? withDrawn(await anchored(s, s.scene), s.map !== null) : first);
-    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : s && s.map === null ? ss.sceneMadeDrawn(s.name) : ss.sceneMade(s?.name ?? ss.untitled));
+    // A video map starts covered, as a Watabou import (UX 3 of 2026-11-21):
+    // a video cannot be masked, so until he reveals, his players are served
+    // its still frame's tiles, never the video.
+    const live = liveOf(frameId);
+    const covered = !plain && !!live?.map && isVideoFile(live.map.file) && fog.cover(live);
+    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : s && s.map === null ? ss.sceneMadeDrawn(s.name) : covered ? ss.sceneMadeCovered(s?.name ?? ss.untitled) : ss.sceneMade(s?.name ?? ss.untitled));
     // The aligner, its guess drawn over the map (decided 2026-11-19).
     align.open(frameId, "made");
   };
@@ -959,7 +985,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       importMap: importVerb(api, host, runs, container),
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, weather: weatherOfScene, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
   };
 }
 
@@ -969,6 +995,12 @@ function kindOf(ss: SceneStrings, g: Grid): string {
 
 /** What is drawn on a player's fogged map, again over its tiles (in the
  *  map's box, scaled to the view; a card's overlay is the same picture). */
+/** Whether a player's scene map is drawn by this layer: its tiles, or its
+ *  video at the scene's address. */
+function shownAsMap(m: { state: string; video?: string }): boolean {
+  return m.state === "ready" || (m.state === "video" && !!m.video);
+}
+
 function MapOver({ over, map, z }: { over: Overlay; map: { x: number; y: number }; z: number }): JSX.Element {
   return (
     <div className="board-fog-map-over" data-testid="board-fog-map-over">

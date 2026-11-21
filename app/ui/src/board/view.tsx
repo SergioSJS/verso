@@ -96,6 +96,7 @@ import { MAC } from "../platform";
 import { fold } from "../text";
 import { type Spot, fitNow, margined, movedOff, randomId } from "./util";
 import { openStep } from "./openTimes";
+import { isToken, tokenNote } from "./token";
 
 /** A Mac, as Excalidraw tells one: its keys differ there (⌘⌥ for ⌃⇧). */
 
@@ -1110,6 +1111,14 @@ function Board({
     if (id) focusElement(id);
   };
 
+  // Trocar arquivo… only where the person may change the card: never one
+  // who only sees the board, nor a player on a token she does not move (M13
+  // of the real-app test of 2026-11-21: a reader was offered it).
+  const mayRelink = (n: CanvasNode | null | undefined): boolean => {
+    if (readOnly || asReader !== null || host.room?.reader === true) return false;
+    const note = n && isToken(n) ? tokenNote(n) : null;
+    return !note || !host.tokens || host.tokens.master() || (host.tokens.movable?.(note) ?? false);
+  };
   const topRight = (
     <TopRightTools
       s={s}
@@ -1123,7 +1132,7 @@ function Board({
       openNode={openNode}
       ends={ends}
       promote={promote}
-      relink={relink}
+      relink={mayRelink(selectedData) ? relink : undefined}
       query={query}
       setQuery={setQuery}
       searchBox={searchBox}

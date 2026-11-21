@@ -2216,8 +2216,19 @@ Built and tested on the server (Rust, the leak canaries) and in the harness (uni
 Built with unit tests (the window's models and drawing, the core's withheld files and the weather's allowlist, the server's leak canary); the end-to-end `e2e/board-ambience.spec.mjs` is written, not run on the Mac. What only a device or a person shows:
 
 1. **Formats on each platform** (A, unticked): the same short map as MP4 (H.264) and WebM (VP9) on a board — the Mac app (WebKit), an iPhone and an iPad (Safari and the web app), the Windows app (WebView2), the Linux app (WebKitGTK, with and without `gst-plugins-good` and `gst-libav`), Chrome and Firefox: which plays; MP4 should play on all.
-2. **The desktop's copy in memory** (A, unticked): on the Mac and Windows apps a 100 MB video map plays and loops without a gap; past 256 MB the card says it cannot be played here.
-3. **The poster across devices, the server deployed first** (A, unticked): the Mac as the game master paints fog on a video scene; the poster appears beside the video and the fog bar says ready; a player's phone shows the still frame under the fog, never the video; with the fog revealed whole and vision off, the phone plays the video.
+2. **The desktop plays by byte ranges** (A, unticked; the real-app test of 2026-11-21, I3): on the Mac and Windows apps, a local folder's video map and a server folder's (the game master's own window) play and loop without a gap, never stopped on the first frame; a 400 MB video too (no copy in memory any more); the Web Inspector's network shows `206` answers of at most 4 MB.
+3. **The poster across devices, the server deployed first** (A, unticked): the Mac as the game master paints fog on a video scene; the poster appears beside the video and the fog bar says ready; a player's phone shows the still frame under the fog, never the video; with the fog revealed whole and vision off, the phone plays the video at once, with no reload, and the phone's tree never lists the video (the real-app test of 2026-11-21, B1 and I1).
 4. **The weather's cost on the phone and VM 107's players** (A, unticked): strong rain, snow and mist on a scene filling the phone's screen: no lag in a pan or a token move; the battery's use over ten minutes not far from the board without weather. The board keeps a frame's cost in the weather canvas's `data-draw-ms`.
 5. **Reduce motion** (A, unticked): macOS, iOS and Windows' own setting stops the video on its first frame and the weather on its still tint, at once.
 6. **VoiceOver** (A, unticked): the scene's settings read *Clima*, *Efeito* and *Intensidade* with their choices; the scene says *Clima de “Cripta”: chuva, forte.*; the video card is read by its name.
+
+## The real-app test's fixes (2026-11-21)
+
+Built with unit tests and the server's canaries; the end-to-end specs are written, not run on the Mac. What only a device or a person shows (each A, unticked):
+
+1. **The video by the scene's address, the server deployed first**: the Mac app as the game master, a phone and the Windows app as players. A new video scene starts covered; *Revelar tudo*: the phone plays it at once, no reload; the phone's tree and its offline copy never list the video. The Windows app (a server's folder) plays it too.
+2. **The Mac app plays a video map** (I3): local and a server's folder, loops without a gap, never stuck on its first frame; a 400 MB video too.
+3. **The player's map after Trazer todos** (I2): on the phone and the browser, *Carregando o mapa…* shows a moment and the map fills without a reload.
+4. **A reader's strokes and the game master's** (I4, M4): the reader's first quick stroke saved; the game master's strokes in a fogged scene reach her live, covered and revealed.
+5. **Cursors and marks** (UX 7, UX 8): a still cursor's name fades after 2 s; one's own second device's cursor is not drawn; the target marks' initials read in the light and the dark theme, on a light and a dark map.
+6. **The empty board's menu in Tokens** (UX 6): *Colar* on the Mac app (WKWebView's clipboard), the Windows app and Chrome: what was copied in Desenho pasted where the click was; refused, the line says to use the keys.

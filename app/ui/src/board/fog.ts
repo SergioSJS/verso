@@ -292,3 +292,26 @@ export async function bitsOf(bits: string, total: number): Promise<Uint8Array | 
     return null;
   }
 }
+
+/** A rectangle from `a` to `b` (board coordinates) laid on the scene it
+ *  covers most, cut to that scene's box, relative to its corner; null when
+ *  it covers none (M7 of the real-app test of 2026-11-21). */
+export function rectOnScene<S extends { box: { x: number; y: number; width: number; height: number } }>(scenes: readonly S[], a: readonly [number, number], b: readonly [number, number]): { s: S; r: [number, number, number, number] } | null {
+  const x0 = Math.min(a[0], b[0]);
+  const y0 = Math.min(a[1], b[1]);
+  const x1 = Math.max(a[0], b[0]);
+  const y1 = Math.max(a[1], b[1]);
+  let best: { s: S; r: [number, number, number, number]; area: number } | null = null;
+  for (const s of scenes) {
+    const bx = s.box;
+    const cx0 = Math.max(x0, bx.x);
+    const cy0 = Math.max(y0, bx.y);
+    const cx1 = Math.min(x1, bx.x + bx.width);
+    const cy1 = Math.min(y1, bx.y + bx.height);
+    const w = cx1 - cx0;
+    const h = cy1 - cy0;
+    if (w < 1 || h < 1) continue;
+    if (!best || w * h > best.area) best = { s, r: [cx0 - bx.x, cy0 - bx.y, w, h], area: w * h };
+  }
+  return best ? { s: best.s, r: best.r } : null;
+}

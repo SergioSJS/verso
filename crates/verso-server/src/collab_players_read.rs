@@ -8,7 +8,7 @@
 //! serves them the file — and the one place an edit of theirs would be let
 //! through (`reader_may`, ADR 0121 steps T10 and T10c).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -341,6 +341,20 @@ pub(super) fn renumber(was: &mut Versions, sight: &mut Sight) {
         );
         was.0.insert(id, (substance, version));
     }
+    // An element told before and not shown now (hidden by the fog or out of
+    // sight a moment, deleted): her window holds it deleted one version
+    // above what it was told (`boardRoom.ts` `pullNow`). Shown again, it
+    // must outrank that, or her board keeps it deleted until a reload (the
+    // real-app test of 2026-11-21, I4: the game master's strokes in a scene
+    // never reached one who only sees the board live): counted as gone
+    // here, so that it comes back two versions on.
+    let shown_ids: HashSet<&str> = shown.keys().filter_map(|k| k.split('\n').next()).collect();
+    for (id, (substance, version)) in &mut was.0 {
+        if !shown_ids.contains(id.as_str()) && !substance.is_empty() {
+            substance.clear();
+            *version += 1;
+        }
+    }
     sight.shown = shown;
 }
 
@@ -375,4 +389,53 @@ pub fn held(server: &crate::state::Server) -> (usize, usize) {
         }
     }
     (count, bytes)
+}
+
+#[cfg(test)]
+mod renumber_tests {
+    use super::*;
+
+    fn sight(entries: &[(&str, i64, &str)]) -> Sight {
+        Sight {
+            shown: entries
+                .iter()
+                .map(|(id, v, json)| (format!("{id}\n{v}\n1"), (*json).to_owned()))
+                .collect(),
+            ..Sight::default()
+        }
+    }
+
+    fn version(s: &Sight, id: &str) -> i64 {
+        s.shown
+            .keys()
+            .find_map(|k| {
+                let mut p = k.split('\n');
+                (p.next() == Some(id)).then(|| p.next()?.parse().ok())?
+            })
+            .expect("shown")
+    }
+
+    /// The real-app test of 2026-11-21, I4: an element shown, hidden a
+    /// moment, then shown again as it was came back at the version it had,
+    /// one below the deletion her window held — and stayed deleted there.
+    #[test]
+    fn an_element_shown_again_outranks_the_deletion_her_window_holds() {
+        let mut was = Versions::default();
+        let stroke = r#"{"type":"freedraw","x":1}"#;
+        let mut s = sight(&[("dele", 7, stroke)]);
+        renumber(&mut was, &mut s);
+        let told = version(&s, "dele");
+        // Hidden: her window deletes it at `told + 1`.
+        let mut s = sight(&[]);
+        renumber(&mut was, &mut s);
+        // Shown again, the same substance.
+        let mut s = sight(&[("dele", 9, stroke)]);
+        renumber(&mut was, &mut s);
+        assert!(version(&s, "dele") > told + 1, "{s:?}");
+        // Shown on unchanged: its version stays (nothing to send).
+        let again = version(&s, "dele");
+        let mut s = sight(&[("dele", 10, stroke)]);
+        renumber(&mut was, &mut s);
+        assert_eq!(version(&s, "dele"), again);
+    }
 }

@@ -9,8 +9,9 @@
 //! naming the same video outside the scene too), not by the file route,
 //! not in her device's listing, not by the map's answer — even when a
 //! released note links the video; her map is the poster's tiles. Where the
-//! scene hides nothing the video is served as any card's file, and the
-//! game master always has it.
+//! scene hides nothing her window is served the video by the scene's own
+//! address, never its path (the real-app test of 2026-11-21, B1:
+//! `tests_board_video_open`), and the game master always has the file.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -156,10 +157,10 @@ fn a_player_in_a_fogged_scene_never_gets_its_video_nor_its_path() {
         assert_eq!(state["ok"]["needed"], true, "{state}");
         // Ana: the board's projection, read and synced, names neither the
         // video nor its poster — not its map card, not the copy outside the
-        // scene; the other scene's video is hers.
+        // scene; nor the other scene's video, open (B1 of 2026-11-21).
         for cmd in ["read_text", "read_file_text"] {
             let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), CANARIES).await;
-            assert!(read.to_string().contains("rio.mp4"), "{cmd}: {read}");
+            assert!(!read.to_string().contains("rio.mp4"), "{cmd}: {read}");
         }
         // Her device's listing: not there.
         let (listed, _) = exchange(&mut m.ana, "sync_state", json!({}), CANARIES).await;
@@ -168,7 +169,8 @@ fn a_player_in_a_fogged_scene_never_gets_its_video_nor_its_path() {
         let (map, _) = exchange(&mut m.ana, "table_fog_map", args("s"), CANARIES).await;
         assert!(map.get("ok").is_some(), "{map}");
         // The file route: the video and its poster refused, though a
-        // released note links the video; the open scene's video served.
+        // released note links the video; the open scene's video too, by its
+        // path (served by the scene's address).
         for p in ["zqvideo.mp4", "zqvideo.poster.jpg"] {
             let (ok, body) = file(&m, &ana.cookie, p).await;
             assert!(!ok, "{p} served to a player in a fogged scene");
@@ -179,9 +181,11 @@ fn a_player_in_a_fogged_scene_never_gets_its_video_nor_its_path() {
         }
         let (ok, body) = file(&m, &ana.cookie, "rio.mp4").await;
         assert!(
-            ok && body.contains("aberto"),
-            "the open scene's video: {body}"
+            !ok && !body.contains("aberto"),
+            "the open scene's video by its path: {body}"
         );
+        let (open, _) = exchange(&mut m.ana, "table_fog_map", args("r"), CANARIES).await;
+        assert_eq!(open["ok"]["state"], "video", "{open}");
         // The note that links it: her copy does not open it either.
         let (note, _) = exchange(
             &mut m.ana,
@@ -199,7 +203,8 @@ fn a_dark_video_scene_with_vision_never_serves_its_video_and_one_without_does() 
     // The merge of the video rule with the lighting (2026-11-21): a dark,
     // lit scene with token vision hides what no token sees, so its video is
     // withheld as under fog; a dark scene without vision hides nothing
-    // (item 11, A), so its video is served.
+    // (item 11, A), so its video is served — by the scene's address, never
+    // its path (B1 of 2026-11-21).
     crate::tests::block_on(async {
         let mut m = staged_board(board_lit(true)).await;
         let gm = m.admin.cookie.clone();
@@ -209,7 +214,7 @@ fn a_dark_video_scene_with_vision_never_serves_its_video_and_one_without_does() 
         }
         for cmd in ["read_text", "read_file_text"] {
             let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), CANARIES).await;
-            assert!(read.to_string().contains("rio.mp4"), "{cmd}: {read}");
+            assert!(!read.to_string().contains("rio.mp4"), "{cmd}: {read}");
         }
         let (listed, _) = exchange(&mut m.ana, "sync_state", json!({}), CANARIES).await;
         assert!(listed["ok"]["files"].is_array(), "{listed}");
@@ -221,10 +226,15 @@ fn a_dark_video_scene_with_vision_never_serves_its_video_and_one_without_does() 
                 "{p}: {body}"
             );
         }
-        let (ok, body) = file(&m, &ana.cookie, "rio.mp4").await;
+        let (map, _) = exchange(&mut m.ana, "table_fog_map", args("r"), CANARIES).await;
+        assert_eq!(map["ok"]["state"], "video", "{map}");
+        let at = map["ok"]["video"].as_str().unwrap_or_default().to_owned();
+        let (ok, body) = file(&m, &ana.cookie, &at).await;
         assert!(
             ok && body.contains("aberto"),
             "the dark scene without vision's video: {body}"
         );
+        let (map, _) = exchange(&mut m.ana, "table_fog_map", args("s"), CANARIES).await;
+        assert_ne!(map["ok"]["state"], "video", "{map}");
     });
 }

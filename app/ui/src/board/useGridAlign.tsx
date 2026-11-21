@@ -31,6 +31,8 @@ import { type GridAlignStrings, gridAlignStrings } from "./gridAlignStrings";
 import { GridAlignStrip, type StripState } from "./gridAlignStrip";
 import { type ViewNow, drawGrids } from "./sceneDraw";
 import { pictureBlob } from "./pictureBlob";
+import { isVideoFile } from "./videoMap";
+import { frameBlob } from "./videoPoster";
 import { spaceHeld } from "./boardNav";
 import { type BoardHost } from "./types";
 
@@ -165,14 +167,16 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     return { ...sess, grid, type: grid.type, reason: g.reason, suggestions: g.suggestions, busy: false, pivot: null, linked: Math.abs(grid.size - grid.sizeY) <= grid.size * 0.001, said };
   };
 
+  // A video map is read as its still frame (M6 of 2026-11-21).
+  const mapBlob = (file: string): Promise<Blob | null> => (isVideoFile(file) ? frameBlob(host.fileSrc(file)) : pictureBlob(host.fileSrc(file)));
+
   const detect = async (id: string, analyse: boolean, lay = true): Promise<void> => {
     const sc = sceneOf(id);
     if (!sc?.map) return;
     abort.current?.abort();
     const ac = new AbortController();
     abort.current = ac;
-    const src = host.fileSrc(sc.map.file);
-    const blob = await pictureBlob(src);
+    const blob = await mapBlob(sc.map.file);
     if (ac.signal.aborted || sRef.current?.id !== id) return;
     const w = pic.current.w;
     const h = pic.current.h;
@@ -235,7 +239,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     if (!sc.map || !box) return;
     const file = sc.map.file;
     void (async () => {
-      const blob = await pictureBlob(host.fileSrc(file));
+      const blob = await mapBlob(file);
       let bmp: ImageBitmap | null = null;
       try {
         bmp = blob ? await createImageBitmap(blob) : null;

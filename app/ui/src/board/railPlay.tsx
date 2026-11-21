@@ -54,6 +54,10 @@ type Deps = {
   move: (to: Cam, glide: boolean) => void;
   /** A call's landing is waiting for this board: it lands her instead. */
   waiting: () => boolean;
+  /** The board takes the keys (its Tokens layer), unless the person is
+   *  typing elsewhere: on entering a scene and on closing the help (UX 10
+   *  and M2 of the real-app test of 2026-11-21: her first T needed a click). */
+  focus?: (() => void) | undefined;
   /** The board's view as it moves (sceneLayer's `watch`). */
   watch?: ((cb: (v: ViewNow) => void) => () => void) | undefined;
 };
@@ -140,6 +144,7 @@ export function useRailPlay(d: Deps): {
     if (to) {
       landed.current = now;
       d.move(to, false);
+      d.focus?.();
       return;
     }
     const t = window.setTimeout(() => setTries((n) => n + 1), 150);
@@ -197,6 +202,7 @@ export function useRailPlay(d: Deps): {
     }
     // On a board just opened it is at once, as her first landing is.
     d.move(to, !want.first);
+    d.focus?.();
     return true;
   };
   const landOn = (id: string, at: Land): void => {
@@ -241,9 +247,11 @@ export function useRailPlay(d: Deps): {
   const goElsewhere = (sc: PlayScene): void => {
     const to = landing(sc, mineIn(sc));
     if (to) d.move(to, true);
+    d.focus?.();
   };
   const closeHelp = (): void => {
     setHelp(false);
+    d.focus?.();
     try {
       localStorage.setItem(HELP_KEY, "1");
     } catch {

@@ -81,6 +81,13 @@ export function marksKey(marks: ReadonlyMap<string, readonly Mark[]>): string {
   return [...marks].map(([id, l]) => `${id}:${l.map((m) => `${m.who}/${m.color}/${m.name}`).join(",")}`).join(";");
 }
 
+/** A marker's initial, as the mark shows it (UX 8 of 2026-11-21): the
+ *  first letter of the name, upper case; "?" for none. */
+export function initialOf(name: string): string {
+  const c = [...name.trim()][0] ?? "?";
+  return c.toLocaleUpperCase();
+}
+
 /** The most marks drawn on one token; past them, a count. */
 export const MARKS_SHOWN = 4;
 

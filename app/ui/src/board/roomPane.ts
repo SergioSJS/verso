@@ -16,7 +16,8 @@ import { flushSync } from "react-dom";
 import { type El } from "./model";
 import { type BoardState, remoteScene } from "./roomModel";
 import { keepShown, type ShownTracing, tracingLook } from "./tracing";
-import { type BoardPane, type BoardRoomLink } from "./types";
+import { type BoardPane, type BoardPerson, type BoardRoomLink } from "./types";
+import { type Seen, shownPeople } from "./cursorLabels";
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -29,6 +30,18 @@ type Deps = {
 };
 
 export function roomPane({ api, alive, born, room, shownTrace, own }: Deps): BoardPane {
+  // The others' cursors: a name fades when its cursor stays still, one's
+  // own other device is not drawn (cursorLabels.ts, UX 7 of 2026-11-21).
+  const seen: Seen = new Map();
+  let last: Map<string, BoardPerson> = new Map();
+  let fade: number | undefined;
+  const showPeople = (people: Map<string, BoardPerson>): void => {
+    last = people;
+    window.clearTimeout(fade);
+    const shown = shownPeople(people, room?.me ?? "", seen, Date.now());
+    api.current?.updateScene({ collaborators: shown.people as never });
+    if (shown.next !== null && alive.current) fade = window.setTimeout(() => showPeople(last), shown.next + 20);
+  };
   return {
     apply: (remote, background, gone) => {
       born.fromRoom(remote.map((e) => e.id));
@@ -79,6 +92,6 @@ export function roomPane({ api, alive, born, room, shownTrace, own }: Deps): Boa
       for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted) took.push(id);
       return took;
     },
-    people: (people) => api.current?.updateScene({ collaborators: new Map(people) as never }),
+    people: (people) => showPeople(people),
   };
 }

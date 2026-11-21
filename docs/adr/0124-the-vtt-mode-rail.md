@@ -1240,3 +1240,64 @@ instead of a file of the folder.
   at all); `e2e/board-sound.spec.mjs` (an effect chosen, `loop: false`,
   played from the window's files; written, not run on the Mac); listening
   on each platform is a manual check.
+
+## After the real-app test of 2026-11-21
+
+Built after the real-app test and its UX critique of 2026-11-21 (report
+`realapp-2026-11-21`, the maintainer's kit). Each item is `[PROPOSED]`
+*(built after the real-app UX critique, 2026-11-21)* unless it is a fix
+of what was already decided; the maintainer decides.
+
+- **Every refusal says one status line** (I5, UX 1) — a fix: a player's
+  drag of a token she does not move pans the map as before and says
+  *Esse token não é seu.* (`tokensMode.tsx` `notMine`); the eraser of one
+  who only sees the board over a stroke not hers takes it back and says
+  *Esse traço não é seu.* (`boardRoom.ts` `readerSplit`), a token of
+  another's dragged back says the token's line. Never whose it is. Both
+  languages (`moveStrings.ts`, `annotateStrings.ts`); `test/refusals.test.mjs`;
+  `e2e/board-token-moves.spec.mjs`.
+- **The scene chip's light levels as one choice** (UX 5, M1) `[PROPOSED]`:
+  **Dia · Penumbra · Escuro** as radio items of the chip's menu, the
+  scene's level checked (was *Anoitecer*/*Amanhecer* and *Penumbra*: in
+  Penumbra it offered no way to Escuro and marked nothing).
+- **Clima ›** in the scene chip (UX 4) `[PROPOSED]`: a submenu of the
+  chip's menu (`playBar.tsx` `sub`; ← or *‹ Clima* goes back) with
+  **Nenhum** and each effect at each strength, the scene's own checked;
+  it writes the scene's `weather` as its settings do (ADR 0121 item 11).
+  The settings keep their *Clima* too.
+- **The board takes the keys; a quiet focus ring** (UX 10, M2)
+  `[PROPOSED]`: the Tokens layer takes the focus when a player lands on
+  her token or a call lands her, when the game master picks a scene on
+  the chip, on *Ir ao seu token em …* and on closing the first help —
+  never away from a field being typed in or a dialog — so her first T
+  needs no click. Its focus ring is a 2 px neutral line (the ink at 38 %),
+  not the seal's red, which read as an error.
+- **The empty board's right click in Tokens mode** (UX 6) `[PROPOSED]`:
+  for who runs the scenes, a small menu where the click was —
+  *Importar mapa do Watabou…* (the same verb as Desenho's menu and
+  Inserir), *Colar* (Excalidraw's own paste at that point: the pointer
+  told first, the clipboard's text handed as a paste; a browser that will
+  not let it be read is told to use Ctrl+V) and, inside a scene, *Marcar
+  ponto* (a ping, as a held press). A player's right click still does
+  nothing on the empty board.
+- **Target marks that read** (UX 8) `[PROPOSED]`: each mark is an 18 px
+  disc in the marker's colour with the marker's initial in white, ringed
+  in white (was a 12 px dot); the people's eight colours are far apart in
+  hue (two browns and an olive looked alike), each with a white letter at
+  4.5:1 or more and at least 3:1 on the light paper (`collab.ts`
+  `presenceColor`; the cursors and the table's roster use the same).
+- **Scene sound in fewer steps** (UX 9, M9) `[PROPOSED]`: *Som da cena*'s
+  pop-out stays open while *Escolher som…* asks (a dialog it opened is not
+  "elsewhere"), and after a choice the focus is on **Tocar**; the status
+  says *tocando* only once the sound starts in this window (`ambience.ts`
+  `whenAmbienceStarts`), never before a broken file fails (its failure is
+  said instead); a window that does not hear that scene is told after 4 s,
+  as before. An ambience that plays once says *toca uma vez* in its name.
+- **Quieter cursors** (UX 7) `[PROPOSED]`: on the board a cursor's name
+  shows while it moves and fades after 2 s still (`cursorLabels.ts`); the
+  cursor of one's own other window or device (the same name) is not drawn.
+  Who is at the board, their targets and pings are unchanged. **Not
+  changed, for the maintainer to decide** (I6 of the same test): the game
+  master's cursor is still sent to the players where they see (the F2
+  rule of 2026-11-20); the critique proposed sending none where she cannot
+  see, or none at all — `[OPEN]`.

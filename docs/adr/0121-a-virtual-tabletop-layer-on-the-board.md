@@ -2039,6 +2039,22 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
      keyboard's focus) in place of the browser's slow `title`; *Fazer uma
      cena* keeps its name even folded.
 
+   **As built (the real-app test of 2026-11-21, I4).** The game master's
+   two strokes inside a scene never reached a player who only sees the
+   board while she had it open (one only after a reload). A read-only
+   shadow tells each element at a version of its own that moves only when
+   what she is shown of it moves (`collab_players_read::renumber`); an
+   element hidden a moment (under the fog, out of sight, while he drew)
+   was deleted on her board one version above what she was told
+   (`boardRoom.ts` `pullNow`), and shown again *as it was* it came back at
+   that same old version — below her deletion, which won: on her board it
+   stayed deleted. Now an element not shown counts as gone in the shadow's
+   versions, so that it comes back two versions on, above the deletion.
+   *Canaries*, seen failing without it: `renumber_tests` (the version) and
+   `tests_board_readers_scene.rs` (his strokes live in a fogged scene she
+   annotated, covered and revealed again: back at a version above her
+   deletion's). No contract change; deploy the server.
+
 7. **Walls and doors.** `[PROPOSED]` Generalise 0120's `verso.walls` (format
    versioned) into `verso.scene.walls`, relative to the scene: segments drawn
    with a wall tool, joined at ends; per wall `blocks` (`sight+light`,
@@ -3239,7 +3255,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    co-game-master of the board's table is served it; the game master is
    never judged by a veil. Where the scene hides nothing (no fog covering
    anything, no vision, no players' picture) the video is served as any
-   card's file and plays for her too.
+   card's file and plays for her too. *(Changed 2026-11-21: by the scene's
+   own address, never its path — "As built (the real-app test of
+   2026-11-21, B1 and I1)" below.)*
    *The poster* `[PROPOSED]` *chosen in the code* (the brief's default):
    the player is served a **still frame** through the masked tiles of T11b,
    unchanged: `table_fog_tiles` names the poster as the picture to cut
@@ -3266,6 +3284,18 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    (`verso://`, `http://verso.localhost`) answers no byte range, which a
    `<video>` asks; a video is read there once into memory (at most 256 MB)
    and played from that copy. A server's file route streams with `Range`.
+   *(Changed 2026-11-21, the real-app test's I3: in the Mac app the game
+   master's video map stayed on its first frame, while a browser played
+   it. WebKit's media player (AVFoundation) loads a custom scheme's media
+   by byte ranges — a probe of two bytes, then a piece at a time — and the
+   copy in memory was the workaround for a scheme that answered none. The
+   scheme now answers them: a single `Range` is `206` with only its bytes,
+   at most 4 MB read from the disk (`verso_service::files::serve_range`,
+   `protocol.rs`), a server's folder's file forwarded with the range closed
+   at one piece (`remote.rs`, `capped_range`); `m4v` and `mov` carry their
+   type. Every view plays the video straight from its address, no copy in
+   memory and no 256 MB limit. Not seen on the Mac in this round (the app
+   was not opened): a row of `manual-checks.md`.)*
    *Formats per platform*, as known, **not checked on the devices in this
    step** (each a row of `manual-checks.md`): **MP4 with H.264** plays in
    every view Verso runs in (WebKit on macOS and iOS, WebView2 on Windows,
@@ -3288,6 +3318,66 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    named as the picture to cut. The core's (`board_fog_tests.rs`): every
    card naming a fogged scene's video, and its poster, is withheld; with
    nothing hidden none is. No schema change; no contract change.
+
+   **As built (the real-app test of 2026-11-21, I2).** A player's map
+   went white mid-game after **Trazer todos** and a change of scene, no
+   tile for more than 15 s, until a reload. Two causes in her window
+   (`fogMapView.tsx`), none on the server: a tile answered *later* (the
+   server's pace, [`MASKINGS_PER_SECOND`]) was to be asked again on a
+   re-render, but the asking ran only when the view or the map changed, so
+   with the view still it was never asked again; and a tile answered
+   *none* while the server's fog or sight for her was a moment behind (her
+   token's move landing, a reveal) was kept as none, keyed by her squares,
+   which had not changed. Now a tick re-runs the asking; a tile is kept as
+   none only when every square it reaches is covered in what she was
+   served (`fogTiles.ts` `tileCovered`), else it is *missed* and asked again
+   after 1, 2, 4, 8, then every 15 s (`missTile`); a call with no answer in
+   20 s frees its tiles. While no tile is drawn yet she reads *Carregando o
+   mapa…* (UX 2), never blank paper. The words of a scene whose tiles are
+   not made yet no longer say the game master must open it (M15: he had it
+   open, cutting): *O mapa desta cena está sendo preparado no computador do
+   mestre, com a cena aberta lá.*
+
+   **As built (the real-app test of 2026-11-21, B1 and I1).** A new video
+   scene with no fog sent the player the video's path (a card "not found
+   in the folder"), and once revealed the video appeared in her tree, a
+   file never shared with her. *The scene's own address* `[PROPOSED]`
+   *(the route chosen in the code; the maintainer decides)*: **the video's
+   path never reaches a player, fog or none.** The core withholds every
+   scene's video map node, every card naming the same video and its
+   poster from every player (`Fogs::videos`, `board_fog_items.rs`), so the
+   file rule above (`campaign_videos`) keeps the video from her listings,
+   her device's sync, a link's reader and the file route whatever the
+   fog. Where the scene hides nothing from her, `table_fog_map` answers a
+   new state, **`video`**, with the map card's box and `video`, a path of
+   the scene's own, `.verso-scene/<token>` (`scene_video.rs`): read as any
+   file of the folder (`/f/` in a browser; `verso://` on the desktop,
+   which asks the server's `/f/`), it names (account, folder, table,
+   board, scene) — nothing of the video — one per account and scene for
+   the server's life. **Every request is judged again** as the map's
+   answer is (`table_fog_tiles::scene_video`): the account it was made
+   for, its window still at the table, a board of the table she sees, the
+   scene's map a video, nothing of the scene hidden from her (no fog that
+   covers a square, no vision, no players' picture); else "not found". It
+   is sent a piece at a time with a single `Range`, as the file route
+   sends. Her window draws it where the tiles go (`sceneLayer.tsx`), and
+   asks the map again when the scene's fog comes or goes, so **Revelar
+   tudo** shows the video in her open window with no reload. *A new video
+   scene starts covered* `[PROPOSED]` (UX 3 of the same test, built after
+   the real-app UX critique, 2026-11-21): **Fazer uma cena** on a video
+   covers it whole with one fog item, as a Watabou import is
+   (`useFog.cover`), and says so. *Canaries* (`tests_board_video_open.rs`,
+   seen failing with each rule turned off once — the core's rule: her
+   board's data named the video; the route's judgement: the address served
+   under fog): an open video scene names its video in none of her
+   `read_text`, `read_file_text`, `list_files`, `list_entries`,
+   `sync_state`; the file route refuses its path; the scene's address
+   serves it with ranges; another player with her address, a made-up
+   address, and the same address once the game master covers half the
+   scene are refused. The core's (`board_fog_tests.rs`): the video map,
+   its copy and its poster withheld with fog and without. **Contract
+   change** (additive: `FogMapState::Video`, `FogMap.video`): deploy the
+   server first; an older window reads the new state as no map it knows.
 
 10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
     unlimited, `angle`; darkvision, item 11); walls stop it. *(Since

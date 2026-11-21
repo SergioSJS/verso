@@ -492,10 +492,13 @@ fn a_shown_point_under_painted_cover_is_not_served() {
 }
 
 #[test]
-fn a_video_map_and_its_poster_are_withheld_by_name_while_its_scene_hides_anything() {
-    // Item 9, "As built (a video map)": a video cannot be masked, so while
-    // its scene hides anything every card naming it (and its poster) is
-    // withheld, whatever its id; with nothing hidden, none is.
+fn a_video_map_and_its_poster_are_withheld_by_name_fog_or_none() {
+    // Item 9, "As built (a video map)": a video cannot be masked, so every
+    // card naming it (and its poster) is withheld, whatever its id; and
+    // with nothing hidden too (the real-app test of 2026-11-21, B1: a scene
+    // with no fog sent the player the video's path) — her window asks the
+    // scene's map of the server instead. Another video no scene names is
+    // a card as any.
     let card = |id: &str, file: &str, x: i64| {
         json!({ "id": id, "x": x, "y": 200, "width": 100, "height": 100,
             "customData": { "canvas": { "id": id, "type": "file", "file": file } } })
@@ -526,5 +529,5 @@ fn a_video_map_and_its_poster_are_withheld_by_name_while_its_scene_hides_anythin
         hid.join(",")
     };
     assert_eq!(with(true), "m,copia,cartaz");
-    assert_eq!(with(false), "");
+    assert_eq!(with(false), "m,copia,cartaz");
 }

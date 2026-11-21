@@ -73,7 +73,8 @@ const pt = {
   prepared: (s: string) => `O mapa de ${s} está pronto para os jogadores.`,
   prepareWhy: "tente de novo abrindo a cena outra vez; se continuar, veja o registro do Verso.",
   prepareFailed: (s: string, why: string) => `O mapa de ${s} não pôde ser preparado para os jogadores: ${why}`,
-  waiting: "O mestre precisa abrir esta cena para preparar o mapa. Ele aparece aqui sozinho quando estiver pronto.",
+  waiting: "O mapa desta cena está sendo preparado no computador do mestre, com a cena aberta lá. Ele aparece aqui sozinho quando estiver pronto.",
+  loading: "Carregando o mapa…",
   missing: (s: string) => `O mapa de ${s} ainda não foi preparado pelo mestre: a cena aparece coberta.`,
   mapOf: (s: string) => `Mapa de ${s}`,
 };
@@ -141,7 +142,8 @@ const en: typeof pt = {
   prepared: (s) => `The map of ${s} is ready for the players.`,
   prepareWhy: "try again by opening the scene again; if it goes on, see Verso's log.",
   prepareFailed: (s, why) => `The map of ${s} could not be prepared for the players: ${why}`,
-  waiting: "The game master needs to open this scene to prepare the map. It shows here by itself when ready.",
+  waiting: "This scene's map is being prepared on the game master's computer, with the scene open there. It shows here by itself when ready.",
+  loading: "Loading the map…",
   missing: (s) => `The map of ${s} is not prepared by the game master yet: the scene shows covered.`,
   mapOf: (s) => `Map of ${s}`,
 };

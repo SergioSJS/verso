@@ -34,7 +34,7 @@ import { numberAtLeast } from "./commitBind";
 import { CommitInput } from "./commitInput";
 import { allFiles } from "../folder";
 import { askUnheard, pickSound } from "../table/sound/ask";
-import { ambienceAt, changeAmbience, onAmbience, playAmbience, runsAmbience, soundingAt } from "../table/sound/ambience";
+import { ambienceAt, changeAmbience, onAmbience, playAmbience, runsAmbience, soundingAt, whenAmbienceStarts } from "../table/sound/ambience";
 import { isAudio } from "../table/sound/scene";
 import { builtinOf, isBuiltin, isTrack, soundLabel } from "../table/sound/builtin";
 import { LANG } from "../strings";
@@ -315,6 +315,8 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
     // One of Verso's own: an ambience loops, an effect plays once.
     const own = builtinOf(p);
     setRec(own ? { src: p, loop: own.loop } : { src: p });
+    // The pop-out stays, its Tocar next for the keys (UX 9 of 2026-11-21).
+    window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="board-sound-play"]')?.focus());
     const loops = own ? own.loop : rec?.loop;
     if (where && playing && rec && loops !== undefined) void playAmbience(where, p, { loop: loops, volume: rec.volume }, askUnheard).then((e) => e && say(e));
   };
@@ -324,7 +326,15 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
       void changeAmbience(where, "stop").then((e) => say(e ?? ss.said(target.name, false)));
       return;
     }
-    void playAmbience(where, rec.src, { loop: rec.loop, volume: rec.volume }, askUnheard).then((e) => say(e ?? ss.said(target.name, true)));
+    // "Tocando" once the sound starts here, never before a file fails (UX 9
+    // and M9 of 2026-11-21); a window that does not hear that scene is told
+    // as before, after a moment.
+    const starts = whenAmbienceStarts(4000);
+    void playAmbience(where, rec.src, { loop: rec.loop, volume: rec.volume }, askUnheard).then(async (e) => {
+      if (e) return say(e);
+      const ok = await starts;
+      if (ok !== false) say(ss.said(target.name, true));
+    });
   };
   // A slider writes when let go (Fable 2026-11-21 sound-web I6): one board
   // write, one step of history, one call to the table, its refusal said.

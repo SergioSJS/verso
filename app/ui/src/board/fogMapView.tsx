@@ -15,7 +15,7 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, heldTile, isPainted, keepTile, levelFor, tileKey, tileSig, tilesIn } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, heldTile, isPainted, keepTile, levelFor, missTile, missWait, servedTile, tileCovered, tileKey, tileSig, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
@@ -117,12 +117,19 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
 
 type Want = { t: TileOnBoard; key: string };
 
+/** The longest a window waits for tiles it asked for before asking again. */
+const TILES_WAIT_MOST = 20000;
+
 /** The tiles of one scene's map the view wants, drawn in a box the caller
  *  places over the fitted picture (`map.x`, `map.y`, `map.w`, `map.h` on the
  *  board): the coarsest level whole beneath, the zoom's level over it. */
-export function FogMapTiles({ host, map, scene, view, scale, label, onReady }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string; onReady?: ((ready: boolean) => void) | undefined }): JSX.Element | null {
+export function FogMapTiles({ host, map, scene, view, scale, label, loading, onReady }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string; loading?: string | undefined; onReady?: ((ready: boolean) => void) | undefined }): JSX.Element | null {
   const ft = host.fogTiles;
-  const [, setTick] = useState(0);
+  // A tick asks again what is due: a tile answered "later" (the server's
+  // pace), missed, or whose call failed. It re-runs the asking below, which
+  // a re-render alone did not (I2 of 2026-11-21: tiles answered "later" were
+  // asked again only when the view moved).
+  const [tick, setTick] = useState(0);
   const asking = useRef(new Set<string>());
   const later = useRef<number | undefined>(undefined);
   // Mounted: a tile that comes after the view moved on is still drawn (a
@@ -146,52 +153,84 @@ export function FogMapTiles({ host, map, scene, view, scale, label, onReady }: {
     if (level < top) list.push(...tilesIn(map, level, view, 1));
     return list.map((t) => ({ t, key: tileKey(map, board, scene.id, t, tileSig(scene.squares, t.box)) }));
   }, [map, top, level, view, scene, board]);
+  // Drawn again after `ms`: a tile asked later (paced, missed, failed).
+  const retick = (ms: number): void => {
+    window.clearTimeout(later.current);
+    later.current = window.setTimeout(() => mounted.current && setTick((n) => n + 1), Math.max(250, ms));
+  };
   useEffect(() => {
     if (!ft || map.state !== "ready") return;
-    const need = wanted.filter((w) => heldTile(w.key) === undefined && !asking.current.has(w.key));
+    const now = Date.now();
+    const waiting = wanted.filter((w) => heldTile(w.key) === undefined && !asking.current.has(w.key));
+    const need = waiting.filter((w) => missWait(w.key, now) === 0);
+    // A missed tile not due yet: looked at again when it is.
+    const soonest = Math.min(...waiting.map((w) => missWait(w.key, now)).filter((ms) => ms > 0));
+    if (Number.isFinite(soonest)) retick(soonest);
     if (need.length === 0) return;
     for (let i = 0; i < need.length; i += 32) {
       const part = need.slice(i, i + 32);
       for (const w of part) asking.current.add(w.key);
       const at: FogTileAt[] = part.map((w) => ({ level: w.t.level, x: w.t.x, y: w.t.y }));
-      void ft.tiles(scene.id, at).then(
+      // An answer that never comes (a connection dropped on the way) frees
+      // its tiles to be asked again (I2 of 2026-11-21).
+      const timeout = new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("no answer")), TILES_WAIT_MOST));
+      void Promise.race([ft.tiles(scene.id, at), timeout]).then(
         (got) => {
           openStep(`tiles:${scene.id}`);
           let again = false;
+          let missedOne = false;
           for (const w of part) {
             asking.current.delete(w.key);
             const g = got.find((x) => x.level === w.t.level && x.x === w.t.x && x.y === w.t.y);
             if (g?.later) again = true;
-            // Not served (wholly under fog, or missing): kept as none, so it
-            // is not asked again until its squares change.
-            else keepTile(w.key, g?.data ? `data:image/webp;base64,${g.data}` : "");
+            else if (g?.data) {
+              servedTile(w.key);
+              keepTile(w.key, `data:image/webp;base64,${g.data}`);
+            } else if (tileCovered(scene.squares, w.t.box)) {
+              // Wholly under the fog this window was served: kept as none,
+              // asked again only when its squares change.
+              keepTile(w.key, "");
+            } else {
+              // Not served though some of it is open here: the server a
+              // moment behind (a move, a reveal, a call landing). Asked
+              // again, later each time (fogTiles.ts `missTile`).
+              missTile(w.key);
+              missedOne = true;
+            }
           }
           if (!mounted.current) return;
           setTick((n) => n + 1);
-          if (again) {
-            window.clearTimeout(later.current);
-            later.current = window.setTimeout(() => setTick((n) => n + 1), 1000);
-          }
+          if (again) retick(1000);
+          else if (missedOne) retick(1000);
         },
         () => {
           for (const w of part) asking.current.delete(w.key);
+          retick(2000);
         },
       );
     }
-  }, [ft, map.state, wanted, scene.id]);
+  }, [ft, map.state, wanted, scene.id, tick]);
   useEffect(() => () => window.clearTimeout(later.current), []);
   // Whether the coarse level of the view is all here (drawn, or known to be
   // not served): Play shows a scene it arrived at only then (a teleport's
   // frame, the UX review of 2026-11-19, I5).
-  const coarse = map.state === "ready" && wanted.every((w) => w.t.level !== top || heldTile(w.key) !== undefined);
+  const coarse = map.state === "ready" && wanted.every((w) => w.t.level !== top || heldTile(w.key) !== undefined || wasMissed(w.key));
   useEffect(() => onReady?.(coarse), [coarse, onReady]);
   if (map.state !== "ready") return null;
+  // No tile drawn yet and some still to come: said, never blank paper (UX 2
+  // of 2026-11-21).
+  const loadingNow = loading !== undefined && !wanted.some((w) => !!heldTile(w.key)) && wanted.some((w) => heldTile(w.key) === undefined);
   const pct = (n: number, of: number): string => `${(n / of) * 100}%`;
   // A drawn scene's tiles are its drawing cut in light colours: drawn in the
   // board's theme as Excalidraw draws the drawing itself (its dark filter).
   const themed = map.drawn === true && host.dark();
   return (
     <div className={themed ? "board-fog-map is-drawn-dark" : "board-fog-map"} role="img" aria-label={label} data-testid="board-fog-map" data-scene={scene.id} data-level={level} data-drawn={map.drawn === true ? "1" : undefined}>
+      {loadingNow && (
+        <p className="board-map-note board-map-loading" role="status" data-testid="board-fog-map-loading">
+          {loading}
+        </p>
+      )}
       {wanted.map(({ t, key }) => {
         const url = heldTile(key);
         if (!url) return null;

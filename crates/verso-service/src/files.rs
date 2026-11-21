@@ -76,6 +76,10 @@ pub fn mime_of(path: &str) -> &'static str {
         Some("wav") => "audio/wav",
         Some("mp4") => "video/mp4",
         Some("webm") => "video/webm",
+        // A video map may be these too (`video_map::VIDEO_EXTENSIONS`): as
+        // bytes, WebKit's media player had no type to play them by.
+        Some("m4v") => "video/x-m4v",
+        Some("mov") => "video/quicktime",
         _ => "application/octet-stream",
     }
 }
@@ -184,6 +188,141 @@ pub fn serve(
                 body: bytes,
             }
         }
+        Err(e) => refused_read(e, headers),
+    }
+}
+
+/// The most bytes one answer to a `Range` carries on a host that answers
+/// each request whole in memory (the desktop's `verso://`): a `<video>`
+/// asks open-ended ranges (`bytes=0-`), and an answer may hold fewer bytes
+/// than asked — `Content-Range` says which — so the media player asks for
+/// the next piece itself.
+pub const RANGE_MOST: u64 = 4 * 1024 * 1024;
+
+/// The one range of `bytes=` asked (`asked`, the `Range` header's value),
+/// as `[start, end)` of a file of `len` bytes: `None` for none, or one not
+/// taken (another unit, several ranges) — the whole file is sent then, as
+/// RFC 9110 allows; `Err` for a range past the end (416).
+pub fn byte_range(asked: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, PastTheEnd> {
+    let Some(asked) = asked.and_then(|v| v.trim().strip_prefix("bytes=")) else {
+        return Ok(None);
+    };
+    if asked.contains(',') {
+        return Ok(None);
+    }
+    let Some((from, to)) = asked.split_once('-') else {
+        return Ok(None);
+    };
+    let (from, to) = (from.trim(), to.trim());
+    let number = |s: &str| s.parse::<u64>().ok();
+    let (start, last) = match (from.is_empty(), to.is_empty()) {
+        // The last `to` bytes.
+        (true, false) => {
+            let Some(n) = number(to) else { return Ok(None) };
+            if n == 0 {
+                return Err(PastTheEnd);
+            }
+            (len.saturating_sub(n), len.saturating_sub(1))
+        }
+        (false, _) => {
+            let Some(start) = number(from) else {
+                return Ok(None);
+            };
+            let last = if to.is_empty() {
+                len.saturating_sub(1)
+            } else {
+                match number(to) {
+                    Some(last) if last >= start => last.min(len.saturating_sub(1)),
+                    _ => return Ok(None),
+                }
+            };
+            (start, last)
+        }
+        (true, true) => return Ok(None),
+    };
+    if start >= len {
+        return Err(PastTheEnd);
+    }
+    Ok(Some((start, last + 1)))
+}
+
+/// A range that starts past the file's end: answered `416`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PastTheEnd;
+
+/// An open-ended range (`bytes=N-`) closed at [`RANGE_MOST`] bytes, as a
+/// host forwards it to a server: the answer stays one piece, not the rest
+/// of a large file. Any other value is forwarded as it is.
+#[must_use]
+pub fn capped_range(asked: &str) -> String {
+    let t = asked.trim();
+    if let Some(from) = t
+        .strip_prefix("bytes=")
+        .and_then(|r| r.strip_suffix('-'))
+        .and_then(|n| n.trim().parse::<u64>().ok())
+    {
+        return format!("bytes={from}-{}", from + RANGE_MOST - 1);
+    }
+    t.to_owned()
+}
+
+/// [`serve`] for a request that asks a `Range` (`asked`): a single range
+/// is answered `206 Partial Content` with at most [`RANGE_MOST`] bytes read
+/// from the disk, never the whole file; a range past the end is `416`; no
+/// range, or one not taken, is the whole file (RFC 9110). WebKit's media
+/// player (AVFoundation) plays a `<video>` from a custom scheme only when
+/// its byte ranges are answered so (the real-app test of 2026-11-21, I3).
+pub fn serve_range(
+    ws: Option<&mut Workspace>,
+    allowed: bool,
+    relative: &str,
+    policy: &Policy<'_>,
+    asked: Option<&str>,
+) -> Served {
+    let (ws, mut headers) = match admitted(ws, allowed, relative, policy) {
+        Ok(admitted) => admitted,
+        Err(refused) => return refused,
+    };
+    let mark = match ws.read_piece(relative, 0, 0) {
+        Ok((_, mark)) => mark,
+        Err(e) => return refused_read(e, headers),
+    };
+    let len = mark.len;
+    headers.push(("Content-Type", mime_of(relative).to_owned()));
+    headers.push(("Accept-Ranges", "bytes".to_owned()));
+    let (start, end) = match byte_range(asked, len) {
+        Err(PastTheEnd) => {
+            headers.push(("Content-Range", format!("bytes */{len}")));
+            return Served {
+                status: 416,
+                headers,
+                body: Vec::new(),
+            };
+        }
+        Ok(None) => {
+            return match ws.read_file(relative) {
+                Ok(body) => Served {
+                    status: 200,
+                    headers,
+                    body,
+                },
+                Err(e) => refused_read(e, headers),
+            };
+        }
+        Ok(Some(r)) => r,
+    };
+    let want = usize::try_from(end.min(start.saturating_add(RANGE_MOST)) - start).unwrap_or(0);
+    match ws.read_piece(relative, start, want) {
+        Ok((body, now)) if now == mark && !body.is_empty() => {
+            let last = start + body.len() as u64 - 1;
+            headers.push(("Content-Range", format!("bytes {start}-{last}/{len}")));
+            Served {
+                status: 206,
+                headers,
+                body,
+            }
+        }
+        Ok(_) => refuse(500, "the file changed while it was read", headers),
         Err(e) => refused_read(e, headers),
     }
 }
@@ -300,5 +439,88 @@ mod percent_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+
+    const POLICY: Policy<'static> = Policy {
+        csp: "sandbox",
+        cors_origin: None,
+    };
+
+    fn header<'a>(s: &'a Served, name: &str) -> Option<&'a str> {
+        s.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    /// The real-app test of 2026-11-21, I3: the desktop's own scheme
+    /// answered a `<video>`'s byte ranges with the whole file, and WebKit's
+    /// media player never played it.
+    #[test]
+    fn a_range_is_answered_with_its_bytes_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = tempfile::tempdir().unwrap();
+        let mut ws = Workspace::open(dir.path(), Some(config.path())).unwrap();
+        let bytes: Vec<u8> = (0..=255u8).cycle().take(10_000).collect();
+        ws.create_file("Mapas/caverna.mp4", &bytes).unwrap();
+        let got = serve_range(
+            Some(&mut ws),
+            true,
+            "Mapas/caverna.mp4",
+            &POLICY,
+            Some("bytes=0-1"),
+        );
+        assert_eq!(got.status, 206);
+        assert_eq!(got.body, vec![0, 1]);
+        assert_eq!(header(&got, "Content-Range"), Some("bytes 0-1/10000"));
+        assert_eq!(header(&got, "Accept-Ranges"), Some("bytes"));
+        assert_eq!(header(&got, "Content-Type"), Some("video/mp4"));
+        let rest = serve_range(
+            Some(&mut ws),
+            true,
+            "Mapas/caverna.mp4",
+            &POLICY,
+            Some("bytes=9990-"),
+        );
+        assert_eq!(rest.status, 206);
+        assert_eq!(rest.body.len(), 10);
+        assert_eq!(
+            header(&rest, "Content-Range"),
+            Some("bytes 9990-9999/10000")
+        );
+        let past = serve_range(
+            Some(&mut ws),
+            true,
+            "Mapas/caverna.mp4",
+            &POLICY,
+            Some("bytes=10000-"),
+        );
+        assert_eq!(past.status, 416);
+        assert_eq!(header(&past, "Content-Range"), Some("bytes */10000"));
+        let whole = serve_range(Some(&mut ws), true, "Mapas/caverna.mp4", &POLICY, None);
+        assert_eq!((whole.status, whole.body.len()), (200, 10_000));
+        // A note is never served, ranged or not.
+        let note = serve_range(Some(&mut ws), true, "Nota.md", &POLICY, Some("bytes=0-1"));
+        assert_eq!(note.status, 403);
+        // A video map's other kinds carry their type.
+        assert_eq!(mime_of("a.mov"), "video/quicktime");
+        assert_eq!(mime_of("a.M4V"), "video/x-m4v");
+    }
+
+    #[test]
+    fn an_open_ended_range_is_closed_at_one_piece_when_forwarded() {
+        assert_eq!(
+            capped_range("bytes=0-"),
+            format!("bytes=0-{}", RANGE_MOST - 1)
+        );
+        assert_eq!(capped_range("bytes=10-20"), "bytes=10-20");
+        assert_eq!(capped_range("bytes=-500"), "bytes=-500");
+        assert_eq!(byte_range(Some("bytes=10-19"), 100), Ok(Some((10, 20))));
+        assert_eq!(byte_range(Some("bytes=0-1,5-6"), 100), Ok(None));
     }
 }

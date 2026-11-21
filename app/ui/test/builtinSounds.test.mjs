@@ -88,5 +88,14 @@ test("a source is offered only the ambiences that loop; the group does not say t
   const words = readFileSync(new URL("../src/table/sound/strings.ts", import.meta.url), "utf8");
   assert.doesNotMatch(words, /pickAmbiences: "[^"]*(repetem|loop)/, "the group says nothing every member does not do");
   assert.equal((words.match(/pickOnceDesc: "/g) ?? []).length, 2, "said once in both languages");
-  assert.match(readFileSync(new URL("../src/table/sound/ask.ts", import.meta.url), "utf8"), /!s\.loop \? \{ desc: st\.pickOnceDesc \}/);
+  assert.match(readFileSync(new URL("../src/table/sound/ask.ts", import.meta.url), "utf8"), /!s\.loop \? st\.pickOnceDesc/);
+});
+
+test("the credits point to Verso's own list, never a path of the private repository (real-app 2026-11-21 M10, M9)", () => {
+  const credits = readFileSync("src/credits.ts", "utf8");
+  assert.doesNotMatch(credits, /built-in-sounds\.md/);
+  assert.match(credits, /Som › Som da cena › Escolher som…/);
+  const ask = readFileSync("src/table/sound/ask.ts", "utf8");
+  assert.match(ask, /st\.pickBy\(s\.by\)/);
+  assert.match(ask, /!s\.loop \? `\$\{builtinName\(s, LANG\)\} · \$\{st\.pickOnce\}`/);
 });

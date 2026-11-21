@@ -3197,6 +3197,14 @@ export type FogMap = {
 	 *  server: a picture.
 	 */
 	drawn?: boolean,
+	/**
+	 *  With [`FogMapState::Video`]: the path the window reads the video at,
+	 *  as it reads any file of the folder (`/f/` on a server, `verso://`
+	 *  on the desktop, which asks the server), naming the scene by a token
+	 *  the server gave this account and never the video's path; checked
+	 *  on every request (`verso_server::scene_video`). Empty otherwise.
+	 */
+	video?: string,
 };
 
 /**  How a scene's map stands for the asker (`table_fog_map`). */
@@ -3215,7 +3223,14 @@ export type FogMapState =
  *  cut from another picture): the scene is drawn covered whole until
  *  the game master's window cuts them.
  */
-"missing";
+"missing" | 
+/**
+ *  The scene's map is a video and the scene hides nothing from the
+ *  asker: drawn from `video`, the scene's own address on the server,
+ *  never the video's path (ADR 0121 item 9; the real-app test of
+ *  2026-11-21, B1). An older window reads it as no map it knows.
+ */
+"video";
 
 /**  A tile as served (`table_fog_tiles_get`). */
 export type FogTile = {

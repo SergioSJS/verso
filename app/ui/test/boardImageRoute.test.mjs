@@ -50,3 +50,16 @@ test("the status names the folder the server really used", () => {
   assert.equal(usedFolder("Cofre/Mapa.canvas", "attachments/x.png"), "attachments");
   assert.equal(usedFolder("Livre.md", "assets/x.png"), "assets");
 });
+
+test("a video put on the board keeps its name, and Insert's picker and drop take videos (real-app 2026-11-21 M5, M6)", async () => {
+  const { readFileSync } = await import("node:fs");
+  assert.equal(imageFileName("Caverna.mp4", "video/mp4"), "Caverna.mp4");
+  assert.equal(imageFileName("rio.webm", "video/webm"), "rio.webm");
+  const tools = readFileSync(new URL("../src/board/tools.tsx", import.meta.url), "utf8");
+  assert.match(tools, /accept="image\/\*,application\/pdf,video\/mp4,video\/webm/);
+  const drop = readFileSync(new URL("../src/board/dropActions.ts", import.meta.url), "utf8");
+  assert.match(drop, /!audioTarget\(f\.name\) && !isVideoFile\(f\.name\)/);
+  assert.match(drop, /if \(isVideoFile\(path\)\) \{\n\s+const v = await videoSize/);
+  const align = readFileSync(new URL("../src/board/useGridAlign.tsx", import.meta.url), "utf8");
+  assert.match(align, /isVideoFile\(file\) \? frameBlob/);
+});

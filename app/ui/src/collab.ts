@@ -233,17 +233,23 @@ export type CollabHandlers = {
 /** The most often a window sends its presence (its pointer, its
  *  selection), in ms: the latest only. */
 const PRESENCE_EVERY = 100;
+/** How long a person gone from the room's presence is still named (a room
+ *  joined anew loses everyone's presence for a moment). */
+const PRESENCE_GRACE_MS = 5000;
 
 export const REMOTE = "remote";
 /** A colour for each person, from their name. */
-const COLORS = ["#b5651d", "#2e7d32", "#1565c0", "#6a1b9a", "#ad1457", "#00838f", "#9e9d24", "#5d4037"];
+// Eight hues far apart (the real-app test of 2026-11-21, UX 8: two players'
+// marks looked alike — two browns and an olive), each dark enough for a
+// white letter on it and a ring on the light paper, light enough on the dark.
+const COLORS = ["#c2410c", "#277536", "#1864ab", "#862e9c", "#c2255c", "#0b7285", "#856100", "#5f3dc4"];
 
 /** The colour of a person's cursor in a note, from their name: the table's
  *  roster shows the same one (ADR 0107 item 8). */
 export function presenceColor(user: string): string {
   let hash = 0;
   for (const c of user) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
-  return COLORS[hash % COLORS.length] ?? "#b5651d";
+  return COLORS[hash % COLORS.length] ?? "#c2410c";
 }
 
 /** Every holder's handlers as one: each event told to each holder of the
@@ -481,8 +487,31 @@ export abstract class RoomSession {
       const name = (state as { user?: { name?: string } }).user?.name;
       if (name) names.add(name);
     }
+    // A name gone a moment stays a little (M14 of the real-app test of
+    // 2026-11-21: "ao vivo, com Mestre" dropped for a few seconds each time
+    // the game master changed what a player sees, her room joined anew and
+    // his presence not yet in it); gone longer, it goes.
+    const now = Date.now();
+    for (const n of names) this.seenAt.set(n, now);
+    let held = false;
+    for (const [n, at] of this.seenAt) {
+      if (names.has(n)) continue;
+      if (now - at < PRESENCE_GRACE_MS) {
+        names.add(n);
+        held = true;
+      } else this.seenAt.delete(n);
+    }
+    if (held && this.graceTimer === undefined) {
+      this.graceTimer = window.setTimeout(() => {
+        this.graceTimer = undefined;
+        this.handlers.presence?.();
+      }, PRESENCE_GRACE_MS);
+    }
     return [...names].sort((a, b) => a.localeCompare(b));
   }
+  /** When each other person was last seen in the room (`others`). */
+  private readonly seenAt = new Map<string, number>();
+  private graceTimer: number | undefined;
 
   /** Out of the room, the text kept (ADR 0082 items 8 and 10): the others'
    *  cursors go, what is typed stays in the document for the return. Off

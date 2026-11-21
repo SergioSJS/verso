@@ -16,6 +16,7 @@ import { h, ui } from "./dom";
 import { currentFolder } from "./folder";
 import { icon } from "./icons";
 import { keyOf, withKeys } from "./keys";
+import { prettyKeys } from "./keyNames";
 import { flash } from "./notify";
 import { refreshFrame } from "./frame";
 import { t } from "./strings";
@@ -57,7 +58,10 @@ export function setFocusMode(on: boolean): void {
   } catch {
     // No storage: for as long as this page lives.
   }
-  if (on) flash("info", t.focusModeOnTitle, t.focusModeOnSay.replace("{keys}", withKeys("", keyOf("focus-mode")).trim()));
+  // The keys inside the sentence, never its first word in brackets (M11 of
+  // the real-app test of 2026-11-21).
+  const keys = keyOf("focus-mode");
+  if (on) flash("info", t.focusModeOnTitle, keys ? t.focusModeOnSay.replace("{keys}", prettyKeys(keys)) : t.focusModeOnSayNoKeys);
   else ui.status.textContent = t.focusModeOff;
   // The keyboard stays where the person was, or goes to the way back.
   if (on && (document.activeElement === document.body || document.activeElement?.closest(".ribbon, .side, .tabs, .status-bar"))) button?.focus();

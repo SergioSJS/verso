@@ -62,6 +62,11 @@ import { railStrings } from "./railStrings";
 import { answersNo, askLeft, PING } from "./ping";
 import { typing } from "./tokenGuard";
 import { type MenuItem } from "./barModel";
+import { ambienceStrings } from "./ambienceStrings";
+import { STRENGTHS, WEATHER_KINDS } from "./weather";
+
+/** A cloud, the weather's submenu (Lucide's `cloud`, ISC). */
+const CLOUD = "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z";
 import { TvChrome, tvOf } from "./tvLayer";
 
 export { tvOf };
@@ -317,12 +322,22 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const wh = useWhere({ host, scenes, elements, open: null, looking, master, windowed: tv !== null, movable: mv.movable, land: landAt, view: viewBox, container, railed: true });
   const player = !tv && !master && host.tokens?.seat?.() === "player" && host.pause?.there() === true && host.pause.solo?.() !== true;
 
+  // The board takes the keys (its Tokens layer), never away from a field
+  // the person is typing in (UX 10 and M2 of the real-app test of
+  // 2026-11-21: the first key needed a click on the board).
+  const focusBoard = (): void => {
+    const layer = container?.current?.querySelector<HTMLElement>(".board-tokens-mode");
+    const a = document.activeElement;
+    if (layer && !a?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) layer.focus({ preventScroll: true });
+  };
   const toScene = (id: string): void => {
     const sc = scenesRef.current.find((x) => x.id === id);
     const v = live.current;
     if (!sc || !v || v.width <= 0) return;
     setNearId(id);
     run(boardCam(), boardCamera(sc.box, v.width, v.height), setBoard);
+    // After the chip's menu gives the focus back to the chip.
+    window.requestAnimationFrame(focusBoard);
   };
 
   // The outline's scenes: each glides the board there.
@@ -443,6 +458,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   const railActive = scenes.length > 0 && tv === null;
   const rp = useRailPlay({
     on: railActive,
+    focus: focusBoard,
     player,
     host,
     ps,
@@ -485,13 +501,28 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     if (canBring) out.push({ id: "scene-bring", d: ICO.bring, label: rs.sceneBring, desc: rs.sceneBringTitle, title: rs.sceneBringTitle, run: bring, testId: "board-scene-bar-scene-bring" });
     const pz = pauseOf(sc);
     if (pz) out.push({ id: "scene-pause", d: ICO.pause, label: rs.scenePause, title: pz.title, run: pz.run, pressed: pz.on, testId: "board-scene-bar-scene-pause" });
-    // Dia ↔ Noite (E of 2026-11-20): one press to night or back to day, and
-    // Penumbra between, pressed when it is the level.
+    // Dia · Penumbra · Escuro as one choice, the scene's level checked (UX 5
+    // and M1 of the real-app test of 2026-11-21: in Penumbra the menu offered
+    // Amanhecer and Penumbra, no Anoitecer and no mark of the level).
     const dl = sp.daylight(sc.id);
     if (dl) {
-      const night = dl.level !== "daylight";
-      out.push({ id: "scene-daylight", d: night ? SUN : MOON, label: night ? dl.ls.toDay : dl.ls.toNight, title: night ? dl.ls.toDayTitle : dl.ls.toNightTitle, run: () => dl.set(night ? "daylight" : "dark"), testId: "board-scene-bar-daylight" });
-      out.push({ id: "scene-dim", d: HALF, label: dl.ls.levelName.dim, title: dl.ls.levelTitle.dim, run: () => dl.set("dim"), pressed: dl.level === "dim", testId: "board-scene-bar-dim" });
+      for (const [level, d] of [["daylight", SUN], ["dim", HALF], ["dark", MOON]] as const) {
+        out.push({ id: `scene-light-${level}`, d, label: dl.ls.levelName[level], title: dl.ls.levelTitle[level], run: () => dl.set(level), checked: dl.level === level, testId: `board-scene-bar-light-${level}` });
+      }
+    }
+    // Clima › (UX 4 of 2026-11-21: the weather was four steps deep in the
+    // scene's settings): none, or an effect at a strength, the scene's own checked.
+    const wt = sp.weather(sc.id);
+    if (wt) {
+      const as = ambienceStrings(host.lang);
+      const now = wt.now;
+      const sub: MenuItem[] = [{ id: "weather-none", label: as.kinds.none, run: () => wt.set(null), checked: now === null, testId: "board-scene-bar-weather-none" }];
+      for (const kind of WEATHER_KINDS) {
+        for (const strength of STRENGTHS) {
+          sub.push({ id: `weather-${kind}-${strength}`, label: `${as.kinds[kind]} · ${as.strengths[strength].toLowerCase()}`, run: () => wt.set({ kind, strength }), checked: now?.kind === kind && now.strength === strength, testId: `board-scene-bar-weather-${kind}-${strength}` });
+        }
+      }
+      out.push({ id: "scene-weather", d: CLOUD, label: `${as.weather} ›`, title: as.weatherHint, run: () => undefined, sub, testId: "board-scene-bar-weather" });
     }
     out.push({ id: "scene-grid", d: ICO.grid, label: ps.grid, title: ps.gridTitle, run: () => sp.align(sc.id), testId: "board-scene-bar-settings" });
     // The map lock (mapLock.ts, the maintainer's 2026-11-20): pressed while locked.

@@ -19,7 +19,7 @@ import { type Strength, type Weather, type WeatherKind } from "./weather";
 export const COUNTS: Record<WeatherKind, Record<Strength, number>> = {
   rain: { light: 120, medium: 260, strong: 520 },
   snow: { light: 80, medium: 180, strong: 360 },
-  mist: { light: 3, medium: 5, strong: 8 },
+  mist: { light: 4, medium: 7, strong: 10 },
 };
 
 /** The frames a second the weather is drawn at (`[PROPOSED]` *chosen in
@@ -120,7 +120,7 @@ export function draw(ctx: Ctx, f: Field, box: ScreenBox, px: number, cloud: Canv
   ctx.rect(box.x, box.y, box.w, box.h);
   ctx.clip();
   // The weather's light tint under its particles.
-  ctx.fillStyle = `rgba(${r},${g},${b},${TINT[f.strength] * 0.5})`;
+  ctx.fillStyle = `rgba(${r},${g},${b},${TINT[f.strength] * (f.kind === "mist" ? 1 : 0.5)})`;
   ctx.fillRect(box.x, box.y, box.w, box.h);
   if (f.kind === "rain") {
     // A streak's length a fixed share of the scene, within a few pixels.
@@ -154,7 +154,9 @@ export function draw(ctx: Ctx, f: Field, box: ScreenBox, px: number, cloud: Canv
     // A cloud is as wide as half the scene and moves across it.
     const cw = box.w * 0.6;
     const ch = Math.max(box.h * 0.35, cw * 0.4);
-    ctx.globalAlpha = f.strength === "strong" ? 0.5 : f.strength === "medium" ? 0.4 : 0.3;
+    // Seen on a light map too (M16 of the real-app test of 2026-11-21: the
+    // drifting mist was barely there).
+    ctx.globalAlpha = f.strength === "strong" ? 0.8 : f.strength === "medium" ? 0.65 : 0.5;
     for (let i = 0; i < n; i++) {
       const x = box.x + f.x[i]! * box.w - cw / 2;
       const y = box.y + f.y[i]! * box.h - ch / 2;

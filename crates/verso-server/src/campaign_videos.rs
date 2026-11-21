@@ -178,8 +178,12 @@ mod tests {
             std::sync::Arc::ptr_eq(&first, &again),
             "kept, not parsed again"
         );
+        // A changed text is read again; its scene's video is withheld fog or
+        // none (the real-app test of 2026-11-21, B1: served by the scene's
+        // own address instead).
         let open = super::withheld_by("zqfolder", "Quadro.canvas", &board(false)).expect("read");
-        assert!(!open.iter().any(|f| f == "zqvideo.mp4"), "{open:?}");
+        assert!(!std::sync::Arc::ptr_eq(&first, &open), "read again");
+        assert!(open.iter().any(|f| f == "zqvideo.mp4"), "{open:?}");
         assert!(super::withheld_by("zqfolder", "Quadro.canvas", "{\"a\":1,\"a\":2}").is_none());
     }
 }

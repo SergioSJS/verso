@@ -34,6 +34,10 @@ import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "
 import { doorsOf } from "./doorButtons";
 import { type El, nodeData } from "./model";
 import { isToken } from "./token";
+import { moveStrings } from "./moveStrings";
+import { importVerb } from "./importPlace";
+import { pasteAt } from "./pasteAt";
+import { prettyKeys } from "../keyNames";
 import { moveFree } from "./moveFree";
 import { type PlayScene, rectOf } from "./play";
 import { bringAt } from "./ping";
@@ -47,7 +51,7 @@ import { ModeRail, type RailFoot, SubColumn, type SubTool } from "./modeRail";
 import { type ScenesPlay } from "./sceneLayer";
 import { type ViewNow } from "./sceneDraw";
 import { typing } from "./tokenGuard";
-import { TokensMode } from "./tokensMode";
+import { type EmptyItem, TokensMode } from "./tokensMode";
 import { ICO } from "./tools";
 import { type BoardHost } from "./types";
 import { type Moves } from "./useMoves";
@@ -429,6 +433,13 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   // the board, M2), toggles this person's target on it; none lets go of
   // them all. Said politely. Kept by the board's path (M3).
   const tgs = targetStrings(host.lang);
+  // Said in the rail's live words and in the status line alike, so the
+  // status line never keeps an older target's (M3 of the real-app test of
+  // 2026-11-21: "Alvo: Ana 2." stayed after a new target).
+  const sayTarget = (line: string): void => {
+    setSaid(line);
+    host.status(line);
+  };
   const target = (add: boolean): void => {
     const at = pointNow();
     const z = d.live.current?.zoom ?? 1;
@@ -437,17 +448,17 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const id = targetOf(at ? hitToken(toks, at.x, at.y, z, false) : null, sel);
     const mine = onBoard(myTargets.get(host.path()), new Set(toks.map((t) => t.id)));
     if (!id) {
-      if (mine.length > 0) setSaid(tgs.cleared);
+      if (mine.length > 0) sayTarget(tgs.cleared);
       return setTargets(host, []);
     }
     const name = labelsOf(d.elements).own.get(id) ?? "";
     setTargets(host, retarget(mine, id, add));
-    setSaid(mine.includes(id) ? tgs.saidOff(name) : tgs.said(name));
+    sayTarget(mine.includes(id) ? tgs.saidOff(name) : tgs.said(name));
   };
   const letGoTargets = (): boolean => {
     if (myTargets.get(host.path()).length === 0) return false;
     setTargets(host, []);
-    setSaid(tgs.cleared);
+    sayTarget(tgs.cleared);
     return true;
   };
 
@@ -553,6 +564,17 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const open = (file: string): void => {
     if (host.exists(file)) host.openFile(file, true);
   };
+  // The empty board's right click in Tokens mode, for who runs the scenes
+  // (UX 6 of the real-app test of 2026-11-21: it did nothing, and the
+  // Watabou import lived only in Desenho's menu): import, paste, a point.
+  const importer = importVerb(api, host, bits?.runs === true, d.container);
+  const emptyItems = (at: { x: number; y: number }, client: { x: number; y: number }): EmptyItem[] => {
+    const out: EmptyItem[] = [];
+    if (importer) out.push({ id: "import", label: importer.label, title: importer.title, run: importer.run });
+    out.push({ id: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client).then((ok) => ok || host.status(rs.emptyPasteKeys(prettyKeys("Mod-v")))) });
+    if (sceneAt(scenes, at)) out.push({ id: "ping", label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });
+    return out;
+  };
   const input = (kind: "tokens" | "notes" | "pan"): JSX.Element => (
     <TokensMode
       key={kind}
@@ -562,6 +584,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       scenes={scenes}
       elements={kind === "tokens" ? d.elements : d.elements.filter((e) => !isToken(nodeData(e)))}
       movable={kind === "tokens" ? d.mv.movable : () => false}
+      notMine={kind === "tokens" ? () => host.status(moveStrings(host.lang).notYours) : undefined}
+      emptyItems={kind === "tokens" && bits?.runs ? emptyItems : undefined}
       placed={d.mv.placed}
       moveTo={d.mv.moveTo}
       doors={kind === "tokens" ? doors : () => []}
@@ -640,6 +664,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     ...readerWords[t.id],
     run: () => pickReaderTool(t.id),
     pressed: readerTool === t.id,
+    // A choice of three, never a switch: a click on the pen in use keeps it
+    // and says its name, never "Caneta: desligado" (M4 of 2026-11-21).
+    choice: true,
     ...(t.id === "pen" ? { icon: "edit" as const } : t.id === "marker" ? { icon: "highlight" as const } : { d: ERASER }),
     testId: `board-rail-reader-${t.id}`,
   }));

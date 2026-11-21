@@ -207,7 +207,23 @@ impl super::Fogs {
             .iter()
             .filter_map(|m| files.get(m.as_str()).map(|f| (*f).to_owned()))
             .collect();
-        // A video map's poster goes with it (item 9, "As built (a video map)").
+        // A video map (item 9, "As built (a video map)"; the real-app test
+        // of 2026-11-21, B1): its node, every card naming the same video and
+        // its poster are withheld from every player, fog or none — the
+        // video's path never reaches her; her window asks the scene's map
+        // of the server (`table_fog_map`).
+        let videos: Vec<String> = scenes
+            .iter()
+            .filter_map(|(_, _, s)| s.get("map").and_then(Value::as_str))
+            .filter(|m| files.get(m).is_some_and(|f| crate::video_map::is_video(f)))
+            .map(str::to_owned)
+            .collect();
+        for m in &videos {
+            if let Some(f) = files.get(m.as_str()) {
+                withheld_files.push((*f).to_owned());
+            }
+        }
+        // A video map's poster goes with it.
         let posters: Vec<String> = withheld_files
             .iter()
             .filter(|f| crate::video_map::is_video(f))
@@ -235,6 +251,7 @@ impl super::Fogs {
                 scenes: Vec::new(),
                 withheld,
                 withheld_files,
+                videos,
             };
         }
         let mut by_scene: BTreeMap<&str, Read> = BTreeMap::new();
@@ -371,22 +388,11 @@ impl super::Fogs {
                 out.push(s);
             }
         }
-        // A video map (item 9, "As built (a video map)"): it cannot be
-        // masked, so while its scene hides anything (it is listed here),
-        // every card naming the video — and its poster — is withheld too,
-        // whatever its id.
-        for m in out.iter().filter_map(|s| s.map.as_deref()) {
-            if let Some(f) = files.get(m).filter(|f| crate::video_map::is_video(f)) {
-                withheld_files.push((*f).to_owned());
-                withheld_files.extend(crate::video_map::posters_of(f));
-            }
-        }
-        withheld_files.sort();
-        withheld_files.dedup();
         Self {
             scenes: out,
             withheld,
             withheld_files,
+            videos,
         }
     }
 

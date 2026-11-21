@@ -42,6 +42,10 @@
   .phone-head .phone-hist[hidden] { display: none; }
   .phone-head .phone-hist:active:not(:disabled) { background: var(--paper-3); }
   .phone-head .phone-hist:disabled { opacity: .35; }
+  /* A board with a scene has Desfazer on its own docked bar: the top bar's
+     pair goes, one undo on the screen, not two (M13 of the real-app test
+     of 2026-11-21). */
+  html:has(.leaf.board-face:not([hidden]) .board-table-bar) .phone-head .phone-hist { display: none; }
   /* The bar's switch, while a board's tools are in its place: a line saying so. */
   .phone-sheet-board { display: flex; flex-direction: column; gap: .35rem; }
   .phone-sheet-switch-note { display: block; margin-top: 2px; font: 12px/1.3 var(--ui); color: var(--ink-3); }

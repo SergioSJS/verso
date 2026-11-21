@@ -263,6 +263,16 @@ const ITEMS = '[role="menuitem"], [role="menuitemradio"]';
 function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label, menuLabel, className, divider = true, value }: { ps: PlayStrings; items: readonly MenuItem[]; open: boolean; setOpen: (v: boolean) => void; sheet: boolean; testId: string; tip: ReturnType<ReturnType<typeof useBarTip>["bind"]>; trigger?: ReactNode; label?: string; menuLabel?: string; className?: string; divider?: boolean; value?: string }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  // A submenu ("Clima ›", UX 4 of 2026-11-21): its items in the menu's
+  // place, a way back first.
+  const [subOf, setSubOf] = useState<MenuItem | null>(null);
+  useEffect(() => {
+    if (!open) setSubOf(null);
+  }, [open]);
+  useEffect(() => {
+    if (subOf) (box.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? box.current?.querySelector<HTMLElement>(ITEMS))?.focus();
+  }, [subOf]);
+  const shown: readonly MenuItem[] = subOf ? [{ id: "sub-back", label: `‹ ${subOf.label.replace(/\s*›$/, "")}`, run: () => setSubOf(null), testId: `${testId}-sub-back` }, ...(subOf.sub ?? [])] : items;
   useEffect(() => {
     if (!open) return;
     // A menu of choices opens on the one chosen, as a select does.
@@ -278,10 +288,11 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
     button.current?.focus();
   };
   const onKey = (e: ReactKey): void => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" || (e.key === "ArrowLeft" && subOf)) {
       e.preventDefault();
       e.stopPropagation();
-      close();
+      if (subOf) setSubOf(null);
+      else close();
       return;
     }
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -301,7 +312,7 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
         <>
           {sheet && <div className="tbar-sheet-veil" aria-hidden="true" />}
           <div ref={box} className={`vtt-menu tbar-menu${sheet ? " is-sheet" : ""}`} role="menu" aria-label={menuLabel ?? ps.more} data-testid={`${testId}-menu`}>
-            {items.map((it) =>
+            {shown.map((it) =>
               it.sep ? (
                 <hr key={it.id} className="vtt-menu-sep" role="separator" />
               ) : it.note ? (
@@ -313,6 +324,7 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
                   key={it.id}
                   type="button"
                   role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+                  aria-haspopup={it.sub ? "menu" : undefined}
                   className="vtt-menu-item"
                   aria-checked={it.checked}
                   aria-pressed={it.pressed}
@@ -323,6 +335,8 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
                   onClick={() => {
                     // A disabled icon behind ⋯ stays reachable by the arrows, and does nothing.
                     if (it.disabled) return;
+                    if (it.sub) return setSubOf(it);
+                    if (it.id === "sub-back") return it.run();
                     // A choice made: the focus back on its chip, as a select keeps it.
                     if (it.checked === undefined) setOpen(false);
                     else close();

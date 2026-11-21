@@ -52,15 +52,29 @@ pub(crate) fn serve(
     relative: &str,
     origin: Option<&str>,
 ) -> Served {
-    files::serve(
-        ws,
-        is_app_view(requester),
-        relative,
-        &files::Policy {
-            csp: FILE_CSP,
-            cors_origin: origin.filter(|o| is_app_origin(o)),
-        },
-    )
+    serve_ranged(ws, requester, relative, origin, None)
+}
+
+/// [`serve`] for a request that may ask a `Range` (a `<video>` or an
+/// `<audio>` always does): a single range is answered `206` with only its
+/// bytes, at most `files::RANGE_MOST`. WebKit's media player
+/// (AVFoundation) loads a custom scheme's media by byte ranges and did not
+/// play a video answered whole (the real-app test of 2026-11-21, I3).
+pub(crate) fn serve_ranged(
+    ws: Option<&mut Workspace>,
+    requester: &str,
+    relative: &str,
+    origin: Option<&str>,
+    range: Option<&str>,
+) -> Served {
+    let policy = files::Policy {
+        csp: FILE_CSP,
+        cors_origin: origin.filter(|o| is_app_origin(o)),
+    };
+    match range {
+        Some(r) => files::serve_range(ws, is_app_view(requester), relative, &policy, Some(r)),
+        None => files::serve(ws, is_app_view(requester), relative, &policy),
+    }
 }
 
 /// The origin of a URL, in the form the approval list stores:
@@ -90,6 +104,12 @@ pub(crate) fn serve_file<R: tauri::Runtime>(
         .get("Origin")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
+    // A media element asks its bytes a range at a time.
+    let range = request
+        .headers()
+        .get("Range")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let label = ctx.webview_label().to_owned();
     // A picture the window shows is the user opening it: one only in the
     // cloud is brought down first (ADR 0043, amended on 2026-09-30). A
@@ -105,7 +125,7 @@ pub(crate) fn serve_file<R: tauri::Runtime>(
         let state = app.state::<App>();
         // A window on a server's folder reads its files from the server.
         if is_app_view(&label)
-            && let Some(mut served) = remote::file(&app, &label, &relative)
+            && let Some(mut served) = remote::file(&app, &label, &relative, range.as_deref())
         {
             // The server answers its own origin only; the window's origin may
             // read the answer too, as for a local folder's file (a sound
@@ -164,7 +184,13 @@ pub(crate) fn serve_file<R: tauri::Runtime>(
         let served = state
             .service
             .with(&label, |ws| {
-                Ok(serve(Some(ws), &label, &relative, origin.as_deref()))
+                Ok(serve_ranged(
+                    Some(ws),
+                    &label,
+                    &relative,
+                    origin.as_deref(),
+                    range.as_deref(),
+                ))
             })
             .unwrap_or_else(|_| serve(None, &label, &relative, origin.as_deref()));
         let mut response = tauri::http::Response::builder().status(served.status);
@@ -177,4 +203,43 @@ pub(crate) fn serve_file<R: tauri::Runtime>(
                 .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
         );
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The real-app test of 2026-11-21, I3: the Mac app's game master saw a
+    /// video map stop on its first frame. WebKit's media player loads a
+    /// custom scheme's video by byte ranges; `verso://` answered each with
+    /// the whole file. A range is answered with its bytes only.
+    #[test]
+    fn a_videos_byte_range_is_answered_partial() {
+        let vault = tempfile::tempdir().unwrap();
+        let config = tempfile::tempdir().unwrap();
+        let mut ws = Workspace::open(vault.path(), Some(config.path())).unwrap();
+        ws.create_file("Mapas/caverna.mp4", &[7u8; 5000]).unwrap();
+        let got = serve_ranged(
+            Some(&mut ws),
+            "main",
+            "Mapas/caverna.mp4",
+            Some("tauri://localhost"),
+            Some("bytes=0-1"),
+        );
+        assert_eq!(got.status, 206);
+        assert_eq!(got.body.len(), 2);
+        let has = |n: &str, v: &str| got.headers.iter().any(|(k, x)| *k == n && x == v);
+        assert!(has("Content-Range", "bytes 0-1/5000"), "{:?}", got.headers);
+        assert!(has("Accept-Ranges", "bytes"));
+        assert!(has("Content-Type", "video/mp4"));
+        // A web page's view is refused, ranged or not.
+        let page = serve_ranged(
+            Some(&mut ws),
+            "web-1",
+            "Mapas/caverna.mp4",
+            None,
+            Some("bytes=0-1"),
+        );
+        assert_eq!(page.status, 403);
+    }
 }

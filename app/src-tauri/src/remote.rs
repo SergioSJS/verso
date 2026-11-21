@@ -410,7 +410,10 @@ impl Remote {
     }
 
     /// A file of the folder, from the server's `/f/`.
-    fn file(&self, relative: &str) -> Served {
+    /// A file of the server's folder; `range`, a media element's `Range`,
+    /// forwarded closed at one piece (`files::capped_range`), its `206`
+    /// passed back (I3 of 2026-11-21).
+    fn file(&self, relative: &str, range: Option<&str>) -> Served {
         let path: String = relative
             .split('/')
             .map(|p| {
@@ -444,7 +447,11 @@ impl Remote {
             Ok(c) => c,
             Err(e) => return refuse(502, e.message),
         };
-        let response = match client.get(url).bearer_auth(&self.token).send_retrying() {
+        let mut asked = client.get(url).bearer_auth(&self.token);
+        if let Some(r) = range {
+            asked = asked.header("Range", verso_service::files::capped_range(r));
+        }
+        let response = match asked.send_retrying() {
             Ok(r) => r,
             Err(e) => return refuse(502, e.to_string()),
         };
@@ -454,6 +461,8 @@ impl Remote {
             "Content-Type",
             "Content-Security-Policy",
             "X-Content-Type-Options",
+            "Content-Range",
+            "Accept-Ranges",
         ] {
             if let Some(v) = response.headers().get(name).and_then(|v| v.to_str().ok()) {
                 headers.push((name, v.to_owned()));
@@ -1388,6 +1397,7 @@ pub(crate) fn file<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     label: &str,
     relative: &str,
+    range: Option<&str>,
 ) -> Option<Served> {
-    of(app, label).map(|r| r.file(relative))
+    of(app, label).map(|r| r.file(relative, range))
 }

@@ -141,7 +141,7 @@ for (const size of [null, { width: 390, height: 844 }])
         const day = await settled(page);
         // Anoitecer (the scene chip's menu): Escuro, written for everyone.
         const fade = recordFade(page, 1600);
-        await chip(page, "board-scene-bar-daylight");
+        await chip(page, "board-scene-bar-light-dark");
         // It eases in over about a second: values between none and the whole.
         const steps = await fade;
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.light).toBe("dark");
@@ -164,7 +164,7 @@ for (const size of [null, { width: 390, height: 844 }])
         expect(mid, "but still lit").toBeLessThan(far);
         expect(behind, "the wall stops the glow").toBeGreaterThan(far - 6);
         // Penumbra: a little darkness, between the two.
-        await chip(page, "board-scene-bar-dim");
+        await chip(page, "board-scene-bar-light-dim");
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.light).toBe("dim");
         const dim = await settled(page);
         expect(dim, "Penumbra a little").toBeGreaterThan(day + 25);
@@ -173,6 +173,13 @@ for (const size of [null, { width: 390, height: 844 }])
         // The flicker: the lamp's edge changes over time (a few frames a
         // second, no geometry).
         await expect(page.getByTestId("board-scene-light")).toHaveAttribute("data-flicker", "on");
+        // The chip's levels are one choice, the scene's checked (UX 5 and M1
+        // of the real-app test of 2026-11-21).
+        await page.getByTestId("board-scene-bar-scene").click();
+        await expect(page.getByTestId("board-scene-bar-light-dim")).toHaveAttribute("aria-checked", "true");
+        await expect(page.getByTestId("board-scene-bar-light-dark")).toHaveAttribute("aria-checked", "false");
+        await expect(page.getByTestId("board-scene-bar-light-daylight")).toHaveAttribute("aria-checked", "false");
+        await page.keyboard.press("Escape");
         const seen = new Set();
         for (let i = 0; i < 10; i++) {
           seen.add((await pixel(page, 250, 320)).a);
@@ -190,7 +197,7 @@ for (const size of [null, { width: 390, height: 844 }])
         }
         expect(still.size, "no flicker with reduced motion").toBe(1);
         // Amanhecer: Dia again, no darkness.
-        await chip(page, "board-scene-bar-daylight");
+        await chip(page, "board-scene-bar-light-daylight");
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.light).toBeUndefined();
         await expect.poll(() => alpha(page, 700, 350), { timeout: 8000 }).toBe(0);
         info.annotations.push({ type: "light", description: `day ${day} dim ${dim} dark ${dark} lamp ${lamp.a}` });
@@ -200,7 +207,7 @@ for (const size of [null, { width: 390, height: 844 }])
         test("Tremula off in the light's balloon stops its flicker", async ({ app, page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" });
           await openBoard(app, [{ ...LAMP }]);
-          await chip(page, "board-scene-bar-daylight");
+          await chip(page, "board-scene-bar-light-dark");
           await expect(page.getByTestId("board-scene-light")).toHaveAttribute("data-flicker", "on", { timeout: 8000 });
           const b = page.getByTestId("board-rail-light");
           if ((await b.count()) === 0 || !(await b.isVisible())) await page.getByTestId("board-rail-more").click();
@@ -223,7 +230,7 @@ for (const size of [null, { width: 390, height: 844 }])
         test("a flickering scene scrolled off the screen stops the flicker's clock, and starts it again in view (Fable 2026-11-21 board-ui I2)", async ({ app, page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" });
           await openBoard(app, [{ ...LAMP }]);
-          await chip(page, "board-scene-bar-daylight");
+          await chip(page, "board-scene-bar-light-dark");
           const light = page.getByTestId("board-scene-light");
           await expect(light).toHaveAttribute("data-flicker", "on", { timeout: 8000 });
           const back = await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().scrollX);
@@ -238,7 +245,7 @@ for (const size of [null, { width: 390, height: 844 }])
           if (!size) await page.setViewportSize({ width: 1440, height: 900 });
           const lights = Array.from({ length: 30 }, (_, i) => ({ id: `lt-${i}`, x: 60 + (i % 6) * 130, y: 50 + Math.floor(i / 6) * 75, bright: 5, dim: 10, flicker: true }));
           await openBoard(app, lights);
-          await chip(page, "board-scene-bar-daylight");
+          await chip(page, "board-scene-bar-light-dark");
           await settled(page);
           const ms = [];
           for (let i = 0; i < 20; i++) {

@@ -277,6 +277,9 @@ export function SubPop({ id, label, title, testId, popTestId, pressed, menu = fa
     panel.current?.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemradio"], input, select, button')?.focus();
     const away = (e: PointerEvent): void => {
       const t = e.target as Node;
+      // A dialog it opened (Escolher som…) is not "elsewhere": the pop-out
+      // stays for what comes next (UX 9 of the real-app test of 2026-11-21).
+      if ((t as Element).closest?.(".confirm, [role='dialog'], [role='alertdialog']")) return;
       if (!panel.current?.contains(t) && !trig.current?.contains(t)) setOpen(false);
     };
     document.addEventListener("pointerdown", away, true);

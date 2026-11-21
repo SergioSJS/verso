@@ -12,6 +12,7 @@ const pt = {
   pausedThere: (scene: string) => `${scene} está pausada pelo mestre.`,
   pausedThereUnknown: "A cena",
   refused: "A mesa recusou o movimento do token.",
+  notYours: "Esse token não é seu.",
   pausedBanner: "Cena pausada pelo mestre",
   pausedBannerMaster: "Cena pausada: só você move",
   pause: "Pausar a cena",
@@ -51,6 +52,7 @@ const en: typeof pt = {
   pausedThere: (scene) => `${scene} is paused by the game master.`,
   pausedThereUnknown: "The scene",
   refused: "The table refused the token's move.",
+  notYours: "That token is not yours.",
   pausedBanner: "Scene paused by the game master",
   pausedBannerMaster: "Scene paused: only you move",
   pause: "Pause the scene",
@@ -95,6 +97,9 @@ export function refusedMoveLine(why: string, lang: string): string | null {
   const s = moveStrings(lang);
   if (why.startsWith("blocked")) return s.blocked;
   if (why.startsWith("paused")) return s.paused;
+  // The window's own refusal of a drag of another's token (UX 1 of
+  // 2026-11-21: every refusal says one line).
+  if (why.startsWith("not your token")) return s.notYours;
   return null;
 }
 
