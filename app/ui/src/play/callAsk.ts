@@ -11,15 +11,19 @@
 // own question (a bring to the board she is on) is `playLayer.tsx`'s.
 
 import { h, ui } from "../dom";
-import { askLeft, PING } from "../board/ping";
+import { answersNo, askLeft, PING } from "../board/ping";
 import { railStrings } from "../board/railStrings";
 import { LANG } from "../strings";
 
-let open: { el: HTMLElement; timer: number } | null = null;
+/** A field being typed in (never Excalidraw's board/tokenGuard.ts here: the window's chunk stays light). */
+const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+let open: { el: HTMLElement; timer: number; keys?: (e: KeyboardEvent) => void } | null = null;
 
 function close(): void {
   if (!open) return;
   window.clearInterval(open.timer);
+  if (open.keys) window.removeEventListener("keydown", open.keys, true);
   open.el.remove();
   open = null;
 }
@@ -54,12 +58,22 @@ export function askCall(go: () => void): void {
   const left = h("span", "board-bring-left", rs.bringLeft(PING.askMs / 1000));
   left.dataset["testid"] = "table-call-left";
   no.append(left);
+  no.setAttribute("aria-keyshortcuts", "Escape N");
   no.addEventListener("click", () => {
     close();
     ui.status.textContent = rs.bringStayed;
   });
   el.append(said, no);
   document.body.append(el);
+  // Esc or N answers Não, said in the status (M14).
+  ui.status.textContent = rs.askKeys;
+  const keys = (e: KeyboardEvent): void => {
+    if (e.repeat || !answersNo(e, typing(e.target))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    no.click();
+  };
+  window.addEventListener("keydown", keys, true);
   const started = performance.now();
   const timer = window.setInterval(() => {
     const n = askLeft(started, performance.now());
@@ -70,5 +84,5 @@ export function askCall(go: () => void): void {
     close();
     go();
   }, 200);
-  open = { el, timer };
+  open = { el, timer, keys };
 }

@@ -59,7 +59,8 @@ import { useRail } from "./railLayer";
 import { useRailPlay } from "./railPlay";
 import { type NotesActs } from "./railNotes";
 import { railStrings } from "./railStrings";
-import { askLeft, PING } from "./ping";
+import { answersNo, askLeft, PING } from "./ping";
+import { typing } from "./tokenGuard";
 import { type MenuItem } from "./barModel";
 import { TvChrome, tvOf } from "./tvLayer";
 
@@ -205,6 +206,21 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       asking.go();
     }, 200);
     return () => window.clearInterval(t);
+  }, [asking?.started]);
+  // Esc or N answers Não while the question is up, said in the status
+  // (Fable 2026-11-21 board-ui M14).
+  useEffect(() => {
+    if (!asking) return;
+    host.status(rs.askKeys);
+    const keys = (e: KeyboardEvent): void => {
+      if (e.repeat || !answersNo(e, typing(e.target))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setAsking(null);
+      host.status(rs.bringStayed);
+    };
+    window.addEventListener("keydown", keys, true);
+    return () => window.removeEventListener("keydown", keys, true);
   }, [asking?.started]);
   // What a viewer does when the game master brings everyone to `rect`.
   const arrive = (rect: Box, who = ""): void => {
@@ -536,6 +552,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       <button
         type="button"
         title={rs.bringNoTitle}
+        aria-keyshortcuts="Escape N"
         onClick={() => {
           setAsking(null);
           host.status(rs.bringStayed);

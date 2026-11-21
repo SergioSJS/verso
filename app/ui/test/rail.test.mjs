@@ -348,6 +348,20 @@ describe("the ping", () => {
   test("Trazer todos aqui: the game master's view, its middle at the spot", () => {
     assert.deepEqual(p.bringAt({ x: 0, y: 0, width: 400, height: 200 }, { x: 1000, y: 500 }), { x: 800, y: 400, width: 400, height: 200 });
   });
+  test("Esc or N answers Não while a bring's or a call's question is up, said in the status (Fable 2026-11-21 board-ui M14)", () => {
+    const k = (key, more = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, ...more });
+    assert.equal(p.answersNo(k("Escape"), false), true);
+    assert.equal(p.answersNo(k("Escape"), true), true, "Esc even in a field");
+    assert.equal(p.answersNo(k("n"), false), true);
+    assert.equal(p.answersNo(k("N"), false), true);
+    assert.equal(p.answersNo(k("n"), true), false, "N typed in a field is a letter");
+    assert.equal(p.answersNo(k("n", { metaKey: true }), false), false);
+    assert.equal(p.answersNo(k("y"), false), false);
+    // N chooses no mode a player has.
+    for (const mode of ["tokens", "draw", "measure", "notes"]) assert.notEqual(m.MODE_KEYS[mode], "n", mode);
+    for (const lang of ["pt-BR", "en"]) assert.match(railStrings(lang).askKeys, /Esc/);
+    for (const f of ["../src/play/callAsk.ts", "../src/board/tableLayer.tsx"]) assert.match(readFileSync(new URL(f, import.meta.url), "utf8"), /answersNo\(e, typing\(e\.target\)\)/, f);
+  });
   test("a player has five seconds to say Não; counted down in whole seconds", () => {
     assert.equal(p.askLeft(0, 0), 5);
     assert.equal(p.askLeft(0, 100), 5);

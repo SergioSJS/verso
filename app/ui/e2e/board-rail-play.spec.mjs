@@ -125,6 +125,14 @@ test("a call asks her first: Não keeps her view; no answer lands her on her tok
   await expect(ask).toHaveCount(0);
   await page.waitForTimeout(600);
   expect(await app.view()).toEqual(before);
+  // Esc answers Não too, said in the status (Fable 2026-11-21 board-ui M14).
+  await summon(103);
+  await expect(ask).toBeVisible();
+  await expect(page.locator("#status")).toContainText("Esc ou N");
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await page.waitForTimeout(600);
+  expect(await app.view()).toEqual(before);
   // Again, with no answer: after 5 s she is on her token in the Torre, on the board.
   await summon(102);
   await expect(ask).toBeVisible();

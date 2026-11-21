@@ -86,6 +86,15 @@ export function bringAt(view: Box, at: { x: number; y: number }): Box {
   return { x: at.x - view.width / 2, y: at.y - view.height / 2, width: view.width, height: view.height };
 }
 
+/** Whether a key answers Não to a bring's or a call's question (Fable
+ *  2026-11-21 board-ui M14: five seconds is short to reach a button by
+ *  Tab or with a screen reader): Esc anywhere, N outside a field (no
+ *  player's mode has N), never with ⌘, Ctrl or Alt. */
+export function answersNo(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }, inField: boolean): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  return e.key === "Escape" || (!inField && (e.key === "n" || e.key === "N"));
+}
+
 /** The whole seconds a player still has to say Não (5 → 0). */
 export function askLeft(started: number, now: number): number {
   return Math.max(0, Math.ceil((PING.askMs - (now - started)) / 1000));

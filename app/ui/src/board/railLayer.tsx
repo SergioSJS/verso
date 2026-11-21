@@ -66,6 +66,8 @@ type Box = { x: number; y: number; width: number; height: number };
  *  lets a selected token go). */
 function escLetsGo(e: KeyboardEvent, root: HTMLElement): boolean {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return false;
+  // A bring's or a call's question is up: its Esc is Não (M14).
+  if (document.querySelector(".board-bring-ask")) return false;
   const t = e.target;
   if (t === document.body) {
     if (!root.isConnected || root.offsetParent === null) return false;
