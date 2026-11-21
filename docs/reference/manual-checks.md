@@ -2178,3 +2178,14 @@ Built and tested in Docker (the harness in chromium and WebKit at 1920 to 390 px
 4. **Focus mode on the Mac app** (A, unticked): ⌘⇧F is not taken by a menu of the host; the corner button stays above the board's rail and the toasts.
 5. **A UniVerso over plain HTTP in a new browser** (A, unticked): the toast *Conexão sem HTTPS* once, then only the status bar's mark.
 6. **VoiceOver** (A, unticked): the pane's buttons in the title row are read with their names; the focus mode's corner button is *Sair do modo foco (⇧⌘F)*.
+
+## Animated maps: a video map and a scene's weather (lesson 20, ADR 0121 items 9 and 11, 2026-11-21)
+
+Built with unit tests (the window's models and drawing, the core's withheld files and the weather's allowlist, the server's leak canary); the end-to-end `e2e/board-ambience.spec.mjs` is written, not run on the Mac. What only a device or a person shows:
+
+1. **Formats on each platform** (A, unticked): the same short map as MP4 (H.264) and WebM (VP9) on a board — the Mac app (WebKit), an iPhone and an iPad (Safari and the web app), the Windows app (WebView2), the Linux app (WebKitGTK, with and without `gst-plugins-good` and `gst-libav`), Chrome and Firefox: which plays; MP4 should play on all.
+2. **The desktop's copy in memory** (A, unticked): on the Mac and Windows apps a 100 MB video map plays and loops without a gap; past 256 MB the card says it cannot be played here.
+3. **The poster across devices, the server deployed first** (A, unticked): the Mac as the game master paints fog on a video scene; the poster appears beside the video and the fog bar says ready; a player's phone shows the still frame under the fog, never the video; with the fog revealed whole and vision off, the phone plays the video.
+4. **The weather's cost on the phone and VM 107's players** (A, unticked): strong rain, snow and mist on a scene filling the phone's screen: no lag in a pan or a token move; the battery's use over ten minutes not far from the board without weather. The board keeps a frame's cost in the weather canvas's `data-draw-ms`.
+5. **Reduce motion** (A, unticked): macOS, iOS and Windows' own setting stops the video on its first frame and the weather on its still tint, at once.
+6. **VoiceOver** (A, unticked): the scene's settings read *Clima*, *Efeito* and *Intensidade* with their choices; the scene says *Clima de “Cripta”: chuva, forte.*; the video card is read by its name.

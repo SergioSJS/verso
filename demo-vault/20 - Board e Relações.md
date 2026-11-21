@@ -174,6 +174,18 @@ Numa cena com **Visão dos tokens**, a escuridão também esconde: num lugar esc
 5. **A luz de um token** (uma tocha, uma lanterna): no diálogo do token, **Luz que carrega**, a luz forte e a penumbra; ela anda com ele. **Visão no escuro**, no mesmo diálogo: até essa distância o token vê sem luz (nunca além do alcance da visão dele). Um jogador nunca recebe a luz nem a visão no escuro de um token.
 6. **Você vê como o jogador**: o **Modo névoa** ligado mostra a névoa do grupo já com a escuridão; um token escolhido mostra **exatamente** o que o jogador dele vê, iluminado ou não. O que um jogador já viu de dia e ficou escuro continua **explorado** (escurecido): o mapa, nunca um token.
 
+### Mapas animados: vídeo e clima
+
+Uma cena pode **mexer**: o mapa pode ser um **vídeo** (um rio que corre, tochas nas paredes, névoa no pântano) e a cena pode ter **clima** — chuva, neve ou névoa que passa.
+
+1. **Um vídeo como mapa**: arraste um arquivo de vídeo da pasta para o board, como uma figura; ele aparece sozinho, sem moldura, **sem som e em repetição**. Escolha-o e **Fazer uma cena**, como com uma figura. Prefira **MP4 com H.264**, que toca em todo lugar; **WebM** toca no Windows e nos navegadores, no Mac nas versões recentes e no Linux só com os decodificadores do GStreamer.
+2. **Leve**: o vídeo só toca com a janela à vista e o mapa na tela; com **Reduzir movimento** ligado no sistema, fica parado no primeiro quadro.
+3. **Névoa e visão num mapa de vídeo**: um vídeo não pode ser cortado em pedaços como uma figura, então, onde a névoa ou a visão da cena esconde alguma coisa, o jogador **nunca recebe o vídeo** (nem o nome do arquivo). Ele vê um **quadro parado** do vídeo, coberto pela névoa como qualquer mapa. Esse quadro é feito **uma vez pela janela do mestre**, ao lado do vídeo, com o nome *nome*.poster.jpg (*Caverna.mp4* → *Caverna.poster.jpg*); até lá a cena aparece coberta para o jogador. Sem névoa e sem visão, o jogador vê o vídeo mexendo, como o mestre. Quem decide é o servidor.
+4. **Clima**: nos **Ajustes da cena** (o menu do chip da cena), **Clima** tem o **Efeito** — **Nenhum**, **Chuva**, **Neve**, **Névoa que passa** — e a **Intensidade**: **Fraca**, **Média** ou **Forte**. Começa desligado. Todos na cena veem o clima (não é segredo), por cima do mapa e dos tokens, por baixo da grade e da névoa.
+5. **Também leve**: o clima só se mexe com a cena na tela e a janela à vista; com **Reduzir movimento** ou a janela escondida fica só uma **tinta parada** da cor do clima.
+
+> A tocha que tremula é a **Iluminação**, acima; o clima não muda o que cada um vê.
+
 ### Som
 
 A cena tem o **som dela** (uma taverna, vento, uma cripta pingando) e pode ter **fontes de som** postas no mapa (uma cachoeira, uma forja). Quem conduz a mesa (o mestre, o co-mestre; numa pasta deste computador, o dono) escolhe o modo **Som** (a tecla **O**). Cada janela ouve o som **da cena em que está**, a que fica no meio da sua tela: dois jogadores em cenas diferentes ouvem sons diferentes. A música da mesa continua tocando para todos por cima.

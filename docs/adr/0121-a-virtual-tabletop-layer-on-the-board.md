@@ -3145,6 +3145,81 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    (`useFog.tsx`, as `mapPicture.tsx` already was): a solo folder never
    asks and shows no chip. The recommended default, applied as such.
 
+   **As built (a video map, 2026-11-21; the maintainer's request of
+   2026-11-19 and 2026-11-21, *"mapas animados … névoa que se move, luz de
+   tocha tremulando natural, outros efeitos de ambiente"*).** A scene's map
+   may be a **video file** (`mp4`, `m4v`, `webm`, `mov`;
+   `verso_core::video_map`): its card is drawn as the video alone, as a
+   picture card is (`videoCard.tsx`), **muted, looping, inline**, fitted as a
+   picture (`object-fit: contain`, so its poster's tiles lie where it does).
+   *Light*: it plays only while the window is shown, the card is on the
+   screen (an `IntersectionObserver`) and "reduce motion" is off — then its
+   first frame stays, paused (`videoPlay.ts`); a video map is never
+   downloaded whole to be hashed for its anchor (its anchor names no hash)
+   nor sampled for its brightness (a dark map).
+   *Visibility — the server is the judge.* A video cannot be masked a tile
+   at a time, so while its scene **hides anything** from a player (it is
+   among the projection's fogged scenes, `Fogs::scenes`: painted fog that
+   covers a square, or vision on, which starts covered out of sight), or
+   names a players' picture, she is served **neither the video's bytes nor
+   its path**: (1) the projection withholds the map node, as for any picture
+   map, and now **every card naming the same video, and its poster, by
+   file** (`Fogs::withheld_files`, `board_fog_items.rs`); (2) **every file
+   path a table's file is judged on** (`campaign_serve::is_hidden_in`: the
+   file route `/f/`, a link's reader, her device's listing and sync,
+   `sync_read`) refuses the video and its poster to a player of the table —
+   inside the table's root or not, **whatever else releases it** (a released
+   note that links it) — read from the boards' files once per veil of the
+   folder's state (`campaign_videos.rs`, `Veil::videos_with`); only a
+   co-game-master of the board's table is served it; the game master is
+   never judged by a veil. Where the scene hides nothing (no fog covering
+   anything, no vision, no players' picture) the video is served as any
+   card's file and plays for her too.
+   *The poster* `[PROPOSED]` *chosen in the code* (the brief's default):
+   the player is served a **still frame** through the masked tiles of T11b,
+   unchanged: `table_fog_tiles` names the poster as the picture to cut
+   (`table_fog_tiles.rs`, `scene_of`), a picture file **beside the video,
+   `<name>.poster.jpg`** (`Mapas/caverna.mp4` → `Mapas/caverna.poster.jpg`;
+   `video_map::poster_of`, its TypeScript twin `videoMap.ts`), **JPEG at
+   0.9** (every web view encodes it; the longest side at most 8,192 pixels).
+   **The game master's window makes it** when the server says the players
+   need tiles and the poster is not there (`fogMapView.tsx`,
+   `videoPoster.ts`): the video loaded, its first frame drawn on a canvas,
+   written as a new file (never over another; `BoardHost.videoPoster`,
+   `leaves/boardPoster.ts`), then cut and uploaded as any picture map. With
+   no poster yet the scene's map stands *missing* for her — covered, fails
+   closed — and an upload with no picture hash is refused. A replaced video
+   keeps its old poster until the poster is deleted (`[PROPOSED]`: made
+   once). The map-picture guard (`mapPicture.tsx`) is unchanged: it asks
+   the game master to set the video "Does not see" as any map picture; the
+   poster, which nothing links, is kept from the players by the rule above.
+   *The desktop* `[PROPOSED]` *chosen in the code*: its own scheme
+   (`verso://`, `http://verso.localhost`) answers no byte range, which a
+   `<video>` asks; a video is read there once into memory (at most 256 MB)
+   and played from that copy. A server's file route streams with `Range`.
+   *Formats per platform*, as known, **not checked on the devices in this
+   step** (each a row of `manual-checks.md`): **MP4 with H.264** plays in
+   every view Verso runs in (WebKit on macOS and iOS, WebView2 on Windows,
+   Chrome, Firefox, Edge, Safari); **WebM (VP8/VP9)** plays in WebView2,
+   Chrome, Firefox and Edge, in recent WebKit on macOS (Safari 14.1 and
+   later, as WebKit's notes tell), unevenly on iOS (recent versions only),
+   and on Linux's WebKitGTK only with GStreamer's VP8/VP9 decoders
+   (`gst-plugins-good`), where H.264 in turn needs `gst-libav` (or
+   `-bad`/`-ugly`), not always installed. **MP4 with H.264 is the
+   recommended format** (the lesson says so). `mov` is QuickTime: WebKit
+   plays it, other views often not.
+   *Canary* (`tests_board_video.rs`, seen failing with each rule turned off
+   once: the file rule — the video listed to her device and served by the
+   file route through a released note that links it; the withheld files —
+   the projection named the copy card's video): a player of a fogged scene
+   whose released note links its video is served no byte of it nor of its
+   poster on the file route, her listing and her reads hold neither path,
+   the map's answer names neither; the open scene's video beside it is
+   served her; the game master is served all three files and the poster
+   named as the picture to cut. The core's (`board_fog_tests.rs`): every
+   card naming a fogged scene's video, and its poster, is withheld; with
+   nothing hidden none is. No schema change; no contract change.
+
 10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
     unlimited, `angle`; darkvision, item 11); walls stop it.
     `[DECIDED 2026-11-15] Q5` where sight is computed — **(a), on the
@@ -3901,6 +3976,45 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     is left for him to ask; (14) **Iluminação** is also a tool of the
     table's bar beside *Teleporte* (`extraTools`), which goes with that bar
     (ADR 0124 R7).
+
+    **As built (weather, 2026-11-21; the same request: *"névoa que se
+    move … outros efeitos de ambiente"*).** A scene may have **weather**:
+    rain, snow or drifting mist, **light, medium or strong**, off by
+    default, set by who runs the scene in its settings (*Clima*: an effect
+    and its intensity, two fields a keyboard and a screen reader work;
+    `weatherFields.tsx`), written in the scene's record as
+    `verso.scene.weather` `{ kind, strength }` (`weather.ts`). **It is not
+    secret**: a public key of the scene, served to every reader cut to its
+    two keys (`canvas_scene::PUBLIC_WEATHER_KEYS`, both cuts, the core's
+    test), so it reaches the players as any setting of the scene does
+    (the room, the file, the projection) and a screen reader is told it on
+    the scene (*Clima de “Cripta”: chuva, forte.*).
+    *Drawn* (`weatherDraw.ts`, `weatherLayer.tsx`): **one canvas over the
+    map and the tokens, under the grid, the fog and the bars**
+    (`[PROPOSED]` *chosen in the code*: rain falls over the figures as it
+    would; the fog still covers it where she sees nothing), clipped to each
+    scene's box. Each scene's field is a few hundred numbers in typed
+    arrays in the scene's unit square (rain 120/260/520 streaks, snow
+    80/180/360 flakes, mist 3/5/8 clouds by strength), moved in place and
+    drawn as **one path a scene** (rain one stroke, snow one fill) or a
+    handful of copies of one soft sprite (mist) — no gradient nor
+    allocation a frame — at **30 frames a second** (`[PROPOSED]` *chosen in
+    the code*). It moves only while a scene with weather is on the screen,
+    the window is shown and "reduce motion" is off; otherwise **a still tint
+    of the weather's colour** is drawn once for the view and nothing runs.
+    *Measured* (`test/ambience.test.mjs`, Node 24 on the Apple M3 Max, a
+    scene 1,500 device pixels a side, strong): the window's own work a
+    frame — moving the field and building its path — **rain 0.008 ms, snow
+    0.011 ms, mist 0.001 ms** (target under 1 ms). The canvas's own drawing
+    of that path is the browser's and is not in that figure: the board
+    keeps a frame's whole cost in `data-draw-ms` for the end-to-end
+    (`e2e/board-ambience.spec.mjs`, written, not run on the Mac) and the
+    phone's figure is a manual check. Not in the play view nor the player
+    window's other surfaces than the board (`[PROPOSED]`: the board only,
+    for now). No schema change; no contract change; the server first only
+    for the projection's new key (an older server cuts `weather` from what
+    players are served: they see no weather until it is updated).
+    The torch's flicker is item 11's lighting, not this.
 
 12. **Initiative in the Table panel.** `[DECIDED 2026-11-15] Q9` — **much
     simpler than proposed** (the maintainer: *"essa parada de iniciativa ta
@@ -4659,7 +4773,10 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       covers it, 0120"); with it, his additions **procedural hexagonal map
       generation** and **pointcrawl map generators** — three roadmap rows
       (After V1, items 12–14), phase to be decided;
-    - **animated maps**: later (After V1, item 15);
+    - **animated maps**: later (After V1, item 15); **asked for by the
+      maintainer on 2026-11-19 and 2026-11-21** and built on 2026-11-21: a
+      video map (item 9, "As built (a video map)") and a scene's weather
+      (item 11, "As built (weather)");
     - the rest stands as not taken, each needing its own request (his answer
       named only the above): TrueScale, spell-effect animations, auras,
       encounters, kept area templates, game-system presets beyond 0015,
@@ -5411,7 +5528,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first). Built 2026-11-20: T13 (dynamic lighting: lights placed and carried, the scene's darkness, darkvision, a token's sight narrowed to what is lit on the server; item 11's "As built (T13)"; no schema change; the server first).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first). Built 2026-11-20: T13 (dynamic lighting: lights placed and carried, the scene's darkness, darkvision, a token's sight narrowed to what is lit on the server; item 11's "As built (T13)"; no schema change; the server first). Built 2026-11-21: animated maps, the maintainer's request of 2026-11-19 and 2026-11-21 — a scene's map may be a video, never served to a player while its scene hides anything (its poster's masked tiles instead; item 9's "As built (a video map)"), and a scene's weather, rain, snow or mist (item 11's "As built (weather)"); no schema change; the server first (the file rule and the weather's public key).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):

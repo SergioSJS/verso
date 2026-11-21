@@ -174,6 +174,18 @@ In a scene with **Token vision**, darkness hides too: in a dark place each playe
 5. **A token's light** (a torch, a lantern): in the token's dialog, **Light it carries**, its bright and dim light; it goes with the token. **Darkvision**, in the same dialog: within that distance the token sees with no light (never past its sight's range). A player is never sent a token's light or darkvision.
 6. **You see as the player does**: **Fog mode** on shows the party's fog with the darkness; a token picked shows **exactly** what its player sees, lit or not. What a player saw by day and is dark now stays **explored** (dimmed): the map, never a token.
 
+### Animated maps: video and weather
+
+A scene can **move**: its map can be a **video** (a running river, torches on the walls, a misty swamp) and the scene can have **weather** — rain, snow or drifting mist.
+
+1. **A video as the map**: drag a video file of the folder onto the board, as you would a picture; it shows alone, with no frame, **muted and looping**. Pick it and **Make a scene**, as with a picture. Prefer **MP4 with H.264**, which plays everywhere; **WebM** plays on Windows and in browsers, on the Mac in recent versions, and on Linux only with GStreamer's decoders.
+2. **Light**: the video only plays while the window is shown and the map is on the screen; with the system's **Reduce motion** on, it stays still on its first frame.
+3. **Fog and vision on a video map**: a video cannot be cut into pieces as a picture can, so where the scene's fog or vision hides anything, a player **never receives the video** (nor the file's name). She sees a **still frame** of it, covered by the fog as any map is. That frame is made **once by the game master's window**, beside the video, named *name*.poster.jpg (*Cave.mp4* → *Cave.poster.jpg*); until then the scene shows covered to her. With no fog and no vision, she sees the video moving, as the game master does. The server decides.
+4. **Weather**: in the **Scene settings** (the scene chip's menu), **Weather** has the **Effect** — **None**, **Rain**, **Snow**, **Drifting mist** — and the **Intensity**: **Light**, **Medium** or **Strong**. It starts off. Everyone at the scene sees the weather (it is not secret), over the map and the tokens, under the grid and the fog.
+5. **Light too**: the weather only moves while the scene is on the screen and the window is shown; with **Reduce motion** or the window hidden only a **still tint** of its colour stays.
+
+> The flickering torch is **Lighting**, above; the weather does not change what anyone sees.
+
 ### Sound
 
 A scene has **its own sound** (a tavern, wind, a dripping crypt) and can have **sound sources** put on the map (a waterfall, a forge). Whoever runs the table (the game master, the co-game-master; in a folder of this computer, the owner) chooses the **Sound** mode (key **O**). Each window hears the sound **of the scene it is in**, the one in the middle of its view: two players in different scenes hear different sounds. The table's music still plays for everyone over it.
