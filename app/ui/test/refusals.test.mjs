@@ -35,3 +35,9 @@ test("the drag and the eraser say it", () => {
   assert.match(room, /this\.handlers\.refused\?\.\(NOT_YOUR_TOKEN\)/);
   assert.match(room, /this\.handlers\.refused\?\.\(NOT_YOUR_STROKE\)/);
 });
+
+test("a player's window never asks the shares she cannot use (real-app 2026-11-21 M12)", () => {
+  const s = readFileSync(new URL("../src/shares.ts", import.meta.url), "utf8");
+  const load = s.slice(s.indexOf("export async function loadShares"));
+  assert.ok(load.indexOf('a.seat === "player" || a.seat === "visitor"') < load.indexOf("commands.shareList()"), "asked only after the seat is known not a player's");
+});

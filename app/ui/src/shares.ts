@@ -52,6 +52,17 @@ export function mayShare(): boolean {
 
 /** The shares of the window's folder, asked again: the tree's marks follow. */
 export async function loadShares(): Promise<void> {
+  // One the server already says is no game master here (a player at a
+  // table) is never answered the list (403): not asked at all (M12 of the
+  // real-app test of 2026-11-21: a 403 in her console on every load).
+  const a = folderAccess();
+  if (a && (a.seat === "player" || a.seat === "visitor") && !servedHere()) {
+    owner = false;
+    shared.clear();
+    markShared();
+    dispatchEvent(new Event("verso:campaign-status"));
+    return;
+  }
   const r = await commands.shareList();
   owner = r.status === "ok";
   shared.clear();

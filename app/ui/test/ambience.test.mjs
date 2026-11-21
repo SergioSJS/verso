@@ -163,6 +163,17 @@ test("a field is drawn as one path, clipped to its scene", () => {
   assert.equal(still.calls.moveTo, 0);
 });
 
+test("the drifting mist shows on a light map: its clouds at least half opaque (real-app 2026-11-21 M16)", () => {
+  for (const strength of ["light", "medium", "strong"]) {
+    const s = stub();
+    let alpha = 0;
+    Object.defineProperty(s.ctx, "globalAlpha", { set: (v) => (alpha = Math.max(alpha, v)), get: () => alpha });
+    wd.draw(s.ctx, wd.fieldOf({ kind: "mist", strength }), { x: 0, y: 0, w: 1500, h: 1500 }, 2, {});
+    assert.ok(alpha >= 0.5, `${strength}: ${alpha}`);
+  }
+  assert.ok(wd.COUNTS.mist.light >= 4);
+});
+
 test("zoomed into a large scene, only the clouds that meet the screen are drawn; a pan is drawn at once (Fable 2026-11-21 board-ui M13)", () => {
   const f = wd.fieldOf({ kind: "mist", strength: "strong" });
   const all = stub();

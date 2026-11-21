@@ -27,6 +27,8 @@ type Words = {
   pickFolder: string;
   pickEffectDesc: string;
   pickOnceDesc: string;
+  pickOnce: string;
+  pickBy: (author: string) => string;
   play: (name: string) => string;
   pause: string;
   resume: string;
@@ -109,6 +111,8 @@ const pt: Words = {
   pickFolder: "Arquivos de som da pasta",
   pickEffectDesc: "Toca uma vez quando o mestre toca; ligue Repetir para repetir",
   pickOnceDesc: "Toca uma vez como som da cena; ligue Repetir para repetir",
+  pickOnce: "toca uma vez",
+  pickBy: (author) => `de ${author}, domínio público (CC0)`,
   play: (name) => `Tocar “${name}”`,
   pause: "Pausar",
   resume: "Continuar",
@@ -190,6 +194,8 @@ const en: Words = {
   pickFolder: "Sound files of the folder",
   pickEffectDesc: "Plays once when the game master plays it; turn on Loop to repeat it",
   pickOnceDesc: "Plays once as the scene's sound; turn on Loop to repeat it",
+  pickOnce: "plays once",
+  pickBy: (author) => `by ${author}, public domain (CC0)`,
   play: (name) => `Play “${name}”`,
   pause: "Pause",
   resume: "Resume",

@@ -151,11 +151,14 @@ export function pickSound(files: readonly string[], ambiencesOnly = false): Prom
   const own = builtinsFor(ambiencesOnly);
   const choices: Choice<string>[] = [
     ...own.map((s) => ({
-      label: builtinName(s, LANG),
+      // An ambience that does not loop (a wave, a storm) says so in its
+      // name, as the effects' group does (M9 of 2026-11-21).
+      label: s.kind === "ambience" && !s.loop ? `${builtinName(s, LANG)} · ${st.pickOnce}` : builtinName(s, LANG),
       value: builtinSrc(s.id),
       group: `${st.pickOwn} · ${s.kind === "ambience" ? st.pickAmbiences : st.pickEffects}`,
-      // An effect, or an ambience that does not loop (a wave, a storm), plays once.
-      ...(s.kind === "effect" ? { desc: st.pickEffectDesc } : !s.loop ? { desc: st.pickOnceDesc } : {}),
+      // An effect, or an ambience that does not loop, plays once; each says
+      // its author (the credits point here, M10 of 2026-11-21).
+      desc: [s.kind === "effect" ? st.pickEffectDesc : !s.loop ? st.pickOnceDesc : "", st.pickBy(s.by)].filter(Boolean).join(" · "),
     })),
     ...files.map((f) => ({ label: trackName(f), value: f, desc: f, group: st.pickFolder })),
   ];

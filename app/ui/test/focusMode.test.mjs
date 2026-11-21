@@ -23,3 +23,10 @@ test("a failure from before focus mode is not raised when it begins", () => {
   // The failures that reach the line: the core's and the window's own (errors.ts).
   assert.match(read("src/errors.ts"), /dispatchEvent\(new CustomEvent\("verso:failed"/);
 });
+
+test("its notice names the keys inside the sentence, never as its first word in brackets (real-app 2026-11-21 M11)", () => {
+  const s = read("src/strings.ts");
+  assert.match(s, /focusModeOnSay: "A faixa lateral, a lista, as abas e a barra de status saíram\. As teclas \{keys\},/);
+  assert.match(s, /focusModeOnSay: "The ribbon, the file list, the tabs and the status bar left\. The keys \{keys\},/);
+  assert.doesNotMatch(read("src/focusMode.ts"), /withKeys\("", keyOf\("focus-mode"\)\)/);
+});
