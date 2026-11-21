@@ -134,6 +134,9 @@ for (const size of [null, { width: 390, height: 844 }])
         await expect(page.getByTestId("board-light-picked")).toBeVisible();
         // Its radii set: bright 5 ft, dim 10 ft (100 board units).
         await page.getByTestId("board-light-bright").fill("5");
+        // Written before the next field: the balloon is drawn again from the
+        // light changed, and a fill into the field it replaced was lost.
+        await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.lights?.[0]?.bright).toBe(5);
         await page.getByTestId("board-light-dim").fill("10");
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.lights?.[0]?.dim).toBe(10);
         // Drawn for him: the amber disc where it stands.
