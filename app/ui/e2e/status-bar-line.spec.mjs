@@ -34,8 +34,8 @@ test("the status bar stays one line from 1100 to 1320 px, a long status and ever
       const status = document.getElementById("status").getBoundingClientRect();
       return { h: r.height, right: r.right, kids, status: { w: status.width, h: status.height } };
     });
-    // One line of 24 px (the maintainer, 2026-11-20).
-    expect(m.h, `the bar at ${width} px`).toBeLessThanOrEqual(25.5);
+    // One line of 26 px, 24 inside its hairline (the maintainer, 2026-11-20).
+    expect(m.h, `the bar at ${width} px`).toBeLessThanOrEqual(26.5);
     for (const k of m.kids) {
       expect(k.h, `${k.name} at ${width} px is one line`).toBeLessThanOrEqual(24);
       expect(k.right, `${k.name} at ${width} px inside the bar`).toBeLessThanOrEqual(m.right + 1);
@@ -67,7 +67,7 @@ test("the status bar's items give way by priority: the keys' hints, then the cou
   await page.evaluate(() => document.body.classList.remove("no-right"));
   expect(await shown("#words")).toBe(false);
   expect(await shown("#keys-commands")).toBe(false);
-  expect(await page.locator(".status-bar").evaluate((b) => b.getBoundingClientRect().height)).toBeLessThanOrEqual(25.5);
+  expect(await page.locator(".status-bar").evaluate((b) => b.getBoundingClientRect().height)).toBeLessThanOrEqual(26.5);
   await expect(page.locator("#toggle-side")).toBeVisible();
   await expect(page.locator("#toggle-right")).toBeVisible();
 });

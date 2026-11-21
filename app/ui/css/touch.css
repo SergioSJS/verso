@@ -155,7 +155,7 @@ html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom:
    phone (max-width 760px, or a short landscape screen) nor the desktop
    (a fine pointer) is matched: test/tabletBar.test.mjs. */
 @media (pointer: coarse) and (min-width: 761px) and (min-height: 501px) {
-  .status-bar { padding-bottom: max(4px, calc(env(safe-area-inset-bottom) - 14px)); height: auto; min-height: calc(24px + max(4px, calc(env(safe-area-inset-bottom) - 14px))); }
+  .status-bar { padding-bottom: max(4px, calc(env(safe-area-inset-bottom) - 14px)); height: auto; min-height: calc(26px + max(4px, calc(env(safe-area-inset-bottom) - 14px))); }
   .status-bar :is(#toggle-side, #toggle-right, #report-bug, #keys-commands, .bar-toggle, .notify-bell-bar) { min-width: 24px; min-height: 24px; }
 }
 @media (pointer: coarse) and (hover: none) and (min-width: 761px) and (min-height: 501px) {
