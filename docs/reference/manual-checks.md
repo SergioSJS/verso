@@ -2146,3 +2146,13 @@ Built and tested in Docker (the harness in chromium and WebKit at the desktop an
 2. **A table across devices, the server deployed first** (A, unticked): the game master makes a scene dark and moves a torch; a player's phone and her TV show only what her token sees lit, the floor going dark as the torch leaves it.
 3. **The rail's Iluminação on the phone** (A, unticked): behind the bar's ⋯ (seven modes and ⋯ at 390 px); the balloon's number fields take the phone's decimal keyboard.
 4. **VoiceOver** (A, unticked): the level's three buttons are read with their names and pressed state; *Luz posta em Cripta.* and *Cripta: escuro.* are said.
+
+## The map lock, no fade with W A S D, a reader's Desenho, no cap on walls (ADR 0124's forks, 0121 Q19, 2026-11-20)
+
+Built and tested in Docker (the harness in chromium and WebKit at the desktop and at 390 × 844; a real `verso serve` with a reader); what only a device or a person shows:
+
+1. **The server first** (A, unticked): `board-teleport`'s place is now `[x, y, width, height]`; deploy the server before the apps, then a far teleport lands a player's window on her token.
+2. **Two devices, two modes** (A, unticked): the game master in Desenho on the Mac while a player moves her token on the phone; nothing is locked for her. He unlocks a map, drags it, and the player's phone shows the scene moved with it.
+3. **A reader's Desenho on the phone** (A, unticked): the pen, the marker and the eraser in the row above the bar; her strokes with a finger; a stroke of another player stays under her eraser.
+4. **A step's sight on the phone and VM 107** (A, unticked): W A S D and the arrows at a table; the sight lands with the server's answer, never a fade behind the token.
+5. **A map of more than 10,000 walls on the phone** (A, unticked): how slow it is, to tell whether the warning's figure is right.

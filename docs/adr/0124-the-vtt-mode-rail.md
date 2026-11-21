@@ -400,7 +400,9 @@ phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
 2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2), **R3**, **R4**, **R8** and **R5**;
 then **R6** and **R7** (Jogar deleted, the rail always on, the switch gone, the
 player window on the board) and the **one header line** (the maintainer's
-request of 2026-11-20); R9 not built. See *As built* at the end.
+request of 2026-11-20); R9 not built. The three forks the port found are
+decided (2026-11-20) and built: the map lock, no fade with W A S D, a
+reader's strokes. See *As built* at the end.
 
 **Forks, his to answer** (recommendation in brackets):
 
@@ -425,7 +427,7 @@ request of 2026-11-20); R9 not built. See *As built* at the end.
 2. **Juntar** `[DECIDED 2026-11-19]`: yes, one *Trazer todos aqui*. Each player's window shows a prompt she may answer *Não* within 5 s; with no answer in 5 s it is *yes* and her view moves. The TV window (`/v/`) gets no prompt and always follows.
 3. **Ambiente** `[DECIDED 2026-11-19]`: yes, in V1, but built last (after R1–R8).
 4. **Ouvir** `[DECIDED 2026-11-19]`: each window hears its own scene's sound.
-5. **Travar** `[DECIDED 2026-11-19]`: yes, in Desenho tokens and a scene's map are untouchable.
+5. **Travar** `[DECIDED 2026-11-19]`: yes, in Desenho tokens and a scene's map are untouchable. (Amended `[DECIDED 2026-11-20]`: it holds only inside that person's own window — a mode locks nothing for anyone else — and a scene's map is locked by the game master's own switch per scene, *Travar mapa* / *Destravar mapa*; see the forks found by the port.)
 6. **Fontes** `[DECIDED 2026-11-19]`: positional sound sources come together with item 3 (built last, with the Ambiente channel), not after T13.
 7. **Ping** `[DECIDED 2026-11-19]`: yes, a plain ping for everyone, HIGH priority.
 
@@ -757,27 +759,123 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   player's phone no longer shows *Você só lê esta pasta* over the board;
   the map's *picture still seen* chip stands in the notes' stack at the top
   (at the foot it lay over the fog editor's question).
-- **Forks found by the port** `[OPEN]` (his to answer; the first two
-  tests wait as `test.fixme`):
-  1. *A1 against Travar*: 0121's A1 (2026-11-19) lets who runs the scene
-     move and resize its map on purpose (a selected map dragged); answer 5
-     (*Travar*) makes the map untouchable in Desenho, and on the rail no
-     mode moves it. In which mode is the map moved, if any?
-     (`board-scene.spec` *who runs the scene drags its map on purpose*,
-     `board-grid-align.spec` *the map card resized by its handle*.)
-  2. *The sight and a token's step*: Jogar glided a token and faded its
-     sight in with the glide; the board sets a token down at once, but the
-     sight still fades over a glide's time (about 160 ms behind). Glide the
-     board's tokens, or drop the fade where nothing glides?
-     (`board-camera.spec` *a key step in solo play with Modo névoa*.)
-  3. *A reader's strokes*: 0121 T10c lets one who only sees the board
-     draw inside a scene whose *Jogadores podem anotar aqui* is on; item 7
-     (`[PROPOSED]`, built with R1) gives her Tokens, Medir and Notas, no
-     Desenho, so on the always-on rail she can place annotation cards but
-     no longer draw. Keep item 7, or give her Desenho inside such a scene?
-     (The server still judges her strokes as T10c says;
-     `e2e-server/board-annotations.spec` puts her stroke on her board
-     directly.)
+- **Forks found by the port** `[DECIDED 2026-11-20]` (the maintainer's
+  answers of 2026-11-20; the three waiting `test.fixme` run now):
+  1. *A1 against Travar*: **the map lock is the game master's explicit
+     switch per scene**, *Travar mapa* / *Destravar mapa*, in the scene
+     chip's menu and the scene's settings, **locked by default**. Unlocked,
+     he drags or resizes the scene's map card and everything of the scene
+     follows (the grid with its `sizeY` and turn, tokens, walls, doors,
+     fog, teleport points, areas, lights); locked, nobody moves or resizes
+     it. **Modes are per person and per window**: one player in Desenho
+     while another moves tokens; a mode never locks anything for anyone
+     else, and answer 5 (*Desenho locks tokens and the map*) holds only
+     inside that person's own window.
+  2. *The sight and a token's step*: **no fade and no glide**: a token's
+     sight (and the fog it reveals, and lighting) is drawn at once when the
+     token is dropped, or at each cell stepped by the keys. **W A S D**
+     move a selected token one cell exactly as the arrows do (judged:
+     walls, doors, stairs, the pause; undone by ⌘Z), in Tokens mode;
+     Desenho keeps Excalidraw's own letters.
+  3. *A reader's strokes*: **yes**. One who only sees the board gets a
+     reduced Desenho — a pen, a marker and the eraser of her own strokes,
+     nothing else — where a scene lets the players annotate (0121 T10c;
+     the server already judges her annotations). The rail's order is the
+     same for every seat, Desenho dimmed with its reason where she may not
+     draw.
+- **As built (the answers of 2026-11-20, `feat/after-beta3`).** What the
+  code chose where the answers were silent is `[PROPOSED]`.
+  - *The map lock* (`mapLock.ts`, `useMapFollow.ts`, `tokenGuard.ts`,
+    `pressHit.ts mapFree`): kept in the scene's record, `verso.scene.mapLock:
+    "off"` while unlocked (absent is locked, as `annotate`'s absent is on),
+    so it is the board's state, the same in every window, and one ⌘Z takes
+    a switch back. Unlocked, the map moves **in Desenho** `[PROPOSED]`
+    (where the board's cards are pressed; Tokens mode pans), by who runs
+    the scene (the game master, a co-game-master, the folder's owner): a
+    first press selects it alone with Excalidraw's handles, a press on it
+    then selected drags it, a handle resizes it, and the follow writes in
+    the drag's own step (`sceneFollow.ts`; the scene's **lights** are
+    carried now too). An imported map (`verso.map`), which Excalidraw also
+    locks, is unlocked there with the switch and locked again with it.
+    The map card's own menu item *Mover ou redimensionar o mapa* (one
+    drag, then locked again) became the same switch. The switch reaches
+    the menu of a scene that has a map, for who runs it; a player's chip
+    has none. **Not served** to a player (`canvas_scene`'s allowlist leaves
+    it out; a Rust canary, `the_map_lock_is_never_served`): she never moves
+    a map, which the room already refuses, so the server judges nothing
+    new and **no server deploy** is needed for it. Tests:
+    `e2e/board-rail-top.spec.mjs` (the chip's switch and *Mapa travado* in
+    the settings write the scene), `e2e/board-scene.spec.mjs` (unlocked:
+    dragged, its grid and anchor follow; locked: selected and dragged, it
+    stays, no handles), `e2e/board-grid-align.spec.mjs` (unlocked: resized
+    by its handle, the grid on the map's lines), `test/mapGuard.test.mjs`,
+    `test/sceneFollow.test.mjs` (lights).
+  - *The audit of modes*: no window's mode reaches another. The mode is the
+    window's own (`railState.ts`; written on its Excalidraw root for its CSS
+    and its key judge, remembered for the game master in this browser);
+    presence carries the pointer, the ruler, a bring, a ping and the
+    selection, never a mode; no element's `locked` is written by a mode.
+    Desenho's *Travar* of tokens is the window's own guard (`view.tsx`,
+    `useTokenGuard({ runs: false })`).
+  - *No fade* (`visionDraw.ts drawMask`, `useVision.tsx`): the 140 ms fade
+    between two pictures of sight is gone, and so is its frame loop; the
+    token's view and the players' fog are asked at once for one change, and
+    `[PROPOSED]` while changes keep coming (a drag's live places, a key
+    held) once they stop for 300 ms (30 ms in solo play), never per pointer
+    move. At a table the sight is the server's answer, so it lands when the
+    answer does. Lighting and the fog's reveal had no delay of their own.
+    Test: `e2e/board-camera.spec.mjs` *a key step in solo play with Modo
+    névoa* (the sight never ahead of the token, never a glide behind),
+    `test/sightEdge.test.mjs`.
+  - *W A S D* (`railModel.ts stepKey`, `STEP_LETTERS`; `useMoves.ts`): they
+    had stepped a selected token since T10; now they step it as the arrows
+    in every mode but Desenho, whose letters reach Excalidraw (D its
+    diamond); the arrows step it in Desenho too (free there, as before). A
+    hex grid's slanted neighbours **Q E Z** pass in Tokens mode as well
+    (the rail had kept them from the token); **C** stays the sheet
+    (decided 2026-11-19), so on a hex grid the south-east neighbour is S or
+    D with Shift `[PROPOSED]`. The letters collide with no mode's, the
+    ping's, Meu token's nor the sheet's (`test/rail.test.mjs`). Test:
+    `e2e/board-token-moves.spec.mjs` (W A S D in Tokens; D in Desenho is
+    Excalidraw's diamond and the token stays; an arrow still steps).
+  - *A reader's Desenho* (`railModel.ts READER_TOOLS`, `drawKey`;
+    `railLayer.tsx`; `rail.css`; `boardRoom.ts`): her rail is a player's,
+    Tokens · Desenho · Medir · Notas; Desenho dimmed with *Nenhuma cena aqui
+    deixa os jogadores anotarem* where no scene does, and a window in a mode
+    that becomes dimmed goes back to Tokens `[PROPOSED]`. In it Excalidraw's
+    toolbar and its shape panel are hidden and her sub-rail holds **Caneta**
+    (a thin stroke), **Marcador** `[PROPOSED]` (a free stroke 4 wide at 40 %
+    opacity: Excalidraw has no highlighter) and **Borracha**; any other of
+    Excalidraw's tools (its Esc's selection tool, a letter) is taken back to
+    the one she chose, and her letters, Delete and Backspace reach no
+    Excalidraw tool. *Her own strokes* `[PROPOSED]`: her window does not
+    send the deletion of an annotation it did not put itself (the room's
+    version comes back on her board), so her eraser takes only what she
+    drew from this window; the server's rule is unchanged (T10c: the
+    players' annotations are free among the players, and the author it
+    stamps is never served, so a window cannot tell hers after a reload —
+    a server-judged "only her own" would be a server change, his to ask).
+    Tests: `e2e/board-annotations.spec.mjs` (desktop and 390 × 844, the
+    painted tools, her pen's stroke in the room),
+    `e2e-server/board-annotations.spec.mjs` (against a real server: her
+    pen's stroke held by the game master with her as its author, nothing
+    outside the scene, another reader's stroke kept, hers erased, the
+    switch off dims her Desenho), `test/rail.test.mjs`.
+  - *The merge's loose ends*: `board-teleport`'s rectangle is sent as
+    `[x, y, width, height]`, as the contract documents `TableSummon.rect`
+    (`board_far.rs`; its corners before), and the window's conversion is
+    gone — **deploy the server first**: an old server's corners would be
+    read as a size. Teleport points draw **under the tokens**: the scene's
+    canvas lies over the cards, so the points keep off each drawn token's
+    round face (the tokens a window draws: no hidden one in a window that
+    does not run the table); tested on the painted token's very middle at
+    its landing (`e2e/board-teleport-far.spec.mjs`). Removed as dead:
+    `useVision`'s `board-play-vision-said` (Jogar's) and `useMapGuard`'s
+    question on opening Jogar on a scene. A phone at a low zoom, a token
+    near the left edge with its plate wider than it: its two columns of
+    buttons were pushed to one place; the outer one now goes a button
+    further, else to the other side (`panelPlace.ts`,
+    `test/tokenHud.test.mjs`, `e2e/board-hud-crowd.spec.mjs`).
 - **One header line** `[DECIDED 2026-11-20]` (the maintainer: two rows above
   the canvas waste the screen, *"muito espaço, pouca utilidade na tela,
   quando redimensionar a tela"*): off a phone the top bar is part of the

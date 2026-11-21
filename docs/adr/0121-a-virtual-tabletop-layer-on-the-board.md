@@ -2240,7 +2240,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    **before** it is read, with the size and the limit in the message; and
    **4,000 wall segments**, the scene's own bound (Q19), refused with a message
    rather than cut, because a cut wall is a gap a player's token walks
-   through. Not measured: the phone and VM 107 (`docs/reference/manual-checks.md`);
+   through. (Superseded `[DECIDED 2026-11-20]`: Q19 caps no walls; a file of
+   more than 10,000 is imported whole, with the warning that it may be slow
+   on a phone.) Not measured: the phone and VM 107 (`docs/reference/manual-checks.md`);
    a phone's WebView may hold less than Node does, which is why the bound is
    a number to lower if the phone says so.
 
@@ -2291,7 +2293,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    game master shows it once; (4) the box is offered to the game master at a
    table only (a player's import is not given a way to hide, since only the
    game master changes access, and T10 has not given players creation);
-   (5) **more than 4,000 segments are refused**, not cut; (6) lights are
+   (5) ~~more than 4,000 segments are refused~~ (none is, since 2026-11-20: a warning past 10,000), never cut; (6) lights are
    counted, dropped and said, as offered; (7) `objects_line_of_sight` is
    imported as walls of the usual kind (`sight+light`) like `line_of_sight`;
    the difference between an object's outline and a wall is for the move rule
@@ -3888,9 +3890,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     its vision's cone and never passes its range; (7) a light outside its
     scene, or one it cannot read, lights nothing; (8) lighting acts only in
     a scene with vision; (9) **no bound on lights** (the maintainer,
-    2026-11-20: Verso caps neither walls nor lights; Q19's 4,000 walls
-    stays as decided until he says otherwise — the measure above runs
-    20,000); (10) a new light is a torch, 4 and 8 cells in the grid's units
+    2026-11-20: Verso caps neither walls nor lights; Q19's 4,000 walls,
+    kept until he said otherwise, went the same day: no cap, a warning past
+    10,000 — the measure above runs 20,000); (10) a new light is a torch, 4 and 8 cells in the grid's units
     (200 and 400 board units with no grid); (11) his drawing of a light's
     radii is not cut by walls (his token view shows the true lit sight);
     (12) Q16 (*a lit outline implies its source*) is built as the item
@@ -4537,7 +4539,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
 
 15. **Bounds** (0083; I7). `[DECIDED 2026-11-15] Q19` — **(a), the figures
     as a starting point, measured before they are fixed** (the maintainer:
-    *"A"*): per scene at most 4,000 wall segments, 300 tokens, a fog outline
+    *"A"*): per scene ~~at most 4,000 wall segments~~ (`[DECIDED
+    2026-11-20]` the maintainer: **no limit on walls**; past about 10,000 a
+    warning, *Este mapa tem N paredes; pode ficar lento no celular*, in the
+    walls editor's foot line and the Universal VTT import's dialog,
+    `walls.ts WALLS_WARN`; the server never capped them), 300 tokens, a fog outline
     of 20,000 vertices after merging; at most 16 scenes per board; sight
     computed at most 5 times a second per account (through `pace.rs`);
     explored state at most 512 × 512 cells per scene; a fogged JPEG or WebP
@@ -5125,7 +5131,10 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       hear `board-teleport` with the call's payload (`TableSummon`: the
       board, the scene, her box): they open that board on its scene, the
       camera on her token (`hearTeleport`, `play/where.ts`). **No contract
-      change**; a new event.
+      change**; a new event. (2026-11-20: her box is sent as `[x, y, width,
+      height]`, as the contract documents `TableSummon.rect`; it had been
+      sent as its corners and turned round in the window — deploy the
+      server first.)
     - *Never a token lost* `[PROPOSED]`: the order alone keeps it (given
       before let go); a crash between leaves it on both boards. Each far
       teleport of the folder first sweeps the rows older than 30 s
