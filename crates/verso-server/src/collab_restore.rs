@@ -112,9 +112,14 @@ pub fn board_entries(
     key: &str,
     path: &str,
 ) -> Option<crate::board_sight::Entries> {
-    use yrs::{Map, types::ToJson};
     let room = server.rooms.get(key, path)?;
     let r = lock(&room);
+    entries_of_room(&r)
+}
+
+/// [`board_entries`] of a room already held; `None` when it is no board's.
+pub fn entries_of_room(r: &Room) -> Option<crate::board_sight::Entries> {
+    use yrs::{Map, types::ToJson};
     if r.kind != Kind::Board {
         return None;
     }

@@ -427,3 +427,62 @@ fn the_far_board_is_given_the_token_by_its_file_or_its_room_and_a_busy_room_give
         assert!(r.waiting());
     });
 }
+
+/// Fable 2026-11-21 server I2: a delivery that fails drops its row at once
+/// (a later sweep never reads the row as a teleport made); a far board
+/// that already holds a card of the token's id (a board made as a copy of
+/// this one) is never written over, and the token stays; a row older than
+/// [`REPLAY_MOST_S`] is let go, never replayed.
+#[test]
+fn a_failed_delivery_leaves_no_row_a_copied_card_is_never_replaced_and_an_old_row_is_not_replayed()
+{
+    crate::tests::block_on(async {
+        // The far board's room busy: nothing given, and no row left.
+        let (mut m, key) = boards(true, false).await;
+        let joined = m
+            .owner
+            .call("collab_join", json!({ "path": "B.canvas" }))
+            .await;
+        assert!(joined.get("ok").is_some(), "{joined}");
+        let s = std::sync::Arc::clone(&m.r.server);
+        let room = s.rooms.get(&key, "B.canvas").expect("B's room");
+        let e = element_of(&token_card(0));
+        let g = going(&key, &m);
+        {
+            let held = room.lock().unwrap();
+            assert!(!deliver(&s, &g, ("t-x", &e)));
+            drop(held);
+        }
+        assert_eq!(
+            s.db.far_moves_due(&m.id, i64::MAX).unwrap().len(),
+            0,
+            "a failed delivery's row"
+        );
+
+        // B made as a copy of A: it holds its own card of the same id.
+        let (mut m, key) = boards(true, true).await;
+        let s = std::sync::Arc::clone(&m.r.server);
+        let mut theirs = token_card(0);
+        theirs["x"] = json!(500);
+        theirs["verso"]["token"]["name"] = json!("Outro");
+        assert!(!deliver(
+            &s,
+            &going(&key, &m),
+            ("t-x", &element_of(&theirs))
+        ));
+        let b = read(&mut m.owner, "B.canvas").await;
+        assert_eq!(card(&b, "t-x").expect("B's own card")["x"], json!(70));
+        assert_eq!(due(&m), 0);
+
+        // An old row, on neither file: let go, not given again.
+        let (mut m, key) = boards(false, false).await;
+        let s = &m.r.server;
+        assert!(
+            s.db.far_move_put(&m.id, &row(crate::db::now() - REPLAY_MOST_S - 5))
+                .unwrap()
+        );
+        sweep(s, &key, &m.id);
+        assert!(card(&read(&mut m.owner, "B.canvas").await, "t-x").is_none());
+        assert_eq!(due(&m), 0);
+    });
+}
