@@ -421,7 +421,9 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       {maker}
       </>
     ) : null;
-  const auraEl = auraOpen ? elements.find((e) => e.id === auraOpen && !e.isDeleted) : undefined;
+  // The board's element as it is now (the auras just applied, reopened at
+  // once, before this layer's elements caught up), as `panelFor` reads it.
+  const auraEl = auraOpen ? ((api.current?.getSceneElements().find((e) => e.id === auraOpen && !e.isDeleted) as unknown as El | undefined) ?? elements.find((e) => e.id === auraOpen && !e.isDeleted)) : undefined;
   const auraToken = auraEl ? tokenOf(nodeData(auraEl)) : null;
   const auraName = auraOpen ? labels.own.get(auraOpen) || ts.hiddenToken : "";
   const auraDialog =
