@@ -112,7 +112,7 @@ export type ScreenBox = { x: number; y: number; w: number; h: number };
 
 /** The field drawn in `box` (device pixels; `px` device pixels a screen
  *  pixel), clipped to it; `cloud` is the soft sprite mist is made of. */
-export function draw(ctx: Ctx, f: Field, box: ScreenBox, px: number, cloud: CanvasImageSource | null): void {
+export function draw(ctx: Ctx, f: Field, box: ScreenBox, px: number, cloud: CanvasImageSource | null, view: { w: number; h: number } | null = null): void {
   const [r, g, b] = COLOUR[f.kind];
   const n = f.x.length;
   ctx.save();
@@ -156,7 +156,12 @@ export function draw(ctx: Ctx, f: Field, box: ScreenBox, px: number, cloud: Canv
     const ch = Math.max(box.h * 0.35, cw * 0.4);
     ctx.globalAlpha = f.strength === "strong" ? 0.5 : f.strength === "medium" ? 0.4 : 0.3;
     for (let i = 0; i < n; i++) {
-      ctx.drawImage(cloud, box.x + f.x[i]! * box.w - cw / 2, box.y + f.y[i]! * box.h - ch / 2, cw, ch);
+      const x = box.x + f.x[i]! * box.w - cw / 2;
+      const y = box.y + f.y[i]! * box.h - ch / 2;
+      // Zoomed into a large scene a cloud is wider than the screen: only
+      // those that meet it are drawn (Fable 2026-11-21 board-ui M13).
+      if (view && (x + cw <= 0 || y + ch <= 0 || x >= view.w || y >= view.h)) continue;
+      ctx.drawImage(cloud, x, y, cw, ch);
     }
     ctx.globalAlpha = 1;
   }

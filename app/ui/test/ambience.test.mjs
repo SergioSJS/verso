@@ -184,6 +184,19 @@ test("a field is drawn as one path, clipped to its scene", () => {
   assert.equal(still.calls.moveTo, 0);
 });
 
+test("zoomed into a large scene, only the clouds that meet the screen are drawn; a pan is drawn at once (Fable 2026-11-21 board-ui M13)", () => {
+  const f = wd.fieldOf({ kind: "mist", strength: "strong" });
+  const all = stub();
+  wd.draw(all.ctx, f, { x: 0, y: 0, w: 1500, h: 1500 }, 2, {});
+  assert.equal(all.calls.drawImage, f.x.length, "the whole scene on the screen: every cloud");
+  const zoomed = stub();
+  // The scene 20 screens wide, the screen at its top-left corner.
+  wd.draw(zoomed.ctx, f, { x: 0, y: 0, w: 30000, h: 30000 }, 2, {}, { w: 1500, h: 1000 });
+  assert.ok(zoomed.calls.drawImage < f.x.length, `${zoomed.calls.drawImage} of ${f.x.length}`);
+  const src = readFileSync(new URL("../src/board/weatherLayer.tsx", import.meta.url), "utf8");
+  assert.match(src, /if \(frame\) \{\n\s+paint\(0\);\n\s+return;/, "a view change paints at once while the loop runs");
+});
+
 test("a scene off the screen is not drawn", () => {
   const v = { scrollX: 0, scrollY: 0, zoom: 1, width: 800, height: 600 };
   assert.equal(wd.onScreen({ x: 900, y: 0, width: 100, height: 100 }, v, 2), null);

@@ -103,7 +103,7 @@ export function WeatherCanvas({ scenes, live, watch }: Deps): JSX.Element | null
           continue;
         }
         step(held.f, dt);
-        draw(ctx, held.f, box, dpr, held.f.kind === "mist" ? cloud() : null);
+        draw(ctx, held.f, box, dpr, held.f.kind === "mist" ? cloud() : null, { w, h });
         moving = true;
       }
       // The cost of a frame, kept for a test (`data-draw-ms`, the mean of the last ones).
@@ -131,7 +131,12 @@ export function WeatherCanvas({ scenes, live, watch }: Deps): JSX.Element | null
     // A change of the view or of the window: drawn again, and moving again
     // when something on the screen moves.
     const again = (): void => {
-      if (frame) return;
+      // Running: drawn at once where the view is now, not a tick behind
+      // (Fable 2026-11-21 board-ui M13: the weather's edge trailed a pan).
+      if (frame) {
+        paint(0);
+        return;
+      }
       if (paint(0)) {
         last = performance.now();
         frame = window.requestAnimationFrame(tick);
