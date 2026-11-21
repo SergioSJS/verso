@@ -191,6 +191,13 @@ impl Named {
     /// drawing's stamp.
     fn hash(&self, ws: &mut verso_core::Workspace) -> Result<String, verso_core::CoreError> {
         match self {
+            // A video map's poster not made yet: no hash, so no tiles are
+            // ready (fails closed) and the game master's window makes it.
+            Self::Picture(p)
+                if verso_core::video_map::may_be_withheld(p) && ws.file_len(p).is_none() =>
+            {
+                Ok(String::new())
+            }
             Self::Picture(p) => ws.picture_hash(p),
             Self::Drawing(stamp) => Ok(stamp.clone()),
         }
@@ -239,7 +246,18 @@ fn scene_of(
         .get(verso_core::board_fog::PLAYERS)
         .and_then(Value::as_str)
         .filter(|p| !p.is_empty());
-    let picture = players.unwrap_or(file).to_owned();
+    // A video map is served a player as its poster's tiles: one still frame,
+    // a picture beside the video (item 9, "As built (a video map)").
+    let picture = players.map_or_else(
+        || {
+            if verso_core::video_map::is_video(file) {
+                verso_core::video_map::poster_of(file)
+            } else {
+                file.to_owned()
+            }
+        },
+        str::to_owned,
+    );
     let p = place_of(&map.1)?;
     let r = rect_of(p);
     let fogs = Fogs::of_seen(els.iter().map(|(id, v)| (id.as_str(), v)), eyes);
@@ -697,7 +715,7 @@ fn put(
         up.hash.clone(),
     );
     let kept = server.service.with_key(&place.key, move |ws| {
-        if src.hash(ws)? != hash {
+        if hash.is_empty() || src.hash(ws)? != hash {
             return Ok(Err(match src {
                 Named::Picture(_) => "the picture changed since it was cut: cut it again",
                 Named::Drawing(_) => "the drawing changed since it was cut: cut it again",

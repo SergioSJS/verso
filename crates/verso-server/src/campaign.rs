@@ -121,6 +121,11 @@ pub struct Veil {
     /// count (`campaign_serve::opened`). A change of the folder's files
     /// makes the veil again, and this with it.
     opens: Arc<Mutex<HashMap<String, Arc<HashSet<String>>>>>,
+    /// The video maps of scenes that hide anything, and their posters, by
+    /// key, each with the boards that name it so (ADR 0121 item 9, "As
+    /// built (a video map)"; `campaign_videos`): read from the files once
+    /// per veil of the folder's state, shared by every viewer's view of it.
+    videos: Arc<OnceLock<HashMap<String, Vec<String>>>>,
     viewer: Viewer,
     /// Whether the players of the folder each have a sync log of their
     /// own (`campaign_epoch`).
@@ -313,6 +318,7 @@ impl Veil {
             images: Arc::clone(&self.images),
             files: OnceLock::new(),
             opens: Arc::clone(&self.opens),
+            videos: Arc::clone(&self.videos),
             viewer,
             restricted: self.restricted,
             unreadable: self.unreadable,
@@ -476,6 +482,15 @@ impl Veil {
         }
         let made = Arc::new(make());
         Arc::clone(lock(&self.opens).entry(path.to_owned()).or_insert(made))
+    }
+
+    /// The video maps the veil withholds (its `videos`), made on first
+    /// need by `make`.
+    pub fn videos_with(
+        &self,
+        make: impl FnOnce() -> HashMap<String, Vec<String>>,
+    ) -> &HashMap<String, Vec<String>> {
+        self.videos.get_or_init(make)
     }
 
     pub fn files_with(&self, make: impl FnOnce() -> HashSet<String>) -> &HashSet<String> {
@@ -879,6 +894,7 @@ pub(crate) fn build(db: &crate::db::Db, folder: &str) -> Result<Option<Arc<Veil>
         images: Arc::new(images),
         files: OnceLock::new(),
         opens: Arc::default(),
+        videos: Arc::default(),
         viewer: Viewer::Public,
         restricted,
         unreadable: false,
@@ -920,6 +936,7 @@ pub fn unreadable(folder: &str) -> Arc<Veil> {
         images: Arc::new(HashSet::new()),
         files: OnceLock::new(),
         opens: Arc::default(),
+        videos: Arc::default(),
         viewer: Viewer::Public,
         restricted: true,
         unreadable: true,
