@@ -777,13 +777,20 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   // The window knows it only reads before anything is starred.
   await expect(reader.locator("#open .folder-lock")).toBeVisible();
   const NOTE = "07 - Arquivos e Pastas.md";
-  const star = reader.locator(".title-row:visible", { has: reader.locator(".note-title", { hasText: /^07 - Arquivos e Pastas$/ }) }).locator("button.star");
+  // On a phone the title row is the top bar's, its star in the ⋯ sheet's
+  // This note (2026-11-20): the row's own star still says its state.
+  const phone = test.info().project.name === "phone";
+  const star = reader.locator(phone ? ".pane.focused .leaf:not([hidden]) .title-row" : ".title-row:visible", { has: reader.locator(".note-title", { hasText: /^07 - Arquivos e Pastas$/ }) }).locator("button.star");
+  const starThere = () => (phone ? expect(star).toHaveCount(1) : expect(star).toBeVisible());
   await showTree(reader);
   await reader.locator(`#notes li[data-path="${NOTE}"] > button`).click();
-  await expect(star).toBeVisible();
+  await starThere();
   // Not among the folder's bookmarks, nor this browser's yet.
   await expect(star).not.toHaveClass(/\bon\b/);
-  await star.click();
+  if (phone) {
+    await reader.locator(".pane.focused .phone-title").click();
+    await reader.locator('.phone-sheet [data-verb="bookmark"]').click();
+  } else await star.click();
   await expect(star).toHaveClass(/\bon\b/);
   // Settings say where the reader's bookmarks are kept: this browser.
   const line = await bookmarksLine(reader);
@@ -799,7 +806,7 @@ test("a reader's star stays in this browser, and the folder's settings are left 
   await expect(reader.locator("#open .folder-lock")).toBeVisible();
   await showTree(reader);
   await reader.locator(`#notes li[data-path="${NOTE}"] > button`).click();
-  await expect(star).toBeVisible();
+  await starThere();
   await expect(star).toHaveClass(/\bon\b/);
   const again = await bookmarksLine(reader);
   await expect(again.locator(".setting-scope")).toHaveText("Desta máquina");
