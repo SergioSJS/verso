@@ -127,7 +127,7 @@ describe("a judged move onto a point (Status 15 and the gate of 2026-11-18)", ()
 
 test("a player is never served a point's `to` (the scene's allowlist, canvas_scene.rs)", () => {
   const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_scene.rs", import.meta.url), "utf8");
-  const scene = /pub const PUBLIC_SCENE_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+  const scene = /pub const PUBLIC_SCENE_KEYS: \[&str; \d+\] =\s*\[([^\]]*)\]/.exec(rust);
   assert.ok(scene && /TELEPORTS/.test(scene[1]));
   assert.match(rust, /pub const TELEPORTS: &str = "teleports";/);
   const point = /pub const PUBLIC_POINT_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);

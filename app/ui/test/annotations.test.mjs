@@ -57,7 +57,7 @@ test("the switch: absent on, written off as the one value the core serves", () =
   assert.equal(a.annotates({ ...scene, rest: { annotate: false } }), false);
   const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_scene.rs", import.meta.url), "utf8");
   assert.match(rust, new RegExp(`pub const OFF: &str = "${a.OFF}";`));
-  assert.match(rust, /pub const PUBLIC_SCENE_KEYS: \[&str; \d+\] = \[[^\]]*"annotate"/);
+  assert.match(rust, /pub const PUBLIC_SCENE_KEYS: \[&str; \d+\] =\s*\[[^\]]*"annotate"/);
   const keys = readFileSync(new URL("../../../crates/verso-core/src/canvas_keys.rs", import.meta.url), "utf8");
   assert.match(keys, new RegExp(`pub const AUTHOR: &str = "${a.AUTHOR}";`));
 });

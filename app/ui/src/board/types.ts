@@ -293,6 +293,11 @@ export type BoardHost = {
     state: (scene: string) => Promise<FogTilesState>;
     put: (scene: string, upload: FogUpload) => Promise<FogTilesState>;
   };
+  /** A video map's poster (ADR 0121 item 9, "As built (a video map)"): the
+   *  game master's window writes the still frame `bytes` (JPEG) beside the
+   *  video, at `posterOf(video)`; true when it is there (made now, or
+   *  already). Absent where nobody is served the scene as tiles. */
+  videoPoster?: (video: string, bytes: Uint8Array) => Promise<boolean>;
   /** The paused scenes of the board (ADR 0121 item 20, T10): a table's on a
    *  server, or solo play's (answer B2, 2026-11-19: this app's own). `there`:
    *  the board is at one, or played solo; `can`: this person pauses (the game

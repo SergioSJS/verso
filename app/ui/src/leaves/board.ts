@@ -29,6 +29,7 @@ import { pictureCopy } from "../board/pictureCopy";
 import { openStep } from "../board/openTimes";
 import { linkTo, withRelation } from "../board/relation";
 import { type BoardHandle, type BoardHost, type CardEditing, type SavedView } from "../board/types";
+import { boardPoster } from "./boardPoster";
 import { afterFileChange } from "../changes";
 import { promptText } from "../dialog";
 import { h, ui } from "../dom";
@@ -434,6 +435,7 @@ export class BoardLeaf extends TextLeaf {
       pause: boardPause(this.path),
       where: boardWhere(() => this.path),
       fogTiles: boardFogTiles(this.path),
+      videoPoster: boardPoster(listed),
       sight: boardSight(this.path),
       solo: boardSolo(() => this.path),
       players: () => tablePlayersAt(this.path),
