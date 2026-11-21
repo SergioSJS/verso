@@ -25,6 +25,7 @@
 //! every view of it.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 use verso_core::Workspace;
@@ -81,15 +82,10 @@ fn videos_of(ws: &mut Workspace, veil: &Veil) -> HashMap<String, Vec<String>> {
                 continue;
             }
         };
-        let canvas = serde_json::from_str::<Value>(&text)
-            .ok()
-            .filter(|_| !crate::board_sight::writes_a_key_twice(&text));
-        match canvas {
-            Some(canvas) => {
-                for f in Fogs::of_canvas(&canvas).withheld_files {
-                    if may_be_withheld(&f) {
-                        add(&f);
-                    }
+        match withheld_by(&veil.folder, board, &text) {
+            Some(files) => {
+                for f in files.iter() {
+                    add(f);
                 }
             }
             // A board that cannot be read as it is: every video its text
@@ -103,4 +99,81 @@ fn videos_of(ws: &mut Workspace, veil: &Veil) -> HashMap<String, Vec<String>> {
         }
     }
     out
+}
+
+/// What a board's text withholds, read once per text (Fable 2026-11-21
+/// server I4): the veil, and its videos with it, is made again after every
+/// file change of the folder — a board saved after a token's move counts —
+/// so the boards' fogs are kept by (folder, board) and the text's digest,
+/// and only a board whose text changed is parsed and its fog made again.
+type Withheld = Option<Arc<Vec<String>>>;
+static READ: Mutex<Option<HashMap<(String, String), (String, Withheld)>>> = Mutex::new(None);
+const READ_MOST: usize = 4096;
+
+/// The video maps and posters `text`, the board `board` of `folder`,
+/// withholds; `None` when it cannot be read as it is.
+fn withheld_by(folder: &str, board: &str, text: &str) -> Withheld {
+    let at = (folder.to_owned(), board.to_owned());
+    let digest = crate::sync::sha256(text.as_bytes());
+    if let Some((d, w)) = verso_service::lock(&READ).as_ref().and_then(|m| m.get(&at))
+        && *d == digest
+    {
+        return w.clone();
+    }
+    let canvas = serde_json::from_str::<Value>(text)
+        .ok()
+        .filter(|_| !crate::board_sight::writes_a_key_twice(text));
+    let made: Withheld = canvas.map(|c| {
+        Arc::new(
+            Fogs::of_canvas(&c)
+                .withheld_files
+                .into_iter()
+                .filter(|f| may_be_withheld(f))
+                .collect(),
+        )
+    });
+    let mut kept = verso_service::lock(&READ);
+    let map = kept.get_or_insert_with(HashMap::new);
+    if map.len() >= READ_MOST {
+        map.clear();
+    }
+    map.insert(at, (digest, made.clone()));
+    made
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    fn board(fogged: bool) -> String {
+        let drawing = if fogged {
+            json!([{ "id": "f1", "type": "rectangle", "x": 0, "y": 0, "width": 8, "height": 8,
+                "customData": { "verso": { "fog": { "of": "s", "n": 1, "op": ["rect", "cover", 400, 0, 400, 600] } } } }])
+        } else {
+            json!([])
+        };
+        json!({ "nodes": [
+            { "id": "s", "type": "group", "x": 0, "y": 0, "width": 800, "height": 600,
+              "verso": { "scene": { "version": 1, "map": "m", "grid": { "type": "square", "size": 50 } } } },
+            { "id": "m", "type": "file", "file": "zqvideo.mp4", "x": 0, "y": 0, "width": 800, "height": 600 },
+        ], "edges": [], "verso": { "version": 1, "drawing": drawing } })
+        .to_string()
+    }
+
+    /// Fable 2026-11-21 server I4: a board's text read once, its answer
+    /// kept for the same text and made again for a changed one.
+    #[test]
+    fn a_boards_withheld_videos_follow_its_text_not_the_veils_rebuilds() {
+        let fogged = board(true);
+        let first = super::withheld_by("zqfolder", "Quadro.canvas", &fogged).expect("read");
+        assert!(first.iter().any(|f| f == "zqvideo.mp4"), "{first:?}");
+        let again = super::withheld_by("zqfolder", "Quadro.canvas", &fogged).expect("read");
+        assert!(
+            std::sync::Arc::ptr_eq(&first, &again),
+            "kept, not parsed again"
+        );
+        let open = super::withheld_by("zqfolder", "Quadro.canvas", &board(false)).expect("read");
+        assert!(!open.iter().any(|f| f == "zqvideo.mp4"), "{open:?}");
+        assert!(super::withheld_by("zqfolder", "Quadro.canvas", "{\"a\":1,\"a\":2}").is_none());
+    }
 }
