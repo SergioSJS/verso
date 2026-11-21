@@ -276,11 +276,31 @@ fn ping_of(v: &Value) -> Option<Value> {
     Some(json!({ "scene": scene, "at": [x, y], "n": n }))
 }
 
+/// The most tokens one person targets at once (ADR 0124's T, built
+/// 2026-11-21): more is no target list (fails closed).
+pub const TARGETS_MOST: usize = 32;
+
+/// A person's targets (ADR 0124: T marks a token as her target, Foundry's
+/// *Select Targets*) as they are told: the ids of the tokens, nothing else
+/// of what the window sent. `None` when it is not of that form: fails
+/// closed. Who targets is the state's own `user`, stamped by the server.
+fn targets_of(v: &Value) -> Option<Vec<Value>> {
+    let list = v.as_array().filter(|a| a.len() <= TARGETS_MOST)?;
+    let mut kept: Vec<Value> = Vec::with_capacity(list.len());
+    for x in list {
+        let id = x.as_str().filter(|s| !s.is_empty() && s.len() <= 128)?;
+        if !kept.iter().any(|k| k.as_str() == Some(id)) {
+            kept.push(json!(id));
+        }
+    }
+    Some(kept)
+}
+
 /// A presence already stamped, with its `bring` kept only from the game
 /// master (`master`) and only in the form `bring_of` tells: from anyone else
 /// it is dropped, so a player cannot move the others' cameras, and whatever
 /// else it carried (an element's id) goes with it. A `ping`, anyone's, is
-/// kept only in the form `ping_of` tells.
+/// kept only in the form `ping_of` tells, and `targets` in `targets_of`'s.
 pub fn bring_checked(bytes: &[u8], master: bool) -> Result<Vec<u8>, String> {
     let entries = decode(bytes)?
         .into_iter()
@@ -298,6 +318,12 @@ pub fn bring_checked(bytes: &[u8], master: bool) -> Result<Vec<u8>, String> {
                 if let Some(p) = fields.remove("ping") {
                     if let Some(ok) = ping_of(&p) {
                         fields.insert("ping".to_owned(), ok);
+                    }
+                    changed = true;
+                }
+                if let Some(t) = fields.remove("targets") {
+                    if let Some(ok) = targets_of(&t) {
+                        fields.insert("targets".to_owned(), Value::Array(ok));
                     }
                     changed = true;
                 }
@@ -329,7 +355,7 @@ fn pointer_of(v: &Value) -> Option<(f64, f64, &'static str)> {
 /// A presence already stamped, as a player in a board's shadow is told it: only
 /// the fields a board draws — who (`user`), where the pointer is and which
 /// button only where `seen_at` says she sees that point,
-/// the `selected` ids `keep` names, and a `ruler` and a `ping` only when `keep`
+/// the `selected` ids and the `targets` `keep` names, and a `ruler` and a `ping` only when `keep`
 /// names the scene they are on (Q14: a ruler is told to an account only while
 /// what it shows is something that account sees). An allowlist, so that a field a window
 /// adds later, with the id of an element in it, is never told (ADR 0113
@@ -379,6 +405,20 @@ pub fn for_player(
                 }
                 if let Some(b) = fields.get("bring").and_then(bring_of) {
                     out.insert("bring".to_owned(), b);
+                }
+                // Targets only on the tokens this account is served (as a
+                // selection): the id of a token she does not see — hidden,
+                // under the fog, outside her sight — is never told her, and
+                // no list at all when none is left (an empty one would say
+                // that something is targeted).
+                if let Some(list) = fields.get("targets").and_then(targets_of) {
+                    let kept: Vec<Value> = list
+                        .into_iter()
+                        .filter(|x| x.as_str().is_some_and(keep))
+                        .collect();
+                    if !kept.is_empty() {
+                        out.insert("targets".to_owned(), Value::Array(kept));
+                    }
                 }
                 // A ping only where it marks a scene this account sees: a
                 // point in it and nothing more, however the spot is covered
@@ -708,6 +748,42 @@ mod tests {
         assert!(got.get("bring").is_none(), "{got}");
         assert!(!got.to_string().contains("zqcanary"));
         assert_eq!(got["user"]["name"], "Ana");
+    }
+
+    const TARGETS: &str =
+        r#"{"user":{"name":"Mestre"},"targets":["t-open","zqhidden","t-open"],"zqextra":1}"#;
+
+    #[test]
+    fn targets_are_told_only_on_the_tokens_she_is_served() {
+        let got = told(TARGETS, &["t-open"]);
+        assert_eq!(got["targets"], json!(["t-open"]));
+        assert!(!got.to_string().contains("zqhidden"), "{got}");
+        // None of them served: no list at all.
+        let got = told(TARGETS, &["outra"]);
+        assert!(got.get("targets").is_none(), "{got}");
+        assert_eq!(got["user"]["name"], "Mestre");
+    }
+
+    #[test]
+    fn targets_that_are_not_a_list_of_ids_are_dropped() {
+        for bad in [
+            r#"{"targets":"t-open"}"#,
+            r#"{"targets":[1]}"#,
+            r#"{"targets":[""]}"#,
+            r#"{"targets":[["t-open"]]}"#,
+            r#"{"targets":{"t-open":true}}"#,
+        ] {
+            assert!(told(bad, &["t-open"]).get("targets").is_none(), "{bad}");
+            let cut = bring_checked(&update(&[(7, bad)]), true).unwrap();
+            assert!(states(&cut)[0].1.get("targets").is_none(), "{bad}");
+        }
+        let many: Vec<String> = (0..=TARGETS_MOST).map(|i| format!("\"t{i}\"")).collect();
+        let long = format!(r#"{{"targets":[{}]}}"#, many.join(","));
+        let cut = bring_checked(&update(&[(7, &long)]), true).unwrap();
+        assert!(states(&cut)[0].1.get("targets").is_none());
+        // Anyone's targets reach the whole board, each id once.
+        let cut = bring_checked(&update(&[(7, TARGETS)]), false).unwrap();
+        assert_eq!(states(&cut)[0].1["targets"], json!(["t-open", "zqhidden"]));
     }
 
     const PING: &str = r#"{"user":{"name":"Ana"},"ping":{"scene":"cena","at":[120.5,-40],"n":3,"id":"zqcanary","name":"zqnote"}}"#;

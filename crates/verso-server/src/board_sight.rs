@@ -796,6 +796,10 @@ fn laid_back(was: &Value, json: &str) -> String {
     ) {
         let kind = kind_of(w);
         lay_back(kind, w, n);
+        // A token's own keys she was never served (its sight, its own hit
+        // points, the auras she does not see): the room's stand whole. Her
+        // move dropped them, 2026-11-21 (`tests_board_auras`).
+        verso_core::canvas_token::lay_back(w, n);
     }
     now.to_string()
 }

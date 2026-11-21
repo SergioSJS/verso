@@ -45,6 +45,9 @@ pub struct Sight {
     /// cursor is told her (`Fogs::shows_cursor`; the real-server round of
     /// 2026-11-20, F2).
     pub fogs: Arc<crate::board_fog::Fogs>,
+    /// The tokens this viewer owns (a player's, of a note she moves): she
+    /// is served the auras their owner sees (`token_aura`).
+    pub owns: BTreeSet<String>,
 }
 
 impl Sight {
@@ -182,10 +185,16 @@ pub fn kind_of(canvas: &Value) -> crate::canvas_keys::Kind {
 /// item's (a scene's to its own allowlist), and its own `verso` and
 /// `customData.verso` (`canvas_keys`).
 pub fn cut_element(v: &mut Value) {
+    cut_element_for(v, false);
+}
+
+/// [`cut_element`] for a viewer who may own the token it is (`owner`: its
+/// auras' owner's are hers too, `token_aura`).
+pub fn cut_element_for(v: &mut Value, owner: bool) {
     use crate::canvas_keys::{Kind, cut_value};
     if let Some(n) = v.pointer_mut("/customData/canvas") {
         crate::canvas_scene::cut_value(n);
-        crate::canvas_token::cut_value(n);
+        crate::canvas_token::cut_value_for(n, owner);
         let kind = kind_of(n);
         cut_value(kind, n);
     }
@@ -525,6 +534,10 @@ fn see_as(
         if locked.is_some() {
             sight.class.insert((*id).to_owned(), Class::Locked);
         }
+        let mine = locked.is_none() && owned(v, own);
+        if mine {
+            sight.owns.insert((*id).to_owned());
+        }
         if !want_shown {
             continue;
         }
@@ -538,7 +551,7 @@ fn see_as(
                 if let Some(b) = bound(&v, &gone) {
                     v["boundElements"] = b;
                 }
-                cut_element(&mut v);
+                cut_element_for(&mut v, mine);
                 serve_fog(&fogs, id, v.pointer_mut("/customData/canvas"));
                 v
             }
@@ -683,8 +696,12 @@ pub fn shape_canvas_seen(
                 Class::Gone => {}
                 Class::Open => {
                     let mut n = n;
+                    let mine = n
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .is_some_and(|id| sight.owns.contains(id));
                     crate::canvas_scene::cut_value(&mut n);
-                    crate::canvas_token::cut_value(&mut n);
+                    crate::canvas_token::cut_value_for(&mut n, mine);
                     crate::canvas_keys::cut_value(crate::canvas_keys::Kind::Node, &mut n);
                     let id = n.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
                     serve_fog(&fogs, &id, Some(&mut n));

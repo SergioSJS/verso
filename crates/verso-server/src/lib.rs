@@ -497,6 +497,8 @@ mod tests_board_annotations_free;
 #[cfg(test)]
 mod tests_board_areas;
 #[cfg(test)]
+mod tests_board_auras;
+#[cfg(test)]
 mod tests_board_bring;
 #[cfg(test)]
 mod tests_board_cursor;
@@ -534,6 +536,8 @@ mod tests_board_shares;
 mod tests_board_solo;
 #[cfg(test)]
 mod tests_board_stress;
+#[cfg(test)]
+mod tests_board_targets;
 #[cfg(test)]
 mod tests_board_teleport;
 #[cfg(test)]

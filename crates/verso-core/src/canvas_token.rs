@@ -48,6 +48,11 @@ pub const PUBLIC_TOKEN_KEYS: [&str; 5] = ["size", "name", "image", "bar", "state
 /// `state` the game master's window writes from the chosen tracker (Q12).
 pub const HELD_TOKEN_KEYS: [&str; 5] = ["hp", "vision", "party", "tracker", "tracker2"];
 
+/// The keys of a node's `verso.token` served **per viewer**, through their
+/// own allowlist: a token's auras (`token_aura`: each by who sees it, the
+/// owner's only to its owner, the game master's to no player).
+pub const JUDGED_TOKEN_KEYS: [&str; 1] = ["auras"];
+
 /// The coarse states of a token's bar a player who does not see its note
 /// may be served (ADR 0121 Q12): unhurt, hurt, badly hurt, down.
 pub const STATES: [&str; 4] = ["unhurt", "hurt", "badly", "down"];
@@ -75,6 +80,7 @@ fn json_ok(token: &Json, key: &str, v: &Json) -> bool {
         "size" => matches!(v, Json::Number(_)),
         "name" | "image" => v.as_str().is_some_and(|s| s.chars().count() <= MAX_FACE),
         "bar" => matches!(v, Json::Bool(_)),
+        crate::token_aura::KEY => crate::token_aura::json_whole(v),
         "state" => {
             v.as_str().is_some_and(|s| STATES.contains(&s))
                 && values(token, "bar").count() > 0
@@ -111,6 +117,14 @@ pub fn cut(node: &mut Json) {
                 if k != "token" {
                     continue;
                 }
+                // The auras a reader is served, each by who sees it.
+                if let Json::Object(e) = token {
+                    for (ak, av) in e.iter_mut() {
+                        if ak == crate::token_aura::KEY {
+                            crate::token_aura::json_cut(av);
+                        }
+                    }
+                }
                 let keep: Vec<bool> = entries(token)
                     .iter()
                     .map(|(k, v)| json_ok(token, k, v))
@@ -142,30 +156,66 @@ fn value_ok(token: &Map<String, Value>, key: &str, v: &Value) -> bool {
     }
 }
 
-/// A token read by serde cut to what a player is served.
-fn cut_token(token: &Map<String, Value>) -> Map<String, Value> {
+/// A token read by serde cut to what a player is served; `owner`: she
+/// owns it (its auras' `owner` are hers too).
+fn cut_token(token: &Map<String, Value>, owner: bool) -> Map<String, Value> {
     token
         .iter()
-        .filter(|(k, v)| value_ok(token, k, v))
-        .map(|(k, v)| (k.clone(), v.clone()))
+        .filter_map(|(k, v)| {
+            if k == crate::token_aura::KEY {
+                return crate::token_aura::cut(v, owner).map(|a| (k.clone(), a));
+            }
+            value_ok(token, k, v).then(|| (k.clone(), v.clone()))
+        })
         .collect()
 }
 
 /// [`cut`] for a node read by serde (the player's cut, `board_sight`): a
-/// key is written once there.
+/// key is written once there. For a viewer who does not own the token.
 pub fn cut_value(node: &mut Value) {
+    cut_value_for(node, false);
+}
+
+/// [`cut_value`] for a viewer who may own the token (`owner`: a player who
+/// moves it): the auras its owner sees are served her.
+pub fn cut_value_for(node: &mut Value, owner: bool) {
     let Some(verso) = node.get_mut("verso").and_then(Value::as_object_mut) else {
         return;
     };
     match verso.get("token") {
         None => {}
         Some(Value::Object(t)) => {
-            let cut = cut_token(t);
+            let cut = cut_token(t, owner);
             verso.insert("token".to_owned(), Value::Object(cut));
         }
         Some(_) => {
             verso.remove("token");
         }
+    }
+}
+
+/// A player's copy of a token's node, `now`, with what she was never served
+/// of its `verso.token` laid back from `was`, the room's: when hers is the
+/// token as she was served it (as its owner, or as anyone), the room's
+/// stands whole — its sight, its own hit points, the auras she does not
+/// see. A player changes nothing of a token but its place (the judge's
+/// rule); a token of hers that differs is left as it is, for the judge to
+/// refuse.
+pub fn lay_back(was: &Value, now: &mut Value) {
+    let Some(whole) = was.pointer("/verso/token") else {
+        return;
+    };
+    let served_as = |owner: bool| {
+        let mut cut = was.clone();
+        cut_value_for(&mut cut, owner);
+        cut.pointer("/verso/token").cloned()
+    };
+    let hers = now.pointer("/verso/token").cloned();
+    if hers.is_some()
+        && (hers == served_as(true) || hers == served_as(false))
+        && let Some(t) = now.pointer_mut("/verso/token")
+    {
+        *t = whole.clone();
     }
 }
 
@@ -180,7 +230,7 @@ pub fn is_token_value(node: &Value) -> bool {
 #[must_use]
 pub fn face_value(node: &Value) -> Option<Map<String, Value>> {
     let token = node.get("verso")?.get("token")?.as_object()?;
-    let cut = cut_token(token);
+    let cut = cut_token(token, false);
     let said = |k: &str| {
         cut.get(k)
             .and_then(Value::as_str)
@@ -321,6 +371,84 @@ mod tests {
             let node = face_node(&v["nodes"][0], &face).to_string();
             assert!(!node.contains("tracker") && !node.contains("zq"), "{node}");
         }
+    }
+
+    const AURAS: &str = r##"{"nodes":[
+        {"id":"t","type":"file","file":"Ana.md","x":0,"y":0,"width":70,"height":70,
+         "verso":{"token":{"size":1,"name":"Vulto","auras":[
+            {"radius":2,"color":"#a11a11","seen":"all"},
+            {"radius":3,"color":"#b22b22","seen":"owner"},
+            {"radius":4,"color":"#c33c33","seen":"gm"}]}}}
+    ]}"##;
+
+    #[test]
+    fn a_tokens_auras_are_served_by_who_sees_each_by_both_readings() {
+        assert_eq!(JUDGED_TOKEN_KEYS, [crate::token_aura::KEY]);
+        for k in JUDGED_TOKEN_KEYS {
+            assert!(!PUBLIC_TOKEN_KEYS.contains(&k) && !HELD_TOKEN_KEYS.contains(&k));
+        }
+        // A reader's projection (read as written): everyone's alone.
+        let mut n = node0(AURAS);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        assert!(!needs_cut(&n));
+        let shown = written(AURAS, n);
+        assert!(shown.contains("a11a11"), "{shown}");
+        assert!(
+            !shown.contains("b22b22") && !shown.contains("c33c33"),
+            "{shown}"
+        );
+        // A player's (read by serde): her own token's owner aura too.
+        let v: Value = serde_json::from_str(AURAS).unwrap();
+        for (owner, kept, gone) in [
+            (false, &["a11a11"][..], &["b22b22", "c33c33"][..]),
+            (true, &["a11a11", "b22b22"][..], &["c33c33"][..]),
+        ] {
+            let mut n = v["nodes"][0].clone();
+            cut_value_for(&mut n, owner);
+            let s = n.to_string();
+            for k in kept {
+                assert!(s.contains(k), "{k} lost: {s}");
+            }
+            for g in gone {
+                assert!(!s.contains(g), "{g} served: {s}");
+            }
+        }
+        // The public face: everyone's alone.
+        let face = face_value(&v["nodes"][0]).unwrap();
+        let node = face_node(&v["nodes"][0], &face).to_string();
+        assert!(node.contains("a11a11") && !node.contains("b22b22") && !node.contains("c33c33"));
+        // Only the game master's: the key is not served at all.
+        let gm = AURAS
+            .replace("\"all\"", "\"gm\"")
+            .replace("\"owner\"", "\"gm\"");
+        let mut n = node0(&gm);
+        cut(&mut n);
+        assert!(!written(&gm, n).contains("auras"));
+        let mut v: Value = serde_json::from_str(&gm).unwrap();
+        cut_value_for(&mut v["nodes"][0], true);
+        assert!(v["nodes"][0]["verso"]["token"].get("auras").is_none());
+    }
+
+    #[test]
+    fn a_players_copy_of_a_token_takes_back_what_she_was_never_served() {
+        let v: Value = serde_json::from_str(AURAS).unwrap();
+        let mut was = v["nodes"][0].clone();
+        was["verso"]["token"]["vision"] = json!({ "range": 6 });
+        for owner in [true, false] {
+            let mut hers = was.clone();
+            cut_value_for(&mut hers, owner);
+            hers["x"] = json!(140);
+            lay_back(&was, &mut hers);
+            assert_eq!(hers["verso"]["token"], was["verso"]["token"], "{owner}");
+            assert_eq!(hers["x"], 140);
+        }
+        // A token she changed is left for the judge to refuse.
+        let mut hers = was.clone();
+        cut_value(&mut hers);
+        hers["verso"]["token"]["size"] = json!(3);
+        lay_back(&was, &mut hers);
+        assert!(hers["verso"]["token"].get("vision").is_none());
     }
 
     #[test]

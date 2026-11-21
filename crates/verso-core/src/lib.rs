@@ -69,6 +69,7 @@ pub mod scene_drawing;
 pub mod servers;
 pub mod session;
 pub mod sync;
+pub mod token_aura;
 pub mod trash;
 pub mod typed;
 pub use focuses::{Focus, FocusesSummary, ReadOnlyReasonCode};

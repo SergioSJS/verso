@@ -139,23 +139,11 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
     let was = latest_of(room, id)?;
     let token = node(&was).filter(|n| verso_core::canvas_token::is_token_value(n))?;
     let note = note_of(token)?.to_owned();
-    let mut now: Value =
+    let now: Value =
         serde_json::from_str(&crate::board_sight::lay_back_put(key, json, room)).ok()?;
     // The token's own keys she was never served (its state while the bar is
-    // off, a later step's): hers is the cut of the room's, and the room's
-    // stand.
-    if let (Some(w), Some(n)) = (
-        was.pointer("/customData/canvas"),
-        now.pointer_mut("/customData/canvas"),
-    ) {
-        let mut cut = w.clone();
-        verso_core::canvas_token::cut_value(&mut cut);
-        if n.pointer("/verso/token") == cut.pointer("/verso/token")
-            && let Some(t) = n.pointer_mut("/verso/token")
-        {
-            *t = w["verso"]["token"].clone();
-        }
-    }
+    // off, a later step's, the auras she does not see) are laid back by
+    // `lay_back_put` (`canvas_token::lay_back`): the room's stand.
     if now.get("id").and_then(Value::as_str) != Some(id)
         || !crate::board_scene::alike_but(&was, &now, &MOVE_NOISE)
     {
