@@ -37,6 +37,14 @@ fn video(canary: &str) -> String {
 /// `zqvideo.mp4`, and a card naming the same video far outside the scene;
 /// the scene "r" beside it with no fog, its map the video `rio.mp4`.
 fn board() -> String {
+    board_lit(false)
+}
+
+/// [`board`], or with `lit`, the merged tree's case (the lighting of ADR
+/// 0121 item 11, A–E): no painted fog, the scene "s" dark with a lamp over
+/// it and token vision on (it hides what no token sees), the scene "r"
+/// dark with a lamp and no vision (lighting visual only: it hides nothing).
+fn board_lit(lit: bool) -> String {
     let card = |id: &str, file: &str, x: i64, w: i64| json!({ "id": id, "type": "file", "file": file, "x": x, "y": 0, "width": w, "height": 600 });
     let scene = |id: &str, map: &str, x: i64| {
         json!({ "id": id, "type": "group", "label": id, "x": x, "y": 0, "width": 800, "height": 600,
@@ -44,16 +52,28 @@ fn board() -> String {
     };
     let mut cover = fog_item(1, json!(["rect", "cover", 400, 0, 400, 600]));
     cover["id"] = json!("f1");
+    let (mut s, mut r) = (scene("s", "m", 0), scene("r", "mr", 1000));
+    let drawing = if lit {
+        for (n, x) in [(&mut s, 400), (&mut r, 1400)] {
+            n["verso"]["scene"]["light"] = json!("dark");
+            n["verso"]["scene"]["lights"] =
+                json!([{ "id": "lamp", "x": x, "y": 300, "bright": 400, "dim": 800 }]);
+        }
+        s["verso"]["scene"]["vision"] = json!({});
+        json!([])
+    } else {
+        json!([cover])
+    };
     json!({
         "nodes": [
-            scene("s", "m", 0),
+            s,
             card("m", "zqvideo.mp4", 0, 800),
             card("copia", "zqvideo.mp4", 5000, 100),
-            scene("r", "mr", 1000),
+            r,
             card("mr", "rio.mp4", 1000, 800),
         ],
         "edges": [],
-        "verso": { "version": 1, "drawing": [cover] }
+        "verso": { "version": 1, "drawing": drawing }
     })
     .to_string()
 }
@@ -66,12 +86,16 @@ async fn made(m: &mut Mesa, cmd: &str, args: Value) {
 /// The table of `tests_campaign` with the board above, Ana editing it, a
 /// released note that links the fogged scene's video, and its poster made.
 async fn staged() -> Mesa {
+    staged_board(board()).await
+}
+
+async fn staged_board(board: String) -> Mesa {
     let mut m = mesa().await;
     for (path, b64) in [
         ("zqvideo.mp4", video("zqbytes")),
         ("rio.mp4", video("aberto")),
         ("zqvideo.poster.jpg", STANDARD.encode("zqposter")),
-        (PATH, STANDARD.encode(board())),
+        (PATH, STANDARD.encode(board)),
     ] {
         made(
             &mut m,
@@ -167,5 +191,40 @@ fn a_player_in_a_fogged_scene_never_gets_its_video_nor_its_path() {
         )
         .await;
         assert!(note.get("ok").is_some(), "{note}");
+    });
+}
+
+#[test]
+fn a_dark_video_scene_with_vision_never_serves_its_video_and_one_without_does() {
+    // The merge of the video rule with the lighting (2026-11-21): a dark,
+    // lit scene with token vision hides what no token sees, so its video is
+    // withheld as under fog; a dark scene without vision hides nothing
+    // (item 11, A), so its video is served.
+    crate::tests::block_on(async {
+        let mut m = staged_board(board_lit(true)).await;
+        let gm = m.admin.cookie.clone();
+        let ana = crate::tests::sign_in(&m.r, "ana@casa.lan", "a senha da ana").await;
+        for p in ["zqvideo.mp4", "zqvideo.poster.jpg", "rio.mp4"] {
+            assert!(file(&m, &gm, p).await.0, "the game master's {p}");
+        }
+        for cmd in ["read_text", "read_file_text"] {
+            let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), CANARIES).await;
+            assert!(read.to_string().contains("rio.mp4"), "{cmd}: {read}");
+        }
+        let (listed, _) = exchange(&mut m.ana, "sync_state", json!({}), CANARIES).await;
+        assert!(listed["ok"]["files"].is_array(), "{listed}");
+        for p in ["zqvideo.mp4", "zqvideo.poster.jpg"] {
+            let (ok, body) = file(&m, &ana.cookie, p).await;
+            assert!(!ok, "{p} served to a player in a dark scene with vision");
+            assert!(
+                !body.contains("zqbytes") && !body.contains("zqposter"),
+                "{p}: {body}"
+            );
+        }
+        let (ok, body) = file(&m, &ana.cookie, "rio.mp4").await;
+        assert!(
+            ok && body.contains("aberto"),
+            "the dark scene without vision's video: {body}"
+        );
     });
 }
