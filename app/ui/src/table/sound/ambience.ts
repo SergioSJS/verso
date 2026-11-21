@@ -37,8 +37,13 @@ import { type Music, readPlayback } from "./source";
 import { scenesOf } from "./scene";
 import { builtinUrl, isTrack } from "./builtin";
 import { onSound, ownSound, sound, soundOn } from "./run";
-import { ended, gain } from "./sync";
+import { gain } from "./sync";
 import { soundError } from "./words";
+import { endSteps, sounding } from "./ambienceEnds";
+import { canPlay } from "./formats";
+import { fail } from "../../errors";
+import { LANG } from "../../strings";
+import { soundStrings } from "../../board/soundStrings";
 
 /** How often a player's window asks what she hears of the sources. */
 export const HEAR_EVERY_MS = 2000;
@@ -113,6 +118,11 @@ function here(): At | null {
 /** A scene's ambience as this window knows it (none: nothing played there). */
 export function ambienceAt(at: At): Music | null {
   return states.get(keyOf(at)) ?? null;
+}
+
+/** Whether a scene's ambience sounds now (played, not past its end). */
+export function soundingAt(at: At): boolean {
+  return sounding(ambienceAt(at), table ? sound().serverNow() : Date.now());
 }
 
 /** What plays here: the ambience of this window's scene. */
@@ -236,21 +246,45 @@ export async function changeAmbience(at: At, wish: "stop" | "pause" | "resume" |
 }
 
 /** A playlist's next track when one ends (the game master's window, alone:
- *  the person's), else the scene's sound stops. Checked once a second. */
+ *  the person's), else the scene's sound stops — an effect played once too
+ *  (Fable 2026-11-21 sound-web I1). Checked once a second. */
+const stopping = new Set<string>();
 function watchEnds(): void {
   if (!runsAmbience()) return;
-  for (const [key, list] of lists) {
+  const now = table ? sound().serverNow() : Date.now();
+  for (const { key, to } of endSteps(states, lists, now)) {
+    if (stopping.has(key)) continue;
     const m = states.get(key);
-    if (!m || !m.path) continue;
-    const now = table ? sound().serverNow() : Date.now();
-    if (!ended(m, now)) continue;
+    if (!m) continue;
     const [board, scene] = key.split("\u0000") as [string, string];
     const at = { board, scene };
-    const i = list.tracks.indexOf(m.path);
-    const to = list.tracks[i + 1] ?? (list.loop ? list.tracks[0] : undefined);
-    if (to) void playTrackAt(at, to, false, m.master, () => Promise.resolve("without"));
-    else void changeAmbience(at, "stop");
+    stopping.add(key);
+    const done = (): void => void stopping.delete(key);
+    if (to) void playTrackAt(at, to, false, m.master, () => Promise.resolve("without")).finally(done);
+    else void changeAmbience(at, "stop").finally(done);
   }
+}
+
+// --- Said when a sound cannot be played (sound-web I2) ----------------------
+
+/** The revisions already said, so a failure is said once. */
+let saidFor: string | null = null;
+/** The scene's sound did not play here: the table is told (the game
+ *  master's pop-out names who cannot hear it), and this person is told. */
+function cannotPlayHere(m: Music): void {
+  const h = here();
+  const key = h ? `${keyOf(h)}\u0000${m.revision}` : null;
+  if (!h || key === saidFor) return;
+  saidFor = key;
+  if (table) void commands.tableCannotPlay(m.revision, "ambience", table.table, { board: h.board, scene: h.scene }).catch(() => undefined);
+  fail(soundStrings(LANG).failed);
+}
+/** A sound source heard here did not play (after its retry without CORS). */
+const sourcesSaid = new Set<string>();
+function sourceCannotPlay(path: string): void {
+  if (sourcesSaid.has(path)) return;
+  sourcesSaid.add(path);
+  fail(soundStrings(LANG).sourceFailed(path.split("/").pop() ?? path));
 }
 
 // --- Playing here -----------------------------------------------------------
@@ -272,6 +306,8 @@ function ownGain(master: number): number {
 function changed(): void {
   const m = ambienceHere();
   const on = soundOn() || table === null;
+  // A file this engine does not play (an OGG on an iPhone) is said, not tried.
+  if (on && m && m.path && m.state !== "stopped" && !builtinUrl(m.path) && !canPlay(m.path, (mime) => document.createElement("audio").canPlayType(mime))) cannotPlayHere(m);
   const playable = on && !!m && !!m.path && m.state !== "stopped";
   const want = { music: on ? m : null, url: playable && m?.path ? urlOf(m.path) : null, gain: m ? ownGain(m.master) : 0, serverNow: () => (table ? sound().serverNow() : Date.now()) };
   if (player) player.set(want);
@@ -280,7 +316,10 @@ function changed(): void {
       player = new Player({
         blocked: () => void (blocked = true),
         started: () => void (blocked = false),
-        failed: () => undefined,
+        failed: () => {
+          const now = ambienceHere();
+          if (now) cannotPlayHere(now);
+        },
         length: (ms) => {
           const now = ambienceHere();
           const h = here();
@@ -313,7 +352,7 @@ function loopsFor(list: readonly { path: string; gain: number }[]): void {
       el.loop = true;
       el.preload = "auto";
       el.dataset["path"] = h.path;
-      el.addEventListener("error", () => void retryPlain(el));
+      el.addEventListener("error", () => void (retryPlain(el) || sourceCannotPlay(h.path)));
       document.body.append(el);
       void setSource(el, urlOf(h.path));
       l = { el, node: null };

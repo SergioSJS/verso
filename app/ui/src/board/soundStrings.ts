@@ -59,6 +59,7 @@ const pt = {
   done: "Concluir",
   said: (scene: string, on: boolean): string => (on ? `Som de ${scene} tocando.` : `Som de ${scene} parado.`),
   failed: "Não deu para tocar o som da cena.",
+  sourceFailed: (file: string): string => `Não deu para tocar a fonte de som ${file} neste aparelho.`,
 };
 
 const en: typeof pt = {
@@ -110,6 +111,7 @@ const en: typeof pt = {
   done: "Done",
   said: (scene: string, on: boolean): string => (on ? `${scene}'s sound playing.` : `${scene}'s sound stopped.`),
   failed: "The scene's sound could not be played.",
+  sourceFailed: (file: string): string => `The sound source ${file} could not be played on this device.`,
 };
 
 export type SoundStrings = typeof pt;

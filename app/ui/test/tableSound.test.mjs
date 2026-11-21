@@ -7,9 +7,10 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
+import { readFileSync } from "node:fs";
 
 await esbuild.build({
-  stdin: { contents: `export * from "./src/table/sound/sync"; export * from "./src/table/sound/scene"; export * from "./src/table/sound/formats"; export * from "./src/table/sound/source"; export * from "./src/table/sound/library";`, resolveDir: ".", loader: "ts" },
+  stdin: { contents: `export * from "./src/table/sound/sync"; export * from "./src/table/sound/scene"; export * from "./src/table/sound/formats"; export * from "./src/table/sound/source"; export * from "./src/table/sound/library"; export * from "./src/table/sound/ambienceEnds";`, resolveDir: ".", loader: "ts" },
   bundle: true,
   format: "esm",
   platform: "node",
@@ -303,5 +304,36 @@ describe("the server's music", () => {
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(f.calls.at(-1), ["cannot", 3]);
     s.close();
+  });
+});
+
+describe("a scene's sound that ends, and one that cannot be played (Fable 2026-11-21 sound-web I1, I2)", () => {
+  const door = (over = {}) => ({ revision: 3, path: "verso:sound/porta-abrindo-1", unseen: false, state: "playing", positionMs: 0, anchorMs: 10_000, master: 80, looping: false, durationMs: 1200, by: "", byId: "", unheard: [], cannot: [], ...over });
+  test("an effect played once is stopped when it ends, so Tocar and Tocar ao chamar play it again", () => {
+    const states = new Map([["b\u0000s", door()]]);
+    assert.deepEqual(m.endSteps(states, new Map(), 10_500), [], "still sounding");
+    assert.deepEqual(m.endSteps(states, new Map(), 11_300), [{ key: "b\u0000s", to: null }], "ended: stopped");
+    assert.equal(m.sounding(door(), 10_500), true);
+    assert.equal(m.sounding(door(), 11_300), false, "ended: the button says Tocar");
+    assert.equal(m.sounding(door({ state: "stopped" }), 10_100), false);
+    assert.equal(m.sounding(door({ looping: true }), 99_000), true, "a loop never ends");
+    assert.deepEqual(m.endSteps(new Map([["k", door({ looping: true })]]), new Map(), 99_000), []);
+    assert.deepEqual(m.endSteps(new Map([["k", door({ durationMs: null })]]), new Map(), 99_000), [], "a length not known yet: not ended");
+  });
+  test("a playlist goes on to its next track, wraps when it loops, and stops at its end", () => {
+    const list = { tracks: ["a.mp3", "b.mp3"], loop: false };
+    const at = (path, loop = false) => m.endSteps(new Map([["k", door({ path })]]), new Map([["k", { ...list, loop }]]), 20_000);
+    assert.deepEqual(at("a.mp3"), [{ key: "k", to: "b.mp3" }]);
+    assert.deepEqual(at("b.mp3"), [{ key: "k", to: null }]);
+    assert.deepEqual(at("b.mp3", true), [{ key: "k", to: "a.mp3" }]);
+  });
+  test("a scene's sound that cannot be played tells the table on the ambience channel and says it, in both languages", () => {
+    const src = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    assert.doesNotMatch(src, /failed: \(\) => undefined/, "the player's failure is not dropped");
+    assert.match(src, /tableCannotPlay\(m\.revision, "ambience", table\.table, \{ board: h\.board, scene: h\.scene \}\)/);
+    assert.match(src, /fail\(soundStrings\(LANG\)\.failed\)/);
+    assert.match(src, /retryPlain\(el\) \|\| sourceCannotPlay/, "a source's second error is said");
+    const words = readFileSync(new URL("../src/board/soundStrings.ts", import.meta.url), "utf8");
+    assert.equal((words.match(/sourceFailed:/g) ?? []).length, 2, "pt and en");
   });
 });

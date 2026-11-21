@@ -1,0 +1,35 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// What becomes of a scene's ambience when its track ends (ambience.ts's
+// `watchEnds`), with no DOM: a playlist goes on to its next track (or wraps
+// when it loops); a track that does not loop and has ended — an effect, a
+// door opening — is stopped, so the scene's button says Tocar again, *Tocar
+// ao chamar* plays it again and a player who comes later is not told it is
+// playing (Fable 2026-11-21 sound-web I1).
+
+import type { Music } from "./source";
+import { ended } from "./sync";
+
+export type Playlist = { tracks: readonly string[]; loop: boolean };
+export type EndStep = { key: string; to: string | null };
+
+/** Each scene whose track ended now: its next track, or null (stop it). */
+export function endSteps(states: ReadonlyMap<string, Music>, lists: ReadonlyMap<string, Playlist>, now: number): EndStep[] {
+  const out: EndStep[] = [];
+  for (const [key, m] of states) {
+    if (!m.path || !ended(m, now)) continue;
+    const list = lists.get(key);
+    if (!list) {
+      out.push({ key, to: null });
+      continue;
+    }
+    const i = list.tracks.indexOf(m.path);
+    out.push({ key, to: list.tracks[i + 1] ?? (list.loop ? (list.tracks[0] ?? null) : null) });
+  }
+  return out;
+}
+
+/** Whether a scene's ambience sounds now: played and not past its end. */
+export const sounding = (m: Music | null | undefined, now: number): boolean => !!m && m.state !== "stopped" && !ended(m, now);

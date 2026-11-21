@@ -34,7 +34,7 @@ import { numberAtLeast } from "./commitBind";
 import { CommitInput } from "./commitInput";
 import { allFiles } from "../folder";
 import { askUnheard, pickSound } from "../table/sound/ask";
-import { ambienceAt, changeAmbience, onAmbience, playAmbience, runsAmbience } from "../table/sound/ambience";
+import { ambienceAt, changeAmbience, onAmbience, playAmbience, runsAmbience, soundingAt } from "../table/sound/ambience";
 import { isAudio } from "../table/sound/scene";
 import { builtinOf, isBuiltin, isTrack, soundLabel } from "../table/sound/builtin";
 import { LANG } from "../strings";
@@ -300,7 +300,8 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
   const path = board();
   const where = target && path ? { board: path, scene: target.id } : null;
   const now = where ? ambienceAt(where) : null;
-  const playing = !!now && now.state !== "stopped";
+  // An effect that ended says Tocar again at once (sound-web I1).
+  const playing = !!where && soundingAt(where);
   const runs = runsAmbience();
   const mine = ownSound().ambience;
   const setRec = (to: Parameters<typeof setSound>[2]): void => {
