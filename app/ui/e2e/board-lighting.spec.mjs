@@ -175,7 +175,7 @@ for (const size of [null, { width: 390, height: 844 }])
           await dialog.getByTestId("board-token-light-dim").fill("40");
           await dialog.getByTestId("board-token-darkvision").fill("60");
           await dialog.getByTestId("board-token-apply").click();
-          await expect.poll(async () => (await nodeOf(app, "t-ana"))?.verso?.token?.light).toEqual({ bright: 20, dim: 40 });
+          await expect.poll(async () => (await nodeOf(app, "t-ana"))?.verso?.token?.light).toEqual({ flicker: true, bright: 20, dim: 40 });
           expect((await nodeOf(app, "t-ana")).verso.token.vision).toEqual({ darkvision: 60 });
         });
     });

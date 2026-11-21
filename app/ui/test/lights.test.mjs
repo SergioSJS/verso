@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/lights.ts", "src/board/vision.ts"],
+  entryPoints: ["src/board/lights.ts", "src/board/vision.ts", "src/board/lightSweep.ts", "src/board/lightGlow.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -21,6 +21,8 @@ await esbuild.build({
 });
 const lt = await import("./.bundles/lights/lights.mjs");
 const vi = await import("./.bundles/lights/vision.mjs");
+const sw = await import("./.bundles/lights/lightSweep.mjs");
+const gl = await import("./.bundles/lights/lightGlow.mjs");
 
 const GRID = { type: "square", size: 50, sizeY: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.7, width: 1 };
 const scene = (id, x, rest = {}, grid = GRID) => ({ id, name: id, box: { x, y: 0, width: 500, height: 500 }, scene: { grid, map: null, anchor: null, rest } });
@@ -76,7 +78,12 @@ describe("a token's light and darkvision", () => {
   const token = (rest = {}) => ({ size: 1, rest });
   test("a torch written, dim never under bright, none takes the key away", () => {
     const t = lt.withTokenLight(token(), { bright: 20, dim: 10 });
-    assert.deepEqual(t.rest.light, { bright: 20, dim: 20 });
+    // A torch newly carried flickers (D of 2026-11-20).
+    assert.deepEqual(t.rest.light, { flicker: true, bright: 20, dim: 20 });
+    assert.equal(lt.carriedOf(t).flicker, true);
+    const still = lt.withTokenFlicker(t, false);
+    assert.deepEqual(still.rest.light, { bright: 20, dim: 20 });
+    assert.equal(lt.withTokenLight(still, { bright: 30, dim: 40 }).rest.light.flicker, undefined, "its own choice kept");
     assert.deepEqual(lt.tokenLightOf(t), { bright: 20, dim: 20 });
     assert.equal("light" in lt.withTokenLight(t, null).rest, false);
   });
@@ -88,5 +95,62 @@ describe("a token's light and darkvision", () => {
     assert.equal(lt.darkvisionOf(t), 30);
     t = lt.withDarkvision(t, null);
     assert.deepEqual(t.rest.vision, { who: "players", range: 90 });
+  });
+});
+
+describe("a new light flickers, and the switch is written as true or left out", () => {
+  test("Tremula", () => {
+    const s = [scene("a", 0)];
+    const r = lt.addLight(s, [125, 75], () => 0.5);
+    const l = lt.boardLights(after(s, r.changed))[0];
+    assert.equal(l.flicker, true, "a new torch flickers");
+    const off = after(after(s, r.changed), lt.setLight(after(s, r.changed), l.id, { flicker: false }));
+    assert.equal(lt.boardLights(off)[0].flicker, false);
+    assert.equal("flicker" in off[0].scene.rest.lights[0], false, "off: the key left out");
+  });
+});
+
+describe("the game master's glow is clipped by the walls that stop light (lightSweep.ts)", () => {
+  test("a wall between: the polygon stops at it; a gap lets the light through", () => {
+    // A light at (100, 100) of radius 200; a wall across x = 150 from y 0 to 90 and 110 to 300.
+    const segs = [
+      [150, 0, 150, 90],
+      [150, 110, 150, 300],
+    ];
+    const p = sw.lightPolygon(100, 100, 200, segs);
+    assert.ok(p.length >= 64 * 2, "the arc's rays and the walls' ends");
+    assert.ok(sw.inside(p, 120, 50), "on its side, in reach");
+    assert.ok(!sw.inside(p, 200, 30), "behind the wall");
+    assert.ok(sw.inside(p, 250, 100), "through the gap");
+    assert.ok(!sw.inside(p, 100, 320), "past its reach");
+    // A wall far away is not even read.
+    assert.equal(sw.near(100, 100, 200, [[900, 900, 950, 950]]).length, 0);
+  });
+  test("a cone starts at the light and holds only its angle", () => {
+    const p = sw.lightPolygon(0, 0, 100, [], 90, 0);
+    assert.deepEqual(p.slice(0, 2), [0, 0]);
+    assert.ok(sw.inside(p, 50, 5) && !sw.inside(p, -50, 0) && !sw.inside(p, 5, 60));
+  });
+});
+
+describe("a player's glow is made from her squares alone (lightGlow.ts)", () => {
+  test("strong in the core, fading to the lit edge, nothing where unlit", () => {
+    // One row of 11 squares: lit 1..9, core 4..6.
+    const cols = 11;
+    const lit = Uint8Array.from({ length: cols }, (_, i) => (i >= 1 && i <= 9 ? 1 : 0));
+    const core = Uint8Array.from({ length: cols }, (_, i) => (i >= 4 && i <= 6 ? 1 : 0));
+    const a = gl.glowAlpha(lit, core, cols, 1);
+    assert.equal(a[0], 0);
+    assert.equal(a[5], 255);
+    assert.ok(a[3] > a[2] && a[2] > a[1] && a[1] > 0, `falls off: ${a}`);
+    // No core: rising from its edge.
+    const b = gl.glowAlpha(lit, null, cols, 1);
+    assert.ok(b[5] > b[1] && b[1] > 0);
+  });
+  test("the flicker wavers a few percent, and two lights apart", () => {
+    const xs = Array.from({ length: 50 }, (_, i) => gl.wavered(i / 12, gl.phaseOf("lt-1")));
+    assert.ok(Math.max(...xs) - Math.min(...xs) > 0.03, "it moves");
+    assert.ok(xs.every((x) => x > 0.9 && x < 1.1), "a few percent");
+    assert.notEqual(gl.phaseOf("lt-1"), gl.phaseOf("lt-2"));
   });
 });

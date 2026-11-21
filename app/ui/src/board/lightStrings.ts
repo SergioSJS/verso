@@ -14,12 +14,12 @@ const plural = (n: number, one: string, many: string): string => (n === 1 ? one 
 
 const pt = {
   tool: "Iluminação",
-  toolDesc: "Luzes da cena e o quanto ela é escura: no escuro, cada jogador vê só o que está iluminado ao alcance do seu token",
+  toolDesc: "Luzes da cena e o quanto ela é escura: no escuro, cada jogador vê o que está iluminado e à vista do seu token, mesmo longe; só uma parede esconde",
   group: "Editor de luzes",
   help: "Setas movem a mira de uma célula. Enter ou Espaço põe uma luz onde a mira está, ou escolhe a luz sob ela. Com uma luz escolhida, Delete a remove. Esc solta a luz escolhida. Tab chega aos botões.",
   hint: (k: LightHint, tap: boolean, dark: boolean): string => {
     const v = tap ? "Toque" : "Clique";
-    const more = dark ? "" : " A cena está clara: as luzes só valem no escuro.";
+    const more = dark ? "" : " A cena está clara: as luzes só aparecem na penumbra e no escuro.";
     if (k === "picked") return `Arraste a luz para movê-la, ou ${v.toLowerCase()} em outro lugar para pôr outra.${more}`;
     return `${v} numa cena para pôr uma luz, ou numa luz para escolhê-la.${more}`;
   },
@@ -27,9 +27,9 @@ const pt = {
   level: "Escuridão da cena",
   levelName: { daylight: "Dia", dim: "Penumbra", dark: "Escuro" } as Record<LightLevel, string>,
   levelTitle: {
-    daylight: "Dia: tudo o que o token vê está claro; as luzes não mudam nada",
-    dim: "Penumbra: vê-se tudo o que está à vista, com pouca luz",
-    dark: "Escuro: cada jogador vê só o que está iluminado ou ao alcance da visão no escuro do seu token",
+    daylight: "Dia: tudo o que o token vê está claro; as luzes não aparecem",
+    dim: "Penumbra: o mapa um pouco escuro e as luzes brilham; vê-se tudo o que está à vista",
+    dark: "Escuro: o mapa bem escuro; cada jogador vê o que está iluminado e à vista do seu token (mesmo longe), e o resto só com visão no escuro",
   } as Record<LightLevel, string>,
   levelSaid: (scene: string, l: LightLevel): string => `${scene}: ${l === "daylight" ? "dia" : l === "dim" ? "penumbra" : "escuro"}.`,
   scenePick: "Cena",
@@ -44,6 +44,12 @@ const pt = {
   radiusUnit: (unit: string): string => `(${unit})`,
   color: "Cor",
   noColor: "Sem cor",
+  flicker: "Tremula",
+  flickerTitle: "A luz tremula de leve, como uma chama (nunca com o movimento reduzido do sistema)",
+  toNight: "Anoitecer",
+  toNightTitle: "Deixa a cena escura (Escuro), aos poucos, para todos",
+  toDay: "Amanhecer",
+  toDayTitle: "Deixa a cena clara (Dia), aos poucos, para todos",
   describe: (bright: string, dim: string): string => `luz forte até ${bright}, penumbra até ${dim}`,
   outside: "Ponha a luz dentro de uma cena.",
   noScene: "O board não tem cena: faça uma cena primeiro.",
@@ -59,12 +65,12 @@ const pt = {
 
 const en: typeof pt = {
   tool: "Lighting",
-  toolDesc: "The scene's lights and how dark it is: in the dark, each player sees only what is lit within her token's sight",
+  toolDesc: "The scene's lights and how dark it is: in the dark, each player sees what is lit in her token's line of sight, however far; only a wall hides it",
   group: "Lights editor",
   help: "The arrows move the crosshair one cell. Enter or Space puts a light where the crosshair is, or picks the light under it. With a light picked, Delete removes it. Esc lets the picked light go. Tab reaches the buttons.",
   hint: (k: LightHint, tap: boolean, dark: boolean): string => {
     const v = tap ? "Tap" : "Click";
-    const more = dark ? "" : " The scene is lit: lights matter only in the dark.";
+    const more = dark ? "" : " The scene is lit: lights show only in dim and dark scenes.";
     if (k === "picked") return `Drag the light to move it, or ${v.toLowerCase()} elsewhere to put another.${more}`;
     return `${v} in a scene to put a light, or on a light to pick it.${more}`;
   },
@@ -72,9 +78,9 @@ const en: typeof pt = {
   level: "The scene's darkness",
   levelName: { daylight: "Daylight", dim: "Dim", dark: "Dark" },
   levelTitle: {
-    daylight: "Daylight: everything a token sees is lit; lights change nothing",
-    dim: "Dim: everything in sight is seen, in little light",
-    dark: "Dark: each player sees only what is lit, or within her token's darkvision",
+    daylight: "Daylight: everything a token sees is lit; lights do not show",
+    dim: "Dim: the map a little dark and the lights glowing; everything in sight is seen",
+    dark: "Dark: the map very dark; each player sees what is lit in her token's line of sight (however far), the rest only with darkvision",
   },
   levelSaid: (scene: string, l: LightLevel): string => `${scene}: ${l === "daylight" ? "daylight" : l === "dim" ? "dim" : "dark"}.`,
   scenePick: "Scene",
@@ -89,6 +95,12 @@ const en: typeof pt = {
   radiusUnit: (unit: string): string => `(${unit})`,
   color: "Colour",
   noColor: "No colour",
+  flicker: "Flickers",
+  flickerTitle: "The light flickers a little, like a flame (never with the system's reduced motion)",
+  toNight: "Nightfall",
+  toNightTitle: "Makes the scene dark (Dark), gradually, for everyone",
+  toDay: "Daybreak",
+  toDayTitle: "Makes the scene lit (Daylight), gradually, for everyone",
   describe: (bright: string, dim: string): string => `bright light to ${bright}, dim to ${dim}`,
   outside: "Put the light inside a scene.",
   noScene: "The board has no scene: make a scene first.",

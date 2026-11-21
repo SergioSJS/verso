@@ -9,7 +9,7 @@
 // Neither is ever served to a player (`canvas_token`'s allowlist).
 
 import { type JSX, useState } from "react";
-import { darkvisionOf, tokenLightOf, withDarkvision, withTokenLight } from "./lights";
+import { darkvisionOf, tokenLightOf, withDarkvision, withTokenFlicker, withTokenLight } from "./lights";
 import { type LightStrings } from "./lightStrings";
 import type { Token } from "./token";
 import { fieldNumber } from "./vision";
@@ -44,6 +44,9 @@ export function TokenLightFields({ ls, token, onChange, unit }: { ls: LightStrin
           <input id="token-light-dim" type="text" inputMode="decimal" placeholder={ls.none} value={dim} onChange={(e) => (setDim(e.target.value), takeLight(bright, e.target.value))} data-testid="board-token-light-dim" />
         </label>
       </div>
+      <label className="board-scene-check" title={ls.flickerTitle}>
+        <input type="checkbox" checked={token.rest["light"] !== undefined && (token.rest["light"] as Record<string, unknown> | null)?.["flicker"] === true} disabled={light === null} onChange={(e) => onChange(withTokenFlicker(token, e.target.checked))} data-testid="board-token-light-flicker" /> {ls.flicker}
+      </label>
       <label className="board-scene-field" htmlFor="token-darkvision">
         <span>{`${ls.darkvision}${u}`}</span>
         <input id="token-darkvision" type="text" inputMode="decimal" placeholder={ls.none} value={dark} onChange={(e) => (setDark(e.target.value), onChange(withDarkvision(token, num(e.target.value) || null)))} aria-describedby="token-darkvision-hint" data-testid="board-token-darkvision" />

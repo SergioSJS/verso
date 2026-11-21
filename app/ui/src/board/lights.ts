@@ -21,7 +21,7 @@ export const LEVELS: readonly LightLevel[] = ["daylight", "dim", "dark"];
 
 /** A light of the board: where it is (board units and in its scene) and
  *  its radii in the grid's units. */
-export type BoardLight = { id: string; scene: string; sceneName: string; x: number; y: number; rel: Pt; bright: number; dim: number; color: string | null };
+export type BoardLight = { id: string; scene: string; sceneName: string; x: number; y: number; rel: Pt; bright: number; dim: number; color: string | null; angle: number; facing: number; flicker: boolean };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -52,6 +52,11 @@ function withEntries(scene: Scene, list: readonly unknown[]): Scene {
   return { ...scene, rest };
 }
 
+/** A light's colour as it is drawn: `#rrggbb`, else none (the warm default). */
+export const colorOf = (v: unknown): string | null => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null);
+/** A light's cone as the core reads it: 360 absent, null when unreadable. */
+const coneOf = (v: unknown): number | null => (v === undefined || v === null ? 360 : finite(v) && v > 0 ? Math.min(360, v) : null);
+
 const idOf = (e: unknown): string | null => (isRecord(e) && typeof e["id"] === "string" && e["id"] !== "" ? e["id"] : null);
 const radius = (v: unknown): number | null => (v === undefined || v === null ? 0 : finite(v) && v >= 0 ? v : null);
 
@@ -67,8 +72,10 @@ export function boardLights(scenes: readonly TpSource[]): BoardLight[] {
       const dim = radius(e["dim"]);
       if (bright === null || dim === null) continue;
       const rel: Pt = [e["x"], e["y"]];
-      const color = typeof e["color"] === "string" && /^#[0-9a-fA-F]{6}$/.test(e["color"]) ? e["color"] : null;
-      out.push({ id, scene: s.id, sceneName: s.name, x: s.box.x + rel[0], y: s.box.y + rel[1], rel, bright, dim, color });
+      const angle = coneOf(e["angle"]);
+      if (angle === null) continue;
+      const facing = finite(e["facing"]) ? e["facing"] : 0;
+      out.push({ id, scene: s.id, sceneName: s.name, x: s.box.x + rel[0], y: s.box.y + rel[1], rel, bright, dim, color: colorOf(e["color"]), angle, facing, flicker: e["flicker"] === true });
     }
   }
   return out;
@@ -82,6 +89,9 @@ export function scaleOf(grid: Grid | null): number {
   const cell = Math.abs(y - grid.size) < 1e-9 ? grid.size : Math.sqrt(grid.size * y);
   return cell / grid.distance;
 }
+
+/** A new light is a torch, and a torch flickers (D of 2026-11-20). */
+export const NEW_FLICKERS = true;
 
 /** A new light's radii: a torch, 4 cells bright and 8 dim in the grid's
  *  units (20 and 40 feet on a 5-foot grid); 200 and 400 board units with
@@ -124,7 +134,7 @@ export function addLight(scenes: readonly TpSource[], p: Pt, random: () => numbe
   do id = `lt-${Math.floor(random() * 0x100000000).toString(16).padStart(8, "0")}`;
   while (taken.has(id));
   const { bright, dim } = torch(s.scene.grid);
-  const entry = { id, x: r2(p[0] - s.box.x), y: r2(p[1] - s.box.y), bright, dim };
+  const entry = { id, x: r2(p[0] - s.box.x), y: r2(p[1] - s.box.y), bright, dim, ...(NEW_FLICKERS ? { flicker: true } : {}) };
   return { id, changed: new Map([[s.id, withEntries(s.scene, [...entriesOf(s.scene), entry])]]) };
 }
 
@@ -156,10 +166,13 @@ export function moveLight(scenes: readonly TpSource[], id: string, p: Pt): Chang
   });
 }
 
-/** The light `id` with new radii (grid units; dim never under bright) or colour. */
-export function setLight(scenes: readonly TpSource[], id: string, to: { bright?: number; dim?: number; color?: string | null }): Changed {
+/** The light `id` with new radii (grid units; dim never under bright),
+ *  colour, or flicker (on written as `true`, off as the key left out). */
+export function setLight(scenes: readonly TpSource[], id: string, to: { bright?: number; dim?: number; color?: string | null; flicker?: boolean }): Changed {
   return patched(scenes, id, (e) => {
     const out = { ...e };
+    if (to.flicker === true) out["flicker"] = true;
+    else if (to.flicker === false) delete out["flicker"];
     if (to.bright !== undefined) out["bright"] = r2(Math.max(0, to.bright));
     if (to.dim !== undefined) out["dim"] = r2(Math.max(0, to.dim));
     const b = finite(out["bright"]) ? out["bright"] : 0;
@@ -191,11 +204,33 @@ export function tokenLightOf(t: Token): { bright: number; dim: number } | null {
   return bright === null || dim === null ? null : { bright, dim };
 }
 
+/** A token's light as it is drawn: its radii, cone, colour and flicker
+ *  (as the core reads them: `board_light::carried_of`); null for none. */
+export function carriedOf(t: Token): { bright: number; dim: number; angle: number; color: string | null; flicker: boolean } | null {
+  const r = tokenLightOf(t);
+  const v = t.rest["light"];
+  if (!r || !isRecord(v) || Math.max(r.bright, r.dim) <= 0) return null;
+  const angle = coneOf(v["angle"]);
+  return angle === null ? null : { ...r, angle, color: colorOf(v["color"]), flicker: v["flicker"] === true };
+}
+
+/** The token carrying a light that flickers or not (its light kept). */
+export function withTokenFlicker(t: Token, on: boolean): Token {
+  const v = t.rest["light"];
+  if (!isRecord(v)) return t;
+  const light = { ...(v as Record<string, unknown>) };
+  if (on) light["flicker"] = true;
+  else delete light["flicker"];
+  return { ...t, rest: { ...t.rest, light } };
+}
+
 /** The token carrying `light` (null: none; dim never under bright). */
 export function withTokenLight(t: Token, light: { bright: number; dim: number } | null): Token {
   const rest = { ...t.rest };
   const was = isRecord(rest["light"]) ? (rest["light"] as Record<string, unknown>) : {};
-  if (light && (light.bright > 0 || light.dim > 0)) rest["light"] = { ...was, bright: r2(Math.max(0, light.bright)), dim: r2(Math.max(light.bright, light.dim)) };
+  // A torch newly carried flickers (D of 2026-11-20); one already carried keeps its own.
+  const fresh = !isRecord(rest["light"]) && NEW_FLICKERS ? { flicker: true } : {};
+  if (light && (light.bright > 0 || light.dim > 0)) rest["light"] = { ...fresh, ...was, bright: r2(Math.max(0, light.bright)), dim: r2(Math.max(light.bright, light.dim)) };
   else delete rest["light"];
   return { ...t, rest };
 }

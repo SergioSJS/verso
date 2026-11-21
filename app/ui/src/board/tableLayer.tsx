@@ -27,6 +27,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isHidden } from "./hidden";
+import { HALF, MOON, SUN } from "./lightDraw";
 import { type El } from "./model";
 import { type Cam, type PlayScene, between, bringTarget, busy, cameraAt, distinctNames, meets, playScenes, rectOf, sceneNear } from "./play";
 import { type ScenesPlay } from "./sceneLayer";
@@ -467,6 +468,14 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     if (canBring) out.push({ id: "scene-bring", d: ICO.bring, label: rs.sceneBring, desc: rs.sceneBringTitle, title: rs.sceneBringTitle, run: bring, testId: "board-scene-bar-scene-bring" });
     const pz = pauseOf(sc);
     if (pz) out.push({ id: "scene-pause", d: ICO.pause, label: rs.scenePause, title: pz.title, run: pz.run, pressed: pz.on, testId: "board-scene-bar-scene-pause" });
+    // Dia ↔ Noite (E of 2026-11-20): one press to night or back to day, and
+    // Penumbra between, pressed when it is the level.
+    const dl = sp.daylight(sc.id);
+    if (dl) {
+      const night = dl.level !== "daylight";
+      out.push({ id: "scene-daylight", d: night ? SUN : MOON, label: night ? dl.ls.toDay : dl.ls.toNight, title: night ? dl.ls.toDayTitle : dl.ls.toNightTitle, run: () => dl.set(night ? "daylight" : "dark"), testId: "board-scene-bar-daylight" });
+      out.push({ id: "scene-dim", d: HALF, label: dl.ls.levelName.dim, title: dl.ls.levelTitle.dim, run: () => dl.set("dim"), pressed: dl.level === "dim", testId: "board-scene-bar-dim" });
+    }
     out.push({ id: "scene-grid", d: ICO.grid, label: ps.grid, title: ps.gridTitle, run: () => sp.align(sc.id), testId: "board-scene-bar-settings" });
     // The map lock (mapLock.ts, the maintainer's 2026-11-20): pressed while locked.
     const lk = sp.mapLock(sc.id);

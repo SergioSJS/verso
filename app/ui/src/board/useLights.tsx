@@ -13,10 +13,10 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type BarTool } from "./barModel";
-import { type BoardLight, boardLights, scaleOf } from "./lights";
+import { type BoardLight, type LightLevel, boardLights, levelOf, scaleOf, setLevel } from "./lights";
 import { type LightLook, NO_LIGHT_LOOK, SUN, drawLights } from "./lightDraw";
 import { LightLayer } from "./lightLayer";
-import { lightStrings } from "./lightStrings";
+import { type LightStrings, lightStrings } from "./lightStrings";
 import { type Scene } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { type Changed, type TpSource } from "./teleportEdit";
@@ -38,6 +38,9 @@ export type Lights_ = {
   draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void;
   layer: JSX.Element | null;
   tool: BarTool | null;
+  /** Dia ↔ Noite (E of 2026-11-20): the scene `id`'s level and its quick
+   *  change, for the scene chip's menu; null where he does not run it. */
+  daylight: (id: string) => { level: LightLevel; set: (to: LightLevel) => void; ls: LightStrings } | null;
 };
 
 export function useLights({ api, host, runs, scenes, fresh, writeMany, paint, watch }: Deps): Lights_ {
@@ -77,5 +80,17 @@ export function useLights({ api, host, runs, scenes, fresh, writeMany, paint, wa
   };
   const layer = on ? <LightLayer ls={ls} api={api} scenes={scenes} lights={lights} look={look} dragged={dragged} paint={paint} edit={edit} onDone={close} status={host.status} watch={watch} /> : null;
   const tool: BarTool | null = can ? { id: "lights", label: ls.tool, desc: ls.toolDesc, d: SUN, on, toggle: () => (on ? close() : setOpen(true)), testId: "board-scene-bar-lights" } : null;
-  return { draw, layer, tool };
+  const daylight: Lights_["daylight"] = (id) => {
+    const s = runs ? scenes.find((x) => x.id === id) : undefined;
+    if (!s) return null;
+    return {
+      level: levelOf(s.scene),
+      ls,
+      set: (to) => {
+        edit((now) => setLevel(now, id, to));
+        host.status(ls.levelSaid(s.name, to));
+      },
+    };
+  };
+  return { draw, layer, tool, daylight };
 }
