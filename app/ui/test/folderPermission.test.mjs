@@ -73,6 +73,11 @@ describe("in both languages", () => {
     }
     assert.match(pt.folderWaitTitle, /permissão do macOS/);
     assert.match(en.folderWaitTitle, /macOS permission/);
+    // A slow network share waits as long and macOS asks nothing: "may be" (Fable 2026-11-21 sound-web M6).
+    assert.match(pt.folderWaitTitle, /pode estar esperando/);
+    assert.match(en.folderWaitTitle, /may be waiting/);
+    assert.match(pt.folderWaitBody, /não perguntar nada/);
+    assert.match(en.folderWaitBody, /asks nothing/);
     assert.match(pt.folderRefusedBody, /Ajustes do Sistema › Privacidade e Segurança › Arquivos e Pastas/);
     assert.match(en.folderRefusedBody, /System Settings › Privacy & Security › Files and Folders/);
   });
