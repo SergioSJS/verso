@@ -49,6 +49,9 @@ test("the board's context menu: no check over a label, no empty key @layout", as
   for (const li of await menu.locator("li:not(.context-menu-item-separator)").all()) {
     if (!(await li.isVisible())) continue;
     const k = li.locator(".context-menu-item__shortcut");
+    // Verso's own items (the import's on the empty board, ADR 0120; Hide)
+    // have no key at all: nothing to show.
+    if ((await k.count()) === 0) continue;
     const text = ((await k.textContent()) ?? "").trim();
     // The phone layout has no shortcuts at all.
     if (!text || small) await expect(k).toBeHidden();

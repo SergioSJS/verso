@@ -25,17 +25,23 @@ const CARD = { id: "aviso", type: "text", text: "Mesa de hoje", x: 0, y: 0, widt
 
 const board = async (app) => JSON.parse(await app.file("Mesa.canvas"));
 const scenesOf = (doc) => doc.nodes.filter((n) => n.type === "group" && n.verso?.scene);
+/** A drawn element lies inside the scene's box (the dungeon's drawing has
+ *  no frameId of its own, in a board of its own as here: its place says it). */
+const inside = (e, s) => e.x >= s.x - 1 && e.y >= s.y - 1 && e.x + (e.width ?? 0) <= s.x + s.width + 1 && e.y + (e.height ?? 0) <= s.y + s.height + 1;
 const fogOf = (doc, id) => (doc.verso?.drawing ?? []).filter((e) => e.customData?.verso?.fog?.of === id && !e.isDeleted);
 
 async function openBoard(app) {
   await app.open("");
-  await app.writeOutside("Mesa.canvas", JSON.stringify({ nodes: [CARD], edges: [] }, null, "\t"));
+  // In Obsidian's own layout: a board written in another asks first to be
+  // rewritten (the board's save waits on that question).
+  await app.writeOutside("Mesa.canvas", `{\n\t"nodes":[\n\t\t${JSON.stringify(CARD)}\n\t],\n\t"edges":[]\n}`);
   await app.folderChanged(["Mesa.canvas"], true);
   await expect(app.page.locator("#notes")).toContainText("Mesa.canvas");
   await app.quickOpen("Mesa");
   await app.boardReady();
-  // Insert is the drawing's (ADR 0124: the board has the rail).
-  await app.railMode("draw");
+  // A board with no scene has no mode rail (ADR 0124): Insert is in the
+  // drawing's toolbar at once.
+  await expect(app.page.getByTestId("board-rail")).toHaveCount(0);
 }
 
 /** The import's dialog: the files chosen, the line of what it makes, Importar. */
@@ -73,10 +79,10 @@ test("Insert › Importar mapa do Watabou…: the dungeon's scene goes into the 
   expect(fogOf(doc, scene.id).map((e) => e.customData.verso.fog.op)).toEqual([["all", "cover"]]);
   // The import's own record stays out of the board's `verso`.
   expect(doc.verso?.walls).toBeUndefined();
-  // On screen: the frame selected, its drawing in it.
+  // On screen: the frame, its drawing in it.
   const els = await app.scene();
   expect(els.filter((e) => e.type === "frame").map((e) => e.id)).toEqual([scene.id]);
-  expect(els.filter((e) => e.type === "line" && e.frameId === scene.id).length).toBeGreaterThan(1);
+  expect(els.filter((e) => e.type === "line" && inside(e, scene)).length).toBeGreaterThan(1);
 });
 
 test("the right-click on the empty board imports too; two imports into one board coexist", async ({ app, page }) => {
@@ -85,6 +91,9 @@ test("the right-click on the empty board imports too; two imports into one board
   await page.getByTestId("board-tool-import-map").click();
   await importInto(page);
   await expect.poll(async () => scenesOf(await board(app)).length, { timeout: 8000 }).toBe(1);
+  // The board has a scene now, so the mode rail (ADR 0124): Excalidraw's
+  // right-click menu is Desenho's (Tokens mode's right button is a token's).
+  await app.railMode("draw");
 
   // Nothing selected, the pointer over nothing: left of the card.
   await app.select();
@@ -107,8 +116,9 @@ test("the right-click on the empty board imports too; two imports into one board
   // Every id once; the two drawings in groups of their own.
   const ids = [...doc.nodes.map((n) => n.id), ...(doc.verso?.drawing ?? []).map((e) => e.id)];
   expect(new Set(ids).size).toBe(ids.length);
-  const groups = (id) => new Set((doc.verso?.drawing ?? []).filter((e) => e.frameId === id).flatMap((e) => e.groupIds ?? []));
-  for (const g of groups(a.id)) expect(groups(b.id).has(g)).toBe(false);
+  const groups = (s) => new Set((doc.verso?.drawing ?? []).filter((e) => inside(e, s)).flatMap((e) => e.groupIds ?? []));
+  expect(groups(a).size).toBeGreaterThan(0);
+  for (const g of groups(a)) expect(groups(b).has(g)).toBe(false);
   // Each covered by its own fog; the second's note in a folder of its own.
   expect(fogOf(doc, a.id)).toHaveLength(1);
   expect(fogOf(doc, b.id)).toHaveLength(1);

@@ -167,8 +167,10 @@ for (const size of [null, { width: 390, height: 844 }]) {
     test("the players' sight is drawn smooth for him, along the line of sight (2026-11-18)", async ({ app, page }) => {
       await furnish(app);
       // 12 ft at 50 units a 5 ft cell: 120 units, the harness's own reach,
-      // so the shape the window sweeps is the sight the harness serves.
-      await openBoard(app, [scene({ vision: {} }), MAP, hero({ range: 12 })]);
+      // so the shape the window sweeps is the sight the harness serves. In
+      // the dark: by day (and in dim light) a token sees its whole line of
+      // sight, no range (decided 2026-11-21, ADR 0121 item 11).
+      await openBoard(app, [scene({ vision: {}, light: "dark" }), MAP, hero({ range: 12 })]);
       const layer = page.locator(".board-vision-ghosts");
       // Off by default (2026-11-19): he sees everything, no line.
       await expect(layer).toHaveAttribute("data-fog-mode", "off");

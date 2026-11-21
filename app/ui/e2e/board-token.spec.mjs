@@ -167,9 +167,10 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(hud).toBeVisible();
       await expect(page.getByTestId("board-token-panel-value")).toHaveText("7 / 12");
       const before = await hudRound(page, token, ".board-canvas");
-      // The game master's: Esconder / Ficha on the left, ⋯ on the right.
+      // The game master's: Esconder / Ficha on the left, ⋯ and Marcar como
+      // alvo after it on the right (ADR 0124, "As built: Targets").
       expect(before.filter((q) => q.side === "left").length).toBeGreaterThanOrEqual(1);
-      expect(before.filter((q) => q.side === "right").length).toBe(1);
+      expect(before.filter((q) => q.side === "right").map((q) => q.label)).toEqual(["Mais ações do token", "Marcar como alvo"]);
       await expect(page.getByTestId("board-token-panel-menu")).toHaveAttribute("aria-label", "Mais ações do token");
       await expect(page.getByTestId("board-token-panel-open")).toHaveAttribute("aria-label", "Ficha");
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hud-board-${size ? "phone" : "desktop"}.png` });

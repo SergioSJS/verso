@@ -64,7 +64,8 @@ test("the game master's Auras: up to two, radius, colour and who sees it, writte
   await page.getByTestId("board-token-panel-auras").click();
   const dialog = page.getByTestId("board-aura-dialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog).toHaveAttribute("aria-label", "Auras de Heroína");
+  // The game master names the token by its note's name.
+  await expect(dialog).toHaveAttribute("aria-label", "Auras de Heroina");
   await page.getByTestId("board-aura-add").click();
   // A radius that does not read is said and keeps Aplicar off (Fable 2026-11-21 board-ui M8).
   await page.getByTestId("board-aura-radius-0").fill("abc");

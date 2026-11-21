@@ -27,16 +27,23 @@ const TWO = () => {
   return b;
 };
 const marks = (page, id) => page.locator(`.board-token-target[data-target-mark="${id}"]`);
+/** The keys are the board's once it holds the focus: a click on its empty
+ *  floor, as the rail's own spec gives them (`board-rail.spec.mjs`). */
+const onBoard = async (app) => {
+  const at = await app.toPage(12 * 70 + 35, 10 * 70 + 35);
+  await app.page.mouse.click(at.x, at.y);
+};
 const sent = (page) => page.evaluate(() => window.__VERSO_TEST__.boardRoom?.awareness.getLocalState().targets ?? null);
 
 test("T over a token targets it, Shift + T adds, T off the tokens and Esc let go", async ({ app, page }, info) => {
   await furnish(app, { board: TWO(), live: true });
+  await onBoard(app);
   const a = await app.centerOf("t1");
   const b = await app.centerOf("t3");
   await page.mouse.move(a.x, a.y);
   await page.keyboard.press("t");
   await expect(marks(page, "t1")).toHaveCount(1);
-  await expect(marks(page, "t1")).toHaveAttribute("aria-label", /Seu alvo: Heroína/);
+  await expect(marks(page, "t1")).toHaveAttribute("aria-label", /Seu alvo: Heroina/);
   await expect(page.locator('.board-token-targeted[data-targeted="t1"]')).toHaveCount(1);
   expect(await sent(page)).toEqual(["t1"]);
   // The mark stands on the token's top edge.
@@ -44,7 +51,7 @@ test("T over a token targets it, Shift + T adds, T off the tokens and Esc let go
   const mark = await marks(page, "t1").boundingBox();
   expect(mark.y).toBeLessThan(box.y + 12);
   expect(mark.x + mark.width).toBeLessThanOrEqual(box.x + box.width + 8);
-  await expect(page.getByTestId("board-rail-said")).toHaveText(/Alvo: Heroína/);
+  await expect(page.getByTestId("board-rail-said")).toHaveText(/Alvo: Heroina/);
   await shoot(page, info, "targets-01-mine");
   // Plain T on another: it alone; Shift + T adds the first back.
   await page.mouse.move(b.x, b.y);
@@ -90,6 +97,7 @@ test("T over a token targets it, Shift + T adds, T off the tokens and Esc let go
 
 test("outside Tokens mode T still chooses Tokens", async ({ app, page }) => {
   await furnish(app);
+  await onBoard(app);
   await page.keyboard.press("m");
   expect(await pressed(page)).toBe("measure");
   const a = await app.centerOf("t1");
@@ -118,9 +126,11 @@ test("another person's target is drawn in their colour and named", async ({ app,
   await page.evaluate((p) => window.__harness.rooms.tell(p, "Bia", { targets: ["t1", "nao-existe"] }), PATH);
   const m = page.locator('.board-token-target[data-target-who="Bia"]');
   await expect(m).toHaveCount(1);
-  await expect(m).toHaveAttribute("aria-label", "Alvo de Bia: Heroína");
+  // Named as the game master names the token: its note's name.
+  await expect(m).toHaveAttribute("aria-label", "Alvo de Bia: Heroina");
   expect(await m.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe("rgb(21, 101, 192)");
   // Mine beside hers.
+  await onBoard(app);
   const a = await app.centerOf("t1");
   await page.mouse.move(a.x, a.y);
   await page.keyboard.press("t");
@@ -133,6 +143,7 @@ test("another person's target is drawn in their colour and named", async ({ app,
 
 test("solo, with no table, targets are kept in the window", async ({ app, page }) => {
   await furnish(app, { solo: true });
+  await onBoard(app);
   const a = await app.centerOf("t1");
   await page.mouse.move(a.x, a.y);
   await page.keyboard.press("t");
