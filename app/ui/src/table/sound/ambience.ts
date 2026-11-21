@@ -22,7 +22,8 @@
 // - **Each person's volume**: *Ambiente* (`ownSound().ambience`), with the
 //   music's mute and *Seguir a mesa*; kept on this device, never sent.
 //
-// Loaded with the table's sound; the elements only once something plays.
+// Loaded with the window (main.ts imports it, with the built-in sounds'
+// list); the elements only once something plays.
 
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -382,6 +383,8 @@ let asking = false;
 async function askHeard(): Promise<void> {
   const h = here();
   if (worksOut) return;
+  // A hidden window asks nothing (sound-web M3): asked again when shown.
+  if (typeof document !== "undefined" && document.hidden) return;
   if (!table || table.controls || !h || !soundOn() || asking) {
     if (heard.length > 0 && !h) {
       heard = [];
@@ -416,6 +419,7 @@ export function installAmbience(): void {
   addEventListener("verso:features-changed", () => changed());
   setInterval(watchEnds, 1000);
   setInterval(() => void askHeard(), HEAR_EVERY_MS);
+  document.addEventListener("visibilitychange", () => void (document.hidden || askHeard()));
   for (const t of ["pointerdown", "keydown", "touchend"]) {
     document.addEventListener(
       t,

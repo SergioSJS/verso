@@ -336,4 +336,10 @@ describe("a scene's sound that ends, and one that cannot be played (Fable 2026-1
     const words = readFileSync(new URL("../src/board/soundStrings.ts", import.meta.url), "utf8");
     assert.equal((words.match(/sourceFailed:/g) ?? []).length, 2, "pt and en");
   });
+  test("a hidden window does not ask what it hears every two seconds, and asks again when shown (sound-web M3)", () => {
+    const src = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    const ask = src.slice(src.indexOf("async function askHeard"), src.indexOf("async function askHeard") + 400);
+    assert.match(ask, /document\.hidden\) return;/);
+    assert.match(src, /visibilitychange", \(\) => void \(document\.hidden \|\| askHeard\(\)\)/);
+  });
 });
