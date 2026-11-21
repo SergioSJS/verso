@@ -19,6 +19,7 @@ import { emit } from "@tauri-apps/api/event";
 import type { ContractError, HeardSound, TablePlayback } from "../bindings";
 import type { Core } from "./core";
 import type { Table } from "./table";
+import { isBuiltin } from "../table/sound/builtin";
 
 function refuse(message: string): never {
   const e: ContractError = { kind: "refused", message };
@@ -75,8 +76,11 @@ export class TableSound {
       if (this.table.role !== "owner") refuse("only the game master plays a scene's sound");
       const at = sceneAt(a["at"]);
       const path = String(a["path"] ?? "");
-      if (!AUDIO.test(path) || path.startsWith("/") || path.includes("://") || path.split("/").includes("..")) refuse("a sound file inside the folder");
-      const unheard = this.unheardOf(path);
+      // One of Verso's own sounds is kept by its name and heard by everyone,
+      // as the server does (table_sound.rs; Fable 2026-11-21 sound-web M1).
+      const own = isBuiltin(path);
+      if (!own && (!AUDIO.test(path) || path.startsWith("/") || path.includes("://") || path.split("/").includes(".."))) refuse("a sound file inside the folder");
+      const unheard = own ? [] : this.unheardOf(path);
       if (a["ask"] === true && unheard.length > 0) return { playback: null, unheard };
       const key = ambienceKey(root, at);
       const before = this.channels.get(key);
