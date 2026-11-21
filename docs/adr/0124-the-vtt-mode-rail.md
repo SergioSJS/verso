@@ -400,7 +400,8 @@ phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
 2026-11-20 on `feat/after-beta3`: solo play's pause (answer B2), **R3**, **R4**, **R8** and **R5**;
 then **R6** and **R7** (Jogar deleted, the rail always on, the switch gone, the
 player window on the board) and the **one header line** (the maintainer's
-request of 2026-11-20); R9 not built. The three forks the port found are
+request of 2026-11-20); **R9** (Som, with the positional sources of answer 6) built
+2026-11-20 — see *As built: Som (R9)*. The three forks the port found are
 decided (2026-11-20) and built: the map lock, no fade with W A S D, a
 reader's strokes. See *As built* at the end.
 
@@ -974,3 +975,93 @@ order (R5's `phoneBar`; `e2e/board-rail.spec.mjs` and
 `feat/after-beta3` (2026-11-20, R7) the rail's Iluminação is the only way
 in: the table bar's tool of the rail off went with Jogar.
 What it does: 0121 item 11's "As built (T13)".
+
+
+**As built: Som (R9, 2026-11-20, `feat/after-beta3`).** Item 11 with the
+maintainer's answers 3, 4 and 6 (*Ambiente* in V1, each window hears its own
+scene, positional sources with it). On 0116's own stack: the same playback
+state, clock, `<audio>` element and gain path as the music — no second
+audio stack. **Contract: additive (N/N-1); deploy the server first.** No
+schema change (the state is in memory, 0116 item 8).
+
+- **The record** (`verso.scene.sound`, `verso.scene.sounds`; the core's
+  `board_sound.rs`, mirrored by `app/ui/src/board/sounds.ts` on the shared
+  `board_sound_vectors.json`). The ambience as item 11 says, `{src, loop,
+  volume, call}`, only what differs from the defaults written (loop and
+  *tocar ao chamar* on, volume 100). A source is `{id, x, y, radius, src,
+  volume}`: its place from the scene's corner, its reach in the grid's units
+  as a light's (`[PROPOSED]`: a new one reaches 6 cells). **Neither key is
+  served** (`canvas_scene`'s allowlist does not hold them; the canary
+  `the_scene_sound_and_its_sources_are_never_served`); a player's edit that
+  brings them is refused as any key outside it.
+- **The ambience on the server** (`table_sound.rs`): the channel `ambience`
+  is a slot per (table, board, scene) beside `music`. New command
+  `table_play_scene(path, at: SceneAt, looping, ask, table)` (the game
+  master's, `may(Play)`; `table_play` could take no more arguments);
+  `table_sound` and `table_cannot_play` gain `at`; `TablePlayback` gains
+  `board` and `scene`. **A player's window is told only the ambience of the
+  scene its place says** (`table_here`, `table_where::place_of`), and told
+  again when its place changes (`table_sound::moved`) — never that another
+  scene has one, nor its file; a board she does not see she cannot say she
+  is on. Who runs the play (whose place stays in the window) is told every
+  scene's. The file's veil is the music's: unseen, she is told that
+  something plays and nothing of it; the game master is told who does not
+  hear (*Bruno não ouve: não vê o arquivo*).
+- **Positional sources** `[PROPOSED]` (the ADR said Foundry's *a point and a
+  radius, optionally blocked by walls*; the how is the author's):
+  - heard within the reach, the gain `volume · (1 − d / r)`, **halved by
+    each wall between that stops sight and by each shut door** (the table's
+    state, else the file's) — muffled, never cut; a `move` or `light` wall
+    does not muffle; rounded to hundredths, below 0.01 not heard;
+  - **the server is the judge**: `table_hear(board, scene)` (`table_hear.rs`)
+    reads the room's elements now, her own tokens in the scene (those whose
+    note she moves) as listeners, and answers each file **she sees** with
+    its gain, one per file by the loudest. Never a source's place, reach, id
+    or name; a source out of her reach or of a file she does not see is not
+    told at all, so nothing says it exists; a secret scene is no scene to
+    her. **Sound passes the fog** (a source in a place she does not see is
+    heard, attenuated, with nothing of where). No token in the scene, no
+    source heard. Paced on its own key; her window asks when its place
+    changes and every 2 s while it plays a scene at a table (one read of
+    the room, a few distances and segment tests per source);
+  - who runs the scene and solo play work it out in the window from the
+    record, **from the middle of the view** (at most 4 times a second as it
+    moves); the server answers them nothing.
+- **The window** (`table/sound/ambience.ts`): one `Player` (0116's) for the
+  ambience of the scene this window is in (`play/where.ts`'s place, now told
+  to subscribers: `onPlace`), one looping element per file heard of the
+  sources, each through the dice's audio context where it can (iOS) — the
+  table's music mixes over it. A note as `src` is walked as a playlist by
+  the game master's window (its sound links, 0116 item 15), looped when
+  *Repetir*; the panel offers only a sound file (`[PROPOSED]`: a note is
+  read when written in the record). Solo: the window's own states, nothing
+  sent.
+- **Som** (`soundLayer.tsx`, `useSounds.tsx`, as Iluminação's editor): the
+  sub-rail's **Som da cena** pop-out — the file (*Escolher arquivo…*),
+  **Tocar / Parar** (the game master's; a co-game-master chooses the file
+  and puts sources, and is told *Só o mestre toca e para o som*), Volume,
+  Repetir, Tocar ao chamar, Tirar o som, who does not hear it, and **Meu
+  volume do ambiente**; the scene is the picked source's, else the one in
+  the view's middle. A click puts a source (the file asked once, then the
+  last one), a press drags it, its balloon: the file, *Alcance* in the
+  grid's units, Volume, Remover; keys as the lights' editor. Drawn for who
+  runs it only while Som is open: a blue disc with a speaker and its reach
+  dashed. **Trazer todos aqui** and **Chamar todos** start the scene's
+  sound when its *Tocar ao chamar* is on and it does not play.
+- **Each person's volume** `[PROPOSED]`: *Ambiente* (`verso:table-sound`'s
+  `ambience`, 80 to start) in the Music tab, shown while something of the
+  scenes' sound is heard, and in Som's pop-out; the music's mute and *Seguir
+  a mesa* apply to it too. Not in the Table tab's mini-player.
+- **Tests**: `board_sound` (vectors, unreadable sources), the canary above,
+  `tests_table_ambience.rs` (each window its own scene's ambience and no
+  other's, moved and told again, a hidden file told as unseen, a player
+  who does not see the board told nothing; `table_hear`'s gains and the
+  leak canary: no id, place, radius, hidden or out-of-reach file, her copy
+  of the board holding no `sounds`), `test/sounds.test.mjs` (the vectors in
+  the window, the record's edits), `e2e/board-sound.spec.mjs` (painted
+  pixels at desktop and 390 × 844, light and dark), `e2e-server/board-sound.spec.mjs`
+  (two players in two scenes hear two ambiences; a source's data never
+  reaches a player who is not served it).
+- **Not yet**: the Music tab's library offering a playlist note as a
+  scene's sound; who does not hear a *source* told to the game master; the
+  game master hearing from a selected token instead of the view's middle.
