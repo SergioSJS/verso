@@ -1195,7 +1195,7 @@ pub(super) fn update(
     let judge = if !seeding && sh.veiled && scope.is_none() {
         moves::Judge::of(
             server,
-            (client, account, &r.path, &r.key),
+            (client, account, &r.path, &r.key, reads),
             veil.as_ref(),
             &room_held.0,
             (&puts_room, &facts_put, &r.board.undos),

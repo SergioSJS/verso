@@ -53,6 +53,9 @@ pub(super) struct Judge {
     /// The table player whose annotations inside a scene are judged (ADR
     /// 0121 T10b; one who only sees the board too, T10c, `reader_may`).
     annotator: Option<String>,
+    /// Whether she only sees the board: only her own annotations are hers
+    /// to change (`board_annotate::NOT_HER_OWN`, 2026-11-21).
+    own_only: bool,
     /// Her account's name, read only when the edit puts an area (ADR 0121
     /// item 3: an area's `who` is it, `board_annotate::judge_area`).
     name: Option<String>,
@@ -72,13 +75,14 @@ pub(super) struct Judge {
 
 impl Judge {
     /// The facts for an edit of `client`, a window of `account` in a shadow
-    /// of the board `board`, whose puts are `puts` (by the room's keys) and
+    /// of the board `board` (`reads`: a read-only one), whose puts are
+    /// `puts` (by the room's keys) and
     /// whose facts are `facts` (an undo's, `board_undo`, read with the
     /// room's records `undos`): `None` for a window that is no table
     /// player's.
     pub(super) fn of(
         server: &Server,
-        (client, account, board, key): (&str, &str, &str, &str),
+        (client, account, board, key, reads): (&str, &str, &str, &str, bool),
         veil: Option<&Arc<Veil>>,
         room: &Entries,
         (notes_of, facts, undos): (&Puts, &[(String, Any)], &Undos),
@@ -119,6 +123,7 @@ impl Judge {
             doors,
             paused,
             annotator: Some(account.to_owned()),
+            own_only: reads,
             name,
             taken: RefCell::default(),
             view,
@@ -191,6 +196,7 @@ impl Judge {
             .map(|account| crate::board_annotate::Annotator {
                 account,
                 name: self.name.as_deref(),
+                own_only: self.own_only,
                 taken: &self.taken,
             });
         f(&Moves {
@@ -300,6 +306,10 @@ pub(super) fn file_judge(
         doors,
         paused,
         annotator: Some(account.to_owned()),
+        // A file takes inside a scene only what the room took, as the room
+        // has it (`board_annotate::file_annotations`): her own or not was
+        // judged there.
+        own_only: false,
         name: None,
         taken: RefCell::default(),
         view,

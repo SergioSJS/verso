@@ -5,9 +5,11 @@
 //! ADR 0121 step T10c (Status 17, two decisions of 2026-11-17), against a
 //! real server: a table player who only sees the board annotates inside a
 //! scene whose switch is on, through her read-only shadow; and the
-//! players' annotations are free among the table's players — any of them
-//! changes, moves or deletes any player's annotation, never the game
-//! master's items, the map, the scene's walls or a token. Her shadow is a
+//! players' annotations are free among the table's players who edit the
+//! board — any of them changes, moves or deletes any player's annotation,
+//! never the game master's items, the map, the scene's walls or a token —
+//! and one who only sees the board changes or deletes only her own (the
+//! maintainer, 2026-11-21). Her shadow is a
 //! projection: nothing she writes carries what she is not shown, and her
 //! edit never writes the cut words of a text card over the ones she is not
 //! shown.
@@ -16,7 +18,7 @@ use serde_json::{Value, json};
 use verso_core::board_move::PAUSED;
 
 use crate::access::Level;
-use crate::board_annotate::{NOT_AN_ANNOTATION, NOT_PLAYERS};
+use crate::board_annotate::{NOT_AN_ANNOTATION, NOT_HER_OWN, NOT_PLAYERS};
 use crate::board_sight::{INSIDE, TOKEN};
 use crate::collab::players::READS_ONLY;
 use crate::collab_board::tests::put;
@@ -28,6 +30,9 @@ use crate::tests_board_players::{Copy, access, join, send};
 /// What Bia, who only sees the board, is never told: whose anything is,
 /// the secret block of Ana's text card.
 const SECRET: &str = "zqhidden";
+
+/// The secret block of Bia's own text card: kept whole in the room.
+const HERS: &str = "zqherown";
 
 /// An edit of `id` as the window holds it, at the version above the one it
 /// was shown (a read-only shadow shows versions of its own).
@@ -102,23 +107,43 @@ fn a_player_who_only_sees_the_board_annotates_inside_a_scene_and_nothing_else() 
         .await;
         assert!(got.get("ok").is_some(), "her note's card: {got}");
 
-        // Ana's stroke, moved and then deleted by Bia: free (it keeps Ana).
+        // Ana's stroke, moved and then deleted by Bia: refused, she changes
+        // only her own (the maintainer, 2026-11-21, ADR 0124 fork 3); Ana's
+        // stays as it was.
         let got = attempt(&mut m.bia, to_bia, |c| {
             bumped(c, "a1", |e| e["x"] = json!(140))
         })
         .await;
-        assert!(got.get("ok").is_some(), "Ana's moved: {got}");
-        let held = gm_heard(&mut m, &gm).await;
-        assert_eq!(held["a1"]["x"], 140);
-        assert_eq!(author(&held["a1"]), Some(ana_id.as_str()));
+        assert_eq!(said(&got), NOT_HER_OWN, "Ana's moved: {got}");
         let got = attempt(&mut m.bia, to_bia, |c| {
             bumped(c, "a1", |e| e["isDeleted"] = json!(true))
         })
         .await;
-        assert!(got.get("ok").is_some(), "Ana's deleted: {got}");
+        assert_eq!(said(&got), NOT_HER_OWN, "Ana's deleted: {got}");
         let held = gm_heard(&mut m, &gm).await;
-        assert_eq!(held["a1"]["isDeleted"], true);
-        // Ana changes Bia's.
+        assert_eq!(held["a1"]["x"], 100);
+        assert_ne!(held["a1"]["isDeleted"], true);
+        assert_eq!(author(&held["a1"]), Some(ana_id.as_str()));
+        // Her own: moved, then deleted, then back (keeps her as its author).
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "r1", |e| e["x"] = json!(220))
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "hers moved: {got}");
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "r1", |e| e["isDeleted"] = json!(true))
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "hers deleted: {got}");
+        let held = gm_heard(&mut m, &gm).await;
+        assert_eq!(held["r1"]["isDeleted"], true);
+        assert_eq!(author(&held["r1"]), Some(bia_id.as_str()));
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "r1", |e| e["isDeleted"] = json!(false))
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "hers back: {got}");
+        // Ana, who edits, changes Bia's: free among those who edit (T10c).
         let (_, ana, _) = join(&mut m.ana, to_ana).await;
         let (got, _) = send(
             &mut m.ana,
@@ -129,8 +154,8 @@ fn a_player_who_only_sees_the_board_annotates_inside_a_scene_and_nothing_else() 
         assert!(got.get("ok").is_some(), "Bia's, by Ana: {got}");
 
         // Ana's text card: Bia is shown it without the secret block; she
-        // moves it, and the room keeps its words whole; she changes its
-        // words: refused, never the cut words over the whole.
+        // moves it: refused, not hers; she changes its words: refused,
+        // never the cut words over the whole.
         let (_, bia, _) = join(&mut m.bia, to_bia).await;
         assert!(bia.element("words").is_some());
         let (got, _) = send(
@@ -139,13 +164,7 @@ fn a_player_who_only_sees_the_board_annotates_inside_a_scene_and_nothing_else() 
             to_bia,
         )
         .await;
-        assert!(got.get("ok").is_some(), "the card moved: {got}");
-        let held = gm_heard(&mut m, &gm).await;
-        assert_eq!(held["words"]["x"], 320);
-        let words = held["words"]["customData"]["canvas"]["text"]
-            .as_str()
-            .unwrap();
-        assert!(words.contains(SECRET), "the words kept whole: {words}");
+        assert_eq!(said(&got), NOT_HER_OWN, "Ana's card moved: {got}");
         let got = attempt(&mut m.bia, to_bia, |c| {
             bumped(c, "words", |e| {
                 e["customData"]["canvas"]["text"] = json!("a porta aberta")
@@ -157,6 +176,27 @@ fn a_player_who_only_sees_the_board_annotates_inside_a_scene_and_nothing_else() 
             crate::board_annotate::HELD_WORDS,
             "its words: {got}"
         );
+        // Her own text card with a secret block: she moves it, and the room
+        // keeps its words whole (cut or not in her copy: they are hers).
+        let mut own = text_card(300);
+        own["customData"]["canvas"]["id"] = json!("hers");
+        own["customData"]["canvas"]["text"] = json!(format!("a chave\n> [!secret] {HERS}\n> dela"));
+        let got = attempt(&mut m.bia, to_bia, |c| drawn(&c.doc, "hers", &own, 1)).await;
+        assert!(got.get("ok").is_some(), "her card: {got}");
+        let (_, bia, _) = join(&mut m.bia, to_bia).await;
+        let (got, _) = send(
+            &mut m.bia,
+            &bumped(&bia, "hers", |e| e["x"] = json!(330)),
+            to_bia,
+        )
+        .await;
+        assert!(got.get("ok").is_some(), "her card moved: {got}");
+        let held = gm_heard(&mut m, &gm).await;
+        assert_eq!(held["hers"]["x"], 330);
+        let words = held["hers"]["customData"]["canvas"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(words.contains(HERS), "the words kept whole: {words}");
 
         // Nothing else of the board: the map, the game master's drawing,
         // the scene (its walls), a token; a picture's card.

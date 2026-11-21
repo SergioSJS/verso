@@ -85,6 +85,16 @@ fn checked(
     annotator: Option<&str>,
     play: &Play<'_>,
 ) -> Result<(), &'static str> {
+    checked_as(r, ops, (annotator, false), play)
+}
+
+/// [`checked`], `own_only` saying whether the annotator only sees the board.
+fn checked_as(
+    r: &Entries,
+    ops: &[Op],
+    (annotator, own_only): (Option<&str>, bool),
+    play: &Play<'_>,
+) -> Result<(), &'static str> {
     let sight = see(r, &|f| (f == "Barão Zq.md").then(|| "locked".to_owned()));
     let disk = BTreeMap::new();
     let lenses: crate::board_sight::Lenses<'_> = (
@@ -95,6 +105,7 @@ fn checked(
     let a = annotator.map(|account| Annotator {
         account,
         name: Some(name_of(account)),
+        own_only,
         taken: &taken,
     });
     let m = Moves {
@@ -240,6 +251,45 @@ fn any_player_changes_or_deletes_any_players_annotation_and_never_the_game_maste
     assert_eq!(author_of(&v), Some(ANA));
 }
 
+/// The maintainer, 2026-11-21 (ADR 0124 fork 3, on the server): one who
+/// only sees the board changes or deletes only her own annotations; one who
+/// edits it, any player's, as before (T10c).
+#[test]
+fn one_who_only_sees_the_board_changes_or_deletes_only_her_own() {
+    let r = room(&[
+        scene(None),
+        stroke("anas", 100, 1, Some(ANA)),
+        stroke("bias", 300, 1, Some(BIA)),
+        stroke("gm", 500, 1, None),
+    ]);
+    let f = Play::FILE;
+    let reader = |ops: &[Op]| checked_as(&r, ops, (Some(BIA), true), &f);
+    // Ana's, moved, deleted, its entry taken away: refused.
+    let mut v = stroke("anas", 160, 2, None);
+    let del = Op::Del("anas\n1\n1".to_owned());
+    assert_eq!(reader(&[put(&v), del.clone()]), Err(NOT_HER_OWN));
+    v["isDeleted"] = json!(true);
+    assert_eq!(reader(&[put(&v), del.clone()]), Err(NOT_HER_OWN));
+    assert_eq!(reader(&[del]), Err(NOT_HER_OWN));
+    // Her own, moved and deleted; a new one.
+    let mut v = stroke("bias", 360, 2, None);
+    let del = Op::Del("bias\n1\n1".to_owned());
+    assert_eq!(reader(&[put(&v), del.clone()]), Ok(()));
+    v["isDeleted"] = json!(true);
+    assert_eq!(reader(&[put(&v), del]), Ok(()));
+    assert_eq!(reader(&[put(&stroke("new", 200, 1, None))]), Ok(()));
+    // The game master's, as before.
+    assert_eq!(
+        reader(&[put(&stroke("gm", 520, 2, None))]),
+        Err(NOT_PLAYERS)
+    );
+    // Bia editing the board: Ana's is hers to change (T10c).
+    assert_eq!(
+        checked(&r, &[put(&stroke("anas", 160, 2, None))], Some(BIA), &f),
+        Ok(())
+    );
+}
+
 #[test]
 fn the_pause_and_the_switch_refuse_every_annotation() {
     let paused = |_: &str| true;
@@ -323,6 +373,7 @@ fn what_the_check_took_as_hers_is_stamped_with_her_account_and_nothing_else_is()
     let a = Annotator {
         account: BIA,
         name: Some("Bia"),
+        own_only: false,
         taken: &taken,
     };
     let m = Moves {
@@ -533,6 +584,7 @@ fn measured_annotation_at_four_thousand_walls() {
         let a = Annotator {
             account: ANA,
             name: Some("Ana"),
+            own_only: false,
             taken: &taken,
         };
         assert!(judge(&r, "new", Some(&d), (&["s"], &boxes), &a).is_ok());
@@ -751,6 +803,7 @@ fn an_area_taken_is_stamped_with_her_account_and_keeps_its_author() {
     let a = Annotator {
         account: ANA,
         name: Some("Ana"),
+        own_only: false,
         taken: &taken,
     };
     let m = Moves {
@@ -774,6 +827,7 @@ fn an_area_taken_is_stamped_with_her_account_and_keeps_its_author() {
     let unknown = Annotator {
         account: ANA,
         name: None,
+        own_only: false,
         taken: &taken,
     };
     let m2 = Moves {
@@ -827,6 +881,7 @@ fn measured_area_at_four_thousand_walls() {
         let a = Annotator {
             account: ANA,
             name: Some("Ana"),
+            own_only: false,
             taken: &taken,
         };
         let id = v["id"].as_str().unwrap_or_default();
