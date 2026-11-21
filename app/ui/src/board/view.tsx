@@ -31,9 +31,9 @@ import {
 import type { ExcalidrawElement, ExcalidrawEmbeddableElement, NonDeleted } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type MouseEvent } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { CardLayer, drawQueue, isBarePicture, OutlinePanel, View } from "./cards";
+import { CardLayer, drawQueue, OutlinePanel, View } from "./cards";
 import { hasSecret, keptIds, mapsOf, pinLabel, pinMaps, pinsOf } from "./maps";
 import { mapActions, readerActions } from "./mapsActions";
 import { notesActs } from "./railNotes";
@@ -50,7 +50,7 @@ import { tvOf, useTable } from "./tableLayer";
 import { tokenHomes } from "./play";
 import { useTokenGuard } from "./tokenGuard";
 import { useRailState } from "./railState";
-import { hideLocal, keepShown, type ShownTracing, type Tracing, tracingLook, tracingOf } from "./tracing";
+import { hideLocal, type ShownTracing, type Tracing, tracingOf } from "./tracing";
 import { mapStrings } from "./mapStrings";
 import { PinLayer, usePinPointer, ViewWatch, type Watch } from "./mapsView";
 import { useRevealed } from "./revealed";
@@ -64,7 +64,6 @@ import { useSceneFixes } from "./arrows";
 import {
   backgroundOf,
   BOARD_VERSION,
-  cardCrop,
   fromElements,
   isNode,
   isSecret,
@@ -76,19 +75,19 @@ import {
   parseCanvas,
   relationEnds,
   toElements,
-  withCrop,
   type CardView,
   isPage,
   type CanvasDoc,
   type CanvasNode,
-  type Crop,
   type El
 } from "./model";
 import { markTokenSelection, newSelection } from "./tokenSelection";
-import { type BoardState, remeasureTargets, remoteScene, stateOver } from "./roomModel";
+import { type BoardState, remeasureTargets, stateOver } from "./roomModel";
+import { roomPane } from "./roomPane";
+import { useCropCard } from "./cropCard";
 import { relationKeyOk } from "./relation";
 import { InsertMenu, TopRightTools } from "./tools";
-import { BoardHandle, BoardHost, type BoardPane, type BoardVerb } from "./types";
+import { BoardHandle, BoardHost, type BoardVerb } from "./types";
 import { boardVerbs, usePhone } from "./phoneVerbs";
 import { PHONE_MEDIA } from "../screen/phone";
 import { ext } from "../paths";
@@ -401,58 +400,7 @@ function Board({
     // what this window is changing right now (roomModel.ts), and never
     // counted as this person's edit; the others are drawn where they are.
     const room = host.room;
-    const pane: BoardPane = {
-      apply: (remote, background, gone) => {
-        born.fromRoom(remote.map((e) => e.id));
-        const a = api.current;
-        // Not up yet: it is drawn from the room's elements as they are.
-        if (!a || !alive.current) return remote.map((e) => e.id);
-        // The scene merged (what this window is changing right now kept),
-        // and what of the board's state names an element the room deleted
-        // let go — a selection, a group, a line — in the same change.
-        const { elements: merged, appState: fixed } = remoteScene(
-          a.getSceneElementsIncludingDeleted() as unknown as El[],
-          remote,
-          a.getAppState() as unknown as BoardState,
-          (e) => room?.mine(e) ?? false,
-          gone,
-        );
-        const appState = { ...fixed, ...(background !== undefined ? { viewBackgroundColor: background ?? "transparent" } : {}) };
-        // Committed at once. Excalidraw changes its scene there and then,
-        // but its state only when React renders, in a task of its own: in
-        // between, a key or a pointer handled — Delete on the selection, a
-        // press — read the deleted element still selected, and a render
-        // for them drew it so ("[NONDELETED][INVARIANT] getSelectedElements
-        // skipping deleted selected element", the board stress test,
-        // 2026-10-14). Called from a task of the room's own (`pull`), never
-        // from inside a render.
-        // A traced element the others changed, shown here, stays shown.
-        const remoteIds = new Set(remote.map((e) => e.id));
-        const drawn = keepShown(merged as unknown as ExcalidrawElement[], remoteIds, shownTrace.current, (e) => newElementWith(e, tracingLook(true)));
-        flushSync(() =>
-          own((b) =>
-            b.updateScene({
-              elements: drawn as never,
-              ...(Object.keys(appState).length > 0 ? { appState: appState as never } : {}),
-              captureUpdate: CaptureUpdateAction.NEVER,
-            }),
-          ),
-        );
-        // Taken: the room's version is what the board now holds — the
-        // same object, or a copy of it with its index repaired, at the same
-        // version and nonce (roomModel.ts `repairedIndices`).
-        const now = new Map(merged.map((e) => [e.id, e] as const));
-        const took = remote
-          .filter((e) => {
-            const m = now.get(e.id);
-            return m === e || (m !== undefined && m["version"] === e["version"] && m["versionNonce"] === e["versionNonce"]);
-          })
-          .map((e) => e.id);
-        for (const id of gone?.keys() ?? []) if (now.get(id)?.isDeleted) took.push(id);
-        return took;
-      },
-      people: (people) => api.current?.updateScene({ collaborators: new Map(people) as never }),
-    };
+    const pane = roomPane({ api, alive, born, room, shownTrace, own });
     room?.attach(pane, initialElements as unknown as El[]);
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const theme = (): void => setDark(host.dark());
@@ -1094,30 +1042,9 @@ function Board({
       menu: () => inBoard('[data-testid="main-menu-trigger"]')?.click(),
     });
 
-  // A picture card's crop (ADR 0057 point 10): the dialog over the board;
-  // applied, the card's node keeps the crop and the card takes its shape.
-  const [cropping, setCropping] = useState<{ id: string; file: string; crop: Crop | null } | null>(null);
-  const cropPicture =
-    !readOnly && selectedNode && selectedData && isBarePicture(selectedData, host)
-      ? () => setCropping({ id: selectedNode.id, file: String(selectedData.file), crop: cardCrop(selectedData) })
-      : null;
-  const applyCrop = (crop: Crop | null, aspect: number): void => {
-    const a = api.current;
-    const at = cropping;
-    setCropping(null);
-    if (!a || !at) return;
-    touched.current = true;
-    a.updateScene({
-      elements: a.getSceneElements().map((x) => {
-        if (x.id !== at.id) return x;
-        const data = nodeData(x as unknown as El);
-        if (!data) return x;
-        const height = Math.max(20, Math.round(x.width / Math.max(0.05, aspect)));
-        return newElementWith(x, { height, customData: { ...(x.customData ?? {}), canvas: withCrop(data, crop) } });
-      }),
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
-  };
+  // A picture card's crop (ADR 0057 point 10, cropCard.ts).
+  const crop = useCropCard({ api, host, readOnly, touched, selected: selectedNode, data: selectedData });
+  const cropPicture = crop.cropPicture;
 
   const outline = useMemo(() => outlineOf(elements, s), [elements, s]);
 
@@ -1427,7 +1354,7 @@ function Board({
         {scenes.dialog}
         {tok.dialog}
         {play.dialog}
-        {cropping && <CropDialog src={host.fileSrc(cropping.file)} crop={cropping.crop} strings={s} onApply={applyCrop} onClose={() => setCropping(null)} />}
+        {crop.cropping && <CropDialog src={host.fileSrc(crop.cropping.file)} crop={crop.cropping.crop} strings={s} onApply={crop.apply} onClose={crop.close} />}
         {showOutline && (
           <OutlinePanel outline={outline} strings={s} maps={<>{mapsPanel}{tok.panel}{play.panel}</>} annotations={annotations} onAnnotations={setAnnotations} onFocus={focusElement} onOpen={openFromOutline} onClose={() => setShowOutline(false)} />
         )}
