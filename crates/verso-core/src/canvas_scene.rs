@@ -53,6 +53,17 @@ pub const WEATHER: &str = "weather";
 /// The keys of `verso.scene.weather` a reader is served.
 pub const PUBLIC_WEATHER_KEYS: [&str; 2] = ["kind", "strength"];
 
+/// The words each weather key is served with (the window's
+/// `WEATHER_KINDS`, `STRENGTHS`): any other value is not served, as an
+/// aura's are typed (Fable 2026-11-21 server M6).
+fn weather_word(key: &str, word: &str) -> bool {
+    match key {
+        "kind" => matches!(word, "rain" | "snow" | "mist"),
+        "strength" => matches!(word, "light" | "medium" | "strong"),
+        _ => false,
+    }
+}
+
 /// The scene's teleport points (ADR 0121 T14): served as the shown ones
 /// only, each cut to [`PUBLIC_POINT_KEYS`].
 pub const TELEPORTS: &str = "teleports";
@@ -214,8 +225,12 @@ fn scene_needs_cut(scene: &Json) -> bool {
             .any(|g| !matches!(g, Json::Object(_)) || !only(g, &PUBLIC_GRID_KEYS))
         || values(scene, "vision")
             .any(|g| !matches!(g, Json::Object(_)) || !only(g, &PUBLIC_VISION_KEYS))
-        || values(scene, WEATHER)
-            .any(|w| !matches!(w, Json::Object(_)) || !only(w, &PUBLIC_WEATHER_KEYS))
+        || values(scene, WEATHER).any(|w| {
+            !matches!(w, Json::Object(_))
+                || !entries(w)
+                    .iter()
+                    .all(|(k, v)| matches!(v, Json::String(s) if weather_word(k, &s.value)))
+        })
         || values(scene, TELEPORTS).any(|t| match t {
             Json::Array(points) => !points.iter().all(point_clean),
             _ => true,
@@ -265,7 +280,10 @@ pub fn cut(node: &mut Json) {
                     retain(vision, |k, _| PUBLIC_VISION_KEYS.contains(&k));
                 }
                 for (_, weather) in parts.iter_mut().filter(|(k, _)| k == WEATHER) {
-                    retain(weather, |k, _| PUBLIC_WEATHER_KEYS.contains(&k));
+                    retain(
+                        weather,
+                        |k, v| matches!(v, Json::String(s) if weather_word(k, &s.value)),
+                    );
                 }
                 for (_, points) in parts.iter_mut().filter(|(k, _)| k == TELEPORTS) {
                     if let Json::Array(list) = points {
@@ -334,7 +352,7 @@ pub fn cut_value(node: &mut Value) {
                 vision.retain(|k, _| PUBLIC_VISION_KEYS.contains(&k.as_str()));
             }
             if let Some(Value::Object(weather)) = scene.get_mut(WEATHER) {
-                weather.retain(|k, _| PUBLIC_WEATHER_KEYS.contains(&k.as_str()));
+                weather.retain(|k, v| v.as_str().is_some_and(|w| weather_word(k, w)));
             }
             if let Some(Value::Array(points)) = scene.get_mut(TELEPORTS) {
                 points.retain(point_served_value);
@@ -666,6 +684,24 @@ mod tests {
         assert!(needs_cut(&n));
         cut(&mut n);
         assert!(!with_node0(odd, n).contains("zqrain"));
+        // Fable 2026-11-21 server M6: its values typed, as the window
+        // knows them; any other value is not served.
+        let typed = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1,
+            "weather":{"kind":{"zqobject":1},"strength":"zqhuge"}}}}]}"#;
+        let mut n = node0(typed);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        let text = with_node0(typed, n);
+        assert!(
+            !text.contains("zqobject") && !text.contains("zqhuge"),
+            "{text}"
+        );
+        let mut v: Value = serde_json::from_str(typed).unwrap();
+        cut_value(&mut v["nodes"][0]);
+        assert_eq!(
+            v["nodes"][0]["verso"]["scene"]["weather"],
+            serde_json::json!({})
+        );
     }
 
     #[test]
