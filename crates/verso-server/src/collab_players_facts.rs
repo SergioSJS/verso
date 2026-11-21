@@ -7,7 +7,6 @@
 //! it, and — to one who only sees the board — which annotations are hers
 //! (ADR 0124 fork 3, the maintainer, 2026-11-21), never whose another's is.
 
-
 use serde_json::Value;
 use yrs::Any;
 
