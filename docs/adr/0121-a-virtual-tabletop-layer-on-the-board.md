@@ -840,8 +840,10 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
      she was served. `[PROPOSED]` the game master's token view (*seeing
      as*) still draws every aura.
    - **Edited** (`auraDialog.tsx`): the game master's **⋯ › Auras** of the
-     token's HUD, a dialog: *Adicionar aura*, the radius, a radio group of
-     the colours (each named), *Quem vê* (*Todos* · *O dono do token e o
+     token's HUD, a dialog: *Adicionar aura*, the radius (a value that
+     does not read is said on its field and keeps *Aplicar* off), a radio
+     group of the colours (each named; the arrows walk it), *Quem vê* (a
+     select, not a radio group: *Todos* · *O dono do token e o
      mestre* · *Só o mestre*), *Remover esta aura*, *Aplicar* (one step of
      the history). Strings in both languages (`auraStrings.ts`).
    - **Light**: 50 tokens with two auras each, laid out in 48 µs in Node
@@ -4186,7 +4188,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       sweep with no limit takes 76 ms (kept afterwards). Serving her glow
       (two whole rasters packed, made only when her view changes) is most
       of a move at real sizes. A frame's compositing in the window
-      (`data-light-ms`, the harness in Docker, software rendering, 30
+      (`data-light-ms`, which since 2026-11-21 counts the making of the
+      lit scenes with the drawing; `data-lit-ms` is that making alone; the harness in Docker, software rendering, 30
       flickering torches in view, `e2e/board-light-look.spec.mjs`'s
       `@perf`): Chromium **0.2 ms** a frame (worst 0.3 ms) at 1440 × 900 and at 390 × 844; WebKit under its timer's 1 ms resolution (median 0, worst 1–5 ms across runs); at 12 frames a second, under 0.5 % of a core. The GPU's share is not in that figure: the
       phone is a manual check.

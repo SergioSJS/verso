@@ -231,7 +231,7 @@ works. Letters never fire in a text field.
 | H | Meu token |
 | C | The selected token's sheet (Foundry's C) |
 | Space | Pausar the scene in view (GM; Foundry's Space; announced) |
-| Arrows / W A S D | Step the selected tokens (as built) |
+| Arrows / W A S D | Step the selected tokens in Tokens (judged) and Desenho (free, arrows only); in an editor's mode the arrows move its cursor |
 | Shift + hold | Trazer todos aqui (GM, Tokens mode) |
 
 - **Medir is not R.** Alt+R is Excalidraw's view mode, so R would break the
@@ -463,7 +463,7 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   hidden in every mode but Desenho. Keys as item 8, checked against
   `keys.ts` and Excalidraw's Alt keys (`test/rail.test.mjs`); outside
   Desenho, Delete, Backspace, ⌘X, ⌘D and Excalidraw's tool letters reach
-  nothing (W A S D pass while a token is selected). A vertical toolbar
+  nothing (W A S D pass in Tokens while a token is selected). A vertical toolbar
   with roving focus, `aria-pressed` with a 2 px frame, a filled icon and a
   notch, the mode said politely; strings in both languages
   (`railStrings.ts`). The game master's mode remembered per board in this
@@ -780,8 +780,9 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
      sight (and the fog it reveals, and lighting) is drawn at once when the
      token is dropped, or at each cell stepped by the keys. **W A S D**
      move a selected token one cell exactly as the arrows do (judged:
-     walls, doors, stairs, the pause; undone by ⌘Z), in Tokens mode;
-     Desenho keeps Excalidraw's own letters.
+     walls, doors, stairs, the pause; undone by ⌘Z), in Tokens mode only
+     (amended 2026-11-21: Desenho keeps Excalidraw's own letters, and an
+     editor's mode gives the arrows to its own cursor)
   3. *A reader's strokes*: **yes**. One who only sees the board gets a
      reduced Desenho — a pen, a marker and the eraser of her own strokes,
      nothing else — where a scene lets the players annotate (0121 T10c;
@@ -833,9 +834,12 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     névoa* (the sight never ahead of the token, never a glide behind),
     `test/sightEdge.test.mjs`.
   - *W A S D* (`railModel.ts stepKey`, `STEP_LETTERS`; `useMoves.ts`): they
-    had stepped a selected token since T10; now they step it as the arrows
-    in every mode but Desenho, whose letters reach Excalidraw (D its
-    diamond); the arrows step it in Desenho too (free there, as before). A
+    had stepped a selected token since T10. A key steps a token only in
+    **Tokens** (judged like a drag; a group is judged too) and in
+    **Desenho** (free there, as before; the letters reach Excalidraw, D its
+    diamond, and only the arrows step). In an editor's mode (Paredes,
+    Iluminação, Medir, Névoa, Teleporte…) the arrows move that editor's own
+    cursor and step no token (`railModel.ts stepIn`). A
     hex grid's slanted neighbours **Q E Z** pass in Tokens mode as well
     (the rail had kept them from the token); **C** stays the sheet
     (decided 2026-11-19), so on a hex grid the south-east neighbour is S or
