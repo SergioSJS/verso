@@ -331,6 +331,9 @@ test.describe("the corner island", () => {
 test("@layout on a phone the selection bar offers Fazer uma cena, its name shown", async ({ app, page, isMobile }) => {
   test.skip(!isMobile, "the phone's selection bar");
   await openBoard(app, [PICTURE]);
+  // A tablet's board is wide since the file tree is a drawer up to 1100 px
+  // (2026-11-20): Excalidraw's desktop form there, its tools icons only.
+  test.skip((await page.locator(".excalidraw--mobile").count()) === 0, "Excalidraw's phone form");
   await app.select("foto");
   const make = page.getByTestId("board-tool-scene");
   await expect(make).toBeVisible();

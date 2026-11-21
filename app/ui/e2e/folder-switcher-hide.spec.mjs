@@ -9,9 +9,10 @@ import { test, expect } from "./fixtures.mjs";
 const SHOTS = `${process.env.HOME ?? "/root"}/.cache/tarde-shots`;
 
 async function switcher(page) {
-  // On a phone the folder button is in the files drawer.
-  if (page.viewportSize().width < 760 && (await page.locator("body.side-open").count()) === 0) {
-    await page.locator(".bottom-bar .bar-files").click();
+  // On a phone, and up to 1100 px (ADR 0076's amendment, 2026-11-20), the
+  // folder button is in the files drawer.
+  if (page.viewportSize().width <= 1100 && (await page.locator("body.side-open").count()) === 0) {
+    await page.locator(page.viewportSize().width < 760 ? ".bottom-bar .bar-files" : "#toggle-side").click();
     await page.locator("aside.side").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
   }
   await page.locator("#open").click();

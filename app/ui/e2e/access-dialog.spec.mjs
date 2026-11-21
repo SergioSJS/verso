@@ -38,12 +38,19 @@ async function setup(app, width = 1500) {
     [TABLE, PLAYERS],
   );
   await app.folderChanged(paths, true);
-  // On a phone the tree is in the side panel.
-  if (width <= 760) await app.page.getByRole("button", { name: "Arquivos" }).click();
+  // On a phone the tree is in the side panel; up to 1100 px a drawer opened
+  // from the status bar (ADR 0076's amendment, 2026-11-20).
+  await openTree(app, width);
   const folder = app.page.locator('#notes summary[data-folder="Mundo"]');
   await expect(folder).toBeVisible();
   if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.click();
   await expect(app.page.locator('#notes li[data-path="Mundo/Cripta.md"]')).toBeVisible();
+}
+
+async function openTree(app, width) {
+  if (width > 1100 || (await app.page.evaluate(() => document.body.classList.contains("side-open")))) return;
+  if (width <= 760) await app.page.getByRole("button", { name: "Arquivos" }).click();
+  else await app.page.locator("#toggle-side").click();
 }
 
 const row = (app, path) => app.page.locator(`#notes li[data-path="${path}"] > button`);
@@ -250,16 +257,15 @@ for (const width of [1500, 820, 390]) {
   test(`at ${width} px every control is reachable, nothing is cut off and the page does not scroll sideways`, async ({ app }) => {
     await setup(app, width);
     const page = app.page;
-    const sheetWidth = width <= 760;
     let at = -1;
     for (const [target, name, folder] of [
       [row(app, "Mundo/Cripta.md"), /^Acesso · Cripta/, false],
       [folderRow(app), /^Acesso · pasta “Mundo”/, true],
     ]) {
       at += 1;
-      // A phone's side panel gives way to the sheet: bring it back.
-      if (sheetWidth && at > 0) {
-        if (!(await page.evaluate(() => document.body.classList.contains("side-open")))) await page.getByRole("button", { name: "Arquivos" }).click();
+      // A phone's side panel, or the drawer up to 1100 px, gives way to the dialog: bring it back.
+      if (width <= 1100 && at > 0) {
+        await openTree(app, width);
         await expect(folderRow(app)).toBeInViewport();
       }
       await fromMenu(app, target);

@@ -18,7 +18,9 @@ test("the board's context menu: no check over a label, no empty key @layout", as
   await app.quickOpen("Mesa");
   await app.boardReady();
   const box = await page.locator(".board-canvas").boundingBox();
-  const small = !["webkit", "chromium"].includes(info.project.name);
+  // Excalidraw's phone form: a phone; a tablet's board, wide since the file
+  // tree is a drawer up to 1100 px (2026-11-20), has its desktop form.
+  const small = (await page.locator(".excalidraw--mobile").count()) > 0;
   const phone = info.project.name.startsWith("phone");
   const at = { x: box.x + Math.min(600, box.width / 2), y: box.y + box.height * 0.8 };
   if (phone) {

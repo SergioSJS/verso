@@ -15,9 +15,10 @@ async function setup(app) {
   for (const [p, text] of Object.entries(FILES)) await app.writeOutside(p, text);
   await app.folderChanged(Object.keys(FILES), true);
   const page = app.page;
-  // The drawer open on a phone, so that the tree can be tapped.
-  if (page.viewportSize().width < PHONE && !(await page.locator("body.side-open").count())) {
-    await page.locator(".bottom-bar .bar-files").click();
+  // The drawer open on a phone, and up to 1100 px (ADR 0076's amendment,
+  // 2026-11-20: opened from the status bar), so that the tree can be tapped.
+  if (page.viewportSize().width <= 1100 && !(await page.locator("body.side-open").count())) {
+    await page.locator(page.viewportSize().width < PHONE ? ".bottom-bar .bar-files" : "#toggle-side").click();
     await expect(page.locator("body.side-open")).toHaveCount(1);
     await page.locator("aside.side").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
   }
