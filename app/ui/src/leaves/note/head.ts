@@ -1,0 +1,126 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// A note's header in one line (the maintainer's decisions of 2026-11-20 on
+// the space audit, items 5 and 10): the title, its tools, the modes and —
+// with one tab in the pane — the pane's tools share one row at the top of
+// the sheet (css/panes.css), the folder's path above it only for a note in
+// a subfolder. The row stays at the top while the text scrolls under it,
+// its title smaller then, so the modes and the tools are always a click
+// away. On a wide pane the column of the note — the row, the properties and
+// the text — is centred, at the width the text already had.
+
+import { h } from "../../dom";
+import { icon } from "../../icons";
+import { st } from "../../screen/strings";
+import { t } from "../../strings";
+
+/** What the header needs of its note. */
+type Sheeted = { readonly sheet: HTMLElement; readonly preview: HTMLElement; readonly coverBox: HTMLElement };
+
+/** The row follows the sheet's scroll and the column the sheet's width. */
+export function followHead(note: Sheeted, head: HTMLElement): void {
+  const { sheet } = note;
+  // Stuck under the top of the sheet: the title smaller. Apart by more than
+  // the title's change of height, so the change does not undo itself.
+  let stuck = false;
+  const scrolled = (): void => {
+    const top = note.coverBox.hidden ? 0 : note.coverBox.offsetHeight;
+    const now = stuck ? sheet.scrollTop > top + 4 : sheet.scrollTop > top + 48;
+    if (now === stuck) return;
+    stuck = now;
+    head.classList.toggle("stuck", now);
+  };
+  sheet.addEventListener("scroll", scrolled, { passive: true });
+  // On the next frame: a change of the sheet's sides inside the observer's
+  // own call would be a resize loop.
+  let frame = 0;
+  const soon = (): void => {
+    if (!frame) frame = requestAnimationFrame(() => ((frame = 0), centre(note)));
+  };
+  // (Seen again by the observer when it comes back to the page.)
+  new ResizeObserver(() => {
+    shown.add(note);
+    soon();
+  }).observe(sheet);
+  shown.add(note);
+  settingsWatch ??= watchSettings();
+}
+
+/** The notes whose column follows the settings. */
+const shown = new Set<Sheeted>();
+let settingsWatch: MutationObserver | undefined;
+/** The text's width follows the settings (its measure, its size): each
+ *  note's column is read again at once, before anything reads the text's
+ *  width; a note gone from the page leaves the set. */
+function watchSettings(): MutationObserver {
+  const watch = new MutationObserver(() => {
+    for (const n of shown) {
+      if (n.sheet.isConnected) centre(n);
+      else shown.delete(n);
+    }
+  });
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-measure", "data-line-width", "style"] });
+  return watch;
+}
+
+/** The column centred in the sheet: half of the room the text's own
+ *  width leaves, on each side. None when the text takes every width (the
+ *  "full" measure) or an infobox stands at its right. */
+export function centre(note: Sheeted): void {
+  const { sheet, preview } = note;
+  if (!sheet.isConnected || sheet.clientWidth === 0) return;
+  const col = parseFloat(getComputedStyle(preview).maxWidth);
+  const style = getComputedStyle(sheet);
+  const was = parseFloat(style.getPropertyValue("--note-centre")) || 0;
+  const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) - 2 * was;
+  // The text hangs half a rem left of the column (css/reading.css).
+  const room = sheet.clientWidth - pad - col;
+  const extra = Number.isFinite(col) && !sheet.classList.contains("with-infobox") ? Math.max(0, Math.floor(room / 2)) : 0;
+  if (Math.abs(extra - was) < 1) return;
+  sheet.style.setProperty("--note-centre", `${extra}px`);
+}
+
+/** What a note's section of the phone's ⋯ sheet needs of it. */
+type Tooled = {
+  readonly stickerBtn: HTMLButtonElement;
+  readonly addCoverBtn: HTMLButtonElement;
+  readonly star: HTMLButtonElement;
+  readonly access: { readonly el: HTMLElement };
+  readonly readOnly: boolean;
+  renameHere(): void;
+  addProperty(): void;
+};
+
+/** On a phone the title is the top bar's alone (item 6 of 2026-11-20): the
+ *  title row's tools leave the page for this section of the ⋯ sheet, in
+ *  the row's order — the sticker, the name, the cover, the bookmark, who
+ *  sees it — and the properties' Add after them. Each does what the row's
+ *  own button does, once the sheet has closed. */
+export function sheetSection(this: Tooled, done: () => void): HTMLElement | null {
+  const box = h("div", "phone-sheet-note");
+  const grid = h("div", "phone-sheet-verbs");
+  const verb = (id: string, mark: string, label: string, run: () => void): void => {
+    const b = h("button", "phone-sheet-verb");
+    b.type = "button";
+    b.dataset["verb"] = id;
+    b.append(icon(mark), h("span", "", label));
+    b.addEventListener("click", () => {
+      done();
+      run();
+    });
+    grid.append(b);
+  };
+  const shown = (b: HTMLElement): boolean => !b.hidden && getComputedStyle(b).display !== "none";
+  if (shown(this.stickerBtn)) verb("sticker", "sparkles", this.stickerBtn.title || t.changeSticker, () => this.stickerBtn.click());
+  if (!this.readOnly) verb("rename", "edit", t.rename, () => this.renameHere());
+  if (shown(this.addCoverBtn)) verb("cover", "image", t.addCover, () => this.addCoverBtn.click());
+  verb("bookmark", "star", this.star.title, () => this.star.click());
+  const who = this.access.el.querySelector<HTMLButtonElement>("button");
+  if (who && shown(this.access.el)) verb("access", "users", who.getAttribute("aria-label") ?? who.title, () => who.click());
+  if (!this.readOnly) verb("property", "plus", t.addProperty, () => this.addProperty());
+  if (grid.childElementCount === 0) return null;
+  box.append(h("h2", "phone-sheet-heading", st.sheetNote), grid);
+  return box;
+}

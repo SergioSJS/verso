@@ -78,14 +78,26 @@ for (const width of [1440, 1073, 900, 761]) {
       await page.waitForTimeout(300);
       await inColumn(page);
       if (file === NOTE) {
-        // Compact: the place and the modes share one short row, and the title follows closely.
+        // One row (2026-11-20): the title, then its tools, the modes and the
+        // pane's tools; what does not fit beside a long title wraps under it,
+        // the modes and the pane's tools together, at the right.
         const head = await boxOf(page.locator(".leaf-head:visible").first());
         const title = await boxOf(page.locator(".note-title:visible").first());
-        expect(head.height, "head row height").toBeLessThanOrEqual(40);
-        expect(title.y - (head.y + head.height), "gap from the head to the title").toBeLessThanOrEqual(24);
-        const crumbs = await boxOf(page.locator(".leaf-head:visible .crumbs").first());
+        expect(title.y - head.y, "the title at the row's top").toBeLessThanOrEqual(24);
         const modes = await boxOf(page.locator(".leaf-head:visible .modes").first());
-        expect(Math.abs(crumbs.y + crumbs.height / 2 - (modes.y + modes.height / 2)), "crumbs and modes on one row").toBeLessThan(14);
+        const tools = page.locator(".leaf-head:visible .pane-tools").first();
+        if (await tools.isVisible()) {
+          const t = await boxOf(tools);
+          expect(Math.abs(t.y + t.height / 2 - (modes.y + modes.height / 2)), "the modes and the pane's tools on one row").toBeLessThan(14);
+        }
+        // Scrolled, the row stays one short line: the title on one line, smaller.
+        await page.locator(".leaf:not([hidden]) .note-sheet").evaluate((e) => {
+          e.append(Object.assign(document.createElement("div"), { style: "height: 3000px" }));
+          e.scrollTo(0, 400);
+        });
+        await expect(page.locator(".leaf-head:visible").first()).toHaveClass(/stuck/);
+        const stuck = await boxOf(page.locator(".leaf-head:visible").first());
+        expect(stuck.height, "the stuck row's height").toBeLessThanOrEqual(width < 1000 ? 90 : 60);
       }
       for (const id of ["toggle-side", "toggle-right"]) {
         const b = page.locator(`#${id}`);

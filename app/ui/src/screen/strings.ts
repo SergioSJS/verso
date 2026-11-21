@@ -31,6 +31,8 @@ export type ScreenStrings = {
   sheetTabs: string;
   sheetMode: string;
   sheetVerbs: string;
+  /** The note's own tools in the sheet: what its title row holds on a computer (2026-11-20). */
+  sheetNote: string;
   closeTab: (name: string) => string;
   barAlways: string;
   /** Under the bar's switch while a board that draws is open: its tools take the bar's place. */
@@ -153,6 +155,7 @@ const pt: ScreenStrings = {
   sheetTabs: "Abas abertas",
   sheetMode: "Modo desta nota",
   sheetVerbs: "Ações",
+  sheetNote: "Esta nota",
   closeTab: (name) => `Fechar ${name}`,
   barAlways: "Barra inferior sempre visível",
   barBoardNote: "Num board, as ferramentas de desenho ficam no lugar dela.",
@@ -249,6 +252,7 @@ const en: ScreenStrings = {
   sheetTabs: "Open tabs",
   sheetMode: "Mode of this note",
   sheetVerbs: "Actions",
+  sheetNote: "This note",
   closeTab: (name) => `Close ${name}`,
   barAlways: "Bottom bar always shown",
   barBoardNote: "On a board, the drawing tools take its place.",

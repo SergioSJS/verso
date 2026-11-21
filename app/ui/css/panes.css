@@ -237,6 +237,19 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
 .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; margin-top: 0; min-width: 0; }
 /* The title keeps room to read (a word of its own width); the tools wrap under it, right-aligned, rather than squeeze it to a letter wide. */
 .title-row > * { min-width: 0; max-width: 100%; }
+/* A note's header in one row at the top of its sheet (the maintainer,
+   2026-11-20; note/head.ts): its folder's path above it only in a
+   subfolder, then the title and its tools, the modes and, with one tab in
+   the pane, the pane's tools. It stays while the text scrolls under it,
+   the title smaller then. */
+.note-sheet > .note-head { position: sticky; top: 0; z-index: 6; align-items: center; gap: .1rem .6rem; padding: .35rem 0 .15rem; margin: 0; background: var(--paper); }
+.note-head > .crumbs { order: -1; flex: 1 0 100%; padding-left: 0; margin-left: 0; mask-image: none; justify-content: flex-start; }
+.note-head > .crumbs:not(:has(.crumb-sep)) { display: none; }
+.note-head > .title-row { flex: 1 1 16rem; }
+.note-head > .modes { margin-left: 0; }
+.note-head.stuck { box-shadow: 0 1px 0 var(--hair); }
+.note-head.stuck .note-title { font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-head.stuck .note-sticker-btn { display: none; }
 .title-row > .note-title { flex: 1 1 12ch; }
 .title-tools { flex: 0 1 auto; margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 .3rem; min-width: 0; }
 /* Compact for a pointer: the tools add no height to the title's line. */
@@ -324,6 +337,11 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
 .props.adding { position: relative; height: auto; margin: .5rem 0 .9rem; padding: .1rem 0; border-bottom: 1px solid var(--hair); }
 .props.adding .prop-new { display: none; }
 .prop.kind-new { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) auto; align-items: center; gap: .2rem .6rem; min-height: 1.9rem; padding: .05rem .1rem; }
+/* No properties: the empty row is folded away (2026-11-20) and comes back
+   while the pointer is over the header row or the keyboard is in it; the
+   palette's Adicionar propriedade, and a phone's ⋯, add one anywhere. */
+.note-sheet .props.empty:not(.adding):not(:focus-within) { max-height: 0; min-height: 0; margin: 0; opacity: 0; overflow: hidden; transition: max-height .15s .6s, opacity .15s .6s; }
+.note-sheet:is(:has(> .note-head:hover), :has(> .props.empty:hover)) .props.empty:not(.adding) { max-height: 2rem; min-height: 1.8rem; margin: .1rem 0 .3rem; opacity: 1; transition-delay: 0s; }
 .prop.kind-new .prop-key input { width: 100%; min-width: 0; }
 .prop-new { display: inline-flex; align-items: center; gap: .35rem; margin: .15rem 0; padding: .3rem .5rem; font: inherit; font-size: .8rem; color: var(--ink-3); border-radius: 5px; cursor: pointer; }
 .prop-new:hover { color: var(--ink); background: var(--paper-2); }
