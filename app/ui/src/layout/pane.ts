@@ -58,9 +58,12 @@ export class Pane {
   readonly empty = h("div", "pane-empty");
   /** Stops the empty hint following the pointer kind; set when the pane is built. */
   private stopEmptyHint: () => void = () => {};
+  /** Stops the one-tab row following the window's width. */
+  private stopOneTab: () => void = () => {};
   /** The pane left the layout: what it listens to on the page goes. */
   dispose(): void {
     this.stopEmptyHint();
+    this.stopOneTab();
     this.phone.dispose();
   }
   readonly leaves: Leaf[] = [];
@@ -106,10 +109,21 @@ export class Pane {
       showMenu(r.left, r.bottom + 4, [
         ...this.leaves.map((l) => [`${l.tabName.textContent ?? ""}${l.dirty ? ` (${t.unsaved})` : ""}`, () => this.activate(l, true)] as [string, () => void]),
         ["—", () => {}],
+        // With one tab its bar is not drawn: the tab's own menu is reached here.
+        ...(this.el.classList.contains("one-tab") && this.active ? [[st.tabActions, () => this.active && this.tabMenu(this.active, r.left, r.bottom + 4), "tab"] as MenuItem] : []),
         [this.vertical ? t.horizontalTabs : t.verticalTabs, () => this.setVertical(!this.vertical), "vtabs"],
         [t.hideTabs, () => this.setTabsHidden(true), "collapse"],
       ]);
       e.stopPropagation();
+    });
+    // With one tab, a right click on its header row (not on a control, a
+    // field or a link) is the tab's right click: its menu.
+    this.el.addEventListener("contextmenu", (e) => {
+      const at = e.target instanceof Element ? e.target : null;
+      if (!this.el.classList.contains("one-tab") || !this.active || !at?.closest(".leaf-head")) return;
+      if (at.closest("button, a, input, select, textarea, [contenteditable], .modes, .pane-tools")) return;
+      e.preventDefault();
+      this.tabMenu(this.active, e.clientX, e.clientY);
     });
     this.tabsDivider.setAttribute("role", "separator");
     this.tabsDivider.setAttribute("aria-orientation", "vertical");
@@ -166,6 +180,9 @@ export class Pane {
     });
     this.tools.append(this.backButton, this.forwardButton, all, orient, plus, max, close, this.fold);
     this.phone = new PhoneHead(this);
+    const follow = (): void => this.paintOneTab();
+    narrow.addEventListener("change", follow);
+    this.stopOneTab = () => narrow.removeEventListener("change", follow);
     this.tabs.append(this.switcher, this.phone.el, this.tabList, this.tools, this.phone.count);
     this.tabs.addEventListener("dblclick", (e) => {
       // Without the system's title bar the bar's empty space is the title
@@ -204,7 +221,25 @@ export class Pane {
   setTabsHidden(hidden: boolean): void {
     this.tabsHidden = hidden;
     this.el.classList.toggle("tabs-hidden", hidden);
+    this.paintOneTab();
     persistSoon();
+  }
+  /** One tab in the pane (the maintainer, 2026-11-20): the tab bar is not
+   *  drawn and its tools — back, forward, the tabs' ⋯, vertical, +,
+   *  maximize, close — sit at the end of the tab's own header row, in the
+   *  same order. A second tab, or the setting, brings the bar back. Not on
+   *  a phone, whose top bar is the tabs' row; not with vertical tabs, which
+   *  the person chose; not for a view with no header row (an image). */
+  paintOneTab(): void {
+    const head = this.active?.el.querySelector<HTMLElement>(":scope > .leaf-head, :scope > .sheet > .leaf-head") ?? null;
+    const one = head !== null && this.leaves.length === 1 && !narrow.matches && !this.vertical && !this.tabsHidden && !settings.oneTabBar;
+    this.el.classList.toggle("one-tab", one);
+    if (one) {
+      if (this.tools.parentElement !== head) head.append(this.tools);
+    } else if (this.tools.parentElement !== this.tabs) {
+      if (this.vertical) this.tabs.insertBefore(this.tools, this.tabList);
+      else this.tabList.after(this.tools);
+    }
   }
   /** Put a new `leaf` in the pane: as a preview, in the place of the
    *  pane's preview tab when there is one and nothing is unsaved in it. */
@@ -314,7 +349,8 @@ export class Pane {
     this.orient.replaceChildren(icon("vtabs", word));
     // The tools come first in the column, on screen and in the focus order.
     if (v) this.tabs.insertBefore(this.tools, this.tabList);
-    else this.tabs.append(this.tools);
+    else this.tabList.after(this.tools);
+    this.paintOneTab();
     persistSoon();
   }
   /** The tab bar from the keyboard, as a tablist answers (WAI-ARIA
@@ -419,7 +455,8 @@ export class Pane {
       ...(this.canGo(-1) ? [[t.navBack, () => this.go(-1), "chevronLeft"] as MenuItem] : []),
       ...(this.canGo(1) ? [[t.navForward, () => this.go(1), "chevron"] as MenuItem] : []),
       ...(active ? [[st.tabActions, () => {
-        const r = active.tab.getBoundingClientRect();
+        // The tab, or with its bar not drawn the fold's own place.
+        const r = active.tab.getClientRects().length > 0 ? active.tab.getBoundingClientRect() : this.fold.getBoundingClientRect();
         this.tabMenu(active, r.left + 12, r.bottom);
       }, "tab"] as MenuItem] : []),
       sep,
@@ -490,6 +527,7 @@ export class Pane {
     else this.tabList.append(leaf.tab);
     this.body.append(leaf.el);
     this.empty.hidden = true;
+    this.paintOneTab();
     persistSoon();
   }
   activate(leaf: Leaf, focus: boolean): void {
@@ -510,6 +548,7 @@ export class Pane {
     showOutline(leaf);
     markCurrent();
     this.phone.paint();
+    this.paintOneTab();
     dispatchEvent(new CustomEvent("verso:leaf-active", { detail: leaf }));
     leaf.tab.scrollIntoView({ block: "nearest", inline: "nearest" });
     // Again once its name is drawn: a tab just made is narrow until then, and
@@ -601,6 +640,7 @@ export class Pane {
       }
     }
     markCurrent();
+    this.paintOneTab();
     persistSoon();
   }
   async closeAll(): Promise<void> {

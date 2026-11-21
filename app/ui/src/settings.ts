@@ -113,6 +113,9 @@ export type Settings = {
   devtools: boolean;
   /** A single click in a list opens a preview tab (2026-09-30). */
   previewTabs: boolean;
+  /** A pane with a single tab keeps its tab bar (off by default: the bar
+   *  goes and its tools sit in the tab's header row; 2026-11-20). */
+  oneTabBar: boolean;
   /** On a phone, the bar of verbs at the bottom is shown (the default);
    *  off, its verbs are in the top bar's sheet alone (2026-11-14). */
   phoneBottomBar: boolean;
@@ -218,6 +221,7 @@ export const DEFAULTS: Settings = {
   boardDoubleClick: "card",
   devtools: true,
   previewTabs: true,
+  oneTabBar: false,
   phoneBottomBar: true,
   phoneSwipe: true,
   stickers: true,

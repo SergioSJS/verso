@@ -129,6 +129,12 @@ test("a desktop window keeps its tabs and the note's own row @layout", async ({ 
   test.skip(await page.evaluate((m) => matchMedia(m).matches, PHONE), "a wide window");
   await app.quickOpen("04 - Escrevendo no Editor");
   await expect(page.locator(".pane .phone-head").first()).toBeHidden();
-  await expect(page.locator(".pane .tab-list").first()).toBeVisible();
+  // One tab: no tab bar, its tools in the note's own row (2026-11-20);
+  // a second tab brings the bar back.
   await expect(page.locator(".leaf:not([hidden]) .note-head")).toBeVisible();
+  await expect(page.locator(".leaf:not([hidden]) .note-head .pane-tools")).toBeVisible();
+  await app.quickOpen("01 - Guia");
+  await app.tabMenu();
+  await page.getByRole("menuitem", { name: "Duplicar aba" }).click();
+  await expect(page.locator(".pane .tab-list").first()).toBeVisible();
 });

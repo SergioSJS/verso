@@ -400,7 +400,8 @@ test("a new note renamed here is not said gone when the folder's change comes be
   await page.keyboard.type("Nota nova");
   await page.keyboard.press("Enter");
   await expect.poll(() => app.files()).toContain("Nota nova.md");
-  await expect(page.locator(".tab-name", { hasText: "Nota nova" }).first()).toBeVisible();
+  await expect(page.locator(".tab-name", { hasText: "Nota nova" })).toHaveCount(1);
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-title")).toHaveText("Nota nova");
   await page.waitForTimeout(400);
   await expect(page.locator("#status")).not.toContainText("Apagada");
   await expect(page.locator(".tab.gone")).toHaveCount(0);

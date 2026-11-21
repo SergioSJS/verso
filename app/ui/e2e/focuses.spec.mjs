@@ -245,7 +245,7 @@ test("a focus does not change search, quick open, or backlinks (D4)", async ({ a
 
   // 2. Quick open (Cmd+P) still finds note in Pessoal
   await app.quickOpen("Segredo");
-  await expect(app.page.locator(".tab", { hasText: "Segredo" })).toBeVisible();
+  await expect(app.page.locator(".pane.focused .leaf:not([hidden]) .note-title", { hasText: "Segredo" })).toBeVisible();
 });
 
 test("window focus reloads waypoints.json when changed externally (D8)", async ({ app }) => {
