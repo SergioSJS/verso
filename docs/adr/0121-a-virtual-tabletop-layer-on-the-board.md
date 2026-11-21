@@ -3891,7 +3891,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     *Chosen in the code*, `[PROPOSED]`, his to confirm: (1) the level's
     words `daylight`, `dim`, `dark`, absent daylight, an unknown word dark
     (fails closed); (2) **dim shows what daylight shows** (dim light lets
-    one see) ~~and is drawn for nobody — serving the players a shade would
+    one see; **DECIDED 2026-11-21 by the maintainer**: kept — in dim, as by
+    day, a token's sight has no range) ~~and is drawn for nobody — serving the players a shade would
     serve the level~~ (the drawing **replaced by B, DECIDED 2026-11-20**:
     Penumbra and Escuro are drawn dark for everyone; the visibility rule
     of dim is kept); (3) **time of day is not built**: he sets the level
@@ -4091,8 +4092,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       function of the server, the app-as-server and solo play): in
       daylight a token's sight is its line of sight with **no range** —
       the walls that stop sight and its cone only. Dim keeps showing what
-      daylight shows (*chosen in the code* (2) of T13, kept): past the
-      range too. Dark is rule A, unchanged. A token that sees nothing — a
+      daylight shows (T13's (2), **DECIDED 2026-11-21 by the maintainer**:
+      kept, sight with no range in dim): past the range too. Dark is rule A, unchanged. A token that sees nothing — a
       range of 0, a vision the build cannot read (`Vision::BLIND`) — sees
       nothing in any light `[PROPOSED]` (fails closed; rule A's unlimited
       sweep had let a blind token see what is lit, seen failing:
