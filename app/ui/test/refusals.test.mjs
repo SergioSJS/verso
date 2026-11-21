@@ -41,3 +41,14 @@ test("a player's window never asks the shares she cannot use (real-app 2026-11-2
   const load = s.slice(s.indexOf("export async function loadShares"));
   assert.ok(load.indexOf('a.seat === "player" || a.seat === "visitor"') < load.indexOf("commands.shareList()"), "asked only after the seat is known not a player's");
 });
+
+test("the foot's fading hint takes its height with it, never a tall empty box beside the status (real-app 2026-11-21 M8)", () => {
+  const css = readFileSync(new URL("../css/rail.css", import.meta.url), "utf8");
+  assert.match(css, /@keyframes board-hint-out \{ to \{[^}]*max-width: 0; max-height: 0;/);
+});
+
+test("the target said in the status line too, so an older one never stays (real-app 2026-11-21 M3)", () => {
+  const rail = readFileSync(new URL("../src/board/railLayer.tsx", import.meta.url), "utf8");
+  assert.match(rail, /const sayTarget = \(line: string\): void => \{\n\s+setSaid\(line\);\n\s+host\.status\(line\);/);
+  assert.doesNotMatch(rail, /setSaid\(mine\.includes\(id\)/);
+});

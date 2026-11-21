@@ -29,7 +29,7 @@
 import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, FOGGED, PLAYERS, orphaned, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, sceneItems, stroke, thin, thinOn, unreadOf } from "./fog";
+import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, FOGGED, PLAYERS, orphaned, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, rectOnScene, sceneItems, stroke, thin, thinOn, unreadOf } from "./fog";
 import { type FogDrawn, type GmVeil, drawFogs } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
@@ -399,6 +399,8 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   // A stroke being dragged: its points, and the brush's thinned as they
   // come (the preview never thins the whole stroke again on a move).
   const drag = useRef<{ start: Pt; points: Pt[]; thin: number[]; last: Pt } | null>(null);
+  /** A rectangle begun off every scene: where (board coordinates). */
+  const outside = useRef<Pt | null>(null);
   useEffect(() => root.current?.focus({ preventScroll: true }), []);
 
   const scene = scenes.find((s) => s.id === target) ?? scenes[0];
@@ -455,8 +457,17 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
   const onDown = (e: ReactPointer): void => {
     const p = at(e);
     const s = p && sceneAt(p);
+    // A rectangle begun off the map (M7 of the real-app test of
+    // 2026-11-21: it did nothing, silently): drawn on, then laid on the
+    // scene it covers most, cut to it (`onUp`).
+    if (p && !s && shape === "rect" && scenes.length > 0) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      outside.current = p;
+      return;
+    }
     if (!p || !s) {
       setTold(fs.outside);
+      host.status(fs.outside);
       return;
     }
     setTarget(s.id);
@@ -494,6 +505,19 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     drag.current = null;
     const p = at(e);
     setPreview(undefined, null);
+    const from = outside.current;
+    outside.current = null;
+    if (from && p) {
+      const laid = rectOnScene(scenes, from, p);
+      if (!laid) {
+        setTold(fs.outside);
+        host.status(fs.outside);
+        return;
+      }
+      setTarget(laid.s.id);
+      commit(laid.s, ["rect", sense, laid.r[0], laid.r[1], laid.r[2], laid.r[3]]);
+      return;
+    }
     if (!d || !p || !scene) return;
     const r = rel(scene, p);
     const op = strokeOf(scene, d, r);
@@ -657,3 +681,4 @@ function FogLayer({ fs, api, host, scenes, put, preview, paint, countOf, status,
     </div>
   );
 }
+

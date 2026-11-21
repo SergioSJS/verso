@@ -86,9 +86,12 @@
    menu). The foot's line of what to do shows for 6 s when a mode or its
    words change, then leaves; a question, a chip and the rail's note stay. */
 .excalidraw[data-rail-mode] .undo-redo-buttons, .board-canvas .excalidraw .help-icon { display: none !important; }
-.board-edit-foot .board-edit-hint-text:not(.board-rail-note) { display: inline-block; max-width: 60rem; vertical-align: middle; animation: board-hint-out .3s ease-in 6s forwards; }
+.board-edit-foot .board-edit-hint-text:not(.board-rail-note) { display: inline-block; max-width: 60rem; max-height: 6rem; vertical-align: middle; animation: board-hint-out .3s ease-in 6s forwards; }
 .board-edit-foot .board-edit-hint:not(:has(> :not(.board-edit-hint-text):not(.board-edit-count))):not(:has(.board-rail-note)) { animation: board-hint-out .3s ease-in 6s forwards; }
-@keyframes board-hint-out { to { opacity: 0; visibility: hidden; max-width: 0; padding-inline: 0; overflow: hidden; } }
+/* Its height goes too: at no width its words wrapped one a line, and the
+   status beside it ("Mapa pronto para os jogadores") stood in a tall empty
+   box (M8 of the real-app test of 2026-11-21). */
+@keyframes board-hint-out { to { opacity: 0; visibility: hidden; max-width: 0; max-height: 0; padding-inline: 0; overflow: hidden; } }
 @media (prefers-reduced-motion: reduce) { .board-edit-foot .board-edit-hint-text:not(.board-rail-note), .board-edit-foot .board-edit-hint { animation-delay: 6s !important; } }
 /* Excalidraw's toolbar is Desenho's sub-column: away in the other modes. */
 .excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top .shapes-section,

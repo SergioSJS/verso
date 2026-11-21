@@ -117,3 +117,21 @@ describe("the words", () => {
     assert.match(en.hint("poly", false, true, 3, ""), /Enter closes the polygon/);
   });
 });
+
+describe("a rectangle begun off the map (real-app 2026-11-21 M7)", () => {
+  const scenes = [
+    { id: "a", box: { x: 0, y: 0, width: 400, height: 300 } },
+    { id: "b", box: { x: 1000, y: 0, width: 400, height: 300 } },
+  ];
+  test("is laid on the scene it covers most, cut to it", () => {
+    const got = fog.rectOnScene(scenes, [-100, -50], [200, 100]);
+    assert.equal(got.s.id, "a");
+    assert.deepEqual(got.r, [0, 0, 200, 100]);
+    const right = fog.rectOnScene(scenes, [300, 10], [1200, 200]);
+    assert.equal(right.s.id, "b", "the larger share");
+    assert.deepEqual(right.r, [0, 10, 200, 190]);
+  });
+  test("covering no scene, none", () => {
+    assert.equal(fog.rectOnScene(scenes, [500, 0], [900, 300]), null);
+  });
+});

@@ -430,6 +430,13 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   // the board, M2), toggles this person's target on it; none lets go of
   // them all. Said politely. Kept by the board's path (M3).
   const tgs = targetStrings(host.lang);
+  // Said in the rail's live words and in the status line alike, so the
+  // status line never keeps an older target's (M3 of the real-app test of
+  // 2026-11-21: "Alvo: Ana 2." stayed after a new target).
+  const sayTarget = (line: string): void => {
+    setSaid(line);
+    host.status(line);
+  };
   const target = (add: boolean): void => {
     const at = pointNow();
     const z = d.live.current?.zoom ?? 1;
@@ -438,17 +445,17 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     const id = targetOf(at ? hitToken(toks, at.x, at.y, z, false) : null, sel);
     const mine = onBoard(myTargets.get(host.path()), new Set(toks.map((t) => t.id)));
     if (!id) {
-      if (mine.length > 0) setSaid(tgs.cleared);
+      if (mine.length > 0) sayTarget(tgs.cleared);
       return setTargets(host, []);
     }
     const name = labelsOf(d.elements).own.get(id) ?? "";
     setTargets(host, retarget(mine, id, add));
-    setSaid(mine.includes(id) ? tgs.saidOff(name) : tgs.said(name));
+    sayTarget(mine.includes(id) ? tgs.saidOff(name) : tgs.said(name));
   };
   const letGoTargets = (): boolean => {
     if (myTargets.get(host.path()).length === 0) return false;
     setTargets(host, []);
-    setSaid(tgs.cleared);
+    sayTarget(tgs.cleared);
     return true;
   };
 
