@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import type { DoorPlay, DoorsChange, FogTile, FogTileAt, FogTilesState, FogUpload, MapInfo, SoloClear, SoloSight, TableSight } from "../bindings";
-import { type El } from "./model";
+import { type CanvasDoc, type El } from "./model";
 import type { FogMap } from "./fogTiles";
 import type { Layouts } from "./roomModel";
 import { type BoardStrings } from "./strings";
@@ -182,6 +182,12 @@ export type BoardHost = {
   rememberNewHidden?: (on: boolean) => void;
   /** The board's name, for an exported picture's. */
   name: () => string;
+  /** "Import Watabou map…" into this board (ADR 0120, "Into a board that
+   *  is open"): the window's import, which writes the note and the files
+   *  in a folder of their own and hands `place` the board it would have
+   *  made; `place` lays it in and answers the line to say. Absent where
+   *  the window cannot import. */
+  importMap?: (place: (doc: CanvasDoc, folder: string) => string | null) => void;
   /** Write a picture of the board into the folder, beside the board; the
    *  path written, or null (said). */
   saveImage: (name: string, base64: string) => Promise<string | null>;

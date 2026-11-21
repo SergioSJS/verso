@@ -28,6 +28,7 @@ import { mapLocked, withMapLock } from "./mapLock";
 import { mapFollowStrings } from "./mapFollowStrings";
 import { type SceneEntry, sceneEntry } from "./sceneEntry";
 import { useSceneMenu } from "./sceneMenu";
+import { importVerb } from "./importPlace";
 import { mapAt } from "./maps";
 import { type Ruler, reading } from "./ruler";
 import { type DrawnRuler, drawRulers } from "./rulerDraw";
@@ -170,7 +171,7 @@ const OWN_RULER = "#c2410c";
 
 type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
-export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined };
+export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined; importMap?: { label: string; title: string; run: () => void } | undefined };
 
 export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
@@ -653,7 +654,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     // switch (mapLock.ts, 2026-11-20), as in the scene chip's menu.
     if (!kind || !el || !node) {
       const lk = el ? follow.lock?.of(el.id) : null;
-      return lk ? { label: lk.label, title: lk.title, run: lk.run } : null;
+      if (lk) return { label: lk.label, title: lk.title, run: lk.run };
+      // The empty board: a Watabou map into it (ADR 0120, "Into a board that is open").
+      return (ids.length === 0 && !el && importVerb(api, host, writable && (host.tokens ? host.tokens.master() : true))) || null;
     }
     return { label: kind === "convert" ? ss.convertScene : ss.makeScene, title: kind === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle, run: () => runEntry(kind, el, node) };
   }, (id) => {
@@ -929,6 +932,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         if (t) setOpen({ id: t.id });
       } } : undefined,
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
+      importMap: importVerb(api, host, runs),
     },
     under,
     play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },

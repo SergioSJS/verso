@@ -53,6 +53,8 @@ export type VerbDeps = {
   addFile: () => void;
   addLink: () => void;
   addPage: () => void;
+  /** "Import Watabou map…" into this board (ADR 0120), for who runs its scenes. */
+  importMap?: { label: string; run: () => void } | undefined;
   toggleLoose: () => void;
   search: () => void;
   outline: () => void;
@@ -76,6 +78,7 @@ export function boardVerbs(d: VerbDeps): BoardVerb[] {
       { id: "link", label: s.sheetLink, icon: ICO.link, run: d.addLink },
     );
     if (d.web) verbs.push({ id: "page", label: s.addPage, icon: ICO.page, run: d.addPage });
+    if (d.importMap) verbs.push({ id: "import-map", label: d.importMap.label, icon: ICO.map, run: d.importMap.run });
     verbs.push({ id: "loose", label: s.looseArrows, icon: ICO.arrow, run: d.toggleLoose, pressed: d.looseOn });
     if (d.hidden) {
       verbs.push({ id: "new-hidden", label: d.hidden.newItems.label, icon: ICO.eyeOff, run: d.hidden.newItems.toggle, pressed: d.hidden.newItems.on });

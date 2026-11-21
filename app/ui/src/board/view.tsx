@@ -1066,6 +1066,7 @@ function Board({
       takeFiles={takeFiles}
       looseOn={looseOn}
       toggleLoose={toggleLoose}
+      importMap={scenes.verbs.importMap}
     />
   );
   // The same verbs for the phone's ⋯ sheet, as the board is now.

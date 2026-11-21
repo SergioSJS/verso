@@ -24,6 +24,12 @@ import { type PictureInfo, pngInfo, svgInfo } from "./picture";
 import { ww } from "./words";
 import { MAX_IMAGE_BYTES } from "../attachName";
 import { t } from "../strings";
+import type { CanvasDoc } from "../board/model";
+
+/** The open board an import lays its map into (ADR 0120, "Into a board
+ *  that is open"): its path, and the window's act, which answers the line
+ *  to say once the map is on the board (null: the board is gone). */
+export type IntoBoard = { board: string; place: (doc: CanvasDoc, folder: string) => string | null };
 
 const TEXT = /\.(json|md|markdown|txt)$/i;
 
@@ -56,8 +62,10 @@ async function hold(f: File): Promise<Held> {
 }
 
 /** Open the dialog; `folder` is where the map's folder goes by default
- *  (`""`: the root). `files`, when given, are taken as if chosen. */
-export function showWatabouImport(folder: string, files: File[] = []): void {
+ *  (`""`: the root). `files`, when given, are taken as if chosen. `into`:
+ *  the open board the map goes into, beside what it holds, instead of a
+ *  board of its own. */
+export function showWatabouImport(folder: string, files: File[] = [], into: IntoBoard | null = null): void {
   const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const shade = h("div", "quick wb-import");
   const box = h("div", "quick-box wb-import-box");
@@ -133,7 +141,8 @@ export function showWatabouImport(folder: string, files: File[] = []): void {
     seen.replaceChildren(...lines.map((l) => h("li", "", l)));
     const ok = current.kind !== "none";
     create.disabled = !ok;
-    makes.textContent = ok ? ww.makes(folderName(current, where.value, takenNow()), pictured(current) ? "picture" : drawn(current) ? "drawing" : null, keptNames(current)) : "";
+    const folderNow = folderName(current, where.value, takenNow());
+    makes.textContent = !ok ? "" : into && drawn(current) ? `${ww.makes(folderNow, null, keptNames(current))} ${ww.intoBoard(boardName(into.board))}` : ww.makes(folderNow, pictured(current) ? "picture" : drawn(current) ? "drawing" : null, keptNames(current));
     problem.textContent = "";
   };
   const take = async (list: FileList | File[] | null): Promise<void> => {
@@ -165,12 +174,12 @@ export function showWatabouImport(folder: string, files: File[] = []): void {
   const go = async (): Promise<void> => {
     if (current.kind === "none") return;
     const parent = where.value;
-    if (!may(parent, "createNote") || (drawn(current) && !may(parent, "createBoard"))) return void (problem.textContent = t.errNoCreate);
+    if (!may(parent, "createNote") || (drawn(current) && !into && !may(parent, "createBoard"))) return void (problem.textContent = t.errNoCreate);
     create.disabled = true;
     const taken = takenNow();
     const name = folderName(current, parent, taken);
     const chosen = held.map((x) => x.chosen).filter((c): c is Chosen => c !== null);
-    const r = await importMap(current, chosen, parent, name, taken);
+    const r = await importMap(current, chosen, parent, name, taken, into && drawn(current) ? into.board : null);
     if ("exists" in r) {
       problem.textContent = ww.exists;
       create.disabled = false;
@@ -187,9 +196,12 @@ export function showWatabouImport(folder: string, files: File[] = []): void {
     openFolders.add(r.folder);
     await afterFileChange();
     void revealInTree(r.note);
+    // Laid into the open board, which stays in front; the note is in the tree.
+    const said = into && r.doc ? into.place(r.doc, r.folder) : null;
+    if (said !== null) return void (ui.status.textContent = said);
     ui.status.textContent = ww.made(r.folder);
     openNote(r.note, false);
-    if (r.board) openNote(r.board, true);
+    if (r.board && !into) openNote(r.board, true);
   };
   if (files.length > 0) void take(files);
   else say();
@@ -220,6 +232,9 @@ export function defaultImportFolder(front: string): string {
   if (lastParent !== null && (lastParent === "" || allFolders.includes(lastParent))) return lastParent;
   return front;
 }
+
+/** A board's name as the person reads it: its file's, without `.canvas`. */
+const boardName = (path: string): string => (path.split("/").pop() ?? path).replace(/\.canvas$/i, "");
 
 /** Every path of the folder, lowercased. */
 const takenNow = (): Set<string> => new Set([...allNotes, ...allFiles, ...allFolders].map((p) => p.toLowerCase()));
