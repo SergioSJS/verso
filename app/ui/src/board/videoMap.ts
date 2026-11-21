@@ -71,3 +71,55 @@ export function posterSize(w: number, h: number): { w: number; h: number } | nul
   const k = Math.min(1, POSTER_SIDE_MOST / Math.max(w, h));
   return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
 }
+
+/** One copy in memory per video, however many cards and posters read it
+ *  (Fable 2026-11-21 board-ui M12: each card and the poster read the whole
+ *  file again, up to twice 256 MB for a while): `take` reads it the first
+ *  time and counts each holder; the last `done` lets the copy go. A failed
+ *  read is not kept: the next one tries again. */
+export class SharedUrls {
+  private by = new Map<string, { url: Promise<string | null>; n: number }>();
+  constructor(
+    private read: (src: string) => Promise<string | null>,
+    private revoke: (url: string) => void,
+  ) {}
+  async take(src: string): Promise<{ url: string; done: () => void } | null> {
+    let e = this.by.get(src);
+    if (!e) {
+      e = { url: this.read(src).catch(() => null), n: 0 };
+      this.by.set(src, e);
+    }
+    const entry = e;
+    entry.n++;
+    const url = await entry.url;
+    if (!url) {
+      this.release(src, entry);
+      return null;
+    }
+    let once = false;
+    return {
+      url,
+      done: () => {
+        if (once) return;
+        once = true;
+        this.release(src, entry);
+      },
+    };
+  }
+  /** How many videos are held now (for the tests). */
+  get size(): number {
+    return this.by.size;
+  }
+  private release(src: string, e: { url: Promise<string | null>; n: number }): void {
+    e.n--;
+    if (e.n > 0) return;
+    if (this.by.get(src) === e) this.by.delete(src);
+    void e.url.then((u) => u && this.revoke(u));
+  }
+}
+
+/** Where a poster's frame is read: a little in, never the very first frame
+ *  (WebKit may give an empty one at `loadeddata` with no play or seek). */
+export function posterTime(durationS: number): number {
+  return Number.isFinite(durationS) && durationS > 0 ? Math.min(0.1, durationS / 2) : 0;
+}

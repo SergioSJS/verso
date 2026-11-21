@@ -8,7 +8,7 @@
 // desktop's own scheme answers no byte range, so there the video is read
 // once into memory and played from that copy.
 
-import { type PlayWhen, VIDEO_BLOB_MOST, plays, readWhole } from "./videoMap";
+import { type PlayWhen, SharedUrls, VIDEO_BLOB_MOST, plays, readWhole } from "./videoMap";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
@@ -64,11 +64,9 @@ export function watchVideo(el: HTMLVideoElement): () => void {
   };
 }
 
-/** A source a `<video>` plays: `src` itself where it streams, else a copy
- *  in memory (an object URL the caller revokes with `done`); null when the
- *  video could not be read or is larger than {@link VIDEO_BLOB_MOST}. */
-export async function playable(src: string): Promise<{ url: string; done: () => void } | null> {
-  if (!readWhole(src)) return { url: src, done: () => undefined };
+/** A video read whole into memory, as an object URL; null when it could
+ *  not be read or is larger than {@link VIDEO_BLOB_MOST}. */
+async function readBlob(src: string): Promise<string | null> {
   try {
     const res = await fetch(src);
     if (!res.ok) return null;
@@ -76,9 +74,17 @@ export async function playable(src: string): Promise<{ url: string; done: () => 
     if (told > VIDEO_BLOB_MOST) return null;
     const blob = await res.blob();
     if (blob.size > VIDEO_BLOB_MOST) return null;
-    const url = URL.createObjectURL(blob);
-    return { url, done: () => URL.revokeObjectURL(url) };
+    return URL.createObjectURL(blob);
   } catch {
     return null;
   }
+}
+const copies = new SharedUrls(readBlob, (u) => URL.revokeObjectURL(u));
+
+/** A source a `<video>` plays: `src` itself where it streams, else one copy
+ *  in memory shared by every card and the poster that read it (the caller
+ *  lets go of it with `done`); null when the video could not be read. */
+export async function playable(src: string): Promise<{ url: string; done: () => void } | null> {
+  if (!readWhole(src)) return { url: src, done: () => undefined };
+  return copies.take(src);
 }

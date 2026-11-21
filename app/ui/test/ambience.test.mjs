@@ -53,6 +53,36 @@ test("the desktop's own scheme is read whole, a server's file route streams", ()
   assert.ok(!vm.readWhole("blob:http://x/1"));
 });
 
+test("one copy of a video in memory however many cards and the poster read it; a failed read is not kept (Fable 2026-11-21 board-ui M12)", async () => {
+  let reads = 0;
+  const revoked = [];
+  const urls = new vm.SharedUrls(async (src) => (reads++, src.includes("bad") ? null : `blob:${src}#${reads}`), (u) => revoked.push(u));
+  const a = await urls.take("v.mp4");
+  const b = await urls.take("v.mp4");
+  assert.equal(reads, 1, "read once");
+  assert.equal(a.url, b.url);
+  a.done();
+  a.done();
+  assert.deepEqual(revoked, [], "the other card still holds it");
+  b.done();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(revoked, ["blob:v.mp4#1"], "the last one lets it go");
+  assert.equal(urls.size, 0);
+  assert.equal(await urls.take("bad.mp4"), null);
+  assert.equal(await urls.take("bad.mp4"), null);
+  assert.equal(reads, 3, "a failed read is tried again");
+  assert.equal(urls.size, 0);
+});
+
+test("a poster's frame is read a little in, after a seek (WebKit's empty first frame)", () => {
+  assert.equal(vm.posterTime(60), 0.1);
+  assert.equal(vm.posterTime(0.1), 0.05);
+  assert.equal(vm.posterTime(NaN), 0);
+  assert.match(readFileSync(new URL("../src/board/videoPoster.ts", import.meta.url), "utf8"), /addEventListener\("seeked"/);
+  assert.match(readFileSync(new URL("../src/board/videoPlay.ts", import.meta.url), "utf8"), /return copies\.take\(src\);/);
+});
+
 test("a poster is the video's size, its longest side at most a fogged map's", () => {
   assert.deepEqual(vm.posterSize(1920, 1080), { w: 1920, h: 1080 });
   assert.deepEqual(vm.posterSize(16384, 8192), { w: 8192, h: 4096 });
