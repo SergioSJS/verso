@@ -75,14 +75,17 @@ export function setSoundSource(next: SoundSource | null, folder: string | null =
 }
 
 // The person's own: kept on this device, never sent (item 22).
-type Own = { volume: number; muted: boolean; follow: boolean };
+// `ambience`: the person's own volume of a scene's sound (ADR 0124 item
+// 11, as Foundry's per-user *Ambient*), beside the music's.
+type Own = { volume: number; muted: boolean; follow: boolean; ambience: number };
 const KEY = "verso:table-sound";
 function readOwn(): Own {
+  const vol = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 80);
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Own>;
-    return { volume: typeof raw.volume === "number" ? Math.max(0, Math.min(100, raw.volume)) : 80, muted: raw.muted === true, follow: raw.follow !== false };
+    return { volume: vol(raw.volume), muted: raw.muted === true, follow: raw.follow !== false, ambience: vol(raw.ambience) };
   } catch {
-    return { volume: 80, muted: false, follow: true };
+    return { volume: 80, muted: false, follow: true, ambience: 80 };
   }
 }
 let own: Own = readOwn();

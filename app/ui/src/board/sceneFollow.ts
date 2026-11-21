@@ -277,6 +277,16 @@ export function followMapCard(inp: FollowIn): FollowOut | null {
     });
   }
 
+  // Its sound sources (ADR 0124 item 11): their place, as the lights'.
+  const sounds = rest["sounds"];
+  if (Array.isArray(sounds)) {
+    rest["sounds"] = sounds.map((l) => {
+      if (!isRecord(l) || !finite(l["x"]) || !finite(l["y"])) return l;
+      const a = R([l["x"], l["y"]]);
+      return { ...l, x: r2(a[0]), y: r2(a[1]) };
+    });
+  }
+
   const scene: Scene = {
     ...record,
     rest,

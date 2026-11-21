@@ -45,9 +45,20 @@ function send(table: string, board: string | null, scene: string | null): void {
   void commands.tableHere(table, board, scene).catch(() => undefined);
 }
 
+const placeSubs = new Set<() => void>();
+
+/** `run` when this window's place changes (the scene's sound, ADR 0124
+ *  item 11); the way to stop. */
+export function onPlace(run: () => void): () => void {
+  placeSubs.add(run);
+  return () => placeSubs.delete(run);
+}
+
 /** This window plays `scene` of `board` (null: no board). */
 export function placeHere(board: string | null, scene: string | null): void {
+  const was = current;
   current = board === null ? null : { board, scene };
+  if (was?.board !== current?.board || was?.scene !== current?.scene) for (const run of [...placeSubs]) run();
   const t = board === null ? undefined : tableFor(board);
   if (board !== null && !t) {
     if (sentTable !== null) send(sentTable, null, null);

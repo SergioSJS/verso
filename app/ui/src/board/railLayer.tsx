@@ -16,8 +16,8 @@
 // - Desenho is Excalidraw, the tokens and the scene's maps locked (the
 //   guard, `tokenGuard.ts`, as for a player: a press selects, never drags).
 // - Notas: a click on a card selects it and opens its note beside; its
-//   tools (R8, `railNotes.ts`) pin, make, place and hide notes. Som: a
-//   placeholder listing what comes; the canvas pans.
+//   tools (R8, `railNotes.ts`) pin, make, place and hide notes. Som opens
+//   the scene's sound and its sources' editor (`soundLayer.tsx`, R9).
 //
 // The keys (`railModel.ts`): T X M P N J G, Alt + the letter in Desenho; K
 // pings where the pointer is (Shift + K: "Trazer todos aqui"); outside
@@ -91,7 +91,7 @@ type Deps = {
 const ERASER = "M2.5 10.5l6-6.5 5 4.5-5 5.5H5.5zM7 13.5h7M5 7.5l5 4.5";
 
 /** The modes whose editor the board already has. */
-const EDITORS = ["measure", "walls", "fog", "teleport", "light"] as const;
+const EDITORS = ["measure", "walls", "fog", "teleport", "light", "sound"] as const;
 type Editor = (typeof EDITORS)[number];
 const isEditor = (m: ModeId): m is Editor => (EDITORS as readonly string[]).includes(m);
 
@@ -111,12 +111,14 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const ruler = sp ? (scenes.map((s) => sp.bar(s.id).ruler).find((r) => r !== null) ?? null) : null;
   const tp = bits?.tools.find((t) => t.id === "teleports") ?? null;
   const lt = bits?.tools.find((t) => t.id === "lights") ?? null;
+  const so = bits?.tools.find((t) => t.id === "sounds") ?? null;
   const tools: Record<Editor, { on: boolean; toggle: () => void } | null> = {
     measure: ruler,
     walls: bits?.runs && bits.walls ? bits.walls : null,
     fog: bits?.runs && bits.fog ? bits.fog : null,
     teleport: bits?.runs && tp ? { on: tp.on, toggle: tp.toggle } : null,
     light: bits?.runs && lt ? { on: lt.on, toggle: lt.toggle } : null,
+    sound: bits?.runs && so ? { on: so.on, toggle: so.toggle } : null,
   };
   const seat: Seat = master ? "master" : host.room?.reader === true ? "reader" : "player";
   // One who only sees the board draws where a scene lets the players
@@ -175,7 +177,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
 
   // The mode's editor open, the others shut; an editor opened elsewhere
   // brings its mode, one shut by itself brings Tokens.
-  const on: Record<Editor, boolean> = { measure: tools.measure?.on === true, walls: tools.walls?.on === true, fog: tools.fog?.on === true, teleport: tools.teleport?.on === true, light: tools.light?.on === true };
+  const on: Record<Editor, boolean> = { measure: tools.measure?.on === true, walls: tools.walls?.on === true, fog: tools.fog?.on === true, teleport: tools.teleport?.on === true, light: tools.light?.on === true, sound: tools.sound?.on === true };
   const onKey = EDITORS.map((t) => (on[t] ? 1 : 0)).join("");
   const was = useRef(on);
   const toolsRef = useRef(tools);
@@ -575,12 +577,10 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     <>
       {mode === "tokens" && input("tokens")}
       {mode === "notes" && input("notes")}
-      {mode === "sound" && input("pan")}
       {pings.layer}
       <ModeRail rs={rs} modes={modes} mode={mode} choose={choose} foot={foot} phone={d.phone} />
       {mode === "tokens" && <SubColumn rs={rs} lang={host.lang} mode="tokens" tools={tokenTools} hint={touch ? rs.tokensHintTouch : rs.tokensHint} />}
       {mode === "notes" && <SubColumn rs={rs} lang={host.lang} mode="notes" tools={noteTools} hint={touch ? rs.notesHintTouch : rs.notesHint} />}
-      {mode === "sound" && <SubColumn rs={rs} lang={host.lang} mode="sound" tools={[]} note={rs.soundSoon} />}
       {readerDraws && <SubColumn rs={rs} lang={host.lang} mode="draw" tools={readerTools} hint={rs.readerDrawHint} />}
       <span className="sr-only" role="status" aria-live="polite" data-testid="board-rail-said">
         {said}

@@ -46,6 +46,7 @@ import { setSoundSource } from "./sound/run";
 import { setMayShare } from "./sound/mine";
 import { joinShare, leaveShare } from "./sound/share";
 import { soundError } from "./sound/words";
+import { setAmbienceTable } from "./sound/ambience";
 
 /** The last join was answered "unavailable": a synced folder out of its server's reach. */
 let unavailable = false;
@@ -73,9 +74,9 @@ const api: Api = {
 /** The table's music commands (ADR 0116). */
 const soundApi: SoundApi = {
   play: (path, o, table) => commands.tablePlay(path, "music", o.positionMs ?? null, o.looping ?? null, o.durationMs ?? null, o.ask ?? null, table),
-  change: (wish, revision, value, looping, table) => commands.tableSound(wish, revision, "music", value, looping, table),
+  change: (wish, revision, value, looping, table) => commands.tableSound(wish, revision, "music", value, looping, table, null),
   time: (table) => commands.tableTime(table),
-  cannot: (revision, table) => commands.tableCannotPlay(revision, "music", table),
+  cannot: (revision, table) => commands.tableCannotPlay(revision, "music", table, null),
   listen: async (event, fn) => listen<never>(event, (e) => fn(e.payload as never)),
 };
 
@@ -85,9 +86,12 @@ async function joinSound(table: ServerTable | null, folder: string | null): Prom
     leaveShare();
     setMayShare(null, false);
     setSoundSource(null, folder);
+    setAmbienceTable(null);
     return;
   }
   const { play, playback, share, broadcast } = table.joinedSound();
+  // A scene's ambience (ADR 0124 item 11): the same join, its own channel.
+  setAmbienceTable({ table: table.table, controls: play, playback });
   // The live share (ADR 0116 section B): its listening is its own.
   joinShare(table.table, share);
   setMayShare(table.table, broadcast);

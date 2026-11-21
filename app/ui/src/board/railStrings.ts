@@ -23,7 +23,7 @@ const ptDesc: Record<ModeId, string> = {
   notes: "Notas como cartão ou alfinete: clique abre ao lado",
   teleport: "Pontos de teleporte entre cenas",
   light: "Luzes da cena",
-  sound: "O som da cena (em breve)",
+  sound: "O som da cena e as fontes de som no mapa",
 };
 const enDesc: Record<ModeId, string> = {
   tokens: "Only tokens answer: a click selects, the right button opens its buttons, a drag moves it; anything else pans the map",
@@ -34,7 +34,7 @@ const enDesc: Record<ModeId, string> = {
   notes: "Notes as cards or pins: a click opens one beside",
   teleport: "Teleport points between scenes",
   light: "The scene's lights",
-  sound: "The scene's sound (coming)",
+  sound: "The scene's sound and sound sources on the map",
 };
 
 const pt = {
@@ -78,7 +78,6 @@ const pt = {
   notesRevealTitle: "Mostra o alfinete secreto selecionado à mesa toda ou a jogadores escolhidos",
   notesPick: "Selecione um cartão ou alfinete de nota",
   notesPickPin: "Selecione um alfinete secreto",
-  soundSoon: "O som da cena vem depois: tocar e parar, volume, repetir, tocar ao chamar todos, e fontes de som no mapa.",
   soundTitle: "Som da cena",
   bring: "Trazer todos aqui",
   bringTitle: "Leva a visão de cada um para cá (cada jogador pode dizer Não em 5 s); a janela da TV sempre vem. Também: Shift + segurar no mapa, ou Shift+K",
@@ -152,7 +151,6 @@ const en: RailStrings = {
   notesRevealTitle: "Shows the selected secret pin to the whole table or to chosen players",
   notesPick: "Select a note's card or pin",
   notesPickPin: "Select a secret pin",
-  soundSoon: "The scene's sound comes later: play and stop, volume, loop, play on bringing everyone, and sound sources on the map.",
   soundTitle: "Scene sound",
   bring: "Bring everyone here",
   bringTitle: "Brings everyone's view here (each player may say No within 5 s); the TV window always comes. Also: Shift + hold on the map, or Shift+K",

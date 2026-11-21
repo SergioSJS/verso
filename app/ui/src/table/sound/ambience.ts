@@ -1,0 +1,395 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Sound per scene in this window (ADR 0124 item 11; the maintainer's
+// answers 3, 4 and 6 of 2026-11-19), on the table's own sound stack (ADR
+// 0116: the same playback state, clock, element and gain path as the
+// music, never a second one):
+//
+// - **The scene's ambience** is the table's `ambience` channel, one state
+//   per (board, scene) kept by the server. Each window plays the one of the
+//   scene it plays (`play/where.ts`'s place): a player's window is told
+//   only that one (the server judges), the game master's every scene's, to
+//   run them. Alone in a folder of this computer the states are the
+//   window's own (item 4), nothing sent.
+// - **Positional sources**: a player's window asks the server what she
+//   hears from her own tokens (`table_hear`: files and gains, never where),
+//   when her place changes and every two seconds; the game master's window
+//   and solo play work it out from the scene's record (`board/sounds.ts`),
+//   from the middle of the view, given by the board (`setHeardHere`). Each
+//   file heard loops in an element of its own at its gain.
+// - **Each person's volume**: *Ambiente* (`ownSound().ambience`), with the
+//   music's mute and *Seguir a mesa*; kept on this device, never sent.
+//
+// Loaded with the table's sound; the elements only once something plays.
+
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { commands, type ContractError, type SceneAt, type TablePlayback } from "../../bindings";
+import { audioContext, unlockAudio } from "../../dice3d/audio";
+import { retryPlain, routeMedia } from "../../dice3d/ownOutput";
+import { clearSource, setSource } from "../../audio/source";
+import { onPlace, placeNow } from "../../play/where";
+import { resolveFileByName } from "../../resolve";
+import { type Player } from "./player";
+import { type Music, readPlayback } from "./source";
+import { isAudio, scenesOf } from "./scene";
+import { onSound, ownSound, sound, soundOn } from "./run";
+import { ended, gain } from "./sync";
+import { soundError } from "./words";
+
+/** How often a player's window asks what she hears of the sources. */
+export const HEAR_EVERY_MS = 2000;
+
+type At = { board: string; scene: string };
+const keyOf = (a: At): string => `${a.board}\u0000${a.scene}`;
+
+/** The table joined (its name as the join gave it, whether this person
+ *  runs the music); none: this window alone. */
+let table: { table: string; controls: boolean } | null = null;
+/** The ambience states this window was told (or keeps, alone), by scene. */
+const states = new Map<string, Music>();
+/** A note's playlist the game master's window walks, by scene. */
+const lists = new Map<string, { tracks: string[]; loop: boolean }>();
+/** The positional sounds heard here now, by file. */
+let heard: { path: string; gain: number }[] = [];
+const subs = new Set<() => void>();
+const tell = (): void => {
+  for (const fn of [...subs]) fn();
+};
+
+/** Told when an ambience state, or what is heard, changes. */
+export function onAmbience(fn: () => void): () => void {
+  subs.add(fn);
+  return () => subs.delete(fn);
+}
+
+/** Whether this person runs the scenes' sound here (the game master; anyone alone). */
+export function runsAmbience(): boolean {
+  return table === null || table.controls;
+}
+
+function take(w: TablePlayback | null | undefined): void {
+  if (!w || w.channel !== "ambience" || !w.board || !w.scene) return;
+  const key = keyOf({ board: w.board, scene: w.scene });
+  const next = readPlayback(w);
+  const was = states.get(key);
+  if (was && next.revision < was.revision) return;
+  states.set(key, next);
+  changed();
+}
+
+let listening = false;
+function hearEvents(): void {
+  if (listening) return;
+  listening = true;
+  void listen<TablePlayback>("table-playback", (e) => {
+    if (table && (e.payload.table === table.table || e.payload.table === "")) take(e.payload);
+  }).catch(() => undefined);
+}
+
+/** The table joined, its ambience states as the join told them; none: alone. */
+export function setAmbienceTable(t: { table: string; controls: boolean; playback: readonly TablePlayback[] } | null): void {
+  states.clear();
+  lists.clear();
+  heard = [];
+  table = t ? { table: t.table, controls: t.controls } : null;
+  if (t) {
+    hearEvents();
+    for (const w of t.playback) take(w);
+  }
+  changed();
+  void askHeard();
+}
+
+/** The scene this window plays now. */
+function here(): At | null {
+  const p = placeNow();
+  return p && p.scene ? { board: p.board, scene: p.scene } : null;
+}
+
+/** A scene's ambience as this window knows it (none: nothing played there). */
+export function ambienceAt(at: At): Music | null {
+  return states.get(keyOf(at)) ?? null;
+}
+
+/** What plays here: the ambience of this window's scene. */
+export function ambienceHere(): Music | null {
+  const h = here();
+  return h ? ambienceAt(h) : null;
+}
+
+/** The positional sounds heard here now. */
+export function heardHere(): readonly { path: string; gain: number }[] {
+  return heard;
+}
+
+/** Whether a board of this window works out what is heard (it runs the scene). */
+let worksOut = false;
+
+/** The game master's (or a co-game-master's) window and solo play: what is
+ *  heard of the scene in view, worked out by the board from its record
+ *  (`board/sounds.ts`); null: no board of this window runs one now, and a
+ *  player's window asks the server. */
+export function setHeardHere(list: readonly { path: string; gain: number }[] | null): void {
+  worksOut = list !== null;
+  if (list === null) {
+    if (heard.length > 0) {
+      heard = [];
+      changed();
+    }
+    void askHeard();
+    return;
+  }
+  const same = list.length === heard.length && list.every((h, i) => heard[i]?.path === h.path && heard[i]?.gain === h.gain);
+  if (same) return;
+  heard = list.map((h) => ({ ...h }));
+  changed();
+}
+
+// --- The game master's controls ------------------------------------------
+
+type R<T> = { status: "ok"; data: T } | { status: "error"; error: ContractError };
+const failed = (e: unknown): R<never> => ({ status: "error", error: { kind: "unavailable", message: String(e) } as ContractError });
+
+/** What a play asks first: the players who do not see the file (ADR 0116 item 9). */
+export type Unheard = (names: string[]) => Promise<"release" | "without" | "cancel">;
+
+/** The tracks a note lists (a playlist, ADR 0116 item 15), in order. */
+async function tracksOf(note: string): Promise<string[]> {
+  const r = await commands.readText(note).catch((): null => null);
+  if (!r || r.status !== "ok") return [];
+  const all = scenesOf(r.data.text, (t) => resolveFileByName(t, note)).flatMap((s) => s.tracks);
+  return [...new Set(all)];
+}
+
+/** Play a scene's ambience: `src` a sound file, or a note whose sound links
+ *  are its playlist. Inside the gesture. The refusal's words, or null. */
+export async function playAmbience(at: At, src: string, o: { loop: boolean; volume: number }, unheard: Unheard): Promise<string | null> {
+  unlockAudio();
+  if (!runsAmbience()) return null;
+  let path = src;
+  let looping = o.loop;
+  lists.delete(keyOf(at));
+  if (!isAudio(src)) {
+    const tracks = await tracksOf(src);
+    if (tracks.length === 0) return null;
+    lists.set(keyOf(at), { tracks, loop: o.loop });
+    path = tracks[0]!;
+    looping = tracks.length === 1 && o.loop;
+  }
+  return playTrackAt(at, path, looping, o.volume, unheard);
+}
+
+async function playTrackAt(at: At, path: string, looping: boolean, volume: number, unheard: Unheard): Promise<string | null> {
+  if (!table) {
+    const was = states.get(keyOf(at));
+    states.set(keyOf(at), { revision: (was?.revision ?? 0) + 1, path, unseen: false, state: "playing", positionMs: 0, anchorMs: Date.now(), master: volume, looping, durationMs: null, by: "", byId: "", unheard: [], cannot: [] });
+    changed();
+    return null;
+  }
+  const t = table.table;
+  const scene: SceneAt = { board: at.board, scene: at.scene };
+  const first = await commands.tablePlayScene(path, scene, looping, true, t).catch(failed);
+  if (first.status !== "ok") return soundError(first.error);
+  let played = first.data.playback;
+  if (!played && first.data.unheard.length > 0) {
+    const answer = await unheard(first.data.unheard);
+    if (answer === "cancel") return null;
+    if (answer === "release") {
+      const r = await commands.accessSet([path], { kind: "set", set: { whole: "see", rows: [] }, secret_name: null });
+      if (r.status !== "ok") return soundError(r.error);
+    }
+    const again = await commands.tablePlayScene(path, scene, looping, false, t).catch(failed);
+    if (again.status !== "ok") return soundError(again.error);
+    played = again.data.playback;
+  }
+  take(played);
+  if (played && played.master !== volume) return changeAmbience(at, "master", volume);
+  return null;
+}
+
+/** A change of a scene's ambience (stop, the volume, loop...): the
+ *  refusal's words, or null. */
+export async function changeAmbience(at: At, wish: "stop" | "pause" | "resume" | "master" | "loop" | "duration", value: number | null = null, looping?: boolean): Promise<string | null> {
+  const key = keyOf(at);
+  const m = states.get(key);
+  if (!m) return null;
+  if (wish === "stop") lists.delete(key);
+  if (!table) {
+    const next: Music = { ...m, revision: m.revision + 1 };
+    if (wish === "stop") Object.assign(next, { state: "stopped", positionMs: 0 });
+    else if (wish === "master") next.master = Math.max(0, Math.min(100, Math.round(value ?? 100)));
+    else if (wish === "loop") next.looping = !!looping;
+    else if (wish === "duration") next.durationMs = value && value > 0 ? value : null;
+    states.set(key, next);
+    changed();
+    return null;
+  }
+  const r = await commands.tableSound(wish, m.revision, "ambience", value, looping ?? null, table.table, { board: at.board, scene: at.scene }).catch(failed);
+  if (r.status !== "ok") return soundError(r.error);
+  take(r.data);
+  return null;
+}
+
+/** A playlist's next track when one ends (the game master's window, alone:
+ *  the person's), else the scene's sound stops. Checked once a second. */
+function watchEnds(): void {
+  if (!runsAmbience()) return;
+  for (const [key, list] of lists) {
+    const m = states.get(key);
+    if (!m || !m.path) continue;
+    const now = table ? sound().serverNow() : Date.now();
+    if (!ended(m, now)) continue;
+    const [board, scene] = key.split("\u0000") as [string, string];
+    const at = { board, scene };
+    const i = list.tracks.indexOf(m.path);
+    const to = list.tracks[i + 1] ?? (list.loop ? list.tracks[0] : undefined);
+    if (to) void playTrackAt(at, to, false, m.master, () => Promise.resolve("without"));
+    else void changeAmbience(at, "stop");
+  }
+}
+
+// --- Playing here -----------------------------------------------------------
+
+let player: Player | null = null;
+let loading: Promise<void> | null = null;
+let blocked = false;
+const loops = new Map<string, { el: HTMLAudioElement; node: GainNode | null }>();
+
+const urlOf = (path: string): string => convertFileSrc(path, "verso");
+
+function ownGain(master: number): number {
+  const o = ownSound();
+  return gain(master, o.ambience, o.muted, o.follow);
+}
+
+/** What plays here, given to the elements. */
+function changed(): void {
+  const m = ambienceHere();
+  const on = soundOn() || table === null;
+  const playable = on && !!m && !!m.path && m.state !== "stopped";
+  const want = { music: on ? m : null, url: playable && m?.path ? urlOf(m.path) : null, gain: m ? ownGain(m.master) : 0, serverNow: () => (table ? sound().serverNow() : Date.now()) };
+  if (player) player.set(want);
+  else if (playable)
+    loading ??= import("./player").then(({ Player }) => {
+      player = new Player({
+        blocked: () => void (blocked = true),
+        started: () => void (blocked = false),
+        failed: () => undefined,
+        length: (ms) => {
+          const now = ambienceHere();
+          const h = here();
+          if (h && now && runsAmbience() && now.durationMs === null && Number.isFinite(ms) && ms > 0) void changeAmbience(h, "duration", ms);
+        },
+      });
+      player.el.classList.add("table-ambience-audio");
+      changed();
+    });
+  if (player) player.el.dataset["path"] = playable && m?.path ? m.path : "";
+  loopsFor(on ? heard : []);
+  tell();
+}
+
+/** One looping element per file heard, at its gain; the others go. */
+function loopsFor(list: readonly { path: string; gain: number }[]): void {
+  for (const [path, l] of loops) {
+    if (list.some((h) => h.path === path)) continue;
+    l.el.pause();
+    clearSource(l.el);
+    l.el.remove();
+    loops.delete(path);
+  }
+  for (const h of list) {
+    let l = loops.get(h.path);
+    if (!l) {
+      const el = document.createElement("audio");
+      el.className = "table-ambience-loop";
+      el.hidden = true;
+      el.loop = true;
+      el.preload = "auto";
+      el.dataset["path"] = h.path;
+      el.addEventListener("error", () => void retryPlain(el));
+      document.body.append(el);
+      void setSource(el, urlOf(h.path));
+      l = { el, node: null };
+      loops.set(h.path, l);
+    }
+    const g = Math.max(0, Math.min(1, h.gain * ownGain(100)));
+    l.el.dataset["gain"] = String(h.gain);
+    const ctx = audioContext();
+    l.node ??= ctx ? routeMedia(l.el, ctx) : null;
+    if (l.node) {
+      l.node.gain.value = g;
+      l.el.volume = 1;
+    } else {
+      try {
+        l.el.volume = g;
+      } catch {
+        // iOS: read-only; the gain path is the one that works there.
+      }
+    }
+    l.el.muted = g === 0;
+    if (l.el.paused) void l.el.play().catch(() => void (blocked = true));
+  }
+}
+
+/** A player's window: what she hears of her scene's sources, asked of the server. */
+let asking = false;
+async function askHeard(): Promise<void> {
+  const h = here();
+  if (worksOut) return;
+  if (!table || table.controls || !h || !soundOn() || asking) {
+    if (heard.length > 0 && !h) {
+      heard = [];
+      changed();
+    }
+    return;
+  }
+  asking = true;
+  const r = await commands.tableHear(h.board, h.scene, table.table).catch((): null => null);
+  asking = false;
+  const now = here();
+  if (!r || r.status !== "ok" || !now || keyOf(now) !== keyOf(h)) return;
+  const next = r.data.sounds.flatMap((s) => (typeof s.gain === "number" && Number.isFinite(s.gain) && s.gain > 0 ? [{ path: s.path, gain: Math.min(1, s.gain) }] : []));
+  const same = next.length === heard.length && next.every((x, i) => heard[i]?.path === x.path && heard[i]?.gain === x.gain);
+  if (same) return;
+  heard = next;
+  changed();
+}
+
+/** Start: the place followed, the person's volume, the first gesture, the
+ *  playlists' ends and a player's sources. */
+export function installAmbience(): void {
+  onPlace(() => {
+    // Another scene: what was heard of the last one goes (the board, or the
+    // server, tells the new one's). The states of other scenes stay: a
+    // player's window is told a scene's again when it comes back to it.
+    heard = [];
+    changed();
+    void askHeard();
+  });
+  onSound(() => changed());
+  addEventListener("verso:features-changed", () => changed());
+  setInterval(watchEnds, 1000);
+  setInterval(() => void askHeard(), HEAR_EVERY_MS);
+  for (const t of ["pointerdown", "keydown", "touchend"]) {
+    document.addEventListener(
+      t,
+      () => {
+        if (!blocked) return;
+        blocked = false;
+        unlockAudio();
+        player?.unlock();
+        for (const l of loops.values()) void l.el.play().catch(() => void (blocked = true));
+      },
+      true,
+    );
+  }
+}
+
+/** For the tests and the harness: the elements that play here. */
+export function ambienceElements(): { ambience: HTMLAudioElement | null; loops: HTMLAudioElement[] } {
+  return { ambience: player?.el ?? null, loops: [...loops.values()].map((l) => l.el) };
+}

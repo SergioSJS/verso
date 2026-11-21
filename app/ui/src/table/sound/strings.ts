@@ -32,6 +32,9 @@ type Words = {
   positionText: (at: string, of: string) => string;
   masterVolume: string;
   ownVolume: string;
+  /** The person's own volume of the scenes' sound (ADR 0124 item 11). */
+  ambienceVolume: string;
+  ambienceDesc: string;
   volume: string;
   volumeText: (n: number) => string;
   mute: string;
@@ -104,6 +107,8 @@ const pt: Words = {
   positionText: (at, of) => (of ? `${at} de ${of}` : at),
   masterVolume: "Volume da mesa",
   ownVolume: "Seu volume",
+  ambienceVolume: "Ambiente",
+  ambienceDesc: "Seu volume do som da cena e das fontes de som, neste aparelho",
   volume: "Volume",
   volumeText: (n) => `Volume ${n}%`,
   mute: "Silenciar",
@@ -176,6 +181,8 @@ const en: Words = {
   positionText: (at, of) => (of ? `${at} of ${of}` : at),
   masterVolume: "Table volume",
   ownVolume: "Your volume",
+  ambienceVolume: "Ambience",
+  ambienceDesc: "Your volume of the scene's sound and the sound sources, on this device",
   volume: "Volume",
   volumeText: (n) => `Volume ${n}%`,
   mute: "Mute",

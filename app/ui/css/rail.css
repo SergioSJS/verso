@@ -64,6 +64,12 @@
 .board-sub-value { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 @media (pointer: coarse) { .board-sub-menuitem { min-height: 44px; } .board-sub-size { min-height: 44px; } }
 .board-rail-note { color: var(--ink-2); }
+/* Som's scene sound (ADR 0124 item 11): its file, Tocar, volume, switches, a stack. */
+.board-sound-pop { display: flex; flex-direction: column; align-items: stretch; gap: .3rem; padding: .2rem; min-width: 12rem; font: .8rem var(--ui); color: var(--ink); }
+.board-sound-pop .board-edit-btn { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; }
+.board-sound-pop .board-edit-btn[aria-pressed="true"] { border-color: var(--seal); color: var(--seal); }
+.board-sound-note { margin: 0; max-width: 16rem; color: var(--ink-2); font-size: .75rem; white-space: normal; }
+@media (pointer: coarse) { .board-sound-pop .board-edit-btn, .board-sound-pop .board-edit-check { min-height: 44px; } }
 /* Its line of what to do now, at the board's foot. */
 .board-edit-foot { position: absolute; left: 50%; bottom: 1rem; z-index: 2; transform: translateX(-50%); display: flex; justify-content: center; width: max-content; max-width: min(calc(100% - 7rem), var(--rail-foot-max, 100%)); font: .8rem var(--ui); color: var(--ink); pointer-events: none; }
 .board-edit-foot > * { pointer-events: auto; }

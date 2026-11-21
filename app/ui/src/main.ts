@@ -56,6 +56,7 @@ import { installNotify } from "./notify";
 import { installSources } from "./notify/sources";
 import { installServerTable } from "./table/join";
 import { installTableSound } from "./table/sound/run";
+import { installAmbience } from "./table/sound/ambience";
 import { installStatusItem } from "./table/sound/status";
 import { hearAccess, mayHere, may } from "./access";
 import { can, host, loadCan } from "./can";
@@ -481,6 +482,7 @@ installPageDownloads();
 installSources();
 installServerTable();
 installTableSound();
+installAmbience();
 installStatusItem();
 window.addEventListener("verso:open-statblock-settings", () => {
   settingsDialog.show("statblocks");

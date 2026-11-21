@@ -31,6 +31,7 @@ import { type BoardHost, type PlayAt } from "./types";
 import { landingOf, placeWords, roundBox, splitPlaces } from "./whereModel";
 import { type WhereStrings, whereStrings } from "../play/whereStrings";
 import { Ico } from "./vttUi";
+import { playOnCall } from "./soundCall";
 
 /** How long a request waits for the board to hold its scene. */
 const WAIT_MS = 8000;
@@ -196,6 +197,7 @@ export function useWhere({ host, scenes, elements, open: playing, looking = null
           title: ws.callAllTitle,
           run: () => {
             const v = view();
+            playOnCall(w.board(), open, elements, host.lang);
             void w.summon(open, null, v ? [v.x, v.y, v.width, v.height] : null).then((r) => say(r));
           },
         }

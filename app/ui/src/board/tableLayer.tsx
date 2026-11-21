@@ -39,6 +39,7 @@ import { type ViewNow } from "./sceneDraw";
 import { MoveNotice } from "./moveNotice";
 import { BoardIcon, ICO } from "./tools";
 import { type BoardHost, type BoardVerb } from "./types";
+import { playOnCall } from "./soundCall";
 import { useMoves } from "./useMoves";
 import { useUndo } from "./useUndo";
 import { nodeData } from "./model";
@@ -182,6 +183,8 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     const mid = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     // The scene the place lies on, else the one nearest it (the chip's).
     const sc = scenesRef.current.filter((x) => mid.x >= x.box.x && mid.y >= x.box.y && mid.x <= x.box.x + x.box.width && mid.y <= x.box.y + x.box.height).sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height)[0] ?? sceneNear(scenesRef.current, rect);
+    // Its sound starts (ADR 0124 item 11, *Tocar ao chamar*).
+    if (sc) playOnCall(w.board(), sc.id, elements, host.lang);
     const away = (w.people() ?? []).filter((p) => p.board !== w.board()).map((p) => p.by_id);
     if (!sc || away.length === 0) return;
     void w.summon(sc.id, away, [rect.x, rect.y, rect.width, rect.height]).then((r) => host.status(r ? `${ps.brought} ${rs.called(r.reached)}` : rs.callFailed));

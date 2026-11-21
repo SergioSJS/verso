@@ -28,6 +28,7 @@ import { liveShare } from "./share";
 import { ShareCard, shareButton } from "./shareCard";
 import { ss } from "./shareWords";
 import { asScene, filterLists, folderLists, listLabel, noteLists, type List } from "./library";
+import { ambienceHere, heardHere, onAmbience } from "./ambience";
 import { askUnheardWith, control, currentScene, cycleLoop, hearTable, loopMode, nameOf, neighbour, onSound, ownSound, playTrack, playerState, setOwn, sound, soundOn, step, takePendingSay } from "./run";
 import { isAudio, trackName } from "./scene";
 import { st } from "./strings";
@@ -90,6 +91,8 @@ class MusicView {
   private readonly masterRow = h("label", "music-volume-row");
   private readonly master = range("music-master", st.masterVolume);
   private readonly mine = range("music-own", st.ownVolume);
+  private readonly ambRow = h("div", "music-volume-row music-ambience-row");
+  private readonly amb = range("music-ambience", st.ambienceVolume);
   private readonly mute = iconButton("music-mute", st.mute, "volume");
   private readonly follow = h("input", "music-follow");
   private readonly notes = h("div", "music-notes");
@@ -126,7 +129,9 @@ class MusicView {
     this.masterRow.append(h("span", "music-label", st.masterVolume), this.master);
     const ownRow = h("div", "music-volume-row");
     ownRow.append(h("span", "music-label", st.ownVolume), this.mute, this.mine);
-    this.volumes.append(this.masterRow, ownRow, followBox);
+    this.ambRow.title = st.ambienceDesc;
+    this.ambRow.append(h("span", "music-label", st.ambienceVolume), this.amb);
+    this.volumes.append(this.masterRow, ownRow, this.ambRow, followBox);
     this.timeRow.append(this.bar, this.time);
     this.buttons.append(this.prev, this.toggle, this.next, this.stop, this.loop);
     const head = h("h3", "panel-sub music-head", st.nowPlaying);
@@ -165,6 +170,7 @@ class MusicView {
     this.mine.addEventListener("input", () => setOwn({ volume: Number(this.mine.value), muted: false }));
     this.mute.addEventListener("click", () => setOwn({ muted: !ownSound().muted }));
     this.follow.addEventListener("change", () => setOwn({ follow: this.follow.checked }));
+    this.amb.addEventListener("input", () => setOwn({ ambience: Number(this.amb.value) }));
     this.hear.addEventListener("click", () => hearTable());
     this.filter.addEventListener("input", () => this.paintLibrary(true));
     // Space toggles while the card has the focus and no field takes the key (item 26).
@@ -176,6 +182,9 @@ class MusicView {
       this.toggle.click();
     });
     askUnheardWith(askUnheard);
+    onAmbience(() => {
+      if (this.el.isConnected) this.render();
+    });
     onSound(() => {
       if (this.el.isConnected) this.render();
     });
@@ -204,7 +213,13 @@ class MusicView {
     this.empty.hidden = !idle;
     this.empty.textContent = master ? st.nothingMaster : st.nothing;
     for (const el of [this.title, this.from, this.timeRow]) el.hidden = !playing;
-    this.volumes.hidden = !playing && !hearsShare;
+    // A scene's sound heard here (ADR 0124 item 11): the person's own slider.
+    const amb = ambienceHere();
+    const ambient = (!!amb && amb.state !== "stopped" && !!amb.path) || heardHere().length > 0;
+    this.volumes.hidden = !playing && !hearsShare && !ambient;
+    this.ambRow.hidden = !ambient;
+    this.amb.value = String(ownSound().ambience);
+    this.amb.setAttribute("aria-valuetext", st.volumeText(ownSound().ambience));
     this.buttons.hidden = !playing || !master;
     this.masterRow.hidden = !master || !playing;
     this.pick.hidden = !master;
@@ -227,7 +242,7 @@ class MusicView {
       this.master.setAttribute("aria-valuetext", st.volumeText(m.master));
       this.bar.disabled = !master || !m.durationMs;
     }
-    if ((playing && m) || hearsShare) {
+    if ((playing && m) || hearsShare || ambient) {
       const mine = ownSound();
       this.mine.value = String(mine.volume);
       this.mine.setAttribute("aria-valuetext", st.volumeText(mine.volume));
