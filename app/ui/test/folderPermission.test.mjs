@@ -20,7 +20,7 @@ for (const [entry, out] of [
     logLevel: "error",
   });
 }
-const { permissionSays, refusalHolds, REFUSAL_HOLDS_MS } = await import("./.bundles/folderPermission.test-bundle.mjs");
+const { permissionSays, refusalHolds, REFUSAL_HOLDS_MS, Refusal } = await import("./.bundles/folderPermission.test-bundle.mjs");
 const { pt, en } = await import("./.bundles/folderPermissionStrings.test-bundle.mjs");
 
 describe("a folder waiting on macOS", () => {
@@ -51,6 +51,16 @@ describe("a folder macOS refused", () => {
     assert.equal(refusalHolds(1000, 1000 + 50), true);
     assert.equal(refusalHolds(1000, 1000 + REFUSAL_HOLDS_MS), false);
     assert.equal(refusalHolds(null, 5000), false);
+  });
+  test("the refusal is taken by the one opening it ended, never by a later failure; a folder shown forgets it (Fable 2026-11-21 sound-web M5)", () => {
+    const r = new Refusal();
+    assert.equal(r.take(1000), false, "none said");
+    r.said(1000);
+    assert.equal(r.take(1050), true, "the opening it ended");
+    assert.equal(r.take(1100), false, "another failure says its own words");
+    r.said(2000);
+    r.clear();
+    assert.equal(r.take(2050), false, "a folder shown: forgotten");
   });
 });
 

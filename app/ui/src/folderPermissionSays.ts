@@ -38,3 +38,22 @@ export const REFUSAL_HOLDS_MS = 10_000;
 export function refusalHolds(refusedAt: number | null, now: number): boolean {
   return refusedAt !== null && now - refusedAt >= 0 && now - refusedAt < REFUSAL_HOLDS_MS;
 }
+
+/** A refusal said, taken by the one failed opening it ended and by no other
+ *  (Fable 2026-11-21 sound-web M5): any other failure in the next ten
+ *  seconds says its own words; a folder shown forgets it. */
+export class Refusal {
+  private at: number | null = null;
+  said(now: number): void {
+    this.at = now;
+  }
+  /** Whether a failed opening now is the refusal said (once). */
+  take(now: number): boolean {
+    const holds = refusalHolds(this.at, now);
+    this.at = null;
+    return holds;
+  }
+  clear(): void {
+    this.at = null;
+  }
+}

@@ -13,13 +13,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { FolderPermission } from "./bindings";
 import { h, ui } from "./dom";
 import { currentFolder } from "./folder";
-import { permissionSays, refusalHolds } from "./folderPermissionSays";
+import { Refusal, permissionSays } from "./folderPermissionSays";
 import { flash } from "./notify";
 import { page } from "./settings";
 
 let shown: HTMLElement | null = null;
 let waiting = false;
-let refusedAt: number | null = null;
+const refused = new Refusal();
 
 function show(e: FolderPermission): void {
   const said = permissionSays(e, getCurrentWindow().label, currentFolder !== "");
@@ -27,7 +27,7 @@ function show(e: FolderPermission): void {
   ui.status.textContent = said.status;
   waiting = !said.refused;
   if (said.refused) {
-    refusedAt = Date.now();
+    refused.said(Date.now());
     flash("error", said.title, said.body);
   }
   if (!said.inPlace) return;
@@ -48,9 +48,9 @@ export function openingAnswered(): void {
   shown = null;
 }
 
-/** Whether a failed opening is the refusal said just now. */
+/** Whether a failed opening is the refusal said just now (once). */
 export function refusedJustNow(): boolean {
-  return refusalHolds(refusedAt, Date.now());
+  return refused.take(Date.now());
 }
 
 let hearing = false;
@@ -59,6 +59,7 @@ export function hearFolderPermission(): void {
   hearing = true;
   void listen<FolderPermission>("folder-permission", (e) => show(e.payload));
   addEventListener("verso:folder-shown", () => {
+    refused.clear();
     waiting = false;
     shown?.remove();
     shown = null;
