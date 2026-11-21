@@ -55,7 +55,7 @@ The scene keeps **what it was aligned on**: the group's size, where the map pict
 
 A map imported from Watabou arrives as a scene already: the dungeon's frame, or each floor's of a house, with the grid on the generator's cells; a village or a city, as a **No grid** scene. The grid also goes into the board's exported picture.
 
-To bring a Watabou map into a board you **already have** — a second dungeon beside the first, a town's map beside its dungeon —, open that board and use **Insert › Import Watabou map…**, or right-click an empty part of the board (on a phone, **⋯ › Board**). The note and the exported files go in a folder of their own, as with any import, but no new board is made: the map's scene (one per floor for a house) comes **to the right** of what the board holds, with its grid, walls, doors and map, never over anything, and with ids of its own, so two maps imported into one board never mix. Each scene arrives **covered with fog**: reveal what the players may see.
+To bring a Watabou map into a board you **already have** — a second dungeon beside the first, a town's map beside its dungeon —, open that board and use **Insert › Import Watabou map…**, or right-click an empty part of the board — in **Tokens** mode too, where that menu also has **Paste** and **Mark point** — (on a phone, **⋯ › Board**). The note and the exported files go in a folder of their own, as with any import, but no new board is made: the map's scene (one per floor for a house) comes **to the right** of what the board holds, with its grid, walls, doors and map, never over anything, and with ids of its own, so two maps imported into one board never mix. Each scene arrives **covered with fog**: reveal what the players may see.
 
 ### The ruler
 

@@ -102,6 +102,9 @@
 
 /* Tokens mode: the pointer is the layer's, never Excalidraw's. */
 .board-tokens-mode { position: absolute; inset: 0; z-index: 3; touch-action: none; outline: none; cursor: default; }
+/* The empty board's right-click menu in Tokens mode (UX 6 of 2026-11-21):
+   where the click was, not under a bar. */
+.board-tokens-mode .board-empty-menu { right: auto; top: auto; min-width: 12rem; }
 .board-tokens-mode[data-over="token"] { cursor: grab; }
 .board-tokens-mode.is-dragging { cursor: grabbing; }
 /* A quiet, neutral ring: the seal's thick red frame read as an error (UX 10

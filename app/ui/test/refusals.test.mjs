@@ -72,3 +72,11 @@ test("the board takes the keys on landing, on a scene chosen and on closing the 
   const css = readFileSync(new URL("../css/rail.css", import.meta.url), "utf8");
   assert.match(css, /\.board-tokens-mode:focus-visible \{ box-shadow: inset 0 0 0 2px color-mix\(in oklch, var\(--ink\) 38%, transparent\); \}/);
 });
+
+test("the empty board's right click in Tokens mode offers Watabou, Colar and Marcar ponto to who runs the scenes (real-app 2026-11-21 UX 6)", () => {
+  const rl = readFileSync(new URL("../src/board/railLayer.tsx", import.meta.url), "utf8");
+  assert.match(rl, /emptyItems=\{kind === "tokens" && bits\?\.runs \? emptyItems : undefined\}/);
+  assert.match(rl, /id: "import"[\s\S]*id: "paste"[\s\S]*id: "ping"/);
+  const tm = readFileSync(new URL("../src/board/tokensMode.tsx", import.meta.url), "utf8");
+  assert.match(tm, /const items = p\.emptyItems\?\.\(at, \{ x: e\.clientX, y: e\.clientY \}\) \?\? \[\];/);
+});

@@ -67,3 +67,30 @@ test("the board's context menu: no check over a label, no empty key @layout", as
   await expect(menu).toBeVisible();
   await menu.screenshot({ path: `${SHOTS}/menu-${info.project.name}-${lang || "x"}-dark.png` });
 });
+
+// UX 6 of the real-app test of 2026-11-21: in Tokens mode (the table's
+// default) a right click on the empty board did nothing. For who runs the
+// scenes it offers a few acts: paste, and inside a scene a point.
+test("in Tokens mode the empty board's right click offers Colar and Marcar ponto", async ({ app, page }, info) => {
+  test.skip(info.project.name.startsWith("phone"), "a mouse's right button");
+  await page.addInitScript(() => localStorage.setItem("verso.board.rail", "1"));
+  await app.open();
+  const scene = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 900, height: 600, verso: { scene: { version: 1, grid: { type: "square", size: 50 } } } };
+  await app.writeOutside("Mesa.canvas", JSON.stringify({ nodes: [scene], edges: [] }, null, "\t"));
+  await app.folderChanged(["Mesa.canvas"], true);
+  await app.quickOpen("Mesa");
+  await app.boardReady();
+  await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+  const p = await page.evaluate(() => {
+    const s = window.__VERSO_TEST__.board.getAppState();
+    const r = document.querySelector(".board-canvas").getBoundingClientRect();
+    return { x: r.left + (300 + s.scrollX) * s.zoom.value, y: r.top + (200 + s.scrollY) * s.zoom.value };
+  });
+  await page.mouse.click(p.x, p.y, { button: "right" });
+  const menu = page.getByTestId("board-empty-menu");
+  await expect(menu).toBeVisible();
+  await expect(page.getByTestId("board-empty-menu-paste")).toHaveText("Colar");
+  await expect(page.getByTestId("board-empty-menu-ping")).toHaveText("Marcar ponto");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});

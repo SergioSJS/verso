@@ -35,6 +35,8 @@ import { doorsOf } from "./doorButtons";
 import { type El, nodeData } from "./model";
 import { isToken } from "./token";
 import { moveStrings } from "./moveStrings";
+import { importVerb } from "./importPlace";
+import { pasteAt } from "./pasteAt";
 import { moveFree } from "./moveFree";
 import { type PlayScene, rectOf } from "./play";
 import { bringAt } from "./ping";
@@ -48,7 +50,7 @@ import { ModeRail, type RailFoot, SubColumn, type SubTool } from "./modeRail";
 import { type ScenesPlay } from "./sceneLayer";
 import { type ViewNow } from "./sceneDraw";
 import { typing } from "./tokenGuard";
-import { TokensMode } from "./tokensMode";
+import { type EmptyItem, TokensMode } from "./tokensMode";
 import { ICO } from "./tools";
 import { type BoardHost } from "./types";
 import { type Moves } from "./useMoves";
@@ -561,6 +563,17 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const open = (file: string): void => {
     if (host.exists(file)) host.openFile(file, true);
   };
+  // The empty board's right click in Tokens mode, for who runs the scenes
+  // (UX 6 of the real-app test of 2026-11-21: it did nothing, and the
+  // Watabou import lived only in Desenho's menu): import, paste, a point.
+  const importer = importVerb(api, host, bits?.runs === true, d.container);
+  const emptyItems = (at: { x: number; y: number }, client: { x: number; y: number }): EmptyItem[] => {
+    const out: EmptyItem[] = [];
+    if (importer) out.push({ id: "import", label: importer.label, title: importer.title, run: importer.run });
+    out.push({ id: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client).then((ok) => ok || host.status(rs.emptyPasteKeys)) });
+    if (sceneAt(scenes, at)) out.push({ id: "ping", label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });
+    return out;
+  };
   const input = (kind: "tokens" | "notes" | "pan"): JSX.Element => (
     <TokensMode
       key={kind}
@@ -571,6 +584,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       elements={kind === "tokens" ? d.elements : d.elements.filter((e) => !isToken(nodeData(e)))}
       movable={kind === "tokens" ? d.mv.movable : () => false}
       notMine={kind === "tokens" ? () => host.status(moveStrings(host.lang).notYours) : undefined}
+      emptyItems={kind === "tokens" && bits?.runs ? emptyItems : undefined}
       placed={d.mv.placed}
       moveTo={d.mv.moveTo}
       doors={kind === "tokens" ? doors : () => []}

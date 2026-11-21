@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **A right click on the empty board in Tokens mode** (the table's own mode) now opens a small menu for whoever runs the scenes: **Import Watabou map…**, **Paste** (where you clicked) and, inside a scene, **Mark point**. Before, it did nothing, and the Watabou import was only in Drawing's menu.
 - **The board takes the keys:** a player landing on her board, a scene picked on the chip and closing the first help put the keyboard on the board, so the first **T** or arrow works without a click; its focus frame is a thin neutral line instead of a thick red one that looked like an error.
 - **The scene chip, quicker:** its menu offers **Daylight**, **Dim** and **Dark** as one choice with the scene's level checked (in Dim it offered no way to Dark), and **Weather ›** opens a list of the weathers — none, or rain, snow or drifting mist at each strength — so the weather takes two clicks instead of four steps in the scene's settings.
 - **Videos through Insert:** a board's **Insert › Picture, PDF or video from the computer…** (on a phone **Picture, PDF or video…**) takes MP4, WebM and MOV files too; a video comes in at its own proportions (it came in square), and the grid's aligner on a video scene reads the video's still frame instead of saying the picture cannot be read (the real-app test of 2026-11-21).

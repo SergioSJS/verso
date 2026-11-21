@@ -44,6 +44,9 @@ import { tokenNote, tokensOf } from "./token";
 
 type Box = { x: number; y: number; width: number; height: number };
 
+/** An act of the empty board's right-click menu in Tokens mode. */
+export type EmptyItem = { id: string; label: string; title?: string; run: () => void };
+
 type Props = {
   rs: RailStrings;
   lang: string;
@@ -54,6 +57,9 @@ type Props = {
   /** A drag began on a token this person does not move: said (UX 1 of
    *  2026-11-21), the map panned as before. */
   notMine?: (() => void) | undefined;
+  /** A right click on the empty board: a few acts for who runs the scenes
+   *  (UX 6 of 2026-11-21); none, no menu. */
+  emptyItems?: ((at: { x: number; y: number }, client: { x: number; y: number }) => readonly EmptyItem[]) | undefined;
   placed: ReadonlyMap<string, { x: number; y: number }>;
   moveTo: (id: string, x: number, y: number, free?: boolean) => void;
   /** The doors' buttons who runs the scene opens and shuts; none for a player. */
@@ -112,6 +118,17 @@ export function TokensMode(p: Props): JSX.Element {
   const hold = useRef(0);
   const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: readonly EmptyItem[] } | null>(null);
+  const menuBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    menuBox.current?.querySelector<HTMLElement>("button")?.focus();
+    const away = (e: PointerEvent): void => {
+      if (!menuBox.current?.contains(e.target as Node)) setMenu(null);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [menu]);
   const dragRef = useRef(drag);
   dragRef.current = drag;
   const live = useRef(p);
@@ -193,9 +210,15 @@ export function TokensMode(p: Props): JSX.Element {
       if (token) {
         p.select(token);
         p.setHud(token);
-      } else p.setHud(null);
+      } else {
+        p.setHud(null);
+        const items = p.emptyItems?.(at, { x: e.clientX, y: e.clientY }) ?? [];
+        const r = root.current?.getBoundingClientRect();
+        if (items.length > 0 && r) setMenu({ x: e.clientX - r.left, y: e.clientY - r.top, items });
+      }
       return;
     }
+    setMenu(null);
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const box = token ? toks.find((x) => x.t.el.id === token)?.box : undefined;
@@ -422,6 +445,50 @@ export function TokensMode(p: Props): JSX.Element {
       onKeyDown={key}
     >
       {ruler}
+      {menu && (
+        <div
+          ref={menuBox}
+          className="vtt-menu board-empty-menu"
+          role="menu"
+          aria-label={p.rs.emptyMenu}
+          data-testid="board-empty-menu"
+          style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setMenu(null);
+              root.current?.focus({ preventScroll: true });
+              return;
+            }
+            const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+            if (!step) return;
+            e.preventDefault();
+            const all = Array.from(menuBox.current?.querySelectorAll<HTMLElement>("button") ?? []);
+            const i = all.indexOf(document.activeElement as HTMLElement);
+            all[(i + step + all.length) % all.length]?.focus();
+          }}
+        >
+          {menu.items.map((it) => (
+            <button
+              key={it.id}
+              type="button"
+              role="menuitem"
+              className="vtt-menu-item"
+              title={it.title}
+              data-testid={`board-empty-menu-${it.id}`}
+              onClick={() => {
+                setMenu(null);
+                root.current?.focus({ preventScroll: true });
+                it.run();
+              }}
+            >
+              <span>{it.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

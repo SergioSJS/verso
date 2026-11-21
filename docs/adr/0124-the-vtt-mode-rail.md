@@ -1272,3 +1272,11 @@ of what was already decided; the maintainer decides.
   never away from a field being typed in or a dialog — so her first T
   needs no click. Its focus ring is a 2 px neutral line (the ink at 38 %),
   not the seal's red, which read as an error.
+- **The empty board's right click in Tokens mode** (UX 6) `[PROPOSED]`:
+  for who runs the scenes, a small menu where the click was —
+  *Importar mapa do Watabou…* (the same verb as Desenho's menu and
+  Inserir), *Colar* (Excalidraw's own paste at that point: the pointer
+  told first, the clipboard's text handed as a paste; a browser that will
+  not let it be read is told to use Ctrl+V) and, inside a scene, *Marcar
+  ponto* (a ping, as a held press). A player's right click still does
+  nothing on the empty board.
