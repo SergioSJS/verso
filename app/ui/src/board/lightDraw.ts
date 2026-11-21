@@ -25,6 +25,10 @@ const DARK = "rgba(24,20,12,0.9)";
 /** A sun: a disc and eight rays, in a 16-unit box. */
 export const SUN = "M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1";
 
+/** Dim: a disc half filled. Dark: a crescent. 16-unit box. */
+export const HALF = "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 2.5v11";
+export const MOON = "M12.5 10.2A5.5 5.5 0 0 1 5.8 3.5a5.5 5.5 0 1 0 6.7 6.7z";
+
 let glyph: Path2D | null = null;
 const sun = (): Path2D | null => {
   if (glyph === null && typeof Path2D !== "undefined") glyph = new Path2D(SUN);

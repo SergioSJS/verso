@@ -32,7 +32,7 @@ export type SceneDialogProps = {
   players?: { as: AnnotateStrings; on: boolean; count: number; onClear: () => void };
   /** Token vision (T12): the game master's alone. `table`: at a table, where
    *  a change of scope merges the players' memories (asked first). */
-  vision?: { vs: VisionStrings; now: SceneVision | null; hasMap: boolean; table: boolean };
+  vision?: { vs: VisionStrings; now: SceneVision | null; table: boolean };
   /** The map lock (mapLock.ts): who runs a scene that has a map. */
   mapLock?: { label: string; hint: string; on: boolean };
   onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null, mapLocked: boolean | null) => void;
@@ -202,7 +202,7 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
             )}
           </fieldset>
         )}
-        {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false))} hasMap={vision.hasMap} />}
+        {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false))} />}
         {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees, lockOut)} />}
         <div className="board-export-actions">
           <button type="button" title={ss.unmakeTitle} onClick={onUnmake} data-testid="board-scene-unmake">

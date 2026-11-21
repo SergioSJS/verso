@@ -40,7 +40,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
-use verso_core::board_fog::{Bits, Fogs, Made};
+use verso_core::board_fog::{Bits, Fogs, Made, Raster};
+use verso_core::board_light::{Lit, LitScene};
 use verso_core::board_move::{Rect, rect_of};
 use verso_core::board_vision::{
     Eyes, Ghost, Patch, SceneView, Scope, Through, TokenAt, VisionScene,
@@ -54,6 +55,9 @@ use crate::state::Server;
 /// what the table keeps of them: enough to make any viewer's eyes.
 pub(crate) struct Vision {
     pub(crate) scenes: Vec<VisionScene>,
+    /// The scenes without vision that are dim or dark and hold a light
+    /// (T13, rule A of 2026-11-20: their light is drawn, nothing hidden).
+    lit_scenes: Vec<LitScene>,
     folder: String,
     root: String,
     board: String,
@@ -66,8 +70,10 @@ pub(crate) struct Vision {
     painted: HashMap<String, Arc<Made>>,
     /// The sights made this round, by token id.
     sights: Mutex<HashMap<String, Option<Arc<Patch>>>>,
-    /// The squares lit this round, by scene id (T13; `None`: not dark).
-    lit: Mutex<HashMap<String, Option<Arc<Bits>>>>,
+    /// The squares lit this round, by scene id (T13; `None`: daylight).
+    lit: Mutex<HashMap<String, Option<Arc<Lit>>>>,
+    /// The scenes without vision lit this round, by scene id.
+    glows: Mutex<HashMap<String, Arc<(Raster, Lit)>>>,
     /// The units worked out this round, by (scene, unit).
     units: Mutex<HashMap<(String, String), Arc<UnitNow>>>,
     /// Each scene's shape now (`scene_anchor::shape_of`): its memories hold
@@ -148,12 +154,12 @@ fn latest(entries: &Entries) -> Vec<(String, Arc<Value>, String)> {
         .collect()
 }
 
-/// Whether any entry may be a scene with vision (a quick look before any
-/// parse).
+/// Whether any entry may be a scene with vision, or one with a light
+/// level (a quick look before any parse).
 fn holds_vision(entries: &Entries) -> bool {
     entries
         .values()
-        .any(|j| j.contains("\"vision\"") && j.contains("\"scene\""))
+        .any(|j| (j.contains("\"vision\"") || j.contains("\"light\"")) && j.contains("\"scene\""))
 }
 
 impl Vision {
@@ -173,14 +179,18 @@ impl Vision {
         let veil = veil?;
         let root = veil.table(board)?.root.clone();
         let els = latest(entries);
-        let scenes = verso_core::board_vision::scenes_of(els.iter().map(|(id, v, json)| {
-            (
-                id.as_str(),
-                &**v,
-                verso_core::scene_cache::scene_of_entry(json),
-            )
-        }));
-        if scenes.is_empty() {
+        let read = || {
+            els.iter().map(|(id, v, json)| {
+                (
+                    id.as_str(),
+                    &**v,
+                    verso_core::scene_cache::scene_of_entry(json),
+                )
+            })
+        };
+        let scenes = verso_core::board_vision::scenes_of(read());
+        let lit_scenes = verso_core::board_light::lit_scenes_of(read());
+        if scenes.is_empty() && lit_scenes.is_empty() {
             return None;
         }
         let by_id: HashMap<&str, &Value> =
@@ -214,6 +224,7 @@ impl Vision {
             });
         Some(Self {
             scenes,
+            lit_scenes,
             folder: veil.folder.clone(),
             root,
             board: board.to_owned(),
@@ -222,6 +233,7 @@ impl Vision {
             painted,
             sights: Mutex::default(),
             lit: Mutex::default(),
+            glows: Mutex::default(),
             units: Mutex::default(),
             shapes,
         })
@@ -309,20 +321,25 @@ impl Vision {
     /// The place a token's sight is taken from: a live drag's judged place
     /// while it stands, else the room's.
     fn place(&self, t: &TokenAt) -> Rect {
+        self.live_place(&t.id).unwrap_or(t.rect)
+    }
+
+    /// A live drag's judged place of the token `id`, while it stands.
+    fn live_place(&self, id: &str) -> Option<Rect> {
         let live = guard(&LIVE).as_ref().and_then(|m| {
-            m.get(&(self.key.clone(), self.board.clone(), t.id.clone()))
+            m.get(&(self.key.clone(), self.board.clone(), id.to_owned()))
                 .copied()
         });
         match live {
-            Some((r, at)) if at.elapsed() < LIVE_FOR => r,
-            _ => t.rect,
+            Some((r, at)) if at.elapsed() < LIVE_FOR => Some(r),
+            _ => None,
         }
     }
 
-    /// The squares of a dark scene lit now (T13): every light, placed or
-    /// carried, where the room (or a live drag) has it, the doors as the
-    /// table keeps them; made once a round.
-    fn lit(&self, sc: &VisionScene) -> Option<Arc<Bits>> {
+    /// The squares of a dim or dark scene lit now (T13): every light,
+    /// placed or carried, where the room (or a live drag) has it, the doors
+    /// as the table keeps them; made once a round.
+    fn lit(&self, sc: &VisionScene) -> Option<Arc<Lit>> {
         if let Some(hit) = guard(&self.lit).get(&sc.id) {
             return hit.clone();
         }
@@ -339,7 +356,12 @@ impl Vision {
         }
         let at = self.place(t);
         let lit = self.lit(sc);
-        let made = sc.lit_sight(t, &at, &|s, w| self.door(s, w), lit.as_deref());
+        let made = sc.lit_sight(
+            t,
+            &at,
+            &|s, w| self.door(s, w),
+            lit.as_deref().map(|l| &l.any),
+        );
         guard(&self.sights).insert(t.id.clone(), made.clone());
         made
     }
@@ -600,7 +622,8 @@ impl Vision {
                 .into_values()
                 .filter(|g| !seen.contains(&g.id))
                 .collect();
-            let made = SceneView::new(insight, Some(&explored), ghosts);
+            let made =
+                SceneView::new(insight, Some(&explored), ghosts).with_glow(self.lit(sc).as_deref());
             let at = (
                 self.key.clone(),
                 self.board.clone(),
@@ -621,6 +644,9 @@ impl Vision {
                 }
             };
             eyes.scenes.insert(sc.id.clone(), view);
+        }
+        for ls in &self.lit_scenes {
+            eyes.glows.insert(ls.id.clone(), self.lit_glow(ls));
         }
         Arc::new(eyes)
     }
@@ -679,7 +705,19 @@ impl Vision {
                 .ghosts_of(&self.folder, &self.root, spot)
                 .unwrap_or_default()
         };
-        Some(SceneView::new(insight, explored.as_ref(), ghosts))
+        Some(SceneView::new(insight, explored.as_ref(), ghosts).with_glow(self.lit(sc).as_deref()))
+    }
+
+    /// A scene without vision's lit squares now (T13, rule A: drawn only),
+    /// the same for every viewer; made once a round.
+    fn lit_glow(&self, ls: &LitScene) -> Arc<(Raster, Lit)> {
+        if let Some(hit) = guard(&self.glows).get(&ls.id) {
+            return Arc::clone(hit);
+        }
+        let live = |id: &str, r: &Rect| self.live_place(id).unwrap_or(*r);
+        let made = Arc::new((ls.raster, ls.lit(&live, &|s, w| self.door(s, w))));
+        guard(&self.glows).insert(ls.id.clone(), Arc::clone(&made));
+        made
     }
 
     /// The squares covered to a viewer whose view of `scene` is `v`: the

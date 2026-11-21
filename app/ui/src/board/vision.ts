@@ -12,7 +12,10 @@
 // A token's vision is its `verso.token.vision`: `{range, angle, facing}` —
 // the range in the scene grid's units (absent: unlimited), the cone's width
 // in degrees (absent: 360) and its middle (0 east, 90 south). A token with
-// no `vision` sees all around without limit. (Darkvision is T13's.)
+// no `vision` sees all around without limit. (Darkvision is T13's.) Since
+// 2026-11-21 (ADR 0121 item 11) the range bounds only sight in the dark and
+// the dialog no longer offers it: it writes the cone (`withTokenCone`) and
+// the darkvision, and an old range a file holds is kept as it is.
 //
 // To a player, a scene's served fog (`fog.ts`'s `Served`) carries, in a
 // scene with vision, `sight` (the squares in sight now, the same packing
@@ -99,6 +102,20 @@ export function withTokenVision(t: Token, v: TokenVision): Token {
   return { ...t, rest };
 }
 
+/** The token with its cone set (angle and facing); every other key of its
+ *  vision kept as the file holds it (an old range, its darkvision, who). */
+export function withTokenCone(t: Token, angle: number, facing: number): Token {
+  const rest = { ...t.rest };
+  const was = isRecord(rest[VISION]) ? (rest[VISION] as Record<string, unknown>) : {};
+  const d: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(was)) if (k !== "angle" && k !== "facing") d[k] = x;
+  if (angle !== 360) d["angle"] = angle;
+  if (angle !== 360 && facing !== 0) d["facing"] = facing;
+  if (Object.keys(d).length > 0) rest[VISION] = d;
+  else delete rest[VISION];
+  return { ...t, rest };
+}
+
 /** A field's text as a number: empty is null (unlimited, a default). */
 export function fieldNumber(s: string): number | null | "bad" {
   const t = s.trim().replace(",", ".");
@@ -108,9 +125,11 @@ export function fieldNumber(s: string): number | null | "bad" {
 }
 
 /** Whether the window may tell the game master a scene is heavy for sight:
- *  unlimited sight over many walls (decided 2026-11-17: allowed, a note). */
+ *  unlimited sight over many walls (decided 2026-11-17: allowed, a note) —
+ *  every token's by day, whatever its range (the maintainer, 2026-11-21);
+ *  a range of 0 sees nothing. */
 export const HEAVY_WALLS = 1000;
-export const heavy = (walls: number, range: number | null): boolean => range === null && walls >= HEAVY_WALLS;
+export const heavy = (walls: number, range: number | null): boolean => range !== 0 && walls >= HEAVY_WALLS;
 
 /** A ghost as the window draws it: its box relative to the scene's corner,
  *  and its frozen public face. */

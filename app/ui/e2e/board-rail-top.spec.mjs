@@ -60,7 +60,7 @@ test("the game master's bar: the chip, the switches, the session; the chip's men
   await expect(menu.getByRole("menuitemradio", { name: "Cripta" })).toHaveAttribute("aria-checked", "true");
   await expect(menu.getByRole("menuitemradio", { name: "Torre" })).toHaveAttribute("aria-checked", "false");
   const acts = await menu.getByRole("menuitem").evaluateAll((xs) => xs.map((x) => x.textContent.trim()));
-  expect(acts).toEqual(["Pausar esta cena", "Grade…", "Destravar mapa", "Ajustes da cena…"]);
+  expect(acts).toEqual(["Pausar esta cena", "Anoitecer", "Penumbra", "Grade…", "Destravar mapa", "Ajustes da cena…"]);
   await shoot(page, info, "top-01-chip-menu");
   // Ir: the board glides to the Torre, the chip names it.
   const before = await app.view();

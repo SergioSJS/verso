@@ -106,8 +106,9 @@ async function mode(page, id) {
   await page.getByTestId(`board-rail-${id}`).click();
 }
 
-/** The pick dialog's file `name`. */
-const pick = (page, name) => page.locator(".table-sound-pick-item", { hasText: name }).click();
+/** The pick dialog's file `name` (its whole label: Verso's own sounds, listed
+ *  first, have names of their own, "Vento (rajada 1)", "Rio / água corrente"). */
+const pick = (page, name) => page.locator(".table-sound-pick-item", { hasText: new RegExp(`^${name}$`) }).click();
 
 const scene = async (app) => JSON.parse(await app.file("Mundo/Cena.canvas")).nodes.find((n) => n.id === "cena").verso.scene;
 const box = (l) => l.boundingBox();
@@ -154,6 +155,20 @@ for (const size of [null, { width: 390, height: 844 }])
         // Parar.
         await page.getByTestId("board-sound-play").click();
         await expect.poll(() => page.evaluate(() => document.querySelector("audio.table-ambience-audio")?.dataset.path ?? "")).toBe("");
+        // One of Verso's own sounds (2026-11-21): an effect, which plays once,
+        // fetched from the window's own files; then back to the folder's file.
+        await page.getByTestId("board-sound-file").click();
+        await page.locator(".table-sound-pick-item", { hasText: /^(Porta abrindo \(1\)|Door opening \(1\))$/ }).click();
+        await expect.poll(async () => (await scene(app)).sound?.src).toBe("verso:sound/porta-abre-1");
+        expect((await scene(app)).sound?.loop).toBe(false);
+        if (!(await pop.isVisible())) await head.click();
+        await expect(page.getByTestId("board-sound-loop")).not.toBeChecked();
+        await page.getByTestId("board-sound-play").click();
+        await expect.poll(() => page.evaluate(() => document.querySelector("audio.table-ambience-audio")?.dataset.path ?? null)).toBe("verso:sound/porta-abre-1");
+        await page.getByTestId("board-sound-play").click();
+        await page.getByTestId("board-sound-file").click();
+        await pick(page, "vento");
+        await expect.poll(async () => (await scene(app)).sound?.src).toBe("Sons/vento.wav");
         await page.keyboard.press("Escape");
 
         // A source put at the view's middle: the file asked once.

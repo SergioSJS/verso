@@ -55,7 +55,7 @@ const calls = (page, cmd) => page.evaluate((c) => window.__harness.solo.calls.fi
 const nodeOf = async (app, id) => JSON.parse(await app.file(PATH)).nodes.find((n) => n.id === id);
 
 test.describe("solo play in a folder of this computer", () => {
-  test("one click turns token vision on: the scene's vision and the party's range of 12 cells, as one step", async ({ app, page }) => {
+  test("one click turns token vision on: the scene's vision and the party's darkvision of 12 cells, as one step", async ({ app, page }) => {
     await openBoard(app, [scene(), MAP, ANA, GOB], false);
     // A rare action: behind the bar's ⋯ (2026-11-18).
     await page.getByTestId("board-scene-bar-more").click();
@@ -64,9 +64,9 @@ test.describe("solo play in a folder of this computer", () => {
     await on.click();
     await expect.poll(async () => (await nodeOf(app, "cena"))?.verso?.scene?.vision).toEqual({});
     const ana = await nodeOf(app, "t-ana");
-    expect(ana.verso.token.vision).toEqual({ range: 18 });
+    expect(ana.verso.token.vision).toEqual({ darkvision: 18 });
     expect(ana.verso.token.party).toBe(true);
-    // The goblin has a public name: not the party's, no range given.
+    // The goblin has a public name: not the party's, no darkvision given.
     expect((await nodeOf(app, "t-gob")).verso.token.vision).toBeUndefined();
     await page.getByTestId("board-scene-bar-more").click();
     await expect(page.getByTestId("board-scene-bar-vision-on")).toHaveCount(0);

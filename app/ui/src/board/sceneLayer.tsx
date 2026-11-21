@@ -58,7 +58,8 @@ import { useOneTool } from "./useOneTool";
 import { Railed, railedNow } from "./railState";
 import { waitFit } from "./waitFit";
 import { useTeleports } from "./useTeleports";
-import { useLights } from "./useLights";
+import { type Lights_, useLights } from "./useLights";
+import { useLightGlow } from "./useLightGlow";
 import { useSounds } from "./useSounds";
 import { boxAt, dropCentre, sceneHolding } from "./tokenFit";
 import { tokenOf } from "./token";
@@ -163,7 +164,7 @@ export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch |
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; daylight: Lights_["daylight"]; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -210,6 +211,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const tpDraw = useRef<{ draw: (ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void; over: boolean } | null>(null);
   // The lights (ADR 0121 item 11, T13): drawn for who runs the scene only.
   const ltDraw = useRef<((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | null>(null);
+  // The light's look (B–E of 2026-11-20): its own canvas, under this one.
+  const lightPaint = useRef<(() => void) | null>(null);
   // The sound sources (ADR 0124 item 11): drawn for who runs the scene, in Som.
   const soDraw = useRef<((ctx: CanvasRenderingContext2D, v: ViewNow, dpr: number) => void) | null>(null);
   const fogExtra = useRef<FogExtra | null>(null);
@@ -245,6 +248,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         if (pv && pv.id === s.id) return pv.grid ? [{ box: s.box, grid: pv.grid, holes: s.holes, light, align: pv.align }] : [];
         return s.scene.grid && s.drift === "ok" ? [{ box: s.box, grid: s.scene.grid, holes: s.holes, light }] : [];
       });
+      // The light (ADR 0121 item 11): the darkness and the glow, on its own canvas.
+      lightPaint.current?.();
       const ms = drawGrids(ctx, drawn, v, dpr);
       if (drawn.length > 0) openStep("grid");
       c.dataset["drawMs"] = ms.toFixed(2);
@@ -720,6 +725,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   tpDraw.current = tp;
   const lt = useLights({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   ltDraw.current = lt.draw;
+  const glow = useLightGlow({ api, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, doors: walls.played, movable: host.tokens?.movable, live });
+  lightPaint.current = glow.paint;
   const so = useSounds({ api, host, runs: writable && (host.tokens ? host.tokens.master() : true), scenes, fresh: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current), writeMany, paint, watch });
   soDraw.current = so.draw;
   // The tools one at a time (2026-11-18): opening one closes the other,
@@ -786,6 +793,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       </div>
       {ruling && canRule && measureTool === "ruler" && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measuredScenes} mine={mine} setMine={setMine} onDone={toggleRuler} measure={measure} />}
       {areas.layer(ruling && canRule && measureTool === "area", toggleRuler, measure)}
+      <canvas className="board-scene-light" ref={glow.canvas} aria-hidden="true" data-testid="board-scene-light" />
       <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
       <div className="board-scene-badges" ref={badges}>
         {scenes.map((s) => (
@@ -864,7 +872,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         vision={
           sees
-            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), hasMap: true, table: host.sight?.there() === true }
+            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true }
             : undefined
         }
         mapLock={runs && follow.lock && shown.map ? { label: mapFollowStrings(host.lang).mapLocked, hint: mapFollowStrings(host.lang).mapLockedHint, on: mapLocked(shown.scene) } : undefined}
@@ -931,7 +939,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
   };
 }
 

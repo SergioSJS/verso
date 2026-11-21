@@ -69,12 +69,15 @@ mod fog;
 mod moves;
 #[path = "collab_players_read.rs"]
 mod read;
+#[path = "collab_players_facts.rs"]
+mod shadow_facts;
 pub(crate) use fog::vision_entries;
 use fog::{disk_classes, file_names_in};
 pub use read::READS_ONLY;
 #[cfg(test)]
 pub use read::held;
 use read::{Versions, read_cards, reader_may, reader_rev, reader_view, renumber};
+use shadow_facts::{saved_for, told_facts};
 use std::time::Duration;
 
 /// The board's own facts, as the shadow holds them.
@@ -362,37 +365,6 @@ fn copy_of(doc: &Doc) -> Result<Doc, ContractError> {
     Ok(copy)
 }
 
-/// The facts of the room a shadow is told: that the file was drawn in and its
-/// background, nothing else. Not the edits of the others — their count tells
-/// when something nobody shows the account changed — nor what was saved: that
-/// one is made for the account (`saved_for`).
-fn told_facts(room: &Meta) -> Meta {
-    room.iter()
-        .filter(|(k, _)| matches!(k.as_str(), "seeded" | "background"))
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect()
-}
-
-/// The count of the edits in `facts`, as `collab_board::edits` counts them.
-fn edits_in(facts: &Meta) -> String {
-    facts
-        .iter()
-        .filter(|(k, _)| k.starts_with("edit:"))
-        .map(|(k, v)| format!("{k}={v};"))
-        .collect()
-}
-
-/// The `saved` a shadow is told: the count of its own edits when nothing waits
-/// in the room, what it was told before while something does.
-fn saved_for(waiting: bool, now: &Meta, told: &Meta) -> Option<Any> {
-    let was = told.get("saved");
-    if waiting {
-        return was.is_none().then(|| Any::String(String::new().into()));
-    }
-    let own = edits_in(now);
-    (was != Some(&Any::String(own.clone().into()))).then(|| Any::String(own.into()))
-}
-
 /// The key a shadow is kept under: the account, and the share it opened if
 /// it opened one — one account may be in the board through the whole folder
 /// and through a share, and the two see the paths of the room differently —
@@ -588,6 +560,12 @@ fn make(
     told.insert("base".to_owned(), Any::String(told_base.into()));
     // What the window reads to know it is in a shadow (boardRoom.ts).
     told.insert("shadow".to_owned(), Any::Bool(true));
+    told.extend(shadow_facts::mine_told(
+        &entries,
+        &sight,
+        (seat.read_only, account),
+        None,
+    ));
     let doc = Doc::new();
     let puts: Vec<(String, String)> = sight
         .shown
@@ -876,6 +854,13 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             .collect();
         facts_put
             .extend(saved_for(waiting, &sh.now.1, &sh.told.1).map(|v| ("saved".to_owned(), v)));
+        let was = sh.told.1.get(shadow_facts::MINE);
+        facts_put.extend(shadow_facts::mine_told(
+            &entries,
+            &sight,
+            (sh.read_only, &sh.account),
+            was,
+        ));
         for (k, v) in &puts {
             sh.told.0.insert(k.clone(), v.clone());
             sh.now.0.insert(k.clone(), v.clone());
@@ -1195,7 +1180,7 @@ pub(super) fn update(
     let judge = if !seeding && sh.veiled && scope.is_none() {
         moves::Judge::of(
             server,
-            (client, account, &r.path, &r.key),
+            (client, account, &r.path, &r.key, reads),
             veil.as_ref(),
             &room_held.0,
             (&puts_room, &facts_put, &r.board.undos),

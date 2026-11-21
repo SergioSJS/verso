@@ -34,7 +34,8 @@ import { onPlace, placeNow } from "../../play/where";
 import { resolveFileByName } from "../../resolve";
 import { type Player } from "./player";
 import { type Music, readPlayback } from "./source";
-import { isAudio, scenesOf } from "./scene";
+import { scenesOf } from "./scene";
+import { builtinUrl, isTrack } from "./builtin";
 import { onSound, ownSound, sound, soundOn } from "./run";
 import { ended, gain } from "./sync";
 import { soundError } from "./words";
@@ -164,15 +165,16 @@ async function tracksOf(note: string): Promise<string[]> {
   return [...new Set(all)];
 }
 
-/** Play a scene's ambience: `src` a sound file, or a note whose sound links
- *  are its playlist. Inside the gesture. The refusal's words, or null. */
+/** Play a scene's ambience: `src` a sound file or one of Verso's own, or a
+ *  note whose sound links are its playlist. Inside the gesture. The
+ *  refusal's words, or null. */
 export async function playAmbience(at: At, src: string, o: { loop: boolean; volume: number }, unheard: Unheard): Promise<string | null> {
   unlockAudio();
   if (!runsAmbience()) return null;
   let path = src;
   let looping = o.loop;
   lists.delete(keyOf(at));
-  if (!isAudio(src)) {
+  if (!isTrack(src)) {
     const tracks = await tracksOf(src);
     if (tracks.length === 0) return null;
     lists.set(keyOf(at), { tracks, loop: o.loop });
@@ -258,7 +260,8 @@ let loading: Promise<void> | null = null;
 let blocked = false;
 const loops = new Map<string, { el: HTMLAudioElement; node: GainNode | null }>();
 
-const urlOf = (path: string): string => convertFileSrc(path, "verso");
+/** A file of the folder by the `verso` protocol, or one of Verso's own sounds by the window's own files. */
+const urlOf = (path: string): string => builtinUrl(path) ?? convertFileSrc(path, "verso");
 
 function ownGain(master: number): number {
   const o = ownSound();

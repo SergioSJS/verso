@@ -853,10 +853,58 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     Excalidraw tool. *Her own strokes* `[PROPOSED]`: her window does not
     send the deletion of an annotation it did not put itself (the room's
     version comes back on her board), so her eraser takes only what she
-    drew from this window; the server's rule is unchanged (T10c: the
+    drew from this window; ~~the server's rule is unchanged (T10c: the
     players' annotations are free among the players, and the author it
     stamps is never served, so a window cannot tell hers after a reload —
-    a server-judged "only her own" would be a server change, his to ask).
+    a server-judged "only her own" would be a server change, his to ask)~~
+    — **DECIDED 2026-11-21 by the maintainer: judged on the server too.**
+    *As built* (`board_annotate.rs` `NOT_HER_OWN`, `Annotator::own_only`;
+    `collab_players_moves.rs`, set from her read-only shadow): a reader's
+    room edit inside a scene that changes, moves or deletes an annotation
+    whose stamped author is not her account is refused whole, *Você só vê
+    este quadro: muda ou apaga só o que você pôs* (`annotateStrings.ts
+    onlyOwn`, both languages, in the board's status line as every refusal
+    inside a scene). Nothing new is recorded: the author the server
+    already stamps on each annotation it takes (T10b, `canvas_keys::
+    AUTHOR`, never served) is what it judges by; a new annotation has no
+    entry yet and is hers once taken. Who edits the board keeps T10c's
+    rule (any player's annotation); the game master and a co-game-master
+    are not judged; an area keeps its own rule (each changes only her
+    own, for every player). Her file (`lay_annotations`) takes only what
+    the room took. No schema change, no contract change: **deploy the
+    server first** (an older server lets a reader's crafted edit change
+    another's stroke; her window does not send it either way). Tests,
+    each seen failing with the check turned off: `board_annotate_tests.rs`
+    (`one_who_only_sees_the_board_changes_or_deletes_only_her_own`: Ana's
+    stroke moved, deleted or its entry removed by the reader refused, her
+    own moved and deleted, a new one taken, the game master's still
+    `NOT_PLAYERS`, Bia editing the board free) and, against a real server,
+    `tests_board_annotations_free.rs` (the reader's move and deletion of
+    Ana's stroke and Ana's text card refused and the room unchanged, her
+    own moved, deleted and back with her as author, Ana changing hers);
+    `test/annotations.test.mjs` (the refusal's line).
+    *As built (her own after a reload, 2026-11-21, the maintainer's
+    recommended option)*: her window knew her strokes only from what it
+    put itself, so after a reload her eraser took none of her older ones.
+    Now her **read-only shadow is told which annotations are hers**: a fact
+    of the shadow's own, `mine` (`collab_players_facts.rs` `mine_told`),
+    the ids, one a line, of the elements her sight shows whose stamped
+    author is her account — made per shadow when it is made and each time
+    it follows the room, never in the room's facts, never told to one who
+    edits the board (T10c leaves any player's annotation hers to change).
+    Never another's id, never an account, never the author key: no
+    element she is served carries whose it is. Her window's eraser takes
+    what it put or what `mine` names (`boardRoom.ts` `hers`); the server
+    still judges (`NOT_HER_OWN`). No schema change, no contract change
+    (a shadow's fact): **deploy the server first** (an older server tells
+    no `mine`; her window then keeps the old behaviour). Leak canary,
+    seen failing with the fact off: `tests_board_annotations_free.rs`
+    (`one_who_only_sees_the_board_is_told_her_own_annotations_and_never_
+    whose_another_is`: empty, then `r1` live, `r1` and `r2` after a
+    reload, never Ana's `a1`/`a2` nor the game master's; no account and no
+    `"by":` in any frame she receives; her older stroke deleted after the
+    reload taken). `e2e-server/board-annotations.spec.mjs` erases her
+    own after a reload (written, not run on the Mac).
     Tests: `e2e/board-annotations.spec.mjs` (desktop and 390 × 844, the
     painted tools, her pen's stroke in the room),
     `e2e-server/board-annotations.spec.mjs` (against a real server: her
@@ -1127,3 +1175,57 @@ said is marked `[PROPOSED]` (chosen in the code), his to confirm.
   line from the token to its targets); the marks in the game master's token
   view drawn as that player is told them.
 
+**As built: Verso's own sounds (2026-11-21, `feat/lighting-visual`).** The
+maintainer approved a built-in pack after listening (54 sounds, the
+recommended option): a scene's sound or a source's may be one of them
+instead of a file of the folder.
+
+- **What ships**: 54 mono MP3s (5.4 MB), all CC0 (OpenGameArt, Kenney's
+  pack there, two from Freesound; each checked against the survey of
+  2026-11-20, the two Freesound originals read on their pages), in
+  `app/ui/sounds/`, copied to `dist/sounds/` by the build: the window's own
+  static files, served by the desktop app (Tauri's assets, the APK's
+  `ui_files`) and the web server alike, **never inside the JS bundle**.
+  Each is fetched only when a scene plays it; the service worker does not
+  keep them (`build-sw.mjs onDemand`). The list — id, pt-BR and English
+  names, ambience or effect, loops, author, page — is
+  `app/ui/src/table/sound/builtinSounds.json`; credits, licence and every
+  file's SHA-256: `docs/reference/built-in-sounds.md`, Settings › Credits
+  (`credits.ts`, `built-in-sounds`).
+- **How a record names one** (*chosen in the code*, `[PROPOSED]`):
+  `verso:sound/<id>` in `src` — no extension, so never a track of the
+  folder (whose name must end with an audio extension); the record is
+  otherwise unchanged and an older window reads it as a file it cannot
+  find. **The server lets only the ids of its list through**
+  (`table_sound_builtin.rs`, mirrored from the window's list by a test):
+  `table_play_scene` takes one by its name (`table_play`, the music, does
+  not), keeps it, and tells it as `PlaybackSource { kind: "builtin", path:
+  "verso:sound/<id>" }` — the `kind` the contract kept for what is not a
+  file; no veil (nothing of the folder is behind it), nobody unheard;
+  `table_hear` answers a source of one by its name. A window plays it
+  from `fromRoot("sounds/<id>.mp3")` (`builtin.ts builtinUrl`, used by
+  `ambience.ts urlOf`).
+- **Ambiences loop, effects play once** (the maintainer's brief): the
+  picker (*Escolher som…*, `ask.ts pickSound`) lists *Sons do Verso ·
+  Ambientes (repetem)*, *· Efeitos (tocam uma vez)*, then the folder's
+  files; choosing one writes its `loop` (an effect `false`), and
+  *Repetir* turns an effect into a loop. No one-shot channel: an effect is
+  the scene's sound with loop off (0116 item 23's one-shots, for a scene).
+  A source loops, so its picker offers the ambiences only. Some approved
+  ambiences do not close as loops (the storm and the sea's single wave
+  play once; the wind's gusts loop as they are).
+- **No schema change; the contract's shape unchanged** (a new value of
+  `PlaybackSource.kind`): **deploy the server first** — an older server
+  refuses `verso:sound/<id>` (*a sound file inside the folder*).
+- **Tests**: `test/builtinSounds.test.mjs` (54, both names, ambiences
+  first, effects never loop by default, every file an MP3 and nothing
+  else in `sounds/`, under 6 MB, the build copies them and the worker
+  skips them, every credits row with its author, page, CC0 and the file's
+  hash; the name's rules); `table_sound_builtin.rs` (the list mirrors the
+  window's; only a name of the list); `tests_table_ambience.rs` (a scene
+  plays one, told to the player as kind `builtin`, unseen false, nobody
+  unheard; an unknown name or a path through the prefix refused; the
+  music refuses one; a source of one heard by its name, an unknown one not
+  at all); `e2e/board-sound.spec.mjs` (an effect chosen, `loop: false`,
+  played from the window's files; written, not run on the Mac); listening
+  on each platform is a manual check.

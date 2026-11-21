@@ -328,3 +328,82 @@ fn a_player_hears_only_files_she_sees_from_her_own_tokens_and_never_where() {
         assert_eq!(bad["err"]["kind"], "refused", "{bad}");
     });
 }
+
+/// Verso's own sounds (2026-11-21, `table_sound_builtin.rs`): a scene's
+/// sound by its name, told to the player in that scene as a source of kind
+/// `builtin`, nothing veiled and nobody unheard; only a name of the list
+/// (never a path through it), and never as the table's music.
+#[test]
+fn a_scene_plays_one_of_versos_own_sounds_and_only_a_name_of_the_list() {
+    block_on(async {
+        let mut m = mesa().await;
+        let set = NodeSet {
+            whole: Level::None,
+            rows: [(m.ana_id.clone(), Level::See)].into_iter().collect(),
+        };
+        m.r.server.db.access_put(&m.id, BOARD, set).unwrap();
+        crate::campaign::forget(&m.r.server, &m.id);
+        for w in [&mut m.owner, &mut m.ana] {
+            at_table(w).await;
+        }
+        let r = m
+            .ana
+            .call("table_here", json!({ "board": BOARD, "scene": "s1" }))
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        // (`verso:sound/fogueira.mp3` would be a file of a folder of that
+        // name: a track as any other, judged as a file.)
+        for bad in ["verso:sound/nada", "verso:sound/../web.html"] {
+            let no = m
+                .owner
+                .call(
+                    "table_play_scene",
+                    json!({ "at": { "board": BOARD, "scene": "s1" }, "path": bad }),
+                )
+                .await;
+            assert_eq!(no["err"]["kind"], "refused", "{bad}: {no}");
+        }
+        let no = m
+            .owner
+            .call("table_play", json!({ "path": "verso:sound/fogueira" }))
+            .await;
+        assert_eq!(no["err"]["kind"], "refused", "the music: {no}");
+        let played = play_in(&mut m, "s1", "verso:sound/fogueira").await;
+        assert_eq!(played["ok"]["unheard"], json!([]), "{played}");
+        assert_eq!(played["ok"]["playback"]["source"]["kind"], "builtin");
+        let ana = ambiences(&m.ana.hear(400).await);
+        assert_eq!(ana.len(), 1, "{ana:?}");
+        assert_eq!(
+            ana[0]["source"],
+            json!({ "kind": "builtin", "path": "verso:sound/fogueira" })
+        );
+        assert_eq!(ana[0]["unseen"], false);
+    });
+}
+
+/// A source of Verso's own sound is heard by its name, as a file she sees.
+#[test]
+fn a_source_of_versos_own_sound_is_heard_by_its_name() {
+    block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        gm_sounds(
+            &mut m,
+            &gm,
+            json!([{ "id": "zqperto", "x": 200, "y": 200, "radius": 300, "src": "verso:sound/rio" },
+                   { "id": "zqatras", "x": 210, "y": 200, "radius": 300, "src": "verso:sound/nada" }]),
+        )
+        .await;
+        at_table(&mut m.ana).await;
+        at_table(&mut m.owner).await;
+        let r = m
+            .ana
+            .ask("table_hear", json!({ "board": PATH, "scene": "s" }))
+            .await;
+        clean("her hearing", &r.to_string(), SOURCES);
+        assert_eq!(
+            r["ok"]["sounds"],
+            json!([{ "path": "verso:sound/rio", "gain": 0.93 }]),
+            "{r}"
+        );
+    });
+}

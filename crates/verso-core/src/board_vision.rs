@@ -315,9 +315,8 @@ pub struct TokenAt {
     pub secret: bool,
     /// Which players see through it.
     pub through: Through,
-    /// The light it carries (T13): its radius in board units and its
-    /// cone's width.
-    pub light: Option<(f64, f64)>,
+    /// The light it carries (T13).
+    pub light: Option<crate::board_light::Carried>,
     /// Its darkvision's range in board units (T13).
     pub darkvision: Option<f64>,
 }
@@ -350,8 +349,8 @@ pub struct VisionScene {
     /// Its light level (T13, `board_light`).
     pub level: crate::board_light::Level,
     /// The lights placed in it, on the board.
-    pub lights: Vec<Reach>,
-    /// The walls that stop light, read only when the scene is dark.
+    pub lights: Vec<crate::board_light::Lamp>,
+    /// The walls that stop light, read only when the scene is dim or dark.
     pub light_walls: Option<Arc<Walls>>,
 }
 
@@ -415,7 +414,7 @@ pub fn scenes_of<'a>(
             };
             let scale = scale_of(sc);
             let level = crate::board_light::level_of(sc);
-            let dark = level == crate::board_light::Level::Dark;
+            let dark = level != crate::board_light::Level::Daylight;
             scenes.push(VisionScene {
                 id: id.to_owned(),
                 rect,
@@ -547,6 +546,8 @@ pub struct SceneView {
     /// In sight or explored.
     pub shown: Bits,
     pub ghosts: Vec<Ghost>,
+    /// The light she sees (T13, C of 2026-11-20): drawn only.
+    pub glow: Option<crate::board_light::Glow>,
     memo: Mutex<Option<Memo>>,
 }
 
@@ -569,14 +570,26 @@ impl SceneView {
             insight,
             shown,
             ghosts,
+            glow: None,
             memo: Mutex::new(None),
         }
+    }
+
+    /// The view with the scene's light she sees: `lit` (the scene's lit
+    /// squares now) cut to her sight.
+    #[must_use]
+    pub fn with_glow(mut self, lit: Option<&crate::board_light::Lit>) -> Self {
+        self.glow = lit.and_then(|l| l.seen_by(&self.insight));
+        self
     }
 
     /// Whether two views show the same.
     #[must_use]
     pub fn same(&self, other: &Self) -> bool {
-        self.insight == other.insight && self.shown == other.shown && self.ghosts == other.ghosts
+        self.insight == other.insight
+            && self.shown == other.shown
+            && self.ghosts == other.ghosts
+            && self.glow == other.glow
     }
 }
 
@@ -585,6 +598,10 @@ impl SceneView {
 #[derive(Debug, Default, Clone)]
 pub struct Eyes {
     pub scenes: BTreeMap<String, Arc<SceneView>>,
+    /// The lit squares of the scenes without vision that are dim or dark
+    /// (T13, rule A of 2026-11-20: visual only), by scene id: the same for
+    /// every viewer, cut to what the painted fog leaves her when served.
+    pub glows: BTreeMap<String, Arc<(Raster, crate::board_light::Lit)>>,
 }
 
 impl Eyes {
@@ -612,6 +629,8 @@ pub struct Seen {
     /// teleport point is served (ADR 0121 item 21; the gate of 2026-11-18,
     /// B2).
     pub shown: Bits,
+    /// The light she sees, as served in `verso.scene.glow` (T13, C).
+    pub glow: Option<Value>,
 }
 
 /// The viewer's `view` (none: covered whole) laid on the scene's `painted`
@@ -665,6 +684,7 @@ pub fn seen(view: Option<&Arc<SceneView>>, painted: &Arc<Made>) -> Arc<Seen> {
         strict,
         insight,
         shown,
+        glow: view.and_then(|v| v.glow.as_ref()).map(|g| g.served(&ra)),
     });
     if let Some(v) = view
         && let Ok(mut m) = v.memo.lock()

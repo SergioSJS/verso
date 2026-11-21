@@ -5,6 +5,9 @@
    takes the two clicks of an alignment; the scene's dialog (the board's
    export dialog, `.board-export`, with fields). */
 .board-scene-grid { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
+/* The light (ADR 0121 item 11): the darkness and the glow, under the grid's
+   canvas, its own so a flicker paints it alone. */
+.board-scene-light { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
 .board-scene-badges { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .board-scene-badge { position: absolute; left: 0; top: 0; will-change: transform; }
 .board-scene-needs { display: inline-block; margin: .35rem; padding: .25rem .55rem; border-radius: 6px; font: .8rem var(--ui); color: var(--ink); background: var(--seal-wash); border: 1px solid color-mix(in oklch, var(--seal) 45%, transparent); pointer-events: auto; max-width: min(22rem, calc(100vw - 2rem)); }
@@ -194,6 +197,7 @@ button.board-scene-needs::before { content: "⚠ "; }
    bar, the doors, the ghosts (T12) — are lifted with them, so they never
    go under the map card. The tokens stay above the grid (its canvas is
    cleared over every card that is not the map). */
+.board-cards.has-active ~ .board-scene-light,
 .board-cards.has-active ~ .board-scene-grid,
 .board-cards.has-active ~ .board-scene-badges,
 .board-cards.has-active ~ .board-doors,

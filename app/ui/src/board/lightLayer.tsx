@@ -19,7 +19,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditBar, Segmented, balloonRoom } from "./editBar";
 import { type BoardLight, LEVELS, type LightLevel, addLight, levelOf, lightNear, moveLight, removeLight, setLevel, setLight } from "./lights";
-import { type LightLook, LIGHT_RADIUS, SUN } from "./lightDraw";
+import { type LightLook, HALF, LIGHT_RADIUS, MOON, SUN } from "./lightDraw";
 import { type LightStrings } from "./lightStrings";
 import { hitReach } from "./playHit";
 import { railedNow } from "./railState";
@@ -345,6 +345,9 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
             {ls.color}
             <input type="color" value={sel.color ?? "#d97706"} onChange={(e) => edit((now) => setLight(now, sel.id, { color: e.target.value }))} data-testid="board-light-color" />
           </label>
+          <label className="board-edit-check" title={ls.flickerTitle}>
+            <input type="checkbox" checked={sel.flicker} onChange={(e) => edit((now) => setLight(now, sel.id, { flicker: e.target.checked }))} data-testid="board-light-flicker" /> {ls.flicker}
+          </label>
           {sel.color && (
             <button type="button" className="board-edit-btn" onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} data-testid="board-light-nocolor">
               {ls.noColor}
@@ -360,6 +363,3 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
   );
 }
 
-/** Dim: a disc half filled. Dark: a crescent. 16-unit box. */
-const HALF = "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 2.5v11";
-const MOON = "M12.5 10.2A5.5 5.5 0 0 1 5.8 3.5a5.5 5.5 0 1 0 6.7 6.7z";

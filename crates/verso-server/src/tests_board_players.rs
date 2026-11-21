@@ -221,6 +221,13 @@ impl Copy {
             .values()
             .any(|e| e.to_string().contains(needle))
     }
+    /// The ids its shadow says are its person's own annotations (`mine`,
+    /// a read-only shadow's alone); `None` when it says nothing.
+    pub(crate) fn mine(&self) -> Option<String> {
+        let meta = self.doc.get_or_insert_map(META);
+        let txn = self.doc.transact();
+        meta.get(&txn, "mine").map(|v| v.to_string(&txn))
+    }
     pub(crate) fn base(&self) -> String {
         let meta = self.doc.get_or_insert_map(META);
         let txn = self.doc.transact();

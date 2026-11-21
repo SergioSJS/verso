@@ -12,9 +12,12 @@
 //! each keeps its **author**, the account id the server stamps from the
 //! session ([`stamp_puts`]; `canvas_keys::AUTHOR`, never served to a
 //! player, never taken from a window). **The players' annotations are free
-//! among the table's players** (T10c): any table player changes, moves or
-//! deletes any of them; the author tells a player's annotation from the
-//! game master's item, not who may change it. The game master and a
+//! among the table's players who edit the board** (T10c): any of them
+//! changes, moves or deletes any of them; **one who only sees the board
+//! changes or deletes only her own** (the maintainer, 2026-11-21, ADR 0124
+//! fork 3: [`NOT_HER_OWN`], `Annotator::own_only`), judged by the author
+//! stamped here. The author tells a player's annotation from the game
+//! master's item, and a reader's own from another's. The game master and a
 //! co-game-master are in the board's whole room and are not judged.
 //! Everything else inside a scene stays refused to a player: the map,
 //! walls, tokens (beyond her own token's move, T10), the game master's
@@ -26,7 +29,7 @@
 //! |---|---|
 //! | The room: a put or a deletion inside a scene | [`judge`], from `board_sight::check_with`; the puts taken are stamped by [`stamp_puts`] |
 //! | The file a player's window made (`collab_canvas`, the game master away) | [`file_annotations`]: inside a scene the file takes only what the room took, the room's own version (its author with it) |
-//! | A window that only sees the board | its room edits: [`reader_annotates`] lets through only a put that lies in a scene, of an element new or lying there (`reader_may`), then [`judge`] as anyone's; its file: [`lay_annotations`] on the disk's (`lay_moves`) |
+//! | A window that only sees the board | its room edits: [`reader_annotates`] lets through only a put that lies in a scene, of an element new or lying there (`reader_may`), then [`judge`] as anyone's, and only of her own annotations (`own_only`); its file: [`lay_annotations`] on the disk's (`lay_moves`), which takes only what the room took |
 //! | An offline device's queued edit | the room's path, judged when it arrives (the pause, the switch of that moment) |
 //! | `write_text`, `write_board`, `sync_put`, `history_restore` by a player | refused whole, as before (ADR 0113 H) |
 
@@ -44,6 +47,12 @@ use crate::board_sight::{Entries, latest_of, node};
 /// game master's anyway.
 pub const NOT_PLAYERS: &str =
     "not the players': inside a scene players change only what players added";
+
+/// Why the change or deletion of another's annotation by one who only sees
+/// the board is refused (the maintainer, 2026-11-21: her eraser takes only
+/// her own strokes, on the server too; ADR 0124 fork 3). Never whose it is.
+pub const NOT_HER_OWN: &str =
+    "only your own: one who only sees the board changes or deletes only what she put there";
 
 /// Why a player's put of anything but a drawing, a text or a note's card
 /// inside a scene is refused (a picture, a link, a group, an edge, a pin).
@@ -175,9 +184,11 @@ fn open(room: &Entries, scene: &str) -> bool {
 /// A player's edit of the element `id` inside the scenes `inside` (the
 /// pause already said): refused with T10's words when a scene's switch is
 /// off, [`NOT_PLAYERS`] when what is there lies in a scene and no player
-/// added it (it has no author), [`NOT_AN_ANNOTATION`] when what she puts is
-/// no drawing, text or note's card. Any player's annotation is any table
-/// player's to change (T10c). `put` is `None` for a deletion of an entry.
+/// added it (it has no author), [`NOT_HER_OWN`] when one who only sees the
+/// board changes what another put, [`NOT_AN_ANNOTATION`] when what she puts
+/// is no drawing, text or note's card. Any player's annotation is any table
+/// player's to change who edits the board (T10c). `put` is `None` for a
+/// deletion of an entry.
 pub fn judge(
     room: &Entries,
     id: &str,
@@ -197,6 +208,15 @@ pub fn judge(
         && latest_of(room, id).as_ref().and_then(author_of).is_none()
     {
         return Err(NOT_PLAYERS);
+    }
+    // One who only sees the board: only what she put (a new element has no
+    // entry yet: hers once taken, stamped by `stamp_puts`).
+    if who.own_only
+        && latest_of(room, id)
+            .as_ref()
+            .is_some_and(|w| author_of(w) != Some(who.account))
+    {
+        return Err(NOT_HER_OWN);
     }
     match put {
         Some(v) if !is_annotation(v) => Err(NOT_AN_ANNOTATION),
@@ -289,6 +309,9 @@ pub struct Annotator<'a> {
     /// Her name as the server knows it: an area's `who` must be it
     /// (`judge_area`); `None` (not known): no area of hers is taken.
     pub name: Option<&'a str>,
+    /// Whether she only sees the board (a read-only shadow, ADR 0121 T2):
+    /// she changes or deletes only her own annotations ([`NOT_HER_OWN`]).
+    pub own_only: bool,
     pub taken: &'a RefCell<BTreeSet<String>>,
 }
 

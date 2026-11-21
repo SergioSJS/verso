@@ -33,6 +33,12 @@
 //! window) are told every scene's, to run them. The file's veil is the
 //! music's (`may(See)`), so a player who does not see it hears nothing.
 //! The positional sources are `table_hear`'s (`table_hear.rs`).
+//!
+//! **Verso's own sounds** (`table_sound_builtin.rs`, 2026-11-21): a scene's
+//! ambience may name one, `verso:sound/<id>`, instead of a file. It has no
+//! file behind it, so no veil: it is told as a source of kind `builtin`
+//! (its name as it is) to whoever is told the scene's sound, and every
+//! window plays it from its own files. The table's music stays files.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
@@ -46,6 +52,7 @@ use crate::auth::Who;
 use crate::db::Role;
 use crate::rpc::{arg, blocking, to_value};
 use crate::state::Server;
+use crate::table_sound_builtin::is_builtin as builtin;
 
 /// The channels (item 23): the table's music, and a scene's ambience (ADR
 /// 0124 item 11; 0116 Q4 (a) had it after V1, the maintainer's answer 3 of
@@ -243,7 +250,7 @@ fn place_named(
 /// Whether the person behind `account` does not see `path` (a path of the
 /// folder): the veil's own judgement, the one `/f/` makes (no second door).
 fn hidden_from(server: &Server, key: &str, account: &str, path: &str) -> bool {
-    crate::campaign_serve::is_hidden(server, key, Some(account), path)
+    !builtin(path) && crate::campaign_serve::is_hidden(server, key, Some(account), path)
 }
 
 /// The channel as the window `client` may know it; none when the window is
@@ -278,8 +285,11 @@ fn view_for(
             Some((shown?, scene.clone()))
         }
     };
-    // A window on a share knows the folder from the share's root.
+    // A window on a share knows the folder from the share's root; one of
+    // Verso's own sounds is its name wherever the window is.
+    let own = builtin(&c.path);
     let shown = match root.as_deref() {
+        _ if own => Some(c.path.clone()),
         None => Some(c.path.clone()),
         Some(r) => crate::db::covers(r, &c.path)
             .then(|| c.path[r.len()..].trim_start_matches('/').to_owned()),
@@ -307,7 +317,7 @@ fn view_for(
             None
         } else {
             shown.map(|path| PlaybackSource {
-                kind: "file".to_owned(),
+                kind: if own { "builtin" } else { "file" }.to_owned(),
                 path,
             })
         },
@@ -328,6 +338,9 @@ fn view_for(
 /// The names of the table's players who do not see `path`: whom the game
 /// master is told of before playing it, and while it plays.
 fn unheard(server: &Server, folder: &str, key: &str, path: &str) -> Vec<String> {
+    if builtin(path) {
+        return Vec::new();
+    }
     let Some(veil) = crate::campaign::veil_of(server, folder) else {
         return Vec::new();
     };
@@ -501,10 +514,14 @@ pub async fn command(
     match cmd {
         "table_play" | "table_play_scene" => {
             let given: String = arg(args, "path")?;
-            track_path(&given)?;
-            let path = door
-                .full_checked(&given)
-                .ok_or_else(|| refused("a sound file inside the folder"))?;
+            // A scene's sound may be one of Verso's own, kept by its name.
+            let path = if cmd == "table_play_scene" && builtin(&given) {
+                given
+            } else {
+                track_path(&given)?;
+                door.full_checked(&given)
+                    .ok_or_else(|| refused("a sound file inside the folder"))?
+            };
             let wish = Play {
                 position_ms: arg::<Option<f64>>(args, "positionMs")?.unwrap_or(0.0),
                 looping: arg::<Option<bool>>(args, "looping")?.unwrap_or(false),

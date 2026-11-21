@@ -10,7 +10,9 @@
 //!   (absent), `"dim"` or `"dark"`. Only `"dark"` narrows what a token
 //!   sees; a level this build cannot read is dark (fails closed: less is
 //!   shown). In daylight and dim every square is lit (dim light lets one
-//!   see), so a scene that never set it is shown as T12 showed it.
+//!   see), and a token sees its whole line of sight there, past its range
+//!   (the maintainer, 2026-11-21): only a wall hides, in a scene whose
+//!   character vision is on.
 //! - **Lights placed in the scene**: `verso.scene.lights`, an array of
 //!   `{"id", "x", "y", "bright", "dim", "angle", "facing", "color"}` — the
 //!   place relative to the scene's corner in board units, the two radii in
@@ -88,33 +90,59 @@ pub fn level_of(scene: &Value) -> Level {
     }
 }
 
-/// A light's reach: its larger radius (bright or dim) in board units, its
-/// cone; `None` when it lights nothing or cannot be read.
-fn reach_of(o: &Value, scale: f64) -> Option<(f64, f64)> {
+/// A light as the core reads it (placed or carried): its reach (the larger
+/// radius, its cone), its bright radius in board units, and whether it
+/// flickers (`"flicker": true`, drawn only: ADR 0121 item 11, D).
+#[derive(Debug, Clone, Copy)]
+pub struct Lamp {
+    pub reach: Reach,
+    pub bright: f64,
+    pub waver: bool,
+}
+
+/// A light carried by a token, before it stands anywhere: its larger
+/// radius and cone's width, its bright radius (board units), its flicker.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Carried {
+    pub range: f64,
+    pub angle: f64,
+    pub bright: f64,
+    pub waver: bool,
+}
+
+/// A light's radii and cone from its record; `None` when it lights nothing
+/// or cannot be read.
+fn carried(o: &Value, scale: f64) -> Option<Carried> {
     let o = o.as_object()?;
     let radius = |k: &str| match o.get(k) {
         None | Some(Value::Null) => Some(0.0),
         Some(v) => v.as_f64().filter(|x| x.is_finite() && *x >= 0.0),
     };
-    let r = radius("bright")?.max(radius("dim")?) * scale;
+    let bright = radius("bright")? * scale;
+    let r = bright.max(radius("dim")? * scale);
     let angle = match o.get("angle") {
         None | Some(Value::Null) => 360.0,
         Some(a) => a.as_f64().filter(|x| x.is_finite() && *x > 0.0)?.min(360.0),
     };
-    (r > 0.0).then_some((r, angle))
+    (r > 0.0).then_some(Carried {
+        range: r,
+        angle,
+        bright,
+        waver: o.get("flicker") == Some(&Value::Bool(true)),
+    })
 }
 
-/// The lights placed in a scene (`verso.scene.lights`), as reaches on the
-/// board: `corner` is the scene's corner, `rect` its box (a light outside
-/// it gives none), `scale` board units per grid unit.
+/// The lights placed in a scene (`verso.scene.lights`), on the board:
+/// `corner` is the scene's corner, `rect` its box (a light outside it
+/// gives none), `scale` board units per grid unit.
 #[must_use]
-pub fn lights_of(scene: &Value, corner: [f64; 2], rect: &Rect, scale: f64) -> Vec<Reach> {
+pub fn lights_of(scene: &Value, corner: [f64; 2], rect: &Rect, scale: f64) -> Vec<Lamp> {
     let Some(all) = scene.get("lights").and_then(Value::as_array) else {
         return Vec::new();
     };
     all.iter()
         .filter_map(|l| {
-            let (range, angle) = reach_of(l, scale)?;
+            let c = carried(l, scale)?;
             let x = l.get("x")?.as_f64().filter(|x| x.is_finite())?;
             let y = l.get("y")?.as_f64().filter(|x| x.is_finite())?;
             let o = [corner[0] + x, corner[1] + y];
@@ -126,21 +154,41 @@ pub fn lights_of(scene: &Value, corner: [f64; 2], rect: &Rect, scale: f64) -> Ve
                 .and_then(Value::as_f64)
                 .filter(|x| x.is_finite())
                 .unwrap_or(0.0);
-            Some(Reach {
-                o,
-                range: Some(range),
-                angle,
-                facing,
+            Some(Lamp {
+                reach: Reach {
+                    o,
+                    range: Some(c.range),
+                    angle: c.angle,
+                    facing,
+                },
+                bright: c.bright,
+                waver: c.waver,
             })
         })
         .collect()
 }
 
-/// A light carried by a token (`verso.token.light`): its radius in board
-/// units and its cone's width; `None` for none.
+/// A light carried by a token (`verso.token.light`); `None` for none.
 #[must_use]
-pub fn carried_of(node: &Value, scale: f64) -> Option<(f64, f64)> {
-    reach_of(node.pointer("/verso/token/light")?, scale)
+pub fn carried_of(node: &Value, scale: f64) -> Option<Carried> {
+    carried(node.pointer("/verso/token/light")?, scale)
+}
+
+impl Carried {
+    /// The lamp it is standing at `at` (a box), turned as `facing`.
+    #[must_use]
+    pub fn at(&self, at: &Rect, facing: f64) -> Lamp {
+        Lamp {
+            reach: Reach {
+                o: centre(at),
+                range: Some(self.range),
+                angle: self.angle,
+                facing,
+            },
+            bright: self.bright,
+            waver: self.waver,
+        }
+    }
 }
 
 /// A token's darkvision (`verso.token.vision.darkvision`) in board units;
@@ -191,6 +239,132 @@ pub fn lit(walls: &Walls, ra: &Raster, lights: &[Reach], open: &dyn Fn(u32) -> b
     on
 }
 
+/// A scene's lit squares now (ADR 0121 item 11): `any` lit by some light
+/// (bright or dim: what sight is narrowed to in the dark), `core` within
+/// some light's bright radius, `waver` lit by a light that flickers — the
+/// last two drawn only (the glow, C and D of 2026-11-20).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lit {
+    pub any: Bits,
+    pub core: Bits,
+    pub waver: Bits,
+}
+
+/// [`lit`] of `lamps`, with their bright cores and their flicker.
+#[must_use]
+pub fn lit_of(walls: &Walls, ra: &Raster, lamps: &[Lamp], open: &dyn Fn(u32) -> bool) -> Lit {
+    let mut any = Bits::new(ra.cols, ra.rows, false);
+    let mut core = Bits::new(ra.cols, ra.rows, false);
+    let mut waver = Bits::new(ra.cols, ra.rows, false);
+    for l in lamps {
+        let Some(p) = sight_of(walls, ra, &l.reach, open) else {
+            continue;
+        };
+        p.or_into(&mut any);
+        if l.waver {
+            p.or_into(&mut waver);
+        }
+        if l.bright > 0.0 {
+            within(&p, ra, l.reach.o, l.bright).or_into(&mut core);
+        }
+    }
+    Lit { any, core, waver }
+}
+
+/// The squares of `p` wholly within `r` of `o` (its farthest corner
+/// inside): a light's bright core cut from its reach, with no second sweep.
+#[must_use]
+pub fn within(p: &Patch, ra: &Raster, o: [f64; 2], r: f64) -> Patch {
+    let mut disc = Bits::new(p.bits.cols, p.bits.rows, false);
+    let s = ra.step;
+    for pr in 0..p.bits.rows {
+        let y0 = ra.y + f64::from(p.r0 + pr) * s;
+        let dy = (y0 - o[1]).abs().max((y0 + s - o[1]).abs());
+        if dy > r {
+            continue;
+        }
+        let half = (r * r - dy * dy).sqrt();
+        // Columns whose left edge is at or past o.x - half and whose right
+        // edge is at or before o.x + half, relative to the patch.
+        let lo = ((o[0] - half - ra.x) / s).ceil() - f64::from(p.c0);
+        let hi = ((o[0] + half - ra.x) / s).floor() - 1.0 - f64::from(p.c0);
+        let last = f64::from(p.bits.cols) - 1.0;
+        let (lo, hi) = (lo.max(0.0), hi.min(last));
+        if hi >= lo {
+            disc.fill(pr, lo as u32, hi as u32, true);
+        }
+    }
+    disc.and(&p.bits);
+    Patch {
+        r0: p.r0,
+        c0: p.c0,
+        bits: disc,
+    }
+}
+
+/// What one viewer is drawn of a scene's light (C, 2026-11-20): only the
+/// squares she sees — lit, within a bright core — and whether any of them
+/// flickers. Never a light, its place, radius or colour.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Glow {
+    pub lit: Bits,
+    pub core: Bits,
+    pub waver: bool,
+}
+
+impl Lit {
+    /// Its squares within `shown` (a viewer's sight, or a scene's squares
+    /// not covered); `None` when none is lit there.
+    #[must_use]
+    pub fn seen_by(&self, shown: &Bits) -> Option<Glow> {
+        let mut lit = self.any.clone();
+        lit.and(shown);
+        if !lit.any() {
+            return None;
+        }
+        let mut core = self.core.clone();
+        core.and(&lit);
+        let mut waver = self.waver.clone();
+        waver.and(&lit);
+        Some(Glow {
+            lit,
+            core,
+            waver: waver.any(),
+        })
+    }
+}
+
+impl Glow {
+    /// As a player is served it, in `verso.scene.glow`: the squares packed
+    /// as a served fog's (`board_fog::bits_text`), its keys words of no
+    /// light's record (`lit`, `core`, `waver`; never `light`, `bright` nor
+    /// `dim`, the canaries' words).
+    #[must_use]
+    pub fn served(&self, ra: &Raster) -> Value {
+        let mut o = serde_json::json!({ "v": 1, "step": ra.step, "cols": ra.cols, "rows": ra.rows,
+            "lit": crate::board_fog::bits_text(&self.lit) });
+        if self.core.any() {
+            o["core"] = Value::String(crate::board_fog::bits_text(&self.core));
+        }
+        if self.waver {
+            o["waver"] = Value::Bool(true);
+        }
+        o
+    }
+}
+
+/// How dark a scene is drawn (B, 2026-11-20: the level is no secret): 0
+/// daylight, 1 dim, 2 dark — served as `verso.scene.gloom` (a number; the
+/// level's own key and words stay the game master's).
+#[must_use]
+pub fn gloom_of(level: Level) -> u8 {
+    match level {
+        Level::Daylight => 0,
+        Level::Dim => 1,
+        Level::Dark => 2,
+    }
+}
+
 /// `sight` narrowed to the squares of `lit` (a whole raster's bits) or of
 /// `dark` (the token's darkvision, a sight of the same token): `None` when
 /// nothing is left.
@@ -216,7 +390,7 @@ fn centre(r: &Rect) -> [f64; 2] {
 }
 
 /// A door of `walls` open as `door` says for the scene `scene`.
-fn opener<'a>(
+pub(crate) fn opener<'a>(
     walls: &'a Walls,
     scene: &'a str,
     door: &'a dyn Fn(&str, &str) -> Option<bool>,
@@ -231,33 +405,37 @@ fn opener<'a>(
 
 impl VisionScene {
     /// The squares lit now, the tokens standing where `place` says and the
-    /// doors as `door` says; `None` when the scene is not dark (every
-    /// square lit).
+    /// doors as `door` says; `None` in daylight (every square lit, nothing
+    /// drawn).
     #[must_use]
     pub fn lit(
         &self,
         place: &dyn Fn(&TokenAt) -> Rect,
         door: &dyn Fn(&str, &str) -> Option<bool>,
-    ) -> Option<Bits> {
+    ) -> Option<Lit> {
         let walls = self.light_walls.as_ref()?;
-        let mut reaches = self.lights.clone();
+        let mut lamps = self.lights.clone();
         for t in &self.tokens {
-            if let Some((range, angle)) = t.light {
-                reaches.push(Reach {
-                    o: centre(&place(t)),
-                    range: Some(range),
-                    angle,
-                    facing: t.vision.facing,
-                });
+            if let Some(c) = &t.light {
+                lamps.push(c.at(&place(t), t.vision.facing));
             }
         }
         let open = opener(walls, &self.id, door);
-        Some(lit(walls, &self.raster, &reaches, &open))
+        Some(lit_of(walls, &self.raster, &lamps, &open))
     }
 
-    /// The squares a token standing at `at` sees, narrowed to `lit` (the
-    /// scene's [`VisionScene::lit`]; `None`: every square lit) or its
-    /// darkvision.
+    /// The squares a token standing at `at` sees (the maintainer's rule A
+    /// of 2026-11-20, replacing *sight narrowed to lit ∩ range*): in a dark
+    /// scene, whatever is lit (`lit`, the scene's [`VisionScene::lit`]) in
+    /// its line of sight — walls and its cone only, **beyond its range**
+    /// (a torch-lit room seen down a corridor) — and what is unlit only
+    /// within its darkvision (never past its range). In daylight (the
+    /// maintainer, 2026-11-21: *"ver tudo, mas se tiver com visão de tokens
+    /// ativo e tiver uma parede, aí tampa"*) and in dim, which shows what
+    /// daylight shows, its whole line of sight: walls and its cone only,
+    /// **no range**. A token that sees nothing (a range of 0, a vision this
+    /// build cannot read: `Vision::BLIND`) sees nothing in any light (fails
+    /// closed).
     #[must_use]
     pub fn lit_sight(
         &self,
@@ -266,9 +444,24 @@ impl VisionScene {
         door: &dyn Fn(&str, &str) -> Option<bool>,
         lit: Option<&Bits>,
     ) -> Option<Arc<Patch>> {
-        let seen = self.sight(t, at, door)?;
-        let Some(lit) = lit else {
-            return Some(seen);
+        if t.vision.range.is_some_and(|r| r <= 0.0) {
+            return None;
+        }
+        let open = opener(&self.walls, &self.id, door);
+        let far = Reach {
+            o: centre(at),
+            range: None,
+            angle: t.vision.angle,
+            facing: t.vision.facing,
+        };
+        let lit = match (self.level, lit) {
+            (Level::Dark, Some(l)) => l,
+            // Dark with no lit squares made (no caller asks so): T12's
+            // sight, bounded by its range, as before.
+            (Level::Dark, None) => return self.sight(t, at, door),
+            (Level::Daylight | Level::Dim, _) => {
+                return sight_of(&self.walls, &self.raster, &far, &open);
+            }
         };
         let dark = t.darkvision.and_then(|d| {
             let reach = Reach {
@@ -277,12 +470,20 @@ impl VisionScene {
                 angle: t.vision.angle,
                 facing: t.vision.facing,
             };
-            let open = opener(&self.walls, &self.id, door);
             sight_of(&self.walls, &self.raster, &reach, &open)
         });
+        if !lit.any() {
+            // Nothing lit: only the darkvision (no sweep without limit).
+            return dark;
+        }
+        let seen = sight_of(&self.walls, &self.raster, &far, &open)?;
         narrow(&seen, lit, dark.as_deref()).map(Arc::new)
     }
 }
+
+#[path = "board_light_glow.rs"]
+mod glow;
+pub use glow::*;
 
 #[cfg(test)]
 #[path = "board_light_tests.rs"]

@@ -99,6 +99,7 @@ pub mod table_share;
 pub mod table_sight;
 pub mod table_sight_cmds;
 pub mod table_sound;
+mod table_sound_builtin;
 pub mod table_where;
 pub mod texts;
 pub mod tls;

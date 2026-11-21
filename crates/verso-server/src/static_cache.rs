@@ -204,6 +204,7 @@ mod tests {
                 ("pdf.worker.min.mjs", "javascript"),
                 ("world-110m.json", "application/json"),
                 ("dice-sounds/d20-1.mp3", "audio/mpeg"),
+                ("sounds/fogueira.mp3", "audio/mpeg"),
             ];
             let page = "<!doctype html><head>\
                 <link rel=\"manifest\" href=\"/manifest.webmanifest\">\

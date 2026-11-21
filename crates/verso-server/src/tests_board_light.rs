@@ -168,5 +168,163 @@ fn darkvision_shows_her_the_dark_near_her_token_only() {
         assert!(ana.element("lit").is_none());
         let mine = ana.element("t-ana").expect("her token");
         assert!(!mine.to_string().contains("darkvision"), "{mine}");
+        // A lamp on her card, past her darkvision, her token with no range
+        // (2026-11-21: one field, darkvision): lit, it comes.
+        gm_puts(&mut m, &gm, ("s", "a0"), 3, dark(lamp(60, 320))).await;
+        follow(&mut m, &ana, &shut()).await;
+        assert!(ana.element("lit").is_some(), "lit, past her darkvision");
+    });
+}
+
+/// The scene as she is served it (its `verso.scene`).
+fn served_scene(c: &Copy) -> Value {
+    c.element("s").expect("the scene")["customData"]["canvas"]["verso"]["scene"].clone()
+}
+
+/// Whether the square at a board point is lit in the glow she is served
+/// (C of 2026-11-20); `key` is `lit` or `core`.
+fn glow_at(c: &Copy, key: &str, x: f64, y: f64) -> bool {
+    let g = &served_scene(c)["glow"];
+    let Some(bits) = g[key].as_str() else {
+        return false;
+    };
+    let ra = verso_core::board_fog::Raster::of(&[0.0, 0.0, 800.0, 400.0]).expect("raster");
+    let mask =
+        json!({ "v": 1, "step": g["step"], "cols": g["cols"], "rows": g["rows"], "bits": bits });
+    let on = verso_core::board_fog::start_of(Some(&mask), &ra);
+    verso_core::board_vision::square_at(&ra, [x, y]).is_some_and(|(col, row)| on.get(col, row))
+}
+
+/// The maintainer's rule A of 2026-11-20: a lit place is hidden only by a
+/// wall; a light shows what it lights to a token that has it in line of
+/// sight, beyond the token's own range. Her token sees 40 units only; the
+/// lamp lights her card 160 units off: it comes, and the glow with it.
+#[test]
+fn a_lit_card_beyond_her_range_is_served_with_its_glow() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = crate::tests_board_vision::staged_with(
+            json!({}),
+            &[("vision", json!({ "range": 40 }))],
+        )
+        .await;
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        assert!(
+            served_scene(&ana).get("gloom").is_none(),
+            "daylight: no darkness"
+        );
+        // Dark, no light: her card past her range, unlit, goes.
+        gm_puts(&mut m, &gm, ("s", "a0"), 2, dark(json!([]))).await;
+        follow(&mut m, &ana, &shut()).await;
+        assert!(ana.element("lit").is_none(), "dark, unlit: not seen");
+        gm_puts(&mut m, &gm, ("s", "a0"), 3, dark(lamp(60, 320))).await;
+        follow(&mut m, &ana, &shut()).await;
+        assert!(ana.element("lit").is_some(), "lit, past her range: seen");
+        let sc = served_scene(&ana);
+        assert_eq!(sc["gloom"], json!(2), "{sc}");
+        assert!(glow_at(&ana, "lit", 60.0, 320.0) && glow_at(&ana, "core", 60.0, 320.0));
+        assert!(!glow_at(&ana, "lit", 600.0, 320.0), "never past the wall");
+        clean("her base", &ana.base(), &shut());
+        // The lamp moved behind the shut door: nothing lit she sees, no
+        // glow at all (a glow would say where the light stands).
+        gm_puts(&mut m, &gm, ("s", "a0"), 4, dark(lamp(600, 320))).await;
+        follow(&mut m, &ana, &shut()).await;
+        assert!(ana.element("lit").is_none());
+        assert!(
+            served_scene(&ana).get("glow").is_none(),
+            "{}",
+            served_scene(&ana)
+        );
+        clean("her base", &ana.base(), &shut());
+    });
+}
+
+/// Rule A's other half: in a scene with no character vision the light is
+/// drawn only — the darkness and the glow, stopped by a wall that stops
+/// light — and hides nothing; never a light's id, place, radius or colour.
+#[test]
+fn a_scene_without_vision_draws_its_light_and_hides_nothing() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = crate::tests_board_vision::staged(Value::Null).await;
+        gm_puts(&mut m, &gm, ("s", "a0"), 2, |n| {
+            n["verso"]["scene"]
+                .as_object_mut()
+                .map(|o| o.remove("vision"));
+            dark(lamp(360, 60))(n);
+        })
+        .await;
+        let (_, ana, _) = join(&mut m.ana, LIGHTING).await;
+        for id in ["lit", "dark", "t-orc"] {
+            assert!(ana.element(id).is_some(), "{id}: nothing hidden");
+        }
+        let sc = served_scene(&ana);
+        assert_eq!(sc["gloom"], json!(2), "{sc}");
+        assert!(sc.get("fog").is_none(), "{sc}");
+        assert!(glow_at(&ana, "lit", 360.0, 60.0), "{sc}");
+        assert!(
+            !glow_at(&ana, "lit", 440.0, 60.0),
+            "the wall stops the glow"
+        );
+        clean("her base", &ana.base(), LIGHTING);
+        // Penumbra: a little darkness, the glow kept.
+        gm_puts(&mut m, &gm, ("s", "a0"), 3, |n| {
+            n["verso"]["scene"]
+                .as_object_mut()
+                .map(|o| o.remove("vision"));
+            dark(lamp(360, 60))(n);
+            n["verso"]["scene"]["light"] = json!("dim");
+        })
+        .await;
+        follow(&mut m, &ana, LIGHTING).await;
+        assert_eq!(served_scene(&ana)["gloom"], json!(1));
+        assert!(glow_at(&ana, "lit", 360.0, 60.0));
+    });
+}
+
+/// The leak canary of the maintainer's daylight rule (2026-11-21: *"ver
+/// tudo, mas se tiver com visão de tokens ativo e tiver uma parede, aí
+/// tampa"*): by day, in a scene with character vision, her token of 40
+/// units' sight is served her card 160 units off in the open, and never
+/// what lies behind the shut door — the orc, his card, the wall's words;
+/// dim shows what daylight shows. With the door opened, what was behind it
+/// comes, as far as it lies.
+#[test]
+fn by_day_she_is_served_everything_in_her_line_of_sight_and_nothing_behind_a_wall() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = crate::tests_board_vision::staged_with(
+            json!({}),
+            &[("vision", json!({ "range": 40 }))],
+        )
+        .await;
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        assert!(ana.element("lit").is_some(), "far, in the open: served");
+        for id in ["dark", "t-orc", "t-vulto"] {
+            assert!(ana.element(id).is_none(), "{id}: behind the wall");
+        }
+        clean("her base", &ana.base(), SHUT);
+        let day = in_sight(&ana);
+        // Dim: the same.
+        gm_puts(&mut m, &gm, ("s", "a0"), 2, |n| {
+            n["verso"]["scene"]["light"] = json!("dim");
+        })
+        .await;
+        follow(&mut m, &ana, &shut()).await;
+        assert_eq!(in_sight(&ana), day, "dim shows what daylight shows");
+        assert!(ana.element("lit").is_some() && ana.element("dark").is_none());
+        clean("her base", &ana.base(), &shut());
+        // The game master's token view: the same squares.
+        let view = m
+            .owner
+            .call(
+                "table_sight_view",
+                json!({ "board": PATH, "scene": "s", "token": "t-ana" }),
+            )
+            .await;
+        assert_eq!(view_squares(&view), day, "{view}");
+        // The door opened: the orc, past her range, comes through it.
+        assert!(door(&mut m, true).await.get("ok").is_some());
+        let h = hear(&mut m.ana, 600, &["zqwall", "\"segments\""]).await;
+        ana.take(&h);
+        assert!(ana.element("t-orc").is_some(), "through the open door");
+        assert!(in_sight(&ana) > day);
     });
 }

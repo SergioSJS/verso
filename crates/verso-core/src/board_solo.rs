@@ -281,7 +281,7 @@ fn sight_of<'a>(sc: &VisionScene, tokens: impl Iterator<Item = &'a TokenAt>) -> 
     let mut insight = Bits::new(ra.cols, ra.rows, false);
     let lit = sc.lit(&|t| t.rect, &|_, _| None);
     for t in tokens {
-        if let Some(p) = sc.lit_sight(t, &t.rect, &|_, _| None, lit.as_ref()) {
+        if let Some(p) = sc.lit_sight(t, &t.rect, &|_, _| None, lit.as_ref().map(|l| &l.any)) {
             p.or_into(&mut insight);
         }
     }

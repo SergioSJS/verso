@@ -6,7 +6,8 @@
 // maintainer's test world was made before token vision and had no vision
 // keys; turning it on should be one click). It writes, as one step of the
 // board's history: the scene's vision at its defaults, and for the party's
-// tokens with no vision yet a range of 12 cells in the grid's units, the
+// tokens with no vision yet a darkvision of 12 cells in the grid's units
+// (decided 2026-11-21: in light a token sees its whole line of sight), the
 // party marked (`solo.ts`). Undo takes it all back.
 
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
@@ -18,7 +19,7 @@ import { withToken } from "./token";
 import { DEFAULT_VISION, withVision } from "./vision";
 
 /** Turn token vision on for the scene `id` (its frame's box `box`): the
- *  names of the tokens given sight, and the range given (null: none). */
+ *  names of the tokens given sight, and the darkvision given (null: none). */
 export function turnVisionOn(api: ExcalidrawImperativeAPI, id: string, box: Box, lang: string): { names: string[]; range: number | null; unit: string } | null {
   const els = api.getSceneElements() as unknown as El[];
   const frame = els.find((e) => e.id === id);

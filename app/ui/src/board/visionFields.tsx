@@ -5,36 +5,36 @@
 // Token vision's fields (ADR 0121 item 10, T12), the game master's: in a
 // scene's settings the switch, who shares sight (with the question that
 // says who gains what before the scope changes), live or on drop, and the
-// ghosts; in a token's dialog whether it gives sight, its range, angle and
-// facing, and who sees through it (decided 2026-11-18: the note's editors,
-// every player, chosen players, the game master alone). Every field a real
-// control with its label, for the keyboard and a screen reader.
+// ghosts; in a token's dialog whether it gives sight, its darkvision, angle
+// and facing, and who sees through it (decided 2026-11-18: the note's
+// editors, every player, chosen players, the game master alone). The range
+// is no longer offered (decided 2026-11-21, ADR 0121 item 11: one field,
+// darkvision); an old one the file holds is kept and said. Every field a
+// real control with its label, for the keyboard and a screen reader.
 
 import { type JSX, useState } from "react";
-import type { Grid } from "./scene";
+import { darkvisionOf, withDarkvision } from "./lights";
 import type { Token } from "./token";
-import { type SceneVision, type Scope, type TokenVision, DEFAULT_VISION, SCOPES, fieldNumber, heavy, tokenVisionOf, withTokenVision } from "./vision";
+import { type SceneVision, type Scope, DEFAULT_VISION, SCOPES, fieldNumber, heavy, tokenVisionOf, withTokenCone } from "./vision";
 import { type VisionStrings } from "./visionStrings";
-import { type Who, WHO_KINDS, chosenOf, onRange, sightOn, toggled, whoOf, withSight, withWho } from "./visionWho";
+import { type Who, WHO_KINDS, chosenOf, sightOn, toggled, whoOf, withSight, withWho } from "./visionWho";
 
 export type SceneVisionProps = {
   vs: VisionStrings;
   value: SceneVision | null;
   onChange: (v: SceneVision | null) => void;
-  /** The scene's map is a picture (vision, as fog, needs one). */
-  hasMap: boolean;
 };
 
-export function SceneVisionFields({ vs, value, onChange, hasMap }: SceneVisionProps): JSX.Element {
+export function SceneVisionFields({ vs, value, onChange }: SceneVisionProps): JSX.Element {
   const v = value ?? DEFAULT_VISION;
   const set = (to: Partial<SceneVision>): void => onChange({ ...v, ...to });
   return (
     <fieldset className="board-scene-look" data-testid="board-scene-vision">
       <label className="board-scene-check">
-        <input type="checkbox" checked={value !== null} disabled={!hasMap && value === null} onChange={(e) => onChange(e.target.checked ? { ...DEFAULT_VISION } : null)} aria-describedby="scene-vision-hint" data-testid="board-scene-vision-on" /> {vs.vision}
+        <input type="checkbox" checked={value !== null} onChange={(e) => onChange(e.target.checked ? { ...DEFAULT_VISION } : null)} aria-describedby="scene-vision-hint" data-testid="board-scene-vision-on" /> {vs.vision}
       </label>
       <small className="board-scene-hint" id="scene-vision-hint">
-        {hasMap ? vs.visionHint : vs.needsMap}
+        {vs.visionHint}
       </small>
       {value !== null && (
         <>
@@ -92,31 +92,28 @@ export type TokenVisionProps = {
   unit: string;
   /** The walls of the token's scene, for the heavy note. */
   walls: number;
-  /** The scene's grid, for the range a token is given when turned on. */
-  grid: Pick<Grid, "size" | "distance"> | null;
   /** The table's players, for "Chosen players" (none outside a table). */
   players: readonly { id: string; name: string }[];
 };
 
-/** A token's sight (the game master's): on or off, its range, angle and
- *  facing (an empty range is unlimited), and who sees through it. */
-export function TokenVisionFields({ vs, token, onChange, unit, walls, grid, players }: TokenVisionProps): JSX.Element {
+/** A token's sight (the game master's): on or off, its darkvision, angle
+ *  and facing, and who sees through it. */
+export function TokenVisionFields({ vs, token, onChange, unit, walls, players }: TokenVisionProps): JSX.Element {
   const on = sightOn(token);
   const who = whoOf(token);
-  const start = onRange(grid);
   return (
     <fieldset className="board-scene-look" data-testid="board-token-vision">
       <legend>{vs.tokenVision}</legend>
       <small className="board-token-hint">{vs.tokenVisionHint}</small>
       <label className="board-scene-check">
-        <input type="checkbox" checked={on} onChange={(e) => onChange(withSight(token, e.target.checked, start))} aria-describedby="token-vision-on-hint" data-testid="board-token-vision-on" /> {vs.sees}
+        <input type="checkbox" checked={on} onChange={(e) => onChange(withSight(token, e.target.checked))} aria-describedby="token-vision-on-hint" data-testid="board-token-vision-on" /> {vs.sees}
       </label>
       <small className="board-scene-hint" id="token-vision-on-hint">
-        {vs.seesHint(`${start} ${unit || vs.unitsNone}`)}
+        {vs.seesHint}
       </small>
       {on && (
         <>
-          <TokenReach key={String(on)} vs={vs} value={tokenVisionOf(token)} onChange={(v) => onChange(withWho(withTokenVision(token, v), who))} unit={unit} walls={walls} />
+          <TokenSight key={String(on)} vs={vs} token={token} onChange={onChange} unit={unit} walls={walls} />
           <fieldset className="board-scene-look" data-testid="board-token-vision-who">
             <legend>{vs.who}</legend>
             <small className="board-token-hint">{vs.whoHint}</small>
@@ -155,46 +152,45 @@ export function TokenVisionFields({ vs, token, onChange, unit, walls, grid, play
   );
 }
 
-/** A token's range, angle and facing: empty range is unlimited. */
-function TokenReach({ vs, value, onChange, unit, walls }: { vs: VisionStrings; value: TokenVision; onChange: (v: TokenVision) => void; unit: string; walls: number }): JSX.Element {
-  const [range, setRange] = useState(value.range === null ? "" : String(value.range));
+/** A token's darkvision (empty: none), angle and facing; an old range the
+ *  file holds kept as it is, and said. */
+function TokenSight({ vs, token, onChange, unit, walls }: { vs: VisionStrings; token: Token; onChange: (t: Token) => void; unit: string; walls: number }): JSX.Element {
+  const value = tokenVisionOf(token);
+  const dv = darkvisionOf(token);
+  const [dark, setDark] = useState(dv === null ? "" : String(dv));
   const [angle, setAngle] = useState(String(value.angle));
   const [facing, setFacing] = useState(String(value.facing));
-  const take = (r: string, a: string, f: string): void => {
-    const rn = fieldNumber(r);
+  const cone = (a: string, f: string): void => {
     const an = fieldNumber(a);
     const fn = fieldNumber(f);
-    onChange({
-      range: rn === "bad" || rn === null ? null : Math.max(0, rn),
-      angle: an === "bad" || an === null ? 360 : Math.max(0, Math.min(360, an)),
-      facing: fn === "bad" || fn === null ? 0 : ((fn % 360) + 360) % 360,
-    });
+    onChange(withTokenCone(token, an === "bad" || an === null ? 360 : Math.max(0, Math.min(360, an)), fn === "bad" || fn === null ? 0 : ((fn % 360) + 360) % 360));
   };
+  const takeDark = (d: string): void => {
+    const n = fieldNumber(d);
+    onChange(withDarkvision(token, n === "bad" || n === null || n <= 0 ? null : n));
+  };
+  const u = unit || vs.unitsNone;
   return (
     <>
-      <label className="board-scene-field" htmlFor="token-vision-range">
-        <span>{vs.range(unit || vs.unitsNone)}</span>
-        <input
-          id="token-vision-range"
-          type="text"
-          inputMode="decimal"
-          placeholder={vs.unlimited}
-          value={range}
-          onChange={(e) => (setRange(e.target.value), take(e.target.value, angle, facing))}
-          aria-describedby="token-vision-range-hint"
-          data-testid="board-token-vision-range"
-        />
-        <small id="token-vision-range-hint">{vs.rangeHint}</small>
+      <label className="board-scene-field" htmlFor="token-darkvision">
+        <span>{vs.darkvision(u)}</span>
+        <input id="token-darkvision" type="text" inputMode="decimal" placeholder={vs.darkvisionNone} value={dark} onChange={(e) => (setDark(e.target.value), takeDark(e.target.value))} aria-describedby="token-darkvision-hint" data-testid="board-token-darkvision" />
+        <small id="token-darkvision-hint">{vs.darkvisionHint}</small>
       </label>
+      {value.range !== null && value.range > 0 && (
+        <p className="board-token-hint" role="note" data-testid="board-token-vision-old-range">
+          {vs.oldRange(`${String(value.range)} ${u}`)}
+        </p>
+      )}
       <div className="board-scene-pair">
         <label className="board-scene-field" htmlFor="token-vision-angle">
           <span>{vs.angle}</span>
-          <input id="token-vision-angle" type="number" inputMode="numeric" min={0} max={360} step={1} value={angle} onChange={(e) => (setAngle(e.target.value), take(range, e.target.value, facing))} data-testid="board-token-vision-angle" />
+          <input id="token-vision-angle" type="number" inputMode="numeric" min={0} max={360} step={1} value={angle} onChange={(e) => (setAngle(e.target.value), cone(e.target.value, facing))} data-testid="board-token-vision-angle" />
           <small>{vs.angleHint}</small>
         </label>
         <label className="board-scene-field" htmlFor="token-vision-facing">
           <span>{vs.facing}</span>
-          <input id="token-vision-facing" type="number" inputMode="numeric" min={0} max={359} step={1} value={facing} onChange={(e) => (setFacing(e.target.value), take(range, angle, e.target.value))} data-testid="board-token-vision-facing" />
+          <input id="token-vision-facing" type="number" inputMode="numeric" min={0} max={359} step={1} value={facing} onChange={(e) => (setFacing(e.target.value), cone(angle, e.target.value))} data-testid="board-token-vision-facing" />
           <small>{vs.facingHint}</small>
         </label>
       </div>

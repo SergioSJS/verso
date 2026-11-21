@@ -588,6 +588,15 @@ function keptWalls(rect: Rect, origin: [number, number], scene: unknown): SightW
  *  still be the players' (the last bit of a float on an edge). */
 const slackOf = (count: number): number => Math.max(2, Math.floor(count / 200));
 
+/** Whether a scene's light lets a token see its whole line of sight, no
+ *  range (`verso.scene.light` absent, `daylight` or `dim`; the core's
+ *  `lit_sight`, the maintainer's daylight rule of 2026-11-21: by day only a
+ *  wall hides). In the dark a token's range still bounds what is unlit. */
+export function seesByDay(scene: unknown): boolean {
+  const l = isRecord(scene) ? scene["light"] : undefined;
+  return l === undefined || l === null || l === "daylight" || l === "dim";
+}
+
 /** The players' sight of a scene drawn smooth: each token's sight swept as
  *  the core sweeps it; a token whose squares lie in the served sight is the
  *  players' and its shape kept; the served squares no kept shape holds are
@@ -608,9 +617,11 @@ export function outlineOf(i: OutlineIn): Outline {
   const covers = new Uint8Array(total);
   const regions: Region[] = [];
   const tokens: string[] = [];
+  const day = seesByDay(i.scene);
   for (const t of i.tokens) {
-    const v = reachOf(t.has, t.vision, scale);
-    if (!v || v.angle <= 0) continue;
+    const r = reachOf(t.has, t.vision, scale);
+    if (!r || r.angle <= 0) continue;
+    const v = day ? { ...r, range: null } : r;
     const ox = (t.rect[0] + t.rect[2]) / 2;
     const oy = (t.rect[1] + t.rect[3]) / 2;
     const key = `${ox},${oy},${v.range},${v.angle},${v.facing}|${opened}|${rk}`;

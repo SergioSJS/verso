@@ -12,7 +12,7 @@
 
 const pt = {
   annotate: "Jogadores podem anotar aqui",
-  annotateHint: "Desenhos, textos e cartões de notas que os jogadores põem dentro da cena, também quem só vê o quadro. Qualquer jogador muda ou apaga o que os jogadores puseram; o que é seu fica só seu. Desligado, só você muda algo na cena.",
+  annotateHint: "Desenhos, textos e cartões de notas que os jogadores põem dentro da cena, também quem só vê o quadro. Um jogador que edita o quadro muda ou apaga o que os jogadores puseram; quem só vê, só o que pôs; o que é seu fica só seu. Desligado, só você muda algo na cena.",
   clear: (n: number) => (n === 1 ? "Limpar 1 anotação dos jogadores" : `Limpar ${n} anotações dos jogadores`),
   clearNone: "Os jogadores não anotaram nada nesta cena",
   clearTitle: "Apaga da cena o que os jogadores desenharam, escreveram ou puseram nela; o que é seu fica",
@@ -23,6 +23,7 @@ const pt = {
   notPlayers: "Dentro da cena os jogadores mudam só o que os jogadores puseram.",
   outside: "Você só vê este quadro: fora de uma cena onde os jogadores podem anotar, você não muda nada.",
   heldWords: "Este cartão tem palavras que você não vê: você o move, as palavras ficam.",
+  onlyOwn: "Você só vê este quadro: muda ou apaga só o que você pôs.",
   notAnAnnotation: "Dentro da cena os jogadores põem só desenhos, textos e cartões de notas.",
   inside: "Dentro desta cena só o mestre muda algo agora.",
   outsideSight: "Você só pode desenhar onde enxerga: o que saía da sua visão foi descartado.",
@@ -30,7 +31,7 @@ const pt = {
 
 const en: typeof pt = {
   annotate: "Players may annotate here",
-  annotateHint: "Drawings, text and note cards the players put inside the scene, those who only see the board too. Any player changes or deletes what the players put; what is yours stays yours. Off, only you change anything in the scene.",
+  annotateHint: "Drawings, text and note cards the players put inside the scene, those who only see the board too. A player who edits the board changes or deletes what the players put; one who only sees it, only what she put; what is yours stays yours. Off, only you change anything in the scene.",
   clear: (n) => (n === 1 ? "Clear 1 of the players' annotations" : `Clear the players' ${n} annotations`),
   clearNone: "The players have annotated nothing in this scene",
   clearTitle: "Deletes from the scene what the players drew, wrote or put in it; what is yours stays",
@@ -41,6 +42,7 @@ const en: typeof pt = {
   notPlayers: "Inside the scene players change only what players put there.",
   outside: "You only see this board: outside a scene where players may annotate, you change nothing.",
   heldWords: "This card holds words you are not shown: you move it, its words stay.",
+  onlyOwn: "You only see this board: you change or delete only what you put there.",
   notAnAnnotation: "Inside the scene players put only drawings, text and note cards.",
   inside: "Inside this scene only the game master changes anything now.",
   outsideSight: "You can only draw where you can see: what reached outside your sight was dropped.",
@@ -60,6 +62,8 @@ export function refusedInsideLine(why: string, lang: string): string | null {
   if (why.startsWith("not the players'") || why.startsWith("not yours")) return s.notPlayers;
   if (why.startsWith("you only see this board")) return s.outside;
   if (why.startsWith("a text card holds words")) return s.heldWords;
+  // One who only sees the board: only her own (2026-11-21).
+  if (why.startsWith("only your own")) return s.onlyOwn;
   if (why.startsWith("not an annotation")) return s.notAnAnnotation;
   if (why.startsWith("inside a scene")) return s.inside;
   // Into the fog or out of her sight (2026-11-18): only what her view

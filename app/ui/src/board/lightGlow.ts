@@ -1,0 +1,277 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// How the light looks (ADR 0121 item 11, the maintainer's B, C and D of
+// 2026-11-20), drawn on a canvas of its own under the grid's (so a flicker
+// paints this canvas alone):
+//
+// - **the darkness** over a dim or dark scene: a player's a little in
+//   Penumbra and a lot in Escuro; the game master's translucent, so he
+//   still sees everything (`DARKNESS`). It eases to a new level in about a
+//   second (E), for everyone, each window easing its own;
+// - **the glow** of each light lifts the darkness where it lights — the
+//   map shown clearly — and warms it in its colour, a bright core fading
+//   to its dim radius. For him each light is a radial picture clipped to
+//   its polygon among the walls that stop light (`lightSweep.ts`); for a
+//   player it is the picture of the squares she is served (`verso.scene.
+//   glow`: lit, and within a bright core), its falloff made from the
+//   distances to their edges, so nothing of a light — its place, radius,
+//   colour or what lies behind a wall — is drawn that she was not served;
+// - **the flicker** (D): a light marked to flicker (*Tremula*) wavers by a
+//   few percent in strength and reach; a player's served glow wavers as one
+//   when it says so (`waver`). A few frames a second of compositing, no
+//   geometry: only the pictures already made are drawn again.
+//
+// Light: every picture is made once per change (a light's by its key, a
+// player's by the squares served) at a small size and scaled; a frame is a
+// fill and a few `drawImage`s per scene.
+
+import type { Box } from "./scene";
+import type { ViewNow } from "./sceneDraw";
+
+/** How dark a scene is drawn, by its gloom (0 day, 1 dim, 2 dark): a
+ *  player's, and the game master's (translucent: he sees all). */
+export const DARKNESS = { player: [0, 0.42, 0.86], gm: [0, 0.2, 0.46] } as const;
+/** The darkness's colour: a night blue, near black. */
+const NIGHT = [6, 8, 22] as const;
+/** How much of the darkness her sight lifts where it holds no light (what
+ *  her darkvision shows, and her own token). */
+export const SIGHT_LIFT = 0.5;
+/** How much a light lifts the darkness at its core (the map shown clearly),
+ *  and how strongly it warms the map in its colour. */
+const LIFT = 1;
+const TINT = 0.3;
+/** A light with no colour is warm: a torch's. */
+export const WARM = "#ffad4d";
+/** How long a new level takes to settle (E), in milliseconds. */
+export const FADE_MS = 1000;
+/** The flicker's frames a second, and its strength (a few percent). */
+export const FLICKER_FPS = 12;
+const WAVER = 0.07;
+
+/** A light as the game master is drawn it: its place and radii in board
+ *  units, its colour and flicker, its polygon (x, y pairs; empty: none). */
+export type GmLight = { id: string; x: number; y: number; r: number; bright: number; color: string | null; flicker: boolean; poly: readonly number[] };
+
+/** A player's served glow of a scene, decoded: its squares' picture. */
+export type PlayerGlow = { image: HTMLCanvasElement; step: number; waver: boolean };
+
+/** A scene as the light is drawn over it. */
+export type LitScene = {
+  id: string;
+  box: Box;
+  /** 0 daylight, 1 dim, 2 dark. */
+  gloom: number;
+  /** His (translucent darkness, every light) or hers (her served glow). */
+  gm: boolean;
+  lights: readonly GmLight[];
+  glow: PlayerGlow | null;
+  /** Her sight's picture (squares in sight), lifting the darkness a part. */
+  sight: { image: HTMLCanvasElement; step: number } | null;
+  /** Her own tokens' boxes: never drawn dark. */
+  own: readonly Box[];
+};
+
+const hex = (c: string): [number, number, number] => {
+  const n = Number.parseInt(c.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+const canvas = (w: number, h: number): HTMLCanvasElement | null => {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, w);
+  c.height = Math.max(1, h);
+  return c;
+};
+
+/** The longest side of a light's picture, in pixels: it is scaled up. */
+const SPRITE = 256;
+
+/** A light's picture: its colour fading from its core to its reach,
+ *  clipped to its polygon; null when it lights nothing. */
+export function lightSprite(l: GmLight): HTMLCanvasElement | null {
+  if (!(l.r > 0) || l.poly.length < 6) return null;
+  const side = Math.max(16, Math.min(SPRITE, Math.ceil(l.r / 2)));
+  const c = canvas(side, side);
+  const g = c?.getContext("2d");
+  if (!c || !g) return null;
+  const k = side / (2 * l.r);
+  g.setTransform(k, 0, 0, k, side / 2 - l.x * k, side / 2 - l.y * k);
+  g.beginPath();
+  g.moveTo(l.poly[0]!, l.poly[1]!);
+  for (let i = 2; i < l.poly.length; i += 2) g.lineTo(l.poly[i]!, l.poly[i + 1]!);
+  g.closePath();
+  g.clip();
+  const [r, gr, b] = hex(l.color ?? WARM);
+  const core = Math.max(0, Math.min(0.9, l.bright / l.r));
+  const grad = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
+  grad.addColorStop(0, `rgba(${r},${gr},${b},1)`);
+  if (core > 0) grad.addColorStop(core, `rgba(${r},${gr},${b},0.88)`);
+  grad.addColorStop(core + (1 - core) * 0.55, `rgba(${r},${gr},${b},0.4)`);
+  grad.addColorStop(1, `rgba(${r},${gr},${b},0)`);
+  g.fillStyle = grad;
+  g.fillRect(l.x - l.r, l.y - l.r, 2 * l.r, 2 * l.r);
+  return c;
+}
+
+/** Each square's distance in squares to the nearest square not `on`
+ *  (chamfer 1–√2, two passes; past the border counts as `on`): the
+ *  glow's falloff from its edges. */
+export function distances(on: Uint8Array, cols: number, rows: number): Float32Array {
+  const d = new Float32Array(on.length);
+  const far = cols + rows;
+  for (let i = 0; i < on.length; i++) d[i] = on[i] ? far : 0;
+  const D = Math.SQRT2;
+  // Past the scene's border is no edge (a glow does not fade there).
+  const at = (c: number, r: number): number => (c < 0 || r < 0 || c >= cols || r >= rows ? far : d[r * cols + c]!);
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      if (!d[i]) continue;
+      d[i] = Math.min(d[i]!, at(c - 1, r) + 1, at(c, r - 1) + 1, at(c - 1, r - 1) + D, at(c + 1, r - 1) + D);
+    }
+  for (let r = rows - 1; r >= 0; r--)
+    for (let c = cols - 1; c >= 0; c--) {
+      const i = r * cols + c;
+      if (!d[i]) continue;
+      d[i] = Math.min(d[i]!, at(c + 1, r) + 1, at(c, r + 1) + 1, at(c + 1, r + 1) + D, at(c - 1, r + 1) + D);
+    }
+  return d;
+}
+
+/** How far into a glow with no core its strength rises, in squares. */
+const RAMP = 6;
+
+/** A player's glow's strength per square (0–255): the core strong, the
+ *  rest of what is lit fading from the core's edge to the lit edge, a
+ *  glow with no core rising from its edge — made from the squares alone. */
+export function glowAlpha(lit: Uint8Array, core: Uint8Array | null, cols: number, rows: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(lit.length);
+  const toDark = distances(lit, cols, rows);
+  let notCore: Float32Array | null = null;
+  if (core && core.some((v) => v)) {
+    const off = new Uint8Array(core.length);
+    for (let i = 0; i < core.length; i++) off[i] = core[i] ? 0 : 1;
+    notCore = distances(off, cols, rows);
+  }
+  for (let i = 0; i < lit.length; i++) {
+    if (!lit[i]) continue;
+    if (core && core[i]) {
+      out[i] = 255;
+      continue;
+    }
+    const e = toDark[i]!;
+    if (notCore) {
+      const c = notCore[i]!;
+      out[i] = Math.round(255 * (0.15 + 0.7 * (e / (e + c))));
+    } else out[i] = Math.round(255 * Math.min(0.6, (0.15 + 0.45 * Math.min(1, e / RAMP))));
+  }
+  return out;
+}
+
+/** A picture of `alpha` per square in `color`, one pixel a square (drawn
+ *  scaled, smoothly). */
+export function alphaImage(alpha: Uint8ClampedArray, cols: number, rows: number, color: string = WARM): HTMLCanvasElement | null {
+  const c = canvas(cols, rows);
+  const g = c?.getContext("2d");
+  if (!c || !g) return null;
+  const [r, gr, b] = hex(color);
+  const data = new Uint8ClampedArray(cols * rows * 4);
+  for (let i = 0; i < alpha.length; i++) {
+    data[i * 4] = r;
+    data[i * 4 + 1] = gr;
+    data[i * 4 + 2] = b;
+    data[i * 4 + 3] = alpha[i]!;
+  }
+  g.putImageData(new ImageData(data, cols, rows), 0, 0);
+  return c;
+}
+
+/** The flicker's factor at `t` seconds for a light of phase `p`: about 1,
+ *  within a few percent; 1 when still. */
+export function wavered(t: number, p: number): number {
+  const s = Math.sin(2 * Math.PI * 1.3 * t + p) * 0.5 + Math.sin(2 * Math.PI * 3.7 * t + 2.3 * p) * 0.33 + Math.sin(2 * Math.PI * 7.9 * t + 0.7 * p) * 0.17;
+  return 1 + WAVER * s;
+}
+
+/** A light's phase from its id, so two torches do not waver together. */
+export function phaseOf(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 6283) / 1000;
+}
+
+/** Everything drawn this frame: the scenes, each one's darkness now (the
+ *  fade's value), the time for the flicker (null: still). How long it
+ *  took, in milliseconds. */
+export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitScene[], dark: (s: LitScene) => number, sprite: (l: GmLight) => HTMLCanvasElement | null, v: ViewNow, dpr: number, t: number | null): number {
+  const t0 = performance.now();
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const z = v.zoom * dpr;
+  const X = (x: number): number => (x + v.scrollX) * z;
+  const Y = (y: number): number => (y + v.scrollY) * z;
+  for (const s of scenes) {
+    const a = dark(s);
+    const bx = X(s.box.x);
+    const by = Y(s.box.y);
+    const bw = s.box.width * z;
+    const bh = s.box.height * z;
+    if (a <= 0.001 || bx > W || by > H || bx + bw < 0 || by + bh < 0) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bx, by, bw, bh);
+    ctx.clip();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgba(${NIGHT[0]},${NIGHT[1]},${NIGHT[2]},${a})`;
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "medium";
+    // The darkness lifted: her sight a part, her own tokens, every glow.
+    ctx.globalCompositeOperation = "destination-out";
+    if (s.sight) {
+      ctx.globalAlpha = SIGHT_LIFT;
+      ctx.drawImage(s.sight.image, bx, by, s.sight.image.width * s.sight.step * z, s.sight.image.height * s.sight.step * z);
+    }
+    if (s.own.length > 0) {
+      ctx.globalAlpha = SIGHT_LIFT;
+      for (const o of s.own) ctx.fillRect(X(o.x), Y(o.y), o.width * z, o.height * z);
+    }
+    const glows = (draw: (img: CanvasImageSource, x: number, y: number, w: number, h: number) => void, k: number): void => {
+      for (const l of s.lights) {
+        const img = sprite(l);
+        if (!img) continue;
+        const f = t !== null && l.flicker ? wavered(t, phaseOf(l.id)) : 1;
+        const r = l.r * (1 + (f - 1) * 0.5) * z;
+        const cx = X(l.x);
+        const cy = Y(l.y);
+        if (cx + r < 0 || cy + r < 0 || cx - r > W || cy - r > H) continue;
+        ctx.globalAlpha = Math.min(1, k * f);
+        draw(img, cx - r, cy - r, 2 * r, 2 * r);
+      }
+      if (s.glow) {
+        const f = t !== null && s.glow.waver ? wavered(t, 0) : 1;
+        ctx.globalAlpha = Math.min(1, k * f);
+        const g = s.glow.image;
+        draw(g, bx, by, g.width * s.glow.step * z, g.height * s.glow.step * z);
+      }
+    };
+    const put = (img: CanvasImageSource, x: number, y: number, w: number, h: number): void => ctx.drawImage(img, x, y, w, h);
+    glows(put, LIFT);
+    // Warmed in the light's colour over the map.
+    ctx.globalCompositeOperation = "source-over";
+    glows(put, TINT);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  return performance.now() - t0;
+}
+
+/** Whether anything drawn flickers now. */
+export const flickers = (scenes: readonly LitScene[]): boolean => scenes.some((s) => s.gloom > 0 && (s.glow?.waver === true || s.lights.some((l) => l.flicker)));

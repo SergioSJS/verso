@@ -104,7 +104,7 @@ Enquanto toca, a aba Música do mestre diz quem não ouve. Para liberar de uma v
 
 ## O som da cena e das fontes
 
-Além da música, **cada cena do board tem o seu som** (a taverna, o vento) e pode ter **fontes de som** postas no mapa, ouvidas só de perto. É o modo **Som** do trilho do board (veja [[20 - Board e Relações]]): cada janela ouve o som da cena em que está, e a música da mesa continua tocando por cima. Na aba **Música**, o controle **Ambiente** é o volume de cada pessoa só para o som das cenas e das fontes (aparece enquanto algo disso toca); **Silenciar** e **Seguir a mesa** valem para ele também. Valem para esse som os mesmos formatos e o mesmo primeiro toque abaixo.
+Além da música, **cada cena do board tem o seu som** (a taverna, o vento) e pode ter **fontes de som** postas no mapa, ouvidas só de perto. É o modo **Som** do trilho do board (veja [[20 - Board e Relações]]): cada janela ouve o som da cena em que está, e a música da mesa continua tocando por cima. Na aba **Música**, o controle **Ambiente** é o volume de cada pessoa só para o som das cenas e das fontes (aparece enquanto algo disso toca); **Silenciar** e **Seguir a mesa** valem para ele também. Além dos arquivos da pasta, o som de uma cena pode ser um dos **54 sons do Verso** (ambientes que repetem e efeitos que tocam uma vez, em domínio público). Valem para esse som os mesmos formatos e o mesmo primeiro toque abaixo.
 
 ---
 

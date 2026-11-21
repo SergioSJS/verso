@@ -3816,16 +3816,31 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     - **Darkness and time of day**: per scene a light level the game master
       sets (`verso.scene.light`: daylight, dim, dark, or a time of day).
     - **Darkvision and other senses**: per token a range within which
-      darkness does not hide (`vision.darkvision`).
-    - **What a player sees**: their sight (item 10) narrowed to what is lit
-      or within their token's darkvision, computed on the server by the same
-      pure function in `verso-core` (Q5).
+      darkness does not hide (`vision.darkvision`). **DECIDED 2026-11-21
+      by the maintainer: one field, darkvision** — the token's dialog
+      offers *Visão no escuro* / *Darkvision* in its Vision section in place
+      of the range, and no range (*As built (one field)*).
+    - **What a player sees**: ~~their sight (item 10) narrowed to what is
+      lit or within their token's darkvision~~ — **replaced, DECIDED
+      2026-11-20 by the maintainer (A)**: *the only thing that hides a lit
+      place is a wall*, and only in a scene with character vision; a light
+      shows what it lights to a token that has it in line of sight, **even
+      beyond that token's own range** (a torch-lit room seen down a
+      corridor, as Foundry); an unlit place is seen only within darkvision;
+      in a scene without character vision lighting is visual only
+      (darkness and glow) and hides nothing. **By day, DECIDED 2026-11-21
+      by the maintainer**: a token sees everything in its line of sight,
+      no range; only a wall hides, in a scene with character vision
+      (*As built (daylight)*). Computed on the server by the
+      same pure function in `verso-core` (Q5), the server the judge.
     - **Secrecy: lights are like walls, never served raw.** A player is
       served only the outline of what their tokens see, lit or dim, as part
       of their sight outline; never a light source's position, radius or
-      colour, a light outside their sight, another token's light or senses,
-      or the scene's darkness setting — only its effect on what they are
-      served. Rows in items 1 and 14. Said plainly (N-M7): a lit outline
+      colour, a light outside their sight, another token's light or senses
+      — only its effect on what they are served. (~~or the scene's darkness
+      setting~~: **DECIDED 2026-11-20 (B), the level is not a secret**: a
+      player is served how dark the scene is, as a number, to draw it; never
+      the level's own key or words.) Rows in items 1 and 14. Said plainly (N-M7): a lit outline
       implies its source — the arc of a light spilling through a door tells
       where the unseen light stands. Fiction allows it; whether it is
       accepted is `[OPEN]` for him, with T13. Fallback if lit sight is too
@@ -3942,28 +3957,278 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     *Chosen in the code*, `[PROPOSED]`, his to confirm: (1) the level's
     words `daylight`, `dim`, `dark`, absent daylight, an unknown word dark
     (fails closed); (2) **dim shows what daylight shows** (dim light lets
-    one see) and is drawn for nobody — serving the players a shade would
-    serve the level; (3) **time of day is not built**: he sets the level
+    one see; **DECIDED 2026-11-21 by the maintainer**: kept — in dim, as by
+    day, a token's sight has no range) ~~and is drawn for nobody — serving the players a shade would
+    serve the level~~ (the drawing **replaced by B, DECIDED 2026-11-20**:
+    Penumbra and Escuro are drawn dark for everyone; the visibility rule
+    of dim is kept); (3) **time of day is not built**: he sets the level
     (a clock mapped to the levels later, if wanted); (4) bright and dim
-    both light what they reach (the difference is drawn for him only);
+    both light what they reach (~~the difference is drawn for him only~~:
+    drawn for everyone since C, the bright core of the glow);
     `dim` is the outer radius (Foundry's convention), raised to `bright`
     when smaller; (5) a square is lit only when wholly inside a light's
     reach among the walls that stop light (N-B4's rule, as sight's); (6) a
     token's light is turned with its vision's `facing`, its darkvision has
     its vision's cone and never passes its range; (7) a light outside its
-    scene, or one it cannot read, lights nothing; (8) lighting acts only in
-    a scene with vision; (9) **no bound on lights** (the maintainer,
+    scene, or one it cannot read, lights nothing; (8) ~~lighting acts only in
+    a scene with vision~~ — **DECIDED 2026-11-20 (A)**: lighting *hides*
+    only in a scene with vision; without vision it is drawn (darkness and
+    glow) and hides nothing; (9) **no bound on lights** (the maintainer,
     2026-11-20: Verso caps neither walls nor lights; Q19's 4,000 walls,
     kept until he said otherwise, went the same day: no cap, a warning past
     10,000 — the measure above runs 20,000); (10) a new light is a torch, 4 and 8 cells in the grid's units
     (200 and 400 board units with no grid); (11) his drawing of a light's
-    radii is not cut by walls (his token view shows the true lit sight);
+    radii in the editor is not cut by walls (his token view shows the true
+    lit sight; the glow, C, is cut);
     (12) Q16 (*a lit outline implies its source*) is built as the item
     describes, still `[OPEN]` for him; (13) a Universal VTT import still
     drops its lights (T9's `[PROPOSED]`): importing them as placed lights
     is left for him to ask; (14) **Iluminação** is also a tool of the
     table's bar beside *Teleporte* (`extraTools`), which goes with that bar
     (ADR 0124 R7).
+
+    **DECIDED 2026-11-20 by the maintainer (the light's look and its
+    rule), replacing the conflicting `[PROPOSED]` items above:**
+    - **A. The visibility rule.** The only thing that hides a lit place is
+      a wall, and only when character vision is on in that scene. A light
+      reveals what is inside it to a token that has it in line of sight,
+      even beyond that token's own vision range (Foundry-like: a distant
+      torch-lit room seen down a corridor). Unlit places are seen only
+      within darkvision. In a scene without character vision lighting is
+      visual only (darkness and glow) and hides nothing. The server stays
+      the judge; the canaries stay (a player never receives a light's id,
+      radius, colour or the level's key, nor anything behind walls).
+    - **B. Real darkness on screen.** In Penumbra and Escuro the map is
+      darkened for players (Penumbra a little, Escuro a lot); the game
+      master sees a translucent darkness, so he still sees everything. The
+      old `[PROPOSED]` *dim drawn for nobody* is dropped: the level is not
+      a secret.
+    - **C. A warm glow per light**: a radial glow over the map (bright
+      core, soft falloff to the dim radius) in the light's colour, clipped
+      by the walls that stop light, so lit areas show the map clearly and
+      the darkness lifts there. For players drawn only where she sees,
+      from what the server serves her (never the light object). Good on
+      light and dark themes and on any map.
+    - **D. Torch flicker**: a subtle animated flicker of strength and
+      reach (a few %), per light (*Tremula* in the light's balloon, on for
+      new torches), cheap on a phone (a few frames a second of compositing,
+      no per-frame geometry), stopped under `prefers-reduced-motion`,
+      paused while the tab is hidden. For players it animates the glow they
+      already have; no new data.
+    - **E. Dia ↔ Noite**: a quick control in the scene chip's menu (and
+      the Iluminação sub-rail) switching Dia ↔ Escuro, Penumbra between,
+      with a smooth ~1 s transition for everyone in the scene.
+    - **Vision per scene, off by default** (the maintainer, the same day):
+      *Visão dos tokens* (`verso.scene.vision`) is per scene; on, a player
+      sees only where her own tokens see (walls block, lit places by A).
+      Off by default on every path that makes a scene. Lighting with
+      vision off is visual only (A).
+
+    **As built (A–E, 2026-11-20, branch `feat/lighting-visual`).** No
+    schema change, no contract change (no command, no binding): the served
+    board carries two new keys, so **deploy the server first** — an app
+    against an older server draws a dark scene as daylight with no glow
+    (nothing leaks: the older server serves neither key).
+    - *A, the core* (`board_light.rs`): in a dark scene a token's sight is
+      its line of sight with **no range** (walls and its cone only),
+      narrowed to the lit squares, joined with its darkvision (still never
+      past its range); with nothing lit, only the darkvision is swept.
+      ~~Daylight and dim keep T12's sight (its range still bounds it there:
+      A speaks of lit places in the dark; `[OPEN]` for him whether
+      daylight too should see past a token's range, as Foundry's global
+      light does — the build keeps T12's behaviour, which a scene never
+      set to dark shows unchanged)~~ — **DECIDED 2026-11-21 by the
+      maintainer**: *"Ver tudo, mas se tiver com visão de tokens ativo e
+      tiver uma parede, aí tampa"*: by day a token sees everything in its
+      line of sight, **no range**; only a wall hides, and only in a scene
+      whose character vision is on (off: no sight rule at all, as before).
+      See *As built (daylight, 2026-11-21)* below. Tests seen failing with the old
+      narrowing: `board_light_tests.rs`
+      (`a_lit_place_beyond_her_range_is_seen_down_the_line_of_sight`,
+      `unlit_past_her_darkvision_is_not_seen_and_lit_past_it_is`) and,
+      against a real server, `tests_board_light.rs`
+      (`a_lit_card_beyond_her_range_is_served_with_its_glow`: a token of 40
+      units' sight is served a card lit 160 units off; a lamp behind the
+      shut door gives her nothing and no glow).
+    - *What is served* (`canvas_scene.rs`, `board_sight.rs`,
+      `board_light_glow.rs`): `verso.scene.gloom`, a number (1 dim, 2
+      dark; absent by day; an unknown word dark), in place of the level's
+      `light` key (still cut); `verso.scene.glow` `{v, step, cols, rows,
+      lit, core?, waver?}` — her lit squares and those within a bright
+      core, packed as a served fog's, and whether any of them flickers —
+      cut to her sight in a scene with vision (`SceneView::with_glow`),
+      and in a scene without vision the scene's lit squares the painted
+      fog leaves her (`lit_scenes_of`, made once a round on the server,
+      `Eyes::glows`). Never a light's id, place, radius, colour, `light`,
+      `bright`, `dim` or `flicker` (canaries: `the_darkness_is_served_as_a_
+      number_never_the_level_nor_a_light`, `the_lit_squares_carry_a_bright_
+      core_and_the_flicker`, `a_scene_without_vision_draws_its_light_and_
+      hides_nothing`, and every frame of her websocket in
+      `e2e-server/board-lighting.spec.mjs`). A bright core is cut from each
+      light's reach by its whole squares inside the bright radius
+      (`within`), no second sweep.
+    - *The window* (`lightGlow.ts`, `useLightGlow.ts`, `lightSweep.ts`): a
+      canvas of its own under the grid's (`board-scene-light`), so a
+      flicker paints it alone. The darkness: a night blue at 0.42 (dim) and
+      0.86 (dark) for a player, 0.20 and 0.46 for who runs the scene; her
+      sight and her own tokens lift half of it. The glow lifts the darkness
+      (`destination-out`) and warms the map in its colour (0.3). For him
+      each light is a radial picture (at most 256 px, scaled) clipped to its
+      polygon — rays to the ends of the walls near it that stop light, the
+      doors as played, and 64 round the edge (`lightPolygon`), kept by the
+      light's place, reach and walls; for her, a picture of her served
+      squares, one pixel a square scaled smoothly, its falloff from the
+      distances to the core's and the lit edge's squares (chamfer, two
+      passes; `glowAlpha`). Flicker: three sines by a phase from the
+      light's id, ±7 % of strength and half that of reach, 12 frames a
+      second, only while something flickers, never under reduced motion
+      nor in a hidden tab. A level eases in over 1 s (smoothstep), each
+      window easing its own when the level it is served changes. *Tremula*
+      in the light's balloon and in the token's dialog (`flicker: true`,
+      off leaves the key out; a new placed or carried torch flickers). The
+      scene chip's menu: *Anoitecer* / *Amanhecer* and *Penumbra*
+      (`tableLayer.tsx`'s `sceneActs`, `useLights`' `daylight`).
+    - *Measured* (release build, Apple M3 Max, one core;
+      `tests/board_light.rs`, ignored, by hand; a move is the party of six
+      stepping a cell, one carrying a torch, the lit squares with their
+      cores, the six sights by A, her glow served):
+
+      | Scene | Walls | Lights | A move, mean (worst) | of which: lit again · sights by A · her glow served |
+      |---|---|---|---|---|
+      | typical, 4 × 4 rooms | 400 | 30 | 0.19 ms (1.2 ms) | 43 µs · 18 µs · 128 µs |
+      | large, 7 × 7 rooms | 2,000 | 60 | 0.49 ms (2.3 ms) | 88 µs · 70 µs · 332 µs |
+      | stress dungeon | 4,000 | 30 | 0.74 ms (4.6 ms) | 52 µs · 147 µs · 539 µs |
+      | stress dungeon | 4,000 | 100 | 0.71 ms (0.78 ms) | 160 µs · 7 µs · 546 µs |
+      | stress outdoor | 4,000 | 30 | 1.06 ms (8.0 ms) | 89 µs · 273 µs · 700 µs |
+      | cave | 20,000 | 60 | 5.8 ms (76 ms) | 109 µs · 5.1 ms · 569 µs |
+
+      Against T13's narrowing (19–79 µs a move) A costs what T12's sight
+      with no range costs (decided 2026-11-17: allowed, a warning to the
+      game master past 1,000 walls, `vision.ts`'s `HEAVY_WALLS`): under
+      1 ms a move at real sizes, 5.8 ms in an unsimplified cave whose first
+      sweep with no limit takes 76 ms (kept afterwards). Serving her glow
+      (two whole rasters packed, made only when her view changes) is most
+      of a move at real sizes. A frame's compositing in the window
+      (`data-light-ms`, the harness in Docker, software rendering, 30
+      flickering torches in view, `e2e/board-light-look.spec.mjs`'s
+      `@perf`): Chromium **0.2 ms** a frame (worst 0.3 ms) at 1440 × 900 and at 390 × 844; WebKit under its timer's 1 ms resolution (median 0, worst 1–5 ms across runs); at 12 frames a second, under 0.5 % of a core. The GPU's share is not in that figure: the
+      phone is a manual check.
+    - *Tests* (each seen failing before its change): Rust above; `test/
+      lights.test.mjs` (the polygon stops at a wall and a cone starts at
+      the light; her glow strong in the core and fading to the lit edge;
+      the flicker a few percent, two torches apart; *Tremula* written as
+      `true` or left out, a new torch flickering); `e2e/board-light-look.
+      spec.mjs` (painted pixels of the light's canvas at the desktop and
+      390 × 844, light and dark themes, chromium and WebKit: no darkness
+      by day, Penumbra a little and Escuro more; the lamp's glow lifts and
+      warms the darkness, fading out, the darkness whole behind the wall;
+      the flicker changes pixels over time and stops under reduced motion
+      and with *Tremula* off; Anoitecer eases in over frames);
+      `e2e-server/board-lighting.spec.mjs` (her map drawn dark, lifted at
+      the lamp she sees lit, the unlit corner dark; no light word on any
+      frame) — written, **not yet seen green**: on this branch's base the
+      web page did not start (f3d13049's static import of the toast into
+      `web.ts` crashed it before its sign-in; fixed here, e57f98a6 and
+      6f95765b, after which the window's settings still read undefined on
+      start, `loadSettings`, a fault of the base outside this step); the
+      server's side is proven by `tests_board_light.rs`. Vision per scene: every path that makes a scene leaves it
+      off (*Fazer uma cena* from a picture, with no grid, from a drawn
+      frame; Watabou's; a Universal VTT import; the demo vaults), a copy
+      (paste, ⌘D) keeps its source's (`test/sceneVisionOff.test.mjs`; no
+      path turned it on); the stale rule *vision needs a picture as the
+      map* and its string are gone (a drawn scene has vision as it has
+      fog; the switch was never disabled in practice).
+    - *Chosen in the code*, `[PROPOSED]`, his to confirm: (1) the numbers
+      of the darkness, the lift and the tint above; (2) a player's glow is
+      warm, not in each light's colour (a colour per square would be a
+      light's colour served); (3) her flicker is one for her whole glow,
+      served as one bit (`waver`) when any square of it is lit by a light
+      that flickers; (4) the level eases in each window on its own (no
+      shared clock: each window starts its second when it is served the
+      change); (5) the token view and the players' fog mode do not draw the
+      players' darkness for him (he keeps his translucent one); (6) ~~the
+      daylight question in A's build above~~ (decided 2026-11-21, below).
+
+    **As built (daylight, 2026-11-21, branch `feat/lighting-visual`).** The
+    maintainer's answer to (6). No schema change, no contract change: the
+    server judges, so **deploy the server first** — an app against an
+    older server is served the sight bounded by the range, as before
+    (nothing leaks either way: the older server serves less).
+    - *The core* (`board_light.rs`, `VisionScene::lit_sight`, the one
+      function of the server, the app-as-server and solo play): in
+      daylight a token's sight is its line of sight with **no range** —
+      the walls that stop sight and its cone only. Dim keeps showing what
+      daylight shows (T13's (2), **DECIDED 2026-11-21 by the maintainer**:
+      kept, sight with no range in dim): past the range too. Dark is rule A, unchanged. A token that sees nothing — a
+      range of 0, a vision the build cannot read (`Vision::BLIND`) — sees
+      nothing in any light `[PROPOSED]` (fails closed; rule A's unlimited
+      sweep had let a blind token see what is lit, seen failing:
+      `a_blind_token_sees_nothing_lit_in_the_dark_either`). So a token's
+      range bounds only its darkvision now, and 0 still blinds it.
+    - *Served* (`table_sight.rs`, unchanged: every sight is `lit_sight`):
+      her sight squares, her fog, the cards and tokens in it, the tiles
+      under painted fog, the game master's token view — all of them by the
+      new sight. Leak canary against a real server, `tests_board_light.rs`
+      (`by_day_she_is_served_everything_in_her_line_of_sight_and_nothing_
+      behind_a_wall`, seen failing with the old core): her token of 40
+      units' sight is served her card 160 units off in the open, by day
+      and in dim; the orc, his card and the wall's words behind the shut
+      door never; his token view the same squares; the door opened, the
+      orc comes through it. Core: `in_daylight_and_dim_she_sees_past_her_
+      range_and_never_behind_a_wall` (the doorway, the wall, her cone, a
+      blind token). The tiles' test (`tests_board_fog_tiles.rs`) bounds
+      her sight by a room of walls now, not by her range.
+    - *The window* (`sightShape.ts seesByDay`): the game master's smooth
+      outline and solo play's edge sweep a token by day or in dim with no
+      range, as the core does (in the dark its range is kept, rule A's
+      squares beyond it drawn as squares, as before); the heavy-scene note
+      (`vision.ts heavy`) shows for any range but 0 past 1,000 walls, and
+      its words and the range's hint say that by day only walls bound
+      sight (`visionStrings.ts`, both languages). Tests:
+      `test/vision.test.mjs`. The harness's solo and table sight (a disc,
+      no walls) are its own model and unchanged.
+
+    **As built (one field, darkvision, 2026-11-21, branch
+    `feat/lighting-visual`).** **DECIDED 2026-11-21 by the maintainer**
+    (asked to rename the range to *Visão no escuro*; option (a)): one field.
+    No schema change, no contract change, no change in the core or the
+    server.
+    - *The dialog* (`visionFields.tsx`): the token's **Visão** section holds
+      **Visão no escuro** / **Darkvision** (grid units, empty for none),
+      writing `vision.darkvision`, then the angle and facing; the range
+      field is no longer offered, and the Light section's own darkvision
+      field is gone (`lightFields.tsx`: the light it carries only). Blind
+      stays the switch **Este token dá visão**: off writes `range: 0`; on
+      again takes the 0 away and gives no range (it was 12 cells), so in
+      light the token sees its whole line of sight. The cone is written by
+      `vision.ts withTokenCone`, which keeps every other key as the file
+      holds it.
+    - *Files keep working*: an old `vision.range` in a file is still read by
+      the core as a cap on sight in the dark (with `vision.darkvision`, the
+      smaller of the two; 0 blinds), and nothing is rewritten on read. When
+      the dialog is applied to a token whose file holds an old range and no
+      darkvision, the range is **kept as it is** — never dropped, never
+      moved into darkvision — and the dialog says it is there (*Este token
+      tem no arquivo um alcance antigo de …*). *Chosen in the code*, as the
+      maintainer's brief said: no migration.
+    - *The quick switch* (`solo.ts quickVision`): the party's tokens with no
+      vision yet are given a darkvision of 12 cells in the grid's units
+      (none with no grid) instead of a range; its tip and message say so.
+    - *The rule checked* for a token with darkvision and no range: in the
+      dark it sees the unlit squares within its darkvision and the lit ones
+      in its line of sight without limit (core:
+      `unlit_past_her_darkvision_is_not_seen_and_lit_past_it_is`, already
+      there); by day and in dim its whole line of sight (core, new:
+      `with_darkvision_and_no_range_she_sees_her_whole_line_of_sight_by_day`);
+      served at a table, a lamp-lit card past her darkvision comes
+      (`tests_board_light.rs darkvision_shows_her_the_dark_near_her_token_only`,
+      extended).
+    - *Words* (`visionStrings.ts`, both languages): the switch's hint, the
+      darkvision's hint, the token view's *não vê nada* (it pointed at the
+      range), the quick switch's tip and message. Tests:
+      `test/visionWho.test.mjs`, `test/vision.test.mjs`,
+      `test/solo.test.mjs`; e2e (`board-token-vision`, `board-vision`,
+      `board-solo`) updated, not run on the Mac.
 
 12. **Initiative in the Table panel.** `[DECIDED 2026-11-15] Q9` — **much
     simpler than proposed** (the maintainer: *"essa parada de iniciativa ta
@@ -5471,7 +5736,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first). Built 2026-11-20: T13 (dynamic lighting: lights placed and carried, the scene's darkness, darkvision, a token's sight narrowed to what is lit on the server; item 11's "As built (T13)"; no schema change; the server first).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first). Built 2026-11-20: T13 (dynamic lighting: lights placed and carried, the scene's darkness, darkvision, a token's sight narrowed to what is lit on the server; item 11's "As built (T13)"; no schema change; the server first). Built 2026-11-20: the light's look and rule A (the maintainer's A–E: a lit place hidden only by a wall and seen past a token's range, the darkness drawn, the glow clipped by walls, the flicker, Dia ↔ Noite; vision per scene, off by default; item 11's "As built (A–E)"; no schema change; the server first). Built 2026-11-21: daylight sight (the maintainer's answer: by day a token sees its whole line of sight, no range, only walls hide; item 11's "As built (daylight)"; no schema change; the server first). Built 2026-11-21: one field, darkvision (the maintainer's (a): the token's dialog offers darkvision in place of the range, an old range kept as the file holds it; item 11's "As built (one field, darkvision)"; no schema change).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):
@@ -5494,7 +5759,7 @@ in its item; nothing here is decided until he answers):
 | 14 | ~~The import's "players do not see this picture yet" on by default or not~~ **DECIDED 2026-11-17: on by default** (the maintainer: *"sim, escondido"*); built in T9 | item 7 | T9 |
 | 15 | A teleport whose far end is paused: plain "blocked", or the move accepted without the teleport. Built meanwhile (T14, 2026-11-18), chosen in the code: plain "blocked" ("paused" would tell her a hidden point is there). **DECIDED 2026-11-18 by the maintainer**: a **shown** point whose far end's scene is paused does not teleport; the token stays where it was and the player is told *"<cena> está pausada pelo mestre"* / *"<scene> is paused by the game master"*; a **hidden** point lets the token stand on its square, no teleport and no word that reveals the point. On the server, in solo play and in the game master's window judge. **Built 2026-11-18** (item 21, "As built (the gate's fixes)") | item 21 | T14 |
 | 16 | Lit outlines implying where an unseen light stands: accepted or not (`[OPEN]`) | item 11 | T13 |
-| 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3). **2026-11-17 the maintainer**: *"pode ser interessante o jogador escrever ou desenhar pra lembrar ou arrastar uma nota pra cima, pense a respeito"* **DECIDED 2026-11-17: wanted, as proposed** (his answer *"sim"*): inside a scene a player may add drawings, text and a note's card; each keeps its author, and only the author and the game master (and a co-game-master) change or delete it; every viewer of the scene sees it; a note's card is shown to each viewer only if that viewer may read the note (title included); refused while the scene is paused; a game master's per-scene switch "Players may annotate here", on by default, and a "clear the players' annotations" action; the map, walls, tokens and the game master's items stay refused to players. **Built 2026-11-17** (item 5, "As built (T10b)"); **DECIDED 2026-11-17 (the maintainer, *"aceito sua recomendação"*): a table player who only sees the board annotates too, inside a scene whose switch is on** (the switch is the game master's grant; she only adds and changes her own); **DECIDED 2026-11-17 (the maintainer, *"os desenhos pode deixar liberado, é um saco só o dono conseguir ajustar, às vezes a pessoa até esquece que fez"*): players' annotations are free among the table's players** — any table player changes, moves or deletes any player's annotation (drawings, text, a note's card) inside a scene whose switch is on; the game master's own items, the map, walls and tokens stay refused; the pause and the switch still apply; the server's stamp now tells a player's annotation from the game master's item, not who may change it; so no "which are hers" marker is needed. **Both built 2026-11-17** (item 5, "As built (T10c)"; no marker served) | item 5 | T10b, T10c |
+| 17 | Players drawing inside a scene: wanted or not (`[OPEN]`; not granted by Q3). **2026-11-17 the maintainer**: *"pode ser interessante o jogador escrever ou desenhar pra lembrar ou arrastar uma nota pra cima, pense a respeito"* **DECIDED 2026-11-17: wanted, as proposed** (his answer *"sim"*): inside a scene a player may add drawings, text and a note's card; each keeps its author, and only the author and the game master (and a co-game-master) change or delete it; every viewer of the scene sees it; a note's card is shown to each viewer only if that viewer may read the note (title included); refused while the scene is paused; a game master's per-scene switch "Players may annotate here", on by default, and a "clear the players' annotations" action; the map, walls, tokens and the game master's items stay refused to players. **Built 2026-11-17** (item 5, "As built (T10b)"); **DECIDED 2026-11-17 (the maintainer, *"aceito sua recomendação"*): a table player who only sees the board annotates too, inside a scene whose switch is on** (the switch is the game master's grant; she only adds and changes her own); **DECIDED 2026-11-17 (the maintainer, *"os desenhos pode deixar liberado, é um saco só o dono conseguir ajustar, às vezes a pessoa até esquece que fez"*): players' annotations are free among the table's players** — any table player changes, moves or deletes any player's annotation (drawings, text, a note's card) inside a scene whose switch is on; the game master's own items, the map, walls and tokens stay refused; the pause and the switch still apply; the server's stamp now tells a player's annotation from the game master's item, not who may change it; so no "which are hers" marker is needed. **Both built 2026-11-17** (item 5, "As built (T10c)"; no marker served); **amended DECIDED 2026-11-21 (the maintainer, with ADR 0124 fork 3's reduced Desenho)**: one who only sees the board changes or deletes only her own annotations, judged on the server by the author it stamps (`board_annotate::NOT_HER_OWN`; ADR 0124, *A reader's Desenho*); who edits the board keeps the free rule | item 5 | T10b, T10c |
 | 18 | ~~**The walls' format at the cap**: a door toggle sends the whole scene node, 0.28 MB at 4,000 segments~~ **Decided 2026-11-17: (b)** — a door's open and locked state is play state kept in the server's database per table, a tiny message per toggle; the walls' geometry stays in `verso.scene.walls`, sent on release only (the maintainer, with the rule *every algorithm the lightest and fastest*: "The items", item 7) | item 7 | T8 built |
 | 19 | ~~An old board's top-level `verso.walls`: whether the editor offers to bring it into the scenes~~ **DECIDED 2026-11-17: no** — not worth the work, the app has not been announced yet (the maintainer); an old board keeps its record and its scenes show no walls | item 7 | — |
 | 20 | **The Universal VTT format has no published terms** (Arkenforge's page describes it, states no licence; no repository found): reading it from the page's field list is built (T9); ~~accepted or not~~ **DECIDED 2026-11-17: accepted** (the maintainer: *"sim"*). Still `[OPEN]`: whether `map_origin` shifts the walls (not applied; said in the dialog when it is not 0, 0) | item 7 | — |

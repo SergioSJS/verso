@@ -2146,6 +2146,9 @@ Built and tested in Docker (the harness in chromium and WebKit at the desktop an
 2. **A table across devices, the server deployed first** (A, unticked): the game master makes a scene dark and moves a torch; a player's phone and her TV show only what her token sees lit, the floor going dark as the torch leaves it.
 3. **The rail's Iluminação on the phone** (A, unticked): behind the bar's ⋯ (seven modes and ⋯ at 390 px); the balloon's number fields take the phone's decimal keyboard.
 4. **VoiceOver** (A, unticked): the level's three buttons are read with their names and pressed state; *Luz posta em Cripta.* and *Cripta: escuro.* are said.
+5. **How the light looks on real maps** (A, unticked): a dark scene of a Dungeondraft map with 20–40 lights, on the Mac's light and dark themes and on the phone: the darkness reads as night, the torches' glow warm and stopped by walls, the map clear inside it; the flicker subtle, not distracting, still with *Reduce motion* on.
+6. **The flicker's cost on the phone** (A, unticked): a dark scene with 30 flickering torches in view: no heat, no lag on a pan; a hidden tab stops it. The harness measures the frame's compositing (ADR 0121 item 11, *As built (B–E)*); the phone's GPU is the budget.
+7. **Anoitecer for everyone** (A, unticked, the server deployed first): the game master presses *Anoitecer* in the scene chip; every player's window darkens over about a second; *Amanhecer* brings the day back.
 
 ## The map lock, no fade with W A S D, a reader's Desenho, no cap on walls (ADR 0124's forks, 0121 Q19, 2026-11-20)
 
@@ -2166,6 +2169,16 @@ Built and tested in Docker (the harness in chromium and WebKit at the desktop an
 3. **The ambience and the music together** (A, unticked): the table's music plays while a scene's sound and a source are heard; **Volume da mesa**, **Seu volume** and **Ambiente** each change only their own; **Silenciar** and **Seguir a mesa** silence the ambience too.
 4. **Autoplay on a phone** (A, unticked): a phone's browser opening the table with a scene's sound already playing stays silent until a first touch, then the sound comes in at its place.
 5. **Two devices, two scenes** (A, unticked): the game master's Mac in one scene, a player's phone in another; each hears its own scene's sound; **Trazer todos aqui** moves the phone to the Mac's scene and its sound with it.
+
+### Verso's own sounds (2026-11-21)
+
+The 54 built-in sounds (`app/ui/sounds/`, `docs/reference/built-in-sounds.md`). Tested: the list, the files, the credits' hashes (`test/builtinSounds.test.mjs`), the server's ids and what it tells (`table_sound_builtin.rs`, `tests_table_ambience.rs`); the harness's e2e written, not run on the Mac. No test hears a sound:
+
+1. **The server first** (A, unticked): an older server refuses `verso:sound/<id>` as a scene's sound (*a sound file inside the folder*); deploy it before the apps.
+2. **Listening on each platform** (A, unticked): the macOS app (WKWebView), Windows (WebView2), Linux (WebKitGTK), a browser on an iPhone and on an Android phone, and a browser at a UniVerso: **Escolher som…** lists *Sons do Verso · Ambientes* and *· Efeitos* before the folder's files; an ambience (Fogueira, Chuva forte, Masmorra) plays and loops with no gap you notice at the turn; an effect (Porta abrindo, Bola de fogo) plays once, and again on **Tocar**; **Repetir** loops it. A source of Chuva leve beside a token is heard and fades as it walks away. Note any sound that clicks at its loop's turn (an MP3's padding).
+3. **Loaded on demand** (A, unticked): on a phone, open the board before any sound plays: no request for `/sounds/` in the network panel, and the offline size the page tells before keeping does not count them; play one: only that file is fetched.
+4. **The desktop app offline** (A, unticked): the Mac app with the network off, a folder of this computer, solo: a built-in sound plays (it is inside the app).
+5. **Credits** (A, unticked): Ajustes › Créditos names the sounds' authors, CC0, linking to OpenGameArt.
 
 ## The chrome gives the room back (ADR 0076's amendment, 2026-11-20)
 
