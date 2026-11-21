@@ -21,20 +21,18 @@ export type SceneVisionProps = {
   vs: VisionStrings;
   value: SceneVision | null;
   onChange: (v: SceneVision | null) => void;
-  /** The scene's map is a picture (vision, as fog, needs one). */
-  hasMap: boolean;
 };
 
-export function SceneVisionFields({ vs, value, onChange, hasMap }: SceneVisionProps): JSX.Element {
+export function SceneVisionFields({ vs, value, onChange }: SceneVisionProps): JSX.Element {
   const v = value ?? DEFAULT_VISION;
   const set = (to: Partial<SceneVision>): void => onChange({ ...v, ...to });
   return (
     <fieldset className="board-scene-look" data-testid="board-scene-vision">
       <label className="board-scene-check">
-        <input type="checkbox" checked={value !== null} disabled={!hasMap && value === null} onChange={(e) => onChange(e.target.checked ? { ...DEFAULT_VISION } : null)} aria-describedby="scene-vision-hint" data-testid="board-scene-vision-on" /> {vs.vision}
+        <input type="checkbox" checked={value !== null} onChange={(e) => onChange(e.target.checked ? { ...DEFAULT_VISION } : null)} aria-describedby="scene-vision-hint" data-testid="board-scene-vision-on" /> {vs.vision}
       </label>
       <small className="board-scene-hint" id="scene-vision-hint">
-        {hasMap ? vs.visionHint : vs.needsMap}
+        {vs.visionHint}
       </small>
       {value !== null && (
         <>

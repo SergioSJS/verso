@@ -864,7 +864,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         vision={
           sees
-            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), hasMap: true, table: host.sight?.there() === true }
+            ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true }
             : undefined
         }
         mapLock={runs && follow.lock && shown.map ? { label: mapFollowStrings(host.lang).mapLocked, hint: mapFollowStrings(host.lang).mapLockedHint, on: mapLocked(shown.scene) } : undefined}

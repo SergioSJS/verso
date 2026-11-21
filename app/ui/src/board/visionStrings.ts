@@ -23,7 +23,6 @@ const pt = {
   live: "A visão acompanha o arraste (ao vivo)",
   liveHint: "Desligado, a visão muda quando o token é solto.",
   ghosts: "Fantasmas: onde um token foi visto por último",
-  needsMap: "A visão dos tokens precisa de uma figura como mapa da cena, como a névoa.",
   // Changing the scope.
   scopeAsk: "Mudar quem compartilha a visão?",
   scopeGains: {
@@ -102,7 +101,6 @@ const en: typeof pt = {
   live: "Sight follows the drag (live)",
   liveHint: "Off, sight changes when the token is dropped.",
   ghosts: "Ghosts: where a token was last seen",
-  needsMap: "Token vision needs a picture as the scene's map, as fog does.",
   scopeAsk: "Change who shares sight?",
   scopeGains: {
     party: "Per party: every player's and every token's memory becomes the party's, shared by all.",
