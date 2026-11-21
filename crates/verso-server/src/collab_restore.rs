@@ -117,6 +117,15 @@ pub fn board_entries(
     entries_of_room(&r)
 }
 
+/// The state vector of the room of `path` (`None`: no room open): what
+/// changes with every edit it takes, cheaply read (`table_scene_seen::mark`).
+pub fn room_mark(server: &Server, key: &str, path: &str) -> Option<Vec<u8>> {
+    use yrs::updates::encoder::Encode;
+    let room = server.rooms.get(key, path)?;
+    let r = lock(&room);
+    Some(r.doc.transact().state_vector().encode_v1())
+}
+
 /// [`board_entries`] of a room already held; `None` when it is no board's.
 pub fn entries_of_room(r: &Room) -> Option<crate::board_sight::Entries> {
     use yrs::{Map, types::ToJson};

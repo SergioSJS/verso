@@ -431,3 +431,34 @@ fn a_source_of_versos_own_sound_is_heard_by_its_name() {
         );
     });
 }
+
+/// Fable 2026-11-21 server I3: a board with no source is answered nothing
+/// without being read again while it stands; the game master places a
+/// source and the next ask hears it (what was kept does not outlive the
+/// change).
+#[test]
+fn a_board_with_no_source_is_heard_as_nothing_until_one_is_placed() {
+    block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        tracks(&mut m).await;
+        at_table(&mut m.ana).await;
+        at_table(&mut m.owner).await;
+        let args = json!({ "board": PATH, "scene": "s" });
+        for _ in 0..2 {
+            let r = m.ana.ask("table_hear", args.clone()).await;
+            assert_eq!(r["ok"]["sounds"], json!([]), "{r}");
+        }
+        gm_sounds(
+            &mut m,
+            &gm,
+            json!([{ "id": "zqperto", "x": 200, "y": 200, "radius": 300, "src": TAVERN }]),
+        )
+        .await;
+        let r = m.ana.ask("table_hear", args).await;
+        assert_eq!(
+            r["ok"]["sounds"],
+            json!([{ "path": TAVERN, "gain": 0.93 }]),
+            "{r}"
+        );
+    });
+}

@@ -18,22 +18,32 @@
 //! runs the play is answered nothing: that
 //! window holds the scene whole and works its hearing out itself.
 //!
-//! Light (the standing rule): one answer is the room's elements read once,
+//! Light (the standing rule): a board with no source in any scene is
+//! answered nothing without being read while its mark stands (the folder's
+//! forgettings and its room's state vector, `table_scene_seen::mark`; Fable
+//! 2026-11-21 server I3); else one answer is the room's elements read once,
 //! a few distances and segment tests per source; paced on its own key
 //! (`hear:<client>`), as the clock is. The window asks when its place
 //! changes and every two seconds while it plays a scene at a table.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 use verso_contract::{ContractError, HeardSound, TableHeard};
+use verso_service::lock;
 
 use crate::auth::Who;
 use crate::rpc::{arg, blocking, to_value};
 use crate::state::Server;
 use crate::table_play::{At, failed, refused};
 use crate::table_sound_builtin::is_builtin as builtin;
+
+/// The boards none of whose scenes holds a source, by (key, board), with
+/// the mark they were read at (I3).
+type Soundless = HashMap<(String, String), crate::table_scene_seen::Mark>;
+static SOUNDLESS: Mutex<Option<Soundless>> = Mutex::new(None);
+const SOUNDLESS_MOST: usize = 1024;
 
 fn finite(v: Option<&Value>) -> Option<f64> {
     v?.as_f64().filter(|x| x.is_finite())
@@ -65,15 +75,46 @@ fn heard(
     if place.runs || place.master {
         return Ok(Vec::new());
     }
+    // A board none of whose scenes holds a source, as it stood when last
+    // read (its mark unchanged): nothing to hear, nothing read (I3).
+    let at = (place.key.as_str(), place.folder.as_str());
+    let mark = crate::table_scene_seen::mark(server, at, board);
+    let key = (place.key.clone(), board.to_owned());
+    if lock(&SOUNDLESS)
+        .as_ref()
+        .and_then(|m| m.get(&key))
+        .is_some_and(|m| *m == mark)
+    {
+        return Ok(Vec::new());
+    }
     let els = crate::table_fog_tiles::board_now(server, &place.key, board)?;
+    let sounding = |v: &Value| {
+        crate::table_fog_tiles::scene_value(v)
+            .is_some_and(|s| s.get(verso_core::board_sound::SOUNDS).is_some())
+    };
+    {
+        let mut kept = lock(&SOUNDLESS);
+        let map = kept.get_or_insert_with(HashMap::new);
+        if els.iter().any(|(_, v)| sounding(v)) {
+            map.remove(&key);
+        } else {
+            if map.len() >= SOUNDLESS_MOST {
+                map.clear();
+            }
+            map.insert(key, mark);
+            return Ok(Vec::new());
+        }
+    }
     let Some((_, node)) = els
         .iter()
         .find(|(id, v)| id == scene && crate::table_fog_tiles::scene_value(v).is_some())
     else {
         return Ok(Vec::new());
     };
-    // A scene she is not served is no scene to her.
-    if verso_core::board_sight::is_secret(node) {
+    // A scene she is not served is no scene to her: not only a secret one,
+    // any her sight does not hold (Fable 2026-11-21 server M1), as the
+    // ambience asks it; kept while the board stands.
+    if !crate::table_scene_seen::served_kept(server, at, &place.account, board).contains(scene) {
         return Ok(Vec::new());
     }
     let Some(value) = crate::table_fog_tiles::scene_value(node) else {
