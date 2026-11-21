@@ -94,6 +94,10 @@ test("the right-click on the empty board imports too; two imports into one board
   // The board has a scene now, so the mode rail (ADR 0124): Excalidraw's
   // right-click menu is Desenho's (Tokens mode's right button is a token's).
   await app.railMode("draw");
+  // The import slides the view to the new scene: once it is still, or the
+  // slide's last frames move the view set below (the right click landed on
+  // the scene, under the whole suite's load in WebKit).
+  await app.settledView();
 
   // Nothing selected, the pointer over nothing: left of the card.
   await app.select();
