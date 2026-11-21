@@ -2221,3 +2221,14 @@ Built with unit tests (the window's models and drawing, the core's withheld file
 4. **The weather's cost on the phone and VM 107's players** (A, unticked): strong rain, snow and mist on a scene filling the phone's screen: no lag in a pan or a token move; the battery's use over ten minutes not far from the board without weather. The board keeps a frame's cost in the weather canvas's `data-draw-ms`.
 5. **Reduce motion** (A, unticked): macOS, iOS and Windows' own setting stops the video on its first frame and the weather on its still tint, at once.
 6. **VoiceOver** (A, unticked): the scene's settings read *Clima*, *Efeito* and *Intensidade* with their choices; the scene says *Clima de “Cripta”: chuva, forte.*; the video card is read by its name.
+
+## The real-app test's fixes (2026-11-21)
+
+Built with unit tests and the server's canaries; the end-to-end specs are written, not run on the Mac. What only a device or a person shows (each A, unticked):
+
+1. **The video by the scene's address, the server deployed first**: the Mac app as the game master, a phone and the Windows app as players. A new video scene starts covered; *Revelar tudo*: the phone plays it at once, no reload; the phone's tree and its offline copy never list the video. The Windows app (a server's folder) plays it too.
+2. **The Mac app plays a video map** (I3): local and a server's folder, loops without a gap, never stuck on its first frame; a 400 MB video too.
+3. **The player's map after Trazer todos** (I2): on the phone and the browser, *Carregando o mapa…* shows a moment and the map fills without a reload.
+4. **A reader's strokes and the game master's** (I4, M4): the reader's first quick stroke saved; the game master's strokes in a fogged scene reach her live, covered and revealed.
+5. **Cursors and marks** (UX 7, UX 8): a still cursor's name fades after 2 s; one's own second device's cursor is not drawn; the target marks' initials read in the light and the dark theme, on a light and a dark map.
+6. **The empty board's menu in Tokens** (UX 6): *Colar* on the Mac app (WKWebView's clipboard), the Windows app and Chrome: what was copied in Desenho pasted where the click was; refused, the line says to use the keys.
