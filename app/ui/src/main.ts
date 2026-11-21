@@ -980,3 +980,5 @@ export { persistSoon, openNote } from "./layout/spaces";
 // the entry: an import of its own from web.ts would split the chunks and
 // run settings.ts before main.ts's first read of it.
 export { allFiles, allNotes } from "./folder";
+// The window's toast, for web.ts (its plain-HTTP notice) without an entry of its own.
+export { flash } from "./notify";

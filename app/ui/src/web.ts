@@ -220,9 +220,11 @@ async function start(): Promise<void> {
   // A computer that serves: its table can go away under the window (the
   // computer off, asleep, the link ended), said as the table offline.
   if (s.local) watchTableOffline();
-  // The window's toasts, loaded when said: a static import of ./notify
-  // brings the window's settings and folder in before the sign-in is drawn.
-  plainHttpNotice((title, sentence) => void import("./notify").then(({ flash }) => flash("info", title, sentence)));
+  // The window's toast, through the window's own module: ./notify, imported
+  // here (statically, or as an entry of its own), takes the window's modules
+  // in an order where main.ts runs before settings.ts — the sign-in never
+  // drew, or the window broke on a setting not yet made (2026-11-21).
+  plainHttpNotice((title, sentence) => void import("./main").then((m) => m.flash("info", title, sentence)));
   plainHttpMark();
   // The reader's role is shown by the closed lock beside the folder's name
   // (screen/frame.ts), not by a line at the top (maintainer, 2026-10-23).
