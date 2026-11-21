@@ -26,6 +26,7 @@ type Words = {
   pickEffects: string;
   pickFolder: string;
   pickEffectDesc: string;
+  pickOnceDesc: string;
   play: (name: string) => string;
   pause: string;
   resume: string;
@@ -103,10 +104,11 @@ const pt: Words = {
   pickNone: "Esta pasta não tem arquivos de som (MP3, M4A, OGG, WAV, FLAC).",
   pickSoundTitle: "Escolher o som",
   pickOwn: "Sons do Verso",
-  pickAmbiences: "Ambientes (repetem)",
+  pickAmbiences: "Ambientes",
   pickEffects: "Efeitos (tocam uma vez)",
   pickFolder: "Arquivos de som da pasta",
   pickEffectDesc: "Toca uma vez quando o mestre toca; ligue Repetir para repetir",
+  pickOnceDesc: "Toca uma vez como som da cena; ligue Repetir para repetir",
   play: (name) => `Tocar “${name}”`,
   pause: "Pausar",
   resume: "Continuar",
@@ -183,10 +185,11 @@ const en: Words = {
   pickNone: "This folder has no sound files (MP3, M4A, OGG, WAV, FLAC).",
   pickSoundTitle: "Choose the sound",
   pickOwn: "Verso's sounds",
-  pickAmbiences: "Ambiences (they loop)",
+  pickAmbiences: "Ambiences",
   pickEffects: "Effects (they play once)",
   pickFolder: "Sound files of the folder",
   pickEffectDesc: "Plays once when the game master plays it; turn on Loop to repeat it",
+  pickOnceDesc: "Plays once as the scene's sound; turn on Loop to repeat it",
   play: (name) => `Play “${name}”`,
   pause: "Pause",
   resume: "Resume",

@@ -78,3 +78,15 @@ test("a record names one as verso:sound/<id>; anything else is a file or nothing
   assert.equal(b.isTrack("Trilha.md"), false);
   assert.ok(existsSync("src/table/sound/builtinSounds.json"));
 });
+
+test("a source is offered only the ambiences that loop; the group does not say they all loop, and one that does not says it plays once (Fable 2026-11-21 sound-web M2)", () => {
+  const once = b.BUILTIN_SOUNDS.filter((s) => s.kind === "ambience" && !s.loop).map((s) => s.id);
+  assert.ok(once.includes("tempestade") && once.includes("mar"), "the two that play once");
+  assert.deepEqual(b.builtinsFor(false), b.BUILTIN_SOUNDS, "a scene's sound: every one");
+  const source = b.builtinsFor(true);
+  assert.ok(source.length > 0 && source.every((s) => s.kind === "ambience" && s.loop), "a source: looping ambiences alone");
+  const words = readFileSync(new URL("../src/table/sound/strings.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(words, /pickAmbiences: "[^"]*(repetem|loop)/, "the group says nothing every member does not do");
+  assert.equal((words.match(/pickOnceDesc: "/g) ?? []).length, 2, "said once in both languages");
+  assert.match(readFileSync(new URL("../src/table/sound/ask.ts", import.meta.url), "utf8"), /!s\.loop \? \{ desc: st\.pickOnceDesc \}/);
+});

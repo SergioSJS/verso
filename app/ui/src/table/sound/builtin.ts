@@ -30,6 +30,14 @@ export const BUILTIN_PREFIX = "verso:sound/";
 
 const byId = new Map(BUILTIN_SOUNDS.map((s) => [s.id, s]));
 
+/** What a picker offers (Fable 2026-11-21 sound-web M2): a scene's sound
+ *  every one of them; a sound source, which loops whatever it plays, only
+ *  the ambiences that loop — a single wave or thunderclap repeated is not
+ *  one (the effects are left out for the same reason). */
+export function builtinsFor(source: boolean): readonly BuiltinSound[] {
+  return source ? BUILTIN_SOUNDS.filter((s) => s.kind === "ambience" && s.loop) : BUILTIN_SOUNDS;
+}
+
 /** The `src` that names the built-in sound `id`. */
 export function builtinSrc(id: string): string {
   return `${BUILTIN_PREFIX}${id}`;
