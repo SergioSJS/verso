@@ -4983,6 +4983,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     and the pass never trusts them to differ. Code:
     `app/ui/src/board/sceneCopy.ts` (pure, `test/sceneCopy.test.mjs`),
     `sceneCopyLayer.tsx`, `freshIds.ts`; e2e `board-scene-copy`.
+    A Watabou map imported **into an open board** (0120, "Into a board
+    that is open", 2026-11-21) is laid in by these rules: ids of its own
+    (its groups too), beside the content, each scene covered whole.
     *Defence in depth, kept* (*chosen in the code*, `[PROPOSED]`, his to
     confirm): a scene must never be pasted less covered than its original,
     whatever made the copy (an older window, another app, a cut, a bug of

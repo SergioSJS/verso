@@ -1691,6 +1691,22 @@ the folder `Campanha Fractal/` beside it ([ADR
    `watabou-import.spec.mjs`; U: `test/watabou.test.mjs`,
    `test/watabouHouse.test.mjs`, `test/watabouPicture.test.mjs`; S: `tests_board_walls.rs`,
    `crates/verso-core/tests/canvas_walls.rs`.
+10. A Watabou map into a board that is open (ADR 0120, "Into a board that
+   is open"; note 20, *Board e Relações*). Open a board
+   with a card on it; in *Desenho*, *Inserir › Importar mapa do Watabou…*:
+   the dialog says *O mapa entra no board “<nome>”, à direita do que já
+   está nele, cada cena coberta de névoa.*; import the dungeon's JSON and
+   Markdown: a folder with the note (`map:` naming the open board) and the
+   JSON, **no** new `.canvas`; the dungeon's scene appears to the right of
+   the card, selected and in view, covered by fog, its walls in the walls
+   editor, its grid on the cells; one ⌘Z takes it all away. Right-click an
+   empty part of the board: *Importar mapa do Watabou…* first in the menu;
+   import the same dungeon again: a second scene further right, its own
+   ids (`wb-scene-<tag>`), its own fog; *Revelar tudo* on one leaves the
+   other covered. A house: one covered scene per floor. On a phone (390 ×
+   844): ⋯ › Board › *Importar mapa do Watabou…*. As a player (or a reader)
+   the entry is not offered. Level: H; E: `watabou-into-board.spec.mjs`; U:
+   `test/intoBoard.test.mjs`.
 
 ## 15. Structured data as a diagram (note 16, the sample files)
 
