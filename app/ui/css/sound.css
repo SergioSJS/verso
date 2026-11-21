@@ -66,6 +66,8 @@
 .table-sound-pick h2 { margin: 0 0 .5rem; font-size: 1rem; }
 .table-sound-pick-list { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; }
 .table-sound-pick-item { display: block; width: 100%; text-align: left; padding: .45rem .6rem; }
+.table-sound-pick-group { margin: .6rem 0 .2rem; padding: 0 .6rem; font-size: .8rem; font-weight: 600; color: var(--ink-2); }
+.table-sound-pick-group:first-child { margin-top: 0; }
 /* The status bar's item while the Table and Music tabs are closed. */
 .status-sound { flex: 0 1 auto; display: inline-flex; align-items: center; gap: .3rem; min-width: 0; max-width: 14rem; padding: .1rem .4rem; font: inherit; color: var(--ink-2); }
 .status-sound[hidden] { display: none; }

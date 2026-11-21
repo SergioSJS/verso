@@ -9,10 +9,12 @@
 // look): focus inside, Escape and a click outside cancel, the safe button
 // first.
 
+import { BUILTIN_SOUNDS, builtinName, builtinSrc } from "./builtin";
 import { trackName } from "./scene";
+import { LANG } from "../../strings";
 import { st } from "./strings";
 
-type Choice<T> = { label: string; value: T; primary?: boolean; desc?: string };
+type Choice<T> = { label: string; value: T; primary?: boolean; desc?: string; group?: string };
 
 function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false): Promise<T> {
   return new Promise<T>((resolve) => {
@@ -48,7 +50,16 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
       actions.append(cancelButton);
       buttons.push(cancelButton);
     }
+    let group: string | undefined;
     for (const c of choices) {
+      if (list && c.group !== undefined && c.group !== group) {
+        group = c.group;
+        const head = document.createElement("li");
+        head.className = "table-sound-pick-group";
+        head.setAttribute("role", "presentation");
+        head.textContent = c.group;
+        actions.append(head);
+      }
       const b = document.createElement("button");
       b.type = "button";
       b.className = c.primary ? "save" : list ? "ghost table-sound-pick-item" : "ghost";
@@ -119,4 +130,21 @@ export function pickTrack(files: readonly string[]): Promise<string | null> {
     null,
     true,
   );
+}
+
+/** A scene's sound or a source's (ADR 0124 item 11): one of Verso's own
+ *  sounds — ambiences, then effects (`ambiencesOnly`: a source, which
+ *  loops, offers no effect) — or one of the folder's sound files; none. */
+export function pickSound(files: readonly string[], ambiencesOnly = false): Promise<string | null> {
+  const own = BUILTIN_SOUNDS.filter((s) => !ambiencesOnly || s.kind === "ambience");
+  const choices: Choice<string>[] = [
+    ...own.map((s) => ({
+      label: builtinName(s, LANG),
+      value: builtinSrc(s.id),
+      group: `${st.pickOwn} · ${s.kind === "ambience" ? st.pickAmbiences : st.pickEffects}`,
+      ...(s.kind === "effect" ? { desc: st.pickEffectDesc } : {}),
+    })),
+    ...files.map((f) => ({ label: trackName(f), value: f, desc: f, group: st.pickFolder })),
+  ];
+  return modal<string | null>(st.pickSoundTitle, choices, null, true);
 }

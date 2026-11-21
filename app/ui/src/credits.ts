@@ -57,6 +57,16 @@ export const CREDITS: Credit[] = [
     licence: "CC0 1.0",
   },
   {
+    id: "built-in-sounds",
+    name: "OpenGameArt · Kenney · Freesound",
+    line: {
+      pt: "Os 54 sons do Verso (Som › Som da cena: ambientes e efeitos), em domínio público (CC0 1.0), de PagDev, Ylmir, TinyWorlds, Wolfgang_, JaggedStone, Independent.nu, rubberduck, WuxiaScrub, IgnasD, Kresiek, Paul, jasinski, Kenney, artisticdude, Cough-E, Ogrebane, StarNinjas, Julien Matthey, Oiboo e Spring, do OpenGameArt (dois deles vindos do Freesound). Cada arquivo, seu autor e sua página: docs/reference/built-in-sounds.md.",
+      en: "Verso's 54 sounds (Sound › Scene sound: ambiences and effects), in the public domain (CC0 1.0), by PagDev, Ylmir, TinyWorlds, Wolfgang_, JaggedStone, Independent.nu, rubberduck, WuxiaScrub, IgnasD, Kresiek, Paul, jasinski, Kenney, artisticdude, Cough-E, Ogrebane, StarNinjas, Julien Matthey, Oiboo and Spring, from OpenGameArt (two of them from Freesound). Each file, its author and its page: docs/reference/built-in-sounds.md.",
+    },
+    link: "https://opengameart.org",
+    licence: "CC0 1.0",
+  },
+  {
     id: "rolai",
     name: "Rolai",
     line: {

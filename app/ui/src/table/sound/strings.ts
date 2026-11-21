@@ -19,6 +19,13 @@ type Words = {
   playFileDesc: string;
   pickTitle: string;
   pickNone: string;
+  /** Choosing a scene's sound: Verso's own sounds beside the folder's (ADR 0124 item 11). */
+  pickSoundTitle: string;
+  pickOwn: string;
+  pickAmbiences: string;
+  pickEffects: string;
+  pickFolder: string;
+  pickEffectDesc: string;
   play: (name: string) => string;
   pause: string;
   resume: string;
@@ -94,6 +101,12 @@ const pt: Words = {
   playFileDesc: "Escolhe um arquivo de som desta pasta para todos da mesa ouvirem.",
   pickTitle: "Arquivos de som da pasta",
   pickNone: "Esta pasta não tem arquivos de som (MP3, M4A, OGG, WAV, FLAC).",
+  pickSoundTitle: "Escolher o som",
+  pickOwn: "Sons do Verso",
+  pickAmbiences: "Ambientes (repetem)",
+  pickEffects: "Efeitos (tocam uma vez)",
+  pickFolder: "Arquivos de som da pasta",
+  pickEffectDesc: "Toca uma vez quando o mestre toca; ligue Repetir para repetir",
   play: (name) => `Tocar “${name}”`,
   pause: "Pausar",
   resume: "Continuar",
@@ -168,6 +181,12 @@ const en: Words = {
   playFileDesc: "Chooses a sound file of this folder for everyone at the table to hear.",
   pickTitle: "Sound files of the folder",
   pickNone: "This folder has no sound files (MP3, M4A, OGG, WAV, FLAC).",
+  pickSoundTitle: "Choose the sound",
+  pickOwn: "Verso's sounds",
+  pickAmbiences: "Ambiences (they loop)",
+  pickEffects: "Effects (they play once)",
+  pickFolder: "Sound files of the folder",
+  pickEffectDesc: "Plays once when the game master plays it; turn on Loop to repeat it",
   play: (name) => `Play “${name}”`,
   pause: "Pause",
   resume: "Resume",

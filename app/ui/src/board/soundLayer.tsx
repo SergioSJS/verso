@@ -31,9 +31,11 @@ import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEd
 import { Ico } from "./vttUi";
 import { sayTool, toolClosed } from "./doneLine";
 import { allFiles } from "../folder";
-import { askUnheard, pickTrack } from "../table/sound/ask";
+import { askUnheard, pickSound } from "../table/sound/ask";
 import { ambienceAt, changeAmbience, onAmbience, playAmbience, runsAmbience } from "../table/sound/ambience";
-import { isAudio, trackName } from "../table/sound/scene";
+import { isAudio } from "../table/sound/scene";
+import { builtinOf, isBuiltin, isTrack, soundLabel } from "../table/sound/builtin";
+import { LANG } from "../strings";
 import { onSound, ownSound, setOwn } from "../table/sound/run";
 
 const REACH_PX = SOUND_RADIUS + 6;
@@ -115,12 +117,14 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
     return st ? [-st.scrollX + st.width / (2 * st.zoom.value), -st.scrollY + st.height / (2 * st.zoom.value)] : [0, 0];
   };
   const unitOf = (scene: string): string => scenesRef.current.find((s) => s.id === scene)?.scene.grid?.unit ?? "";
-  const describe = (l: BoardSound): string => ss.describe(trackName(l.src), `${l.radius} ${unitOf(l.scene)}`.trim());
+  const label = (src: string): string => soundLabel(src, LANG);
+  const describe = (l: BoardSound): string => ss.describe(label(l.src), `${l.radius} ${unitOf(l.scene)}`.trim());
 
-  /** The file a new source plays: the last chosen, else asked. */
+  /** The sound a new source plays: the last chosen, else asked (a source
+   *  loops: Verso's ambiences and the folder's files, no effect). */
   const fileFor = async (): Promise<string | null> => {
-    if (lastSrc && allFiles.includes(lastSrc)) return lastSrc;
-    const p = await pickTrack(allFiles.filter(isAudio));
+    if (lastSrc && (allFiles.includes(lastSrc) || isBuiltin(lastSrc))) return lastSrc;
+    const p = await pickSound(allFiles.filter(isAudio), true);
     if (p) lastSrc = p;
     return p;
   };
@@ -300,10 +304,13 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
     edit((all) => setSound(all, id, to));
   };
   const choose = async (): Promise<void> => {
-    const p = await pickTrack(allFiles.filter(isAudio));
+    const p = await pickSound(allFiles.filter(isAudio));
     if (!p) return;
-    setRec({ src: p });
-    if (where && playing && rec) void playAmbience(where, p, { loop: rec.loop, volume: rec.volume }, askUnheard).then((e) => e && say(e));
+    // One of Verso's own: an ambience loops, an effect plays once.
+    const own = builtinOf(p);
+    setRec(own ? { src: p, loop: own.loop } : { src: p });
+    const loops = own ? own.loop : rec?.loop;
+    if (where && playing && rec && loops !== undefined) void playAmbience(where, p, { loop: loops, volume: rec.volume }, askUnheard).then((e) => e && say(e));
   };
   const toggle = (): void => {
     if (!where || !target || !rec) return;
@@ -319,7 +326,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
   };
   const loop = (on: boolean): void => {
     setRec({ loop: on });
-    if (where && playing && rec && isAudio(rec.src)) void changeAmbience(where, "loop", null, on);
+    if (where && playing && rec && isTrack(rec.src)) void changeAmbience(where, "loop", null, on);
   };
   const unit = sel ? unitOf(sel.scene) : "";
 
@@ -350,13 +357,13 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
         {said}
       </span>
       <EditBar icon={SPEAKER} title={target ? `${ss.tool} · ${target.name}` : ss.tool} count={ss.count(sounds.length)} countTestId="board-sound-count" more={null} doneLabel={ss.done} doneTestId="board-sound-done" onDone={onDone} hint={ss.hint(sel ? "picked" : "place", coarse())} chips={[]}>
-        <SubPop id="board-sound-scene" label={ss.scene} title={rec ? `${ss.sceneTitle} · ${trackName(rec.src)}` : ss.sceneTitle} testId="board-sound-scene" popTestId="board-sound-scene-pop" pressed={playing} icon="music">
+        <SubPop id="board-sound-scene" label={ss.scene} title={rec ? `${ss.sceneTitle} · ${label(rec.src)}` : ss.sceneTitle} testId="board-sound-scene" popTestId="board-sound-scene-pop" pressed={playing} icon="music">
           {() => (
             <div className="board-sound-pop" data-playing={playing ? "1" : "0"}>
               <span className="board-edit-balloon-name">{target ? `${ss.scene} · ${target.name}` : ss.scene}</span>
               <button type="button" className="board-edit-btn" title={ss.pickTitle} onClick={() => void choose()} data-testid="board-sound-file">
                 <Ico name="music" />
-                {rec ? trackName(rec.src) : ss.pick}
+                {rec ? label(rec.src) : ss.pick}
               </button>
               {rec && (
                 <>
@@ -418,7 +425,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
             className="board-edit-btn"
             title={ss.pickTitle}
             onClick={() =>
-              void pickTrack(allFiles.filter(isAudio)).then((p) => {
+              void pickSound(allFiles.filter(isAudio), true).then((p) => {
                 if (!p) return;
                 lastSrc = p;
                 edit((all) => setSoundSource(all, sel.id, { src: p }));
@@ -427,7 +434,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
             data-testid="board-sound-source-file"
           >
             <Ico name="music" />
-            {trackName(sel.src)}
+            {label(sel.src)}
           </button>
           <label className="board-edit-check">
             {ss.radius} {unit && ss.radiusUnit(unit)}

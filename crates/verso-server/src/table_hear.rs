@@ -13,7 +13,9 @@
 //! place, radius, id or name, nor a file she does not see; a source out of
 //! her reach is not told at all, so nothing says it exists. A source
 //! behind the fog is heard as any other (`[PROPOSED]`: sound passes the
-//! fog, never its place). Who runs the play is answered nothing: that
+//! fog, never its place). One of Verso's own sounds (`verso:sound/<id>`,
+//! `table_sound_builtin.rs`) has no file to veil: answered by its name. Who
+//! runs the play is answered nothing: that
 //! window holds the scene whole and works its hearing out itself.
 //!
 //! Light (the standing rule): one answer is the room's elements read once,
@@ -31,6 +33,7 @@ use crate::auth::Who;
 use crate::rpc::{arg, blocking, to_value};
 use crate::state::Server;
 use crate::table_play::{At, failed, refused};
+use crate::table_sound_builtin::is_builtin as builtin;
 
 fn finite(v: Option<&Value>) -> Option<f64> {
     v?.as_f64().filter(|x| x.is_finite())
@@ -118,10 +121,16 @@ fn heard(
     Ok(
         verso_core::board_sound::heard(&sc, value, &listeners, scale, &open)
             .into_iter()
-            .filter(|(path, _)| crate::table_sound::is_track(path) && place.sees(server, path))
+            .filter(|(path, _)| {
+                builtin(path) || (crate::table_sound::is_track(path) && place.sees(server, path))
+            })
             .filter_map(|(path, gain)| {
                 Some(HeardSound {
-                    path: place.rel(&path)?,
+                    path: if builtin(&path) {
+                        path
+                    } else {
+                        place.rel(&path)?
+                    },
                     gain,
                 })
             })

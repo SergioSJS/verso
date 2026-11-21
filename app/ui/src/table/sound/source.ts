@@ -41,7 +41,8 @@ export function readPlayback(w: TablePlayback): Music {
   const d = w.duration_ms;
   return {
     revision: num(w.revision),
-    path: !w.unseen && w.source?.kind === "file" ? w.source.path : null,
+    // A file of the folder, or one of Verso's own sounds (`verso:sound/<id>`).
+    path: !w.unseen && (w.source?.kind === "file" || w.source?.kind === "builtin") ? w.source.path : null,
     unseen: !!w.unseen,
     state,
     positionMs: num(w.position_ms),
