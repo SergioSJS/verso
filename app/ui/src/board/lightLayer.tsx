@@ -28,6 +28,8 @@ import type { ViewNow } from "./sceneDraw";
 import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEdit";
 import { Ico } from "./vttUi";
 import { sayTool, toolClosed } from "./doneLine";
+import { colourOf, numberAtLeast } from "./commitBind";
+import { CommitInput } from "./commitInput";
 
 const REACH_PX = LIGHT_RADIUS + 6;
 const TAP_PX = 6;
@@ -275,13 +277,15 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
     say(ls.levelSaid(target.name, l));
   };
   const items = LEVELS.map((l) => ({ id: l, label: ls.levelName[l], title: ls.levelTitle[l], d: l === "daylight" ? SUN : l === "dim" ? HALF : MOON, testId: `board-light-level-${l}` }));
-  const radius = (k: "bright" | "dim", v: string): void => {
+  // The balloon's fields write once, when the edit is done (Fable
+  // 2026-11-21 board-ui I4): a radius when the field is left or Enter is
+  // pressed, never 0 between two digits; a colour when the picker closes.
+  const radius = (k: "bright" | "dim", n: number): void => {
     if (!sel) return;
-    const n = Number(v);
-    if (!Number.isFinite(n) || n < 0) return;
     const id = sel.id;
     edit((now) => setLight(now, id, { [k]: n }));
   };
+  const nonNegative = numberAtLeast(0);
   const unit = sel ? unitOf(sel.scene) : "";
 
   return (
@@ -335,15 +339,15 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
           <span className="board-edit-balloon-name">{ls.light}</span>
           <label className="board-edit-check">
             {ls.bright} {unit && ls.radiusUnit(unit)}
-            <input type="number" min={0} step="any" inputMode="decimal" value={sel.bright} onChange={(e) => radius("bright", e.target.value)} data-testid="board-light-bright" />
+            <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.bright} parse={nonNegative} onCommit={(n) => radius("bright", Number(n))} data-testid="board-light-bright" />
           </label>
           <label className="board-edit-check">
             {ls.dim} {unit && ls.radiusUnit(unit)}
-            <input type="number" min={0} step="any" inputMode="decimal" value={sel.dim} onChange={(e) => radius("dim", e.target.value)} data-testid="board-light-dim" />
+            <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.dim} parse={nonNegative} onCommit={(n) => radius("dim", Number(n))} data-testid="board-light-dim" />
           </label>
           <label className="board-edit-check">
             {ls.color}
-            <input type="color" value={sel.color ?? "#d97706"} onChange={(e) => edit((now) => setLight(now, sel.id, { color: e.target.value }))} data-testid="board-light-color" />
+            <CommitInput key={sel.id} type="color" value={sel.color ?? "#d97706"} parse={colourOf} onCommit={(c) => edit((now) => setLight(now, sel.id, { color: String(c) }))} data-testid="board-light-color" />
           </label>
           <label className="board-edit-check" title={ls.flickerTitle}>
             <input type="checkbox" checked={sel.flicker} onChange={(e) => edit((now) => setLight(now, sel.id, { flicker: e.target.checked }))} data-testid="board-light-flicker" /> {ls.flicker}

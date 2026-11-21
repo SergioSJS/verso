@@ -133,11 +133,17 @@ for (const size of [null, { width: 390, height: 844 }])
         expect(put.id).toMatch(/^lt-[0-9a-f]{8}$/);
         await expect(page.getByTestId("board-light-picked")).toBeVisible();
         // Its radii set: bright 5 ft, dim 10 ft (100 board units).
+        // A field writes when the edit is done (Enter or leaving it; Fable
+        // 2026-11-21 board-ui I4), never per keystroke.
         await page.getByTestId("board-light-bright").fill("5");
+        await page.waitForTimeout(150);
+        expect((await sceneNode(app))?.verso?.scene?.lights?.[0]?.bright, "nothing written while typed").toBe(20);
+        await page.getByTestId("board-light-bright").press("Enter");
         // Written before the next field: the balloon is drawn again from the
         // light changed, and a fill into the field it replaced was lost.
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.lights?.[0]?.bright).toBe(5);
         await page.getByTestId("board-light-dim").fill("10");
+        await page.getByTestId("board-light-dim").press("Enter");
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.lights?.[0]?.dim).toBe(10);
         // Drawn for him: the amber disc where it stands.
         await expect.poll(async () => (await pixel(page, 325, 125))?.amber ?? false).toBe(true);

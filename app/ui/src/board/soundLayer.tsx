@@ -30,6 +30,8 @@ import { SubPop } from "./subRail";
 import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEdit";
 import { Ico } from "./vttUi";
 import { sayTool, toolClosed } from "./doneLine";
+import { numberAtLeast } from "./commitBind";
+import { CommitInput } from "./commitInput";
 import { allFiles } from "../folder";
 import { askUnheard, pickSound } from "../table/sound/ask";
 import { ambienceAt, changeAmbience, onAmbience, playAmbience, runsAmbience } from "../table/sound/ambience";
@@ -56,6 +58,9 @@ type Props = {
   status: (text: string) => void;
   watch: (cb: (v: ViewNow) => void) => () => void;
 };
+
+/** A volume's or a reach's text: a number not below 0. */
+const volumeOf = numberAtLeast(0);
 
 const coarse = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
@@ -320,9 +325,11 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
     }
     void playAmbience(where, rec.src, { loop: rec.loop, volume: rec.volume }, askUnheard).then((e) => say(e ?? ss.said(target.name, true)));
   };
+  // A slider writes when let go (Fable 2026-11-21 sound-web I6): one board
+  // write, one step of history, one call to the table, its refusal said.
   const volume = (v: number): void => {
     setRec({ volume: v });
-    if (where && playing) void changeAmbience(where, "master", v);
+    if (where && playing) void changeAmbience(where, "master", v).then((e) => e && say(e));
   };
   const loop = (on: boolean): void => {
     setRec({ loop: on });
@@ -373,7 +380,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
                   </button>
                   <label className="board-edit-size board-sub-size">
                     <span>{ss.volume}</span>
-                    <input type="range" min={0} max={100} step={1} value={rec.volume} aria-valuetext={ss.volumeText(rec.volume)} onChange={(e) => volume(Number(e.target.value))} data-testid="board-sound-volume" />
+                    <CommitInput type="range" min={0} max={100} step={1} value={rec.volume} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onCommit={(v) => volume(Number(v))} data-testid="board-sound-volume" />
                   </label>
                   <label className="board-edit-check">
                     <input type="checkbox" checked={rec.loop} onChange={(e) => loop(e.target.checked)} data-testid="board-sound-loop" />
@@ -394,7 +401,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
               {playing && now && now.cannot.length > 0 && <p className="board-sound-note">{ss.cannot(now.cannot.join(", "))}</p>}
               <label className="board-edit-size board-sub-size" title={ss.mineTitle}>
                 <span>{ss.mine}</span>
-                <input type="range" min={0} max={100} step={1} value={mine} aria-valuetext={ss.volumeText(mine)} onChange={(e) => setOwn({ ambience: Number(e.target.value) })} data-testid="board-sound-mine" />
+                <CommitInput type="range" min={0} max={100} step={1} value={mine} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onLive={(v) => setOwn({ ambience: Number(v) })} onCommit={(v) => setOwn({ ambience: Number(v) })} data-testid="board-sound-mine" />
               </label>
             </div>
           )}
@@ -438,11 +445,11 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
           </button>
           <label className="board-edit-check">
             {ss.radius} {unit && ss.radiusUnit(unit)}
-            <input type="number" min={0} step="any" inputMode="decimal" value={sel.radius} onChange={(e) => edit((all) => setSoundSource(all, sel.id, { radius: Number(e.target.value) }))} data-testid="board-sound-radius" />
+            <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.radius} parse={volumeOf} onCommit={(n) => edit((all) => setSoundSource(all, sel.id, { radius: Number(n) }))} data-testid="board-sound-radius" />
           </label>
           <label className="board-edit-check">
             {ss.volume}
-            <input type="range" min={0} max={100} step={1} value={sel.volume} aria-valuetext={ss.volumeText(sel.volume)} onChange={(e) => edit((all) => setSoundSource(all, sel.id, { volume: Number(e.target.value) }))} data-testid="board-sound-source-volume" />
+            <CommitInput key={sel.id} type="range" min={0} max={100} step={1} value={sel.volume} valueText={(r) => ss.volumeText(Number(r))} parse={volumeOf} onCommit={(v) => edit((all) => setSoundSource(all, sel.id, { volume: Number(v) }))} data-testid="board-sound-source-volume" />
           </label>
           <button type="button" className="board-edit-btn is-danger" title={ss.removeTitle} onClick={remove} data-testid="board-sound-remove">
             <Ico name="trash" />
