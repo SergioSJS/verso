@@ -27,7 +27,6 @@ import { watchDeskOnPhone } from "./deskOnPhone";
 import { localSignInNotes, watchIfLocal, watchTableOffline } from "./web/localTable";
 import { setPasskeysOffered } from "./web/passkeys";
 import { afterFailedStart } from "./web/openingRefused";
-import { flash } from "./notify";
 
 // The folder button is on the page before the window's script, which this
 // one imports only after the server said who is signed in: a click on it
@@ -221,7 +220,11 @@ async function start(): Promise<void> {
   // A computer that serves: its table can go away under the window (the
   // computer off, asleep, the link ended), said as the table offline.
   if (s.local) watchTableOffline();
-  plainHttpNotice((title, sentence) => flash("info", title, sentence));
+  // The toast's module is imported here, not at the top: it reaches the
+  // window's folder state (folder.ts), whose first lines ask the desktop's
+  // window before the bridge stands in for it — a static import crashed
+  // the web page before its sign-in (f3d13049).
+  plainHttpNotice((title, sentence) => void import("./notify").then(({ flash }) => flash("info", title, sentence)));
   plainHttpMark();
   // The reader's role is shown by the closed lock beside the folder's name
   // (screen/frame.ts), not by a line at the top (maintainer, 2026-10-23).
