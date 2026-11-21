@@ -32,11 +32,12 @@ export function followHead(note: Sheeted, head: HTMLElement): void {
     stuck = now;
     // The row is in the sheet's flow: its change of height would move the
     // text under it (a line put at the top by a change of mode went under
-    // the row). The scroll takes the change, the text stays where it is.
+    // the row). Stuck, it keeps the height it had below it, as a margin that
+    // paints nothing; the scroll is left alone, a smooth one too.
     const was = head.offsetHeight;
+    head.style.marginBottom = "";
     head.classList.toggle("stuck", now);
-    const moved = head.offsetHeight - was;
-    if (moved !== 0) sheet.scrollTop += moved;
+    if (now) head.style.marginBottom = `${Math.max(0, was - head.offsetHeight)}px`;
   };
   sheet.addEventListener("scroll", scrolled, { passive: true });
   // On the next frame: a change of the sheet's sides inside the observer's
