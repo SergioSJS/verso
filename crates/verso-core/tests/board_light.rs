@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use verso_core::board_fog::{Bits, Raster};
-use verso_core::board_light::{lit, narrow};
+use verso_core::board_light::{Lamp, lit, lit_of, narrow};
 use verso_core::board_move::Scene;
 use verso_core::board_vision::{Reach, Walls, compute, sight_of};
 
@@ -133,8 +133,10 @@ fn lights(rect: [f64; 4], count: usize, seed: u64) -> Vec<Reach> {
 /// One scene measured: the light walls read, the lit squares cold, then
 /// `steps` moves of a party of 6 tokens (sight 12 cells, the first one
 /// carrying a torch of 8 cells), one cell a move: the lit squares again
-/// (the placed lights kept, the torch computed), the mover's sight, the
-/// six sights narrowed.
+/// with their bright cores and flicker (the placed lights kept, the torch
+/// computed), the six sights by rule A (2026-11-20: the line of sight with
+/// no range, narrowed to what is lit), and the glow a viewer is served
+/// (her lit squares and core, packed).
 fn measure(name: &str, scene: &Scene, count: usize, steps: u32) {
     let Some(ra) = Raster::of(&scene.rect) else {
         return;
@@ -154,6 +156,11 @@ fn measure(name: &str, scene: &Scene, count: usize, steps: u32) {
     let cold_t = t.elapsed();
     // Warm the kept lights.
     let _ = lit(&lw, &ra, &placed, &|_| false);
+    let lamp = |r: &Reach| Lamp {
+        reach: *r,
+        bright: r.range.unwrap_or(0.0) / 2.0,
+        waver: true,
+    };
     let start = [5.5 * CELL, 5.5 * CELL];
     let party: Vec<[f64; 2]> = (0..6)
         .map(|i| {
@@ -163,7 +170,8 @@ fn measure(name: &str, scene: &Scene, count: usize, steps: u32) {
             ]
         })
         .collect();
-    let (mut total, mut worst, mut lit_t, mut narrow_t) = (
+    let (mut total, mut worst, mut lit_t, mut narrow_t, mut glow_t) = (
+        Duration::ZERO,
         Duration::ZERO,
         Duration::ZERO,
         Duration::ZERO,
@@ -173,20 +181,28 @@ fn measure(name: &str, scene: &Scene, count: usize, steps: u32) {
     for i in 0..steps {
         let mover = [start[0] + CELL * f64::from(i % 40), start[1]];
         let t = Instant::now();
-        let mut all = placed.clone();
-        all.push(reach(mover, Some(8.0)));
-        let on = lit(&lw, &ra, &all, &|_| false);
+        let mut all: Vec<Lamp> = placed.iter().map(lamp).collect();
+        all.push(lamp(&reach(mover, Some(8.0))));
+        let lit_now = lit_of(&lw, &ra, &all, &|_| false);
+        let on = &lit_now.any;
         let lt = t.elapsed();
         let t2 = Instant::now();
+        let mut insight = Bits::new(ra.cols, ra.rows, false);
         for (k, o) in party.iter().enumerate() {
             let o = if k == 0 { mover } else { *o };
-            if let Some(s) = sight_of(&sw, &ra, &reach(o, Some(12.0)), &|_| false)
-                && let Some(n) = narrow(&s, &on, None)
+            if let Some(s) = sight_of(&sw, &ra, &reach(o, None), &|_| false)
+                && let Some(n) = narrow(&s, on, None)
             {
                 shown += n.bits.count();
+                n.or_into(&mut insight);
             }
         }
         let nt = t2.elapsed();
+        let t3 = Instant::now();
+        if let Some(g) = lit_now.seen_by(&insight) {
+            let _ = g.served(&ra);
+        }
+        glow_t += t3.elapsed();
         let dt = t.elapsed();
         lit_t += lt;
         narrow_t += nt;
@@ -197,7 +213,7 @@ fn measure(name: &str, scene: &Scene, count: usize, steps: u32) {
         "{name}: {} walls ({} stop light, {} pieces), {count} lights, raster {}x{}: \
          light walls read {read:?}; all lights lit cold {cold_t:?} ({} squares lit); \
          a move (6 tokens, a torch carried) {:?} mean, {worst:?} worst \
-         [lit again {:?}, sights and narrowing {:?}]; {} squares shown a move",
+         [lit again {:?}, sights and narrowing {:?}, her glow served {:?}]; {} squares shown a move",
         scene.walls.len(),
         scene.walls.iter().filter(|w| w.light).count(),
         lw.len(),
@@ -207,6 +223,7 @@ fn measure(name: &str, scene: &Scene, count: usize, steps: u32) {
         total / steps,
         lit_t / steps,
         narrow_t / steps,
+        glow_t / steps,
         shown / steps as usize,
     );
 }
