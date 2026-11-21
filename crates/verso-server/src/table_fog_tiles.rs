@@ -177,6 +177,10 @@ struct Scene {
     /// for a players' picture with no fog. `Err`: read twice (the room's
     /// versions of its node) — every tile covered.
     fog: Option<Result<(Raster, Arc<verso_core::board_fog::Made>), ()>>,
+    /// The map node's file when it is a video and the scene names no
+    /// players' picture: served a player through the scene's address
+    /// (`scene_video`) while the scene hides nothing from her.
+    video: Option<String>,
 }
 
 /// A source as a blocking closure may hold it.
@@ -277,11 +281,14 @@ fn scene_of(
     } else {
         fog
     };
+    let video =
+        (players.is_none() && verso_core::video_map::is_video(file)).then(|| file.to_owned());
     Some(Scene {
         source: Source::Picture(picture),
         node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
         needed,
         fog,
+        video,
     })
 }
 
@@ -310,6 +317,7 @@ fn drawn_scene(
         node: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
         needed: fog.is_some(),
         fog,
+        video: None,
     })
 }
 
@@ -366,6 +374,7 @@ pub async fn command(
     };
     let s = Arc::clone(server);
     let cmd = cmd.to_owned();
+    let c = client.to_owned();
     blocking(move || {
         let board = board_of(&s, &place, &given)?;
         let els = board_now(&s, &place.key, &board)?;
@@ -378,7 +387,13 @@ pub async fn command(
         };
         let found = scene_of(&els, &scene, &eyes).map(|f| old_poster(&s, &place.key, f));
         match cmd.as_str() {
-            "table_fog_map" => to_value(&map(&s, &place, (&board, &scene), found.as_ref())?),
+            "table_fog_map" => {
+                let mut m = map(&s, &place, (&board, &scene), found.as_ref())?;
+                if m.state == FogMapState::Video {
+                    m.video = crate::scene_video::address(&place, &c, (&board, &scene));
+                }
+                to_value(&m)
+            }
             "table_fog_tiles_get" => {
                 to_value(&get(&s, &place, (&board, &scene), found.as_ref(), &tiles)?)
             }
@@ -390,6 +405,28 @@ pub async fn command(
         }
     })
     .await
+}
+
+/// The video a player is served at a scene's address (`scene_video`),
+/// judged now as `table_fog_map` judges it: a board of this table she
+/// sees, the scene's map a video, and the scene hiding nothing from her
+/// (no fog that covers a square, no vision, no players' picture, its map
+/// card where its record says). Refused otherwise; never to the game
+/// master's side, who is served the file itself.
+pub(crate) fn scene_video(
+    server: &Server,
+    place: &At,
+    (given, scene): (&str, &str),
+) -> Result<String, ContractError> {
+    let board = board_of(server, place, given)?;
+    let els = board_now(server, &place.key, &board)?;
+    let eyes = crate::table_sight_cmds::eyes_of_place(server, place, &board);
+    match scene_of(&els, scene, &eyes) {
+        Some(sc) if !whole(place) && !sc.needed => sc
+            .video
+            .ok_or_else(|| refused("this scene's map is no video")),
+        _ => Err(refused("this scene hides something from you now")),
+    }
 }
 
 /// A video map's poster by the name it was made with before
@@ -445,10 +482,24 @@ fn map(
         h: 0.0,
         picture: String::new(),
         drawn: false,
+        video: String::new(),
     };
     let Some(sc) = found else {
         return Ok(empty(FogMapState::None));
     };
+    // A video map that hides nothing from a player: drawn from the scene's
+    // own address in the map node's box (the window fits it as the card
+    // is, `object-fit: contain`), never from its path (B1 of 2026-11-21).
+    if !whole(place) && !sc.needed && sc.video.is_some() {
+        let [x, y, w, h] = sc.node;
+        return Ok(FogMap {
+            x,
+            y,
+            w,
+            h,
+            ..empty(FogMapState::Video)
+        });
+    }
     if whole(place) || !sc.needed {
         return Ok(empty(FogMapState::Whole));
     }
@@ -479,6 +530,7 @@ fn map(
             .map(|b| format!("{b:02x}"))
             .collect(),
         drawn: sc.source.drawn(),
+        video: String::new(),
     })
 }
 

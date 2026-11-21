@@ -72,6 +72,7 @@ pub mod readlinks;
 pub mod rpc;
 mod rpc_collab;
 mod rpc_open;
+pub mod scene_video;
 pub mod scope;
 pub mod security_txt;
 pub mod share_board;
@@ -549,6 +550,8 @@ mod tests_board_tokens;
 mod tests_board_undo;
 #[cfg(test)]
 mod tests_board_video;
+#[cfg(test)]
+mod tests_board_video_open;
 #[cfg(test)]
 mod tests_board_video_paths;
 #[cfg(test)]

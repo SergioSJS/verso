@@ -3239,7 +3239,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    co-game-master of the board's table is served it; the game master is
    never judged by a veil. Where the scene hides nothing (no fog covering
    anything, no vision, no players' picture) the video is served as any
-   card's file and plays for her too.
+   card's file and plays for her too. *(Changed 2026-11-21: by the scene's
+   own address, never its path — "As built (the real-app test of
+   2026-11-21, B1 and I1)" below.)*
    *The poster* `[PROPOSED]` *chosen in the code* (the brief's default):
    the player is served a **still frame** through the masked tiles of T11b,
    unchanged: `table_fog_tiles` names the poster as the picture to cut
@@ -3288,6 +3290,47 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    named as the picture to cut. The core's (`board_fog_tests.rs`): every
    card naming a fogged scene's video, and its poster, is withheld; with
    nothing hidden none is. No schema change; no contract change.
+
+   **As built (the real-app test of 2026-11-21, B1 and I1).** A new video
+   scene with no fog sent the player the video's path (a card "not found
+   in the folder"), and once revealed the video appeared in her tree, a
+   file never shared with her. *The scene's own address* `[PROPOSED]`
+   *(the route chosen in the code; the maintainer decides)*: **the video's
+   path never reaches a player, fog or none.** The core withholds every
+   scene's video map node, every card naming the same video and its
+   poster from every player (`Fogs::videos`, `board_fog_items.rs`), so the
+   file rule above (`campaign_videos`) keeps the video from her listings,
+   her device's sync, a link's reader and the file route whatever the
+   fog. Where the scene hides nothing from her, `table_fog_map` answers a
+   new state, **`video`**, with the map card's box and `video`, a path of
+   the scene's own, `.verso-scene/<token>` (`scene_video.rs`): read as any
+   file of the folder (`/f/` in a browser; `verso://` on the desktop,
+   which asks the server's `/f/`), it names (account, folder, table,
+   board, scene) — nothing of the video — one per account and scene for
+   the server's life. **Every request is judged again** as the map's
+   answer is (`table_fog_tiles::scene_video`): the account it was made
+   for, its window still at the table, a board of the table she sees, the
+   scene's map a video, nothing of the scene hidden from her (no fog that
+   covers a square, no vision, no players' picture); else "not found". It
+   is sent a piece at a time with a single `Range`, as the file route
+   sends. Her window draws it where the tiles go (`sceneLayer.tsx`), and
+   asks the map again when the scene's fog comes or goes, so **Revelar
+   tudo** shows the video in her open window with no reload. *A new video
+   scene starts covered* `[PROPOSED]` (UX 3 of the same test, built after
+   the real-app UX critique, 2026-11-21): **Fazer uma cena** on a video
+   covers it whole with one fog item, as a Watabou import is
+   (`useFog.cover`), and says so. *Canaries* (`tests_board_video_open.rs`,
+   seen failing with each rule turned off once — the core's rule: her
+   board's data named the video; the route's judgement: the address served
+   under fog): an open video scene names its video in none of her
+   `read_text`, `read_file_text`, `list_files`, `list_entries`,
+   `sync_state`; the file route refuses its path; the scene's address
+   serves it with ranges; another player with her address, a made-up
+   address, and the same address once the game master covers half the
+   scene are refused. The core's (`board_fog_tests.rs`): the video map,
+   its copy and its poster withheld with fog and without. **Contract
+   change** (additive: `FogMapState::Video`, `FogMap.video`): deploy the
+   server first; an older window reads the new state as no map it knows.
 
 10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
     unlimited, `angle`; darkvision, item 11); walls stop it. *(Since

@@ -27,6 +27,11 @@ pub enum FogMapState {
     /// cut from another picture): the scene is drawn covered whole until
     /// the game master's window cuts them.
     Missing,
+    /// The scene's map is a video and the scene hides nothing from the
+    /// asker: drawn from `video`, the scene's own address on the server,
+    /// never the video's path (ADR 0121 item 9; the real-app test of
+    /// 2026-11-21, B1). An older window reads it as no map it knows.
+    Video,
 }
 
 /// A scene's map as tiles (`table_fog_map`): the picture's size, its
@@ -51,6 +56,13 @@ pub struct FogMap {
     /// server: a picture.
     #[serde(default)]
     pub drawn: bool,
+    /// With [`FogMapState::Video`]: the path the window reads the video at,
+    /// as it reads any file of the folder (`/f/` on a server, `verso://`
+    /// on the desktop, which asks the server), naming the scene by a token
+    /// the server gave this account and never the video's path; checked
+    /// on every request (`verso_server::scene_video`). Empty otherwise.
+    #[serde(default)]
+    pub video: String,
 }
 
 /// A tile asked for: its level and place in the pyramid.

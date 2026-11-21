@@ -38,6 +38,11 @@ pub const PIECE: usize = 256 * 1024;
 
 pub async fn file(ctx: Ctx, Path((folder, path)): Path<(String, String)>) -> ApiResult<Response> {
     let who = ctx.who()?;
+    // A scene's video map, by the scene's own address: never a file's
+    // path (ADR 0121 item 9; `scene_video`).
+    if let Some(token) = path.strip_prefix(crate::scene_video::PREFIX) {
+        return crate::scene_video::serve(&ctx, who, &folder, token).await;
+    }
     // A share's file, by its path in the shared folder, behind the same
     // check (ADR 0081 item 2).
     let (found, path, role, scope) = match crate::shares::opening(&ctx.server, who, &folder)? {

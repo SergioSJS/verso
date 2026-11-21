@@ -21,6 +21,7 @@ import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
 import { isBarePicture, isBareVideo } from "./cards";
 import { isVideoFile } from "./videoMap";
+import { VideoCard } from "./videoCard";
 import { WeatherCanvas } from "./weatherLayer";
 import { weatherOf, withWeather } from "./weather";
 import { ambienceStrings } from "./ambienceStrings";
@@ -562,7 +563,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // overlays, which are asked again when a map comes or goes.
   const boxes = fogScenes.flatMap((sc) => {
     const m = fogMaps.get(sc.id);
-    return m && m.state === "ready" ? [{ id: sc.id, x: m.x, y: m.y, w: m.w, h: m.h }] : [];
+    return m && shownAsMap(m) ? [{ id: sc.id, x: m.x, y: m.y, w: m.w, h: m.h }] : [];
   });
   const boxKey = boxes.map((b) => `${b.id}:${b.x},${b.y},${b.w},${b.h}`).join("|");
   useEffect(() => {
@@ -572,7 +573,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const under = (v: View, over: ReadonlyMap<string, Overlay>): JSX.Element | null => {
     const shownMaps = fogScenes.flatMap((sc) => {
       const m = fogMaps.get(sc.id);
-      return m && m.state === "ready" ? [{ sc, m }] : [];
+      return m && shownAsMap(m) ? [{ sc, m }] : [];
     });
     if (shownMaps.length === 0 || v.zoom <= 0) return null;
     const z = v.zoom;
@@ -582,7 +583,13 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       <>
         {shownMaps.map(({ sc, m }) => (
           <div key={sc.id} className="board-fog-map-slot" style={{ left: `${(m.x + v.scrollX) * z}px`, top: `${(m.y + v.scrollY) * z}px`, width: `${m.w * z}px`, height: `${m.h * z}px` }}>
-            <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} />
+            {m.state === "video" ? (
+              // A video map that hides nothing from her: read at the scene's
+              // own address, never its path (B1 of 2026-11-21).
+              <VideoCard file={m.video ?? ""} host={host} name={fsx.mapOf(sc.name)} unreadable={ambienceStrings(host.lang).videoUnreadable} />
+            ) : (
+              <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} />
+            )}
             {over.has(`fog:${sc.id}`) && <MapOver over={over.get(`fog:${sc.id}`)!} map={m} z={z} />}
           </div>
         ))}
@@ -611,7 +618,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     const s = liveOf(frameId);
     // A frame with no picture: its drawing is its map (drawnMap.ts).
     write(frameId, s ? withDrawn(await anchored(s, s.scene), s.map !== null) : first);
-    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : s && s.map === null ? ss.sceneMadeDrawn(s.name) : ss.sceneMade(s?.name ?? ss.untitled));
+    // A video map starts covered, as a Watabou import (UX 3 of 2026-11-21):
+    // a video cannot be masked, so until he reveals, his players are served
+    // its still frame's tiles, never the video.
+    const live = liveOf(frameId);
+    const covered = !plain && !!live?.map && isVideoFile(live.map.file) && fog.cover(live);
+    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : s && s.map === null ? ss.sceneMadeDrawn(s.name) : covered ? ss.sceneMadeCovered(s?.name ?? ss.untitled) : ss.sceneMade(s?.name ?? ss.untitled));
     // The aligner, its guess drawn over the map (decided 2026-11-19).
     align.open(frameId, "made");
   };
@@ -969,6 +981,12 @@ function kindOf(ss: SceneStrings, g: Grid): string {
 
 /** What is drawn on a player's fogged map, again over its tiles (in the
  *  map's box, scaled to the view; a card's overlay is the same picture). */
+/** Whether a player's scene map is drawn by this layer: its tiles, or its
+ *  video at the scene's address. */
+function shownAsMap(m: { state: string; video?: string }): boolean {
+  return m.state === "ready" || (m.state === "video" && !!m.video);
+}
+
 function MapOver({ over, map, z }: { over: Overlay; map: { x: number; y: number }; z: number }): JSX.Element {
   return (
     <div className="board-fog-map-over" data-testid="board-fog-map-over">

@@ -67,6 +67,7 @@ const pt = {
   keep: "Manter a grade onde está",
   keepTitle: "A grade fica onde está, e a cena passa a valer como está agora",
   sceneMade: (name: string) => `“${name}” agora é uma cena.`,
+  sceneMadeCovered: (name: string) => `“${name}” agora é uma cena, coberta pela névoa para os jogadores: revele o que eles podem ver com a névoa.`,
   sceneMadeDrawn: (name: string) => `“${name}” agora é uma cena: o desenho dentro dela é o mapa, e a névoa e a visão valem sobre ele.`,
   sceneUnmade: (name: string) => `“${name}” não é mais uma cena.`,
   sceneSaved: "Cena atualizada.",
@@ -145,6 +146,7 @@ const en: typeof pt = {
   keep: "Keep the grid where it is",
   keepTitle: "The grid stays where it is, and the scene counts as it is now",
   sceneMade: (name) => `“${name}” is now a scene.`,
+  sceneMadeCovered: (name) => `“${name}” is now a scene, covered by fog for the players: reveal what they may see with the fog.`,
   importMap: "Import Watabou map…",
   importMapTitle: "Brings a map exported from one of Watabou's generators into this board, to the right of what it already holds: each map a new scene, covered with fog; the note and the files go in a folder of their own",
   importPlaced: (scenes, folder) =>

@@ -88,6 +88,8 @@ export type Fog_ = {
    *  painted fog (a token under it is dimmed), its count in words, cover
    *  or reveal it all, and the full editor (on the board). */
   play: FogPlay | null;
+  /** Covers a scene whole (a new video scene, UX 3); false when it could not. */
+  cover: (s: FogSource) => boolean;
 };
 
 export type FogPlay = {
@@ -361,7 +363,10 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
         },
       }
     : null;
-  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares, play };
+  /** A scene just made of a video covered whole, as a Watabou import is
+   *  (UX 3 of 2026-11-21): the players see nothing of it until he reveals. */
+  const cover = (s: FogSource): boolean => put(s, ["all", "cover"]) !== "full";
+  return { draw, layer, tool, verb: can ? { label: fs.fog, on, toggle } : null, said, squares, play, cover };
 }
 
 type LayerProps = {

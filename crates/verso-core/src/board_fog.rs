@@ -1216,13 +1216,24 @@ pub struct Fogs {
     pub withheld: Vec<String>,
     /// The picture files of those map nodes: a card naming one is withheld
     /// too, whatever its id (a copy of the scene made outside the window).
+    /// And every scene's video map with its poster, fog or none (below).
     pub withheld_files: Vec<String>,
+    /// The map nodes of scenes whose map is a video (ADR 0121 item 9, "As
+    /// built (a video map)", the real-app test of 2026-11-21, B1): never
+    /// served to a player, fog or none — her window is told the scene's
+    /// map by `table_fog_map` (the poster's tiles while the scene hides
+    /// anything, else the video through the scene's own address), so the
+    /// video's path never reaches her.
+    pub videos: Vec<String>,
 }
 
 impl Fogs {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.scenes.is_empty() && self.withheld.is_empty() && self.withheld_files.is_empty()
+        self.scenes.is_empty()
+            && self.withheld.is_empty()
+            && self.withheld_files.is_empty()
+            && self.videos.is_empty()
     }
 
     /// Whether another person's cursor at the board point `p` is told this
@@ -1263,7 +1274,7 @@ impl Fogs {
         if own {
             return false;
         }
-        if self.withheld.iter().any(|m| m == id) {
+        if self.withheld.iter().chain(&self.videos).any(|m| m == id) {
             return true;
         }
         if !self.withheld_files.is_empty()
