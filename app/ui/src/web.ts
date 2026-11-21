@@ -220,11 +220,21 @@ async function start(): Promise<void> {
   // A computer that serves: its table can go away under the window (the
   // computer off, asleep, the link ended), said as the table offline.
   if (s.local) watchTableOffline();
-  // The toast's module is imported here, not at the top: it reaches the
-  // window's folder state (folder.ts), whose first lines ask the desktop's
-  // window before the bridge stands in for it — a static import crashed
-  // the web page before its sign-in (f3d13049).
-  plainHttpNotice((title, sentence) => void import("./notify").then(({ flash }) => flash("info", title, sentence)));
+  // The toast's module is imported once the window has started, never at
+  // the top nor before it: it reaches the window's folder state and
+  // settings (folder.ts, settings.ts), whose first lines ask the desktop's
+  // window before the bridge stands in for it — a static import crashed the
+  // web page before its sign-in (f3d13049), one racing the window's own
+  // import left its settings unread.
+  let windowUp: (w: typeof import("./main")) => void = () => undefined;
+  const afterWindow = new Promise<typeof import("./main")>((r) => (windowUp = r));
+  plainHttpNotice(
+    (title, sentence) =>
+      void afterWindow
+        .then((w) => w.started)
+        .then(() => import("./notify"))
+        .then(({ flash }) => flash("info", title, sentence), () => undefined),
+  );
   plainHttpMark();
   // The reader's role is shown by the closed lock beside the folder's name
   // (screen/frame.ts), not by a line at the top (maintainer, 2026-10-23).
@@ -233,6 +243,7 @@ async function start(): Promise<void> {
     document.documentElement.dataset.role = next ?? "";
   });
   const window_ = await import("./main");
+  windowUp(window_);
   openHeld();
   if (others.length > 0) {
     const me = s.account.id;
