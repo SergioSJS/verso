@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Cursores mais discretos no board:** o cursor de outra pessoa mostra o nome enquanto se move, e o nome some depois de dois segundos parado; o seu próprio cursor vindo de outro aparelho ou janela não é mais desenhado ao lado do seu.
 - **Som da cena em menos passos:** escolher um som em **Som da cena** mantém o painel aberto com **Tocar** pronto para o teclado, e *tocando* só é dito quando o som de fato toca — um arquivo quebrado diz que não pode ser tocado, nunca *tocando* antes.
 - **Marcas de alvo legíveis:** a marca de um alvo está maior e traz a inicial de quem marcou, e as cores das pessoas (marcas, cursores, a lista da mesa) agora são oito tons bem diferentes.
 - **Um clique direito no board vazio no modo Tokens** (o modo da própria mesa) agora abre um menu pequeno para quem roda as cenas: **Importar mapa do Watabou…**, **Colar** (onde você clicou) e, dentro de uma cena, **Marcar ponto**. Antes não fazia nada, e a importação do Watabou só estava no menu do Desenho.

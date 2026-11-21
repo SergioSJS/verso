@@ -1293,3 +1293,11 @@ of what was already decided; the maintainer decides.
   `whenAmbienceStarts`), never before a broken file fails (its failure is
   said instead); a window that does not hear that scene is told after 4 s,
   as before. An ambience that plays once says *toca uma vez* in its name.
+- **Quieter cursors** (UX 7) `[PROPOSED]`: on the board a cursor's name
+  shows while it moves and fades after 2 s still (`cursorLabels.ts`); the
+  cursor of one's own other window or device (the same name) is not drawn.
+  Who is at the board, their targets and pings are unchanged. **Not
+  changed, for the maintainer to decide** (I6 of the same test): the game
+  master's cursor is still sent to the players where they see (the F2
+  rule of 2026-11-20); the critique proposed sending none where she cannot
+  see, or none at all — `[OPEN]`.
