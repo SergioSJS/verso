@@ -111,7 +111,9 @@ fn videos_of(ws: &mut Workspace, veil: &Veil) -> HashMap<String, Vec<String>> {
 /// so the boards' fogs are kept by (folder, board) and the text's digest,
 /// and only a board whose text changed is parsed and its fog made again.
 type Withheld = Option<Arc<Vec<String>>>;
-static READ: Mutex<Option<HashMap<(String, String), (String, Withheld)>>> = Mutex::new(None);
+/// By (folder, board): the text's digest and what it withholds.
+type Read = HashMap<(String, String), (String, Withheld)>;
+static READ: Mutex<Option<Read>> = Mutex::new(None);
 const READ_MOST: usize = 4096;
 
 /// The video maps and posters `text`, the board `board` of `folder`,
