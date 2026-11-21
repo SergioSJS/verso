@@ -523,6 +523,10 @@ test("over plain HTTP the setting says offline needs HTTPS, and why", async ({ p
   const errors = watch(page);
   await page.addInitScript(() => Object.defineProperty(window, "isSecureContext", { value: false }));
   await signedIn(page);
+  // Said once for the server in a toast that leaves by itself (6 s), no bar
+  // above the panes (ADR 0076's amendment, 2026-11-20, the space audit item 9).
+  await expect(page.locator("#notify-toasts")).toContainText("Conexão sem HTTPS");
+  await expect(page.locator(".plain-http-bar")).toHaveCount(0);
   const folder = await newFolder(page, `Sem HTTPS ${info.project.name}`);
   await put(page, folder, "a.md", "a\n");
   await open(page, folder);
@@ -530,22 +534,16 @@ test("over plain HTTP the setting says offline needs HTTPS, and why", async ({ p
   await expect(section.getByText(/Sem rede precisa de HTTPS/)).toBeVisible();
   await expect(section.getByRole("button", { name: "Deixar disponível sem rede" })).toBeDisabled();
   // ADR 0073 item 6, amended 2026-10-16: said, with a way to read how to
-  // turn HTTPS on, and one notice for the session that can be closed.
+  // turn HTTPS on (the toast above was the notice).
   await expect(section.getByRole("button", { name: "Como ligar o HTTPS" })).toBeVisible();
   await page.keyboard.press("Escape");
-  const bar = page.locator(".plain-http-bar");
-  await expect(bar).toContainText("Conexão sem HTTPS");
-  await bar.getByRole("button", { name: "Como ligar o HTTPS" }).click();
+  // The status bar's mark stays, says how to turn HTTPS on and lists what is off (hidden on phone).
   const modal = page.locator("dialog.plain-http-dialog");
-  await expect(modal).toContainText("VERSO_PUBLIC_URL");
-  await modal.getByRole("button", { name: "Fechar" }).click();
-  await bar.getByRole("button", { name: "Fechar" }).click();
-  await expect(bar).toHaveCount(0);
-  // The notice closes; the status bar's mark stays and lists what is off (hidden on phone).
   if (info.project.name !== "phone") {
     const mark = page.locator(".status-plain-http");
     await expect(mark).toContainText("sem HTTPS");
     await mark.click();
+    await expect(modal).toContainText("VERSO_PUBLIC_URL");
     await expect(modal.locator(".plain-http-off li")).toHaveCount(6);
     await modal.getByRole("button", { name: "Fechar" }).click();
   }
