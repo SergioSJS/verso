@@ -376,7 +376,7 @@ pub async fn command(
         } else {
             crate::table_sight_cmds::eyes_of_place(&s, &place, &board)
         };
-        let found = scene_of(&els, &scene, &eyes);
+        let found = scene_of(&els, &scene, &eyes).map(|f| old_poster(&s, &place.key, f));
         match cmd.as_str() {
             "table_fog_map" => to_value(&map(&s, &place, (&board, &scene), found.as_ref())?),
             "table_fog_tiles_get" => {
@@ -390,6 +390,35 @@ pub async fn command(
         }
     })
     .await
+}
+
+/// A video map's poster by the name it was made with before
+/// (`video_map::old_poster_of`), when the one named after the whole video
+/// is not there and that one is (board-ui M12: no file is ever renamed);
+/// else as it is.
+fn old_poster(server: &Server, key: &str, mut found: Scene) -> Scene {
+    let Source::Picture(p) = &found.source else {
+        return found;
+    };
+    let Some(video) = p
+        .strip_suffix(verso_core::video_map::POSTER_SUFFIX)
+        .filter(|v| verso_core::video_map::is_video(v))
+    else {
+        return found;
+    };
+    let (new, old) = (p.clone(), verso_core::video_map::old_poster_of(video));
+    let kept = server
+        .service
+        .with_key(key, move |ws| {
+            Ok(ws.file_len(&new).is_none() && ws.file_len(&old).is_some())
+                .map(|use_old| use_old.then_some(old))
+        })
+        .ok()
+        .flatten();
+    if let Some(old) = kept {
+        found.source = Source::Picture(old);
+    }
+    found
 }
 
 /// Whether the asker is served the board whole: the game master, a

@@ -28,9 +28,11 @@ const { AMBIENCE_STRINGS } = await import("./.bundles/ambience/ambienceStrings.m
 test("a video map's poster is named as the core names it", () => {
   for (const v of ["a.mp4", "Mapas/Caverna.WEBM", "x/y.m4v", "z.mov"]) assert.ok(vm.isVideoFile(v), v);
   for (const p of ["a.png", "Mapas/a.mp4.png", "x.md"]) assert.ok(!vm.isVideoFile(p), p);
-  assert.equal(vm.posterOf("Mapas/caverna.mp4"), "Mapas/caverna.poster.jpg");
-  assert.equal(vm.posterOf("caverna.webm"), "caverna.poster.jpg");
-  assert.ok(vm.isPoster("Mapas/caverna.poster.jpg") && !vm.isPoster("Mapas/caverna.jpg"));
+  // Two videos of one stem, two posters (board-ui M12); an old poster by
+  // the stem is still one.
+  assert.equal(vm.posterOf("Mapas/caverna.mp4"), "Mapas/caverna.mp4.poster.jpg");
+  assert.equal(vm.posterOf("caverna.webm"), "caverna.webm.poster.jpg");
+  assert.ok(vm.isPoster("Mapas/caverna.mp4.poster.jpg") && vm.isPoster("Mapas/caverna.poster.jpg") && !vm.isPoster("Mapas/caverna.jpg"));
   const rust = readFileSync(new URL("../../../crates/verso-core/src/video_map.rs", import.meta.url), "utf8");
   assert.match(rust, /pub const POSTER_SUFFIX: &str = "\.poster\.jpg";/);
   const exts = /pub const VIDEO_EXTENSIONS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);

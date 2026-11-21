@@ -34,14 +34,14 @@ export function isVideoFile(path: string): boolean {
   return VIDEO.test(ext(path));
 }
 
-/** The poster of the video at `video`: beside it, its name's stem and
- *  {@link POSTER_SUFFIX} (`Mapas/caverna.mp4` → `Mapas/caverna.poster.jpg`). */
+/** The poster of the video at `video`: beside it, its whole name and
+ *  {@link POSTER_SUFFIX} (`Mapas/caverna.mp4` → `Mapas/caverna.mp4.poster.jpg`),
+ *  so two videos of one stem never share one (Fable 2026-11-21 board-ui
+ *  M12). A poster made before by the stem (`Mapas/caverna.poster.jpg`) is
+ *  still read: the server names it when the new one is not there, and
+ *  this window then cuts it instead of making another (no file renamed). */
 export function posterOf(video: string): string {
-  const slash = video.lastIndexOf("/");
-  const dir = slash >= 0 ? video.slice(0, slash + 1) : "";
-  const name = slash >= 0 ? video.slice(slash + 1) : video;
-  const dot = name.lastIndexOf(".");
-  return `${dir}${dot > 0 ? name.slice(0, dot) : name}${POSTER_SUFFIX}`;
+  return `${video}${POSTER_SUFFIX}`;
 }
 
 export function isPoster(path: string): boolean {

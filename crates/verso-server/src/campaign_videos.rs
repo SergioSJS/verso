@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::Value;
 use verso_core::Workspace;
 use verso_core::board_fog::Fogs;
-use verso_core::video_map::{is_video, may_be_withheld, poster_of};
+use verso_core::video_map::{is_video, may_be_withheld, posters_of};
 
 use crate::campaign::{Veil, key};
 
@@ -77,7 +77,9 @@ fn videos_of(ws: &mut Workspace, veil: &Veil) -> HashMap<String, Vec<String>> {
             Err(_) => {
                 for v in &videos {
                     add(v);
-                    add(&poster_of(v));
+                    for p in posters_of(v) {
+                        add(&p);
+                    }
                 }
                 continue;
             }
@@ -93,7 +95,9 @@ fn videos_of(ws: &mut Workspace, veil: &Veil) -> HashMap<String, Vec<String>> {
             None => {
                 for v in videos.iter().filter(|v| text.contains(v.as_str())) {
                     add(v);
-                    add(&poster_of(v));
+                    for p in posters_of(v) {
+                        add(&p);
+                    }
                 }
             }
         }

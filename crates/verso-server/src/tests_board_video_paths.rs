@@ -172,3 +172,63 @@ fn a_withheld_video_beside_the_tables_root_is_kept_from_every_command() {
         assert_eq!(read["ok"], "aberto", "{read}");
     });
 }
+
+/// Fable 2026-11-21 board-ui M12: a poster is named after its video's whole
+/// name, so `caverna.mp4` and `caverna.webm` have one each; a poster made
+/// before by the stem is still read when the new one is not there, and
+/// withheld with it; no file is renamed.
+#[test]
+fn two_videos_of_one_stem_have_a_poster_each_and_an_old_poster_is_still_read() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let scene = |id: &str, map: &str, x: i64| {
+            json!({ "id": id, "type": "group", "label": id, "x": x, "y": 0, "width": 800, "height": 600,
+                "verso": { "scene": { "version": 1, "map": map, "grid": { "type": "square", "size": 50 } } } })
+        };
+        let card = |id: &str, file: &str, x: i64| json!({ "id": id, "type": "file", "file": file, "x": x, "y": 0, "width": 800, "height": 600 });
+        let cover = |n: i64, of: &str, x: i64| {
+            let mut f = fog_item(n, json!(["rect", "cover", x, 0, 800, 600]));
+            f["id"] = json!(format!("f{n}"));
+            f["customData"]["verso"]["fog"]["of"] = json!(of);
+            f
+        };
+        let text = json!({ "nodes": [
+                scene("a", "ma", 0), card("ma", "caverna.mp4", 0),
+                scene("b", "mb", 1000), card("mb", "caverna.webm", 1000) ],
+            "edges": [], "verso": { "version": 1, "drawing": [cover(1, "a", 0), cover(2, "b", 1000)] } })
+        .to_string();
+        create(&mut m, "Quadro.canvas", STANDARD.encode(text)).await;
+        create(&mut m, "caverna.mp4", video()).await;
+        create(&mut m, "caverna.webm", video()).await;
+        made(&mut m, "reindex", json!({})).await;
+        assert_eq!(picture(&mut m, "a").await, "caverna.mp4.poster.jpg");
+        assert_eq!(picture(&mut m, "b").await, "caverna.webm.poster.jpg");
+        // A poster made before, by the stem: read for the video that has no
+        // new one.
+        create(&mut m, "caverna.poster.jpg", STANDARD.encode("zqposter")).await;
+        create(
+            &mut m,
+            "caverna.webm.poster.jpg",
+            STANDARD.encode("zqposter"),
+        )
+        .await;
+        made(&mut m, "reindex", json!({})).await;
+        assert_eq!(picture(&mut m, "a").await, "caverna.poster.jpg");
+        assert_eq!(picture(&mut m, "b").await, "caverna.webm.poster.jpg");
+        // Both names withheld from her.
+        for p in [
+            "caverna.poster.jpg",
+            "caverna.webm.poster.jpg",
+            "caverna.mp4.poster.jpg",
+        ] {
+            let (read, _) =
+                exchange(&mut m.ana, "read_file_text", json!({ "path": p }), CANARIES).await;
+            assert!(read.get("err").is_some(), "{p}: {read}");
+        }
+    });
+}
+
+async fn picture(m: &mut Mesa, scene: &str) -> Value {
+    let args = json!({ "table": null, "board": "Quadro.canvas", "scene": scene });
+    m.owner.call("table_fog_tiles", args).await["ok"]["picture"].clone()
+}

@@ -15,9 +15,14 @@
 /// (MP4 with H.264 on every platform, WebM where the view has VP8/VP9).
 pub const VIDEO_EXTENSIONS: [&str; 4] = ["mp4", "m4v", "webm", "mov"];
 
-/// What a video's poster is named after: `<video's name without its
-/// extension>` and this (`Mapas/caverna.mp4` → `Mapas/caverna.poster.jpg`).
-/// `[PROPOSED]` *chosen in the code*: JPEG, which every web view encodes.
+/// What a video's poster is named after: the video's whole name and this
+/// (`Mapas/caverna.mp4` → `Mapas/caverna.mp4.poster.jpg`), so that two
+/// videos of one stem (`caverna.mp4`, `caverna.webm`) never share one
+/// (Fable 2026-11-21 board-ui M12). A poster made before, named after the
+/// stem (`Mapas/caverna.poster.jpg`, [`old_poster_of`]), is still read
+/// when the new one is not there, and withheld with it; no file is ever
+/// renamed on disk. `[PROPOSED]` *chosen in the code*: JPEG, which every
+/// web view encodes.
 pub const POSTER_SUFFIX: &str = ".poster.jpg";
 
 /// The extension of `path`, lowercased; none for a name with no dot.
@@ -33,10 +38,17 @@ pub fn is_video(path: &str) -> bool {
     extension(path).is_some_and(|e| VIDEO_EXTENSIONS.contains(&e.as_str()))
 }
 
-/// The poster of the video at `video`: beside it, its name's stem and
+/// The poster of the video at `video`: beside it, its whole name and
 /// [`POSTER_SUFFIX`].
 #[must_use]
 pub fn poster_of(video: &str) -> String {
+    format!("{video}{POSTER_SUFFIX}")
+}
+
+/// The name a poster was made with before (its video's stem and
+/// [`POSTER_SUFFIX`]): read when [`poster_of`]'s is not there.
+#[must_use]
+pub fn old_poster_of(video: &str) -> String {
     let (dir, name) = match video.rfind('/') {
         Some(i) => (&video[..=i], &video[i + 1..]),
         None => ("", video),
@@ -46,6 +58,12 @@ pub fn poster_of(video: &str) -> String {
         _ => name,
     };
     format!("{dir}{stem}{POSTER_SUFFIX}")
+}
+
+/// Both names a video's poster may have (withheld together).
+#[must_use]
+pub fn posters_of(video: &str) -> [String; 2] {
+    [poster_of(video), old_poster_of(video)]
 }
 
 /// Whether `path` may be a video map or its poster: the only paths the
@@ -69,10 +87,20 @@ mod tests {
         for p in ["a.png", "mp4", ".mp4", "Mapas/mp4/x.md", "a.mp4.png"] {
             assert!(!is_video(p), "{p}");
         }
-        assert_eq!(poster_of("Mapas/caverna.mp4"), "Mapas/caverna.poster.jpg");
-        assert_eq!(poster_of("caverna.webm"), "caverna.poster.jpg");
-        assert_eq!(poster_of("a.b/c"), "a.b/c.poster.jpg");
+        // Two videos of one stem, two posters (board-ui M12).
+        assert_eq!(
+            poster_of("Mapas/caverna.mp4"),
+            "Mapas/caverna.mp4.poster.jpg"
+        );
+        assert_eq!(poster_of("caverna.webm"), "caverna.webm.poster.jpg");
+        assert_eq!(
+            old_poster_of("Mapas/caverna.mp4"),
+            "Mapas/caverna.poster.jpg"
+        );
+        assert_eq!(old_poster_of("caverna.webm"), "caverna.poster.jpg");
+        assert_eq!(old_poster_of("a.b/c"), "a.b/c.poster.jpg");
         assert!(may_be_withheld("Mapas/caverna.poster.jpg"));
+        assert!(may_be_withheld("Mapas/caverna.mp4.poster.jpg"));
         assert!(!may_be_withheld("Mapas/caverna.jpg"));
     }
 }
