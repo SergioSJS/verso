@@ -9,7 +9,7 @@
  * stuck in Settings on his phone, 2026-11-08). The host's activity asks the
  * page (`window.versoBack`) and does Android's own Back only on `false`. */
 
-import { narrow, paintExpanded } from "../chrome";
+import { paintExpanded } from "../chrome";
 import { topOverlay } from "../dialogs/a11y";
 import { menu } from "../menu";
 
@@ -46,7 +46,7 @@ export function goBack(): boolean {
   // A dialog that did not close on Escape stays, and so does the app.
   if (top || !menu.hidden) return true;
   const body = document.body.classList;
-  if (narrow.matches && (body.contains("side-open") || body.contains("right-open"))) {
+  if (body.contains("side-open") || body.contains("right-open")) {
     body.remove("side-open", "right-open");
     paintExpanded();
     return true;

@@ -25,7 +25,9 @@ const finger = (browserName, testInfo) => browserName === "chromium" && Boolean(
 
 /** The drawer open on a phone, so that the tree can be tapped. */
 async function tree(app) {
-  if (!phone(app.page)) return;
+  // Up to 1100 px the tree is a drawer too (2026-11-20), opened from the status bar.
+  const drawer = await app.page.evaluate(() => matchMedia("(max-width: 1100px)").matches);
+  if (!phone(app.page) && !drawer) return;
   if (await app.page.locator("body.side-open").count()) return;
   await app.page.locator(".bottom-bar .bar-files").click();
   await expect(app.page.locator("body.side-open")).toHaveCount(1);
@@ -73,6 +75,12 @@ test("the frame follows the screen: a phone's bar of six verbs, the desktop's ri
     expect(Math.round(bar.y + bar.height)).toBe(page.viewportSize().height);
   } else {
     await expect(page.locator(".bottom-bar")).toBeHidden();
+    await expect(page.locator(".ribbon")).toBeVisible();
+    // Up to 1100 px the ribbon is the top row of the tree's drawer (2026-11-20).
+    if (width <= 1100) {
+      await expect(page.locator(".ribbon")).toBeHidden();
+      await tree(app);
+    }
     await expect(page.locator(".ribbon")).toBeVisible();
     await expect(page.locator(".status-bar")).toBeVisible();
   }

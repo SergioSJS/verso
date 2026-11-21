@@ -28,7 +28,7 @@ import { type CardEditing } from "../board/types";
 import { bookmarks, toggleBookmark } from "../bookmarks";
 import { afterFileChange, retypeOpen, tellOutcomes } from "../changes";
 import { refreshBestiary } from "../statblock/bestiary";
-import { narrow, toggleSide } from "../chrome";
+import { sideShown, toggleSide } from "../chrome";
 import { button, h, ui } from "../dom";
 import { minimalEdit } from "../edit";
 import { slashSections } from "../editor/complete";
@@ -416,7 +416,7 @@ export class NoteLeaf extends Leaf {
       if (a.classList.contains("tag")) {
         ui.search.value = `tag:${a.dataset["tag"] ?? ""}`;
         void searchNotes(ui.search.value);
-        if (document.body.classList.contains("no-side") || narrow.matches) toggleSide();
+        if (!sideShown()) toggleSide();
         return;
       }
       if (a.classList.contains("wikilink")) this.follow(a.dataset["target"] ?? "");

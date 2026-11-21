@@ -32,7 +32,7 @@ import { CARD_COMMAND } from "./board/command";
 import { wheelSense } from "./board/boardNav";
 import "./statblock/bestiaryHost";
 import { changedOutside, flushed, remoteContentChanged, whenNotRenaming } from "./changes";
-import { arrowResize, dragResize, lesson, narrow, paintExpanded, paintToggles, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
+import { arrowResize, dragResize, drawer, lesson, narrow, paintExpanded, paintToggles, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
 import { ask } from "./dialog";
 import { dialogUp } from "./dialogs/a11y";
 import { BugDialog } from "./dialogs/bug";
@@ -406,6 +406,10 @@ narrow.addEventListener("change", () => {
   paintExpanded();
 });
 // While a drawer is open on a phone, the page beside it is covered by a
+drawer.addEventListener("change", () => {
+  document.body.classList.remove("side-open");
+  paintToggles();
+});
 // clear veil (css/base.css): a tap on it closes the drawer (the handler
 // below) without also pressing what is under it, and a sideways finger on
 // it stays the page's (screen/swipe.ts closes the drawer with it) instead of
@@ -415,11 +419,12 @@ drawerVeil.className = "drawer-veil";
 drawerVeil.setAttribute("aria-hidden", "true");
 document.body.append(drawerVeil);
 document.addEventListener("mousedown", (e) => {
-  if (!narrow.matches) return;
+  if (!drawer.matches) return;
   const at = e.target as HTMLElement;
-  // A menu a row of the drawer opened, and the phone's own toggle (ADR
-  // 0076 item 6), leave it open.
-  if (document.body.classList.contains("side-open") && !at.closest(".side, #toggle-side, .bar-files, .menu")) document.body.classList.remove("side-open");
+  // A menu a row of the drawer opened, the ribbon at its top, and the
+  // toggles (ADR 0076 item 6) leave it open.
+  if (document.body.classList.contains("side-open") && !at.closest(".side, .ribbon, #toggle-side, .bar-files, .menu, .focus-exit")) document.body.classList.remove("side-open");
+  if (!narrow.matches) return paintExpanded();
   // The table's sheet stays open under what it opens itself: an entry's menu,
   // the question that clears the table, an image opened large, the note picker
   // and the roller (ADR 0107).
@@ -427,6 +432,16 @@ document.addEventListener("mousedown", (e) => {
   paintExpanded();
 });
 toggleSideButton.addEventListener("click", toggleSide);
+// Escape closes the file list's drawer from the keyboard, the focus back on its toggle.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented || !drawer.matches || !document.body.classList.contains("side-open")) return;
+  const at = document.activeElement;
+  if (at && at !== document.body && !at.closest(".side, .ribbon")) return;
+  if (at instanceof HTMLInputElement && at.value !== "") return;
+  document.body.classList.remove("side-open");
+  paintToggles();
+  if (toggleSideButton.checkVisibility()) toggleSideButton.focus();
+});
 toggleRightButton.addEventListener("click", toggleRight);
 // The drawer's own way out on a phone: a named close, as the side's.
 const rightClose = el<HTMLButtonElement>("right-close");

@@ -23,7 +23,7 @@ import { historyFor, openHistory } from "./dialogs/history";
 import { historyStrings } from "./dialogs/historyStrings";
 import { bookmarks, toggleBookmark } from "./bookmarks";
 import { hasCapability } from "./capabilities";
-import { narrow, toggleRight, toggleSide } from "./chrome";
+import { narrow, sideShown, toggleRight, toggleSide } from "./chrome";
 import { insertTemplate, saveAsTemplate } from "./daily";
 import { DEMO_LANG, importDemoVault } from "./demo";
 import { openRoller } from "./dice/roller";
@@ -307,7 +307,7 @@ export function allCommands(all = false): Command[] {
     { id: "import-demo-vault-other", label: t.importDemoVaultOther, run: () => void importDemoVault(DEMO_LANG === "pt" ? "en" : "pt") },
     { id: "quick", label: t.quick, need: hasFolder, run: () => quick.show() },
     { id: "palette", label: t.commands, need: hasFolder, run: () => paletteDialog.show() },
-    { id: "search", label: t.search, need: hasFolder, run: () => { if (document.body.classList.contains("no-side") || narrow.matches) toggleSide(); ui.search.focus(); ui.search.select(); } },
+    { id: "search", label: t.search, need: hasFolder, run: () => { if (!sideShown()) toggleSide(); ui.search.focus(); ui.search.select(); } },
     // ADR 0085 item 6: no default key, any can be bound in the settings.
     { id: "preview-link", label: pv.command, need: hasFolder, run: () => previewUnderCursor() },
     { id: "find-in-note", label: t.findInNote, need: Boolean(leaf), run: () => openFindInActiveLeaf() },
