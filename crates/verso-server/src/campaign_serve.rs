@@ -55,6 +55,9 @@ fn is_note(path: &str) -> bool {
 /// The attachments the released notes and boards of the tables link or
 /// embed: made once per veil, from the folder as it is.
 pub fn opened<'v>(ws: &mut Workspace, veil: &'v Veil) -> &'v HashSet<String> {
+    // Every judge that asks `hidden` asks this first: the video rule is
+    // read with the attachments (B2).
+    crate::campaign_videos::read(ws, veil);
     veil.files_with(|| {
         let mut out = HashSet::new();
         let released: Vec<String> = all_files(ws)
@@ -144,7 +147,8 @@ fn board_refs(json: &str) -> Vec<(Option<String>, String)> {
 /// Whether the player is kept from `path` (a file; `files` the attachments
 /// opened).
 fn hidden(veil: &Veil, files: &HashSet<String>, path: &str) -> bool {
-    veil.hides(path, &|| files.contains(&key(path)))
+    // A withheld video map first, inside a table or not (B2).
+    veil.withholds_video(path) || veil.hides(path, &|| files.contains(&key(path)))
 }
 
 /// The visible folders: the table's own, and every folder with a visible
@@ -339,6 +343,10 @@ fn judge(ws: &mut Workspace, p: &Player, name: &str, args: &Value) -> Verdict {
     let mut board = false;
     for given in named {
         for path in [given.clone(), ws.confined(&given).unwrap_or(given)] {
+            // A withheld video map, wherever it lies (B2).
+            if crate::campaign_videos::withheld(ws, &p.veil, &path) {
+                return Verdict::Hidden;
+            }
             if !p.veil.in_table(&path) {
                 // Outside a table whoever edits reads whole, as a writer does.
                 edits |= p.sees_secrets(&path);
@@ -985,7 +993,12 @@ pub fn device_bytes(
 /// on the notes, which the event cannot judge: the player's list is read
 /// again at `campaign-changed`).
 pub fn event_paths(veil: &Veil, event: &mut Value) {
-    let ok = |p: &str| !(veil.in_table(p) && (!note_like(p) || veil.hides_note(p)));
+    // A withheld video map is never told, inside a table or not (B2): the
+    // caller reads the veil's videos first (`campaign_videos::read`), or
+    // every video and poster is left out (fails closed).
+    let ok = |p: &str| {
+        !(veil.withholds_video(p) || veil.in_table(p) && (!note_like(p) || veil.hides_note(p)))
+    };
     for field in ["changed", "removed"] {
         if let Some(list) = event[field].as_array_mut() {
             list.retain(|p| p.as_str().is_some_and(ok));

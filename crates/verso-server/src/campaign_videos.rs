@@ -7,9 +7,12 @@
 //! served as tiles masked on the server; a video cannot be masked, so a
 //! player of the table is kept from the video's file — and from its poster,
 //! the still frame her window is served as tiles instead — on every path a
-//! file of a table is judged on (`campaign_serve::is_hidden_in`: the file
-//! route, a reader's sync and listing, a link's reader), whatever else
-//! releases it (a note that links it, a folder outside the table's root).
+//! file of a player is judged on (`Veil::withholds_video`, asked by
+//! `campaign_serve`'s own `hidden`, its `judge`, its `event_paths` and
+//! `is_hidden_in`: the file route, every command of her window, the
+//! folder's events, a reader's sync and listing, a link's reader), whatever
+//! else releases it (a note that links it, a folder outside the table's
+//! root; Fable 2026-11-21 server B2).
 //! Only who runs the board's table (a co-game-master) is not; the game
 //! master is never judged by a veil.
 //!
@@ -36,9 +39,15 @@ pub fn withheld(ws: &mut Workspace, veil: &Veil, path: &str) -> bool {
     if !may_be_withheld(path) {
         return false;
     }
-    veil.videos_with(|| videos_of(ws, veil))
-        .get(&key(path))
-        .is_some_and(|boards| boards.iter().any(|b| !veil.runs(b)))
+    read(ws, veil);
+    veil.withholds_video(path)
+}
+
+/// The veil's withheld videos read now, if they were not yet: after this,
+/// [`Veil::withholds_video`] answers from them (before it, it withholds
+/// every video and poster: fails closed).
+pub fn read(ws: &mut Workspace, veil: &Veil) {
+    let _ = veil.videos_with(|| videos_of(ws, veil));
 }
 
 /// Every video map (and poster) the boards of the veil's tables withhold,

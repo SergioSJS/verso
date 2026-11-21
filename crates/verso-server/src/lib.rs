@@ -549,6 +549,8 @@ mod tests_board_undo;
 #[cfg(test)]
 mod tests_board_video;
 #[cfg(test)]
+mod tests_board_video_paths;
+#[cfg(test)]
 mod tests_board_vision;
 #[cfg(test)]
 mod tests_board_vision_turned;

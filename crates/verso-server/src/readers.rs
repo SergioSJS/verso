@@ -456,6 +456,21 @@ pub fn board_saved(server: &Server, key: &str, path: &str) {
     }
 }
 
+/// Whether a folder's change names a path that may be a video map or its
+/// poster.
+fn names_a_video(changed: &Value) -> bool {
+    let named = |p: &Value| {
+        p.as_str()
+            .is_some_and(verso_core::video_map::may_be_withheld)
+    };
+    ["changed", "removed"]
+        .iter()
+        .any(|f| changed[*f].as_array().is_some_and(|l| l.iter().any(named)))
+        || changed["moved"]
+            .as_array()
+            .is_some_and(|l| l.iter().any(|m| named(&m["from"]) || named(&m["to"])))
+}
+
 /// `changed`, the folder's change as the windows hear it, pushed to the
 /// windows of `clients` on the folder of `key`: whole to those who may
 /// write; to readers, without the notes whose last change only touched a
@@ -489,9 +504,19 @@ pub fn push_folder_changed(server: &Server, key: &str, clients: &[String], chang
     // Each reader is told what it may know: a table's hidden notes are not
     // told to its players (ADR 0110), and a note released to some players
     // is hidden from the others (amended 2026-10-23).
+    // A video or a poster named: the veil's withheld videos are read
+    // before it is judged (B2), once for every reader (they share them).
+    let videos = names_a_video(changed);
     for client in &readers {
         let mut seen = changed.clone();
         if let Some(veil) = crate::campaign::veil_for_client(server, key, client) {
+            if videos {
+                let v = veil.clone();
+                let _ = server.service.with_key(key, move |ws| {
+                    crate::campaign_videos::read(ws, &v);
+                    Ok(())
+                });
+            }
             crate::campaign_serve::event_paths(&veil, &mut seen);
         }
         if let Some(list) = seen["changed"].as_array() {

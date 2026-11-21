@@ -493,6 +493,23 @@ impl Veil {
         self.videos.get_or_init(make)
     }
 
+    /// Whether `path` is a video map (or its poster) of a scene that hides
+    /// anything, on a board this veil's viewer does not run (ADR 0121 item
+    /// 9, "As built (a video map)"): the one rule every judge of a player's
+    /// path asks (Fable 2026-11-21 server B2). Asked before the videos were
+    /// read ([`Veil::videos_with`], made by `campaign_serve::opened` and
+    /// `campaign_videos::withheld`), such a path is withheld (fails closed).
+    #[must_use]
+    pub fn withholds_video(&self, path: &str) -> bool {
+        if !verso_core::video_map::may_be_withheld(path) {
+            return false;
+        }
+        self.videos.get().is_none_or(|all| {
+            all.get(&key(path))
+                .is_some_and(|boards| boards.iter().any(|b| !self.runs(b)))
+        })
+    }
+
     pub fn files_with(&self, make: impl FnOnce() -> HashSet<String>) -> &HashSet<String> {
         self.files.get_or_init(make)
     }
