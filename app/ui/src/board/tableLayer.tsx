@@ -402,7 +402,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
       ),
     [scenes, elements, visionIds, sp?.fog],
   );
-  const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, scenes: sceneIds, vision: visionIds, open: null, raised: pausedNames.length > 0 });
+  const guard = useMapGuard({ host, active: master && !tv && host.sight?.there() === true, guarded, scenes: sceneIds, vision: visionIds, raised: pausedNames.length > 0 });
   const window_ = playerWindow ? (testId: string) => ({ label: ps.windowShort, title: ps.windowTitle, run: () => openWindow(testId) }) : undefined;
   // In a scene with vision cover-all does nothing to see (painted fog never
   // hides sight): its exploration begun again instead, asked first (the

@@ -13,12 +13,10 @@
 //
 // - when vision is turned on for a scene (the quick switch, the scene's
 //   dialog: any change of the board that gives a scene vision);
-// - when he opens Jogar on a scene with vision or fog whose picture (or
-//   players' picture) the players can still read ("Agora não" keeps it,
-//   asked no more on opening it until the board is opened again);
 //
-// and, in Preparar, a chip stays while any such picture is readable, with
-// "Esconder a figura". Only at a table on a server and for who runs it:
+// and a chip stays while any such picture is readable, with "Esconder a
+// figura". (Jogar's question on opening a scene went with Jogar, ADR 0124
+// R7: the board has no opening of a scene to ask on.) Only at a table on a server and for who runs it:
 // elsewhere there are no players to keep it from.
 
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
@@ -37,21 +35,18 @@ type Deps = {
   /** The board's scenes, and those with vision now. */
   scenes: ReadonlySet<string>;
   vision: ReadonlySet<string>;
-  /** The scene open in Jogar (null: Preparar). */
-  open: string | null;
   /** The pause note is shown: the chip stands above it. */
   raised: boolean;
 };
 
 export type MapGuard = { box: JSX.Element | null; chip: JSX.Element | null; readable: readonly Guarded[] };
 
-export function useMapGuard({ host, active, guarded, scenes, vision, open, raised }: Deps): MapGuard {
+export function useMapGuard({ host, active, guarded, scenes, vision, raised }: Deps): MapGuard {
   const gs: MapGuardStrings = useMemo(() => mapGuardStrings(host.lang), [host.lang]);
   const fp = active ? host.fogPicture : undefined;
   const [hidden, setHidden] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [tick, setTick] = useState(0);
   const [asking, setAsking] = useState<Guarded | null>(null);
-  const kept = useRef(new Set<string>());
   const guardedRef = useRef(guarded);
   guardedRef.current = guarded;
 
@@ -97,11 +92,6 @@ export function useMapGuard({ host, active, guarded, scenes, vision, open, raise
     if (on.length > 0) window.setTimeout(() => askRef.current(on[0]!), 0);
   }, [vision, scenes, fp]);
 
-  // Jogar opened on a guarded scene: asked once a board's opening, unless kept.
-  useEffect(() => {
-    if (open && fp && !kept.current.has(open)) askRef.current(open);
-  }, [open, fp]);
-
   const hide = (g: Guarded): void => {
     setAsking(null);
     if (!fp) return;
@@ -120,10 +110,7 @@ export function useMapGuard({ host, active, guarded, scenes, vision, open, raise
         <VttButton
           icon="close"
           label={gs.keep}
-          onClick={() => {
-            kept.current.add(asking.id);
-            setAsking(null);
-          }}
+          onClick={() => setAsking(null)}
           testId="board-map-guard-keep"
         />
       </span>
@@ -131,7 +118,7 @@ export function useMapGuard({ host, active, guarded, scenes, vision, open, raise
   ) : null;
   const first = readable[0];
   const chip =
-    first && !open && !asking ? (
+    first && !asking ? (
       <div className={`board-map-guard-chip${raised ? " is-raised" : ""}`} role="status" title={gs.warnTitle} data-testid="board-map-guard-chip" data-scenes={readable.map((g) => g.id).join(" ")}>
         <Ico name="alert" />
         <span className="board-map-guard-text">{gs.warn(readable.map((g) => g.name).join(", "))}</span>

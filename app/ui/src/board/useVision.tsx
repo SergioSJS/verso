@@ -83,8 +83,6 @@ export type Vision_ = {
   said: string;
   /** The fog bar's ⋯ items and question (reset exploration, forget explored). */
   extra: FogExtra;
-  /** The token view told to a screen reader, for Jogar (nothing drawn). */
-  chip: JSX.Element | null;
   /** A token view is shown (Jogar then draws no painted veil under it). */
   viewing: boolean;
   /** Fog mode, on or off (the game master's switch; see the table above). */
@@ -548,12 +546,6 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         </span>
       </>
     ) : null;
-  const chip =
-    runs && seeing.length > 0 ? (
-      <span className="sr-only" role="status" aria-live="polite" data-testid="board-play-vision-said" data-viewing={shown}>
-        {shown ? told : ""}
-      </span>
-    ) : null;
   // Fog mode sits on the top bar: offered where a scene has vision or
   // painted fog.
   const fogged = seeing.length > 0 || scenes.some((s) => s.scene.rest[FOGGED] === true || s.scene.rest["fog"] !== undefined);
@@ -574,7 +566,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   // the token itself).
   const sees: Sees | null = fogOn && viewing && view ? (view.token === viewing.token && view.scene === viewing.scene.id && view.sees ? view.sees : { token: viewing.token, scene: viewing.scene.id, box: viewing.scene.box, cols: 0, rows: 0, step: 0, bits: null }) : null;
   const veil = (): GmVeil => ({ mode: fogOn && !view ? "players" : "none", vision: seeing.map((s) => s.box) });
-  return { draw, layer, said, extra, chip, viewing: viewing !== null && view !== null, fogMode, restart, again, sees, over: () => outlining.current, veil };
+  return { draw, layer, said, extra, viewing: viewing !== null && view !== null, fogMode, restart, again, sees, over: () => outlining.current, veil };
 }
 
 /** A ghost: its frozen face faded, a clock for "last seen", the words in

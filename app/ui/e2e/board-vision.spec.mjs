@@ -145,7 +145,6 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-fog-status")).toContainText(/Visto por último: Orc|Last seen: Orc/);
       await expect(page.getByTestId("board-fog-status")).toContainText(/à vista Heroin|in sight Heroin/);
       // Nothing of the game master's: no Névoa, no fog mode, no token view.
-      await expect(page.getByTestId("board-play-vision-said")).toHaveCount(0);
       await expect(page.getByTestId("board-rail-fog")).toHaveCount(0);
       await expect(page.getByTestId("board-scene-bar-fog-mode")).toHaveCount(0);
     });
