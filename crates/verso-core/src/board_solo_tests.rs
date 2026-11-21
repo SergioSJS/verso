@@ -361,7 +361,9 @@ fn a_range_of_zero_sees_nothing() {
     assert!(!v.insight.any());
     assert!(v.covered.count() == (v.raster.cols * v.raster.rows) as usize);
     assert_eq!(v.seen, ["t-ana"]);
-    // A range of two cells (3 units of 1.5 a cell) sees around her only.
+    // A range of two cells (3 units of 1.5 a cell) in daylight: her whole
+    // line of sight, past her range (the maintainer, 2026-11-21: only a
+    // wall hides by day).
     let w = World {
         ana_tok: json!({ "size": 1, "vision": { "range": 3 } }),
         bia: None,
@@ -369,7 +371,7 @@ fn a_range_of_zero_sees_nothing() {
     };
     let v = view(&w.elements(), "cena", Ask::Explore, &mut m).unwrap();
     assert!(at(&v.insight, 224.0, 224.0));
-    assert!(!at(&v.insight, 600.0, 224.0), "beyond two cells");
+    assert!(at(&v.insight, 600.0, 224.0), "beyond two cells, by day");
 }
 
 #[test]

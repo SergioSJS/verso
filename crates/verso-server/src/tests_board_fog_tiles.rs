@@ -384,7 +384,8 @@ fn a_co_game_master_is_refused_the_upload_and_its_state() {
 /// Status 11 as decided 2026-11-18 (the maintainer: *"a névoa pintada
 /// vencer a visão não faz sentido"*): in a scene with vision the tiles
 /// follow sight through his painted fog. The right half painted, the scene
-/// given vision, Ana's token (in the painted half) seeing 80 units around:
+/// given vision, Ana's token (in the painted half) in a room of 160 units
+/// (by day only a wall bounds her sight, the maintainer, 2026-11-21):
 /// the red under the paint in her sight is served; a tile wholly painted
 /// and unseen is not; the left half, never revealed in a scene with vision,
 /// not either — until he reveals it, then served out of her sight.
@@ -397,6 +398,9 @@ fn with_vision_the_tiles_follow_sight_through_the_painted_fog() {
         assert_eq!(done["ok"]["ready"], true, "{done}");
         let mut s = crate::tests_board_fog::scene();
         s["verso"]["scene"]["vision"] = json!({});
+        s["verso"]["scene"]["walls"] = json!({ "version": 1, "segments": [
+            { "id": "b1", "line": [545, 245, 705, 245] }, { "id": "b2", "line": [705, 245, 705, 405] },
+            { "id": "b3", "line": [705, 405, 545, 405] }, { "id": "b4", "line": [545, 405, 545, 245] } ] });
         let ana = json!({ "id": "t-ana", "type": "file", "file": "Livre.md", "x": 600, "y": 300, "width": 50, "height": 50,
             "verso": { "token": { "size": 1, "name": "Heroína", "vision": { "range": 80 } } } });
         let u = yrs::merge_updates_v1(

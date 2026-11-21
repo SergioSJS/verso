@@ -10,7 +10,9 @@
 //!   (absent), `"dim"` or `"dark"`. Only `"dark"` narrows what a token
 //!   sees; a level this build cannot read is dark (fails closed: less is
 //!   shown). In daylight and dim every square is lit (dim light lets one
-//!   see), so a scene that never set it is shown as T12 showed it.
+//!   see), and a token sees its whole line of sight there, past its range
+//!   (the maintainer, 2026-11-21): only a wall hides, in a scene whose
+//!   character vision is on.
 //! - **Lights placed in the scene**: `verso.scene.lights`, an array of
 //!   `{"id", "x", "y", "bright", "dim", "angle", "facing", "color"}` — the
 //!   place relative to the scene's corner in board units, the two radii in
@@ -427,8 +429,13 @@ impl VisionScene {
     /// scene, whatever is lit (`lit`, the scene's [`VisionScene::lit`]) in
     /// its line of sight — walls and its cone only, **beyond its range**
     /// (a torch-lit room seen down a corridor) — and what is unlit only
-    /// within its darkvision (never past its range); in daylight and dim
-    /// its sight as T12 makes it.
+    /// within its darkvision (never past its range). In daylight (the
+    /// maintainer, 2026-11-21: *"ver tudo, mas se tiver com visão de tokens
+    /// ativo e tiver uma parede, aí tampa"*) and in dim, which shows what
+    /// daylight shows, its whole line of sight: walls and its cone only,
+    /// **no range**. A token that sees nothing (a range of 0, a vision this
+    /// build cannot read: `Vision::BLIND`) sees nothing in any light (fails
+    /// closed).
     #[must_use]
     pub fn lit_sight(
         &self,
@@ -437,11 +444,25 @@ impl VisionScene {
         door: &dyn Fn(&str, &str) -> Option<bool>,
         lit: Option<&Bits>,
     ) -> Option<Arc<Patch>> {
-        let lit = match lit {
-            Some(l) if self.level == Level::Dark => l,
-            _ => return self.sight(t, at, door),
-        };
+        if t.vision.range.is_some_and(|r| r <= 0.0) {
+            return None;
+        }
         let open = opener(&self.walls, &self.id, door);
+        let far = Reach {
+            o: centre(at),
+            range: None,
+            angle: t.vision.angle,
+            facing: t.vision.facing,
+        };
+        let lit = match (self.level, lit) {
+            (Level::Dark, Some(l)) => l,
+            // Dark with no lit squares made (no caller asks so): T12's
+            // sight, bounded by its range, as before.
+            (Level::Dark, None) => return self.sight(t, at, door),
+            (Level::Daylight | Level::Dim, _) => {
+                return sight_of(&self.walls, &self.raster, &far, &open);
+            }
+        };
         let dark = t.darkvision.and_then(|d| {
             let reach = Reach {
                 o: centre(at),
@@ -455,12 +476,6 @@ impl VisionScene {
             // Nothing lit: only the darkvision (no sweep without limit).
             return dark;
         }
-        let far = Reach {
-            o: centre(at),
-            range: None,
-            angle: t.vision.angle,
-            facing: t.vision.facing,
-        };
         let seen = sight_of(&self.walls, &self.raster, &far, &open)?;
         narrow(&seen, lit, dark.as_deref()).map(Arc::new)
     }

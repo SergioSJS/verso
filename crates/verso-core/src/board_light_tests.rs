@@ -251,16 +251,62 @@ fn a_lit_place_beyond_her_range_is_seen_down_the_line_of_sight() {
         "lit but behind the wall from her"
     );
     assert!(!at(&c, &b, 200.0, 200.0), "her own square is unlit");
-    // The same range in daylight: T12's range still bounds her sight.
+}
+
+/// The maintainer, 2026-11-21: in daylight a token sees everything in its
+/// line of sight, with no range; only a wall hides (in a scene with
+/// character vision). Dim shows what daylight shows.
+#[test]
+fn in_daylight_and_dim_she_sees_past_her_range_and_never_behind_a_wall() {
+    for level in [None, Some("daylight"), Some("dim")] {
+        let c = board(
+            level,
+            "sight+light",
+            json!([]),
+            json!({ "vision": { "range": 60 } }),
+        );
+        let b = ana_sees(&c);
+        assert!(at(&c, &b, 200.0, 200.0), "her own square, {level:?}");
+        assert!(
+            at(&c, &b, 380.0, 60.0),
+            "her side, past her range of 60, {level:?}"
+        );
+        assert!(
+            at(&c, &b, 600.0, 200.0),
+            "through the doorway, 400 units off, {level:?}"
+        );
+        assert!(
+            !at(&c, &b, 600.0, 330.0),
+            "behind the wall from her, {level:?}"
+        );
+        // Her cone still turns her sight: facing west, not east.
+        let c = board(
+            level,
+            "sight+light",
+            json!([]),
+            json!({ "vision": { "range": 60, "angle": 90, "facing": 180 } }),
+        );
+        let b = ana_sees(&c);
+        assert!(at(&c, &b, 20.0, 200.0), "west, in her cone, {level:?}");
+        assert!(!at(&c, &b, 380.0, 200.0), "east, behind her, {level:?}");
+        // A range of 0, a vision it cannot read: she sees nothing.
+        for blind in [json!({ "range": 0 }), json!({ "range": "far" })] {
+            let c = board(level, "sight+light", json!([]), json!({ "vision": blind }));
+            assert!(!ana_sees(&c).any(), "{blind}, {level:?}");
+        }
+    }
+}
+
+#[test]
+fn a_blind_token_sees_nothing_lit_in_the_dark_either() {
+    let lights = json!([{ "id": "l1", "x": 600, "y": 200, "dim": 120 }]);
     let c = board(
-        None,
+        Some("dark"),
         "sight+light",
         lights,
-        json!({ "vision": { "range": 60 } }),
+        json!({ "vision": { "range": 0, "darkvision": 60 } }),
     );
-    let b = ana_sees(&c);
-    assert!(at(&c, &b, 200.0, 200.0));
-    assert!(!at(&c, &b, 600.0, 200.0), "daylight: her range");
+    assert!(!ana_sees(&c).any());
 }
 
 #[test]
