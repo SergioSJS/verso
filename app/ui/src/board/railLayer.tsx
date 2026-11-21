@@ -36,7 +36,8 @@ import { moveFree } from "./moveFree";
 import { type PlayScene, rectOf } from "./play";
 import { bringAt } from "./ping";
 import { usePings } from "./pingLayer";
-import { type ModeId, type Offered, type Seat, actForKey, boardKey, landing, modeForKey, pauseForKey, pingForKey, railModes, rememberMode, rememberedMode } from "./railModel";
+import { type ModeId, type Offered, type ReaderTool, type Seat, READER_TOOLS, actForKey, boardKey, drawKey, landing, modeForKey, pauseForKey, pingForKey, railModes, readerToolOf, rememberMode, rememberedMode } from "./railModel";
+import { openScenes } from "./annotations";
 import { spaceTapped } from "./boardNav";
 import { type RailState } from "./railState";
 import { railStrings } from "./railStrings";
@@ -86,6 +87,9 @@ type Deps = {
   sheet?: (() => void) | undefined;
 };
 
+/** The eraser's icon (16 × 16). */
+const ERASER = "M2.5 10.5l6-6.5 5 4.5-5 5.5H5.5zM7 13.5h7M5 7.5l5 4.5";
+
 /** The modes whose editor the board already has. */
 const EDITORS = ["measure", "walls", "fog", "teleport", "light"] as const;
 type Editor = (typeof EDITORS)[number];
@@ -115,7 +119,10 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     light: bits?.runs && lt ? { on: lt.on, toggle: lt.toggle } : null,
   };
   const seat: Seat = master ? "master" : host.room?.reader === true ? "reader" : "player";
-  const offered: Offered = { measure: ruler !== null, walls: tools.walls !== null, fog: tools.fog !== null, teleport: tools.teleport !== null, light: tools.light !== null, noDraw: d.writable ? null : rs.noDraw };
+  // One who only sees the board draws where a scene lets the players
+  // annotate (0121 T10c; a reader's strokes, decided 2026-11-20).
+  const readerMay = seat === "reader" && openScenes(d.elements).length > 0;
+  const offered: Offered = { measure: ruler !== null, walls: tools.walls !== null, fog: tools.fog !== null, teleport: tools.teleport !== null, light: tools.light !== null, noDraw: d.writable || readerMay ? null : seat === "reader" ? rs.readerNoDraw : rs.noDraw };
   const modes = railModes(seat, offered, { noMeasure: rs.noMeasure });
   const modesKey = modes.map((m) => `${m.id}:${m.off === null ? 1 : 0}`).join(",");
   const mode = rail.mode;
@@ -134,6 +141,12 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     landed.current = true;
     rail.setMode(landing(seat, master ? rememberedMode(host.name()) : null, modes));
   }, [active, modesKey]);
+
+  // A mode that can no longer be used (a reader's Desenho once no scene
+  // lets the players annotate) gives way to Tokens.
+  useEffect(() => {
+    if (active && modes.some((m) => m.id === mode && m.off !== null)) rail.setMode("tokens");
+  }, [active, modesKey, mode]);
 
   // A mode chosen by a key: the focus, lost with the surface it was on,
   // goes to the new mode's (Excalidraw's own in Desenho).
@@ -196,13 +209,52 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       }
       if (active) root.dataset["railMode"] = mode;
       else delete root.dataset["railMode"];
+      // A reader's Desenho hides Excalidraw's toolbar too (rail.css).
+      if (active && seat === "reader") root.dataset["railSeat"] = seat;
+      else delete root.dataset["railSeat"];
     };
     mark();
     return () => {
       window.cancelAnimationFrame(frame);
-      if (root) delete root.dataset["railMode"];
+      if (root) {
+        delete root.dataset["railMode"];
+        delete root.dataset["railSeat"];
+      }
     };
-  }, [active, mode]);
+  }, [active, mode, seat]);
+
+  // A reader's Desenho: the tool she chose (the pen first), and only hers —
+  // Excalidraw's Esc (the selection tool) or any other is taken back.
+  const [readerTool, setReaderTool] = useState<ReaderTool["id"]>("pen");
+  const readerToolRef = useRef(readerTool);
+  readerToolRef.current = readerTool;
+  const pickReaderTool = (id: ReaderTool["id"]): void => {
+    const a = api.current;
+    const t = READER_TOOLS.find((x) => x.id === id);
+    if (!a || !t) return;
+    setReaderTool(id);
+    a.setActiveTool({ type: t.tool });
+    if (t.width !== undefined) a.updateScene({ appState: { currentItemStrokeWidth: t.width, currentItemOpacity: t.opacity ?? 100 } as never, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+  const readerDraws = active && mode === "draw" && seat === "reader" && readerMay;
+  useEffect(() => {
+    const a = api.current;
+    if (!readerDraws || !a) return;
+    pickReaderTool(readerToolRef.current);
+    let fixing = false;
+    const off = a.onChange((_els, st) => {
+      if (fixing || readerToolOf(st.activeTool.type)) return;
+      fixing = true;
+      window.setTimeout(() => {
+        fixing = false;
+        pickReaderTool(readerToolRef.current);
+      }, 0);
+    });
+    return () => {
+      off();
+      api.current?.setActiveTool({ type: "selection" });
+    };
+  }, [readerDraws]);
 
   // The rail and the sub-columns start under the board's top-right tools,
   // wherever they end (one row or two, with a selection's actions): never
@@ -228,6 +280,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       // the game master's keys in Tokens mode went unjudged, through a
       // wall, F2's port of 2026-11-20; the CSS of the modes reads it).
       if (now.dataset["railMode"] !== mode) now.dataset["railMode"] = mode;
+      if (seat === "reader" && now.dataset["railSeat"] !== seat) now.dataset["railSeat"] = seat;
       const parts = (): HTMLElement[] => Array.from(now.querySelectorAll<HTMLElement>(".layer-ui__wrapper__top-right > *, .excalidraw-ui-top-right > *, .layer-ui__wrapper .Island, .App-top-bar .Island"));
       const box = now.getBoundingClientRect();
       const list = parts();
@@ -352,8 +405,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       }
     : null;
   // The keys, before Excalidraw's (it listens on the document).
-  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet });
-  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet };
+  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat });
+  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat };
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -411,6 +464,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         return;
       }
       if ((k.mode === "tokens" || k.mode === "notes" || k.mode === "sound") && boardKey(e, k.mode, k.selectedToken !== undefined) === "keep") stop();
+      // A reader's Desenho: her tools are the sub-rail's, never Excalidraw's letters.
+      if (k.mode === "draw" && drawKey(e, k.seat) === "keep") stop();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
@@ -496,6 +551,20 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       : d.writable
         ? [{ id: "card", label: rs.notesCard, title: rs.notesCardTitle, run: () => void n.card(), icon: "note" as const, testId: "board-rail-notes-card" }]
         : [];
+  // A reader's Desenho (decided 2026-11-20): the pen, the marker, the eraser.
+  const readerWords: Record<ReaderTool["id"], { label: string; title: string }> = {
+    pen: { label: rs.readerPen, title: rs.readerPenTitle },
+    marker: { label: rs.readerMarker, title: rs.readerMarkerTitle },
+    eraser: { label: rs.readerEraser, title: rs.readerEraserTitle },
+  };
+  const readerTools: SubTool[] = READER_TOOLS.map((t) => ({
+    id: t.id,
+    ...readerWords[t.id],
+    run: () => pickReaderTool(t.id),
+    pressed: readerTool === t.id,
+    ...(t.id === "pen" ? { icon: "edit" as const } : t.id === "marker" ? { icon: "highlight" as const } : { d: ERASER }),
+    testId: `board-rail-reader-${t.id}`,
+  }));
   // The game master's foot: Trazer todos aqui (the selection's box, else
   // his view, as the bar's); a player's: Meu token.
   const foot = !master ? d.mine : d.bringHere ? { label: rs.bring, title: rs.bringTitle, run: d.bringHere, testId: "board-rail-bring", d: ICO.bring } : undefined;
@@ -512,6 +581,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       {mode === "tokens" && <SubColumn rs={rs} lang={host.lang} mode="tokens" tools={tokenTools} hint={touch ? rs.tokensHintTouch : rs.tokensHint} />}
       {mode === "notes" && <SubColumn rs={rs} lang={host.lang} mode="notes" tools={noteTools} hint={touch ? rs.notesHintTouch : rs.notesHint} />}
       {mode === "sound" && <SubColumn rs={rs} lang={host.lang} mode="sound" tools={[]} note={rs.soundSoon} />}
+      {readerDraws && <SubColumn rs={rs} lang={host.lang} mode="draw" tools={readerTools} hint={rs.readerDrawHint} />}
       <span className="sr-only" role="status" aria-live="polite" data-testid="board-rail-said">
         {said}
       </span>

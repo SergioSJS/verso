@@ -353,10 +353,18 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   private open_: readonly { id: string; box: Box }[] = [];
   /** What her board changed that takes the room's version again. */
   private back = new Set<string>();
+  /** What one who only sees the board put from this window: her own
+   *  strokes, the ones her eraser takes. */
+  private made = new Set<string>();
   /** Whether one who only sees the board sends her change of `e`: an
    *  annotation where she may annotate, or a token's move (the room judges
    *  both: whose token, the walls, the pause, the switch). */
   private sends(e: El, was: El | undefined): boolean {
+    // Her eraser takes only her own strokes (a reader's Desenho, ADR 0124
+    // fork 3, 2026-11-20): an annotation she did not put from this window
+    // is not deleted from it, and takes the room's version again.
+    // (Asked with no `was` too: whether the board's deletion is its own.)
+    if (e.isDeleted && (!was || !was.isDeleted) && !isToken(nodeData(e)) && !this.made.has(e.id)) return false;
     return (this.open_.length > 0 && (isToken(nodeData(e)) || readerSends(e, was, this.open_))) || readerSendsArea(e, was, this.areas_);
   }
   annotateIn(open: readonly { id: string; box: Box }[] | null): void {
@@ -448,6 +456,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       try {
       this.doc.transact(() => {
         for (const e of changed) {
+          if (!this.writable && !held.has(e.id) && !e.isDeleted) this.made.add(e.id);
           this.layouts.sent(e, held.get(e.id));
           this.put(sendable(e, held.get(e.id)));
           this.known.set(e.id, rankOf(e));

@@ -59,15 +59,16 @@ export type RailMode = { id: ModeId; off: string | null };
 
 /** The modes a seat is offered, in the rail's order (ADR 0124 items 1 and
  *  7): who runs the table has them all (Iluminação once built), a player
- *  Tokens · Desenho · Medir · Notas, one who only sees Tokens · Medir ·
- *  Notas. Medir with no scene to measure, and Desenho where she may not
+ *  and one who only sees Tokens · Desenho · Medir · Notas (a reader's
+ *  Desenho reduced to her strokes, decided 2026-11-20: `READER_TOOLS`).
+ *  Medir with no scene to measure, and Desenho where she may not
  *  draw, stay in their place dimmed, with the reason: the same order every
  *  time (2026-11-14, "same order on every size"). */
 export function railModes(seat: Seat, has: Offered, why: { noMeasure: string }): RailMode[] {
   const out: RailMode[] = [];
   const add = (id: ModeId, off: string | null = null): void => void out.push({ id, off });
   add("tokens");
-  if (seat !== "reader") add("draw", has.noDraw);
+  add("draw", has.noDraw);
   add("measure", has.measure ? null : why.noMeasure);
   if (seat === "master") {
     if (has.walls) add("walls");
@@ -158,6 +159,29 @@ export function stepKey(e: KeyLike, mode: ModeId | undefined): boolean {
   if (/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return true;
   if (e.key.length !== 1 || !(STEP_LETTERS as readonly string[]).includes(e.key.toLowerCase())) return false;
   return mode !== "draw";
+}
+
+/** A reader's Desenho (the maintainer, 2026-11-20, ADR 0124 fork 3): one
+ *  who only sees the board draws where a scene lets the players annotate
+ *  (0121 T10c, judged by the server), with these and nothing else — a pen,
+ *  a marker (a wide, see-through stroke), the eraser of her own strokes.
+ *  Excalidraw's toolbar is hidden; these are her sub-rail. */
+export type ReaderTool = { id: "pen" | "marker" | "eraser"; tool: "freedraw" | "eraser"; width?: number; opacity?: number };
+export const READER_TOOLS: readonly ReaderTool[] = [
+  { id: "pen", tool: "freedraw", width: 1, opacity: 100 },
+  { id: "marker", tool: "freedraw", width: 4, opacity: 40 },
+  { id: "eraser", tool: "eraser" },
+];
+
+/** Whether an Excalidraw tool is one of a reader's (any other is taken
+ *  back to the one she chose). */
+export const readerToolOf = (type: string): boolean => READER_TOOLS.some((t) => t.tool === type);
+
+/** What becomes of a key in Desenho: a reader's letters, Delete and
+ *  Backspace reach no Excalidraw tool (her tools are the sub-rail's), as
+ *  outside Desenho; anyone else's Desenho is Excalidraw's whole. */
+export function drawKey(e: KeyLike, seat: Seat): "pass" | "keep" {
+  return seat === "reader" ? boardKey(e, "notes", false) : "pass";
 }
 
 /** What becomes of a key on the board outside Desenho, where Excalidraw

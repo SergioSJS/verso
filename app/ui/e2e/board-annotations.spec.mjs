@@ -184,3 +184,79 @@ test("one who only sees the board draws inside a scene players may annotate, and
   });
   await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled)).toBe(true);
 });
+
+// A reader's strokes (the maintainer, 2026-11-20, ADR 0124 fork 3): one who
+// only sees the board has Desenho in the player's place, reduced to a pen,
+// a marker and the eraser of her own strokes; Excalidraw's toolbar hidden;
+// dimmed in its place where no scene lets the players annotate. On the
+// painted page at a desktop's size and 390 × 844.
+for (const size of [null, { width: 390, height: 844 }]) {
+  test.describe(size ? "a reader's Desenho on a phone" : "a reader's Desenho on a desktop", () => {
+    if (size) test.use({ viewport: size, hasTouch: true });
+    test("her rail holds Desenho in a player's place; its tools are hers alone, shown whole; her pen's stroke goes to the room", async ({ app, page }, info) => {
+      await app.open("");
+      await page.evaluate(() => {
+        window.__harness.rooms.up = true;
+        window.__harness.rooms.shadow = true;
+        window.__harness.rooms.reader = true;
+      });
+      await page.evaluate((st) => (window.__harness.core.handlers.folder_sync = () => st), SYNCED);
+      await app.emit("sync-status", SYNCED);
+      await openBoard(app);
+      await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled)).toBe(false);
+      const rail = page.getByTestId("board-rail");
+      const order = await rail.locator(".board-rail-btn[data-mode]").evaluateAll((bs) => bs.map((b) => b.dataset.mode));
+      expect(order).toEqual(["tokens", "draw", "measure", "notes"]);
+      await page.getByTestId("board-rail-draw").click();
+      await expect(rail).toHaveAttribute("data-mode", "draw");
+      const vp = page.viewportSize();
+      const railBox = await rail.boundingBox();
+      for (const t of ["pen", "marker", "eraser"]) {
+        const b = page.getByTestId(`board-rail-reader-${t}`);
+        await expect(b).toBeVisible();
+        const r = await b.boundingBox();
+        // Whole inside the window, never over the rail.
+        expect(r.x).toBeGreaterThanOrEqual(0);
+        expect(r.y).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.width).toBeLessThanOrEqual(vp.width);
+        expect(r.y + r.height).toBeLessThanOrEqual(vp.height);
+        const overRail = r.x < railBox.x + railBox.width && r.x + r.width > railBox.x && r.y < railBox.y + railBox.height && r.y + r.height > railBox.y;
+        expect(overRail, `${t} over the rail`).toBe(false);
+        // Painted on top: the button is what its middle shows.
+        const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-testid]")?.dataset.testid ?? null, [r.x + r.width / 2, r.y + r.height / 2]);
+        expect(top, `${t} painted`).toBe(`board-rail-reader-${t}`);
+      }
+      // Excalidraw's own toolbar is not painted: nothing of it at its middle.
+      const shapes = page.locator(".App-menu_top .shapes-section, .App-toolbar").first();
+      if ((await shapes.count()) > 0) {
+        const s = await shapes.boundingBox();
+        if (s && s.width > 0) {
+          const hit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".shapes-section, .App-toolbar"), [s.x + s.width / 2, s.y + s.height / 2]);
+          expect(hit, "Excalidraw's toolbar painted").toBe(false);
+        }
+      }
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/reader-draw-${info.project.name}${size ? "-phone" : ""}.png` });
+      await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type)).toBe("freedraw");
+      // Any other of Excalidraw's tools is taken back to hers; the eraser is chosen from her column.
+      await page.evaluate(() => window.__VERSO_TEST__.board.setActiveTool({ type: "rectangle" }));
+      await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type)).toBe("freedraw");
+      await page.getByTestId("board-rail-reader-eraser").click();
+      await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type)).toBe("eraser");
+      await expect(page.getByTestId("board-rail-reader-eraser")).toHaveAttribute("aria-pressed", "true");
+      await page.getByTestId("board-rail-reader-pen").click();
+      await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type)).toBe("freedraw");
+      // Her pen's stroke inside the scene goes to the room. (Her eraser —
+      // another's stroke kept, hers taken — and her Desenho dimmed with the
+      // switch off are tested against a real server,
+      // e2e-server/board-annotations.spec.mjs: the harness's room is not the
+      // server's for one who only sees the board.)
+      const z = (await app.view()).zoom;
+      const from = await app.toPage(500, 300);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 80 * z, from.y + 40 * z, { steps: 8 });
+      await page.mouse.up();
+      await expect.poll(() => page.evaluate(() => [...window.__VERSO_TEST__.boardRoom.resolved().values()].some((e) => e.type === "freedraw" && !e.isDeleted && !["mestre", "ana", "longe"].includes(e.id)))).toBe(true);
+    });
+  });
+}

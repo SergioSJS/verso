@@ -178,3 +178,13 @@
 /* The map's picture still seen by the table: in the stack, not at the foot,
    where it lay over the fog editor's question (2026-11-20). */
 .board-rail-stack > .board-map-guard-chip { position: static; max-width: 100%; }
+
+/* A reader's Desenho (ADR 0124 fork 3, 2026-11-20): her pen, marker and
+   eraser are the sub-rail's; Excalidraw's toolbar and its shape panel are
+   hidden, as in the other modes. */
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .App-menu_top .shapes-section,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .App-bottom-bar,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .App-menu__left,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .selected-shape-actions,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .selected-shape-actions-container,
+.excalidraw[data-rail-seat="reader"][data-rail-mode="draw"] .compact-shape-actions { visibility: hidden; }

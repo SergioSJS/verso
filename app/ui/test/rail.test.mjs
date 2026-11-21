@@ -42,9 +42,24 @@ describe("the rail's modes", () => {
     assert.deepEqual(ids(m.railModes("master", ALL, WHY)), ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "sound"]);
     assert.deepEqual(ids(m.railModes("master", { ...ALL, light: true }, WHY)), ["tokens", "draw", "measure", "walls", "fog", "notes", "teleport", "light", "sound"]);
   });
-  test("a player: Tokens · Desenho · Medir · Notas; one who only sees: Tokens · Medir · Notas", () => {
+  test("a player and one who only sees: Tokens · Desenho · Medir · Notas, the same order (a reader's strokes, decided 2026-11-20)", () => {
     assert.deepEqual(ids(m.railModes("player", ALL, WHY)), ["tokens", "draw", "measure", "notes"]);
-    assert.deepEqual(ids(m.railModes("reader", ALL, WHY)), ["tokens", "measure", "notes"]);
+    assert.deepEqual(ids(m.railModes("reader", ALL, WHY)), ["tokens", "draw", "measure", "notes"]);
+    // Where no scene lets the players annotate: dimmed in its place, with the reason.
+    const off = m.railModes("reader", { ...ALL, noDraw: "nenhuma cena aqui deixa anotar" }, WHY);
+    assert.deepEqual(ids(off), ["tokens", "draw", "measure", "notes"]);
+    assert.equal(off.find((x) => x.id === "draw").off, "nenhuma cena aqui deixa anotar");
+  });
+  test("a reader's Desenho: the pen, the marker and the eraser, nothing else; Excalidraw's letters reach none of its tools", () => {
+    assert.deepEqual(m.READER_TOOLS.map((t) => t.id), ["pen", "marker", "eraser"]);
+    assert.deepEqual(m.READER_TOOLS.map((t) => t.tool), ["freedraw", "freedraw", "eraser"]);
+    assert.ok(m.readerToolOf("freedraw") && m.readerToolOf("eraser"));
+    for (const t of ["selection", "rectangle", "text", "arrow", "hand", "laser", "image"]) assert.equal(m.readerToolOf(t), false, t);
+    // Her letters are kept from Excalidraw as outside Desenho.
+    for (const k of ["r", "t", "a", "Delete"]) assert.equal(m.drawKey(key(k), "reader"), "keep", k);
+    assert.equal(m.drawKey(key("z", { metaKey: true }), "reader"), "pass");
+    // Another seat's Desenho is Excalidraw's whole.
+    for (const k of ["r", "Delete"]) assert.equal(m.drawKey(key(k), "player"), "pass", k);
   });
   test("a mode that cannot be used now keeps its place, dimmed with its reason", () => {
     const list = m.railModes("player", { ...ALL, measure: false, noDraw: "não pode desenhar aqui" }, WHY);
