@@ -530,6 +530,7 @@ export class BoardLeaf extends TextLeaf {
         }
       },
       name: () => name(this.path).replace(/\.canvas$/i, ""),
+      path: () => listed(this.path),
       // A Watabou map into this board (ADR 0120, "Into a board that is open").
       importMap: (place) => showWatabouImport(defaultImportFolder(dirOf(listed(this.path))), [], { board: listed(this.path), place }),
       saveImage: async (file, base64) => {

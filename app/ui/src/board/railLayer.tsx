@@ -54,11 +54,27 @@ import { type Moves } from "./useMoves";
 import { type NotesActs, noteOf } from "./railNotes";
 import { hitToken } from "./playHit";
 import { labelsOf, tokensOf } from "./token";
-import { myTargets, retarget, targetForKey } from "./targets";
+import { myTargets, onBoard, retarget, targetForKey, targetOf } from "./targets";
 import { setTargets } from "./targetMarks";
 import { targetStrings } from "./targetStrings";
 
 type Box = { x: number; y: number; width: number; height: number };
+
+/** Whether an Esc is the board's to let its targets go: on the board (not
+ *  in the Tokens layer, which keeps its own order, nor in a dialog, a menu
+ *  or a field), or on the page with this board in front (as useMoves.ts
+ *  lets a selected token go). */
+function escLetsGo(e: KeyboardEvent, root: HTMLElement): boolean {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const t = e.target;
+  if (t === document.body) {
+    if (!root.isConnected || root.offsetParent === null) return false;
+    const pane = root.closest(".pane");
+    return !pane || pane.classList.contains("focused") || document.querySelectorAll(".pane").length <= 1;
+  }
+  if (!(t instanceof Element) || !root.contains(t) || typing(t)) return false;
+  return t.closest('.board-tokens-mode, [role="dialog"], [role="menu"]') === null;
+}
 
 type Deps = {
   rail: RailState;
@@ -148,7 +164,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     }
     if (landed.current) return;
     landed.current = true;
-    rail.setMode(landing(seat, master ? rememberedMode(host.name()) : null, modes));
+    rail.setMode(landing(seat, master ? rememberedMode(host.path()) : null, modes));
   }, [active, modesKey]);
 
   // A mode that can no longer be used (a reader's Desenho once no scene
@@ -178,7 +194,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       refocus.current = root !== null && root !== undefined && root.contains(document.activeElement);
       rail.setMode(m);
       setSaid(rs.said(m));
-      if (master) rememberMode(host.name(), m);
+      if (master) rememberMode(host.path(), m);
     }
   };
 
@@ -360,18 +376,23 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     };
   }, [active, mode]);
 
-  // The pointer's last point over the board, for K.
-  const point = useRef<{ x: number; y: number } | null>(null);
+  // The pointer's last place over the board, for K and T: kept on the
+  // screen and read on the board when the key comes, so a pan, a zoom or a
+  // landing under a still pointer is counted (Fable 2026-11-21 board-ui M1).
+  const client = useRef<{ x: number; y: number } | null>(null);
+  const pointNow = (): { x: number; y: number } | null => {
+    const c = client.current;
+    const el = d.container?.current;
+    const v = d.live.current;
+    if (!c || !el || !v || v.zoom <= 0) return null;
+    const r = el.getBoundingClientRect();
+    return { x: (c.x - r.left) / v.zoom - v.scrollX, y: (c.y - r.top) / v.zoom - v.scrollY };
+  };
   useEffect(() => {
     const el = d.container?.current;
     if (!el || !active) return;
-    const moved = (e: PointerEvent): void => {
-      const v = d.live.current;
-      const r = el.getBoundingClientRect();
-      if (!v || v.zoom <= 0) return;
-      point.current = { x: (e.clientX - r.left) / v.zoom - v.scrollX, y: (e.clientY - r.top) / v.zoom - v.scrollY };
-    };
-    const left = (): void => void (point.current = null);
+    const moved = (e: PointerEvent): void => void (client.current = { x: e.clientX, y: e.clientY });
+    const left = (): void => void (client.current = null);
     el.addEventListener("pointermove", moved, true);
     el.addEventListener("pointerleave", left);
     return () => {
@@ -402,16 +423,17 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const selectedToken = d.selected && !d.selected.isDeleted && d.mv.movable(d.selected) ? d.selected : undefined;
 
   // T (ADR 0124's T, built 2026-11-21): the token under the pointer, else
-  // the one selected (the keyboard's way), toggles this person's target on
-  // it; none lets go of them all. Said politely.
+  // the one selected (the keyboard's way, also with the pointer resting on
+  // the board, M2), toggles this person's target on it; none lets go of
+  // them all. Said politely. Kept by the board's path (M3).
   const tgs = targetStrings(host.lang);
   const target = (add: boolean): void => {
-    const at = point.current;
+    const at = pointNow();
     const z = d.live.current?.zoom ?? 1;
     const toks = tokensOf(d.elements).map((t) => ({ id: t.el.id, ...(d.mv.placed.get(t.el.id) ?? t.el), width: t.el.width, height: t.el.height }));
     const sel = d.selected && toks.some((t) => t.id === d.selected?.id) ? d.selected.id : null;
-    const id = at ? hitToken(toks, at.x, at.y, z, false) : sel;
-    const mine = myTargets.get(host.name());
+    const id = targetOf(at ? hitToken(toks, at.x, at.y, z, false) : null, sel);
+    const mine = onBoard(myTargets.get(host.path()), new Set(toks.map((t) => t.id)));
     if (!id) {
       if (mine.length > 0) setSaid(tgs.cleared);
       return setTargets(host, []);
@@ -421,7 +443,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     setSaid(mine.includes(id) ? tgs.saidOff(name) : tgs.said(name));
   };
   const letGoTargets = (): boolean => {
-    if (myTargets.get(host.name()).length === 0) return false;
+    if (myTargets.get(host.path()).length === 0) return false;
     setTargets(host, []);
     setSaid(tgs.cleared);
     return true;
@@ -440,12 +462,23 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       }
     : null;
   // The keys, before Excalidraw's (it listens on the document).
-  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat, target });
-  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat, target };
+  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat, target, letGoTargets, busy: false });
+  // Esc lets go of the targets last (drag, HUD, selection, targets), from
+  // anywhere on the board or the page in front, not only the Tokens layer
+  // (Fable 2026-11-21 board-ui M2).
+  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat, target, letGoTargets, busy: rail.hud !== null || (d.selected !== null && d.selected !== undefined) };
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent): void => {
-      const root = d.container?.current?.closest(".board-root");
+      const root = d.container?.current?.closest<HTMLElement>(".board-root");
+      if (root && e.key === "Escape" && escLetsGo(e, root)) {
+        const k = keysRef.current;
+        if (k.mode === "tokens" && !k.busy && k.letGoTargets()) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
       if (!root || !(e.target instanceof Node) || !root.contains(e.target) || typing(e.target) || e.repeat) return;
       // A dialog over the board (the token's, its maker's) keeps its own
       // keys: no mode, no ping, no letter of the rail's (the maker's + and −
@@ -501,7 +534,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         stop();
         const s = k.selectedToken;
         const v = view();
-        const at = point.current ?? (s ? { x: s.x + s.width / 2, y: s.y + s.height / 2 } : v ? { x: v.x + v.width / 2, y: v.y + v.height / 2 } : null);
+        const at = pointNow() ?? (s ? { x: s.x + s.width / 2, y: s.y + s.height / 2 } : v ? { x: v.x + v.width / 2, y: v.y + v.height / 2 } : null);
         if (at) k.pingAt(at, pk === "bring" && k.master);
         return;
       }

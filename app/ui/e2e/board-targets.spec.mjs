@@ -75,6 +75,17 @@ test("T over a token targets it, Shift + T adds, T off the tokens and Esc let go
   expect(await pressed(page)).toBe("tokens");
   // Never written to the file.
   expect(await app.file(PATH)).not.toContain("targets");
+  // With a token selected and the pointer over no token, T targets the
+  // selection; Esc from the page in front (the focus off the board) lets
+  // go too (Fable 2026-11-21 board-ui M2).
+  await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { t3: true } } }));
+  await page.mouse.move(floor.x, floor.y);
+  await page.keyboard.press("t");
+  await expect(marks(page, "t3")).toHaveCount(1);
+  await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: {} } }));
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".board-token-target")).toHaveCount(0);
 });
 
 test("outside Tokens mode T still chooses Tokens", async ({ app, page }) => {

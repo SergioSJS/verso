@@ -22,7 +22,7 @@ import { type El } from "./model";
 /** This window's targets on the board become `ids`: kept, and told to the
  *  others at the table (solo: kept only). */
 export function setTargets(host: BoardHost, ids: readonly string[]): void {
-  myTargets.set(host.name(), ids);
+  myTargets.set(host.path(), ids);
   host.room?.targets?.(ids);
 }
 
@@ -36,7 +36,7 @@ function peopleOf(host: BoardHost): { id: string; name: string; color: string; t
 /** Who targets which of the `shown` tokens now, drawn again only when it
  *  changes (the room's presence changes with every cursor's move). */
 function useMarks(host: BoardHost, shown: ReadonlySet<string>): Map<string, Mark[]> {
-  const board = host.name();
+  const board = host.path();
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const now = (): Map<string, Mark[]> => marksOn({ ids: myTargets.get(board), name: host.room?.me ?? "", color: host.room?.color ?? "" }, peopleOf(host), shownRef.current);
@@ -110,7 +110,7 @@ export function TargetMarks({ tokens, scrollX, scrollY, z, host }: { tokens: rea
 /** The token's HUD button: this person's target on it, on or off (kept with
  *  the others: Foundry's HUD target). */
 export function TargetButton({ host, id, name, className }: { host: BoardHost; id: string; name: string; className: string }): JSX.Element {
-  const board = host.name();
+  const board = host.path();
   const ts: TargetStrings = targetStrings(host.lang);
   const mine = useSyncExternalStore(
     (cb) => myTargets.watch(board, cb),

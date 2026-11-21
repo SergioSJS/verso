@@ -15,7 +15,6 @@
 // player (ADR 0124 R4; on the board since Jogar went, R7).
 
 import { commands } from "../bindings";
-import { name } from "../paths";
 import { requestPlay, summon } from "../play/where";
 import { type El, nodeData } from "./model";
 import { rememberMode } from "./railModel";
@@ -59,9 +58,9 @@ export function followFar(board: string, land: { scene: string; rect: Rect }, wh
   const [x, y, x2, y2] = land.rect;
   const box: [number, number, number, number] = [x, y, x2 - x, y2 - y];
   // In Tokens mode, whatever mode he last left that board in (the rail
-  // remembers it by the board's name, `BoardHost.name`): the token is moved
+  // remembers it by the board's path, `BoardHost.path`): the token is moved
   // on (only Tokens moves it).
-  rememberMode(name(board).replace(/\.canvas$/i, ""), "tokens");
+  rememberMode(board, "tokens");
   requestPlay({ board, scene: land.scene, focus: null, rect: box, called: false, back: null });
   if (who && who.length > 0) void summon(board, land.scene, who, box);
 }

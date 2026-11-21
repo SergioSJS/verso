@@ -109,6 +109,27 @@ describe("this window's targets", () => {
   });
 });
 
+describe("T, the keyboard's way and the board's path (Fable 2026-11-21 board-ui M1, M2, M3)", () => {
+  test("T acts on the token under the pointer, else on the one selected, else lets all go", () => {
+    assert.equal(t.targetOf("a", "b"), "a");
+    assert.equal(t.targetOf(null, "b"), "b", "the pointer resting on the board over no token: the selection");
+    assert.equal(t.targetOf(null, null), null, "nothing: every target let go");
+  });
+  test("a deleted token's id leaves the list the next time it is told", () => {
+    assert.deepEqual(t.onBoard(["a", "gone", "b"], new Set(["a", "b", "c"])), ["a", "b"]);
+  });
+  test("kept by the board's path: two boards of one name in two folders share nothing; the point is read on the board when the key comes", async () => {
+    const { readFileSync } = await import("node:fs");
+    const read = (f) => readFileSync(new URL(`../src/board/${f}`, import.meta.url), "utf8");
+    for (const f of ["railLayer.tsx", "targetMarks.tsx"]) assert.doesNotMatch(read(f), /myTargets\.(get|set|watch)\(host\.name\(\)|remembere?d?Mode\(host\.name\(\)|const board = host\.name\(\)/, f);
+    assert.match(read("types.ts"), /  path: \(\) => string;/);
+    assert.match(read("teleportFarMove.ts"), /rememberMode\(board, "tokens"\)/);
+    const rail = read("railLayer.tsx");
+    assert.doesNotMatch(rail, /point\.current = \{ x: \(e\.clientX/, "never the board point of the last move");
+    assert.match(rail, /const at = pointNow\(\);/);
+  });
+});
+
 describe("the words", () => {
   test("are said in both languages", () => {
     const pt = targetStrings("pt-BR");

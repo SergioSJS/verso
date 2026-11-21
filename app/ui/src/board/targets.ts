@@ -21,6 +21,19 @@ export function retarget(mine: readonly string[], id: string, add: boolean): str
   return add ? [...mine, id].slice(-TARGETS_MOST) : [id];
 }
 
+/** What T acts on (Fable 2026-11-21 board-ui M2): the token under the
+ *  pointer, else the one selected — a keyboard user rarely has the pointer
+ *  off the board — else none, which lets every target go. */
+export function targetOf(under: string | null, selected: string | null): string | null {
+  return under ?? selected;
+}
+
+/** The targets kept that are still tokens of the board (M3: a deleted
+ *  token's id leaves the list the next time it is told). */
+export function onBoard(mine: readonly string[], present: ReadonlySet<string>): string[] {
+  return mine.filter((id) => present.has(id));
+}
+
 type KeyLike = { key: string; code?: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean };
 
 /** What T is in Tokens mode (outside it T chooses the mode): a target

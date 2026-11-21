@@ -191,6 +191,10 @@ export type BoardHost = {
   rememberNewHidden?: (on: boolean) => void;
   /** The board's name, for an exported picture's. */
   name: () => string;
+  /** The board's path in the folder: what is kept per board in this window
+   *  (its targets, the rail's mode) is kept by it, never by the name two
+   *  boards in two folders share (Fable 2026-11-21 board-ui M3). */
+  path: () => string;
   /** "Import Watabou map…" into this board (ADR 0120, "Into a board that
    *  is open"): the window's import, which writes the note and the files
    *  in a folder of their own and hands `place` the board it would have
