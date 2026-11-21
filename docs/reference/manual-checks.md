@@ -2177,3 +2177,12 @@ Built and tested in Docker (the harness in chromium and WebKit at 1920 to 390 px
 4. **Focus mode on the Mac app** (A, unticked): ⌘⇧F is not taken by a menu of the host; the corner button stays above the board's rail and the toasts.
 5. **A UniVerso over plain HTTP in a new browser** (A, unticked): the toast *Conexão sem HTTPS* once, then only the status bar's mark.
 6. **VoiceOver** (A, unticked): the pane's buttons in the title row are read with their names; the focus mode's corner button is *Sair do modo foco (⇧⌘F)*.
+
+## Targets and auras (lesson 20, ADR 0124's T and ADR 0121's auras, 2026-11-21)
+
+Built and tested on the server (Rust, the leak canaries) and in the harness (unit tests; the e2e specs are written for the battery). What only the app or a device shows:
+
+1. **Two real devices at a table** (A, unticked): the Mac's game master and the phone's player each target a token; each sees the other's mark in the other's colour, at once. The game master targets a token under the fog: nothing on the phone.
+2. **A phone** (A, unticked): with no keyboard, the token's buttons' **Marcar como alvo** targets; the marks stay readable at 390 × 844 and do not cover the token's name plate.
+3. **VoiceOver** (A, unticked): *Alvo: Heroína* said politely on T; each mark read with whose it is; the auras' dialog's colours read as a radio group with their names.
+4. **50 tokens with two auras each on an older phone** (A, unticked): panning and zooming stay smooth.

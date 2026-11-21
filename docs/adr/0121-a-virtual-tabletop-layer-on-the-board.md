@@ -672,6 +672,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    7. `[DECIDED 2026-11-19]` Who placed it is shown simply, **on hover over
       its origin**.
    8. `[DECIDED 2026-11-19]` Auras and areas attached to a token: later.
+      (Amended 2026-11-21: the maintainer asked for **auras** today; built,
+      see *As built: auras* below. Areas attached to a token stay later.)
    9. `[DECIDED 2026-11-19]` No live aiming broadcast: only the placed area
       is shared.
    10. `[DECIDED 2026-11-19]` Its name in the interface: **Área** / **Area**.
@@ -794,8 +796,69 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    sends about 290 bytes. In the window, 200 areas' outlines on a turned,
    stretched grid take 0.45 ms, and are kept between frames (a pan
    computes nothing); reading the board's areas, 0.09 ms, only when its
-   elements change. Not built: auras (answer 8), a label typed on an
-   area, a scene menu's *Apagar todas as áreas…*.
+   elements change. Not built: a label typed on an area, a scene menu's
+   *Apagar todas as áreas…*. (Auras, answer 8: built 2026-11-21, below.)
+
+   **As built: auras (2026-11-21, `feat/after-beta3`; answer 8 amended).**
+   What the code chose where nothing was said is marked `[PROPOSED]`
+   (chosen in the code), his to confirm.
+
+   - **The record**: with the token on the board, its node's
+     `verso.token.auras` (scene data, never the note's frontmatter), a list
+     of `{radius, color, seen}`. `[PROPOSED]` **two at most** (`MOST`);
+     `radius` in **cells of the scene's grid from the token's edge** (a
+     cell being the token's box over its size in cells; said in the scene's
+     units in the dialog, *= 3 m*), above 0 and at most 60 (an area's
+     `MOST_CELLS`), written in quarters of a cell; `color` a `#rrggbb`, one
+     of five offered (the areas' green, blue, orange, purple and a gold);
+     `seen` **`all`**, **`owner`** (the token's owner — a player who moves
+     it, the one whose note it is — and the game master) or **`gm`**.
+   - **The server is the judge** (`verso_core::token_aura`,
+     `canvas_token::JUDGED_TOKEN_KEYS`): an aura is served per viewer, by
+     its own allowlist — an object of `radius`, `color` and `seen` alone,
+     each of its type and bounds, `seen` by her (`all`; `owner` when she
+     owns the token, `Sight::owns`, from `board_sight`'s `own`); anything
+     else, or no `seen`, is never served (fails closed), and an `auras`
+     with none left is not served at all. A reader's projection (read as
+     written, `canvas_secret`) and a token's public face (`Locked`) are
+     served `all` alone. A token not served (fog, sight, secret) takes its
+     auras with it. A player's edit that brings or changes an aura is
+     refused as any change of a token (the game master's).
+   - **Found by its test, fixed** (`tests_board_auras.rs`): a player's move
+     of her own token in the room dropped every key of the token she is not
+     served — its sight, its own hit points, the auras she does not see —
+     because only the canvas keys were laid back. Now the room's
+     `verso.token` stands whole when hers is the token as she was served it
+     (`canvas_token::lay_back`, called by the server's `laid_back`); the
+     judge's `token_move` reads it so.
+   - **Drawn** (`auras.ts`, `auraLayer.tsx`): a disc per aura on the cards'
+     plane, after the maps and cards and before the tokens — under every
+     token, over its scene's map, and under the fog's veil and the sight's
+     shade, so a player sees it only where she sees the floor —, never cut by
+     a wall (as an area); a see-through fill and a ring in its colour. The
+     window draws what it holds: the game master everything, a player what
+     she was served. `[PROPOSED]` the game master's token view (*seeing
+     as*) still draws every aura.
+   - **Edited** (`auraDialog.tsx`): the game master's **⋯ › Auras** of the
+     token's HUD, a dialog: *Adicionar aura*, the radius, a radio group of
+     the colours (each named), *Quem vê* (*Todos* · *O dono do token e o
+     mestre* · *Só o mestre*), *Remover esta aura*, *Aplicar* (one step of
+     the history). Strings in both languages (`auraStrings.ts`).
+   - **Light**: 50 tokens with two auras each, laid out in 48 µs in Node
+     (`test/auras.test.mjs`, bounded at 1 ms); laid out only with the
+     cards, never per frame (a pan moves the plane). The e2e spec logs a
+     pan's frames over them.
+   - **Contract: none.** **Deploy the server first**: an old server serves
+     no aura to a player (`auras` is outside its allowlist, fails closed),
+     and still drops the hidden keys on a player's move.
+   - **Tests**: `token_aura.rs` and `canvas_token.rs` (both readings, per
+     viewer, the face, the lay-back), `tests_board_auras.rs` (every path a
+     player has — her shadow, its base, the file read — for an owner and a
+     reader; the move keeping every aura and the sight; her added aura
+     refused) — the canaries seen failing with the cut taken out and the
+     move's test with the lay-back taken out; `test/auras.test.mjs`,
+     `test/token.test.mjs` (the key classed); `e2e/board-auras.spec.mjs`
+     (written for the battery).
 
 4. **Tokens.** `[DECIDED 2026-11-15] Q2` — **(a), a token is a note's file
    card** (the maintainer: *"A, a gente pode usar parametros do frontmatter

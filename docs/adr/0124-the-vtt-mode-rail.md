@@ -403,7 +403,8 @@ player window on the board) and the **one header line** (the maintainer's
 request of 2026-11-20); **R9** (Som, with the positional sources of answer 6) built
 2026-11-20 — see *As built: Som (R9)*. The three forks the port found are
 decided (2026-11-20) and built: the map lock, no fade with W A S D, a
-reader's strokes. See *As built* at the end.
+reader's strokes. See *As built* at the end. **T as target** built
+2026-11-21 on `feat/after-beta3` (*As built: Targets*).
 
 **Forks, his to answer** (recommendation in brackets):
 
@@ -434,7 +435,7 @@ reader's strokes. See *As built* at the end.
 
 8. **The sub-column is a second rail** `[DECIDED 2026-11-19]` (after seeing slice 1): "os botões que abrem a partir do primeiro trilho deveriam abrir um novo trilho logo ao lado, coladinho do primeiro, e não uma janela gigante ocupando espaço". A mode's tools are a second narrow vertical rail of icons, flush against the first on its left, as Foundry's layer tools; icons only, each with the 200 ms tooltip and an accessible name; a tool's own options (the brush's size, cover or reveal, a one-way stair) are small pop-outs from its icon or icon toggles in the same column, never a panel; the hint stays the slim line at the foot; the counts go to tooltips or a tiny badge; a mode with no tools has no second rail. Responsive at every size: on a phone the tools are a row of icons just above the bottom bar, in the same order; nothing covers the map's middle, overlaps or is cut off. Keys: its own vertical toolbar with roving focus; from the rail → enters it and ← goes back; tools are said; strings in both languages.
 
-Also from the same day, for the Tokens mode (Foundry-like): the selected token is marked by a square box in the theme's accent colour; dragging a token shows its path and distance before the drop; the right button opens the token's floating buttons, a left click selects; `T` marks a token as a target (later).
+Also from the same day, for the Tokens mode (Foundry-like): the selected token is marked by a square box in the theme's accent colour; dragging a token shows its path and distance before the drop; the right button opens the token's floating buttons, a left click selects; `T` marks a token as a target (later; built 2026-11-21, see *As built: Targets*).
 
 **As built (R1, R2 and the ping, 2026-11-19, `feat/mode-rail`).** What the
 code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
@@ -959,7 +960,8 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   `board-drawn-scene`, `board-teleport-far`, `board-fog`;
   `e2e-server/board-drawn-scene`, `board-teleport-far`), each with its
   board twin or a written reason.
-- **Not yet:** T as *target*; dragging cards and pins in Notas.
+- **Not yet:** dragging cards and pins in Notas. (T as *target*: built
+  2026-11-21, see *As built: Targets*.)
 
 
 **As built: Iluminação (0121 T13, 2026-11-20, `feat/lighting`).** The
@@ -1065,3 +1067,63 @@ schema change (the state is in memory, 0116 item 8).
 - **Not yet**: the Music tab's library offering a playlist note as a
   scene's sound; who does not hear a *source* told to the game master; the
   game master hearing from a selected token instead of the view's middle.
+
+
+**As built: Targets (T, 2026-11-21, `feat/after-beta3`).** The "T marks a
+token as a target (later)" of 2026-11-19, asked for today. Foundry's
+*Select Targets* (its public Basic Controls and Tokens articles) is the
+reference; none of its code was read. What the code chose where nothing was
+said is marked `[PROPOSED]` (chosen in the code), his to confirm.
+
+- **The key.** In **Tokens** mode, **T** with the pointer over a token
+  toggles this person's target on it; **Shift + T** toggles it keeping her
+  other targets, plain **T** on another token makes it her only target
+  (`targets.ts retarget`). `[PROPOSED]` plain T on a token already targeted
+  lets that one go and keeps the others. **T** over the empty board lets go
+  of them all; so does **Esc** once nothing else is let go (the drag, the
+  HUD, then the selection, then the targets; never the mode). Outside
+  Tokens mode T chooses Tokens, as before (`targetForKey`, read before the
+  mode's letter in `railLayer.tsx`); never with ⌘, Ctrl or Alt. The hit is
+  the Tokens mode's (`playHit.ts hitToken`, 28 px at least with a mouse).
+- **The keyboard's way** `[PROPOSED]`: with the pointer off the board, T
+  acts on the selected token. **The HUD's way**: the token's right column
+  ends with **Marcar como alvo** / **Target**, after the ⋯ (a crosshair, `aria-pressed`,
+  its name *Desmarcar alvo* / *Untarget* while on), for every seat;
+  `[PROPOSED]` it keeps her other targets, as Foundry's HUD button.
+- **The marks** (`targetMarks.tsx`, on the marks' layer over the fog,
+  `tokenPlate.tsx TokenMarks`, so only on the tokens the viewer may see):
+  per person a 12 px ring with a dot in that person's colour on the token's
+  top edge, from its right corner leftwards, mine first; `[PROPOSED]` at
+  most four, then *+n*; a token **I** target also gets a dashed ring round
+  it in my colour (the theme's accent solo). Not colour alone: the shape
+  says it. Each mark is `role="img"` named *Alvo de Ana: Goblin 2* /
+  *Ana's target: Goblin 2* (*Seu alvo: …* / *Your target: …* for mine);
+  a change is said politely (*Alvo: Heroína.*, *Seus alvos foram
+  desmarcados.*). Strings in both languages (`targetStrings.ts`).
+- **A presence, never written.** `targets`: the tokens' ids, set by the
+  board's session (`boardRoom.ts targets`, told again when the room's state
+  is new); `null` when none. **The server judges** (`presence.rs`):
+  `bring_checked` keeps it only as a list of at most `TARGETS_MOST` (32)
+  ids of 1 to 128 bytes, each once — anything else is dropped (fails
+  closed); `for_player` tells a player only the ids her shadow is served
+  (`Open` or `Locked`, as a selection), and **no list at all** when none is
+  left (an empty one would say that something is targeted). The game
+  master's windows hear every target. A token hidden later keeps no mark for
+  her: her window does not hold it, and the next presence frame (at most
+  y-protocols' renewal, about 15 s) is cut again.
+- **Solo** `[PROPOSED]`: the window keeps its targets per board while it
+  lives (`myTargets`), nothing sent, lost on a reload.
+- **Contract: none** (a presence field). **Deploy the server first**: an
+  old server's allowlist drops `targets` from what it tells a player (no
+  leak; she sees nobody's marks), while the game master's windows hear them.
+- **Tests**: `presence.rs` (unit: told only on served tokens, no empty
+  list, malformed dropped, the bound), `tests_board_targets.rs` (a real
+  room under the fog: the game master's target on the orc never reaches Ana,
+  his on her own token does; a player's reaches him whole) — both seen
+  failing with the filter taken out; `test/targets.test.mjs` (the toggle,
+  the key, the presence's form and the server's bound, the marks, the
+  store, the words); `e2e/board-targets.spec.mjs` (written for the battery).
+- **Not yet**: the target's use by anything else (a roll against it, a
+  line from the token to its targets); the marks in the game master's token
+  view drawn as that player is told them.
+

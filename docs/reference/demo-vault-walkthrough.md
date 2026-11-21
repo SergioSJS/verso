@@ -2967,3 +2967,26 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *Névoa* / *Fog*: the 
 9. A page served over plain HTTP: on the first visit to that server a toast *Conexão sem HTTPS* that leaves by itself; no bar above the page; the status bar's **sem HTTPS** mark opens how to turn HTTPS on. Level: A.
 10. Measures at 1920, 1440, 1180, 900, 768 and 390 px, light and dark, and a split at 1440: `chrome-space.spec.mjs` (the audit's method, every chrome button found on the painted pixels). Level: E.
 11. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 03, 10, 20, 29 and 32 changed. Level: A.
+
+## Targets, T in Tokens mode (lesson 20, ADR 0124's "T as target", built 2026-11-21)
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), *Alvos* / *Targets* and the token's buttons. Automated: `e2e/board-targets.spec.mjs` (written, run with the battery), `test/targets.test.mjs`, the server's `presence.rs` (unit) and `tests_board_targets.rs` (a real room: the leak canary, seen failing without the filter).
+
+1. A board with a scene and two tokens, in **Tokens**. The pointer over a token, **T**: a small ring with a dot in your colour on the token's top edge and a dashed ring round it; the polite line says *Alvo: Heroína*. **T** again on it: gone. **T** on the other token: the first's mark goes. **Shift+T** on the first: both marked. **T** over the empty map: none. **Esc** with nothing selected: none, and the mode stays Tokens. Level: E.
+2. In **Medir**, the pointer over a token, **T**: Tokens is chosen, no target. Level: E.
+3. Right button on a token: on its right **Marcar como alvo** (the crosshair); pressed it marks and reads *Desmarcar alvo*. Level: E.
+4. Keyboard only: select a token, move the pointer off the board, focus the board, **T**: the selected token is targeted. VoiceOver reads each mark (*Seu alvo: Heroína*, *Alvo de Ana: Goblin 2*). Level: E; A (VoiceOver).
+5. At a UniVerso table, the game master and a player: each sees the other's marks in the other's colour. The game master targets a token under the fog: the player sees nothing — no mark, and nothing in her frames (`tests_board_targets.rs`). The board file never holds `targets`. Level: E (server); A.
+6. Solo (a folder of this computer): T marks, nothing sent. Level: E.
+7. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20 changed. Level: A.
+
+## Auras on a token (lesson 20, ADR 0121 item 3's answer 8, built 2026-11-21)
+
+Lesson 20, *Auras*. Automated: `e2e/board-auras.spec.mjs` (written, run with the battery; it logs the frames of a pan with 50 tokens and 100 auras), `test/auras.test.mjs` (the core's lists, the discs, 50 tokens' layout cost), the core's `token_aura.rs` and `canvas_token.rs` (both readings), the server's `tests_board_auras.rs` (every path a player has; the leak canaries, seen failing without the cut).
+
+1. The game master: a token's **⋯** → **Auras**: *Auras de Heroína*, **Adicionar aura**, **Raio** 2 (*= 3 m* beside it on a 1.5 m grid), a colour of five (a radio group, each named), **Quem vê** *Todos*; **Aplicar**: a see-through disc round the token, 2 cells past its edge, under the token and over the map; ⌘Z takes it back. Level: E.
+2. Move the token (drag, the arrows): the disc goes with it. Walls do not cut it; the fog covers it where it covers the map. Level: E.
+3. A second aura (*Só o mestre*); **Adicionar aura** is gone (two at most). **Remover esta aura** on both, **Aplicar**: no disc, and the token's `verso.token` holds no `auras`; the note is untouched. Level: E.
+4. At a UniVerso table: an aura *Todos* reaches every player who sees the token; *O dono do token e o mestre* only the player who moves it; *Só o mestre* no player; a token under the fog reaches no one with its aura. Her move of her own token keeps every aura (and its sight). Level: E (`tests_board_auras.rs`); A.
+5. 50 tokens with two auras each: panning stays smooth on the Mac and on a phone. Level: E (the spec's frame log); A (a phone).
+6. The site's wiki: lesson 20 changed (step 7 above). Level: A.
