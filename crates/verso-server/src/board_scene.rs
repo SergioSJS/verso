@@ -113,6 +113,14 @@ pub fn scenes_of_canvas(canvas: &Value) -> Vec<(String, Box4)> {
         .collect()
 }
 
+/// Whether the element's own box meets `b` (its `frameId` not asked: a
+/// window names any frame): an area lies in the scene it names (Fable
+/// 2026-11-21 server I1).
+#[must_use]
+pub fn box_meets(v: &Value, b: &Box4) -> bool {
+    box_of(v).is_some_and(|e| meets(&e, b))
+}
+
 /// Whether an element of a room lies in one of `scenes`: its box meets the
 /// scene's, or its frame is the scene; an element with no place is in
 /// every scene (fails closed).
@@ -323,7 +331,13 @@ pub fn changes_inside_but(
                         .any(|end| e.get(*end).and_then(Value::as_str).is_none_or(&node_in))
                 })
             } else {
-                [a, b].into_iter().flatten().any(|v| in_scene(v, &scenes))
+                // An area is in the scene it names wherever its box lies
+                // (Fable 2026-11-21 server I1): a window's file takes only
+                // the room's, as any annotation.
+                [a, b]
+                    .into_iter()
+                    .flatten()
+                    .any(|v| in_scene(v, &scenes) || verso_core::board_area::is_area(v))
             };
             if inside {
                 return true;

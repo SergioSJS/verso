@@ -658,7 +658,28 @@ pub fn check_with(
             Op::Put(_, json) => serde_json::from_str::<Value>(json).ok(),
             Op::Del(_) => None,
         };
-        if let Some(inside) = crate::board_scene::scene_touched(room, id, put.as_ref(), &scenes) {
+        let mut touched_scenes = crate::board_scene::scene_touched(room, id, put.as_ref(), &scenes);
+        // An area is judged by the scene it names wherever its box lies
+        // (Fable 2026-11-21 server I1): what she puts names a scene of the
+        // board, and what was there is judged by its own.
+        for (v, new) in [(put.as_ref(), true), (latest_of(room, id).as_ref(), false)] {
+            let Some(v) = v.filter(|v| verso_core::board_area::is_area(v)) else {
+                continue;
+            };
+            let named = verso_core::board_area::scene_of(v)
+                .and_then(|s| scenes.iter().find(|(sid, _)| sid == s));
+            match named {
+                Some((sid, _)) => {
+                    let hit = touched_scenes.get_or_insert_with(Vec::new);
+                    if !hit.contains(&sid.as_str()) {
+                        hit.push(sid);
+                    }
+                }
+                None if new => return Err(verso_core::board_area::NOT_AN_AREA),
+                None => {}
+            }
+        }
+        if let Some(inside) = touched_scenes {
             let paused = moves.is_some_and(|m| inside.iter().any(|s| (m.play.paused)(s)));
             if paused {
                 return Err(verso_core::board_move::PAUSED);

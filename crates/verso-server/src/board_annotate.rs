@@ -197,7 +197,7 @@ pub fn judge(
     who: &Annotator<'_>,
 ) -> Result<(), &'static str> {
     // An area (ADR 0121 item 3): its own rule, before the annotations'.
-    if let Some(answer) = judge_area(room, id, put, inside, who) {
+    if let Some(answer) = judge_area(room, id, put, (inside, scenes), who) {
         return answer;
     }
     if inside.iter().any(|s| !open(room, s)) {
@@ -239,7 +239,7 @@ fn judge_area(
     room: &Entries,
     id: &str,
     put: Option<&Value>,
-    inside: &[&str],
+    (inside, scenes): (&[&str], &[(String, [f64; 4])]),
     who: &Annotator<'_>,
 ) -> Option<Result<(), &'static str>> {
     use verso_core::board_area as area;
@@ -270,8 +270,21 @@ fn judge_area(
     if !drawn || !area::scene_of(v).is_some_and(|s| inside.contains(&s)) {
         return Some(Err(area::NOT_AN_AREA));
     }
-    if who.name.is_none() || area::who_of(v) != who.name {
+    // In her name: a new area, or a change of the name; her own area keeps
+    // the name it was placed in (its author stamped says it is hers) after
+    // she renames her account (Fable 2026-11-21 server M8).
+    let kept = was
+        .as_ref()
+        .is_some_and(|w| area::who_of(w).is_some() && area::who_of(w) == area::who_of(v));
+    if !kept && (who.name.is_none() || area::who_of(v) != who.name) {
         return Some(Err(NOT_YOUR_NAME));
+    }
+    // It lies in the scene it names (I1): its box meets that scene's.
+    let lies = area::scene_of(v)
+        .and_then(|s| scenes.iter().find(|(sid, _)| sid == s))
+        .is_some_and(|(_, b)| crate::board_scene::box_meets(v, b));
+    if !lies {
+        return Some(Err(area::NOT_AN_AREA));
     }
     Some(Ok(()))
 }

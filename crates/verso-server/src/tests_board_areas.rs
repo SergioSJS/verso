@@ -117,3 +117,71 @@ fn a_player_places_an_area_everyone_sees_it_over_the_fog_and_only_she_changes_it
         assert!(got.get("ok").is_some(), "her own, deleted: {got}");
     });
 }
+
+/// Fable 2026-11-21 server I1: an area is judged by the scene it names,
+/// wherever its box lies. Placed far from every scene, naming the scene
+/// `s` and another's name: refused; in her name but far from it: refused
+/// too (an area lies in the scene it names).
+#[test]
+fn an_area_far_from_its_scene_is_judged_by_the_scene_it_names() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
+        let name = |id: &str| m.r.server.db.account(id).unwrap().unwrap().name;
+        let (ana_name, bia_name) = (name(&ana_id), name(&bia_id));
+        let to_ana: &[&str] = &[&ana_id, &bia_id];
+        let far = |who: &str| {
+            let mut a = area(who);
+            a["x"] = json!(9000);
+            a["y"] = json!(9000);
+            a.as_object_mut().map(|o| o.remove("frameId"));
+            a
+        };
+        let got = attempt(&mut m.ana, to_ana, |c| {
+            drawn(&c.doc, "zf", &far(&bia_name), 1)
+        })
+        .await;
+        assert_eq!(said(&got), NOT_YOUR_NAME, "{got}");
+        let got = attempt(&mut m.ana, to_ana, |c| {
+            drawn(&c.doc, "zf", &far(&ana_name), 1)
+        })
+        .await;
+        assert_eq!(said(&got), verso_core::board_area::NOT_AN_AREA, "{got}");
+    });
+}
+
+/// Fable 2026-11-21 server M8: her own area keeps the name it was placed
+/// in; after she renames her account she still changes it.
+#[test]
+fn her_own_area_is_hers_to_change_after_she_renames_her_account() {
+    crate::tests::block_on(async {
+        let (mut m, _gm) = staged().await;
+        let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
+        let ana_name = m.r.server.db.account(&ana_id).unwrap().unwrap().name;
+        let to_ana: &[&str] = &[&ana_id, &bia_id];
+        let got = attempt(&mut m.ana, to_ana, |c| {
+            drawn(&c.doc, "ar", &area(&ana_name), 1)
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+        m.r.server
+            .db
+            .set_profile(&ana_id, "Ana Renomeada", "pt")
+            .unwrap();
+        let got = attempt(&mut m.ana, to_ana, |c| {
+            changed(c, "ar", 2, |e| {
+                e["customData"]["verso"]["area"]["size"] = json!(3)
+            })
+        })
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+        // A new name of another's is still refused on a change.
+        let got = attempt(&mut m.ana, to_ana, |c| {
+            changed(c, "ar", 3, |e| {
+                e["customData"]["verso"]["area"]["who"] = json!("Bia")
+            })
+        })
+        .await;
+        assert_eq!(said(&got), NOT_YOUR_NAME, "{got}");
+    });
+}
