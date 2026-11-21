@@ -30,7 +30,13 @@ export function followHead(note: Sheeted, head: HTMLElement): void {
     const now = stuck ? sheet.scrollTop > top + 4 : sheet.scrollTop > top + 48;
     if (now === stuck) return;
     stuck = now;
+    // The row is in the sheet's flow: its change of height would move the
+    // text under it (a line put at the top by a change of mode went under
+    // the row). The scroll takes the change, the text stays where it is.
+    const was = head.offsetHeight;
     head.classList.toggle("stuck", now);
+    const moved = head.offsetHeight - was;
+    if (moved !== 0) sheet.scrollTop += moved;
   };
   sheet.addEventListener("scroll", scrolled, { passive: true });
   // On the next frame: a change of the sheet's sides inside the observer's
