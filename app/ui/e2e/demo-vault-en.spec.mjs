@@ -27,7 +27,7 @@ async function importIn(app, command) {
 test("an English window imports the English tutorial, the images shared, and opens its welcome note", async ({ app }) => {
   await importIn(app, "Import the demo content");
   await expect.poll(() => app.files()).toEqual(EN_FILES);
-  await expect(app.page.locator(".tab", { hasText: "00 - Welcome to Verso" }).first()).toBeVisible();
+  await expect(app.page.locator(".tab", { hasText: "00 - Welcome to Verso" })).toHaveCount(1);
   // No Portuguese note came along.
   expect((await app.files()).filter((p) => /Bem-vindo|Tour do Verso/.test(p))).toEqual([]);
   // A note is in English, with its links to English names.
@@ -47,13 +47,13 @@ test("the English tour opens with its stops in order, and a translated note open
   // Opening wrote nothing.
   expect(await app.calls("write_board")).toEqual([]);
   await app.quickOpen("Markdown Guide", "Open…");
-  await expect(app.page.locator(".tab", { hasText: "01 - Markdown Guide and Syntax" }).first()).toBeVisible();
+  await expect(app.page.locator(".tab", { hasText: "01 - Markdown Guide and Syntax" })).toHaveCount(1);
 });
 
 test("the other language is one command away", async ({ app }) => {
   await importIn(app, "Import the demo content in Portuguese");
   await expect.poll(() => app.files()).toEqual([...PT].sort());
-  await expect(app.page.locator(".tab", { hasText: "00 - Bem-vindo ao Verso" }).first()).toBeVisible();
+  await expect(app.page.locator(".tab", { hasText: "00 - Bem-vindo ao Verso" })).toHaveCount(1);
 });
 
 // The English vault's properties are named in English (2026-10-21): a key

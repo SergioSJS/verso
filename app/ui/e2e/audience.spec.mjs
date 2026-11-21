@@ -51,7 +51,10 @@ const row = (app, path) => app.page.locator(`#notes li[data-path="${path}"] > bu
 
 async function open(app, path = "Mundo/Cripta.md") {
   const page = app.page;
-  if ((page.viewportSize()?.width ?? 1500) <= 760) await page.getByRole("button", { name: "Arquivos" }).click();
+  const width = page.viewportSize()?.width ?? 1500;
+  if (width <= 760) await page.getByRole("button", { name: "Arquivos" }).click();
+  // Up to 1100 px the tree is a drawer too (2026-11-20).
+  else if (width <= 1100) await page.locator("#toggle-side").click();
   if (!(await row(app, path).isVisible())) await page.locator('#notes summary[data-folder="Mundo"]').click();
   await row(app, path).click();
   await expect(page.locator(".note-sheet")).toBeVisible();
@@ -413,7 +416,9 @@ test("a player cannot reach a note it cannot see, so there is no indicator for i
 test("the indicator fits at any width: no horizontal overflow, a touch-sized button, a popover on the screen @layout", async ({ app }) => {
   await setup(app, "owner", { "Mundo/Cripta.md": players("acc-bia", "acc-caio") });
   await open(app);
-  const b = button(app);
+  // On a phone who sees the note is the ⋯ sheet's verb (2026-11-20).
+  const phoneSized = (app.page.viewportSize()?.width ?? 1500) <= 760;
+  const b = phoneSized ? await phoneAccess(app) : button(app);
   await expect(b).toBeVisible();
   const box = await b.boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(36);
@@ -428,16 +433,25 @@ test("the indicator fits at any width: no horizontal overflow, a touch-sized but
   expect(await app.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
+/** On a phone the title's row is the top bar's (2026-11-20): who sees the
+ *  note is the ⋯ sheet's "Esta nota" verb, a target of 44 px or more. */
+async function phoneAccess(app) {
+  await app.page.locator(".pane.focused .phone-title").click();
+  const verb = app.page.locator('.phone-sheet [data-verb="access"]');
+  await expect(verb).toBeVisible();
+  return verb;
+}
+
 test("on a phone the dialog is a bottom sheet with a close button and 44 px targets, and nothing overflows", async ({ app }, info) => {
   await setup(app, "owner", { "Mundo/Cripta.md": players("acc-bia", "acc-caio") }, { phone: true });
   await open(app);
   const b = button(app);
-  await expect(b).toBeVisible();
-  const box = await b.boundingBox();
+  const verb = await phoneAccess(app);
+  const box = await verb.boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(44);
   expect(box.height).toBeGreaterThanOrEqual(44);
   await shot(app.page, info, "101-depois-nota-mestre-telefone-fechado-claro");
-  await b.click();
+  await verb.click();
   const d = dialogOf(app);
   await expect(d).toHaveClass(/is-sheet/);
   const sheet = await d.boundingBox();
@@ -463,13 +477,14 @@ test("on a phone the dialog is a bottom sheet with a close button and 44 px targ
   await expect(b.locator(".note-access-count")).toHaveText("3/3");
   await close.click();
   await expect(d).toBeHidden();
-  await expect(b).toBeFocused();
+  // The keyboard back on the top bar the sheet came from.
+  await expect(app.page.locator(".pane.focused .phone-title")).toBeFocused();
 });
 
 test("a player's phone sheet shows who sees it, with no control", async ({ app }, info) => {
   await setup(app, "player", { "Mundo/Cripta.md": players("acc-ana", "acc-bia") }, { phone: true });
   await open(app);
-  await button(app).click();
+  await (await phoneAccess(app)).click();
   const p = pop(app);
   await expect(p).toHaveClass(/is-sheet/);
   // A dialog the finger opened: its close button has the focus.

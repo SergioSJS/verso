@@ -33,7 +33,7 @@ test("on a server: a browser's tab for a window, the note's address for its path
   await expect(page.locator("#status")).toHaveText("Link copiado.");
   // The tab's menu says the same.
   await app.quickOpen("03 - Propriedades");
-  await page.locator('.tab[aria-selected="true"]').click({ button: "right" });
+  await app.tabMenu();
   await expect(menu.getByRole("menuitem", { name: "Copiar link" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Abrir em nova janela" })).toHaveCount(0);
   await expect(menu.getByRole("menuitem", { name: "Nova janela nesta pasta" })).toHaveCount(0);
@@ -113,6 +113,9 @@ test("the role changes while the window is open: the window reads only, then wri
 
 test("the reader's lock fits a phone, in Portuguese @layout", async ({ app, page }) => {
   await app.open("?side=server&role=reader");
+  // A tablet's file list is a drawer (2026-11-20): the lock is in its head.
+  const width = page.viewportSize().width;
+  if (width > 760 && width <= 1100) await page.locator("#toggle-side").click();
   const line = page.locator("#open .folder-lock");
   await expect(line).toBeVisible();
   const box = await line.boundingBox();

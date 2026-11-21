@@ -288,7 +288,7 @@ test("renaming a folder renames its folder note, and its open tab follows", asyn
   await expect.poll(() => app.files()).toContain("Crew/Crew.md");
   expect(await app.files()).not.toContain("Crew/Team.md");
   await expect(app.page.locator('#notes summary[data-folder="Crew"] .entry-sticker')).toHaveCount(1);
-  await expect(app.page.locator(".tab", { hasText: "Crew" })).toBeVisible();
+  await expect(app.page.locator(".tab", { hasText: "Crew" })).toHaveCount(1);
   await expect(app.page.locator(".tab", { hasText: "Team" })).toHaveCount(0);
   await expect(app.page.locator(".load-failure")).toHaveCount(0);
 });
@@ -311,5 +311,5 @@ test("a folder's note is not a row of the tree; the folder's menu opens it", asy
 
   await summary.click({ button: "right" });
   await pickMenu(app.page, "Organizar", "Abrir nota da pasta");
-  await expect(app.page.locator(".tab", { hasText: "Caixa" })).toBeVisible();
+  await expect(app.page.locator(".tab", { hasText: "Caixa" })).toHaveCount(1);
 });

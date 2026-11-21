@@ -17,8 +17,9 @@ async function inCorner(page, frame) {
     const width = document.documentElement.clientWidth;
     const corner = frame === "mac" ? { left: 0, right: 78 } : { left: width - 138, right: width };
     const hits = [];
-    for (const bar of document.querySelectorAll(".ribbon, .side-head, .spaces, .tabs, .right-tabs")) {
-      for (const child of bar.querySelectorAll("button, input, .tab")) {
+    // A pane with one tab draws no tab bar: its header row is the top row (2026-11-20).
+    for (const bar of document.querySelectorAll(".ribbon, .side-head, .spaces, .tabs, .right-tabs, .leaf-head")) {
+      for (const child of bar.querySelectorAll("button, input, .tab, .note-title")) {
         const r = child.getBoundingClientRect();
         if (!r.width || !r.height || child.closest(".frame-controls")) continue;
         if (!child.checkVisibility({ visibilityProperty: true })) continue;
@@ -37,6 +38,8 @@ for (const frame of ["mac", "windows"]) {
     // Each layout is settled on the next frame (requestAnimationFrame).
     const clear = (step) => expect.poll(() => inCorner(page, frame), { message: step }).toEqual([]);
     await clear("one pane");
+    await app.quickOpen("01 - Guia");
+    await clear("one tab: its header row on top");
     await app.key("Mod+\\");
     await clear("two panes");
     await page.locator("#toggle-side").click();

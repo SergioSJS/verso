@@ -313,7 +313,8 @@ test("a code block of a note gets 'Ver como diagrama', which opens it read-only 
   await page.waitForTimeout(500);
   expect(await app.file("Dg Bloco.md")).toBe(note);
   // The Live Preview has the button as well.
-  await page.locator(".pane").first().locator(".tab").first().click();
+  // The note's pane in front: its one tab draws no bar (2026-11-20), its text takes the click.
+  await page.locator(".pane").first().locator(".leaf:not([hidden]) .preview").click({ position: { x: 4, y: 4 } });
   await app.key("Mod+e");
   await expect(page.locator(".editor.live .cm-content")).toBeVisible();
   const live = page.locator(".cm-lp-diagram-btn");

@@ -151,7 +151,8 @@ test.describe("in a tall, narrow window", () => {
 });
 
 test.describe("a board narrowed by the side bar, in a wide window", () => {
-  test.use({ viewport: { width: 1070, height: 770 } });
+  // Wider than 1100 px, where the file list is a column (up to it, a drawer: 2026-11-20).
+  test.use({ viewport: { width: 1120, height: 770 } });
 
   test("Verso's tools stay whole and usable as the board narrows into the phone layout and back", async ({ app, page }) => {
     await openBoard(app);

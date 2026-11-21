@@ -22,7 +22,7 @@ test("the demo content goes into an empty folder whole, in its own folders", asy
     const want = demo.slice(demo.indexOf(`"path": ${JSON.stringify(p)}`)).match(/"b64": "([^"]*)"/)?.[1];
     expect(await app.page.evaluate((x) => window.__harness.bytes(x), p), p).toBe(want);
   }
-  await expect(app.page.locator(".tab", { hasText: "00 - Bem-vindo ao Verso" }).first()).toBeVisible();
+  await expect(app.page.locator(".tab", { hasText: "00 - Bem-vindo ao Verso" })).toHaveCount(1);
 });
 
 test("importing again over an earlier version's demo adds what is missing and names what it kept", async ({ app }) => {

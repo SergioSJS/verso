@@ -14,7 +14,7 @@ import { test, expect } from "./fixtures.mjs";
 async function tabActions(page) {
   const fold = page.locator(".pane.focused .pane-fold");
   if (await fold.isVisible()) await fold.click();
-  else await page.locator(".pane.focused .leaf:not([hidden]) .leaf-head .pane-tools button[aria-haspopup='menu']").first().click();
+  else await page.locator(".pane.focused .leaf:not([hidden]) .leaf-head .pane-tools button[aria-haspopup='menu']").filter({ visible: true }).first().click();
   await page.locator(".menu:not([hidden])").getByRole("menuitem", { name: "Ações da aba…" }).click();
 }
 
@@ -29,7 +29,7 @@ async function tree(app) {
   const drawer = await app.page.evaluate(() => matchMedia("(max-width: 1100px)").matches);
   if (!phone(app.page) && !drawer) return;
   if (await app.page.locator("body.side-open").count()) return;
-  await app.page.locator(".bottom-bar .bar-files").click();
+  await app.page.locator(phone(app.page) ? ".bottom-bar .bar-files" : "#toggle-side").click();
   await expect(app.page.locator("body.side-open")).toHaveCount(1);
   await app.page.locator("aside.side").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
 }
@@ -75,14 +75,13 @@ test("the frame follows the screen: a phone's bar of six verbs, the desktop's ri
     expect(Math.round(bar.y + bar.height)).toBe(page.viewportSize().height);
   } else {
     await expect(page.locator(".bottom-bar")).toBeHidden();
-    await expect(page.locator(".ribbon")).toBeVisible();
+    await expect(page.locator(".status-bar")).toBeVisible();
     // Up to 1100 px the ribbon is the top row of the tree's drawer (2026-11-20).
     if (width <= 1100) {
       await expect(page.locator(".ribbon")).toBeHidden();
       await tree(app);
     }
     await expect(page.locator(".ribbon")).toBeVisible();
-    await expect(page.locator(".status-bar")).toBeVisible();
   }
   // Nothing wider than the screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

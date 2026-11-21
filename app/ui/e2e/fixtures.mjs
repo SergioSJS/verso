@@ -58,7 +58,7 @@ export class App {
     const tab = this.page.locator(".pane .tab", { hasText: name }).filter({ visible: true }).first();
     if (await tab.count()) return tab.click({ button: "right" });
     const head = this.page.locator(".pane.one-tab .leaf:not([hidden]) .leaf-head").filter({ hasText: name }).first();
-    await head.click({ button: "right", position: { x: 2, y: 2 } });
+    await head.click({ button: "right", position: { x: 12, y: 3 } });
   }
 
   /** The note in front put in a mode by its name (Leitura, Editar, Fonte). */
