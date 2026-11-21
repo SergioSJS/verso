@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Every refusal says so:** a player dragging a token that is not hers now reads **That token is not yours.** in the status line (the map still pans), and one who only sees the board, erasing a stroke that is not hers, reads **That stroke is not yours.**; before, both were undone in silence (the real-app test of 2026-11-21).
 - **Fixed: a player who only sees the board sees the game master's drawings live** (the real-app test of 2026-11-21): a stroke he drew in a scene that went out of her view a moment (under the fog, out of sight) could stay off her board until she reloaded. It comes back as soon as it is shown again. Update the server.
 - **Fixed: a video map plays in the Mac app** (the real-app test of 2026-11-21): the game master's video map stayed on its first frame in the app, while a browser played it. The app now answers the video a piece at a time, as the Mac's media player asks, so it plays from the file itself — no copy in memory, and no 256 MB limit.
 - **Fixed: a player's map under fog no longer goes blank for good** (the real-app test of 2026-11-21): after *Bring everyone here* and a change of scene her map could stay white until she reloaded. The pieces of the map that came back *later* or *not yet* are now asked for again by themselves, and while none has come she reads **Loading the map…** instead of a blank map. While the game master's window is still preparing a scene's map, she is told it is being prepared there, not that he must open the scene.

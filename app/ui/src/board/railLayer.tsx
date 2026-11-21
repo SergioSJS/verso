@@ -34,6 +34,7 @@ import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "
 import { doorsOf } from "./doorButtons";
 import { type El, nodeData } from "./model";
 import { isToken } from "./token";
+import { moveStrings } from "./moveStrings";
 import { moveFree } from "./moveFree";
 import { type PlayScene, rectOf } from "./play";
 import { bringAt } from "./ping";
@@ -562,6 +563,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       scenes={scenes}
       elements={kind === "tokens" ? d.elements : d.elements.filter((e) => !isToken(nodeData(e)))}
       movable={kind === "tokens" ? d.mv.movable : () => false}
+      notMine={kind === "tokens" ? () => host.status(moveStrings(host.lang).notYours) : undefined}
       placed={d.mv.placed}
       moveTo={d.mv.moveTo}
       doors={kind === "tokens" ? doors : () => []}

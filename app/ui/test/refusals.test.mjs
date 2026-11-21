@@ -1,0 +1,37 @@
+// Every refusal says one status line (the real-app test of 2026-11-21, I5
+// and UX 1): a player's drag of a token not hers, and the eraser of one who
+// only sees the board over a stroke not hers, were taken back in silence.
+// The words in both languages, and the places that say them.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as esbuild from "esbuild";
+
+await esbuild.build({
+  entryPoints: ["src/board/moveStrings.ts", "src/board/annotateStrings.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/refusals",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const { refusedMoveLine } = await import("./.bundles/refusals/moveStrings.mjs");
+const { refusedInsideLine } = await import("./.bundles/refusals/annotateStrings.mjs");
+
+test("a token not hers, a stroke not hers: one line each, in both languages, never whose", () => {
+  assert.equal(refusedMoveLine("not your token", "pt-BR"), "Esse token não é seu.");
+  assert.equal(refusedMoveLine("not your token", "en"), "That token is not yours.");
+  assert.equal(refusedInsideLine("not your stroke", "pt-BR"), "Esse traço não é seu.");
+  assert.equal(refusedInsideLine("not your stroke", "en"), "That stroke is not yours.");
+});
+
+test("the drag and the eraser say it", () => {
+  const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
+  assert.match(read("board/tokensMode.tsx"), /if \(el\) live\.current\.notMine\?\.\(\);/);
+  assert.match(read("board/railLayer.tsx"), /notMine=\{kind === "tokens" \? \(\) => host\.status\(moveStrings\(host\.lang\)\.notYours\)/);
+  const room = read("boardRoom.ts");
+  assert.match(room, /this\.handlers\.refused\?\.\(NOT_YOUR_TOKEN\)/);
+  assert.match(room, /this\.handlers\.refused\?\.\(NOT_YOUR_STROKE\)/);
+});

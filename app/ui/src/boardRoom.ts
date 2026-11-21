@@ -42,6 +42,10 @@ const PUSH_EVERY = 60;
 /** The room's words to one who only sees the board, for an edit of hers
  *  it never takes (`collab_players_read.rs`, READS_ONLY). */
 const READS_ONLY_WORDS = "you only see this board: it follows the game master's live, and you change nothing of it";
+/** The window's own refusals of a change to what is not hers (said by
+ *  `refusedMoveLine` and `refusedInsideLine`). */
+const NOT_YOUR_TOKEN = "not your token";
+const NOT_YOUR_STROKE = "not your stroke";
 /** How long the room's state rests before this window hands it the file. */
 const CANVAS_AFTER = 250;
 /** How many times in a row the board's own change to an element it took
@@ -533,6 +537,16 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.back = new Set(back.map((e) => e.id));
     const pull = new Set(back.filter((e) => held.has(e.id)).map((e) => e.id));
     if (pull.size > 0) this.pull(pull, undefined);
+    // A person's change of what is not hers taken back: said in one line
+    // (the real-app test of 2026-11-21, I5), never whose it is — her eraser
+    // over another's stroke, a drag of a token not hers.
+    if (user) {
+      const was = (e: El): El | undefined => held.get(e.id);
+      const token = back.some((e) => was(e) && isToken(nodeData(e)) && (e["x"] !== was(e)?.["x"] || e["y"] !== was(e)?.["y"]));
+      const erased = back.some((e) => was(e) && !isToken(nodeData(e)) && e.isDeleted && !was(e)?.isDeleted);
+      if (token) this.handlers.refused?.(NOT_YOUR_TOKEN);
+      else if (erased) this.handlers.refused?.(NOT_YOUR_STROKE);
+    }
     const gone = back.filter((e) => !held.has(e.id) && !e.isDeleted).map((e) => ({ ...e, isDeleted: true, version: rankOf(e).version + 1 }));
     if (gone.length > 0) {
       for (const g of gone) this.known.set(g.id, rankOf(g));

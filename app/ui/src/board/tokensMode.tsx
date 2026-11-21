@@ -51,6 +51,9 @@ type Props = {
   scenes: readonly PlayScene[];
   elements: readonly El[];
   movable: (el: El) => boolean;
+  /** A drag began on a token this person does not move: said (UX 1 of
+   *  2026-11-21), the map panned as before. */
+  notMine?: (() => void) | undefined;
   placed: ReadonlyMap<string, { x: number; y: number }>;
   moveTo: (id: string, x: number, y: number, free?: boolean) => void;
   /** The doors' buttons who runs the scene opens and shuts; none for a player. */
@@ -257,7 +260,10 @@ export function TokensMode(p: Props): JSX.Element {
       if (el && live.current.movable(el)) {
         g.mode = "drag";
         p.setHud(null);
-      } else g.mode = "pan";
+      } else {
+        if (el) live.current.notMine?.();
+        g.mode = "pan";
+      }
     }
     if (g.mode === "pan") {
       const a = p.api.current;

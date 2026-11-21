@@ -1240,3 +1240,19 @@ instead of a file of the folder.
   at all); `e2e/board-sound.spec.mjs` (an effect chosen, `loop: false`,
   played from the window's files; written, not run on the Mac); listening
   on each platform is a manual check.
+
+## After the real-app test of 2026-11-21
+
+Built after the real-app test and its UX critique of 2026-11-21 (report
+`realapp-2026-11-21`, the maintainer's kit). Each item is `[PROPOSED]`
+*(built after the real-app UX critique, 2026-11-21)* unless it is a fix
+of what was already decided; the maintainer decides.
+
+- **Every refusal says one status line** (I5, UX 1) — a fix: a player's
+  drag of a token she does not move pans the map as before and says
+  *Esse token não é seu.* (`tokensMode.tsx` `notMine`); the eraser of one
+  who only sees the board over a stroke not hers takes it back and says
+  *Esse traço não é seu.* (`boardRoom.ts` `readerSplit`), a token of
+  another's dragged back says the token's line. Never whose it is. Both
+  languages (`moveStrings.ts`, `annotateStrings.ts`); `test/refusals.test.mjs`;
+  `e2e/board-token-moves.spec.mjs`.

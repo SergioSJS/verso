@@ -143,6 +143,26 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-pause-note")).toHaveCount(0);
     });
 
+    // The real-app test of 2026-11-21, I5: a drag of a token not hers was
+    // taken back in silence. One status line says it, never whose it is.
+    test("a player's drag of a token not hers is said in one line, and the map pans as before", async ({ app, page }) => {
+      await furnishTable(app, "?vault=empty&table=player");
+      await page.evaluate(() => {
+        const c = window.__harness.campaign;
+        c.notes.set("Mundo/Heroina.md", { path: "Mundo/Heroina.md", released: true, secret_name: false, grant: { kind: "none" } });
+        window.__harness.emit("campaign-changed", { paths: [] });
+      });
+      await openBoard(app, "Mundo/");
+      await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
+      const c = await app.centerOf("t1");
+      await page.mouse.move(c.x, c.y);
+      await page.mouse.down();
+      await page.mouse.move(c.x + 60, c.y + 10, { steps: 6 });
+      await page.mouse.up();
+      await expect(page.locator("#status")).toHaveText("Esse token não é seu.");
+      expect(await tokenX(page)).toBe(140);
+    });
+
     test("a player is told the scene is paused and her move is refused at once, and moves again after", async ({ app, page }) => {
       await furnishTable(app, "?vault=empty&table=player");
       await openBoard(app, "Mundo/");
