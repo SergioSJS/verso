@@ -15,6 +15,7 @@ import { h } from "../../dom";
 import { icon } from "../../icons";
 import { st } from "../../screen/strings";
 import { t } from "../../strings";
+import { WeakList } from "./weakList";
 
 /** What the header needs of its note. */
 type Sheeted = { readonly sheet: HTMLElement; readonly preview: HTMLElement; readonly coverBox: HTMLElement };
@@ -46,8 +47,10 @@ export function followHead(note: Sheeted, head: HTMLElement): void {
   const soon = (): void => {
     if (!frame) frame = requestAnimationFrame(() => ((frame = 0), centre(note)));
   };
-  // (Seen again by the observer when it comes back to the page.)
+  // (Seen again by the observer when it comes back to the page; one gone
+  // from it leaves the list, sound-web I7.)
   new ResizeObserver(() => {
+    if (!sheet.isConnected) return shown.delete(note);
     shown.add(note);
     soon();
   }).observe(sheet);
@@ -55,18 +58,16 @@ export function followHead(note: Sheeted, head: HTMLElement): void {
   settingsWatch ??= watchSettings();
 }
 
-/** The notes whose column follows the settings. */
-const shown = new Set<Sheeted>();
+/** The notes whose column follows the settings: never kept alive by it
+ *  (a closed tab's note, its sheet and editor, are collected). */
+const shown = new WeakList<Sheeted>();
 let settingsWatch: MutationObserver | undefined;
 /** The text's width follows the settings (its measure, its size): each
  *  note's column is read again at once, before anything reads the text's
  *  width; a note gone from the page leaves the set. */
 function watchSettings(): MutationObserver {
   const watch = new MutationObserver(() => {
-    for (const n of shown) {
-      if (n.sheet.isConnected) centre(n);
-      else shown.delete(n);
-    }
+    shown.each((n) => n.sheet.isConnected, centre);
   });
   watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-measure", "data-line-width", "style"] });
   return watch;
