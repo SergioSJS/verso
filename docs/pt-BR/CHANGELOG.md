@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Marcas de alvo legíveis:** a marca de um alvo está maior e traz a inicial de quem marcou, e as cores das pessoas (marcas, cursores, a lista da mesa) agora são oito tons bem diferentes.
 - **Um clique direito no board vazio no modo Tokens** (o modo da própria mesa) agora abre um menu pequeno para quem roda as cenas: **Importar mapa do Watabou…**, **Colar** (onde você clicou) e, dentro de uma cena, **Marcar ponto**. Antes não fazia nada, e a importação do Watabou só estava no menu do Desenho.
 - **O board recebe as teclas:** a jogadora chegando no board, uma cena escolhida no chip e o fechar da primeira ajuda põem o teclado no board, então o primeiro **T** ou seta funciona sem clique; a moldura de foco dele é uma linha fina e neutra em vez de uma moldura vermelha grossa que parecia erro.
 - **O chip da cena, mais rápido:** o menu dele oferece **Dia**, **Penumbra** e **Escuro** como uma escolha só, com o nível da cena marcado (em Penumbra ele não oferecia o Escuro), e **Clima ›** abre a lista dos climas — nenhum, ou chuva, neve ou névoa que passa em cada intensidade — então o clima leva dois cliques em vez de quatro passos nos ajustes da cena.

@@ -1280,3 +1280,9 @@ of what was already decided; the maintainer decides.
   not let it be read is told to use Ctrl+V) and, inside a scene, *Marcar
   ponto* (a ping, as a held press). A player's right click still does
   nothing on the empty board.
+- **Target marks that read** (UX 8) `[PROPOSED]`: each mark is an 18 px
+  disc in the marker's colour with the marker's initial in white, ringed
+  in white (was a 12 px dot); the people's eight colours are far apart in
+  hue (two browns and an olive looked alike), each with a white letter at
+  4.5:1 or more and at least 3:1 on the light paper (`collab.ts`
+  `presenceColor`; the cursors and the table's roster use the same).

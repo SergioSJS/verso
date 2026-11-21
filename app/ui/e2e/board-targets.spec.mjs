@@ -45,6 +45,9 @@ test("T over a token targets it, Shift + T adds, T off the tokens and Esc let go
   await expect(marks(page, "t1")).toHaveCount(1);
   await expect(marks(page, "t1")).toHaveAttribute("aria-label", /Seu alvo: Heroina/);
   await expect(page.locator('.board-token-targeted[data-targeted="t1"]')).toHaveCount(1);
+  // The marker's initial on a mark big enough to read it (UX 8 of 2026-11-21).
+  await expect(marks(page, "t1")).toHaveText(/^\S$/);
+  expect((await marks(page, "t1").boundingBox()).width).toBeGreaterThanOrEqual(17);
   expect(await sent(page)).toEqual(["t1"]);
   // The mark stands on the token's top edge.
   const box = await page.locator('.board-card-slot[data-card="t1"]').boundingBox();

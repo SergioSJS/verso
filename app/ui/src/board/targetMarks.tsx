@@ -13,7 +13,7 @@
 // tokens she is served (`presence.rs`).
 
 import { type JSX, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { MARKS_SHOWN, type Mark, markPlaces, marksKey, marksOn, myTargets, retarget } from "./targets";
+import { MARKS_SHOWN, type Mark, initialOf, markPlaces, marksKey, marksOn, myTargets, retarget } from "./targets";
 import { type TargetStrings, targetStrings } from "./targetStrings";
 import { type BoardHost } from "./types";
 import { VttButton } from "./vttUi";
@@ -72,7 +72,9 @@ export function TargetMarks({ tokens, scrollX, scrollY, z, host }: { tokens: rea
   const ts = targetStrings(host.lang);
   const marks = useMarks(host, new Set(tokens.map((t) => t.e.id)));
   if (marks.size === 0) return null;
-  const SIZE = 12;
+  // Big enough to read the marker's initial (UX 8 of 2026-11-21: tiny
+  // dots in like colours).
+  const SIZE = 18;
   return (
     <>
       {tokens.flatMap(({ e, label }) => {
@@ -90,7 +92,9 @@ export function TargetMarks({ tokens, scrollX, scrollY, z, host }: { tokens: rea
         markPlaces(list.length, w, SIZE).forEach((p, i) => {
           const m = list[i]!;
           out.push(
-            <span key={`mark:${e.id}:${m.who}`} className={`board-token-target${m.mine ? " is-mine" : ""}`} role="img" aria-label={m.mine ? ts.markMine(label) : ts.mark(m.name, label)} title={m.mine ? ts.markMine(label) : ts.mark(m.name, label)} data-target-mark={e.id} data-target-who={m.mine ? "me" : m.name} style={{ left: left + p.x - SIZE / 2, top: top + p.y - SIZE / 2, width: SIZE, height: SIZE, ...(m.color ? { borderColor: m.color, color: m.color } : {}) }} />,
+            <span key={`mark:${e.id}:${m.who}`} className={`board-token-target${m.mine ? " is-mine" : ""}`} role="img" aria-label={m.mine ? ts.markMine(label) : ts.mark(m.name, label)} title={m.mine ? ts.markMine(label) : ts.mark(m.name, label)} data-target-mark={e.id} data-target-who={m.mine ? "me" : m.name} style={{ left: left + p.x - SIZE / 2, top: top + p.y - SIZE / 2, width: SIZE, height: SIZE, ...(m.color ? { background: m.color } : {}) }}>
+              <span aria-hidden="true">{initialOf(m.name)}</span>
+            </span>,
           );
         });
         if (list.length > MARKS_SHOWN) {

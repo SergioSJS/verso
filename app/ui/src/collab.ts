@@ -236,14 +236,17 @@ const PRESENCE_EVERY = 100;
 
 export const REMOTE = "remote";
 /** A colour for each person, from their name. */
-const COLORS = ["#b5651d", "#2e7d32", "#1565c0", "#6a1b9a", "#ad1457", "#00838f", "#9e9d24", "#5d4037"];
+// Eight hues far apart (the real-app test of 2026-11-21, UX 8: two players'
+// marks looked alike — two browns and an olive), each dark enough for a
+// white letter on it and a ring on the light paper, light enough on the dark.
+const COLORS = ["#c2410c", "#277536", "#1864ab", "#862e9c", "#c2255c", "#0b7285", "#856100", "#5f3dc4"];
 
 /** The colour of a person's cursor in a note, from their name: the table's
  *  roster shows the same one (ADR 0107 item 8). */
 export function presenceColor(user: string): string {
   let hash = 0;
   for (const c of user) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
-  return COLORS[hash % COLORS.length] ?? "#b5651d";
+  return COLORS[hash % COLORS.length] ?? "#c2410c";
 }
 
 /** Every holder's handlers as one: each event told to each holder of the

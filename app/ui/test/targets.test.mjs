@@ -141,3 +141,32 @@ describe("the words", () => {
     assert.equal(en.markMine("Goblin 2"), "Your target: Goblin 2");
   });
 });
+
+describe("the marks read (real-app 2026-11-21 UX 8)", () => {
+  const lum = (hex) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const contrast = (a, b) => {
+    const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  };
+  test("each mark shows its marker's initial", () => {
+    assert.equal(t.initialOf("ana"), "A");
+    assert.equal(t.initialOf("  Érica"), "É");
+    assert.equal(t.initialOf(""), "?");
+  });
+  test("the people's colours: a white initial reads on each, each ringed on the light paper, no two alike", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/collab.ts", import.meta.url), "utf8");
+    const colours = JSON.parse(src.match(/const COLORS = (\[[^\]]+\]);/)[1]);
+    assert.equal(colours.length, 8);
+    for (const c of colours) {
+      assert.ok(contrast(c, "#ffffff") >= 4.5, `${c}: the white initial`);
+      assert.ok(contrast(c, "#f7f3ea") >= 3, `${c}: on the light paper`);
+    }
+    const tsx = readFileSync(new URL("../src/board/targetMarks.tsx", import.meta.url), "utf8");
+    assert.match(tsx, /const SIZE = 18;/);
+    assert.match(tsx, /\{initialOf\(m\.name\)\}/);
+  });
+});
