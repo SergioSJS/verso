@@ -18,7 +18,8 @@ const BOARD: &str = "Tabuleiro.canvas";
 
 /// The table, with its board seen by Ana and not by Bia.
 async fn staged() -> Mesa {
-    let m = mesa().await;
+    let mut m = mesa().await;
+    crate::tests_table_ambience::scenes_on(&mut m, BOARD, &["s"]).await;
     let set = NodeSet {
         whole: Level::None,
         rows: [(m.ana_id.clone(), Level::See)].into_iter().collect(),

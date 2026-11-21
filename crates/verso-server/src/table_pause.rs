@@ -18,7 +18,9 @@
 //! file (0012).
 //!
 //! - `table_pauses`: the board's paused scenes, for **anyone at the table who
-//!   sees the board** — every viewer is told the scene is paused (item 16);
+//!   sees the board** — every viewer is told the scene is paused (item 16),
+//!   a player only of the scenes she is served (`table_scene_seen`; a
+//!   secret scene's id never reaches her, Fable 2026-11-21 server B3);
 //! - `table_pause_set`: pause or go on, **the game master's alone**
 //!   (`Action::Pause`; a co-game-master is refused, item 22).
 //!
@@ -71,10 +73,16 @@ fn answer(
     place: &At,
     (board, given): (&str, &str),
 ) -> Result<Value, ContractError> {
-    let scenes = server
+    let mut scenes = server
         .db
         .pauses_of(&place.folder, &place.root, board)
         .map_err(failed)?;
+    // A player is told only the scenes she is served (Fable 2026-11-21
+    // server B3): a secret scene's id never reaches her.
+    if !(place.runs || place.master) && !scenes.is_empty() {
+        let hers = crate::table_scene_seen::served(server, &place.key, &place.account, board);
+        scenes.retain(|s| hers.contains(s));
+    }
     to_value(TablePauses {
         table: place.table_name(),
         board: given.to_owned(),
@@ -148,6 +156,8 @@ fn tell(server: &Server, place: &At, (asker, board): (&str, &str), scenes: &[Str
         .map(|(id, c)| (id.clone(), c.account.clone(), c.scope.clone(), c.owner))
         .collect();
     let closed = campaign::closed_for(server, &place.folder, &place.root, true);
+    let mut served: std::collections::HashMap<String, std::collections::BTreeSet<String>> =
+        std::collections::HashMap::new();
     for (id, account, scope, owner) in windows {
         // The game master's every window (a phone, a read-only credential
         // too: the seat decides), a co-game-master's, and a player's who
@@ -160,6 +170,19 @@ fn tell(server: &Server, place: &At, (asker, board): (&str, &str), scenes: &[Str
         if !sees {
             continue;
         }
+        // A player is told only the scenes she is served (B3).
+        let scenes: Vec<String> = if owner || runs {
+            scenes.to_vec()
+        } else {
+            let hers = served.entry(account.clone()).or_insert_with(|| {
+                crate::table_scene_seen::served(server, &place.key, &account, board)
+            });
+            scenes
+                .iter()
+                .filter(|s| hers.contains(*s))
+                .cloned()
+                .collect()
+        };
         let (table, path) = match &scope {
             Some(s) => match s.to_rel(board) {
                 Some(rel) if campaign::key(&s.root) == campaign::key(&place.root) => {
@@ -172,7 +195,7 @@ fn tell(server: &Server, place: &At, (asker, board): (&str, &str), scenes: &[Str
         let payload: TablePauseChanged = TablePauses {
             table,
             board: path,
-            scenes: scenes.to_vec(),
+            scenes,
         };
         server.push(
             &[id],

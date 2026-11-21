@@ -23,7 +23,7 @@ use crate::tests_board_vision::{element, nodes, staged};
 use crate::tests_campaign::{Mesa, Win, mesa};
 
 const BOARD: &str = "Tabuleiro.canvas";
-const TAVERN: &str = "Sons/taverna.mp3";
+pub(crate) const TAVERN: &str = "Sons/taverna.mp3";
 const RIVER: &str = "Sons/rio.mp3";
 const FAR: &str = "Sons/distante.mp3";
 const HIDDEN: &str = "Segredo Zq/zqsegredo.mp3";
@@ -33,7 +33,7 @@ fn mp3() -> String {
 }
 
 /// The files, the open ones released to the whole table.
-async fn tracks(m: &mut Mesa) {
+pub(crate) async fn tracks(m: &mut Mesa) {
     for path in [TAVERN, RIVER, FAR, HIDDEN] {
         let made = m
             .owner
@@ -54,14 +54,36 @@ async fn tracks(m: &mut Mesa) {
     assert!(released.get("ok").is_some(), "{released}");
 }
 
-async fn at_table(w: &mut Win) {
+/// The scenes `ids` laid on the board `board` (a scene she says she plays
+/// is one of the board, B3 of 2026-11-21).
+pub(crate) async fn scenes_on(m: &mut Mesa, board: &str, ids: &[&str]) {
+    let read = m.owner.call("read_text", json!({ "path": board })).await;
+    let mut v: Value =
+        serde_json::from_str(read["ok"]["text"].as_str().expect("the board")).expect("a board");
+    for (i, id) in ids.iter().enumerate() {
+        let x = 1000 * i64::try_from(i).unwrap_or(0);
+        v["nodes"].as_array_mut().expect("nodes").push(json!({
+            "id": id, "type": "group", "label": id, "x": x, "y": 2000, "width": 400, "height": 400,
+            "verso": { "scene": { "version": 1 } } }));
+    }
+    let w = m
+        .owner
+        .call(
+            "write_text",
+            json!({ "path": board, "text": v.to_string(), "revision": read["ok"]["revision"] }),
+        )
+        .await;
+    assert!(w.get("ok").is_some(), "{w}");
+}
+
+pub(crate) async fn at_table(w: &mut Win) {
     let joined = w
         .call("table_join", json!({ "color": null, "styles": null }))
         .await;
     assert!(joined.get("ok").is_some(), "{joined}");
 }
 
-fn ambiences(heard: &[Value]) -> Vec<Value> {
+pub(crate) fn ambiences(heard: &[Value]) -> Vec<Value> {
     heard
         .iter()
         .filter(|e| e["event"] == "table-playback" && e["payload"]["channel"] == "ambience")
@@ -99,6 +121,7 @@ fn each_window_hears_the_ambience_of_its_own_scene_and_no_other() {
         m.r.server.db.access_put(&m.id, BOARD, set).unwrap();
         crate::campaign::forget(&m.r.server, &m.id);
         tracks(&mut m).await;
+        scenes_on(&mut m, BOARD, &["s1", "s2"]).await;
         for w in [&mut m.owner, &mut m.ana, &mut m.bia] {
             at_table(w).await;
         }
@@ -343,6 +366,7 @@ fn a_scene_plays_one_of_versos_own_sounds_and_only_a_name_of_the_list() {
         };
         m.r.server.db.access_put(&m.id, BOARD, set).unwrap();
         crate::campaign::forget(&m.r.server, &m.id);
+        scenes_on(&mut m, BOARD, &["s1"]).await;
         for w in [&mut m.owner, &mut m.ana] {
             at_table(w).await;
         }

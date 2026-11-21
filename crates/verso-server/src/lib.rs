@@ -96,6 +96,7 @@ pub mod table_news;
 pub mod table_pause;
 pub mod table_pins;
 pub mod table_play;
+pub(crate) mod table_scene_seen;
 pub mod table_share;
 pub mod table_sight;
 pub mod table_sight_cmds;
@@ -658,6 +659,8 @@ mod tests_table_move;
 mod tests_table_play;
 #[cfg(test)]
 mod tests_table_play_leaks;
+#[cfg(test)]
+mod tests_table_scene_seen;
 #[cfg(test)]
 mod tests_table_share;
 #[cfg(test)]

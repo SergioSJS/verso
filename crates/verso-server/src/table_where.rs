@@ -125,6 +125,22 @@ pub async fn command(
                     Some(b) => Some(crate::table_pause::board_of(&s, &place, &b)?),
                     None => None,
                 };
+                // Only a scene she is served is a place of hers (Fable
+                // 2026-11-21 server B3): any other id, made up or secret, is
+                // taken as no scene, with the same answer.
+                let scene = scene.filter(|sc| {
+                    place.runs
+                        || place.master
+                        || board.as_deref().is_some_and(|b| {
+                            crate::table_scene_seen::is_served(
+                                &s,
+                                &place.key,
+                                &place.account,
+                                b,
+                                sc,
+                            )
+                        })
+                });
                 here(&s, &c, &place, board, scene);
                 Ok(Value::Null)
             })

@@ -274,7 +274,12 @@ fn view_for(
         Some((board, scene)) => {
             let here = crate::table_where::place_of(server, client)
                 .is_some_and(|(f, b, s)| f == folder && b == *board && s == *scene);
-            if !runs && (!here || hidden_from(server, &c.key, &account, board)) {
+            // Judged again: a scene she is served now (B3), not only a
+            // board she sees.
+            if !runs
+                && (!here
+                    || !crate::table_scene_seen::is_served(server, &c.key, &account, board, scene))
+            {
                 return None;
             }
             let shown = match root.as_deref() {
