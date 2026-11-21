@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/lights.ts", "src/board/vision.ts", "src/board/lightSweep.ts", "src/board/lightGlow.ts"],
+  entryPoints: ["src/board/lights.ts", "src/board/vision.ts", "src/board/lightSweep.ts", "src/board/lightGlow.ts", "src/board/lightCache.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -23,6 +23,7 @@ const lt = await import("./.bundles/lights/lights.mjs");
 const vi = await import("./.bundles/lights/vision.mjs");
 const sw = await import("./.bundles/lights/lightSweep.mjs");
 const gl = await import("./.bundles/lights/lightGlow.mjs");
+const lc = await import("./.bundles/lights/lightCache.mjs");
 
 const GRID = { type: "square", size: 50, sizeY: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.7, width: 1 };
 const scene = (id, x, rest = {}, grid = GRID) => ({ id, name: id, box: { x, y: 0, width: 500, height: 500 }, scene: { grid, map: null, anchor: null, rest } });
@@ -152,5 +153,59 @@ describe("a player's glow is made from her squares alone (lightGlow.ts)", () => 
     assert.ok(Math.max(...xs) - Math.min(...xs) > 0.03, "it moves");
     assert.ok(xs.every((x) => x > 0.9 && x < 1.1), "a few percent");
     assert.notEqual(gl.phaseOf("lt-1"), gl.phaseOf("lt-2"));
+  });
+});
+
+describe("what the light's canvas keeps between paints (lightCache.ts, Fable 2026-11-21 board-ui I2, I3, M11)", () => {
+  const view = { scrollX: 0, scrollY: 0, zoom: 1, width: 800, height: 600 };
+  const dark = (id, x, flicker) => ({ id, box: { x, y: 0, width: 500, height: 500 }, gloom: 2, gm: true, lights: [{ id: "l", x: x + 10, y: 10, r: 50, bright: 20, color: null, flicker, poly: [] }], glow: null, sight: null, own: [] });
+  test("the flicker's clock runs only while a flickering dark scene meets the view", () => {
+    assert.equal(lc.flickersInView([dark("a", 0, true)], view), true);
+    assert.equal(lc.flickersInView([dark("a", 5000, true)], view), false, "scrolled away: no tick");
+    assert.equal(lc.flickersInView([dark("a", 5000, true)], { ...view, scrollX: -4800 }), true, "scrolled to it");
+    assert.equal(lc.flickersInView([dark("a", 0, false)], view), false);
+    assert.equal(lc.flickersInView([{ ...dark("a", 0, true), gloom: 0 }], view), false, "daylight never flickers");
+  });
+  test("the scenes as lit are made once per change of their inputs, not per paint", () => {
+    const memo = new lc.Memo();
+    let made = 0;
+    const scenes = [];
+    const doors = new Map();
+    const make = () => (made++, []);
+    const els = [{ id: "t", version: 3, versionNonce: 11 }];
+    for (let i = 0; i < 12; i++) memo.get([true, scenes, doors, undefined, lc.elementsStamp(els), 0], make);
+    assert.equal(made, 1, "twelve ticks, one making");
+    els[0] = { id: "t", version: 4, versionNonce: 99 };
+    memo.get([true, scenes, doors, undefined, lc.elementsStamp(els), 0], make);
+    assert.equal(made, 2, "a token moved: made again");
+    memo.get([true, scenes, new Map(), undefined, lc.elementsStamp(els), 0], make);
+    assert.equal(made, 3, "a door played: made again");
+    memo.get([true, scenes, doors, undefined, lc.elementsStamp(els), 1], make);
+    assert.equal(made, 4, "a picture decoded: made again");
+  });
+  test("the elements' stamp changes with any element added, removed or changed", () => {
+    const a = [{ id: "a", version: 1, versionNonce: 5 }, { id: "b", version: 2, versionNonce: 6 }];
+    assert.equal(lc.elementsStamp(a), lc.elementsStamp([...a]));
+    assert.notEqual(lc.elementsStamp(a), lc.elementsStamp(a.slice(1)));
+    assert.notEqual(lc.elementsStamp(a), lc.elementsStamp([a[0], { id: "b", version: 3, versionNonce: 7 }]));
+  });
+  test("a scene's walls are named by every wall, past four hundred too (M11)", () => {
+    const g = new lc.WallGen();
+    const segs = Array.from({ length: 500 }, (_, i) => [i, 0, i, 10]);
+    const k = g.of("s", segs);
+    assert.equal(g.of("s", segs.map((x) => [...x])), k, "the same walls: the same name");
+    const moved = segs.map((x) => [...x]);
+    moved[450] = [450, 0, 460, 20];
+    assert.notEqual(g.of("s", moved), k, "a wall moved beyond the first fifty: a new name");
+  });
+  test("a glow being decoded is drawn as the last one shown, never as none (I3)", () => {
+    const last = new lc.LastShown();
+    assert.equal(last.take("s", "wait"), null, "nothing before: nothing");
+    const one = { image: "first" };
+    assert.equal(last.take("s", one), one);
+    assert.equal(last.take("s", "wait"), one, "the next is decoded: the first stands");
+    assert.equal(last.take("t", "wait"), null, "per scene");
+    assert.equal(last.take("s", null), null);
+    assert.equal(last.take("s", "wait"), null, "a scene with no glow left: none");
   });
 });

@@ -219,6 +219,20 @@ for (const size of [null, { width: 390, height: 844 }])
           await expect(page.getByTestId("board-scene-light")).toHaveAttribute("data-flicker", "off", { timeout: 8000 });
         });
 
+      if (theme === "light")
+        test("a flickering scene scrolled off the screen stops the flicker's clock, and starts it again in view (Fable 2026-11-21 board-ui I2)", async ({ app, page }) => {
+          await page.emulateMedia({ reducedMotion: "no-preference" });
+          await openBoard(app, [{ ...LAMP }]);
+          await chip(page, "board-scene-bar-daylight");
+          const light = page.getByTestId("board-scene-light");
+          await expect(light).toHaveAttribute("data-flicker", "on", { timeout: 8000 });
+          const back = await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().scrollX);
+          await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: -20000 } }));
+          await expect(light).toHaveAttribute("data-flicker", "off", { timeout: 8000 });
+          await page.evaluate((x) => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: x } }), back);
+          await expect(light).toHaveAttribute("data-flicker", "on", { timeout: 8000 });
+        });
+
       if (theme === "dark")
         test("@perf a frame with 30 lights", async ({ app, page }, info) => {
           if (!size) await page.setViewportSize({ width: 1440, height: 900 });
