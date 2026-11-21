@@ -40,6 +40,9 @@
 html.focus-mode body, html.focus-mode body.no-side { grid-template-columns: 0 0 0 1fr 0 var(--right-w, min(320px, 34vw)); }
 html.focus-mode body.no-right, html.focus-mode body.no-side.no-right { grid-template-columns: 0 0 0 1fr 0 0; }
 html.focus-mode :is(.ribbon, aside.side, #side-divider, .spaces, .status-bar, .frame-strip, .bottom-bar), html.focus-mode .pane > :is(.tabs, .tabs-restore, .tabs-divider) { display: none !important; }
+/* The status bar gone, a failure is said where a phone says it: the line at
+   the top of the work (Fable 2026-11-21 sound-web I3). */
+html.focus-mode .failed-line:not([hidden]) { display: flex; }
 .focus-exit { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: max(6px, env(safe-area-inset-bottom)); z-index: 15; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; color: var(--ink-2); background: var(--paper-2); box-shadow: 0 0 0 1px var(--hair), 0 4px 14px -6px oklch(0% 0 0 / .3); opacity: .75; }
 .focus-exit:hover, .focus-exit:focus-visible { opacity: 1; color: var(--ink); background: var(--paper-3); }
 .focus-exit .icon { width: 16px; height: 16px; }

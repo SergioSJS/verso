@@ -43,6 +43,8 @@ function paint(on: boolean): void {
   button.hidden = !on;
   paintToggles();
   refreshFrame();
+  // The failure line (screen/frame.ts) shows in focus mode: an old one, never seen on a desktop, is not raised.
+  dispatchEvent(new CustomEvent("verso:focus-mode", { detail: on }));
 }
 
 /** Focus mode on or off, said in a toast, kept for the folder's window. */

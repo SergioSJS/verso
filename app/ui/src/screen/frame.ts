@@ -143,6 +143,10 @@ function buildNotices(): void {
     failedText.textContent = (e as CustomEvent<string>).detail;
     failedLine.hidden = false;
   });
+  // Focus mode says failures on this line (sound-web I3); one from before it began is not raised.
+  addEventListener("verso:focus-mode", (e) => {
+    if ((e as CustomEvent<boolean>).detail && !narrow.matches) failedLine.hidden = true;
+  });
 }
 
 /* ---------- What the side cannot do (item 11) ---------- */
