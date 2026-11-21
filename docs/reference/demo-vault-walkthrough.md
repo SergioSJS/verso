@@ -2548,7 +2548,7 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Vi
 
 1. As the game master on a table of a server, a scene whose map is a picture: **Cena e grade…** has **Visão dos tokens**; ticked and applied, the scene's node gains `verso.scene.vision` (`{}` per player, on drop, ghosts on; `scope`, `live: true`, `ghosts: "off"` only when changed); unticked, the key goes. A scene with no map picture has the switch disabled and says why. Level: E.
 2. Changing **Quem compartilha a visão** (*Por jogador*, *Pelo grupo*, *Por token*) asks first: the question says who gains what for the scope chosen and that nothing is taken back from a device; **Mudar** tells the table (`table_sight_scope`) and only then writes the scope; **Cancelar** leaves the dialog as it was. Refused by the table, the old scope stays and the status says so. Level: E (the question and the order), S (the merge of memories, the server's canaries).
-3. The token's dialog (**Token**): **Visão** — *Visão no escuro (ft)* in the scene grid's unit (empty: none), *Ângulo (graus)*, *Direção (graus)*; no range field (decided 2026-11-21: one field, darkvision); written as `verso.token.vision`, left out at the defaults (no darkvision, 360). On a scene of 1,000 walls or more, the gentle note about weight shows for any token that gives sight; nothing is refused. Level: E.
+3. The token's dialog (**Token**): **Visão** — *Visão no escuro (ft)* in the scene grid's unit (empty: none), *Ângulo (graus)*, *Direção (graus)*; no range field (one field, darkvision: chosen 2026-11-21, the recommended default, awaiting the maintainer's confirmation); written as `verso.token.vision`, left out at the defaults (no darkvision, 360). On a scene of 1,000 walls or more, the gentle note about weight shows for any token that gives sight; nothing is refused. Level: E.
 4. As a player (another browser) on that scene: in sight clear, explored **dimmed**, one plain tint with no hatch (distinguishable in greyscale by how dark it is), the rest solid; a token that left her sight leaves a faded ghost with a clock and *Visto por último*, not selectable nor movable, gone when the place is seen again; the screen reader's status reads *Cripta: à vista … Visto por último: …*, only from what was served. The same in the play view (*Abrir a cena*). Level: E (the drawing from a served fog), S, A.
 5. A scene whose sight follows the drag (*ao vivo*): as a player, dragging her own token (on the board, held until the drop; in the play view) uncovers as she goes, at most five places a second, never past a wall; the drop is the one move. On drop (the default) sight changes only after the drop. Level: S (the judge and the pace, the server's canaries), A.
 6. As the game master: the players' sight is outlined in yellow along its squares' edge; the fog bar's ⋯ hides it (*Esconder a visão dos jogadores*) and shows it again. A click on a token (walls and fog closed) shows **only that token's sight** as its player is served it, with a docked bar *Vendo como …*, the ghosts counted and **Tirar fantasma: …** for each; **Esc**, a click on the ground or **Ver tudo** go back. On a phone the bar stays at the top and the board's tools stay at the foot. Level: E.
@@ -2558,7 +2558,9 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Vi
 
 ## Prepare and Play: the scene as the table (lessons 20 and 26, ADR 0121 item 13, the redesign's P0, 2026-11-17)
 
-Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Preparar e Jogar* / *Prepare and Play* (it replaces *Abrir a cena*), and the token, grid, walls and fog subsections' new places; lesson 26's *Mover o seu token*; the tour's table stop. Automated: `e2e/board-play-mode.spec.mjs` (desktop and 390 × 844), `e2e/board-play.spec.mjs`, `e2e/board-token-moves.spec.mjs`, `test/playHit.test.mjs`.
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
+Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Preparar e Jogar* / *Prepare and Play* (it replaces *Abrir a cena*), and the token, grid, walls and fog subsections' new places; lesson 26's *Mover o seu token*; the tour's table stop. Automated: ~~`e2e/board-play-mode.spec.mjs`~~ (deleted with Jogar, 2026-11-20) (desktop and 390 × 844), `e2e/board-play.spec.mjs`, `e2e/board-token-moves.spec.mjs`, `test/playHit.test.mjs`.
 
 1. On a board with a scene, as its game master: the scene's bar above the scene's corner reads **▶ Jogar · Grade… · Paredes · (eye) · Névoa · Pausar · Régua** (bring and player window as icons at a table), each an icon and a word; the board's top-right toolbar has none of them (only *Fazer uma cena* / *Tornar token* with a selection). Level: H.
 2. Click a token on the board, ten times on different tokens at 50 % zoom: the token's panel each time, never Excalidraw's stroke and fill, never resize or rotate handles; a second click does not "enter" it and the grid, fog and walls stay drawn; a drag from a corner moves nothing's size; a double click opens its note beside. Level: H.
@@ -2572,7 +2574,9 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Pr
 
 ## The table after the acceptance gate (lessons 20 and 26, ADR 0121 item 13, the gate's D1–D19, 2026-11-17)
 
-Lesson 20's grid, token, *Preparar e Jogar*, walls and fog subsections, and lesson 26's *Mover o seu token* (*Meu token*). Automated: `e2e/board-play-mode.spec.mjs` (desktop and 390 × 844), `e2e/board-fog.spec.mjs` (Play's fog menu), `test/playHit.test.mjs` (door hits, the panel's place, Play's camera). Done on a real `verso serve` over HTTP with the game master and a player (desktop and phone, light and dark).
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
+Lesson 20's grid, token, *Preparar e Jogar*, walls and fog subsections, and lesson 26's *Mover o seu token* (*Meu token*). Automated: ~~`e2e/board-play-mode.spec.mjs`~~ (deleted with Jogar, 2026-11-20) (desktop and 390 × 844), `e2e/board-fog.spec.mjs` (Play's fog menu), `test/playHit.test.mjs` (door hits, the panel's place, Play's camera). Done on a real `verso serve` over HTTP with the game master and a player (desktop and phone, light and dark).
 
 1. A board with a scene, as its game master, at a 1500, 1156 and 578 px pane (a sheet beside): one bar docked above the map, one row, never over the map; words and icons, then icons only, then (a phone) four and *Mais* in the same order; every verb reachable. Level: H.
 2. Click each token on the board at 50 %: the panel opens beside it (within 90 px), inside the pane, with a round 2 px ring; pan the board: the panel follows. Level: H.
@@ -2585,6 +2589,8 @@ Lesson 20's grid, token, *Preparar e Jogar*, walls and fog subsections, and less
 9. A large map on a slow link: *Carregando o mapa…* on its card until the picture is decoded. Level: A.
 
 ## Solo play, the token view in Jogar, the token's buttons (ADR 0121 items 10 and 13, 2026-11-18)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 In a copy of the test world (*Mesa de Teste RPG*), a folder of this computer with no table:
 
@@ -2599,6 +2605,8 @@ In a copy of the test world (*Mesa de Teste RPG*), a folder of this computer wit
 9. On a server's table (`verso serve`, game master and a player): turn *Visão dos tokens* on in **Cena e grade…** with the player connected — her sight appears without signing in again; a token's **Ajustes** › *Quem vê por este token* › *Jogadores escolhidos* without her: she no longer sees through it. Level: H (server suite), A.
 
 ## The night's table work: smooth sight, soft fog, glide, where everyone is, Call, the icon bar, teleports, Mover livre, the token's bar (lesson 20, ADR 0121 items 4, 5, 10, 13 and 21, T14, 2026-11-18)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 In a copy of the test world (*Mesa de Teste RPG*), a folder of this computer first (steps 1–4, 8–11, 13–15), then a server's table with a player in a second window (steps 5–7, 12):
 
@@ -2615,11 +2623,13 @@ In a copy of the test world (*Mesa de Teste RPG*), a folder of this computer fir
 10. As game master in Jogar drag a token against a wall: it stops with the player's notice. Hold Alt (⌥) while dragging, or turn on **Mover livre** in the token's ⋯: it passes. In Preparar the drag stays free. Level: H (`test/teleports.test.mjs`), A.
 11. In **Cena e grade…** with vision on and nothing painted: out of sight stays covered. Paint **Cobrir tudo** and click Bia: she still sees what her token sees (the notice about fog you painted is gone); reveal an area with Névoa: the players see it too. Level: H, A.
 12. A token hidden from the players shows you an eye-slash badge alone, its portrait not dimmed (board and Jogar); **Ajustes do token** buttons have icons with their words; in **Barra** choose another tracker of the sheet, a second small bar, or *Nenhuma*: the token's buttons and Jogar show the tracker's name, and a player sees no coarse bar for *Nenhuma*. Level: H (`e2e/board-token-settings.spec.mjs`), A.
-13. As game master put a scene's note card on the board (a note dropped on the scene, *Cartão*) and press **▶ Jogar**: the card is still there, read-only, over the map and the fog's veil and under the tokens (a card hidden from the players dimmed and dashed); a press on it pans, never drags it. A click, or Enter or Space on it, opens the note beside and Jogar stays. As a player the scene shows no card. Level: H (`test/playCards.test.mjs`, `e2e/board-play-notes.spec.mjs`), A.
-14. With a board in Jogar press ⌘P and choose a note (also from the search and the file tree): it opens in the pane beside Jogar, never over it; Jogar's keys still pass the app's hotkeys on. Level: H (`e2e/board-play-notes.spec.mjs`), A.
-15. In Jogar drag a note from the file tree onto the scene: it asks *Token ou cartão?*, and *Token* puts it under the drop point, snapped. Press **＋ Token** (*Adicionar token*, last of the bar's session group), pick a note: its token lands in the middle of the view, on the nearest free cell; press it again with the same view and the next one lands on the next free cell. **⌘Z** in Jogar takes each one back, **⇧⌘Z** brings it again. Level: H (`e2e/board-play-notes.spec.mjs`; shots `e2e/board-play-notes-shots.spec.mjs`), A.
+13. As game master put a scene's note card on the board (a note dropped on the scene, *Cartão*) and press **▶ Jogar**: the card is still there, read-only, over the map and the fog's veil and under the tokens (a card hidden from the players dimmed and dashed); a press on it pans, never drags it. A click, or Enter or Space on it, opens the note beside and Jogar stays. As a player the scene shows no card. Level: H (`test/playCards.test.mjs`, ~~`e2e/board-play-notes.spec.mjs`~~ (deleted with Jogar, 2026-11-20)), A.
+14. With a board in Jogar press ⌘P and choose a note (also from the search and the file tree): it opens in the pane beside Jogar, never over it; Jogar's keys still pass the app's hotkeys on. Level: H (~~`e2e/board-play-notes.spec.mjs`~~ (deleted with Jogar, 2026-11-20)), A.
+15. In Jogar drag a note from the file tree onto the scene: it asks *Token ou cartão?*, and *Token* puts it under the drop point, snapped. Press **＋ Token** (*Adicionar token*, last of the bar's session group), pick a note: its token lands in the middle of the view, on the nearest free cell; press it again with the same view and the next one lands on the next free cell. **⌘Z** in Jogar takes each one back, **⇧⌘Z** brings it again. Level: H (~~`e2e/board-play-notes.spec.mjs`~~ (deleted with Jogar, 2026-11-20); shots ~~`e2e/board-play-notes-shots.spec.mjs`~~ (deleted with Jogar, 2026-11-20)), A.
 
 ## The fix wave: the teleport's landing and view, vision-only maps, the HUD, the summon line (lesson 20, ADR 0121 items 4, 9, 10, 13 and 21, 2026-11-18)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 In a copy of the test world on a server's table, the game master in one window and a player (Ana) in a second one, then a phone for step 5:
 
@@ -2635,21 +2645,27 @@ In a copy of the test world on a server's table, the game master in one window a
 
 ## The final shots' fixes: the player window's bar, the where chip, the HUD by the plates, Vendo como on a phone (lesson 20, ADR 0121 items 4 and 13, 2026-11-18)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 At a server's table, the game master in one window (1500 × 1000, then a phone at 390 × 844) and two players:
 
 1. Open the player window (`/v/<token>`) on a board with two scenes: its bar shows the scene's menu and *Vendo como …* whole; no tab (*Cripta dos Sussu… ×*) is drawn over it. Level: H (`e2e/board-play-window.spec.mjs`, `e2e-server/board-play-window.spec.mjs`), A.
 2. In Jogar with the right panel open at 1500 px, with players in this and other scenes: the bar's line shows every name, with an icon in place of *Nesta cena:* / *Em outra:* when short of room; narrower, it is one chip (*1 aqui · 2 fora*) whose list names each player, a click on a name taking you there. On a phone the bar shows the chip, its list a sheet. Level: H (`e2e/board-where.spec.mjs`, `test/where.test.mjs`), A.
-3. On a phone in Jogar, select a token with a neighbour one cell up and right: the HP pill never covers the neighbour or its name plate (it moves along its token, or under it), and the HUD's buttons keep a gap from the token's own plate (*Goblin 1 / PV atuais*). Level: H (`e2e/board-play-crowd.spec.mjs`, `test/tokenHud.test.mjs`), A.
-4. On a phone as game master, tap a token in a vision scene: *Vendo como* keeps the token's name on its bar beside *Ver tudo*, shortened if long; the ghost count is on the line under it. Level: H (`e2e/board-play-crowd.spec.mjs`), A.
+3. On a phone in Jogar, select a token with a neighbour one cell up and right: the HP pill never covers the neighbour or its name plate (it moves along its token, or under it), and the HUD's buttons keep a gap from the token's own plate (*Goblin 1 / PV atuais*). Level: H (~~`e2e/board-play-crowd.spec.mjs`~~ (deleted with Jogar, 2026-11-20), `test/tokenHud.test.mjs`), A.
+4. On a phone as game master, tap a token in a vision scene: *Vendo como* keeps the token's name on its bar beside *Ver tudo*, shortened if long; the ghost count is on the line under it. Level: H (~~`e2e/board-play-crowd.spec.mjs`~~ (deleted with Jogar, 2026-11-20)), A.
 
 ## Jogar draws the scene's drawings and annotations (lesson 20, ADR 0121 item 13, P1-3, 2026-11-18)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 At a table on a server, the game master in one window and a player (Ana, who edits the board) in a second one:
 
-1. As Ana, on the board, draw a rectangle inside a scene, then open **Jogar** in both windows: both show the rectangle, read-only (a drag on it pans, nothing selects); in Ana's window the fog covers it where her sight does not reach. Draw a stroke and a text as the game master too: they show in Jogar the same way, a hidden one dimmed and only to him. Level: H (`test/playCards.test.mjs`, `e2e/board-play-drawings.spec.mjs`), A.
+1. As Ana, on the board, draw a rectangle inside a scene, then open **Jogar** in both windows: both show the rectangle, read-only (a drag on it pans, nothing selects); in Ana's window the fog covers it where her sight does not reach. Draw a stroke and a text as the game master too: they show in Jogar the same way, a hidden one dimmed and only to him. Level: H (`test/playCards.test.mjs`, ~~`e2e/board-play-drawings.spec.mjs`~~ (deleted with Jogar, 2026-11-20)), A.
 2. On the board and in Jogar, turn the wheel with Ctrl (⌘) held, one notch: the zoom moves about one step (about 1.21×), never three at once. Level: H (`test/boardNav.test.mjs`), A (a real mouse wheel).
 
 ## The refusal's words, the undo line, a player character's token name, the first open, the where chip (lesson 20, ADR 0121 items 4, 5, 9 and 13, 2026-11-18)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 At a server's table, the game master in one window and a player (Ana, who edits the board and her own sheet) in a second one, a scene with fog over half of it:
 
@@ -2662,6 +2678,8 @@ At a server's table, the game master in one window and a player (Ana, who edits 
 
 ## The table's camera, the map locked to its walls, the straight edge of sight, the sight with the token (lesson 20, ADR 0121 items 9, 10 and 13, 2026-11-18)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 In a folder of this computer, a board with a scene far from the board's origin (the Torre, x = 2304), a map, walls on the map's drawn walls, a door, a token with vision; the game master in Jogar:
 
 1. Hold **Space** and drag over the scene and over a token: the map moves, the token stays. Drag with the **middle button**: the same. Open **Paredes**, **Régua**, **Névoa** and **Teleporte** in turn: Space and a drag, the middle button, and the board's hand tool (H) move the board over the scene; nothing is drawn; a Space pressed and let go with no drag still acts at the keyboard's cursor. Level: H (`e2e/board-camera.spec.mjs`), A (the Mac app).
@@ -2672,6 +2690,8 @@ In a folder of this computer, a board with a scene far from the board's origin (
 6. In solo Explorar, a stair point (shown to the players) stands where the party has not looked: it is not drawn; walk a token until its square is in sight, and it appears, and stays dimmed once explored. A hidden point is never drawn in Explorar. Level: H (`test/solo.test.mjs`, a canary over every square), A.
 
 ## The gate's wave: the map picture kept, a paused stair, the nudge, where everyone is, the icons, a character's picture (lesson 20, ADR 0121 items 4, 9, 13 and 21, Status 15, 2026-11-18)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 At a server's table, the game master and a player (Ana, who edits her sheet), a board with two scenes (the Crypt and the Tower) joined by a stair:
 
@@ -2685,6 +2705,8 @@ At a server's table, the game master and a player (Ana, who edits her sheet), a 
 
 ## Copying and pasting a whole scene (lesson 20, ADR 0121 "As built (the copy and paste of a scene)", 2026-11-19)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Copiar e colar uma cena* / *Copying and pasting a scene*. Automated: `e2e/board-scene-copy.spec.mjs` (WebKit and Chromium), `test/sceneCopy.test.mjs`, the core's `tests/board_scene_copy.rs` and the server's `tests_board_fog.rs` (`a_pasted_scene_serves_nothing_until_its_fog_comes`).
 
 1. Two boards imported from Watabou, each a scene with its map, walls, stairs (a teleport pair) and painted fog. In the first, select the scene's frame, **⌘C**; in the second, point beside its scene, **⌘V**. The copy lands at the pointer, beside the other scene; a line says *Cena colada: “…”, com névoa, paredes e teleportes.*; its grid is drawn on its own map (no *A grade precisa ser alinhada de novo*); its fog and walls are there; the first board's scene and fog are unchanged. Level: H, A.
@@ -2696,6 +2718,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), the new subsection *Co
 7. Import a Watabou map or a Universal VTT file now: the board's ids end in a tag of their own (`wb-scene-…`, `uv-map-…`), never the same as another import's. Level: H (`e2e/watabou-import.spec.mjs`).
 
 ## One way into a scene, the eye struck through, the corner's names, the teleport names and a finger's reach (lessons 20 and 24, ADR 0121 items 2, 6 and 21, the polish round of 2026-11-19)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Automated: `e2e/board-scene-entry.spec.mjs` (Chromium, WebKit; its `@layout` test on phone-webkit and phone-chromium), `e2e/board-teleport-labels.spec.mjs`, `e2e/board-touch-reach.spec.mjs`, `test/sceneEntry.test.mjs`, `test/teleportLabels.test.mjs`, `test/touchHit.test.mjs`, `test/watabouPicture.test.mjs`.
 
@@ -2711,6 +2735,8 @@ Automated: `e2e/board-scene-entry.spec.mjs` (Chromium, WebKit; its `@layout` tes
 10. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 20 and 24 say the new parts. Level: A.
 
 ## ⌘Z undoes your own token move (lesson 20, ADR 0121 "As built (undo of a token's move)", decided 2026-11-19)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Lesson 20 (*Board e Relações* / *Board and Relations*), item 11 of *Preparar e Jogar* / *Prepare and Play*. Automated: `e2e/board-undo.spec.mjs` (Chromium, WebKit), `e2e-server/board-undo.spec.mjs` (Chromium, WebKit), `test/undoOrder.test.mjs`, `crates/verso-server/src/tests_board_undo.rs`.
 
@@ -2728,6 +2754,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), item 11 of *Preparar e
 
 ## The terminal's refusal, copy key and exit line, and the scene's menu (lessons 36 and 20, ADR 0115, the Windows round of 2026-11-19)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 Lesson 36 (*Terminal, CLI e Agentes de IA* / *Terminal, CLI and AI Agents*) and lesson 20, item 5 of *Preparar e Jogar*. Automated: `e2e/terminal.spec.mjs`, `e2e/board-where.spec.mjs` (Chromium, WebKit), `test/errorKinds.test.mjs`, `test/terminal.test.mjs`, `app/src-tauri/src/tests_terminal.rs`.
 
 1. Quit and open the app, turn **Terminal** on, open **Novo terminal**, and choose **Cancelar** on the system's dialog *Permitir um terminal nesta sessão?*: the tab says *O terminal não foi permitido nesta sessão.*, the status bar the same, with no path's sentence and no English; **Permitir** in the tab asks again, and **Permitir** on the dialog starts the shell in that tab. In English: *The terminal was not allowed in this session.* and **Allow**. Level: E (`terminal.spec.mjs`, the harness's `deny`), U (`test/errorKinds.test.mjs`: every refusal `terminal.rs` words has a string), A.
@@ -2738,6 +2766,8 @@ Lesson 36 (*Terminal, CLI e Agentes de IA* / *Terminal, CLI and AI Agents*) and 
 6. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 36 and 20 say the new parts. Level: A.
 
 ## Fog mode, no hatch, Reset exploration, tools put the token view away (lesson 20, ADR 0121 item 10, decided 2026-11-19)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Lesson 20 (*Board e Relações* / *Board and Relations*), *Preparar e Jogar* items 5 and 6, *Névoa* items 1, 2 and 5, *Visão dos tokens* items 3–5 and 7, and *Jogo solo*. Automated: `e2e/board-fog-mode.spec.mjs`, `e2e/board-solo.spec.mjs`, `e2e/board-vision.spec.mjs`, `e2e/board-token-vision.spec.mjs` (Chromium, WebKit); `test/softMask.test.mjs`, `test/fogLook.test.mjs`.
 
@@ -2755,6 +2785,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *Preparar e Jogar* ite
 
 ## The map at a high zoom, the token's face, one ring (lesson 20, ADR 0121 items 4 and 10, the triage of 2026-11-19)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 Lesson 20 (*Board e Relações* / *Board and Relations*), *Preparar e Jogar* item 6. Automated: `e2e/board-map-view.spec.mjs` (the map's pixels against the camera at 300, 800 and 1800 % on the board and 300, 800 and 1600 % in Jogar), `e2e/board-token-ring.spec.mjs` (one ring; no text on the face; the plate at 50, 300 and 1800 %), `test/pictureCut.test.mjs`. The Mac app is the judge of the map: `~/.cache/verso-kit/zoom-check/zoom-check.sh`.
 
 1. In a copy of *Mesa Teste Noite*, the *Cripta* board: zoom on the board to 300, 800, 1300, 1400, 1600 and 1800 % by a wall: the map's drawn wall stays under the wall line at each, the right room, sharp; `zoom-check.sh board` says PASS at each. Level: A (the Mac app).
@@ -2763,6 +2795,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *Preparar e Jogar* ite
 4. Click Ana on the board and in Jogar: her one ring stays thin and neutral, and a square box round her cell in the theme's accent marks her selected (decided 2026-11-19); no white, amber or dashed ring, nothing drawn by the round buttons. Bia, hidden from the players: the eye-slash badge alone, her portrait not dimmed. A token under the game master's painted fog: no dashed ring, no *sob névoa* on its plate or in its buttons. Level: E.
 
 ## The gate's fixes: the ring while a token moves, the grid at 0, a copy made in Obsidian, the wheel's notch, a token of the wrong size, the HUD, Jogar at 3000 % (lesson 20, ADR 0121 items 2, 4, 8, 9 and 13, the gates of 2026-11-19)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Lesson 20 (*Board e Relações* / *Board and Relations*): *Cenas e grade* item 3, *Tokens* items 1 and 4, *Preparar e Jogar* items 2, 4 and 6, *Copiar e colar uma cena* item 4. Automated: `e2e/board-token-ring-moving.spec.mjs` (the painted pixels round a token with a picture, selected, still, mid-drag, mid-glide of a key's step and of another viewer's move, on the board and in Jogar, grid 10 at 50, 300 and 1800 %, grid 64 at 50 and 300 %, Chromium and WebKit), `e2e/board-grid-opacity.spec.mjs` (the painted pixels across the grid's lines at 0, 35 and 100 %, board and Jogar; the slider's minimum), `test/gridInk.test.mjs`, `test/scene.test.mjs`, `crates/verso-core/tests/board_scene_copy.rs` and `crates/verso-server/src/tests_board_fog.rs` (the copies), `e2e/board-wheel-notch.spec.mjs`, `e2e/board-hud-neighbours.spec.mjs`, `e2e/board-token-free-size.spec.mjs`.
 
@@ -2777,6 +2811,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*): *Cenas e grade* item 3
 9. Jogar zooms to 3000 % (the board's own limit); the map stays under its walls. Level: E, A.
 
 ## The grid aligner, stretched and turned grids, the map that moves with its scene (lesson 20, ADR 0121 item 2, decisions A1–A13 of 2026-11-19)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Lesson 20 (*Board e Relações* / *Board and Relations*): *Cenas e grade* items 2 and 3, *Mover e redimensionar o mapa*, *Tokens* item 4; lesson 26's annotations (*Grade* › *Mais da cena…*). Automated: `e2e/board-grid-align.spec.mjs` (the PAINTED pixels in Chromium, WebKit, a phone's and a tablet's size: the aligning ink on the map's lines, the map not dimmed, a nudge and Esc writing nothing, Pronto one write and one ⌘Z, a map resized by its handle with its grid's red lines still on the map's, the strip's order and size on every screen), `test/gridAlign.test.mjs`, `test/gridFrame.test.mjs`, `test/gridDetect.test.mjs`, `test/sceneFollow.test.mjs`; the server's `tests_board_fog_tiles` and `tests_board_vision` canaries.
 
@@ -2793,6 +2829,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*): *Cenas e grade* items 
 
 ## Tokens small on the screen, the wheel on the board, Esc and the held token (lesson 20, ADR 0121 item 4, the gate of 2026-11-19 (d))
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 Lesson 20 (*Board e Relações* / *Board and Relations*): *Tokens* item 4 and *Jogar* items 5 and 6. Automated: `e2e/board-token-small.spec.mjs`, `e2e/board-token-handles.spec.mjs`, `e2e/board-token-escape.spec.mjs`, `e2e/board-token-held.spec.mjs`, `e2e/board-hud-neighbours.spec.mjs`, `e2e/board-wheel-notch.spec.mjs` (the PAINTED pixels in Chromium and WebKit), `test/tokenHud.test.mjs`, `test/tokenFit.test.mjs`.
 
 1. On a scene of grid 10 (the pantano), zoom the board to 50 %: each token still shows its portrait, with a 1 px ring; select one: its accent square lies just outside its square, the portrait inside. The same in Jogar. Level: E, A.
@@ -2805,6 +2843,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*): *Tokens* item 4 and *J
 8. The Cripta at 50 % in Jogar, Bia selected, Ana 2 two squares right: no round button lies over another; with tokens on every side, the buttons stay round Bia over a neighbour, never a strip at the foot. At about 100 %, a small token's note button keeps a few pixels from its name plate. Level: E.
 
 ## The mode rail, Tokens mode and the ping (lesson 20, ADR 0124 R1, R2 and the ping, 2026-11-19)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Lesson 20 (*Board e Relações* / *Board and Relations*), *O trilho de modos (prévia)* / *The mode rail (preview)* and *Ping e Trazer todos aqui*. Automated: `e2e/board-rail.spec.mjs` (Chromium, WebKit; the phone's bar at 390 × 844), `e2e-server/board-rail.spec.mjs` (a real table), `test/rail.test.mjs`, the server's `presence.rs` and `tests_board_bring.rs`.
 
@@ -2820,6 +2860,8 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *O trilho de modos (pr
 
 ## The sub-rail: a mode's tools beside the rail (lesson 20, ADR 0124 item 4, 2026-11-19)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 3. The maintainer: "os botões que abrem a partir do primeiro trilho deveriam abrir um novo trilho logo ao lado, coladinho do primeiro, e não uma janela gigante ocupando espaço". Automated: `e2e/board-rail.spec.mjs` (the sub-rail tests, in chromium, webkit, phone-webkit and tablet-webkit; shots `sub-<project>-<mode>.png` with `SHOTS`).
 
 1. With the rail on, choose **Paredes**: left of the rail, touching it and level with its top, a column of icons about 37 px wide (47 px on a touch screen): the mode's icon at the head, then *Desenhar · Porta · Selecionar · Abrir e fechar* and, at a table, **⋯**. No words beside the icons; resting the mouse on one shows its name (and the head's tip says *32 paredes, 5 portas*). Level: E.
@@ -2832,6 +2874,8 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 3. Th
 
 ## Pausar in solo play and Space as Pausar (lessons 20 and 26, the maintainer's answer B2 and ADR 0124 item 8, 2026-11-20)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, items 2 and 8; lesson 26 (*Rodando uma Mesa* / *Running a Table*), *Pausar a cena* / *Pausing the scene*. Automated: `e2e/board-rail-pause.spec.mjs` (chromium, webkit, phone-webkit, tablet-webkit; shots `pause-*.png` with `SHOTS`), `test/rail.test.mjs` (Space's modes, the solo pause's storage and words).
 
 1. In a copy of the test world opened as a folder of this computer (no table), open a board with a scene, the rail on: the bar above has **Pausar a cena**; click it: pressed, and *Cena pausada: <cena>* stands at the board's top, under its tools; a screen reader hears *A cena <cena> foi pausada.* No word names a game master. Level: E.
@@ -2842,6 +2886,8 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, items 2 an
 6. At 390 × 844 and on a tablet: the note lies at the top, inside the board, over neither the rail's bar, the tools' row, the line at the foot nor the bar above; in Desenho it stays under Excalidraw's toolbar. Level: E.
 
 ## The rail's top bar: the scene chip and its menu (lesson 20, ADR 0124 step R3, items 5 and 10, 2026-11-20)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 8. Automated: `e2e/board-rail-top.spec.mjs` (chromium, webkit, phone-webkit, phone-chromium, tablet-webkit; shots `top-*.png` with `SHOTS`); the grid aligner from the chip in `e2e/board-rail.spec.mjs`.
 
@@ -2855,6 +2901,8 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 8. Au
 
 ## Jogar's pieces on the board (lesson 20, ADR 0124 step R4, item 6, 2026-11-20)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 7, and *Ping e Trazer todos aqui*. Automated: `e2e/board-rail-play.spec.mjs` (chromium, webkit; the notes' stack at every size; shots `play-*.png`), `e2e-server/board-rail.spec.mjs` (Juntar at a real table: a player on another board asked, then landed where he called her; a call to the secret scene keeps her; her chip without the secret scene), `test/rail.test.mjs` (H and C, their collisions).
 
 1. At a table, as a player with the rail on, open a board where she has a token: the board (not Jogar) with the camera on her token, 36–96 px across; the first time, the help line (*Arraste o seu token… H… C…*); **Entendi** puts it away for good. Level: E.
@@ -2866,6 +2914,8 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 7, an
 
 ## Notas mode's tools (lesson 20, ADR 0124 step R8, 2026-11-20)
 
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
 Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 6. Automated: `e2e/board-rail-notes.spec.mjs` (chromium, webkit, phone and tablet sizes; shots `notes-*.png`).
 
 1. With the rail on, **J** (Notas): the second rail holds *Alfinete · Nova nota aqui · Cartão · Esconder* and, at a server's table, *Revelar…*; Esconder and Revelar… are dimmed with nothing selected (their tip says what to select). Level: E.
@@ -2876,6 +2926,8 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, item 6. Au
 6. At 390 × 844: the tools are a row above the bottom bar, each tappable, over nothing. Level: E.
 
 ## The rail on a phone, and the QA round's fixes (lesson 20, ADR 0124 step R5, items 5, 9 and 10, 2026-11-20)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, items 8 and 9, and *Ping e Trazer todos aqui*. Automated: `e2e/board-rail-phone.spec.mjs` (320, 360, 390, 412 and 430 px, light and dark, on the painted pixels; shots `phone-*.png`), `e2e/board-rail.spec.mjs` (the foot's line from 860 to 1500 px), `e2e/board-rail-top.spec.mjs` (the switch from another window, scenes named alike), `e2e/board-rail-pause.spec.mjs` (a player's pause note), `e2e/board-rail-seat.spec.mjs` (a synced table's game master), `e2e/board-fog-mode.spec.mjs` (the rail-off bar's order), `e2e/board-where.spec.mjs` (Jogar's chip), `test/rail.test.mjs`, `test/where.test.mjs`, `test/play.test.mjs`.
 
@@ -2891,7 +2943,7 @@ Lesson 20, *O trilho de modos (prévia)* / *The mode rail (preview)*, items 8 an
 
 ## Jogar removed, the player window on the board, one header line (lessons 20 and 26, ADR 0124 steps R6 and R7, the maintainer's one header line of 2026-11-20)
 
-Lesson 20, *O trilho de modos* / *The mode rail* (merged from *Preparar e Jogar* and *O trilho de modos (prévia)*; items 12 and 13), and lesson 26, *Rodando uma Mesa* / *Running a Table*. Earlier sections' steps that open **Jogar** (▶ Jogar, Preparar, *Ver o board*, Jogar's bar, *Trilho de modos (prévia)*) are done on the board now: the same act in Tokens mode, the bar in the tab's header row; the steps with the rail off (step 3, 5 and 7 above) are gone. Automated: `e2e/board-play.spec.mjs`, `e2e/board-play-alone.spec.mjs`, `e2e/board-play-window.spec.mjs` and `e2e-server/board-play-window.spec.mjs` (the TV, against a real server, with its canaries), `e2e/board-token-guard.spec.mjs` (Jogar's guard and a player's canary, from `board-play-mode`), `e2e/board-hud-crowd.spec.mjs` (from `board-play-crowd`), `e2e/board-head-line.spec.mjs` (1440, 1180 and 900 px, tablet, 390 × 844, light and dark, a split; shots `head-*.png` with `SHOTS`), `e2e/board-vtt-shots.spec.mjs` (with `SHOTS`).
+Lesson 20, *O trilho de modos* / *The mode rail* (merged from *Preparar e Jogar* and *O trilho de modos (prévia)*; items 12 and 13), and lesson 26, *Rodando uma Mesa* / *Running a Table*. Earlier sections' steps that open **Jogar** (▶ Jogar, Preparar, *Ver o board*, Jogar's bar, *Trilho de modos (prévia)*) are done on the board now: the same act in Tokens mode, the bar in the tab's header row; the steps with the rail off (step 3, 5 and 7 above) are gone. Automated: `e2e/board-play.spec.mjs`, `e2e/board-play-alone.spec.mjs`, `e2e/board-play-window.spec.mjs` and `e2e-server/board-play-window.spec.mjs` (the TV, against a real server, with its canaries), `e2e/board-token-guard.spec.mjs` (Jogar's guard and a player's canary, from ~~`board-play-mode`~~ (deleted with Jogar)), `e2e/board-hud-crowd.spec.mjs` (from ~~`board-play-crowd`~~ (deleted with Jogar)), `e2e/board-head-line.spec.mjs` (1440, 1180 and 900 px, tablet, 390 × 844, light and dark, a split; shots `head-*.png` with `SHOTS`), `e2e/board-vtt-shots.spec.mjs` (with `SHOTS`).
 
 1. A board with a scene, as the game master and as a table's player: no ▶ Jogar, Preparar or *Ver o board* anywhere; the rail is there with no switch in ⋯; she lands in Tokens with the camera on her token. Level: E.
 2. **Janela do jogador** for a player: a window showing the board itself as she is served it — no rail, no bar, no way back; its corner names her and holds full screen (also **F**); it opens on the scene it was opened for. **Trazer todos aqui** moves it at once with no question. Nothing of a wall, a door, a hidden token or card is in its page. Level: E (A on a second screen: manual checks).
@@ -2959,7 +3011,7 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *Névoa* / *Fog*: the 
 12. Rule A, at a UniVerso table, a scene with **Visão dos tokens**, dark: a player whose token sees only 2 cells is shown a card lit by a lamp 4 cells off in her line of sight (and its glow); a lamp behind a shut door lights nothing she sees, and no glow comes. A scene **without** vision, dark: she is shown everything, her map darkened and the lamp's glow stopped at the wall. Her map is dark where the scene is, lifted where she is served a glow; no frame carries a light, its id, radius, colour, `light` or `flicker`. Level: U (`board_light_tests.rs`, `tests_board_light.rs`: seen failing with the old narrowing); E: `e2e-server/board-lighting.spec.mjs`.
 13. Every new scene starts with **Visão dos tokens** off (from a picture, a drawn frame, a Watabou or Universal VTT import); a copy keeps its source's setting; a drawn scene's switch is enabled. Level: U (`test/sceneVisionOff.test.mjs`).
 14. Daylight sight (decided 2026-11-21), at a UniVerso table, a scene with **Visão dos tokens**, **Dia**: a player whose token's range is 1 cell is shown a card 4 cells off in the open, and never what lies behind a wall or a shut door; **Penumbra** the same; the door opened, what is behind it comes. The game master's token view (Modo névoa, her token picked) draws her sight's edge to the walls, with no range circle. The token's dialog says under *Visão no escuro* that by day and in dim light only walls stop sight; past 1,000 walls the note shows for any token that gives sight. In solo play the same by day. Level: U (`board_light_tests.rs`, `tests_board_light.rs`: seen failing with the old sight; `test/vision.test.mjs`); A (lesson 20's *Iluminação* changed: import the wiki again in `versomd-site`).
-15. One field, darkvision (decided 2026-11-21): a token's dialog, **Visão**, has **Visão no escuro** and no *Alcance*; the **Iluminação** section has only the light it carries. **Este token dá visão** off writes `range: 0`; on again takes the 0 away (no range given). A token whose file holds an old `vision.range: 30` and no darkvision: the dialog says *Este token tem no arquivo um alcance antigo de 30 ft…*; give it a darkvision of 40 and apply: the file holds `range: 30, darkvision: 40` (the range kept, never dropped or moved); opening the board rewrote nothing. In **Escuro**, a token with darkvision 60 and no range sees the unlit floor within 60 and a lamp-lit card far off in its line of sight. The status *… não vê nada: em Ajustes do token, confira se ele dá visão e, numa cena escura, a visão no escuro dele.* (EN: *… sees nothing: in the token's settings, check that it gives sight and, in a dark scene, its darkvision.*). Level: U (`test/visionWho.test.mjs`, `test/vision.test.mjs`, `test/solo.test.mjs`, `board_light_tests.rs`, `tests_board_light.rs`); E: `e2e/board-token-vision.spec.mjs`, `e2e/board-vision.spec.mjs`, `e2e/board-solo.spec.mjs`; A (lesson 20 changed: import the wiki again in `versomd-site`).
+15. One field, darkvision (chosen 2026-11-21, the recommended default, awaiting the maintainer's confirmation): a token's dialog, **Visão**, has **Visão no escuro** and no *Alcance*; the **Iluminação** section has only the light it carries. **Este token dá visão** off writes `range: 0`; on again takes the 0 away (no range given). A token whose file holds an old `vision.range: 30` and no darkvision: the dialog says *Este token tem no arquivo um alcance antigo de 30 ft…*; give it a darkvision of 40 and apply: the file holds `range: 30, darkvision: 40` (the range kept, never dropped or moved); opening the board rewrote nothing. In **Escuro**, a token with darkvision 60 and no range sees the unlit floor within 60 and a lamp-lit card far off in its line of sight. The status *… não vê nada: em Ajustes do token, confira se ele dá visão e, numa cena escura, a visão no escuro dele.* (EN: *… sees nothing: in the token's settings, check that it gives sight and, in a dark scene, its darkvision.*). Level: U (`test/visionWho.test.mjs`, `test/vision.test.mjs`, `test/solo.test.mjs`, `board_light_tests.rs`, `tests_board_light.rs`); E: `e2e/board-token-vision.spec.mjs`, `e2e/board-vision.spec.mjs`, `e2e/board-solo.spec.mjs`; A (lesson 20 changed: import the wiki again in `versomd-site`).
 
 ## The map lock, no fade with W A S D, a reader's Desenho, no cap on walls (lessons 20 and 24, ADR 0124's forks decided 2026-11-20, ADR 0121 Q19)
 
@@ -2969,7 +3021,7 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *Névoa* / *Fog*: the 
 4. **Modo névoa**, a token picked, press **D**: the token steps one cell and its sight lands in the same frame, no fade. **W A S D** step it as the arrows (a wall stops it, the pause refuses it, ⌘Z takes it back). In Desenho **D** chooses Excalidraw's diamond and the token stays; an arrow still steps it. Level: U (`test/rail.test.mjs`, `test/sightEdge.test.mjs`); E: `e2e/board-camera.spec.mjs`, `e2e/board-token-moves.spec.mjs`.
 5. At a UniVerso table, one who only sees the board: her rail is **Tokens · Desenho · Medir · Notas**. Where a scene lets the players annotate, Desenho holds **Caneta**, **Marcador** and **Borracha**, and Excalidraw's toolbar is not shown; her pen's stroke inside the scene reaches the game master; outside it is taken back and said; her eraser over another's stroke leaves it, over hers takes it away. The game master's *Jogadores podem anotar aqui* off: her Desenho dims and her window goes back to Tokens. Level: E: `e2e/board-annotations.spec.mjs` (desktop and 390 × 844), `e2e-server/board-annotations.spec.mjs`.
    - On the server too (decided 2026-11-21): an edit of hers that moves or deletes another's stroke or card inside the scene is refused, *Você só vê este quadro: muda ou apaga só o que você pôs* in the status line, and the room keeps it; her own she moves and deletes; a player who edits the board still changes hers. The scene dialog's hint says so. Level: U (`board_annotate_tests.rs`, `tests_board_annotations_free.rs`: seen failing with the check off; `test/annotations.test.mjs`); A (lesson 26 changed: import the wiki again in `versomd-site`).
-   - After a reload (2026-11-21): Bia reloads the page, opens the board again and takes the eraser: her older stroke goes (for the game master too), another's stays; nothing in her window says whose another's is. Level: U (`tests_board_annotations_free.rs` `one_who_only_sees_the_board_is_told_her_own_annotations_and_never_whose_another_is`: seen failing with the fact off; the leak canary: no account, no author key in any frame she receives); E (`e2e-server/board-annotations.spec.mjs`, written, not run on the Mac); A (lesson 26 changed: import the wiki again in `versomd-site`).
+   - After a reload (chosen 2026-11-21, the recommended default, awaiting the maintainer's confirmation): Bia reloads the page, opens the board again and takes the eraser: her older stroke goes (for the game master too), another's stays; nothing in her window says whose another's is. Level: U (`tests_board_annotations_free.rs` `one_who_only_sees_the_board_is_told_her_own_annotations_and_never_whose_another_is`: seen failing with the fact off; the leak canary: no account, no author key in any frame she receives); E (`e2e-server/board-annotations.spec.mjs`, written, not run on the Mac); A (lesson 26 changed: import the wiki again in `versomd-site`).
 6. Walls: a scene keeps any number of segments; past 10,000 the walls editor's foot line says *Este mapa tem N paredes; pode ficar lento no celular*, as the Universal VTT import's dialog does for such a file (imported whole). Level: U (`test/walls.test.mjs`, `test/uvtt.test.mjs`, `tests_board_scene_walls.rs`); E: `e2e/uvtt-import.spec.mjs`.
 7. A teleport to another board: the token lands on the arrival point and its face is drawn over the point. On a phone at a low zoom a token near the left edge shows its buttons apart. Level: U (`test/tokenHud.test.mjs`, `board_far_tests.rs`); E: `e2e/board-teleport-far.spec.mjs`, `e2e/board-hud-crowd.spec.mjs`.
 8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lessons 20 and 24 changed. Level: A.

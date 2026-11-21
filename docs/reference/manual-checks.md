@@ -86,7 +86,7 @@ in the real app.
 ### A drawn frame made a scene, with fog and vision (ADR 0121, feat/frame-scene, 2026-11-20)
 
 - [ ] **The server before the apps** (A, at the next release): `table_fog_map` gained `drawn` and the server serves a drawn scene's tiles; update servers first, then apps.
-- [ ] **Two real devices** (A, the Mac as the game master, the phone as a player): a frame with a dungeon drawn in it (no picture) made a scene, fog painted over half; the Mac's fog bar counts the drawing's tiles up and says ready; on the phone the drawing shows only where no fog lies, on the board and in Jogar, light and dark theme; a wall moved on the Mac shows on the phone a moment after it is let go, never the old wall where it was.
+- [ ] **Two real devices** (A, the Mac as the game master, the phone as a player): a frame with a dungeon drawn in it (no picture) made a scene, fog painted over half; the Mac's fog bar counts the drawing's tiles up and says ready; on the phone the drawing shows only where no fog lies, on the board, light and dark theme; a wall moved on the Mac shows on the phone a moment after it is let go, never the old wall where it was.
 - [ ] **The cut's cost on the Mac app** (A, WebKit): a 2,000 × 1,500-unit dungeon (4,000 × 3,000 pixels): note `__VERSO_TEST__.fogCuts`' time and tiles; and a 4,000-wall frame's re-cut after a small edit.
 - [ ] **Obsidian** (A): the board opens and shows the frame as a group; nothing rewritten.
 
@@ -1986,7 +1986,9 @@ The room's judge, the author the server stamps, every write path, the card per v
 
 ## Prepare and Play (ADR 0121 item 13, the redesign's P0, 2026-11-17)
 
-The harness specs (`e2e/board-play-mode.spec.mjs` — since 2026-11-20 `e2e/board-token-guard.spec.mjs` —, `e2e/board-play.spec.mjs`, `e2e/board-token-moves.spec.mjs`, Docker) and a real `verso serve` driven from a Linux browser (VM 104) cover the web. What only real devices and the installed app can show:
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
+
+The harness specs (~~`e2e/board-play-mode.spec.mjs`~~ (deleted with Jogar, 2026-11-20) — since 2026-11-20 `e2e/board-token-guard.spec.mjs` —, `e2e/board-play.spec.mjs`, `e2e/board-token-moves.spec.mjs`, Docker) and a real `verso serve` driven from a Linux browser (VM 104) cover the web. What only real devices and the installed app can show:
 
 1. **The installed beta as game master against a UniVerso over plain HTTP** (A, the Mac): the scene's bar with words and icons; ten clicks on tokens at 50 % zoom, no handles and no Excalidraw panel, the grid, fog and walls never hidden; ▶ Jogar at the same place; Preparar back at the same place.
 2. **A player's phone** (A, a real phone at 390 × 844 and landscape): the board opens in Jogar; her token dragged with one finger five times out of five; a pinch zooms; a tap on her token gives the sheet with HP and *Ficha*; the pause banner above the bottom bar.
@@ -1996,12 +1998,16 @@ The harness specs (`e2e/board-play-mode.spec.mjs` — since 2026-11-20 `e2e/boar
 
 ## The table after the acceptance gate (ADR 0121 item 13, the gate's D1–D19, 2026-11-17)
 
-Run on a real `verso serve` over HTTP from Chromium on VM 104 (game master and player, desktop and 390 × 844, light and dark); `e2e/board-play-mode.spec.mjs` (since 2026-11-20 `e2e/board-token-guard.spec.mjs`) and `e2e/board-fog.spec.mjs` hold the rest. What only a device shows:
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
-1. **The installed beta on the Mac as game master** (A): the docked bar at 1500 px, a split and a narrow window; ▶ Jogar and Preparar without the map moving; the token panel beside a token on the board; a locked door unlocked, then opened.
+Run on a real `verso serve` over HTTP from Chromium on VM 104 (game master and player, desktop and 390 × 844, light and dark); ~~`e2e/board-play-mode.spec.mjs`~~ (deleted with Jogar, 2026-11-20) (since 2026-11-20 `e2e/board-token-guard.spec.mjs`) and `e2e/board-fog.spec.mjs` hold the rest. What only a device shows:
+
+1. **The installed beta on the Mac as game master** (A): the bar in the tab's header row at 1500 px, a split and a narrow window; the token panel beside a token on the board; a locked door unlocked, then opened.
 2. **A real phone, WebKit** (A): the game master's Jogar opens with 32 px cells; taps on monsters near doors never toggle a door; the player's floating bar (*Ver o board · Meu token · Mais*) under the notch, and her camera following her token near the edge.
 
 ## Solo play, the token view in Jogar, the token's buttons (ADR 0121 items 10 and 13, 2026-11-18)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Built and tested with the host's Rust tests (`cargo test -p verso-app`: solo sight through the real capability on a local folder, the memory kept outside the folder across a new app, refused on a server's folder), the browser harness (`e2e/board-solo.spec.mjs`, `board-vision.spec.mjs`, `board-token.spec.mjs`, `tree-move-undo.spec.mjs`) and a real `verso serve` from Chromium on VM 104. Not run here, the maintainer's:
 
@@ -2011,6 +2017,8 @@ Built and tested with the host's Rust tests (`cargo test -p verso-app`: solo sig
 4. **VM 107 and a phone**: solo sight's time per move on a 1-core machine (measured on the Mac: 0.12 ms a call on the test world, 1.3–1.6 ms on a 4,000-wall dungeon); the token's buttons at 44 px on a real phone (A).
 
 ## The night's table work: pinch, where everyone is, Call, teleports (ADR 0121 items 10, 13 and 21, T14, 2026-11-18)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Built and tested with the browser harness, the host's tests and the server suite; what only a device shows:
 
@@ -2038,7 +2046,7 @@ Built and measured from Chromium on a real `verso serve` (VM 104, a link of abou
 
 Built and tested in Docker (WebKit and Chromium); what only a device shows:
 
-1. **A trackpad and a mouse on the Mac app** (A, unticked): in Jogar and with Paredes on, two fingers pan with their inertia, a pinch zooms about the pointer, a mouse's wheel zooms; Safari's own pinch (gesture events) still zooms in Jogar. In the app the Mac's system says which device turned the wheel (`NSEvent.hasPreciseScrollingDeltas`, app/src-tauri/src/wheel.rs, 2026-11-19): a mouse's notch zooms, slow or fast, even right after the trackpad; a Magic Mouse pans as a trackpad does. `~/Library/Application Support/verso/logs/verso.log` says "wheel: the system says a mouse's notched wheel (it zooms)" when the mouse is first turned and the trackpad's line when it is; "asked off the main thread" there is a failure. In a browser (Safari) the device is told by the event's fields: a slow notch of a mouse looks like a trackpad there and still pans.
+1. **A trackpad and a mouse on the Mac app** (A, unticked): on a board with a scene, in Tokens and in Paredes, two fingers pan with their inertia, a pinch zooms about the pointer, a mouse's wheel zooms; Safari's own pinch (gesture events) still zooms the board. In the app the Mac's system says which device turned the wheel (`NSEvent.hasPreciseScrollingDeltas`, app/src-tauri/src/wheel.rs, 2026-11-19): a mouse's notch zooms, slow or fast, even right after the trackpad; a Magic Mouse pans as a trackpad does. `~/Library/Application Support/verso/logs/verso.log` says "wheel: the system says a mouse's notched wheel (it zooms)" when the mouse is first turned and the trackpad's line when it is; "asked off the main thread" there is a failure. In a browser (Safari) the device is told by the event's fields: a slow notch of a mouse looks like a trackpad there and still pans.
 2. **800 % by a door on the Mac app** (A, unticked): the map stays under the walls while zooming and after, and is sharp (WKWebView's layers, which the Docker WebKit does not share).
 3. **The sight with the token at a server's table** (A, unticked): a player's own key step, and the game master watching another player's step: the sight lands with the token.
 
@@ -2046,7 +2054,7 @@ Built and tested in Docker (WebKit and Chromium); what only a device shows:
 
 Built and tested in Docker (WebKit and Chromium), where the fault never showed; what only the Mac app shows:
 
-1. **The map at 1400 % and past on the Mac app** (A, unticked): with `~/.cache/verso-kit/zoom-check/zoom-check.sh` (its head says how), on a copy of *Mesa Teste Noite*: the board at 300, 800, 1300, 1400, 1600 and 1800 % and Jogar at about 280, 735 and 1585 %, each PASS (the map within 2 px of its place, its pixels from the right part of the map); a pan at 1600 % never shows an empty edge.
+1. **The map at 1400 % and past on the Mac app** (A, unticked): with `~/.cache/verso-kit/zoom-check/zoom-check.sh` (its head says how), on a copy of *Mesa Teste Noite*: the board at 300, 800, 1300, 1400, 1600 and 1800 %, each PASS (the map within 2 px of its place, its pixels from the right part of the map); a pan at 1600 % never shows an empty edge.
 2. **The token's face at the page's 0.9 zoom on the Mac app** (A, unticked): the *pantano* scene's Ana at 1600 %: no letter or figures over her portrait, the plate's name about 11 px at every zoom, one thin ring.
 
 The grid aligner and the map that moves with its scene (ADR 0121 item 2, 2026-11-19/20), built and tested in Docker (WebKit, Chromium, a phone's and a tablet's size); what only the real app and devices show:
@@ -2086,6 +2094,8 @@ Built and tested in Docker (chromium, webkit, phone and tablet sizes); what only
 2. **VoiceOver on the Mac app** (A, unticked): the chip reads *Cena: Cripta, menu*; in its menu the scenes are choices (one checked) and *Pausar esta cena* says pressed or not.
 
 ## Jogar's pieces on the board (ADR 0124 step R4, 2026-11-20)
+
+*Since 2026-11-20 (ADR 0124 R7) Jogar, Preparar, Ver o board and the rail's preview switch are gone: a step below that opens them is done on the board, the same act in Tokens mode with the bar in the tab's header row; a step that checks only Jogar's own screen, or the rail switched off, no longer applies (see "Jogar removed, the player window on the board, one header line").*
 
 Built and tested in Docker (harness and a real `verso serve`); what only devices show:
 
