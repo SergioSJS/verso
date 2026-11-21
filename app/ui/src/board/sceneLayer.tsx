@@ -23,7 +23,7 @@ import { isBarePicture, isBareVideo } from "./cards";
 import { isVideoFile } from "./videoMap";
 import { VideoCard } from "./videoCard";
 import { WeatherCanvas } from "./weatherLayer";
-import { weatherOf, withWeather } from "./weather";
+import { type Weather, weatherOf, withWeather } from "./weather";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
 import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
@@ -170,7 +170,7 @@ export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch |
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; daylight: Lights_["daylight"]; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
+export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; daylight: Lights_["daylight"]; weather: (id: string) => { now: Weather | null; set: (w: Weather | null) => void } | null; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -599,6 +599,20 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const missing = fogScenes.flatMap((sc) => (fogMaps.get(sc.id)?.state === "missing" ? [fogStrings(host.lang).missing(sc.name)] : [])).join(" ");
   fogDraw.current = fog.draw;
 
+  // The scene chip's "Clima ›" (UX 4 of the real-app test of 2026-11-21):
+  // the scene's weather, read and written as its settings write it.
+  const weatherOfScene = (id: string): { now: Weather | null; set: (w: Weather | null) => void } | null => {
+    const s = scenes.find((x) => x.id === id);
+    if (!s || !writable) return null;
+    return {
+      now: weatherOf(s.scene.rest),
+      set: (w) => {
+        const live = liveOf(id);
+        if (live) write(id, withWeather(live.scene, w));
+      },
+    };
+  };
+
   const liveOf = (id: string): Live | undefined => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current).find((s) => s.id === id);
 
   /** The anchor of the scene as it lies now, the picture's hash read. */
@@ -971,7 +985,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       importMap: importVerb(api, host, runs, container),
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
+    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, weather: weatherOfScene, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
   };
 }
 

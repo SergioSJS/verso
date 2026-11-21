@@ -135,5 +135,25 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await bySave(async () => !("weather" in ((await fileOf(app)).nodes.find((n) => n.id === "cena")?.verso?.scene ?? { weather: 1 })));
       await expect(sky).toHaveCount(0);
     });
+
+    // UX 4 of the real-app test of 2026-11-21: the weather was four steps
+    // deep in the scene's settings; the scene chip's "Clima ›" holds it.
+    test("the scene chip's Clima › sets the weather in two clicks, the scene's own checked", async ({ app, page }) => {
+      await openBoard(app);
+      await page.getByTestId("board-scene-bar-scene").click();
+      await page.getByTestId("board-scene-bar-weather").click();
+      await expect(page.getByTestId("board-scene-bar-weather-none")).toHaveAttribute("aria-checked", "true");
+      await page.getByTestId("board-scene-bar-weather-snow-medium").click();
+      await bySave(async () => {
+        const s = (await fileOf(app)).nodes.find((n) => n.id === "cena");
+        return s?.verso?.scene?.weather?.kind === "snow" && s.verso.scene.weather.strength === "medium";
+      });
+      await page.getByTestId("board-scene-bar-scene").click();
+      await page.getByTestId("board-scene-bar-weather").click();
+      await expect(page.getByTestId("board-scene-bar-weather-snow-medium")).toHaveAttribute("aria-checked", "true");
+      await page.getByTestId("board-scene-bar-scene-sub-back").click();
+      await expect(page.getByTestId("board-scene-bar-weather")).toBeVisible();
+      await page.keyboard.press("Escape");
+    });
   });
 }

@@ -52,3 +52,13 @@ test("the target said in the status line too, so an older one never stays (real-
   assert.match(rail, /const sayTarget = \(line: string\): void => \{\n\s+setSaid\(line\);\n\s+host\.status\(line\);/);
   assert.doesNotMatch(rail, /setSaid\(mine\.includes\(id\)/);
 });
+
+test("the scene chip: Dia, Penumbra, Escuro as one choice with the level checked; Clima › a submenu (real-app 2026-11-21 UX 4, UX 5, M1)", () => {
+  const t = readFileSync(new URL("../src/board/tableLayer.tsx", import.meta.url), "utf8");
+  assert.match(t, /\[\["daylight", SUN\], \["dim", HALF\], \["dark", MOON\]\]/);
+  assert.match(t, /checked: dl\.level === level/);
+  assert.match(t, /label: `\$\{as\.weather\} ›`[^\n]*sub,/);
+  const bar = readFileSync(new URL("../src/board/playBar.tsx", import.meta.url), "utf8");
+  assert.match(bar, /if \(it\.sub\) return setSubOf\(it\);/);
+  assert.match(bar, /aria-haspopup=\{it\.sub \? "menu" : undefined\}/);
+});

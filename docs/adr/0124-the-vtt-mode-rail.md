@@ -1256,3 +1256,12 @@ of what was already decided; the maintainer decides.
   another's dragged back says the token's line. Never whose it is. Both
   languages (`moveStrings.ts`, `annotateStrings.ts`); `test/refusals.test.mjs`;
   `e2e/board-token-moves.spec.mjs`.
+- **The scene chip's light levels as one choice** (UX 5, M1) `[PROPOSED]`:
+  **Dia · Penumbra · Escuro** as radio items of the chip's menu, the
+  scene's level checked (was *Anoitecer*/*Amanhecer* and *Penumbra*: in
+  Penumbra it offered no way to Escuro and marked nothing).
+- **Clima ›** in the scene chip (UX 4) `[PROPOSED]`: a submenu of the
+  chip's menu (`playBar.tsx` `sub`; ← or *‹ Clima* goes back) with
+  **Nenhum** and each effect at each strength, the scene's own checked;
+  it writes the scene's `weather` as its settings do (ADR 0121 item 11).
+  The settings keep their *Clima* too.
