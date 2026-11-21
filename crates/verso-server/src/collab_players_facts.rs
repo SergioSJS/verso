@@ -7,7 +7,6 @@
 //! it, and — to one who only sees the board — which annotations are hers
 //! (ADR 0124 fork 3, the maintainer, 2026-11-21), never whose another's is.
 
-use std::collections::HashMap;
 
 use serde_json::Value;
 use yrs::Any;
@@ -58,28 +57,38 @@ pub(super) const MINE: &str = "mine";
 /// account, never whose another's annotation is; her window's eraser takes
 /// these after a reload too (the server judges anyway, `NOT_HER_OWN`).
 fn mine_of(room: &Entries, sight: &Sight, account: &str) -> Any {
-    let mut latest: HashMap<&str, ((i64, i64), &str)> = HashMap::new();
-    for (key, json) in room {
-        let Some((id, v, n)) = crate::board_sight::key_of(key) else {
-            continue;
-        };
-        if latest.get(id).is_none_or(|(at, _)| (v, n) > *at) {
-            latest.insert(id, ((v, n), json.as_str()));
-        }
-    }
-    let mut ids: Vec<&str> = latest
+    // Light (Fable 2026-11-21 server M5): only the ids some entry of which
+    // names her account (the author stamp holds it) are looked at, each by
+    // its own entries (the room is kept by `id\nversion\nnonce`), so a
+    // refresh no longer builds a map of every element of the room.
+    let mut ids: Vec<&str> = room
+        .iter()
+        .filter(|(_, json)| json.contains(account) && json.contains("\"by\""))
+        .filter_map(|(key, _)| crate::board_sight::key_of(key).map(|(id, _, _)| id))
+        .collect();
+    ids.dedup();
+    let mut ids: Vec<&str> = ids
         .into_iter()
-        // Only an element with an author stamped is read (most are not).
-        .filter(|(id, (_, json))| {
-            json.contains("\"by\"")
-                && matches!(sight.class.get(*id), Some(Class::Open))
-                && serde_json::from_str::<Value>(json)
+        .filter(|id| matches!(sight.class.get(*id), Some(Class::Open)))
+        .filter(|id| {
+            let from = format!("{id}\n");
+            let newest = room
+                .range(from.clone()..)
+                .take_while(|(k, _)| k.starts_with(&from))
+                .filter_map(|(k, json)| {
+                    let (i, v, n) = crate::board_sight::key_of(k)?;
+                    (i == *id).then_some(((v, n), json))
+                })
+                .max_by_key(|(at, _)| *at);
+            newest.is_some_and(|(_, json)| {
+                serde_json::from_str::<Value>(json)
                     .ok()
                     .is_some_and(|v| crate::board_annotate::author_of(&v) == Some(account))
+            })
         })
-        .map(|(id, _)| id)
         .collect();
     ids.sort_unstable();
+    ids.dedup();
     Any::String(ids.join("\n").into())
 }
 

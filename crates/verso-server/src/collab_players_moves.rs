@@ -144,6 +144,14 @@ impl Judge {
         room: &Entries,
     ) -> BTreeMap<String, (verso_core::board_teleport_far::Far, far::End)> {
         let mut out = BTreeMap::new();
+        // A quick look first (Fable 2026-11-21 server M4): no scene of the
+        // room names another board, no far end to read, no move parsed.
+        let far = room
+            .values()
+            .any(|j| j.contains("\"teleports\"") && j.contains("\"board\""));
+        if !far {
+            return out;
+        }
         let mut scenes = None;
         for (k, json) in puts {
             let (Some((_, from, to)), Some((id, _, _))) = (token_move(room, k, json), key_of(k))
