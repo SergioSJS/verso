@@ -108,6 +108,9 @@ export function sheetSection(this: Tooled, done: () => void): HTMLElement | null
     b.append(icon(mark), h("span", "", label));
     b.addEventListener("click", () => {
       done();
+      // The keyboard back on the top bar the sheet came from: a dialog the
+      // verb opens gives it back there when it closes.
+      document.querySelector<HTMLElement>(".pane.focused .phone-title")?.focus({ preventScroll: true });
       run();
     });
     grid.append(b);
@@ -123,4 +126,14 @@ export function sheetSection(this: Tooled, done: () => void): HTMLElement | null
   if (grid.childElementCount === 0) return null;
   box.append(h("h2", "phone-sheet-heading", st.sheetNote), grid);
   return box;
+}
+
+/** The header row stays on screen when the sheet does not: a drawing or a
+ *  web page shown in the sheet's place takes the row above it, the modes
+ *  and the pane's tools still in reach; back in the sheet with the text. */
+export function headFollowsSheet(note: { readonly el: HTMLElement; readonly sheet: HTMLElement; readonly coverBox: HTMLElement }): void {
+  const head = note.sheet.querySelector<HTMLElement>(":scope > .note-head") ?? note.el.querySelector<HTMLElement>(":scope > .note-head");
+  if (!head) return;
+  if (note.sheet.hidden && head.parentElement !== note.el) note.el.prepend(head);
+  else if (!note.sheet.hidden && head.parentElement !== note.sheet) note.coverBox.after(head);
 }

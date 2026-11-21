@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import { headFollowsSheet } from "./head";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { commands } from "../../bindings";
 import { can } from "../../can";
@@ -104,6 +105,7 @@ export function applyDrawing(this: NoteLeaf): void {
 export function setDrawingShown(this: NoteLeaf, on: boolean): void {
   this.drawingShown = on;
   this.sheet.hidden = on || this.webShown;
+  headFollowsSheet(this);
   this.toolbar.hidden = on || this.webShown || this.mode === "preview";
   this.drawingHost.hidden = !on;
   this.drawingToggle.textContent = on ? boardText.drawingShowText : boardText.drawingShowDrawing;
@@ -206,6 +208,7 @@ export function liveEmbed(this: NoteLeaf, target: string, mount: HTMLElement, on
 export function setWebShown(this: NoteLeaf, on: boolean): void {
   this.webShown = on;
   this.sheet.hidden = on;
+  headFollowsSheet(this);
   this.toolbar.hidden = on || this.mode === "preview";
   this.webHost.hidden = !on;
   const toggle = this.webBar.querySelector<HTMLButtonElement>(".web-toggle");
