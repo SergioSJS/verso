@@ -2146,6 +2146,9 @@ Built and tested in Docker (the harness in chromium and WebKit at the desktop an
 2. **A table across devices, the server deployed first** (A, unticked): the game master makes a scene dark and moves a torch; a player's phone and her TV show only what her token sees lit, the floor going dark as the torch leaves it.
 3. **The rail's Iluminação on the phone** (A, unticked): behind the bar's ⋯ (seven modes and ⋯ at 390 px); the balloon's number fields take the phone's decimal keyboard.
 4. **VoiceOver** (A, unticked): the level's three buttons are read with their names and pressed state; *Luz posta em Cripta.* and *Cripta: escuro.* are said.
+5. **How the light looks on real maps** (A, unticked): a dark scene of a Dungeondraft map with 20–40 lights, on the Mac's light and dark themes and on the phone: the darkness reads as night, the torches' glow warm and stopped by walls, the map clear inside it; the flicker subtle, not distracting, still with *Reduce motion* on.
+6. **The flicker's cost on the phone** (A, unticked): a dark scene with 30 flickering torches in view: no heat, no lag on a pan; a hidden tab stops it. The harness measures the frame's compositing (ADR 0121 item 11, *As built (B–E)*); the phone's GPU is the budget.
+7. **Anoitecer for everyone** (A, unticked, the server deployed first): the game master presses *Anoitecer* in the scene chip; every player's window darkens over about a second; *Amanhecer* brings the day back.
 
 ## The map lock, no fade with W A S D, a reader's Desenho, no cap on walls (ADR 0124's forks, 0121 Q19, 2026-11-20)
 
