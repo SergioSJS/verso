@@ -52,20 +52,48 @@ test("over http that the browser does not call secure, the line carries the way 
   assert.equal(plainHttpLine("Sem HTTPS."), null, "a secure context says nothing");
 });
 
-test("the notice is a passing toast said once for this server (it survives a reload), never on a secure page", () => {
+test("the notice is a passing toast said once for this server (it survives a reload), never on a secure page", async () => {
   const said = [];
-  const say = (title, sentence) => said.push([title, sentence]);
-  plainHttpNotice(say);
+  const say = (title, sentence) => (said.push([title, sentence]), Promise.resolve());
+  await plainHttpNotice(say);
   assert.equal(said.length, 1, "said");
   assert.match(said[0][0], /HTTPS/);
   assert.match(said[0][1], /sem HTTPS|no HTTPS/, "it names the status bar's mark");
   assert.equal(document.querySelector(".plain-http-bar"), null, "no bar above the panes (2026-11-20)");
-  plainHttpNotice(say);
+  await plainHttpNotice(say);
   assert.equal(said.length, 1, "not again for this server");
   secure(true);
   localStorage.clear();
-  plainHttpNotice(say);
+  await plainHttpNotice(say);
   assert.equal(said.length, 1, "never on a secure page");
+});
+
+test("a toast that never came is said at the next start; on a phone it names the file list's foot (Fable 2026-11-21 sound-web I4)", async () => {
+  const said = [];
+  await plainHttpNotice((t, x) => (said.push(x), Promise.reject(new Error("the window's module did not load"))));
+  assert.equal(said.length, 1);
+  await plainHttpNotice((t, x) => (said.push(x), Promise.resolve()));
+  assert.equal(said.length, 2, "not kept as said when it failed");
+  localStorage.clear();
+  const was = win.matchMedia;
+  win.matchMedia = (q) => ({ matches: q.includes("max-width: 760px"), media: q, addEventListener() {}, removeEventListener() {} });
+  try {
+    await plainHttpNotice((t, x) => (said.push(x), Promise.resolve()));
+  } finally {
+    win.matchMedia = was;
+  }
+  assert.doesNotMatch(said[2], /barra de status|status bar/, "a phone has no status bar");
+  assert.match(said[2], /lista de arquivos|file list/);
+});
+
+test("on a phone the mark is at the foot of the file list, once (sound-web I4)", () => {
+  document.body.innerHTML = '<aside class="side"><div class="side-foot"><button class="side-foot-item">Conta</button></div></aside>';
+  plainHttpMark();
+  plainHttpMark();
+  const marks = document.querySelectorAll(".side-foot .side-foot-plain-http");
+  assert.equal(marks.length, 1, "one, however often asked");
+  assert.equal(document.querySelector(".side-foot").firstElementChild, marks[0], "first in the foot");
+  assert.ok(marks[0].getAttribute("aria-label"));
 });
 
 test("the way to HTTPS opens a dialog that can be closed", () => {

@@ -140,6 +140,9 @@ body.web-mode { display: block; overflow: auto; height: auto; min-height: 100dvh
   .side-foot { display: flex; gap: .3rem; padding: .5rem .6rem max(.5rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); }
   .side-foot-item { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 44px; font-size: .88rem; }
   .side-foot-item .icon { width: 16px; height: 16px; }
+  /* Plain HTTP's mark (web/plainHttp.ts): a row of its own above the account and the gear. */
+  .side-foot { flex-wrap: wrap; }
+  .side-foot-plain-http { flex-basis: 100%; color: var(--ink-2); }
 }
 
 @media (forced-colors: active) {

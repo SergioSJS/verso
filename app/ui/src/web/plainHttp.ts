@@ -12,6 +12,7 @@
 // 2026-10-16). `http://localhost` is a secure context and says nothing.
 
 import { icon } from "../icons";
+import { PHONE_MEDIA } from "../screen/phone";
 import { el } from "./form";
 import { w } from "./strings";
 
@@ -61,28 +62,50 @@ const SEEN = "verso.plainHttp.seen";
 /** Said once for this server, in a toast that leaves by itself after a few
  *  seconds (the maintainer, 2026-11-20, the space audit item 9: it was a
  *  bar above the panes until closed, 35 px on a computer and 70 on a
- *  phone); the status bar's mark, with how to turn HTTPS on, and the
- *  settings' lines keep saying it. `say` is the window's toast (web.ts). */
-export function plainHttpNotice(say: (title: string, sentence: string) => void): void {
-  if (!plainHttp()) return;
+ *  phone); the mark, with how to turn HTTPS on — the status bar's on a
+ *  computer, the file list's foot on a phone, which has no status bar
+ *  (Fable 2026-11-21 sound-web I4) — and the settings' lines keep saying
+ *  it. `say` is the window's toast (web.ts): kept as said only once it
+ *  was, so a toast that never came (its module slow or failed) is said at
+ *  the next start. */
+export function plainHttpNotice(say: (title: string, sentence: string) => Promise<unknown>): Promise<void> {
+  if (!plainHttp()) return Promise.resolve();
   try {
-    if (localStorage.getItem(SEEN)) return;
-    localStorage.setItem(SEEN, "1");
+    if (localStorage.getItem(SEEN)) return Promise.resolve();
   } catch {
     // No storage: said at each start, which is the safe side.
   }
-  say(w().plainHttpToastTitle, w().plainHttpToastSay);
+  const phone = window.matchMedia?.(PHONE_MEDIA).matches === true;
+  return say(w().plainHttpToastTitle, phone ? w().plainHttpToastSayPhone : w().plainHttpToastSay).then(
+    () => {
+      try {
+        localStorage.setItem(SEEN, "1");
+      } catch {
+        // No storage: said again next time.
+      }
+    },
+    () => undefined,
+  );
 }
 
-/** A mark that stays in the status bar while the page is on plain HTTP
- *  (the maintainer, 2026-10-16): the notice closes, this does not; a click
- *  lists what is off and how to turn HTTPS on. */
+/** A mark that stays while the page is on plain HTTP (the maintainer,
+ *  2026-10-16): the notice closes, this does not; a click lists what is off
+ *  and how to turn HTTPS on. In the status bar, and at the foot of the file
+ *  list, where a phone has it (sound-web I4). Called again once the window
+ *  has built its foot: each place gets one. */
 export function plainHttpMark(): void {
-  if (!plainHttp() || document.querySelector(".status-plain-http")) return;
-  const keys = document.querySelector(".status-keys");
-  if (!keys) return;
+  if (!plainHttp()) return;
   const s = w();
-  const mark = el("button", { type: "button", class: "ghost status-plain-http", title: s.plainHttpMarkTitle, "aria-label": s.plainHttpMarkTitle }, icon("unlock"), el("span", {}, s.plainHttpMark));
-  mark.addEventListener("click", () => showHelp(mark));
-  keys.before(mark);
+  const keys = document.querySelector(".status-keys");
+  if (keys && !document.querySelector(".status-plain-http")) {
+    const mark = el("button", { type: "button", class: "ghost status-plain-http", title: s.plainHttpMarkTitle, "aria-label": s.plainHttpMarkTitle }, icon("unlock"), el("span", {}, s.plainHttpMark));
+    mark.addEventListener("click", () => showHelp(mark));
+    keys.before(mark);
+  }
+  const foot = document.querySelector(".side-foot");
+  if (foot && !foot.querySelector(".side-foot-plain-http")) {
+    const mark = el("button", { type: "button", class: "ghost side-foot-item side-foot-plain-http", title: s.plainHttpMarkTitle, "aria-label": s.plainHttpMarkTitle }, icon("unlock"), el("span", {}, s.plainHttpMark));
+    mark.addEventListener("click", () => showHelp(mark));
+    foot.prepend(mark);
+  }
 }

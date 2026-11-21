@@ -224,7 +224,7 @@ async function start(): Promise<void> {
   // here (statically, or as an entry of its own), takes the window's modules
   // in an order where main.ts runs before settings.ts — the sign-in never
   // drew, or the window broke on a setting not yet made (2026-11-21).
-  plainHttpNotice((title, sentence) => void import("./main").then((m) => m.flash("info", title, sentence)));
+  void plainHttpNotice((title, sentence) => import("./main").then((m) => m.flash("info", title, sentence)));
   plainHttpMark();
   // The reader's role is shown by the closed lock beside the folder's name
   // (screen/frame.ts), not by a line at the top (maintainer, 2026-10-23).
@@ -233,6 +233,8 @@ async function start(): Promise<void> {
     document.documentElement.dataset.role = next ?? "";
   });
   const window_ = await import("./main");
+  // The file list's foot is the window's (screen/frame.ts): its mark now.
+  plainHttpMark();
   openHeld();
   if (others.length > 0) {
     const me = s.account.id;
