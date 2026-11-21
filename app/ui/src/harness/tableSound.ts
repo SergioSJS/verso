@@ -10,10 +10,13 @@
 // file some players do not see is not played and they are named. A test
 // says which files the window's person does not see (`hidden`), who does
 // not see a file (`unheardOf`), and plays the game master from a player's
-// window (`masterPlays`, `masterChanges`).
+// window (`masterPlays`, `masterChanges`). A scene's ambience (ADR 0124
+// item 11) is a channel of its own per board and scene, played by
+// `table_play_scene` and changed by `table_sound` with `at`; what a window
+// hears of the sources (`table_hear`) is what a test puts in `heard`.
 
 import { emit } from "@tauri-apps/api/event";
-import type { ContractError, TablePlayback } from "../bindings";
+import type { ContractError, HeardSound, TablePlayback } from "../bindings";
 import type { Core } from "./core";
 import type { Table } from "./table";
 
@@ -24,7 +27,7 @@ function refuse(message: string): never {
 
 const AUDIO = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i;
 
-type Channel = { revision: number; path: string; state: "playing" | "paused" | "stopped"; position: number; anchor: number; master: number; looping: boolean; duration: number | null; by: string; byId: string; cannot: string[] };
+type Channel = { at?: { board: string; scene: string }; revision: number; path: string; state: "playing" | "paused" | "stopped"; position: number; anchor: number; master: number; looping: boolean; duration: number | null; by: string; byId: string; cannot: string[] };
 
 export class TableSound {
   /** The files the window's person does not see (a player's). */
@@ -35,6 +38,8 @@ export class TableSound {
   skew = 0;
   /** How many times the clock was asked. */
   asked = 0;
+  /** What the window's person hears of a scene's sources, by `board`·`scene`. */
+  heard = new Map<string, HeardSound[]>();
   private channels = new Map<string, Channel>();
 
   constructor(
@@ -65,11 +70,32 @@ export class TableSound {
       this.channels.set(root, c);
       return { playback: this.tell(root, c), unheard };
     };
+    h["table_play_scene"] = (a) => {
+      const root = this.table.at(a["table"]);
+      if (this.table.role !== "owner") refuse("only the game master plays a scene's sound");
+      const at = sceneAt(a["at"]);
+      const path = String(a["path"] ?? "");
+      if (!AUDIO.test(path) || path.startsWith("/") || path.includes("://") || path.split("/").includes("..")) refuse("a sound file inside the folder");
+      const unheard = this.unheardOf(path);
+      if (a["ask"] === true && unheard.length > 0) return { playback: null, unheard };
+      const key = ambienceKey(root, at);
+      const before = this.channels.get(key);
+      const c: Channel = { at, revision: (before?.revision ?? 0) + 1, path, state: "playing", position: 0, anchor: Date.now() + this.skew, master: before?.master ?? 100, looping: a["looping"] === true, duration: null, by: this.table.name, byId: this.table.account, cannot: [] };
+      this.channels.set(key, c);
+      return { playback: this.tell(root, c), unheard };
+    };
+    h["table_hear"] = (a) => {
+      const root = this.table.at(a["table"]);
+      const board = String(a["board"] ?? "");
+      const scene = String(a["scene"] ?? "");
+      return { table: root, board, scene, sounds: (this.heard.get(`${board}\u0000${scene}`) ?? []).filter((s) => !this.hidden.has(s.path)) };
+    };
     h["table_sound"] = (a) => {
       const root = this.table.at(a["table"]);
-      this.channel(a["channel"]);
+      const ambience = a["channel"] === "ambience";
+      if (!ambience) this.channel(a["channel"]);
       if (this.table.role !== "owner") refuse("only the game master plays music at the table");
-      const c = this.channels.get(root);
+      const c = this.channels.get(ambience ? ambienceKey(root, sceneAt(a["at"])) : root);
       if (!c) refuse("nothing plays at the table");
       if (Number(a["revision"]) !== c.revision) refuse("the music changed meanwhile");
       this.apply(c, String(a["wish"]), a["value"] as number | null, a["looping"] === true);
@@ -79,8 +105,9 @@ export class TableSound {
     };
     h["table_cannot_play"] = (a) => {
       const root = this.table.at(a["table"]);
-      this.channel(a["channel"]);
-      const c = this.channels.get(root);
+      const ambience = a["channel"] === "ambience";
+      if (!ambience) this.channel(a["channel"]);
+      const c = this.channels.get(ambience ? ambienceKey(root, sceneAt(a["at"])) : root);
       if (!c || Number(a["revision"]) !== c.revision || this.hidden.has(c.path)) return null;
       if (!c.cannot.includes(this.table.name)) c.cannot.push(this.table.name);
       this.tell(root, c);
@@ -89,6 +116,7 @@ export class TableSound {
   }
 
   private channel(asked: unknown): void {
+    // The music's commands; a scene's ambience has its own (`table_play_scene`).
     if (asked !== undefined && asked !== null && asked !== "music") refuse("no such channel");
   }
 
@@ -125,7 +153,9 @@ export class TableSound {
     const unseen = !master && this.hidden.has(c.path);
     return {
       table: root,
-      channel: "music",
+      channel: c.at ? "ambience" : "music",
+      board: c.at?.board ?? null,
+      scene: c.at?.scene ?? null,
       revision: c.revision,
       source: unseen ? null : { kind: "file", path: c.path },
       unseen,
@@ -183,4 +213,13 @@ export class TableSound {
   clear(): void {
     this.channels.clear();
   }
+}
+
+/** A scene's ambience channel, apart from the table's music. */
+const ambienceKey = (root: string, at: { board: string; scene: string }): string => `${root}\u0000${at.board}\u0000${at.scene}`;
+
+function sceneAt(asked: unknown): { board: string; scene: string } {
+  const at = asked as { board?: unknown; scene?: unknown } | null | undefined;
+  if (!at || typeof at.board !== "string" || typeof at.scene !== "string" || at.board === "" || at.scene === "") refuse("a scene's sound names its board and scene");
+  return { board: at.board, scene: at.scene };
 }
