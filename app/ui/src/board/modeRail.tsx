@@ -217,7 +217,8 @@ export function SubColumn({ rs, lang, mode, tools, note, hint }: { rs: RailStrin
       )}
       {(hint || note) && (
         <div className="board-edit-foot is-quiet">
-          <div className="board-edit-hint">
+          {/* Keyed by what it says: new words show for their 6 s again (css/rail.css). */}
+          <div className="board-edit-hint" key={`${mode}:${hint ?? ""}`}>
             {hint && (
               <span className="board-edit-hint-text" aria-hidden="true">
                 {hint}
