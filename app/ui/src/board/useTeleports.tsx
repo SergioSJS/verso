@@ -15,7 +15,9 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type BarTool } from "./barModel";
+import { isHidden } from "./hidden";
 import { type El, nodeData } from "./model";
+import { isToken } from "./token";
 import { type PlayScene } from "./play";
 import { type Scene, sceneOf } from "./scene";
 import type { ViewNow } from "./sceneDraw";
@@ -73,7 +75,11 @@ export function useTeleports({ api, host, runs, scenes, fresh, writeMany, paint,
   useEffect(() => paint(), [points, on, paint, orphans]);
 
   const draw: Teleports_["draw"] = (ctx, v, dpr) => {
-    const n = drawTeleports(ctx, pointsRef.current, v, dpr, { master: runs, look: on ? look.current : undefined, cell: (id) => scenes.find((s) => s.id === id)?.scene.grid?.size, orphan: (id) => orphans.has(id) });
+    // The tokens this window draws (a window that does not run the table
+    // draws no hidden one, cards.tsx): the points lie under them.
+    const master = host.tokens?.master() ?? false;
+    const under = ((api.current?.getSceneElements() ?? []) as unknown as El[]).filter((e) => !e.isDeleted && isToken(nodeData(e)) && (!host.tokens || master || !isHidden(e)));
+    const n = drawTeleports(ctx, pointsRef.current, v, dpr, { master: runs, look: on ? look.current : undefined, cell: (id) => scenes.find((s) => s.id === id)?.scene.grid?.size, orphan: (id) => orphans.has(id), under });
     ctx.canvas.dataset["teleports"] = String(n);
   };
   const edit = (f: (scenes: readonly TpSource[]) => Changed): void => {

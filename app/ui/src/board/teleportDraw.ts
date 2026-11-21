@@ -50,7 +50,7 @@ export function labelAt(r: number, half: number, gap: number): number {
  *  with its links and names, else only the shown ones as discs. `only`
  *  keeps one scene's (Play); `cell` gives a scene's cell (board units), the
  *  footprint a token on a point covers. How many were drawn. */
-export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly BoardPoint[], v: ViewNow, dpr: number, opts: { master: boolean; only?: string | undefined; look?: TpLook | undefined; cell?: ((scene: string) => number | undefined) | undefined; orphan?: ((id: string) => boolean) | undefined }): number {
+export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly BoardPoint[], v: ViewNow, dpr: number, opts: { master: boolean; only?: string | undefined; look?: TpLook | undefined; cell?: ((scene: string) => number | undefined) | undefined; orphan?: ((id: string) => boolean) | undefined; under?: readonly { x: number; y: number; width: number; height: number }[] | undefined }): number {
   const z = v.zoom;
   if (v.width <= 0 || z <= 0) return 0;
   const look = opts.look ?? NO_TP_LOOK;
@@ -63,6 +63,22 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
   const list = points.filter((p) => (opts.master || p.shown) && (opts.only === undefined || p.scene === opts.only));
   const byId = new Map(points.map((p) => [p.id, p]));
   ctx.save();
+  // Under the tokens (lesson 26; a token landing on a point is drawn over
+  // it, 2026-11-20): the canvas lies over the board's cards, so the points
+  // are kept off each token's round face.
+  const under = opts.under ?? [];
+  if (under.length > 0) {
+    const clip = new Path2D();
+    clip.rect(0, 0, W, H);
+    for (const t of under) {
+      const rx = (t.width * z * dpr) / 2;
+      const ry = (t.height * z * dpr) / 2;
+      if (rx <= 0 || ry <= 0) continue;
+      clip.moveTo(X(t.x + t.width / 2) + rx, Y(t.y + t.height / 2));
+      clip.ellipse(X(t.x + t.width / 2), Y(t.y + t.height / 2), rx, ry, 0, 0, 2 * Math.PI, true);
+    }
+    ctx.clip(clip, "nonzero");
+  }
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   // The links first, under the discs: one line per pair in one scene.

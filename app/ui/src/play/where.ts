@@ -221,10 +221,10 @@ export function hearTeleport(): void {
     const key = `tp\u0000${s.table}\u0000${s.n}`;
     if (seen.has(key)) return;
     seen.add(key);
-    // The server's landing is its box's corners (board_far.rs); a request's
-    // place is `[x, y, width, height]`.
+    // `[x, y, width, height]`, as the contract has it (the server sends so
+    // since 2026-11-20, board_far.rs).
     const c = s.rect && s.rect.length === 4 && s.rect.every((n) => typeof n === "number" && Number.isFinite(n)) ? s.rect : null;
-    const rect: [number, number, number, number] | null = c ? [c[0]!, c[1]!, c[2]! - c[0]!, c[3]! - c[1]!] : null;
+    const rect: [number, number, number, number] | null = c ? [c[0]!, c[1]!, c[2]!, c[3]!] : null;
     requestPlay({ board: s.board, scene: s.scene, focus: "mine", rect, called: false, back: null });
   });
 }

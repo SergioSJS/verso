@@ -180,7 +180,8 @@ fn her_token_leaves_the_hall_for_the_torre_at_its_cells_there_and_her_window_fol
         let p = told(&events).expect("her window told");
         assert_eq!(p["board"], TORRE);
         assert_eq!(p["scene"], "torre");
-        assert_eq!(p["rect"], json!([210.0, 210.0, 420.0, 420.0]));
+        // `[x, y, width, height]`, as the contract documents `TableSummon.rect`.
+        assert_eq!(p["rect"], json!([210.0, 210.0, 210.0, 210.0]));
         // The Torre's file is still a board Obsidian reads: one card more.
         assert_eq!(torre["nodes"].as_array().map(Vec::len), Some(3));
     });

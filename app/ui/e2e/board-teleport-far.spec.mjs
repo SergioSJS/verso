@@ -111,10 +111,10 @@ async function centredOnBoard(app) {
 async function landedOnBoard(app, page) {
   await expect.poll(() => centredOnBoard(app), { timeout: 10000 }).toBe("ok");
   await app.settledView();
-  // Its portrait painted, a third of the way left of its middle (a point
-  // marked there may be drawn at its very middle).
+  // Its portrait painted at its very middle, where the arrival point lies:
+  // the points draw under the tokens (2026-11-20; it was drawn over it).
   const e = (await app.scene()).find((x) => x.id === "t1");
-  const c = await app.toPage(e.x + e.width * 0.2, e.y + e.height / 2);
+  const c = await app.toPage(e.x + e.width / 2, e.y + e.height / 2);
   await expect.poll(async () => dist((await painted(page, [[c.x, c.y]]))[0], BLUE)).toBeLessThan(40);
 }
 
@@ -185,7 +185,8 @@ test.describe("a player's window follows her token to another board", () => {
       await folder(app, page, [cripta([{ id: "tp-aaaaaaaa", at: [245, 105], shown: true }])], [torre([ARRIVE]), tok("t1", 210, 210, 210)]);
       await app.quickOpen("Cripta");
       await app.boardReady();
-      await app.emit("board-teleport", { table: "Mundo", board: B, scene: "torre", rect: [210, 210, 420, 420], n: 1 });
+      // `[x, y, width, height]`, as the contract has it (the server since 2026-11-20).
+      await app.emit("board-teleport", { table: "Mundo", board: B, scene: "torre", rect: [210, 210, 210, 210], n: 1 });
       await landedOnBoard(app, page);
     });
   }

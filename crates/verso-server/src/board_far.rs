@@ -398,7 +398,14 @@ pub fn tell(server: &Server, g: &Going) {
         table: g.root.clone(),
         board: g.to.clone(),
         scene: g.scene.clone(),
-        rect: Some(g.rect.to_vec()),
+        // `[x, y, width, height]`, as the contract documents it (the
+        // landing is kept as its box's corners here).
+        rect: Some(vec![
+            g.rect[0],
+            g.rect[1],
+            g.rect[2] - g.rect[0],
+            g.rect[3] - g.rect[1],
+        ]),
         n: N.fetch_add(1, Ordering::Relaxed),
     };
     server.push(
