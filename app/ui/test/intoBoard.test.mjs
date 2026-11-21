@@ -161,3 +161,14 @@ describe("A map laid into a board that is open", () => {
     assert.deepEqual(ib.intoBoard(dungeonDoc(), BOARD, seq("eeeeee"), "en"), ib.intoBoard(dungeonDoc(), BOARD, seq("eeeeee"), "en"));
   });
 });
+
+describe("what arrives is selected only in Desenho (ADR 0124 F14; Fable 2026-11-21 board-ui M4)", () => {
+  test("the import laid into an open board selects its scenes by the rail's mode, as an add does", () => {
+    const src = readFileSync(new URL("../src/board/importPlace.ts", import.meta.url), "utf8");
+    assert.match(src, /selectedElementIds: newSelection\(.*, !drawing\) \} as never/, "tokenSelection.ts newSelection with the mode");
+    assert.doesNotMatch(src, /Object\.fromEntries\(laid\.scenes/, "never the scenes whatever the mode");
+    assert.match(src, /return m === undefined \|\| m === "draw";/, "Desenho, or no rail");
+    const layer = readFileSync(new URL("../src/board/sceneLayer.tsx", import.meta.url), "utf8");
+    assert.equal((layer.match(/importVerb\([^;]*, container\)/g) ?? []).length, 2, "both callers give the board's root");
+  });
+});

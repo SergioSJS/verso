@@ -668,7 +668,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const lk = el ? follow.lock?.of(el.id) : null;
       if (lk) return { label: lk.label, title: lk.title, run: lk.run };
       // The empty board: a Watabou map into it (ADR 0120, "Into a board that is open").
-      return (ids.length === 0 && !el && importVerb(api, host, writable && (host.tokens ? host.tokens.master() : true))) || null;
+      return (ids.length === 0 && !el && importVerb(api, host, writable && (host.tokens ? host.tokens.master() : true), container)) || null;
     }
     return { label: kind === "convert" ? ss.convertScene : ss.makeScene, title: kind === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle, run: () => runEntry(kind, el, node) };
   }, (id) => {
@@ -956,7 +956,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         if (t) setOpen({ id: t.id });
       } } : undefined,
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
-      importMap: importVerb(api, host, runs),
+      importMap: importVerb(api, host, runs, container),
     },
     under,
     play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
