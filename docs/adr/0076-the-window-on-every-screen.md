@@ -515,7 +515,9 @@ of its proposal on 2026-11-20. What was built, item by item:
    wraps; by the work area's width the keys' hints go first, then the
    words' count and the live mark, then the index's label and the palette's
    key (their verbs are all in the palette). A tablet keeps its own sizes
-   (touch.css).
+   (touch.css). `[PROPOSED]` (chosen in the code): the approved proposal
+   said one line of 24 px; the build's 26 px (24 inside the hairline) is
+   his to accept or bring back to 24.
 2. **Up to 1100 px the file list is a drawer**, the phone's: over the page,
    opened by the status bar's toggle, its keys and the palette, closed by a
    click beside it, Escape, or opening a file. It ends above the status
@@ -531,8 +533,8 @@ of its proposal on 2026-11-20. What was built, item by item:
    folds them into its ⋯, the same verbs in the same order; a right click
    on the row, and the ⋯'s *Tab actions…*, open the tab's menu. Not on a phone (its top bar is the tabs' row), not with
    vertical tabs, not for a view with no header row (an image, a terminal).
-   *Settings › Editor › Tab bar with a single tab* keeps the bar; *Hide the
-   tab bar* is unchanged. In a window without the system's title bar
+   *Settings › Editor › Tab bar with a single tab* keeps the bar
+   (`[PROPOSED]`, chosen in the code); *Hide the tab bar* is unchanged. In a window without the system's title bar
    ([0072](0072-window-controls-in-the-app.md)) a header row of the top
    row is pushed clear of the window's buttons as the tab bar was.
    A drawing or a web page shown in a note's place keeps the row above it.
@@ -548,7 +550,8 @@ of its proposal on 2026-11-20. What was built, item by item:
    are a *This note* section of the ⋯ sheet, in the row's order. The row
    shows only for an unsaved note's Save, or while the name is renamed.
 7. **Focus mode**, asked for, never the default: ⌘⇧F (Ctrl+Shift+F; free
-   in Verso, the hosts' menus and Excalidraw) hides the ribbon, the file
+   in Verso, the hosts' menus and Excalidraw; `[PROPOSED]`, chosen in the
+   code among the proposal's "F11 or Ctrl+Shift+F") hides the ribbon, the file
    list, the workspaces' and the tabs' bars and the status bar; a toast
    says so and how to come back. The ways back: the same keys, a small
    button in the window's bottom-right corner, and the palette's command.
@@ -557,7 +560,7 @@ of its proposal on 2026-11-20. What was built, item by item:
    and redo are hidden on a board with a scene (its row has Desfazer; the
    phone's top bar still presses them), and its "?" on every board (its
    help stays in the ☰ menu). The foot's line of what to do shows for 6 s
-   when a mode or its words change, then leaves; a question, a chip and the
+   (`[PROPOSED]`, the 6 s chosen in the code) when a mode or its words change, then leaves; a question, a chip and the
    rail's note stay.
 9. **The plain-HTTP notice is a toast** shown once for the server, gone by
    itself after a few seconds; the status bar's *no HTTPS* mark, with *How

@@ -21,10 +21,12 @@
   (table sound), [0090](0090-maps-on-the-board.md) (pins),
   [0057](0057-board-json-canvas.md), [0113](0113-one-access-model-for-a-table.md),
   [0035](0035-cross-cutting-requirements.md), [0026](0026-core-ui-contract-inviolable-rules.md).
-- Supersedes in part, once accepted: 0121 item 13's *Prepare and Play*
-  (2026-11-17), its decided (a) *a table player opens straight into Jogar*,
-  and the as-built bar's *mode* and *tools* groups. 0121 then gets its
-  pointer line (step R7).
+- Supersedes in part: 0121 item 13's *Prepare and Play* (2026-11-17), its
+  decided (a) *a table player opens straight into Jogar*, and the as-built
+  bar's *mode* and *tools* groups. The supersession rests on the
+  maintainer's decision of 2026-11-19 (the rail, Jogar removed), not on this
+  record's acceptance, which is still his to give; 0121 has its pointer line
+  (step R7, built 2026-11-20).
 - Status in the briefing: not present.
 
 ## Context
@@ -392,7 +394,8 @@ Sizes as 0121's: S days, M about a week, L two to three weeks.
 
 ## Status
 
-**Proposed (2026-11-19).** The maintainer's decisions of 2026-11-19 are
+**Proposed (2026-11-19); built 2026-11-20/21; acceptance awaits the
+maintainer.** The maintainer's decisions of 2026-11-19 are
 marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
 default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
@@ -857,7 +860,7 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     players' annotations are free among the players, and the author it
     stamps is never served, so a window cannot tell hers after a reload —
     a server-judged "only her own" would be a server change, his to ask)~~
-    — **DECIDED 2026-11-21 by the maintainer: judged on the server too.**
+    — **DECIDED 2026-11-21 by the maintainer (*"Sim"*): judged on the server too.**
     *As built* (`board_annotate.rs` `NOT_HER_OWN`, `Annotator::own_only`;
     `collab_players_moves.rs`, set from her read-only shadow): a reader's
     room edit inside a scene that changes, moves or deletes an annotation
@@ -883,8 +886,7 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     Ana's stroke and Ana's text card refused and the room unchanged, her
     own moved, deleted and back with her as author, Ana changing hers);
     `test/annotations.test.mjs` (the refusal's line).
-    *As built (her own after a reload, 2026-11-21, the maintainer's
-    recommended option)*: her window knew her strokes only from what it
+    *As built (her own after a reload)*, `[PROPOSED]`, chosen 2026-11-21 (the recommended default, built when the maintainer asked to finish the implementations; awaiting his confirmation): her window knew her strokes only from what it
     put itself, so after a reload her eraser took none of her older ones.
     Now her **read-only shadow is told which annotations are hers**: a fact
     of the shadow's own, `mine` (`collab_players_facts.rs` `mine_told`),
@@ -1182,7 +1184,8 @@ instead of a file of the folder.
 
 - **What ships**: 54 mono MP3s (5.4 MB), all CC0 (OpenGameArt, Kenney's
   pack there, two from Freesound; each checked against the survey of
-  2026-11-20, the two Freesound originals read on their pages), in
+  2026-11-20, then each of the 24 OpenGameArt pages read on 2026-11-21 and
+  found CC0 only, the two Freesound originals read on their pages), in
   `app/ui/sounds/`, copied to `dist/sounds/` by the build: the window's own
   static files, served by the desktop app (Tauri's assets, the APK's
   `ui_files`) and the web server alike, **never inside the JS bundle**.

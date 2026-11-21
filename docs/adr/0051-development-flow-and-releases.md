@@ -253,8 +253,11 @@ the same on every build. `release.yml` is unchanged.
 2026-11-19, *"sim"*: stable signing so macOS stops asking for
 Documents/Downloads/Keychain after every install). The self-signed identity
 above is not in the Mac's keychain (it needs the keychain password and a
-trust dialog), so every install was still ad hoc. `scripts/install-beta.sh`
-now falls back, when "Verso Local Signing" is absent, to the Apple
+trust dialog), so every install was still ad hoc. `[PROPOSED]` (chosen in
+the code, his to confirm: his D1 was the goal, stable signing, not this
+identity; the decided identity stays "Verso Local Signing")
+`scripts/install-beta.sh` now falls back, when "Verso Local Signing" is
+absent, to the Apple
 Development identity already in the login keychain for the iOS build
 ([0119](0119-an-ios-and-ipados-app-through-altstore.md)), chosen by its
 SHA-1 hash; codesign uses its key with no prompt and no password. Its designated requirement is

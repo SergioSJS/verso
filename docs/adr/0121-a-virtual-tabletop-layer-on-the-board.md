@@ -3284,7 +3284,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    nothing hidden none is. No schema change; no contract change.
 
 10. **Token vision.** `[PROPOSED]` per token `vision` (`range` in units or
-    unlimited, `angle`; darkvision, item 11); walls stop it.
+    unlimited, `angle`; darkvision, item 11); walls stop it. *(Since
+    2026-11-21 the dialog offers one field, darkvision, and no range: item
+    11, "As built (one field, darkvision)".)*
     `[DECIDED 2026-11-15] Q5` where sight is computed — **(a), on the
     server** (the maintainer: *"A"*): a pure function in `verso-core` (no
     IO; the same code in the app-as-server, 0117). With it, **the projection
@@ -3891,8 +3893,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     - **Darkness and time of day**: per scene a light level the game master
       sets (`verso.scene.light`: daylight, dim, dark, or a time of day).
     - **Darkvision and other senses**: per token a range within which
-      darkness does not hide (`vision.darkvision`). **DECIDED 2026-11-21
-      by the maintainer: one field, darkvision** — the token's dialog
+      darkness does not hide (`vision.darkvision`). **One field,
+      darkvision**, `[PROPOSED]`, chosen 2026-11-21 (the recommended default, built when the maintainer asked to finish the implementations; awaiting his confirmation) — the token's dialog
       offers *Visão no escuro* / *Darkvision* in its Vision section in place
       of the range, and no range (*As built (one field)*).
     - **What a player sees**: ~~their sight (item 10) narrowed to what is
@@ -4032,7 +4034,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     *Chosen in the code*, `[PROPOSED]`, his to confirm: (1) the level's
     words `daylight`, `dim`, `dark`, absent daylight, an unknown word dark
     (fails closed); (2) **dim shows what daylight shows** (dim light lets
-    one see; **DECIDED 2026-11-21 by the maintainer**: kept — in dim, as by
+    one see; chosen 2026-11-21 (the recommended default, built when the maintainer asked to finish the implementations; awaiting his confirmation): kept — in dim, as by
     day, a token's sight has no range) ~~and is drawn for nobody — serving the players a shade would
     serve the level~~ (the drawing **replaced by B, DECIDED 2026-11-20**:
     Penumbra and Escuro are drawn dark for everyone; the visibility rule
@@ -4233,7 +4235,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       function of the server, the app-as-server and solo play): in
       daylight a token's sight is its line of sight with **no range** —
       the walls that stop sight and its cone only. Dim keeps showing what
-      daylight shows (T13's (2), **DECIDED 2026-11-21 by the maintainer**:
+      daylight shows (T13's (2), `[PROPOSED]`, chosen 2026-11-21 (the recommended default, built when the maintainer asked to finish the implementations; awaiting his confirmation):
       kept, sight with no range in dim): past the range too. Dark is rule A, unchanged. A token that sees nothing — a
       range of 0, a vision the build cannot read (`Vision::BLIND`) — sees
       nothing in any light `[PROPOSED]` (fails closed; rule A's unlimited
@@ -4264,8 +4266,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       no walls) are its own model and unchanged.
 
     **As built (one field, darkvision, 2026-11-21, branch
-    `feat/lighting-visual`).** **DECIDED 2026-11-21 by the maintainer**
-    (asked to rename the range to *Visão no escuro*; option (a)): one field.
+    `feat/lighting-visual`).** `[PROPOSED]`, chosen 2026-11-21 (the recommended default, built when the maintainer asked to finish the implementations; awaiting his confirmation) (his request was to
+    rename the range to *Visão no escuro*; option (a), one field, is the
+    author's recommendation): one field.
     No schema change, no contract change, no change in the core or the
     server.
     - *The dialog* (`visionFields.tsx`): the token's **Visão** section holds
@@ -5110,9 +5113,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       video map (item 9, "As built (a video map)") and a scene's weather
       (item 11, "As built (weather)");
     - the rest stands as not taken, each needing its own request (his answer
-      named only the above): TrueScale, spell-effect animations, auras,
-      encounters, kept area templates, game-system presets beyond 0015,
-      sound moods (0116's later items).
+      named only the above): TrueScale, spell-effect animations, ~~auras~~
+      (asked for by the maintainer and built 2026-11-21, item 3's *As built:
+      auras*), encounters, ~~kept area templates~~ (asked for by the
+      maintainer 2026-11-19, built 2026-11-20, item 3's *Area templates*),
+      game-system presets beyond 0015, sound moods (0116's later items).
 
 19. **The token maker** (Q2, his request; `[DECIDED 2026-11-16]` as
     proposed, *"Como proposto"*). As Atlas has (*"Tokens from images, with a ring, crop,
@@ -5727,7 +5732,7 @@ was decided.)
 | T11a′ | Each fog stroke an item of its own in the board file under its scene (the maintainer's (b), item 8), never served, written by no player, the squares painted from the items and a stroke more laid on the kept ones; **built 2026-11-17** (item 8, "As built (T11a′)"; no schema change) | M | T11a |
 | T11b | Map tiles cut by the game master's device, uploaded within bounds, masked one at a time on the fine raster, keyed by (board, scene, picture hash); client caches keyed by account; **Watabou's two pictures**; maskings per second measured first; **built 2026-11-17** (item 9, "As built (T11b)": a masked tile 0.5–1.2 ms, 120 maskings a second per account, lossless WebP from `image-webp`; the play view draws the fog; no schema change) | L | T11a |
 | T12 | Token vision on the server, on drop or live (only judged positions feed sight); the fog's scope (player, party, token) and its changes; explored memory (whole cells only) and ghosts (id, cell, frozen public face); one outline served; the game master's token view; **measuring first**; tracker and play view follow sight; **built 2026-11-17** (item 10, "As built (T12)": a sight 17–72 µs at 6–24 cells and 0.66–1.16 ms unlimited at 4,000 walls, a door recomputing only the sights it touches; server schema 32) | XL | T11; his confirmation of the combination rule and the ghosts' rules (Status 11, 12: decided 2026-11-17) |
-| T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first**; **built 2026-11-20** (item 11, "As built (T13)"; no schema change; time of day `[PROPOSED]` not built) | L–XL | T12 |
+| T13 | Dynamic lighting: light sources, darkness, darkvision, time of day; never served raw; **measuring first**; **built 2026-11-20** (item 11, "As built (T13)"; no schema change; the Dia ↔ Noite switch built (E), only a clock mapped to the levels not built, `[PROPOSED]`) | L–XL | T12 |
 | T14 | Teleport of tokens between scenes, two points linked by the game master (item 21's rules); **built 2026-11-18** (item 21, "As built (T14)": the points in the scene's record, the landing on the core and the server, the Teleporte tool, the drawing, the view following; no schema change; across boards built 2026-11-20, item 21's "As built (across boards)", server schema 34) | M | T10, T11; T12 where vision is on |
 
 T0 to T9 can each ship alone (T0b right after T0; T4b, T7b' and T7b after
@@ -5860,7 +5865,7 @@ T0 first and complete**; T10–T14 wait for the list below. Every other
 `[PROPOSED]` item is confirmed in the PR of its step. Built: T0 (its
 top level `942359ac`; its second half, decided 2026-11-16, in item 2's
 "As built"), T2 (readers live, item 6's "As built"), T1 (scenes and
-their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first). Built 2026-11-20: T13 (dynamic lighting: lights placed and carried, the scene's darkness, darkvision, a token's sight narrowed to what is lit on the server; item 11's "As built (T13)"; no schema change; the server first). Built 2026-11-20: the light's look and rule A (the maintainer's A–E: a lit place hidden only by a wall and seen past a token's range, the darkness drawn, the glow clipped by walls, the flicker, Dia ↔ Noite; vision per scene, off by default; item 11's "As built (A–E)"; no schema change; the server first). Built 2026-11-21: daylight sight (the maintainer's answer: by day a token sees its whole line of sight, no range, only walls hide; item 11's "As built (daylight)"; no schema change; the server first). Built 2026-11-21: one field, darkvision (the maintainer's (a): the token's dialog offers darkvision in place of the range, an old range kept as the file holds it; item 11's "As built (one field, darkvision)"; no schema change). Built 2026-11-21: animated maps, the maintainer's request of 2026-11-19 and 2026-11-21 — a scene's map may be a video, never served to a player while its scene hides anything (its poster's masked tiles instead; item 9's "As built (a video map)"), and a scene's weather, rain, snow or mist (item 11's "As built (weather)"); no schema change; the server first (the file rule and the weather's public key).
+their grid, item 2's "As built") T3 (the ruler, item 3's "As built"), T5 (hide a drawn element, and item 6's "new items hidden" toggle, item 6's "As built (T5)") and T4 (tokens, item 4's "As built (T4)"; item 22's roles decided 2026-11-16) and T8 (the walls and doors editor and a door's state kept on the server, item 7's "As built (T8)"; Status item 18 decided 2026-11-17) and T9 (the Universal VTT import, hidden first, item 7's "As built (T9)"; its terms `[OPEN]`) and T9c (the co-game-master, item 22's "As built (T9c)"; server schema 29) and T10 (players move their own tokens, one judge on every write path, and the pause; item 5's and item 20's "As built (T10)"; server schema 30) and T10b (players' annotations inside a scene, Status 17; item 5's "As built (T10b)"; no schema change; *chosen in the code*, `[PROPOSED]`: the author is served to nobody but those served the board whole; its "a player who only sees the board does not annotate" answered otherwise by the maintainer, T10c) and T10c (a player who only sees the board annotates, the players' annotations free among them, Status 17's two answers; item 5's "As built (T10c)"; no schema change) and T11a (the fine raster, the painted fog, the projection on every read path, the explored store and its reset, the compiled scene; item 8's "As built (T11a)"; server schema 31) and T11a′ (each fog stroke an item of its own in the board file, the maintainer's (b); item 8's "As built (T11a′)"; no schema change) and T11b (the map picture under fog as tiles, masked on the server, Watabou's two pictures, the play view's fog; item 9's "As built (T11b)"; no schema change; Status 1 built as taken) and T12 (token vision: sight on the server per viewer, the fog's scope, explored memory and ghosts, live sight, the game master's token view, reset and forget in the window; item 10's "As built (T12)"; server schema 32; T13, lighting, next) and T14 (teleport of tokens between scenes: the points in the scene's record, the landing on the core and the server, the game master's Teleporte tool, the points drawn, a view following a teleported token; item 21's "As built (T14)"; no schema change; Status 15 decided 2026-11-18 and built). Built meanwhile, 2026-11-18: the smooth outline and the soft edge (item 10), where everyone is and the call, the icon bar and the lens map (item 13), the token's hidden badge, dialog icons and tracker choice (item 4), the game master's moves judged by the walls in Jogar (item 5, decided) and the rule that vision beats painted fog (Status 11). Built 2026-11-20: area templates, *Área* (item 3's amendment; the maintainer's ten answers of 2026-11-19; no schema change; the server first). Built 2026-11-20: T13 (dynamic lighting: lights placed and carried, the scene's darkness, darkvision, a token's sight narrowed to what is lit on the server; item 11's "As built (T13)"; no schema change; the server first). Built 2026-11-20: the light's look and rule A (the maintainer's A–E: a lit place hidden only by a wall and seen past a token's range, the darkness drawn, the glow clipped by walls, the flicker, Dia ↔ Noite; vision per scene, off by default; item 11's "As built (A–E)"; no schema change; the server first). Built 2026-11-21: daylight sight (the maintainer's answer: by day a token sees its whole line of sight, no range, only walls hide; item 11's "As built (daylight)"; no schema change; the server first). Built 2026-11-21: one field, darkvision (`[PROPOSED]`, chosen 2026-11-21: the recommended option (a), built when the maintainer asked to finish the implementations, awaiting his confirmation: the token's dialog offers darkvision in place of the range, an old range kept as the file holds it; item 11's "As built (one field, darkvision)"; no schema change). Built 2026-11-21: animated maps, the maintainer's request of 2026-11-19 and 2026-11-21 — a scene's map may be a video, never served to a player while its scene hides anything (its poster's masked tiles instead; item 9's "As built (a video map)"), and a scene's weather, rain, snow or mist (item 11's "As built (weather)"); no schema change; the server first (the file rule and the weather's public key).
 
 **His to confirm before the step** (one list; each `[PROPOSED]` or `[OPEN]`
 in its item; nothing here is decided until he answers):

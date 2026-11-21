@@ -18,8 +18,9 @@ asks. Two packs on OpenGameArt are adaptations of Freesound recordings:
 the fireball (Julien Matthey's `JM_FX_Fireball 01.wav`) and the sea wave
 (jasinski's `alkaibeach.aif`); both originals' Freesound pages state
 "Creative Commons 0" (read 2026-11-21). The Freesound pages were read
-directly on 2026-11-21; the OpenGameArt pages answer automated clients
-with 403, so each pack's licence is as the survey of 2026-11-20 read it.
+directly on 2026-11-21. Every one of the 24 OpenGameArt pack pages was
+also read on 2026-11-21, by a check of each page (the reviewer of the sound
+slice), and each states CC0 only.
 
 The recordings are audio, not code: Verso's MPL-2.0 does not apply to them;
 each keeps its own licence. They are files, not packages, so `deny.toml`
