@@ -48,6 +48,9 @@ test.describe("targets of 24 px", () => {
   test("a tab's close mark, the status bar's buttons", async ({ app, page }) => {
     await app.open();
     await app.quickOpen("01 - Guia");
+    // Two tabs: a pane with one draws no tab bar (2026-11-20).
+    await app.tabMenu();
+    await page.getByRole("menuitem", { name: "Duplicar aba" }).click();
     const tab = page.locator(".tab[aria-selected='true']");
     const before = await tab.boundingBox();
     expect(await hitBox(page, ".tab[aria-selected='true'] .tab-close")).toEqual(Array(8).fill(true));

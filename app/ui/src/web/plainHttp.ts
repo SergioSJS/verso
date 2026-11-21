@@ -7,8 +7,8 @@
 // (offline, ADR 0092), system notifications (ADR 0084), passkeys, the
 // clipboard's own API. The server says nothing of it (it answers the same);
 // the window sees it in `isSecureContext`, and says what is off, never
-// silently: a quiet line where the feature lives, one dismissible notice a
-// session, and a way to read how to turn it on (ADR 0073 item 6, amended
+// silently: a quiet line where the feature lives, one passing notice for
+// the server (a toast, 2026-11-20), and a way to read how to turn it on (ADR 0073 item 6, amended
 // 2026-10-16). `http://localhost` is a secure context and says nothing.
 
 import { icon } from "../icons";
@@ -55,43 +55,23 @@ function showHelp(opener: HTMLElement): void {
   close.focus();
 }
 
-// localStorage is per origin: dismissed once for this server, not for every session.
+// localStorage is per origin: said once for this server.
 const SEEN = "verso.plainHttp.seen";
 
-/** A slim bar in the work area's own notices row (the panes shrink, nothing
- *  is covered), closable; closed, it stays closed for this server, and the
- *  status bar's mark and the settings' lines keep saying it. */
-export function plainHttpNotice(): void {
+/** Said once for this server, in a toast that leaves by itself after a few
+ *  seconds (the maintainer, 2026-11-20, the space audit item 9: it was a
+ *  bar above the panes until closed, 35 px on a computer and 70 on a
+ *  phone); the status bar's mark, with how to turn HTTPS on, and the
+ *  settings' lines keep saying it. `say` is the window's toast (web.ts). */
+export function plainHttpNotice(say: (title: string, sentence: string) => void): void {
   if (!plainHttp()) return;
   try {
     if (localStorage.getItem(SEEN)) return;
+    localStorage.setItem(SEEN, "1");
   } catch {
     // No storage: said at each start, which is the safe side.
   }
-  const close = el("button", { type: "button", class: "plain-http-close", "aria-label": w().plainHttpClose }, "×");
-  const bar = el("div", { class: "plain-http-bar", role: "status" }, el("span", {}, w().plainHttpNotice), " ", httpsHowLink(), close);
-  close.addEventListener("click", () => {
-    bar.remove();
-    try {
-      localStorage.setItem(SEEN, "1");
-    } catch {
-      // Gone for as long as this page lives.
-    }
-  });
-  place(bar, 0);
-}
-
-/** Into the work area's notices row once the window has drawn it (the
- *  folder's page comes after this is called). Never into the page's body:
- *  there a flow bar breaks the window's layout (seen live 2026-10-26);
- *  with no row after 10 s, the status bar's mark says it alone. */
-function place(bar: HTMLElement, tries: number): void {
-  const row = document.querySelector(".work-notices");
-  if (row) {
-    row.append(bar);
-    return;
-  }
-  if (tries < 100) setTimeout(() => place(bar, tries + 1), 100);
+  say(w().plainHttpToastTitle, w().plainHttpToastSay);
 }
 
 /** A mark that stays in the status bar while the page is on plain HTTP

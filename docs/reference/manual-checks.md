@@ -2166,3 +2166,14 @@ Built and tested in Docker (the harness in chromium and WebKit at the desktop an
 3. **The ambience and the music together** (A, unticked): the table's music plays while a scene's sound and a source are heard; **Volume da mesa**, **Seu volume** and **Ambiente** each change only their own; **Silenciar** and **Seguir a mesa** silence the ambience too.
 4. **Autoplay on a phone** (A, unticked): a phone's browser opening the table with a scene's sound already playing stays silent until a first touch, then the sound comes in at its place.
 5. **Two devices, two scenes** (A, unticked): the game master's Mac in one scene, a player's phone in another; each hears its own scene's sound; **Trazer todos aqui** moves the phone to the Mac's scene and its sound with it.
+
+## The chrome gives the room back (ADR 0076's amendment, 2026-11-20)
+
+Built and tested in Docker (the harness in chromium and WebKit at 1920 to 390 px, light and dark, a split view; `chrome-space.spec.mjs`, `chrome-polish.spec.mjs`). What only the app or a device shows:
+
+1. **The Mac app without its title bar, one tab, the tree closed** (A, unticked): the note's title row is the top row; nothing of it lies under the system's three buttons, and the row's empty part drags the window.
+2. **Windows and Linux** (A, unticked): the same with the app's own buttons at the right end and the menu button at the left; at 1000 px the tree's drawer opens over the work with the ribbon at its top.
+3. **An iPad held upright** (A, unticked): the tree is a drawer opened from the status bar's button; the ribbon's row at its top takes a finger; the right panel stays a column.
+4. **Focus mode on the Mac app** (A, unticked): ⌘⇧F is not taken by a menu of the host; the corner button stays above the board's rail and the toasts.
+5. **A UniVerso over plain HTTP in a new browser** (A, unticked): the toast *Conexão sem HTTPS* once, then only the status bar's mark.
+6. **VoiceOver** (A, unticked): the pane's buttons in the title row are read with their names; the focus mode's corner button is *Sair do modo foco (⇧⌘F)*.

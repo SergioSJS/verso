@@ -841,6 +841,12 @@ export class SettingsDialog {
       saveSettings();
       if (!v) for (const sp of spaces) for (const p of sp.layout.panes()) for (const l of p.leaves) l.keep();
     }));
+    // A pane with one tab: its bar goes, its tools in the tab's header row (2026-11-20).
+    add("editor", t.oneTabBar, t.oneTabBarDesc, () => this.toggle(settings.oneTabBar, (v) => {
+      settings.oneTabBar = v;
+      saveSettings();
+      for (const sp of spaces) for (const p of sp.layout.panes()) p.paintOneTab();
+    }));
     // A hide always has a way back (a phone has no double click): the bar
     // is shown or hidden in every pane of every workspace from here.
     add("editor", t.showTabs, t.showTabsDesc, () => this.toggle(!spaces.some((sp) => sp.layout.panes().some((p) => p.tabsHidden)), (v) => {

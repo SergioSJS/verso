@@ -142,6 +142,8 @@ html.desk-on-phone body { --side-w: clamp(150px, calc(34 * var(--u-vw)), 190px);
 html.desk-on-phone body { grid-template-columns: var(--ribbon-w) var(--side-w) 0 1fr 0 0; }
 html.desk-on-phone body.no-side { grid-template-columns: var(--ribbon-w) 0 0 1fr 0 0; }
 html.desk-on-phone #right-divider { display: none; }
+/* Up to 1100 px the file list is a drawer there too (css/base.css). */
+@media (max-width: 1100px) { html.desk-on-phone body, html.desk-on-phone body.no-side { grid-template-columns: 0 0 0 1fr 0 0; } }
 html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom: 0; z-index: 8; width: min(calc(56 * var(--u-vw)), 280px); box-sizing: border-box; box-shadow: 0 0 40px oklch(0% 0 0 / .25); }
 
 /* A tablet's status bar (the maintainer's iPad in landscape, 2026-11-12:
@@ -153,7 +155,7 @@ html.desk-on-phone body aside.right { position: fixed; top: 0; right: 0; bottom:
    phone (max-width 760px, or a short landscape screen) nor the desktop
    (a fine pointer) is matched: test/tabletBar.test.mjs. */
 @media (pointer: coarse) and (min-width: 761px) and (min-height: 501px) {
-  .status-bar { padding-bottom: max(4px, calc(env(safe-area-inset-bottom) - 14px)); }
+  .status-bar { padding-bottom: max(4px, calc(env(safe-area-inset-bottom) - 14px)); height: auto; min-height: calc(26px + max(4px, calc(env(safe-area-inset-bottom) - 14px))); }
   .status-bar :is(#toggle-side, #toggle-right, #report-bug, #keys-commands, .bar-toggle, .notify-bell-bar) { min-width: 24px; min-height: 24px; }
 }
 @media (pointer: coarse) and (hover: none) and (min-width: 761px) and (min-height: 501px) {

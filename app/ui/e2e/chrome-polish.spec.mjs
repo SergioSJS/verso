@@ -1,0 +1,269 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The frame gives the room back (the maintainer's decisions of 2026-11-20
+// on the space audit; ADR 0076, "The chrome gives the room back"): a pane
+// with one tab draws no tab bar, its tools ending the tab's header row; a
+// note's header is one row, its empty properties folded; up to 1100 px the
+// file list and the ribbon are a drawer; focus mode; the board's foot; a
+// centred column. Every hide has its way back, tested here.
+
+import { test, expect } from "./fixtures.mjs";
+import { furnish } from "./board-rail-kit.mjs";
+
+const desktop = (info) => ["chromium", "webkit"].includes(info.project.name);
+const NOTE = ["# Mesa", "", ...Array.from({ length: 40 }, (_, i) => `Linha ${i + 1} da mesa, com palavras bastantes para uma linha inteira de texto corrido.\n`)].join("\n");
+
+async function longNote(app, path = "Comece aqui.md") {
+  await app.writeOutside(path, NOTE);
+  await app.folderChanged([path], true);
+}
+
+const order = (page, sel) => page.locator(sel).evaluateAll((bs) => bs.filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute("aria-label") || b.title));
+
+test("one tab: no tab bar, its tools end the header row in the bar's order; a second tab brings the bar back; the setting keeps it", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a computer's window");
+  await app.open();
+  const bar = page.locator(".pane.focused > .tabs");
+  // The bar's own tools, in its order, before any tab.
+  const before = await order(page, ".pane.focused > .tabs .pane-tools > button");
+  await app.quickOpen("00 - Bem-vindo");
+  await expect(bar).toBeHidden();
+  const head = page.locator(".pane.focused .leaf:not([hidden]) .leaf-head");
+  await expect(head.locator(".pane-tools")).toBeVisible();
+  expect(await order(page, ".pane.focused .leaf:not([hidden]) .leaf-head .pane-tools > button")).toEqual(before);
+  // One row: the title, the modes and the tools share their middle line.
+  const mid = async (sel) => {
+    const b = await head.locator(sel).first().boundingBox();
+    return b.y + b.height / 2;
+  };
+  const title = await mid(".note-title");
+  expect(Math.abs((await mid(".modes")) - title)).toBeLessThan(14);
+  expect(Math.abs((await mid(".pane-tools")) - title)).toBeLessThan(14);
+  // Back and forward work from the row.
+  await app.quickOpen("01 - Guia");
+  await expect(bar).toBeHidden();
+  await head.locator(".pane-tools button").first().click();
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-title")).toContainText("Bem-vindo");
+  // A second tab: the bar comes back, with its tools.
+  await page.locator(".pane.focused .leaf:not([hidden]) .leaf-head .pane-tools .pane-new").click();
+  await expect(bar).toBeVisible();
+  await expect(bar.locator(".pane-tools")).toBeVisible();
+  await expect(page.locator(".leaf-head .pane-tools")).toHaveCount(0);
+  await app.key("Mod+w");
+  await expect(bar).toBeHidden();
+  // Settings › Editor: the bar with one tab too.
+  await app.key("Mod+,");
+  await page.locator(".settings-nav-item", { hasText: "Editor" }).click();
+  const one = page.locator(".setting", { has: page.locator(".setting-title", { hasText: /^Barra de abas com uma aba só$/ }) }).locator("label.switch");
+  await one.click();
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeVisible();
+  await app.key("Mod+,");
+  await page.locator(".settings-nav-item", { hasText: "Editor" }).click();
+  await one.click();
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+});
+
+test("a note's header is one row: the path only in a subfolder, the empty properties folded and back on hover, the keyboard or the command", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a computer's window");
+  await app.open();
+  await longNote(app);
+  await longNote(app, "Lugares/Sub/Fundo.md");
+  await app.quickOpen("Comece aqui");
+  const head = page.locator(".pane.focused .leaf:not([hidden]) .note-head");
+  await expect(head.locator(".crumbs")).toBeHidden();
+  const props = page.locator(".pane.focused .leaf:not([hidden]) .props.empty");
+  await expect.poll(() => props.evaluate((e) => e.getBoundingClientRect().height)).toBeLessThan(2);
+  await head.locator(".note-title").hover();
+  await expect.poll(() => props.evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(20);
+  await props.locator(".prop-new").hover();
+  await page.waitForTimeout(900);
+  await expect(props.locator(".prop-new")).toBeVisible();
+  await page.mouse.move(5, 500);
+  await expect.poll(() => props.evaluate((e) => e.getBoundingClientRect().height)).toBeLessThan(2);
+  // The palette's command opens the new property's row.
+  await app.command("Adicionar propriedade");
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .props .prop.kind-new input").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  // The row stays at the top while the text scrolls under it, the title smaller.
+  const sheet = page.locator(".pane.focused .leaf:not([hidden]) .note-sheet");
+  const big = await head.locator(".note-title").evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+  await sheet.evaluate((e) => e.scrollTo(0, 600));
+  await expect(head).toHaveClass(/stuck/);
+  const top = await head.evaluate((e) => e.getBoundingClientRect().top - e.parentElement.getBoundingClientRect().top);
+  expect(Math.abs(top)).toBeLessThan(5);
+  expect(await head.locator(".note-title").evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeLessThan(big);
+  await expect(head.locator(".modes")).toBeVisible();
+  // A note in a subfolder shows its path above the title.
+  await app.quickOpen("Fundo");
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-head .crumbs")).toBeVisible();
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-head .crumbs")).toContainText("Sub");
+});
+
+test("a wide pane centres the note's column: the row, the properties and the text", async ({ app, page }, info) => {
+  test.skip(info.project.name !== "chromium", "a width of the window");
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await app.open();
+  await longNote(app);
+  await app.quickOpen("Comece aqui");
+  const sheet = page.locator(".pane.focused .leaf:not([hidden]) .note-sheet");
+  await expect.poll(async () => {
+    const m = await sheet.evaluate((s) => {
+      const r = s.getBoundingClientRect();
+      const p = s.querySelector(".preview").getBoundingClientRect();
+      return { left: p.left - r.left, right: r.right - p.right };
+    });
+    return Math.abs(m.left - m.right);
+  }).toBeLessThan(60);
+  const head = await page.locator(".pane.focused .leaf:not([hidden]) .note-head").boundingBox();
+  const text = await page.locator(".pane.focused .leaf:not([hidden]) .preview").boundingBox();
+  expect(Math.abs(head.x - text.x)).toBeLessThan(24);
+});
+
+test("up to 1100 px the file list is a drawer with the ribbon at its top, in the ribbon's order; Escape and a click beside close it", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a computer's window");
+  await app.open();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const ribbonOrder = await order(page, ".ribbon .ribbon-item");
+  expect((await page.locator("aside.side").boundingBox()).x).toBeGreaterThanOrEqual(0);
+  for (const width of [1100, 900, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.locator("aside.side")).toBeHidden();
+    await expect(page.locator(".ribbon")).toBeHidden();
+    const pane = await page.locator(".pane").first().boundingBox();
+    expect(pane.x, `${width} px: the work takes the window's width`).toBeLessThan(2);
+    await page.locator("#toggle-side").click();
+    await expect(page.locator("aside.side")).toBeVisible();
+    await expect(page.locator(".ribbon")).toBeVisible();
+    await expect(page.locator("#toggle-side")).toHaveAttribute("aria-expanded", "true");
+    await page.locator("aside.side").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+    await page.waitForTimeout(250);
+    const ribbon = await page.locator(".ribbon").boundingBox();
+    const side = await page.locator("aside.side").boundingBox();
+    expect(Math.abs(ribbon.x - side.x)).toBeLessThan(2);
+    expect(ribbon.y).toBeLessThan(2);
+    // Its icons wrap with the drawer's width: every one inside it, none scrolled away.
+    for (const b of await page.locator(".ribbon .ribbon-item").all()) {
+      const r = await b.boundingBox();
+      expect(r.x + r.width).toBeLessThanOrEqual(side.x + side.width + 1);
+      expect(r.y + r.height).toBeLessThanOrEqual(ribbon.y + ribbon.height + 1);
+    }
+    expect(await order(page, ".ribbon .ribbon-item")).toEqual(ribbonOrder);
+    // A row opens its note and the drawer leaves.
+    if (width === 900) {
+      await page.locator("#notes").getByText("01 - Guia de Markdown e Sintaxe.md").click();
+      await expect(page.locator("aside.side")).toBeHidden();
+      await page.locator("#toggle-side").click();
+      await expect(page.locator("aside.side")).toBeVisible();
+    }
+    // A click beside it closes it; Escape from inside it too.
+    if (width === 768) {
+      await page.locator("#notes button").first().focus();
+      await page.keyboard.press("Escape");
+    } else await page.mouse.click(width - 40, 400);
+    await expect(page.locator("aside.side")).toBeHidden();
+    await expect(page.locator("#toggle-side")).toHaveAttribute("aria-expanded", "false");
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator("aside.side")).toBeVisible();
+  await expect(page.locator(".ribbon")).toBeVisible();
+});
+
+test("focus mode: its keys hide the ribbon, the list, the tabs and the status bar, said in a toast; the corner, the keys and the palette bring them back; kept for the window", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a computer's window");
+  await app.open();
+  await app.quickOpen("01 - Guia");
+  await app.tabMenu();
+  await page.getByRole("menuitem", { name: "Duplicar aba" }).click();
+  const chrome = [".ribbon", "aside.side", ".pane.focused > .tabs", ".status-bar"];
+  for (const s of chrome) await expect(page.locator(s)).toBeVisible();
+  await app.key("Mod+Shift+f");
+  for (const s of chrome) await expect(page.locator(s)).toBeHidden();
+  await expect(page.locator(".notify-toast", { hasText: "Modo foco ligado" })).toBeVisible();
+  const exit = page.locator(".focus-exit");
+  await expect(exit).toBeVisible();
+  await expect(exit).toHaveAttribute("aria-label", /Sair do modo foco/);
+  // The work keeps its header row, its modes in reach.
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .modes")).toBeVisible();
+  // Kept for this folder's window.
+  await page.reload();
+  await page.waitForFunction(() => window.__harness?.ready === true);
+  await expect(page.locator(".focus-exit")).toBeVisible();
+  await expect(page.locator(".status-bar")).toBeHidden();
+  await page.locator(".focus-exit").click();
+  for (const s of [".ribbon", "aside.side", ".status-bar"]) await expect(page.locator(s)).toBeVisible();
+  await expect(page.locator("#status")).toHaveText("Modo foco desligado");
+  // The palette's way.
+  await app.command("Modo foco");
+  await expect(page.locator(".status-bar")).toBeHidden();
+  await app.command("Sair do modo foco");
+  await expect(page.locator(".status-bar")).toBeVisible();
+});
+
+test("the board's foot: no undo, redo or ? of Excalidraw's, and the line of what to do leaves after its 6 s", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a computer's window");
+  await furnish(app, { seat: "owner" });
+  for (const sel of [".undo-redo-buttons", ".help-icon"]) await expect(page.locator(`.board-canvas ${sel}`)).toBeHidden();
+  // The board's own Desfazer is in its row.
+  await expect(page.getByTestId("board-play-undo").or(page.locator('[data-testid="board-scene-bar-more"]')).first()).toBeVisible();
+  await app.railMode("notes");
+  const hint = page.locator(".board-edit-foot .board-edit-hint").first();
+  await expect(hint).toBeVisible();
+  await page.waitForTimeout(6800);
+  await expect(hint).toBeHidden();
+  // A new mode says its line again.
+  await app.railMode("tokens");
+  await expect(page.locator(".board-edit-foot .board-edit-hint").first()).toBeVisible();
+});
+
+test("a phone shows the note's title once, in its top bar; the title's tools are in the ⋯ sheet, in the row's order @layout", async ({ app, page }, info) => {
+  test.skip(!info.project.name.startsWith("phone"), "a phone");
+  await app.open();
+  await app.quickOpen("00 - Bem-vindo");
+  await expect(page.locator(".pane.focused .phone-title-name")).toContainText("00 - Bem-vindo ao Verso");
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-title")).toBeHidden();
+  await expect(page.locator(".pane.focused .leaf:not([hidden]) .note-head")).toBeHidden();
+  await page.locator(".pane.focused .phone-title").click();
+  const verbs = page.locator(".phone-sheet .phone-sheet-note .phone-sheet-verb");
+  await expect(verbs.first()).toBeVisible();
+  const ids = await verbs.evaluateAll((bs) => bs.map((b) => b.dataset.verb));
+  const want = ["sticker", "rename", "cover", "bookmark", "access", "property"].filter((v) => ids.includes(v));
+  expect(ids).toEqual(want);
+  expect(ids).toContain("bookmark");
+  expect(ids).toContain("property");
+  await page.locator('.phone-sheet [data-verb="bookmark"]').click();
+  await expect(page.locator(".phone-sheet")).toHaveCount(0);
+});
+
+test("split view at 1440: each pane's one tab puts its tools in its own row; the tabs' menu opens over both", async ({ app, page }, info) => {
+  test.skip(info.project.name !== "chromium", "a width of the window");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await app.open();
+  await app.quickOpen("00 - Bem-vindo");
+  await app.key("Mod+\\");
+  await app.quickOpen("01 - Guia");
+  const panes = page.locator(".pane");
+  await expect(panes).toHaveCount(2);
+  for (let i = 0; i < 2; i++) {
+    await expect(panes.nth(i).locator("> .tabs")).toBeHidden();
+    await expect(panes.nth(i).locator(".leaf:not([hidden]) .leaf-head .pane-tools")).toBeVisible();
+  }
+  const a = await panes.nth(0).locator(".leaf:not([hidden]) .leaf-head").boundingBox();
+  const b = await panes.nth(1).locator(".leaf:not([hidden]) .leaf-head").boundingBox();
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1);
+  // The ⋯ of the tabs, from the left pane's row: its menu on top of everything.
+  // (Each pane is under 700 px: its tools fold into one ⋯, in the same order.)
+  await panes.nth(0).locator(".leaf:not([hidden]) .leaf-head .pane-tools button[aria-haspopup='menu']").filter({ visible: true }).first().click();
+  const menu = page.locator(".menu").last();
+  await expect(menu).toBeVisible();
+  const on = await menu.evaluate((m) => {
+    const r = m.getBoundingClientRect();
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + 10);
+    return Boolean(at && m.contains(at));
+  });
+  expect(on).toBe(true);
+  await page.keyboard.press("Escape");
+});

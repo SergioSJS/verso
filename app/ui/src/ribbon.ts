@@ -5,7 +5,7 @@
 import { commands } from "./bindings";
 import { mayHere } from "./access";
 import { can } from "./can";
-import { narrow, rightShown, sideShown, toggleRight, toggleSide } from "./chrome";
+import { rightShown, sideShown, toggleRight, toggleSide } from "./chrome";
 import { dailyNote, insertTemplate } from "./daily";
 import { h, ui } from "./dom";
 import { fail } from "./errors";
@@ -25,7 +25,7 @@ import { signedIn } from "./web/api";
 export type RibbonItem = { id: string; icon: string; label: () => string; keys?: string; bottom?: boolean; needsFolder?: boolean; run: (button: HTMLButtonElement) => void };
 export const RIBBON: RibbonItem[] = [
   { id: "files", icon: "sidebar", label: () => t.ribbonFiles, keys: "toggle-side", run: () => toggleSide() },
-  { id: "search", icon: "search", label: () => t.search, keys: "search", needsFolder: true, run: () => { if (document.body.classList.contains("no-side") || narrow.matches) toggleSide(); ui.search.focus(); ui.search.select(); } },
+  { id: "search", icon: "search", label: () => t.search, keys: "search", needsFolder: true, run: () => { if (!sideShown()) toggleSide(); ui.search.focus(); ui.search.select(); } },
   { id: "quick", icon: "note", label: () => t.quick, keys: "quick", needsFolder: true, run: () => quick.show() },
   { id: "new", icon: "plus", label: () => t.newNote, keys: "new-note", needsFolder: true, run: (b) => {
     const folder = layout().activeLeaf?.path ? dirOf(layout().activeLeaf!.path) : "";

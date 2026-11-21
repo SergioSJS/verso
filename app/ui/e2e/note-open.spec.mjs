@@ -54,7 +54,7 @@ test("a note nobody edited is not unsaved, in a reader's tab or after the room j
   await page.evaluate((n) => window.__harness.rooms.present(n, "Bia"), NOTE);
   await page.evaluate((n) => window.__harness.rooms.type(n, "Bia", "da Bia\n"), NOTE);
   await expect(page.locator(".cm-content").first()).toContainText("da Bia");
-  const tab = page.getByRole("tab", { name: /Bem-vindos/ });
+  const tab = page.getByRole("tab", { name: /Bem-vindos/, includeHidden: true });
   await expect(tab).not.toHaveAccessibleName(/unsaved|salv/i);
 });
 
@@ -64,5 +64,5 @@ test("a reader's tab is not unsaved", async ({ app, page }) => {
   await app.folderChanged([NOTE], true);
   await app.quickOpen("Bem-vindos");
   await expect(page.locator(".cm-content").first()).toContainText("um");
-  await expect(page.getByRole("tab", { name: /Bem-vindos/ })).not.toHaveAccessibleName(/unsaved|salv/i);
+  await expect(page.getByRole("tab", { name: /Bem-vindos/, includeHidden: true })).not.toHaveAccessibleName(/unsaved|salv/i);
 });

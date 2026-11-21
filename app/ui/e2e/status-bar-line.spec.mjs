@@ -34,13 +34,40 @@ test("the status bar stays one line from 1100 to 1320 px, a long status and ever
       const status = document.getElementById("status").getBoundingClientRect();
       return { h: r.height, right: r.right, kids, status: { w: status.width, h: status.height } };
     });
-    expect(m.h, `the bar at ${width} px`).toBeLessThan(40);
+    // One line of 26 px, 24 inside its hairline (the maintainer, 2026-11-20).
+    expect(m.h, `the bar at ${width} px`).toBeLessThanOrEqual(26.5);
     for (const k of m.kids) {
-      expect(k.h, `${k.name} at ${width} px is one line`).toBeLessThan(30);
+      expect(k.h, `${k.name} at ${width} px is one line`).toBeLessThanOrEqual(24);
       expect(k.right, `${k.name} at ${width} px inside the bar`).toBeLessThanOrEqual(m.right + 1);
     }
     // The status keeps a room of its own: words, never a letter a line.
     expect(m.status.h, `the status at ${width} px`).toBeLessThan(24);
     expect(m.status.w, `the status at ${width} px has room`).toBeGreaterThan(60);
   }
+});
+
+test("the status bar's items give way by priority: the keys' hints, then the count, then the palette's key", async ({ app, page }, info) => {
+  test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's widths");
+  await app.open();
+  await app.quickOpen("01 - Guia");
+  const shown = (sel) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none");
+  // The work area's width decides (a container query): the side bar closed, the window alone.
+  await page.evaluate(() => document.body.classList.add("no-side"));
+  await page.setViewportSize({ width: 1440, height: 800 });
+  expect(await shown('.status-keys [data-cmd="new"]')).toBe(true);
+  expect(await shown("#words")).toBe(true);
+  await page.setViewportSize({ width: 960, height: 800 });
+  expect(await shown('.status-keys [data-cmd="new"]')).toBe(false);
+  expect(await shown("#words")).toBe(true);
+  expect(await shown("#keys-commands")).toBe(true);
+  // Narrower still (a phone's window has no status bar at all): the right
+  // panel takes the work area's room.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.evaluate(() => document.body.style.setProperty("--right-w", "520px"));
+  await page.evaluate(() => document.body.classList.remove("no-right"));
+  expect(await shown("#words")).toBe(false);
+  expect(await shown("#keys-commands")).toBe(false);
+  expect(await page.locator(".status-bar").evaluate((b) => b.getBoundingClientRect().height)).toBeLessThanOrEqual(26.5);
+  await expect(page.locator("#toggle-side")).toBeVisible();
+  await expect(page.locator("#toggle-right")).toBeVisible();
 });

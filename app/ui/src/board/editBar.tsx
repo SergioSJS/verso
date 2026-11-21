@@ -277,7 +277,7 @@ export function EditBar({ icon, title, who, children, count, countTestId, status
       <span className="board-edit-count is-phone">
         {count}
       </span>
-      <span className="board-edit-hint-text">{hint}</span>
+      <span className="board-edit-hint-text" key={hint}>{hint}</span>
       {chips.map((c) => (
         <button key={c.testId} type="button" className={`board-edit-chip${c.icon ? " has-icon" : ""}`} title={c.title} onClick={c.run} disabled={c.disabled} data-testid={c.testId}>
           {c.icon && <Ico name={c.icon} />}
@@ -296,7 +296,7 @@ export function EditBar({ icon, title, who, children, count, countTestId, status
             {status}
           </span>
         ) : null}
-        <span className="board-edit-hint-text">{hint}</span>
+        <span className="board-edit-hint-text" key={hint}>{hint}</span>
         {chips
           .filter((c) => !c.tool)
           .map((c) => (

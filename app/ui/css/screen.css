@@ -112,7 +112,7 @@
 /* `viewport-fit=cover` (index.html) gives the page the whole screen; the
    frame keeps out of the notch and the rounded corners. */
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-.status-bar { padding-bottom: max(.3rem, env(safe-area-inset-bottom)); }
+.status-bar { padding-bottom: env(safe-area-inset-bottom); height: calc(26px + env(safe-area-inset-bottom)); }
 /* Every overlay keeps out of the status bar, the camera cut-out and the
    gesture bar (Android draws edge-to-edge, iOS has its notch): its layer
    starts below them, so no close, search or button sits where a finger's

@@ -7,3 +7,9 @@
  *  maintainer's answer of 2026-11-10). The same as the CSS's
  *  `@media (max-width: 760px), (pointer: coarse) and (max-height: 500px)`. */
 export const PHONE_MEDIA = "(max-width: 760px), (pointer: coarse) and (max-height: 500px)";
+
+/** Where the file list is a drawer (the maintainer, 2026-11-20): a phone,
+ *  and any window up to 1100 px wide — a tablet in portrait, a small or
+ *  half-screen window — the ribbon at the drawer's top there. The same as
+ *  the CSS's `@media (max-width: 1100px)` (css/base.css), with a phone's. */
+export const DRAWER_MEDIA = `(max-width: 1100px), ${PHONE_MEDIA}`;

@@ -51,6 +51,16 @@ export class App {
     await field.press("Enter");
   }
 
+  /** The right click on the tab named `name` (the focused pane's front
+   *  tab when none): on the tab, or — a pane with one tab draws no tab bar
+   *  (2026-11-20) — on its header row, which opens the same menu. */
+  async tabMenu(name = "") {
+    const tab = this.page.locator(".pane .tab", { hasText: name }).filter({ visible: true }).first();
+    if (await tab.count()) return tab.click({ button: "right" });
+    const head = this.page.locator(".pane.one-tab .leaf:not([hidden]) .leaf-head").filter({ hasText: name }).first();
+    await head.click({ button: "right", position: { x: 12, y: 3 } });
+  }
+
   /** The note in front put in a mode by its name (Leitura, Editar, Fonte). */
   async mode(name) {
     await modeOn(this.page, name);

@@ -2,13 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import { narrow, paintToggles } from "./chrome";
+import { drawer, paintToggles } from "./chrome";
 
 /** The sidebar on screen, for a field that opens in it (new note, new
  *  folder, a web page, "Move to…"): in a hidden sidebar the field could
  *  not take the focus, and the command seemed to do nothing. */
 export function showSide(): void {
-  if (narrow.matches) document.body.classList.add("side-open");
+  if (drawer.matches) document.body.classList.add("side-open");
   else document.body.classList.remove("no-side");
   paintToggles();
 }
@@ -25,7 +25,7 @@ export function giveBack(el: Element | null): void {
  *  the drawer goes too when the focus returns outside it, so as not to
  *  cover where it lands; a row of the tree keeps it open. */
 export function returnFromSide(back: Element | null): void {
-  if (narrow.matches && !(back instanceof Element && back.closest(".side"))) document.body.classList.remove("side-open");
+  if (drawer.matches && !(back instanceof Element && back.closest(".side"))) document.body.classList.remove("side-open");
   giveBack(back);
 }
 /** The focus is in `container` and came there from the keyboard (its

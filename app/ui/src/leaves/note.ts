@@ -28,7 +28,7 @@ import { type CardEditing } from "../board/types";
 import { bookmarks, toggleBookmark } from "../bookmarks";
 import { afterFileChange, retypeOpen, tellOutcomes } from "../changes";
 import { refreshBestiary } from "../statblock/bestiary";
-import { narrow, toggleSide } from "../chrome";
+import { sideShown, toggleSide } from "../chrome";
 import { button, h, ui } from "../dom";
 import { minimalEdit } from "../edit";
 import { slashSections } from "../editor/complete";
@@ -69,7 +69,7 @@ import * as cover from "./note/cover";
 import * as editing from "./note/editing";
 import * as reading from "./note/reading";
 import * as folds from "./note/folds";
-import { unfoldFor } from "./note/folds";
+import { followHead, sheetSection } from "./note/head";
 import * as live from "./note/live";
 import * as web from "./note/web";
 import { cleanCopy } from "./note/copyClean";
@@ -315,7 +315,6 @@ export class NoteLeaf extends Leaf {
     // A writer's "view as a reader" of a note with secret blocks (ADR 0087).
     this.modes.append(this.readerView.button);
     const head = h("header", "leaf-head note-head");
-    head.append(this.crumbs, this.modes);
     // Drawn, not said: the Save button beside it and the tab say it.
     this.dirtyMark.setAttribute("aria-hidden", "true");
     this.saveButton.type = "button";
@@ -343,16 +342,18 @@ export class NoteLeaf extends Leaf {
     const tools = h("span", "title-tools");
     tools.append(this.addCoverBtn, this.star, this.access.el, this.liveMark, liveOffNotice(() => openSettingsSection("sync")));
     titleRow.append(this.stickerBtn, this.title, this.dirtyMark, this.saveButton, tools);
+    head.append(this.crumbs, titleRow, this.modes); // one row atop the sheet (note/head.ts)
     this.access.watchRow(titleRow);
     this.buildToolbar();
     const sheet = this.sheet;
-    sheet.append(this.coverBox, titleRow, this.flags, this.props.el, this.conflict.el, this.goneBanner.el, this.readerView.banner, this.preview, this.editorHost);
+    followHead(this, head);
+    sheet.append(this.coverBox, head, this.flags, this.props.el, this.conflict.el, this.goneBanner.el, this.readerView.banner, this.preview, this.editorHost);
     this.readingSearch = new ReadingSearch(this.sheet, this.preview, searchStrings());
     this.buildWebBar();
     this.webBar.hidden = true;
     this.webHost.hidden = true;
     this.buildDrawingBar();
-    this.el.append(head, this.toolbar, this.webBar, this.drawingBar, sheet, this.webHost, this.drawingHost);
+    this.el.append(this.toolbar, this.webBar, this.drawingBar, sheet, this.webHost, this.drawingHost);
     this.live = livePreview({
       imageUrl: (target) => imageUrl(this.path, target, () => this.editor.dispatch({ effects: redraw.of(null) })),
       navigate: (target) => this.follow(target),
@@ -415,7 +416,7 @@ export class NoteLeaf extends Leaf {
       if (a.classList.contains("tag")) {
         ui.search.value = `tag:${a.dataset["tag"] ?? ""}`;
         void searchNotes(ui.search.value);
-        if (document.body.classList.contains("no-side") || narrow.matches) toggleSide();
+        if (!sideShown()) toggleSide();
         return;
       }
       if (a.classList.contains("wikilink")) this.follow(a.dataset["target"] ?? "");
@@ -1440,7 +1441,7 @@ export class NoteLeaf extends Leaf {
       return;
     }
     const l = this.editor.state.doc.line(Math.min(line, this.editor.state.doc.lines));
-    this.editor.dispatch({ effects: unfoldFor(this.editor.state, l.from), selection: { anchor: l.from }, scrollIntoView: true });
+    this.editor.dispatch({ effects: folds.unfoldFor(this.editor.state, l.from), selection: { anchor: l.from }, scrollIntoView: true });
     this.editor.focus();
   }
   private unhearJoin: (() => void) | null = null;
@@ -1496,3 +1497,4 @@ methods(NoteLeaf, editing);
 methods(NoteLeaf, reading);
 methods(NoteLeaf, folds);
 methods(NoteLeaf, live);
+methods(NoteLeaf, { sheetSection });

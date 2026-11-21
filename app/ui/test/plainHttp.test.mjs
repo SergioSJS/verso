@@ -1,7 +1,8 @@
 // A window served over plain HTTP from another machine (ADR 0073 item 6,
 // amended 2026-10-16): the browser gives it no secure context, so the
 // window says what is off instead of failing — a line where the feature
-// lives, one notice a session, a way to read how to turn HTTPS on — and the
+// lives, one passing notice for the server (a toast since 2026-11-20), a way
+// to read how to turn HTTPS on — and the
 // two things it can still do without one keep working: copying, hashing.
 
 import { test, beforeEach } from "node:test";
@@ -51,30 +52,26 @@ test("over http that the browser does not call secure, the line carries the way 
   assert.equal(plainHttpLine("Sem HTTPS."), null, "a secure context says nothing");
 });
 
-test("the notice shows until closed, then stays closed for this server (it survives a reload)", () => {
-  plainHttpNotice();
-  const bar = document.querySelector(".plain-http-bar");
-  assert.ok(bar, "shown");
-  assert.equal(bar.getAttribute("role"), "status");
-  bar.querySelector(".plain-http-close").click();
-  assert.equal(document.querySelector(".plain-http-bar"), null);
-  plainHttpNotice();
-  assert.equal(document.querySelector(".plain-http-bar"), null, "not again for this server");
+test("the notice is a passing toast said once for this server (it survives a reload), never on a secure page", () => {
+  const said = [];
+  const say = (title, sentence) => said.push([title, sentence]);
+  plainHttpNotice(say);
+  assert.equal(said.length, 1, "said");
+  assert.match(said[0][0], /HTTPS/);
+  assert.match(said[0][1], /sem HTTPS|no HTTPS/, "it names the status bar's mark");
+  assert.equal(document.querySelector(".plain-http-bar"), null, "no bar above the panes (2026-11-20)");
+  plainHttpNotice(say);
+  assert.equal(said.length, 1, "not again for this server");
   secure(true);
   localStorage.clear();
-  plainHttpNotice();
-  assert.equal(document.querySelector(".plain-http-bar"), null, "never on a secure page");
-});
-
-test("with no notices row the bar is never put in the page's body", () => {
-  document.body.replaceChildren();
-  plainHttpNotice();
-  assert.equal(document.querySelector(".plain-http-bar"), null);
+  plainHttpNotice(say);
+  assert.equal(said.length, 1, "never on a secure page");
 });
 
 test("the way to HTTPS opens a dialog that can be closed", () => {
-  plainHttpNotice();
-  const how = document.querySelector(".plain-http-bar .plain-http-how");
+  const line = plainHttpLine("Sem HTTPS.");
+  document.body.append(line);
+  const how = line.querySelector(".plain-http-how");
   // happy-dom has no modal dialogs: the dialog's own methods are stubbed.
   win.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   win.HTMLDialogElement.prototype.close = function () { this.open = false; };

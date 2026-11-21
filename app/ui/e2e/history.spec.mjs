@@ -89,7 +89,7 @@ test("a restore over a file changed meanwhile writes nothing and makes the diff 
 test("a version copied beside its file, from the tab's menu", async ({ app, page }) => {
   await note(app);
   await typed(app, "dois\n");
-  await page.locator(".tab", { hasText: "Diario" }).first().click({ button: "right" });
+  await app.tabMenu("Diario");
   await page.getByRole("menuitem", { name: "Histórico de versões" }).click();
   const d = dialog(page);
   await d.locator("tbody tr").nth(1).getByRole("button", { name: /^Ver a versão de / }).click();

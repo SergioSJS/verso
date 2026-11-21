@@ -7,7 +7,7 @@ import { shareMark } from "../shares";
 import { readLinkMark } from "../readLinks";
 import { hiddenMark, tableMark } from "../campaign";
 import { commands } from "../bindings";
-import { narrow, paintToggles } from "../chrome";
+import { drawer, paintToggles } from "../chrome";
 import { h, ui } from "../dom";
 import { fail } from "../errors";
 import { deleteEntry, deleteNote } from "../files";
@@ -38,7 +38,7 @@ export async function revealInTree(path: string): Promise<void> {
     ui.search.value = "";
     await listAll();
   }
-  if (narrow.matches) document.body.classList.add("side-open");
+  if (drawer.matches) document.body.classList.add("side-open");
   else document.body.classList.remove("no-side");
   paintToggles();
   const parts = path.split("/").slice(0, -1);

@@ -32,7 +32,7 @@ import { CARD_COMMAND } from "./board/command";
 import { wheelSense } from "./board/boardNav";
 import "./statblock/bestiaryHost";
 import { changedOutside, flushed, remoteContentChanged, whenNotRenaming } from "./changes";
-import { arrowResize, dragResize, lesson, narrow, paintExpanded, paintToggles, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
+import { arrowResize, dragResize, drawer, lesson, narrow, paintExpanded, paintToggles, placeRibbon, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
 import { ask } from "./dialog";
 import { dialogUp } from "./dialogs/a11y";
 import { BugDialog } from "./dialogs/bug";
@@ -53,6 +53,7 @@ import { installLongPress } from "./touch";
 import { installPreview } from "./preview/install";
 import { installScreen } from "./screen/frame";
 import { installNotify } from "./notify";
+import { installFocusMode } from "./focusMode";
 import { installSources } from "./notify/sources";
 import { installServerTable } from "./table/join";
 import { installTableSound } from "./table/sound/run";
@@ -193,6 +194,11 @@ el("keys-new").textContent = t.keysNew;
   // The keys are known once the module has run (DEFAULT_KEYS is below).
   queueMicrotask(() => (b.title = `${t.commands} (${prettyKeys(keyOf("palette"))})`));
 }
+// The status bar is one line (2026-11-20): a message cut by its width keeps
+// its whole words in the status's tip.
+new MutationObserver(() => requestAnimationFrame(() => {
+  if (ui.status.scrollWidth > ui.status.clientWidth + 1) ui.status.title = ui.status.textContent ?? "";
+})).observe(ui.status, { childList: true, characterData: true, subtree: true });
 document.querySelector(".status-keys")?.addEventListener("click", (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-cmd]");
   if (!b || ui.search.disabled) return;
@@ -406,6 +412,13 @@ narrow.addEventListener("change", () => {
   document.body.classList.remove("side-open", "right-open");
   paintExpanded();
 });
+drawer.addEventListener("change", () => {
+  document.body.classList.remove("side-open");
+  placeRibbon();
+  paintToggles();
+});
+narrow.addEventListener("change", placeRibbon);
+placeRibbon();
 // While a drawer is open on a phone, the page beside it is covered by a
 // clear veil (css/base.css): a tap on it closes the drawer (the handler
 // below) without also pressing what is under it, and a sideways finger on
@@ -416,16 +429,27 @@ drawerVeil.className = "drawer-veil";
 drawerVeil.setAttribute("aria-hidden", "true");
 document.body.append(drawerVeil);
 document.addEventListener("mousedown", (e) => {
-  if (!narrow.matches) return;
+  if (!drawer.matches) return;
   const at = e.target as HTMLElement;
-  // A menu a row of the drawer opened, and the phone's own toggle (ADR
-  // 0076 item 6), leave it open.
-  if (document.body.classList.contains("side-open") && !at.closest(".side, #toggle-side, .bar-files, .menu")) document.body.classList.remove("side-open");
+  // A menu a row of the drawer opened, the ribbon at its top, and the
+  // toggles (ADR 0076 item 6) leave it open.
+  if (document.body.classList.contains("side-open") && !at.closest(".side, .ribbon, #toggle-side, .bar-files, .menu, .focus-exit")) document.body.classList.remove("side-open");
+  if (!narrow.matches) return paintExpanded();
   // The table's sheet stays open under what it opens itself: an entry's menu,
   // the question that clears the table, an image opened large, the note picker
   // and the roller (ADR 0107).
   if (document.body.classList.contains("right-open") && !at.closest(".right, #toggle-right, .bar-right, .menu, .confirm, .table-lightbox, .quick")) document.body.classList.remove("right-open");
   paintExpanded();
+});
+// Escape closes the file list's drawer from the keyboard, the focus back on its toggle.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented || !drawer.matches || !document.body.classList.contains("side-open")) return;
+  const at = document.activeElement;
+  if (at && at !== document.body && !at.closest(".side, .ribbon")) return;
+  if (at instanceof HTMLInputElement && at.value !== "") return;
+  document.body.classList.remove("side-open");
+  paintToggles();
+  if (toggleSideButton.checkVisibility()) toggleSideButton.focus();
 });
 toggleSideButton.addEventListener("click", toggleSide);
 toggleRightButton.addEventListener("click", toggleRight);
@@ -476,6 +500,7 @@ installScreen();
 // Notifications (ADR 0084): the bells, the centre, where each kind comes
 // from.
 installNotify(() => settingsDialog.show("notify"));
+installFocusMode();
 installDropHost();
 // What a page embedded in a note downloads goes into the folder (ADR 0120 item 6).
 installPageDownloads();
