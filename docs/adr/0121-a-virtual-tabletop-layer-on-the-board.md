@@ -4051,7 +4051,12 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       and with *Tremula* off; Anoitecer eases in over frames);
       `e2e-server/board-lighting.spec.mjs` (her map drawn dark, lifted at
       the lamp she sees lit, the unlit corner dark; no light word on any
-      frame). Vision per scene: every path that makes a scene leaves it
+      frame) — written, **not yet seen green**: on this branch's base the
+      web page did not start (f3d13049's static import of the toast into
+      `web.ts` crashed it before its sign-in; fixed here, e57f98a6 and
+      6f95765b, after which the window's settings still read undefined on
+      start, `loadSettings`, a fault of the base outside this step); the
+      server's side is proven by `tests_board_light.rs`. Vision per scene: every path that makes a scene leaves it
       off (*Fazer uma cena* from a picture, with no grid, from a drawn
       frame; Watabou's; a Universal VTT import; the demo vaults), a copy
       (paste, ⌘D) keeps its source's (`test/sceneVisionOff.test.mjs`; no
