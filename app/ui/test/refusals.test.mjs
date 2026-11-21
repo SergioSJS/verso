@@ -62,3 +62,13 @@ test("the scene chip: Dia, Penumbra, Escuro as one choice with the level checked
   assert.match(bar, /if \(it\.sub\) return setSubOf\(it\);/);
   assert.match(bar, /aria-haspopup=\{it\.sub \? "menu" : undefined\}/);
 });
+
+test("the board takes the keys on landing, on a scene chosen and on closing the help; its ring is quiet (real-app 2026-11-21 UX 10, M2)", () => {
+  const rp = readFileSync(new URL("../src/board/railPlay.tsx", import.meta.url), "utf8");
+  assert.equal((rp.match(/d\.focus\?\.\(\);/g) ?? []).length, 4, "first landing, a call's landing, go to mine, help closed");
+  const tl = readFileSync(new URL("../src/board/tableLayer.tsx", import.meta.url), "utf8");
+  assert.match(tl, /window\.requestAnimationFrame\(focusBoard\);/);
+  assert.match(tl, /focus: focusBoard,/);
+  const css = readFileSync(new URL("../css/rail.css", import.meta.url), "utf8");
+  assert.match(css, /\.board-tokens-mode:focus-visible \{ box-shadow: inset 0 0 0 2px color-mix\(in oklch, var\(--ink\) 38%, transparent\); \}/);
+});

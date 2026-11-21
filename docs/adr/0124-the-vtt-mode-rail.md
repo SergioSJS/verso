@@ -1265,3 +1265,10 @@ of what was already decided; the maintainer decides.
   **Nenhum** and each effect at each strength, the scene's own checked;
   it writes the scene's `weather` as its settings do (ADR 0121 item 11).
   The settings keep their *Clima* too.
+- **The board takes the keys; a quiet focus ring** (UX 10, M2)
+  `[PROPOSED]`: the Tokens layer takes the focus when a player lands on
+  her token or a call lands her, when the game master picks a scene on
+  the chip, on *Ir ao seu token em …* and on closing the first help —
+  never away from a field being typed in or a dialog — so her first T
+  needs no click. Its focus ring is a 2 px neutral line (the ink at 38 %),
+  not the seal's red, which read as an error.

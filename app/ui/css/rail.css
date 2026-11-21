@@ -104,7 +104,9 @@
 .board-tokens-mode { position: absolute; inset: 0; z-index: 3; touch-action: none; outline: none; cursor: default; }
 .board-tokens-mode[data-over="token"] { cursor: grab; }
 .board-tokens-mode.is-dragging { cursor: grabbing; }
-.board-tokens-mode:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
+/* A quiet, neutral ring: the seal's thick red frame read as an error (UX 10
+   of the real-app test of 2026-11-21); still seen in both themes. */
+.board-tokens-mode:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ink) 38%, transparent); }
 .excalidraw.is-space .board-tokens-mode { cursor: grab; }
 .excalidraw.is-panning .board-tokens-mode { cursor: grabbing; }
 /* The pins and their labels stay above it: a click opens one. */

@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **O board recebe as teclas:** a jogadora chegando no board, uma cena escolhida no chip e o fechar da primeira ajuda põem o teclado no board, então o primeiro **T** ou seta funciona sem clique; a moldura de foco dele é uma linha fina e neutra em vez de uma moldura vermelha grossa que parecia erro.
 - **O chip da cena, mais rápido:** o menu dele oferece **Dia**, **Penumbra** e **Escuro** como uma escolha só, com o nível da cena marcado (em Penumbra ele não oferecia o Escuro), e **Clima ›** abre a lista dos climas — nenhum, ou chuva, neve ou névoa que passa em cada intensidade — então o clima leva dois cliques em vez de quatro passos nos ajustes da cena.
 - **Vídeos pelo Inserir:** o **Inserir › Imagem, PDF ou vídeo do computador…** do board (no celular **Imagem, PDF ou vídeo…**) aceita também arquivos MP4, WebM e MOV; um vídeo chega no formato dele (chegava quadrado), e o alinhador da grade numa cena de vídeo lê o quadro parado do vídeo em vez de dizer que a imagem não pôde ser lida (o teste no app real de 2026-11-21).
 - **Névoa e alvos, correções menores** (o teste no app real de 2026-11-21): um retângulo de **Revelar** ou **Cobrir** começado fora do mapa vai para a cena que ele mais cobre, cortado nela, em vez de não fazer nada; um que não cobre cena nenhuma diz isso na linha de status. O **Mapa pronto para os jogadores** da névoa não fica mais numa caixa alta e vazia quando a dica ao lado some. A linha de status acompanha o seu alvo quando ele muda (ela guardava o primeiro).

@@ -143,6 +143,19 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-pause-note")).toHaveCount(0);
     });
 
+    // The real-app test of 2026-11-21, M2 and UX 10: a player's first T
+    // needed a click on the board; the board takes the keys as she lands.
+    test("a player's first key reaches the board with no click first", async ({ app, page }) => {
+      test.skip(phone, "a keyboard's");
+      await furnishTable(app, "?vault=empty&table=player");
+      await openBoard(app, "Mundo/");
+      await expect(page.getByTestId("board-tokens-mode")).toBeFocused({ timeout: 8000 });
+      const c = await app.centerOf("t1");
+      await page.mouse.move(c.x, c.y);
+      await page.keyboard.press("t");
+      await expect(page.locator("#status")).toHaveText("Alvo: Heroína.");
+    });
+
     // The real-app test of 2026-11-21, I5: a drag of a token not hers was
     // taken back in silence. One status line says it, never whose it is.
     test("a player's drag of a token not hers is said in one line, and the map pans as before", async ({ app, page }) => {
