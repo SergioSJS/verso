@@ -102,6 +102,12 @@ Enquanto toca, a aba Música do mestre diz quem não ouve. Para liberar de uma v
 
 ---
 
+## O som da cena e das fontes
+
+Além da música, **cada cena do board tem o seu som** (a taverna, o vento) e pode ter **fontes de som** postas no mapa, ouvidas só de perto. É o modo **Som** do trilho do board (veja [[20 - Board e Relações]]): cada janela ouve o som da cena em que está, e a música da mesa continua tocando por cima. Na aba **Música**, o controle **Ambiente** é o volume de cada pessoa só para o som das cenas e das fontes (aparece enquanto algo disso toca); **Silenciar** e **Seguir a mesa** valem para ele também. Valem para esse som os mesmos formatos e o mesmo primeiro toque abaixo.
+
+---
+
 ## Formatos
 
 Cada janela toca o que o seu navegador sabe tocar; o Verso não converte nada. **MP3** ou **AAC** (`.m4a`) tocam em todo lugar, celulares incluídos; OGG não toca no iPhone nem no Mac; WAV e FLAC tocam, mas pesam: cada pessoa da mesa baixa o arquivo inteiro. Quando uma janela não consegue tocar uma faixa, ela diz isso a quem a usa, e o mestre vê quem não consegue.

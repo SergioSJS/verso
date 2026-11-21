@@ -2156,3 +2156,13 @@ Built and tested in Docker (the harness in chromium and WebKit at the desktop an
 3. **A reader's Desenho on the phone** (A, unticked): the pen, the marker and the eraser in the row above the bar; her strokes with a finger; a stroke of another player stays under her eraser.
 4. **A step's sight on the phone and VM 107** (A, unticked): W A S D and the arrows at a table; the sight lands with the server's answer, never a fade behind the token.
 5. **A map of more than 10,000 walls on the phone** (A, unticked): how slow it is, to tell whether the warning's figure is right.
+
+## Som, sound per scene (lesson 20, ADR 0124 item 11, R9, 2026-11-20)
+
+Built and tested in Docker (the harness in chromium and WebKit at the desktop and at 390 × 844; a real `verso serve` with players in two scenes); what only a device or a person shows, since no test hears a sound:
+
+1. **The server first** (A, unticked): the contract changed; deploy the server before the apps, then a scene's sound set by the game master reaches a player's window.
+2. **Hearing the scene's sound and a source on each platform** (A, unticked): macOS (WKWebView), Windows (WebView2), Linux (WebKitGTK), and a browser on an iPhone and on an Android phone (the gain path on iOS): the scene's sound plays with **Tocar**, **Parar** stops it, a source put next to a token is heard and fades as the token walks away; behind a shut door it is quieter.
+3. **The ambience and the music together** (A, unticked): the table's music plays while a scene's sound and a source are heard; **Volume da mesa**, **Seu volume** and **Ambiente** each change only their own; **Silenciar** and **Seguir a mesa** silence the ambience too.
+4. **Autoplay on a phone** (A, unticked): a phone's browser opening the table with a scene's sound already playing stays silent until a first touch, then the sound comes in at its place.
+5. **Two devices, two scenes** (A, unticked): the game master's Mac in one scene, a player's phone in another; each hears its own scene's sound; **Trazer todos aqui** moves the phone to the Mac's scene and its sound with it.

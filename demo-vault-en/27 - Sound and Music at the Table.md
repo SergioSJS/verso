@@ -102,6 +102,12 @@ While it plays, the game master's Music tab says who is not hearing. To release 
 
 ---
 
+## A scene's sound and its sources
+
+Besides music, **each scene on the board has its own sound** (the tavern, the wind) and can have **sound sources** put on the map, heard only up close. It is the board rail's **Sound** mode (see [[20 - Board and Relations]]): each window hears the sound of the scene it is in, and the table's music still plays over it. On the **Music** tab, the **Ambience** slider is each person's volume for the scenes' sound and sources alone (shown while any of it is heard); **Mute** and **Follow the table** apply to it too. The same formats and the same first touch, below, hold for this sound.
+
+---
+
 ## Formats
 
 Each window plays what its browser can play; Verso converts nothing. **MP3** or **AAC** (`.m4a`) play everywhere, phones included; OGG does not play on an iPhone or a Mac; WAV and FLAC play, but weigh a lot: everyone at the table downloads the whole file. When a window cannot play a track, it says so to whoever uses it, and the game master sees who cannot.
