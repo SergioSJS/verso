@@ -1113,3 +1113,58 @@ schema change (the state is in memory, 0116 item 8).
 - **Not yet**: the Music tab's library offering a playlist note as a
   scene's sound; who does not hear a *source* told to the game master; the
   game master hearing from a selected token instead of the view's middle.
+
+**As built: Verso's own sounds (2026-11-21, `feat/lighting-visual`).** The
+maintainer approved a built-in pack after listening (54 sounds, the
+recommended option): a scene's sound or a source's may be one of them
+instead of a file of the folder.
+
+- **What ships**: 54 mono MP3s (5.4 MB), all CC0 (OpenGameArt, Kenney's
+  pack there, two from Freesound; each checked against the survey of
+  2026-11-20, the two Freesound originals read on their pages), in
+  `app/ui/sounds/`, copied to `dist/sounds/` by the build: the window's own
+  static files, served by the desktop app (Tauri's assets, the APK's
+  `ui_files`) and the web server alike, **never inside the JS bundle**.
+  Each is fetched only when a scene plays it; the service worker does not
+  keep them (`build-sw.mjs onDemand`). The list — id, pt-BR and English
+  names, ambience or effect, loops, author, page — is
+  `app/ui/src/table/sound/builtinSounds.json`; credits, licence and every
+  file's SHA-256: `docs/reference/built-in-sounds.md`, Settings › Credits
+  (`credits.ts`, `built-in-sounds`).
+- **How a record names one** (*chosen in the code*, `[PROPOSED]`):
+  `verso:sound/<id>` in `src` — no extension, so never a track of the
+  folder (whose name must end with an audio extension); the record is
+  otherwise unchanged and an older window reads it as a file it cannot
+  find. **The server lets only the ids of its list through**
+  (`table_sound_builtin.rs`, mirrored from the window's list by a test):
+  `table_play_scene` takes one by its name (`table_play`, the music, does
+  not), keeps it, and tells it as `PlaybackSource { kind: "builtin", path:
+  "verso:sound/<id>" }` — the `kind` the contract kept for what is not a
+  file; no veil (nothing of the folder is behind it), nobody unheard;
+  `table_hear` answers a source of one by its name. A window plays it
+  from `fromRoot("sounds/<id>.mp3")` (`builtin.ts builtinUrl`, used by
+  `ambience.ts urlOf`).
+- **Ambiences loop, effects play once** (the maintainer's brief): the
+  picker (*Escolher som…*, `ask.ts pickSound`) lists *Sons do Verso ·
+  Ambientes (repetem)*, *· Efeitos (tocam uma vez)*, then the folder's
+  files; choosing one writes its `loop` (an effect `false`), and
+  *Repetir* turns an effect into a loop. No one-shot channel: an effect is
+  the scene's sound with loop off (0116 item 23's one-shots, for a scene).
+  A source loops, so its picker offers the ambiences only. Some approved
+  ambiences do not close as loops (the storm and the sea's single wave
+  play once; the wind's gusts loop as they are).
+- **No schema change; the contract's shape unchanged** (a new value of
+  `PlaybackSource.kind`): **deploy the server first** — an older server
+  refuses `verso:sound/<id>` (*a sound file inside the folder*).
+- **Tests**: `test/builtinSounds.test.mjs` (54, both names, ambiences
+  first, effects never loop by default, every file an MP3 and nothing
+  else in `sounds/`, under 6 MB, the build copies them and the worker
+  skips them, every credits row with its author, page, CC0 and the file's
+  hash; the name's rules); `table_sound_builtin.rs` (the list mirrors the
+  window's; only a name of the list); `tests_table_ambience.rs` (a scene
+  plays one, told to the player as kind `builtin`, unseen false, nobody
+  unheard; an unknown name or a path through the prefix refused; the
+  music refuses one; a source of one heard by its name, an unknown one not
+  at all); `e2e/board-sound.spec.mjs` (an effect chosen, `loop: false`,
+  played from the window's files; written, not run on the Mac); listening
+  on each platform is a manual check.

@@ -1327,4 +1327,9 @@ No decision status changes, and item 20's original text stays as written. This s
 **Pointer (2026-11-20):** the *Ambience* channel of Q4 (b) is built for V1
 as a scene's sound — one state per (table, board, scene), heard by the
 windows in that scene — by ADR 0124 item 11 (*As built: Som (R9)*), on this
-record's state, clock, element and gain path.
+record's state, clock, element and gain path. **Pointer (2026-11-21):** the
+"one-shot effects" of item 23 come, for a scene's sound only, as Verso's
+built-in effects played once on that same channel with *Repetir* off (ADR
+0124, *As built: Verso's own sounds*); no one-shot channel was added, and
+the table's music stays the folder's files (item 13's formats: the pack is
+MP3).
