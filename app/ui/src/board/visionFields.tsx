@@ -15,7 +15,7 @@
 import { type JSX, useState } from "react";
 import { darkvisionOf, withDarkvision } from "./lights";
 import type { Token } from "./token";
-import { type SceneVision, type Scope, DEFAULT_VISION, SCOPES, fieldNumber, heavy, tokenVisionOf, withTokenCone } from "./vision";
+import { type SceneVision, type Scope, DEFAULT_VISION, SCOPES, darkvisionText, fieldNumber, heavy, tokenVisionOf, withTokenCone } from "./vision";
 import { type VisionStrings } from "./visionStrings";
 import { type Who, WHO_KINDS, chosenOf, sightOn, toggled, whoOf, withSight, withWho } from "./visionWho";
 
@@ -101,12 +101,18 @@ export type TokenVisionProps = {
 export function TokenVisionFields({ vs, token, onChange, unit, walls, players }: TokenVisionProps): JSX.Element {
   const on = sightOn(token);
   const who = whoOf(token);
+  // An old range the file held when the dialog opened: put back when sight
+  // is turned on again (M9).
+  const [kept] = useState(() => {
+    const r = tokenVisionOf(token).range;
+    return r !== null && r > 0 ? r : null;
+  });
   return (
     <fieldset className="board-scene-look" data-testid="board-token-vision">
       <legend>{vs.tokenVision}</legend>
       <small className="board-token-hint">{vs.tokenVisionHint}</small>
       <label className="board-scene-check">
-        <input type="checkbox" checked={on} onChange={(e) => onChange(withSight(token, e.target.checked))} aria-describedby="token-vision-on-hint" data-testid="board-token-vision-on" /> {vs.sees}
+        <input type="checkbox" checked={on} onChange={(e) => onChange(withSight(token, e.target.checked, kept))} aria-describedby="token-vision-on-hint" data-testid="board-token-vision-on" /> {vs.sees}
       </label>
       <small className="board-scene-hint" id="token-vision-on-hint">
         {vs.seesHint}
@@ -166,15 +172,31 @@ function TokenSight({ vs, token, onChange, unit, walls }: { vs: VisionStrings; t
     onChange(withTokenCone(token, an === "bad" || an === null ? 360 : Math.max(0, Math.min(360, an)), fn === "bad" || fn === null ? 0 : ((fn % 360) + 360) % 360));
   };
   const takeDark = (d: string): void => {
-    const n = fieldNumber(d);
-    onChange(withDarkvision(token, n === "bad" || n === null || n <= 0 ? null : n));
+    const n = darkvisionText(d);
+    if (n !== "bad") onChange(withDarkvision(token, n));
   };
+  const darkBad = darkvisionText(dark) === "bad";
   const u = unit || vs.unitsNone;
   return (
     <>
       <label className="board-scene-field" htmlFor="token-darkvision">
         <span>{vs.darkvision(u)}</span>
-        <input id="token-darkvision" type="text" inputMode="decimal" placeholder={vs.darkvisionNone} value={dark} onChange={(e) => (setDark(e.target.value), takeDark(e.target.value))} aria-describedby="token-darkvision-hint" data-testid="board-token-darkvision" />
+        <input
+          id="token-darkvision"
+          type="text"
+          inputMode="decimal"
+          placeholder={vs.darkvisionNone}
+          value={dark}
+          onChange={(e) => (setDark(e.target.value), takeDark(e.target.value))}
+          aria-invalid={darkBad || undefined}
+          aria-describedby={darkBad ? "token-darkvision-bad token-darkvision-hint" : "token-darkvision-hint"}
+          data-testid="board-token-darkvision"
+        />
+        {darkBad && (
+          <small id="token-darkvision-bad" className="board-field-bad" data-testid="board-token-darkvision-bad">
+            {vs.darkvisionBad}
+          </small>
+        )}
         <small id="token-darkvision-hint">{vs.darkvisionHint}</small>
       </label>
       {value.range !== null && value.range > 0 && (

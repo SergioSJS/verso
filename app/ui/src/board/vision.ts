@@ -117,6 +117,15 @@ export function withTokenCone(t: Token, angle: number, facing: number): Token {
 }
 
 /** A field's text as a number: empty is null (unlimited, a default). */
+/** A darkvision as typed: empty or 0 none, a number above 0 that distance;
+ *  "bad" when it does not read (a word, a negative, "12 m"): the field says
+ *  so and the file's value is left as it is (Fable 2026-11-21 board-ui M10). */
+export function darkvisionText(s: string): number | null | "bad" {
+  const n = fieldNumber(s);
+  if (n === "bad" || (n !== null && n < 0)) return "bad";
+  return n === null || n === 0 ? null : n;
+}
+
 export function fieldNumber(s: string): number | null | "bad" {
   const t = s.trim().replace(",", ".");
   if (t === "") return null;

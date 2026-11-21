@@ -82,6 +82,25 @@ describe("a token's sight on or off", () => {
   });
 });
 
+describe("an old range and a darkvision that does not read (Fable 2026-11-21 board-ui M9, M10)", () => {
+  test("off and on again in one dialog puts the old range back", () => {
+    const t0 = token({ vision: { range: 30, angle: 90 } });
+    const off = w.withSight(t0, false, 30);
+    assert.equal(off.rest.vision.range, 0);
+    assert.deepEqual(w.withSight(off, true, 30).rest.vision, { range: 30, angle: 90 }, "the file's old range kept");
+    assert.deepEqual(w.withSight(off, true).rest.vision, { angle: 90 }, "none kept: none written");
+    assert.deepEqual(w.withSight(off, true, 0).rest.vision, { angle: 90 });
+  });
+  test("a darkvision that does not read is bad, never none; empty or 0 is none", () => {
+    assert.equal(v.darkvisionText("12"), 12);
+    assert.equal(v.darkvisionText("1,5"), 1.5);
+    assert.equal(v.darkvisionText(""), null);
+    assert.equal(v.darkvisionText("0"), null);
+    for (const bad of ["abc", "-3", "12 m"]) assert.equal(v.darkvisionText(bad), "bad", bad);
+    for (const lang of ["pt-BR", "en"]) assert.ok(words.visionStrings(lang).darkvisionBad, lang);
+  });
+});
+
 describe("the words", () => {
   test("both languages say every choice", () => {
     for (const lang of ["pt-BR", "en"]) {

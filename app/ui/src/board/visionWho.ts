@@ -68,13 +68,18 @@ export function sightOn(t: Token): boolean {
 
 /** The token with its sight turned off (`range: 0`) or on again (the 0
  *  taken away); its angle, facing, darkvision, `who` and any other range
- *  kept. */
-export function withSight(t: Token, on: boolean): Token {
+ *  kept. `kept`: an old range the file held when the dialog opened, put
+ *  back when sight is on again — off and on never drop it (ADR 0121's "one
+ *  field"; Fable 2026-11-21 board-ui M9). */
+export function withSight(t: Token, on: boolean, kept: number | null = null): Token {
   const rest = { ...t.rest };
   const was = rest[VISION];
   const v: Record<string, unknown> = isRecord(was) ? { ...was } : {};
   if (!on) v["range"] = 0;
-  else if (v["range"] === 0) delete v["range"];
+  else if (v["range"] === 0) {
+    if (kept !== null && Number.isFinite(kept) && kept > 0) v["range"] = kept;
+    else delete v["range"];
+  }
   if (Object.keys(v).length > 0) rest[VISION] = v;
   else delete rest[VISION];
   return { ...t, rest };
