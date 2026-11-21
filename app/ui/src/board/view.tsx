@@ -1283,7 +1283,7 @@ function Board({
                 if (last) {
                   restoredView.current = true;
                   a.updateScene({ appState: { scrollX: last.scrollX, scrollY: last.scrollY, zoom: { value: last.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
-                } else if (el && el.clientWidth > 0 && el.clientHeight > 0) fitted.current = fitNow(a);
+                } else if (!touched.current && el && el.clientWidth > 0 && el.clientHeight > 0) fitted.current = fitNow(a); // a landing (a call) already set the view
                 viewReady.current = true;
                 openStep("fit");
                 // The card layer starts from the scene and the view as they
