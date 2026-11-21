@@ -30,7 +30,7 @@ pub(crate) type Mark = (u64, Option<Vec<u8>>);
 pub(crate) fn mark(server: &Server, (key, folder): (&str, &str), board: &str) -> Mark {
     (
         server.campaigns.generation(folder),
-        crate::collab::room_mark(server, key, board),
+        crate::collab::restore::room_mark(server, key, board),
     )
 }
 

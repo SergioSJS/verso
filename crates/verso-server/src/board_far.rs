@@ -137,7 +137,7 @@ pub fn end_of(
     // every reach into the other board's: busy, no end is found.
     let room = match server.rooms.get(key, &there) {
         Some(r) => match tried(&r) {
-            Some(held) => crate::collab::entries_of_room(&held),
+            Some(held) => crate::collab::restore::entries_of_room(&held),
             None => return End::Unseen,
         },
         None => None,
