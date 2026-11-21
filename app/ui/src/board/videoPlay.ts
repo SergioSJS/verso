@@ -4,11 +4,12 @@
 
 // A video map's playing and its source (ADR 0121 item 9, "As built (a video
 // map)"): it plays only while the window is shown, the card is on the
-// screen and motion is not reduced (then its first frame stays); the
-// desktop's own scheme answers no byte range, so there the video is read
-// once into memory and played from that copy.
+// screen and motion is not reduced (then its first frame stays). It is
+// played straight from its address everywhere: the desktop's own scheme
+// answers byte ranges since the real-app test of 2026-11-21 (I3: the Mac
+// app's GM saw the first frame only, played from a copy in memory).
 
-import { type PlayWhen, SharedUrls, VIDEO_BLOB_MOST, plays, readWhole } from "./videoMap";
+import { type PlayWhen, plays } from "./videoMap";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
@@ -64,27 +65,11 @@ export function watchVideo(el: HTMLVideoElement): () => void {
   };
 }
 
-/** A video read whole into memory, as an object URL; null when it could
- *  not be read or is larger than {@link VIDEO_BLOB_MOST}. */
-async function readBlob(src: string): Promise<string | null> {
-  try {
-    const res = await fetch(src);
-    if (!res.ok) return null;
-    const told = Number(res.headers.get("content-length") ?? "0");
-    if (told > VIDEO_BLOB_MOST) return null;
-    const blob = await res.blob();
-    if (blob.size > VIDEO_BLOB_MOST) return null;
-    return URL.createObjectURL(blob);
-  } catch {
-    return null;
-  }
-}
-const copies = new SharedUrls(readBlob, (u) => URL.revokeObjectURL(u));
-
-/** A source a `<video>` plays: `src` itself where it streams, else one copy
- *  in memory shared by every card and the poster that read it (the caller
- *  lets go of it with `done`); null when the video could not be read. */
+/** A source a `<video>` plays: `src` itself, which streams by byte ranges
+ *  on a server and on the desktop's own scheme alike (I3 of 2026-11-21:
+ *  WebKit's media player loads a custom scheme's video by ranges; the copy
+ *  read whole into memory, up to 256 MB, stayed on its first frame in the
+ *  Mac app). Kept as a promise with `done` for its callers. */
 export async function playable(src: string): Promise<{ url: string; done: () => void } | null> {
-  if (!readWhole(src)) return { url: src, done: () => undefined };
-  return copies.take(src);
+  return { url: src, done: () => undefined };
 }

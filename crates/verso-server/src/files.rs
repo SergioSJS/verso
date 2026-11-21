@@ -189,50 +189,11 @@ fn put(response: &mut Response, name: header::HeaderName, value: &str) {
 /// (another unit, several ranges) — the whole file is sent then, as RFC
 /// 9110 allows; `Err` for a range past the end (416).
 fn ranged(headers: &HeaderMap, len: u64) -> Result<Option<(u64, u64)>, ()> {
-    let Some(asked) = headers
-        .get(header::RANGE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().strip_prefix("bytes="))
-    else {
-        return Ok(None);
-    };
-    if asked.contains(',') {
-        return Ok(None);
-    }
-    let Some((from, to)) = asked.split_once('-') else {
-        return Ok(None);
-    };
-    let (from, to) = (from.trim(), to.trim());
-    let number = |s: &str| s.parse::<u64>().ok();
-    let (start, last) = match (from.is_empty(), to.is_empty()) {
-        // The last `to` bytes.
-        (true, false) => {
-            let Some(n) = number(to) else { return Ok(None) };
-            if n == 0 {
-                return Err(());
-            }
-            (len.saturating_sub(n), len.saturating_sub(1))
-        }
-        (false, _) => {
-            let Some(start) = number(from) else {
-                return Ok(None);
-            };
-            let last = if to.is_empty() {
-                len.saturating_sub(1)
-            } else {
-                match number(to) {
-                    Some(last) if last >= start => last.min(len.saturating_sub(1)),
-                    _ => return Ok(None),
-                }
-            };
-            (start, last)
-        }
-        (true, true) => return Ok(None),
-    };
-    if start >= len {
-        return Err(());
-    }
-    Ok(Some((start, last + 1)))
+    verso_service::files::byte_range(
+        headers.get(header::RANGE).and_then(|v| v.to_str().ok()),
+        len,
+    )
+    .map_err(|_| ())
 }
 
 /// A file's bytes as the connection takes them, each piece read from the

@@ -3268,6 +3268,18 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    (`verso://`, `http://verso.localhost`) answers no byte range, which a
    `<video>` asks; a video is read there once into memory (at most 256 MB)
    and played from that copy. A server's file route streams with `Range`.
+   *(Changed 2026-11-21, the real-app test's I3: in the Mac app the game
+   master's video map stayed on its first frame, while a browser played
+   it. WebKit's media player (AVFoundation) loads a custom scheme's media
+   by byte ranges — a probe of two bytes, then a piece at a time — and the
+   copy in memory was the workaround for a scheme that answered none. The
+   scheme now answers them: a single `Range` is `206` with only its bytes,
+   at most 4 MB read from the disk (`verso_service::files::serve_range`,
+   `protocol.rs`), a server's folder's file forwarded with the range closed
+   at one piece (`remote.rs`, `capped_range`); `m4v` and `mov` carry their
+   type. Every view plays the video straight from its address, no copy in
+   memory and no 256 MB limit. Not seen on the Mac in this round (the app
+   was not opened): a row of `manual-checks.md`.)*
    *Formats per platform*, as known, **not checked on the devices in this
    step** (each a row of `manual-checks.md`): **MP4 with H.264** plays in
    every view Verso runs in (WebKit on macOS and iOS, WebView2 on Windows,
