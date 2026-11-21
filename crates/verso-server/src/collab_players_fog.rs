@@ -24,7 +24,7 @@ use verso_core::board_vision::Eyes;
 use crate::board_sight::{self, Class, Entries, Sight};
 use crate::campaign::Veil;
 use crate::state::Server;
-use crate::table_sight::Vision;
+use crate::table_sight::{self, Vision};
 
 /// The classes of the ids a canvas file holds, for `lock`, and the file as
 /// the player is served it, with her `eyes` (ADR 0121 T12).
@@ -62,7 +62,14 @@ pub(crate) fn vision_entries<'a>(
     seeded: bool,
     base: &str,
 ) -> Cow<'a, Entries> {
-    if seeded {
+    // Seeded, or neither the file nor the room holds a scene with vision or
+    // light: nothing of the file to read (a board of a few hundred cards
+    // and no scene was parsed twice and copied whole on every player's
+    // join, +40 % of it; tests_join_speed on the Windows VM).
+    if seeded
+        || (!table_sight::may_hold_vision(base)
+            && !entries.values().any(|j| table_sight::may_hold_vision(j)))
+    {
         return Cow::Borrowed(entries);
     }
     let Some(canvas) = board_sight::player_reads(base) else {

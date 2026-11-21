@@ -157,9 +157,14 @@ fn latest(entries: &Entries) -> Vec<(String, Arc<Value>, String)> {
 /// Whether any entry may be a scene with vision, or one with a light
 /// level (a quick look before any parse).
 fn holds_vision(entries: &Entries) -> bool {
-    entries
-        .values()
-        .any(|j| (j.contains("\"vision\"") || j.contains("\"light\"")) && j.contains("\"scene\""))
+    entries.values().any(|j| may_hold_vision(j))
+}
+
+/// Whether the JSON `text` (an entry, or a whole board file) may hold a
+/// scene with vision or light: the words its keys are written with. One
+/// that does not is read as having none, as [`Vision::of`] reads it.
+pub(crate) fn may_hold_vision(text: &str) -> bool {
+    (text.contains("\"vision\"") || text.contains("\"light\"")) && text.contains("\"scene\"")
 }
 
 impl Vision {
