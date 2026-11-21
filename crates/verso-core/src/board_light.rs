@@ -24,7 +24,10 @@
 //! - **A light carried by a token**: its `verso.token.light`, `{"bright",
 //!   "dim", "angle", "color"}`, centred on the token where it stands (a
 //!   live drag's judged place too), its cone turned as the token's vision
-//!   (`vision.facing`).
+//!   (`vision.facing`). A token withheld from every player (secret, or
+//!   under the painted fog of a scene without vision) lights nothing they
+//!   are served (Fable 2026-11-21 server B1, `[PROPOSED]`): the game
+//!   master's window, served the file whole, still draws it.
 //! - **Darkvision**: a token's `verso.token.vision.darkvision`, a range in
 //!   the grid's units within which darkness does not hide (its sight's own
 //!   walls and cone; never past its range).
@@ -415,7 +418,10 @@ impl VisionScene {
     ) -> Option<Lit> {
         let walls = self.light_walls.as_ref()?;
         let mut lamps = self.lights.clone();
-        for t in &self.tokens {
+        // A secret token's light lights nothing a player is served (Fable
+        // 2026-11-21 server B1, `[PROPOSED]` in ADR 0121 item 11): its
+        // squares, and its bright core centred on it, would say its place.
+        for t in self.tokens.iter().filter(|t| !t.secret) {
             if let Some(c) = &t.light {
                 lamps.push(c.at(&place(t), t.vision.facing));
             }

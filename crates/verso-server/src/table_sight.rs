@@ -188,13 +188,22 @@ impl Vision {
                 )
             })
         };
-        let scenes = verso_core::board_vision::scenes_of(read());
-        let lit_scenes = verso_core::board_light::lit_scenes_of(read());
+        let mut scenes = verso_core::board_vision::scenes_of(read());
+        let mut lit_scenes = verso_core::board_light::lit_scenes_of(read());
         if scenes.is_empty() && lit_scenes.is_empty() {
             return None;
         }
         let by_id: HashMap<&str, &Value> =
             els.iter().map(|(id, v, _)| (id.as_str(), &**v)).collect();
+        // A secret as the file reads it (a key written twice) is secret too.
+        let secret: HashSet<&str> = els
+            .iter()
+            .filter(|(_, _, json)| verso_core::board_sight::secret_as_the_file_reads_it(json))
+            .map(|(id, _, _)| id.as_str())
+            .collect();
+        for t in scenes.iter_mut().flat_map(|s| s.tokens.iter_mut()) {
+            t.secret |= secret.contains(t.id.as_str());
+        }
         let shapes = scenes
             .iter()
             .filter_map(|sc| {
@@ -208,6 +217,15 @@ impl Vision {
             })
             .collect();
         let fogs = Fogs::of(els.iter().map(|(id, v, _)| (id.as_str(), &**v)));
+        // A bearer withheld from every player lights nothing they are
+        // served (Fable 2026-11-21 server B1): secret, or under the painted
+        // fog of its scene without vision (the projection's own test).
+        for b in lit_scenes.iter_mut().flat_map(|s| s.bearers.iter_mut()) {
+            b.withheld |= secret.contains(b.id.as_str())
+                || by_id
+                    .get(b.id.as_str())
+                    .is_some_and(|v| fogs.hides(&b.id, v, false));
+        }
         let painted = fogs
             .scenes
             .iter()

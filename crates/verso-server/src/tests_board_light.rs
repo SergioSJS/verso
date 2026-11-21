@@ -328,3 +328,108 @@ fn by_day_she_is_served_everything_in_her_line_of_sight_and_nothing_behind_a_wal
         assert!(in_sight(&ana) > day);
     });
 }
+
+/// A torch-bearer the game master withholds (a secret token, or one under
+/// his painted fog), its torch `dim` units, standing at (`x`, `y`).
+fn withheld_bearer(id: &str, x: i64, y: i64, dim: i64, secret: bool) -> Value {
+    let mut n = crate::tests_board_vision::token(id, "Aberta.md", x, y, "zqspy");
+    n["verso"]["token"]["light"] = json!({ "dim": dim, "bright": 20, "color": "#zq1234" });
+    if secret {
+        n["verso"]["secret"] = json!(true);
+    }
+    n
+}
+
+async fn gm_adds(m: &mut Mesa, gm: &Doc, n: &Value, index: &str) {
+    let id = n["id"].as_str().expect("an id");
+    let u = put(gm, id, 1, 91, &element(n, index));
+    let (sent, _) = send(&mut m.owner, &u, &[]).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+}
+
+/// Fable 2026-11-21 server B1 (`[PROPOSED]` in ADR 0121 item 11): a light
+/// carried by a token a player is not served lights nothing of hers. A
+/// secret orc with a torch beside her card, in the dark: no square more in
+/// her sight, no glow (its bright core would be centred on his place), the
+/// card it would light not served; the game master still has it all.
+#[test]
+fn a_secret_tokens_torch_lights_nothing_a_player_is_served() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        gm_puts(&mut m, &gm, ("s", "a0"), 2, dark(json!([]))).await;
+        let (_, ana, _) = join(&mut m.ana, &shut()).await;
+        assert_eq!(in_sight(&ana), 0, "dark, no light");
+        gm_adds(
+            &mut m,
+            &gm,
+            &withheld_bearer("t-spy", 40, 260, 120, true),
+            "a9",
+        )
+        .await;
+        follow(&mut m, &ana, &shut()).await;
+        assert!(ana.element("t-spy").is_none(), "the secret orc");
+        assert_eq!(in_sight(&ana), 0, "his torch lights nothing of hers");
+        assert!(ana.element("lit").is_none(), "the card he stands by");
+        let sc = served_scene(&ana);
+        assert!(sc.get("glow").is_none(), "{sc}");
+        clean("her base", &ana.base(), &shut());
+        // The game master's token view of her shows her the same.
+        let view = m
+            .owner
+            .call(
+                "table_sight_view",
+                json!({ "board": PATH, "scene": "s", "token": "t-ana" }),
+            )
+            .await;
+        assert_eq!(view_squares(&view), 0, "{view}");
+    });
+}
+
+/// B1's other half: in a scene without vision, a secret bearer's torch and
+/// a torch under the painted fog draw no glow outside it (the glow is cut
+/// to what the fog leaves, but its edge would still say where he stands).
+#[test]
+fn a_withheld_tokens_torch_draws_no_glow_in_a_scene_without_vision() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(Value::Null).await;
+        gm_puts(&mut m, &gm, ("s", "a0"), 2, |n| {
+            n["verso"]["scene"]
+                .as_object_mut()
+                .map(|o| o.remove("vision"));
+            dark(json!([]))(n);
+        })
+        .await;
+        let (_, ana, _) = join(&mut m.ana, LIGHTING).await;
+        assert!(served_scene(&ana).get("glow").is_none());
+        gm_adds(
+            &mut m,
+            &gm,
+            &withheld_bearer("t-spy", 340, 40, 120, true),
+            "a9",
+        )
+        .await;
+        follow(&mut m, &ana, LIGHTING).await;
+        assert!(ana.element("t-spy").is_none(), "the secret orc");
+        let sc = served_scene(&ana);
+        assert!(sc.get("glow").is_none(), "secret: {sc}");
+        // Not secret, but under the game master's painted fog.
+        let mut fog =
+            crate::tests_board_fog::fog_item(1, json!(["rect", "cover", 320, 0, 80, 120]));
+        fog["id"] = json!("zqfog1");
+        let u = put(&gm, "zqfog1", 1, 5, &fog);
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        gm_adds(
+            &mut m,
+            &gm,
+            &withheld_bearer("t-hid", 340, 40, 120, false),
+            "b1",
+        )
+        .await;
+        follow(&mut m, &ana, LIGHTING).await;
+        assert!(ana.element("t-hid").is_none(), "under the fog");
+        let sc = served_scene(&ana);
+        assert!(sc.get("glow").is_none(), "fogged: {sc}");
+        clean("her base", &ana.base(), LIGHTING);
+    });
+}

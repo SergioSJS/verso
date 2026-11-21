@@ -30,6 +30,9 @@ pub struct Bearer {
     pub rect: Rect,
     pub light: Carried,
     pub facing: f64,
+    /// Withheld from every player (secret; the server also marks one under
+    /// the painted fog): it lights nothing they are served (B1).
+    pub withheld: bool,
 }
 
 /// A scene with no vision, dim or dark, and the lights in it.
@@ -108,6 +111,7 @@ pub fn lit_scenes_of<'a>(
                 rect,
                 light,
                 facing: vision_of(node, *scale).facing,
+                withheld: crate::board_sight::is_secret(v),
             });
         }
     }
@@ -131,6 +135,7 @@ impl LitScene {
         lamps.extend(
             self.bearers
                 .iter()
+                .filter(|b| !b.withheld)
                 .map(|b| b.light.at(&place(&b.id, &b.rect), b.facing)),
         );
         let open = opener(&self.light_walls, &self.id, door);
