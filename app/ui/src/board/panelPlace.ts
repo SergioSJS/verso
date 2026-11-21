@@ -99,6 +99,7 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
     if (ch > h - inset - top) return null;
     return clamp(cy - ch / 2, top, h - inset - ch);
   };
+  const colBox = (x: number, y: number, n: number): ScreenBox => ({ left: x, top: y, width: btn, height: colH(n) });
   let ly = lx !== null ? colY(s.left, lx) : 0;
   let ry = rx !== null ? colY(s.right, rx) : 0;
   if (ly === null || ry === null) return { mode: "strip" };
@@ -117,6 +118,21 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
     };
     if (lx !== null) ({ x: lx, y: ly } = out(lx, ly, s.left));
     if (rx !== null) ({ x: rx, y: ry } = out(rx, ry, s.right));
+    // Both pushed past the plate to one place (a phone at a low zoom, near
+    // an edge, the left column flipped beside the right one; the merge's
+    // loose end of 2026-11-20): the outer one goes a button further out,
+    // else to the token's other side, else the strip.
+    if (lx !== null && rx !== null && meets(colBox(lx, ly, s.left), colBox(rx, ry, s.right), g - 1)) {
+      const onRight = lx + btn / 2 >= cx;
+      const outer = onRight ? Math.max(lx, rx) + btn + g : Math.min(lx, rx) - btn - g;
+      const across = onRight ? Math.min(leftX, own.left - g - btn) : Math.max(rightX, own.left + own.width + g);
+      const to = fitsX(outer) ? outer : fitsX(across) ? across : null;
+      if (to === null) return { mode: "strip" };
+      const y = colY(s.left, to);
+      if (y === null) return { mode: "strip" };
+      // The ⋯ column stays put; the left one (the sheet's, the eye) moves.
+      [lx, ly] = [to, y];
+    }
   }
   // A column over another token goes to the other side, beyond the other
   // column where it now stands (and past its token's plate); where that is
@@ -127,7 +143,6 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
   // column's first place, which its plate had moved, and covered it).
   const near = (avoid.tokens ?? []).filter((o) => meets(o, { left: tok.left - 400, top: tok.top - 400, width: tok.width + 800, height: tok.height + 800 }));
   const hides = (b: ScreenBox): boolean => near.some((o) => meets(b, o));
-  const colBox = (x: number, y: number, n: number): ScreenBox => ({ left: x, top: y, width: btn, height: colH(n) });
   if (near.length > 0) {
     const lHit = lx !== null && hides(colBox(lx, ly, s.left));
     const rHit = rx !== null && hides(colBox(rx, ry, s.right));

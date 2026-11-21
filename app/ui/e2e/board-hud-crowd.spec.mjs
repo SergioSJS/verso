@@ -110,6 +110,39 @@ test.describe("on a phone", () => {
     if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/crowd-hud-phone.png` });
   });
 
+  // The merge's loose end (2026-11-20): at a low zoom a token near the
+  // pane's left edge, its plate wider than it, had its two columns pushed
+  // to one place, one over the other.
+  test("at a low zoom near the left edge: the HUD's buttons apart, none over another, inside the window", async ({ app, page }) => {
+    await openBoard(app, [scene(), LONG]);
+    // About 35 % with the token near the left edge (34 px: the side panel's
+    // edge, which a tap there opens, is narrower).
+    await page.evaluate(() => {
+      const a = window.__VERSO_TEST__.board;
+      a.updateScene({ appState: { zoom: { value: 0.35 }, scrollX: -150 + 34 / 0.35, scrollY: 300 } });
+    });
+    await page.waitForTimeout(400);
+    // A tap selects it; a second, well after a double tap's time, opens its buttons.
+    const tb = await tokenOf(page, "t3").boundingBox();
+    await page.touchscreen.tap(tb.x + tb.width / 2, tb.y + tb.height / 2);
+    await page.waitForTimeout(1200);
+    await page.touchscreen.tap(tb.x + tb.width / 2, tb.y + tb.height / 2);
+    const hud = page.getByTestId("board-token-panel");
+    await expect(hud).toBeVisible();
+    await expect(hud).toHaveAttribute("data-mode", "ring");
+    await page.waitForTimeout(300);
+    const btns = await hud.locator(".board-token-hud-btn").evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, id: e.dataset.testid }; }));
+    expect(btns.length).toBeGreaterThan(1);
+    for (const b of btns) {
+      expect(b.x, `${b.id} inside`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `${b.id} inside`).toBeLessThanOrEqual(390);
+      for (const c of btns) if (b !== c) expect(meets(b, c), `${b.id} over ${c.id}`).toBe(false);
+      // Painted on top: its own middle shows it.
+      const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".board-token-hud-btn")?.dataset.testid ?? null, [b.x + b.width / 2, b.y + b.height / 2]);
+      expect(top, `${b.id} painted`).toBe(b.id);
+    }
+  });
+
   test("the game master's token view draws no chip (2026-11-19): the token picked is the view, a screen reader told its name", async ({ app, page }) => {
     await openBoard(app, [scene({ vision: {} }), LONG]);
     await tapToken(page, "t3");

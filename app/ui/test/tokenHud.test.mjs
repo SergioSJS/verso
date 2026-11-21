@@ -300,6 +300,26 @@ describe("The token's HUD never hides a neighbouring token where it can", () => 
     apart(at, s, t);
     for (const r of rects(at, s)) assert.equal(overlaps(r, own), false, `${r.name} over its plate`);
   });
+  // The merge's loose end (2026-11-20): on a phone at a low zoom, a token
+  // near the left edge — its left column flipped to the right — and its
+  // plate wider than it: both columns were pushed past the plate to the
+  // same place, one over the other.
+  test("on a phone at a low zoom near the left edge, its plate wider than it: the columns apart, inside the pane", () => {
+    const s = { btn: 44, left: 2, right: 1, pill: { width: 120, height: 32 } };
+    let rings = 0;
+    for (let x = 0; x < 120; x += 3) {
+      for (const side of [10, 16, 24, 32]) {
+        const t = tok(x, 400, side);
+        const own = { left: x + side / 2 - 60, top: 400 + side + 2, width: 120, height: 20 };
+        const at = placeHud(t, 390, 844, s, [], { own, others: [], tokens: [] });
+        if (at.mode !== "ring") continue;
+        rings++;
+        apart(at, s, t);
+        for (const r of rects(at, s)) assert.ok(inside(r, 390, 844), `${r.name} out of the pane at x=${x}, ${side}`);
+      }
+    }
+    assert.ok(rings > 100, `${rings} rings`);
+  });
   test("its own plate wide, nothing near: the columns beside it, apart", () => {
     const t = tok(700, 400, 32);
     const own = { left: 662, top: 435, width: 108, height: 38 };
