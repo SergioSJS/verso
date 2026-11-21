@@ -146,12 +146,14 @@ export type InsertProps = {
   takeFiles: (files: File[]) => Promise<void>;
   looseOn: boolean;
   toggleLoose: () => void;
+  /** "Import Watabou map…" into this board (ADR 0120); absent where it is not offered. */
+  importMap?: { label: string; title: string; run: () => void } | undefined;
 };
 
 /** What Verso puts on a board, behind one button of Excalidraw's toolbar —
  *  where its own image tool would be — as the plugin for Obsidian does: a
  *  menu in Excalidraw's dropdown clothes. */
-export function InsertMenu({ s, addFile, addText, addLink, addPage, takeFiles, looseOn, toggleLoose }: InsertProps): JSX.Element {
+export function InsertMenu({ s, addFile, addText, addLink, addPage, takeFiles, looseOn, toggleLoose, importMap }: InsertProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -238,6 +240,7 @@ export function InsertMenu({ s, addFile, addText, addLink, addPage, takeFiles, l
             {item(s.addText, s.addTextTitle, ICO.text, "board-tool-text", addText)}
             {item(s.addLink, s.addLinkTitle, ICO.link, "board-tool-link", addLink)}
             {addPage && item(s.addPage, s.addPageTitle, ICO.page, "board-tool-page", addPage)}
+            {importMap && item(importMap.label, importMap.title, ICO.map, "board-tool-import-map", importMap.run)}
             <div className="dropdown-menu-item-separator" />
             {item(s.looseArrows, s.looseArrowsTitle, ICO.arrow, "board-tool-loose", toggleLoose, looseOn)}
           </div>

@@ -72,6 +72,7 @@ pub mod sync;
 pub mod token_aura;
 pub mod trash;
 pub mod typed;
+pub mod video_map;
 pub use focuses::{Focus, FocusesSummary, ReadOnlyReasonCode};
 pub use folder_data::{
     DataEntry, DataFile, DataList, FOLDER_BUNDLE_MOST, FOLDER_LAYOUT_MOST, FolderDataKind,

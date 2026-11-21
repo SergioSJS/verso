@@ -8,6 +8,10 @@
 const pt = {
   makeScene: "Fazer uma cena",
   makeSceneTitle: "Torna o grupo selecionado (ou um grupo novo em volta da imagem selecionada) uma cena: o lugar do mapa, com grade para o jogo ou sem grade para um mapa de região ou de cidade; alfinetes de notas, tokens, paredes, névoa e visão funcionam nela. Num grupo sem imagem, o desenho dentro dele é o mapa",
+  importMap: "Importar mapa do Watabou…",
+  importMapTitle: "Traz para este board um mapa exportado de um gerador do Watabou, à direita do que já está nele: cada mapa uma cena nova, coberta de névoa; a nota e os arquivos ficam numa pasta própria",
+  importPlaced: (scenes: number, folder: string) =>
+    `${scenes === 1 ? "Mapa posto no board como uma cena nova" : `Mapa posto no board em ${scenes} cenas novas`}, coberto de névoa: revele o que os jogadores podem ver. A nota e os arquivos estão em “${folder}”.`,
   convertScene: "Transformar em cena",
   convertSceneTitle: "Este mapa vem de uma versão anterior: transforma-o numa cena sem grade, com os alfinetes onde estão. Desfazer volta tudo num passo só",
   sceneConverted: (name: string) => `“${name}” agora é uma cena sem grade.`,
@@ -141,6 +145,10 @@ const en: typeof pt = {
   keep: "Keep the grid where it is",
   keepTitle: "The grid stays where it is, and the scene counts as it is now",
   sceneMade: (name) => `“${name}” is now a scene.`,
+  importMap: "Import Watabou map…",
+  importMapTitle: "Brings a map exported from one of Watabou's generators into this board, to the right of what it already holds: each map a new scene, covered with fog; the note and the files go in a folder of their own",
+  importPlaced: (scenes, folder) =>
+    `${scenes === 1 ? "Map put on the board as a new scene" : `Map put on the board in ${scenes} new scenes`}, covered with fog: reveal what the players may see. The note and the files are in “${folder}”.`,
   sceneMadeDrawn: (name) => `“${name}” is now a scene: the drawing inside it is its map, and fog and vision work over it.`,
   sceneUnmade: (name) => `“${name}” is no longer a scene.`,
   sceneSaved: "Scene updated.",

@@ -29,6 +29,7 @@ import { pictureCopy } from "../board/pictureCopy";
 import { openStep } from "../board/openTimes";
 import { linkTo, withRelation } from "../board/relation";
 import { type BoardHandle, type BoardHost, type CardEditing, type SavedView } from "../board/types";
+import { boardPoster } from "./boardPoster";
 import { afterFileChange } from "../changes";
 import { promptText } from "../dialog";
 import { h, ui } from "../dom";
@@ -86,6 +87,7 @@ import { type CollabHandlers, type CollabSession, joinCollab, ySyncAnnotation } 
 import { ordered } from "../board/roomModel";
 import * as boardLive from "./boardLive";
 import { preview } from "../preview/install";
+import { defaultImportFolder, showWatabouImport } from "../watabou/dialog";
 
 /** What a roll block's card needs of the window: to find its link's note and to open it. */
 const ROLL_HOST = { resolve: resolveNoteByName, open: (path: string) => void openNote(path, false) };
@@ -433,6 +435,7 @@ export class BoardLeaf extends TextLeaf {
       pause: boardPause(this.path),
       where: boardWhere(() => this.path),
       fogTiles: boardFogTiles(this.path),
+      videoPoster: boardPoster(listed),
       sight: boardSight(this.path),
       solo: boardSolo(() => this.path),
       players: () => tablePlayersAt(this.path),
@@ -527,6 +530,8 @@ export class BoardLeaf extends TextLeaf {
         }
       },
       name: () => name(this.path).replace(/\.canvas$/i, ""),
+      // A Watabou map into this board (ADR 0120, "Into a board that is open").
+      importMap: (place) => showWatabouImport(defaultImportFolder(dirOf(listed(this.path))), [], { board: listed(this.path), place }),
       saveImage: async (file, base64) => {
         // A player at a table only reads the folder: the server writes a new
         // image (as for the chat), when the player edits this board; an image

@@ -931,6 +931,11 @@ pub fn is_hidden(
 /// Whether `path` is hidden from a player (the veil's own judgement,
 /// with the attachments a released note opens).
 pub fn is_hidden_in(ws: &mut Workspace, veil: &Veil, path: &str) -> bool {
+    // A video map of a scene that hides anything, inside the table or not
+    // (ADR 0121 item 9, "As built (a video map)").
+    if crate::campaign_videos::withheld(ws, veil, path) {
+        return true;
+    }
     if !veil.in_table(path) {
         return false;
     }

@@ -19,7 +19,11 @@ import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useS
 import { withDrawn } from "./drawnMap";
 import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
-import { isBarePicture } from "./cards";
+import { isBarePicture, isBareVideo } from "./cards";
+import { isVideoFile } from "./videoMap";
+import { WeatherCanvas } from "./weatherLayer";
+import { weatherOf, withWeather } from "./weather";
+import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
 import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
 import { type AlignPreview, useGridAlign } from "./useGridAlign";
@@ -28,6 +32,7 @@ import { mapLocked, withMapLock } from "./mapLock";
 import { mapFollowStrings } from "./mapFollowStrings";
 import { type SceneEntry, sceneEntry } from "./sceneEntry";
 import { useSceneMenu } from "./sceneMenu";
+import { importVerb } from "./importPlace";
 import { mapAt } from "./maps";
 import { type Ruler, reading } from "./ruler";
 import { type DrawnRuler, drawRulers } from "./rulerDraw";
@@ -113,7 +118,7 @@ function livesOf(els: readonly El[], host: BoardHost, hashes: ReadonlyMap<string
     } else {
       const candidates = inside.filter((e) => {
         const n = nodeData(e);
-        return n && within(boxOf(e), box) && (isMap(n) || isBarePicture(n, host));
+        return n && within(boxOf(e), box) && (isMap(n) || isBarePicture(n, host) || isBareVideo(n, host));
       });
       const biggest = candidates.sort((a, b) => b.width * b.height - a.width * a.height)[0];
       map = biggest ? pictureOf(biggest) : null;
@@ -171,7 +176,7 @@ const OWN_RULER = "#c2410c";
 
 type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
-export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined };
+export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined; importMap?: { label: string; title: string; run: () => void } | undefined };
 
 export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
@@ -335,6 +340,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     (file: string): Promise<string | null> => {
       const was = asked.current.get(file);
       if (was) return was;
+      // A video map is never downloaded whole to be hashed: its anchor
+      // names no hash (an unknown hash says nothing).
+      if (isVideoFile(file)) return Promise.resolve(null);
       // The bytes the card's copy and the brightness read too: one download.
       // Hashed once the card's copy is made: the map drawn first, its check
       // after (the grid is drawn meanwhile, an unknown hash says nothing).
@@ -361,7 +369,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const f = s.map?.file;
       // A file this window does not hold (a player's map, served as tiles;
       // one gone) is not asked for: it counts as a dark map.
-      if (!f || lightsRef.current.has(f) || !host.exists(f)) continue;
+      if (!f || lightsRef.current.has(f) || !host.exists(f) || isVideoFile(f)) continue;
       lightsRef.current.set(f, null);
       void lightOf(host.fileSrc(f)).then((l) => {
         lightsRef.current.set(f, l);
@@ -631,7 +639,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The one way into a scene (sceneEntry.ts): what the element selected
   // offers, here as in the right-click menu.
   const entryOf = (el: El | undefined, node: CanvasNode | null | undefined, list: readonly Live[]): SceneEntry | null =>
-    writable && el && node ? sceneEntry(el, node, { picture: isBarePicture(node, host), map: isMap(node), scene: list.some((x) => x.id === el.id) }, list.map((x) => x.box)) : null;
+    writable && el && node ? sceneEntry(el, node, { picture: isBarePicture(node, host) || isBareVideo(node, host), map: isMap(node), scene: list.some((x) => x.id === el.id) }, list.map((x) => x.box)) : null;
   const runEntry = (kind: SceneEntry, el: El, node: CanvasNode): void => (kind === "frame" ? void makeOf(el.id) : wrap(el, node, kind === "convert"));
   const fresh = (): { els: El[]; lives: Live[] } => {
     const els = (api.current?.getSceneElements() ?? []) as unknown as El[];
@@ -658,7 +666,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     // switch (mapLock.ts, 2026-11-20), as in the scene chip's menu.
     if (!kind || !el || !node) {
       const lk = el ? follow.lock?.of(el.id) : null;
-      return lk ? { label: lk.label, title: lk.title, run: lk.run } : null;
+      if (lk) return { label: lk.label, title: lk.title, run: lk.run };
+      // The empty board: a Watabou map into it (ADR 0120, "Into a board that is open").
+      return (ids.length === 0 && !el && importVerb(api, host, writable && (host.tokens ? host.tokens.master() : true))) || null;
     }
     return { label: kind === "convert" ? ss.convertScene : ss.makeScene, title: kind === "convert" ? ss.convertSceneTitle : ss.makeSceneTitle, run: () => runEntry(kind, el, node) };
   }, (id) => {
@@ -786,6 +796,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const measure = <MeasureChoice lang={host.lang} value={measureTool} onPick={setMeasureTool} />;
 
   railedNow.on = railed;
+  // The scenes' weather (item 11, "As built (weather)"): everyone served a
+  // scene is served its weather (a public key of its record).
+  const weathers = useMemo(() => scenes.map((s) => ({ id: s.id, box: s.box, weather: weatherOf(s.scene.rest) })), [scenes]);
+  const as = ambienceStrings(host.lang);
+  const weatherSaid = (name: string, w: ReturnType<typeof weatherOf>): string => (w ? as.weatherOf(name, as.kinds[w.kind], as.strengths[w.strength]) : "");
   const layer = ready ? (
     <Railed.Provider value={railedAs}>
       <div className="sr-only" role="status" aria-live="polite" data-testid="board-ruler-others">
@@ -793,12 +808,14 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       </div>
       {ruling && canRule && measureTool === "ruler" && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measuredScenes} mine={mine} setMine={setMine} onDone={toggleRuler} measure={measure} />}
       {areas.layer(ruling && canRule && measureTool === "area", toggleRuler, measure)}
+      <WeatherCanvas scenes={weathers} live={live} watch={watch} />
       <canvas className="board-scene-light" ref={glow.canvas} aria-hidden="true" data-testid="board-scene-light" />
       <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
       <div className="board-scene-badges" ref={badges}>
         {scenes.map((s) => (
           <div key={s.id} className="board-scene-badge" data-scene={s.id}>
             {s.scene.grid && <span className="sr-only">{ss.gridOf(s.name, kindOf(ss, s.scene.grid), perCell(s.scene.grid, host.lang))}</span>}
+            {weathers.find((w) => w.id === s.id)?.weather && <span className="sr-only" data-testid="board-scene-weather-said">{weatherSaid(s.name, weathers.find((w) => w.id === s.id)?.weather ?? null)}</span>}
             {fogMaps.get(s.id)?.state === "missing" && (
               <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
                 {fogStrings(host.lang).waiting}
@@ -875,13 +892,14 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             ? { vs: visionStrings(host.lang), now: visionOf(shown.scene.rest), table: host.sight?.there() === true }
             : undefined
         }
+        weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
         mapLock={runs && follow.lock && shown.map ? { label: mapFollowStrings(host.lang).mapLocked, hint: mapFollowStrings(host.lang).mapLockedHint, on: mapLocked(shown.scene) } : undefined}
         onClose={() => setOpen(null)}
         onAlign={() => {
           setOpen(null);
           align.open(shown.id, "bar");
         }}
-        onApply={(grid, annotate, sight, lockNow) => {
+        onApply={(grid, annotate, sight, lockNow, weatherNow) => {
           setOpen(null);
           const was = visionOf(shown.scene.rest);
           void (async () => {
@@ -896,7 +914,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             }
             const annotated = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
             const seen = sees ? withVision(annotated, to) : annotated;
-            const scene = lockNow === null ? seen : withMapLock(seen, lockNow);
+            const locked = lockNow === null ? seen : withMapLock(seen, lockNow);
+            const scene = runs && weatherNow !== undefined ? withWeather(locked, weatherNow) : locked;
             const s = await anchored(shown, { ...scene, grid });
             // The map card's own lock in the same step (useMapFollow.ts).
             if (lockNow !== null && lockNow !== mapLocked(shown.scene)) follow.lock?.set(shown.id, lockNow, CaptureUpdateAction.EVENTUALLY);
@@ -937,6 +956,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         if (t) setOpen({ id: t.id });
       } } : undefined,
       wallsShown: walls.seen ? { label: ss.wallsShownVerb, on: walls.seen.on, toggle: walls.seen.toggle } : undefined,
+      importMap: importVerb(api, host, runs),
     },
     under,
     play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },

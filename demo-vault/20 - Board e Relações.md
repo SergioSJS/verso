@@ -19,7 +19,7 @@ Um **board** é um arquivo `.canvas` — o mesmo formato do canvas do Obsidian �
 
 ## O que dá para fazer num board
 
-- **Pôr coisas nele** pelo botão **Inserir**, na barra de ferramentas do board (onde fica a imagem; no celular, esses itens ficam em **⋯ › Board**, e as gavetas abrem pelas abas nas beiradas — veja [[29 - Verso no Celular e no Tablet]]): *Imagem ou PDF do computador…* (copiados para a pasta de anexos — também dá para soltar ou colar uma imagem no board), *Nota ou arquivo da pasta…* (qualquer nota, imagem ou PDF — ou arraste um arquivo da árvore para o board), *Cartão de texto* (Markdown), *Link da web…* (um endereço, que só abre com um clique) e *Página web…* (a página viva dentro de um cartão, de um site que você permitiu — veja [[19 - Páginas Web e HTML]]). No mesmo menu, *Setas soltas* faz as setas novas não prenderem nos cartões — segurar `⌘` enquanto desenha faz o mesmo.
+- **Pôr coisas nele** pelo botão **Inserir**, na barra de ferramentas do board (onde fica a imagem; no celular, esses itens ficam em **⋯ › Board**, e as gavetas abrem pelas abas nas beiradas — veja [[29 - Verso no Celular e no Tablet]]): *Imagem ou PDF do computador…* (copiados para a pasta de anexos — também dá para soltar ou colar uma imagem no board), *Nota ou arquivo da pasta…* (qualquer nota, imagem ou PDF — ou arraste um arquivo da árvore para o board), *Cartão de texto* (Markdown), *Link da web…* (um endereço, que só abre com um clique) e *Página web…* (a página viva dentro de um cartão, de um site que você permitiu — veja [[19 - Páginas Web e HTML]]) e, para quem conduz as cenas do board, *Importar mapa do Watabou…* (mais abaixo, nas cenas). No mesmo menu, *Setas soltas* faz as setas novas não prenderem nos cartões — segurar `⌘` enquanto desenha faz o mesmo.
 - **Imagens** aparecem só como a imagem, sem moldura nem título; selecionada, os botões **Abrir**, **Trocar arquivo…** e **Recortar** ficam no alto à direita. **Recortar** escolhe a parte da imagem que o cartão mostra, arrastando os cantos — o arquivo da imagem não muda, e **Restaurar original** desfaz.
 - **Ligar cartões**: com a ferramenta de seta do Excalidraw, desenhe de uma borda de cartão até a borda de outro. A seta vira uma aresta do canvas, que o Obsidian também mostra.
 - **Desenhar à vontade**: formas, traço livre, texto solto e setas soltas ficam no mesmo arquivo, sob a chave `verso`. O Obsidian mantém essa parte intacta quando edita o canvas.
@@ -54,6 +54,8 @@ Uma **cena** é um grupo do board (um *quadro*) com o mapa e uma **grade** de jo
 A cena guarda **em que foi alinhada**: o tamanho do grupo, onde a imagem do mapa está dentro dele e qual é a imagem. Se isso mudar por fora — o grupo mudar de tamanho, a imagem for trocada, ou o mapa for mexido no Obsidian —, a grade **some e a cena avisa** *A grade precisa ser alinhada de novo*, em vez de mostrar uma grade torta; o aviso abre o alinhador com **Seguir o mapa** (leva a grade junto com o mapa) e **Manter** (aceita como está). Mover o grupo inteiro move tudo junto, e a grade continua certa. Quando o mapa muda de tamanho dentro da cena, o que os jogadores já tinham explorado nela é esquecido (não estaria mais sobre a mesma imagem).
 
 Um mapa importado do Watabou já chega como cena: o quadro da masmorra, ou de cada andar de uma casa, com a grade nas células do gerador; uma vila ou uma cidade, como cena **Sem grade**. A grade também vai na imagem exportada do board.
+
+Para trazer um mapa do Watabou para um board que você **já tem** — uma segunda masmorra ao lado da primeira, o mapa de uma cidade ao lado da sua masmorra —, abra esse board e use **Inserir › Importar mapa do Watabou…**, ou clique com o botão direito numa parte vazia do board (no celular, **⋯ › Board**). A nota e os arquivos exportados vão para uma pasta própria, como em toda importação, mas nenhum board novo é criado: a cena do mapa (uma por andar, numa casa) chega **à direita** do que o board já tem, com a grade, as paredes, as portas e o mapa, nunca por cima de nada, e com ids próprios, então dois mapas importados num board nunca se misturam. Cada cena chega **coberta de névoa**: revele o que os jogadores podem ver.
 
 ### A régua
 
@@ -189,6 +191,18 @@ Numa cena com **Visão dos tokens**, a escuridão também esconde, e **só uma p
 5. **A luz de um token** (uma tocha, uma lanterna): no diálogo do token, **Luz que carrega**, a luz forte e a penumbra, e **Tremula**; ela anda com ele. **Visão no escuro**, na seção **Visão** do mesmo diálogo: até essa distância o token vê sem luz. Um jogador nunca recebe a luz nem a visão no escuro de um token.
 6. **Você vê como o jogador**: o **Modo névoa** ligado mostra a névoa do grupo já com a escuridão; um token escolhido mostra **exatamente** o que o jogador dele vê, iluminado ou não. O que um jogador já viu de dia e ficou escuro continua **explorado** (escurecido): o mapa, nunca um token.
 
+### Mapas animados: vídeo e clima
+
+Uma cena pode **mexer**: o mapa pode ser um **vídeo** (um rio que corre, tochas nas paredes, névoa no pântano) e a cena pode ter **clima** — chuva, neve ou névoa que passa.
+
+1. **Um vídeo como mapa**: arraste um arquivo de vídeo da pasta para o board, como uma figura; ele aparece sozinho, sem moldura, **sem som e em repetição**. Escolha-o e **Fazer uma cena**, como com uma figura. Prefira **MP4 com H.264**, que toca em todo lugar; **WebM** toca no Windows e nos navegadores, no Mac nas versões recentes e no Linux só com os decodificadores do GStreamer.
+2. **Leve**: o vídeo só toca com a janela à vista e o mapa na tela; com **Reduzir movimento** ligado no sistema, fica parado no primeiro quadro.
+3. **Névoa e visão num mapa de vídeo**: um vídeo não pode ser cortado em pedaços como uma figura, então, onde a névoa ou a visão da cena esconde alguma coisa, o jogador **nunca recebe o vídeo** (nem o nome do arquivo). Ele vê um **quadro parado** do vídeo, coberto pela névoa como qualquer mapa. Esse quadro é feito **uma vez pela janela do mestre**, ao lado do vídeo, com o nome *nome*.poster.jpg (*Caverna.mp4* → *Caverna.poster.jpg*); até lá a cena aparece coberta para o jogador. Sem névoa e sem visão, o jogador vê o vídeo mexendo, como o mestre. Quem decide é o servidor.
+4. **Clima**: nos **Ajustes da cena** (o menu do chip da cena), **Clima** tem o **Efeito** — **Nenhum**, **Chuva**, **Neve**, **Névoa que passa** — e a **Intensidade**: **Fraca**, **Média** ou **Forte**. Começa desligado. Todos na cena veem o clima (não é segredo), por cima do mapa e dos tokens, por baixo da grade e da névoa; numa cena escura a escuridão o cobre como cobre o mapa, e a luz de uma tocha o mostra.
+5. **Também leve**: o clima só se mexe com a cena na tela e a janela à vista; com **Reduzir movimento** ou a janela escondida fica só uma **tinta parada** da cor do clima.
+
+> A tocha que tremula é a **Iluminação**, acima; o clima não muda o que cada um vê.
+
 ### Som
 
 A cena tem o **som dela** (uma taverna, vento, uma cripta pingando) e pode ter **fontes de som** postas no mapa (uma cachoeira, uma forja). Quem conduz a mesa (o mestre, o co-mestre; numa pasta deste computador, o dono) escolhe o modo **Som** (a tecla **O**). Cada janela ouve o som **da cena em que está**, a que fica no meio da sua tela: dois jogadores em cenas diferentes ouvem sons diferentes. A música da mesa continua tocando para todos por cima.
@@ -220,7 +234,7 @@ Uma cena **inteira** se copia como qualquer coisa do board: selecione a moldura 
 
 1. A grade continua alinhada no **mapa da cópia**, sem pedir *realinhar*; as paredes, as portas, os tokens e a **névoa** vêm junto, apontados para ela; a névoa da original não muda.
 2. Os **teleportes** ganham pontos novos: um par copiado inteiro continua levando um ao outro, e um ponto cujo par ficou na outra cena fica desligado, dito numa linha (*1 teleporte desligado: o par ficou na outra cena*); ligue de novo com **Teleporte**.
-3. Colada, ela chega **no ponteiro**, onde você cola, mesmo sobre outra moldura; duplicada (**⌘D**), ela vai para **o lado** da original. Assim se juntam dois mapas importados do Watabou num board só: copie a cena de um, cole no outro e ligue as escadas.
+3. Colada, ela chega **no ponteiro**, onde você cola, mesmo sobre outra moldura; duplicada (**⌘D**), ela vai para **o lado** da original. Assim se juntam dois mapas do Watabou importados em boards separados: copie a cena de um, cole no outro e ligue as escadas (ou importe o segundo direto no board do primeiro, acima).
 4. Uma cena que chega sem a névoa (copiada de outro app, ou recortada) chega **coberta inteira** e diz isso: revele o que os jogadores podem ver. Vale também para uma cena pintada copiada **no Obsidian** — colada em outro board, recortada e colada, ou sem mapa: para os jogadores ela fica coberta inteira até você pintá-la, e uma cena cujo mapa não está mais no board fica coberta até você alinhá-la de novo. A **figura do mestre** de uma cena com figura dos jogadores (as duas do Watabou) nunca vai aos jogadores, em cópia nenhuma. Um traço de névoa sozinho não se cola. Um mapa colado em outra cena oferece **Usar como mapa desta cena**.
 
 ### Onde cada um está, e Chamar

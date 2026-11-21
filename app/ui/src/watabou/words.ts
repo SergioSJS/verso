@@ -43,6 +43,8 @@ export type WatabouWords = {
   tooBig: (name: string) => string;
   /** What will be made, before it is. */
   makes: (folder: string, board: "drawing" | "picture" | null, files: string[]) => string;
+  /** The map goes into the open board `board`, not a board of its own. */
+  intoBoard: (board: string) => string;
   exists: string;
   made: (folder: string) => string;
   untitledDungeon: string;
@@ -94,6 +96,7 @@ const pt: WatabouWords = {
   tooBig: (name) => `${name} é grande demais para um export do Watabou.`,
   makes: (folder, board, files) => `Cria a pasta “${folder}” com a nota${board === "picture" ? ", o board com o desenho do Watabou" : board ? ", o board com o desenho" : ""}${files.length > 0 ? ` e ${files.join(", ")}` : ""}.`,
   exists: "Já existe algo com esse nome nessa pasta.",
+  intoBoard: (board) => `O mapa entra no board “${board}”, à direita do que já está nele, cada cena coberta de névoa.`,
   made: (folder) => `Mapa importado em “${folder}”.`,
   untitledDungeon: "Masmorra",
   untitledRegion: "Região",
@@ -157,6 +160,7 @@ const en: WatabouWords = {
   tooBig: (name) => `${name} is too large for a Watabou export.`,
   makes: (folder, board, files) => `Creates the folder “${folder}” with the note${board === "picture" ? ", the board with Watabou's drawing" : board ? ", the board with the drawing" : ""}${files.length > 0 ? ` and ${files.join(", ")}` : ""}.`,
   exists: "Something with that name is already in that folder.",
+  intoBoard: (board) => `The map goes into the board “${board}”, to the right of what it already holds, each scene covered with fog.`,
   made: (folder) => `Map imported into “${folder}”.`,
   untitledDungeon: "Dungeon",
   untitledRegion: "Region",

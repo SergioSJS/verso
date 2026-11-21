@@ -27,6 +27,9 @@ import { hearHeld, heldTokens } from "./tokenSelection";
 import { BoardPlates, mayLift, TokenMarks } from "./tokenPlate";
 import { TokenAuras, before } from "./auraLayer";
 import { type Sees } from "./seeingAs";
+import { isVideoFile } from "./videoMap";
+import { VideoCard } from "./videoCard";
+import { ambienceStrings } from "./ambienceStrings";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
  *  frame, head or title (its name is the picture's alternative text; open
@@ -45,6 +48,13 @@ function Sharp({ factor, w, h, children }: { factor: number; w: number; h: numbe
 export function isBarePicture(node: CanvasNode, host: BoardHost): boolean {
   const file = typeof node.file === "string" ? node.file : "";
   return node.type === "file" && IMAGE.test(ext(file)) && host.exists(file);
+}
+
+/** A card of a video in the folder: drawn as the video alone, as a picture
+ *  is (a scene's map may be one, ADR 0121 item 9). */
+export function isBareVideo(node: CanvasNode, host: BoardHost): boolean {
+  const file = typeof node.file === "string" ? node.file : "";
+  return node.type === "file" && isVideoFile(file) && host.exists(file);
 }
 
 /** A node drawn by Verso inside its element. */
@@ -187,7 +197,9 @@ export function Card({
   const pdf = node.type === "file" && !missing && ext(file) === "pdf";
   // A sound file is its player (ADR 0116, amendment of 2026-11-01).
   const audio = node.type === "file" && !missing && audioTarget(file) && host.renderAudio !== undefined;
-  const bodyless = node.type === "file" && !missing && !note && !pdf && !picture && !textFile && !audio;
+  const video = isBareVideo(node, host);
+  const bare = picture || video;
+  const bodyless = node.type === "file" && !missing && !note && !pdf && !bare && !textFile && !audio;
   const pdfEl = useRef<HTMLDivElement>(null);
   const audioEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -343,14 +355,14 @@ export function Card({
   const kind = node.type === "text" ? s.textCard : node.type === "link" ? (isPage(node) && host.web ? s.pageCard : s.linkCard) : ext(file) || node.type;
   return (
     <div
-      className={`board-card board-card-${node.type}${missing ? " board-card-missing" : ""}${picture ? " board-card-bare" : ""}`}
+      className={`board-card board-card-${node.type}${missing ? " board-card-missing" : ""}${bare ? " board-card-bare" : ""}`}
       aria-label={s.card(kind, nodeName(node, s))}
       data-fill={background && fill !== "solid" ? fill : undefined}
       style={background ? ({ "--card-bg": background } as CSSProperties) : undefined}
       ref={root}
       tabIndex={-1}
     >
-      {node.type === "file" && !picture && (
+      {node.type === "file" && !bare && (
         <div className="board-card-head" onKeyDown={(e) => { if (e.key === "Escape" && interacting && textFile && view === "diagram") { e.stopPropagation(); e.preventDefault(); interact(id, false); } }}>
           <span className="board-card-title" data-preview-path={note ? file : undefined}>{nodeName(node, s)}</span>
           {textFile && diagramOk && (
@@ -381,6 +393,7 @@ export function Card({
         </div>
       )}
       {audio && <div ref={audioEl} className="board-card-audio" />}
+      {video && <VideoCard file={file} host={host} name={nodeName(node, s)} unreadable={ambienceStrings(host.lang).videoUnreadable} />}
       {pdf && (
         // Laid out at the zoom the card is shown at, not scaled with it:
         // pdf.js draws its pages at the size they are seen.
@@ -800,7 +813,7 @@ export function CardLayer({
           const sw = typeof e["strokeWidth"] === "number" ? (e["strokeWidth"] as number) : 1;
           // A token (ADR 0121 T4) is drawn round, over its whole box.
           const token = isToken(node);
-          const bare = token || isBarePicture(node, host);
+          const bare = token || isBarePicture(node, host) || isBareVideo(node, host);
           // Excalidraw's stroke spreads past half its width by its
           // antialiasing: a picture covers one unit more. A token's face is
           // its cell, as in Jogar (the gate of 2026-11-19 (d), I-B: covering

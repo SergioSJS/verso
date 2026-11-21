@@ -1873,6 +1873,7 @@ Built on `feat/watabou-import`. The import, the drawing, the region and the gene
 
 9. **Watabou's own drawing in the app** (A, item 2 revised 2026-11-15; the browser harness runs the import with a cut-down SVG, `watabou-import.spec.mjs`, and the alignment was seen in screenshots of the harness in Docker): from the generators' real pages, export a One Page Dungeon with *Export as › PNG…* (Shift+E, 70) and JSON and import it: the map square at the origin, transparent round it, the pins in their rooms; then the whole page (JSON, SVG, *Save as PNG*, Markdown) and import it: the PNG drawn from tiles, sharp when zoomed in, its own fonts; the numbered pins on the picture's numbers at every zoom; *Mostrar o traçado* shows the walls on the picture's walls, in light and dark themes; hide it, quit and reopen: still hidden; shown, quit and reopen: shown again (kept for this window), and the .canvas file never changes. A dungeon with only its SVG: the picture shown (its text in the system's fonts). A Dwellings house with a basement, each floor exported as SVG and PNG: each floor's picture in its frame. A village with JSON and PNG (a large PNG, ~20 MB): cut into tiles, the board opens without a stall. On the phone (Android app): the same dungeon, pins tappable, ⋯ › Board › *Mostrar o traçado*.
 
+10. **A Watabou map into an open board at a table** (A, the Mac as the game master and a player's device on a UniVerso table; the browser harness runs the import into a board, `watabou-into-board.spec.mjs`): with the player on the board, import a dungeon through *Inserir › Importar mapa do Watabou…*: the player sees nothing of the new scene (covered whole) until the game master reveals part of it; the board's other scenes as they were for her.
 
 ## Universal VTT import (ADR 0121 item 7, T9, 2026-11-17)
 
@@ -2199,3 +2200,14 @@ Built and tested on the server (Rust, the leak canaries) and in the harness (uni
 2. **A phone** (A, unticked): with no keyboard, the token's buttons' **Marcar como alvo** targets; the marks stay readable at 390 × 844 and do not cover the token's name plate.
 3. **VoiceOver** (A, unticked): *Alvo: Heroína* said politely on T; each mark read with whose it is; the auras' dialog's colours read as a radio group with their names.
 4. **50 tokens with two auras each on an older phone** (A, unticked): panning and zooming stay smooth.
+
+## Animated maps: a video map and a scene's weather (lesson 20, ADR 0121 items 9 and 11, 2026-11-21)
+
+Built with unit tests (the window's models and drawing, the core's withheld files and the weather's allowlist, the server's leak canary); the end-to-end `e2e/board-ambience.spec.mjs` is written, not run on the Mac. What only a device or a person shows:
+
+1. **Formats on each platform** (A, unticked): the same short map as MP4 (H.264) and WebM (VP9) on a board — the Mac app (WebKit), an iPhone and an iPad (Safari and the web app), the Windows app (WebView2), the Linux app (WebKitGTK, with and without `gst-plugins-good` and `gst-libav`), Chrome and Firefox: which plays; MP4 should play on all.
+2. **The desktop's copy in memory** (A, unticked): on the Mac and Windows apps a 100 MB video map plays and loops without a gap; past 256 MB the card says it cannot be played here.
+3. **The poster across devices, the server deployed first** (A, unticked): the Mac as the game master paints fog on a video scene; the poster appears beside the video and the fog bar says ready; a player's phone shows the still frame under the fog, never the video; with the fog revealed whole and vision off, the phone plays the video.
+4. **The weather's cost on the phone and VM 107's players** (A, unticked): strong rain, snow and mist on a scene filling the phone's screen: no lag in a pan or a token move; the battery's use over ten minutes not far from the board without weather. The board keeps a frame's cost in the weather canvas's `data-draw-ms`.
+5. **Reduce motion** (A, unticked): macOS, iOS and Windows' own setting stops the video on its first frame and the weather on its still tint, at once.
+6. **VoiceOver** (A, unticked): the scene's settings read *Clima*, *Efeito* and *Intensidade* with their choices; the scene says *Clima de “Cripta”: chuva, forte.*; the video card is read by its name.

@@ -207,6 +207,13 @@ impl super::Fogs {
             .iter()
             .filter_map(|m| files.get(m.as_str()).map(|f| (*f).to_owned()))
             .collect();
+        // A video map's poster goes with it (item 9, "As built (a video map)").
+        let posters: Vec<String> = withheld_files
+            .iter()
+            .filter(|f| crate::video_map::is_video(f))
+            .map(|f| crate::video_map::poster_of(f))
+            .collect();
+        withheld_files.extend(posters);
         withheld_files.sort();
         withheld_files.dedup();
         let vision = |s: &Value| crate::board_vision::settings_of(s).is_some();
@@ -364,6 +371,18 @@ impl super::Fogs {
                 out.push(s);
             }
         }
+        // A video map (item 9, "As built (a video map)"): it cannot be
+        // masked, so while its scene hides anything (it is listed here),
+        // every card naming the video — and its poster — is withheld too,
+        // whatever its id.
+        for m in out.iter().filter_map(|s| s.map.as_deref()) {
+            if let Some(f) = files.get(m).filter(|f| crate::video_map::is_video(f)) {
+                withheld_files.push((*f).to_owned());
+                withheld_files.push(crate::video_map::poster_of(f));
+            }
+        }
+        withheld_files.sort();
+        withheld_files.dedup();
         Self {
             scenes: out,
             withheld,

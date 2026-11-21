@@ -1691,6 +1691,22 @@ the folder `Campanha Fractal/` beside it ([ADR
    `watabou-import.spec.mjs`; U: `test/watabou.test.mjs`,
    `test/watabouHouse.test.mjs`, `test/watabouPicture.test.mjs`; S: `tests_board_walls.rs`,
    `crates/verso-core/tests/canvas_walls.rs`.
+10. A Watabou map into a board that is open (ADR 0120, "Into a board that
+   is open"; note 20, *Board e Relações*). Open a board
+   with a card on it; in *Desenho*, *Inserir › Importar mapa do Watabou…*:
+   the dialog says *O mapa entra no board “<nome>”, à direita do que já
+   está nele, cada cena coberta de névoa.*; import the dungeon's JSON and
+   Markdown: a folder with the note (`map:` naming the open board) and the
+   JSON, **no** new `.canvas`; the dungeon's scene appears to the right of
+   the card, selected and in view, covered by fog, its walls in the walls
+   editor, its grid on the cells; one ⌘Z takes it all away. Right-click an
+   empty part of the board: *Importar mapa do Watabou…* first in the menu;
+   import the same dungeon again: a second scene further right, its own
+   ids (`wb-scene-<tag>`), its own fog; *Revelar tudo* on one leaves the
+   other covered. A house: one covered scene per floor. On a phone (390 ×
+   844): ⋯ › Board › *Importar mapa do Watabou…*. As a player (or a reader)
+   the entry is not offered. Level: H; E: `watabou-into-board.spec.mjs`; U:
+   `test/intoBoard.test.mjs`.
 
 ## 15. Structured data as a diagram (note 16, the sample files)
 
@@ -3004,3 +3020,14 @@ Lesson 20, *Auras*. Automated: `e2e/board-auras.spec.mjs` (written, run with the
 4. At a UniVerso table: an aura *Todos* reaches every player who sees the token; *O dono do token e o mestre* only the player who moves it; *Só o mestre* no player; a token under the fog reaches no one with its aura. Her move of her own token keeps every aura (and its sight). Level: E (`tests_board_auras.rs`); A.
 5. 50 tokens with two auras each: panning stays smooth on the Mac and on a phone. Level: E (the spec's frame log); A (a phone).
 6. The site's wiki: lesson 20 changed (step 7 above). Level: A.
+
+## Animated maps: a video map and a scene's weather (lesson 20, ADR 0121 items 9 and 11, 2026-11-21)
+
+1. A video file of the folder (an MP4 with H.264) dragged onto a board: its card is the video alone, no head nor frame, muted, looping, playing inline; fitted as a picture is. Picked, **Fazer uma cena** makes it the scene's map. Level: H; E: `e2e/board-ambience.spec.mjs`.
+2. The system's **Reduzir movimento** on: the video stops on its first frame; off again, it plays. The window hidden (another tab, minimised) or the card panned off the screen: it pauses; back, it plays. Level: U (`test/ambience.test.mjs`, `plays`); E: `board-ambience.spec.mjs` (reduce motion).
+3. In the app on the Mac (its own scheme answers no byte range): the video plays (read once into memory, at most 256 MB). Level: A.
+4. At a UniVerso table, the game master paints fog over half of the video scene: his window makes the still frame beside the video (*Caverna.poster.jpg* in the tree), cuts it and the fog bar says the map is ready; a player sees the frame under the fog, never moving, and the file route, her device's listing and her board name neither the video nor the poster — even if a released note links the video. With the fog revealed whole and vision off, she sees it moving. Level: U (the leak canary, `tests_board_video.rs`; `board_fog_tests.rs`); A.
+5. **Ajustes da cena** (the scene chip's menu): **Clima** holds **Efeito** (Nenhum, Chuva, Neve, Névoa que passa) and **Intensidade** (Fraca, Média, Forte; off until an effect is chosen). Chuva, Forte, **Aplicar**: the file's scene holds `"weather": {"kind": "rain", "strength": "strong"}`; rain falls over the map and the tokens, under the grid and the fog; a screen reader is told *Clima de “Caverna”: chuva, forte.* **Nenhum** takes the key and the canvas away. Level: U (`test/ambience.test.mjs`; `canvas_scene.rs`'s weather test); E: `board-ambience.spec.mjs`.
+6. **Reduzir movimento** on, or the window hidden: only a still tint of the weather's colour stays, nothing runs. Neve and Névoa que passa, at each strength: flakes swaying, clouds drifting. Level: H; A.
+7. A player at a UniVerso table, the server deployed first: she sees the scene's weather as the game master set it, at once. Level: A.
+8. The site's wiki is made from these vaults (ADR 0058 points 16–18): import it again in `versomd-site`; lesson 20's *Mapas animados: vídeo e clima* is new. Level: A.

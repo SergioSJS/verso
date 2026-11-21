@@ -1,0 +1,171 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A video map (ADR 0121 item 9, "As built (a video map)"), against a real
+//! server: the canary. A video cannot be masked a tile at a time, so a
+//! player of a scene whose fog hides anything is served neither the
+//! video's bytes nor its path — not by the board's projection (another card
+//! naming the same video outside the scene too), not by the file route,
+//! not in her device's listing, not by the map's answer — even when a
+//! released note links the video; her map is the poster's tiles. Where the
+//! scene hides nothing the video is served as any card's file, and the
+//! game master always has it.
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+
+use crate::access::Level;
+use crate::tests_board_fog::fog_item;
+use crate::tests_board_players::{PATH, access, exchange};
+use crate::tests_campaign::{Mesa, mesa};
+
+/// What only the game master is served: the fogged scene's video, by its
+/// name and its bytes, and its poster's.
+const CANARIES: &[&str] = &["zqvideo", "zqbytes", "zqposter"];
+
+/// A video's bytes: an MP4's first box, then the canary.
+fn video(canary: &str) -> String {
+    let mut b = vec![0, 0, 0, 0x18];
+    b.extend_from_slice(b"ftypmp42\0\0\0\0mp42isom");
+    b.extend_from_slice(canary.as_bytes());
+    STANDARD.encode(b)
+}
+
+/// The board: the scene "s" covered on its right half, its map the video
+/// `zqvideo.mp4`, and a card naming the same video far outside the scene;
+/// the scene "r" beside it with no fog, its map the video `rio.mp4`.
+fn board() -> String {
+    let card = |id: &str, file: &str, x: i64, w: i64| json!({ "id": id, "type": "file", "file": file, "x": x, "y": 0, "width": w, "height": 600 });
+    let scene = |id: &str, map: &str, x: i64| {
+        json!({ "id": id, "type": "group", "label": id, "x": x, "y": 0, "width": 800, "height": 600,
+            "verso": { "scene": { "version": 1, "map": map, "grid": { "type": "square", "size": 50 } } } })
+    };
+    let mut cover = fog_item(1, json!(["rect", "cover", 400, 0, 400, 600]));
+    cover["id"] = json!("f1");
+    json!({
+        "nodes": [
+            scene("s", "m", 0),
+            card("m", "zqvideo.mp4", 0, 800),
+            card("copia", "zqvideo.mp4", 5000, 100),
+            scene("r", "mr", 1000),
+            card("mr", "rio.mp4", 1000, 800),
+        ],
+        "edges": [],
+        "verso": { "version": 1, "drawing": [cover] }
+    })
+    .to_string()
+}
+
+async fn made(m: &mut Mesa, cmd: &str, args: Value) {
+    let got = m.owner.call(cmd, args).await;
+    assert!(got.get("ok").is_some(), "{cmd}: {got}");
+}
+
+/// The table of `tests_campaign` with the board above, Ana editing it, a
+/// released note that links the fogged scene's video, and its poster made.
+async fn staged() -> Mesa {
+    let mut m = mesa().await;
+    for (path, b64) in [
+        ("zqvideo.mp4", video("zqbytes")),
+        ("rio.mp4", video("aberto")),
+        ("zqvideo.poster.jpg", STANDARD.encode("zqposter")),
+        (PATH, STANDARD.encode(board())),
+    ] {
+        made(
+            &mut m,
+            "create_file",
+            json!({ "path": path, "base64": b64 }),
+        )
+        .await;
+    }
+    made(
+        &mut m,
+        "create_note",
+        json!({ "name": "Folheto", "text": "A caverna: ![[zqvideo.mp4]]\n" }),
+    )
+    .await;
+    made(&mut m, "reindex", json!({})).await;
+    made(
+        &mut m,
+        "campaign_release",
+        json!({ "paths": ["Folheto.md"], "released": true }),
+    )
+    .await;
+    let ana = m.ana_id.clone();
+    access(&m, &[(&ana, Level::Edit)]);
+    m
+}
+
+/// `path` over the file route, as `cookie`'s account: its status and bytes.
+async fn file(m: &Mesa, cookie: &str, path: &str) -> (bool, String) {
+    let res = reqwest::Client::new()
+        .get(m.r.url(&format!("/f/{}/{path}", m.id)))
+        .header("cookie", cookie)
+        .send()
+        .await
+        .unwrap();
+    let ok = res.status().is_success();
+    (
+        ok,
+        String::from_utf8_lossy(&res.bytes().await.unwrap()).into_owned(),
+    )
+}
+
+fn args(scene: &str) -> Value {
+    json!({ "table": null, "board": PATH, "scene": scene })
+}
+
+#[test]
+fn a_player_in_a_fogged_scene_never_gets_its_video_nor_its_path() {
+    crate::tests::block_on(async {
+        let mut m = staged().await;
+        let gm = m.admin.cookie.clone();
+        let ana = crate::tests::sign_in(&m.r, "ana@casa.lan", "a senha da ana").await;
+        // The game master: the video, its poster, the scene's map whole.
+        for p in ["zqvideo.mp4", "zqvideo.poster.jpg", "rio.mp4"] {
+            assert!(file(&m, &gm, p).await.0, "the game master's {p}");
+        }
+        let state = m.owner.call("table_fog_tiles", args("s")).await;
+        assert_eq!(state["ok"]["picture"], "zqvideo.poster.jpg", "{state}");
+        assert_eq!(state["ok"]["needed"], true, "{state}");
+        // Ana: the board's projection, read and synced, names neither the
+        // video nor its poster — not its map card, not the copy outside the
+        // scene; the other scene's video is hers.
+        for cmd in ["read_text", "read_file_text"] {
+            let (read, _) = exchange(&mut m.ana, cmd, json!({ "path": PATH }), CANARIES).await;
+            assert!(read.to_string().contains("rio.mp4"), "{cmd}: {read}");
+        }
+        // Her device's listing: not there.
+        let (listed, _) = exchange(&mut m.ana, "sync_state", json!({}), CANARIES).await;
+        assert!(listed["ok"]["files"].is_array(), "{listed}");
+        // The map's answer: not the video's path, nor the poster's.
+        let (map, _) = exchange(&mut m.ana, "table_fog_map", args("s"), CANARIES).await;
+        assert!(map.get("ok").is_some(), "{map}");
+        // The file route: the video and its poster refused, though a
+        // released note links the video; the open scene's video served.
+        for p in ["zqvideo.mp4", "zqvideo.poster.jpg"] {
+            let (ok, body) = file(&m, &ana.cookie, p).await;
+            assert!(!ok, "{p} served to a player in a fogged scene");
+            assert!(
+                !body.contains("zqbytes") && !body.contains("zqposter"),
+                "{p}: {body}"
+            );
+        }
+        let (ok, body) = file(&m, &ana.cookie, "rio.mp4").await;
+        assert!(
+            ok && body.contains("aberto"),
+            "the open scene's video: {body}"
+        );
+        // The note that links it: her copy does not open it either.
+        let (note, _) = exchange(
+            &mut m.ana,
+            "sync_read",
+            json!({ "path": "Folheto.md", "offset": 0 }),
+            &["zqbytes", "zqposter"],
+        )
+        .await;
+        assert!(note.get("ok").is_some(), "{note}");
+    });
+}

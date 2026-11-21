@@ -27,6 +27,7 @@ pub mod campaign_outside;
 pub mod campaign_serve;
 pub mod campaign_sync;
 pub mod campaign_text;
+pub mod campaign_videos;
 pub mod collab;
 pub mod collab_board;
 pub mod config;
@@ -545,6 +546,8 @@ mod tests_board_teleport;
 mod tests_board_tokens;
 #[cfg(test)]
 mod tests_board_undo;
+#[cfg(test)]
+mod tests_board_video;
 #[cfg(test)]
 mod tests_board_vision;
 #[cfg(test)]

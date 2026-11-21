@@ -42,7 +42,16 @@ use serde_json::Value;
 use crate::canvas::Json;
 
 /// The keys of a node's `verso.scene` a reader is served.
-pub const PUBLIC_SCENE_KEYS: [&str; 5] = ["version", "grid", "annotate", "vision", TELEPORTS];
+pub const PUBLIC_SCENE_KEYS: [&str; 6] =
+    ["version", "grid", "annotate", "vision", TELEPORTS, WEATHER];
+
+/// The scene's weather (ADR 0121 item 11, "As built (weather)"): rain,
+/// snow or mist over its map, which every reader is served (it is not
+/// secret), cut to [`PUBLIC_WEATHER_KEYS`].
+pub const WEATHER: &str = "weather";
+
+/// The keys of `verso.scene.weather` a reader is served.
+pub const PUBLIC_WEATHER_KEYS: [&str; 2] = ["kind", "strength"];
 
 /// The scene's teleport points (ADR 0121 T14): served as the shown ones
 /// only, each cut to [`PUBLIC_POINT_KEYS`].
@@ -205,6 +214,8 @@ fn scene_needs_cut(scene: &Json) -> bool {
             .any(|g| !matches!(g, Json::Object(_)) || !only(g, &PUBLIC_GRID_KEYS))
         || values(scene, "vision")
             .any(|g| !matches!(g, Json::Object(_)) || !only(g, &PUBLIC_VISION_KEYS))
+        || values(scene, WEATHER)
+            .any(|w| !matches!(w, Json::Object(_)) || !only(w, &PUBLIC_WEATHER_KEYS))
         || values(scene, TELEPORTS).any(|t| match t {
             Json::Array(points) => !points.iter().all(point_clean),
             _ => true,
@@ -252,6 +263,9 @@ pub fn cut(node: &mut Json) {
                 }
                 for (_, vision) in parts.iter_mut().filter(|(k, _)| k == "vision") {
                     retain(vision, |k, _| PUBLIC_VISION_KEYS.contains(&k));
+                }
+                for (_, weather) in parts.iter_mut().filter(|(k, _)| k == WEATHER) {
+                    retain(weather, |k, _| PUBLIC_WEATHER_KEYS.contains(&k));
                 }
                 for (_, points) in parts.iter_mut().filter(|(k, _)| k == TELEPORTS) {
                     if let Json::Array(list) = points {
@@ -318,6 +332,9 @@ pub fn cut_value(node: &mut Value) {
             }
             if let Some(Value::Object(vision)) = scene.get_mut("vision") {
                 vision.retain(|k, _| PUBLIC_VISION_KEYS.contains(&k.as_str()));
+            }
+            if let Some(Value::Object(weather)) = scene.get_mut(WEATHER) {
+                weather.retain(|k, _| PUBLIC_WEATHER_KEYS.contains(&k.as_str()));
             }
             if let Some(Value::Array(points)) = scene.get_mut(TELEPORTS) {
                 points.retain(point_served_value);
@@ -618,6 +635,37 @@ mod tests {
         // Only shown points, as served: no cut.
         let fine = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"teleports":[{"id":"a","at":[1,2],"shown":true}]}}}]}"#;
         assert!(!needs_cut(&node0(fine)));
+    }
+
+    /// A scene's weather (ADR 0121 item 11) is not secret: every reader is
+    /// served it, cut to its two keys; what is no object is not served.
+    #[test]
+    fn the_weather_is_served_cut_to_its_keys() {
+        let board = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1,
+            "weather":{"kind":"rain","strength":"strong","zqextra":"x"}}}}]}"#;
+        let mut n = node0(board);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        let text = with_node0(board, n);
+        assert!(
+            text.contains(r#""kind":"rain""#) && text.contains("strong"),
+            "{text}"
+        );
+        assert!(!text.contains("zqextra"), "{text}");
+        let mut v: Value = serde_json::from_str(board).unwrap();
+        cut_value(&mut v["nodes"][0]);
+        let w = &v["nodes"][0]["verso"]["scene"]["weather"];
+        assert_eq!(
+            w,
+            &serde_json::json!({ "kind": "rain", "strength": "strong" })
+        );
+        let fine = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1,"weather":{"kind":"snow","strength":"light"}}}}]}"#;
+        assert!(!needs_cut(&node0(fine)));
+        let odd = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1,"weather":"zqrain"}}}]}"#;
+        let mut n = node0(odd);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        assert!(!with_node0(odd, n).contains("zqrain"));
     }
 
     #[test]

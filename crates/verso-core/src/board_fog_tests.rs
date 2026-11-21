@@ -490,3 +490,41 @@ fn a_shown_point_under_painted_cover_is_not_served() {
         "{read}"
     );
 }
+
+#[test]
+fn a_video_map_and_its_poster_are_withheld_by_name_while_its_scene_hides_anything() {
+    // Item 9, "As built (a video map)": a video cannot be masked, so while
+    // its scene hides anything every card naming it (and its poster) is
+    // withheld, whatever its id; with nothing hidden, none is.
+    let card = |id: &str, file: &str, x: i64| {
+        json!({ "id": id, "x": x, "y": 200, "width": 100, "height": 100,
+            "customData": { "canvas": { "id": id, "type": "file", "file": file } } })
+    };
+    let m = card("m", "Mapas/caverna.mp4", 100);
+    let copy = card("copia", "Mapas/caverna.mp4", 2000);
+    let poster = card("cartaz", "Mapas/caverna.poster.jpg", 2200);
+    let other = card("outro", "Mapas/rio.mp4", 2400);
+    let cover = item("f1", "s", 1, json!(["rect", "cover", 500, 200, 400, 600]));
+    let with = |fog: bool| {
+        let s = scene_el(None);
+        let mut all: Vec<(&str, &Value)> = vec![
+            ("s", &s),
+            ("m", &m),
+            ("copia", &copy),
+            ("cartaz", &poster),
+            ("outro", &other),
+        ];
+        if fog {
+            all.push(("f1", &cover));
+        }
+        let fogs = Fogs::of(all.clone().into_iter());
+        let hid: Vec<&str> = all
+            .iter()
+            .filter(|(id, v)| *id != "s" && *id != "f1" && fogs.hides(id, v, false))
+            .map(|(id, _)| *id)
+            .collect();
+        hid.join(",")
+    };
+    assert_eq!(with(true), "m,copia,cartaz");
+    assert_eq!(with(false), "");
+}

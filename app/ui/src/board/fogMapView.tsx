@@ -20,6 +20,8 @@ import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
 import { openStep } from "./openTimes";
+import { isPoster, isVideoFile } from "./videoMap";
+import { posterBytes } from "./videoPoster";
 
 /** A scene as the tiles need it: its id, name, and what makes its map
  *  change for a player (the squares served, or none). */
@@ -272,8 +274,18 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
         if (r.gone) return;
         const words = now.current.fs;
         try {
-          const st = await ft.state(s.id);
+          let st = await ft.state(s.id);
           if (!st.needed || st.ready) continue;
+          // A video map (item 9, "As built (a video map)"): its players are
+          // served its poster's tiles, a still frame this window makes once,
+          // beside the video, before it is cut as any picture.
+          if (!s.drawing && s.picture && isVideoFile(s.picture) && isPoster(st.picture) && !now.current.host.exists(st.picture)) {
+            const vp = now.current.host.videoPoster;
+            const bytes = vp ? await posterBytes(now.current.host.fileSrc(s.picture)) : null;
+            if (!vp || !bytes || !(await vp(s.picture, bytes))) throw new Error("the video's still frame could not be made");
+            st = await ft.state(s.id);
+            if (!st.needed || st.ready || st.hash === "") continue;
+          }
           // A drawn scene's drawing, made one picture here; else the
           // picture the server names.
           if (!s.drawing && !st.picture) continue;

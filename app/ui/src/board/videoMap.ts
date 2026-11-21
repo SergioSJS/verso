@@ -1,0 +1,73 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// A scene's map that is a video (ADR 0121 item 9, "As built (a video
+// map)"): the parts with no DOM. A video card plays muted, looping, inline,
+// and only while it is worth it: never with the window hidden, never off
+// the screen, and never moving under "reduce motion" (its first frame
+// instead). A player is served the video only where the scene hides
+// nothing; elsewhere the server serves her its poster's tiles — one still
+// frame, a picture beside the video that the game master's window makes
+// once (`crates/verso-core/src/video_map.rs` names it the same way).
+
+import { ext } from "../paths";
+
+/** The video files a map may be (as `video_map::VIDEO_EXTENSIONS`). */
+export const VIDEO = /^(mp4|m4v|webm|mov)$/;
+
+/** The poster's suffix (as `video_map::POSTER_SUFFIX`). */
+export const POSTER_SUFFIX = ".poster.jpg";
+
+/** The largest video the desktop reads whole into memory to play: its own
+ *  scheme answers no byte range, so the video is played from a copy in
+ *  memory (`[PROPOSED]` *chosen in the code*). */
+export const VIDEO_BLOB_MOST = 256 * 1024 * 1024;
+
+/** The poster's longest side, at most a fogged map's (`fog_tiles::SIDE_MOST`). */
+export const POSTER_SIDE_MOST = 8192;
+
+/** The poster's JPEG quality. */
+export const POSTER_QUALITY = 0.9;
+
+export function isVideoFile(path: string): boolean {
+  return VIDEO.test(ext(path));
+}
+
+/** The poster of the video at `video`: beside it, its name's stem and
+ *  {@link POSTER_SUFFIX} (`Mapas/caverna.mp4` → `Mapas/caverna.poster.jpg`). */
+export function posterOf(video: string): string {
+  const slash = video.lastIndexOf("/");
+  const dir = slash >= 0 ? video.slice(0, slash + 1) : "";
+  const name = slash >= 0 ? video.slice(slash + 1) : video;
+  const dot = name.lastIndexOf(".");
+  return `${dir}${dot > 0 ? name.slice(0, dot) : name}${POSTER_SUFFIX}`;
+}
+
+export function isPoster(path: string): boolean {
+  return path.toLowerCase().endsWith(POSTER_SUFFIX);
+}
+
+/** What decides whether a video plays now. */
+export type PlayWhen = { hidden: boolean; reduced: boolean; onScreen: boolean };
+
+/** Whether a video map plays: the window shown, motion not reduced, the
+ *  card on the screen. */
+export function plays(w: PlayWhen): boolean {
+  return !w.hidden && !w.reduced && w.onScreen;
+}
+
+/** Whether a source must be read whole before it plays: the desktop's own
+ *  scheme (macOS `verso://`, Windows and Linux `http://verso.localhost`),
+ *  which answers no byte range. A server's file route streams. */
+export function readWhole(src: string): boolean {
+  return /^verso:/i.test(src) || /^https?:\/\/verso\.localhost(\/|$)/i.test(src);
+}
+
+/** The size a poster is drawn at: the video's, its longest side at most
+ *  {@link POSTER_SIDE_MOST}; null when the video has no size yet. */
+export function posterSize(w: number, h: number): { w: number; h: number } | null {
+  if (!(w > 0) || !(h > 0)) return null;
+  const k = Math.min(1, POSTER_SIDE_MOST / Math.max(w, h));
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}

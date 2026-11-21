@@ -19,7 +19,7 @@ A **board** is a `.canvas` file — the same format as Obsidian's canvas — dra
 
 ## What you can do on a board
 
-- **Put things on it** with the **Insert** button, in the board's toolbar (where the picture is; on a phone, these items are in **⋯ › Board**, and the drawers open from the tabs on the edges — see [[29 - Verso on Phone and Tablet]]): *Picture or PDF from the computer…* (copied into the attachments folder — you can also drop or paste a picture onto the board), *Note or file of the folder…* (any note, picture or PDF — or drag a file from the tree onto the board), *Text card* (Markdown), *Web link…* (an address, which only opens with a click) and *Web page…* (the live page inside a card, from a site you allowed — see [[19 - Web Pages and HTML]]). In the same menu, *Loose arrows* makes new arrows not attach to cards — holding `⌘` while drawing does the same.
+- **Put things on it** with the **Insert** button, in the board's toolbar (where the picture is; on a phone, these items are in **⋯ › Board**, and the drawers open from the tabs on the edges — see [[29 - Verso on Phone and Tablet]]): *Picture or PDF from the computer…* (copied into the attachments folder — you can also drop or paste a picture onto the board), *Note or file of the folder…* (any note, picture or PDF — or drag a file from the tree onto the board), *Text card* (Markdown), *Web link…* (an address, which only opens with a click) and *Web page…* (the live page inside a card, from a site you allowed — see [[19 - Web Pages and HTML]]), and, for whoever runs the board's scenes, *Import Watabou map…* (below, under scenes). In the same menu, *Loose arrows* makes new arrows not attach to cards — holding `⌘` while drawing does the same.
 - **Pictures** show up as just the picture, with no frame or title; when selected, the **Open**, **Swap file…** and **Crop** buttons appear at the top right. **Crop** chooses the part of the picture the card shows, by dragging the corners — the picture's file does not change, and **Restore original** undoes it.
 - **Connect cards**: with Excalidraw's arrow tool, draw from one card's edge to another's. The arrow becomes a canvas edge, which Obsidian shows too.
 - **Draw freely**: shapes, freehand strokes, loose text and loose arrows are kept in the same file, under the `verso` key. Obsidian leaves that part intact when it edits the canvas.
@@ -54,6 +54,8 @@ A **scene** is a group of the board (a *frame*) with the map and a game **grid**
 The scene keeps **what it was aligned on**: the group's size, where the map picture lies inside it and which picture it is. If that changes from outside — the group resized, the picture replaced, or the map moved in Obsidian — the grid **goes and the scene says** *The grid needs aligning again*, instead of showing a crooked grid; the warning opens the aligner with **Follow the map** (takes the grid along with the map) and **Keep** (accepts it as it is). Moving the whole group moves everything together, and the grid stays right. When the map changes size inside the scene, what the players had explored in it is forgotten (it would no longer lie on the same picture).
 
 A map imported from Watabou arrives as a scene already: the dungeon's frame, or each floor's of a house, with the grid on the generator's cells; a village or a city, as a **No grid** scene. The grid also goes into the board's exported picture.
+
+To bring a Watabou map into a board you **already have** — a second dungeon beside the first, a town's map beside its dungeon —, open that board and use **Insert › Import Watabou map…**, or right-click an empty part of the board (on a phone, **⋯ › Board**). The note and the exported files go in a folder of their own, as with any import, but no new board is made: the map's scene (one per floor for a house) comes **to the right** of what the board holds, with its grid, walls, doors and map, never over anything, and with ids of its own, so two maps imported into one board never mix. Each scene arrives **covered with fog**: reveal what the players may see.
 
 ### The ruler
 
@@ -189,6 +191,18 @@ In a scene with **Token vision** darkness hides too, and **only a wall hides wha
 5. **A token's light** (a torch, a lantern): in the token's dialog, **Light it carries**, its bright and dim light, and **Flickers**; it goes with the token. **Darkvision**, in the **Vision** section of the same dialog: within that distance the token sees with no light. A player is never sent a token's light or darkvision.
 6. **You see as the player does**: **Fog mode** on shows the party's fog with the darkness; a token picked shows **exactly** what its player sees, lit or not. What a player saw by day and is dark now stays **explored** (dimmed): the map, never a token.
 
+### Animated maps: video and weather
+
+A scene can **move**: its map can be a **video** (a running river, torches on the walls, a misty swamp) and the scene can have **weather** — rain, snow or drifting mist.
+
+1. **A video as the map**: drag a video file of the folder onto the board, as you would a picture; it shows alone, with no frame, **muted and looping**. Pick it and **Make a scene**, as with a picture. Prefer **MP4 with H.264**, which plays everywhere; **WebM** plays on Windows and in browsers, on the Mac in recent versions, and on Linux only with GStreamer's decoders.
+2. **Light**: the video only plays while the window is shown and the map is on the screen; with the system's **Reduce motion** on, it stays still on its first frame.
+3. **Fog and vision on a video map**: a video cannot be cut into pieces as a picture can, so where the scene's fog or vision hides anything, a player **never receives the video** (nor the file's name). She sees a **still frame** of it, covered by the fog as any map is. That frame is made **once by the game master's window**, beside the video, named *name*.poster.jpg (*Cave.mp4* → *Cave.poster.jpg*); until then the scene shows covered to her. With no fog and no vision, she sees the video moving, as the game master does. The server decides.
+4. **Weather**: in the **Scene settings** (the scene chip's menu), **Weather** has the **Effect** — **None**, **Rain**, **Snow**, **Drifting mist** — and the **Intensity**: **Light**, **Medium** or **Strong**. It starts off. Everyone at the scene sees the weather (it is not secret), over the map and the tokens, under the grid and the fog; in a dark scene the darkness covers it as it covers the map, and a torch's light shows it.
+5. **Light too**: the weather only moves while the scene is on the screen and the window is shown; with **Reduce motion** or the window hidden only a **still tint** of its colour stays.
+
+> The flickering torch is **Lighting**, above; the weather does not change what anyone sees.
+
 ### Sound
 
 A scene has **its own sound** (a tavern, wind, a dripping crypt) and can have **sound sources** put on the map (a waterfall, a forge). Whoever runs the table (the game master, the co-game-master; in a folder of this computer, the owner) chooses the **Sound** mode (key **O**). Each window hears the sound **of the scene it is in**, the one in the middle of its view: two players in different scenes hear different sounds. The table's music still plays for everyone over it.
@@ -220,7 +234,7 @@ A **whole** scene is copied as anything on the board is: select its frame and us
 
 1. Its grid stays aligned on **the copy's map**, with no *align again*; its walls, doors, tokens and **fog** come with it, pointed at it; the original's fog does not change.
 2. Its **teleports** get new points: a pair copied whole still leads each to the other, and a point whose pair stayed in the other scene is unlinked, said in a line (*1 teleport unlinked: the other end stayed in the other scene*); link it again with **Teleport**.
-3. Pasted, it lands **at the pointer**, where you paste, even over another frame; duplicated (**⌘D**), it goes **beside** the original. This is how two maps imported from Watabou are joined in one board: copy one's scene, paste it into the other, and link the stairs.
+3. Pasted, it lands **at the pointer**, where you paste, even over another frame; duplicated (**⌘D**), it goes **beside** the original. So two maps imported from Watabou into separate boards can be joined: copy one's scene, paste it into the other, and link the stairs (or import the second straight into the first's board, above).
 4. A scene that arrives without its fog (copied from another app, or cut) arrives **covered whole** and says so: reveal what the players may see. So does a painted scene copied **in Obsidian** — pasted into another board, cut and pasted, or with no map: for the players it stays covered whole until you paint it, and a scene whose map is no longer on the board stays covered until you align it again. The **game master's picture** of a scene with a players' picture (Watabou's two) never goes to the players, in any copy. A fog stroke alone is not pasted. A map pasted into another scene offers **Use as this scene's map**.
 
 ### Where everyone is, and Call
