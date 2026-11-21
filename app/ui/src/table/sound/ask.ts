@@ -37,6 +37,14 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
     cancelButton.className = "ghost";
     cancelButton.textContent = st.cancel;
     let done = false;
+    // A click counts only once a press began in the dialog (or from the
+    // keyboard, whose click has no count): a finger's tap that opened it
+    // (a sound source put on a phone's board) ends in a click the browser
+    // sends after the dialog is up, under the same finger, which chose the
+    // item that happened to lie there.
+    let pressed = false;
+    box.addEventListener("pointerdown", () => (pressed = true), true);
+    const ours = (e: MouseEvent): boolean => e.detail === 0 || pressed;
     const finish = (v: T) => {
       if (done) return;
       done = true;
@@ -45,7 +53,9 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
       if (back?.isConnected) back.focus();
       resolve(v);
     };
-    cancelButton.addEventListener("click", () => finish(cancel));
+    cancelButton.addEventListener("click", (e) => {
+      if (ours(e)) finish(cancel);
+    });
     if (!list) {
       actions.append(cancelButton);
       buttons.push(cancelButton);
@@ -65,7 +75,9 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
       b.className = c.primary ? "save" : list ? "ghost table-sound-pick-item" : "ghost";
       b.textContent = c.label;
       if (c.desc) b.title = c.desc;
-      b.addEventListener("click", () => finish(c.value));
+      b.addEventListener("click", (e) => {
+        if (ours(e)) finish(c.value);
+      });
       buttons.push(b);
       if (list) {
         const li = document.createElement("li");
