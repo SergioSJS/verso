@@ -112,7 +112,14 @@ function inCanvas(page, selector, points) {
 /** Only the points clear of the board's floating bars and their shadows. */
 async function clear(page, pts, toPage, area) {
   const on = await Promise.all(pts.map((p) => toPage(p.x, p.y)));
-  const keep = on.map((q) => q.x > area.x + 24 && q.x < area.x + area.width - 24 && q.y > area.y + 100 && q.y < area.y + area.height - 80);
+  // Nor under the rail and its sub-rail, wherever the board's height puts
+  // them (the header row's, since one tab draws no tab bar, 2026-11-20):
+  // their boxes and shadows (16 px round) are left out.
+  const bare = await page.evaluate((qs) => {
+    const bars = [...document.querySelectorAll('[data-testid="board-rail"], [data-testid="board-rail-sub"]')].map((e) => e.getBoundingClientRect());
+    return qs.map((q) => !bars.some((r) => q.x > r.left - 16 && q.x < r.right + 16 && q.y > r.top - 16 && q.y < r.bottom + 16));
+  }, on);
+  const keep = on.map((q, i) => bare[i] && q.x > area.x + 24 && q.x < area.x + area.width - 24 && q.y > area.y + 100 && q.y < area.y + area.height - 80);
   return { pts: pts.filter((_, i) => keep[i]), onPage: on.filter((_, i) => keep[i]) };
 }
 
