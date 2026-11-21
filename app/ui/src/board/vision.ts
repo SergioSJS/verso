@@ -108,9 +108,11 @@ export function fieldNumber(s: string): number | null | "bad" {
 }
 
 /** Whether the window may tell the game master a scene is heavy for sight:
- *  unlimited sight over many walls (decided 2026-11-17: allowed, a note). */
+ *  unlimited sight over many walls (decided 2026-11-17: allowed, a note) —
+ *  every token's by day, whatever its range (the maintainer, 2026-11-21);
+ *  a range of 0 sees nothing. */
 export const HEAVY_WALLS = 1000;
-export const heavy = (walls: number, range: number | null): boolean => range === null && walls >= HEAVY_WALLS;
+export const heavy = (walls: number, range: number | null): boolean => range !== 0 && walls >= HEAVY_WALLS;
 
 /** A ghost as the window draws it: its box relative to the scene's corner,
  *  and its frozen public face. */
