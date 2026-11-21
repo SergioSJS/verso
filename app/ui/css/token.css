@@ -179,3 +179,23 @@
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .board-token-gone { bottom: 5.5rem; }
 }
+/* A token's auras (auraLayer.tsx; ADR 0121, built 2026-11-21): a disc on
+   the cards' plane, under every token and over the maps, its colour from
+   the record (a fill and a ring, set inline). It takes no pointer. */
+.board-token-aura { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: none; }
+/* Targets (targetMarks.tsx; ADR 0124's T): each person's mark, a small ring
+   with a dot in that person's colour along the token's top edge (mine with
+   a thicker ring), and a dashed ring round a token I target. Not colour
+   alone: the ring's shape and the dashed ring say "target"; the marks are
+   named for a screen reader. */
+.board-token-target { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: none; border: 2px solid var(--seal); color: var(--seal); background: var(--paper); box-shadow: 0 0 0 1px var(--paper); }
+.board-token-target::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: currentColor; }
+.board-token-target.is-mine { border-width: 2.5px; }
+.board-token-targeted { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: none; border: 2px dashed var(--seal); }
+.board-token-target-more { position: absolute; pointer-events: none; font-size: 10px; line-height: 12px; padding: 0 3px; border-radius: 6px; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--ink-3); }
+/* The auras' dialog: five colours as round buttons, the chosen one framed. */
+.board-aura-colors { display: flex; gap: .4rem; flex-wrap: wrap; }
+.board-aura-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--ink-3); cursor: pointer; padding: 0; }
+.board-aura-swatch.is-on { box-shadow: 0 0 0 2px var(--ink); }
+.board-aura-swatch:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+@media (pointer: coarse) { .board-aura-swatch { width: 44px; height: 44px; } }

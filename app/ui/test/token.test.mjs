@@ -70,9 +70,10 @@ describe("A token's data", () => {
     assert.deepEqual([...tk.HELD_KEYS].sort(), [...held].sort());
     for (const k of held) assert.ok(!listOf("PUBLIC_TOKEN_KEYS").includes(k), `${k} both served and held`);
     // A token with every setting the board writes: each key classed.
-    let t = { size: 2, name: "Vulto", image: "a.png", bar: true, state: "hurt", rest: { hp: { current: 3 }, vision: { range: 6 }, party: true } };
+    let t = { size: 2, name: "Vulto", image: "a.png", bar: true, state: "hurt", rest: { hp: { current: 3 }, vision: { range: 6 }, party: true, auras: [{ radius: 1, color: "#2f9e44", seen: "all" }] } };
     t = tk.withBarChoice(t, { main: "mana", second: "sanidade" });
-    const classed = new Set([...listOf("PUBLIC_TOKEN_KEYS"), ...held]);
+    // The auras: served per viewer through their own allowlist (token_aura.rs).
+    const classed = new Set([...listOf("PUBLIC_TOKEN_KEYS"), ...held, ...listOf("JUDGED_TOKEN_KEYS")]);
     for (const k of Object.keys(tk.tokenData(t))) assert.ok(classed.has(k), `verso.token.${k} is not classed by the core`);
   });
 

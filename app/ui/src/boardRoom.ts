@@ -26,6 +26,7 @@ import type { BoardPane, BoardPerson as Person, BoardRoomLink } from "./board/ty
 import { type Bring, bringOf } from "./board/play";
 import { PING, type Ping, pingOf } from "./board/ping";
 import { type Ruler, rulerOf } from "./board/ruler";
+import { targetsOf } from "./board/targets";
 import { canvasOf, changedElements, entryKey, Layouts, mergeScene, outrankedKeys, parseKey, type Rank, rankOf, resolve, sameSubstance, sendable, unsent } from "./board/roomModel";
 import { nodeData } from "./board/model";
 import { isToken } from "./board/token";
@@ -134,6 +135,12 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     return typeof st?.user?.name === "string" ? st.user.name : "";
   }
 
+  /** This person's colour, as the room was told it. */
+  get color(): string {
+    const st = this.awareness.getLocalState() as { user?: { color?: unknown } } | null;
+    return typeof st?.user?.color === "string" ? st.user.color : "";
+  }
+
   /** Whether this window is in a shadow of the room: a player's, made by the
    *  server of what their account sees (ADR 0113 H). A card of a file they do
    *  not see is a locked marker in it, and the room refuses a change to one:
@@ -165,6 +172,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.pushTimer = undefined;
     this.canvasTimer = undefined;
     this.bind();
+    // The presence is a new one: this window's targets told again.
+    if (this.targetIds.length > 0) this.awareness.setLocalStateField("targets", [...this.targetIds]);
     const room = this.resolved();
     // What the person did while the state came in: kept, never undone, and
     // judged by the room as any change.
@@ -805,13 +814,21 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.awareness.setLocalStateField("selected", [...ids]);
   }
 
+  /** This window's targets (ADR 0124's T), for the others; none: put down.
+   *  Kept, and told again once the room's state is new (`reborn`). */
+  targets(ids: readonly string[]): void {
+    this.targetIds = [...ids];
+    this.awareness.setLocalStateField("targets", ids.length > 0 ? [...ids] : null);
+  }
+  private targetIds: string[] = [];
+
   /** The others on the board, as Excalidraw draws them: their pointer,
    *  their selection, their name and colour. */
   people(): Map<string, Person> {
     const out = new Map<string, Person>();
     for (const [id, state] of this.awareness.getStates()) {
       if (id === this.doc.clientID) continue;
-      const s = state as { user?: { name?: string; color?: string; colorLight?: string }; pointer?: Person["pointer"]; button?: "up" | "down"; selected?: string[]; ruler?: unknown; bring?: unknown; ping?: unknown };
+      const s = state as { user?: { name?: string; color?: string; colorLight?: string }; pointer?: Person["pointer"]; button?: "up" | "down"; selected?: string[]; ruler?: unknown; bring?: unknown; ping?: unknown; targets?: unknown };
       const name = s.user?.name;
       if (!name) continue;
       const stroke = s.user?.color ?? "#b5651d";
@@ -824,6 +841,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       if (bring) person.bring = bring;
       const ping = pingOf(s.ping);
       if (ping) person.ping = ping;
+      const targets = targetsOf(s.targets);
+      if (targets && targets.length > 0) person.targets = targets;
       if (Array.isArray(s.selected)) person.selectedElementIds = Object.fromEntries(s.selected.filter((x) => typeof x === "string").map((x) => [x, true] as const));
       out.set(String(id), person);
     }

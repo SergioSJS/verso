@@ -25,6 +25,7 @@ import { PictureView } from "./pictureView";
 import { faceSide, faceStyle } from "./tokenFaceBox";
 import { hearHeld, heldTokens } from "./tokenSelection";
 import { BoardPlates, mayLift, TokenMarks } from "./tokenPlate";
+import { TokenAuras, before } from "./auraLayer";
 import { type Sees } from "./seeingAs";
 
 /** A card of a picture in the folder: drawn as the picture alone, with no
@@ -788,7 +789,8 @@ export function CardLayer({
     <div className={`board-cards${active ? " has-active" : ""}`} ref={layer}>
       <div className="board-cards-plane" ref={plane}>
         {under?.(view, overlays)}
-        {stacked.map((e) => {
+        {/* The tokens' auras, under every token and over the maps (auraLayer.tsx). */}
+        {before(stacked.length - tokens.length, <TokenAuras key="board-auras" tokens={tokens} scrollX={view.scrollX} scrollY={view.scrollY} z={z} />, stacked.map((e) => {
           const node = nodeData(e);
           if (!node) return null;
           // The card fills the shape up to the inner edge of its stroke: the
@@ -906,7 +908,7 @@ export function CardLayer({
               </div>
             </div>
           );
-        })}
+        }))}
         <BoardPlates tokens={plates} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} tick={tick} />
       </div>
     </div>

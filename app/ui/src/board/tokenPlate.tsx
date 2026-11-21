@@ -16,6 +16,7 @@ import { type CanvasNode, type El } from "./model";
 import { barShown, plateShown } from "./playHit";
 import { type Sees, seenBy } from "./seeingAs";
 import { useTokenFace } from "./tokenCard";
+import { TargetMarks } from "./targetMarks";
 import { type BoardHost } from "./types";
 
 type One = { id: string; node: CanvasNode; label: string; shared: boolean; selected: boolean; x: number; y: number; side: number };
@@ -69,8 +70,8 @@ export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { token
   );
 }
 
-/** The marks of the tokens the viewer may see (`mayLift`) — their plates
- *  and the selected ones' square boxes — in a layer of their own over the
+/** The marks of the tokens the viewer may see (`mayLift`) — their plates,
+ *  the selected ones' square boxes and who targets them — in a layer of their own over the
  *  scene's canvas: the fog's veil and the game master's shade outside a
  *  token's sight are drawn there, over the cards, and cut a plate at the
  *  fog's edge in two ("na 1", "uais 28/28") and dimmed the selected one's
@@ -132,7 +133,7 @@ export function TokenMarks({ tokens, scrollX, scrollY, z, host, tick, plane }: {
   }, [tokens, stack]);
   if (tokens.length === 0) return null;
   return (
-    <div className="board-cards board-token-marks" aria-hidden="true" data-testid="board-token-marks">
+    <div className="board-cards board-token-marks" data-testid="board-token-marks">
       <div className="board-cards-plane" ref={own}>
         {tokens.flatMap(({ e, selected }) => {
           if (!selected) return [];
@@ -140,9 +141,11 @@ export function TokenMarks({ tokens, scrollX, scrollY, z, host, tick, plane }: {
           const h = e.height * z;
           // Outside the cell when the token is small on the screen (token.css `--box-o`).
           const o = Math.max(0, Math.min(2.5, (16 - Math.min(w, h)) / 2));
-          return [<span key={`box:${e.id}`} className="board-token-box" data-token-box={e.id} style={{ left: (e.x + scrollX) * z - o, top: (e.y + scrollY) * z - o, width: w + 2 * o, height: h + 2 * o }} />];
+          return [<span key={`box:${e.id}`} className="board-token-box" aria-hidden="true" data-token-box={e.id} style={{ left: (e.x + scrollX) * z - o, top: (e.y + scrollY) * z - o, width: w + 2 * o, height: h + 2 * o }} />];
         })}
         <BoardPlates tokens={tokens} scrollX={scrollX} scrollY={scrollY} z={z} host={host} tick={tick} />
+        {/* Who targets them (ADR 0124's T): each mark named for a screen reader. */}
+        <TargetMarks tokens={tokens} scrollX={scrollX} scrollY={scrollY} z={z} host={host} />
       </div>
     </div>
   );

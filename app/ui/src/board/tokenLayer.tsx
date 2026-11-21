@@ -40,6 +40,9 @@ import { visionStrings } from "./visionStrings";
 import { wallsOf } from "./walls";
 import { playScenes } from "./play";
 import { callHereFor } from "./useWhere";
+import { AuraDialog } from "./auraDialog";
+import { aurasOf, withAuras } from "./auras";
+import { auraStrings } from "./auraStrings";
 
 /** A token's icon: a circle with a head. */
 const TOKEN_ICON = "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M8 4.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M4.5 12.5c.8-1.8 2-2.5 3.5-2.5s2.7.7 3.5 2.5";
@@ -102,6 +105,9 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   const [open, setOpen] = useState<string | null>(null);
   // The token maker (item 19), over the token's dialog, which keeps what was typed in it.
   const [making, setMaking] = useState<string | null>(null);
+  // A token's auras' dialog (from its ⋯), the game master's.
+  const [auraOpen, setAuraOpen] = useState<string | null>(null);
+  const as = useMemo(() => auraStrings(host.lang), [host.lang]);
   const ms = useMemo(() => makerStrings(host.lang), [host.lang]);
   // The coarse states this window read of its tokens' notes, and the first
   // read of each: only a change after it is written (opening the board
@@ -256,6 +262,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         fogged={extra.fogged}
         onSize={(n) => write(id, { ...token, size: n }, true)}
         onSettings={() => setOpen(id)}
+        onAuras={master ? () => setAuraOpen(id) : null}
+        targetId={id}
         onMaker={node.type === "file" && host.tokens?.maker ? () => setMaking(id) : null}
         onInitiative={host.tokens?.initiative ? () => void host.tokens?.initiative?.add(id).then((ok) => host.status(ok ? ts.initiativeAdded(name) : ts.initiativeNot)) : null}
         onSummon={master && host.where?.runs() ? callHereFor(host, playScenes(elements, host.lang, host.strings), el, note, master) : null}
@@ -413,9 +421,29 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       {maker}
       </>
     ) : null;
+  const auraEl = auraOpen ? elements.find((e) => e.id === auraOpen && !e.isDeleted) : undefined;
+  const auraToken = auraEl ? tokenOf(nodeData(auraEl)) : null;
+  const auraName = auraOpen ? labels.own.get(auraOpen) || ts.hiddenToken : "";
+  const auraDialog =
+    auraOpen && auraEl && auraToken ? (
+      <AuraDialog
+        key={`auras-${auraOpen}`}
+        as={as}
+        lang={host.lang}
+        name={auraName}
+        auras={aurasOf(auraToken)}
+        grid={visionPlace(elements, { x: auraEl.x + auraEl.width / 2, y: auraEl.y + auraEl.height / 2 }, host.lang).grid}
+        onClose={() => setAuraOpen(null)}
+        onApply={(list) => {
+          setAuraOpen(null);
+          write(auraOpen, withAuras(auraToken, list), false);
+          host.status(as.saved(auraName));
+        }}
+      />
+    ) : null;
   // No ring drawn round a selected token: its own ring is its selection
   // (token.css `.board-token.is-selected`; the maintainer's shots of
   // 2026-11-19, a stack of four rings round one token).
-  const shown = tokenPanel || dialog || maker || asker.dialog || gone;
-  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null || (hud !== undefined && selToken !== null), panelFor, ask: master ? asker.ask : null };
+  const shown = tokenPanel || dialog || maker || asker.dialog || gone || auraDialog;
+  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{auraDialog}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null || (hud !== undefined && selToken !== null), panelFor, ask: master ? asker.ask : null };
 }

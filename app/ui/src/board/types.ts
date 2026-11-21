@@ -26,6 +26,9 @@ export type BoardPerson = {
   bring?: Bring;
   /** A ping (ADR 0124): a point in a scene, shown a moment. */
   ping?: Ping;
+  /** The tokens this person targets (ADR 0124's T): only those the server
+   *  serves this viewer. */
+  targets?: string[];
   selectedElementIds?: Record<string, true>;
   id: string;
 };
@@ -87,6 +90,12 @@ export type BoardRoomLink = {
    *  moment, never written; the server tells a player only one on a scene
    *  she sees. */
   ping?: (scene: string, at: [number, number]) => void;
+  /** This window's targets (ADR 0124's T), for the others: a presence,
+   *  never written; the server tells a player only those on tokens she is
+   *  served. */
+  targets?: (ids: readonly string[]) => void;
+  /** This person's colour in the room (her marks are drawn in it). */
+  readonly color?: string;
   /** The others on the board now. */
   people: () => Map<string, BoardPerson>;
   /** `cb` is called when the others on the board change; the way to stop. */

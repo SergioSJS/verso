@@ -22,7 +22,9 @@
 // - Anything else pans; the wheel and two fingers are the board's
 //   (boardNav.ts, through `data-board-tool`). A press held still is a ping
 //   (`ping.ts`); the game master's Shift + hold is "Trazer todos aqui".
-// - Esc lets go of the drag, then the HUD, then the selection; never the mode.
+// - Esc lets go of the drag, then the HUD, then the selection, then this
+//   person's targets; never the mode. T over a token targets it (ADR 0124's
+//   T, `railLayer.tsx`'s keys, `targets.ts`).
 //
 // What is served does not change: this layer reads what the board holds.
 
@@ -66,6 +68,9 @@ type Props = {
   /** Where the pointer is, for the others on the board (Excalidraw's own
    *  pointer, which takes no pointer here, told it before). */
   pointer?: ((x: number, y: number, down: boolean) => void) | undefined;
+  /** Esc with nothing else to let go: this person's targets (ADR 0124's
+   *  T); whether there were any. */
+  letGoTargets?: (() => boolean) | undefined;
 };
 
 type Grab = {
@@ -333,6 +338,11 @@ export function TokensMode(p: Props): JSX.Element {
         e.preventDefault();
         e.stopPropagation();
         p.select(null);
+        return;
+      }
+      if (p.letGoTargets?.()) {
+        e.preventDefault();
+        e.stopPropagation();
       }
       return;
     }

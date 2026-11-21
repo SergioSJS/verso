@@ -8,12 +8,13 @@
 // board (Prepare) and in Play: small round icon buttons standing round the
 // token, never over it, its centre left free to drag it. On its left the
 // game master's Esconder / Mostrar and the sheet (Ficha); on its right ⋯,
-// a small menu with Ajustes, Imagem, Tamanho − / +, Iniciativa and, last
+// a small menu with Ajustes, Imagem, Auras, Tamanho − / +, Iniciativa and, last
 // and asked first, Tirar do board; its hit points a small pill above it
 // (− value +), named by its tracker (the one the game master chose in
 // Ajustes, 2026-11-18). In Jogar the game master's ⋯ also holds "Mover
 // livre" (moveFree.ts), its state shown. A player is shown only what she
-// may do: her sheet, and her hit points when she edits the note. Where the ring does not fit, one slim
+// may do: her sheet, and her hit points when she edits the note. Everyone's
+// right column ends with Alvo, their target on it (ADR 0124's T). Where the ring does not fit, one slim
 // strip at the pane's foot (panelPlace.ts). Its place follows the view
 // without drawing React again (`applyHud`, called by the board's `watch`
 // and by Play's camera). A click on a button leaves the keyboard focus
@@ -31,6 +32,7 @@ import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
 import { type BoardHost } from "./types";
 import { Ico, VttButton } from "./vttUi";
+import { TargetButton } from "./targetMarks";
 import { whereStrings } from "../play/whereStrings";
 
 export type TokenPanelProps = {
@@ -73,6 +75,11 @@ export type TokenPanelProps = {
   panelRef?: Ref<HTMLElement> | undefined;
   /** Place the HUD now (after it drew: a pill that came, a menu opened). */
   place?: (() => void) | undefined;
+  /** The token's id, for this person's target on it (ADR 0124's T): its
+   *  button on the HUD's right. Absent: none (the player window). */
+  targetId?: string | undefined;
+  /** The game master's "Auras…" in the ⋯ (ADR 0121, built 2026-11-21). */
+  onAuras?: (() => void) | null;
 };
 
 /** A bar of hit points, by its key (the sheet's own label may be in
@@ -220,7 +227,7 @@ const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
 
 type Menu = "closed" | "open" | "ask";
 
-export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, free = false, aside, onClose, className, panelRef, place }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, free = false, aside, onClose, className, panelRef, place, targetId, onAuras = null }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const ws = whereStrings(host.lang);
   const seen = note !== null && host.exists(note);
@@ -275,7 +282,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
   }, [menu]);
-  const focusMore = (): void => moreBtn.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  const focusMore = (): void => moreBtn.current?.querySelector<HTMLElement>('[data-testid="board-token-panel-menu"]')?.focus({ preventScroll: true });
   const closeMenu = (): void => {
     const inside = menuBox.current?.contains(document.activeElement) === true;
     setMenu("closed");
@@ -369,12 +376,14 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
           )}
         </div>
       )}
-      {master && (
+      {(master || targetId !== undefined) && (
         <div className="board-token-hud-col" data-hud="right" ref={moreBtn}>
+          {master && (
           <button type="button" className={`vtt-btn is-compact ${btnCls}`} aria-label={ps.more} title={ps.more} aria-haspopup="menu" aria-expanded={menu !== "closed"} onClick={(e) => openMenu(e.detail === 0)} data-testid="board-token-panel-menu">
             <Ico name="more" />
           </button>
-          {menu !== "closed" && (
+          )}
+          {master && menu !== "closed" && (
             <div className="vtt-menu board-token-hud-menu" role="menu" aria-label={ps.more} ref={menuBox} onKeyDown={menuKey} data-testid="board-token-panel-menu-list">
               <p className="vtt-menu-note board-token-hud-name" role="presentation">
                 {name}
@@ -417,6 +426,12 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
                       <Ico name="plus" />
                     </button>
                   </div>
+                  {onAuras && (
+                    <button type="button" role="menuitem" className="vtt-menu-item" title={ps.aurasTitle} onClick={() => run(onAuras)} data-testid="board-token-panel-auras">
+                      <Ico d="M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13" />
+                      <span>{ps.auras}</span>
+                    </button>
+                  )}
                   {onInitiative && (
                     <button type="button" role="menuitem" className="vtt-menu-item" title={ts.addInitiativeTitle} onClick={() => run(onInitiative)} data-testid="board-token-panel-initiative">
                       <Ico name="list" />
@@ -460,6 +475,8 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
               )}
             </div>
           )}
+          {/* Everyone's target on it, after the ⋯ (whose menu opens from the column's top). */}
+          {targetId !== undefined && <TargetButton host={host} id={targetId} name={name} className={btnCls} />}
         </div>
       )}
       {onClose && <VttButton icon="close" label={ps.close} compact onClick={onClose} className="board-token-hud-close" testId="board-token-panel-close" />}

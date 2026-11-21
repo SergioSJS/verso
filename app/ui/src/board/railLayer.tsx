@@ -19,7 +19,9 @@
 //   tools (R8, `railNotes.ts`) pin, make, place and hide notes. Som opens
 //   the scene's sound and its sources' editor (`soundLayer.tsx`, R9).
 //
-// The keys (`railModel.ts`): T X M P N J G, Alt + the letter in Desenho; K
+// The keys (`railModel.ts`): T X M P N J G, Alt + the letter in Desenho
+// (in Tokens mode T marks the token under the pointer as a target, Shift + T
+// adds it, `targets.ts`); K
 // pings where the pointer is (Shift + K: "Trazer todos aqui"); outside
 // Desenho, Delete, Backspace, ⌘X and Excalidraw's tool letters reach
 // nothing. Esc never changes the mode. A mode change is said politely.
@@ -50,6 +52,11 @@ import { ICO } from "./tools";
 import { type BoardHost } from "./types";
 import { type Moves } from "./useMoves";
 import { type NotesActs, noteOf } from "./railNotes";
+import { hitToken } from "./playHit";
+import { labelsOf, tokensOf } from "./token";
+import { myTargets, retarget, targetForKey } from "./targets";
+import { setTargets } from "./targetMarks";
+import { targetStrings } from "./targetStrings";
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -394,6 +401,32 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   };
   const selectedToken = d.selected && !d.selected.isDeleted && d.mv.movable(d.selected) ? d.selected : undefined;
 
+  // T (ADR 0124's T, built 2026-11-21): the token under the pointer, else
+  // the one selected (the keyboard's way), toggles this person's target on
+  // it; none lets go of them all. Said politely.
+  const tgs = targetStrings(host.lang);
+  const target = (add: boolean): void => {
+    const at = point.current;
+    const z = d.live.current?.zoom ?? 1;
+    const toks = tokensOf(d.elements).map((t) => ({ id: t.el.id, ...(d.mv.placed.get(t.el.id) ?? t.el), width: t.el.width, height: t.el.height }));
+    const sel = d.selected && toks.some((t) => t.id === d.selected?.id) ? d.selected.id : null;
+    const id = at ? hitToken(toks, at.x, at.y, z, false) : sel;
+    const mine = myTargets.get(host.name());
+    if (!id) {
+      if (mine.length > 0) setSaid(tgs.cleared);
+      return setTargets(host, []);
+    }
+    const name = labelsOf(d.elements).own.get(id) ?? "";
+    setTargets(host, retarget(mine, id, add));
+    setSaid(mine.includes(id) ? tgs.saidOff(name) : tgs.said(name));
+  };
+  const letGoTargets = (): boolean => {
+    if (myTargets.get(host.name()).length === 0) return false;
+    setTargets(host, []);
+    setSaid(tgs.cleared);
+    return true;
+  };
+
   const select = (id: string | null): void => {
     api.current?.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
   };
@@ -407,8 +440,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       }
     : null;
   // The keys, before Excalidraw's (it listens on the document).
-  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat });
-  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat };
+  const keysRef = useRef({ mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat, target });
+  keysRef.current = { mode, modes, pingAt, choose, selectedToken, master, pauseNow, mine: d.mine?.run, sheet: d.sheet, seat, target };
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -440,6 +473,13 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       if (k.pauseNow && spaceTapped(e) && pauseForKey(e, k.mode)) {
         stop();
         k.pauseNow();
+        return;
+      }
+      // T in Tokens mode: a target (elsewhere it chooses Tokens).
+      const tk = targetForKey(e, k.mode);
+      if (tk) {
+        stop();
+        k.target(tk === "add");
         return;
       }
       const m = modeForKey(e, k.mode, k.modes);
@@ -499,6 +539,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       open={kind === "pan" ? () => undefined : open}
       ping={pingAt}
       pointer={host.room ? (x, y, down) => host.room?.pointer(x, y, "pointer", down ? "down" : "up") : undefined}
+      letGoTargets={kind === "tokens" ? letGoTargets : undefined}
     />
   );
   if (d.tv && scenes.length > 0 && !d.hidden) {
