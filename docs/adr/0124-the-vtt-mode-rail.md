@@ -1068,7 +1068,11 @@ schema change (the state is in memory, 0116 item 8).
   - heard within the reach, the gain `volume · (1 − d / r)`, **halved by
     each wall between that stops sight and by each shut door** (the table's
     state, else the file's) — muffled, never cut; a `move` or `light` wall
-    does not muffle; rounded to hundredths, below 0.01 not heard;
+    does not muffle; rounded to hundredths, below 0.01 not heard. The
+    gain falls with the distance, so a player who moves her token hears
+    how far a source is, and a few places of it could tell where: the
+    distance is audible by design, never the place in an answer
+    (`[PROPOSED]`, Fable 2026-11-21 server M2: said, not coarsened);
   - **the server is the judge**: `table_hear(board, scene)` (`table_hear.rs`)
     reads the room's elements now, her own tokens in the scene (those whose
     note she moves) as listeners, and answers each file **she sees** with

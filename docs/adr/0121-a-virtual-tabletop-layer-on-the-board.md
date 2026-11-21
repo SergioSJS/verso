@@ -3244,7 +3244,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    the player is served a **still frame** through the masked tiles of T11b,
    unchanged: `table_fog_tiles` names the poster as the picture to cut
    (`table_fog_tiles.rs`, `scene_of`), a picture file **beside the video,
-   `<name>.poster.jpg`** (`Mapas/caverna.mp4` → `Mapas/caverna.poster.jpg`;
+   `<name>.poster.jpg`**, its video's whole name (`Mapas/caverna.mp4` →
+   `Mapas/caverna.mp4.poster.jpg`, so `caverna.webm` has its own; Fable
+   2026-11-21 board-ui M12; a poster made before by the stem,
+   `Mapas/caverna.poster.jpg`, is still read when the new one is not
+   there and withheld with it, no file renamed;
    `video_map::poster_of`, its TypeScript twin `videoMap.ts`), **JPEG at
    0.9** (every web view encodes it; the longest side at most 8,192 pixels).
    **The game master's window makes it** when the server says the players
@@ -3891,7 +3895,12 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     - **Light sources**: a light carried by a token (`verso.token.light`:
       bright and dim radius in units, angle, colour) or placed in the scene
       (`verso.scene.lights`, relative to the scene); walls whose `blocks`
-      include `light` stop it (item 7).
+      include `light` stop it (item 7). A light carried by a token withheld
+      from every player (secret, or under the painted fog of a scene with
+      no vision) lights nothing a player is served — no square of her
+      sight, no glow, no bright core — the game master's window still
+      draws it: `[PROPOSED]` *chosen in the fix* (Fable 2026-11-21 server
+      B1), as its glow's core, centred on the token, gave its place away.
     - **Darkness and time of day**: per scene a light level the game master
       sets (`verso.scene.light`: daylight, dim, dark, or a time of day).
     - **Darkvision and other senses**: per token a range within which
