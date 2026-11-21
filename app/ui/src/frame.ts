@@ -82,7 +82,10 @@ function clearCorner(bars: HTMLElement[], side: "l" | "r", corner: number, ROW: 
     if (!bar.checkVisibility({ visibilityProperty: true })) continue;
     const reach = side === "l" ? corner - r.left : r.right - (width - corner);
     if (reach <= 0) continue;
-    if (r.height <= r.width * 1.5 && reach < r.width) {
+    // The ribbon as a drawer's wrapping row (up to 1100 px) goes down: a
+    // spacer would only send its icons to a second line, still in the corner.
+    const row = bar.classList.contains("ribbon") && getComputedStyle(bar).flexDirection === "row";
+    if (!row && r.height <= r.width * 1.5 && reach < r.width) {
       // As much as its own padding on that side does not cover already.
       const style = getComputedStyle(bar);
       // A first (or last) child drawn past the padding by a negative margin

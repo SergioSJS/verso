@@ -32,7 +32,7 @@ import { CARD_COMMAND } from "./board/command";
 import { wheelSense } from "./board/boardNav";
 import "./statblock/bestiaryHost";
 import { changedOutside, flushed, remoteContentChanged, whenNotRenaming } from "./changes";
-import { arrowResize, dragResize, drawer, lesson, narrow, paintExpanded, paintToggles, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
+import { arrowResize, dragResize, drawer, lesson, narrow, paintExpanded, paintToggles, placeRibbon, rightDivider, sideDivider, toggleRight, toggleRightButton, toggleSide, toggleSideButton } from "./chrome";
 import { ask } from "./dialog";
 import { dialogUp } from "./dialogs/a11y";
 import { BugDialog } from "./dialogs/bug";
@@ -408,8 +408,11 @@ narrow.addEventListener("change", () => {
 });
 drawer.addEventListener("change", () => {
   document.body.classList.remove("side-open");
+  placeRibbon();
   paintToggles();
 });
+narrow.addEventListener("change", placeRibbon);
+placeRibbon();
 // While a drawer is open on a phone, the page beside it is covered by a
 // clear veil (css/base.css): a tap on it closes the drawer (the handler
 // below) without also pressing what is under it, and a sideways finger on

@@ -62,6 +62,17 @@ export const narrow = window.matchMedia(PHONE_MEDIA);
 /** A window whose file list is a drawer: a phone's, or one up to 1100 px
  *  wide (screen/phone.ts). */
 export const drawer = window.matchMedia(DRAWER_MEDIA);
+/** Up to 1100 px, off a phone, the ribbon is the drawer's first row
+ *  (2026-11-20): inside the side bar, so its icons wrap with the drawer's
+ *  width; back before it, its own column, on a wider window. A phone has
+ *  no ribbon (its bottom bar and the drawer's foot). */
+export function placeRibbon(): void {
+  const side = document.querySelector("aside.side");
+  if (!side) return;
+  if (drawer.matches && !narrow.matches) {
+    if (ui.ribbon.parentElement !== side) side.prepend(ui.ribbon);
+  } else if (ui.ribbon.parentElement === side) side.before(ui.ribbon);
+}
 export function toggleSide(): void {
   if (drawer.matches) {
     document.body.classList.toggle("side-open");
