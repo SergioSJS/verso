@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Reader, phone and live line, smaller fixes** (the real-app test of 2026-11-21): one who only sees the board no longer reads *Pen: off* when she clicks the pen she is using, and her first quick stroke is saved; on a phone a board with a scene shows one undo button, not two, and **Change file…** is not offered on a token that is not yours to change; *live, with …* keeps the game master's name while he changes what you see, instead of dropping it for a few seconds.
 - **Quieter cursors on the board:** another person's cursor shows its name while it moves and the name fades after two seconds still; your own cursor from another device or window is no longer drawn beside yours.
 - **Scene sound in fewer steps:** choosing a sound in **Scene sound** keeps its panel open with **Play** ready for the keyboard, and *playing* is said only once the sound is actually heard — a broken file says it cannot be played, never *playing* first.
 - **Target marks that read:** a target's mark is bigger and carries the initial of whoever marked it, and the colours people are given (marks, cursors, the table's list) are now eight clearly different hues.

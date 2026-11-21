@@ -265,7 +265,8 @@ export type TopRightProps = {
   openNode: (node: El, preview: boolean) => void;
   ends: { from: string; to: string } | null;
   promote: () => Promise<void>;
-  relink: (e: El, n: CanvasNode) => Promise<void>;
+  /** Absent where this person may not change the card's file. */
+  relink?: ((e: El, n: CanvasNode) => Promise<void>) | undefined;
   query: string;
   setQuery: (v: string) => void;
   searchBox: RefObject<HTMLInputElement | null>;
@@ -354,7 +355,7 @@ export function TopRightTools({
       {(openable || ends || file || cropPicture || pageToggle || maps) && <div className="App-toolbar__divider" />}
       <span className="board-ex-context">
       {openable && <ToolButton label={s.open} title={s.openTitle} onClick={() => selectedNode && openNode(selectedNode, false)} icon={ICO.open} testId="board-tool-open" />}
-      {file && <ToolButton label={s.swap} title={s.swapTitle} onClick={() => selectedNode && selectedData && void relink(selectedNode, selectedData)} icon={ICO.swap} testId="board-tool-swap" />}
+      {file && relink && <ToolButton label={s.swap} title={s.swapTitle} onClick={() => selectedNode && selectedData && void relink(selectedNode, selectedData)} icon={ICO.swap} testId="board-tool-swap" />}
       {pageToggle && <ToolButton label={pageToggle.on ? s.showLink : s.showPage} title={pageToggle.on ? s.showLinkTitle : s.showPageTitle} onClick={pageToggle.run} icon={pageToggle.on ? ICO.link : ICO.page} testId="board-tool-page-toggle" />}
       {cropPicture && <ToolButton label={s.crop} title={s.cropTitle} onClick={cropPicture} icon={ICO.crop} testId="board-tool-crop" />}
       {maps}

@@ -199,7 +199,7 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
   );
 }
 
-export type SubTool = { id: string; label: string; title: string; run: () => void; pressed?: boolean | undefined; disabled?: boolean | undefined; icon?: IconName; d?: string; testId: string };
+export type SubTool = { id: string; label: string; title: string; run: () => void; pressed?: boolean | undefined; disabled?: boolean | undefined; icon?: IconName; d?: string; testId: string; /** One of a choice (a radio's part), never a switch: its name said, never "off". */ choice?: boolean };
 
 /** The sub-rail of a mode with no editor of its own (`subRail.tsx`): its
  *  tools as icons beside the rail; none, no sub-rail. Its hint line, and a
@@ -211,7 +211,7 @@ export function SubColumn({ rs, lang, mode, tools, note, hint }: { rs: RailStrin
       {tools.length > 0 && (
         <SubRail label={rs.sub(mode)} {...LOOK[mode]} lang={lang}>
           {tools.map((t) => (
-            <SubBtn key={t.id} id={t.id} label={t.label} title={t.title} icon={t.icon} d={t.d} pressed={t.pressed} toggle={t.pressed !== undefined} disabled={t.disabled} run={t.run} testId={t.testId} />
+            <SubBtn key={t.id} id={t.id} label={t.label} title={t.title} icon={t.icon} d={t.d} pressed={t.pressed} toggle={t.pressed !== undefined && !t.choice} disabled={t.disabled} run={t.run} testId={t.testId} />
           ))}
         </SubRail>
       )}

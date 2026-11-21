@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Leitora, celular e linha ao vivo, correções menores** (o teste no app real de 2026-11-21): quem só vê o board não lê mais *Caneta: desligado* ao clicar na caneta que está usando, e o primeiro traço rápido dela é salvo; no celular um board com cena mostra um botão de desfazer, não dois, e **Trocar arquivo…** não é oferecido num token que não é seu para trocar; *ao vivo, com …* mantém o nome do mestre enquanto ele muda o que você vê, em vez de tirá-lo por alguns segundos.
 - **Cursores mais discretos no board:** o cursor de outra pessoa mostra o nome enquanto se move, e o nome some depois de dois segundos parado; o seu próprio cursor vindo de outro aparelho ou janela não é mais desenhado ao lado do seu.
 - **Som da cena em menos passos:** escolher um som em **Som da cena** mantém o painel aberto com **Tocar** pronto para o teclado, e *tocando* só é dito quando o som de fato toca — um arquivo quebrado diz que não pode ser tocado, nunca *tocando* antes.
 - **Marcas de alvo legíveis:** a marca de um alvo está maior e traz a inicial de quem marcou, e as cores das pessoas (marcas, cursores, a lista da mesa) agora são oito tons bem diferentes.

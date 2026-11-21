@@ -663,6 +663,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
     ...readerWords[t.id],
     run: () => pickReaderTool(t.id),
     pressed: readerTool === t.id,
+    // A choice of three, never a switch: a click on the pen in use keeps it
+    // and says its name, never "Caneta: desligado" (M4 of 2026-11-21).
+    choice: true,
     ...(t.id === "pen" ? { icon: "edit" as const } : t.id === "marker" ? { icon: "highlight" as const } : { d: ERASER }),
     testId: `board-rail-reader-${t.id}`,
   }));

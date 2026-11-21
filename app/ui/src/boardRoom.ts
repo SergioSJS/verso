@@ -390,7 +390,12 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   }
   annotateIn(open: readonly { id: string; box: Box }[] | null): void {
     this.open_ = !this.writable && this.reader && open ? open : [];
+    const early = this.early;
+    this.early = null;
+    if (early && this.open_.length > 0) this.scene(early.scene, early.background, true);
   }
+  /** A reader's change made before her scenes were known (`scene`). */
+  private early: { scene: readonly El[]; user: boolean; background: string } | null = null;
   /** The scenes this window, which only sees the board, places areas in
    *  (ADR 0121 item 3): every scene of the board. */
   private areas_: readonly { id: string; box: Box }[] = [];
@@ -405,6 +410,13 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // Out of the room for good (closed, left): the board is drawn again.
     // One who only sees the board says only a person's edit, and only where
     // she may annotate (ADR 0121 T10c).
+    // One who only sees the board, her scenes not known yet (they come a
+    // moment after the mode): her first stroke is kept and goes once they
+    // are (`annotateIn`), never lost (M4 of the real-app test of 2026-11-21).
+    if (!this.writable && user && this.open && this.reader && this.open_.length === 0 && this.areas_.length === 0) {
+      this.early = { scene, user: true, background };
+      return;
+    }
     if (!(this.writable || ((this.open_.length > 0 || this.areas_.length > 0) && user)) || !this.open) return;
     this.dragging = dragging ?? null;
     if (user) this.edited = true;

@@ -91,3 +91,26 @@ test("the scene sound's pop-out stays after choosing, Tocar next; tocando only o
   assert.match(amb, /started: \(\) => \{\n\s+blocked = false;\n\s+settleStart\(true\);/);
   assert.match(amb, /settleStart\(false\);/);
 });
+
+test("the phone: one undo on a board with a scene; no Trocar arquivo where the card is not hers to change (real-app 2026-11-21 M13)", () => {
+  const css = readFileSync(new URL("../css/boardphone.css", import.meta.url), "utf8");
+  assert.match(css, /html:has\(\.leaf\.board-face:not\(\[hidden\]\) \.board-table-bar\) \.phone-head \.phone-hist \{ display: none; \}/);
+  const view = readFileSync(new URL("../src/board/view.tsx", import.meta.url), "utf8");
+  assert.match(view, /relink=\{mayRelink\(selectedData\) \? relink : undefined\}/);
+  assert.match(view, /if \(readOnly \|\| asReader !== null \|\| host\.room\?\.reader === true\) return false;/);
+});
+
+test("a reader's pen: a choice, never 'Caneta: desligado'; her first stroke kept until her scenes are known (real-app 2026-11-21 M4)", () => {
+  const rail = readFileSync(new URL("../src/board/modeRail.tsx", import.meta.url), "utf8");
+  assert.match(rail, /toggle=\{t\.pressed !== undefined && !t\.choice\}/);
+  assert.match(readFileSync(new URL("../src/board/railLayer.tsx", import.meta.url), "utf8"), /pressed: readerTool === t\.id,[\s\S]{0,200}choice: true,/);
+  const room = readFileSync(new URL("../src/boardRoom.ts", import.meta.url), "utf8");
+  assert.match(room, /this\.early = \{ scene, user: true, background \};/);
+  assert.match(room, /if \(early && this\.open_\.length > 0\) this\.scene\(early\.scene, early\.background, true\);/);
+});
+
+test("a name gone a moment from the room is still named a little (real-app 2026-11-21 M14)", () => {
+  const c = readFileSync(new URL("../src/collab.ts", import.meta.url), "utf8");
+  assert.match(c, /const PRESENCE_GRACE_MS = 5000;/);
+  assert.match(c, /if \(now - at < PRESENCE_GRACE_MS\) \{\n\s+names\.add\(n\);/);
+});
