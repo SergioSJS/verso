@@ -9,11 +9,11 @@
 // history; the server serves each viewer only those she sees.
 
 import { type JSX, useEffect, useRef, useState } from "react";
-import { AURA_COLORS, AURAS_MOST, type Aura, NEW_AURA, RADIUS_MOST, SEENS, type AuraSeen } from "./auras";
+import { AURA_COLORS, AURAS_MOST, type Aura, NEW_AURA, SEENS, type AuraSeen, radiusOf } from "./auras";
 import { type AuraStrings } from "./auraStrings";
 import { distanceText } from "./ruler";
 import { type Grid } from "./scene";
-import { fieldNumber } from "./vision";
+import { roveTo } from "./railModel";
 import { VttButton } from "./vttUi";
 
 export function AuraDialog({ as, lang, name, auras, grid, onApply, onClose }: { as: AuraStrings; lang: string; name: string; auras: readonly Aura[]; grid: Grid | null; onApply: (list: Aura[]) => void; onClose: () => void }): JSX.Element {
@@ -34,8 +34,21 @@ export function AuraDialog({ as, lang, name, auras, grid, onApply, onClose }: { 
   };
   const radius = (i: number, s: string): void => {
     setTexts((t) => t.map((x, j) => (j === i ? s : x)));
-    const n = fieldNumber(s);
-    if (typeof n === "number" && n > 0) change(i, { radius: Math.min(RADIUS_MOST, n) });
+    const n = radiusOf(s);
+    if (n !== null) change(i, { radius: n });
+  };
+  // A radius that does not read is said on its field and keeps Aplicar
+  // off: never the old value written while the field shows another (M8).
+  const bad = (i: number): boolean => radiusOf(texts[i] ?? "") === null;
+  const anyBad = list.some((_, i) => bad(i));
+  // The colours are one radio group: one tab stop, the arrows choose (M8).
+  const colourKey = (i: number, k: number, key: string): void => {
+    const to = roveTo(k, key === "ArrowLeft" ? "ArrowUp" : key === "ArrowRight" ? "ArrowDown" : key, AURA_COLORS.length);
+    if (to === null) return;
+    const c = AURA_COLORS[to];
+    if (!c) return;
+    change(i, { color: c });
+    box.current?.querySelector<HTMLElement>(`[data-testid="board-aura-color-${i}-${to}"]`)?.focus();
   };
   return (
     <div
@@ -57,14 +70,46 @@ export function AuraDialog({ as, lang, name, auras, grid, onApply, onClose }: { 
             <legend>{as.aura(i + 1)}</legend>
             <label className="board-scene-field" htmlFor={`aura-radius-${i}`}>
               <span>{as.radius}</span>
-              <input id={`aura-radius-${i}`} type="text" inputMode="decimal" value={texts[i] ?? ""} onChange={(e) => radius(i, e.target.value)} aria-describedby={grid ? `aura-radius-${i}-is` : undefined} data-testid={`board-aura-radius-${i}`} />
-              {grid && grid.distance > 0 && <small id={`aura-radius-${i}-is`}>{as.radiusIs(distanceText(grid, a.radius * grid.distance, lang))}</small>}
+              <input
+                id={`aura-radius-${i}`}
+                type="text"
+                inputMode="decimal"
+                value={texts[i] ?? ""}
+                onChange={(e) => radius(i, e.target.value)}
+                aria-invalid={bad(i) || undefined}
+                aria-describedby={bad(i) ? `aura-radius-${i}-bad` : grid && grid.distance > 0 ? `aura-radius-${i}-is` : undefined}
+                data-testid={`board-aura-radius-${i}`}
+              />
+              {bad(i) ? (
+                <small id={`aura-radius-${i}-bad`} className="board-field-bad" data-testid={`board-aura-radius-bad-${i}`}>
+                  {as.radiusBad}
+                </small>
+              ) : (
+                grid && grid.distance > 0 && <small id={`aura-radius-${i}-is`}>{as.radiusIs(distanceText(grid, a.radius * grid.distance, lang))}</small>
+              )}
             </label>
             <div className="board-scene-field">
               <span id={`aura-color-${i}`}>{as.color}</span>
               <div className="board-aura-colors" role="radiogroup" aria-labelledby={`aura-color-${i}`}>
                 {AURA_COLORS.map((c, k) => (
-                  <button key={c} type="button" role="radio" aria-checked={a.color === c} aria-label={as.colorName[k] ?? c} title={as.colorName[k] ?? c} className={`board-aura-swatch${a.color === c ? " is-on" : ""}`} style={{ background: c }} onClick={() => change(i, { color: c })} data-testid={`board-aura-color-${i}-${k}`} />
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={a.color === c}
+                    tabIndex={a.color === c || (k === 0 && !(AURA_COLORS as readonly string[]).includes(a.color)) ? 0 : -1}
+                    aria-label={as.colorName[k] ?? c}
+                    title={as.colorName[k] ?? c}
+                    className={`board-aura-swatch${a.color === c ? " is-on" : ""}`}
+                    style={{ background: c }}
+                    onClick={() => change(i, { color: c })}
+                    onKeyDown={(e) => {
+                      if (!/^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key)) return;
+                      e.preventDefault();
+                      colourKey(i, k, e.key);
+                    }}
+                    data-testid={`board-aura-color-${i}-${k}`}
+                  />
                 ))}
               </div>
             </div>
@@ -92,7 +137,7 @@ export function AuraDialog({ as, lang, name, auras, grid, onApply, onClose }: { 
         <div className="board-token-dialog-actions is-foot">
           <span className="board-export-gap" />
           <VttButton icon="close" label={as.cancel} onClick={onClose} testId="board-aura-cancel" />
-          <VttButton icon="check" label={as.apply} primary onClick={() => onApply(list)} testId="board-aura-apply" />
+          <VttButton icon="check" label={as.apply} primary disabled={anyBad} onClick={() => !anyBad && onApply(list)} testId="board-aura-apply" />
         </div>
       </div>
     </div>

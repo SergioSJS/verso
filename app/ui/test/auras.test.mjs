@@ -101,3 +101,21 @@ describe("the words", () => {
     assert.equal(pt.title("Goblin"), "Auras de Goblin");
   });
 });
+
+describe("the dialog's radius and colours (Fable 2026-11-21 board-ui M8)", () => {
+  test("a radius that does not read is null: the field says so and Aplicar waits", () => {
+    assert.equal(a.radiusOf("2"), 2);
+    assert.equal(a.radiusOf(" 1,5 "), 1.5);
+    assert.equal(a.radiusOf("999"), a.RADIUS_MOST);
+    for (const bad of ["", "0", "-1", "abc", "2 m"]) assert.equal(a.radiusOf(bad), null, JSON.stringify(bad));
+    assert.ok(auraStrings("pt-BR").radiusBad && auraStrings("en").radiusBad);
+  });
+  test("the dialog marks the field, keeps Aplicar off, names only what is drawn, and the colours are one tab stop", () => {
+    const src = readFileSync(new URL("../src/board/auraDialog.tsx", import.meta.url), "utf8");
+    assert.match(src, /aria-invalid=\{bad\(i\) \|\| undefined\}/);
+    assert.match(src, /disabled=\{anyBad\}/);
+    assert.match(src, /grid && grid\.distance > 0 \? `aura-radius-\$\{i\}-is`/, "described by the line only when it is drawn");
+    assert.match(src, /tabIndex=\{a\.color === c/, "a roving tab stop");
+    assert.match(src, /colourKey\(i, k, e\.key\)/, "the arrows choose");
+  });
+});

@@ -66,10 +66,21 @@ test("the game master's Auras: up to two, radius, colour and who sees it, writte
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAttribute("aria-label", "Auras de Heroína");
   await page.getByTestId("board-aura-add").click();
+  // A radius that does not read is said and keeps Aplicar off (Fable 2026-11-21 board-ui M8).
+  await page.getByTestId("board-aura-radius-0").fill("abc");
+  await expect(page.getByTestId("board-aura-radius-0")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByTestId("board-aura-radius-bad-0")).toBeVisible();
+  await expect(page.getByTestId("board-aura-apply")).toBeDisabled();
   await page.getByTestId("board-aura-radius-0").fill("2");
   // Said in the scene's units: 2 cells of 1.5 m.
   await expect(dialog).toContainText(`= 3 ${GRID.unit}`);
   await page.getByTestId("board-aura-color-0-1").click();
+  await expect(page.getByTestId("board-aura-color-0-1")).toHaveAttribute("aria-checked", "true");
+  // The colours are one radio group: the arrows choose.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("board-aura-color-0-2")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("board-aura-color-0-2")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
   await expect(page.getByTestId("board-aura-color-0-1")).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("board-aura-seen-0").selectOption("owner");
   await page.getByTestId("board-aura-add").click();

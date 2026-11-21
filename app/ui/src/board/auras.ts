@@ -24,6 +24,14 @@ export const AURA_KEY = "auras";
 export const AURAS_MOST = 2;
 /** The largest radius, in cells (the core's `RADIUS_MOST`). */
 export const RADIUS_MOST = 60;
+
+/** A radius as typed in the auras' dialog: a number above 0 (a comma for
+ *  the point too), at most `RADIUS_MOST`; null when it does not read — the
+ *  field says so and Aplicar waits (Fable 2026-11-21 board-ui M8). */
+export function radiusOf(text: string): number | null {
+  const n = Number(text.trim().replace(",", "."));
+  return text.trim() !== "" && Number.isFinite(n) && n > 0 ? Math.min(RADIUS_MOST, n) : null;
+}
 export const SEENS: readonly AuraSeen[] = ["all", "owner", "gm"];
 /** The colours offered (the areas' first, a light blue, a gold). */
 export const AURA_COLORS = ["#2f9e44", "#1971c2", "#e8590c", "#9c36b5", "#f2c94c"] as const;

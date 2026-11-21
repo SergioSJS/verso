@@ -21,6 +21,9 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-scene-field { display: flex; flex-direction: column; gap: .2rem; min-width: 0; flex: 1; }
 .board-scene-field > span { color: var(--ink-2); }
 .board-scene-field small, .board-scene-hint { color: var(--ink-3); font-size: .78rem; }
+/* A field that does not read (the auras' radius, a darkvision): said under it. */
+.board-scene-field small.board-field-bad { color: var(--seal); }
+.board-scene-field input[aria-invalid="true"] { border-color: var(--seal); }
 .board-scene-field input, .board-scene-field select { min-height: 2rem; padding: .2rem .4rem; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; max-width: 100%; }
 .board-scene-pair { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
 .board-scene-check { display: flex; align-items: center; gap: .45rem; min-height: 2rem; }
