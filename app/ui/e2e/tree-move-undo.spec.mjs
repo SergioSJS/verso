@@ -179,6 +179,8 @@ test.describe("a note put on a scene from outside", () => {
 
   test("chosen in Insert's picker, the view's middle on a scene: asked too", async ({ app, page }) => {
     await openBoard(app, [SCENE]);
+    // A board with a scene opens in Tokens; Insert is in Desenho's toolbar (the rail always on, ADR 0124 R7).
+    await app.railMode("draw");
     await page.getByTestId("board-tool-insert").click();
     await page.getByTestId("board-tool-file").click();
     const field = page.getByRole("combobox", { name: "Abrir…" });
