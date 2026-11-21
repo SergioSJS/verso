@@ -37,6 +37,7 @@ import { isToken } from "./token";
 import { moveStrings } from "./moveStrings";
 import { importVerb } from "./importPlace";
 import { pasteAt } from "./pasteAt";
+import { prettyKeys } from "../keyNames";
 import { moveFree } from "./moveFree";
 import { type PlayScene, rectOf } from "./play";
 import { bringAt } from "./ping";
@@ -570,7 +571,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const emptyItems = (at: { x: number; y: number }, client: { x: number; y: number }): EmptyItem[] => {
     const out: EmptyItem[] = [];
     if (importer) out.push({ id: "import", label: importer.label, title: importer.title, run: importer.run });
-    out.push({ id: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client).then((ok) => ok || host.status(rs.emptyPasteKeys)) });
+    out.push({ id: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client).then((ok) => ok || host.status(rs.emptyPasteKeys(prettyKeys("Mod-v")))) });
     if (sceneAt(scenes, at)) out.push({ id: "ping", label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });
     return out;
   };
