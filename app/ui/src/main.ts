@@ -193,6 +193,11 @@ el("keys-new").textContent = t.keysNew;
   // The keys are known once the module has run (DEFAULT_KEYS is below).
   queueMicrotask(() => (b.title = `${t.commands} (${prettyKeys(keyOf("palette"))})`));
 }
+// The status bar is one line (2026-11-20): a message cut by its width keeps
+// its whole words in the status's tip.
+new MutationObserver(() => requestAnimationFrame(() => {
+  if (ui.status.scrollWidth > ui.status.clientWidth + 1) ui.status.title = ui.status.textContent ?? "";
+})).observe(ui.status, { childList: true, characterData: true, subtree: true });
 document.querySelector(".status-keys")?.addEventListener("click", (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-cmd]");
   if (!b || ui.search.disabled) return;
