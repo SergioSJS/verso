@@ -67,3 +67,31 @@ export async function posterBytes(src: string): Promise<Uint8Array | null> {
     source.done();
   }
 }
+
+/** The video's still frame as a picture (JPEG): what the grid's aligner
+ *  reads of a video map (M6 of the real-app test of 2026-11-21: it said
+ *  the picture could not be read). */
+export async function frameBlob(src: string): Promise<Blob | null> {
+  const bytes = await posterBytes(src);
+  return bytes ? new Blob([bytes as BlobPart], { type: "image/jpeg" }) : null;
+}
+
+/** A video's own size, read from its metadata alone; null when it gives
+ *  none in time. */
+export function videoSize(src: string): Promise<{ w: number; h: number } | null> {
+  return new Promise((resolve) => {
+    const v = document.createElement("video");
+    v.muted = true;
+    v.preload = "metadata";
+    const done = (r: { w: number; h: number } | null): void => {
+      window.clearTimeout(t);
+      v.removeAttribute("src");
+      v.load();
+      resolve(r);
+    };
+    const t = window.setTimeout(() => done(null), WAIT_MS);
+    v.addEventListener("loadedmetadata", () => done(v.videoWidth > 0 && v.videoHeight > 0 ? { w: v.videoWidth, h: v.videoHeight } : null), { once: true });
+    v.addEventListener("error", () => done(null), { once: true });
+    v.src = src;
+  });
+}

@@ -222,7 +222,7 @@ export function InsertMenu({ s, addFile, addText, addLink, addPage, takeFiles, l
       <input
         ref={picker}
         type="file"
-        accept="image/*,application/pdf"
+        accept="image/*,application/pdf,video/mp4,video/webm,video/quicktime,.m4v,.mov"
         multiple
         hidden
         data-testid="board-image-picker"

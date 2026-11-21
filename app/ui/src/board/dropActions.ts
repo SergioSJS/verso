@@ -23,6 +23,8 @@ import { asNewToken, sceneAtPoint } from "./tokenPlace";
 import { tokenStrings } from "./tokenStrings";
 import { type CanvasNode, type El, newNode } from "./model";
 import { ext, IMAGE } from "../paths";
+import { isVideoFile } from "./videoMap";
+import { videoSize } from "./videoPoster";
 import { audioTarget } from "../audio/state";
 import { BoardHost } from "./types";
 import { randomId } from "./util";
@@ -63,11 +65,17 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
   // A picture comes in at its own proportions, its longer side as long as
   // a new card's: a box of another shape would show the paper round it.
   const pictureSize = async (path: string): Promise<[number, number] | null> => {
-    if (!IMAGE.test(ext(path))) return null;
     const boxed = (w: number, h: number): [number, number] => {
       const k = 400 / Math.max(w, h);
       return [Math.max(40, Math.round(w * k)), Math.max(40, Math.round(h * k))];
     };
+    // A video too, at its own proportions (M6 of the real-app test of
+    // 2026-11-21: a 1400 × 980 video came in a square card).
+    if (isVideoFile(path)) {
+      const v = await videoSize(host.fileSrc(path));
+      return v ? boxed(v.w, v.h) : null;
+    }
+    if (!IMAGE.test(ext(path))) return null;
     // A large picture is never loaded whole to be measured: the core reads
     // its size from the file (ADR 0090 item 4).
     const told = host.maps ? await host.maps.open(path).catch(() => null) : null;
@@ -175,7 +183,8 @@ export function dropActions({ api, host, center, add, byId, pin, stair, touched,
     st.busy++;
     try {
       for (const f of files) {
-        if (!IMAGE.test(ext(f.name)) && ext(f.name) !== "pdf" && !audioTarget(f.name)) {
+        // A video too, a scene's map (M5 of the real-app test of 2026-11-21).
+        if (!IMAGE.test(ext(f.name)) && ext(f.name) !== "pdf" && !audioTarget(f.name) && !isVideoFile(f.name)) {
           host.status(s.imagesAsFiles);
           continue;
         }
