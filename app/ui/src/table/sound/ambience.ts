@@ -316,10 +316,14 @@ function changed(): void {
     loading ??= import("./player").then(({ Player }) => {
       player = new Player({
         blocked: () => void (blocked = true),
-        started: () => void (blocked = false),
+        started: () => {
+          blocked = false;
+          settleStart(true);
+        },
         failed: () => {
           const now = ambienceHere();
           if (now) cannotPlayHere(now);
+          settleStart(false);
         },
         length: (ms) => {
           const now = ambienceHere();
@@ -436,6 +440,35 @@ export function installAmbience(): void {
 }
 
 /** For the tests and the harness: the elements that play here. */
+/** Who waits for this window's scene sound to start or fail (UX 9 and M9
+ *  of the real-app test of 2026-11-21: "tocando" was said before a broken
+ *  file failed). */
+let startWaiters: ((ok: boolean | null) => void)[] = [];
+function settleStart(ok: boolean): void {
+  const w = startWaiters;
+  startWaiters = [];
+  for (const f of w) f(ok);
+}
+
+/** Whether this window's scene sound starts (true), fails (false), or
+ *  neither within `ms` (null: this window does not hear that scene, say). */
+export function whenAmbienceStarts(ms: number): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const f = (ok: boolean | null): void => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(t);
+      resolve(ok);
+    };
+    const t = window.setTimeout(() => {
+      startWaiters = startWaiters.filter((x) => x !== f);
+      f(null);
+    }, ms);
+    startWaiters.push(f);
+  });
+}
+
 export function ambienceElements(): { ambience: HTMLAudioElement | null; loops: HTMLAudioElement[] } {
   return { ambience: player?.el ?? null, loops: [...loops.values()].map((l) => l.el) };
 }

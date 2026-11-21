@@ -1286,3 +1286,10 @@ of what was already decided; the maintainer decides.
   hue (two browns and an olive looked alike), each with a white letter at
   4.5:1 or more and at least 3:1 on the light paper (`collab.ts`
   `presenceColor`; the cursors and the table's roster use the same).
+- **Scene sound in fewer steps** (UX 9, M9) `[PROPOSED]`: *Som da cena*'s
+  pop-out stays open while *Escolher som…* asks (a dialog it opened is not
+  "elsewhere"), and after a choice the focus is on **Tocar**; the status
+  says *tocando* only once the sound starts in this window (`ambience.ts`
+  `whenAmbienceStarts`), never before a broken file fails (its failure is
+  said instead); a window that does not hear that scene is told after 4 s,
+  as before. An ambience that plays once says *toca uma vez* in its name.

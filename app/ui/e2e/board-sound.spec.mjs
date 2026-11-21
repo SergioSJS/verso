@@ -138,8 +138,11 @@ for (const size of [null, { width: 390, height: 844 }])
         await page.getByTestId("board-sound-file").click();
         await pick(page, "vento");
         await expect.poll(async () => (await scene(app)).sound?.src).toBe("Sons/vento.wav");
+        // The pop-out stays after the choice, Tocar next for the keys (UX 9
+        // of the real-app test of 2026-11-21).
+        await expect(pop).toBeVisible();
+        await expect(page.getByTestId("board-sound-play")).toBeFocused();
         // Tocar: the window's ambience element plays it (solo: this window's own).
-        if (!(await pop.isVisible())) await head.click();
         await page.getByTestId("board-sound-play").click();
         await expect.poll(() => page.evaluate(() => document.querySelector("audio.table-ambience-audio")?.dataset.path ?? null)).toBe("Sons/vento.wav");
         await expect(page.getByTestId("board-sound-play")).toHaveAttribute("aria-pressed", "true");

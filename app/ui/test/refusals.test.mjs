@@ -80,3 +80,14 @@ test("the empty board's right click in Tokens mode offers Watabou, Colar and Mar
   const tm = readFileSync(new URL("../src/board/tokensMode.tsx", import.meta.url), "utf8");
   assert.match(tm, /const items = p\.emptyItems\?\.\(at, \{ x: e\.clientX, y: e\.clientY \}\) \?\? \[\];/);
 });
+
+test("the scene sound's pop-out stays after choosing, Tocar next; tocando only once it starts (real-app 2026-11-21 UX 9, M9)", () => {
+  const sub = readFileSync(new URL("../src/board/subRail.tsx", import.meta.url), "utf8");
+  assert.match(sub, /closest\?\.\("\.confirm, \[role='dialog'\], \[role='alertdialog'\]"\)\) return;/);
+  const layer = readFileSync(new URL("../src/board/soundLayer.tsx", import.meta.url), "utf8");
+  assert.match(layer, /querySelector<HTMLElement>\('\[data-testid="board-sound-play"\]'\)\?\.focus\(\)/);
+  assert.match(layer, /const ok = await starts;\n\s+if \(ok !== false\) say\(ss\.said\(target\.name, true\)\);/);
+  const amb = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+  assert.match(amb, /started: \(\) => \{\n\s+blocked = false;\n\s+settleStart\(true\);/);
+  assert.match(amb, /settleStart\(false\);/);
+});

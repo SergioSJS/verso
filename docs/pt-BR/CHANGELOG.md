@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Som da cena em menos passos:** escolher um som em **Som da cena** mantém o painel aberto com **Tocar** pronto para o teclado, e *tocando* só é dito quando o som de fato toca — um arquivo quebrado diz que não pode ser tocado, nunca *tocando* antes.
 - **Marcas de alvo legíveis:** a marca de um alvo está maior e traz a inicial de quem marcou, e as cores das pessoas (marcas, cursores, a lista da mesa) agora são oito tons bem diferentes.
 - **Um clique direito no board vazio no modo Tokens** (o modo da própria mesa) agora abre um menu pequeno para quem roda as cenas: **Importar mapa do Watabou…**, **Colar** (onde você clicou) e, dentro de uma cena, **Marcar ponto**. Antes não fazia nada, e a importação do Watabou só estava no menu do Desenho.
 - **O board recebe as teclas:** a jogadora chegando no board, uma cena escolhida no chip e o fechar da primeira ajuda põem o teclado no board, então o primeiro **T** ou seta funciona sem clique; a moldura de foco dele é uma linha fina e neutra em vez de uma moldura vermelha grossa que parecia erro.
