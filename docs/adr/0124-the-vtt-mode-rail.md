@@ -882,6 +882,28 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     Ana's stroke and Ana's text card refused and the room unchanged, her
     own moved, deleted and back with her as author, Ana changing hers);
     `test/annotations.test.mjs` (the refusal's line).
+    *As built (her own after a reload, 2026-11-21, the maintainer's
+    recommended option)*: her window knew her strokes only from what it
+    put itself, so after a reload her eraser took none of her older ones.
+    Now her **read-only shadow is told which annotations are hers**: a fact
+    of the shadow's own, `mine` (`collab_players_facts.rs` `mine_told`),
+    the ids, one a line, of the elements her sight shows whose stamped
+    author is her account — made per shadow when it is made and each time
+    it follows the room, never in the room's facts, never told to one who
+    edits the board (T10c leaves any player's annotation hers to change).
+    Never another's id, never an account, never the author key: no
+    element she is served carries whose it is. Her window's eraser takes
+    what it put or what `mine` names (`boardRoom.ts` `hers`); the server
+    still judges (`NOT_HER_OWN`). No schema change, no contract change
+    (a shadow's fact): **deploy the server first** (an older server tells
+    no `mine`; her window then keeps the old behaviour). Leak canary,
+    seen failing with the fact off: `tests_board_annotations_free.rs`
+    (`one_who_only_sees_the_board_is_told_her_own_annotations_and_never_
+    whose_another_is`: empty, then `r1` live, `r1` and `r2` after a
+    reload, never Ana's `a1`/`a2` nor the game master's; no account and no
+    `"by":` in any frame she receives; her older stroke deleted after the
+    reload taken). `e2e-server/board-annotations.spec.mjs` erases her
+    own after a reload (written, not run on the Mac).
     Tests: `e2e/board-annotations.spec.mjs` (desktop and 390 × 844, the
     painted tools, her pen's stroke in the room),
     `e2e-server/board-annotations.spec.mjs` (against a real server: her

@@ -356,15 +356,23 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   /** What one who only sees the board put from this window: her own
    *  strokes, the ones her eraser takes. */
   private made = new Set<string>();
+  /** Whether `id` is an annotation of hers: put from this window, or one
+   *  her shadow says is hers (`mine`, the ids the server stamped with her
+   *  account, ADR 0124 fork 3: after a reload too; never another's). */
+  private hers(id: string): boolean {
+    if (this.made.has(id)) return true;
+    const told = this.meta.get("mine");
+    return typeof told === "string" && told.split("\n").includes(id);
+  }
   /** Whether one who only sees the board sends her change of `e`: an
    *  annotation where she may annotate, or a token's move (the room judges
    *  both: whose token, the walls, the pause, the switch). */
   private sends(e: El, was: El | undefined): boolean {
     // Her eraser takes only her own strokes (a reader's Desenho, ADR 0124
-    // fork 3, 2026-11-20): an annotation she did not put from this window
-    // is not deleted from it, and takes the room's version again.
+    // fork 3, 2026-11-20 and 2026-11-21): an annotation not hers is not
+    // deleted from this window, and takes the room's version again.
     // (Asked with no `was` too: whether the board's deletion is its own.)
-    if (e.isDeleted && (!was || !was.isDeleted) && !isToken(nodeData(e)) && !this.made.has(e.id)) return false;
+    if (e.isDeleted && (!was || !was.isDeleted) && !isToken(nodeData(e)) && !this.hers(e.id)) return false;
     return (this.open_.length > 0 && (isToken(nodeData(e)) || readerSends(e, was, this.open_))) || readerSendsArea(e, was, this.areas_);
   }
   annotateIn(open: readonly { id: string; box: Box }[] | null): void {

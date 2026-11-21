@@ -25,7 +25,7 @@ use crate::collab_board::tests::put;
 use crate::tests_board_annotations::{
     attempt, author, drawn, gm_heard, note_card, pause, said, staged, stroke, switch,
 };
-use crate::tests_board_players::{Copy, access, join, send};
+use crate::tests_board_players::{Copy, access, hear, join, send};
 
 /// What Bia, who only sees the board, is never told: whose anything is,
 /// the secret block of Ana's text card.
@@ -312,5 +312,63 @@ fn the_players_annotations_are_free_among_the_tables_players_and_the_game_master
         })
         .await;
         assert_eq!(said(&got), PAUSED, "{got}");
+    });
+}
+
+/// ADR 0124 fork 3 as built (the maintainer, 2026-11-21): her window knows
+/// her own annotations after a reload too — her read-only shadow is told
+/// the ids of the ones the server stamped with her account (`mine`), and
+/// nothing of anyone else's: never another's id there, never an account nor
+/// the author key in any frame she receives (the leak canary of `join`,
+/// `send` and `hear`). One who edits the board is told no such fact (T10c:
+/// any player's annotation is hers to change).
+#[test]
+fn one_who_only_sees_the_board_is_told_her_own_annotations_and_never_whose_another_is() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
+        access(&m, &[(&ana_id, Level::Edit), (&bia_id, Level::See)]);
+        let mut g = stroke(500);
+        g["id"] = json!("g1");
+        let (got, _) = send(&mut m.owner, &put(&gm, "g1", 1, 9, &g), &[]).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let to_ana: &[&str] = &[&ana_id, &bia_id];
+        // Every account, and the author key as an element carries it.
+        let to_bia: &[&str] = &[&ana_id, &bia_id, "\"by\":"];
+        let (_, ana, _) = join(&mut m.ana, to_ana).await;
+        assert_eq!(ana.mine(), None, "one who edits is told no such fact");
+        let (got, _) = send(&mut m.ana, &drawn(&ana.doc, "a1", &stroke(100), 1), to_ana).await;
+        assert!(got.get("ok").is_some(), "{got}");
+
+        let (_, bia, _) = join(&mut m.bia, to_bia).await;
+        assert_eq!(bia.mine().as_deref(), Some(""), "nothing of hers yet");
+        let (got, events) = send(&mut m.bia, &drawn(&bia.doc, "r1", &stroke(200), 1), to_bia).await;
+        assert!(got.get("ok").is_some(), "her stroke: {got}");
+        // Told live, once the room took it.
+        bia.take(&events);
+        bia.take(&hear(&mut m.bia, 400, to_bia).await);
+        assert_eq!(bia.mine().as_deref(), Some("r1"), "told live");
+        // Another of hers, and Ana's second: after a reload, hers alone.
+        let (got, _) = send(&mut m.ana, &drawn(&ana.doc, "a2", &stroke(150), 1), to_ana).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let got = attempt(&mut m.bia, to_bia, |c| drawn(&c.doc, "r2", &stroke(260), 1)).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        // The read-only shadows follow at their own pace (`READERS_EVERY`).
+        hear(&mut m.bia, 400, to_bia).await;
+        let (_, bia, _) = join(&mut m.bia, to_bia).await;
+        assert_eq!(bia.mine().as_deref(), Some("r1\nr2"), "after a reload");
+        for id in ["a1", "a2", "g1"] {
+            let e = bia.element(id).unwrap_or_else(|| panic!("{id} shown"));
+            assert_eq!(author(&e), None, "{id} carries no author");
+        }
+        // Her own older stroke, deleted from the reloaded window: taken.
+        let got = attempt(&mut m.bia, to_bia, |c| {
+            bumped(c, "r1", |e| e["isDeleted"] = json!(true))
+        })
+        .await;
+        assert!(
+            got.get("ok").is_some(),
+            "hers deleted after a reload: {got}"
+        );
     });
 }

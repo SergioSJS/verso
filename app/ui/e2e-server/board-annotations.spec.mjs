@@ -168,7 +168,7 @@ test("a player annotates inside a scene, never the game master's items, and his 
   }
 });
 
-test("a player who only sees the board draws in her Desenho (pen, marker, eraser) inside the scene, nothing outside it, and erases only her own strokes", async ({ browser, page: gm }, info) => {
+test("a player who only sees the board draws in her Desenho (pen, marker, eraser) inside the scene, nothing outside it, and erases only her own strokes, after a reload too", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(300_000);
   const tag = `notes-reader-${info.project.name}`;
@@ -244,7 +244,17 @@ test("a player who only sees the board draws in her Desenho (pen, marker, eraser
     await b.waitForTimeout(1500);
     expect((await strokes(gm)).map((x) => x.id)).toContain("caio-traco");
     await expect.poll(async () => (await strokes(b)).map((x) => x.id), { timeout: 30_000 }).toContain("caio-traco");
-    // Over her own: it goes, for the game master too.
+    // Over her own, after a reload (ADR 0124 fork 3, 2026-11-21): her
+    // window knows it is hers from her shadow (`mine`), never whose Caio's
+    // is; it goes, for the game master too.
+    await b.reload();
+    await openBoard(b, folder.id, "Cena");
+    await seeBoard(b);
+    await b.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: 50, scrollY: 50, zoom: { value: 1 } } }));
+    expect(await b.evaluate(() => JSON.stringify(window.__VERSO_TEST__.board.getSceneElements()))).not.toContain('"by"');
+    await b.getByTestId("board-rail-draw").click();
+    await b.getByTestId("board-rail-reader-eraser").click();
+    await expect.poll(() => b.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type)).toBe("eraser");
     await drag(b, [140, 400], 0, 40);
     await expect.poll(async () => (await strokes(gm)).map((x) => x.id), { timeout: 30_000 }).toEqual(["caio-traco"]);
 
