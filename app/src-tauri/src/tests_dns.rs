@@ -569,9 +569,18 @@ fn a_dial_passes_over_an_address_whose_handshake_fails() {
 async fn a_dial_passes_over() {
     // ::1 and 127.0.0.1 on one port, the two loopbacks every machine has;
     // a machine without ::1 fails here, loudly, rather than pass.
-    let v6 = std::net::TcpListener::bind("[::1]:0").unwrap();
-    let port = v6.local_addr().unwrap().port();
-    let v4 = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    // The port ::1 was given may be another listener's on 127.0.0.1 (the
+    // other tests of this process bind there at once): another port then.
+    let (v6, v4) = (0..20)
+        .find_map(|_| {
+            let v6 = std::net::TcpListener::bind("[::1]:0").unwrap();
+            let port = v6.local_addr().unwrap().port();
+            std::net::TcpListener::bind(("127.0.0.1", port))
+                .ok()
+                .map(|v4| (v6, v4))
+        })
+        .expect("a port free on both loopbacks");
+    let port = v4.local_addr().unwrap().port();
     let _keep = (v6, v4);
     let host = "dois.exemplo.test";
     pretend_system(host, vec![ip("::1"), ip("127.0.0.1")]);
