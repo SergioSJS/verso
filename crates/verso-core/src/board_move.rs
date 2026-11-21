@@ -288,7 +288,7 @@ fn cross(a: [f64; 2], b: [f64; 2]) -> f64 {
 }
 
 /// Whether the move `p → q` touches the wall `a → b` anywhere but at `p`.
-fn crosses(p: [f64; 2], q: [f64; 2], w: &[f64; 4]) -> bool {
+pub(crate) fn crosses(p: [f64; 2], q: [f64; 2], w: &[f64; 4]) -> bool {
     let (a, b) = ([w[0], w[1]], [w[2], w[3]]);
     let d = [q[0] - p[0], q[1] - p[1]];
     let e = [b[0] - a[0], b[1] - a[1]];

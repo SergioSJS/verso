@@ -825,6 +825,8 @@ macro_rules! commands_for {
                 table::table_sound,
                 table::table_time,
                 table::table_cannot_play,
+                table::table_hear,
+                table::table_play_scene,
                 table::table_share_start,
                 table::table_share_stop,
                 audio_share::audio_sources_list::<$runtime>,

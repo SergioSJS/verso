@@ -1,0 +1,27 @@
+{
+  "about": "Positional sound (ADR 0124 item 11): what listeners hear of a scene's sources. Read by board_sound.rs and by app/ui/test/sounds.test.mjs (board/sounds.ts). The scene's corner is (100, 50); a grid of 40 board units for 5 feet makes 8 board units a foot.",
+  "scene": { "id": "s", "type": "group", "x": 100, "y": 50, "width": 800, "height": 400,
+    "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 40, "distance": 5, "unit": "ft" },
+      "walls": { "version": 1, "segments": [
+        { "id": "w1", "line": [400, 0, 400, 180] },
+        { "id": "w2", "line": [400, 220, 400, 400] },
+        { "id": "d1", "line": [400, 180, 400, 220], "door": {} },
+        { "id": "m1", "line": [0, 300, 300, 300], "blocks": "move" } ] },
+      "sounds": [
+        { "id": "so1", "x": 100, "y": 100, "radius": 30, "src": "Sons/fogueira.mp3", "volume": 80 },
+        { "id": "so2", "x": 600, "y": 200, "radius": 75, "src": "Sons/rio.mp3" },
+        { "id": "so3", "x": 150, "y": 100, "radius": 10, "src": "Sons/fogueira.mp3", "volume": 100 },
+        { "id": "so4", "x": 900, "y": 100, "radius": 10, "src": "Sons/fora.mp3" },
+        { "id": "so5", "x": 100, "y": 100, "src": "Sons/sem-raio.mp3" } ] } } },
+  "scale": 8,
+  "sources": 3,
+  "cases": [
+    { "name": "beside the fire, the river behind a wall muffled", "listeners": [[200, 150]], "heard": [["Sons/fogueira.mp3", 0.8], ["Sons/rio.mp3", 0.08]] },
+    { "name": "the river through the shut door, muffled", "listeners": [[300, 250]], "heard": [["Sons/fogueira.mp3", 0.33], ["Sons/rio.mp3", 0.17]] },
+    { "name": "the river through the open door", "listeners": [[300, 250]], "open": ["d1"], "heard": [["Sons/fogueira.mp3", 0.33], ["Sons/rio.mp3", 0.33]] },
+    { "name": "a wall that stops only moves does not muffle", "listeners": [[200, 360]], "heard": [["Sons/fogueira.mp3", 0.1], ["Sons/rio.mp3", 0.07]] },
+    { "name": "two tokens: each file by the nearest", "listeners": [[200, 360], [300, 250]], "heard": [["Sons/fogueira.mp3", 0.33], ["Sons/rio.mp3", 0.17]] },
+    { "name": "out of every reach", "listeners": [[5000, 5000]], "heard": [] },
+    { "name": "no listener hears nothing", "listeners": [], "heard": [] }
+  ]
+}

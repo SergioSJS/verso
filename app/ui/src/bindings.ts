@@ -717,16 +717,26 @@ export const commands = {
 	 *  `resume`, `seek` (`value`: the position, ms), `stop`, `master` (`value`:
 	 *  the volume, 0 to 100), `loop` (`looping`) or `duration` (`value`: the
 	 *  track's length, ms), made on the state at `revision` (an older one is
-	 *  refused).
+	 *  refused). A scene's ambience is named by `at` (channel `ambience`).
 	 */
-	tableSound: (wish: string, revision: number | null, channel: string | null, value: number | null, looping: boolean | null, table: string | null) => typedError<{
+	tableSound: (wish: string, revision: number | null, channel: string | null, value: number | null, looping: boolean | null, table: string | null, at: {
+	board: string,
+	scene: string,
+} | null) => typedError<{
 	/**
 	 *  The table: its folder inside the server's folder, `""` for the
 	 *  folder itself (as `TableEntry.table`).
 	 */
 	table: string,
-	/**  `music` (V1's one channel). */
+	/**
+	 *  `music` (the table's, everyone hears it) or `ambience` (a scene's,
+	 *  ADR 0124 item 11: heard by the windows in that scene).
+	 */
 	channel: string,
+	/**  The ambience's board, as this window names it (none for `music`). */
+	board?: string | null,
+	/**  The ambience's scene, its group node id (none for `music`). */
+	scene?: string | null,
 	/**  Grows at every change; a control naming an older one is refused. */
 	revision: number | null,
 	/**
@@ -766,7 +776,7 @@ export const commands = {
 	 */
 	unheard: string[],
 	cannot: string[],
-} | null, ContractError>(__TAURI_INVOKE("table_sound", { wish, revision, channel, value, looping, table })),
+} | null, ContractError>(__TAURI_INVOKE("table_sound", { wish, revision, channel, value, looping, table, at })),
 	/**
 	 *  The server's clock, for the window to keep its offset from it (ADR 0116
 	 *  item 10).
@@ -776,7 +786,22 @@ export const commands = {
 	 *  This window cannot play the track at `revision`: the game master is told
 	 *  who (ADR 0116 item 13).
 	 */
-	tableCannotPlay: (revision: number | null, channel: string | null, table: string | null) => typedError<null, ContractError>(__TAURI_INVOKE("table_cannot_play", { revision, channel, table })),
+	tableCannotPlay: (revision: number | null, channel: string | null, table: string | null, at: {
+	board: string,
+	scene: string,
+} | null) => typedError<null, ContractError>(__TAURI_INVOKE("table_cannot_play", { revision, channel, table, at })),
+	/**
+	 *  What this window's person hears now of the sound sources of `scene` on
+	 *  `board` (ADR 0124 item 11): the files she sees and how loud, worked out
+	 *  by the server from her own tokens; nothing of a source's place.
+	 */
+	tableHear: (board: string, scene: string, table: string | null) => typedError<TableHeard, ContractError>(__TAURI_INVOKE("table_hear", { board, scene, table })),
+	/**
+	 *  Play a sound file as a scene's ambience (ADR 0124 item 11), as the game
+	 *  master: heard by the windows in that scene of the board (`at`) who see
+	 *  the file; `ask` as `table_play`'s.
+	 */
+	tablePlayScene: (path: string, at: SceneAt, looping: boolean | null, ask: boolean | null, table: string | null) => typedError<TablePlayed, ContractError>(__TAURI_INVOKE("table_play_scene", { path, at, looping, ask, table })),
 	/**
 	 *  Start sharing live audio to the table, as the game master (ADR 0116
 	 *  section B): `share` names the source, its kind and the bitrate; with
@@ -3586,6 +3611,18 @@ export type Heading = {
 	col: number,
 };
 
+/**
+ *  One sound a player hears of a scene's positional sources (ADR 0124 item
+ *  11, the maintainer's answer 6 of 2026-11-19), worked out on the server
+ *  from her own tokens: the file (one she sees, relative to the folder the
+ *  window opened) and how loud, 0 to 1 — never the source's place, radius,
+ *  id or name. Two sources of the same file are one sound, the louder.
+ */
+export type HeardSound = {
+	path: string,
+	gain: number | null,
+};
+
 /**  A file's history (items 5 to 8). */
 export type HistoryListing = {
 	path: string,
@@ -4918,6 +4955,15 @@ export type Restored = {
 	warnings: string[],
 };
 
+/**
+ *  A board's scene, as a window names it: the board's path and the scene's
+ *  group node id (ADR 0124 item 11: what a scene's ambience is kept by).
+ */
+export type SceneAt = {
+	board: string,
+	scene: string,
+};
+
 /**  A `verso-schema` block of a note. */
 export type SchemaNotice = {
 	/**  The line of the opening fence (1-based). */
@@ -5573,6 +5619,17 @@ export type TableEntry = {
 };
 
 /**
+ *  What `table_hear` answers: the positional sounds this window's person
+ *  hears now in a board's scene (none: none, or none she may hear).
+ */
+export type TableHeard = {
+	table: string,
+	board: string,
+	scene: string,
+	sounds: HeardSound[],
+};
+
+/**
  *  The other host of the window's table (ADR 0117 D8, R9): a folder of this
  *  computer served from here that also syncs with a UniVerso has two, and a
  *  table lives on one. Where the table may move to, and where it went.
@@ -5813,8 +5870,15 @@ export type TablePlayback = {
 	 *  folder itself (as `TableEntry.table`).
 	 */
 	table: string,
-	/**  `music` (V1's one channel). */
+	/**
+	 *  `music` (the table's, everyone hears it) or `ambience` (a scene's,
+	 *  ADR 0124 item 11: heard by the windows in that scene).
+	 */
 	channel: string,
+	/**  The ambience's board, as this window names it (none for `music`). */
+	board?: string | null,
+	/**  The ambience's scene, its group node id (none for `music`). */
+	scene?: string | null,
 	/**  Grows at every change; a control naming an older one is refused. */
 	revision: number | null,
 	/**

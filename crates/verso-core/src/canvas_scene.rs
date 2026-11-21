@@ -7,7 +7,8 @@
 //! grid, the map node it names (`map`) and the record of what it was aligned
 //! on (`anchor`: the group's size, the map card's box in it, the picture's
 //! hash — the drift check, Q0 and the second reading's N-B5) now; its fog,
-//! walls and lights in later steps. The projection of a board
+//! walls and lights in later steps; its sound, `sound` and `sounds` (ADR
+//! 0124 item 11, `board_sound`), never served. The projection of a board
 //! (`canvas_secret` for a reader, `board_sight` in the server for a player
 //! who edits) serves a node's `verso.scene` only through an **allowlist of
 //! its own sub-keys**, so that a key of a later step or of a later Verso is
@@ -398,6 +399,43 @@ mod tests {
         let mut v: Value = serde_json::from_str(board).unwrap();
         cut_value(&mut v["nodes"][0]);
         assert!(v["nodes"][0]["verso"]["scene"].get("mapLock").is_none());
+    }
+
+    /// Sound per scene (ADR 0124 item 11): the scene's ambience and its
+    /// positional sources are the game master's, never served — a file's
+    /// name can be a spoiler, a source's place says where something is.
+    #[test]
+    fn the_scene_sound_and_its_sources_are_never_served() {
+        let board = r#"{"nodes":[{"id":"s","type":"group","verso":{"scene":{"version":1,
+            "grid":{"type":"square","size":50},
+            "sound":{"src":"Sons/zqdragao.mp3","loop":true,"volume":70},
+            "sounds":[{"id":"zqfonte","x":10,"y":20,"radius":30,"src":"Sons/zqrugido.mp3","volume":90}]}}}]}"#;
+        let mut n = node0(board);
+        assert!(needs_cut(&n));
+        cut(&mut n);
+        let text = with_node0(board, n);
+        for word in [
+            "zqdragao",
+            "zqfonte",
+            "zqrugido",
+            "\"sound\"",
+            "\"sounds\"",
+            "radius",
+        ] {
+            assert!(!text.contains(word), "{word} served: {text}");
+        }
+        let mut v: Value = serde_json::from_str(board).unwrap();
+        cut_value(&mut v["nodes"][0]);
+        let sc = &v["nodes"][0]["verso"]["scene"];
+        assert!(
+            sc.get(crate::board_sound::SOUND).is_none()
+                && sc.get(crate::board_sound::SOUNDS).is_none(),
+            "{sc}"
+        );
+        assert!(
+            !PUBLIC_SCENE_KEYS.contains(&crate::board_sound::SOUND)
+                && !PUBLIC_SCENE_KEYS.contains(&crate::board_sound::SOUNDS)
+        );
     }
 
     #[test]

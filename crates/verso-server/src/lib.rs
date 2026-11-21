@@ -87,6 +87,7 @@ pub mod table;
 pub mod table_doors;
 pub mod table_fog;
 pub mod table_fog_tiles;
+mod table_hear;
 pub mod table_image;
 pub mod table_initiative;
 pub mod table_look;
@@ -633,6 +634,8 @@ mod tests_signin;
 mod tests_sync;
 #[cfg(test)]
 mod tests_table;
+#[cfg(test)]
+mod tests_table_ambience;
 #[cfg(test)]
 mod tests_table_doors;
 #[cfg(test)]

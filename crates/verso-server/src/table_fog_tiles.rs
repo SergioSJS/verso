@@ -96,7 +96,7 @@ fn board_of(server: &Server, place: &At, given: &str) -> Result<String, Contract
 }
 
 /// A scene's node (or its element in the room) `verso.scene`.
-fn scene_value(v: &Value) -> Option<&Value> {
+pub(crate) fn scene_value(v: &Value) -> Option<&Value> {
     v.pointer("/customData/canvas")
         .unwrap_or(v)
         .get("verso")?
@@ -132,7 +132,7 @@ fn file_elements(text: &str) -> Result<Vec<(String, Value)>, ContractError> {
 /// The board as it is now: when its room is open, the file the room was
 /// made from with the elements its windows put since laid over it by id
 /// (a window puts only what it changed); else its file.
-fn board_now(
+pub(crate) fn board_now(
     server: &Server,
     key: &str,
     board: &str,

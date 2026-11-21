@@ -94,6 +94,10 @@ pub const READ: &[&str] = &[
     // master's, which no phone is.
     "table_time",
     "table_cannot_play",
+    // What a phone's person hears of a scene's sound sources, from her
+    // own tokens (ADR 0124 item 11): files she sees and how loud, nothing
+    // of a source's place.
+    "table_hear",
     // A phone hears the game master's live share (ADR 0116 Q1 a: the
     // desktop shares, the web and the phone listen).
     "table_share_listen",
@@ -295,6 +299,7 @@ pub const REFUSED: &[&str] = &[
     "board_solo_clear",
     "table_clear",
     "table_play",
+    "table_play_scene",
     "table_sound",
     // Sharing audio (ADR 0116 section B) is the desktop host's capture and
     // the game master's: no phone captures, none shares (item 27).

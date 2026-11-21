@@ -102,6 +102,10 @@ pub const SERVER_READS: &[(&str, &str)] = &[
         "nothing: a mark that this window cannot play the track, told to the game master",
     ),
     (
+        "table_hear",
+        "the files the reader sees that her own tokens hear in a scene of a board she sees, and how loud; never a source's place, radius, id or name (ADR 0124 item 11)",
+    ),
+    (
         "table_dashboard",
         "paths, names and dates the reader sees: the notes released to it, the sheets and group notes it sees, a session's note only when it sees it; no note's text (ADR 0110 phase 2)",
     ),

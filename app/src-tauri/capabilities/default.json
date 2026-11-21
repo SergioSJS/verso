@@ -170,6 +170,8 @@
     "allow-table-sound",
     "allow-table-time",
     "allow-table-cannot-play",
+    "allow-table-hear",
+    "allow-table-play-scene",
     "allow-table-share-start",
     "allow-table-share-stop",
     "allow-table-share-listen",

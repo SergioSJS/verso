@@ -65,9 +65,9 @@ pub use audio_share::{
 };
 mod table;
 pub use table::{
-    DiceStyle, DiceStyles, PlaybackSource, TableCleared, TableEntry, TableImages, TableJoin,
-    TableMember, TablePage, TablePinned, TablePlayback, TablePlayed, TableRemoved, TableRoster,
-    TableTime,
+    DiceStyle, DiceStyles, HeardSound, PlaybackSource, SceneAt, TableCleared, TableEntry,
+    TableHeard, TableImages, TableJoin, TableMember, TablePage, TablePinned, TablePlayback,
+    TablePlayed, TableRemoved, TableRoster, TableTime,
 };
 mod table_doors;
 pub use table_doors::{DoorPlay, DoorsChange, TableDoors, TableDoorsChanged};

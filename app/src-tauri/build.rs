@@ -161,6 +161,8 @@ fn main() {
         "table_sound",
         "table_time",
         "table_cannot_play",
+        "table_hear",
+        "table_play_scene",
         "table_share_start",
         "table_share_stop",
         "table_share_listen",

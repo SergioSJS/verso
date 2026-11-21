@@ -187,13 +187,29 @@ fn here(server: &Server, client: &str, place: &At, board: Option<String>, scene:
         {
             return;
         }
-        map.insert(client.to_owned(), now);
+        map.insert(client.to_owned(), now.clone());
     }
+    // The ambience of the scene it plays now (ADR 0124 item 11).
+    crate::table_sound::moved(
+        server,
+        client,
+        &now.folder,
+        now.board.as_deref().zip(now.scene.as_deref()),
+    );
     // A window that runs the play is kept but never listed: nothing changed
     // in the list.
     if !place.runs && !place.master {
         tell(server, (&place.folder, &place.root));
     }
+}
+
+/// Where the window `client` plays, as it last said: its folder, board (a
+/// path of the folder) and scene; none when it said no scene (ADR 0124
+/// item 11: the ambience a window hears).
+pub(crate) fn place_of(server: &Server, client: &str) -> Option<(String, String, String)> {
+    let map = lock(&server.places.map);
+    let p = map.get(client)?;
+    Some((p.folder.clone(), p.board.clone()?, p.scene.clone()?))
 }
 
 /// The window `client` went: its place goes, and the list is told again.
