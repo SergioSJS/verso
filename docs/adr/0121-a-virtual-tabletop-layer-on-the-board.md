@@ -3291,6 +3291,25 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    card naming a fogged scene's video, and its poster, is withheld; with
    nothing hidden none is. No schema change; no contract change.
 
+   **As built (the real-app test of 2026-11-21, I2).** A player's map
+   went white mid-game after **Trazer todos** and a change of scene, no
+   tile for more than 15 s, until a reload. Two causes in her window
+   (`fogMapView.tsx`), none on the server: a tile answered *later* (the
+   server's pace, [`MASKINGS_PER_SECOND`]) was to be asked again on a
+   re-render, but the asking ran only when the view or the map changed, so
+   with the view still it was never asked again; and a tile answered
+   *none* while the server's fog or sight for her was a moment behind (her
+   token's move landing, a reveal) was kept as none, keyed by her squares,
+   which had not changed. Now a tick re-runs the asking; a tile is kept as
+   none only when every square it reaches is covered in what she was
+   served (`fogTiles.ts` `tileCovered`), else it is *missed* and asked again
+   after 1, 2, 4, 8, then every 15 s (`missTile`); a call with no answer in
+   20 s frees its tiles. While no tile is drawn yet she reads *Carregando o
+   mapa…* (UX 2), never blank paper. The words of a scene whose tiles are
+   not made yet no longer say the game master must open it (M15: he had it
+   open, cutting): *O mapa desta cena está sendo preparado no computador do
+   mestre, com a cena aberta lá.*
+
    **As built (the real-app test of 2026-11-21, B1 and I1).** A new video
    scene with no fog sent the player the video's path (a card "not found
    in the folder"), and once revealed the video appeared in her tree, a

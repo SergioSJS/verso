@@ -100,3 +100,37 @@ describe("the words", () => {
     assert.match(pt.players, /jogadores/);
   });
 });
+
+describe("a tile the server did not serve though it is open here (I2 of 2026-11-21)", () => {
+  const sq = (covered) => ({ x: 0, y: 0, step: 100, cols: 4, rows: 2, covered: covered ? Uint8Array.from(covered) : null });
+  test("wholly under this window's fog: as it should be", () => {
+    const box = { x: 0, y: 0, w: 200, h: 100 };
+    assert.equal(t.tileCovered(sq([1, 1, 0, 0, 0, 0, 0, 0]), box), true);
+    assert.equal(t.tileCovered(sq([1, 0, 0, 0, 0, 0, 0, 0]), box), false, "one square open");
+    assert.equal(t.tileCovered(sq(null), box), false, "no fog");
+    assert.equal(t.tileCovered(null, box), false);
+  });
+  test("asked again, later each time, never kept as none", () => {
+    t.dropFogTiles();
+    const key = t.tileKey(map(), "b.canvas", "s", { level: 0, x: 0, y: 0 }, "clear");
+    assert.equal(t.missWait(key, 0), 0, "never missed: now");
+    t.missTile(key, 0);
+    assert.equal(t.heldTile(key), undefined, "not kept as none");
+    assert.equal(t.wasMissed(key), true);
+    assert.equal(t.missWait(key, 0), 1000);
+    assert.equal(t.missWait(key, 1000), 0, "due after a second");
+    t.missTile(key, 1000);
+    assert.equal(t.missWait(key, 1000), 2000);
+    for (let i = 0; i < 10; i++) t.missTile(key, 5000);
+    assert.equal(t.missWait(key, 5000), t.MISS_WAIT_MOST, "at most every 15 s");
+    t.servedTile(key);
+    assert.equal(t.wasMissed(key), false, "served at last");
+    t.missTile(key, 0);
+    t.dropFogTiles();
+    assert.equal(t.wasMissed(key), false, "dropped at sign-out");
+  });
+  test("the words while the tiles come, in both languages", () => {
+    assert.equal(words.fogStrings("pt-BR").loading, "Carregando o mapa…");
+    assert.equal(words.fogStrings("en").loading, "Loading the map…");
+  });
+});

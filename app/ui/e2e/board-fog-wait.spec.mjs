@@ -70,3 +70,41 @@ test("the player's waiting words on a scene near the view's right edge stay insi
   );
   expect(Math.hypot(got[0] - want[0], got[1] - want[1], got[2] - want[2]), `the box's paper painted at its right edge (${got} vs ${want})`).toBeLessThan(12);
 });
+
+// The real-app test of 2026-11-21, I2: a player's map went white for good
+// after "Trazer todos" and a change of scene — tiles answered "later" (the
+// server's pace) or "none" while the server was a moment behind were never
+// asked again until the view moved, and a reload was the only way back.
+// Now they are asked again by themselves, and "Carregando o mapa…" shows
+// instead of blank paper while none has come.
+test("a player's tiles answered later or not yet are asked again by themselves, with the loading words meanwhile", async ({ app, page }, info) => {
+  test.skip(/tablet/.test(info.project.name), "a computer's and a phone's");
+  await app.open("?vault=empty&table=player");
+  await page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+    const h = window.__harness.core.handlers;
+    h["table_fog_map"] = () => ({ state: "ready", width: 256, height: 256, levels: 1, tile: 256, x: 0, y: 0, w: 600, h: 400, picture: "zz1", video: "" });
+    // First "later", then "none" (the server behind), then the tile.
+    let asked = 0;
+    const webp = "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+    h["table_fog_tiles_get"] = (a) => {
+      asked++;
+      window.__tilesAsked = asked;
+      return a.tiles.map((t) => ({ ...t, data: asked >= 3 ? webp : null, later: asked === 1 }));
+    };
+  });
+  const scene = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID, map: "mapa" } } };
+  await app.writeOutside(PATH, JSON.stringify({ nodes: [scene], edges: [] }, null, "\t"));
+  await app.folderChanged([PATH], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  await expect(page.getByTestId("board-fog-map-loading")).toBeVisible({ timeout: 10000 });
+  // The view never moves: the tile comes by itself.
+  await expect(page.locator('[data-testid="board-fog-map"] img.map-tile')).toHaveCount(1, { timeout: 15000 });
+  await expect(page.getByTestId("board-fog-map-loading")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__tilesAsked)).toBeGreaterThanOrEqual(3);
+});

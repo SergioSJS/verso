@@ -148,10 +148,62 @@ export function keepTile(key: string, url: string): void {
   }
 }
 
+/** Whether every square `box` reaches is covered in `sq`, the squares this
+ *  window was served: a tile the server then does not serve is as it should
+ *  be, kept as none until its squares change. */
+export function tileCovered(sq: Squares | null, box: TileOnBoard["box"]): boolean {
+  if (!sq || !sq.covered) return false;
+  const c0 = Math.max(0, Math.floor((box.x - sq.x) / sq.step));
+  const r0 = Math.max(0, Math.floor((box.y - sq.y) / sq.step));
+  const c1 = Math.min(sq.cols - 1, Math.ceil((box.x + box.w - sq.x) / sq.step) - 1);
+  const r1 = Math.min(sq.rows - 1, Math.ceil((box.y + box.h - sq.y) / sq.step) - 1);
+  if (c1 < c0 || r1 < r0) return false;
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (sq.covered[r * sq.cols + c] !== 1) return false;
+  return true;
+}
+
+/** Tiles the server did not serve though this window's own squares leave
+ *  some of them open (the real-app test of 2026-11-21, I2: a player's map
+ *  went white for good after "Trazer todos" and a change of scene — her
+ *  window asked while the server's fog or sight for her was a moment
+ *  behind, was answered "none", and kept that as the tile's answer until a
+ *  reload). Such a tile is asked again, later each time (1, 2, 4, 8, then
+ *  every 15 s), never kept as none. */
+const missed = new Map<string, { at: number; tries: number }>();
+export const MISS_WAIT_MOST = 15000;
+
+export function missTile(key: string, now = Date.now()): void {
+  const was = missed.get(key);
+  missed.set(key, { at: now, tries: (was?.tries ?? 0) + 1 });
+  while (missed.size > HELD_MOST) {
+    const oldest = missed.keys().next().value;
+    if (oldest === undefined) break;
+    missed.delete(oldest);
+  }
+}
+
+/** How long before a missed tile is asked again (0: now, or never missed). */
+export function missWait(key: string, now = Date.now()): number {
+  const m = missed.get(key);
+  if (!m) return 0;
+  const wait = Math.min(MISS_WAIT_MOST, 1000 * 2 ** (m.tries - 1));
+  return Math.max(0, m.at + wait - now);
+}
+
+export function wasMissed(key: string): boolean {
+  return missed.has(key);
+}
+
+/** A tile served at last: no longer missed. */
+export function servedTile(key: string): void {
+  missed.delete(key);
+}
+
 /** Every tile kept, dropped: at sign-out, so the next account on a shared
  *  device finds none; the pictures held for a moment too (`pictureBlob`). */
 export function dropFogTiles(): void {
   held.clear();
+  missed.clear();
   dropPictureBlobs();
 }
 
