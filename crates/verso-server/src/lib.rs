@@ -527,6 +527,8 @@ mod tests_board_players;
 #[cfg(test)]
 mod tests_board_readers;
 #[cfg(test)]
+mod tests_board_readers_scene;
+#[cfg(test)]
 mod tests_board_rooms;
 #[cfg(test)]
 mod tests_board_ruler;

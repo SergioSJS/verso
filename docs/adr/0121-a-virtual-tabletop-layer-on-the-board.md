@@ -2039,6 +2039,22 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
      keyboard's focus) in place of the browser's slow `title`; *Fazer uma
      cena* keeps its name even folded.
 
+   **As built (the real-app test of 2026-11-21, I4).** The game master's
+   two strokes inside a scene never reached a player who only sees the
+   board while she had it open (one only after a reload). A read-only
+   shadow tells each element at a version of its own that moves only when
+   what she is shown of it moves (`collab_players_read::renumber`); an
+   element hidden a moment (under the fog, out of sight, while he drew)
+   was deleted on her board one version above what she was told
+   (`boardRoom.ts` `pullNow`), and shown again *as it was* it came back at
+   that same old version — below her deletion, which won: on her board it
+   stayed deleted. Now an element not shown counts as gone in the shadow's
+   versions, so that it comes back two versions on, above the deletion.
+   *Canaries*, seen failing without it: `renumber_tests` (the version) and
+   `tests_board_readers_scene.rs` (his strokes live in a fogged scene she
+   annotated, covered and revealed again: back at a version above her
+   deletion's). No contract change; deploy the server.
+
 7. **Walls and doors.** `[PROPOSED]` Generalise 0120's `verso.walls` (format
    versioned) into `verso.scene.walls`, relative to the scene: segments drawn
    with a wall tool, joined at ends; per wall `blocks` (`sight+light`,
