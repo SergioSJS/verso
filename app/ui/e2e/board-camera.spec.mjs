@@ -91,6 +91,15 @@ const boardCam = (page) =>
 const heroInFile = async (app) => JSON.parse(await app.file(PATH)).nodes.find((n) => n.id === "t1");
 const wallsInFile = async (app) => JSON.parse(await app.file(PATH)).nodes.find((n) => n.id === "torre").verso.scene.walls;
 
+/** The view once a pan of (dx, dy) page pixels from `c0` has landed: the
+ *  last steps of a drag are drawn on a frame of their own, which a busy
+ *  machine (the whole suite, 3 workers) gives after the button is let go. */
+async function panned(page, c0, dx, dy) {
+  await expect.poll(async () => (await boardCam(page)).x - c0.x, { timeout: 5000 }).toBeCloseTo(dx / c0.z, 1);
+  await expect.poll(async () => (await boardCam(page)).y - c0.y, { timeout: 5000 }).toBeCloseTo(dy / c0.z, 1);
+  return boardCam(page);
+}
+
 /** A drag from (x, y) by (dx, dy), with a button, in small steps. */
 async function drag(page, x, y, dx, dy, button = "left") {
   await page.mouse.move(x, y);
@@ -122,16 +131,12 @@ test.describe("the camera of the table", () => {
     await page.keyboard.down(" ");
     await drag(page, p.x, p.y, 120, 80);
     await page.keyboard.up(" ");
-    let c1 = await boardCam(page);
-    expect(c1.x - c0.x).toBeCloseTo(120 / c0.z, 1);
-    expect(c1.y - c0.y).toBeCloseTo(80 / c0.z, 1);
+    let c1 = await panned(page, c0, 120, 80);
     // The middle button, over the token again.
     c0 = c1;
     p = await at();
     await drag(page, p.x, p.y, -90, 40, "middle");
-    c1 = await boardCam(page);
-    expect(c1.x - c0.x).toBeCloseTo(-90 / c0.z, 1);
-    expect(c1.y - c0.y).toBeCloseTo(40 / c0.z, 1);
+    c1 = await panned(page, c0, -90, 40);
     await page.waitForTimeout(300);
     const now = await heroInFile(app);
     expect([now.x, now.y]).toEqual([was.x, was.y]);
@@ -155,21 +160,15 @@ test.describe("the camera of the table", () => {
       await page.keyboard.down(" ");
       await drag(page, pt.x, pt.y, 100, 60);
       await page.keyboard.up(" ");
-      let c1 = await boardCam(page);
-      expect(c1.x - c0.x).toBeCloseTo(100 / c0.z, 1);
-      expect(c1.y - c0.y).toBeCloseTo(60 / c0.z, 1);
+      let c1 = await panned(page, c0, 100, 60);
       c0 = c1;
       await drag(page, pt.x, pt.y, -70, 30, "middle");
-      c1 = await boardCam(page);
-      expect(c1.x - c0.x).toBeCloseTo(-70 / c0.z, 1);
-      expect(c1.y - c0.y).toBeCloseTo(30 / c0.z, 1);
+      c1 = await panned(page, c0, -70, 30);
       // Excalidraw's hand tool, chosen while the tool is on.
       await page.evaluate(() => window.__VERSO_TEST__.board.setActiveTool({ type: "hand" }));
       c0 = c1;
       await drag(page, pt.x, pt.y, 50, -40);
-      c1 = await boardCam(page);
-      expect(c1.x - c0.x).toBeCloseTo(50 / c0.z, 1);
-      expect(c1.y - c0.y).toBeCloseTo(-40 / c0.z, 1);
+      c1 = await panned(page, c0, 50, -40);
       await page.evaluate(() => window.__VERSO_TEST__.board.setActiveTool({ type: "selection" }));
       await page.waitForTimeout(300);
       expect(await wallsInFile(app)).toEqual(walls);
