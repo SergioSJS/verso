@@ -178,6 +178,31 @@ test("the keyboard alone draws, places a door and opens it", async ({ app, page 
   await bySave(async () => (await wallsOf(app, "Cena.canvas")).segments[1].door.open === true);
 });
 
+test("with a token selected before Paredes, the arrows walk the editor's crosshair and the token stays (Fable 2026-11-21 board-ui I1)", async ({ app, page }) => {
+  await app.open("");
+  const tok = { id: "t1", type: "file", file: "Heroina.md", x: 50, y: 50, width: 50, height: 50, verso: { token: { size: 1, name: "Heroína" } } };
+  await app.writeOutside("Heroina.md", "# Heroína\n");
+  await app.writeOutside("Cena.canvas", layout({ nodes: [group(null), tok], edges: [] }));
+  await app.folderChanged(["Heroina.md", "Cena.canvas"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  // Tokens mode: the token is picked, then the mode changes by the rail.
+  await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { t1: true } } }));
+  await openEditor(page);
+  const layer = page.getByTestId("board-walls");
+  await expect(layer).toBeFocused();
+  const at = () => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1")).then((e) => [e.x, e.y]);
+  const before = await at();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(said(page)).toHaveText("Parede acrescentada.");
+  expect(await at()).toEqual(before);
+});
+
 test("a door's state is the server's at a table: one small message per toggle, the file untouched; other windows' changes shown; reset", async ({ app, page }) => {
   await furnishTable(app, "?vault=empty&table=owner");
   await openBoard(app, "Mundo/Cena.canvas", WALLS);

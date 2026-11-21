@@ -178,6 +178,14 @@ describe("the rail's keys", () => {
     // No rail (a board with no scene): as before, the letters step.
     assert.equal(m.stepKey(key("d"), undefined), true);
   });
+  test("a key steps a token only in Tokens (judged) and Desenho (free); an editor's arrows are its cursor's (Fable 2026-11-21 board-ui I1)", () => {
+    assert.equal(m.stepIn("tokens"), "judged");
+    assert.equal(m.stepIn("draw"), "free");
+    assert.equal(m.stepIn(undefined), "free");
+    for (const mode of ["measure", "walls", "fog", "notes", "teleport", "light", "sound"]) assert.equal(m.stepIn(mode), null, mode);
+    // Every mode is answered: a new mode must say how it steps.
+    for (const mode of m.MODES) assert.ok(["judged", "free", null].includes(m.stepIn(mode)), mode);
+  });
   test("H is Meu token and C the sheet: plain outside Desenho, Alt + the letter in it; never with ⌘, Ctrl or Shift", () => {
     assert.equal(m.actForKey(key("h"), "tokens"), "mine");
     assert.equal(m.actForKey(key("c"), "notes"), "sheet");

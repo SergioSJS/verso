@@ -148,17 +148,31 @@ export function pauseForKey(e: KeyLike, current: ModeId): boolean {
  *  south-east is S or D (with Shift, the other of two as near). */
 export const STEP_LETTERS = ["w", "a", "s", "d", "q", "e", "z"] as const;
 
-/** Whether a key may step a selected token (the maintainer, 2026-11-20: W A
- *  S D exactly as the arrows, judged, in Tokens): the arrows in every mode
+/** Whether a key is a step key (the maintainer, 2026-11-20: W A S D
+ *  exactly as the arrows, judged, in Tokens): the arrows in every mode
  *  (Desenho's are free, as before); the letters in every mode but Desenho,
  *  whose letters are Excalidraw's tools. `mode` undefined: no rail (a board
  *  with no scene), the letters step as they did. Never with a modifier but
- *  Shift (a hex tie's other neighbour). */
+ *  Shift (a hex tie's other neighbour). Whether the mode steps a token at
+ *  all is `stepIn`'s. */
 export function stepKey(e: KeyLike, mode: ModeId | undefined): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
   if (/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return true;
   if (e.key.length !== 1 || !(STEP_LETTERS as readonly string[]).includes(e.key.toLowerCase())) return false;
   return mode !== "draw";
+}
+
+/** How a key steps a selected token in a mode (Fable 2026-11-21 board-ui
+ *  I1): in Tokens judged as a drop there is (the walls stop it, Mover
+ *  livre and Alt aside); in Desenho free, as a drag there is; with no rail
+ *  (a board with no scene) free, as before. In every other mode never:
+ *  Medir, Paredes, Névoa, Teleporte, Iluminação keep the arrows for their
+ *  own keyboard cursor, and a token left selected by the mode change stays
+ *  where it is (Notas and Som have no cursor: the key moves nothing). */
+export function stepIn(mode: ModeId | undefined): "judged" | "free" | null {
+  if (mode === "tokens") return "judged";
+  if (mode === "draw" || mode === undefined) return "free";
+  return null;
 }
 
 /** A reader's Desenho (the maintainer, 2026-11-20, ADR 0124 fork 3): one

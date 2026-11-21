@@ -39,7 +39,8 @@ import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { answered } from "./glide";
-import { type ModeId, stepKey } from "./railModel";
+import { type ModeId, stepIn, stepKey } from "./railModel";
+import { TOOL_LAYERS } from "./boardNav";
 import { type Asked, releases } from "./moveAsked";
 import { type El, nodeData } from "./model";
 import { lessMaps } from "./pressHit";
@@ -512,10 +513,10 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   const step = (id: string, key: string, shift: boolean): boolean => stepWith(id, key, shift, true);
   /** A key press on several tokens selected on the board (the triage of
    *  2026-11-19: a group moved one unit a press): each a cell, snapped to
-   *  its scene's grid, each judged as a move as one token's is (on the
-   *  board the game master's are free); asked together, one step to take
-   *  back. */
-  const stepGroup = (ids: readonly string[], key: string, shift: boolean): boolean => {
+   *  its scene's grid, each judged as a move as one token's is (`play`:
+   *  Tokens mode, Fable 2026-11-21 board-ui M5; in Desenho the game
+   *  master's are free); asked together, one step to take back. */
+  const stepGroup = (ids: readonly string[], key: string, shift: boolean, play: boolean): boolean => {
     const a = api.current;
     if (!a) return false;
     const all = a.getSceneElements() as unknown as El[];
@@ -539,7 +540,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
               const scene = sceneOfEl(e);
               return dropAt({ x: e.x + d[0], y: e.y + d[1], width: e.width, height: e.height }, scene ? { box: scene.box, grid: scene.grid } : null);
             },
-            false,
+            play && judging(false),
           );
           if (p) asked.push(p);
         }
@@ -597,6 +598,12 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // the scene dialog, pressHit.ts): a token selected with it is stepped
       // a cell, and Excalidraw's nudge never runs (the maintainer's report
       // of 2026-11-19: the map nudged to 1,1 while he moved a token).
+      // The mode says how a key steps (Fable 2026-11-21 board-ui I1): in an
+      // editor's mode the arrows are its own cursor's (a key on its layer
+      // goes on to it); elsewhere in that mode a step key moves nothing,
+      // and Excalidraw's nudge never runs on the token left selected.
+      const mode = el.querySelector<HTMLElement>(".excalidraw")?.dataset["railMode"] as ModeId | undefined;
+      const how = stepIn(mode);
       const all = a.getSceneElements() as unknown as El[];
       const ids = lessMaps(
         Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]),
@@ -605,11 +612,20 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       );
       // Several tokens and nothing else: the group steps a cell (the triage
       // of 2026-11-19); with anything else selected, Excalidraw's nudge.
+      if (how === null) {
+        if (ids.length === 0 || !stepKey(e, mode)) return;
+        if (e.target instanceof Element && e.target.closest(TOOL_LAYERS) !== null) return;
+        if (!ids.some((id) => tokenOf(nodeData(all.find((x) => x.id === id) ?? ({} as El))) !== null)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const judged = how === "judged";
       if (ids.length > 1) {
-        if (!stepKey(e, el.querySelector<HTMLElement>(".excalidraw")?.dataset["railMode"] as ModeId | undefined)) return;
+        if (!stepKey(e, mode)) return;
         const toks = ids.map((id) => all.find((x) => x.id === id));
         if (!toks.every((t) => t !== undefined && movableRef.current(t))) return;
-        if (groupRef.current(ids, e.key, e.shiftKey)) {
+        if (groupRef.current(ids, e.key, e.shiftKey, judged)) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -620,9 +636,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       if (!tok || !movableRef.current(tok)) return;
       // In the rail's Tokens mode a key is judged as a drop is there (Jogar's
       // rule, ADR 0124 item 6: the walls stop it, a teleport point carries
-      // it); in Desenho the game master's is free, as before.
-      const mode = el.querySelector<HTMLElement>(".excalidraw")?.dataset["railMode"] as ModeId | undefined;
-      const judged = mode === "tokens";
+      // it); in Desenho the game master's is free, as before (`stepIn`).
       // W A S D as the arrows outside Desenho; Desenho's letters are
       // Excalidraw's (the maintainer, 2026-11-20).
       if (!stepKey(e, mode)) return;
