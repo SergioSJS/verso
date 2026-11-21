@@ -98,7 +98,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const box = page.getByTestId("board-scene-annotate");
       await expect(box).toBeChecked();
       await expect(box).toHaveAccessibleName("Jogadores podem anotar aqui");
-      await expect(box).toHaveAccessibleDescription(/Qualquer jogador muda ou apaga o que os jogadores puseram/);
+      await expect(box).toHaveAccessibleDescription(/Um jogador que edita o quadro muda ou apaga o que os jogadores puseram; quem só vê, só o que pôs/);
       await box.uncheck();
       await page.getByTestId("board-scene-apply").click();
       await bySave(async () => (await fileOf(app)).nodes.find((n) => n.id === "cena").verso.scene.annotate === "off");

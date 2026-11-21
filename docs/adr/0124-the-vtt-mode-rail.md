@@ -852,10 +852,36 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     Excalidraw tool. *Her own strokes* `[PROPOSED]`: her window does not
     send the deletion of an annotation it did not put itself (the room's
     version comes back on her board), so her eraser takes only what she
-    drew from this window; the server's rule is unchanged (T10c: the
+    drew from this window; ~~the server's rule is unchanged (T10c: the
     players' annotations are free among the players, and the author it
     stamps is never served, so a window cannot tell hers after a reload —
-    a server-judged "only her own" would be a server change, his to ask).
+    a server-judged "only her own" would be a server change, his to ask)~~
+    — **DECIDED 2026-11-21 by the maintainer: judged on the server too.**
+    *As built* (`board_annotate.rs` `NOT_HER_OWN`, `Annotator::own_only`;
+    `collab_players_moves.rs`, set from her read-only shadow): a reader's
+    room edit inside a scene that changes, moves or deletes an annotation
+    whose stamped author is not her account is refused whole, *Você só vê
+    este quadro: muda ou apaga só o que você pôs* (`annotateStrings.ts
+    onlyOwn`, both languages, in the board's status line as every refusal
+    inside a scene). Nothing new is recorded: the author the server
+    already stamps on each annotation it takes (T10b, `canvas_keys::
+    AUTHOR`, never served) is what it judges by; a new annotation has no
+    entry yet and is hers once taken. Who edits the board keeps T10c's
+    rule (any player's annotation); the game master and a co-game-master
+    are not judged; an area keeps its own rule (each changes only her
+    own, for every player). Her file (`lay_annotations`) takes only what
+    the room took. No schema change, no contract change: **deploy the
+    server first** (an older server lets a reader's crafted edit change
+    another's stroke; her window does not send it either way). Tests,
+    each seen failing with the check turned off: `board_annotate_tests.rs`
+    (`one_who_only_sees_the_board_changes_or_deletes_only_her_own`: Ana's
+    stroke moved, deleted or its entry removed by the reader refused, her
+    own moved and deleted, a new one taken, the game master's still
+    `NOT_PLAYERS`, Bia editing the board free) and, against a real server,
+    `tests_board_annotations_free.rs` (the reader's move and deletion of
+    Ana's stroke and Ana's text card refused and the room unchanged, her
+    own moved, deleted and back with her as author, Ana changing hers);
+    `test/annotations.test.mjs` (the refusal's line).
     Tests: `e2e/board-annotations.spec.mjs` (desktop and 390 × 844, the
     painted tools, her pen's stroke in the room),
     `e2e-server/board-annotations.spec.mjs` (against a real server: her
