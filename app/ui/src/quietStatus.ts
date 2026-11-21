@@ -24,6 +24,17 @@ export function walkIsSlow(startedAt: number, now: number): boolean {
 }
 
 let savedTimer: unknown = null;
+/** A line said to stay until something else is said (`holdStatus`). */
+let held: string | null = null;
+
+/** Say `text` in the status line so that the routine "Saved." of the save
+ *  it causes does not take its place: what the person must still do (a
+ *  Watabou map laid into an open board, covered by fog until revealed) is
+ *  read, not replaced 0.7 s later. Anything else said takes it over. */
+export function holdStatus(status: { textContent: string | null }, text: string): void {
+  status.textContent = text;
+  held = text;
+}
 /** Say "Saved." in the status line and take it back after a moment — only if
  *  the line still says it (something else said since must stay). One timer
  *  only: a newer "Saved." cancels the older one's fade. */
@@ -33,6 +44,8 @@ export function flashSaved(
   set: (fn: () => void, ms: number) => unknown = (fn, ms) => setTimeout(fn, ms),
   clear: (h: unknown) => void = (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
 ): unknown {
+  if (held !== null && held !== "" && status.textContent === held) return null;
+  held = null;
   if (savedTimer !== null) clear(savedTimer);
   status.textContent = text;
   savedTimer = set(() => {

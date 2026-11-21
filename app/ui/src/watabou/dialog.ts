@@ -24,6 +24,7 @@ import { type PictureInfo, pngInfo, svgInfo } from "./picture";
 import { ww } from "./words";
 import { MAX_IMAGE_BYTES } from "../attachName";
 import { t } from "../strings";
+import { holdStatus } from "../quietStatus";
 import type { CanvasDoc } from "../board/model";
 
 /** The open board an import lays its map into (ADR 0120, "Into a board
@@ -198,7 +199,7 @@ export function showWatabouImport(folder: string, files: File[] = [], into: Into
     void revealInTree(r.note);
     // Laid into the open board, which stays in front; the note is in the tree.
     const said = into && r.doc ? into.place(r.doc, r.folder) : null;
-    if (said !== null) return void (ui.status.textContent = said);
+    if (said !== null) return holdStatus(ui.status, said);
     ui.status.textContent = ww.made(r.folder);
     openNote(r.note, false);
     if (r.board && !into) openNote(r.board, true);

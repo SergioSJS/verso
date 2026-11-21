@@ -13,7 +13,7 @@ await esbuild.build({
   outfile: "test/.bundles/quietStatus.test-bundle.mjs",
   logLevel: "error",
 });
-const { walkIsSlow, flashSaved, restorable, newWalk, WALK_IDLE_MS, SLOW_WALK_MS, SAVED_FADE_MS } = await import("./.bundles/quietStatus.test-bundle.mjs");
+const { walkIsSlow, flashSaved, holdStatus, restorable, newWalk, WALK_IDLE_MS, SLOW_WALK_MS, SAVED_FADE_MS } = await import("./.bundles/quietStatus.test-bundle.mjs");
 
 describe("a walk is shown only when slow", () => {
   test("a one-note walk after a save stays out of sight", () => {
@@ -43,6 +43,18 @@ describe("Saved. fades", () => {
     status.textContent = "Error: the disk is full";
     run();
     assert.equal(status.textContent, "Error: the disk is full");
+  });
+});
+
+describe("a held line", () => {
+  test("the save's Saved. does not take its place; once it changed, Saved. flashes again", () => {
+    const status = { textContent: "" };
+    holdStatus(status, "Map laid: reveal what the players may see.");
+    assert.equal(flashSaved(status, "Saved.", () => 1, () => {}), null);
+    assert.equal(status.textContent, "Map laid: reveal what the players may see.");
+    status.textContent = "Moved.";
+    flashSaved(status, "Saved.", () => 1, () => {});
+    assert.equal(status.textContent, "Saved.");
   });
 });
 
