@@ -186,6 +186,13 @@ describe("the rail's keys", () => {
     // Every mode is answered: a new mode must say how it steps.
     for (const mode of m.MODES) assert.ok(["judged", "free", null].includes(m.stepIn(mode)), mode);
   });
+  test("a player's window reads the scene in view when the view moves, never on a timer (Fable 2026-11-21 board-ui M6)", () => {
+    const src = readFileSync(new URL("../src/board/railPlay.tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(src, /setInterval\(/, "no tick with nothing changing");
+    assert.match(src, /return watch\(\(v\) => \{/);
+    assert.match(src, /if \(id === seen\.current\) return;/, "drawn again only for another scene");
+    assert.match(readFileSync(new URL("../src/board/tableLayer.tsx", import.meta.url), "utf8"), /    live,\n    watch,\n    move:/);
+  });
   test("H is Meu token and C the sheet: plain outside Desenho, Alt + the letter in it; never with ⌘, Ctrl or Shift", () => {
     assert.equal(m.actForKey(key("h"), "tokens"), "mine");
     assert.equal(m.actForKey(key("c"), "notes"), "sheet");

@@ -54,6 +54,8 @@ type Deps = {
   move: (to: Cam, glide: boolean) => void;
   /** A call's landing is waiting for this board: it lands her instead. */
   waiting: () => boolean;
+  /** The board's view as it moves (sceneLayer's `watch`). */
+  watch?: ((cb: (v: ViewNow) => void) => () => void) | undefined;
 };
 
 const HELP_KEY = "verso.board.rail.help";
@@ -216,12 +218,23 @@ export function useRailPlay(d: Deps): {
   // Her lines: no token in the scene in view; the first help.
   const [help, setHelp] = useState(() => !helpSeen());
   const [, setTick] = useState(0);
-  // The scene in view changes as the board moves: read again then.
+  // The scene in view changes as the board moves: drawn again only when it
+  // is another (Fable 2026-11-21 board-ui M6: a tick every 600 ms drew the
+  // layer again on a phone with nothing changing). Her tokens moving are
+  // new elements, which draw it anyway.
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
+  const seen = useRef<string | null>(null);
+  const watch = d.watch;
   useEffect(() => {
-    if (!d.on || !player) return;
-    const t = window.setInterval(() => setTick((n) => n + 1), 600);
-    return () => window.clearInterval(t);
-  }, [d.on, player]);
+    if (!d.on || !player || !watch) return;
+    return watch((v) => {
+      const id = sceneNear(scenesRef.current, v.width > 0 ? rectOf(v, v.width, v.height) : null)?.id ?? null;
+      if (id === seen.current) return;
+      seen.current = id;
+      setTick((n) => n + 1);
+    });
+  }, [d.on, player, watch]);
   const here = d.on && player ? inView() : null;
   const alone = here !== null && mineIn(here).length === 0;
   const elsewhere = alone ? scenes.find((sc) => sc.id !== here?.id && mineIn(sc).length > 0) : undefined;

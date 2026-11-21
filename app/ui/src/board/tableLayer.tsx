@@ -437,6 +437,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     movable: mv.movable,
     placed: mv.placed,
     live,
+    watch,
     move: (to, glides) => {
       const v = live.current;
       if (!v || v.width <= 0) return;
