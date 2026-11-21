@@ -95,6 +95,9 @@ const wallsInFile = async (app) => JSON.parse(await app.file(PATH)).nodes.find((
 async function drag(page, x, y, dx, dy, button = "left") {
   await page.mouse.move(x, y);
   await page.mouse.down({ button });
+  // A frame for the press to be taken: under load (the whole suite, 3
+  // workers) WebKit dropped the drag's first steps of a middle-button pan.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   for (let i = 1; i <= 6; i++) await page.mouse.move(x + (dx * i) / 6, y + (dy * i) / 6);
   await page.mouse.up({ button });
 }
