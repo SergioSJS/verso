@@ -115,4 +115,7 @@ test("a name gone a moment from the room is still named a little (real-app 2026-
   const c = readFileSync(new URL("../src/collab.ts", import.meta.url), "utf8");
   assert.match(c, /const PRESENCE_GRACE_MS = 5000;/);
   assert.match(c, /if \(now - at < PRESENCE_GRACE_MS\) \{\n\s+names\.add\(n\);/);
+  // The held name's end is what the presence was last told: the same
+  // person back is a change (e2e notify.spec "presence: by default").
+  assert.match(c, /this\.graceTimer = undefined;[\s\S]{0,300}this\.seen = this\.others\(\);\n\s+this\.handlers\.presence\?\.\(\);/);
 });

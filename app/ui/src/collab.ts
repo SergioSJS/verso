@@ -504,6 +504,10 @@ export abstract class RoomSession {
     if (held && this.graceTimer === undefined) {
       this.graceTimer = window.setTimeout(() => {
         this.graceTimer = undefined;
+        // What the presence was last told, as the awareness's change does:
+        // left at the held name, that name coming back was the same list
+        // and never told.
+        this.seen = this.others();
         this.handlers.presence?.();
       }, PRESENCE_GRACE_MS);
     }
