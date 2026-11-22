@@ -233,3 +233,48 @@ fn a_players_device_rename_of_a_far_board_never_hands_her_the_hall_whole() {
         assert!(text.contains("zqwall"), "the hall's walls kept: {text}");
     });
 }
+
+/// A rename elsewhere in the folder leaves an open board's room open: only
+/// a room whose file went away closes (a board is no note, and the rooms
+/// were once judged against the notes alone, so that any rename made every
+/// open board reload during play). The board's own deletion still closes
+/// it.
+#[test]
+fn a_rename_elsewhere_keeps_an_open_boards_room() {
+    crate::tests::block_on(async {
+        let mut m = staged().await;
+        let key = key_of(&m);
+        let _ = join(&mut m.owner, &[]).await;
+        assert!(m.r.server.rooms.has(&key, HALL), "the hall's room opened");
+        let moved = m
+            .owner
+            .call(
+                "rename_entry",
+                json!({ "from": "Aberta.md", "to": "Aberta 2.md" }),
+            )
+            .await;
+        assert!(moved.get("ok").is_some(), "{moved}");
+        assert!(
+            m.r.server.rooms.has(&key, HALL),
+            "a note's rename closed the hall's room"
+        );
+        let moved = m
+            .owner
+            .call(
+                "rename_entry",
+                json!({ "from": TOWER, "to": "Torre2.canvas" }),
+            )
+            .await;
+        assert!(moved.get("ok").is_some(), "{moved}");
+        assert!(
+            m.r.server.rooms.has(&key, HALL),
+            "another board's rename closed the hall's room"
+        );
+        let gone = m.owner.call("delete_entry", json!({ "path": HALL })).await;
+        assert!(gone.get("ok").is_some(), "{gone}");
+        assert!(
+            !m.r.server.rooms.has(&key, HALL),
+            "the hall's room outlived its file"
+        );
+    });
+}
