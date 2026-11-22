@@ -33,6 +33,16 @@ mod support {
         let h = root.handle(Path::new(relative)).unwrap();
         String::from_utf8(root.read(h).unwrap().0).unwrap()
     }
+
+    /// A hall whose scene holds a teleport point to another board (ADR 0121
+    /// item 21, *across boards*), as Obsidian lays a canvas out.
+    pub fn hall(far: &str) -> String {
+        verso_core::canvas::Canvas::parse(&format!(
+            "{{\n\t\"nodes\":[\n\t\t{{\"id\":\"s\",\"type\":\"group\",\"x\":0,\"y\":0,\"width\":700,\"height\":700,\"verso\":{{\"scene\":{{\"version\":1,\"teleports\":[{{\"id\":\"p1\",\"at\":[105,105],\"to\":\"q1\",\"board\":\"{far}\"}},{{\"id\":\"p2\",\"at\":[35,35],\"to\":\"p3\"}}]}}}}}},\n\t\t{{\"id\":\"n\",\"type\":\"text\",\"text\":\"ver [[Liga]]\",\"x\":0,\"y\":800,\"width\":200,\"height\":60}}\n\t],\n\t\"edges\":[]\n}}"
+        ))
+        .unwrap()
+        .write()
+    }
 }
 use support::*;
 
@@ -232,4 +242,66 @@ fn a_new_board_is_indexed_when_created() {
     ws.index().unwrap();
     ws.create_file("Novo.canvas", BOARD.as_bytes()).unwrap();
     assert_eq!(ws.backlinks("Barão").unwrap().unwrap().len(), 2);
+}
+
+#[test]
+fn a_teleport_point_follows_its_far_board_renamed_or_moved() {
+    // DECIDED 2026-11-21 by the maintainer: a point leading to another
+    // board follows that board's rename or move like every link; only the
+    // point's `board` changes, the rest of the file keeps its bytes.
+    let vault = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let _h = file(vault.path(), "Salão.canvas", &hall("Torre.canvas"));
+    let _t = file(vault.path(), "Torre.canvas", "{\"nodes\":[],\"edges\":[]}");
+    let mut ws = Workspace::open(vault.path(), Some(config.path())).unwrap();
+    ws.index().unwrap();
+    let renamed = ws
+        .rename_entry("Torre.canvas", "Torre alta.canvas")
+        .unwrap();
+    assert_eq!(renamed.rewrites.len(), 1, "{:?}", renamed.rewrites);
+    let w = &renamed.rewrites[0];
+    assert_eq!(w.path, "Salão.canvas");
+    assert_eq!(w.after, hall("Torre alta.canvas"));
+    ws.write_text(&w.path, &w.after, &w.revision).unwrap();
+    // Moved into a folder: the whole path from the root.
+    ws.create_folder("andares").unwrap();
+    let moved = ws
+        .rename_entry("Torre alta.canvas", "andares/Torre alta.canvas")
+        .unwrap();
+    assert_eq!(moved.rewrites.len(), 1);
+    assert_eq!(moved.rewrites[0].after, hall("andares/Torre alta.canvas"));
+    ws.write_text(
+        &moved.rewrites[0].path,
+        &moved.rewrites[0].after,
+        &moved.rewrites[0].revision,
+    )
+    .unwrap();
+    // The folder that holds it renamed: the point follows again.
+    let folder = ws.rename_entry("andares", "pisos").unwrap();
+    assert_eq!(folder.rewrites.len(), 1, "{:?}", folder.rewrites);
+    assert_eq!(folder.rewrites[0].after, hall("pisos/Torre alta.canvas"));
+}
+
+#[test]
+fn a_teleport_point_to_another_board_is_left_alone_by_other_moves() {
+    let vault = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let _h = file(vault.path(), "Salão.canvas", &hall("Torre.canvas"));
+    let _t = file(vault.path(), "Torre.canvas", "{\"nodes\":[],\"edges\":[]}");
+    let _o = file(vault.path(), "Outro.canvas", "{\"nodes\":[],\"edges\":[]}");
+    let _n = file(vault.path(), "Liga.md", "# Liga\n");
+    let mut ws = Workspace::open(vault.path(), Some(config.path())).unwrap();
+    ws.index().unwrap();
+    // Another board renamed: nothing of the hall changes.
+    let other = ws.rename_entry("Outro.canvas", "Mais.canvas").unwrap();
+    assert!(other.rewrites.is_empty(), "{:?}", other.rewrites);
+    // A note renamed: only its own link in the hall's text card.
+    let note = ws.rename_note("Liga", "Aliança").unwrap();
+    assert_eq!(note.rewrites.len(), 1);
+    assert_eq!(
+        note.rewrites[0].after,
+        hall("Torre.canvas").replace("[[Liga]]", "[[Aliança]]")
+    );
+    // Opening the hall rewrote nothing (invariant 7).
+    assert_eq!(on_disk(vault.path(), "Salão.canvas"), hall("Torre.canvas"));
 }

@@ -292,6 +292,64 @@ impl Canvas {
         }
     }
 
+    /// The other boards this canvas's teleport points lead to (ADR 0121
+    /// item 21, *across boards*: a point's `"board"`, the far board's path
+    /// from the folder's root, in its scene's `verso.scene.teleports`):
+    /// each with its scene node's and its point's places. A move of that
+    /// board follows them as it follows every link (DECIDED 2026-11-21).
+    #[must_use]
+    pub fn teleport_boards(&self) -> Vec<TeleportBoard> {
+        let mut out = Vec::new();
+        for (node, n) in self.nodes().iter().enumerate() {
+            let Some(Json::Array(points)) = n
+                .get("verso")
+                .and_then(|v| v.get("scene"))
+                .and_then(|s| s.get("teleports"))
+            else {
+                continue;
+            };
+            for (point, p) in points.iter().enumerate() {
+                if let Some(target) = p.get("board").and_then(Json::as_str) {
+                    out.push(TeleportBoard {
+                        node,
+                        point,
+                        target: target.to_owned(),
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// Point the teleport point `point` of the scene node `node` at the
+    /// board `value` (its `"board"`, the rest of the file keeping its
+    /// bytes); false when there is no such string there.
+    pub fn set_teleport_board(&mut self, node: usize, point: usize, value: String) -> bool {
+        let Json::Object(root) = &mut self.root else {
+            return false;
+        };
+        let Some((_, Json::Array(nodes))) = root.iter_mut().rev().find(|(k, _)| k == "nodes")
+        else {
+            return false;
+        };
+        let Some(n) = nodes.get_mut(node) else {
+            return false;
+        };
+        let Some(Json::Array(points)) = field(n, "verso")
+            .and_then(|v| field(v, "scene"))
+            .and_then(|s| field(s, "teleports"))
+        else {
+            return false;
+        };
+        match points.get_mut(point).and_then(|p| field(p, "board")) {
+            Some(slot @ Json::String(_)) => {
+                *slot = Json::String(Str::new(value));
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// The canvas the window sends on save, laid over this one: every
     /// value equal to the one read keeps its token and every object its key
     /// order, so a save changes only what changed (ADR 0057 point 2). The
@@ -318,6 +376,26 @@ pub enum Place {
     /// Inside the `text` field of a text node, at this byte range of the
     /// field's decoded text.
     Text { start: usize, end: usize },
+}
+
+/// A teleport point leading to another board (`Canvas::teleport_boards`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeleportBoard {
+    /// The scene node's position in `nodes`.
+    pub node: usize,
+    /// The point's position in its scene's `teleports`.
+    pub point: usize,
+    /// The other board's path from the folder's root, as written.
+    pub target: String,
+}
+
+/// The value under `key` of an object, to change: of a key written twice,
+/// the last (as [`Json::get`] reads it).
+fn field<'a>(o: &'a mut Json, key: &str) -> Option<&'a mut Json> {
+    match o {
+        Json::Object(e) => e.iter_mut().rev().find(|(k, _)| k == key).map(|(_, v)| v),
+        _ => None,
+    }
 }
 
 /// A link of a canvas.

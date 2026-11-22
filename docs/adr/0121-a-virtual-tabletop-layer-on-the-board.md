@@ -5780,11 +5780,34 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       point is named *⇒ Torre*. `teleportFarPicker.tsx`, `setFar` in
       `teleportEdit.ts`.
     - *Orphans* `[PROPOSED]` (as B5's pair left behind): the other board
-      renamed, moved, deleted, or without the point — the point leads
+      ~~renamed, moved,~~ deleted, or without the point — the point leads
       nowhere (a plain move on the server and in the window), *⇒ Torre ?* on
       the board, and the editor says *1 ponto leva a um quadro ou ponto que
       não existe mais: ligue-o de novo ou remova-o.* Nothing is rewritten
-      (invariant 7); a rename does not follow the link (`teleportFarOrphans.ts`).
+      (invariant 7); ~~a rename does not follow the link~~
+      (`teleportFarOrphans.ts`). **DECIDED 2026-11-21 by the maintainer**:
+      a point to another board **follows that board's rename or move like
+      every link in Verso**; a delete leaves it an orphan with the warning
+      above, nothing else rewritten. *As built*: the core's rename path
+      (`rename.rs`: `examine`, `plan_canvas`; `canvas.rs`
+      `teleport_boards`, `set_teleport_board`) reads a teleport point's
+      `board` as a link of its board (`SeenPlace::Teleport`), reached by its
+      exact path as a card's `file` is, and points it at the board's new
+      path from the root in the same list of rewrites as every other link
+      (the rename is the user's action; its rewrites are written as every
+      link's are, over the revision read, the rest of the file keeping its
+      bytes). The index does not hold these links (a far end is never a
+      reader's backlink: where a point leads is never served), so when a
+      board moves every board of the folder is read for its points
+      (`[PROPOSED]` *chosen in the code*); a board read so whose points need
+      nothing is not rewritten at all (`plan_canvas` returns none when no
+      link of it changes — before, a board read for a link that already
+      reached was laid out anew). A rename outside Verso still leaves the
+      point an orphan (nothing is rewritten on read, invariant 7). Tests:
+      `crates/verso-core/tests/board.rs`
+      (`a_teleport_point_follows_its_far_board_renamed_or_moved`: a rename,
+      a move into a folder, the folder renamed;
+      `a_teleport_point_to_another_board_is_left_alone_by_other_moves`).
     - *A player's move, on the server* (`crates/verso-server/src/board_far.rs`,
       a child of `collab_players_moves`): judged before the room takes
       anything (`Judge::of` reads the far end, `far::end_of`): the far board

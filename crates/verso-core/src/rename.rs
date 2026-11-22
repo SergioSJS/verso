@@ -33,6 +33,20 @@ impl Workspace {
                 }
             }
         }
+        // A board that moves is named by the teleport points of other
+        // boards (ADR 0121 item 21, a point's `board`; DECIDED 2026-11-21:
+        // it follows a rename or a move as every link does). The index does
+        // not hold those (a point's far end is never a reader's backlink),
+        // so every board of the folder is read when a board moves.
+        if mv.files.iter().any(|(old, _)| is_canvas(old)) {
+            paths.extend(
+                self.files
+                    .values()
+                    .flatten()
+                    .filter(|p| is_canvas(p))
+                    .cloned(),
+            );
+        }
         paths.sort();
         paths.dedup();
         let mut examined = Vec::new();
@@ -103,6 +117,17 @@ impl Workspace {
                             target: l.target,
                             reached,
                             place,
+                        });
+                    }
+                }
+                for t in board.teleport_boards() {
+                    if let Some(reached) = self.reach_exact(&t.target)? {
+                        links.push(Seen {
+                            start: 0,
+                            end: 0,
+                            target: t.target,
+                            reached,
+                            place: SeenPlace::Teleport(t.node, t.point),
                         });
                     }
                 }
@@ -360,10 +385,11 @@ impl Workspace {
         let mut board = canvas::Canvas::parse(&note.text).ok()?;
         let mut files: Vec<(usize, String)> = Vec::new();
         let mut texts: HashMap<usize, Vec<(usize, usize, String)>> = HashMap::new();
+        let mut far: Vec<(usize, usize, String)> = Vec::new();
         for seen in &note.links {
             let wanted = mv.after(&seen.reached);
             let now = match seen.place {
-                SeenPlace::FileNode(_) => self.reach_exact(&seen.target),
+                SeenPlace::FileNode(_) | SeenPlace::Teleport(..) => self.reach_exact(&seen.target),
                 SeenPlace::TextNode(_) | SeenPlace::Note => self.reach(&path_now, &seen.target),
             };
             let now = match now {
@@ -378,6 +404,11 @@ impl Workspace {
             }
             match seen.place {
                 SeenPlace::FileNode(node) => files.push((node, wanted.path().to_owned())),
+                // A teleport point's far board, by its whole path from the
+                // root, as it is written (`board_teleport_far::path_ok`).
+                SeenPlace::Teleport(node, point) => {
+                    far.push((node, point, wanted.path().to_owned()))
+                }
                 SeenPlace::TextNode(node) => {
                     match self.retarget(&path_now, &seen.target, &wanted) {
                         Some(target) => texts
@@ -394,8 +425,16 @@ impl Workspace {
                 SeenPlace::Note => {}
             }
         }
+        // Nothing of it to point anew: not rewritten at all (a board read
+        // only for its teleport points keeps its bytes, whatever its layout).
+        if files.is_empty() && texts.is_empty() && far.is_empty() {
+            return None;
+        }
         for (node, path) in files {
             board.set_node_string(node, "file", path);
+        }
+        for (node, point, path) in far {
+            board.set_teleport_board(node, point, path);
         }
         for (node, edits) in texts {
             let Some(text) = board
@@ -594,6 +633,8 @@ enum SeenPlace {
     Note,
     FileNode(usize),
     TextNode(usize),
+    /// A teleport point's `board`: its scene node and its point.
+    Teleport(usize, usize),
 }
 
 /// A note read for a plan, before the move, with the links that reached
