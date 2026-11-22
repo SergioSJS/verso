@@ -47,6 +47,16 @@ export const CREDITS: Credit[] = [
     licence: "The Unlicense",
   },
   {
+    id: "dice-box-threejs",
+    name: "dice-box-threejs (3D Dice)",
+    line: {
+      pt: "De Frank Ali (© 2022 3D Dice), licença MIT: a luz e os materiais dos dados 3D, copiados da cena desse pacote, que o Rolai usa.",
+      en: "By Frank Ali (© 2022 3D Dice), MIT: the 3D dice's light and materials, copied from the scene of this package, which Rolai uses.",
+    },
+    link: "https://github.com/3d-dice/dice-box-threejs",
+    licence: "MIT",
+  },
+  {
     id: "randommind",
     name: "RandomMind",
     line: {
