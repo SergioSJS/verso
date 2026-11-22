@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: a jogadora move o token dela antes de o mestre abrir o board:** num board que nenhuma janela do mestre tinha aberto ainda, a mesa recusava até o movimento do token da própria jogadora ("A mesa recusou o movimento do token."). Agora o movimento é julgado contra o board como está salvo, com as paredes e portas: o token dela se move, o token de outra pessoa e um movimento através de uma parede continuam recusados, e o mestre o encontra onde ela o pôs.
 - **Corrigido: nada de botões de janela no celular:** no Android, depois de o app recarregar, os botões de minimizar, maximizar e fechar do computador podiam aparecer no alto à direita da tela. Agora eles só são desenhados onde o app tem janelas, como o próprio app diz, desde o primeiro desenho. A mesma correção devolve o menu ao botão Menu no alto à esquerda no Windows e no Linux, que desde 08/11/2026 não abria nada.
 - **Corrigido: um movimento de token recusado não tira mais o token do board:** uma jogadora que movia o token dela num board em que a janela do mestre não estava, e ouvia que a mesa recusou o movimento, via o token sumir (e os outros tokens da mesma nota renumerados) até recarregar. Agora o token volta na hora para onde estava, com a aura e o rótulo.
 - **Corrigido: o toque longo no celular vale mesmo com a página ocupada:** um dedo segurado numa linha além do tempo do toque longo agora sempre abre o menu dela; com a página ocupada, o levantar do dedo podia chegar antes do cronômetro do toque longo e o menu se perdia.

@@ -105,10 +105,10 @@ test("a player moves her own token by keys, a wall refuses it, the game master's
 
 // The real-phone test of 2026-11-22: a player alone on a board no window of
 // the game master's drew into its room (he was not on it), her token moved
-// by a drag. Whatever the room answers, the token is never taken off her
-// board: moved where she let it go, or drawn back where it stood — and
-// another look (a reload) shows it at the same place.
-test("a player alone on a board, her drag of her token never takes it off her board", async ({ browser, page: gm }, info) => {
+// by a drag. The table judges it against the file (the room holds none of
+// it yet): her own token moves, said nothing, and is never taken off her
+// board — another look (a reload) shows it at the same place.
+test("a player alone on a board moves her own token by a drag, and it stays", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(240_000);
   const tag = `alone-${info.project.name}`;
@@ -149,8 +149,8 @@ test("a player alone on a board, her drag of her token never takes it off her bo
     await ana.page.waitForTimeout(3000);
     const said = (await ana.page.getByTestId("board-move-said").count()) > 0 ? await ana.page.getByTestId("board-move-said").textContent() : null;
     const after = await mine();
-    console.log("ANSWER", JSON.stringify({ said, after }));
-    expect([{ x: 140, y: 280 }, { x: 210, y: 280 }]).toContainEqual(after);
+    expect(said ?? "").toBe("");
+    expect(after).toEqual({ x: 140, y: 280 });
     // Another look shows the same place.
     await ana.page.reload();
     await ana.page.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 2, null, { timeout: 30_000 });

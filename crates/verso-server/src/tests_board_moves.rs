@@ -442,3 +442,154 @@ fn every_write_path_of_a_tokens_place_ends_in_the_judge() {
         );
     });
 }
+
+/// The table of [`staged`], but no window of the game master's ever opens
+/// the board: its room holds nothing of the file (the real-phone test of
+/// 2026-11-22, the players at the table before the game master).
+async fn alone() -> Mesa {
+    let mut m = mesa().await;
+    let (ana_id, bia_id) = (m.ana_id.clone(), m.bia_id.clone());
+    access(&m, &[(&ana_id, Level::Edit)]);
+    let sheet = NodeSet {
+        whole: Level::See,
+        rows: [(ana_id, Level::Edit), (bia_id, Level::Edit)]
+            .into_iter()
+            .collect(),
+    };
+    m.r.server.db.access_put(&m.id, "Livre.md", sheet).unwrap();
+    crate::campaign::forget(&m.r.server, &m.id);
+    let made = m
+        .owner
+        .call(
+            "create_file",
+            json!({ "path": PATH, "base64": STANDARD.encode(file()) }),
+        )
+        .await;
+    assert!(made.get("ok").is_some(), "{made}");
+    m
+}
+
+/// The element a window draws of the node `id` of the board it was served
+/// (`base`), as the game master's draws it (`elements`), at (x, y).
+fn drawn(c: &Copy, id: &str, (x, y): (i64, i64)) -> Value {
+    let base: Value = serde_json::from_str(&c.base()).unwrap();
+    let n = base["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == id)
+        .unwrap_or_else(|| panic!("{id} not served"))
+        .clone();
+    let mut e = json!({ "type": "embeddable", "x": x, "y": y, "width": n["width"],
+        "height": n["height"], "index": "a1", "link": "https://verso.invalid/board-node",
+        "customData": { "canvas": n } });
+    if id.starts_with("t-") && id != "t-out" {
+        e["frameId"] = json!("s");
+    }
+    e
+}
+
+/// Her move of `id` to `to` in a room no window drew the file into, her
+/// window's element of it drawn from the board it was served (the room's,
+/// once it took one).
+async fn alone_move(
+    win: &mut crate::tests_campaign::Win,
+    id: &str,
+    to: (i64, i64),
+    v: i64,
+) -> Value {
+    let (_, c, _) = join(win, LEAKS).await;
+    let mut e = c.element(id).unwrap_or_else(|| drawn(&c, id, to));
+    e["x"] = json!(to.0);
+    e["y"] = json!(to.1);
+    let u = put(&c.doc, id, v, 40 + v, &e);
+    let u = yrs::merge_updates_v1([u.as_slice(), edited(&c.doc, v).as_slice()]).unwrap();
+    send(win, &u, LEAKS).await.0
+}
+
+#[test]
+fn a_player_alone_on_a_board_no_game_master_opened_moves_her_own_token_and_nothing_else() {
+    crate::tests::block_on(async {
+        let mut m = alone().await;
+        let (joined, bia, _) = join(&mut m.bia, LEAKS).await;
+        assert_eq!(joined["ok"]["read_only"], true, "{joined}");
+        assert!(collab_board::elements(&bia.doc).is_empty());
+        // A token of a note she does not edit, her own through the wall:
+        // refused as in a room the game master drew in.
+        let got = alone_move(&mut m.bia, "t-aberta", (280, 70), 2).await;
+        assert_eq!(said(&got), TOKEN, "not her note's token: {got}");
+        let got = alone_move(&mut m.bia, "t-ana", (420, 70), 2).await;
+        assert_eq!(said(&got), BLOCKED, "through the wall: {got}");
+        // Her own token, one cell on: taken, and the file has it.
+        let got = alone_move(&mut m.bia, "t-ana", (140, 280), 2).await;
+        assert!(got.get("ok").is_some(), "her own token: {got}");
+        let (_, bia, _) = join(&mut m.bia, LEAKS).await;
+        assert_eq!(
+            bia.element("t-ana").map(|e| e["x"].clone()),
+            Some(json!(140))
+        );
+        // Held by the room now, her token is judged by the file's walls all
+        // the same.
+        let got = alone_move(&mut m.bia, "t-ana", (420, 70), 9).await;
+        assert_eq!(said(&got), BLOCKED, "through the wall, held: {got}");
+        // The file her window makes of it takes the place the room accepted.
+        let (_, bia, _) = join(&mut m.bia, LEAKS).await;
+        let (got, _) = exchange(
+            &mut m.bia,
+            "collab_canvas",
+            json!({ "path": PATH, "at": sv(&bia.doc), "json": canvas_of(&bia.doc).to_string() }),
+            LEAKS,
+        )
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+        assert_eq!(written_x(&mut m, "t-ana", 140).await, 140);
+        // The game master opens the board later: her token is where she put it.
+        let (_, gm, _) = join(&mut m.owner, &[]).await;
+        assert_eq!(
+            gm.element("t-ana").map(|e| e["x"].clone()),
+            Some(json!(140))
+        );
+    });
+}
+
+#[test]
+fn a_player_who_edits_the_board_alone_on_it_moves_her_own_token_and_nothing_else() {
+    crate::tests::block_on(async {
+        let mut m = alone().await;
+        for (id, to, want) in [
+            ("t-aberta", (280, 70), Some(TOKEN)),
+            ("t-ana", (420, 70), Some(BLOCKED)),
+            ("t-ana", (140, 280), None),
+        ] {
+            let ana = draws_in(&mut m.ana).await;
+            let got = send(&mut m.ana, &moved(&ana, id, to, 2), LEAKS).await.0;
+            match want {
+                Some(why) => assert_eq!(said(&got), why, "{id} to {to:?}: {got}"),
+                None => assert!(got.get("ok").is_some(), "{id} to {to:?}: {got}"),
+            }
+        }
+    });
+}
+
+/// Her window joins a room no window drew the file into and draws the board
+/// it was served in, into her shadow alone (a window that edits the board).
+async fn draws_in(win: &mut crate::tests_campaign::Win) -> Copy {
+    let (joined, c, _) = join(win, LEAKS).await;
+    assert_eq!(joined["ok"]["read_only"], false, "{joined}");
+    let base: Value = serde_json::from_str(&c.base()).unwrap();
+    let mut drew: Vec<Vec<u8>> = base["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| {
+            let id = n["id"].as_str().unwrap();
+            let at = (n["x"].as_i64().unwrap(), n["y"].as_i64().unwrap());
+            put(&c.doc, id, 1, 5, &drawn(&c, id, at))
+        })
+        .collect();
+    drew.push(seeded(&c.doc));
+    let seed = yrs::merge_updates_v1(drew.iter().map(Vec::as_slice)).unwrap();
+    let (sent, _) = send(win, &seed, LEAKS).await;
+    assert!(sent.get("ok").is_some(), "{sent}");
+    c
+}
