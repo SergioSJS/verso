@@ -415,6 +415,7 @@ function Board({
       // `flush`); once Excalidraw has unmounted, its scene is empty, and a
       // save from here would write an empty board.
       alive.current = false;
+      pane.stop();
       host.room?.detach(pane);
       window.clearTimeout(timer.current);
       window.clearTimeout(outlineTimer.current);

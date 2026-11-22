@@ -175,8 +175,15 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
       const at: FogTileAt[] = part.map((w) => ({ level: w.t.level, x: w.t.x, y: w.t.y }));
       // An answer that never comes (a connection dropped on the way) frees
       // its tiles to be asked again (I2 of 2026-11-21).
-      const timeout = new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("no answer")), TILES_WAIT_MOST));
-      void Promise.race([ft.tiles(scene.id, at), timeout]).then(
+      // Its timer ends with the race (Fable 2026-11-22 ui M11: one 20 s
+      // timer a batch, never cleared).
+      let waitTimer = 0;
+      const timeout = new Promise<never>((_, reject) => {
+        waitTimer = window.setTimeout(() => reject(new Error("no answer")), TILES_WAIT_MOST);
+      });
+      void Promise.race([ft.tiles(scene.id, at), timeout])
+        .finally(() => window.clearTimeout(waitTimer))
+        .then(
         (got) => {
           openStep(`tiles:${scene.id}`);
           let again = false;
@@ -187,8 +194,7 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
             if (g?.later) {
               laterTile(w.key);
               again = true;
-            }
-            else if (g?.data) {
+            } else if (g?.data) {
               servedTile(w.key);
               keepTile(w.key, `data:image/webp;base64,${g.data}`);
             } else if (tileCovered(scene.squares, w.t.box)) {

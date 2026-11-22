@@ -494,14 +494,20 @@ export abstract class RoomSession {
     const now = Date.now();
     for (const n of names) this.seenAt.set(n, now);
     let held = false;
+    let soonest = Infinity;
     for (const [n, at] of this.seenAt) {
       if (names.has(n)) continue;
       if (now - at < PRESENCE_GRACE_MS) {
         names.add(n);
         held = true;
+        soonest = Math.min(soonest, PRESENCE_GRACE_MS - (now - at));
       } else this.seenAt.delete(n);
     }
-    if (held && this.graceTimer === undefined) {
+    // Looked at again when the soonest held name's moment ends (Fable
+    // 2026-11-22 ui M11: set once, a second name gone 3 s after the first
+    // was held up to 10 s).
+    if (held) {
+      window.clearTimeout(this.graceTimer);
       this.graceTimer = window.setTimeout(() => {
         this.graceTimer = undefined;
         // What the presence was last told, as the awareness's change does:
@@ -509,7 +515,7 @@ export abstract class RoomSession {
         // and never told.
         this.seen = this.others();
         this.handlers.presence?.();
-      }, PRESENCE_GRACE_MS);
+      }, soonest + 20);
     }
     return [...names].sort((a, b) => a.localeCompare(b));
   }
@@ -694,6 +700,8 @@ export abstract class RoomSession {
     removeAwarenessStates(this.awareness, [this.doc.clientID], "local");
     this.closedLocally = true;
     window.clearTimeout(this.retryTimer);
+    window.clearTimeout(this.graceTimer);
+    this.graceTimer = undefined;
     sessions.delete(this.path);
     this.awareness.destroy();
     this.doc.destroy();

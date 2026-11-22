@@ -29,7 +29,9 @@ type Deps = {
   own: (update: (a: ExcalidrawImperativeAPI) => void) => void;
 };
 
-export function roomPane({ api, alive, born, room, shownTrace, own }: Deps): BoardPane {
+/** The pane, and `stop`: the board unmounts, its cursors' fade ends (Fable
+ *  2026-11-22 ui M11: the fade's timer outlived the board). */
+export function roomPane({ api, alive, born, room, shownTrace, own }: Deps): BoardPane & { stop: () => void } {
   // The others' cursors: a name fades when its cursor stays still, one's
   // own other device is not drawn (cursorLabels.ts, UX 7 of 2026-11-21).
   const seen: Seen = new Map();
@@ -93,5 +95,6 @@ export function roomPane({ api, alive, born, room, shownTrace, own }: Deps): Boa
       return took;
     },
     people: (people) => showPeople(people),
+    stop: () => window.clearTimeout(fade),
   };
 }
