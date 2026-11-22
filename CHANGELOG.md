@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **How dark a scene is, per scene:** **Scene settings… › Light › Darkness for the players** sets how much the map darkens for the players in a Dark scene (86% by default); Dim and the game master's translucent darkness follow in the same proportion. Update the server first: an older one does not pass the setting to the players.
 - **Weather frame rate:** **Settings › Board › Weather frame rate** sets how many times a second this device draws a scene's rain, snow and mist (12, 24, 30 or 60; 30 by default). It is kept on the device, never in the board's file.
 - **Light counts by the centre:** a spot is lit when its centre is inside a light's radius and in the light's line of sight, instead of only when it lies wholly inside; lit areas reach their full radius. A token still never sees past a wall.
 - **Hex keys by chords:** on a hex grid a token's slanted neighbours are now two keys pressed together — **W+D** north-east, **S+D** south-east, **W+A** and **S+A** the other side, and the arrows alike (**↑+→**) — on flat-top and pointy-top grids; **Shift** no longer picks the other neighbour.

@@ -4322,7 +4322,10 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       map* and its string are gone (a drawn scene has vision as it has
       fog; the switch was never disabled in practice).
     - *Chosen in the code*, `[PROPOSED]`, his to confirm: (1) the numbers
-      of the darkness, the lift and the tint above; (2) a player's glow is
+      of the darkness, the lift and the tint above (the darkness's: **DECIDED
+      2026-11-21 by the maintainer** — the tones stay the defaults and are
+      configurable per scene in *Ajustes da cena*; *As built (the darkness
+      per scene)* below); (2) a player's glow is
       warm, not in each light's colour (a colour per square would be a
       light's colour served); (3) her flicker is one for her whole glow,
       served as one bit (`waver`) when any square of it is lit by a light
@@ -4371,7 +4374,25 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       `test/vision.test.mjs`. The harness's solo and table sight (a disc,
       no walls) are its own model and unchanged.
 
-    **As built (lit by the centre, 2026-11-21).** The maintainer's answer
+    **As built (the darkness per scene, 2026-11-21).** The maintainer's
+    answer to A–E's (1): the tones (a player's 0.42 dim and 0.86 dark, the
+    game master's 0.20 and 0.46) stay the defaults and are configurable per
+    scene. **One control** (the simpler of his two forks, *chosen in the
+    code*): *Ajustes da cena… › Luz › Escuridão para os jogadores* /
+    *Scene settings… › Light › Darkness for the players*, a slider of 20 to
+    100 % (86 % by default), written as `verso.scene.darkness` (a number
+    from 0 to 1; the default leaves the key out); Penumbra and the game
+    master's translucent tones follow it in proportion (`lightLook.ts`
+    `toneOf`: each default tone times darkness / 0.86). Not secret, as the
+    level is not (B): a public key of the scene served only as a number
+    from 0 to 1 (`canvas_scene::DARKNESS`, both cuts; any other value cut;
+    the core's test `the_darkness_of_a_scene_is_served_only_as_a_number_
+    from_0_to_1`). No contract change; **the server first** for the
+    players (an older server cuts the key: they see the default tone).
+    Tests: `test/lights.test.mjs`, `e2e/board-light-look.spec.mjs` (written,
+    not run on the Mac). Lesson 20, both vaults.
+
+ The maintainer's answer
     to T13's (5). No schema change, no contract change: the server judges,
     so **deploy the server first** (an older server lights a little less,
     never more). *The core* (`board_vision_sweep.rs` `squares_lit`,

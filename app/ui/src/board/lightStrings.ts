@@ -60,6 +60,10 @@ const pt = {
   tokenLight: "Luz que carrega",
   tokenLightTitle: "Uma tocha ou lanterna: ilumina em volta do token, aonde ele for (vale nas cenas escuras)",
   none: "nenhuma",
+  lookTitle: "Luz",
+  darkness: "Escuridão para os jogadores",
+  darknessSaid: (pc: number): string => `${pc}%`,
+  darknessHint: "Quanto o mapa escurece para os jogadores numa cena Escura (padrão 86%). A Penumbra e a escuridão translúcida do mestre acompanham na mesma proporção.",
 };
 
 const en: typeof pt = {
@@ -108,6 +112,10 @@ const en: typeof pt = {
   tokenLight: "Light it carries",
   tokenLightTitle: "A torch or a lantern: lights around the token wherever it goes (in dark scenes)",
   none: "none",
+  lookTitle: "Light",
+  darkness: "Darkness for the players",
+  darknessSaid: (pc: number): string => `${pc}%`,
+  darknessHint: "How much the map darkens for the players in a Dark scene (86% by default). Dim and the game master's translucent darkness follow in the same proportion.",
 };
 
 export type LightStrings = typeof pt;

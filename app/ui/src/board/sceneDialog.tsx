@@ -25,6 +25,8 @@ import { type VisionStrings } from "./visionStrings";
 import { type AmbienceStrings } from "./ambienceStrings";
 import { type Weather } from "./weather";
 import { WeatherFields } from "./weatherFields";
+import { type LightLook, LightLookFields } from "./lightLookFields";
+import { type LightStrings } from "./lightStrings";
 
 export type SceneDialogProps = {
   ss: SceneStrings;
@@ -41,8 +43,10 @@ export type SceneDialogProps = {
   mapLock?: { label: string; hint: string; on: boolean };
   /** The scene's weather (item 11): who runs the scene. */
   weather?: { as: AmbienceStrings; now: Weather | null } | undefined;
-  /** `weather`: the scene's weather now (none: null), undefined where it is not set here. */
-  onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null, mapLocked: boolean | null, weather?: Weather | null) => void;
+  /** How the scene's light looks (item 11, decided 2026-11-21): who runs the scene. */
+  light?: { ls: LightStrings; now: LightLook } | undefined;
+  /** `weather`: the scene's weather now (none: null), undefined where it is not set here; `light` likewise. */
+  onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null, mapLocked: boolean | null, weather?: Weather | null, light?: LightLook) => void;
   /** The grid aligner (useGridAlign.tsx): the size, the place, the turn and the look are set over the map. */
   onAlign: () => void;
   onFollow: () => void;
@@ -56,7 +60,7 @@ const num = (s: string, fallback: number): number => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapLock, weather, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
+export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapLock, weather, light, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
   // "Sem grade" (2026-11-19): a grid neither drawn nor snapped to, kept for
   // its scale; an older scene with no grid at all opens so too.
   const [type, setType] = useState<GridType | "none">(isGridless(grid) ? "none" : (grid?.type ?? "square"));
@@ -67,6 +71,8 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
   const [askScope, setAskScope] = useState(false);
   const [sky, setSky] = useState<Weather | null>(weather?.now ?? null);
   const skyOut = weather ? sky : undefined;
+  const [look, setLook] = useState<LightLook | null>(light?.now ?? null);
+  const lookOut = light && look ? look : undefined;
   const [asking, setAsking] = useState(false);
   const base = grid ?? noGrid(lang);
   const [g, setG] = useState<Grid>(base);
@@ -212,8 +218,9 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
           </fieldset>
         )}
         {weather && <WeatherFields as={weather.as} value={sky} onChange={setSky} />}
+        {light && look && <LightLookFields ls={light.ls} value={look} onChange={setLook} />}
         {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false))} />}
-        {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees, lockOut, skyOut)} />}
+        {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees, lockOut, skyOut, lookOut)} />}
         <div className="board-export-actions">
           <button type="button" title={ss.unmakeTitle} onClick={onUnmake} data-testid="board-scene-unmake">
             {ss.unmake}
@@ -228,7 +235,7 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
             onClick={() => {
               const was = vision?.now;
               if (vision?.table && was && sees && was.scope !== sees.scope) setAskScope(true);
-              else onApply(result(), annotate, vision ? sees : null, lockOut, skyOut);
+              else onApply(result(), annotate, vision ? sees : null, lockOut, skyOut, lookOut);
             }}
             data-testid="board-scene-apply"
           >

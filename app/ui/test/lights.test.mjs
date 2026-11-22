@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/lights.ts", "src/board/vision.ts", "src/board/lightSweep.ts", "src/board/lightGlow.ts", "src/board/lightCache.ts"],
+  entryPoints: ["src/board/lights.ts", "src/board/vision.ts", "src/board/lightSweep.ts", "src/board/lightGlow.ts", "src/board/lightCache.ts", "src/board/lightLook.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -24,6 +24,7 @@ const vi = await import("./.bundles/lights/vision.mjs");
 const sw = await import("./.bundles/lights/lightSweep.mjs");
 const gl = await import("./.bundles/lights/lightGlow.mjs");
 const lc = await import("./.bundles/lights/lightCache.mjs");
+const lk = await import("./.bundles/lights/lightLook.mjs");
 
 const GRID = { type: "square", size: 50, sizeY: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.7, width: 1 };
 const scene = (id, x, rest = {}, grid = GRID) => ({ id, name: id, box: { x, y: 0, width: 500, height: 500 }, scene: { grid, map: null, anchor: null, rest } });
@@ -207,5 +208,40 @@ describe("what the light's canvas keeps between paints (lightCache.ts, Fable 202
     assert.equal(last.take("t", "wait"), null, "per scene");
     assert.equal(last.take("s", null), null);
     assert.equal(last.take("s", "wait"), null, "a scene with no glow left: none");
+  });
+});
+
+describe("the darkness's tone per scene (decided 2026-11-21)", () => {
+  test("absent, the defaults: the players' 0.42 and 0.86, the game master's 0.20 and 0.46", () => {
+    const d = lk.darknessOf({});
+    assert.equal(d, 0.86);
+    assert.deepEqual([0, 1, 2].map((g) => lk.toneOf(g, false, d)), [0, 0.42, 0.86]);
+    assert.deepEqual([0, 1, 2].map((g) => Math.round(lk.toneOf(g, true, d) * 100) / 100), [0, 0.2, 0.46]);
+  });
+
+  test("one control: Penumbra and the game master's tones follow it in proportion", () => {
+    const d = lk.darknessOf({ darkness: 0.43 });
+    assert.equal(lk.toneOf(2, false, d), 0.43);
+    assert.ok(Math.abs(lk.toneOf(1, false, d) - 0.21) < 1e-9);
+    assert.ok(Math.abs(lk.toneOf(2, true, d) - 0.23) < 1e-9);
+    assert.ok(Math.abs(lk.toneOf(1, true, d) - 0.1) < 1e-9);
+    assert.ok(lk.toneOf(2, false, 1) <= 1);
+  });
+
+  test("only a number from 0 to 1 is read, as the core serves it; the default leaves the key out", () => {
+    for (const bad of [1.5, -0.1, "0.5", null, Number.NaN]) assert.equal(lk.darknessOf({ darkness: bad }), 0.86, String(bad));
+    const sc = scene("a", 0, { light: "dark" }).scene;
+    assert.equal(lk.withDarkness(sc, 0.6).rest.darkness, 0.6);
+    assert.equal("darkness" in lk.withDarkness(lk.withDarkness(sc, 0.6), 0.86).rest, false);
+    assert.equal(lk.withDarkness(sc, 0.01).rest.darkness, 0.2, "clamped to the lightest");
+    assert.equal(lk.withDarkness(sc, 0.6).rest.light, "dark", "the rest of the record kept");
+  });
+
+  test("the key is one the core serves", async () => {
+    const { readFileSync } = await import("node:fs");
+    const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_scene.rs", import.meta.url), "utf8");
+    assert.match(rust, /pub const DARKNESS: &str = "darkness";/);
+    const keys = /pub const PUBLIC_SCENE_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+    assert.ok(keys && /DARKNESS/.test(keys[1]));
   });
 });

@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Quão escura é uma cena, por cena:** **Ajustes da cena… › Luz › Escuridão para os jogadores** diz quanto o mapa escurece para os jogadores numa cena Escura (padrão 86%); a Penumbra e a escuridão translúcida do mestre acompanham na mesma proporção. Atualize o servidor primeiro: um mais antigo não passa o ajuste aos jogadores.
 - **Quadros por segundo do clima:** **Configurações › Board › Quadros por segundo do clima** diz quantas vezes por segundo este aparelho desenha a chuva, a neve e a névoa de uma cena (12, 24, 30 ou 60; padrão 30). Fica no aparelho, nunca no arquivo do board.
 - **A luz conta pelo centro:** um ponto fica aceso quando o centro dele está dentro do raio de uma luz e à vista dela, em vez de só quando cabe inteiro; as áreas acesas chegam ao raio todo. Um token continua nunca vendo além de uma parede.
 - **Teclas hexagonais por acordes:** numa grade hexagonal as casas inclinadas de um token agora são duas teclas apertadas juntas — **W+D** nordeste, **S+D** sudeste, **W+A** e **S+A** do outro lado, e as setas do mesmo jeito (**↑+→**) — na grade de topo plano e na de topo pontudo; **Shift** não escolhe mais a outra casa.

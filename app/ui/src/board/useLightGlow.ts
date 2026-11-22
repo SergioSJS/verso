@@ -21,7 +21,8 @@ import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { DoorPlay } from "../bindings";
 import { bitsOf } from "./fog";
 import { LastShown, Memo, WallGen, elementsStamp, flickersInView } from "./lightCache";
-import { DARKNESS, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, alphaImage, drawLight, glowAlpha, lightSprite } from "./lightGlow";
+import { darknessOf, toneOf } from "./lightLook";
+import { FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, alphaImage, drawLight, glowAlpha, lightSprite } from "./lightGlow";
 import { boardLights, carriedOf, levelOf, scaleOf } from "./lights";
 import { type Seg, lightPolygon } from "./lightSweep";
 import { type El, nodeData } from "./model";
@@ -162,7 +163,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
             }
             list.push({ id: l.id, x: l.x, y: l.y, r, bright: l.bright * k, color: l.color, flicker: l.flicker, poly });
           }
-        out.push({ id: s.id, box: s.box, gloom, gm: true, lights: list, glow: null, sight: null, own: [] });
+        out.push({ id: s.id, box: s.box, gloom, darkness: darknessOf(s.scene.rest), gm: true, lights: list, glow: null, sight: null, own: [] });
       }
       return out;
     }
@@ -212,7 +213,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
           const b = boxOf(e);
           if (inBox(s.box, b.x + b.width / 2, b.y + b.height / 2)) own.push(b);
         }
-      out.push({ id: s.id, box: s.box, gloom, gm: false, lights: [], glow, sight, own });
+      out.push({ id: s.id, box: s.box, gloom, darkness: darknessOf(rest), gm: false, lights: [], glow, sight, own });
     }
     return out;
   };
@@ -239,7 +240,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
     const making = performance.now() - made;
     let easing = false;
     const dark = (s: LitScene): number => {
-      const to = (s.gm ? DARKNESS.gm : DARKNESS.player)[s.gloom] ?? 0;
+      const to = toneOf(s.gloom, s.gm, s.darkness);
       const f = fades.current.get(s.id);
       if (!f) {
         fades.current.set(s.id, { from: to, to, t0: now });

@@ -31,8 +31,9 @@ import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 
 /** How dark a scene is drawn, by its gloom (0 day, 1 dim, 2 dark): a
- *  player's, and the game master's (translucent: he sees all). */
-export const DARKNESS = { player: [0, 0.42, 0.86], gm: [0, 0.2, 0.46] } as const;
+ *  player's, and the game master's (translucent: he sees all), at the
+ *  default darkness; a scene's own is `lightLook.ts toneOf`. */
+export { TONES as DARKNESS } from "./lightLook";
 /** The darkness's colour: a night blue, near black. */
 const NIGHT = [6, 8, 22] as const;
 /** How much of the darkness her sight lifts where it holds no light (what
@@ -63,6 +64,8 @@ export type LitScene = {
   box: Box;
   /** 0 daylight, 1 dim, 2 dark. */
   gloom: number;
+  /** The scene's darkness, the players' at Escuro (`lightLook.ts`). */
+  darkness: number;
   /** His (translucent darkness, every light) or hers (her served glow). */
   gm: boolean;
   lights: readonly GmLight[];
