@@ -557,6 +557,8 @@ mod tests_board_video_open;
 #[cfg(test)]
 mod tests_board_video_paths;
 #[cfg(test)]
+mod tests_board_video_secret;
+#[cfg(test)]
 mod tests_board_vision;
 #[cfg(test)]
 mod tests_board_vision_turned;

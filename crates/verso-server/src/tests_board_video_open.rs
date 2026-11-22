@@ -23,10 +23,10 @@ use crate::tests_campaign::{Mesa, mesa};
 
 /// The video's name and its bytes: never in anything a player is sent but
 /// the bytes at the scene's address.
-const CANARIES: &[&str] = &["zqrio", "zqopen"];
-const VIDEO: &str = "Mapas/zqrio.mp4";
+pub(crate) const CANARIES: &[&str] = &["zqrio", "zqopen"];
+pub(crate) const VIDEO: &str = "Mapas/zqrio.mp4";
 
-fn video() -> String {
+pub(crate) fn video() -> String {
     let mut b = vec![0, 0, 0, 0x18];
     b.extend_from_slice(b"ftypmp42\0\0\0\0mp42isom");
     b.extend_from_slice(b"zqopen");
@@ -51,13 +51,13 @@ fn board(covered: bool) -> String {
     .to_string()
 }
 
-async fn made(m: &mut Mesa, cmd: &str, args: Value) -> Value {
+pub(crate) async fn made(m: &mut Mesa, cmd: &str, args: Value) -> Value {
     let got = m.owner.call(cmd, args).await;
     assert!(got.get("ok").is_some(), "{cmd}: {got}");
     got
 }
 
-async fn staged() -> Mesa {
+pub(crate) async fn staged() -> Mesa {
     let mut m = mesa().await;
     for (path, b64) in [(VIDEO, video()), (PATH, STANDARD.encode(board(false)))] {
         made(
@@ -73,7 +73,7 @@ async fn staged() -> Mesa {
     m
 }
 
-async fn get(m: &Mesa, cookie: &str, path: &str) -> (bool, String) {
+pub(crate) async fn get(m: &Mesa, cookie: &str, path: &str) -> (bool, String) {
     let res = reqwest::Client::new()
         .get(m.r.url(&format!("/f/{}/{path}", m.id)))
         .header("cookie", cookie)
@@ -87,7 +87,7 @@ async fn get(m: &Mesa, cookie: &str, path: &str) -> (bool, String) {
     )
 }
 
-fn args() -> Value {
+pub(crate) fn args() -> Value {
     json!({ "table": null, "board": PATH, "scene": "r" })
 }
 
