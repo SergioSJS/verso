@@ -228,6 +228,38 @@ fn the_owners_window_is_at_the_table_with_a_player() {
     });
 }
 
+/// A video of the folder through the seat, as the Mac's media player asks
+/// it (Fable 2026-11-22 server I3): a byte range is answered `206`, its
+/// piece alone, with the headers the player reads.
+#[test]
+fn the_seat_answers_a_videos_byte_range_partial() {
+    run(async {
+        let mut lab = lab();
+        crate::data::write_for_tests(&campanha(&lab).join("mapa.mp4"), "0123456789");
+        lab.serve();
+        let seat = lab.local.sit(&campanha(&lab)).unwrap();
+        // The window opened the folder, as its files are asked after.
+        let _gm = seated(&seat).await;
+        let path = format!("/f/{}/mapa.mp4", seat.folder());
+        let part = seat.get_range(&path, Some("bytes=2-5")).unwrap();
+        assert_eq!((part.status, part.body.as_slice()), (206, &b"2345"[..]));
+        let header = |a: &super::seat::Answer, name: &str| {
+            a.headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(
+            header(&part, "content-range").as_deref(),
+            Some("bytes 2-5/10")
+        );
+        assert_eq!(header(&part, "accept-ranges").as_deref(), Some("bytes"));
+        // No range: the whole file, as before.
+        let whole = seat.get(&path).unwrap();
+        assert_eq!((whole.status, whole.body.len()), (200, 10));
+    });
+}
+
 /// The owner renamed for the players while sitting at the table (the
 /// re-test of 2026-11-04: new lines kept the old name until the window
 /// left the table and sat again): the next line on the same connection

@@ -436,7 +436,10 @@ impl Remote {
             body: why.into_bytes(),
         };
         if let Some((seat, _)) = &self.seat {
-            return match seat.get(&format!("/f/{}/{path}", self.folder)) {
+            // The seat's own server is asked as a remote one is: a piece
+            // at a time (Fable 2026-11-22 server I3).
+            let range = range.map(verso_service::files::capped_range);
+            return match seat.get_range(&format!("/f/{}/{path}", self.folder), range.as_deref()) {
                 Ok(a) => crate::local_server::seat::served(a),
                 Err(e) => refuse(502, e),
             };
