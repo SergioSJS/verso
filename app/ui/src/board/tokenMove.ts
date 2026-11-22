@@ -167,8 +167,15 @@ export function chordName(key: string): string {
   }
 }
 
-type Timers = { set: (f: () => void, ms: number) => unknown; clear: (t: unknown) => void };
-const realTimers: Timers = { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) };
+type Timers = { set: (f: () => void, ms: number) => unknown; clear: (t: unknown) => void; now?: () => number };
+const realTimers: Timers = { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>), now: () => Date.now() };
+
+/** A key counted as held no longer than this after it last went down or
+ *  repeated: a key-up the board never heard (⌘ pressed while it was down,
+ *  the focus gone before it was let go) would else keep it held, and every
+ *  later key step by the wrong chord (I4 of 2026-11-22). A key held for
+ *  real repeats far more often. */
+export const HELD_STALE_MS = 1500;
 
 /** A hex grid's chords (ADR 0124, DECIDED 2026-11-21): two direction keys
  *  pressed together step to the slanted neighbour between them. The first
@@ -176,7 +183,8 @@ const realTimers: Timers = { set: (f, ms) => setTimeout(f, ms), clear: (t) => cl
  *  while another is held, steps by both; a key held repeats with every key
  *  still held. Pure of the DOM: the caller feeds key downs and ups. */
 export class HexChord {
-  private held = new Set<string>();
+  /** Each key held, with when it last went down or repeated. */
+  private held = new Map<string, number>();
   private pending: { keys: string[]; fire: (keys: string[]) => void; timer: unknown } | null = null;
   constructor(
     private readonly wait = CHORD_MS,
@@ -187,7 +195,9 @@ export class HexChord {
    *  the wait). */
   down(key: string, repeat: boolean, fire: (keys: string[]) => void): void {
     const k = chordName(key);
-    this.held.add(k);
+    const now = this.timers.now?.() ?? Date.now();
+    for (const [h, at] of this.held) if (h !== k && now - at > HELD_STALE_MS) this.held.delete(h);
+    this.held.set(k, now);
     if (this.pending) {
       const p = this.pending;
       this.pending = null;
@@ -196,7 +206,7 @@ export class HexChord {
       return;
     }
     if (repeat || this.held.size > 1) {
-      fire([...this.held]);
+      fire([...this.held.keys()]);
       return;
     }
     const keys = [k];

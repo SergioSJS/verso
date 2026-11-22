@@ -584,6 +584,9 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     const at = el.closest<HTMLElement>(".board-main") ?? el;
     const ours = (t: EventTarget | null): boolean => t instanceof Node && (el.contains(t) || (t instanceof Element && t.closest(".board-token-hud") !== null && t.closest('.board-play, [role="menu"]') === null));
     const onKey = (e: KeyboardEvent): void => {
+      // ⌘ or Ctrl down: a key let go under it sends no key-up (macOS), so
+      // the chord forgets what it held (I4 of 2026-11-22).
+      if (e.ctrlKey || e.metaKey) chord.reset();
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !ours(e.target)) return;
       // The mode rail's and a tool's own arrows (roving focus, ADR 0124) are theirs.
       if (e.target instanceof Element && e.target.closest(".board-rail, .board-sub, .board-edit") !== null) return;
@@ -670,7 +673,13 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     at.addEventListener("keydown", onKey, true);
     const onUp = (e: KeyboardEvent): void => chord.up(e.key);
     const onBlur = (): void => chord.reset();
+    // The focus gone from the board (the chat, another pane, a dialog): its
+    // keys' key-ups go elsewhere, so nothing counts as held any more.
+    const onOut = (e: FocusEvent): void => {
+      if (!(e.relatedTarget instanceof Node && at.contains(e.relatedTarget))) chord.reset();
+    };
     at.addEventListener("keyup", onUp, true);
+    at.addEventListener("focusout", onOut);
     window.addEventListener("blur", onBlur);
     // The focus left on the page (a click on the window's tab strip, a
     // dialog closed): Esc still lets a selected token go on the board in
@@ -695,6 +704,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     return () => {
       at.removeEventListener("keydown", onKey, true);
       at.removeEventListener("keyup", onUp, true);
+      at.removeEventListener("focusout", onOut);
       window.removeEventListener("blur", onBlur);
       chord.reset();
       document.removeEventListener("keydown", onBody);

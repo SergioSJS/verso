@@ -149,6 +149,35 @@ describe("a hex grid's chord: two keys pressed together", () => {
     c.tick();
     assert.deepEqual(fired, ["a", "w", "d"]);
   });
+
+  test("a key whose key-up was missed is forgotten once it has neither repeated nor been pressed for a while (I4 of 2026-11-22)", () => {
+    const c = clock();
+    let t = 0;
+    const ch = new m.HexChord(90, { ...c.timers, now: () => t });
+    const fired = [];
+    const fire = (keys) => fired.push([...keys].sort().join("+"));
+    // D held, its key-up never heard (⌘ pressed while it was down, the
+    // focus gone elsewhere before it was let go).
+    ch.down("d", false, fire);
+    c.tick();
+    t = 100;
+    // Held for real: it repeats, and a second key still makes the chord.
+    ch.down("d", true, fire);
+    t = 300;
+    ch.down("w", false, fire);
+    assert.deepEqual(fired, ["d", "d", "d+w"]);
+    ch.up("w");
+    // Long after D last went down or repeated: W steps alone, as W.
+    t = 300 + m.HELD_STALE_MS + 1;
+    ch.down("w", false, fire);
+    c.tick();
+    assert.deepEqual(fired.at(-1), "w");
+    ch.up("w");
+    // A lone A, with D stale, is not cancelled out by D.
+    ch.down("a", false, fire);
+    c.tick();
+    assert.deepEqual(fired.at(-1), "a");
+  });
 });
 
 test("a drop snaps as the board snaps a token, and lands as let go with no snap", () => {
