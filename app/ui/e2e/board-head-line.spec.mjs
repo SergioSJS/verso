@@ -71,6 +71,10 @@ async function checkRow(page, info, label) {
     // A phone: the tab's row is hidden on a board; the bar is docked above the canvas.
     await expect(page.locator(".leaf.board-face .leaf-head")).toBeHidden();
     await expect(page.locator(".board-root > [data-testid='board-scene-bar']")).toHaveCount(1);
+    // One undo on the screen, the bar's; the top bar keeps its redo, the
+    // only one a phone has (I2 of 2026-11-22).
+    await expect(page.locator(".pane.focused .phone-undo")).toBeHidden();
+    await expect(page.locator(".pane.focused .phone-redo")).toBeVisible();
   } else {
     const head = page.locator(".leaf-head", { has: bar });
     await expect(head).toHaveCount(1);
