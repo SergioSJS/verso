@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Lighter at the table, with the game master's cursor hidden:** with a scene's **Show my cursor to players** off, each move of the game master's mouse no longer sends every player a presence message with nothing new in it; a player is sent one only when something she sees changes (a name, a colour, a selection, someone leaving, the cursor shown again), and at most every ten seconds otherwise.
 - **Lighter at the table:** a player's window no longer asks the server every two seconds what she hears of the scene's sound sources; it asks when the board changes (her token moved, the game master's edit), at most once a second, and otherwise every ten seconds.
 - **Focus mode's keys work on a board:** **Ctrl+Shift+F** (**⌘⇧F** on a Mac) with a board in front now turns focus mode on or off, instead of jumping to the board's search.
 - **Drawing's panel stays in Drawing:** the panel of a selected shape's properties (opacity, layers, actions) no longer stays open over the board after switching from **Drawing** to **Tokens** or another mode.

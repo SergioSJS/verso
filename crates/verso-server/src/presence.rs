@@ -436,6 +436,17 @@ pub fn for_player(
     Ok(encode(&entries))
 }
 
+/// A presence with every clock set to nothing: what it tells of each
+/// client, and only that. Two frames alike in it tell a window the same
+/// thing, however their clocks moved (`collab_players_quiet.rs`).
+pub fn unclocked(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let mut entries = decode(bytes)?;
+    for e in &mut entries {
+        e.clock = 0;
+    }
+    Ok(encode(&entries))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -909,7 +909,7 @@ pub fn awareness(
         crate::presence::stamped(&bytes, who, claims, clients).map_err(|e| refused(&e))?;
     let stamped = crate::presence::bring_checked(&stamped, master).map_err(|e| refused(&e))?;
     let stamped = readers::presence(server, &r, who.client, stamped);
-    players::presence(server, &r, who.client, &stamped, master);
+    players::presence(server, &mut r, who.client, &stamped, master);
     tell(
         server,
         &r,

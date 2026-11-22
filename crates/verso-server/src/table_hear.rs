@@ -23,8 +23,9 @@
 //! forgettings and its room's state vector, `table_scene_seen::mark`; Fable
 //! 2026-11-21 server I3); else one answer is the room's elements read once,
 //! a few distances and segment tests per source; paced on its own key
-//! (`hear:<client>`), as the clock is. The window asks when its place
-//! changes and every two seconds while it plays a scene at a table.
+//! (`hear:<client>`), as the clock is. The window asks when its place or
+//! the board changes, at most once a second, and otherwise every ten
+//! seconds while it plays a scene at a table (`hearPace.ts`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

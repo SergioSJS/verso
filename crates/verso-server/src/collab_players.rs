@@ -67,6 +67,8 @@ use crate::state::Server;
 mod fog;
 #[path = "collab_players_moves.rs"]
 mod moves;
+#[path = "collab_players_quiet.rs"]
+mod quiet;
 #[path = "collab_players_read.rs"]
 mod read;
 #[path = "collab_players_rewrite.rs"]
@@ -75,6 +77,7 @@ pub(crate) mod rewrite;
 mod shadow_facts;
 pub(crate) use fog::vision_entries;
 use fog::{disk_classes, file_names_in};
+pub(super) use quiet::presence;
 pub use read::READS_ONLY;
 #[cfg(test)]
 pub use read::held;
@@ -123,6 +126,8 @@ pub struct Shadow {
     seeded: Entries,
     /// What the account sees of the room, as of the last change.
     sight: Sight,
+    /// What each window was last sent of the others' presence.
+    relayed: quiet::Relayed,
     /// What the account sees of the file the room was made from: ids the
     /// room may not hold yet.
     disk: Sight,
@@ -592,6 +597,7 @@ fn make(
         told: (sight.shown.clone(), told),
         seeded: Entries::new(),
         sight,
+        relayed: quiet::Relayed::default(),
         disk,
         rev,
     })
@@ -678,6 +684,7 @@ pub(super) fn join(
         return Err(refused(super::BROKEN));
     };
     sh.clients.insert(client.to_owned());
+    sh.relayed.forget(client);
     r.clients.insert(client.to_owned());
     Ok(CollabJoin {
         kind: CollabKind::Board,
@@ -1311,37 +1318,6 @@ pub(super) fn update(
     // The other shadows hear it as they see it.
     sync(server, r);
     Ok(true)
-}
-
-/// A presence `stamped` from `sender` told to the windows in shadows, the
-/// selection each shows cut to the elements its account sees: the id of an
-/// element a player does not see is never told them, not even as a
-/// selection. The cursor of who runs the board (`master`) is not told
-/// inside a scene whose *Show my cursor to players* is off (the default;
-/// ADR 0124 I6, DECIDED 2026-11-21); anyone's, only where she sees (F2).
-pub(super) fn presence(server: &Server, r: &Room, sender: &str, stamped: &[u8], master: bool) {
-    for sh in r.readers.players.by.values() {
-        let to: Vec<String> = sh
-            .clients
-            .iter()
-            .filter(|c| c.as_str() != sender)
-            .cloned()
-            .collect();
-        if to.is_empty() {
-            continue;
-        }
-        let open = |id: &str| matches!(sh.sight.class.get(id), Some(Class::Open | Class::Locked));
-        let at = |p: [f64; 2]| {
-            (!master || sh.sight.tells_masters_cursor(p)) && sh.sight.fogs.shows_cursor(p)
-        };
-        let Ok(cut) = crate::presence::for_player(stamped, &open, &at) else {
-            continue;
-        };
-        server.push(
-            &to,
-            &event("collab-awareness", &r.path, "update", &json!(b64(&cut))),
-        );
-    }
 }
 
 /// Whether the window `client` may type in the folder: its role and its

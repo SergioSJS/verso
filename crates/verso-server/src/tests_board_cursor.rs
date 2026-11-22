@@ -165,3 +165,87 @@ fn with_the_scenes_switch_off_the_game_masters_cursor_never_reaches_a_player() {
         assert!(!told.contains("pointer"), "off again: {told}");
     });
 }
+
+/// The presence frames `events` hold.
+fn frames(events: &[Value]) -> usize {
+    events
+        .iter()
+        .filter(|e| e["event"] == "collab-awareness")
+        .count()
+}
+
+/// Verso must be light (seen in the real app, 2026-11-22): with the scene's
+/// switch off, every move of the game master's mouse reached each player as
+/// a frame with nothing new in it, his pointer cut out. Now the first tells
+/// her he is there, and the moves after it send her nothing; a window that
+/// joins later still hears him at his next move.
+#[test]
+fn with_the_switch_off_his_moves_send_a_player_nothing_new() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = crate::tests_board_fog::staged().await;
+        let (_, _ana, _) = join(&mut m.ana, &[]).await;
+        let _ = hear(&mut m.ana, 200, &[]).await;
+        for i in 0..12_u8 {
+            gm_moves(&mut m, &gm, 100.25 + f64::from(i), 100.5).await;
+        }
+        let heard = hear(&mut m.ana, 400, &["100.25", "pointer"]).await;
+        assert_eq!(frames(&heard), 1, "{}", said(&heard));
+        // A late joiner hears him at his next move, and only that once.
+        let (_, _bia, _) = join(&mut m.bia, &[]).await;
+        let _ = hear(&mut m.bia, 200, &[]).await;
+        for i in 0..5_u8 {
+            gm_moves(&mut m, &gm, 120.25 + f64::from(i), 100.5).await;
+        }
+        let heard = hear(&mut m.bia, 400, &["120.25", "pointer"]).await;
+        assert_eq!(frames(&heard), 1, "the late joiner: {}", said(&heard));
+        let heard = hear(&mut m.ana, 400, &["120.25", "pointer"]).await;
+        assert_eq!(frames(&heard), 0, "nothing new to her: {}", said(&heard));
+    });
+}
+
+/// What does change still reaches her after moves cut to nothing new: his
+/// colour, his pointer once the switch is on, and his leaving.
+#[test]
+fn with_the_switch_off_a_real_change_of_his_still_reaches_a_player() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = crate::tests_board_fog::staged().await;
+        let (_, _ana, _) = join(&mut m.ana, &[]).await;
+        let _ = hear(&mut m.ana, 200, &[]).await;
+        gm_moves(&mut m, &gm, 112.75, 100.5).await;
+        gm_moves(&mut m, &gm, 113.75, 100.5).await;
+        let heard = hear(&mut m.ana, 400, &["pointer"]).await;
+        assert_eq!(frames(&heard), 1, "{}", said(&heard));
+        // Another colour.
+        let mut state = cursor(114.75, 100.5);
+        state["user"]["color"] = json!("#112233");
+        let update = awareness(gm.client_id().get(), &state);
+        let (sent, _) = exchange(
+            &mut m.owner,
+            "collab_awareness",
+            json!({ "path": PATH, "update": update }),
+            &[],
+        )
+        .await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let told = said(&hear(&mut m.ana, 400, &["pointer"]).await);
+        assert!(told.contains("#112233"), "the colour: {told}");
+        // The switch on: his pointer, where she sees.
+        shows_cursor(&mut m, &gm, crate::tests_board_fog::scene(), 2, true).await;
+        let _ = hear(&mut m.ana, 600, &[]).await;
+        gm_moves(&mut m, &gm, 115.75, 100.5).await;
+        let told = said(&hear(&mut m.ana, 400, &[]).await);
+        assert!(told.contains("115.75"), "the switch on: {told}");
+        // His window gone.
+        let update = awareness(gm.client_id().get(), &Value::Null);
+        let (sent, _) = exchange(
+            &mut m.owner,
+            "collab_awareness",
+            json!({ "path": PATH, "update": update }),
+            &[],
+        )
+        .await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let heard = hear(&mut m.ana, 400, &[]).await;
+        assert_eq!(frames(&heard), 1, "his leaving: {}", said(&heard));
+    });
+}
