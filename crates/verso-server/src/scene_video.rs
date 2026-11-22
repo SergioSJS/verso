@@ -51,12 +51,41 @@ struct Scene {
 #[derive(Default)]
 struct Tokens {
     by_scene: HashMap<Scene, String>,
-    by_token: HashMap<String, (Scene, String)>,
+    /// What each token stands for, the window that asked last, and when it
+    /// was last made, asked for or played (a count): the oldest goes first.
+    by_token: HashMap<String, (Scene, String, u64)>,
+    made: u64,
+}
+
+impl Tokens {
+    /// Keep `token` for `key`, asked from the window `client`; past
+    /// [`MOST`], the oldest goes first.
+    fn put(&mut self, key: Scene, token: &str, client: &str) {
+        while self.by_token.len() >= MOST {
+            let Some(oldest) = self
+                .by_token
+                .iter()
+                .min_by_key(|(_, (_, _, made))| *made)
+                .map(|(token, _)| token.clone())
+            else {
+                break;
+            };
+            if let Some((scene, _, _)) = self.by_token.remove(&oldest) {
+                self.by_scene.remove(&scene);
+            }
+        }
+        self.made += 1;
+        self.by_scene.insert(key.clone(), token.to_owned());
+        self.by_token
+            .insert(token.to_owned(), (key, client.to_owned(), self.made));
+    }
 }
 
 static TOKENS: Mutex<Option<Tokens>> = Mutex::new(None);
-/// The most scenes kept; past it they are forgotten all at once (a window
-/// asks `table_fog_map` again and is given a new address).
+/// The most scenes kept; past it the one longest unused is forgotten, one at a time
+/// (Fable 2026-11-22 server M6: never every video being played at once).
+/// Its window, if it still plays it, asks `table_fog_map` again and is
+/// given a new address.
 const MOST: usize = 4096;
 
 /// The address of the scene's video for the asker of `table_fog_map` at
@@ -73,31 +102,33 @@ pub(crate) fn address(place: &At, client: &str, (board, scene): (&str, &str)) ->
     let mut kept = verso_service::lock(&TOKENS);
     let t = kept.get_or_insert_with(Tokens::default);
     if let Some(token) = t.by_scene.get(&key).cloned() {
-        // The window that asked last is the one judged.
+        // The window that asked last is the one judged; asked again, it
+        // is the newest.
+        t.made += 1;
+        let made = t.made;
         if let Some(e) = t.by_token.get_mut(&token) {
             e.1 = client.to_owned();
+            e.2 = made;
         }
         return format!("{PREFIX}{token}");
     }
     let Ok(token) = crate::crypto::token() else {
         return String::new();
     };
-    if t.by_token.len() >= MOST {
-        t.by_scene.clear();
-        t.by_token.clear();
-    }
-    t.by_scene.insert(key.clone(), token.clone());
-    t.by_token.insert(token.clone(), (key, client.to_owned()));
+    t.put(key, &token, client);
     format!("{PREFIX}{token}")
 }
 
-/// What `token` stands for, and the window it was last asked from.
+/// What `token` stands for, and the window it was last asked from; a
+/// token played is the newest (the oldest goes first past [`MOST`]).
 fn of(token: &str) -> Option<(Scene, String)> {
-    verso_service::lock(&TOKENS)
-        .as_ref()?
-        .by_token
-        .get(token)
-        .cloned()
+    let mut kept = verso_service::lock(&TOKENS);
+    let t = kept.as_mut()?;
+    t.made += 1;
+    let made = t.made;
+    let e = t.by_token.get_mut(token)?;
+    e.2 = made;
+    Some((e.0.clone(), e.1.clone()))
 }
 
 /// The video at the scene's address, judged now (see the module's words);
@@ -131,4 +162,33 @@ fn judged(server: &crate::state::Server, who: &Who, client: &str, scene: &Scene)
         return None;
     }
     crate::table_fog_tiles::scene_video(server, &place, (&scene.board, &scene.scene)).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scene(n: usize) -> Scene {
+        Scene {
+            account: "a".into(),
+            folder: "zqm6".into(),
+            table: String::new(),
+            board: "B.canvas".into(),
+            scene: format!("s{n}"),
+        }
+    }
+
+    /// Fable 2026-11-22 server M6: past the most kept, the oldest token
+    /// goes, never every video being played at once.
+    #[test]
+    fn past_the_most_kept_only_the_oldest_scene_is_forgotten() {
+        let mut t = Tokens::default();
+        for n in 0..=MOST {
+            t.put(scene(n), &format!("t{n}"), "w");
+        }
+        assert_eq!((t.by_token.len(), t.by_scene.len()), (MOST, MOST));
+        assert!(!t.by_token.contains_key("t0"), "the oldest stayed");
+        assert!(!t.by_scene.contains_key(&scene(0)));
+        assert!(t.by_token.contains_key("t1") && t.by_token.contains_key(&format!("t{MOST}")));
+    }
 }

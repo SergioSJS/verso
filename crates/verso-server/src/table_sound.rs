@@ -278,7 +278,13 @@ fn view_for(
             // board she sees.
             if !runs
                 && (!here
-                    || !crate::table_scene_seen::is_served(server, &c.key, &account, board, scene))
+                    || !crate::table_scene_seen::served_kept(
+                        server,
+                        (&c.key, folder),
+                        &account,
+                        board,
+                    )
+                    .contains(scene))
             {
                 return None;
             }

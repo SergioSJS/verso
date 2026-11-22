@@ -250,20 +250,28 @@ pub fn byte_range(asked: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, P
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PastTheEnd;
 
-/// An open-ended range (`bytes=N-`) closed at [`RANGE_MOST`] bytes, as a
-/// host forwards it to a server: the answer stays one piece, not the rest
-/// of a large file. Any other value is forwarded as it is.
+/// A single range (`bytes=N-`, or `bytes=N-M` wider than a piece) closed
+/// at [`RANGE_MOST`] bytes, as a host forwards it to a server: the answer
+/// stays one piece, not the rest of a large file (Fable 2026-11-22 server
+/// M2: a closed range too). Any other value is forwarded as it is.
 #[must_use]
 pub fn capped_range(asked: &str) -> String {
     let t = asked.trim();
-    if let Some(from) = t
-        .strip_prefix("bytes=")
-        .and_then(|r| r.strip_suffix('-'))
-        .and_then(|n| n.trim().parse::<u64>().ok())
-    {
-        return format!("bytes={from}-{}", from + RANGE_MOST - 1);
+    let Some((from, to)) = t.strip_prefix("bytes=").and_then(|r| r.split_once('-')) else {
+        return t.to_owned();
+    };
+    let Ok(from) = from.trim().parse::<u64>() else {
+        return t.to_owned();
+    };
+    let most = from.saturating_add(RANGE_MOST - 1);
+    let to = to.trim();
+    if to.is_empty() {
+        return format!("bytes={from}-{most}");
     }
-    t.to_owned()
+    match to.parse::<u64>() {
+        Ok(last) if last > most => format!("bytes={from}-{most}"),
+        _ => t.to_owned(),
+    }
 }
 
 /// [`serve`] for a request that asks a `Range` (`asked`): a single range
@@ -522,5 +530,34 @@ mod range_tests {
         assert_eq!(capped_range("bytes=-500"), "bytes=-500");
         assert_eq!(byte_range(Some("bytes=10-19"), 100), Ok(Some((10, 20))));
         assert_eq!(byte_range(Some("bytes=0-1,5-6"), 100), Ok(None));
+    }
+
+    /// Fable 2026-11-22 server M1: a start at the last number there is
+    /// does not overflow (a panic in a debug build, a wrapped range in a
+    /// release one); the range stays closed at the end of the numbers.
+    #[test]
+    fn an_open_ended_range_at_the_last_number_does_not_overflow() {
+        assert_eq!(
+            capped_range(&format!("bytes={}-", u64::MAX)),
+            format!("bytes={}-{}", u64::MAX, u64::MAX)
+        );
+    }
+
+    /// Fable 2026-11-22 server M2: a closed range wider than one piece is
+    /// closed at one piece too, so a host never holds more than that of a
+    /// server's answer; one within a piece is forwarded as it is.
+    #[test]
+    fn a_wide_closed_range_is_closed_at_one_piece_when_forwarded() {
+        assert_eq!(
+            capped_range("bytes=0-99999999999"),
+            format!("bytes=0-{}", RANGE_MOST - 1)
+        );
+        assert_eq!(
+            capped_range("bytes=100-99999999999"),
+            format!("bytes=100-{}", 100 + RANGE_MOST - 1)
+        );
+        let exact = format!("bytes=0-{}", RANGE_MOST - 1);
+        assert_eq!(capped_range(&exact), exact);
+        assert_eq!(capped_range("bytes=10-20"), "bytes=10-20");
     }
 }

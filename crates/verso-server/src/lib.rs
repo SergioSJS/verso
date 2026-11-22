@@ -529,6 +529,8 @@ mod tests_board_readers;
 #[cfg(test)]
 mod tests_board_readers_scene;
 #[cfg(test)]
+mod tests_board_rename_far;
+#[cfg(test)]
 mod tests_board_rooms;
 #[cfg(test)]
 mod tests_board_ruler;
@@ -556,6 +558,8 @@ mod tests_board_video;
 mod tests_board_video_open;
 #[cfg(test)]
 mod tests_board_video_paths;
+#[cfg(test)]
+mod tests_board_video_secret;
 #[cfg(test)]
 mod tests_board_vision;
 #[cfg(test)]

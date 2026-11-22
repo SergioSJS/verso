@@ -30,6 +30,9 @@ use crate::state::Server;
 pub struct Outside {
     pub path: String,
     pub revision: String,
+    /// The text the plan read: a board open in a room takes the rewrite as
+    /// the elements it changes, each where it still reads so.
+    pub before: String,
     pub after: String,
 }
 
@@ -61,6 +64,9 @@ impl Kept {
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Done {
     pub written: Vec<String>,
+    /// Boards open in a room that took the rewrite as the room's edit
+    /// (Fable 2026-11-22 server I2): its windows write the file.
+    pub laid: Vec<String>,
     pub kept: Vec<(String, Kept)>,
 }
 
@@ -79,6 +85,7 @@ pub fn take_outside(scope: &Scope, answer: &mut Value) -> Vec<Outside> {
                 out.push(Outside {
                     path: path.to_owned(),
                     revision: revision.to_owned(),
+                    before: w["before"].as_str().unwrap_or_default().to_owned(),
                     after: after.to_owned(),
                 });
             }
@@ -102,7 +109,21 @@ pub fn apply(
     let mut done = Done::default();
     for w in rewrites {
         if server.rooms.has(key, &w.path) {
-            done.kept.push((w.path, Kept::Room));
+            // A board's room takes it as its own edit: a teleport point, a
+            // card's file, a text card's link pointed anew where the room
+            // still holds what the plan read. A note's room keeps its text.
+            if crate::readers::is_board(&w.path)
+                && crate::collab::players::rewrite::into_room(
+                    server,
+                    key,
+                    &w.path,
+                    (&w.before, &w.after),
+                )
+            {
+                done.laid.push(w.path);
+            } else {
+                done.kept.push((w.path, Kept::Room));
+            }
             continue;
         }
         let len = u64::try_from(w.after.len()).unwrap_or(u64::MAX);
@@ -132,15 +153,20 @@ pub fn apply(
         crate::sync::reconcile_key(server, key, Some(actor), &done.written);
         crate::sync::told(server, key, &done.written, &[], &[]);
     }
-    if !done.written.is_empty() || !done.kept.is_empty() {
+    if !done.written.is_empty() || !done.kept.is_empty() || !done.laid.is_empty() {
         let kept: Vec<String> = done
             .kept
             .iter()
             .map(|(p, why)| format!("{p} ({})", why.said()))
             .collect();
         crate::log::info(&format!(
-            "share {share}: a rename by {by} rewrote the links of {} note(s) outside the shared folder{}",
+            "share {share}: a rename by {by} rewrote the links of {} note(s) outside the shared folder{}{}",
             done.written.len(),
+            if done.laid.is_empty() {
+                String::new()
+            } else {
+                format!("; laid into open boards: {}", done.laid.join(", "))
+            },
             if kept.is_empty() {
                 String::new()
             } else {

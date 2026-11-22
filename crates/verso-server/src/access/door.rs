@@ -853,12 +853,17 @@ impl Door {
     /// contar"): the rewrites of those notes are taken out of the answer —
     /// the server writes them itself — and what is left names only what the
     /// person sees. The rewrites to write, still in the folder's own paths.
+    ///
+    /// A board's rewrite is the server's whatever her rights on it (Fable
+    /// 2026-11-22 server B2): its `before` and `after` are the board's whole
+    /// file — walls, secret pins, the game master's keys — and a player is
+    /// served a board only cut, so it never reaches her answer.
     pub fn take_unowned(&self, answer: &mut Value) -> Vec<crate::share_links::Outside> {
         let mut out = Vec::new();
         if let Some(list) = answer["rewrites"].as_array_mut() {
             list.retain(|w| {
                 let path = w["path"].as_str().unwrap_or_default();
-                if self.may_path(Action::Edit, path).allowed() {
+                if !crate::readers::is_board(path) && self.may_path(Action::Edit, path).allowed() {
                     return true;
                 }
                 if let (Some(revision), Some(after)) = (w["revision"].as_str(), w["after"].as_str())
@@ -866,6 +871,7 @@ impl Door {
                     out.push(crate::share_links::Outside {
                         path: path.to_owned(),
                         revision: revision.to_owned(),
+                        before: w["before"].as_str().unwrap_or_default().to_owned(),
                         after: after.to_owned(),
                     });
                 }

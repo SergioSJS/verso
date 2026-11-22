@@ -58,7 +58,7 @@ pub(crate) mod players;
 pub(crate) mod readers;
 #[path = "collab_restore.rs"]
 pub(crate) mod restore;
-pub use restore::{board_elements, board_entries, restore_through, sight_changed};
+pub use restore::{board_elements, board_entries, close_missing, restore_through, sight_changed};
 /// The text's name inside the document, as the window's binding names it.
 pub const TEXT: &str = "verso";
 
@@ -1329,21 +1329,6 @@ pub fn write_all(server: &Server, key: &str) -> Result<(), ContractError> {
         }
     }
     Ok(())
-}
-
-/// After such a command: the rooms whose note is gone are closed.
-pub fn close_missing(server: &Server, key: &str, notes: &[String]) {
-    let paths: Vec<String> = server
-        .rooms
-        .of_folder(key)
-        .iter()
-        .map(|r| lock(r).path.clone())
-        .collect();
-    for path in paths {
-        if !notes.contains(&path) {
-            close(server, key, &path);
-        }
-    }
 }
 
 /// The folder changed outside: a shared note that changed enters its room

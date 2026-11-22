@@ -34,8 +34,31 @@ pub(crate) fn mark(server: &Server, (key, folder): (&str, &str), board: &str) ->
     )
 }
 
+/// What a player is served of a board's scenes: the scenes, and of each
+/// the map card she is served but for its being under a fog or a video
+/// (Fable 2026-11-22 server B1), by the scene's id.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Served {
+    pub scenes: BTreeSet<String>,
+    maps: HashMap<String, String>,
+}
+
+impl Served {
+    /// Whether she is served the scene `scene` and its map card `card`
+    /// (none: a drawn scene, whose map is its drawing): a scene of the
+    /// board now, not unseen to her, its card one alive and shown her
+    /// (open, or locked: a map's picture is the game master's file) or Gone
+    /// to her for the fog alone (a scene's video map always is, a picture
+    /// map under fog too): never one secret, in a shut group, nor bound to
+    /// a secret pin.
+    pub(crate) fn shows(&self, scene: &str, card: Option<&str>) -> bool {
+        self.scenes.contains(scene)
+            && card.is_none_or(|c| self.maps.get(scene).is_some_and(|id| id == c))
+    }
+}
+
 /// What [`served`] answered, by (key, board, account), with its mark.
-type Kept = HashMap<(String, String, String), (Mark, BTreeSet<String>)>;
+type Kept = HashMap<(String, String, String), (Mark, Served)>;
 static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
 const KEPT_MOST: usize = 1024;
 
@@ -44,10 +67,21 @@ const KEPT_MOST: usize = 1024;
 /// per change of it.
 pub(crate) fn served_kept(
     server: &Server,
-    (key, folder): (&str, &str),
+    at: (&str, &str),
     account: &str,
     board: &str,
 ) -> BTreeSet<String> {
+    kept(server, at, account, board).scenes
+}
+
+/// [`read`], kept while the board's [`mark`] stands: a scene's tiles and
+/// its video's address are judged at every request of her window.
+pub(crate) fn kept(
+    server: &Server,
+    (key, folder): (&str, &str),
+    account: &str,
+    board: &str,
+) -> Served {
     let at = (key.to_owned(), board.to_owned(), account.to_owned());
     let now = mark(server, (key, folder), board);
     if let Some((m, set)) = verso_service::lock(&KEPT).as_ref().and_then(|k| k.get(&at))
@@ -55,7 +89,7 @@ pub(crate) fn served_kept(
     {
         return set.clone();
     }
-    let set = served(server, key, account, board);
+    let set = read(server, key, account, board);
     let mut kept = verso_service::lock(&KEPT);
     let map = kept.get_or_insert_with(HashMap::new);
     if map.len() >= KEPT_MOST {
@@ -69,11 +103,16 @@ pub(crate) fn served_kept(
 /// `account` is served now; none when she does not see the board, or it
 /// cannot be read (fails closed).
 pub(crate) fn served(server: &Server, key: &str, account: &str, board: &str) -> BTreeSet<String> {
+    read(server, key, account, board).scenes
+}
+
+/// [`served`] with each served scene's map card (see [`Served`]).
+fn read(server: &Server, key: &str, account: &str, board: &str) -> Served {
     if crate::campaign_serve::is_hidden(server, key, Some(account), board) {
-        return BTreeSet::new();
+        return Served::default();
     }
     let Some(view) = crate::campaign::viewer_of(server, key, account, false) else {
-        return BTreeSet::new();
+        return Served::default();
     };
     let room = crate::collab::board_entries(server, key, board);
     let path = board.to_owned();
@@ -86,20 +125,61 @@ pub(crate) fn served(server: &Server, key: &str, account: &str, board: &str) -> 
                     let text = ws.read_text(&path)?.text;
                     match crate::board_sight::player_reads(&text) {
                         Some(v) => crate::board_sight::entries_of_canvas(&v),
-                        None => return Ok(BTreeSet::new()),
+                        None => return Ok(Served::default()),
                     }
                 }
             };
             let scenes = scene_ids(&entries);
             if scenes.is_empty() {
-                return Ok(scenes);
+                return Ok(Served::default());
             }
             let locks = crate::collab::players::Locks::new(ws, &view);
             let own = |n: &str| view.moves_token(n);
             let sight = crate::board_sight::classes_of_own(&entries, &|f| locks.text(f), &own);
-            Ok(scenes.into_iter().filter(|s| !sight.unseen(s)).collect())
+            let scenes: BTreeSet<String> =
+                scenes.into_iter().filter(|s| !sight.unseen(s)).collect();
+            let mut maps = HashMap::new();
+            for s in &scenes {
+                let Some(card) = map_card(&entries, s) else {
+                    continue;
+                };
+                let Some(v) = crate::board_sight::latest_of(&entries, &card) else {
+                    continue;
+                };
+                if deleted(&v) {
+                    continue;
+                }
+                // Gone for the fog alone (a video map always is: withheld
+                // from the board she is served), else shown her; never Gone
+                // for its own sake (secret, in a shut group, bound to a
+                // secret pin).
+                let shown = match sight.class.get(&card) {
+                    Some(crate::board_sight::Class::Gone) => sight.fogged.contains(&card),
+                    Some(_) => true,
+                    None => false,
+                };
+                if shown {
+                    maps.insert(s.clone(), card);
+                }
+            }
+            Ok(Served { scenes, maps })
         })
         .unwrap_or_default()
+}
+
+/// Whether an element of a room is a tombstone.
+pub(crate) fn deleted(v: &Value) -> bool {
+    v.get("isDeleted").and_then(Value::as_bool) == Some(true)
+}
+
+/// The map card the scene `scene` names, as the latest of its entries says.
+fn map_card(entries: &crate::board_sight::Entries, scene: &str) -> Option<String> {
+    let v = crate::board_sight::latest_of(entries, scene)?;
+    if deleted(&v) {
+        return None;
+    }
+    let s = crate::table_fog_tiles::scene_value(&v)?;
+    s.get("map")?.as_str().map(str::to_owned)
 }
 
 /// Whether the player `account` is served the scene `scene` of `board`.

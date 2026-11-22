@@ -5,7 +5,8 @@
 //! A version brought back while its note is live (ADR 0091 item 5): it
 //! goes through the room — one edit every window in it sees at once, then
 //! written — never behind the room's back, where the room would take it
-//! for a change from outside and stop for its people to choose.
+//! for a change from outside and stop for its people to choose. And the
+//! rooms a rename or a deletion took the file of, closed.
 
 use super::*;
 
@@ -147,4 +148,23 @@ pub fn entries_of_room(r: &Room) -> Option<crate::board_sight::Entries> {
         _ => String::new(),
     };
     Some(players::vision_entries(&out, seeded, &base).into_owned())
+}
+
+/// After a rename, a move or a deletion: the rooms whose file went away — a
+/// board's and a text's too, never for being no note — are closed. The
+/// rooms' locks are taken before the folder's, as everywhere.
+pub fn close_missing(server: &Server, key: &str, client: &str) {
+    let open: Vec<String> = server
+        .rooms
+        .of_folder(key)
+        .iter()
+        .map(|r| lock(r).path.clone())
+        .collect();
+    let gone = server.service.with(client, |ws| {
+        let listed = |p: &String| ws.entries().iter().any(|e| e.path == *p);
+        Ok(open.into_iter().filter(|p| !listed(p)).collect::<Vec<_>>())
+    });
+    for path in gone.unwrap_or_default() {
+        close(server, key, &path);
+    }
 }

@@ -181,6 +181,8 @@ struct Scene {
     /// players' picture: served a player through the scene's address
     /// (`scene_video`) while the scene hides nothing from her.
     video: Option<String>,
+    /// The map card's id; none for a drawn scene.
+    card: Option<String>,
 }
 
 /// A source as a blocking closure may hold it.
@@ -230,21 +232,23 @@ impl Source {
 }
 
 /// The scene `scene` of the board's elements and its map; `None` when it
-/// is no scene or names no picture map.
+/// is no scene or names no picture map. A scene or a map card deleted in
+/// the open room (a tombstone) is none (Fable 2026-11-22 server B1).
 fn scene_of(
     els: &[(String, Value)],
     scene: &str,
     eyes: &verso_core::board_vision::Eyes,
 ) -> Option<Scene> {
+    let alive = |v: &Value| !crate::table_scene_seen::deleted(v);
     let node = els
         .iter()
-        .find(|(id, v)| id == scene && scene_value(v).is_some())?;
+        .find(|(id, v)| id == scene && alive(v) && scene_value(v).is_some())?;
     let s = scene_value(&node.1)?;
     if verso_core::scene_drawing::is_drawn(s) {
         return drawn_scene(els, (&node.1, scene), eyes);
     }
     let map_id = s.get("map")?.as_str()?;
-    let map = els.iter().find(|(id, _)| id == map_id)?;
+    let map = els.iter().find(|(id, v)| id == map_id && alive(v))?;
     let file = file_value(&map.1)?;
     let players = s
         .get(verso_core::board_fog::PLAYERS)
@@ -289,6 +293,7 @@ fn scene_of(
         needed,
         fog,
         video,
+        card: Some(map_id.to_owned()),
     })
 }
 
@@ -318,6 +323,7 @@ fn drawn_scene(
         needed: fog.is_some(),
         fog,
         video: None,
+        card: None,
     })
 }
 
@@ -386,6 +392,7 @@ pub async fn command(
             crate::table_sight_cmds::eyes_of_place(&s, &place, &board)
         };
         let found = scene_of(&els, &scene, &eyes).map(|f| old_poster(&s, &place.key, f));
+        let found = as_served(&s, &place, (&board, &scene), found);
         match cmd.as_str() {
             "table_fog_map" => {
                 let mut m = map(&s, &place, (&board, &scene), found.as_ref())?;
@@ -421,12 +428,32 @@ pub(crate) fn scene_video(
     let board = board_of(server, place, given)?;
     let els = board_now(server, &place.key, &board)?;
     let eyes = crate::table_sight_cmds::eyes_of_place(server, place, &board);
-    match scene_of(&els, scene, &eyes) {
+    match as_served(server, place, (&board, scene), scene_of(&els, scene, &eyes)) {
         Some(sc) if !whole(place) && !sc.needed => sc
             .video
             .ok_or_else(|| refused("this scene's map is no video")),
         _ => Err(refused("this scene hides something from you now")),
     }
+}
+
+/// The scene as a player is served it (Fable 2026-11-22 server B1): none
+/// when she is not served the scene or its map card now — a secret scene,
+/// one Gone in her sight for another reason, a map card secret, or one she
+/// is shown locked — as a scene that is not there. Who runs the board is
+/// served it as it is.
+fn as_served(
+    server: &Server,
+    place: &At,
+    (board, scene): (&str, &str),
+    found: Option<Scene>,
+) -> Option<Scene> {
+    if whole(place) {
+        return found;
+    }
+    let sc = found?;
+    let seen =
+        crate::table_scene_seen::kept(server, (&place.key, &place.folder), &place.account, board);
+    seen.shows(scene, sc.card.as_deref()).then_some(sc)
 }
 
 /// A video map's poster by the name it was made with before

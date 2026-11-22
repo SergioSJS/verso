@@ -1425,8 +1425,8 @@ pub(crate) async fn folder_run(
                 answer
             }
         };
-        if moves && let Ok(notes) = service.with(&c, ops::list_notes) {
-            crate::collab::close_missing(&s, &key, &notes);
+        if moves {
+            crate::collab::close_missing(&s, &key, &c);
         }
         if moves && answer.is_err() {
             crate::campaign_cmds::write_failed(&s, &folder_id, &n, &moved_args);

@@ -71,7 +71,8 @@ fn videos_of(ws: &mut Workspace, veil: &Veil) -> HashMap<String, Vec<String>> {
             }
         };
         let text = match ws.read_file(board) {
-            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+            Ok(bytes) => String::from_utf8(bytes)
+                .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
             // A board that cannot be read now: every video is taken as
             // named by it (fails closed).
             Err(_) => {
@@ -112,7 +113,22 @@ fn videos_of(ws: &mut Workspace, veil: &Veil) -> HashMap<String, Vec<String>> {
 /// and only a board whose text changed is parsed and its fog made again.
 type Withheld = Option<Arc<Vec<String>>>;
 /// By (folder, board): the text's digest and what it withholds.
-type Read = HashMap<(String, String), (String, Withheld)>;
+type Read = HashMap<(String, String), (Digest, Withheld)>;
+/// A text's length and its keyed hash: SipHash under a key drawn once per
+/// process (`RandomState`), which no one outside it knows, so no board can
+/// be written to collide with another (Fable 2026-11-22 server M4: the
+/// SHA-256 it replaces was a third of the time a veil spent on its
+/// videos).
+type Digest = (usize, u64);
+
+fn digest(text: &str) -> Digest {
+    static KEY: std::sync::OnceLock<std::hash::RandomState> = std::sync::OnceLock::new();
+    let key = KEY.get_or_init(std::hash::RandomState::new);
+    (
+        text.len(),
+        std::hash::BuildHasher::hash_one(key, text.as_bytes()),
+    )
+}
 static READ: Mutex<Option<Read>> = Mutex::new(None);
 const READ_MOST: usize = 4096;
 
@@ -120,7 +136,7 @@ const READ_MOST: usize = 4096;
 /// withholds; `None` when it cannot be read as it is.
 fn withheld_by(folder: &str, board: &str, text: &str) -> Withheld {
     let at = (folder.to_owned(), board.to_owned());
-    let digest = crate::sync::sha256(text.as_bytes());
+    let digest = digest(text);
     if let Some((d, w)) = verso_service::lock(&READ).as_ref().and_then(|m| m.get(&at))
         && *d == digest
     {
