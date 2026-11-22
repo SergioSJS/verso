@@ -5148,9 +5148,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     - the game master may turn ghosts off per scene.
 
 16. **Accessibility and languages** (0035; I11). Requirements per step:
-    - **T1** grid: hex keys — six neighbours, mapped to the keys (`Q W E A S
-      D`-style or arrows plus a modifier, `[PROPOSED]`); grid contrast over
-      any map at the 3:1 floor of 0109.
+    - **T1** grid: hex keys — six neighbours, mapped to the keys; **DECIDED
+      2026-11-21** (ADR 0124's *W A S D*): a slanted neighbour is two
+      direction keys pressed together (W+D, S+D, Up+Right…) on a flat-top
+      and a pointy-top grid, no modifier; grid contrast over any map at the
+      3:1 floor of 0109.
     - **T4** tokens: listed in the side panel as the pins are (0090 item 7),
       each named after its public face (or its note, for the game master); a
       touch target that keeps its size at low zoom; the bar's value as text

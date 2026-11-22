@@ -2475,7 +2475,7 @@ Lesson 26 (*Rodando uma Mesa* / *Running a Table*), the new paragraphs *Mover o 
 
 1. Open the board of a scene with a token of a note you edit, **Abrir a cena**: the token is a button (*Mover …*); Tab reaches it, **→** or **D** moves it one cell, **Esc** gives the keys back to the map. Level: U, E.
 2. Drag the token a cell and a bit: it lands snapped on the next cell; the file follows (no table: the game master's edit). Level: E.
-3. On a hex grid: **Q E Z C** reach the slanted cells, **Shift** with an arrow picks the other neighbour. Level: U (`tokenMove.test.mjs`).
+3. On a hex grid (flat-top and pointy-top): two keys pressed together reach the slanted cells — **W+D** north-east, **S+D** south-east, **↑+→** likewise; a lone **W** on a pointy-top grid goes north-east; **Shift** changes nothing. Level: U (`tokenMove.test.mjs`); H (`e2e/board-token-moves.spec.mjs`, the hex chord).
 4. On the board, select the token alone and press the arrows or **W A S D**: one cell a press (no pixel nudge). Select two tokens (Shift and click, or a box) and press an arrow: both move one cell, a token off the grid snapped onto it; one ⌘Z puts both back, one ⇧⌘Z moves both again (the triage of 2026-11-19). Level: E (`board-undo`).
 5. At a table on a server, as a player who edits her sheet: move her token in the scene; through a wall or a shut door the move is refused and the window says *Bloqueado: o token não pode ir até lá.*, never where; the game master opens the door and the same move goes. Level: S (`tests_board_moves.rs`), A.
 6. As a player who only **sees** the board: her token moves in the scene's screen; nothing else of the board does. Level: S, A.

@@ -842,8 +842,21 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     cursor and step no token (`railModel.ts stepIn`). A
     hex grid's slanted neighbours **Q E Z** pass in Tokens mode as well
     (the rail had kept them from the token); **C** stays the sheet
-    (decided 2026-11-19), so on a hex grid the south-east neighbour is S or
-    D with Shift `[PROPOSED]`. The letters collide with no mode's, the
+    (decided 2026-11-19). ~~so on a hex grid the south-east neighbour is S or
+    D with Shift `[PROPOSED]`~~ — **DECIDED 2026-11-21 by the maintainer**:
+    on a hex grid, flat-top and pointy-top alike, a slanted neighbour is
+    reached by **two direction keys pressed together** — W+D the
+    north-east, S+D the south-east, W+A and S+A the other side, the arrows
+    likewise (Up+Right); Shift no longer picks a neighbour. *As built*
+    (`tokenMove.ts` `stepOf` over the keys held, `HexChord`; `useMoves.ts`):
+    the first key waits 90 ms for a second (`CHORD_MS`, `[PROPOSED]`
+    *chosen in the code*), a key pressed while another is held steps by
+    both at once, a key held repeats with what is still held, and a quick
+    tap steps on its release; a lone key keeps its nearest neighbour (of two
+    as near, the clockwise one: W alone on a pointy-top grid is the
+    north-east). Q E Z are kept as they were. A square grid has no chord
+    (the last key counts). Tests: `test/tokenMove.test.mjs`,
+    `e2e/board-token-moves.spec.mjs` (the hex chord, both grids). The letters collide with no mode's, the
     ping's, Meu token's nor the sheet's (`test/rail.test.mjs`). Test:
     `e2e/board-token-moves.spec.mjs` (W A S D in Tokens; D in Desenho is
     Excalidraw's diamond and the token stays; an arrow still steps).

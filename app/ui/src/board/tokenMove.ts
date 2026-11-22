@@ -8,9 +8,11 @@
 // window only says where it asks the token to go:
 //
 // - a key press is one cell (Q5b): the arrows or `W A S D` on a square grid,
-//   to the neighbour nearest the key's direction on a hex grid, where `Q E Z
-//   C` also reach the slanted neighbours and Shift picks the other of two
-//   neighbours as near (item 16); with no grid, a cell of 70 units;
+//   to the neighbour nearest the key's direction on a hex grid, where two
+//   direction keys pressed together name a slanted neighbour (W+D the
+//   north-east, S+D the south-east; Up+Right likewise; ADR 0124, DECIDED
+//   2026-11-21) and `Q E Z` still reach three of them (C is the sheet);
+//   with no grid, a cell of 70 units;
 // - a drop lands where the token was let go, snapped as the board snaps a
 //   token (T4: a square grid's corner to a corner, a hex grid's centre to a
 //   centre);
@@ -91,13 +93,32 @@ function hexSteps(g: Grid): [number, number][] {
   return regular.map((v) => onBoard(g, v));
 }
 
+/** The direction of keys pressed together (a hex grid's chord): the sum
+ *  of each key's; null when a key moves nothing or they cancel (W with S). */
+function chordDirection(keys: readonly string[], hex: boolean): [number, number] | null {
+  let x = 0;
+  let y = 0;
+  for (const k of keys) {
+    const d = keyDirection(k, hex);
+    if (!d) return null;
+    x += d[0];
+    y += d[1];
+  }
+  return x === 0 && y === 0 ? null : [Math.sign(x), Math.sign(y)];
+}
+
 /** The step one key press makes, in board units: one cell toward the key's
  *  direction; on a hex grid the neighbour nearest it — of two as near, the
- *  one clockwise from it, or with `shift` the other. Null for a key that
- *  moves nothing. */
-export function stepOf(grid: Grid | null, key: string, shift: boolean): [number, number] | null {
+ *  one clockwise from it. `keys` held together (a chord, `HexChord`) name
+ *  their summed direction on a hex grid (W+D the north-east, S+D the
+ *  south-east, for a flat-top and a pointy-top grid alike); on a square
+ *  grid or with none only the last of them counts (no slanted step there).
+ *  Null for a key that moves nothing. */
+export function stepOf(grid: Grid | null, keys: string | readonly string[]): [number, number] | null {
   const hex = grid !== null && grid.type !== "square";
-  const dir = keyDirection(key, hex);
+  const all = typeof keys === "string" ? [keys] : keys;
+  if (all.length === 0) return null;
+  const dir = hex ? chordDirection(all, true) : keyDirection(all[all.length - 1]!, false);
   if (!dir) return null;
   if (!grid || !hex) {
     const s = grid?.size ?? NO_GRID_CELL;
@@ -115,11 +136,96 @@ export function stepOf(grid: Grid | null, key: string, shift: boolean): [number,
   const best = scored[0]!;
   const tie = scored[1] && Math.abs(scored[1].dot - best.dot) < 1e-9 ? scored[1] : null;
   if (!tie) return best.st;
-  // Of two as near: clockwise on the screen (a positive turn, y down), or
-  // with Shift the other.
-  const cw = best.turn > 0 ? best : tie;
-  const ccw = cw === best ? tie : best;
-  return shift ? ccw.st : cw.st;
+  // Of two as near: clockwise on the screen (a positive turn, y down); the
+  // other is a chord away (W alone on a pointy-top grid is the north-east,
+  // W+A the north-west).
+  return best.turn > 0 ? best.st : tie.st;
+}
+
+/** How long a hex grid's first direction key waits for a second before it
+ *  steps alone: two keys "pressed together" land well inside it. */
+export const CHORD_MS = 90;
+
+/** The name of a direction key, so an arrow and its letter are one key of
+ *  a chord (W and ArrowUp alike). */
+export function chordName(key: string): string {
+  switch (key.length === 1 ? key.toLowerCase() : key) {
+    case "ArrowUp":
+    case "w":
+      return "w";
+    case "ArrowDown":
+    case "s":
+      return "s";
+    case "ArrowLeft":
+    case "a":
+      return "a";
+    case "ArrowRight":
+    case "d":
+      return "d";
+    default:
+      return key.toLowerCase();
+  }
+}
+
+type Timers = { set: (f: () => void, ms: number) => unknown; clear: (t: unknown) => void };
+const realTimers: Timers = { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) };
+
+/** A hex grid's chords (ADR 0124, DECIDED 2026-11-21): two direction keys
+ *  pressed together step to the slanted neighbour between them. The first
+ *  key waits `CHORD_MS` for a second; a second key within it, or pressed
+ *  while another is held, steps by both; a key held repeats with every key
+ *  still held. Pure of the DOM: the caller feeds key downs and ups. */
+export class HexChord {
+  private held = new Set<string>();
+  private pending: { keys: string[]; fire: (keys: string[]) => void; timer: unknown } | null = null;
+  constructor(
+    private readonly wait = CHORD_MS,
+    private readonly timers: Timers = realTimers,
+  ) {}
+
+  /** A key went down; `fire` steps by the keys it is given (now or after
+   *  the wait). */
+  down(key: string, repeat: boolean, fire: (keys: string[]) => void): void {
+    const k = chordName(key);
+    this.held.add(k);
+    if (this.pending) {
+      const p = this.pending;
+      this.pending = null;
+      this.timers.clear(p.timer);
+      fire(p.keys.includes(k) ? p.keys : [...p.keys, k]);
+      return;
+    }
+    if (repeat || this.held.size > 1) {
+      fire([...this.held]);
+      return;
+    }
+    const keys = [k];
+    const timer = this.timers.set(() => {
+      if (this.pending?.timer !== timer) return;
+      this.pending = null;
+      fire(keys);
+    }, this.wait);
+    this.pending = { keys, fire, timer };
+  }
+
+  /** A key went up. A lone key let go before its wait steps at once. */
+  up(key: string): void {
+    const k = chordName(key);
+    this.held.delete(k);
+    const p = this.pending;
+    if (p && p.keys.includes(k)) {
+      this.pending = null;
+      this.timers.clear(p.timer);
+      p.fire(p.keys);
+    }
+  }
+
+  /** The focus left: nothing is held any more, nothing waits. */
+  reset(): void {
+    this.held.clear();
+    if (this.pending) this.timers.clear(this.pending.timer);
+    this.pending = null;
+  }
 }
 
 /** Where a token whose box is `box` lands when let go, inside a scene whose
