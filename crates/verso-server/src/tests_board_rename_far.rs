@@ -187,3 +187,49 @@ fn the_servers_rewrite_of_an_open_board_goes_through_its_room() {
         assert!(disk["ok"]["text"].as_str().unwrap().contains(TOWER));
     });
 }
+
+/// The same rename by her device (`sync_rename`): a player's device never
+/// puts a board whole (door H), so a far board's rewrite is the server's
+/// there too. Nothing she hears on the way — the answer, the folder's
+/// change, the hall read again by her device — carries the hall whole, and
+/// the hall's point follows on the server.
+#[test]
+fn a_players_device_rename_of_a_far_board_never_hands_her_the_hall_whole() {
+    crate::tests::block_on(async {
+        let mut m = staged().await;
+        let state = m.owner.call("sync_state", json!({})).await;
+        let base = state["ok"]["files"]
+            .as_array()
+            .and_then(|f| f.iter().find(|f| f["path"] == TOWER))
+            .map(|f| f["hash"].clone())
+            .unwrap_or_default();
+        let (got, _) = exchange(
+            &mut m.ana,
+            "sync_rename",
+            json!({ "from": TOWER, "to": "Torre2.canvas", "base": base }),
+            CANARIES,
+        )
+        .await;
+        assert!(got.get("ok").is_some(), "{got}");
+        // Her device reads again what changed: the hall only cut.
+        let (changes, _) =
+            exchange(&mut m.ana, "sync_changes", json!({ "since": 0 }), CANARIES).await;
+        assert!(changes.get("ok").is_some(), "{changes}");
+        let (read, _) = exchange(
+            &mut m.ana,
+            "sync_read",
+            json!({ "path": HALL, "offset": 0 }),
+            CANARIES,
+        )
+        .await;
+        assert!(read.get("ok").is_some(), "{read}");
+        // The server wrote the hall's point anew itself.
+        let read = m.owner.call("read_text", json!({ "path": HALL })).await;
+        let text = read["ok"]["text"].as_str().unwrap_or_default();
+        assert!(
+            text.contains("Torre2.canvas"),
+            "the point kept the old path: {text}"
+        );
+        assert!(text.contains("zqwall"), "the hall's walls kept: {text}");
+    });
+}
