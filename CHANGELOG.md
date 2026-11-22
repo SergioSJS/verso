@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Readable text on the accent colour:** the board buttons, the chosen token plate, the table bar's active mode, the token's target mark and the framed-card button wrote white on the theme's accent, which is light in many themes (Ayu, Nord, Dracula, Catppuccin, Yin and Yang, E-ink dark…) and left the text unreadable. They now use the ink the theme gives the accent, white or dark, whichever reads at 4.5:1. The theme catalogue's check now fails a theme whose accent has no readable ink.
 - **The game master's cursor stays his in a scene:** the players are no longer sent the game master's cursor inside a scene, so his hand never gives away a hidden creature; they still see each other's, and he sees everyone's. A new switch in **Scene settings…**, **Show my cursor to players** (off by default), lets them follow it again, only where they can see; the ping (hold the click or **K**) points on purpose either way. Update the server first.
 - **The token view shows a drawn scene as the player sees it:** with **Fog mode** on and a token picked, a drawn scene now shows its drawing exactly as that token's player is shown it — what is hidden from the players left out — instead of the game master's own drawing.
 - **A teleport to another board follows it:** renaming or moving a board in Verso (or the folder that holds it) now points every teleport that leads to it at its new path, as every link is rewritten; only a deleted board leaves its points leading nowhere, with the editor's warning.
