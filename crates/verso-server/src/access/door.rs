@@ -871,6 +871,7 @@ impl Door {
                     out.push(crate::share_links::Outside {
                         path: path.to_owned(),
                         revision: revision.to_owned(),
+                        before: w["before"].as_str().unwrap_or_default().to_owned(),
                         after: after.to_owned(),
                     });
                 }

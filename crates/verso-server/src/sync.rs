@@ -1194,6 +1194,7 @@ pub(crate) async fn command_in(
                         .map(|w| crate::share_links::Outside {
                             path: w.path,
                             revision: w.revision,
+                            before: w.before,
                             after: w.after,
                         })
                         .collect();

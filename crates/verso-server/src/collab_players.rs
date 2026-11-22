@@ -69,6 +69,8 @@ mod fog;
 mod moves;
 #[path = "collab_players_read.rs"]
 mod read;
+#[path = "collab_players_rewrite.rs"]
+pub(crate) mod rewrite;
 #[path = "collab_players_facts.rs"]
 mod shadow_facts;
 pub(crate) use fog::vision_entries;

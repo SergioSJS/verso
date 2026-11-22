@@ -7,14 +7,17 @@
 //! follows the rename (ADR 0121 item 21, DECIDED 2026-11-21), and that
 //! board's rewrite is the server's to write, "sem contar": its whole text —
 //! walls, secret pins, the game master's keys — is never in her answer,
-//! whatever her rights on it (she is served a board only cut).
+//! whatever her rights on it (she is served a board only cut). With the
+//! hall open in a room, the server's rewrite goes through the room, as the
+//! room's own edit (server I2), never kept on the old path.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::access::{Level, NodeSet};
-use crate::tests_board_players::{PATH, exchange};
+use crate::collab_board::tests::put;
+use crate::tests_board_players::{PATH, exchange, join, seeded, send};
 use crate::tests_campaign::{Mesa, mesa};
 
 /// The hall: the board with the point (the players' tests' own path).
@@ -103,5 +106,84 @@ fn a_players_rename_of_a_far_board_never_hands_her_the_hall_whole() {
             "the point kept the old path: {text}"
         );
         assert!(text.contains("zqwall"), "the hall's walls kept: {text}");
+    });
+}
+
+fn key_of(m: &Mesa) -> String {
+    verso_service::lock(&m.r.server.keys)
+        .iter()
+        .find(|(_, f)| **f == m.id)
+        .map(|(k, _)| k.clone())
+        .unwrap()
+}
+
+/// The point's far board, as the hall's room holds it now.
+fn point_in_room(m: &Mesa, key: &str) -> Value {
+    let (_, els) = crate::collab::board_elements(&m.r.server, key, HALL).expect("the room");
+    els["s"]["customData"]["canvas"]["verso"]["scene"]["teleports"][0]["board"].clone()
+}
+
+/// The server's rewrite of a board open in a room (a rename by a player's
+/// device, through a share: `share_links::apply`, the room still open)
+/// goes in as the room's edit: the point follows, the room's own changes
+/// stay, nothing is written under the room.
+#[test]
+fn the_servers_rewrite_of_an_open_board_goes_through_its_room() {
+    crate::tests::block_on(async {
+        let mut m = staged().await;
+        let key = key_of(&m);
+        // The game master's window draws the hall into its room.
+        let (_, copy, _) = join(&mut m.owner, &[]).await;
+        let canvas: Value = serde_json::from_str(&hall()).unwrap();
+        let mut updates: Vec<Vec<u8>> = canvas["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let kind = if n["type"] == "group" {
+                    "frame"
+                } else {
+                    "embeddable"
+                };
+                let e = json!({ "type": kind, "x": n["x"], "y": n["y"], "width": n["width"],
+                    "height": n["height"], "index": format!("a{i}"), "isDeleted": false,
+                    "link": "https://verso.invalid/board-node", "customData": { "canvas": n } });
+                put(&copy.doc, n["id"].as_str().unwrap(), 1, 5, &e)
+            })
+            .collect();
+        updates.push(seeded(&copy.doc));
+        let seed = yrs::merge_updates_v1(updates.iter().map(Vec::as_slice)).unwrap();
+        let (sent, _) = send(&mut m.owner, &seed, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        assert_eq!(point_in_room(&m, &key), json!(TOWER));
+        let read = m.owner.call("read_text", json!({ "path": HALL })).await;
+        let (before, revision) = (
+            read["ok"]["text"].as_str().unwrap().to_owned(),
+            read["ok"]["revision"].as_str().unwrap().to_owned(),
+        );
+        let after = before.replace(TOWER, "Torre2.canvas");
+        let done = crate::share_links::apply(
+            &m.r.server,
+            &key,
+            (&m.ana_id, "ana@casa.lan"),
+            &m.id,
+            vec![crate::share_links::Outside {
+                path: HALL.to_owned(),
+                revision,
+                before: before.clone(),
+                after,
+            }],
+        );
+        assert_eq!(done.laid, [HALL], "{done:?}");
+        assert!(done.kept.is_empty() && done.written.is_empty(), "{done:?}");
+        assert_eq!(
+            point_in_room(&m, &key),
+            json!("Torre2.canvas"),
+            "the open hall's point kept the old path"
+        );
+        // Nothing written under the room: its windows write the file.
+        let disk = m.owner.call("read_text", json!({ "path": HALL })).await;
+        assert!(disk["ok"]["text"].as_str().unwrap().contains(TOWER));
     });
 }
