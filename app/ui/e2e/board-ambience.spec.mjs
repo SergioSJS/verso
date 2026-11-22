@@ -153,7 +153,17 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.getByTestId("board-scene-bar-weather-snow-medium")).toHaveAttribute("aria-checked", "true");
       await page.getByTestId("board-scene-bar-scene-sub-back").click();
       await expect(page.getByTestId("board-scene-bar-weather")).toBeVisible();
+      // Back from the submenu the focus is on Clima ›, so the keys stay in
+      // the menu (I5 of 2026-11-22): ArrowLeft from the submenu likewise,
+      // and Esc then closes the menu, not the board's selection.
+      await expect(page.getByTestId("board-scene-bar-weather")).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page.getByTestId("board-scene-bar-scene-sub-back")).toBeVisible();
+      await page.keyboard.press("ArrowLeft");
+      await expect(page.getByTestId("board-scene-bar-weather")).toBeFocused();
       await page.keyboard.press("Escape");
+      await expect(page.getByTestId("board-scene-bar-scene-menu")).toBeHidden();
+      await expect(page.getByTestId("board-scene-bar-scene")).toBeFocused();
     });
   });
 }

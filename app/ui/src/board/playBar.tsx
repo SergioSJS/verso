@@ -269,8 +269,19 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
   useEffect(() => {
     if (!open) setSubOf(null);
   }, [open]);
+  // The item that opened the submenu: focused again on the way back, so the
+  // keys stay in the menu (I5 of 2026-11-22: the focus fell to the page).
+  const opener = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (subOf) (box.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? box.current?.querySelector<HTMLElement>(ITEMS))?.focus();
+    if (subOf) {
+      opener.current = subOf.testId;
+      (box.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? box.current?.querySelector<HTMLElement>(ITEMS))?.focus();
+      return;
+    }
+    const was = opener.current;
+    opener.current = undefined;
+    if (was === undefined || !box.current) return;
+    (box.current.querySelector<HTMLElement>(`[data-testid="${CSS.escape(was)}"]`) ?? box.current.querySelector<HTMLElement>(ITEMS))?.focus();
   }, [subOf]);
   const shown: readonly MenuItem[] = subOf ? [{ id: "sub-back", label: `‹ ${subOf.label.replace(/\s*›$/, "")}`, run: () => setSubOf(null), testId: `${testId}-sub-back` }, ...(subOf.sub ?? [])] : items;
   useEffect(() => {
