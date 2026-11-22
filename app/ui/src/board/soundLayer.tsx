@@ -315,8 +315,10 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
     // One of Verso's own: an ambience loops, an effect plays once.
     const own = builtinOf(p);
     setRec(own ? { src: p, loop: own.loop } : { src: p });
-    // The pop-out stays, its Tocar next for the keys (UX 9 of 2026-11-21).
-    window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="board-sound-play"]')?.focus());
+    // The pop-out stays, its Tocar next for the keys (UX 9 of 2026-11-21):
+    // this board's, never another's beside it (Fable 2026-11-22 ui M13;
+    // the pop-out is drawn in the board's sub-rail, outside this layer).
+    window.requestAnimationFrame(() => (root.current?.closest(".board-root") ?? root.current)?.querySelector<HTMLElement>('[data-testid="board-sound-play"]')?.focus());
     const loops = own ? own.loop : rec?.loop;
     if (where && playing && rec && loops !== undefined) void playAmbience(where, p, { loop: loops, volume: rec.volume }, askUnheard).then((e) => e && say(e));
   };
