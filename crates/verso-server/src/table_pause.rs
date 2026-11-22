@@ -80,7 +80,8 @@ fn answer(
     // A player is told only the scenes she is served (Fable 2026-11-21
     // server B3): a secret scene's id never reaches her.
     if !(place.runs || place.master) && !scenes.is_empty() {
-        let hers = crate::table_scene_seen::served(server, &place.key, &place.account, board);
+        let at = (place.key.as_str(), place.folder.as_str());
+        let hers = crate::table_scene_seen::served_kept(server, at, &place.account, board);
         scenes.retain(|s| hers.contains(s));
     }
     to_value(TablePauses {
@@ -175,7 +176,8 @@ fn tell(server: &Server, place: &At, (asker, board): (&str, &str), scenes: &[Str
             scenes.to_vec()
         } else {
             let hers = served.entry(account.clone()).or_insert_with(|| {
-                crate::table_scene_seen::served(server, &place.key, &account, board)
+                let at = (place.key.as_str(), place.folder.as_str());
+                crate::table_scene_seen::served_kept(server, at, &account, board)
             });
             scenes
                 .iter()
