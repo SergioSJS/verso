@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Um dado sem textura em Automático é fosco, como no Rolai:** o acabamento *Automático* dos dados 3D sem textura agora desenha o fosco que a biblioteca de dados do Rolai dá a ele, em vez de plástico.
 - **Corrigido: nada de botões de janela no celular:** no Android, depois de o app recarregar, os botões de minimizar, maximizar e fechar do computador podiam aparecer no alto à direita da tela. Agora eles só são desenhados onde o app tem janelas, como o próprio app diz, desde o primeiro desenho. A mesma correção devolve o menu ao botão Menu no alto à esquerda no Windows e no Linux, que desde 08/11/2026 não abria nada.
 - **Corrigido: um movimento de token recusado não tira mais o token do board:** uma jogadora que movia o token dela num board em que a janela do mestre não estava, e ouvia que a mesa recusou o movimento, via o token sumir (e os outros tokens da mesma nota renumerados) até recarregar. Agora o token volta na hora para onde estava, com a aura e o rótulo.
 - **Corrigido: o toque longo no celular vale mesmo com a página ocupada:** um dedo segurado numa linha além do tempo do toque longo agora sempre abre o menu dela; com a página ocupada, o levantar do dedo podia chegar antes do cronômetro do toque longo e o menu se perdia.

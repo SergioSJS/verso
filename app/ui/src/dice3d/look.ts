@@ -192,7 +192,7 @@ export const FINISHES: Record<Material, Finish> = {
 /** The material each texture brings with it (Rolai's, from the dice
  *  library's list); the "Automático" choice follows it. */
 export const NATURAL: Record<TextureId, Material> = {
-  none: "plastic", marble: "glass", speckles: "none", glitter: "none", stars: "none", astral: "none", cloudy: "none", fire: "metal", water: "glass", ice: "glass", paper: "wood", wood: "wood", metal: "metal", stainedglass: "glass", skulls: "none", dragon: "none", leopard: "wood", tiger: "wood", lizard: "none", bird: "wood",
+  none: "none", marble: "glass", speckles: "none", glitter: "none", stars: "none", astral: "none", cloudy: "none", fire: "metal", water: "glass", ice: "glass", paper: "wood", wood: "wood", metal: "metal", stainedglass: "glass", skulls: "none", dragon: "none", leopard: "wood", tiger: "wood", lizard: "none", bird: "wood",
 };
 
 export function materialOf(style: Pick<DiceStyle, "material" | "texture">): Material {

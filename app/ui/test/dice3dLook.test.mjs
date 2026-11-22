@@ -92,7 +92,8 @@ test("the contrast warning: same colour warns, black on white does not", () => {
 test("'Automático' follows the texture's material; a choice overrides it", () => {
   assert.equal(m.materialOf({ material: "auto", texture: "ice" }), "glass");
   assert.equal(m.materialOf({ material: "auto", texture: "paper" }), "wood");
-  assert.equal(m.materialOf({ material: "auto", texture: "none" }), "plastic");
+  // Rolai: a texture with no material falls to "none" (texture.material || "none"), the matte Phong.
+  assert.equal(m.materialOf({ material: "auto", texture: "none" }), "none");
   assert.equal(m.materialOf({ material: "metal", texture: "ice" }), "metal");
 });
 

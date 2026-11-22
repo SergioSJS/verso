@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **A die with no texture on Automatic is matte, as in Rolai:** the 3D dice's *Automatic* finish with no texture now draws the matte finish Rolai's dice library gives it, instead of plastic.
 - **Fixed: no window buttons on a phone:** on Android, after the app reloaded, the desktop's minimise, maximise and close buttons could show at the top right of the screen. They are now drawn only where the app has windows, as the app itself says, from the first paint. The same fix puts the menu back on the Menu button at the top left on Windows and Linux, which since 2026-11-08 could open nothing.
 - **Fixed: a refused token move no longer takes the token off the board:** a player who moved her token on a board the game master's window was not on, and was told the table refused the move, saw the token vanish (and the other tokens of the same note renumbered) until she reloaded. The token is now drawn back at once where it stood, with its aura and label.
 - **Fixed: a long press on a phone kept even when the page is busy:** a finger held on a row past the long press's time now always opens its menu; on a busy page the lift could arrive before the long press's timer and the menu was lost.
