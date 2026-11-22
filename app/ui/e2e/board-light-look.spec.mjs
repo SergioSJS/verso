@@ -13,7 +13,7 @@
 //   colour, and stops at a wall that stops light (darkness whole behind it);
 // - D: a new torch flickers — its pixels change over time — and stops under
 //   `prefers-reduced-motion`;
-// - E: the scene chip's Anoitecer / Penumbra / Amanhecer change the level
+// - E: the scene chip's Dia / Penumbra / Escuro (one checked choice) change the level
 //   (and it eases in rather than jumping).
 //
 // The cost of a frame with 30 lights is read from the canvas (`data-light-
@@ -139,7 +139,7 @@ for (const size of [null, { width: 390, height: 844 }])
         // Dia: no darkness at all.
         await expect.poll(() => alpha(page, 700, 350), { timeout: 8000 }).toBe(0);
         const day = await settled(page);
-        // Anoitecer (the scene chip's menu): Escuro, written for everyone.
+        // Escuro (the scene chip's menu), written for everyone.
         const fade = recordFade(page, 1600);
         await chip(page, "board-scene-bar-light-dark");
         // It eases in over about a second: values between none and the whole.
@@ -196,7 +196,7 @@ for (const size of [null, { width: 390, height: 844 }])
           await page.waitForTimeout(110);
         }
         expect(still.size, "no flicker with reduced motion").toBe(1);
-        // Amanhecer: Dia again, no darkness.
+        // Dia: daylight again, no darkness.
         await chip(page, "board-scene-bar-light-daylight");
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.light).toBeUndefined();
         await expect.poll(() => alpha(page, 700, 350), { timeout: 8000 }).toBe(0);

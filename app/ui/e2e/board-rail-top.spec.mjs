@@ -27,6 +27,10 @@ const PEOPLE = [
 ];
 const chip = (page) => page.getByTestId("board-scene-bar-scene");
 const chipMenu = (page) => page.getByTestId("board-scene-bar-scene-menu");
+// The chip's menu holds two choices, each after its own separator: the
+// scenes, and the light's levels (ADR 0124, UX 5 of 2026-11-21).
+const lightLevels = (page) => chipMenu(page).locator('[role="menuitemradio"][data-testid^="board-scene-bar-light-"]');
+const sceneChoices = (page) => chipMenu(page).locator('[role="menuitemradio"]:not([data-testid^="board-scene-bar-light-"])');
 const middle = async (app) => {
   const v = await app.view();
   return { x: v.width / (2 * v.zoom) - v.scrollX, y: v.height / (2 * v.zoom) - v.scrollY };
@@ -60,7 +64,10 @@ test("the game master's bar: the chip, the switches, the session; the chip's men
   await expect(menu.getByRole("menuitemradio", { name: "Cripta" })).toHaveAttribute("aria-checked", "true");
   await expect(menu.getByRole("menuitemradio", { name: "Torre" })).toHaveAttribute("aria-checked", "false");
   const acts = await menu.getByRole("menuitem").evaluateAll((xs) => xs.map((x) => x.textContent.trim()));
-  expect(acts).toEqual(["Pausar esta cena", "Anoitecer", "Penumbra", "Grade…", "Destravar mapa", "Ajustes da cena…"]);
+  expect(acts).toEqual(["Pausar esta cena", "Clima ›", "Grade…", "Destravar mapa", "Ajustes da cena…"]);
+  // The light's levels one choice, the scene's checked (ADR 0124, UX 5 and M1 of 2026-11-21).
+  await expect(lightLevels(page)).toHaveText(["Dia", "Penumbra", "Escuro"]);
+  await expect(menu.getByTestId("board-scene-bar-light-daylight")).toHaveAttribute("aria-checked", "true");
   await shoot(page, info, "top-01-chip-menu");
   // Ir: the board glides to the Torre, the chip names it.
   const before = await app.view();
@@ -97,7 +104,7 @@ test("one scene: the chip still names it and holds its acts", async ({ app, page
   await furnish(app);
   await expect(chip(page)).toHaveAccessibleName("Cena: Cripta");
   await chip(page).click();
-  await expect(chipMenu(page).getByRole("menuitemradio")).toHaveCount(1);
+  await expect(sceneChoices(page)).toHaveCount(1);
   await expect(chipMenu(page).getByTestId("board-scene-bar-scene-settings")).toBeVisible();
 });
 
@@ -137,7 +144,7 @@ test("scenes named alike are numbered in the chip's menu", async ({ app, page })
   await furnish(app, { board });
   await expect(chip(page)).toHaveAccessibleName("Cena: Cripta (1)");
   await chip(page).click();
-  await expect(chipMenu(page).getByRole("menuitemradio")).toHaveText(["Cripta (1)", "Cripta (2)"]);
+  await expect(sceneChoices(page)).toHaveText(["Cripta (1)", "Cripta (2)"]);
 });
 
 // Her ⋯ held only the rail's switch: with the switch gone (R7) it holds
