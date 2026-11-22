@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **The settings lie over the board:** the scene chip and the board's own bars were drawn over **Settings** (and other windows of the app) opened above a board; they now stay under them.
 - **A light's radii said as they are set:** in **Light** mode, changing a picked light's bright or dim radius now says the new radii in the status line (and to a screen reader) at once; it kept the old ones until the next action.
 - **Fixed: a synced copy of a table knows it is one** (the real-app retest of 2026-11-22): in the app, the **Table** panel of a folder synced with a server's table could offer **Make this folder a table**, because the window asked for the tables before the connection was up and was never told again. Once the connection is up the window asks again, and the panel shows the table.
 - **Fixed: a right click on a video card opens Verso's menu** (the real-app retest of 2026-11-22): in the Mac app a right click on a playing video card opened WebKit's own menu (*Reload*, *Inspect Element*, *AutoFill*), so **Make a scene** could not be reached from the card. A video card is now treated as a picture card: it is never entered, and its right click is the board's menu.

@@ -103,6 +103,11 @@
    keeps its row as before; a phone hides the row on a board, and its bar
    stays docked above the canvas. */
 .board-head-bar { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; }
+/* In the note's head the bar lies over the board under it (its menus drop
+   down over the board, isolated, tablebar's top note) yet under the
+   window's overlays (.quick at 10, a menu at 20): the scene chip was drawn
+   over the settings (the real-app retest of 2026-11-22). */
+.board-head-bar > .board-table-bar { z-index: 2; }
 .board-head-bar:empty, .leaf:not(.board-face) .board-head-bar { display: none; }
 .leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) { flex-wrap: nowrap; gap: .5rem; padding-top: .3rem; padding-bottom: .3rem; border-bottom: 1px solid var(--hair); }
 .leaf.board-face .leaf-head:has(> .board-head-bar:not(:empty)) > .crumbs { flex: 0 100000 auto; min-width: 3.5rem; }

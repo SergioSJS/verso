@@ -1,6 +1,7 @@
 // Walkthrough, section 10: the settings and the bug report.
 
 import { test, expect } from "./fixtures.mjs";
+import { furnish } from "./board-rail-kit.mjs";
 
 test("the settings have the sections the tutorial names", async ({ app }) => {
   await app.open();
@@ -140,5 +141,25 @@ test("the palette opens above the settings, and Escape closes the palette only",
   expect(await app.page.evaluate(() => document.querySelector(".quick.settings").contains(document.activeElement))).toBe(true);
   // A second Escape closes the settings.
   await app.page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+});
+
+// The real-app retest of 2026-11-22: over a board, Escape in the settings'
+// search field (empty, focused as they open) did not close them, and the
+// board's scene chip was drawn over the settings.
+test("over a board, the settings lie above the scene chip and Escape in their empty search closes them", async ({ app, page }) => {
+  await furnish(app);
+  const chip = page.getByTestId("board-scene-bar-scene");
+  await expect(chip).toBeVisible();
+  const at = await chip.boundingBox();
+  await app.key("Mod+,");
+  const settings = page.locator(".quick.settings");
+  await expect(settings).toBeVisible();
+  const search = page.locator(".settings-search");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  const onTop = await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest(".quick.settings")), [at.x + at.width / 2, at.y + at.height / 2]);
+  expect(onTop, "the settings, not the chip, at the chip's place").toBe(true);
+  await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
 });
