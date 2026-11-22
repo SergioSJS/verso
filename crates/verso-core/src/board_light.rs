@@ -34,11 +34,13 @@
 //! - **What a token sees in the dark** ([`VisionScene::lit_sight`]): its
 //!   sight (item 10) narrowed to the squares lit — by any light of the
 //!   scene, carried or placed, seen or not — or within its darkvision.
-//!   Lit means wholly inside a light's reach among the walls that stop
-//!   light (`blocks` of `sight+light`, `light`, or a kind this build does
-//!   not know; `sight` and `move` do not), a square in part lit is not lit
-//!   (N-B4's rule, as sight's). Bright and dim both light (the difference
-//!   is drawn for the game master only).
+//!   Lit means the square's **centre** is inside a light's exact radius
+//!   and its line of sight among the walls that stop light (`blocks` of
+//!   `sight+light`, `light`, or a kind this build does not know; `sight`
+//!   and `move` do not): DECIDED 2026-11-21 by the maintainer, replacing
+//!   "wholly inside" (N-B4's rule stays the token's own sight's, which a lit
+//!   square only narrows). Bright and dim both light (the bright core is
+//!   drawn, the glow).
 //! - **Secrecy**: nothing here is served; the projection never serves
 //!   `light`, `lights` nor a token's `light` (`canvas_scene`,
 //!   `canvas_token`: allowlists). A player is served only the squares her
@@ -57,7 +59,7 @@ use serde_json::Value;
 
 use crate::board_fog::{Bits, Raster, Rect};
 use crate::board_move::Scene;
-use crate::board_vision::{Patch, Reach, TokenAt, VisionScene, Walls, sight_of};
+use crate::board_vision::{Patch, Reach, TokenAt, VisionScene, Walls, light_of, sight_of};
 
 /// A scene's light level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -235,7 +237,7 @@ pub fn light_walls_of(scene: &Arc<Scene>) -> Arc<Walls> {
 pub fn lit(walls: &Walls, ra: &Raster, lights: &[Reach], open: &dyn Fn(u32) -> bool) -> Bits {
     let mut on = Bits::new(ra.cols, ra.rows, false);
     for r in lights {
-        if let Some(p) = sight_of(walls, ra, r, open) {
+        if let Some(p) = light_of(walls, ra, r, open) {
             p.or_into(&mut on);
         }
     }
@@ -260,7 +262,7 @@ pub fn lit_of(walls: &Walls, ra: &Raster, lamps: &[Lamp], open: &dyn Fn(u32) -> 
     let mut core = Bits::new(ra.cols, ra.rows, false);
     let mut waver = Bits::new(ra.cols, ra.rows, false);
     for l in lamps {
-        let Some(p) = sight_of(walls, ra, &l.reach, open) else {
+        let Some(p) = light_of(walls, ra, &l.reach, open) else {
             continue;
         };
         p.or_into(&mut any);
@@ -274,23 +276,23 @@ pub fn lit_of(walls: &Walls, ra: &Raster, lamps: &[Lamp], open: &dyn Fn(u32) -> 
     Lit { any, core, waver }
 }
 
-/// The squares of `p` wholly within `r` of `o` (its farthest corner
-/// inside): a light's bright core cut from its reach, with no second sweep.
+/// The squares of `p` whose centre is within `r` of `o` (the lit rule of
+/// 2026-11-21): a light's bright core cut from its reach, with no second
+/// sweep.
 #[must_use]
 pub fn within(p: &Patch, ra: &Raster, o: [f64; 2], r: f64) -> Patch {
     let mut disc = Bits::new(p.bits.cols, p.bits.rows, false);
     let s = ra.step;
     for pr in 0..p.bits.rows {
-        let y0 = ra.y + f64::from(p.r0 + pr) * s;
-        let dy = (y0 - o[1]).abs().max((y0 + s - o[1]).abs());
+        let yc = ra.y + (f64::from(p.r0 + pr) + 0.5) * s;
+        let dy = (yc - o[1]).abs();
         if dy > r {
             continue;
         }
         let half = (r * r - dy * dy).sqrt();
-        // Columns whose left edge is at or past o.x - half and whose right
-        // edge is at or before o.x + half, relative to the patch.
-        let lo = ((o[0] - half - ra.x) / s).ceil() - f64::from(p.c0);
-        let hi = ((o[0] + half - ra.x) / s).floor() - 1.0 - f64::from(p.c0);
+        // Columns whose centre lies within o.x ± half, relative to the patch.
+        let lo = ((o[0] - half - ra.x) / s - 0.5).ceil() - f64::from(p.c0);
+        let hi = ((o[0] + half - ra.x) / s - 0.5).floor() - f64::from(p.c0);
         let last = f64::from(p.bits.cols) - 1.0;
         let (lo, hi) = (lo.max(0.0), hi.min(last));
         if hi >= lo {

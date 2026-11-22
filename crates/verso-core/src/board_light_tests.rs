@@ -400,7 +400,34 @@ fn the_lit_squares_carry_a_bright_core_and_the_flicker() {
 }
 
 #[test]
-fn a_bright_core_is_a_whole_square_inside_its_radius() {
+fn a_square_is_lit_when_its_centre_is_inside_the_lights_radius() {
+    // ADR 0121 item 11, DECIDED 2026-11-21: the centre inside the light's
+    // exact radius (and its line of sight), no longer the whole square.
+    let lights = json!([{ "id": "l1", "x": 600, "y": 200, "dim": 120 },
+        { "id": "l2", "x": 440, "y": 100, "dim": 60 }]);
+    let c = board(Some("dark"), "sight+light", lights, json!({}));
+    let all = scenes(&c);
+    let lit = all[0].lit(&|t| t.rect, &|_, _| None).map(|l| l.any);
+    let lit = lit.unwrap_or_else(|| Bits::new(1, 1, false));
+    // The square of x 712–720: its centre 116 off, its far corner past 120.
+    assert!(at(&c, &lit, 716.0, 200.0), "its centre inside: lit");
+    // The square of x 720–728: its near edge at 120, its centre 124 off.
+    assert!(!at(&c, &lit, 724.0, 200.0), "its centre outside: dark");
+    // Her sight is still wholly in (N-B4): she sees the lit square through
+    // the doorway, and never a square the wall crosses.
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 716.0, 200.0));
+    // The square the wall at x = 400 runs along is lit by l2 (its centre
+    // east of the wall), and still not hers: the wall stops her sight.
+    assert!(at(&c, &lit, 404.0, 100.0));
+    assert!(
+        !at(&c, &b, 404.0, 100.0),
+        "the wall's own squares are not hers"
+    );
+}
+
+#[test]
+fn a_bright_core_is_a_square_whose_centre_is_inside_its_radius() {
     let ra = Raster {
         x: 0.0,
         y: 0.0,
@@ -417,13 +444,19 @@ fn a_bright_core_is_a_whole_square_inside_its_radius() {
         c0: 0,
         bits: all,
     };
-    // A radius of 16 round (80, 80): the 2 × 2 squares touching the centre
-    // (far corners at √(8²+8²) ≈ 11.3) are in; the next ring's nearest
-    // (far corner at √(8²+16²) ≈ 17.9) is out.
-    let w = within(&p, &ra, [80.0, 80.0], 16.0);
+    // Round (80, 80) the centres lie 4 and 12 off on each axis: the 2 × 2
+    // squares touching it at √(4²+4²) ≈ 5.7, the next eight at
+    // √(4²+12²) ≈ 12.6, the four corners of that ring at √(12²+12²) ≈ 17.
+    let w = within(&p, &ra, [80.0, 80.0], 12.0);
     assert!(w.bits.get(9, 9) && w.bits.get(10, 10) && w.bits.get(9, 10));
     assert!(!w.bits.get(9, 8) && !w.bits.get(11, 9));
     assert_eq!(w.bits.count(), 4);
-    // A radius of 18 takes the 8 of the next ring nearest the centre.
-    assert_eq!(within(&p, &ra, [80.0, 80.0], 18.0).bits.count(), 12);
+    let w = within(&p, &ra, [80.0, 80.0], 16.0);
+    assert!(
+        w.bits.get(9, 8) && w.bits.get(11, 9),
+        "a centre inside, a corner out"
+    );
+    assert!(!w.bits.get(8, 8));
+    assert_eq!(w.bits.count(), 12);
+    assert_eq!(within(&p, &ra, [80.0, 80.0], 17.0).bits.count(), 16);
 }

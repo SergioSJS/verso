@@ -63,7 +63,10 @@ use crate::board_move::Scene;
 
 #[path = "board_vision_sweep.rs"]
 mod sweep;
-pub use sweep::{Patch, Reach, SIGHT_BYTES, SIGHTS_KEPT, Walls, compute, sight_of, squares_in};
+pub use sweep::{
+    Patch, Reach, SIGHT_BYTES, SIGHTS_KEPT, Walls, compute, light_of, sight_of, squares_in,
+    squares_lit,
+};
 
 /// The key of a scene's vision settings under `verso.scene`.
 pub const VISION: &str = "vision";

@@ -4144,8 +4144,12 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     both light what they reach (~~the difference is drawn for him only~~:
     drawn for everyone since C, the bright core of the glow);
     `dim` is the outer radius (Foundry's convention), raised to `bright`
-    when smaller; (5) a square is lit only when wholly inside a light's
-    reach among the walls that stop light (N-B4's rule, as sight's); (6) a
+    when smaller; (5) ~~a square is lit only when wholly inside a light's
+    reach among the walls that stop light (N-B4's rule, as sight's)~~ —
+    **DECIDED 2026-11-21 by the maintainer**: a square counts as lit when
+    its **centre** is inside the light's exact radius and its line of sight
+    among the walls that stop light (and inside its cone); see *As built
+    (lit by the centre, 2026-11-21)* below; (6) a
     token's light is turned with its vision's `facing`, its darkvision has
     its vision's cone and never passes its range; (7) a light outside its
     scene, or one it cannot read, lights nothing; (8) ~~lighting acts only in
@@ -4367,7 +4371,26 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       `test/vision.test.mjs`. The harness's solo and table sight (a disc,
       no walls) are its own model and unchanged.
 
-    **As built (one field, darkvision, 2026-11-21, branch
+    **As built (lit by the centre, 2026-11-21).** The maintainer's answer
+    to T13's (5). No schema change, no contract change: the server judges,
+    so **deploy the server first** (an older server lights a little less,
+    never more). *The core* (`board_vision_sweep.rs` `squares_lit`,
+    `light_of`; `board_light.rs` `lit`, `lit_of`, `within`): a light's
+    squares are the raster's squares (8 units; the squares item 11 speaks
+    of — lighting is not computed per grid cell) whose centre is inside
+    the light's polygon among the walls that stop light, within its exact
+    radius and inside its cone; the bright core likewise by the centre. A
+    token's own sight keeps N-B4 (wholly in), and what it sees in the dark
+    is that sight narrowed to the lit squares, so a wall crossing a square
+    still keeps the floor beyond it from her (the core's test asserts the
+    square a wall runs along is lit and not hers). Lights are kept with
+    sights, the rule in the key. Tests: `board_light_tests.rs`
+    (`a_square_is_lit_when_its_centre_is_inside_the_lights_radius`, seen
+    failing with the old rule; `a_bright_core_is_a_square_whose_centre_is_
+    inside_its_radius`, rewritten); `tests_board_light.rs` passes
+    unchanged. Lesson 20, both vaults.
+
+
     `feat/lighting-visual`).** `[PROPOSED]`, chosen 2026-11-21 (the recommended default, built when the maintainer asked to finish the implementations; awaiting his confirmation) (his request was to
     rename the range to *Visão no escuro*; option (a), one field, is the
     author's recommendation): one field.

@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **A luz conta pelo centro:** um ponto fica aceso quando o centro dele está dentro do raio de uma luz e à vista dela, em vez de só quando cabe inteiro; as áreas acesas chegam ao raio todo. Um token continua nunca vendo além de uma parede.
 - **Teclas hexagonais por acordes:** numa grade hexagonal as casas inclinadas de um token agora são duas teclas apertadas juntas — **W+D** nordeste, **S+D** sudeste, **W+A** e **S+A** do outro lado, e as setas do mesmo jeito (**↑+→**) — na grade de topo plano e na de topo pontudo; **Shift** não escolhe mais a outra casa.
 - **Leitora, celular e linha ao vivo, correções menores** (o teste no app real de 2026-11-21): quem só vê o board não lê mais *Caneta: desligado* ao clicar na caneta que está usando, e o primeiro traço rápido dela é salvo; no celular um board com cena mostra um botão de desfazer, não dois, e **Trocar arquivo…** não é oferecido num token que não é seu para trocar; *ao vivo, com …* mantém o nome do mestre enquanto ele muda o que você vê, em vez de tirá-lo por alguns segundos.
 - **Cursores mais discretos no board:** o cursor de outra pessoa mostra o nome enquanto se move, e o nome some depois de dois segundos parado; o seu próprio cursor vindo de outro aparelho ou janela não é mais desenhado ao lado do seu.

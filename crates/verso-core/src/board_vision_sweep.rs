@@ -26,6 +26,13 @@
 //!   inside the range's disc and the angle's cone (N-B4: a square seen in
 //!   part is not seen, so a wall crossing a square never lets the floor
 //!   beyond it be served).
+//! - **The squares a light reaches** ([`squares_lit`], [`light_of`]): a
+//!   square whose **centre** is inside the light's polygon, its exact
+//!   radius and its cone (ADR 0121 item 11, DECIDED 2026-11-21 by the
+//!   maintainer, replacing "wholly inside"). A light never serves anything
+//!   by itself: what a token sees in the dark is its own sight (wholly in,
+//!   N-B4) narrowed to these, so a wall crossing a square still keeps the
+//!   floor beyond it from her.
 //! - **Which doors matter** to a sight: a shut door the polygon's edge lies
 //!   on, an open door some of which is in sight. Toggling any other door
 //!   leaves the polygon as it is, so a sight is kept by its doors' states
@@ -550,6 +557,20 @@ const SLACK: f64 = 1e-7;
 /// `reach`; `None` when there is none.
 #[must_use]
 pub fn squares_in(poly: &[[f64; 2]], ra: &Raster, reach: &Reach) -> Option<Patch> {
+    squares_by(poly, ra, reach, false)
+}
+
+/// The squares of `ra` whose centre is inside `poly`, within `reach`'s
+/// exact radius and inside its cone: a light's (ADR 0121 item 11, DECIDED
+/// 2026-11-21). `None` when there is none.
+#[must_use]
+pub fn squares_lit(poly: &[[f64; 2]], ra: &Raster, reach: &Reach) -> Option<Patch> {
+    squares_by(poly, ra, reach, true)
+}
+
+/// [`squares_in`] (`by_centre` false: wholly inside) or [`squares_lit`]
+/// (true: the centre inside).
+fn squares_by(poly: &[[f64; 2]], ra: &Raster, reach: &Reach, by_centre: bool) -> Option<Patch> {
     if poly.len() < 3 {
         return None;
     }
@@ -620,8 +641,12 @@ pub fn squares_in(poly: &[[f64; 2]], ra: &Raster, reach: &Reach) -> Option<Patch
             }
         }
     }
-    // Every square an edge touches, its boundary included, is not whole.
+    // Every square an edge touches, its boundary included, is not whole
+    // (a light's square counts by its centre alone).
     for i in 0..n {
+        if by_centre {
+            break;
+        }
         let (a, b) = (rel[i], rel[(i + 1) % n]);
         let (ylo, yhi) = (a[1].min(b[1]), a[1].max(b[1]));
         let ra0 = ((ylo - SLACK) / s).floor().max(f64::from(r0));
@@ -642,6 +667,10 @@ pub fn squares_in(poly: &[[f64; 2]], ra: &Raster, reach: &Reach) -> Option<Patch
         }
     }
     let (ox, oy) = (reach.o[0] - ra.x, reach.o[1] - ra.y);
+    if by_centre {
+        centre_reach(&mut bits, s, [c0, r0], [ox, oy], reach);
+        return bits.any().then_some(Patch { r0, c0, bits });
+    }
     // The range: a square whose four corners lie in the disc.
     if let Some(rad) = reach.range {
         for r in r0..=r1 {
@@ -711,12 +740,40 @@ pub fn squares_in(poly: &[[f64; 2]], ra: &Raster, reach: &Reach) -> Option<Patch
     bits.any().then_some(Patch { r0, c0, bits })
 }
 
+/// A light's range and cone over `bits` (whose first square is `at`): a
+/// square stays when its centre is within the exact radius and inside the
+/// cone (its edges included).
+fn centre_reach(bits: &mut Bits, s: f64, at: [u32; 2], o: [f64; 2], reach: &Reach) {
+    let (half, mid) = (
+        reach.angle.max(0.0).to_radians() / 2.0,
+        reach.facing.to_radians(),
+    );
+    for r in 0..bits.rows {
+        let yc = (f64::from(r + at[1]) + 0.5) * s - o[1];
+        for c in 0..bits.cols {
+            if !bits.get(c, r) {
+                continue;
+            }
+            let xc = (f64::from(c + at[0]) + 0.5) * s - o[0];
+            let out_of_range = reach.range.is_some_and(|rad| xc * xc + yc * yc > rad * rad);
+            let out_of_cone = reach.angle < 360.0 && (xc != 0.0 || yc != 0.0) && {
+                let a = yc.atan2(xc) - mid;
+                ((a + PI).rem_euclid(2.0 * PI) - PI).abs() > half
+            };
+            if out_of_range || out_of_cone {
+                bits.fill(r, c, c, false);
+            }
+        }
+    }
+}
+
 /// One sight kept: what it was made of, the doors that matter with their
 /// state then, and its squares.
 struct KeptSight {
     walls: u64,
     raster: [u64; 5],
     reach: [u64; 5],
+    by_centre: bool,
     doors: Vec<(u32, bool)>,
     patch: Option<Arc<Patch>>,
     bytes: usize,
@@ -778,12 +835,36 @@ pub fn sight_of(
     reach: &Reach,
     open: &dyn Fn(u32) -> bool,
 ) -> Option<Arc<Patch>> {
+    kept_of(walls, ra, reach, open, false)
+}
+
+/// A light's squares from `reach` among the walls that stop light: those
+/// whose centre it reaches ([`squares_lit`]), kept as [`sight_of`] keeps a
+/// sight.
+#[must_use]
+pub fn light_of(
+    walls: &Walls,
+    ra: &Raster,
+    reach: &Reach,
+    open: &dyn Fn(u32) -> bool,
+) -> Option<Arc<Patch>> {
+    kept_of(walls, ra, reach, open, true)
+}
+
+fn kept_of(
+    walls: &Walls,
+    ra: &Raster,
+    reach: &Reach,
+    open: &dyn Fn(u32) -> bool,
+    by_centre: bool,
+) -> Option<Arc<Patch>> {
     let (wk, rk, ek) = (walls.hash, raster_key(ra), reach_key(reach));
     if let Ok(mut kept) = SIGHTS.lock()
         && let Some(i) = kept.iter().position(|k| {
             k.walls == wk
                 && k.raster == rk
                 && k.reach == ek
+                && k.by_centre == by_centre
                 && k.doors.iter().all(|(d, was)| open(*d) == *was)
         })
     {
@@ -792,7 +873,7 @@ pub fn sight_of(
         kept.push(hit);
         return out;
     }
-    let (made, doors) = compute(walls, ra, reach, open);
+    let (made, doors) = compute_by(walls, ra, reach, open, by_centre);
     let bytes = made.as_ref().map_or(0, |p| {
         (p.bits.cols as usize).div_ceil(64) * 8 * p.bits.rows as usize
     });
@@ -805,6 +886,7 @@ pub fn sight_of(
             walls: wk,
             raster: rk,
             reach: ek,
+            by_centre,
             doors: doors.iter().map(|d| (*d, open(*d))).collect(),
             patch: made.clone(),
             bytes,
@@ -822,9 +904,19 @@ pub fn compute(
     reach: &Reach,
     open: &dyn Fn(u32) -> bool,
 ) -> (Option<Arc<Patch>>, Vec<u32>) {
+    compute_by(walls, ra, reach, open, false)
+}
+
+fn compute_by(
+    walls: &Walls,
+    ra: &Raster,
+    reach: &Reach,
+    open: &dyn Fn(u32) -> bool,
+    by_centre: bool,
+) -> (Option<Arc<Patch>>, Vec<u32>) {
     if reach.range.is_some_and(|r| r <= 0.0) || reach.angle <= 0.0 {
         return (None, Vec::new());
     }
     let (poly, doors) = sweep(walls, reach.o, bbox_of(walls, reach), open);
-    (squares_in(&poly, ra, reach).map(Arc::new), doors)
+    (squares_by(&poly, ra, reach, by_centre).map(Arc::new), doors)
 }
