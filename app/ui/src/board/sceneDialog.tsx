@@ -223,14 +223,16 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
           </fieldset>
         )}
         {cursor && (
-          <fieldset className="board-scene-look" data-testid="board-scene-cursor-set">
+          // One switch: no group of its own for a screen reader to announce
+          // unnamed (Fable 2026-11-22 ui M12); the frame kept.
+          <div className="board-scene-look" data-testid="board-scene-cursor-set">
             <label className="board-scene-check">
               <input type="checkbox" checked={pointer} onChange={(e) => setPointer(e.target.checked)} aria-describedby={id("cursor-hint")} data-testid="board-scene-cursor" /> {cursor.label}
             </label>
             <small className="board-scene-hint" id={id("cursor-hint")}>
               {cursor.hint}
             </small>
-          </fieldset>
+          </div>
         )}
         {weather && <WeatherFields as={weather.as} value={sky} onChange={setSky} />}
         {light && look && <LightLookFields ls={light.ls} value={look} onChange={setLook} />}
