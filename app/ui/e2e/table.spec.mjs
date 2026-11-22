@@ -314,7 +314,8 @@ for (const [name, others, falls] of [
   ["a room roll falls in 3D by default when the 3D dice are on", undefined, true],
   ["and not when 'show others' rolls in 3D' is off", false, false],
 ]) {
-  test(`${name}`, async ({ app, page }) => {
+  // A fall is drawn in WebGL: the 3D phase (playwright.config.mjs).
+  test(`${name}`, { tag: falls ? ["@gl"] : [] }, async ({ app, page }) => {
     const chunks = [];
     page.on("request", (r) => /\/(harness-)?chunks\/stage-[^/]*\.js/.test(r.url()) && chunks.push(r.url()));
     await page.addInitScript((o) => {

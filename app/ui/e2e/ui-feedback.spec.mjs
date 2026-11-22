@@ -160,7 +160,7 @@ const gl = (page) =>
     return !!(c.getContext("webgl2") || c.getContext("webgl"));
   });
 
-test("asking the oracle with 3D dice on throws the die, and the answer shows when it rests", async ({ app, page }, info) => {
+test("asking the oracle with 3D dice on throws the die, and the answer shows when it rests", { tag: "@gl" }, async ({ app, page }, info) => {
   await withFeature(page, "dice3d", true);
   const chunks = [];
   page.on("request", (r) => {
