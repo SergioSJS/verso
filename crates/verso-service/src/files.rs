@@ -261,7 +261,7 @@ pub fn capped_range(asked: &str) -> String {
         .and_then(|r| r.strip_suffix('-'))
         .and_then(|n| n.trim().parse::<u64>().ok())
     {
-        return format!("bytes={from}-{}", from + RANGE_MOST - 1);
+        return format!("bytes={from}-{}", from.saturating_add(RANGE_MOST - 1));
     }
     t.to_owned()
 }
@@ -522,5 +522,16 @@ mod range_tests {
         assert_eq!(capped_range("bytes=-500"), "bytes=-500");
         assert_eq!(byte_range(Some("bytes=10-19"), 100), Ok(Some((10, 20))));
         assert_eq!(byte_range(Some("bytes=0-1,5-6"), 100), Ok(None));
+    }
+
+    /// Fable 2026-11-22 server M1: a start at the last number there is
+    /// does not overflow (a panic in a debug build, a wrapped range in a
+    /// release one); the range stays closed at the end of the numbers.
+    #[test]
+    fn an_open_ended_range_at_the_last_number_does_not_overflow() {
+        assert_eq!(
+            capped_range(&format!("bytes={}-", u64::MAX)),
+            format!("bytes={}-{}", u64::MAX, u64::MAX)
+        );
     }
 }
