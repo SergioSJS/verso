@@ -75,8 +75,8 @@ mod read;
 pub(crate) mod rewrite;
 #[path = "collab_players_facts.rs"]
 mod shadow_facts;
-pub(crate) use fog::vision_entries;
 use fog::{disk_classes, file_names_in};
+pub(crate) use fog::{over_file, vision_entries};
 pub(super) use quiet::presence;
 pub use read::READS_ONLY;
 #[cfg(test)]

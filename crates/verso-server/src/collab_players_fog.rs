@@ -72,6 +72,16 @@ pub(crate) fn vision_entries<'a>(
     {
         return Cow::Borrowed(entries);
     }
+    over_file(entries, base)
+}
+
+/// The entries of a room no window of the whole board drew in: the file it
+/// was made from (`meta.base`, as a player's cut reads it), the room's own
+/// laid over. Whatever its scenes hold: which scenes a player is served
+/// (`table_scene_seen`) is judged from these, or a room of players alone
+/// held no scene, and her fogged map, her video map, were none (the
+/// server's end-to-end tests of 2026-11-22).
+pub(crate) fn over_file<'a>(entries: &'a Entries, base: &str) -> Cow<'a, Entries> {
     let Some(canvas) = board_sight::player_reads(base) else {
         return Cow::Borrowed(entries);
     };

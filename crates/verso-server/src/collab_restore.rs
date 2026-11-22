@@ -118,6 +118,24 @@ pub fn board_entries(
     entries_of_room(&r)
 }
 
+/// The board's room's entries as the board is now, whatever its scenes
+/// hold: the room's once a window of the whole board drew the file into
+/// it, else the file it was made from with the room's laid over
+/// (`collab_players_fog::over_file`); `None` when no room of it is open.
+pub fn board_entries_now(
+    server: &Server,
+    key: &str,
+    path: &str,
+) -> Option<crate::board_sight::Entries> {
+    let room = server.rooms.get(key, path)?;
+    let r = lock(&room);
+    let (out, seeded, base) = raw_entries(&r)?;
+    if seeded {
+        return Some(out);
+    }
+    Some(players::over_file(&out, &base).into_owned())
+}
+
 /// The state vector of the room of `path` (`None`: no room open): what
 /// changes with every edit it takes, cheaply read (`table_scene_seen::mark`).
 pub fn room_mark(server: &Server, key: &str, path: &str) -> Option<Vec<u8>> {
@@ -129,6 +147,13 @@ pub fn room_mark(server: &Server, key: &str, path: &str) -> Option<Vec<u8>> {
 
 /// [`board_entries`] of a room already held; `None` when it is no board's.
 pub fn entries_of_room(r: &Room) -> Option<crate::board_sight::Entries> {
+    let (out, seeded, base) = raw_entries(r)?;
+    Some(players::vision_entries(&out, seeded, &base).into_owned())
+}
+
+/// A board room's own entries, whether a window of the whole board drew
+/// the file into it (`meta.seeded`), and the file it was made from.
+fn raw_entries(r: &Room) -> Option<(crate::board_sight::Entries, bool, String)> {
     use yrs::{Map, types::ToJson};
     if r.kind != Kind::Board {
         return None;
@@ -147,7 +172,7 @@ pub fn entries_of_room(r: &Room) -> Option<crate::board_sight::Entries> {
         Some(yrs::Out::Any(yrs::Any::String(s))) => s.to_string(),
         _ => String::new(),
     };
-    Some(players::vision_entries(&out, seeded, &base).into_owned())
+    Some((out, seeded, base))
 }
 
 /// After a rename, a move or a deletion: the rooms whose file went away — a

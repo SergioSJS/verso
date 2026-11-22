@@ -58,7 +58,9 @@ pub(crate) mod players;
 pub(crate) mod readers;
 #[path = "collab_restore.rs"]
 pub(crate) mod restore;
-pub use restore::{board_elements, board_entries, close_missing, restore_through, sight_changed};
+pub use restore::{
+    board_elements, board_entries, board_entries_now, close_missing, restore_through, sight_changed,
+};
 /// The text's name inside the document, as the window's binding names it.
 pub const TEXT: &str = "verso";
 
