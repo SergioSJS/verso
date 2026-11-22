@@ -236,23 +236,31 @@ describe("what it costs", () => {
           L[y * cols + x] = d < r && !shadow ? 0 : d < r * 1.3 ? 2 : 1;
         }
       const k = vd.pixelsOf(cols, rows);
-      // The fastest of five runs: the cost of the work itself. A mean took in
-      // whatever else the machine was doing (the full battery runs the test
-      // files side by side, and a run under that load measured 249 ms where
-      // the build takes 24 ms alone), so the bound failed on load, not cost.
+      // The processor time the work took (this process's user and system
+      // time, process.cpuUsage), not the time on the clock: the full battery
+      // runs the test files side by side with cargo and Docker, and the clock
+      // then counts the time the work waited for a core too — 249 ms for a
+      // mean, 380 ms even for the fastest of five, where the build takes
+      // 23 ms alone — so the bound failed on load, not on cost. Time spent
+      // waiting behind other processes is not processor time; the fastest
+      // of five still leaves out a collection of garbage falling in one run.
+      const cpuMs = () => {
+        const u = process.cpuUsage();
+        return (u.user + u.system) / 1000;
+      };
       const time = (f) => {
         f();
         let best = Infinity;
         for (let i = 0; i < 5; i++) {
-          const t = performance.now();
+          const t = cpuMs();
           f();
-          best = Math.min(best, performance.now() - t);
+          best = Math.min(best, cpuMs() - t);
         }
         return best;
       };
       const before = time(() => soft.softPixels(cols, rows, L, k));
       const after = time(() => edge.straightEdge(soft.softPixels(cols, rows, L, k), cols, rows, L, k, null));
-      console.log(`${cs.name}: the picture ${before.toFixed(2)} ms before, ${after.toFixed(2)} ms with the straight edge`);
+      console.log(`${cs.name}: the picture ${before.toFixed(2)} ms of processor before, ${after.toFixed(2)} ms with the straight edge`);
       assert.ok(after < 120, cs.name);
     }
   });

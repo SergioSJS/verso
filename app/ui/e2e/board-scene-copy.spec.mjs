@@ -92,7 +92,18 @@ async function stage(app, page) {
 
 async function open(app, page, name, label) {
   await app.quickOpen(name);
-  await page.waitForFunction((l) => window.__VERSO_TEST__?.board?.getSceneElements().some((e) => e.type === "frame" && e.name === l) && window.__VERSO_TEST__.board.getAppState().width > 0, label);
+  // The board's own opening done, its view fitted ("fit", openTimes.ts):
+  // it fits the view a frame after Excalidraw is up, and on a busy machine
+  // that frame came after the view below was set and put it back — the
+  // paste's point then lay outside the window and nothing was pasted
+  // (WebKit under load).
+  await page.waitForFunction(
+    (l) =>
+      window.__VERSO_TEST__?.board?.getSceneElements().some((e) => e.type === "frame" && e.name === l) &&
+      window.__VERSO_TEST__.board.getAppState().width > 0 &&
+      window.__VERSO_TEST__.boardOpen?.fit !== undefined,
+    label,
+  );
   // Two scenes' width in view, the left one at the left.
   await page.evaluate(() => {
     const a = window.__VERSO_TEST__.board;

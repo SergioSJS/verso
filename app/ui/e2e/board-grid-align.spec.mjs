@@ -194,11 +194,19 @@ test.describe("the grid aligner over the map @layout", () => {
     // The map at full opacity: the floor's own colour.
     expect(near(f, FLOOR, 8), `the floor ${f} not dimmed (${FLOOR})`).toBe(true);
 
-    // A nudge of 10 px: the ink leaves the line; nothing written.
+    // A nudge of 10 px: the ink leaves the line, and lies 10 px to its
+    // right; nothing written. Read once the nudge is painted: a single shot
+    // right after the key could come before the frame that draws it (WebKit
+    // under the full battery's load showed the ink still on the line).
     await page.getByTestId("board-grid-align").focus();
+    const nudged = await column(app, x + 10, y0, y1);
     await page.keyboard.press("Shift+ArrowRight");
-    const moved = await pixels(page, onLine);
-    expect(moved.filter(white).length, "the ink moved off the line").toBe(0);
+    await expect
+      .poll(async () => {
+        const px = await pixels(page, [...onLine, ...nudged]);
+        return [px.slice(0, onLine.length).filter(white).length, px.slice(onLine.length).filter(white).length > 5];
+      }, { message: "the ink moved off the line, onto the line 10 px right of it" })
+      .toEqual([0, true]);
     await page.waitForTimeout(600);
     expect(await app.file("Masmorra.canvas")).toBe(before);
     // Esc: the grid as it was, the file untouched.

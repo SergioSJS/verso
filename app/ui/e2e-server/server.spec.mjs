@@ -724,8 +724,12 @@ async function showTree(page) {
   const open = page.locator("body.side-open");
   await expect(async () => {
     // The bottom bar's Files, or, over a board whose tools took the bar's
-    // place, the edge's tab (ADR 0076 item 6).
-    if ((await open.count()) === 0) await page.locator(".bottom-bar .bar-files:visible, .edge-handle.edge-left:visible").first().click();
+    // place, the edge's tab (ADR 0076 item 6). Each try's click is bounded:
+    // a click keeps the element it found, and a second window that brings
+    // back the board found the bar's Files before the board's tools took
+    // its place — then hidden for good, the click waited on it past the 30
+    // seconds (phone, under load); the next try finds the edge's tab.
+    if ((await open.count()) === 0) await page.locator(".bottom-bar .bar-files:visible, .edge-handle.edge-left:visible").first().click({ timeout: 2000 });
     await expect(open).toHaveCount(1, { timeout: 2000 });
   }).toPass({ timeout: 30_000 });
 }

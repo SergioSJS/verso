@@ -433,6 +433,10 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   // catching a tap, until the person touches something (Rolai's rule).
   const linger = () => {
     settle();
+    // For a test to read: when the dice came to rest on the replay's own
+    // clock — the roll's length as drawn, which a busy machine's held-back
+    // frames stretch on the wall clock but not here (FRAME_MAX_MS).
+    canvas.dataset["restMs"] = String(Math.round(replayed));
     canvas.dataset["state"] = "resting";
   };
   // What counts as touching something: a click anywhere that is not a

@@ -669,6 +669,13 @@ test("the dice stay on the table like Rolai's: no timer, a control does not clea
 
 test("the roll duration setting: Slow takes longer to rest than Fast", async ({ app, page }, info) => {
   await withSwitch(page);
+  // The sound off from the first page on: with it on, the window fetches
+  // the recordings at idle, and the reload of the first roll cut those
+  // fetches short ("Load request cancelled", WebKit under load).
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem("verso.settings") ?? "{}");
+    if (!s.dice3dLook) localStorage.setItem("verso.settings", JSON.stringify({ ...s, dice3dLook: { sound: false, soundChosen: true } }));
+  });
   await app.open();
   await openNote(app);
   await needGl(page, info);
@@ -677,10 +684,34 @@ test("the roll duration setting: Slow takes longer to rest than Fast", async ({ 
     await reloadWith(app, page, { time, sound: false, soundChosen: true });
     const btn = page.locator(".preview:visible").getByRole("button", { name: "Rolar 1d20+3" });
     await btn.scrollIntoViewIfNeeded();
-    const t0 = Date.now();
+    // The same throw every time: the random numbers of the click and of
+    // the fall that follows it come from one seed, so Fast and Slow replay
+    // one recorded fall (a fall of its own each could be a short one for
+    // Slow and a long one for Fast).
+    await page.evaluate(() => {
+      const own = crypto.getRandomValues.bind(crypto);
+      let s = 0x2545f491;
+      crypto.getRandomValues = (a) => {
+        // A typed array takes each number as its own width keeps it.
+        for (let i = 0; i < a.length; i++) {
+          s ^= s << 13;
+          s ^= s >>> 17;
+          s ^= s << 5;
+          a[i] = s >>> 0;
+        }
+        return a;
+      };
+      window.__ownRandom = own;
+    });
     await btn.click();
     await expect(canvas(page)).toHaveAttribute("data-state", "resting", { timeout: 9000 });
-    const ms = Date.now() - t0;
+    await page.evaluate(() => (crypto.getRandomValues = window.__ownRandom));
+    // How long the roll took to rest on its own clock (stage.ts, restMs):
+    // the wall clock under the full battery counted the frames a busy
+    // machine held back, which the replay deliberately waits for
+    // (FRAME_MAX_MS), and Playwright's polling, a second apart by then —
+    // Fast and Slow measured 3766 and 3704 ms (chromium, software WebGL).
+    const ms = Number(await canvas(page).getAttribute("data-rest-ms"));
     await page.keyboard.press("Escape");
     await expect(canvas(page)).toHaveCount(0);
     return ms;
@@ -694,6 +725,7 @@ test("the roll duration setting: Slow takes longer to rest than Fast", async ({ 
   const fast = await timeTo("fast");
   const slow = await timeTo("slow");
   info.annotations.push({ type: "fast / slow to rest (ms)", description: `${fast} / ${slow}` });
+  expect(fast).toBeGreaterThan(0);
   expect(slow).toBeGreaterThan(fast + 150);
 });
 

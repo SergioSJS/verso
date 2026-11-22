@@ -93,6 +93,9 @@ pub use single::Single;
 pub use staged::Staged;
 pub use subfolders::{is_folder, subfolders};
 pub use walk::{Entry, EntryKind, Problem, Walk};
+#[doc(hidden)]
+#[cfg(any(test, feature = "test-util"))]
+pub use watch::scan_instead_for_tests;
 pub use watch::{Changes, MAX_WAIT, Watch};
 pub use write::{WriteError, WriteReport};
 

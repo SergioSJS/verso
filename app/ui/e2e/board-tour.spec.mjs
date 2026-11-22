@@ -15,6 +15,20 @@ test("the tour opens with its stops in order, each shown whole from the outline"
   await app.page.getByRole("button", { name: "Sumário", exact: true }).click();
   const stops = app.page.locator(".board-outline-group");
   await expect(stops).toHaveText(STOPS);
+  // The board has taken the outline's room before a stop is chosen: the
+  // board hears of its new size by a resize observer, a frame or more after
+  // the outline is drawn (much later on a busy machine), and a stop shown
+  // on the width before centred itself in a board some 300 px wider than
+  // the one on screen — 150 px off its middle (WebKit under the battery).
+  await expect
+    .poll(() =>
+      app.page.evaluate(() => {
+        const s = window.__VERSO_TEST__.board.getAppState();
+        const r = document.querySelector(".excalidraw-container").getBoundingClientRect();
+        return Math.abs(s.width - r.width) < 1 && Math.abs(s.offsetLeft - r.left) < 1;
+      }),
+    )
+    .toBe(true);
   // A stop chosen in the outline is shown whole, in the middle (b1c5d58).
   const fourth = tour.nodes.filter((n) => n.type === "group")[3];
   const before = await app.view();

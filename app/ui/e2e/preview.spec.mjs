@@ -262,13 +262,54 @@ test.describe("by touch", () => {
   test("the graph: a finger held still on a node shows its note, and opens nothing @layout", async ({ app, page }) => {
     await app.open();
     await app.quickOpen(LINKS);
+    // The graph laid out from one seed: its layout starts from random
+    // places (graph.ts), and on a phone's width the demo vault's 63 notes
+    // crowd in the middle, so that another node's circle or label (drawn,
+    // even when unseen, over the nodes before it) lay on this one's middle
+    // in some runs and covered it whole in others — the press then showed
+    // another note (phone-chromium, "10 - Abas…"). One seed, one layout,
+    // every run; the page's own random comes back once the graph is drawn.
+    await page.evaluate(() => {
+      window.__ownRandom = Math.random;
+      let a = 0x9e3779b9;
+      Math.random = () => {
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+      };
+    });
     await app.command("Grafo do cofre");
     const node = page.locator(`svg.graph g.node[data-id="${LINKS}.md"] circle`);
     await expect(node).toBeVisible();
-    const b = await settledBox(page, node);
+    await page.evaluate(() => (Math.random = window.__ownRandom));
     const tabs = await page.locator(".pane.focused .tab").count();
     const cdp = await page.context().newCDPSession(page);
-    const at = [{ x: b.x + b.width / 2, y: b.y + b.height / 2, id: 1 }];
+    // The finger goes where the node is what a finger touches, read with the
+    // graph still and just before the press (a busy machine can move the
+    // graph after a first still reading).
+    const touchable = async () => {
+      const b = await settledBox(page, node);
+      return page.evaluate(({ b, id }) => {
+        const cx = b.x + b.width / 2;
+        const cy = b.y + b.height / 2;
+        const r = Math.min(b.width, b.height) / 2;
+        for (const k of [0, 0.35, 0.7])
+          for (let i = 0; i < (k === 0 ? 1 : 8); i++) {
+            const x = cx + Math.cos((i * Math.PI) / 4) * r * k;
+            const y = cy + Math.sin((i * Math.PI) / 4) * r * k;
+            if (document.elementFromPoint(x, y)?.closest("g.node")?.getAttribute("data-id") === id) return { x, y };
+          }
+        return null;
+      }, { b, id: `${LINKS}.md` });
+    };
+    // Still first (settledBox has its own 30 s on a busy machine), then a
+    // point of the node a finger reaches, read again while the graph keeps
+    // still.
+    await settledBox(page, node);
+    let p = null;
+    await expect.poll(async () => (p = await touchable()) !== null, { message: "a point of the node that a finger reaches", timeout: 30_000 }).toBe(true);
+    const at = [{ x: p.x, y: p.y, id: 1 }];
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at });
     await page.waitForTimeout(700);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
