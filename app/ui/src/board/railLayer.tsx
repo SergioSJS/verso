@@ -181,11 +181,19 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
 
   // A mode chosen by a key: the focus, lost with the surface it was on,
   // goes to the new mode's (Excalidraw's own in Desenho).
+  // Until it is there the focus is on the page's body, and a key typed
+  // then (the next mode's letter, typed quickly on a busy window) is still
+  // the board's: `focusOnWay` (2026-11-22: J then X left Notas chosen).
   const refocus = useRef(false);
+  const focusOnWay = useRef(false);
   useEffect(() => {
-    if (!refocus.current) return;
+    if (!refocus.current) {
+      focusOnWay.current = false;
+      return;
+    }
     refocus.current = false;
     const t = window.setTimeout(() => {
+      focusOnWay.current = false;
       const ae = document.activeElement;
       if (ae && ae !== document.body) return;
       const root = d.container?.current?.querySelector<HTMLElement>(".excalidraw");
@@ -197,7 +205,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   const choose = (m: ModeId): void => {
     if (m === "tokens" || !isEditor(m) || tools[m]) {
       const root = d.container?.current?.closest(".board-root");
-      refocus.current = root !== null && root !== undefined && root.contains(document.activeElement);
+      refocus.current = (root !== null && root !== undefined && root.contains(document.activeElement)) || (focusOnWay.current && document.activeElement === document.body);
+      focusOnWay.current = refocus.current;
       rail.setMode(m);
       setSaid(rs.said(m));
       if (master) rememberMode(host.path(), m);
@@ -492,7 +501,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
         }
         return;
       }
-      if (!root || !(e.target instanceof Node) || !root.contains(e.target) || typing(e.target) || e.repeat) return;
+      const ours = e.target instanceof Node && (root?.contains(e.target) === true || (focusOnWay.current && e.target === document.body));
+      if (!root || !ours || typing(e.target) || e.repeat) return;
       // A dialog over the board (the token's, its maker's) keeps its own
       // keys: no mode, no ping, no letter of the rail's (the maker's + and −
       // zoom its crop, F2's port of 2026-11-20).

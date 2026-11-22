@@ -188,6 +188,30 @@ test("the rail: the modes in order on the right, Tokens at a table, keys, focus 
   expect(await first.evaluate((b) => getComputedStyle(b.querySelector(".vtt-ico path")).fill)).not.toBe("none");
 });
 
+test("a mode's letter typed while the focus goes to the mode before it is still the board's", async ({ app, page }) => {
+  await furnish(app);
+  const spot = await floor(app);
+  await page.mouse.click(spot.x, spot.y);
+  await page.keyboard.press("g");
+  expect(await pressed(page)).toBe("teleport");
+  // A busy window, made exact: J is handled and drawn, its layer gone
+  // with the focus, and X comes before the focus is moved to Notas's
+  // layer (a timer later). X fell on the page's body and was dropped
+  // (Notas stayed; the battery of 2026-11-22, J then X).
+  const at = await page.evaluate(async () => {
+    const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, code: `Key${k.toUpperCase()}`, bubbles: true, cancelable: true, composed: true }));
+    key("j");
+    for (let i = 0; i < 20 && document.activeElement !== document.body; i++) await Promise.resolve();
+    const where = document.activeElement.tagName;
+    key("x");
+    return where;
+  });
+  expect(at).toBe("BODY");
+  await expect.poll(() => pressed(page)).toBe("draw");
+  // And the focus still reaches Desenho's surface, Excalidraw's.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest(".excalidraw") !== null)).toBe(true);
+});
+
 test("Tokens mode: a click selects, the right button opens its buttons, a drag shows the way and moves it", async ({ app, page }, info) => {
   await furnish(app);
   const at = await app.centerOf("t1");
