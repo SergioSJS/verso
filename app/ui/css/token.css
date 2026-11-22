@@ -193,6 +193,10 @@
    (UX 8 of the real-app test of 2026-11-21). */
 .board-token-target { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: none; display: grid; place-items: center; background: var(--seal); color: var(--seal-ink); border: 1.5px solid var(--seal-ink); box-shadow: 0 1px 3px oklch(0% 0 0 / .35); font: 700 10px/1 var(--ui); letter-spacing: 0; }
 .board-token-target.is-mine { border-width: 2.5px; }
+/* A person's mark is in her colour, not the accent: its initial and ring
+   are white there in either theme (each colour is dark enough, collab.ts);
+   the accent's ink stays for a mark with no colour (I3 of 2026-11-22). */
+.board-token-target.has-color { color: #fff; border-color: #fff; }
 .board-token-targeted { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: none; border: 2px dashed var(--seal); }
 .board-token-target-more { position: absolute; pointer-events: none; font-size: 10px; line-height: 12px; padding: 0 3px; border-radius: 6px; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--ink-3); }
 /* The auras' dialog: five colours as round buttons, the chosen one framed. */

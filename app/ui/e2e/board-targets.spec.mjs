@@ -133,6 +133,14 @@ test("another person's target is drawn in their colour and named", async ({ app,
   await expect(m).toHaveAttribute("aria-label", "Alvo de Bia: Heroina");
   // Her mark a disc in her colour, ringed in white (UX 8 of 2026-11-21).
   expect(await m.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(21, 101, 192)");
+  // Her initial and ring in white on her colour, in either theme: the
+  // accent's ink is dark in the dark theme, and her disc is not the accent
+  // (I3 of 2026-11-22).
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    expect(await m.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).borderTopColor]), scheme).toEqual(["rgb(255, 255, 255)", "rgb(255, 255, 255)"]);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
   // Mine beside hers.
   await onBoard(app);
   const a = await app.centerOf("t1");

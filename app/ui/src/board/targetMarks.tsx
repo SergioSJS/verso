@@ -92,7 +92,7 @@ export function TargetMarks({ tokens, scrollX, scrollY, z, host }: { tokens: rea
         markPlaces(list.length, w, SIZE).forEach((p, i) => {
           const m = list[i]!;
           out.push(
-            <span key={`mark:${e.id}:${m.who}`} className={`board-token-target${m.mine ? " is-mine" : ""}`} role="img" aria-label={m.mine ? ts.markMine(label) : ts.mark(m.name, label)} title={m.mine ? ts.markMine(label) : ts.mark(m.name, label)} data-target-mark={e.id} data-target-who={m.mine ? "me" : m.name} style={{ left: left + p.x - SIZE / 2, top: top + p.y - SIZE / 2, width: SIZE, height: SIZE, ...(m.color ? { background: m.color } : {}) }}>
+            <span key={`mark:${e.id}:${m.who}`} className={`board-token-target${m.mine ? " is-mine" : ""}${m.color ? " has-color" : ""}`} role="img" aria-label={m.mine ? ts.markMine(label) : ts.mark(m.name, label)} title={m.mine ? ts.markMine(label) : ts.mark(m.name, label)} data-target-mark={e.id} data-target-who={m.mine ? "me" : m.name} style={{ left: left + p.x - SIZE / 2, top: top + p.y - SIZE / 2, width: SIZE, height: SIZE, ...(m.color ? { background: m.color } : {}) }}>
               <span aria-hidden="true">{initialOf(m.name)}</span>
             </span>,
           );
