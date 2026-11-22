@@ -18,9 +18,27 @@
 
 use serde_json::json;
 
-use super::tests::{Lab, call, lab, run};
+use super::tests::{Lab, call, run};
 use super::tests_accounts::accept;
 use super::tests_seat::{ask, seated, server_of};
+
+/// The lab, its folders watched by a scan instead of the operating
+/// system's watcher: these tests are about names and registrations, and
+/// on macOS each folder opened registers with `fseventsd`, which under the
+/// release battery's load took more than the 30 seconds a message is
+/// waited for (2026-11-22; `verso_fs::scan_instead_for_tests`).
+fn lab() -> Lab {
+    let lab = super::tests::lab();
+    verso_fs::scan_instead_for_tests(lab.notes.path());
+    lab
+}
+
+/// A directory elsewhere for a second folder, watched by a scan as the lab's.
+fn elsewhere() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    verso_fs::scan_instead_for_tests(dir.path());
+    dir
+}
 
 /// The owner's window sits at `folder`, makes the whole of it a table,
 /// releases every note and invites one player: the invitation's link.
@@ -125,7 +143,7 @@ fn a_name_is_never_handed_to_another_folder() {
     run(async {
         let mut lab = lab();
         let first = lab.notes.path().join("Campanha");
-        let elsewhere = tempfile::tempdir().unwrap();
+        let elsewhere = elsewhere();
         let second = elsewhere.path().join("Campanha");
         crate::data::ensure_dir(&second).unwrap();
         crate::data::write_for_tests(&second.join("Outro.md"), "# Outro\nsó da segunda\n");
@@ -247,7 +265,7 @@ fn settings_from_before_names_never_hand_a_table_to_another_folder() {
         // As an older build left it: no names; the first folder unticked
         // and another of the same name ticked, with serving off.
         lab.local.stop();
-        let elsewhere = tempfile::tempdir().unwrap();
+        let elsewhere = elsewhere();
         let other = elsewhere.path().join("Campanha");
         crate::data::ensure_dir(&other).unwrap();
         crate::data::write_for_tests(&other.join("Outro.md"), "# Outro\nsó da outra\n");

@@ -87,6 +87,43 @@ pub struct Watch {
 /// changes made outside still arrive, late, instead of only on "reindex".
 pub const POLL_EVERY: Duration = Duration::from_secs(30);
 
+/// Directories whose folders are watched by a scan, never by the operating
+/// system's watcher, for the tests of other crates that open folders only
+/// on the way to what they assert. On macOS every native watch is a
+/// registration with `fseventsd`, one daemon for the whole machine: under
+/// the release battery (cargo writing gigabytes, Docker, a thousand tests
+/// opening folders) its queue made one registration take more than 30
+/// seconds — 2.5 s with the test alone just after such a load — and a
+/// server test that never looks at a change timed out opening a folder
+/// (2026-11-22). Nothing ships it.
+#[cfg(any(test, feature = "test-util"))]
+static SCANNED_FOR_TESTS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Folders under `dir` are watched by a scan from now on, in this process
+/// (see [`SCANNED_FOR_TESTS`]). Not part of the API.
+#[doc(hidden)]
+#[cfg(any(test, feature = "test-util"))]
+pub fn scan_instead_for_tests(dir: &Path) {
+    let mut held = SCANNED_FOR_TESTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    held.extend(both_forms(dir));
+}
+
+#[cfg(any(test, feature = "test-util"))]
+fn scanned_for_tests(root: &Path) -> bool {
+    SCANNED_FOR_TESTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .any(|d| root.starts_with(d))
+}
+
+#[cfg(not(any(test, feature = "test-util")))]
+fn scanned_for_tests(_root: &Path) -> bool {
+    false
+}
+
 impl std::fmt::Debug for Watch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Watch")
@@ -381,7 +418,7 @@ fn native_or_polled(
     // tells no one when another machine changes a file: the folder is
     // scanned instead (ADR 0075 item 3).
     let networked = crate::server::network_file_system(root).is_some();
-    if poll.is_none() && !networked {
+    if poll.is_none() && !networked && !scanned_for_tests(root) {
         let native = notify::recommended_watcher(handler(tx.clone())).and_then(|mut w| {
             w.watch(root, mode)?;
             Ok(w)
