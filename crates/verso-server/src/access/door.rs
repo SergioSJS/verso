@@ -543,37 +543,7 @@ impl Door {
                 let Some(path) = args["path"].as_str().map(|p| self.full(p)) else {
                     return Err(crate::rpc::refused(READS));
                 };
-                let mut verdict = self.write_verdict(&path);
-                // A file that is no note, board or base is a file sent: a
-                // player's device sends none this way (S8).
-                if verdict.allowed()
-                    && self.veiled()
-                    && self.seat() != Seat::Master
-                    && !Kind::of_path(&path).is_note_like()
-                {
-                    verdict = Verdict::Deny(super::Reason::NoRight);
-                }
-                // A board is never put whole by a player, seen or not (H).
-                if self.veiled() && Kind::of_path(&path) == Kind::Board {
-                    verdict = Verdict::Deny(super::Reason::ReadOnly);
-                }
-                // A path the person does not see is a new file to them (the
-                // name is kept off the hidden one): judged like a free name.
-                let unseen = self.veiled() && !self.may_path(Action::See, &path).allowed();
-                if verdict.allowed() && self.veiled() && !unseen {
-                    // Notes and boards are what a device holds projected.
-                    // A note is put only by one who is served it whole: the
-                    // projection written back would erase its secret blocks.
-                    let whole = match Kind::of_path(&path) {
-                        Kind::Board => false,
-                        Kind::Note => self.serves_whole(&path),
-                        _ => true,
-                    };
-                    if !whole {
-                        verdict = Verdict::Deny(super::Reason::ReadOnly);
-                    }
-                }
-                if verdict.allowed() {
+                if self.put_verdict(&path).allowed() {
                     Ok(())
                 } else {
                     Err(crate::rpc::refused(READS))
@@ -582,6 +552,52 @@ impl Door {
             "sync_delete" => self.check_write("delete_entry", args),
             _ => self.check_write("rename_entry", args),
         }
+    }
+
+    /// The judgement of a device's put of `path` (a path of the folder):
+    /// what [`Door::check_sync`] answers a `sync_put`.
+    fn put_verdict(&self, path: &str) -> Verdict {
+        let mut verdict = self.write_verdict(path);
+        // A file that is no note, board or base is a file sent: a player's
+        // device sends none this way (S8).
+        if verdict.allowed()
+            && self.veiled()
+            && self.seat() != Seat::Master
+            && !Kind::of_path(path).is_note_like()
+        {
+            verdict = Verdict::Deny(super::Reason::NoRight);
+        }
+        // A board is never put whole by a player, seen or not (H).
+        if self.veiled() && Kind::of_path(path) == Kind::Board {
+            verdict = Verdict::Deny(super::Reason::ReadOnly);
+        }
+        // A path the person does not see is a new file to them (the name is
+        // kept off the hidden one): judged like a free name.
+        let unseen = self.veiled() && !self.may_path(Action::See, path).allowed();
+        if verdict.allowed() && self.veiled() && !unseen {
+            // Notes and boards are what a device holds projected. A note is
+            // put only by one who is served it whole: the projection written
+            // back would erase its secret blocks.
+            let whole = match Kind::of_path(path) {
+                Kind::Board => false,
+                Kind::Note => self.serves_whole(path),
+                _ => true,
+            };
+            if !whole {
+                verdict = Verdict::Deny(super::Reason::ReadOnly);
+            }
+        }
+        verdict
+    }
+
+    /// Whether a device of the person holds the file at `path` (a path of
+    /// the folder) as it is and may put it back: one it sees, whose put
+    /// [`Door::check_sync`] accepts. The links in any other that a rename
+    /// by the device makes stale are the server's to rewrite (ADR 0113 S8,
+    /// H): the device's put of that rewrite would be refused.
+    #[must_use]
+    pub fn puts_back(&self, path: &str) -> bool {
+        self.may_path(Action::See, path).allowed() && self.put_verdict(path).allowed()
     }
 
     /// A write to `path`: editing it. A player writing to a path they do not
