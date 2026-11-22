@@ -857,7 +857,11 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     both at once, a key held repeats with what is still held, and a quick
     tap steps on its release; a lone key keeps its nearest neighbour (of two
     as near, the clockwise one: W alone on a pointy-top grid is the
-    north-east). Q E Z are kept as they were. A square grid has no chord
+    north-east). A key whose key-up the board never heard (the focus gone
+    before it was let go, ⌘ pressed while it was down) is forgotten when the
+    focus leaves the board, at any key with ⌘ or Ctrl, and once it has not
+    gone down nor repeated for 1.5 s (`HELD_STALE_MS`, `[PROPOSED]` *chosen
+    in the code*; review of 2026-11-22, I4). Q E Z are kept as they were. A square grid has no chord
     (the last key counts). Tests: `test/tokenMove.test.mjs`,
     `e2e/board-token-moves.spec.mjs` (the hex chord, both grids). The letters collide with no mode's, the
     ping's, Meu token's nor the sheet's (`test/rail.test.mjs`). Test:

@@ -1582,7 +1582,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    `W A S D` go to the neighbour nearest the key's direction, and of two as
    near the one clockwise (Shift: the other), `Q E Z C` the slanted ones;
    on a square grid `Q E Z C` do nothing (item 16 named the keys as
-   `[PROPOSED]`); (4) a player who only sees the board moves her token in the
+   `[PROPOSED]`) *(replaced 2026-11-21: Shift picks no neighbour and C is
+   the sheet; two direction keys pressed together reach a slanted one,
+   Q E Z kept — ADR 0124, the hex chords, DECIDED by the maintainer)*; (4) a player who only sees the board moves her token in the
    play view (the board is in Excalidraw's view mode for her: nothing is
    selected there); (5) a room no window drew in yet (the game master has
    not opened the board) holds no token to move: her move is refused until
