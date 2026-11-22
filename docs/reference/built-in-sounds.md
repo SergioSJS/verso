@@ -42,16 +42,25 @@ only a logged-in account download the original, so each was made from the
 **public high-quality preview** (an MP3 of about 180 kbit/s of the same
 recording, served without an account); the author's CC0 covers a derivative
 as it covers the original. The three ambiences are each a
-24 s stretch of the recording (the *File in the pack* column says which), cut
-so the whole pack stays under the 6 MiB the test holds it to, with its last
-2 s cross-faded (equal power) into the 2 s of the recording that precede it,
-so the loop has no click or jump; the bell is the whole recording with a 1 s
-fade-out at its end. Mono, the three ambiences set to about −28 LUFS, the
-bell to about −21 LUFS (peak −4 dBFS).
+stretch of the recording of 60 s (the tavern, the market) or 56 s (the sea,
+whose recording is 60 s in all, so that is the longest clean stretch it
+allows) (the *File in the pack* column says which), with its last 2 s
+cross-faded (equal power) into the 2 s of the recording that precede it, so
+the loop has no click or jump (checked on each file: the largest sample-to-
+sample step across the turn is a small fraction of the largest in the file,
+and the level on either side of it is the same within 1 dB); the bell is the
+whole recording with a 1 s fade-out at its end. Mono, the three ambiences set
+to about −28 LUFS, the bell to about −21 LUFS (peak −4 dBFS).
+
+The ambiences were first cut to 24 s only because the test held the whole
+pack under 6 MiB; the maintainer raised that to 12 MiB on 2026-11-22 (*"aumenta
+esse limite, a gente cresceu o app em funcionalidades"*) and they were made
+again from the same previews, by the same method, at the lengths above (the
+first cut's hashes are in the history of this file).
 
 ## What ships
 
-Fifty-eight files, 6 213 761 bytes in all (≈ 6.2 MB), in `app/ui/sounds/`,
+Fifty-eight files, 7 045 863 bytes in all (≈ 7.0 MB; the test's cap is 12 MiB), in `app/ui/sounds/`,
 copied to `dist/sounds/` by the build and served as the window's own files
 by the desktop app and the web server. Each is fetched only when a scene
 plays it; the service worker does not keep them (`build-sw.mjs`). The
@@ -83,9 +92,9 @@ storm, the sea's single wave (they play once) and the wind's gusts.
 | `cripta-2.mp3` | Haunted (variation 2) | Assombrado (variação 2) | ambience | yes | Independent.nu | <https://opengameart.org/content/4-atmospheric-ghostly-loops> | `4-atmospheric-ghostly-loops/x/atmosmoody/atmoseerie02.mp3.flac` | CC0 1.0 | `1efa13cccaffd401ffa173743fabf6a56d8a82cda92dd3aa82435473595826bd` |
 | `cripta-4.mp3` | Haunted (variation 4) | Assombrado (variação 4) | ambience | yes | Independent.nu | <https://opengameart.org/content/4-atmospheric-ghostly-loops> | `4-atmospheric-ghostly-loops/x/atmosmoody/atmoseerie04.mp3.flac` | CC0 1.0 | `4504ddeaf968d3a49acd4993ef479f854db3ee13cf62b0a4a78345da7bf81f88` |
 | `mar.mp3` | Sea (one wave) | Mar (uma onda) | ambience | no | jasinski | <https://opengameart.org/content/beach-ocean-waves> (original: <https://freesound.org/s/18363/>, CC0) | `beach-ocean-waves/wave_01_cc0-18363__jasinski__alkaibeach.flac` | CC0 1.0 | `bfa8403ecc8c3ba3a49ae3c6ca700f02f821e2e243a39b60dc8b36bb30d803a8` |
-| `taverna.mp3` | Tavern (people talking) | Taverna (gente conversando) | ambience | yes | dazzamoo | <https://freesound.org/people/dazzamoo/sounds/651364/> | *background_chatter_tavern* (Freesound 651364), 6 s to 30 s | CC0 1.0 | `6bf9e293101d08386372d23ed150b52587f70a8a4006f767a8d9c00ab5d13dc1` |
-| `mercado.mp3` | Market / city (crowd) | Mercado / cidade (multidão) | ambience | yes | blaukreuz | <https://freesound.org/people/blaukreuz/sounds/212779/> | *Farmer's market front* (Freesound 212779), 22 s to 46 s | CC0 1.0 | `6ad133dccbc060284b8a00aaada0c829d240547137bac4859a2e335ecf9e16b5` |
-| `mar-ondas.mp3` | Sea (continuous waves) | Mar (ondas contínuas) | ambience | yes | Nox_Sound | <https://freesound.org/people/Nox_Sound/sounds/829629/> | *Ambiance_Ocean_Ribeira_Grande_Loop_Stereo_02* (Freesound 829629), 12 s to 36 s | CC0 1.0 | `0bafafd0ddb9ae9994a3fb2772969c02e260b43113b829348517fc0323dc2be4` |
+| `taverna.mp3` | Tavern (people talking) | Taverna (gente conversando) | ambience | yes | dazzamoo | <https://freesound.org/people/dazzamoo/sounds/651364/> | *background_chatter_tavern* (Freesound 651364), 5 s to 65 s | CC0 1.0 | `cbca0cf10e35f81702080594238f036f623d68b9808e64253812741e2d5bac3b` |
+| `mercado.mp3` | Market / city (crowd) | Mercado / cidade (multidão) | ambience | yes | blaukreuz | <https://freesound.org/people/blaukreuz/sounds/212779/> | *Farmer's market front* (Freesound 212779), 4 s to 64 s | CC0 1.0 | `5f13bd15b0fe3ba2428a4a7ca907bf9476e59c3fe8e37c16f4c047266d5e550d` |
+| `mar-ondas.mp3` | Sea (continuous waves) | Mar (ondas contínuas) | ambience | yes | Nox_Sound | <https://freesound.org/people/Nox_Sound/sounds/829629/> | *Ambiance_Ocean_Ribeira_Grande_Loop_Stereo_02* (Freesound 829629), 3 s to 59 s | CC0 1.0 | `ae11b76016f4d968512a58ccf3ffa98b8f80422246489f1baf4100769646468b` |
 | `porta-abre-1.mp3` | Door opening (1) | Porta abrindo (1) | effect | no | Kenney | <https://opengameart.org/content/50-rpg-sound-effects> | `50-rpg-sound-effects/x/OGG/doorOpen_1.ogg` | CC0 1.0 | `568d06878106f8bf086094e4760ef9467e03fe555f982bc87890286e4aa532c6` |
 | `porta-abre-2.mp3` | Door opening (2) | Porta abrindo (2) | effect | no | Kenney | <https://opengameart.org/content/50-rpg-sound-effects> | `50-rpg-sound-effects/x/OGG/doorOpen_2.ogg` | CC0 1.0 | `57f925ca2e08be3945fdaabc9e4af2664ec26a4eb6c11bc7ed3706eddf878bf0` |
 | `porta-fecha-1.mp3` | Door closing (1) | Porta fechando (1) | effect | no | Kenney | <https://opengameart.org/content/50-rpg-sound-effects> | `50-rpg-sound-effects/x/OGG/doorClose_1.ogg` | CC0 1.0 | `16f6f7f6fe71b75ac3bdbc34c268ab46050bd96a950f6ae8aceb013690bb7042` |

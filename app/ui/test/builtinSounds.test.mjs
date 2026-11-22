@@ -45,8 +45,10 @@ test("every sound ships as an MP3 of the window's own files, and nothing else do
     assert.ok(head.toString("latin1") === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0), `${f}: an MP3`);
     bytes += statSync(`sounds/${f}`).size;
   }
-  // Light (the standing rule): the whole pack under 6 MB, fetched on demand.
-  assert.ok(bytes < 6 * 1024 * 1024, `${bytes} bytes`);
+  // Light (the standing rule): the whole pack under 12 MB, fetched on demand.
+  // The maintainer raised the cap from 6 MiB on 2026-11-22 ("a gente cresceu o
+  // app em funcionalidades"), which let the three ambience loops be about a minute.
+  assert.ok(bytes < 12 * 1024 * 1024, `${bytes} bytes`);
   const sw = readFileSync("build-sw.mjs", "utf8");
   assert.match(sw, /const onDemand = \(p\) => p\.startsWith\("\/sounds\/"\)/);
   assert.match(readFileSync("package.json", "utf8"), /cp -R sounds dist\/sounds/);
