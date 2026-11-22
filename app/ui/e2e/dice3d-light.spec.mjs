@@ -1,10 +1,10 @@
-// 3D dice light (ADR 0101, 2026-10-23): the face turned up must stay legible
-// — never washed out to white by the sun, the ambient light or the
-// reflections — for light and dark bodies, every finish, both themes.
+// 3D dice light (ADR 0101, 2026-10-23; Rolai's light since 2026-11-22,
+// src/dice3d/light.ts): the face turned up must stay legible — never washed
+// out to white by the light — for light and dark bodies, every finish, both
+// themes.
 //
 // `DICE3D_SHEET=<dir>` writes one picture per case there (the before/after
-// pictures under docs/media/test-runs). The studio's reflections are forced
-// on (`__dice3dEnv`) so a CPU renderer shows them too.
+// pictures under docs/media/test-runs).
 
 import { mkdirSync, writeFileSync } from "node:fs";
 
@@ -61,7 +61,6 @@ async function share(b64) {
 async function roll(app, page, name, theme, rolls) {
   await page.addInitScript(seeded);
   await page.addInitScript((look) => {
-    globalThis.__dice3dEnv = true;
     const s = JSON.parse(localStorage.getItem("verso.settings") ?? "{}");
     localStorage.setItem("verso.settings", JSON.stringify({ ...s, features: { ...(s.features ?? {}), dice3d: true }, dice3dLook: look }));
   }, { size: 140, styles: { 1: STYLES[name] } });
@@ -140,17 +139,13 @@ for (const theme of ["light", "dark"]) {
       //    fix (the same renderer, 6 medians a style): violet 0.58-0.63,
       //    yellow 0.25-0.47. After it: violet 0.10-0.25, yellow 0.00-0.10.
       //    The lines sit in the gap: 0.40 for the violet, 0.17 for the yellow.
-      //    [OPEN, for the maintainer] Random throws made the yellow's line
-      //    fail at random (the battery of 2026-11-22: 0.189). Twenty seeded
-      //    throws of today's lighting (Docker, both engines, the same to the
-      //    third decimal on every run and on both themes) read the yellow's
-      //    pale share 0.000-0.340 alone and, as four medians of five, 0.09
-      //    (throws 0-4, the ones judged here), 0.06, 0.16 and 0.18; the
-      //    violet's 0.04-0.42 alone, medians 0.21, 0.19, 0.30, 0.25. So
-      //    today's lighting reaches 0.18 for the yellow, inside its own line:
-      //    the "after" range above was a few rolls. The seeds make the
-      //    judgement stable, not the line right; whether 0.17 should move
-      //    into the gap that is left (0.18 to the old 0.25) is not decided.
+      //    The lighting of 2026-10-23 reached 0.18 for the yellow as a
+      //    median of five seeded throws (twenty throws, medians 0.09, 0.06,
+      //    0.16, 0.18; the violet's 0.21, 0.19, 0.30, 0.25): past its line.
+      //    Rolai's light (2026-11-22, src/dice3d/light.ts), the same twenty
+      //    seeded throws in Docker, both engines and both themes: the
+      //    yellow's pale share 0.000 on every throw, the violet's medians
+      //    0.014-0.031; near-white 0.000 for both. The lines are unchanged.
       //  Not measured on a real GPU (the Mac's was 0.034-0.082 near-white).
       const PALE = { violeta: 0.4, amarelo: 0.17 };
       if (GUARDED.includes(name)) {

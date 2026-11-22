@@ -176,6 +176,63 @@ test.describe("the camera of the table", () => {
     });
   }
 
+  test("over a tool's layer, two pans in a row on a busy window add up, with Space, the middle button and the hand tool; the view is drawn when the button is let go", async ({ app, page }) => {
+    await openTorre(app, page);
+    await app.railMode("walls");
+    const layer = page.locator(".board-walls").first();
+    await expect(layer).toBeVisible();
+    const pt = await page.evaluate(([bx, by]) => {
+      const s = window.__VERSO_TEST__.board.getAppState();
+      const r = document.querySelector(".excalidraw").getBoundingClientRect();
+      return { x: r.left + (bx + s.scrollX) * s.zoom.value, y: r.top + (by + s.scrollY) * s.zoom.value };
+    }, [X0 + 420, 330]);
+    await layer.focus();
+    // A slow window, made exact: every event of both drags in one task, so
+    // nothing is drawn between them. A pan's view is Excalidraw's state only
+    // once React renders it, and React renders a pointer move's update in a
+    // later task: the second press read the view from before the first drag
+    // and put it back (as Tokens mode's did before 263edad7).
+    const twice = (way) =>
+      page.evaluate(
+        ([x, y, way]) => {
+          const api = window.__VERSO_TEST__.board;
+          const target = document.elementFromPoint(x, y);
+          const view = () => ({ x: api.getAppState().scrollX, y: api.getAppState().scrollY, z: api.getAppState().zoom.value });
+          const ev = (type, cx, cy, button, buttons) =>
+            target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button, buttons, clientX: cx, clientY: cy }));
+          const key = (type) => target.dispatchEvent(new KeyboardEvent(type, { key: " ", code: "Space", bubbles: true, cancelable: true }));
+          if (way === "space") key("keydown");
+          const [button, buttons] = way === "middle" ? [1, 4] : [0, 1];
+          const before = view();
+          const moved = () => {
+            const v = view();
+            return [Math.round((v.x - before.x) * before.z), Math.round((v.y - before.y) * before.z)];
+          };
+          const out = [];
+          for (let k = 0; k < 2; k++) {
+            ev("pointerdown", x, y, button, buttons);
+            for (let i = 1; i <= 6; i++) ev("pointermove", x - 10 * i, y - (40 / 6) * i, -1, buttons);
+            ev("pointerup", x - 60, y - 40, button, 0);
+            out.push(moved());
+          }
+          if (way === "space") key("keyup");
+          return out;
+        },
+        [pt.x, pt.y, way],
+      );
+    const r = { space: await twice("space"), middle: await twice("middle") };
+    // Excalidraw's hand tool, chosen (and drawn) before the drags.
+    await page.evaluate(() => window.__VERSO_TEST__.board.setActiveTool({ type: "hand" }));
+    await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().activeTool.type)).toBe("hand");
+    r.hand = await twice("hand");
+    await page.evaluate(() => window.__VERSO_TEST__.board.setActiveTool({ type: "selection" }));
+    const sums = [
+      [-60, -40],
+      [-120, -80],
+    ];
+    expect(r).toEqual({ space: sums, middle: sums, hand: sums });
+  });
+
   test("the map, the walls and the grid locked together at 100, 300, 800 and 2000 % on the board; the board draws the map's own pixels", async ({ app, page }, info) => {
     await openTorre(app, page);
     // The cross of the walls, where the zoom is aimed (the door's place).

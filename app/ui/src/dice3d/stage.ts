@@ -10,36 +10,33 @@
 // the dice). The canvas also goes at the maximum time of the fall, or if
 // the graphics context is lost. It never decides a number: each die is made to show the
 // value the roll already holds (force.ts). Nothing is left running when it
-// ends: no canvas, no animation frame, no GPU resource.
+// ends: no canvas in the page, no animation frame, no GPU resource of the
+// throw. The page's one renderer is kept for the next throw (`stageRenderer`).
 
 import {
   CanvasTexture,
-  DirectionalLight,
-  HemisphereLight,
   BufferGeometry,
   Float32BufferAttribute,
+  LinearSRGBColorSpace,
   Mesh,
-  MeshPhysicalMaterial,
+  NoToneMapping,
   PCFSoftShadowMap,
-  PMREMGenerator,
   PerspectiveCamera,
   PlaneGeometry,
   Quaternion,
   Scene,
   Vector3,
   ShadowMaterial,
-  SRGBColorSpace,
   WebGLRenderer,
-  type WebGLRenderTarget,
 } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { rolaiLights, rolaiMaterial, SHADOW_OPACITY } from "./light";
 import { mix, parseColor, toHex, type RGB } from "../theme/color";
 import { paintTexture } from "./textures";
 import { type Die3, forceLabels, baseValues, labelText } from "./force";
 import { CELL, type Cell, cellsOf, centred, fitSize, inkOf, inradius, type Measure } from "./labels";
 import { solid, type Shape, type Vec } from "./polyhedra";
 import { type Arena, simulate } from "./sim";
-import { type DiceStyles, type DiceStyle, edgeFor, FINISHES, materialOf, NUMBER_FONT, diePixels, throwRegion, type SlotId, type TextureId } from "./look";
+import { type DiceStyles, type DiceStyle, edgeFor, materialOf, NUMBER_FONT, diePixels, throwRegion, type SlotId, type TextureId } from "./look";
 import type { SoundKit, SoundMaterial } from "./sound";
 import { soundMaterial } from "./sound";
 import { advance, dueHits, frameMs, playhead, ROLL_TIME_DEFAULT, type RollTime, speedOf, timeline } from "./timeline";
@@ -81,6 +78,54 @@ function token(name: string, fallback: string): string {
   const c = getComputedStyle(probe).color;
   probe.remove();
   return c || fallback;
+}
+
+/** The page's one renderer for the dice and its canvas, made at the first
+ *  throw and kept. A context per throw, made lost when it ended, is counted
+ *  by WebKit (the Mac's web view) until the page collects it: about sixteen
+ *  throws on one page gave "There are too many active WebGL contexts on
+ *  this page, the oldest context will be lost" and "loseContext: context
+ *  already lost", and the dice could stop drawing (2026-11-22). Between
+ *  throws the canvas is out of the page and its drawing buffer one pixel. */
+let shared: { renderer: WebGLRenderer; canvas: HTMLCanvasElement } | null = null;
+/** Ends the throw on screen: the canvas is one, so a new throw ends it first. */
+let onScreen: (() => void) | null = null;
+
+/** The page's renderer, made now when there is none or its context was lost; null when WebGL fails. */
+function stageRenderer(): { renderer: WebGLRenderer; canvas: HTMLCanvasElement } | null {
+  if (shared && !shared.renderer.getContext().isContextLost()) return shared;
+  dropRenderer();
+  const canvas = document.createElement("canvas");
+  canvas.className = "dice3d-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
+  } catch {
+    return null;
+  }
+  const gl = renderer.getContext();
+  if (!gl || gl.isContextLost()) {
+    renderer.dispose();
+    return null;
+  }
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.setClearColor(0x000000, 0);
+  // Rolai's package's output (three.js 0.143's default): the colours as they are, no tone mapping.
+  renderer.outputColorSpace = LinearSRGBColorSpace;
+  renderer.toneMapping = NoToneMapping;
+  shared = { renderer, canvas };
+  return shared;
+}
+
+/** A lost context is not drawn with again (nor made lost again): the next throw makes a new one. */
+function dropRenderer(): void {
+  if (!shared) return;
+  const { renderer, canvas } = shared;
+  shared = null;
+  renderer.dispose();
+  canvas.remove();
 }
 
 const rgb = (c: string, fallback: RGB): RGB => parseColor(c) ?? fallback;
@@ -247,23 +292,16 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   const arena: Arena = { halfX: Math.min(TABLE_HALF_MOST, height * halfSee * aspect * 0.94), halfZ: height * halfSee * 0.9 };
   const slotOf = (d: Die3): SlotId => String(d.slot ?? 1) as SlotId;
   const styleFor = (d: Die3): DiceStyle => styles[slotOf(d)] ?? styles["1"];
-  const finishes = dice.map((d) => FINISHES[materialOf(styleFor(d))]);
 
-  const canvas = document.createElement("canvas");
-  canvas.className = "dice3d-canvas";
-  canvas.setAttribute("aria-hidden", "true");
-  Object.assign(canvas.style, { pointerEvents: "none", left: `${region.left}px`, top: `${region.top}px`, width: `${region.width}px`, height: `${region.height}px` });
-  let renderer: WebGLRenderer;
-  try {
-    renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
-  } catch {
-    return null;
-  }
+  // A new throw ends the one on screen: they share the canvas.
+  onScreen?.();
+  const made = stageRenderer();
+  if (!made) return null;
+  const { renderer, canvas } = made;
   const gl = renderer.getContext();
-  if (!gl || gl.isContextLost()) {
-    renderer.dispose();
-    return null;
-  }
+  // What a test read of the throw before is not this one's.
+  for (const k of Object.keys(canvas.dataset)) delete canvas.dataset[k];
+  Object.assign(canvas.style, { pointerEvents: "none", left: `${region.left}px`, top: `${region.top}px`, width: `${region.width}px`, height: `${region.height}px` });
 
   const fall = simulate(
     dice.map((d) => d.shape),
@@ -278,53 +316,18 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   camera.position.set(0, height, 0);
   camera.up.set(0, 0, -1);
   camera.lookAt(0, 0, 0);
-  // The light of Rolai's table (a hemisphere, not a flat ambient) with a sun
-  // that stands off the camera's axis: the camera looks straight down, so a
-  // sun overhead mirrors itself on the flat top faces, the ones read, and a
-  // light body clips to white (2026-10-23). From the side the highlight
-  // falls on the flanks and the top face keeps its colour and its number.
-  scene.add(new HemisphereLight(0xffffff, 0x8a8794, 1.0));
-  const sun = new DirectionalLight(0xffffff, 1.7);
-  sun.position.set(-arena.halfX * 0.6, height * 0.8, arena.halfZ * 0.9);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  const reach = Math.max(arena.halfX, arena.halfZ) * 1.3;
-  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: height * 3 });
-  scene.add(sun);
-  const floor = new Mesh(new PlaneGeometry(arena.halfX * 4, arena.halfZ * 4), new ShadowMaterial({ opacity: 0.28 }));
+  // Rolai's light (light.ts): its package's spot and hemisphere over the
+  // part of the table the camera sees, and its desk's shadow.
+  const { spot, sky } = rolaiLights(scene, height * halfSee * aspect, height * halfSee);
+  const floor = new Mesh(new PlaneGeometry(arena.halfX * 4, arena.halfZ * 4), new ShadowMaterial({ opacity: SHADOW_OPACITY }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(region.width, region.height, false);
-  renderer.setClearColor(0x000000, 0);
 
   const owned: { dispose: () => void }[] = [];
   const bodies = new Map<string, HTMLCanvasElement>();
-  // Shiny and metal surfaces need something to reflect: a small studio.
-  let env: WebGLRenderTarget | null = null;
-  // A CPU renderer (SwiftShader, llvmpipe) takes seconds over the studio
-  // and would freeze the window: there the dice have no reflections.
-  const info = gl.getExtension("WEBGL_debug_renderer_info");
-  const software = info ? /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) : false;
-  // A test can ask for the studio on a CPU renderer to see the reflections (nothing else sets this).
-  const forceEnv = (globalThis as { __dice3dEnv?: boolean }).__dice3dEnv === true;
-  if ((!software || forceEnv) && finishes.some((f) => f.env > 0)) {
-    // A graphics stack that cannot render it (no float targets) shows the
-    // material without reflections instead of no dice at all.
-    try {
-      const pmrem = new PMREMGenerator(renderer);
-      const room = new RoomEnvironment();
-      env = pmrem.fromScene(room, 0.04);
-      room.dispose();
-      pmrem.dispose();
-      owned.push(env);
-    } catch {
-      env = null;
-    }
-  }
   const meshes = dice.map((die, i) => {
     const s = solid(die.shape);
     const cols = Math.ceil(Math.sqrt(s.faces.length));
@@ -340,22 +343,10 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
       base = bodyOf(pal, styleFor(die).texture, cols * CELL, rows * CELL, images.get(styleFor(die).texture));
       bodies.set(key, base);
     }
-    const material = finishes[i] as (typeof finishes)[number];
+    // The face picture's colours as they are, as Rolai's package takes them (light.ts).
     const texture = new CanvasTexture(atlas(die, values, pal, cells, cols, rows, base));
-    texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = 4;
-    const surfaceMaterial = new MeshPhysicalMaterial({
-      map: texture,
-      roughness: material.roughness,
-      // Without reflections a metal die would be black: it keeps some of the look.
-      metalness: env ? material.metalness : material.metalness * 0.35,
-      clearcoat: material.clearcoat,
-      clearcoatRoughness: 0.12,
-      transparent: material.opacity < 1,
-      opacity: material.opacity,
-      envMap: env ? env.texture : null,
-      envMapIntensity: material.env,
-    });
+    const surfaceMaterial = rolaiMaterial(materialOf(styleFor(die)), texture);
     const geometry = geometryOf(die.shape, cells);
     owned.push(texture, surfaceMaterial, geometry);
     const mesh = new Mesh(geometry, surfaceMaterial);
@@ -423,9 +414,17 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
     document.removeEventListener("keydown", key, true);
     window.removeEventListener("resize", skip);
     for (const o of owned) o.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
-    canvas.remove();
+    // The spot's shadow map, and the renderer's lists of this scene.
+    spot.dispose();
+    sky.dispose();
+    renderer.renderLists.dispose();
+    if (onScreen === end) onScreen = null;
+    if (gl.isContextLost()) dropRenderer();
+    else {
+      // Kept for the next throw, out of the page, its drawing buffer a pixel.
+      renderer.setSize(1, 1, false);
+      canvas.remove();
+    }
     settle();
     resolve();
   };
@@ -472,6 +471,7 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   canvas.addEventListener("webglcontextlost", lost);
   document.addEventListener("keydown", key, true);
   window.addEventListener("resize", skip);
+  onScreen = end;
   document.body.append(canvas);
 
   // For a test to read: what the dice came out as on the screen, once they

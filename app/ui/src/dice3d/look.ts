@@ -174,15 +174,19 @@ export function edgeFor(body: string): string {
   return c ? toHex(mix(c, BLACK, 0.5)) : "#333333";
 }
 
-/** A finish: the parameters of three.js's physical material. */
-export type Finish = { roughness: number; metalness: number; opacity: number; clearcoat: number; env: number };
+/** A finish: the material Rolai's dice package makes for a die of this
+ *  material (`@3d-dice/dice-box-threejs` 0.0.12, MIT; light.ts says how it
+ *  was read). `none` ("Fosco") is its Phong material; the others its
+ *  standard one, with no reflections; plastic, a name not in its list,
+ *  gets the standard material's own defaults. */
+export type Finish = { kind: "standard"; color: number; roughness: number; metalness: number } | { kind: "phong"; color: number; specular: number; shininess: number };
 export type Material = Exclude<MaterialId, "auto">;
 export const FINISHES: Record<Material, Finish> = {
-  plastic: { roughness: 0.38, metalness: 0.03, opacity: 1, clearcoat: 0.4, env: 0.45 },
-  metal: { roughness: 0.5, metalness: 0.6, opacity: 1, clearcoat: 0, env: 1 },
-  wood: { roughness: 0.9, metalness: 0, opacity: 1, clearcoat: 0, env: 0.15 },
-  glass: { roughness: 0.1, metalness: 0, opacity: 0.85, clearcoat: 0.45, env: 0.45 },
-  none: { roughness: 0.95, metalness: 0, opacity: 1, clearcoat: 0, env: 0 },
+  plastic: { kind: "standard", color: 0xffffff, roughness: 1, metalness: 0 },
+  metal: { kind: "standard", color: 0xdddddd, roughness: 0.5, metalness: 0.6 },
+  wood: { kind: "standard", color: 0xdddddd, roughness: 0.9, metalness: 0 },
+  glass: { kind: "standard", color: 0xdddddd, roughness: 0.1, metalness: 0 },
+  none: { kind: "phong", color: 0xb5b5b5, specular: 0xffffff, shininess: 5 },
 };
 
 /** The material each texture brings with it (Rolai's, from the dice

@@ -106,6 +106,17 @@
   for the ceiling lamp of the studio mirrored on its top face. The physics,
   the numbers read and the face textures do not change. Guard:
   `app/ui/e2e/dice3d-light.spec.mjs`.
+  2026-11-22 — the light got in the way again (the maintainer: *"essa
+  parada da luz atrapalhando novamente, o Rolai foi tão fácil de
+  resolver"*; for the dice, copy Rolai). **The dice are lit as Rolai lights
+  them:** the scene of `@3d-dice/dice-box-threejs` 0.0.12 (MIT), the package
+  Rolai draws with, at Rolai's `light_intensity` 0.9 and with its shadows —
+  a spot light and a hemisphere light in that package's colours and places,
+  its desk's shadow at 0.5, its materials by the die's material (Phong for
+  Fosco, a standard material with no reflections for the others), and
+  three.js 0.143's colour handling and legacy lights, carried into today's
+  three.js (`app/ui/src/dice3d/light.ts` says how). The sun, the studio's
+  reflections and the clearcoat of 2026-10-23 are gone. Guard: the same spec.
 
 ## Context
 
