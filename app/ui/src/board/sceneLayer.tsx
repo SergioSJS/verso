@@ -10,6 +10,7 @@
 // are never shown, ADR 0121 item 2). The board (`view.tsx`) only places what
 // this returns.
 
+import { sayHeld } from "./heldLine";
 import { CaptureUpdateAction, getSceneVersion, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 /** How a write is kept in the board's history. */
 type Capture = (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction];
@@ -673,7 +674,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     // its still frame's tiles, never the video.
     const live = liveOf(frameId);
     const covered = !plain && !!live?.map && isVideoFile(live.map.file) && fog.cover(live);
-    host.status(plain ? ss.sceneConverted(s?.name ?? ss.untitled) : s && s.map === null ? ss.sceneMadeDrawn(s.name) : covered ? ss.sceneMadeCovered(s?.name ?? ss.untitled) : ss.sceneMade(s?.name ?? ss.untitled));
+    // Held its reading time: the map made ready for the players waits (heldLine.ts).
+    sayHeld(host.status, plain ? ss.sceneConverted(s?.name ?? ss.untitled) : s && s.map === null ? ss.sceneMadeDrawn(s.name) : covered ? ss.sceneMadeCovered(s?.name ?? ss.untitled) : ss.sceneMade(s?.name ?? ss.untitled));
     // The aligner, its guess drawn over the map (decided 2026-11-19).
     align.open(frameId, "made");
   };

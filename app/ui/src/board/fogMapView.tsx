@@ -12,6 +12,7 @@
 // device when the server has no tiles of it, and uploads them, saying how
 // far it is.
 
+import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
@@ -395,7 +396,13 @@ export function useFogUpload(host: BoardHost, scenes: readonly UploadScene[], gm
           if (test) (test.fogCuts ??= []).push({ ...cut.times, upload, source, scene: s.id, at: performance.now() });
           const said = last.ready ? words.prepared(s.name) : words.prepareFailed(s.name, "");
           say(said, last.ready ? words.preparedShort : words.failedShort);
-          if (!r.gone) now.current.host.status(said);
+          // Ready: after a line being read (the scene just made, heldLine.ts);
+          // a failure at once.
+          const status = now.current.host.status;
+          if (r.gone) {
+            // Nothing to say: the board went.
+          } else if (last.ready) sayAfterHeld(status, () => document.getElementById("status")?.textContent ?? "", said);
+          else status(said);
         } catch (e) {
           if (r.gone) return;
           // The drawing changed while it was cut: its newer signature asks
