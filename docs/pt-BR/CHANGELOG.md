@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **O cursor do mestre fica com ele numa cena:** os jogadores não recebem mais o cursor do mestre dentro de uma cena, e a mão dele nunca entrega uma criatura escondida; eles continuam vendo o cursor uns dos outros, e ele vê o de todos. Um interruptor novo em **Ajustes da cena…**, **Mostrar meu cursor aos jogadores** (desligado por padrão), deixa que o sigam de novo, só onde enxergam; o ping (segure o clique ou **K**) aponta de propósito de qualquer jeito. Atualize o servidor primeiro.
 - **A visão do token mostra uma cena desenhada como o jogador a vê:** com o **Modo névoa** ligado e um token escolhido, uma cena desenhada agora mostra o desenho exatamente como o jogador daquele token o vê — sem o que está escondido dos jogadores — em vez do desenho do próprio mestre.
 - **Um teleporte para outro board vai junto com ele:** renomear ou mover um board no Verso (ou a pasta dele) agora aponta para o caminho novo todo teleporte que leva a ele, como todo link é reescrito; só um board apagado deixa os pontos levando a lugar nenhum, com o aviso do editor.
 - **As luzes do Universal VTT entram:** importar um mapa `.dd2vtt`, `.uvtt` ou `.df2vtt` agora traz as luzes do arquivo para a cena como luzes do Verso — cada uma no seu lugar, o alcance como a penumbra (nas unidades da grade), a luz forte metade disso, na cor do arquivo — em vez de deixá-las de fora. Aparecem quando a cena está na Penumbra ou no Escuro.

@@ -1314,8 +1314,10 @@ pub(super) fn update(
 /// A presence `stamped` from `sender` told to the windows in shadows, the
 /// selection each shows cut to the elements its account sees: the id of an
 /// element a player does not see is never told them, not even as a
-/// selection.
-pub(super) fn presence(server: &Server, r: &Room, sender: &str, stamped: &[u8]) {
+/// selection. The cursor of who runs the board (`master`) is not told
+/// inside a scene whose *Show my cursor to players* is off (the default;
+/// ADR 0124 I6, DECIDED 2026-11-21); anyone's, only where she sees (F2).
+pub(super) fn presence(server: &Server, r: &Room, sender: &str, stamped: &[u8], master: bool) {
     for sh in r.readers.players.by.values() {
         let to: Vec<String> = sh
             .clients
@@ -1327,7 +1329,9 @@ pub(super) fn presence(server: &Server, r: &Room, sender: &str, stamped: &[u8]) 
             continue;
         }
         let open = |id: &str| matches!(sh.sight.class.get(id), Some(Class::Open | Class::Locked));
-        let at = |p: [f64; 2]| sh.sight.fogs.shows_cursor(p);
+        let at = |p: [f64; 2]| {
+            (!master || sh.sight.tells_masters_cursor(p)) && sh.sight.fogs.shows_cursor(p)
+        };
         let Ok(cut) = crate::presence::for_player(stamped, &open, &at) else {
             continue;
         };

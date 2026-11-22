@@ -27,6 +27,7 @@ import { VideoCard } from "./videoCard";
 import { WeatherCanvas } from "./weatherLayer";
 import { type Weather, weatherOf, withWeather } from "./weather";
 import { darknessOf, huesOf, withDarkness, withHues } from "./lightLook";
+import { cursorShown, cursorStrings, withCursorShown } from "./masterCursor";
 import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
@@ -935,13 +936,14 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
         }
         weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
         light={runs ? { ls: lightStrings(host.lang), now: { darkness: darknessOf(shown.scene.rest), hues: huesOf(shown.scene.rest) } } : undefined}
+        cursor={runs ? { ...cursorStrings(host.lang), on: cursorShown(shown.scene.rest) } : undefined}
         mapLock={runs && follow.lock && shown.map ? { label: mapFollowStrings(host.lang).mapLocked, hint: mapFollowStrings(host.lang).mapLockedHint, on: mapLocked(shown.scene) } : undefined}
         onClose={() => setOpen(null)}
         onAlign={() => {
           setOpen(null);
           align.open(shown.id, "bar");
         }}
-        onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow) => {
+        onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow) => {
           setOpen(null);
           const was = visionOf(shown.scene.rest);
           void (async () => {
@@ -958,7 +960,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const seen = sees ? withVision(annotated, to) : annotated;
             const locked = lockNow === null ? seen : withMapLock(seen, lockNow);
             const skied = runs && weatherNow !== undefined ? withWeather(locked, weatherNow) : locked;
-            const scene = runs && lightNow ? withHues(withDarkness(skied, lightNow.darkness), lightNow.hues) : skied;
+            const lit = runs && lightNow ? withHues(withDarkness(skied, lightNow.darkness), lightNow.hues) : skied;
+            const scene = runs && cursorNow !== undefined ? withCursorShown(lit, cursorNow) : lit;
             const s = await anchored(shown, { ...scene, grid });
             // The map card's own lock in the same step (useMapFollow.ts).
             if (lockNow !== null && lockNow !== mapLocked(shown.scene)) follow.lock?.set(shown.id, lockNow, CaptureUpdateAction.EVENTUALLY);

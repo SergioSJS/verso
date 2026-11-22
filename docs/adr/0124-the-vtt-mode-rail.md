@@ -1310,8 +1310,24 @@ of what was already decided; the maintainer decides.
 - **Quieter cursors** (UX 7) `[PROPOSED]`: on the board a cursor's name
   shows while it moves and fades after 2 s still (`cursorLabels.ts`); the
   cursor of one's own other window or device (the same name) is not drawn.
-  Who is at the board, their targets and pings are unchanged. **Not
-  changed, for the maintainer to decide** (I6 of the same test): the game
-  master's cursor is still sent to the players where they see (the F2
-  rule of 2026-11-20); the critique proposed sending none where she cannot
-  see, or none at all — `[OPEN]`.
+  Who is at the board, their targets and pings are unchanged. The game
+  master's cursor (I6 of the same test) was left `[OPEN]` here; decided
+  below.
+- **The game master's cursor per scene** (I6) `[DECIDED 2026-11-21]` by
+  the maintainer: his live cursor with his name was shown to a player
+  right over a hidden goblin, giving his intent away. Each scene has a
+  switch in *Ajustes da cena…*, **Mostrar meu cursor aos jogadores** /
+  *Show my cursor to players*, **off by default**, its hint naming the
+  ping (hold the click or K, `ping.ts`, unchanged) as the way to point on
+  purpose. Off, the **server** never sends the cursor of who runs the
+  board (the game master, a co-game-master: the `Run` right) to a player
+  inside that scene — not hidden by her window, never told her
+  (`collab_players::presence`, `board_sight::Sight::tells_masters_cursor`,
+  the scene boxes kept with each shadow's sight); off every scene, the F2
+  rule alone. The players still see each other's cursors; the game master
+  still sees everyone's. On, the F2 rule of 2026-11-20 as before (told
+  only where she sees). Written `verso.scene.cursor: true`, off leaves the
+  key out; not a public scene key, so the switch never reaches a player.
+  Leak canary: `tests_board_cursor.rs`
+  (`with_the_scenes_switch_off_the_game_masters_cursor_never_reaches_a_player`),
+  seen failing with the rule disabled; `e2e-server/board-cursor.spec.mjs`.

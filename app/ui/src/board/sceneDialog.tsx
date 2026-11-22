@@ -12,8 +12,9 @@
 // game master, the switch "Players may annotate here" and "Clear the
 // players' annotations" (ADR 0121 T10b), token vision (T12): a change
 // of who shares sight is asked first, saying who gains what; and the map
-// lock (*Mapa travado*, mapLock.ts, 2026-11-20), and the scene's weather
-// (weatherFields.tsx, item 11).
+// lock (*Mapa travado*, mapLock.ts, 2026-11-20), the scene's weather
+// (weatherFields.tsx, item 11), and *Mostrar meu cursor aos jogadores*
+// (masterCursor.ts, ADR 0124 I6).
 
 import { type JSX, useEffect, useRef, useState } from "react";
 import { type Diagonals, type Drift, type Grid, type GridType, gridless as noGrid, isGridless, MAX_CELL, MIN_CELL } from "./scene";
@@ -41,12 +42,14 @@ export type SceneDialogProps = {
   vision?: { vs: VisionStrings; now: SceneVision | null; table: boolean };
   /** The map lock (mapLock.ts): who runs a scene that has a map. */
   mapLock?: { label: string; hint: string; on: boolean };
+  /** *Show my cursor to players* (masterCursor.ts, ADR 0124 I6): who runs the scene. */
+  cursor?: { label: string; hint: string; on: boolean } | undefined;
   /** The scene's weather (item 11): who runs the scene. */
   weather?: { as: AmbienceStrings; now: Weather | null } | undefined;
   /** How the scene's light looks (item 11, decided 2026-11-21): who runs the scene. */
   light?: { ls: LightStrings; now: LightLook } | undefined;
-  /** `weather`: the scene's weather now (none: null), undefined where it is not set here; `light` likewise. */
-  onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null, mapLocked: boolean | null, weather?: Weather | null, light?: LightLook) => void;
+  /** `weather`: the scene's weather now (none: null), undefined where it is not set here; `light` and `cursorOn` likewise. */
+  onApply: (grid: Grid | null, annotate: boolean, vision: SceneVision | null, mapLocked: boolean | null, weather?: Weather | null, light?: LightLook, cursorOn?: boolean) => void;
   /** The grid aligner (useGridAlign.tsx): the size, the place, the turn and the look are set over the map. */
   onAlign: () => void;
   onFollow: () => void;
@@ -60,13 +63,15 @@ const num = (s: string, fallback: number): number => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapLock, weather, light, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
+export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapLock, cursor, weather, light, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
   // "Sem grade" (2026-11-19): a grid neither drawn nor snapped to, kept for
   // its scale; an older scene with no grid at all opens so too.
   const [type, setType] = useState<GridType | "none">(isGridless(grid) ? "none" : (grid?.type ?? "square"));
   const [annotate, setAnnotate] = useState(players?.on ?? true);
   const [locked, setLocked] = useState(mapLock?.on ?? true);
   const lockOut = mapLock ? locked : null;
+  const [pointer, setPointer] = useState(cursor?.on ?? false);
+  const pointerOut = cursor ? pointer : undefined;
   const [sees, setSees] = useState<SceneVision | null>(vision?.now ?? null);
   const [askScope, setAskScope] = useState(false);
   const [sky, setSky] = useState<Weather | null>(weather?.now ?? null);
@@ -217,10 +222,20 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
             )}
           </fieldset>
         )}
+        {cursor && (
+          <fieldset className="board-scene-look" data-testid="board-scene-cursor-set">
+            <label className="board-scene-check">
+              <input type="checkbox" checked={pointer} onChange={(e) => setPointer(e.target.checked)} aria-describedby={id("cursor-hint")} data-testid="board-scene-cursor" /> {cursor.label}
+            </label>
+            <small className="board-scene-hint" id={id("cursor-hint")}>
+              {cursor.hint}
+            </small>
+          </fieldset>
+        )}
         {weather && <WeatherFields as={weather.as} value={sky} onChange={setSky} />}
         {light && look && <LightLookFields ls={light.ls} value={look} onChange={setLook} />}
         {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false))} />}
-        {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees, lockOut, skyOut, lookOut)} />}
+        {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees, lockOut, skyOut, lookOut, pointerOut)} />}
         <div className="board-export-actions">
           <button type="button" title={ss.unmakeTitle} onClick={onUnmake} data-testid="board-scene-unmake">
             {ss.unmake}
@@ -235,7 +250,7 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
             onClick={() => {
               const was = vision?.now;
               if (vision?.table && was && sees && was.scope !== sees.scope) setAskScope(true);
-              else onApply(result(), annotate, vision ? sees : null, lockOut, skyOut, lookOut);
+              else onApply(result(), annotate, vision ? sees : null, lockOut, skyOut, lookOut, pointerOut);
             }}
             data-testid="board-scene-apply"
           >
