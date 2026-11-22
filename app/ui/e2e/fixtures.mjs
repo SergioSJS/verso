@@ -216,13 +216,18 @@ export class App {
    *  or the search slides there). */
   async settledView(from = null) {
     // Moved off `from` first, when given: a slide that has not begun yet
-    // reads as still. Then the same view three times over 450 ms: a busy
-    // machine can hold a slide's frames back for longer than one wait.
+    // reads as still. Then the same view three times over 450 ms, each read
+    // after two frames drawn: a slide moves the view on every frame, and a
+    // busy machine (WebKit in Docker under the full battery) can hold the
+    // frames back for longer than the whole 450 ms — read on the clock
+    // alone, a slide stalled half way read as still, off the middle.
     if (from) await expect.poll(async () => JSON.stringify(await this.view())).not.toBe(JSON.stringify(from));
+    const drawn = () => this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     let was = JSON.stringify(await this.view());
     let still = 0;
     for (;;) {
       await this.page.waitForTimeout(150);
+      await drawn();
       const now = await this.view();
       const same = JSON.stringify(now) === was;
       still = same ? still + 1 : 0;
