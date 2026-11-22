@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: renaming an open board no longer flashes an error** (the real-app retest of 2026-11-22): on a server, renaming the board you have open flashed *Error: File not found* while its tab followed the new name. The tab now waits for the rename and says nothing wrong.
 - **Universal VTT import says it is working:** after **Import**, the dialog now says *Importing the map…* while the map is written (a big file takes seconds), instead of sitting silent.
 - **The settings lie over the board:** the scene chip and the board's own bars were drawn over **Settings** (and other windows of the app) opened above a board; they now stay under them.
 - **A light's radii said as they are set:** in **Light** mode, changing a picked light's bright or dim radius now says the new radii in the status line (and to a screen reader) at once; it kept the old ones until the next action.

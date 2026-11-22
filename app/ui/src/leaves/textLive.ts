@@ -16,6 +16,7 @@ import { commands } from "../bindings";
 import { type CollabHandlers, type LocalWhy, lostLine, type RoomSession } from "../collab";
 import { backSaid, type LiveState, liveLine, localSaid, presenceSaid } from "../coeditWords";
 import { fail } from "../errors";
+import { movingNow } from "../files";
 import { layout } from "../layout/spaces";
 import { opening } from "../opening";
 import type { LiveHolder } from "../roomWrites";
@@ -74,7 +75,11 @@ export function roomText(this: TextLeaf): string {
 export async function roomClosed(this: TextLeaf, why?: "lost" | "refused"): Promise<void> {
   const path = this.path;
   await this.saving;
-  if (!path || path !== this.path) return;
+  // Renamed or moved here, the answer still on its way: the room of the old
+  // name closed first (on a server), and the tab follows the answer to the
+  // new name — read at the old one it said "Arquivo não encontrado" (the
+  // real-app retest of 2026-11-22), as a note's tab once did.
+  if (!path || path !== this.path || movingNow(path)) return;
   await this.load(path, true);
   if (why === "lost") ui.status.textContent = lostLine();
 }
