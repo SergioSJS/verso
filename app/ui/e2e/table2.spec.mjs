@@ -574,7 +574,8 @@ for (const [name, others, falls] of [
   ["another person's roll at the table falls in 3D in their dice when the 3D dice are on", undefined, true],
   ["and not when 'show others' rolls in 3D' is off", false, false],
 ]) {
-  test(`${name}`, async ({ app, page }) => {
+  // A fall is drawn in WebGL: the 3D phase (playwright.config.mjs).
+  test(`${name}`, { tag: falls ? ["@gl"] : [] }, async ({ app, page }) => {
     const chunks = [];
     page.on("request", (r) => /\/(harness-)?chunks\/stage-[^/]*\.js/.test(r.url()) && chunks.push(r.url()));
     await page.addInitScript((o) => {
@@ -595,7 +596,7 @@ for (const [name, others, falls] of [
   });
 }
 
-test("`/r 1d20` empties the field as soon as the server takes it, not after the 3D dice have fallen", async ({ app, page }) => {
+test("`/r 1d20` empties the field as soon as the server takes it, not after the 3D dice have fallen", { tag: "@gl" }, async ({ app, page }) => {
   await page.addInitScript(() => {
     const s = JSON.parse(localStorage.getItem("verso.settings") ?? "{}");
     localStorage.setItem("verso.settings", JSON.stringify({ ...s, features: { ...(s.features ?? {}), dice3d: true } }));

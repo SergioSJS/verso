@@ -31,6 +31,7 @@
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type El, nodeData } from "./model";
 import { elementsStamp } from "./lightCache";
 import { type PlayScene, pressHeld } from "./play";
@@ -264,6 +265,12 @@ export function TokensMode(p: Props): JSX.Element {
     }
   };
 
+  /** The view a pan has at `e`: from where the press began, so a move
+   *  read late or never loses nothing. */
+  const panTo = (g: Grab, e: { clientX: number; clientY: number }): void => {
+    p.api.current?.updateScene({ appState: { scrollX: g.view.scrollX + (e.clientX - g.x) / g.view.zoom, scrollY: g.view.scrollY + (e.clientY - g.y) / g.view.zoom } as never });
+  };
+
   const move = (e: ReactPointer<HTMLDivElement>): void => {
     if (p.pointer && e.pointerType === "mouse") {
       const q = boardAt(e);
@@ -299,12 +306,7 @@ export function TokensMode(p: Props): JSX.Element {
         g.mode = "pan";
       }
     }
-    if (g.mode === "pan") {
-      const a = p.api.current;
-      if (!a) return;
-      a.updateScene({ appState: { scrollX: g.view.scrollX + (e.clientX - g.x) / g.view.zoom, scrollY: g.view.scrollY + (e.clientY - g.y) / g.view.zoom } as never });
-      return;
-    }
+    if (g.mode === "pan") return panTo(g, e);
     if (g.mode === "drag" && g.token) {
       const at = boardAt(e);
       const t = tokenList().find((x) => x.t.el.id === g.token);
@@ -330,6 +332,14 @@ export function TokensMode(p: Props): JSX.Element {
     if (g.mode === "drag" && d) {
       p.moveTo(d.id, d.to.x, d.to.y, e.altKey);
       p.select(d.id);
+      return;
+    }
+    // A pan ends where the button is let go, and is drawn now: React
+    // renders a pointer move's update in a later task, so on a busy
+    // window the next press read the view from before this drag and put
+    // it back (2026-11-22).
+    if (g.mode === "pan") {
+      flushSync(() => panTo(g, e));
       return;
     }
     if (g.mode !== "press") return;

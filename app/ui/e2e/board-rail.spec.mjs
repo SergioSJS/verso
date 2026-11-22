@@ -188,6 +188,30 @@ test("the rail: the modes in order on the right, Tokens at a table, keys, focus 
   expect(await first.evaluate((b) => getComputedStyle(b.querySelector(".vtt-ico path")).fill)).not.toBe("none");
 });
 
+test("a mode's letter typed while the focus goes to the mode before it is still the board's", async ({ app, page }) => {
+  await furnish(app);
+  const spot = await floor(app);
+  await page.mouse.click(spot.x, spot.y);
+  await page.keyboard.press("g");
+  expect(await pressed(page)).toBe("teleport");
+  // A busy window, made exact: J is handled and drawn, its layer gone
+  // with the focus, and X comes before the focus is moved to Notas's
+  // layer (a timer later). X fell on the page's body and was dropped
+  // (Notas stayed; the battery of 2026-11-22, J then X).
+  const at = await page.evaluate(async () => {
+    const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, code: `Key${k.toUpperCase()}`, bubbles: true, cancelable: true, composed: true }));
+    key("j");
+    for (let i = 0; i < 20 && document.activeElement !== document.body; i++) await Promise.resolve();
+    const where = document.activeElement.tagName;
+    key("x");
+    return where;
+  });
+  expect(at).toBe("BODY");
+  await expect.poll(() => pressed(page)).toBe("draw");
+  // And the focus still reaches Desenho's surface, Excalidraw's.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest(".excalidraw") !== null)).toBe(true);
+});
+
 test("Tokens mode: a click selects, the right button opens its buttons, a drag shows the way and moves it", async ({ app, page }, info) => {
   await furnish(app);
   const at = await app.centerOf("t1");
@@ -249,6 +273,41 @@ test("Tokens mode: a click selects, the right button opens its buttons, a drag s
   expect(Math.round((after.scrollY - before.scrollY) * before.zoom)).toBe(-40);
   expect((await app.scene()).length).toBe(count);
   expect(await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().selectionElement)).toBeNull();
+});
+
+test("Tokens mode: two pans in a row on a busy window add up, and the view is drawn when the button is let go", async ({ app, page }) => {
+  await furnish(app);
+  const spot = await floor(app);
+  // A slow window, made exact: every event of both drags in one task, so
+  // nothing is drawn between them. A pan's view is Excalidraw's state only
+  // once React renders it, and React renders a pointer move's update in a
+  // later task: a second press read the view from before the first drag
+  // and put it back (-60 for -120; the battery of 2026-11-22 read a pan
+  // back at its second move of six).
+  const r = await page.evaluate(([x, y]) => {
+    const api = window.__VERSO_TEST__.board;
+    const layer = document.querySelector(".board-tokens-mode");
+    const view = () => ({ x: api.getAppState().scrollX, y: api.getAppState().scrollY, z: api.getAppState().zoom.value });
+    const ev = (type, cx, cy, buttons) =>
+      layer.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons, clientX: cx, clientY: cy }));
+    const before = view();
+    const moved = () => {
+      const v = view();
+      return [Math.round((v.x - before.x) * before.z), Math.round((v.y - before.y) * before.z)];
+    };
+    const out = [];
+    for (let k = 0; k < 2; k++) {
+      ev("pointerdown", x, y, 1);
+      for (let i = 1; i <= 6; i++) ev("pointermove", x - 10 * i, y - (40 / 6) * i, 1);
+      ev("pointerup", x - 60, y - 40, 0);
+      out.push(moved());
+    }
+    return out;
+  }, [spot.x, spot.y]);
+  expect(r).toEqual([
+    [-60, -40],
+    [-120, -80],
+  ]);
 });
 
 test("a ping: a press held still on the map, or K, shows a ring and the name for about two seconds", async ({ app, page }, info) => {
