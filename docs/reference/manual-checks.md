@@ -2190,6 +2190,7 @@ The 54 built-in sounds (`app/ui/sounds/`, `docs/reference/built-in-sounds.md`). 
 3. **Loaded on demand** (A, unticked): on a phone, open the board before any sound plays: no request for `/sounds/` in the network panel, and the offline size the page tells before keeping does not count them; play one: only that file is fetched.
 4. **The desktop app offline** (A, unticked): the Mac app with the network off, a folder of this computer, solo: a built-in sound plays (it is inside the app).
 5. **Credits** (A, unticked): Ajustes › Créditos names the sounds' authors, CC0, linking to OpenGameArt.
+6. **The sound picker by assistive clicks** (A, unticked): on the Mac with VoiceOver (VO-Space), with Switch Control, and on an iPhone with VoiceOver (a double tap): **Escolher som…** › a sound is chosen and **Cancelar** cancels. Half a second after the dialog opens any click counts (`test/soundAsk.test.mjs`); before that only a press begun in it or the keyboard's (review of 2026-11-22, M10). A finger's tap that put a sound source on a phone's board still chooses nothing by itself.
 
 ## The chrome gives the room back (ADR 0076's amendment, 2026-11-20)
 
