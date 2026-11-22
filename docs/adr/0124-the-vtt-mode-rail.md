@@ -244,7 +244,8 @@ Accessibility:
   *Modos da mesa* / *Table modes*.
 - Roving focus: ↑ ↓ Home End move; Enter or Space chooses. The mode is
   `aria-pressed` and shown by a frame and a filled icon, never by colour
-  alone.
+  alone (beside its tools, the frame is the tab's outline, open on their
+  side: item 8, as built 2026-11-22).
 - A mode change is said politely (*Modo Paredes*).
 - The sub-column is a second toolbar named after its mode, reached by Tab.
 - With reduced motion, nothing slides.
@@ -439,6 +440,7 @@ reader's strokes. See *As built* at the end. **T as target** built
 7. **Ping** `[DECIDED 2026-11-19]`: yes, a plain ping for everyone, HIGH priority.
 
 8. **The sub-column is a second rail** `[DECIDED 2026-11-19]` (after seeing slice 1): "os botões que abrem a partir do primeiro trilho deveriam abrir um novo trilho logo ao lado, coladinho do primeiro, e não uma janela gigante ocupando espaço". A mode's tools are a second narrow vertical rail of icons, flush against the first on its left, as Foundry's layer tools; icons only, each with the 200 ms tooltip and an accessible name; a tool's own options (the brush's size, cover or reveal, a one-way stair) are small pop-outs from its icon or icon toggles in the same column, never a panel; the hint stays the slim line at the foot; the counts go to tooltips or a tiny badge; a mode with no tools has no second rail. Responsive at every size: on a phone the tools are a row of icons just above the bottom bar, in the same order; nothing covers the map's middle, overlaps or is cut off. Keys: its own vertical toolbar with roving focus; from the rail → enters it and ← goes back; tools are said; strings in both languages.
+   As built 2026-11-22 (the maintainer, from a screenshot: "devem parecer uma aba só"): the chosen mode's button and its column are **one tab**, one background (the seal's wash) and one outline (the rail's line), no line between them, the joins above and below the button curved inwards; the column moves down when the chosen button lies lower than it reaches (`board/railTab.ts`), and the rail's top corner is squared where the column stands level with it. On a phone the row stands on the bar, open into the chosen button, moved sideways when that lies beyond its centre. `css/rail.css`, `e2e/board-rail-tab.spec.mjs`.
 
 Also from the same day, for the Tokens mode (Foundry-like): the selected token is marked by a square box in the theme's accent colour; dragging a token shows its path and distance before the drop; the right button opens the token's floating buttons, a left click selects; `T` marks a token as a target (later; built 2026-11-21, see *As built: Targets*).
 

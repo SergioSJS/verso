@@ -1,0 +1,50 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Where the tools' column stands to be one tab with the chosen mode's button
+// (railTab.ts; the maintainer, 2026-11-22): level with the rail while it
+// reaches past the button, moved down when the button lies lower; on a
+// phone the row on the bar, centred unless the button lies beyond it.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
+
+await esbuild.build({ entryPoints: ["src/board/railTab.ts"], bundle: true, format: "esm", platform: "node", outfile: "test/.bundles/railTab.test-bundle.mjs", logLevel: "error" });
+const { tabPlace, JOIN } = await import("./.bundles/railTab.test-bundle.mjs");
+
+const box = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h });
+// A computer: the rail at the right, its buttons 32 px from 5 px in, 34 px apart.
+const rail = box(958, 70, 42, 9 * 34 + 8);
+const button = (i) => box(963, 75 + i * 34, 32, 32);
+const board = box(0, 0, 1000, 800);
+
+test("the column stays level with the rail while it reaches past the chosen button", () => {
+  // The first button, a column of two tools and its head (96 px).
+  assert.deepEqual(tabPlace(false, rail, button(0), box(921, 70, 37, 96), board), { tab: "top", shift: 0 });
+  assert.deepEqual(tabPlace(false, rail, button(1), box(921, 70, 37, 96), board), { tab: "top", shift: 0 });
+});
+
+test("the column moves down to reach past a lower button, by the joins' curve", () => {
+  const p = tabPlace(false, rail, button(8), box(921, 70, 37, 96), board);
+  assert.equal(p.tab, "mid");
+  // Its new bottom lies past the button's by the curve and a little more.
+  assert.ok(70 + p.shift + 96 >= button(8).bottom + JOIN, JSON.stringify(p));
+  assert.ok(70 + p.shift + 96 <= button(8).bottom + JOIN + 5, JSON.stringify(p));
+});
+
+test("on a phone the row stands on the bar, centred while that reaches past the button", () => {
+  const phone = box(0, 0, 390, 844);
+  const bar = box(0, 799, 390, 45);
+  const at = (i) => box(16 + i * 44, 800, 44, 44);
+  // A row of seven tools (290 px) centred covers the middle buttons.
+  assert.deepEqual(tabPlace(true, bar, at(3), box(50, 750, 290, 49), phone), { tab: "flat", left: 50, bottom: 45 });
+  // The first button, beyond a short row's centre: the row moves left to it.
+  const p = tabPlace(true, bar, at(0), box(140, 750, 110, 49), phone);
+  assert.ok(p.left <= 16 - JOIN, JSON.stringify(p));
+  assert.ok(p.left >= 0);
+  // The last: moved right, still inside the screen.
+  const q = tabPlace(true, bar, at(7), box(140, 750, 110, 49), phone);
+  assert.ok(q.left + 110 >= at(7).right + JOIN, JSON.stringify(q));
+  assert.ok(q.left + 110 <= 390);
+});

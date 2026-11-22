@@ -13,7 +13,8 @@
 .board-rail-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--rail-btn); height: var(--rail-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 8px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
 .board-rail-btn .vtt-ico { width: 18px; height: 18px; }
 .board-rail-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
-.board-rail-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+/* Above Excalidraw's own `.excalidraw button:focus-visible` (outline: transparent and a 1 px shadow), so the keyboard's ring shows round a mode. */
+.board-root .board-rail-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; box-shadow: none; }
 /* The mode chosen: a frame, a wash and the icon filled; a notch on the rail's edge. */
 .board-rail-btn.is-on { border-color: var(--seal); background: var(--seal-wash); color: var(--seal); }
 .board-rail-btn.is-on .vtt-ico path { fill: color-mix(in oklch, currentColor 28%, transparent); }
@@ -42,7 +43,7 @@
 .board-sub-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--sub-btn); height: var(--sub-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 7px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
 .board-sub-btn .vtt-ico { width: 17px; height: 17px; }
 .board-sub-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
-.board-sub-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: -1px; }
+.board-root .board-sub-btn:focus-visible { outline: 2px solid var(--seal); outline-offset: -1px; box-shadow: none; }
 /* Chosen or on: a frame, a wash and the colour (never colour alone). */
 .board-sub-btn[aria-pressed="true"], .board-sub-btn[aria-expanded="true"] { border-color: var(--seal); background: var(--seal-wash); color: var(--seal); }
 .board-sub-btn:disabled { opacity: .4; cursor: not-allowed; }
@@ -150,6 +151,36 @@
 /* "Trazer todos aqui" asked: Não, and the seconds left. */
 .board-bring-ask button { font-weight: 650; }
 .board-bring-left { margin-left: .3rem; font-variant-numeric: tabular-nums; opacity: .75; }
+
+/* The chosen mode and its tools as one tab (the maintainer, 2026-11-22: one
+   background and one outline, no line between, the joins curved inwards):
+   the column (placed by board/railTab.ts, `data-tab`) and the chosen button
+   take the seal's wash; the button opens on the column's side, and across
+   the rail's edge (its 1 px border and 4 px padding) a strip of the wash
+   with a curve above and below joins them — each curve a 1 px ring of the
+   rail's own line, centred so it runs on from the rail's edge and the
+   button's. Level with the rail, the rail's top corner is squared so the
+   column's top edge runs on along the rail's. Tokens only. */
+.board-sub[data-tab="top"], .board-sub[data-tab="mid"] { top: calc(var(--rail-top, 4.4rem) + var(--sub-shift, 0px)); max-height: calc(100% - var(--rail-top, 4.4rem) - var(--sub-shift, 0px) - 4.5rem); background: var(--seal-wash); }
+.board-root:has(.board-sub[data-tab="top"]) .board-rail:not(.is-phone) { border-top-left-radius: 0; }
+.board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) .board-rail-btn.is-on { border-width: 1px 1px 1px 0; border-color: var(--hair); border-radius: 0 8px 8px 0; background: var(--seal-wash); }
+.board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::after { content: none; }
+.board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::before { content: ""; position: absolute; left: -5px; top: -5px; bottom: -5px; width: 5px; pointer-events: none;
+  background:
+    radial-gradient(circle at 100% 0, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) top / 5px 5px no-repeat,
+    radial-gradient(circle at 100% 100%, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) bottom / 5px 5px no-repeat,
+    linear-gradient(var(--seal-wash), var(--seal-wash)) 0 5px / 5px calc(100% - 10px) no-repeat; }
+/* The phone, turned: the row stands on the bar, open at its foot; the chosen
+   button open at its top, the curves at its two upper corners. */
+.excalidraw:has(> .board-rail.is-phone) .board-sub[data-tab="flat"] { left: var(--sub-left, 50%); bottom: var(--sub-bottom, 50px); transform: none; border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--seal-wash); box-shadow: 0 -6px 18px -12px oklch(0% 0 0 / .4); }
+.board-root:has(.board-sub[data-tab="flat"]) .board-rail.is-phone .board-rail-btn.is-on { border-width: 0 1px; border-color: var(--hair); border-radius: 0; background: var(--seal-wash); }
+.board-root:has(.board-sub[data-tab="flat"]) .board-rail.is-phone .board-rail-btn.is-on::before { content: ""; position: absolute; left: -5px; right: -5px; top: -1px; height: 5px; pointer-events: none;
+  background:
+    radial-gradient(circle at 0 100%, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) left / 5px 5px no-repeat,
+    radial-gradient(circle at 100% 100%, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) right / 5px 5px no-repeat,
+    linear-gradient(var(--seal-wash), var(--seal-wash)) 5px 0 / calc(100% - 10px) 5px no-repeat; }
+.board-root:has(.board-sub[data-tab]) .board-rail .board-rail-btn.is-on:hover { background: var(--seal-wash); }
+@media (forced-colors: active) { .board-root:has(.board-sub[data-tab]) .board-rail .board-rail-btn.is-on { border-color: Highlight; } }
 
 /* The phone: the rail a bottom bar in the same order; the sub-column a row above it. */
 .board-rail.is-phone { --rail-btn: 44px; left: 0; right: 0; top: auto; bottom: 0; flex-direction: row; justify-content: center; gap: 0; padding: 0 16px calc(env(safe-area-inset-bottom)); border-radius: 0; border-width: 1px 0 0; box-shadow: none; }

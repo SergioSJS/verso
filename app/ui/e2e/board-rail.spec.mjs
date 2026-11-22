@@ -179,9 +179,13 @@ test("the rail: the modes in order on the right, Tokens at a table, keys, focus 
   await expect(first).toBeFocused();
   await page.keyboard.press(" ");
   expect(await pressed(page)).toBe("tokens");
-  // The mode chosen is framed, not only coloured.
-  const frame = await first.evaluate((b) => getComputedStyle(b).borderTopWidth);
-  expect(parseFloat(frame)).toBeGreaterThanOrEqual(2);
+  // The mode chosen is framed, not only coloured: beside its tools, its
+  // frame is the tab's outline, open on their side (the maintainer,
+  // 2026-11-22; e2e/board-rail-tab.spec.mjs), and its icon filled.
+  await expect(page.getByTestId("board-rail-sub")).toHaveAttribute("data-tab", "top");
+  const frame = await first.evaluate((b) => ["Top", "Right", "Bottom", "Left"].map((s) => [getComputedStyle(b)[`border${s}Width`], getComputedStyle(b)[`border${s}Style`]]));
+  expect(frame).toEqual([["1px", "solid"], ["1px", "solid"], ["1px", "solid"], ["0px", "solid"]]);
+  expect(await first.evaluate((b) => getComputedStyle(b.querySelector(".vtt-ico path")).fill)).not.toBe("none");
 });
 
 test("Tokens mode: a click selects, the right button opens its buttons, a drag shows the way and moves it", async ({ app, page }, info) => {
@@ -511,7 +515,13 @@ async function subFits(page, what) {
   } else {
     expect(s.width, `${what}: the sub-rail's width`).toBeLessThanOrEqual(48);
     expect(Math.abs(s.x + s.width - r.x), `${what}: flush against the rail`).toBeLessThanOrEqual(1.5);
-    expect(Math.abs(s.y - r.y), `${what}: level with the rail`).toBeLessThanOrEqual(2);
+    // Level with the rail, unless the chosen mode's button lies lower than
+    // the column reaches: then it is moved down to reach past it, one tab
+    // with it (the maintainer, 2026-11-22; e2e/board-rail-tab.spec.mjs).
+    if ((await sub(page).getAttribute("data-tab")) === "mid") {
+      const a = await page.getByTestId("board-rail").locator(".board-rail-btn.is-on").boundingBox();
+      expect(s.y + s.height, `${what}: the column reaches past its button`).toBeGreaterThanOrEqual(a.y + a.height + 3);
+    } else expect(Math.abs(s.y - r.y), `${what}: level with the rail`).toBeLessThanOrEqual(2);
   }
   expect(inside(s, canvas), `${what}: inside the board`).toBe(true);
   expect(overlap(s, r), `${what}: over the rail`).toBe(false);

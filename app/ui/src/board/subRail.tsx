@@ -23,6 +23,7 @@ import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, type Ref, cre
 import { createPortal } from "react-dom";
 import { type IconName } from "../icons";
 import { type TipProps, useBarTip } from "./barTip";
+import { tabPlace } from "./railTab";
 import { Ico } from "./vttUi";
 
 const WORDS = {
@@ -85,6 +86,46 @@ export function SubRail({ label, icon, d, count, countTestId, lang, children }: 
     window.addEventListener("resize", read);
     return () => window.removeEventListener("resize", read);
   }, []);
+  // One tab with the chosen mode's button (railTab.ts; css/rail.css draws
+  // it): placed again as the rail, the column or the window change.
+  useLayoutEffect(() => {
+    const el = box.current;
+    const rail = el?.closest(".board-root")?.querySelector<HTMLElement>(".board-rail");
+    if (!el || !rail) return;
+    const place = (): void => {
+      const on = rail.querySelector<HTMLElement>(".board-rail-btn.is-on");
+      const inBox = (el.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+      if (!on || !inBox) return void el.removeAttribute("data-tab");
+      const flatNow = rail.classList.contains("is-phone");
+      const shift = Number.parseFloat(el.style.getPropertyValue("--sub-shift")) || 0;
+      const s = el.getBoundingClientRect();
+      const sub = { left: s.left, right: s.right, top: s.top - shift, bottom: s.bottom - shift };
+      const p = tabPlace(flatNow, rail.getBoundingClientRect(), on.getBoundingClientRect(), sub, inBox);
+      if (p.tab === "flat") {
+        el.style.setProperty("--sub-left", `${p.left}px`);
+        el.style.setProperty("--sub-bottom", `${p.bottom}px`);
+        el.style.removeProperty("--sub-shift");
+      } else {
+        el.style.setProperty("--sub-shift", `${p.shift}px`);
+        el.style.removeProperty("--sub-left");
+        el.style.removeProperty("--sub-bottom");
+      }
+      if (el.dataset["tab"] !== p.tab) el.dataset["tab"] = p.tab;
+    };
+    place();
+    const sized = new ResizeObserver(place);
+    sized.observe(el);
+    sized.observe(rail);
+    // The chosen mode changes the rail's classes, not its size.
+    const marked = new MutationObserver(place);
+    marked.observe(rail, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    window.addEventListener("resize", place);
+    return () => {
+      sized.disconnect();
+      marked.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [flat]);
   // One tab stop: the one kept, else the tool chosen, else the first.
   useLayoutEffect(() => {
     const items = itemsOf(box.current);
