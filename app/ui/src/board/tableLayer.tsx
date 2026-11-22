@@ -326,13 +326,19 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
   // the person is typing in (UX 10 and M2 of the real-app test of
   // 2026-11-21: the first key needed a click on the board). Her first
   // landing comes a frame before the layer is drawn: it is looked for again
-  // over a few frames.
-  const focusBoard = (tries = 20): void => {
+  // over a few frames. Only a board just opened (`opened`) takes the focus
+  // from outside its tab; a call landing or a scene picked takes it only
+  // from the page or from inside this board's tab, its chip's menu
+  // included (Fable 2026-11-22 ui M7: the file tree, a note in another
+  // pane or the chat lost the focus without a word).
+  const focusBoard = (opened = false, tries = 20): void => {
     const a = document.activeElement;
     if (a?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
+    const tab = container?.current?.closest(".leaf") ?? container?.current ?? null;
+    if (!opened && a && a !== document.body && !tab?.contains(a)) return;
     const layer = container?.current?.querySelector<HTMLElement>(".board-tokens-mode");
     if (layer) layer.focus({ preventScroll: true });
-    else if (tries > 0) window.requestAnimationFrame(() => focusBoard(tries - 1));
+    else if (tries > 0) window.requestAnimationFrame(() => focusBoard(opened, tries - 1));
   };
   const toScene = (id: string): void => {
     const sc = scenesRef.current.find((x) => x.id === id);

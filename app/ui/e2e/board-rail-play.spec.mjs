@@ -145,6 +145,28 @@ test("a call asks her first: Não keeps her view; no answer lands her on her tok
   await expect(page.getByTestId("board-play")).toHaveCount(0);
 });
 
+// Fable 2026-11-22 ui M7: a call landing took the focus from wherever it
+// was (the file tree, a note in another pane, the chat); only a board just
+// opened takes it from outside the board's tab.
+test("a call landing leaves the focus where it was outside the board", async ({ app, page }, info) => {
+  test.skip(/phone|tablet/.test(info.project.name), "a keyboard's");
+  await furnish(app, { seat: "player", board: boardOf({ two: true }) });
+  await look(page, -2400, 0, 0.5);
+  const outside = page.locator('.ribbon-item[data-id="settings"]');
+  await outside.focus();
+  await expect(outside).toBeFocused();
+  await page.evaluate(() => window.__harness.emit("table-summon", { table: "Mundo", board: "Mundo/Cena.canvas", scene: "torre", rect: [3000, 0, 700, 700], n: 201 }));
+  const ask = page.getByTestId("table-call-ask");
+  await expect(ask).toBeVisible();
+  await expect(ask).toHaveCount(0, { timeout: 8000 });
+  await expect.poll(async () => {
+    const s = await onScreen(app, { x: 3140, y: 140, width: 70, height: 70 });
+    return s.x >= 0 && s.x + s.width <= s.vw && s.width >= 35;
+  }, { timeout: 8000 }).toBe(true);
+  await page.waitForTimeout(300);
+  await expect(outside).toBeFocused();
+});
+
 test("@layout the rail's notes at this size: one stack at the top, inside the board, over nothing of the rail's", async ({ app, page }, info) => {
   // The help not seen yet in this browser (once: a window opened again keeps what it was told).
   await page.addInitScript(() => {
