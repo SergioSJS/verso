@@ -107,5 +107,7 @@ export function refusedMoveLine(why: string, lang: string): string | null {
  *  status bar's copy of it is put away with the notice. */
 export function isRefusedMoveLine(text: string): boolean {
   const there = (f: (scene: string) => string): boolean => text.endsWith(f("")) && text.length > f("").length;
-  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused || there(s.pausedThere) || there(s.solo.pausedThere));
+  // "Not your token" too: it stayed after her own move went through (the
+  // scenario test of 2026-11-22).
+  return text !== "" && [pt, en].some((s) => text === s.blocked || text === s.paused || text === s.refused || text === s.notYours || there(s.pausedThere) || there(s.solo.pausedThere));
 }
