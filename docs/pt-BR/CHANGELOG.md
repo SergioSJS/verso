@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Mais leve na mesa, com o cursor do mestre escondido:** com **Mostrar meu cursor aos jogadores** desligado numa cena, cada movimento do mouse do mestre não manda mais a cada jogadora uma mensagem de presença sem nada de novo; ela recebe uma só quando muda algo que ela vê (um nome, uma cor, uma seleção, alguém que sai, o cursor mostrado de novo), e fora isso no máximo a cada dez segundos.
 - **Mais leve na mesa:** a janela da jogadora não pergunta mais ao servidor a cada dois segundos o que ela ouve das fontes de som da cena; pergunta quando o board muda (o token dela se moveu, uma edição do mestre), no máximo uma vez por segundo, e fora isso a cada dez segundos.
 - **As teclas do modo foco funcionam no board:** **Ctrl+Shift+F** (**⌘⇧F** no Mac) com um board na frente agora liga ou desliga o modo foco, em vez de pular para a busca do board.
 - **O painel do Desenho fica no Desenho:** o painel de propriedades da forma selecionada (opacidade, camadas, ações) não fica mais aberto sobre o board depois de trocar de **Desenho** para **Tokens** ou outro modo.
