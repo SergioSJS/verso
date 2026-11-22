@@ -76,7 +76,8 @@ const pt = {
   cancelled: "Alinhamento cancelado: a grade ficou como estava.",
   handleMove: "Alça de mover a grade",
   handleSize: "Alça do tamanho da célula",
-  reason: (r: Reason, lang: string): string => {
+  /** `video`: the map is a video, read as one frame of it. */
+  reason: (r: Reason, lang: string, video = false): string => {
     switch (r.kind) {
       case "uvtt":
         return "Pela grade do arquivo Universal VTT.";
@@ -91,11 +92,12 @@ const pt = {
       case "gridless":
         return `O nome do arquivo diz que o mapa não tem grade (${r.text}): meça N casas para dar a escala.`;
       case "none":
-        return r.timedOut ? "Nenhuma grade achada em 3 s: meça N casas." : "Nenhuma grade achada na imagem: meça N casas.";
+        if (r.timedOut) return "Nenhuma grade achada em 3 s: meça N casas.";
+        return video ? "Nenhuma grade achada no quadro do vídeo: meça N casas." : "Nenhuma grade achada na imagem: meça N casas.";
       case "noWorker":
         return "Esta janela não pode analisar a imagem: meça N casas.";
       case "unreadable":
-        return "A imagem do mapa não pôde ser lida: meça N casas.";
+        return video ? "Nenhum quadro do vídeo do mapa pôde ser lido: meça N casas." : "A imagem do mapa não pôde ser lida: meça N casas.";
       case "cancelled":
         return "";
     }
@@ -172,7 +174,7 @@ const en: typeof pt = {
   cancelled: "Aligning cancelled: the grid is as it was.",
   handleMove: "Handle that moves the grid",
   handleSize: "Handle of the cell's size",
-  reason: (r, lang) => {
+  reason: (r, lang, video = false) => {
     switch (r.kind) {
       case "uvtt":
         return "From the Universal VTT file's grid.";
@@ -187,11 +189,12 @@ const en: typeof pt = {
       case "gridless":
         return `The file's name says the map has no grid (${r.text}): measure N cells to give it a scale.`;
       case "none":
-        return r.timedOut ? "No grid found in 3 s: measure N cells." : "No grid found in the picture: measure N cells.";
+        if (r.timedOut) return "No grid found in 3 s: measure N cells.";
+        return video ? "No grid found in the video's frame: measure N cells." : "No grid found in the picture: measure N cells.";
       case "noWorker":
         return "This window cannot analyse the picture: measure N cells.";
       case "unreadable":
-        return "The map's picture could not be read: measure N cells.";
+        return video ? "No frame of the map's video could be read: measure N cells." : "The map's picture could not be read: measure N cells.";
       case "cancelled":
         return "";
     }

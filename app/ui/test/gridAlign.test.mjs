@@ -7,6 +7,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
@@ -164,5 +165,20 @@ describe("the aligner's words", () => {
       assert.ok(pt.reason(r, "pt-BR").length > 10 && en.reason(r, "en").length > 10, r.kind);
     }
     assert.match(pt.reason({ kind: "image", support: 0.94 }, "pt-BR"), /94 %/);
+  });
+  test("a video map's grid is looked for in a frame of it, and the words say so (real-app retest 2026-11-22: a 1024 px video's map had no grid drawn)", async () => {
+    const { GRID_ALIGN_STRINGS } = await import("./.bundles/gridAlignStrings/gridAlignStrings.mjs");
+    const { pt, en } = GRID_ALIGN_STRINGS;
+    assert.equal(pt.reason({ kind: "none" }, "pt-BR", true), "Nenhuma grade achada no quadro do vídeo: meça N casas.");
+    assert.equal(en.reason({ kind: "none" }, "en", true), "No grid found in the video's frame: measure N cells.");
+    assert.equal(pt.reason({ kind: "unreadable" }, "pt-BR", true), "Nenhum quadro do vídeo do mapa pôde ser lido: meça N casas.");
+    assert.equal(en.reason({ kind: "unreadable" }, "en", true), "No frame of the map's video could be read: measure N cells.");
+    // A picture's words stay.
+    assert.equal(pt.reason({ kind: "none" }, "pt-BR"), "Nenhuma grade achada na imagem: meça N casas.");
+    // The aligner reads a video map as its still frame and says it is a video.
+    const hook = readFileSync(new URL("../src/board/useGridAlign.tsx", import.meta.url), "utf8");
+    assert.match(hook, /isVideoFile\(file\) \? frameBlob\(/);
+    assert.match(hook, /gs\.reason\(g\.reason, host\.lang, isVideoFile\(/);
+    assert.match(hook, /gs\.reason\(\{ kind: "unreadable" \}, host\.lang, isVideoFile\(/);
   });
 });

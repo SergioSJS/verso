@@ -158,7 +158,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
   /** The guess laid on the map (or "Sem grade" when none). */
   const apply = (sess: Session, g: ClientGuess | { grid: ClientGuess["grid"]; reason: Reason; suggestions: number[] }): Session => {
     const frame = sess.frame;
-    const said = gs.reason(g.reason, host.lang);
+    const said = gs.reason(g.reason, host.lang, isVideoFile(sceneOf(sess.id)?.map?.file ?? ""));
     if (sess.touched) return { ...sess, reason: g.reason, suggestions: g.suggestions, busy: false, said: said || sess.said };
     if (!g.grid || !frame) return { ...sess, reason: g.reason, suggestions: g.suggestions, busy: false, said: said || gs.ready, type: sess.fresh && g.reason.kind !== "cancelled" ? "none" : sess.type };
     const found = fromPicture(g.grid, frame, sess.grid);
@@ -180,7 +180,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     if (ac.signal.aborted || sRef.current?.id !== id) return;
     const w = pic.current.w;
     const h = pic.current.h;
-    if (!blob) return update((x) => ({ ...x, busy: false, said: gs.reason({ kind: "unreadable" }, host.lang) }));
+    if (!blob) return update((x) => ({ ...x, busy: false, said: gs.reason({ kind: "unreadable" }, host.lang, isVideoFile(sc.map?.file ?? "")) }));
     if (!analyse) {
       // The name and the size alone (pure, cheap); the edges for the live
       // count in the worker, with no analysis.
