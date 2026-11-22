@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Lighter at the table:** a player's window no longer asks the server every two seconds what she hears of the scene's sound sources; it asks when the board changes (her token moved, the game master's edit), at most once a second, and otherwise every ten seconds.
 - **Focus mode's keys work on a board:** **Ctrl+Shift+F** (**⌘⇧F** on a Mac) with a board in front now turns focus mode on or off, instead of jumping to the board's search.
 - **Drawing's panel stays in Drawing:** the panel of a selected shape's properties (opacity, layers, actions) no longer stays open over the board after switching from **Drawing** to **Tokens** or another mode.
 - **A player's eraser says whose stroke it is not:** a table player erasing the game master's stroke (or another's) that the table refuses now reads **That stroke is not yours.** in the status line, instead of the table's generic refusal.

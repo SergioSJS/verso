@@ -34,6 +34,7 @@ import { readerSends, readerSendsArea } from "./board/annotations";
 import { isArea } from "./board/area";
 import type { Box } from "./board/scene";
 import { answerOf, type MoveAnswer } from "./board/tokenMove";
+import { BOARD_ROOM_CHANGED } from "./table/sound/hearPace";
 
 /** The origin of this window's own changes to the room's document. */
 const LOCAL = "board";
@@ -129,6 +130,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     });
     this.doc.on("update", (_u: Uint8Array, origin: unknown) => {
       if (origin !== REMOTE && origin !== LOCAL) return;
+      // What a player hears of the scene's sources may have changed
+      // (table/sound/hearPace.ts): her window asks, paced, never on a timer alone.
+      if (typeof dispatchEvent === "function") dispatchEvent(new Event(BOARD_ROOM_CHANGED));
       this.changed?.();
       this.canvasSoon();
     });

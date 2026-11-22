@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Mais leve na mesa:** a janela da jogadora não pergunta mais ao servidor a cada dois segundos o que ela ouve das fontes de som da cena; pergunta quando o board muda (o token dela se moveu, uma edição do mestre), no máximo uma vez por segundo, e fora isso a cada dez segundos.
 - **As teclas do modo foco funcionam no board:** **Ctrl+Shift+F** (**⌘⇧F** no Mac) com um board na frente agora liga ou desliga o modo foco, em vez de pular para a busca do board.
 - **O painel do Desenho fica no Desenho:** o painel de propriedades da forma selecionada (opacidade, camadas, ações) não fica mais aberto sobre o board depois de trocar de **Desenho** para **Tokens** ou outro modo.
 - **A borracha da jogadora diz que o traço não é dela:** uma jogadora da mesa que apaga um traço do mestre (ou de outra pessoa) e tem isso recusado pela mesa agora lê **Esse traço não é seu.** na linha de status, em vez da recusa genérica da mesa.

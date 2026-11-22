@@ -46,8 +46,7 @@ import { fail } from "../../errors";
 import { LANG } from "../../strings";
 import { soundStrings } from "../../board/soundStrings";
 
-/** How often a player's window asks what she hears of the sources. */
-export const HEAR_EVERY_MS = 2000;
+import { BOARD_ROOM_CHANGED, HEAR_EVERY_MS, hearDue, hearWait } from "./hearPace";
 
 type At = { board: string; scene: string };
 const keyOf = (a: At): string => `${a.board}\u0000${a.scene}`;
@@ -384,6 +383,18 @@ function loopsFor(list: readonly { path: string; gain: number }[]): void {
 
 /** A player's window: what she hears of her scene's sources, asked of the server. */
 let asking = false;
+/** When this window last asked; a change of the board waiting for its ask. */
+let lastAsk = 0;
+let hearSoon: number | undefined;
+/** The board changed (her token, the game master's edit): asked soon, at
+ *  most once a second (hearPace.ts). */
+function boardChanged(): void {
+  if (hearSoon !== undefined || !table || table.controls || !here()) return;
+  hearSoon = window.setTimeout(() => {
+    hearSoon = undefined;
+    void askHeard();
+  }, hearWait(Date.now(), lastAsk));
+}
 async function askHeard(): Promise<void> {
   const h = here();
   if (worksOut) return;
@@ -397,6 +408,7 @@ async function askHeard(): Promise<void> {
     return;
   }
   asking = true;
+  lastAsk = Date.now();
   const r = await commands.tableHear(h.board, h.scene, table.table).catch((): null => null);
   asking = false;
   const now = here();
@@ -422,7 +434,9 @@ export function installAmbience(): void {
   onSound(() => changed());
   addEventListener("verso:features-changed", () => changed());
   setInterval(watchEnds, 1000);
-  setInterval(() => void askHeard(), HEAR_EVERY_MS);
+  // Asked when the board changes, and otherwise seldom (hearPace.ts).
+  addEventListener(BOARD_ROOM_CHANGED, boardChanged);
+  setInterval(() => void (hearDue(Date.now(), lastAsk) && askHeard()), HEAR_EVERY_MS / 2);
   document.addEventListener("visibilitychange", () => void (document.hidden || askHeard()));
   for (const t of ["pointerdown", "keydown", "touchend"]) {
     document.addEventListener(
