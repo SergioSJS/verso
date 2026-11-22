@@ -59,7 +59,8 @@ import { type FogExtra, type FogPlay, type Fog_, useFog } from "./useFog";
 import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
 import { visionStrings } from "./visionStrings";
-import { FogMapTiles, placeOf, useFogMaps } from "./fogMapView";
+import { FogMapTiles, fogMapPending, placeOf, useFogMaps } from "./fogMapView";
+import { rectOf, sceneNear } from "./play";
 import { fogStrings } from "./fogStrings";
 import { type Overlay, type View } from "./cards";
 import { type OverBox } from "./overlays";
@@ -561,8 +562,27 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   fogExtra.current = vision.extra;
   // A player's map under fog, as tiles (ADR 0121 item 9, T11b): drawn
   // beneath the cards, the fog's squares over them.
-  const fogScenes = useMemo(() => scenes.map((s) => ({ id: s.id, name: s.name, squares: fog.squares.get(s.id) ?? null, place: placeOf(s.box, s.scene.grid) })), [scenes, fog.squares]);
-  const fogMaps = useFogMaps(host, fogScenes, host.tokens?.master() === true);
+  const fogScenes = useMemo(() => scenes.map((s) => ({ id: s.id, name: s.name, squares: fog.squares.get(s.id) ?? null, place: placeOf(s.box, s.scene.grid), cardless: s.scene.map !== null && s.map?.id !== s.scene.map })), [scenes, fog.squares]);
+  // The scene the view is on (as the chip names it): a player's map is
+  // asked again when she picks or lands on another (N2 of the real-app
+  // retest of 2026-11-22: her map stayed white after a change by the chip).
+  const [looking, setLooking] = useState<string | null>(null);
+  const lookScenes = useRef(scenes);
+  lookScenes.current = scenes;
+  useEffect(
+    () =>
+      watch((v) => {
+        if (v.width <= 0 || v.zoom <= 0) return;
+        const near = sceneNear(
+          lookScenes.current.map((s) => ({ id: s.id, name: s.name, box: s.box, grid: null, map: null })),
+          rectOf(v, v.width, v.height),
+        );
+        setLooking(near?.id ?? null);
+      }),
+    [watch],
+  );
+  const fogMaster = host.tokens?.master() === true;
+  const fogMaps = useFogMaps(host, fogScenes, fogMaster, looking);
   // Her own drawing on a fogged map is drawn again over its tiles, as over
   // a card (the tiles lie above Excalidraw's canvas): the boxes told to the
   // overlays, which are asked again when a map comes or goes.
@@ -604,7 +624,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
               // own address, never its path (B1 of 2026-11-21).
               <VideoCard file={m.video ?? ""} host={host} name={fsx.mapOf(sc.name)} unreadable={ambienceStrings(host.lang).videoUnreadable} />
             ) : (
-              <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} loading={fsx.loading} />
+              <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} loading={fsx.loading} looked={looking === sc.id} />
             )}
             {over.has(`fog:${sc.id}`) && <MapOver over={over.get(`fog:${sc.id}`)!} map={m} z={z} />}
           </div>
@@ -861,6 +881,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             {fogMaps.get(s.id)?.state === "missing" && (
               <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
                 {fogStrings(host.lang).waiting}
+              </div>
+            )}
+            {!fogMaster && host.fogTiles && fogMapPending(fogMaps.get(s.id), fogScenes.find((f) => f.id === s.id) ?? { id: s.id, name: s.name, squares: null }) && (
+              <div className="board-fog-wait" role="status" data-testid="board-fog-map-pending">
+                {fogStrings(host.lang).loading}
               </div>
             )}
             {s.drift !== "ok" &&

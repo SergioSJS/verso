@@ -15,7 +15,7 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, tileCovered, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, tileCovered, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
@@ -34,6 +34,11 @@ export type FogScene = {
    *  moved or resized the map card and the scene followed it
    *  (sceneFollow.ts), so the map's box the server tells has moved. */
   place?: string | undefined;
+  /** The scene names a map card that is not on this window's board (the
+   *  server serves it as tiles): a map answered "whole" (the card as it
+   *  is) then cannot be drawn, the server a moment behind, and is asked
+   *  again (N2 of the real-app retest of 2026-11-22). */
+  cardless?: boolean | undefined;
 };
 
 /** A scene's place, for {@link FogScene}'s `place`: its box and its grid's
@@ -53,14 +58,30 @@ export function fogMapUnknown(m: FogMap | undefined): boolean {
   return m === UNKNOWN;
 }
 
+/** Whether a scene's map, as answered, leaves her board blank: served
+ *  "whole" (the card as it is) though the card is not on her board — the
+ *  server a moment behind (N2 of the real-app retest of 2026-11-22). */
+export function fogMapBehind(m: FogMap | undefined, s: FogScene): boolean {
+  return s.cardless === true && m?.state === "whole";
+}
+
+/** Whether a scene's map is still to come for this player, said with the
+ *  loading words, never blank paper: its card is not on her board and its
+ *  map is not answered yet, could not be asked, or was answered behind. */
+export function fogMapPending(m: FogMap | undefined, s: FogScene): boolean {
+  return s.cardless === true && (m === undefined || m === UNKNOWN || m.state === "whole");
+}
+
 /** How each scene's map stands for this player: asked once a scene is
- *  seen, again when its fog comes or goes, every few seconds while its
- *  tiles are missing (the game master's window is making them), and every
- *  little while when the server refused or could not be reached. */
-export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master: boolean): ReadonlyMap<string, FogMap> {
+ *  seen, again when its fog comes or goes, again when she looks at another
+ *  scene (`looking`: picked on the chip, landed on), every few seconds
+ *  while its tiles are missing (the game master's window is making them)
+ *  or it was answered behind (`fogMapBehind`), and every little while when
+ *  the server refused or could not be reached. */
+export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master: boolean, looking: string | null = null): ReadonlyMap<string, FogMap> {
   const [maps, setMaps] = useState<ReadonlyMap<string, FogMap>>(new Map());
   const ft = host.fogTiles;
-  const key = scenes.map((s) => `${s.id}:${s.squares ? "f" : "-"}:${s.place ?? ""}`).join("|");
+  const key = `${looking ?? ""}#` + scenes.map((s) => `${s.id}:${s.squares ? "f" : "-"}:${s.place ?? ""}:${s.cardless ? "c" : ""}`).join("|");
   useEffect(() => {
     if (!ft || master || scenes.length === 0) {
       setMaps(new Map());
@@ -90,7 +111,7 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
           try {
             const m = await ft.map(s.id);
             took(s.id, m);
-            missing ||= m.state === "missing";
+            missing ||= m.state === "missing" || fogMapBehind(m, s);
           } catch {
             // Refused or unreachable: no tiles, the scene drawn as served, and
             // said as not loaded, never as having no map.
@@ -109,8 +130,8 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
       gone = true;
       window.clearTimeout(timer);
     };
-    // The scenes' ids, whether each has fog and where each lies say when to
-    // ask again.
+    // The scenes' ids, whether each has fog, where each lies, whether its
+    // card is on the board and the scene looked at say when to ask again.
   }, [ft, master, key]);
   return maps;
 }
@@ -123,7 +144,7 @@ const TILES_WAIT_MOST = 20000;
 /** The tiles of one scene's map the view wants, drawn in a box the caller
  *  places over the fitted picture (`map.x`, `map.y`, `map.w`, `map.h` on the
  *  board): the coarsest level whole beneath, the zoom's level over it. */
-export function FogMapTiles({ host, map, scene, view, scale, label, loading, onReady }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string; loading?: string | undefined; onReady?: ((ready: boolean) => void) | undefined }): JSX.Element | null {
+export function FogMapTiles({ host, map, scene, view, scale, label, loading, onReady, looked = false }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string; loading?: string | undefined; onReady?: ((ready: boolean) => void) | undefined; looked?: boolean | undefined }): JSX.Element | null {
   const ft = host.fogTiles;
   // A tick asks again what is due: a tile answered "later" (the server's
   // pace), missed, or whose call failed. It re-runs the asking below, which
@@ -143,6 +164,14 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
     };
   }, []);
   const board = ft?.board ?? "";
+  // The scene looked at anew (picked on the chip, landed on): what it still
+  // lacks is asked at once, not after the wait it grew out of view (N2 of
+  // the real-app retest of 2026-11-22).
+  useEffect(() => {
+    if (!looked) return;
+    freshScene(board, scene.id);
+    setTick((n) => n + 1);
+  }, [looked, board, scene.id]);
   // Beneath, the coarsest level whose tiles are laid out no larger than
   // LAID_OUT_MAX (the whole picture while it is): the web view painted a
   // tile laid out at a map's whole size wrong at a high zoom (pictureCut.ts).

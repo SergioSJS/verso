@@ -137,3 +137,53 @@ test("a player's revealed video map fills its slot on the board", async ({ app, 
   expect(got.height, `the card is as high as its slot (${got.height} of ${slot.height})`).toBeGreaterThan(slot.height - 1);
   expect(got.width).toBeGreaterThan(slot.width - 1);
 });
+
+// The real-app retest of 2026-11-22, N2: a player picked another scene on
+// the chip and its map stayed white — its map had been answered while the
+// server was a moment behind ("whole": the card as it is, yet the card was
+// not on her board) and was never asked again, so no tile was asked. Now a
+// scene picked is asked again at once, a map answered "whole" with no card
+// on her board is asked again by itself, and meanwhile she reads
+// "Carregando o mapa…", never blank paper.
+test("a scene picked on a player's chip asks its map again, with the loading words until it comes", async ({ app, page }, info) => {
+  test.skip(/tablet/.test(info.project.name), "a computer's and a phone's");
+  await app.open("?vault=empty&table=player");
+  await page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+    const h = window.__harness.core.handlers;
+    window.__mapAsked = { um: 0, dois: 0 };
+    window.__ready2 = false;
+    const ready = { state: "ready", width: 256, height: 256, levels: 1, tile: 256, x: 0, y: 0, w: 600, h: 400, picture: "zz1", video: "" };
+    h["table_fog_map"] = (a) => {
+      window.__mapAsked[a.scene] = (window.__mapAsked[a.scene] ?? 0) + 1;
+      if (a.scene === "dois") return window.__ready2 ? { ...ready, x: 3000, picture: "zz2" } : { ...ready, state: "whole", picture: "" };
+      return ready;
+    };
+    const webp = "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+    h["table_fog_tiles_get"] = (a) => a.tiles.map((t) => ({ ...t, data: webp, later: false }));
+  });
+  // Neither map card is on her board: the server serves the maps as tiles.
+  const um = { id: "um", type: "group", label: "Cripta", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID, map: "m1" } } };
+  const dois = { id: "dois", type: "group", label: "Torre", x: 3000, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID, map: "m2" } } };
+  await app.writeOutside(PATH, JSON.stringify({ nodes: [um, dois], edges: [] }, null, "\t"));
+  await app.folderChanged([PATH], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  await expect(page.locator('[data-testid="board-fog-map"][data-scene="um"] img.map-tile')).toHaveCount(1, { timeout: 10000 });
+  const before = await page.evaluate(() => window.__mapAsked.dois);
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-dois").click();
+  // Asked again at once, the scene picked.
+  await expect.poll(() => page.evaluate(() => window.__mapAsked.dois), { timeout: 3000 }).toBeGreaterThan(before);
+  const pending = page.locator('.board-scene-badge[data-scene="dois"] [data-testid="board-fog-map-pending"]');
+  await expect(pending).toBeVisible();
+  await expect(pending).toHaveText("Carregando o mapa…");
+  // The server catches up: the map comes by itself, no reload, no pan.
+  await page.evaluate(() => (window.__ready2 = true));
+  await expect(page.locator('[data-testid="board-fog-map"][data-scene="dois"] img.map-tile')).toHaveCount(1, { timeout: 10000 });
+  await expect(pending).toHaveCount(0);
+});

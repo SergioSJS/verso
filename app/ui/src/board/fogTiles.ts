@@ -223,6 +223,17 @@ export function servedTile(key: string): void {
   paced.delete(key);
 }
 
+/** A scene looked at anew (picked on the chip, landed on): its tiles'
+ *  waits forgotten, so what it still lacks is asked at once, not after the
+ *  wait a scene out of view had grown to (N2 of the real-app retest of
+ *  2026-11-22: a player's map stayed white after a change of scene). The
+ *  tiles kept stay. */
+export function freshScene(board: string, scene: string): void {
+  const mark = `|${board}|${scene}|`;
+  for (const k of [...missed.keys()]) if (k.includes(mark)) missed.delete(k);
+  for (const k of [...paced.keys()]) if (k.includes(mark)) paced.delete(k);
+}
+
 /** Every tile kept, dropped: at sign-out, so the next account on a shared
  *  device finds none; the pictures held for a moment too (`pictureBlob`). */
 export function dropFogTiles(): void {

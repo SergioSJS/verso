@@ -149,6 +149,20 @@ describe("a tile the server did not serve though it is open here (I2 of 2026-11-
     t.dropFogTiles();
     assert.equal(t.tileWait(key, 0), 0, "dropped at sign-out");
   });
+  test("a scene looked at anew asks its tiles at once (N2 of 2026-11-22)", () => {
+    t.dropFogTiles();
+    const mine = t.tileKey(map(), "b.canvas", "s2", { level: 0, x: 0, y: 0 }, "clear");
+    const other = t.tileKey(map(), "b.canvas", "s1", { level: 0, x: 0, y: 0 }, "clear");
+    const elsewhere = t.tileKey(map(), "c.canvas", "s2", { level: 0, x: 0, y: 0 }, "clear");
+    for (let i = 0; i < 6; i++) for (const k of [mine, other, elsewhere]) t.missTile(k, 0);
+    t.laterTile(mine, 0);
+    assert.equal(t.tileWait(mine, 0), t.MISS_WAIT_MOST);
+    t.freshScene("b.canvas", "s2");
+    assert.equal(t.tileWait(mine, 0), 0, "the scene's own: now");
+    assert.equal(t.wasMissed(mine), false);
+    assert.equal(t.tileWait(other, 0), t.MISS_WAIT_MOST, "another scene keeps its wait");
+    assert.equal(t.tileWait(elsewhere, 0), t.MISS_WAIT_MOST, "another board's keeps its wait");
+  });
   test("the words while the tiles come, in both languages", () => {
     assert.equal(words.fogStrings("pt-BR").loading, "Carregando o mapa…");
     assert.equal(words.fogStrings("en").loading, "Loading the map…");
