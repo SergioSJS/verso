@@ -251,6 +251,41 @@ test("Tokens mode: a click selects, the right button opens its buttons, a drag s
   expect(await page.evaluate(() => window.__VERSO_TEST__.board.getAppState().selectionElement)).toBeNull();
 });
 
+test("Tokens mode: two pans in a row on a busy window add up, and the view is drawn when the button is let go", async ({ app, page }) => {
+  await furnish(app);
+  const spot = await floor(app);
+  // A slow window, made exact: every event of both drags in one task, so
+  // nothing is drawn between them. A pan's view is Excalidraw's state only
+  // once React renders it, and React renders a pointer move's update in a
+  // later task: a second press read the view from before the first drag
+  // and put it back (-60 for -120; the battery of 2026-11-22 read a pan
+  // back at its second move of six).
+  const r = await page.evaluate(([x, y]) => {
+    const api = window.__VERSO_TEST__.board;
+    const layer = document.querySelector(".board-tokens-mode");
+    const view = () => ({ x: api.getAppState().scrollX, y: api.getAppState().scrollY, z: api.getAppState().zoom.value });
+    const ev = (type, cx, cy, buttons) =>
+      layer.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons, clientX: cx, clientY: cy }));
+    const before = view();
+    const moved = () => {
+      const v = view();
+      return [Math.round((v.x - before.x) * before.z), Math.round((v.y - before.y) * before.z)];
+    };
+    const out = [];
+    for (let k = 0; k < 2; k++) {
+      ev("pointerdown", x, y, 1);
+      for (let i = 1; i <= 6; i++) ev("pointermove", x - 10 * i, y - (40 / 6) * i, 1);
+      ev("pointerup", x - 60, y - 40, 0);
+      out.push(moved());
+    }
+    return out;
+  }, [spot.x, spot.y]);
+  expect(r).toEqual([
+    [-60, -40],
+    [-120, -80],
+  ]);
+});
+
 test("a ping: a press held still on the map, or K, shows a ring and the name for about two seconds", async ({ app, page }, info) => {
   await furnish(app);
   const spot = await floor(app);
