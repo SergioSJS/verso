@@ -52,10 +52,13 @@ pub const ROLLS_KEPT: usize = 20;
 #[path = "collab_dice.rs"]
 mod rolls;
 pub use rolls::{Opts as RollOpts, oracle, roll};
+#[path = "collab_leave.rs"]
+mod leaving;
 #[path = "collab_players.rs"]
 pub(crate) mod players;
 #[path = "collab_readers.rs"]
 pub(crate) mod readers;
+pub use leaving::{gone, gone_now, holds, leave};
 #[path = "collab_restore.rs"]
 pub(crate) mod restore;
 pub use restore::{
@@ -444,9 +447,17 @@ pub fn join(
     path: &str,
     user: &str,
 ) -> Result<CollabJoin, ContractError> {
-    match join_room(server, (client, reader), key, path, user) {
+    let joined = match join_room(server, (client, reader), key, path, user) {
         Err(e) if e.message == BROKEN => {
             reload(server, key, path, "its state could not be made");
+            join_room(server, (client, reader), key, path, user)
+        }
+        joined => joined,
+    };
+    // Put in a room its last window closed meanwhile (`leaving::holds`):
+    // into the room the server holds now.
+    match joined {
+        Ok(j) if !j.read_only && !leaving::holds(server, client, key, path) => {
             join_room(server, (client, reader), key, path, user)
         }
         joined => joined,
@@ -1044,25 +1055,6 @@ pub fn write(server: &Server, room: &Arc<Mutex<Room>>) -> Result<String, Contrac
     }
 }
 
-/// `client` leaves; the last one out writes what is left and closes the
-/// room. A room whose write fails — the file changed on disk, the disk
-/// refused — is kept, with what was typed, for whoever opens the note
-/// next to see the difference and choose (ADR 0073 item 7): never dropped.
-pub fn leave(server: &Server, client: &str, key: &str, path: &str) {
-    let Some(room) = server.rooms.get(key, path) else {
-        return;
-    };
-    let empty = {
-        let mut r = lock(&room);
-        r.clients.remove(client);
-        r.readers.forget(client);
-        r.clients.is_empty()
-    };
-    if empty && settled(server, &room) {
-        lock(&server.rooms.map).remove(&(key.to_owned(), path.to_owned()));
-    }
-}
-
 /// A board whose edits no window has made into a file yet.
 fn not_drawn() -> ContractError {
     ContractError {
@@ -1091,90 +1083,6 @@ fn settled(server: &Server, room: &Arc<Mutex<Room>>) -> bool {
                 e.message
             ));
             false
-        }
-    }
-}
-
-/// A window's connection dropped: out of every room. A room left empty is
-/// written now and kept a while for the window to come back (GRACE).
-pub fn gone(server: &Arc<Server>, client: &str) {
-    let rooms: Vec<Arc<Mutex<Room>>> = lock(&server.rooms.map)
-        .values()
-        .filter(|r| lock(r).clients.contains(client))
-        .map(Arc::clone)
-        .collect();
-    for room in rooms {
-        let empty = {
-            let mut r = lock(&room);
-            r.clients.remove(client);
-            r.readers.forget(client);
-            r.clients.is_empty()
-        };
-        if !empty {
-            continue;
-        }
-        // Written now, while the folder is still open; a room that could
-        // not be is kept past the grace, for the next window on the note.
-        if !settled(server, &room) {
-            continue;
-        }
-        let (key, path, epoch) = {
-            let r = lock(&room);
-            (r.key.clone(), r.path.clone(), r.epoch.clone())
-        };
-        let server = Arc::clone(server);
-        if let Some(rt) = server.runtime.get().cloned() {
-            rt.spawn(async move {
-                tokio::time::sleep(GRACE).await;
-                let mut map = lock(&server.rooms.map);
-                let place = (key, path);
-                let still_empty = map.get(&place).is_some_and(|r| {
-                    let r = lock(r);
-                    r.clients.is_empty() && r.epoch == epoch
-                });
-                // Nothing was typed since it was written: no window was in
-                // it. Closed only when that write held.
-                let clean = map.get(&place).is_some_and(|r| {
-                    let r = lock(r);
-                    !r.conflict && !r.waiting()
-                });
-                if still_empty && clean {
-                    map.remove(&place);
-                }
-            });
-        }
-    }
-}
-
-/// A window that may no longer see its folder — its share revoked, its
-/// role gone (ADR 0081 item 8): out of every room at once, so that nothing
-/// typed there reaches it any more. A room left empty is written and
-/// closed.
-pub fn gone_now(server: &Server, client: &str) {
-    let rooms: Vec<Arc<Mutex<Room>>> = lock(&server.rooms.map)
-        .values()
-        .filter(|r| lock(r).clients.contains(client))
-        .map(Arc::clone)
-        .collect();
-    for room in rooms {
-        let empty = {
-            let mut r = lock(&room);
-            r.clients.remove(client);
-            r.readers.forget(client);
-            r.clients.is_empty()
-        };
-        if empty && settled(server, &room) {
-            let place = {
-                let r = lock(&room);
-                (r.key.clone(), r.path.clone())
-            };
-            let mut map = lock(&server.rooms.map);
-            if map
-                .get(&place)
-                .is_some_and(|r| Arc::ptr_eq(r, &room) && lock(r).clients.is_empty())
-            {
-                map.remove(&place);
-            }
         }
     }
 }

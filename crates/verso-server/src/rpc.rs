@@ -271,9 +271,9 @@ async fn run(
     let account = who.account.id.clone();
     let who = Arc::new(who);
     let mut log_budget = (std::time::Instant::now(), 0_u32);
-    // The last room update of this connection still being taken: the next
-    // waits for it (`collab_update` in order, below).
-    let mut last_update: Option<tokio::sync::oneshot::Receiver<()>> = None;
+    // The room commands of this connection still being taken: the next
+    // waits for them (`collab_order.rs`).
+    let mut order = crate::collab_order::Order::default();
     let requests = Arc::new(Semaphore::new(REQUESTS));
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING_EVERY, PING_EVERY);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -423,26 +423,16 @@ async fn run(
                 } else {
                     server.fair.command(&who.account.id, &request.cmd)
                 };
-                // A window's room updates are taken in the order it sent
-                // them (ADR 0083 item 14): each waits for the one before
-                // to be taken, so the room never holds one aside for an
-                // earlier one still on its way. The connection's other
-                // commands stay side by side.
-                let in_order = (request.cmd == "collab_update").then(|| {
-                    let (done, taken) = tokio::sync::oneshot::channel::<()>();
-                    (last_update.replace(taken), done)
-                });
+                // A window's room updates, and its leave and join of a
+                // room, are taken in the order it sent them (ADR 0083 item
+                // 14, `collab_order.rs`). Its other commands stay side by side.
+                let in_order = order.turn(&request.cmd, &request.args);
                 tokio::spawn(async move {
                     if !turn.is_zero() {
                         tokio::time::sleep(turn).await;
                     }
                     let done = match in_order {
-                        Some((before, done)) => {
-                            if let Some(before) = before {
-                                let _ = before.await;
-                            }
-                            Some(done)
-                        }
+                        Some(turn) => Some(turn.wait().await),
                         None => None,
                     };
                     let id = request.id;
