@@ -111,4 +111,15 @@ test("in Tokens mode the empty board's right click offers Colar and Marcar ponto
   await page.getByTestId("board-empty-menu-paste").click();
   await expect.poll(count).toBe(1);
   await expect.poll(() => page.evaluate(() => Object.values(window.__VERSO_TEST__.board.getAppState().selectedElementIds).filter(Boolean).length)).toBe(0);
+  // Fable 2026-11-22 ui M9: near the board's corner the menu stays whole
+  // inside it; Tab out of it closes it.
+  const layer = await page.getByTestId("board-tokens-mode").boundingBox();
+  await page.mouse.click(layer.x + layer.width - 3, layer.y + layer.height - 3, { button: "right" });
+  await expect(menu).toBeVisible();
+  const m = await menu.boundingBox();
+  expect(m.x + m.width).toBeLessThanOrEqual(layer.x + layer.width + 1);
+  expect(m.y + m.height).toBeLessThanOrEqual(layer.y + layer.height + 1);
+  await menu.locator("button").last().focus();
+  await page.keyboard.press("Tab");
+  await expect(menu).toHaveCount(0);
 });

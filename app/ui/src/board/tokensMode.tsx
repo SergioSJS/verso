@@ -30,7 +30,7 @@
 
 import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useRef, useState } from "react";
+import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type El, nodeData } from "./model";
 import { elementsStamp } from "./lightCache";
 import { type PlayScene, pressHeld } from "./play";
@@ -120,6 +120,17 @@ export function TokensMode(p: Props): JSX.Element {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: readonly EmptyItem[] } | null>(null);
   const menuBox = useRef<HTMLDivElement>(null);
+  // Kept whole inside the board: a right click near its right or bottom
+  // edge drew it partly outside (Fable 2026-11-22 ui M9).
+  useLayoutEffect(() => {
+    const box = menuBox.current;
+    const r = root.current?.getBoundingClientRect();
+    if (!menu || !box || !r) return;
+    const m = box.getBoundingClientRect();
+    const fit = (at: number, size: number, room: number): number => Math.max(4, Math.min(at, room - size - 4));
+    box.style.left = `${fit(menu.x, m.width, r.width)}px`;
+    box.style.top = `${fit(menu.y, m.height, r.height)}px`;
+  }, [menu]);
   useEffect(() => {
     if (!menu) return;
     menuBox.current?.querySelector<HTMLElement>("button")?.focus();
@@ -454,6 +465,10 @@ export function TokensMode(p: Props): JSX.Element {
           data-testid="board-empty-menu"
           style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
           onPointerDown={(e) => e.stopPropagation()}
+          // Tab out of it closes it, as a press outside does (M9).
+          onBlur={(e) => {
+            if (e.relatedTarget instanceof Node && !menuBox.current?.contains(e.relatedTarget)) setMenu(null);
+          }}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === "Escape") {
