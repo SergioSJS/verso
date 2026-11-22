@@ -46,7 +46,7 @@ import { renderSticker } from "../labels";
 import { served } from "../secret/blocks";
 import { audioCard, audioImages, audioTarget, placeAudio } from "../audio/embed";
 import { imageUrl, noteImages } from "../images";
-import { runHotkey } from "../keys";
+import { comboOf, runHotkey } from "../keys";
 import { Pane } from "../layout/pane";
 import { wireDice } from "../dice/card";
 import { wireRollBlocks } from "../rollblock/wire";
@@ -170,6 +170,16 @@ export class BoardLeaf extends TextLeaf {
     // the bar, then Board | Texto and who is here (board/tableLayer.tsx).
     this.el.querySelector(".leaf-head")?.append(this.headBar, this.boardModes, this.access.el);
     this.host.before(this.boardHost);
+    // Excalidraw opens its search on ⌘F with Shift too: the window's ⌘⇧F
+    // (focus mode, or whatever the person bound to it) never ran on a
+    // board (the real-app retest of 2026-11-22). Heard before Excalidraw.
+    this.boardHost.addEventListener(
+      "keydown",
+      (e) => {
+        if (/^Mod-Shift-f$/i.test(comboOf(e)) && runHotkey(e)) e.stopPropagation();
+      },
+      true,
+    );
     this.paintFace();
   }
   override async load(path: string, force = false, retry = false): Promise<void> {

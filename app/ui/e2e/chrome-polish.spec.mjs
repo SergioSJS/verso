@@ -267,3 +267,18 @@ test("split view at 1440: each pane's one tab puts its tools in its own row; the
   expect(on).toBe(true);
   await page.keyboard.press("Escape");
 });
+
+// The real-app retest of 2026-11-22: on a board, Ctrl+Shift+F opened the
+// board's search (Excalidraw takes ⌘F with Shift too) instead of focus mode.
+test("on a board, focus mode's keys are focus mode, not the board's search", async ({ app, page }, info) => {
+  test.skip(!desktop(info), "a computer's window");
+  await furnish(app);
+  // The keys on the board itself, as after a click on it.
+  await page.locator(".board-tokens-mode").first().focus();
+  await app.key("Mod+Shift+f");
+  await expect(page.locator(".status-bar")).toBeHidden();
+  // The board's search field did not take the keys.
+  expect(await page.evaluate(() => document.activeElement instanceof HTMLInputElement)).toBe(false);
+  await page.locator(".focus-exit").click();
+  await expect(page.locator(".status-bar")).toBeVisible();
+});

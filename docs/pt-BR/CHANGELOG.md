@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **As teclas do modo foco funcionam no board:** **Ctrl+Shift+F** (**⌘⇧F** no Mac) com um board na frente agora liga ou desliga o modo foco, em vez de pular para a busca do board.
 - **O painel do Desenho fica no Desenho:** o painel de propriedades da forma selecionada (opacidade, camadas, ações) não fica mais aberto sobre o board depois de trocar de **Desenho** para **Tokens** ou outro modo.
 - **A borracha da jogadora diz que o traço não é dela:** uma jogadora da mesa que apaga um traço do mestre (ou de outra pessoa) e tem isso recusado pela mesa agora lê **Esse traço não é seu.** na linha de status, em vez da recusa genérica da mesa.
 - **Corrigido: renomear um board aberto não pisca mais um erro** (o novo teste no app real de 2026-11-22): num servidor, renomear o board aberto piscava *Erro: Arquivo não encontrado* enquanto a aba seguia o nome novo. Agora a aba espera a renomeação e não diz nada de errado.
