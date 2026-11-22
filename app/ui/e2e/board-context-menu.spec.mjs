@@ -114,7 +114,17 @@ test("in Tokens mode the empty board's right click offers Colar and Marcar ponto
   // Fable 2026-11-22 ui M9: near the board's corner the menu stays whole
   // inside it; Tab out of it closes it.
   const layer = await page.getByTestId("board-tokens-mode").boundingBox();
-  await page.mouse.click(layer.x + layer.width - 3, layer.y + layer.height - 3, { button: "right" });
+  // The point nearest the layer's bottom-right corner where nothing lies
+  // over it (the rail, the zoom, the line of what to do).
+  const corner = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="board-tokens-mode"]');
+    const r = el.getBoundingClientRect();
+    for (let d = 3; d < 200; d += 4) for (let e = 3; e <= d; e += 4) for (const [x, y] of [[r.right - d, r.bottom - e], [r.right - e, r.bottom - d]]) if (document.elementFromPoint(x, y) === el) return { x, y };
+    return null;
+  });
+  expect(corner).not.toBeNull();
+  expect(layer.x + layer.width - corner.x).toBeLessThan(150);
+  await page.mouse.click(corner.x, corner.y, { button: "right" });
   await expect(menu).toBeVisible();
   const m = await menu.boundingBox();
   expect(m.x + m.width).toBeLessThanOrEqual(layer.x + layer.width + 1);
