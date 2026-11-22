@@ -4,8 +4,9 @@
 
 // Where the tools' column stands to be one tab with the chosen mode's button
 // (railTab.ts; the maintainer, 2026-11-22): level with the rail while it
-// reaches past the button, moved down when the button lies lower; on a
-// phone the row on the bar, centred unless the button lies beyond it.
+// reaches past the button, moved down when the button lies lower, level
+// with the rail's foot under its last button; on a phone the row on the
+// bar, centred unless the button lies beyond it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
@@ -21,16 +22,36 @@ const board = box(0, 0, 1000, 800);
 
 test("the column stays level with the rail while it reaches past the chosen button", () => {
   // The first button, a column of two tools and its head (96 px).
-  assert.deepEqual(tabPlace(false, rail, button(0), box(921, 70, 37, 96), board), { tab: "top", shift: 0 });
-  assert.deepEqual(tabPlace(false, rail, button(1), box(921, 70, 37, 96), board), { tab: "top", shift: 0 });
+  // The first button: the tab at the rail's head.
+  assert.deepEqual(tabPlace(false, rail, button(0), box(921, 70, 37, 96), board), { tab: "top", shift: 0, foot: false, end: "head" });
+  assert.deepEqual(tabPlace(false, rail, button(1), box(921, 70, 37, 96), board), { tab: "top", shift: 0, foot: false, end: null });
 });
 
 test("the column moves down to reach past a lower button, by the joins' curve", () => {
-  const p = tabPlace(false, rail, button(8), box(921, 70, 37, 96), board);
+  const p = tabPlace(false, rail, button(7), box(921, 70, 37, 96), board);
   assert.equal(p.tab, "mid");
+  assert.equal(p.foot, false);
+  assert.equal(p.end, null);
   // Its new bottom lies past the button's by the curve and a little more.
-  assert.ok(70 + p.shift + 96 >= button(8).bottom + JOIN, JSON.stringify(p));
-  assert.ok(70 + p.shift + 96 <= button(8).bottom + JOIN + 5, JSON.stringify(p));
+  assert.ok(70 + p.shift + 96 >= button(7).bottom + JOIN, JSON.stringify(p));
+  assert.ok(70 + p.shift + 96 <= button(7).bottom + JOIN + 5, JSON.stringify(p));
+});
+
+test("under the last button the column stands level with the rail's foot, the tab at its end", () => {
+  // Som, the last (the maintainer, 2026-11-22: the tab ended in a step below the rail).
+  const p = tabPlace(false, rail, button(8), box(921, 70, 37, 96), board);
+  assert.deepEqual(p, { tab: "mid", shift: rail.bottom - rail.top - 96, foot: true, end: "foot" });
+  assert.equal(button(8).bottom + JOIN, rail.bottom);
+  // On a rail that goes on below it (a foot's button), the column only reaches past it.
+  const longer = { ...rail, bottom: rail.bottom + 40 };
+  const q = tabPlace(false, longer, button(8), box(921, 70, 37, 96), board);
+  assert.equal(q.foot, false);
+  assert.equal(q.end, null);
+  assert.ok(70 + q.shift + 96 >= button(8).bottom + JOIN, JSON.stringify(q));
+  // A column as tall as the rail: level with both ends.
+  assert.deepEqual(tabPlace(false, rail, button(8), box(921, 70, 37, rail.bottom - rail.top), board), { tab: "top", shift: 0, foot: true, end: "foot" });
+  // Taller than the rail: level with its top, no end below.
+  assert.deepEqual(tabPlace(false, rail, button(8), box(921, 70, 37, 400), board), { tab: "top", shift: 0, foot: false, end: null });
 });
 
 test("on a phone the row stands on the bar, centred while that reaches past the button", () => {

@@ -159,10 +159,16 @@
    the rail's edge (its 1 px border and 4 px padding) a strip of the wash
    with a curve above and below joins them — each curve a 1 px ring of the
    rail's own line, centred so it runs on from the rail's edge and the
-   button's. Level with the rail, the rail's top corner is squared so the
-   column's top edge runs on along the rail's. Tokens only. */
-.board-sub[data-tab="top"], .board-sub[data-tab="mid"] { top: calc(var(--rail-top, 4.4rem) + var(--sub-shift, 0px)); max-height: calc(100% - var(--rail-top, 4.4rem) - var(--sub-shift, 0px) - 4.5rem); background: var(--seal-wash); }
+   button's. Level with the rail's top or foot (`data-tab-foot`), the rail's
+   corner there is squared so the column's edge runs on along the rail's,
+   the column's own corner rounded as the rail's. The rail's shadow moved
+   right by its blur less its spread, so none of it falls on the column (a
+   dark seam down the wash at their meeting; the column may sit in a
+   layer under the rail's). Tokens only. */
+.board-sub[data-tab="top"], .board-sub[data-tab="mid"] { top: calc(var(--rail-top, 4.4rem) + var(--sub-shift, 0px)); max-height: calc(100% - var(--rail-top, 4.4rem) - var(--sub-shift, 0px) - 4.5rem); border-radius: 12px 0 0 12px; background: var(--seal-wash); }
 .board-root:has(.board-sub[data-tab="top"]) .board-rail:not(.is-phone) { border-top-left-radius: 0; }
+.board-root:has(.board-sub[data-tab-foot]) .board-rail:not(.is-phone) { border-bottom-left-radius: 0; }
+.board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) { box-shadow: 10px 8px 22px -12px oklch(0% 0 0 / .45); }
 .board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) .board-rail-btn.is-on { border-width: 1px 1px 1px 0; border-color: var(--hair); border-radius: 0 8px 8px 0; background: var(--seal-wash); }
 .board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::after { content: none; }
 .board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::before { content: ""; position: absolute; left: -5px; top: -5px; bottom: -5px; width: 5px; pointer-events: none;
@@ -170,9 +176,32 @@
     radial-gradient(circle at 100% 0, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) top / 5px 5px no-repeat,
     radial-gradient(circle at 100% 100%, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) bottom / 5px 5px no-repeat,
     linear-gradient(var(--seal-wash), var(--seal-wash)) 0 5px / 5px calc(100% - 10px) no-repeat; }
+/* The chosen button the rail's first or last (`data-tab-end`, the
+   maintainer, 2026-11-22: Som's tab ended in a step under the rail): the
+   tab meets the rail's edge. Behind the button (z-index -1: over the
+   rail's own background and line, under its buttons) the wash fills the
+   rail's padding round it out to the rail's line, drawn again on that end
+   and on the right with the rail's corner, and across the rail at the
+   button's other side; the strip's curve on that end gives way to the
+   wash, short of the line. Offsets from the button's padding box (its
+   1 px borders but the column's side). */
+.board-root:has(.board-sub[data-tab-end]) .board-rail:not(.is-phone) .board-rail-btn.is-on { border-radius: 0; }
+.board-root:has(.board-sub[data-tab-end]) .board-rail:not(.is-phone) .board-rail-btn.is-on::after { content: ""; position: absolute; z-index: -1; left: -5px; right: -6px; width: auto; box-sizing: border-box; border: 1px solid var(--hair); border-left: 0; background: var(--seal-wash); pointer-events: none; }
+.board-root:has(.board-sub[data-tab-end="head"]) .board-rail:not(.is-phone) .board-rail-btn.is-on { border-color: transparent transparent var(--hair); }
+.board-root:has(.board-sub[data-tab-end="head"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::after { top: -6px; bottom: -1px; border-radius: 0 12px 0 0; }
+.board-root:has(.board-sub[data-tab-end="head"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::before {
+  background:
+    radial-gradient(circle at 100% 100%, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) bottom / 5px 5px no-repeat,
+    linear-gradient(var(--seal-wash), var(--seal-wash)) 0 0 / 5px calc(100% - 5px) no-repeat; }
+.board-root:has(.board-sub[data-tab-end="foot"]) .board-rail:not(.is-phone) .board-rail-btn.is-on { border-color: var(--hair) transparent transparent; }
+.board-root:has(.board-sub[data-tab-end="foot"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::after { top: -1px; bottom: -6px; border-radius: 0 0 12px 0; }
+.board-root:has(.board-sub[data-tab-end="foot"]) .board-rail:not(.is-phone) .board-rail-btn.is-on::before {
+  background:
+    radial-gradient(circle at 100% 0, transparent 3.6px, var(--hair) 4.1px 4.9px, var(--seal-wash) 5.4px) top / 5px 5px no-repeat,
+    linear-gradient(var(--seal-wash), var(--seal-wash)) 0 5px / 5px calc(100% - 5px) no-repeat; }
 /* The phone, turned: the row stands on the bar, open at its foot; the chosen
    button open at its top, the curves at its two upper corners. */
-.excalidraw:has(> .board-rail.is-phone) .board-sub[data-tab="flat"] { left: var(--sub-left, 50%); bottom: var(--sub-bottom, 50px); transform: none; border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--seal-wash); box-shadow: 0 -6px 18px -12px oklch(0% 0 0 / .4); }
+.excalidraw:has(> .board-rail.is-phone) .board-sub[data-tab="flat"] { left: var(--sub-left, 50%); bottom: var(--sub-bottom, 50px); transform: none; min-width: calc(44px + 2 * 9px); justify-content: center; border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--seal-wash); box-shadow: 0 -6px 18px -12px oklch(0% 0 0 / .4); }
 .board-root:has(.board-sub[data-tab="flat"]) .board-rail.is-phone .board-rail-btn.is-on { border-width: 0 1px; border-color: var(--hair); border-radius: 0; background: var(--seal-wash); }
 .board-root:has(.board-sub[data-tab="flat"]) .board-rail.is-phone .board-rail-btn.is-on::before { content: ""; position: absolute; left: -5px; right: -5px; top: -1px; height: 5px; pointer-events: none;
   background:

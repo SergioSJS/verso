@@ -79,10 +79,12 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
   const footIn = foot !== undefined && bar.rest.includes("foot") ? undefined : foot;
   const footOut = foot !== undefined && bar.rest.includes("foot") ? foot : undefined;
   const more = bar.rest.length > 0;
-  // The focus follows the mode when it changes by a key or elsewhere.
+  // The focus follows the mode when it changes by a key or elsewhere: to
+  // the ⋯ when the mode is behind it (a phone's bar).
   useEffect(() => {
     const i = row.findIndex((m) => m.id === mode);
     if (i >= 0) setFocus(i);
+    else if (rest.some((m) => m.id === mode)) setFocus(row.length);
   }, [mode]);
   useEffect(() => {
     if (!menu) return;

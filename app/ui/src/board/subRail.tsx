@@ -95,7 +95,16 @@ export function SubRail({ label, icon, d, count, countTestId, lang, children }: 
     const place = (): void => {
       const on = rail.querySelector<HTMLElement>(".board-rail-btn.is-on");
       const inBox = (el.offsetParent as HTMLElement | null)?.getBoundingClientRect();
-      if (!on || !inBox) return void el.removeAttribute("data-tab");
+      // The column's bottom level with the rail's, and the chosen button at
+      // the rail's head or foot: css/rail.css squares and fills that end.
+      const mark = (name: string, value: string | null): void => {
+        if (value === null) el.removeAttribute(name);
+        else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+      };
+      if (!on || !inBox) {
+        for (const name of ["data-tab", "data-tab-foot", "data-tab-end"]) mark(name, null);
+        return;
+      }
       const flatNow = rail.classList.contains("is-phone");
       const shift = Number.parseFloat(el.style.getPropertyValue("--sub-shift")) || 0;
       const s = el.getBoundingClientRect();
@@ -105,12 +114,16 @@ export function SubRail({ label, icon, d, count, countTestId, lang, children }: 
         el.style.setProperty("--sub-left", `${p.left}px`);
         el.style.setProperty("--sub-bottom", `${p.bottom}px`);
         el.style.removeProperty("--sub-shift");
+        mark("data-tab-foot", null);
+        mark("data-tab-end", null);
       } else {
         el.style.setProperty("--sub-shift", `${p.shift}px`);
         el.style.removeProperty("--sub-left");
         el.style.removeProperty("--sub-bottom");
+        mark("data-tab-foot", p.foot ? "" : null);
+        mark("data-tab-end", p.end);
       }
-      if (el.dataset["tab"] !== p.tab) el.dataset["tab"] = p.tab;
+      mark("data-tab", p.tab);
     };
     place();
     const sized = new ResizeObserver(place);
