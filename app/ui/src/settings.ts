@@ -109,6 +109,10 @@ export type Settings = {
    *  item 2, A2 of 2026-11-19): absent, the device's default ("auto" on a
    *  computer, "ask" on a phone). */
   boardGridDetect?: "auto" | "ask";
+  /** The frames a second this device draws a scene's weather at (ADR 0121
+   *  item 11, DECIDED 2026-11-21: a performance setting of the device,
+   *  never in the board's file); absent, 30. */
+  boardWeatherFps?: number;
   /** View › Open console, the window's inspector (ADR 0051, 2026-09-30). */
   devtools: boolean;
   /** A single click in a list opens a preview tab (2026-09-30). */

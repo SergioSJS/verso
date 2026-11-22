@@ -185,6 +185,9 @@ const pt = {
   prefDoubleDesc: "O que um duplo clique (ou toque duplo) num lugar vazio do board põe ali.",
   prefDoubleCard: "Cartão de texto",
   prefDoubleDrawn: "Texto desenhado",
+  prefWeatherFps: "Quadros por segundo do clima",
+  prefWeatherFpsDesc: "Quantas vezes por segundo a chuva, a neve e a névoa de uma cena são desenhadas neste aparelho. Menos poupa bateria e processador; mais deixa o movimento mais suave. Vale só para este aparelho. Padrão: 30.",
+  prefWeatherFpsOf: (n: number): string => `${n} por segundo`,
 };
 
 type BoardStrings = typeof pt;
@@ -367,6 +370,9 @@ const en: BoardStrings = {
   prefDoubleDesc: "What a double click (or double tap) on an empty spot of the board puts there.",
   prefDoubleCard: "Text card",
   prefDoubleDrawn: "Drawn text",
+  prefWeatherFps: "Weather frame rate",
+  prefWeatherFpsDesc: "How many times a second a scene's rain, snow and mist are drawn on this device. Fewer saves battery and processor; more makes the movement smoother. Applies to this device only. Default: 30.",
+  prefWeatherFpsOf: (n: number): string => `${n} a second`,
 };
 
 export type { BoardStrings };

@@ -4458,8 +4458,17 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     80/180/360 flakes, mist 3/5/8 clouds by strength), moved in place and
     drawn as **one path a scene** (rain one stroke, snow one fill) or a
     handful of copies of one soft sprite (mist) — no gradient nor
-    allocation a frame — at **30 frames a second** (`[PROPOSED]` *chosen in
-    the code*). It moves only while a scene with weather is on the screen,
+    allocation a frame — at **30 frames a second** ~~(`[PROPOSED]` *chosen in
+    the code*)~~ — **DECIDED 2026-11-21 by the maintainer**: the frame rate
+    is configurable, 30 by default, a performance setting of the device
+    (Settings › Board, *Quadros por segundo do clima* / *Weather frame
+    rate*: 12, 24, 30 or 60; `settings.boardWeatherFps`, the window's own
+    storage), never in the board's file. *As built*: `weatherDraw.ts`
+    `weatherFps`, `WEATHER_FPS_CHOICES`; read at each frame
+    (`BoardPrefs.weatherFps`), so a change applies to the board already
+    open; the canvas says its rate in `data-fps`. Tests:
+    `test/ambience.test.mjs`, `e2e/board-ambience.spec.mjs` (written, not
+    run on the Mac). It moves only while a scene with weather is on the screen,
     the window is shown and "reduce motion" is off; otherwise **a still tint
     of the weather's colour** is drawn once for the view and nothing runs.
     *Measured* (`test/ambience.test.mjs`, Node 24 on the Apple M3 Max, a

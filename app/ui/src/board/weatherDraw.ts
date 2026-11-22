@@ -22,9 +22,19 @@ export const COUNTS: Record<WeatherKind, Record<Strength, number>> = {
   mist: { light: 4, medium: 7, strong: 10 },
 };
 
-/** The frames a second the weather is drawn at (`[PROPOSED]` *chosen in
- *  the code*: half a screen's 60, which rain and snow need no more than). */
+/** The frames a second the weather is drawn at by default (half a
+ *  screen's 60, which rain and snow need no more than). This device's own
+ *  is Settings › Board's *Weather frame rate* (ADR 0121 item 11, DECIDED
+ *  2026-11-21: configurable, per device, never in the board's file). */
 export const WEATHER_FPS = 30;
+
+/** The frame rates Settings offers for the weather. */
+export const WEATHER_FPS_CHOICES = [12, 24, 30, 60] as const;
+
+/** The frame rate a setting asks for: one of the choices, else the default. */
+export function weatherFps(v: unknown): number {
+  return typeof v === "number" && (WEATHER_FPS_CHOICES as readonly number[]).includes(v) ? v : WEATHER_FPS;
+}
 
 /** The still tint's opacity, per strength. */
 const TINT: Record<Strength, number> = { light: 0.06, medium: 0.11, strong: 0.18 };

@@ -478,6 +478,9 @@ export type BoardPrefs = {
    *  A2 of 2026-11-19, optional): "auto" as it opens, "ask" only on
    *  *Detectar*; absent, the device's default (a computer "auto", a phone "ask"). */
   gridDetect?: "auto" | "ask" | undefined;
+  /** The frames a second this device draws a scene's weather at (ADR 0121
+   *  item 11, DECIDED 2026-11-21); absent, 30. */
+  weatherFps?: number | undefined;
 };
 
 export type SavedView = { scrollX: number; scrollY: number; zoom: number };

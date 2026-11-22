@@ -834,7 +834,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       </div>
       {ruling && canRule && measureTool === "ruler" && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measuredScenes} mine={mine} setMine={setMine} onDone={toggleRuler} measure={measure} />}
       {areas.layer(ruling && canRule && measureTool === "area", toggleRuler, measure)}
-      <WeatherCanvas scenes={weathers} live={live} watch={watch} />
+      <WeatherCanvas scenes={weathers} live={live} watch={watch} fps={() => host.prefs.weatherFps} />
       <canvas className="board-scene-light" ref={glow.canvas} aria-hidden="true" data-testid="board-scene-light" />
       <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
       <div className="board-scene-badges" ref={badges}>

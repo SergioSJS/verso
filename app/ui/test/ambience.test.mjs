@@ -68,6 +68,15 @@ test("a poster is the video's size, its longest side at most a fogged map's", ()
   assert.equal(vm.posterSize(0, 10), null);
 });
 
+test("the weather's frame rate is the device's: one of the choices, 30 by default (decided 2026-11-21)", () => {
+  assert.equal(wd.WEATHER_FPS, 30);
+  assert.deepEqual([...wd.WEATHER_FPS_CHOICES], [12, 24, 30, 60]);
+  assert.equal(wd.weatherFps(undefined), 30);
+  assert.equal(wd.weatherFps(12), 12);
+  assert.equal(wd.weatherFps(60), 60);
+  for (const bad of [0, 7, -30, 1000, "12", null, Number.NaN]) assert.equal(wd.weatherFps(bad), 30, String(bad));
+});
+
 test("a scene's weather is read, written and taken off as the core serves it", () => {
   const scene = { grid: null, map: null, anchor: null, rest: {} };
   assert.equal(w.weatherOf({}), null);
