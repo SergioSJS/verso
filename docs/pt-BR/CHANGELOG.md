@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **A importação Universal VTT diz que está trabalhando:** depois de **Importar**, o diálogo agora diz *Importando o mapa…* enquanto o mapa é gravado (um arquivo grande leva segundos), em vez de ficar em silêncio.
 - **Os ajustes ficam sobre o board:** o chip da cena e as barras do próprio board eram desenhados por cima dos **Ajustes** (e de outras janelas do app) abertos sobre um board; agora ficam por baixo.
 - **Os raios de uma luz ditos ao mudar:** no modo **Luz**, mudar o raio de luz forte ou de penumbra da luz escolhida agora diz os raios novos na linha de status (e ao leitor de tela) na hora; ela mantinha os antigos até a próxima ação.
 - **Corrigido: uma cópia sincronizada de uma mesa sabe que é uma** (o novo teste no app real de 2026-11-22): no app, o painel **Mesa** de uma pasta sincronizada com a mesa de um servidor podia oferecer **Tornar esta pasta uma mesa**, porque a janela perguntava pelas mesas antes de a conexão subir e nunca era avisada de novo. Agora, assim que a conexão sobe, a janela pergunta de novo e o painel mostra a mesa.

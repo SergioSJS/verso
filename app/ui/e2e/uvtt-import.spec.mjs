@@ -38,6 +38,26 @@ async function importDialog(app, page) {
 
 const bytesOf = (page, path) => page.evaluate((p) => Array.from(window.__harness.core.files.get(p)?.bytes ?? []), path);
 
+// The real-app retest of 2026-11-22: a 6 MB map took ten seconds after
+// Importar with nothing said. While it is written, the dialog says so.
+test("while the map is written the dialog says it is importing, and Importar waits", async ({ app, page }) => {
+  await app.open("?vault=empty");
+  await page.evaluate(() => {
+    const h = window.__harness.core.handlers;
+    const write = h["create_file"];
+    h["create_file"] = (a) => new Promise((done) => setTimeout(() => done(write(a)), 1500));
+  });
+  const dialog = await importDialog(app, page);
+  await dialog.locator('input[type="file"]').setInputFiles(upload());
+  const go = dialog.getByRole("button", { name: "Importar", exact: true });
+  await go.click();
+  await expect(dialog.locator(".wb-import-working")).toHaveText("Importando o mapa…");
+  await expect(dialog.locator(".wb-import-working")).toHaveAttribute("role", "status");
+  await expect(go).toBeDisabled();
+  await expect(dialog).toBeHidden({ timeout: 10000 });
+  await expect.poll(() => app.files()).toEqual(expect.arrayContaining(["gruta/gruta.png", "gruta/gruta.canvas"]));
+});
+
 test("a map: the dialog says what it is and what it makes, then a folder with the picture as a file and a board with the scene", async ({ app, page }) => {
   await app.open("?vault=empty");
   const before = await app.files();

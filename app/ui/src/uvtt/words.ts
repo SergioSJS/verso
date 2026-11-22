@@ -17,6 +17,8 @@ export type UvttWords = {
   where: string;
   cancel: string;
   create: string;
+  /** Said while the map is being written (a big file takes seconds). */
+  working: string;
   empty: string;
   /** What the file is: squares, pixels a square, walls, doors. */
   summary: (w: number, h: number, cell: number, walls: number, doors: number) => string;
@@ -47,6 +49,7 @@ const pt: UvttWords = {
   where: "Pasta",
   cancel: "Cancelar",
   create: "Importar",
+  working: "Importando o mapa…",
   empty: "Nenhum arquivo escolhido ainda.",
   summary: (w, h, cell, walls, doors) => `Mapa de ${w} × ${h} quadrados (${cell} px cada), ${walls === 1 ? "1 parede" : `${walls} paredes`} e ${doors === 1 ? "1 porta" : `${doors} portas`}.`,
   lights: (n) => `${n === 1 ? "1 luz do arquivo entra como luz da cena" : `${n} luzes do arquivo entram como luzes da cena`}, com o raio e a cor do arquivo: aparecem quando a cena está na Penumbra ou no Escuro (Iluminação).`,
@@ -82,6 +85,7 @@ const en: UvttWords = {
   where: "Folder",
   cancel: "Cancel",
   create: "Import",
+  working: "Importing the map…",
   empty: "No file chosen yet.",
   summary: (w, h, cell, walls, doors) => `Map of ${w} × ${h} squares (${cell} px each), ${walls === 1 ? "1 wall" : `${walls} walls`} and ${doors === 1 ? "1 door" : `${doors} doors`}.`,
   lights: (n) => `${n === 1 ? "1 light in the file comes in as a light of the scene" : `${n} lights in the file come in as lights of the scene`}, with the file's radius and colour: they show when the scene is Dim or Dark (Lighting).`,

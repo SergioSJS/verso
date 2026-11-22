@@ -71,6 +71,11 @@ export function showUvttImport(folder: string, files: File[] = []): void {
   hide.setAttribute("aria-describedby", hideNote.id);
   hideRow.append(hide, hideLabel, hideNote);
   const makes = h("p", "wb-import-makes");
+  // While the map is written (a 6 MB file took ten seconds and the dialog
+  // said nothing, the real-app retest of 2026-11-22).
+  const working = h("p", "wb-import-working");
+  working.setAttribute("role", "status");
+  working.hidden = true;
   const problem = h("p", "wb-import-problem");
   problem.setAttribute("role", "alert");
   const actions = h("div", "confirm-actions");
@@ -80,7 +85,7 @@ export function showUvttImport(folder: string, files: File[] = []): void {
   create.type = "button";
   create.disabled = true;
   actions.append(cancel, create);
-  box.append(title, intro, drop, seen, whereLabel, hideRow, makes, problem, actions);
+  box.append(title, intro, drop, seen, whereLabel, hideRow, makes, working, problem, actions);
   shade.append(box);
   asDialog(shade, uw.title, () => close(), title.id);
   document.body.append(shade);
@@ -155,7 +160,14 @@ export function showUvttImport(folder: string, files: File[] = []): void {
     const taken = takenNow();
     const name = folderName(chosen.name, uw.untitled, parent, taken);
     const hidden = hiding();
-    const r = await importUvtt(chosen.map, parent, name, taken, hidden, realOps, LANG);
+    const busy = (on: boolean): void => {
+      working.hidden = !on;
+      working.textContent = on ? uw.working : "";
+      if (on) box.setAttribute("aria-busy", "true");
+      else box.removeAttribute("aria-busy");
+    };
+    busy(true);
+    const r = await importUvtt(chosen.map, parent, name, taken, hidden, realOps, LANG).finally(() => busy(false));
     if ("exists" in r) {
       problem.textContent = uw.exists;
       create.disabled = false;
