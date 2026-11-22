@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **As luzes do Universal VTT entram:** importar um mapa `.dd2vtt`, `.uvtt` ou `.df2vtt` agora traz as luzes do arquivo para a cena como luzes do Verso — cada uma no seu lugar, o alcance como a penumbra (nas unidades da grade), a luz forte metade disso, na cor do arquivo — em vez de deixá-las de fora. Aparecem quando a cena está na Penumbra ou no Escuro.
 - **Cada luz na sua cor, para os jogadores também:** um interruptor novo em **Ajustes da cena… › Luz**, desligado por padrão; ligado, os jogadores veem o brilho de cada luz na cor dela em vez de um brilho quente. Desligado, o jogador nunca recebe a cor de uma luz. Atualize o servidor primeiro.
 - **Quão escura é uma cena, por cena:** **Ajustes da cena… › Luz › Escuridão para os jogadores** diz quanto o mapa escurece para os jogadores numa cena Escura (padrão 86%); a Penumbra e a escuridão translúcida do mestre acompanham na mesma proporção. Atualize o servidor primeiro: um mais antigo não passa o ajuste aos jogadores.
 - **Quadros por segundo do clima:** **Configurações › Board › Quadros por segundo do clima** diz quantas vezes por segundo este aparelho desenha a chuva, a neve e a névoa de uma cena (12, 24, 30 ou 60; padrão 30). Fica no aparelho, nunca no arquivo do board.

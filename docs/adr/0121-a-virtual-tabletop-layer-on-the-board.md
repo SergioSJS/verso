@@ -4163,9 +4163,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     radii in the editor is not cut by walls (his token view shows the true
     lit sight; the glow, C, is cut);
     (12) Q16 (*a lit outline implies its source*) is built as the item
-    describes, still `[OPEN]` for him; (13) a Universal VTT import still
+    describes, still `[OPEN]` for him; (13) ~~a Universal VTT import still
     drops its lights (T9's `[PROPOSED]`): importing them as placed lights
-    is left for him to ask; (14) **Iluminação** is also a tool of the
+    is left for him to ask~~ — **DECIDED 2026-11-21 by the maintainer**:
+    the import brings the file's lights in as the scene's (*As built
+    (Universal VTT lights)* below); (14) **Iluminação** is also a tool of the
     table's bar beside *Teleporte* (`extraTools`), which goes with that bar
     (ADR 0124 R7).
 
@@ -4378,7 +4380,32 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       `test/vision.test.mjs`. The harness's solo and table sight (a disc,
       no walls) are its own model and unchanged.
 
-    **As built (each light in its own colour, 2026-11-21).** The
+    **As built (Universal VTT lights, 2026-11-21).** The maintainer's
+    answer to T13's (13). *The reading* (`uvtt/read.ts` `lightsOf`,
+    `colourOf`): each of the file's `lights` with a place (`position`, in
+    squares) and a `range` above 0, its `color` as the exporters write it
+    (`AARRGGBB`, Dungeondraft's, or `RRGGBB`, with or without `#`) as
+    `#rrggbb` (anything else: none, warm), its `intensity` when it is a
+    number; one with no place or range is left out and counted
+    (*1 luz do arquivo sem lugar ou sem alcance foi ignorada.*). *The
+    scene* (`uvtt/board.ts` `uvttLights`): `verso.scene.lights`, lights.ts's
+    record, ids `uv-l1`…; the place in board units from the picture's
+    corner, as the walls are (the file's `map_origin` warned as before);
+    the **dim radius the file's range in the grid's units** (squares times
+    the grid's `distance`: 6 squares are 9 m on Portuguese's 1,5 m grid, 30
+    ft on English's 5 ft); `[PROPOSED]` *chosen in the code*: the bright
+    radius half of it (a Verso torch's share, 4 of 8 cells), the file's
+    `intensity` kept in the light's record as `intensity` and not yet drawn
+    (his to say whether it should scale the glow), the file's `shadows`
+    ignored (Verso's walls that stop light stop every light), the scene's
+    level left at daylight (the lights show once he sets Penumbra or
+    Escuro, as the dialog says). Lights are never served (item 1's
+    allowlist, unchanged). The dialog: *1 luz do arquivo entra como luz da
+    cena, com o raio e a cor do arquivo: aparecem quando a cena está na
+    Penumbra ou no Escuro (Iluminação).* Tests: `test/uvtt.test.mjs`,
+    `e2e/uvtt-import.spec.mjs` (written, not run on the Mac). Lesson 24.
+
+ The
     maintainer's answer to A–E's (2). *The switch*: *Ajustes da cena… ›
     Luz › Cada luz na sua cor* / *Each light in its own colour*, off by
     default, its hint *Ligado, os jogadores passam a ver a cor de cada luz
@@ -5915,7 +5942,7 @@ was decided.)
 | T7b' | The player window (second screen / TV); **built 2026-11-16** (item 13, "As built (T7b')"): on a table on a server, in a browser window of the system; the local-folder "the table" window is not built | S–M | T7a; V.43's "see as player" confirmed and built |
 | T7b | "Bring everyone here": the game master moves every viewer's camera to a rectangle of the scene or board; **built 2026-11-16** (item 13, "As built (T7a, T7b)"; no schema change) | S | T7a |
 | T8 | Wall and door editor: **measuring the node's size first** (4,000 segments; a door toggled; VM 107 and the phone); canary: fifty wall edits, zero messages to a player's shadow | S–M | T1, T0 |
-| T9 | Universal VTT import into a new scene with walls (lights dropped): **measuring the node's size first**; the dialog offers "players do not see this picture yet" before the file is written | S–M | T1, T0 |
+| T9 | Universal VTT import into a new scene with walls (lights dropped; brought in as the scene's since 2026-11-21, item 11): **measuring the node's size first**; the dialog offers "players do not see this picture yet" before the file is written | S–M | T1, T0 |
 | T9c | The co-game-master: a role the game master marks at a table (item 22, decided 2026-11-16) — sees the board whole, edits inside a scene, moves any token; no tiles, no pause; through the one access model (0113) and its one dialog; **built 2026-11-17** (item 22, "As built (T9c)"; server schema 29) | M | T4; before T10 |
 | T10 | Players move only their tokens (`MoveToken`, only `x`/`y`, inside the scene it started in), by drag or by arrows / `W A S D`; every wall blocks; **every write path ends in one judge in `verso-core`** (item 5's table, a canary per row); the pause; **built 2026-11-17** (item 5, "As built (T10)"; item 20, "As built (T10)"; server schema 30); players drawing inside a scene stays refused (Status 17, T10b) | M | T2, T4, T8 |
 | T10b | Players' annotations inside a scene (Status 17, decided 2026-11-17): drawings, text and a note's card, author kept, only author and game master change them, every viewer sees them, a card only to who may read its note, refused while paused, the per-scene switch (on by default) and the clear action; **built 2026-11-17** (item 5, "As built (T10b)": the author stamped by the server and never served to a player, one judge `board_annotate` on the room's check and the file laid over, a canary per write path, the switch `verso.scene.annotate`, the check measured at 4,000 walls) | M | T10 |

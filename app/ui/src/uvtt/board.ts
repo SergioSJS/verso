@@ -7,6 +7,7 @@
 // picture as the scene's map card and the walls and doors in the scene's
 // own `verso.scene.walls`, in the editor's format. Pure.
 
+import { defaultGrid } from "../board/scene";
 import { type Wall, wallsData } from "../board/walls";
 import { sceneFor } from "../watabou/scenes";
 import type { Uvtt } from "./read";
@@ -28,13 +29,32 @@ export function uvttWalls(u: Uvtt): Wall[] {
   return out;
 }
 
+/** The file's lights as the scene's (`verso.scene.lights`, lights.ts's
+ *  record; ADR 0121 item 11, DECIDED 2026-11-21): the place in board units
+ *  from the picture's corner (as the walls), the dim radius the file's
+ *  range in the grid's units (`distance` a square), the bright radius half
+ *  of it (a Verso torch's share, *chosen in the code*), the file's colour
+ *  and its intensity kept when it gives one. Ids in order. */
+export function uvttLights(u: Uvtt, distance: number): Record<string, unknown>[] {
+  return u.lights.map((l, i) => ({
+    id: `uv-l${i + 1}`,
+    x: r2(l.at[0] * u.cell),
+    y: r2(l.at[1] * u.cell),
+    bright: r2((l.range * distance) / 2),
+    dim: r2(l.range * distance),
+    ...(l.color ? { color: l.color } : {}),
+    ...(l.intensity !== null ? { intensity: r2(l.intensity) } : {}),
+  }));
+}
+
 /** The board: the scene's group and the map card inside it. `path` is the
  *  picture's file (never its bytes: 0063), `hash` the picture's hash for
  *  the scene's anchor. */
 export function uvttBoard(u: Uvtt, title: string, path: string, hash: string | null, lang: string): { nodes: Record<string, unknown>[]; edges: never[] } {
   const box = { x: 0, y: 0, width: Math.round(u.squares[0] * u.cell), height: Math.round(u.squares[1] * u.cell) };
   const walls = wallsData({ list: uvttWalls(u), foreign: [], rest: {} });
-  const scene = { ...sceneFor(lang, box, u.cell, [0, 0], { id: MAP_ID, box }, hash), ...(walls ? { walls } : {}) };
+  const lights = uvttLights(u, defaultGrid(lang, "square", u.cell).distance);
+  const scene = { ...sceneFor(lang, box, u.cell, [0, 0], { id: MAP_ID, box }, hash), ...(walls ? { walls } : {}), ...(lights.length > 0 ? { lights } : {}) };
   return {
     nodes: [
       { id: SCENE_ID, type: "group", ...(title ? { label: title } : {}), ...box, verso: { scene } },
