@@ -460,6 +460,51 @@ fn the_detection_asks_the_login_shell() {
     assert!(found.len() <= pty::CLIS.len());
 }
 
+/// A detection leaves nothing running (item 14; 48 of its shells were left
+/// on the maintainer's Mac after six days, 2026-11-22): a shell that gives
+/// its answer and then stays, deaf to the hang-up, with a program of its
+/// own in the background in a group of its own (as a startup file's helper
+/// is) — and the same shell when it never comes to the end mark and the
+/// time runs out. Both are gone when the detection returns.
+#[cfg(unix)]
+#[test]
+fn a_detection_leaves_nothing_running() {
+    for (ends, within) in [(true, 30), (false, 2)] {
+        let script = format!(
+            "set -m; (trap '' HUP; exec sleep 1000) & \
+             echo verso-detect-begin; echo shell:$$; echo bg:$!; echo /fake/bin/claude; \
+             {} trap '' HUP; exec sleep 1000",
+            if ends { "echo verso-detect-end;" } else { "" }
+        );
+        let mut cmd = portable_pty::CommandBuilder::new("/bin/sh");
+        cmd.args(["-c", &script]);
+        let asked = Instant::now();
+        let answer = pty::ask(cmd, Duration::from_secs(within)).unwrap();
+        let shell: i32 = answer
+            .split("shell:")
+            .nth(1)
+            .and_then(|t| t.split_whitespace().next())
+            .and_then(|d| d.parse().ok())
+            .unwrap();
+        let child = background_pid(&answer).unwrap();
+        let left: Vec<i32> = [shell, child].into_iter().filter(|p| !gone(*p)).collect();
+        for pid in &left {
+            let _ = nix::sys::signal::kill(
+                nix::unistd::Pid::from_raw(*pid),
+                nix::sys::signal::Signal::SIGKILL,
+            );
+        }
+        assert!(
+            left.is_empty(),
+            "still running after the detection: {left:?}"
+        );
+        if ends {
+            assert!(asked.elapsed() < Duration::from_secs(within));
+            assert_eq!(pty::found_in(&answer), vec![verso_contract::AiCli::Claude]);
+        }
+    }
+}
+
 /// ConPTY opens with a question of where the cursor is and waits for the
 /// answer (scripts/check-windows.sh, 2026-10-31: every Windows shell test
 /// heard only `ESC[6n`): the host answers that first one and the window
