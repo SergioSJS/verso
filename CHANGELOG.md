@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: a right click on a video card opens Verso's menu** (the real-app retest of 2026-11-22): in the Mac app a right click on a playing video card opened WebKit's own menu (*Reload*, *Inspect Element*, *AutoFill*), so **Make a scene** could not be reached from the card. A video card is now treated as a picture card: it is never entered, and its right click is the board's menu.
 - **Fixed: the mode rail comes back after the grid aligner in the Mac app** (the real-app retest of 2026-11-22): after **Grade…** closed (**Done** or **Cancel**) the whole rail of modes could stay gone until another tab was shown. It is back as soon as the aligner closes.
 - **Fixed: a player's map after a change of scene by the chip** (the real-app retest of 2026-11-22): picking another scene on the chip could leave her map white until she reloaded, its pieces never asked for. The scene picked now asks for its map at once, a map the server answered while it was a moment behind is asked again by itself, and until it comes she reads *Loading the map…*, never blank paper.
 - **Fixed: a revealed video map reaches the players** (the real-app retest of 2026-11-22): a video scene with nothing hidden played in a player's window, yet she saw only the grid on paper — the video was drawn 0 px high. It now fills the scene's map as it does for the game master.

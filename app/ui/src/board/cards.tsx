@@ -733,7 +733,7 @@ export function CardLayer({
     // this never depends on that order).
     const menu = (e: MouseEvent): void => {
       const target = e.target as Element | null;
-      if (!target?.closest?.(".board-card-slot.is-active") || target.closest(".board-card-editor, .board-card-image, img, a")) return;
+      if (!target?.closest?.(".board-card-slot.is-active") || target.closest(".board-card-editor, .board-card-image:not(.board-card-video), img, a")) return;
       const canvas = el.closest(".board-canvas")?.querySelector<HTMLCanvasElement>("canvas.excalidraw__canvas.interactive");
       if (!canvas) return;
       e.preventDefault();

@@ -2241,3 +2241,4 @@ Built with unit tests and the harness's end-to-end specs (run in Docker); what o
 1. **A revealed video map at the players** (N1): the Mac app as the game master reveals a video scene whole; the browser and the phone as players see the video moving over the whole map, not the grid on paper.
 2. **A change of scene by the chip** (N2), the server as it is deployed: a player picks another scene on her chip; *Carregando o mapa…* shows a moment, then the map fills without a reload.
 3. **The mode rail after the grid aligner, in the Mac app** (N3): **Grade…** on a scene, then **Cancelar**; again, then **Pronto**; again, then **Esc**: the rail is back each time at once, without showing another tab.
+4. **A right click on a video card in the Mac app** (N4): a video card selected in Desenho, playing; a right click opens Verso's board menu with **Fazer uma cena**, never *Reload / Inspect Element / AutoFill*.

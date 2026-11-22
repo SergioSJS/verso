@@ -9,7 +9,10 @@
 // walls), and its selection draws eight resize handles and a rotation
 // handle. Here:
 //
-// - a token, a map card and a bare picture are never entered: an entered
+// - a token, a map card, a bare picture and a bare video are never
+//   entered (a video's card is drawn as a picture is; entered, its right
+//   click landed on it and the Mac app showed WebKit's own menu, N4 of the
+//   real-app retest of 2026-11-22): an entered
 //   one is let go at once, and the board never treats it as entered;
 // - a selected token, and a map or picture card inside a scene, show no
 //   handles and cannot be resized or rotated. The mechanism is Excalidraw's
@@ -49,7 +52,7 @@ import { CaptureUpdateAction, sceneCoordsToViewportCoords, viewportCoordsToScene
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { isBarePicture } from "./cards";
+import { isBarePicture, isBareVideo } from "./cards";
 import { type El, isMap, isNode, nodeData } from "./model";
 import { DRAG_FROM } from "./playHit";
 import { isMapInScene, mapFree, topHit, touchHit, withoutMaps } from "./pressHit";
@@ -73,7 +76,7 @@ export function guardOf(e: El, els: readonly El[], host: BoardHost, mapRuns = fa
   const n = nodeData(e);
   if (!n) return { enter: false, handles: false };
   if (isToken(n)) return { enter: true, handles: true };
-  const picture = isMap(n) || isBarePicture(n, host);
+  const picture = isMap(n) || isBarePicture(n, host) || isBareVideo(n, host);
   if (!picture) return { enter: false, handles: false };
   const inScene = els.some((f) => f.type === "frame" && !f.isDeleted && sceneOf(nodeData(f), host.lang) !== null && inside(e, f));
   // Who runs the scene keeps the handles of its map while it is unlocked
