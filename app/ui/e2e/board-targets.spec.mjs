@@ -131,7 +131,8 @@ test("another person's target is drawn in their colour and named", async ({ app,
   await expect(m).toHaveCount(1);
   // Named as the game master names the token: its note's name.
   await expect(m).toHaveAttribute("aria-label", "Alvo de Bia: Heroina");
-  expect(await m.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe("rgb(21, 101, 192)");
+  // Her mark a disc in her colour, ringed in white (UX 8 of 2026-11-21).
+  expect(await m.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(21, 101, 192)");
   // Mine beside hers.
   await onBoard(app);
   const a = await app.centerOf("t1");
