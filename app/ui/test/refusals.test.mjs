@@ -65,11 +65,18 @@ test("the scene chip: Dia, Penumbra, Escuro as one choice with the level checked
 
 test("the board takes the keys on landing, on a scene chosen and on closing the help; its ring is quiet (real-app 2026-11-21 UX 10, M2)", () => {
   const rp = readFileSync(new URL("../src/board/railPlay.tsx", import.meta.url), "utf8");
-  assert.equal((rp.match(/d\.focus\?\.\(\);/g) ?? []).length, 4, "first landing, a call's landing, go to mine, help closed");
+  // First landing (a board just opened), a call's landing (just opened
+  // when it is the board's first), go to mine, help closed.
+  assert.equal((rp.match(/d\.focus\?\.\(true\);/g) ?? []).length, 1, "first landing");
+  assert.equal((rp.match(/d\.focus\?\.\(want\.first\);/g) ?? []).length, 1, "a call's landing");
+  assert.equal((rp.match(/d\.focus\?\.\(\);/g) ?? []).length, 2, "go to mine, help closed");
   const tl = readFileSync(new URL("../src/board/tableLayer.tsx", import.meta.url), "utf8");
   assert.match(tl, /window\.requestAnimationFrame\(\(\) => focusBoard\(\)\);/);
   // The layer drawn a frame after her first landing: looked for again.
-  assert.match(tl, /else if \(tries > 0\) window\.requestAnimationFrame\(\(\) => focusBoard\(tries - 1\)\);/);
+  assert.match(tl, /else if \(tries > 0\) window\.requestAnimationFrame\(\(\) => focusBoard\(opened, tries - 1\)\);/);
+  // Fable 2026-11-22 ui M7: from outside the board's tab only a board just
+  // opened takes the focus.
+  assert.match(tl, /if \(!opened && a && a !== document\.body && !tab\?\.contains\(a\)\) return;/);
   assert.match(tl, /focus: focusBoard,/);
   const css = readFileSync(new URL("../css/rail.css", import.meta.url), "utf8");
   assert.match(css, /\.board-tokens-mode:focus-visible \{ box-shadow: inset 0 0 0 2px color-mix\(in oklch, var\(--ink\) 38%, transparent\); \}/);
@@ -96,7 +103,10 @@ test("the scene sound's pop-out stays after choosing, Tocar next; tocando only o
 
 test("the phone: one undo on a board with a scene; no Trocar arquivo where the card is not hers to change (real-app 2026-11-21 M13)", () => {
   const css = readFileSync(new URL("../css/boardphone.css", import.meta.url), "utf8");
-  assert.match(css, /html:has\(\.leaf\.board-face:not\(\[hidden\]\) \.board-table-bar\) \.phone-head \.phone-hist \{ display: none; \}/);
+  // The top bar's undo only: its redo stays, the only one a phone has
+  // (Fable 2026-11-22 ui I2).
+  assert.match(css, /html:has\(\.leaf\.board-face:not\(\[hidden\]\) \.board-table-bar\) \.phone-head \.phone-undo \{ display: none; \}/);
+  assert.doesNotMatch(css, /\.board-table-bar\) \.phone-head \.phone-(hist|redo) \{ display: none; \}/);
   const view = readFileSync(new URL("../src/board/view.tsx", import.meta.url), "utf8");
   assert.match(view, /relink=\{mayRelink\(selectedData\) \? relink : undefined\}/);
   assert.match(view, /if \(readOnly \|\| asReader !== null \|\| host\.room\?\.reader === true\) return false;/);
