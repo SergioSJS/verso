@@ -153,7 +153,8 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const c = await app.centerOf("t1");
       await page.mouse.move(c.x, c.y);
       await page.keyboard.press("t");
-      await expect(page.locator("#status")).toHaveText("Alvo: Heroína.");
+      // Named as the game master names the token: its note's name (board-targets).
+      await expect(page.locator("#status")).toHaveText("Alvo: Heroina.");
     });
 
     // The real-app test of 2026-11-21, I5: a drag of a token not hers was
