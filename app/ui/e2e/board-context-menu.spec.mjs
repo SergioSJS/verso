@@ -93,4 +93,22 @@ test("in Tokens mode the empty board's right click offers Colar and Marcar ponto
   await expect(page.getByTestId("board-empty-menu-ping")).toHaveText("Marcar ponto");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
+  // Fable 2026-11-22 ui M8. The title says what it pastes, not that it
+  // is in Desenho.
+  await page.mouse.click(p.x, p.y, { button: "right" });
+  await expect(page.getByTestId("board-empty-menu-paste")).toHaveAttribute("title", "Cola aqui os desenhos ou o texto que você copiou");
+  // A clipboard with no text (empty, or a picture) is said so, not blamed
+  // on the browser.
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, "readText", { configurable: true, value: async () => "" }));
+  await page.getByTestId("board-empty-menu-paste").click();
+  await expect(page.locator("#status")).toContainText("Nada para colar");
+  // What it pastes lands, and outside Desenho it is not left selected.
+  const copied = JSON.stringify({ type: "excalidraw/clipboard", elements: [{ type: "rectangle", id: "colado", x: 0, y: 0, width: 80, height: 40, strokeColor: "#1e1e1e", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 2, roughness: 1, opacity: 100, angle: 0, seed: 1, version: 1, versionNonce: 1, isDeleted: false, groupIds: [], boundElements: null, link: null, locked: false }], files: {} });
+  await page.evaluate((t) => Object.defineProperty(navigator.clipboard, "readText", { configurable: true, value: async () => t }), copied);
+  const count = () => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().filter((e) => e.type === "rectangle").length);
+  expect(await count()).toBe(0);
+  await page.mouse.click(p.x, p.y, { button: "right" });
+  await page.getByTestId("board-empty-menu-paste").click();
+  await expect.poll(count).toBe(1);
+  await expect.poll(() => page.evaluate(() => Object.values(window.__VERSO_TEST__.board.getAppState().selectedElementIds).filter(Boolean).length)).toBe(0);
 });
