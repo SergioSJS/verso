@@ -108,3 +108,32 @@ test("a player's tiles answered later or not yet are asked again by themselves, 
   await expect(page.getByTestId("board-fog-map-loading")).toHaveCount(0);
   expect(await page.evaluate(() => window.__tilesAsked)).toBeGreaterThanOrEqual(3);
 });
+
+// The real-app retest of 2026-11-22, N1: a revealed video map was served
+// and playing, yet a player saw only the grid on paper — the video's card
+// inside the map's slot was 0 px high (its card took its height from a
+// card's column, which the slot is not). The card fills the slot.
+test("a player's revealed video map fills its slot on the board", async ({ app, page }, info) => {
+  test.skip(/tablet/.test(info.project.name), "a computer's and a phone's");
+  // No video lies at the scene's address in the harness: only the card's box is looked at.
+  app.expected.push(/\/__vault\/\.verso-scene\/abc/);
+  await app.open("?vault=empty&table=player");
+  await page.evaluate(() => {
+    const c = window.__harness.campaign;
+    c.tables = [{ root: "Mundo", open: true, log_max: 20000, image_max: 10 * 1024 * 1024 }];
+    c.notes.set("Mundo/Cena.canvas", { path: "Mundo/Cena.canvas", released: true, secret_name: false, grant: { kind: "none" } });
+    window.__harness.emit("campaign-changed", { paths: [] });
+    window.__harness.core.handlers["table_fog_map"] = () => ({ state: "video", width: 0, height: 0, levels: 0, tile: 256, x: 0, y: 0, w: 600, h: 400, picture: "", video: ".verso-scene/abc" });
+  });
+  const scene = { id: "cena", type: "group", label: "Caverna", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID, map: "mapa" } } };
+  await app.writeOutside(PATH, JSON.stringify({ nodes: [scene], edges: [] }, null, "\t"));
+  await app.folderChanged([PATH], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  const card = page.locator(".board-fog-map-slot [data-testid='board-video-map']");
+  await expect(card).toHaveCount(1, { timeout: 10000 });
+  const [slot, got] = await Promise.all([page.locator(".board-fog-map-slot").first().boundingBox(), card.boundingBox()]);
+  expect(got.height, `the card is as high as its slot (${got.height} of ${slot.height})`).toBeGreaterThan(slot.height - 1);
+  expect(got.width).toBeGreaterThan(slot.width - 1);
+});

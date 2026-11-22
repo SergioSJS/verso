@@ -58,6 +58,10 @@
    card on the board, in the play view beneath the grid and the fog. Takes no
    pointer: the board's own listeners decide. */
 .board-fog-map-slot { position: absolute; pointer-events: none; }
+/* A player's video map in its slot: the whole slot (N1 of 2026-11-22: a
+   card's own height comes from a card's column, which the slot is not, so
+   the video was 0 px high and she saw the grid on paper). */
+.board-fog-map-slot > .board-card-video { position: absolute; inset: 0; }
 .board-fog-map { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .board-fog-map .map-tile { image-rendering: auto; }
 /* A drawn scene's tiles in a dark board: Excalidraw's own dark filter, as over the drawing itself. */
