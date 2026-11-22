@@ -916,6 +916,7 @@ macro_rules! commands_for {
                 recent_folders::<$runtime>,
                 local_server_status::<$runtime>,
                 local_server_folders::<$runtime>,
+                local_server_folder::<$runtime>,
                 local_server_tick::<$runtime>,
                 local_server_subfolders::<$runtime>,
                 local_server_parts::<$runtime>,

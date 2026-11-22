@@ -203,12 +203,15 @@ export class FolderLeaf extends Leaf {
     if (!card && can("local_folders")) void this.paintReceived(key);
   }
   private async paintReceived(asked: string): Promise<void> {
-    const r = await commands.localServerFolders();
+    // This folder's row alone: the whole list reads the attachments setting
+    // of every folder served in part, and one in Downloads made macOS ask
+    // for Downloads at a start (the test of 2026-11-22).
+    const r = await commands.localServerFolder(currentFolder);
     if (r.status !== "ok" || asked !== this.tableFor) return;
-    const host = receivedHost(r.data, currentFolder);
+    const row = r.data ?? undefined;
+    const host = receivedHost(row ? [row] : [], currentFolder);
     // A folder of this computer not served: *Serve from this computer*
     // (ADR 0117 D2, R4); one received from another account says why not.
-    const row = r.data.find((f) => f.key === currentFolder);
     const card = host ? receivedLine(host) : row && !servedHere() ? serveCard() : null;
     if (!card) return;
     this.tableBox.replaceChildren(card);

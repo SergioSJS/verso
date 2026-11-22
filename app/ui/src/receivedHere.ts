@@ -7,7 +7,8 @@
 // D4.3, decided 2026-11-04: "said in words on the folder's row (built) and
 // on the folder's page"): the page says so where its table strip would
 // stand, in the words of Settings' row (`receivedFrom`), from the same list
-// of folders the section draws (`local_server_folders`).
+// of folders the section draws (`local_server_folders`; the page asks for
+// its own row alone, `local_server_folder`).
 
 import type { LocalFolder } from "./bindings";
 import { localStrings } from "./dialogs/localServerStrings";

@@ -190,14 +190,22 @@ pub(crate) fn left<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
 }
 
 /// A folder opened before that `path` lies in, the deepest (item 7 ii):
-/// its path, at the edge.
+/// its path, at the edge. Each folder is matched by its path as kept
+/// first; only one that may hold the file is looked at on the disk (its
+/// canonical path), never one in a place macOS guards apart from the
+/// file's ([`crate::folder_access::asks_apart`]): a file opened from
+/// Documents made macOS ask for Downloads, where a recent folder lay.
 pub(crate) fn known_folder_of(config: Option<&Path>, path: &Path) -> Option<PathBuf> {
     let path = verso_core::canonical_path(path);
+    let holds = |root: &Path| {
+        verso_core::strip_root(&path, root).is_some_and(|r| !r.as_os_str().is_empty())
+    };
     verso_core::recent_folders(config)
         .into_iter()
         .filter(|folder| {
-            verso_core::strip_root(&path, &verso_core::canonical_path(folder))
-                .is_some_and(|r| !r.as_os_str().is_empty())
+            holds(folder)
+                || (!crate::folder_access::asks_apart(folder, &path)
+                    && holds(&verso_core::canonical_path(folder)))
         })
         .max_by_key(|folder| folder.components().count())
 }

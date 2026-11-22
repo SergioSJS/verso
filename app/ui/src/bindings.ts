@@ -1279,6 +1279,56 @@ export const commands = {
 	/**  The folders this computer has opened, to tick the ones to serve. */
 	localServerFolders: () => typedError<LocalFolder[], ContractError>(__TAURI_INVOKE("local_server_folders")),
 	/**
+	 *  The row of one folder of this computer (by its key), the window's own:
+	 *  what its folder page says about serving it, with no other folder read
+	 *  (`local_server_folders` reads the attachments setting of each folder
+	 *  served in part).
+	 */
+	localServerFolder: (key: string) => typedError<{
+	/**  The folder's opaque key (`FolderInfo.key`). */
+	key: string,
+	name: string,
+	/**
+	 *  The NAME of the directory the folder lives in (`obsidian` for
+	 *  `~/Documents/obsidian/Caderno`), empty when it has none: a label
+	 *  to tell two folders of the same name apart and to group the list.
+	 *  A name, not a path (ADR 0026 rule 4): nothing above that one
+	 *  directory crosses.
+	 */
+	place: string,
+	ticked: boolean,
+	/**
+	 *  The folders inside it chosen to be served, relative to it and
+	 *  `/`-joined (ADR 0096 item 2, amended 2026-10-16); none when all of it
+	 *  is served. Each reaches the phone as a folder of its own.
+	 */
+	parts: string[],
+	/**
+	 *  Chosen folders the last start left out for not being on the disk any
+	 *  more (they are in `parts` until the person changes them).
+	 */
+	missing: string[],
+	/**
+	 *  The vault's attachments folder that goes with the chosen folders,
+	 *  read-only and files only (Obsidian's own setting, read at each
+	 *  start); none when it names none, or overlaps a chosen folder.
+	 */
+	attachments: string | null,
+	/**
+	 *  The UniVerso this folder was shared with this person from, when it
+	 *  syncs a folder another account owns there: such a folder is not
+	 *  served from here (ADR 0081 item 4; ADR 0117 D4). A folder of one's
+	 *  own that syncs has none and is served like any other.
+	 */
+	received_from: string | null,
+	/**
+	 *  How many tables this computer's server holds in this folder while it
+	 *  serves it; 0 while serving is off. A window on a served folder with
+	 *  one sits at its table by itself (ADR 0117 D4 Q3, revised 2026-11-05).
+	 */
+	tables: number,
+} | null, ContractError>(__TAURI_INVOKE("local_server_folder", { key })),
+	/**
 	 *  Tick or untick a folder (by its key). A folder that also syncs with a
 	 *  UniVerso is ticked like any other; one shared with this person by
 	 *  another account is not (ADR 0081 item 4).

@@ -39,20 +39,44 @@ pub(crate) fn guarded(folder: &Path) -> bool {
 }
 
 /// The places macOS asks about before an app reads them (its Files and
-/// Folders privacy settings): `folder` is in one, or holds one (the home
-/// folder, the disk's root), so that walking it reads one.
-fn asks_first(folder: &Path, home: &Path) -> bool {
-    let places = [
+/// Folders privacy settings).
+fn places(home: &Path) -> [PathBuf; 6] {
+    [
         home.join("Desktop"),
         home.join("Documents"),
         home.join("Downloads"),
         home.join("Library/Mobile Documents"),
         home.join("Library/CloudStorage"),
         PathBuf::from("/Volumes"),
-    ];
-    places
+    ]
+}
+
+/// Whether reading `folder` may ask: it is in one of the [`places`], or
+/// holds one (the home folder, the disk's root), so that walking it reads
+/// one.
+fn asks_first(folder: &Path, home: &Path) -> bool {
+    places(home)
         .iter()
         .any(|p| folder.starts_with(p) || p.starts_with(folder))
+}
+
+/// Whether looking at `folder` (even its metadata) may make macOS ask for a
+/// place `path` is not in: `folder` lies in one of the [`places`] and
+/// `path` not in that same one. A folder opened before is looked at only
+/// when the person acts on it — a file handed in Documents never makes
+/// macOS ask for Downloads, where another folder lies (the test of
+/// 2026-11-22). Never on another system.
+pub(crate) fn asks_apart(folder: &Path, path: &Path) -> bool {
+    cfg!(target_os = "macos")
+        && std::env::var_os("HOME").is_some_and(|home| apart(folder, path, Path::new(&home)))
+}
+
+/// [`asks_apart`] as a pure function, for tests.
+fn apart(folder: &Path, path: &Path, home: &Path) -> bool {
+    places(home)
+        .iter()
+        .find(|p| folder.starts_with(p))
+        .is_some_and(|place| !path.starts_with(place))
 }
 
 /// The system refused to read: no permission (EPERM, EACCES).
@@ -179,6 +203,41 @@ mod tests {
         assert!(refused_by_os(&io(std::io::ErrorKind::PermissionDenied)));
         assert!(!refused_by_os(&io(std::io::ErrorKind::NotFound)));
         assert!(!refused_by_os(&CoreError::UnknownFolder));
+    }
+
+    /// A folder in a guarded place is apart from a path in another place
+    /// or in none; never from a path in its own.
+    #[test]
+    fn a_folder_in_a_guarded_place_is_apart_from_a_path_elsewhere() {
+        let home = Path::new("/Users/ana");
+        let downloads = Path::new("/Users/ana/Downloads/cofre");
+        assert!(apart(
+            downloads,
+            Path::new("/Users/ana/Documents/n.md"),
+            home
+        ));
+        assert!(apart(downloads, Path::new("/Users/ana/notas/n.md"), home));
+        assert!(!apart(
+            downloads,
+            Path::new("/Users/ana/Downloads/outro/n.md"),
+            home
+        ));
+        assert!(!apart(
+            downloads,
+            Path::new("/Users/ana/Downloads/cofre/n.md"),
+            home
+        ));
+        // A folder in no guarded place is never apart.
+        assert!(!apart(
+            Path::new("/Users/ana/notas"),
+            Path::new("/Users/ana/Downloads/n.md"),
+            home
+        ));
+        assert!(!apart(
+            Path::new("/Users/ana"),
+            Path::new("/tmp/n.md"),
+            home
+        ));
     }
 
     /// The window is told only when the opening outlasts the wait, and only

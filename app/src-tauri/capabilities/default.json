@@ -263,6 +263,7 @@
     "allow-recent-folders",
     "allow-local-server-status",
     "allow-local-server-folders",
+    "allow-local-server-folder",
     "allow-local-server-tick",
     "allow-local-server-subfolders",
     "allow-local-server-parts",

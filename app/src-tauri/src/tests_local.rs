@@ -273,3 +273,74 @@ fn only_some_folders_inside_a_ticked_folder_can_be_chosen_to_serve() {
     let rows = call(&webview, "local_server_folders", json!({})).unwrap();
     assert_eq!(rows[0]["parts"], json!([]), "{rows}");
 }
+
+/// A window asks for its own folder's row alone (`local_server_folder`):
+/// the folder page at a start no longer lists every folder this computer
+/// knows, which read the attachments setting of each one served in part —
+/// one in Downloads made macOS ask for Downloads before anything was
+/// opened (the test of 2026-11-22). The row is the list's own row.
+#[test]
+fn a_window_asks_for_its_folders_row_alone() {
+    // A folder served in part, whose vault names an attachments folder.
+    let served = tempfile::tempdir().unwrap();
+    let _dirs: Vec<tempfile::TempDir> = ["Projetos", "Anexos", ".obsidian"]
+        .iter()
+        .map(|d| {
+            tempfile::Builder::new()
+                .prefix(d)
+                .rand_bytes(0)
+                .tempdir_in(served.path())
+                .unwrap()
+        })
+        .collect();
+    let _settings = note(
+        &served.path().join(".obsidian"),
+        "app.json",
+        r#"{"attachmentFolderPath":"Anexos"}"#,
+    );
+    let _nota = note(&served.path().join("Projetos"), "Nota.md", "# Nota\n");
+    let (app, webview) = app_with(Some(served.path().to_path_buf()));
+    let served_key = known(&webview);
+    call(
+        &webview,
+        "local_server_tick",
+        json!({ "key": served_key, "ticked": true }),
+    )
+    .unwrap();
+    call(
+        &webview,
+        "local_server_parts",
+        json!({ "key": served_key, "parts": ["Projetos"] }),
+    )
+    .unwrap();
+    // The window then shows another folder of this computer.
+    let other = tempfile::tempdir().unwrap();
+    let _outra = note(other.path(), "Outra.md", "# Outra\n");
+    crate::lock(&app.state::<App>().initial_folder).push_back(other.path().to_path_buf());
+    let opened = call(&webview, "open_initial", json!({})).unwrap();
+    let other_key = opened["info"]["key"].as_str().unwrap().to_owned();
+    let all = call(&webview, "local_server_folders", json!({})).unwrap();
+    let all = all.as_array().unwrap();
+    assert_eq!(all.len(), 2, "{all:?}");
+    let in_list = |key: &str| all.iter().find(|r| r["key"] == key).cloned().unwrap();
+    // Its own row, the same as the list's, and no other.
+    let own = call(&webview, "local_server_folder", json!({ "key": other_key })).unwrap();
+    assert_eq!(own, in_list(&other_key));
+    // The served folder asked by its key: its attachments as the list says.
+    let row = call(
+        &webview,
+        "local_server_folder",
+        json!({ "key": served_key }),
+    )
+    .unwrap();
+    assert_eq!(row, in_list(&served_key));
+    assert_eq!(row["attachments"], "Anexos", "{row}");
+    // A key this computer does not know: no row.
+    let none = call(
+        &webview,
+        "local_server_folder",
+        json!({ "key": "nope-0123456789abcdef" }),
+    )
+    .unwrap();
+    assert!(none.is_null(), "{none}");
+}
