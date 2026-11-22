@@ -943,7 +943,7 @@ pub(crate) async fn link(ctx: &Ctx, s: &Syncer) -> Result<Link, ContractError> {
         .map_err(|e| said(&e))?;
     // The rooms of the folder's live notes go over this link (ADR 0082
     // item 2).
-    s.live.connected(Arc::clone(&remote));
+    live::connected(ctx, s, Arc::clone(&remote));
     Ok(Link {
         remote: Arc::new(universo::Universo::new(Arc::clone(&remote))),
         #[cfg(test)]

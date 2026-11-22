@@ -174,6 +174,20 @@ impl Live {
     }
 }
 
+/// The sync's link is up: its rooms come back (`Live::connected`), and the
+/// windows that asked the folder's tables are told to ask again — one that
+/// asked before the link was up was answered none, and nothing else told it
+/// (the same seat, the same sync state): the Mac's synced copy of a table
+/// offered to make the folder a table (N5 of the real-app retest of
+/// 2026-11-22).
+pub(crate) fn connected(ctx: &Ctx, s: &Syncer, remote: Arc<remote::Remote>) {
+    s.live.connected(remote);
+    let to: Vec<String> = lock(&s.live.campaign).iter().cloned().collect();
+    if !to.is_empty() {
+        (ctx.told)(&to, "campaign-changed", &json!({ "paths": [] }));
+    }
+}
+
 /// Whether the folder's notes may be live now, and how far the server is
 /// (ADR 0026 rule 2): the link up and sync not paused (items 3 and 10).
 pub(crate) fn up(s: &Syncer) -> Option<u32> {
@@ -203,8 +217,10 @@ pub(crate) async fn command(
     }
     let Some(remote) = up(s).and_then(|_| s.live.remote()) else {
         // A folder with no connection has no table, and says so (ADR
-        // 0107 item 9): the status is "none", as a folder alone's.
+        // 0107 item 9): the status is "none", as a folder alone's. The
+        // window is told to ask again once the link is up (`connected`).
         if cmd == "campaign_status" {
+            lock(&s.live.campaign).insert(window.to_owned());
             return Ok(json!({
                 "viewer": "none", "tables": [], "notes": [], "players": [], "can_invite": false
             }));

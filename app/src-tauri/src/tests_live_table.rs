@@ -558,3 +558,23 @@ fn the_sharers_connection_carries_the_frames_of_its_share_and_the_listener_hears
     let stopped = listener.event("table-share-stopped");
     assert_eq!(stopped["id"], share["id"], "{stopped}");
 }
+
+/// The real-app retest of 2026-11-22, N5: the Mac's synced copy of a table
+/// offered "Tornar esta pasta uma mesa". Its window asked the tables while
+/// the sync's link was not up yet, was answered none (a folder alone's
+/// answer), and was never told again: the link came up with the same seat
+/// and the same sync state. A window that asked is told once the link is up.
+#[test]
+fn a_window_that_asked_the_tables_before_the_link_was_up_is_told_to_ask_again() {
+    let r = serve(&[]);
+    let (first, _l) = linked(&r, &r.owner);
+    cmd(&first, "campaign_make", json!({ "root": "" })).unwrap();
+
+    let d = device(&r, &r.owner, &[]);
+    let early = cmd(&d, "campaign_status", json!({})).unwrap();
+    assert!(early["tables"].as_array().unwrap().is_empty(), "{early}");
+    let _link = kept(&d);
+    assert_eq!(heard(&d, "campaign-changed", 1).len(), 1);
+    let now = cmd(&d, "campaign_status", json!({})).unwrap();
+    assert_eq!(now["tables"].as_array().unwrap().len(), 1, "{now}");
+}

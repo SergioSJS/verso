@@ -1864,7 +1864,11 @@ Open note 25 (*The Table*) in a folder that has the demo content
     next roll secret. As the owner of a server's folder that is not a table,
     the panel shows *Tornar esta pasta uma mesa*; after it, *Abrir a janela da
     Mesa*; in a folder only on this computer, one line says why there is no
-    table. Level: H (the real app's paste menu is H only); E:
+    table. A folder of this computer synced with a server's table, its window
+    opened before the server is reached: once the link is up the panel shows
+    the table, never *Tornar esta pasta uma mesa* (the real-app retest of
+    2026-11-22, N5; S: `tests_live_table::a_window_that_asked_the_tables_before_the_link_was_up_is_told_to_ask_again`).
+    Level: H (the real app's paste menu is H only); E:
     `table2.spec.mjs`, `campaign.spec.mjs` (`@layout`).
 
 ## 18. Running a table (note 26)
