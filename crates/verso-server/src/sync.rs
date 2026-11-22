@@ -1153,15 +1153,13 @@ pub(crate) async fn command_in(
                 // The notes the device may write itself; the links of the
                 // others — a player's hidden or read-only ones — are
                 // corrected by the server, without telling (ADR 0113). A
-                // board too: her device never puts one whole (door H).
+                // board too: her device never puts one whole (door H); and
+                // a note she edits but is told cut, whose put is refused —
+                // her device's put of the rewrite is judged the same way.
                 let reach: Arc<dyn Fn(&str) -> bool + Send + Sync> =
                     if let Some(d) = door.clone().filter(crate::access::Door::veiled) {
                         let inside = Arc::clone(&inside);
-                        Arc::new(move |p: &str| {
-                            inside(p)
-                                && !crate::readers::is_board(p)
-                                && d.may_path(crate::access::Action::Edit, p).allowed()
-                        })
+                        Arc::new(move |p: &str| inside(p) && d.puts_back(p))
                     } else {
                         Arc::clone(&inside)
                     };

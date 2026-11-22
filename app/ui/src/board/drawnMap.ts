@@ -31,11 +31,6 @@ import { meets, type PlayScene } from "./play";
 import { type Box, type Scene } from "./scene";
 import { isTraced } from "./tracing";
 
-/** The drawn kinds of a scene's drawing: the server's
- *  `board_annotate::DRAWN` — what a player may add inside a scene, and what
- *  the game master draws. */
-const DRAWN_KINDS = new Set(["freedraw", "rectangle", "ellipse", "diamond", "arrow", "line", "text"]);
-
 /** The box a drawn element covers on the board: its points' for a line, an
  *  arrow or a stroke (they lie about its `x`, `y`), else its own; turned,
  *  the circle it turns in. */
@@ -68,10 +63,14 @@ export function drawnBox(e: El): Box {
 }
 
 /** The drawn elements of a scene (once Jogar's, now the bake's, moved
- *  here when Jogar was deleted, ADR 0124 R7), in the board's order: a
- *  stroke, a shape, a line, an arrow or a text whose frame is the scene or
- *  whose box meets it, and the text bound to one of them (a text bound to
- *  anything else, an edge's label, never). Never a card's
+ *  here when Jogar was deleted, ADR 0124 R7), in the board's order: every
+ *  element of the drawing whose frame is the scene or whose box meets it —
+ *  a stroke, a shape, a line, an arrow, a text, a picture or a frame drawn
+ *  in it, any kind the server withholds from a player under the scene's
+ *  fog (`verso_core::scene_drawing::is_drawing`: whatever is no card), so
+ *  that what it withholds reaches her as tiles (Fable 2026-11-21 server
+ *  M7) — and the text bound to one of them (a text bound to anything
+ *  else, an edge's label, never). Never the scene's own frame, a card's
  *  element (a token, a map, a note: drawn in their own way), an edge
  *  between cards, a fog stroke, a map's tracing, an element drawn
  *  invisible, or a deleted one. Only what the window holds — the server's
@@ -79,7 +78,7 @@ export function drawnBox(e: El): Box {
  *  `hidden` (the game master's own view). */
 export function drawingsIn(els: readonly El[], scene: Pick<PlayScene, "id" | "box">, hidden: boolean): El[] {
   const shown = (e: El): boolean =>
-    !e.isDeleted && DRAWN_KINDS.has(e.type) && e.customData?.canvas === undefined && !isFogItem(e) && !isTraced(e) && (typeof e["opacity"] === "number" ? e["opacity"] : 100) > 0 && (hidden || !isHidden(e));
+    !e.isDeleted && e.id !== scene.id && e.customData?.canvas === undefined && !isFogItem(e) && !isTraced(e) && (typeof e["opacity"] === "number" ? e["opacity"] : 100) > 0 && (hidden || !isHidden(e));
   const ids = new Set<string>();
   for (const e of els) {
     // A bound text goes with what holds it (an edge's label never).

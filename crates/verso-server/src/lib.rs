@@ -617,6 +617,8 @@ mod tests_night_ops;
 #[cfg(test)]
 mod tests_night_sync;
 #[cfg(test)]
+mod tests_note_rename_device;
+#[cfg(test)]
 mod tests_offline;
 #[cfg(test)]
 mod tests_owner_deletes;

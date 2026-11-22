@@ -35,7 +35,7 @@ export function DrawnPreview({ api, scene, sig, dark }: Props): JSX.Element {
   useEffect(() => {
     let gone = false;
     const els = (api.current?.getSceneElements() ?? []) as unknown as El[];
-    void drawDrawing(els, scene)
+    void drawDrawing(els, scene, api.current?.getFiles() ?? null)
       .then((c) => {
         if (gone || !c || !box.current) return;
         c.style.width = "100%";
