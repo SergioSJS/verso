@@ -13,7 +13,7 @@
 // on and she moves again.
 
 import { expect, test } from "@playwright/test";
-import { ADMIN, account, api, invoke, keyOnToken, seeBoard, signedIn, tryInvoke } from "./access-helpers.mjs";
+import { ADMIN, account, api, boardToPage, invoke, keyOnToken, seeBoard, signedIn, tryInvoke } from "./access-helpers.mjs";
 
 test.use({ actionTimeout: 15_000 });
 
@@ -98,6 +98,63 @@ test("a player moves her own token by keys, a wall refuses it, the game master's
     await expect(ana.page.getByTestId("board-pause-note")).toHaveCount(0, { timeout: 30_000 });
     await step("ArrowLeft");
     await expect.poll(() => xOf(gm), { timeout: 30_000 }).toBe(210);
+  } finally {
+    for (const c of opened) await c.close().catch(() => {});
+  }
+});
+
+// The real-phone test of 2026-11-22: a player alone on a board no window of
+// the game master's drew into its room (he was not on it), her token moved
+// by a drag. Whatever the room answers, the token is never taken off her
+// board: moved where she let it go, or drawn back where it stood — and
+// another look (a reload) shows it at the same place.
+test("a player alone on a board, her drag of her token never takes it off her board", async ({ browser, page: gm }, info) => {
+  test.skip(info.project.name !== "chromium", "a room follows a window in front");
+  test.setTimeout(240_000);
+  const tag = `alone-${info.project.name}`;
+  const opened = [];
+  try {
+    await gm.context().addInitScript(() => {
+      window.__VERSO_TEST__ = {};
+    });
+    await signedIn(gm, ADMIN.email, ADMIN.password);
+    const folder = await api(gm, "POST", "/api/folders", { name: `Sozinha ${tag}` });
+    await gm.goto(`/?folder=${folder.id}`);
+    await expect(gm.locator("#folder")).toHaveText(`Sozinha ${tag}`, { timeout: 30_000 });
+    await invoke(gm, "create_note", { name: "Ficha", text: "# Ficha\n\na heroína\n" });
+    const laid = await invoke(gm, "board_text", { json: BOARD });
+    expect(await invoke(gm, "create_file", { path: "Cena.canvas", base64: Buffer.from(laid).toString("base64") })).toBe("Cena.canvas");
+    await invoke(gm, "campaign_make", { root: "" });
+    const ana = await account(browser, gm, { email: `ana-${tag}@verso.test`, name: "Ana", password: "a senha da ana", folder: folder.id, role: "reader" });
+    opened.push(ana.context);
+    const set = (whole) => ({ kind: "set", set: { whole, rows: [] }, secret_name: null });
+    await invoke(gm, "access_set", { paths: ["Cena.canvas"], change: set("see") });
+    await invoke(gm, "access_set", { paths: ["Ficha.md"], change: set("edit") });
+    // Only she opens the board.
+    await openBoard(ana.page, folder.id, "Cena");
+    await seeBoard(ana.page);
+    await expect(ana.page.getByTestId("board-rail-mine")).toBeVisible({ timeout: 30_000 });
+    const mine = () => ana.page.evaluate(() => {
+      const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === "t-ana");
+      return e ? { x: e.x, y: e.y } : null;
+    });
+    expect(await mine()).toEqual({ x: 210, y: 280 });
+    // A drag one cell left (the wall is at x = 350, to the right).
+    const from = await boardToPage(ana.page, 245, 315);
+    const to = await boardToPage(ana.page, 175, 315);
+    await ana.page.mouse.move(from.x, from.y);
+    await ana.page.mouse.down();
+    await ana.page.mouse.move(to.x, to.y, { steps: 8 });
+    await ana.page.mouse.up();
+    await ana.page.waitForTimeout(3000);
+    const said = (await ana.page.getByTestId("board-move-said").count()) > 0 ? await ana.page.getByTestId("board-move-said").textContent() : null;
+    const after = await mine();
+    console.log("ANSWER", JSON.stringify({ said, after }));
+    expect([{ x: 140, y: 280 }, { x: 210, y: 280 }]).toContainEqual(after);
+    // Another look shows the same place.
+    await ana.page.reload();
+    await ana.page.waitForFunction(() => (window.__VERSO_TEST__?.board?.getSceneElements().length ?? 0) >= 2, null, { timeout: 30_000 });
+    await expect.poll(mine, { timeout: 30_000 }).toEqual(after);
   } finally {
     for (const c of opened) await c.close().catch(() => {});
   }

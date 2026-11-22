@@ -208,15 +208,25 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // The room has not been drawn into yet (a shadow made anew): what the
     // board drew is put in again, as the first window does.
     // What was sent and the room refused is not drawn into it: it goes back
-    // to the file's version, or goes, on the board too.
+    // to the file's version as the board drew it (`attach`: also in the
+    // window of one who only sees the board, who never draws the file in),
+    // or goes, on the board too, when the board never drew it.
     const back: El[] = [];
     let reseed: El[] | null = null;
     if (!this.seeded) {
       const scene = this.last?.scene ?? [];
-      for (const e of scene) {
-        if (kept.has(e.id) || room.has(e.id) || !this.sentIds.has(e.id)) continue;
-        const orig = this.drawnAt.get(e.id);
-        back.push(orig ? { ...orig, version: rankOf(e).version + 1 } : { ...e, isDeleted: true, version: rankOf(e).version + 1 });
+      // Each element sent, also one the board never said as a scene: the
+      // window of one who only sees the board says none (`scene`), and her
+      // token's move goes alone (`moveToken`) — refused, it stayed where
+      // she let it go (the real-phone test of 2026-11-22).
+      const said = new Map(scene.map((e) => [e.id, e] as const));
+      for (const id of this.sentIds) {
+        if (kept.has(id) || room.has(id)) continue;
+        const e = said.get(id);
+        const orig = this.drawnAt.get(id);
+        const version = Math.max(e ? rankOf(e).version : 0, orig ? rankOf(orig).version : 0, this.known.get(id)?.version ?? 0) + 1;
+        if (orig) back.push({ ...orig, version });
+        else if (e) back.push({ ...e, isDeleted: true, version });
       }
       const undone = new Map(back.map((e) => [e.id, e] as const));
       reseed = scene.map((e) => room.get(e.id) ?? undone.get(e.id) ?? e).filter((e) => !e.isDeleted && !kept.has(e.id));
@@ -325,6 +335,12 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // ask for it (`__VERSO_TEST__`), as the board's scene is read.
     const test = (window as unknown as { __VERSO_TEST__?: { boardRoom?: unknown } }).__VERSO_TEST__;
     if (test) test.boardRoom = this;
+    // What the board drew of the file, kept for a refusal: an element the
+    // room does not hold (one who only sees the board never draws the file
+    // in) goes back to it, never away (the real-phone test of 2026-11-22: a
+    // player's refused drag of her token in a room no game master's window
+    // drew in took the token off her board until a reload).
+    for (const e of drawn) this.drawnAt.set(e.id, e);
     if (this.holdsMore) {
       // Drawn from the file while the room held more: what the room holds.
       this.pull(new Set(this.resolved().keys()), this.background());

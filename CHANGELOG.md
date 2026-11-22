@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: a refused token move no longer takes the token off the board:** a player who moved her token on a board the game master's window was not on, and was told the table refused the move, saw the token vanish (and the other tokens of the same note renumbered) until she reloaded. The token is now drawn back at once where it stood, with its aura and label.
 - **Fixed: a long press on a phone kept even when the page is busy:** a finger held on a row past the long press's time now always opens its menu; on a busy page the lift could arrive before the long press's timer and the menu was lost.
 - **Fixed: a mode's letter typed quickly after another is not lost:** on a board with a scene, choosing a mode by its letter moves the keyboard's focus to the new mode a moment later; a second letter typed in that moment (J then X on a busy window) fell on the page and was dropped, leaving the first mode chosen. It now chooses its mode, and the focus follows.
 - **Fixed: two quick pans in Tokens mode add up:** on a busy window (a slow phone, a board with much on it), a second drag on the map in Tokens mode, started before the window had drawn the first, began from the view before the first drag and put it back. A pan is now drawn when the button is let go, ending where it was let go, so the next one starts from it.
