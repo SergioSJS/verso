@@ -16,6 +16,19 @@ import { st } from "./strings";
 
 type Choice<T> = { label: string; value: T; primary?: boolean; desc?: string; group?: string };
 
+/** How long after the dialog opens a click with no press in it is taken
+ *  for the ghost of the tap that opened it. */
+export const GHOST_MS = 500;
+
+/** Whether a click chooses: one from the keyboard (no count), one whose
+ *  press began in the dialog, or any once the ghost's moment has passed —
+ *  a click made by VoiceOver, Switch Control or voice control has a count
+ *  and no pointer press before it, and was refused for good (Fable
+ *  2026-11-22 ui M10). */
+export function clickCounts(e: { detail: number }, pressed: boolean, openFor: number): boolean {
+  return e.detail === 0 || pressed || openFor >= GHOST_MS;
+}
+
 function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false): Promise<T> {
   return new Promise<T>((resolve) => {
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -37,14 +50,15 @@ function modal<T>(title: string, choices: Choice<T>[], cancel: T, list = false):
     cancelButton.className = "ghost";
     cancelButton.textContent = st.cancel;
     let done = false;
-    // A click counts only once a press began in the dialog (or from the
-    // keyboard, whose click has no count): a finger's tap that opened it
-    // (a sound source put on a phone's board) ends in a click the browser
-    // sends after the dialog is up, under the same finger, which chose the
-    // item that happened to lie there.
+    // A finger's tap that opened it (a sound source put on a phone's board)
+    // ends in a click the browser sends after the dialog is up, under the
+    // same finger, which chose the item that happened to lie there: for a
+    // moment only a press begun in the dialog, or the keyboard's click
+    // (`clickCounts`).
     let pressed = false;
+    const opened = performance.now();
     box.addEventListener("pointerdown", () => (pressed = true), true);
-    const ours = (e: MouseEvent): boolean => e.detail === 0 || pressed;
+    const ours = (e: MouseEvent): boolean => clickCounts(e, pressed, performance.now() - opened);
     const finish = (v: T) => {
       if (done) return;
       done = true;
