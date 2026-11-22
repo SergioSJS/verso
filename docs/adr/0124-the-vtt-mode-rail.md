@@ -589,7 +589,8 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   change (its storage event), which is how a second window on a TV honours
   it — solo play has no `/v/` window. On a server's folder with no table
   there is still no pause.
-- **Space as Pausar** (item 8, built 2026-11-20): `[PROPOSED]` the game
+- **Space as Pausar** (item 8, built 2026-11-20): ~~`[PROPOSED]`~~
+  **DECIDED 2026-11-21 by the maintainer, as built**: the game
   master's Space **tapped** (let go with no pan, `boardNav.ts`'s rule for a
   tool's layer) in **Tokens, Notas and Som** pauses the scene in view or
   lets it go on, said politely. Held with a drag it pans, as before. Not in

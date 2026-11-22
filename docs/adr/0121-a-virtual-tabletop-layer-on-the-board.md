@@ -4364,7 +4364,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       served as one bit (`waver`) when any square of it is lit by a light
       that flickers; (4) the level eases in each window on its own (no
       shared clock: each window starts its second when it is served the
-      change); (5) the token view and the players' fog mode do not draw the
+      change) — **DECIDED 2026-11-21 by the maintainer, as built**; (5) the token view and the players' fog mode do not draw the
       players' darkness for him (he keeps his translucent one); (6) ~~the
       daylight question in A's build above~~ (decided 2026-11-21, below).
 
