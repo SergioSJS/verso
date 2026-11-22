@@ -97,6 +97,25 @@ for (const size of [null, { width: 390, height: 844 }]) {
       expect(await video.evaluate((v) => v.muted)).toBe(true);
       // No head nor title: drawn bare, as a picture is.
       await expect(page.locator(".board-card-bare .board-card-video")).toHaveCount(1);
+      // The window behind another app (real-app retest 2026-11-22, the Mac's
+      // video maps gone while Calendar had focus): the frame shown is kept on a
+      // canvas under the video, drawn again as the window loses the focus.
+      const still = card.locator("canvas.board-video-still");
+      await expect(still).toHaveCount(1);
+      const framed = await video.evaluate(
+        (v) =>
+          new Promise((done) => {
+            if (v.readyState >= 2) return done(true);
+            v.addEventListener("loadeddata", () => done(true), { once: true });
+            setTimeout(() => done(false), 4000);
+          }),
+      );
+      // An engine that recorded nothing has no frame to keep (the stand-in bytes).
+      if (framed) {
+        await still.evaluate((c) => void (c.width = 0));
+        await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+        await expect.poll(() => still.evaluate((c) => c.width)).toBeGreaterThan(0);
+      }
       await page.emulateMedia({ reducedMotion: "reduce" });
       await expect.poll(() => video.evaluate((v) => v.paused)).toBe(true);
       await page.emulateMedia({ reducedMotion: "no-preference" });

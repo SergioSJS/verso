@@ -62,6 +62,27 @@ test("a poster's frame is read a little in, after a seek (WebKit's empty first f
   assert.match(readFileSync(new URL("../src/board/videoPoster.ts", import.meta.url), "utf8"), /addEventListener\("seeked"/);
 });
 
+test("a video map keeps its last frame drawn when the window goes behind another (real-app 2026-11-22: the Mac's video maps vanished while Calendar had focus)", () => {
+  // The still under the video is drawn small: never a 4K canvas.
+  assert.deepEqual(vm.stillSize(1024, 768), { w: 1024, h: 768 });
+  assert.deepEqual(vm.stillSize(3840, 2160), { w: 2048, h: 1152 });
+  assert.equal(vm.stillSize(0, 0), null);
+  const card = readFileSync(new URL("../src/board/videoCard.tsx", import.meta.url), "utf8");
+  // A canvas lies under the video, the still drawn into it.
+  assert.match(card, /<canvas[^>]*className="board-video-still"/);
+  assert.ok(card.indexOf("board-video-still") < card.indexOf("<video"), "the still is under the video");
+  const play = readFileSync(new URL("../src/board/videoPlay.ts", import.meta.url), "utf8");
+  // The frame is kept before each pause, at the first frame, and when the
+  // window loses the focus (before macOS hides the page and WebKit lets the
+  // video's layer go).
+  assert.match(play, /keep\(\);\s*el\.pause\(\)/);
+  assert.match(play, /addEventListener\("loadeddata", keep\)/);
+  assert.match(play, /window\.addEventListener\("blur", keep\)/);
+  assert.match(play, /window\.removeEventListener\("blur", keep\)/);
+  const css = readFileSync(new URL("../css/board.css", import.meta.url), "utf8");
+  assert.match(css, /\.board-card-video > \.board-video-still \{[^}]*position: absolute/);
+});
+
 test("a poster is the video's size, its longest side at most a fogged map's", () => {
   assert.deepEqual(vm.posterSize(1920, 1080), { w: 1920, h: 1080 });
   assert.deepEqual(vm.posterSize(16384, 8192), { w: 8192, h: 4096 });

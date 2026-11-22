@@ -60,6 +60,19 @@ export function posterSize(w: number, h: number): { w: number; h: number } | nul
   return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
 }
 
+/** The longest side of the still frame a video card keeps under its video. */
+export const STILL_SIDE_MOST = 2048;
+
+/** The size of the still a video card keeps under its video (the last
+ *  frame shown, for when WebKit lets a hidden page's video layer go): the
+ *  video's, its longest side at most {@link STILL_SIDE_MOST}; null when
+ *  the video has no size yet. */
+export function stillSize(w: number, h: number): { w: number; h: number } | null {
+  if (!(w > 0) || !(h > 0)) return null;
+  const k = Math.min(1, STILL_SIDE_MOST / Math.max(w, h));
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}
+
 /** Where a poster's frame is read: a little in, never the very first frame
  *  (WebKit may give an empty one at `loadeddata` with no play or seek). */
 export function posterTime(durationS: number): number {
