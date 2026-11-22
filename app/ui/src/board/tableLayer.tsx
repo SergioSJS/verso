@@ -324,11 +324,15 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
 
   // The board takes the keys (its Tokens layer), never away from a field
   // the person is typing in (UX 10 and M2 of the real-app test of
-  // 2026-11-21: the first key needed a click on the board).
-  const focusBoard = (): void => {
-    const layer = container?.current?.querySelector<HTMLElement>(".board-tokens-mode");
+  // 2026-11-21: the first key needed a click on the board). Her first
+  // landing comes a frame before the layer is drawn: it is looked for again
+  // over a few frames.
+  const focusBoard = (tries = 20): void => {
     const a = document.activeElement;
-    if (layer && !a?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) layer.focus({ preventScroll: true });
+    if (a?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
+    const layer = container?.current?.querySelector<HTMLElement>(".board-tokens-mode");
+    if (layer) layer.focus({ preventScroll: true });
+    else if (tries > 0) window.requestAnimationFrame(() => focusBoard(tries - 1));
   };
   const toScene = (id: string): void => {
     const sc = scenesRef.current.find((x) => x.id === id);
@@ -337,7 +341,7 @@ export function useTable({ api, host, writable, selected, elements, live, phone,
     setNearId(id);
     run(boardCam(), boardCamera(sc.box, v.width, v.height), setBoard);
     // After the chip's menu gives the focus back to the chip.
-    window.requestAnimationFrame(focusBoard);
+    window.requestAnimationFrame(() => focusBoard());
   };
 
   // The outline's scenes: each glides the board there.
