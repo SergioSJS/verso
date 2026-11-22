@@ -10,7 +10,10 @@
 // the drawing and cuts it into tiles on his device, by itself; her board
 // draws the map from those tiles, and neither the drawing's strokes (not
 // even the lit room's) nor a red pixel reaches her page. (Jogar, which drew
-// them too, is gone: ADR 0124 R7; the board is the one view.)
+// them too, is gone: ADR 0124 R7; the board is the one view.) A picture
+// drawn in the scene is of the drawing too (Fable 2026-11-21 server M7): a
+// blue one in the lit half reaches her as tiles, a red one under the fog
+// not a pixel, and neither as an element.
 
 import { expect, test } from "@playwright/test";
 import { ADMIN, account, api, invoke, signedIn, seeBoard } from "./access-helpers.mjs";
@@ -18,6 +21,10 @@ import { ADMIN, account, api, invoke, signedIn, seeBoard } from "./access-helper
 test.use({ actionTimeout: 15_000 });
 
 const el = (id, x, colour) => ({ id, type: "rectangle", x, y: 60, width: 200, height: 250, angle: 0, strokeColor: colour, backgroundColor: colour, fillStyle: "solid", strokeWidth: 2, strokeStyle: "solid", roughness: 0, opacity: 100, groupIds: [], frameId: "cena", roundness: null, seed: 3, version: 1, versionNonce: 1, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false });
+
+/** A picture drawn in the scene (no card: Excalidraw's own image), its file
+ *  given to his board by the test (`picFile`). */
+const pic = (id, x) => ({ ...el(id, x, "transparent"), type: "image", y: 320, width: 150, height: 60, fileId: `${id}-file`, status: "saved", scale: [1, 1], crop: null });
 
 const BOARD = JSON.stringify({
   nodes: [{ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, drawn: true, grid: { type: "square", size: 50, origin: [0, 0], unit: "m", distance: 1.5, snap: true } } } }],
@@ -27,6 +34,8 @@ const BOARD = JSON.stringify({
     drawing: [
       el("zqlit", 50, "#2f9e44"),
       el("zqdark", 350, "#e03131"),
+      pic("zqpic", 60),
+      pic("zqpicdark", 360),
       { id: "nevoa1", type: "rectangle", x: 300, y: 0, width: 300, height: 400, angle: 0, strokeColor: "transparent", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 1, strokeStyle: "solid", roughness: 0, opacity: 0, groupIds: [], frameId: null, roundness: null, seed: 1, version: 1, versionNonce: 1, isDeleted: false, boundElements: null, updated: 1, link: null, locked: true, customData: { verso: { fog: { of: "cena", n: 1, op: ["rect", "cover", 300, 0, 300, 400] } } } },
     ],
   },
@@ -49,6 +58,7 @@ const pixels = (page, root) =>
   page.evaluate(async (sel) => {
     let red = 0;
     let green = 0;
+    let blue = 0;
     const imgs = [...document.querySelectorAll(`${sel} .board-fog-map img`)];
     for (const img of imgs) {
       await img.decode().catch(() => undefined);
@@ -62,9 +72,10 @@ const pixels = (page, root) =>
       for (let i = 0; i < d.length; i += 4) {
         if (d[i + 3] > 0 && d[i] > 200 && d[i + 1] < 60) red++;
         if (d[i + 3] > 0 && d[i + 1] > 120 && d[i] < 60) green++;
+        if (d[i + 3] > 0 && d[i + 2] > 200 && d[i] < 60 && d[i + 1] < 60) blue++;
       }
     }
-    return { red, green, tiles: imgs.length };
+    return { red, green, blue, tiles: imgs.length };
   }, root);
 
 test("a player is served a fogged drawn scene only as tiles of its drawing: no stroke, no pixel under the fog", async ({ browser, page: gm }, info) => {
@@ -93,20 +104,49 @@ test("a player is served a fogged drawn scene only as tiles of its drawing: no s
     await expect.poll(async () => (await invoke(gm, "table_fog_tiles", { table: "", board: "Cena.canvas", scene: "cena" })).ready, { timeout: 60_000 }).toBe(true);
     const cuts = await gm.evaluate(() => window.__VERSO_TEST__.fogCuts ?? []);
     expect(cuts.length).toBeGreaterThan(0);
+    // The pictures' files, as a paste gives them to his board (a blue one,
+    // a red one), and the pictures moved: his board bakes the drawing again,
+    // the pictures in it.
+    await gm.bringToFront();
+    await gm.evaluate(() => {
+      const b = window.__VERSO_TEST__.board;
+      const fill = (colour) => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 32;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = colour;
+        ctx.fillRect(0, 0, 32, 32);
+        return c.toDataURL("image/png");
+      };
+      b.addFiles([
+        { id: "zqpic-file", dataURL: fill("#0000ff"), mimeType: "image/png", created: 1 },
+        { id: "zqpicdark-file", dataURL: fill("#ff0000"), mimeType: "image/png", created: 1 },
+      ]);
+      // Moved a little: the server's stamp reads what an element is, not its version.
+      const els = b.getSceneElementsIncludingDeleted().map((e) => (e.id === "zqpic" || e.id === "zqpicdark" ? { ...e, x: e.x + 2, version: e.version + 1, versionNonce: e.versionNonce + 1, updated: Date.now() } : e));
+      b.updateScene({ elements: els, captureUpdate: "IMMEDIATELY" });
+    });
+    // The file was written by hand (not in Obsidian's layout): his first
+    // edit asks to rewrite it.
+    await gm.getByRole("button", { name: "Reescrever e salvar" }).click();
+    await expect.poll(async () => (await gm.evaluate(() => (window.__VERSO_TEST__.fogCuts ?? []).length)) > cuts.length, { timeout: 60_000 }).toBe(true);
+    await expect.poll(async () => (await invoke(gm, "table_fog_tiles", { table: "", board: "Cena.canvas", scene: "cena" })).ready, { timeout: 60_000 }).toBe(true);
 
     // Her board: the drawing from its tiles, no red pixel; no stroke of it.
     await openBoard(ana.page, folder.id, "Cena");
     await seeBoard(ana.page);
     await expect(ana.page.getByTestId("board-fog-map")).toHaveAttribute("data-drawn", "1", { timeout: 30_000 });
     await expect.poll(async () => (await pixels(ana.page, "body")).green, { timeout: 30_000 }).toBeGreaterThan(10_000);
+    // The lit picture as tiles of the drawing; the one under the fog, not a pixel.
+    await expect.poll(async () => (await pixels(ana.page, "body")).blue, { timeout: 30_000 }).toBeGreaterThan(5_000);
     expect((await pixels(ana.page, "body")).red).toBe(0);
     const held = await ana.page.evaluate(() => window.__VERSO_TEST__.board.getSceneElementsIncludingDeleted().map((e) => e.id));
-    expect(held).not.toContain("zqlit");
-    expect(held).not.toContain("zqdark");
-    expect(await ana.page.content()).not.toMatch(/zqlit|zqdark/);
-    // The file as she reads it: neither room, nor the mark.
+    for (const id of ["zqlit", "zqdark", "zqpic", "zqpicdark"]) expect(held).not.toContain(id);
+    expect(await ana.page.evaluate(() => Object.keys(window.__VERSO_TEST__.board.getFiles()))).toEqual([]);
+    expect(await ana.page.content()).not.toMatch(/zqlit|zqdark|zqpic/);
+    // The file as she reads it: neither room, nor picture, nor the mark.
     const read = await invoke(ana.page, "read_text", { path: "Cena.canvas" });
-    expect(JSON.stringify(read)).not.toMatch(/zqlit|zqdark|"drawn"/);
+    expect(JSON.stringify(read)).not.toMatch(/zqlit|zqdark|zqpic|"drawn"/);
   } finally {
     for (const c of opened) await c.close();
   }

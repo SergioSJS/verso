@@ -233,7 +233,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
         const why = `${painted}:${visionOf(s.scene.rest) ? "v" : "-"}:${players ?? ""}`;
         const sig = sigs.get(s.id);
         if (sig !== undefined) {
-          const drawing = (): Promise<HTMLCanvasElement | null> => drawDrawing((api.current?.getSceneElements() ?? []) as unknown as El[], s.id);
+          const drawing = (): Promise<HTMLCanvasElement | null> => drawDrawing((api.current?.getSceneElements() ?? []) as unknown as El[], s.id, api.current?.getFiles() ?? null);
           return { id: s.id, name: s.name, picture: null, why: `${why}:${sig}`, drawing };
         }
         return { id: s.id, name: s.name, picture: players ?? s.map?.file ?? null, why };

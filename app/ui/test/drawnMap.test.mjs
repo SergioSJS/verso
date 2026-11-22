@@ -56,6 +56,18 @@ describe("what of the drawing is made into its tiles", () => {
   });
 });
 
+test("a picture or a frame drawn in the scene is baked, as the server withholds it (Fable 2026-11-21 server M7); never the scene's own frame", () => {
+  const els = [
+    { ...card("s", { type: "group", verso: { scene: { version: 1, drawn: true } } }, 0, 0), type: "frame", width: 600, height: 400 },
+    shape("pic", 20, 20, { type: "image", fileId: "f1", status: "saved", scale: [1, 1] }),
+    shape("room", 300, 100, { type: "frame", name: "Sala", frameId: null }),
+    shape("web", 120, 220, { type: "embeddable", link: "https://example.org" }),
+    shape("far-pic", 900, 900, { type: "image", fileId: "f2", frameId: null }),
+    shape("hid-pic", 40, 40, { type: "image", fileId: "f3", customData: { verso: { secret: true } } }),
+  ];
+  assert.deepEqual(ids(els), ["pic", "room", "web"]);
+});
+
 test("the signature changes with an element's version or the frame's box, not with what is not baked", () => {
   const els = [shape("wall", 10, 10)];
   const sig = d.drawnSig(els, FRAME);
@@ -108,7 +120,9 @@ describe("the drawings of a scene (once Jogar's; the bake's since R7)", () => {
     // An edge between cards and its label: never.
     d("edge", "arrow", 100, 600, 200, 0, { points: [[0, 0], [200, 0]], customData: { canvas: { id: "edge", fromNode: "a", toNode: "b" } } }),
     d("edgeLab", "text", 180, 590, 40, 20, { containerId: "edge", text: "vai" }),
-    // Cards, the scene's frame, pictures: drawn in their own way, or not at all.
+    // Cards and the scene's frame: drawn in their own way. A picture drawn
+    // in it is of the drawing: the server withholds it as it does a stroke
+    // (Fable 2026-11-21 server M7).
     d("card", "embeddable", 100, 100, 200, 100, { customData: { canvas: { id: "card", type: "file", file: "N.md" } } }),
     d("cena", "frame", 0, 0, 700, 700),
     d("img", "image", 10, 10, 100, 100),
@@ -124,13 +138,13 @@ describe("the drawings of a scene (once Jogar's; the bake's since R7)", () => {
   test("what lies in the scene, in the board's order, with its bound text; nothing outside", () => {
     assert.deepEqual(
       dm.drawingsIn(els, S, false).map((e) => e.id),
-      ["rect", "ell", "dia", "txt", "pen", "arr", "kid", "box", "lab"],
+      ["rect", "ell", "dia", "txt", "pen", "arr", "kid", "box", "lab", "img"],
     );
   });
   test("a hidden drawing (and its text) only for the game master's own view", () => {
     assert.deepEqual(
       dm.drawingsIn(els, S, true).map((e) => e.id),
-      ["rect", "ell", "dia", "txt", "pen", "arr", "kid", "box", "lab", "secret", "secretLab"],
+      ["rect", "ell", "dia", "txt", "pen", "arr", "kid", "box", "lab", "img", "secret", "secretLab"],
     );
   });
   test("a turned shape counts by the circle it turns in", () => {
