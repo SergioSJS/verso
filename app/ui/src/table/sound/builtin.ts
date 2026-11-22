@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Verso's own sounds (ADR 0124 item 11, the built-in pack approved by the
-// maintainer on 2026-11-21): 54 CC0 recordings the game master picks as a
+// maintainer on 2026-11-21, four more on 2026-11-22): 58 CC0 recordings the game master picks as a
 // scene's sound or a source's, beside the folder's own files. Ambiences
 // loop, effects play once. They ship as the window's static files
 // (`app/ui/sounds/`, copied to `dist/sounds/` by the build), fetched only

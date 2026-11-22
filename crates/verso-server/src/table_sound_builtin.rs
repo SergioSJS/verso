@@ -17,7 +17,7 @@
 pub const PREFIX: &str = "verso:sound/";
 
 /// The ids of Verso's own sounds: the ambiences, then the effects.
-pub const IDS: [&str; 54] = [
+pub const IDS: [&str; 58] = [
     "fogueira",
     "chuva-leve",
     "chuva-forte",
@@ -37,6 +37,9 @@ pub const IDS: [&str; 54] = [
     "cripta-2",
     "cripta-4",
     "mar",
+    "taverna",
+    "mercado",
+    "mar-ondas",
     "porta-abre-1",
     "porta-abre-2",
     "porta-fecha-1",
@@ -70,6 +73,7 @@ pub const IDS: [&str; 54] = [
     "bau",
     "vidro",
     "sino",
+    "sino-torre",
     "corrente",
     "trinco",
 ];

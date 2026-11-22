@@ -1250,9 +1250,10 @@ instead of a file of the folder.
 - **No schema change; the contract's shape unchanged** (a new value of
   `PlaybackSource.kind`): **deploy the server first** — an older server
   refuses `verso:sound/<id>` (*a sound file inside the folder*).
-- **Tests**: `test/builtinSounds.test.mjs` (54, both names, ambiences
+- **Tests**: `test/builtinSounds.test.mjs` (58, both names, ambiences
   first, effects never loop by default, every file an MP3 and nothing
-  else in `sounds/`, under 6 MB, the build copies them and the worker
+  else in `sounds/`, under 12 MB (raised from 6 by the maintainer on
+  2026-11-22), the build copies them and the worker
   skips them, every credits row with its author, page, CC0 and the file's
   hash; the name's rules); `table_sound_builtin.rs` (the list mirrors the
   window's; only a name of the list); `tests_table_ambience.rs` (a scene
