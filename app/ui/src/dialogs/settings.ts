@@ -83,6 +83,7 @@ import { W as lookWords } from "../theme/strings";
 import type { ItemCtx, SettingItem } from "./settings/types";
 import { searched } from "./settings/search";
 import { focusOnOpen } from "../screen/openFocus";
+import { WEATHER_FPS_CHOICES, weatherFps } from "../board/weatherDraw";
 
 /** A settings page is a list of items: a title, a line about it, a control. */
 export let hotkeyRecorder: ((e: KeyboardEvent) => void) | null = null;
@@ -833,6 +834,7 @@ export class SettingsDialog {
     add("board", b.prefFont, b.prefFontDesc, () => this.select([["hand", b.prefFontHand], ["sans", b.prefFontSans], ["mono", b.prefFontMono]], settings.boardFont, (v) => { settings.boardFont = v; saveSettings(); }));
     add("board", b.prefGrid, b.prefGridDesc, () => this.toggle(settings.boardGrid, (v) => { settings.boardGrid = v; saveSettings(); }));
     add("board", b.prefGridDetect, b.prefGridDetectDesc, () => this.select([["auto", b.prefGridDetectAuto], ["ask", b.prefGridDetectAsk]], settings.boardGridDetect ?? (matchMedia(PHONE_MEDIA).matches ? "ask" : "auto"), (v) => { settings.boardGridDetect = v; saveSettings(); }));
+    add("board", b.prefWeatherFps, b.prefWeatherFpsDesc, () => this.select(WEATHER_FPS_CHOICES.map((n) => [String(n), b.prefWeatherFpsOf(n)] as [string, string]), String(weatherFps(settings.boardWeatherFps)), (v) => { settings.boardWeatherFps = weatherFps(Number(v)); saveSettings(); }));
     add("board", b.prefDouble, b.prefDoubleDesc, () => this.select([["card", b.prefDoubleCard], ["drawn", b.prefDoubleDrawn]], settings.boardDoubleClick, (v) => { settings.boardDoubleClick = v; saveSettings(); }));
     add("board", b.prefFolder, b.prefFolderDesc, () => this.text(settings.boardFolder, (v) => { settings.boardFolder = v.replace(/^\/+|\/+$/g, ""); saveSettings(); }));
     out.push(...offNotice(this.ctx(), "statblocks", "statblocks"), ...statblockItems(this.ctx()), ...creditsItems(this.ctx()), ...offNotice(this.ctx(), "oracles", "oracles"), ...oracleItems(this.ctx()));

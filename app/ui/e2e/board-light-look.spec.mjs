@@ -260,3 +260,55 @@ for (const size of [null, { width: 390, height: 844 }])
           await shot(page, `thirty-lights-${tag}`);
         });
     });
+
+// The darkness's tone per scene (ADR 0121 item 11, DECIDED 2026-11-21): one
+// control in the scene's settings, the players' darkness at Escuro; the
+// game master's translucent tone (what this window draws) follows it in
+// proportion.
+test("the scene's darkness is set in its settings, written, and drawn lighter", async ({ app, page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openBoard(app);
+  await chip(page, "board-scene-bar-light-dark");
+  await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.light).toBe("dark");
+  const before = await settled(page);
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-settings").click();
+  const slider = page.getByTestId("board-scene-darkness");
+  await expect(slider).toHaveAccessibleName(/Escuridão para os jogadores/);
+  await expect(slider).toHaveValue("86");
+  await slider.fill("43");
+  await expect(page.getByTestId("board-scene-darkness-out")).toHaveText("43%");
+  await page.getByTestId("board-scene-apply").click();
+  await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.darkness).toBe(0.43);
+  const after = await settled(page);
+  expect(after, `half as dark: ${before} → ${after}`).toBeLessThan(before - 30);
+  expect(Math.abs(after - before / 2), "in proportion").toBeLessThan(6);
+  // Back to the default: the key leaves the file.
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-settings").click();
+  await page.getByTestId("board-scene-darkness").fill("86");
+  await page.getByTestId("board-scene-apply").click();
+  await expect.poll(async () => "darkness" in ((await sceneNode(app))?.verso?.scene ?? { darkness: 1 })).toBe(false);
+});
+
+// Each light in its own colour (DECIDED 2026-11-21): a switch of the scene's
+// settings, off by default, whose words say the players then see the
+// light's colour; written as `hues: true`, off leaves the key out.
+test("the scene's switch for each light in its own colour says what the players see, and is written", async ({ app, page }) => {
+  await openBoard(app);
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-settings").click();
+  const hues = page.getByTestId("board-scene-hues");
+  await expect(hues).not.toBeChecked();
+  await expect(hues).toHaveAccessibleName("Cada luz na sua cor");
+  await expect(hues).toHaveAccessibleDescription(/os jogadores passam a ver a cor de cada luz/);
+  await hues.check();
+  await page.getByTestId("board-scene-apply").click();
+  await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.hues).toBe(true);
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-settings").click();
+  await expect(page.getByTestId("board-scene-hues")).toBeChecked();
+  await page.getByTestId("board-scene-hues").uncheck();
+  await page.getByTestId("board-scene-apply").click();
+  await expect.poll(async () => "hues" in ((await sceneNode(app))?.verso?.scene ?? { hues: 1 })).toBe(false);
+});

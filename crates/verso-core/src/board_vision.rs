@@ -63,7 +63,10 @@ use crate::board_move::Scene;
 
 #[path = "board_vision_sweep.rs"]
 mod sweep;
-pub use sweep::{Patch, Reach, SIGHT_BYTES, SIGHTS_KEPT, Walls, compute, sight_of, squares_in};
+pub use sweep::{
+    Patch, Reach, SIGHT_BYTES, SIGHTS_KEPT, Walls, compute, light_of, sight_of, squares_in,
+    squares_lit,
+};
 
 /// The key of a scene's vision settings under `verso.scene`.
 pub const VISION: &str = "vision";
@@ -352,6 +355,9 @@ pub struct VisionScene {
     pub lights: Vec<crate::board_light::Lamp>,
     /// The walls that stop light, read only when the scene is dim or dark.
     pub light_walls: Option<Arc<Walls>>,
+    /// Its lights drawn for players in their own colours
+    /// (`board_light::HUES`, decided 2026-11-21).
+    pub hues: bool,
 }
 
 /// The walls kept by the scene they were read of (held, so it is the same
@@ -430,6 +436,7 @@ pub fn scenes_of<'a>(
                     Vec::new()
                 },
                 light_walls: dark.then(|| crate::board_light::light_walls_of(&scene)),
+                hues: crate::board_light::hues_of(sc),
             });
         } else if crate::canvas_token::is_token_value(node) {
             tokens.push((id.to_owned(), v));

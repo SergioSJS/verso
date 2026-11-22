@@ -11,7 +11,7 @@
 //   resolution  { map_origin, map_size, pixels_per_grid }  (lengths in squares)
 //   line_of_sight, objects_line_of_sight   lists of polylines of points
 //   portals     [{ position, bounds: [a, b], rotation, closed, freestanding }]
-//   lights      [{ position, range, intensity, color, shadows }]
+//   lights      [{ position, range, intensity, color, shadows }]  (range in squares)
 //   image       base64 of a PNG or a WebP
 //
 // A point is `{x, y}` (what the exporters write) or `[x, y]` (what the page
@@ -33,6 +33,11 @@ export type Pt = [number, number];
 /** A wall, in squares from the picture's corner. */
 export type Seg = [number, number, number, number];
 export type Portal = { line: Seg; closed: boolean };
+/** A light of the file (ADR 0121 item 11, DECIDED 2026-11-21: imported as
+ *  the scene's lights): its place in squares from the picture's corner, its
+ *  range in squares, its colour `#rrggbb` (none: warm) and its intensity
+ *  when the file gives one. */
+export type UvLight = { at: Pt; range: number; color: string | null; intensity: number | null };
 
 export type Uvtt = {
   /** Squares the map is wide and tall; the picture's card is that times `cell`. */
@@ -42,8 +47,10 @@ export type Uvtt = {
   origin: Pt;
   segments: Seg[];
   portals: Portal[];
-  /** Lights the file holds: dropped, counted so the dialog says so. */
-  lights: number;
+  /** The file's lights, brought in as the scene's lights. */
+  lights: UvLight[];
+  /** Lights this reading could not use (no place, no range). */
+  lightsSkipped: number;
   /** Portals this reading could not use (no two ends). */
   skipped: number;
   /** The picture, base64, as the file had it. */
@@ -138,6 +145,35 @@ function polylines(v: unknown, out: Seg[]): void {
   }
 }
 
+/** A light's colour as the exporters write it — `AARRGGBB` (Dungeondraft:
+ *  `ffeccd8b`) or `RRGGBB`, with or without `#` — as `#rrggbb`; null for
+ *  anything else. */
+export function colourOf(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.replace(/^#/, "");
+  if (!/^[0-9a-fA-F]+$/.test(s)) return null;
+  if (s.length === 8) return `#${s.slice(2).toLowerCase()}`;
+  if (s.length === 6) return `#${s.toLowerCase()}`;
+  return null;
+}
+
+/** The file's lights: those with a place and a range above 0. */
+function lightsOf(v: unknown): { lights: UvLight[]; skipped: number } {
+  const lights: UvLight[] = [];
+  let skipped = 0;
+  for (const l of Array.isArray(v) ? v : []) {
+    const at = isRecord(l) ? pointOf(l["position"]) : null;
+    const range = isRecord(l) ? l["range"] : null;
+    if (!at || !isRecord(l) || !finite(range) || range <= 0) {
+      skipped++;
+      continue;
+    }
+    const i = l["intensity"];
+    lights.push({ at, range, color: colourOf(l["color"]), intensity: finite(i) && i >= 0 ? i : null });
+  }
+  return { lights, skipped };
+}
+
 /** Read the text of a file. `size` is the file's size in bytes (the bound is
  *  checked before anything is parsed). */
 export function readUvtt(text: string, size: number = text.length): Read {
@@ -182,6 +218,7 @@ export function readUvtt(text: string, size: number = text.length): Read {
     }
     portals.push({ line: [a[0], a[1], c[0], c[1]], closed: !isRecord(p) || p["closed"] !== false });
   }
+  const lit = lightsOf(root["lights"]);
   return {
     ok: true,
     squares: size2,
@@ -189,7 +226,8 @@ export function readUvtt(text: string, size: number = text.length): Read {
     origin: pointOf(res["map_origin"]) ?? [0, 0],
     segments,
     portals,
-    lights: Array.isArray(root["lights"]) ? root["lights"].length : 0,
+    lights: lit.lights,
+    lightsSkipped: lit.skipped,
     skipped,
     image,
     imageKind,

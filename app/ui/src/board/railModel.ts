@@ -144,8 +144,9 @@ export function pauseForKey(e: KeyLike, current: ModeId): boolean {
 
 /** The letters that step a selected token a cell (tokenMove.ts
  *  `keyDirection`): W A S D as the arrows, and a hex grid's slanted
- *  neighbours Q E Z. C is the sheet (decided 2026-11-19), so a hex grid's
- *  south-east is S or D (with Shift, the other of two as near). */
+ *  neighbours Q E Z. C is the sheet (decided 2026-11-19); a hex grid's
+ *  slanted neighbours are two keys pressed together (W+D the north-east,
+ *  S+D the south-east, DECIDED 2026-11-21, tokenMove.ts `HexChord`). */
 export const STEP_LETTERS = ["w", "a", "s", "d", "q", "e", "z"] as const;
 
 /** Whether a key is a step key (the maintainer, 2026-11-20: W A S D
@@ -153,7 +154,7 @@ export const STEP_LETTERS = ["w", "a", "s", "d", "q", "e", "z"] as const;
  *  (Desenho's are free, as before); the letters in every mode but Desenho,
  *  whose letters are Excalidraw's tools. `mode` undefined: no rail (a board
  *  with no scene), the letters step as they did. Never with a modifier but
- *  Shift (a hex tie's other neighbour). Whether the mode steps a token at
+ *  Shift (a capital letter steps as its small one). Whether the mode steps a token at
  *  all is `stepIn`'s. */
 export function stepKey(e: KeyLike, mode: ModeId | undefined): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;

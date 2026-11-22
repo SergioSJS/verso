@@ -451,7 +451,8 @@ board as `into`):
   of a map imported during play until the game master reveals it; the
   status line says so (*… coberto de névoa: revele o que os jogadores
   podem ver.*). A new board's import is unchanged (no fog).
-- `[PROPOSED]` *Chosen in the code*: **the import's own top-level record is
+- ~~`[PROPOSED]` *Chosen in the code*~~ **DECIDED 2026-11-21 by the
+  maintainer, as built**: **the import's own top-level record is
   left out** (`verso.walls` with the generator's numbers, the windows and
   the turned picture's matrix, in the new board's pixels, read by
   nothing): the open board's `verso` is never overwritten, and a second

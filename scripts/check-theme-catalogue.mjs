@@ -52,6 +52,9 @@ const ENUMS = {
 // licence is a decision for the maintainer, not an edit of this list.
 const LICENSES = ["MIT", "Unlicense", "MPL-2.0"];
 const FLOOR = 3;
+// Text written on the seal (a primary button, a chosen plate) must be
+// readable: WCAG AA, as the stylesheet's text rules ask.
+const TEXT_FLOOR = 4.5;
 const HEX = /^#[0-9a-f]{6}$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -117,6 +120,13 @@ const mixRgb = (a, b, t) => {
   const [x, y] = [toLab(rgbOf(a)), toLab(rgbOf(b))];
   return fromLab(x.map((v, i) => v + (y[i] - v) * t));
 };
+// The ink the window writes on the seal (--seal-ink, app/ui/src/theme/
+// derive.ts): the paper when that already reads at 4.5:1, else white or black,
+// whichever reads better. Every rule that paints text on `var(--seal)` takes it.
+const sealInkOf = (s) => {
+  if (ratio(s["--paper"], s["--seal"]) >= TEXT_FLOOR) return s["--paper"];
+  return ratio("#ffffff", s["--seal"]) >= ratio("#000000", s["--seal"]) ? "#ffffff" : "#000000";
+};
 function derivedPairs(side, s) {
   const share = SHARE[side];
   const code = s["--code-paper"] ?? s["--paper-2"];
@@ -141,6 +151,7 @@ function derivedPairs(side, s) {
   return [
     ...[["--paper", 0], ["--paper-2", 1], [s["--code-paper"] ? "--code-paper" : "--paper-2", 2]].map(([bg, i]) => ({ what: `--selection on ${bg}`, ratio: ratioExact(selection, surfaces[i]), floor: SELECTION_MIN })),
     { what: "--seal on --seal-wash", ratio: ratioExact(rgbOf(s["--seal"]), wash), floor: FLOOR },
+    { what: "--seal-ink on --seal", ratio: ratioExact(rgbOf(sealInkOf(s)), rgbOf(s["--seal"])), floor: TEXT_FLOOR },
   ];
 }
 

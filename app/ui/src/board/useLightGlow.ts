@@ -21,7 +21,8 @@ import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { DoorPlay } from "../bindings";
 import { bitsOf } from "./fog";
 import { LastShown, Memo, WallGen, elementsStamp, flickersInView } from "./lightCache";
-import { DARKNESS, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, alphaImage, drawLight, glowAlpha, lightSprite } from "./lightGlow";
+import { darknessOf, toneOf } from "./lightLook";
+import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, alphaImage, drawLight, glowAlpha, lightSprite } from "./lightGlow";
 import { boardLights, carriedOf, levelOf, scaleOf } from "./lights";
 import { type Seg, lightPolygon } from "./lightSweep";
 import { type El, nodeData } from "./model";
@@ -162,7 +163,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
             }
             list.push({ id: l.id, x: l.x, y: l.y, r, bright: l.bright * k, color: l.color, flicker: l.flicker, poly });
           }
-        out.push({ id: s.id, box: s.box, gloom, gm: true, lights: list, glow: null, sight: null, own: [] });
+        out.push({ id: s.id, box: s.box, gloom, darkness: darknessOf(s.scene.rest), gm: true, lights: list, glow: null, sight: null, own: [] });
       }
       return out;
     }
@@ -176,12 +177,20 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
         const lit = g["lit"];
         const core = typeof g["core"] === "string" ? g["core"] : null;
         const waver = g["waver"] === true;
+        // Each light in its own colour, when the scene says so (decided
+        // 2026-11-21): her squares by colour, served only then.
+        const tints = Array.isArray(g["tint"]) ? (g["tint"] as unknown[]).flatMap((t) => (t && typeof t === "object" && isHex((t as Record<string, unknown>)["c"]) && typeof (t as Record<string, unknown>)["on"] === "string" ? [{ c: (t as Record<string, string>)["c"]!, on: (t as Record<string, string>)["on"]! }] : [])) : [];
         glow = lastGlow.current.take(
           s.id,
-          decode(`g|${cols}|${rows}|${lit}|${core ?? ""}`, async () => {
+          decode(`g|${cols}|${rows}|${lit}|${core ?? ""}|${tints.map((t) => `${t.c}:${t.on}`).join(",")}`, async () => {
             const a = await bitsOf(lit, cols * rows);
             const c = core ? await bitsOf(core, cols * rows) : null;
-            const image = a ? alphaImage(glowAlpha(a, c, cols, rows), cols, rows) : null;
+            const hued: Tint[] = [];
+            for (const t of tints) {
+              const on = await bitsOf(t.on, cols * rows);
+              if (on) hued.push({ color: t.c, on });
+            }
+            const image = a ? alphaImage(glowAlpha(a, c, cols, rows), cols, rows, WARM, hued) : null;
             return image ? { image, step, waver } : null;
           }) as PlayerGlow | null | "wait",
         );
@@ -212,7 +221,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
           const b = boxOf(e);
           if (inBox(s.box, b.x + b.width / 2, b.y + b.height / 2)) own.push(b);
         }
-      out.push({ id: s.id, box: s.box, gloom, gm: false, lights: [], glow, sight, own });
+      out.push({ id: s.id, box: s.box, gloom, darkness: darknessOf(rest), gm: false, lights: [], glow, sight, own });
     }
     return out;
   };
@@ -239,7 +248,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
     const making = performance.now() - made;
     let easing = false;
     const dark = (s: LitScene): number => {
-      const to = (s.gm ? DARKNESS.gm : DARKNESS.player)[s.gloom] ?? 0;
+      const to = toneOf(s.gloom, s.gm, s.darkness);
       const f = fades.current.get(s.id);
       if (!f) {
         fades.current.set(s.id, { from: to, to, t0: now });

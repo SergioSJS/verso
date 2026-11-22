@@ -212,3 +212,45 @@ test("measured: a large drawn dungeon's cut", async ({ app, page }, info) => {
   console.log(`MEASURE drawn cut 4000×3000: ${JSON.stringify(cuts)}`);
   expect(cuts.length).toBeGreaterThan(0);
 });
+
+// The game master's token view of a drawn scene, in fog mode (ADR 0121 item
+// 9, DECIDED 2026-11-21: "ver como jogador" shows the drawn scene's drawing
+// exactly as a player would see it): the bake her tiles are cut from lies
+// over the scene, so the red room shows and the hidden blue shape — which
+// he still has on his board — does not; fog mode off, his own drawing again.
+test("his token view of a drawn scene shows the drawing as its player is served it, never a hidden shape", async ({ app, page }, info) => {
+  test.skip(!["chromium", "webkit"].includes(info.project.name), "the game master's computer");
+  const board = "Mundo/Cena.canvas";
+  await atTable(app, "owner", board);
+  const frame = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID, drawn: true, vision: {} } } };
+  const hero = { id: "t1", type: "file", file: "Mundo/Heroina.md", x: 100, y: 100, width: 50, height: 50, verso: { token: { size: 1, name: "Heroína" } } };
+  await app.writeOutside("Mundo/Heroina.md", "# Heroína\n");
+  await app.writeOutside(board, layout({ nodes: [frame, hero], edges: [], verso: { version: 1, drawing: [RED, HIDDEN] } }));
+  await app.folderChanged([board, "Mundo/Heroina.md"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  const fogMode = page.getByTestId("board-scene-bar-fog-mode");
+  await fogMode.click();
+  await expect(fogMode).toHaveAttribute("aria-pressed", "true");
+  await app.select("t1");
+  await expect(page.locator(".board-vision-ghosts")).toHaveAttribute("data-viewing", "t1");
+  const preview = page.getByTestId("board-drawn-preview");
+  await expect(preview).toHaveAttribute("data-ready", "1", { timeout: 10_000 });
+  const seen = await preview.evaluate((d) => {
+    const c = d.querySelector("canvas");
+    const px = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let [red, blue] = [0, 0];
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 128) continue;
+      if (px[i] > 180 && px[i + 1] < 90 && px[i + 2] < 90) red++;
+      if (px[i + 2] > 150 && px[i] < 80) blue++;
+    }
+    return { red, blue };
+  });
+  expect(seen.red, "the red room, as she is shown it").toBeGreaterThan(40_000);
+  expect(seen.blue, "never the hidden shape").toBe(0);
+  // Fog mode off: his own board again, the preview gone.
+  await fogMode.click();
+  await expect(preview).toHaveCount(0);
+});

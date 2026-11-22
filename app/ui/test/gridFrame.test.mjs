@@ -305,13 +305,13 @@ describe("a token on a stretched grid", () => {
 
   test("a key steps a column or a row of the grid as it lies", () => {
     const st = grid("square", 50, { sizeY: 30 });
-    assert.deepEqual(tm.stepOf(st, "ArrowDown", false), [0, 30]);
-    assert.deepEqual(tm.stepOf(st, "ArrowRight", false), [50, 0]);
+    assert.deepEqual(tm.stepOf(st, "ArrowDown"), [0, 30]);
+    assert.deepEqual(tm.stepOf(st, "ArrowRight"), [50, 0]);
     const tu = grid("square", 40, { angle: 30 });
     const a = (30 * Math.PI) / 180;
-    nearPt(tm.stepOf(tu, "ArrowRight", false), [40 * Math.cos(a), 40 * Math.sin(a)]);
+    nearPt(tm.stepOf(tu, "ArrowRight"), [40 * Math.cos(a), 40 * Math.sin(a)]);
     const hx = grid("hex-flat", 60, { sizeY: 30 });
-    const up = tm.stepOf(hx, "ArrowUp", false);
+    const up = tm.stepOf(hx, "ArrowUp");
     nearPt(up, [0, -30]);
   });
 

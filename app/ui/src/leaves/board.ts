@@ -483,6 +483,10 @@ export class BoardLeaf extends TextLeaf {
         get gridDetect() {
           return settings.boardGridDetect;
         },
+        // Read at each frame of the weather (Settings › Board).
+        get weatherFps() {
+          return settings.boardWeatherFps;
+        },
       },
       lastView: () => {
         try {

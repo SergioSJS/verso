@@ -157,3 +157,25 @@ for (const size of [null, { width: 390, height: 844 }]) {
     });
   });
 }
+
+// The weather's frame rate is this device's (ADR 0121 item 11, DECIDED
+// 2026-11-21): Settings › Board, 30 by default, applied to the board
+// already open; never written into the board's file.
+test("the weather's frame rate is set in Settings › Board, 30 by default, and never in the file", async ({ app, page }) => {
+  await openBoard(app);
+  await sceneDialog(page);
+  await page.getByTestId("board-scene-weather-kind").selectOption("snow");
+  await page.getByTestId("board-scene-apply").click();
+  const sky = page.getByTestId("board-scene-weather");
+  await expect(sky).toHaveAttribute("data-fps", "30");
+  await page.locator('.ribbon-item[data-id="settings"]').click();
+  await page.locator(".settings-nav-item", { hasText: "Board" }).click();
+  const pick = page.locator(".settings-body").getByRole("combobox", { name: /Quadros por segundo do clima/ });
+  await expect(pick).toHaveValue("30");
+  await pick.selectOption("12");
+  await page.keyboard.press("Escape");
+  await expect(sky).toHaveAttribute("data-fps", "12");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("verso.settings") ?? "{}").boardWeatherFps);
+  expect(saved).toBe(12);
+  expect(await app.file("Cena.canvas")).not.toContain("fps");
+});

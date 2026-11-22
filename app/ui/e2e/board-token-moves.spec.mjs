@@ -236,3 +236,51 @@ test("W A S D step a token as the arrows in Tokens; in Desenho the letters are E
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => tokenX(page)).toBe(280);
 });
+
+// A hex grid's slanted neighbours are two keys pressed together (ADR 0124,
+// DECIDED 2026-11-21): W+D the north-east, S+D the south-east, the arrows
+// alike, on a flat-top and a pointy-top grid; the first key never steps
+// alone as well.
+for (const type of ["hex-flat", "hex-pointy"]) {
+  test(`on a ${type} grid two keys together step to the slanted neighbour`, async ({ app, page }) => {
+    await app.open("");
+    const hexGroup = { ...GROUP, verso: { scene: { version: 1, grid: { ...GRID, type, size: 60 } } } };
+    const hexBoard = { nodes: [hexGroup, { id: "t1", type: "file", file: "Heroina.md", x: 300, y: 300, width: 60, height: 60, verso: { token: { size: 1, name: "Heroína" } } }], edges: [] };
+    await app.writeOutside("Heroina.md", NOTE);
+    await app.writeOutside("Cena.canvas", layout(hexBoard));
+    await app.folderChanged(["Heroina.md", "Cena.canvas"], true);
+    await app.quickOpen("Cena");
+    await app.boardReady();
+    await app.settledView();
+    const centre = () => page.evaluate(() => {
+      const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === "t1");
+      return e ? [e.x + e.width / 2, e.y + e.height / 2] : null;
+    });
+    await app.pickToken("t1");
+    const settle = async (before) => {
+      await expect.poll(async () => JSON.stringify(await centre())).not.toBe(JSON.stringify(before));
+      return centre();
+    };
+    const h = (60 * Math.sqrt(3)) / 2;
+    const ne = type === "hex-flat" ? [h, -30] : [30, -h];
+    const se = type === "hex-flat" ? [h, 30] : [30, h];
+    const near = (a, b, d) => expect(Math.abs(a[0] + d[0] - b[0]) < 1 && Math.abs(a[1] + d[1] - b[1]) < 1, `${a} + ${d} → ${b}`).toBe(true);
+    // One key alone first: the token set on a cell's centre (a step snaps).
+    let at = await centre();
+    await page.keyboard.press("s");
+    at = await settle(at);
+    await page.keyboard.down("w");
+    await page.keyboard.down("d");
+    await page.keyboard.up("w");
+    await page.keyboard.up("d");
+    let next = await settle(at);
+    near(at, next, ne);
+    at = next;
+    await page.keyboard.down("ArrowDown");
+    await page.keyboard.down("ArrowRight");
+    await page.keyboard.up("ArrowDown");
+    await page.keyboard.up("ArrowRight");
+    next = await settle(at);
+    near(at, next, se);
+  });
+}

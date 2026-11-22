@@ -151,5 +151,6 @@ None recorded.
 
 ## Status
 
-Proposed (2026-11-15): built at the maintainer's request; the items marked
-**[PROPOSED]** were chosen in the build and wait for his word.
+**Accepted (2026-11-21)**, as built: the maintainer accepted it and the
+choices the build made (*"Pode ser"*, 2026-11-21). Proposed 2026-11-15 and
+built at his request.

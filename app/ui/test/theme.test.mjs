@@ -189,6 +189,55 @@ describe("The catalogue's derived colours (review of 2026-11-15)", () => {
   });
 });
 
+describe("The ink written on the seal (--seal-ink)", () => {
+  const dir = new URL("../themes/catalogue/", import.meta.url);
+  const themes = readdirSync(dir).filter((f) => f.endsWith(".verso-theme")).map((f) => [f, JSON.parse(readFileSync(new URL(f, dir), "utf8"))]);
+  const paper = everyShipped[0].full;
+  test("it is the paper when that reads at 4.5:1, else the better of white and black", () => {
+    const b = { ...paper.light };
+    const sealed = (seal, paperHex) => T.derive("light", { ...b, "--seal": T.parseColor(seal), "--paper": T.parseColor(paperHex) })["--seal-ink"];
+    // Dark seal on a light paper: the paper itself.
+    assert.equal(T.toHex(sealed("#7a1f1f", "#fbf7f0")), "#fbf7f0");
+    // A light seal on a light paper (the paper does not read on it): black wins over white.
+    assert.equal(T.toHex(sealed("#f0c070", "#fbf7f0")), "#000000");
+    // A mid seal where white reads better than black.
+    assert.equal(T.toHex(sealed("#8a2a2a", "#8a8a8a")), "#ffffff");
+  });
+  test("every catalogue theme, both sides, reads at 4.5:1 on its seal; so does every shipped palette", () => {
+    assert.ok(themes.length > 20);
+    for (const [file, theme] of themes) {
+      for (const side of ["light", "dark"]) {
+        const values = theme.values[side];
+        if (!values) continue;
+        const custom = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, T.parseColor(v)]));
+        const f = T.resolve(side, paper[side], custom);
+        const r = T.contrast(f["--seal-ink"], f["--seal"]);
+        assert.ok(r >= T.AA - 1e-9, `${file} ${side}: seal-ink on seal ${r.toFixed(2)}`);
+      }
+    }
+    for (const { palette, tone, full } of everyShipped) for (const side of ["light", "dark"]) assert.ok(T.contrast(full[side]["--seal-ink"], full[side]["--seal"]) >= T.AA, `${palette}/${tone}/${side}`);
+  });
+  test("a user's own seal, light or dark, gets an ink that reads", () => {
+    for (const side of ["light", "dark"]) {
+      for (const seal of ["#ffffff", "#000000", "#ffd166", "#6b0f1a", "#808080", "#00b4d8"]) {
+        const f = T.resolve(side, paper[side], { "--seal": T.parseColor(seal) });
+        assert.ok(T.contrast(f["--seal-ink"], f["--seal"]) >= T.AA, `${side} ${seal}`);
+      }
+    }
+  });
+  test("no rule of the stylesheet writes a fixed white on the seal", () => {
+    const cssDir = new URL("../css/", import.meta.url);
+    const bad = [];
+    for (const file of readdirSync(cssDir).filter((f) => f.endsWith(".css"))) {
+      for (const m of readFileSync(new URL(file, cssDir), "utf8").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const onSeal = /background(-color)?:[^;]*var\(--seal\)/.test(m[2]) || /\.is-selected [^{]*name$/.test(m[1].trim());
+        if (onSeal && /(^|[;\s])color\s*:\s*(#fff(fff)?|white)\s*(;|$)/i.test(m[2])) bad.push(`${file}: ${m[1].trim().slice(0, 60)}`);
+      }
+    }
+    assert.deepEqual(bad, []);
+  });
+});
+
 describe("One edit, decided", () => {
   const f = everyShipped[0].full;
   const look = T.emptyLook();

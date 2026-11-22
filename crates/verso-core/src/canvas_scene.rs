@@ -42,8 +42,22 @@ use serde_json::Value;
 use crate::canvas::Json;
 
 /// The keys of a node's `verso.scene` a reader is served.
-pub const PUBLIC_SCENE_KEYS: [&str; 6] =
-    ["version", "grid", "annotate", "vision", TELEPORTS, WEATHER];
+pub const PUBLIC_SCENE_KEYS: [&str; 7] = [
+    "version", "grid", "annotate", "vision", TELEPORTS, WEATHER, DARKNESS,
+];
+
+/// How dark the scene is drawn for the players in the dark (ADR 0121 item
+/// 11, DECIDED 2026-11-21: the darkness's tone per scene, in its settings):
+/// a number from 0 to 1, the players' darkness at *Escuro* (absent, the
+/// window's default 0.86; dim and the game master's tones follow it in
+/// proportion). Not secret, as the level is not (B of 2026-11-20): served
+/// only as such a number, any other value cut.
+pub const DARKNESS: &str = "darkness";
+
+/// Whether a served darkness is a number from 0 to 1.
+fn unit_number(n: Option<f64>) -> bool {
+    n.is_some_and(|x| x.is_finite() && (0.0..=1.0).contains(&x))
+}
 
 /// The scene's weather (ADR 0121 item 11, "As built (weather)"): rain,
 /// snow or mist over its map, which every reader is served (it is not
@@ -116,6 +130,8 @@ struct Shape {
     object: bool,
     array: bool,
     off: bool,
+    /// A number from 0 to 1 ([`DARKNESS`]).
+    unit: bool,
 }
 
 /// Whether a value of `verso.scene` at `key` is served as it is: the
@@ -127,6 +143,7 @@ fn kept(key: &str, v: Shape) -> bool {
             "version" => true,
             ANNOTATE => v.off,
             TELEPORTS => v.array,
+            DARKNESS => v.unit,
             _ => v.object,
         }
 }
@@ -136,6 +153,7 @@ fn shape_of(v: &Json) -> Shape {
         object: matches!(v, Json::Object(_)),
         array: matches!(v, Json::Array(_)),
         off: matches!(v, Json::String(s) if s.value == OFF),
+        unit: matches!(v, Json::Number(n) if unit_number(n.parse::<f64>().ok())),
     }
 }
 
@@ -221,6 +239,7 @@ fn scene_needs_cut(scene: &Json) -> bool {
     !matches!(scene, Json::Object(_))
         || !only(scene, &PUBLIC_SCENE_KEYS)
         || values(scene, ANNOTATE).any(|a| !matches!(a, Json::String(s) if s.value == OFF))
+        || values(scene, DARKNESS).any(|d| !shape_of(d).unit)
         || values(scene, "grid")
             .any(|g| !matches!(g, Json::Object(_)) || !only(g, &PUBLIC_GRID_KEYS))
         || values(scene, "vision")
@@ -339,6 +358,7 @@ pub fn cut_value(node: &mut Value) {
                         object: v.is_object(),
                         array: v.is_array(),
                         off: v.as_str() == Some(OFF),
+                        unit: unit_number(v.as_f64()),
                     },
                 )
             });
@@ -702,6 +722,33 @@ mod tests {
             v["nodes"][0]["verso"]["scene"]["weather"],
             serde_json::json!({})
         );
+    }
+
+    #[test]
+    fn the_darkness_of_a_scene_is_served_only_as_a_number_from_0_to_1() {
+        let at = |d: &str| {
+            format!(
+                r#"{{"nodes":[{{"id":"s","type":"group","verso":{{"scene":{{"version":1,"darkness":{d}}}}}}}]}}"#
+            )
+        };
+        let fine = at("0.6");
+        assert!(!needs_cut(&node0(&fine)));
+        let mut v: Value = serde_json::from_str(&fine).unwrap();
+        cut_value(&mut v["nodes"][0]);
+        assert_eq!(v["nodes"][0]["verso"]["scene"]["darkness"], 0.6);
+        for bad in ["1.5", "-0.1", r#""zqdark""#, r#"{"zq":1}"#] {
+            let board = at(bad);
+            let mut n = node0(&board);
+            assert!(needs_cut(&n), "{bad}");
+            cut(&mut n);
+            assert!(!with_node0(&board, n).contains("darkness"), "{bad}");
+            let mut v: Value = serde_json::from_str(&board).unwrap();
+            cut_value(&mut v["nodes"][0]);
+            assert!(
+                v["nodes"][0]["verso"]["scene"].get("darkness").is_none(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

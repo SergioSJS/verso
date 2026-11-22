@@ -41,3 +41,37 @@ test("one's own other device is never drawn as a cursor; one gone is forgotten",
   c.shownPeople(new Map(), "Ana", seen, 10);
   assert.equal(seen.size, 0);
 });
+
+// The game master's cursor per scene (ADR 0124 I6, DECIDED 2026-11-21):
+// off by default, written `verso.scene.cursor: true` only when on.
+await esbuild.build({
+  entryPoints: ["src/board/masterCursor.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  outdir: "test/.bundles/masterCursor",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "error",
+});
+const mc = await import("./.bundles/masterCursor/masterCursor.mjs");
+
+test("the game master's cursor is off by default; on writes the key, off takes it away", () => {
+  const scene = { grid: null, map: null, anchor: null, rest: { annotate: "off" } };
+  assert.equal(mc.cursorShown(scene.rest), false);
+  assert.equal(mc.cursorShown({ cursor: "yes" }), false, "only true is on");
+  const on = mc.withCursorShown(scene, true);
+  assert.deepEqual(on.rest, { annotate: "off", cursor: true });
+  assert.equal(mc.cursorShown(on.rest), true);
+  assert.deepEqual(mc.withCursorShown(on, false).rest, { annotate: "off" });
+  assert.equal(scene.rest.cursor, undefined, "the scene given is not changed");
+});
+
+test("the switch's words in both languages name the ping as the way to point", () => {
+  for (const lang of ["pt-BR", "en"]) {
+    const s = mc.cursorStrings(lang);
+    assert.ok(s.label.length > 0);
+    assert.match(s.hint, /K/);
+  }
+  assert.equal(mc.cursorStrings("pt-BR").label, "Mostrar meu cursor aos jogadores");
+  assert.equal(mc.cursorStrings("en").label, "Show my cursor to players");
+});

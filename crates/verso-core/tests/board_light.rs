@@ -160,6 +160,7 @@ fn measure(name: &str, scene: &Scene, count: usize, steps: u32) {
         reach: *r,
         bright: r.range.unwrap_or(0.0) / 2.0,
         waver: true,
+        hue: None,
     };
     let start = [5.5 * CELL, 5.5 * CELL];
     let party: Vec<[f64; 2]> = (0..6)

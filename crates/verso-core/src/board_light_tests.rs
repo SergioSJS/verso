@@ -357,6 +357,7 @@ fn the_lit_squares_carry_a_bright_core_and_the_flicker() {
         any: Bits::new(1, 1, false),
         core: Bits::new(1, 1, false),
         waver: Bits::new(1, 1, false),
+        hues: Vec::new(),
     });
     let on = |b: &Bits, x: f64, y: f64| sc.square_at([x, y]).is_some_and(|(c, r)| b.get(c, r));
     assert!(on(&lit.core, 600.0, 200.0) && on(&lit.any, 600.0, 200.0));
@@ -379,6 +380,7 @@ fn the_lit_squares_carry_a_bright_core_and_the_flicker() {
         lit: Bits::new(1, 1, false),
         core: Bits::new(1, 1, false),
         waver: true,
+        hues: Vec::new(),
     });
     assert!(on(&g.lit, 100.0, 100.0) && !on(&g.lit, 600.0, 200.0));
     assert!(
@@ -400,7 +402,34 @@ fn the_lit_squares_carry_a_bright_core_and_the_flicker() {
 }
 
 #[test]
-fn a_bright_core_is_a_whole_square_inside_its_radius() {
+fn a_square_is_lit_when_its_centre_is_inside_the_lights_radius() {
+    // ADR 0121 item 11, DECIDED 2026-11-21: the centre inside the light's
+    // exact radius (and its line of sight), no longer the whole square.
+    let lights = json!([{ "id": "l1", "x": 600, "y": 200, "dim": 120 },
+        { "id": "l2", "x": 440, "y": 100, "dim": 60 }]);
+    let c = board(Some("dark"), "sight+light", lights, json!({}));
+    let all = scenes(&c);
+    let lit = all[0].lit(&|t| t.rect, &|_, _| None).map(|l| l.any);
+    let lit = lit.unwrap_or_else(|| Bits::new(1, 1, false));
+    // The square of x 712–720: its centre 116 off, its far corner past 120.
+    assert!(at(&c, &lit, 716.0, 200.0), "its centre inside: lit");
+    // The square of x 720–728: its near edge at 120, its centre 124 off.
+    assert!(!at(&c, &lit, 724.0, 200.0), "its centre outside: dark");
+    // Her sight is still wholly in (N-B4): she sees the lit square through
+    // the doorway, and never a square the wall crosses.
+    let b = ana_sees(&c);
+    assert!(at(&c, &b, 716.0, 200.0));
+    // The square the wall at x = 400 runs along is lit by l2 (its centre
+    // east of the wall), and still not hers: the wall stops her sight.
+    assert!(at(&c, &lit, 404.0, 100.0));
+    assert!(
+        !at(&c, &b, 404.0, 100.0),
+        "the wall's own squares are not hers"
+    );
+}
+
+#[test]
+fn a_bright_core_is_a_square_whose_centre_is_inside_its_radius() {
     let ra = Raster {
         x: 0.0,
         y: 0.0,
@@ -417,13 +446,96 @@ fn a_bright_core_is_a_whole_square_inside_its_radius() {
         c0: 0,
         bits: all,
     };
-    // A radius of 16 round (80, 80): the 2 × 2 squares touching the centre
-    // (far corners at √(8²+8²) ≈ 11.3) are in; the next ring's nearest
-    // (far corner at √(8²+16²) ≈ 17.9) is out.
-    let w = within(&p, &ra, [80.0, 80.0], 16.0);
+    // Round (80, 80) the centres lie 4 and 12 off on each axis: the 2 × 2
+    // squares touching it at √(4²+4²) ≈ 5.7, the next eight at
+    // √(4²+12²) ≈ 12.6, the four corners of that ring at √(12²+12²) ≈ 17.
+    let w = within(&p, &ra, [80.0, 80.0], 12.0);
     assert!(w.bits.get(9, 9) && w.bits.get(10, 10) && w.bits.get(9, 10));
     assert!(!w.bits.get(9, 8) && !w.bits.get(11, 9));
     assert_eq!(w.bits.count(), 4);
-    // A radius of 18 takes the 8 of the next ring nearest the centre.
-    assert_eq!(within(&p, &ra, [80.0, 80.0], 18.0).bits.count(), 12);
+    let w = within(&p, &ra, [80.0, 80.0], 16.0);
+    assert!(
+        w.bits.get(9, 8) && w.bits.get(11, 9),
+        "a centre inside, a corner out"
+    );
+    assert!(!w.bits.get(8, 8));
+    assert_eq!(w.bits.count(), 12);
+    assert_eq!(within(&p, &ra, [80.0, 80.0], 17.0).bits.count(), 16);
+}
+
+/// The glow she is served of a dark scene, seen through `shown`.
+fn served_glow(c: &Value, shown: impl Fn(u32, u32) -> bool) -> String {
+    let all = scenes(c);
+    let sc = &all[0];
+    let Some(lit) = sc.lit(&|t| t.rect, &|_, _| None) else {
+        return String::new();
+    };
+    let mut b = Bits::new(sc.raster.cols, sc.raster.rows, false);
+    for r in 0..sc.raster.rows {
+        for col in 0..sc.raster.cols {
+            if shown(col, r) {
+                b.fill(r, col, col, true);
+            }
+        }
+    }
+    lit.seen_by(&b)
+        .map(|g| g.served(&sc.raster).to_string())
+        .unwrap_or_default()
+}
+
+#[test]
+fn each_light_in_its_colour_only_when_the_scene_says_so_and_only_where_she_sees() {
+    // ADR 0121 item 11, DECIDED 2026-11-21: off (the default) her glow is
+    // warm and no light's colour is served; on, her lit squares carry the
+    // colour of their nearest light — never a light she sees no square of.
+    let lights = json!([
+        { "id": "l1", "x": 600, "y": 200, "dim": 120, "color": "#a1b2c3" },
+        { "id": "l2", "x": 100, "y": 100, "dim": 40, "color": "#0d0e0f" }
+    ]);
+    let mut c = board(Some("dark"), "sight+light", lights, json!({}));
+    let off = served_glow(&c, |_, _| true);
+    assert!(off.contains("\"lit\""), "{off}");
+    assert!(
+        !off.contains("a1b2c3") && !off.contains("0d0e0f") && !off.contains("tint"),
+        "the switch off: no colour, {off}"
+    );
+    c["nodes"][0]["verso"]["scene"]["hues"] = json!(true);
+    let on = served_glow(&c, |_, _| true);
+    assert!(
+        on.contains("#a1b2c3") && on.contains("#0d0e0f"),
+        "on: each light's colour, {on}"
+    );
+    // She sees only the west half: the east lamp's colour is never served.
+    let cols = scenes(&c)[0].raster.cols;
+    let west = served_glow(&c, |col, _| col < cols / 2);
+    assert!(west.contains("#0d0e0f"), "{west}");
+    assert!(
+        !west.contains("a1b2c3"),
+        "a light she sees no square of: {west}"
+    );
+    for word in [
+        "\"light\"",
+        "\"lights\"",
+        "\"dim\"",
+        "\"color\"",
+        "l1",
+        "l2",
+    ] {
+        assert!(!on.contains(word), "{word} in {on}");
+    }
+}
+
+#[test]
+fn a_secret_tokens_light_gives_no_colour_even_with_the_colours_on() {
+    let mut c = board(
+        Some("dark"),
+        "sight+light",
+        json!([]),
+        json!({ "light": { "dim": 80, "color": "#a1b2c3" } }),
+    );
+    c["nodes"][0]["verso"]["scene"]["hues"] = json!(true);
+    assert!(served_glow(&c, |_, _| true).contains("#a1b2c3"));
+    c["nodes"][1]["verso"]["secret"] = json!(true);
+    let secret = served_glow(&c, |_, _| true);
+    assert!(!secret.contains("a1b2c3"), "{secret}");
 }

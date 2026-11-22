@@ -21,7 +21,7 @@
 /* The mode: one switch of two halves, the current one filled. */
 .tbar-mode { display: inline-flex; flex: none; gap: 2px; padding: 2px; border-radius: 10px; background: var(--paper-2, var(--paper)); box-shadow: inset 0 0 0 1px var(--hair); }
 .tbar-mode .tbar-btn { width: 34px; height: 28px; border-radius: 8px; }
-.tbar-mode .tbar-btn[aria-pressed="true"] { background: var(--seal); color: #fff; cursor: default; }
+.tbar-mode .tbar-btn[aria-pressed="true"] { background: var(--seal); color: var(--seal-ink); cursor: default; }
 .tbar-mode .tbar-btn[aria-pressed="false"] { color: var(--ink-2); }
 /* A tool open: tinted, outlined. */
 .tbar-btn.is-tools[aria-pressed="true"] { background: var(--seal-wash); color: var(--seal); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }

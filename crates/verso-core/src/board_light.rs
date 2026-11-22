@@ -34,11 +34,13 @@
 //! - **What a token sees in the dark** ([`VisionScene::lit_sight`]): its
 //!   sight (item 10) narrowed to the squares lit — by any light of the
 //!   scene, carried or placed, seen or not — or within its darkvision.
-//!   Lit means wholly inside a light's reach among the walls that stop
-//!   light (`blocks` of `sight+light`, `light`, or a kind this build does
-//!   not know; `sight` and `move` do not), a square in part lit is not lit
-//!   (N-B4's rule, as sight's). Bright and dim both light (the difference
-//!   is drawn for the game master only).
+//!   Lit means the square's **centre** is inside a light's exact radius
+//!   and its line of sight among the walls that stop light (`blocks` of
+//!   `sight+light`, `light`, or a kind this build does not know; `sight`
+//!   and `move` do not): DECIDED 2026-11-21 by the maintainer, replacing
+//!   "wholly inside" (N-B4's rule stays the token's own sight's, which a lit
+//!   square only narrows). Bright and dim both light (the bright core is
+//!   drawn, the glow).
 //! - **Secrecy**: nothing here is served; the projection never serves
 //!   `light`, `lights` nor a token's `light` (`canvas_scene`,
 //!   `canvas_token`: allowlists). A player is served only the squares her
@@ -57,7 +59,7 @@ use serde_json::Value;
 
 use crate::board_fog::{Bits, Raster, Rect};
 use crate::board_move::Scene;
-use crate::board_vision::{Patch, Reach, TokenAt, VisionScene, Walls, sight_of};
+use crate::board_vision::{Patch, Reach, TokenAt, VisionScene, Walls, light_of, sight_of};
 
 /// A scene's light level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,6 +103,33 @@ pub struct Lamp {
     pub reach: Reach,
     pub bright: f64,
     pub waver: bool,
+    /// Its colour (`"#rrggbb"`), drawn for a player only in a scene whose
+    /// lights show in their own colours ([`HUES`]).
+    pub hue: Option<[u8; 3]>,
+}
+
+/// A scene's switch "each light in its own colour" (`verso.scene.hues:
+/// true`; ADR 0121 item 11, DECIDED 2026-11-21): on, a player's glow is
+/// drawn in the colour of the light nearest each of her lit squares; off
+/// (absent), warm, and no light's colour is served. The game master's; not
+/// a public key (`canvas_scene`), so no player is served the switch.
+pub const HUES: &str = "hues";
+
+/// Whether a scene (its `verso.scene`) shows its lights in their colours.
+#[must_use]
+pub fn hues_of(scene: &Value) -> bool {
+    scene.get(HUES) == Some(&Value::Bool(true))
+}
+
+/// A colour written `#rrggbb`; `None` for anything else.
+#[must_use]
+pub fn hue_of(v: Option<&Value>) -> Option<[u8; 3]> {
+    let s = v?.as_str()?.strip_prefix('#')?;
+    if s.len() != 6 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let n = u32::from_str_radix(s, 16).ok()?;
+    Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
 
 /// A light carried by a token, before it stands anywhere: its larger
@@ -111,6 +140,7 @@ pub struct Carried {
     pub angle: f64,
     pub bright: f64,
     pub waver: bool,
+    pub hue: Option<[u8; 3]>,
 }
 
 /// A light's radii and cone from its record; `None` when it lights nothing
@@ -132,6 +162,7 @@ fn carried(o: &Value, scale: f64) -> Option<Carried> {
         angle,
         bright,
         waver: o.get("flicker") == Some(&Value::Bool(true)),
+        hue: hue_of(o.get("color")),
     })
 }
 
@@ -166,6 +197,7 @@ pub fn lights_of(scene: &Value, corner: [f64; 2], rect: &Rect, scale: f64) -> Ve
                 },
                 bright: c.bright,
                 waver: c.waver,
+                hue: c.hue,
             })
         })
         .collect()
@@ -190,6 +222,7 @@ impl Carried {
             },
             bright: self.bright,
             waver: self.waver,
+            hue: self.hue,
         }
     }
 }
@@ -235,7 +268,7 @@ pub fn light_walls_of(scene: &Arc<Scene>) -> Arc<Walls> {
 pub fn lit(walls: &Walls, ra: &Raster, lights: &[Reach], open: &dyn Fn(u32) -> bool) -> Bits {
     let mut on = Bits::new(ra.cols, ra.rows, false);
     for r in lights {
-        if let Some(p) = sight_of(walls, ra, r, open) {
+        if let Some(p) = light_of(walls, ra, r, open) {
             p.or_into(&mut on);
         }
     }
@@ -251,16 +284,37 @@ pub struct Lit {
     pub any: Bits,
     pub core: Bits,
     pub waver: Bits,
+    /// In a scene whose lights show in their colours ([`HUES`]): each
+    /// colour and the squares whose nearest light has it (a square whose
+    /// nearest light has none stays warm, in none). Empty otherwise.
+    pub hues: Vec<([u8; 3], Bits)>,
 }
+
+/// The most colours a scene's lit squares are drawn in (a light of a
+/// further colour is drawn warm): the message stays small.
+pub const HUES_MAX: usize = 16;
 
 /// [`lit`] of `lamps`, with their bright cores and their flicker.
 #[must_use]
 pub fn lit_of(walls: &Walls, ra: &Raster, lamps: &[Lamp], open: &dyn Fn(u32) -> bool) -> Lit {
+    lit_hued(walls, ra, lamps, open, false)
+}
+
+/// [`lit_of`], and with `hues` each lit square's nearest light's colour.
+#[must_use]
+pub fn lit_hued(
+    walls: &Walls,
+    ra: &Raster,
+    lamps: &[Lamp],
+    open: &dyn Fn(u32) -> bool,
+    hues: bool,
+) -> Lit {
     let mut any = Bits::new(ra.cols, ra.rows, false);
     let mut core = Bits::new(ra.cols, ra.rows, false);
     let mut waver = Bits::new(ra.cols, ra.rows, false);
+    let mut near = hues.then(|| Nearest::new(ra));
     for l in lamps {
-        let Some(p) = sight_of(walls, ra, &l.reach, open) else {
+        let Some(p) = light_of(walls, ra, &l.reach, open) else {
             continue;
         };
         p.or_into(&mut any);
@@ -270,27 +324,109 @@ pub fn lit_of(walls: &Walls, ra: &Raster, lamps: &[Lamp], open: &dyn Fn(u32) -> 
         if l.bright > 0.0 {
             within(&p, ra, l.reach.o, l.bright).or_into(&mut core);
         }
+        if let Some(n) = near.as_mut() {
+            n.take(&p, ra, l);
+        }
     }
-    Lit { any, core, waver }
+    Lit {
+        any,
+        core,
+        waver,
+        hues: near.map(Nearest::hues).unwrap_or_default(),
+    }
 }
 
-/// The squares of `p` wholly within `r` of `o` (its farthest corner
-/// inside): a light's bright core cut from its reach, with no second sweep.
+/// Each square's nearest light so far, and its colour's index (0: none).
+struct Nearest {
+    d2: Vec<f64>,
+    of: Vec<u8>,
+    palette: Vec<[u8; 3]>,
+    cols: u32,
+    rows: u32,
+}
+
+impl Nearest {
+    fn new(ra: &Raster) -> Self {
+        let n = ra.cols as usize * ra.rows as usize;
+        Self {
+            d2: vec![f64::INFINITY; n],
+            of: vec![0; n],
+            palette: Vec::new(),
+            cols: ra.cols,
+            rows: ra.rows,
+        }
+    }
+
+    fn take(&mut self, p: &Patch, ra: &Raster, l: &Lamp) {
+        let idx = match l.hue {
+            None => 0,
+            Some(h) => match self.palette.iter().position(|x| *x == h) {
+                Some(i) => i + 1,
+                None if self.palette.len() < HUES_MAX => {
+                    self.palette.push(h);
+                    self.palette.len()
+                }
+                None => 0,
+            },
+        };
+        let s = ra.step;
+        for r in 0..p.bits.rows {
+            let gr = p.r0 + r;
+            let dy = ra.y + (f64::from(gr) + 0.5) * s - l.reach.o[1];
+            for c in 0..p.bits.cols {
+                if !p.bits.get(c, r) {
+                    continue;
+                }
+                let gc = p.c0 + c;
+                let dx = ra.x + (f64::from(gc) + 0.5) * s - l.reach.o[0];
+                let i = gr as usize * self.cols as usize + gc as usize;
+                let d = dx * dx + dy * dy;
+                if d < self.d2[i] {
+                    self.d2[i] = d;
+                    self.of[i] = idx as u8;
+                }
+            }
+        }
+    }
+
+    fn hues(self) -> Vec<([u8; 3], Bits)> {
+        let mut out: Vec<([u8; 3], Bits)> = self
+            .palette
+            .iter()
+            .map(|h| (*h, Bits::new(self.cols, self.rows, false)))
+            .collect();
+        for r in 0..self.rows {
+            for c in 0..self.cols {
+                let k = self.of[r as usize * self.cols as usize + c as usize] as usize;
+                if k > 0
+                    && let Some((_, b)) = out.get_mut(k - 1)
+                {
+                    b.fill(r, c, c, true);
+                }
+            }
+        }
+        out.retain(|(_, b)| b.any());
+        out
+    }
+}
+
+/// The squares of `p` whose centre is within `r` of `o` (the lit rule of
+/// 2026-11-21): a light's bright core cut from its reach, with no second
+/// sweep.
 #[must_use]
 pub fn within(p: &Patch, ra: &Raster, o: [f64; 2], r: f64) -> Patch {
     let mut disc = Bits::new(p.bits.cols, p.bits.rows, false);
     let s = ra.step;
     for pr in 0..p.bits.rows {
-        let y0 = ra.y + f64::from(p.r0 + pr) * s;
-        let dy = (y0 - o[1]).abs().max((y0 + s - o[1]).abs());
+        let yc = ra.y + (f64::from(p.r0 + pr) + 0.5) * s;
+        let dy = (yc - o[1]).abs();
         if dy > r {
             continue;
         }
         let half = (r * r - dy * dy).sqrt();
-        // Columns whose left edge is at or past o.x - half and whose right
-        // edge is at or before o.x + half, relative to the patch.
-        let lo = ((o[0] - half - ra.x) / s).ceil() - f64::from(p.c0);
-        let hi = ((o[0] + half - ra.x) / s).floor() - 1.0 - f64::from(p.c0);
+        // Columns whose centre lies within o.x ± half, relative to the patch.
+        let lo = ((o[0] - half - ra.x) / s - 0.5).ceil() - f64::from(p.c0);
+        let hi = ((o[0] + half - ra.x) / s - 0.5).floor() - f64::from(p.c0);
         let last = f64::from(p.bits.cols) - 1.0;
         let (lo, hi) = (lo.max(0.0), hi.min(last));
         if hi >= lo {
@@ -313,6 +449,9 @@ pub struct Glow {
     pub lit: Bits,
     pub core: Bits,
     pub waver: bool,
+    /// Her lit squares by their nearest light's colour, only in a scene
+    /// whose lights show in their colours ([`HUES`]); empty otherwise.
+    pub hues: Vec<([u8; 3], Bits)>,
 }
 
 impl Lit {
@@ -329,10 +468,20 @@ impl Lit {
         core.and(&lit);
         let mut waver = self.waver.clone();
         waver.and(&lit);
+        let hues = self
+            .hues
+            .iter()
+            .filter_map(|(h, b)| {
+                let mut b = b.clone();
+                b.and(&lit);
+                b.any().then_some((*h, b))
+            })
+            .collect();
         Some(Glow {
             lit,
             core,
             waver: waver.any(),
+            hues,
         })
     }
 }
@@ -351,6 +500,22 @@ impl Glow {
         }
         if self.waver {
             o["waver"] = Value::Bool(true);
+        }
+        // Each light in its own colour (the scene's switch, DECIDED
+        // 2026-11-21): her squares by colour, never a light, its place nor
+        // its radius; with the switch off nothing of a colour.
+        if !self.hues.is_empty() {
+            o["tint"] = Value::Array(
+                self.hues
+                    .iter()
+                    .map(|(h, b)| {
+                        serde_json::json!({
+                            "c": format!("#{:02x}{:02x}{:02x}", h[0], h[1], h[2]),
+                            "on": crate::board_fog::bits_text(b),
+                        })
+                    })
+                    .collect(),
+            );
         }
         o
     }
@@ -427,7 +592,7 @@ impl VisionScene {
             }
         }
         let open = opener(walls, &self.id, door);
-        Some(lit_of(walls, &self.raster, &lamps, &open))
+        Some(lit_hued(walls, &self.raster, &lamps, &open, self.hues))
     }
 
     /// The squares a token standing at `at` sees (the maintainer's rule A

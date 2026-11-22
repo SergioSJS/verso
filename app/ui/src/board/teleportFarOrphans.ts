@@ -4,7 +4,9 @@
 
 // The points that lead to another board that is no longer there, or no
 // longer holds their point (ADR 0121 item 21, teleportFar.ts): the other
-// board renamed, moved or deleted, its point removed. Such a point is
+// board deleted, renamed or moved outside Verso, its point removed (a
+// rename or a move in Verso points the link anew, as every link: the
+// core's rename, DECIDED 2026-11-21). Such a point is
 // unlinked — the server and the window take a move onto it as a plain move
 // — and the game master is told in his editor (as a pair left behind by a
 // copy is, the copy's B5), never by a write: opening a board rewrites

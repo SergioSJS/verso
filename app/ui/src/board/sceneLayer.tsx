@@ -16,7 +16,9 @@ type Capture = (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction];
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { withDrawn } from "./drawnMap";
+import { isDrawnScene, withDrawn } from "./drawnMap";
+import { DrawnPreview } from "./drawnPreview";
+import { useDrawnSigs } from "./useDrawnMap";
 import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
 import { isBarePicture, isBareVideo } from "./cards";
@@ -24,6 +26,9 @@ import { isVideoFile } from "./videoMap";
 import { VideoCard } from "./videoCard";
 import { WeatherCanvas } from "./weatherLayer";
 import { type Weather, weatherOf, withWeather } from "./weather";
+import { darknessOf, huesOf, withDarkness, withHues } from "./lightLook";
+import { cursorShown, cursorStrings, withCursorShown } from "./masterCursor";
+import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
 import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
@@ -570,17 +575,28 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     fogBoxes.current = boxes;
     reoverlay(api.current?.getSceneElements() ?? []);
   }, [boxKey]);
+  // The game master's token view in fog mode, of a drawn scene (item 9,
+  // DECIDED 2026-11-21): the drawing as its player is shown it, the bake
+  // her tiles are cut from (drawnPreview.tsx), never his raw drawing.
+  const seesScene = vision.sees?.scene ?? null;
+  const previews = useMemo(() => (seesScene ? scenes.filter((s) => s.id === seesScene && isDrawnScene(s.scene)).map((s) => ({ id: s.id, box: s.box })) : []), [scenes, seesScene]);
+  const previewSigs = useDrawnSigs(api, previews, previews.length > 0);
   const under = (v: View, over: ReadonlyMap<string, Overlay>): JSX.Element | null => {
     const shownMaps = fogScenes.flatMap((sc) => {
       const m = fogMaps.get(sc.id);
       return m && shownAsMap(m) ? [{ sc, m }] : [];
     });
-    if (shownMaps.length === 0 || v.zoom <= 0) return null;
+    if ((shownMaps.length === 0 && previews.length === 0) || v.zoom <= 0) return null;
     const z = v.zoom;
     const view = [-v.scrollX, -v.scrollY, -v.scrollX + v.width / z, -v.scrollY + v.height / z] as const;
     const fsx = fogStrings(host.lang);
     return (
       <>
+        {previews.map((p) => (
+          <div key={`preview:${p.id}`} className="board-fog-map-slot" style={{ left: `${(p.box.x + v.scrollX) * z}px`, top: `${(p.box.y + v.scrollY) * z}px`, width: `${p.box.width * z}px`, height: `${p.box.height * z}px` }}>
+            <DrawnPreview api={api} scene={p.id} sig={previewSigs.get(p.id) ?? ""} dark={host.dark()} />
+          </div>
+        ))}
         {shownMaps.map(({ sc, m }) => (
           <div key={sc.id} className="board-fog-map-slot" style={{ left: `${(m.x + v.scrollX) * z}px`, top: `${(m.y + v.scrollY) * z}px`, width: `${m.w * z}px`, height: `${m.h * z}px` }}>
             {m.state === "video" ? (
@@ -834,7 +850,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       </div>
       {ruling && canRule && measureTool === "ruler" && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measuredScenes} mine={mine} setMine={setMine} onDone={toggleRuler} measure={measure} />}
       {areas.layer(ruling && canRule && measureTool === "area", toggleRuler, measure)}
-      <WeatherCanvas scenes={weathers} live={live} watch={watch} />
+      <WeatherCanvas scenes={weathers} live={live} watch={watch} fps={() => host.prefs.weatherFps} />
       <canvas className="board-scene-light" ref={glow.canvas} aria-hidden="true" data-testid="board-scene-light" />
       <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
       <div className="board-scene-badges" ref={badges}>
@@ -919,13 +935,15 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             : undefined
         }
         weather={runs ? { as, now: weatherOf(shown.scene.rest) } : undefined}
+        light={runs ? { ls: lightStrings(host.lang), now: { darkness: darknessOf(shown.scene.rest), hues: huesOf(shown.scene.rest) } } : undefined}
+        cursor={runs ? { ...cursorStrings(host.lang), on: cursorShown(shown.scene.rest) } : undefined}
         mapLock={runs && follow.lock && shown.map ? { label: mapFollowStrings(host.lang).mapLocked, hint: mapFollowStrings(host.lang).mapLockedHint, on: mapLocked(shown.scene) } : undefined}
         onClose={() => setOpen(null)}
         onAlign={() => {
           setOpen(null);
           align.open(shown.id, "bar");
         }}
-        onApply={(grid, annotate, sight, lockNow, weatherNow) => {
+        onApply={(grid, annotate, sight, lockNow, weatherNow, lightNow, cursorNow) => {
           setOpen(null);
           const was = visionOf(shown.scene.rest);
           void (async () => {
@@ -941,7 +959,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             const annotated = runs ? withAnnotate(shown.scene, annotate) : shown.scene;
             const seen = sees ? withVision(annotated, to) : annotated;
             const locked = lockNow === null ? seen : withMapLock(seen, lockNow);
-            const scene = runs && weatherNow !== undefined ? withWeather(locked, weatherNow) : locked;
+            const skied = runs && weatherNow !== undefined ? withWeather(locked, weatherNow) : locked;
+            const lit = runs && lightNow ? withHues(withDarkness(skied, lightNow.darkness), lightNow.hues) : skied;
+            const scene = runs && cursorNow !== undefined ? withCursorShown(lit, cursorNow) : lit;
             const s = await anchored(shown, { ...scene, grid });
             // The map card's own lock in the same step (useMapFollow.ts).
             if (lockNow !== null && lockNow !== mapLocked(shown.scene)) follow.lock?.set(shown.id, lockNow, CaptureUpdateAction.EVENTUALLY);

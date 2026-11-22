@@ -121,7 +121,8 @@ export function showUvttImport(folder: string, files: File[] = []): void {
     chosen = { name: f.name, map: r };
     lines = [uw.summary(r.squares[0], r.squares[1], r.cell, r.segments.length, r.portals.length)];
     if (r.segments.length + r.portals.length > WALLS_WARN) lines.push(uw.manyWalls(r.segments.length + r.portals.length));
-    if (r.lights > 0) lines.push(uw.lights(r.lights));
+    if (r.lights.length > 0) lines.push(uw.lights(r.lights.length));
+    if (r.lightsSkipped > 0) lines.push(uw.lightsSkipped(r.lightsSkipped));
     if (r.skipped > 0) lines.push(uw.skipped(r.skipped));
     if (r.origin[0] !== 0 || r.origin[1] !== 0) lines.push(uw.origin);
     say();

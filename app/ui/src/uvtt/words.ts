@@ -21,6 +21,7 @@ export type UvttWords = {
   /** What the file is: squares, pixels a square, walls, doors. */
   summary: (w: number, h: number, cell: number, walls: number, doors: number) => string;
   lights: (n: number) => string;
+  lightsSkipped: (n: number) => string;
   skipped: (n: number) => string;
   origin: string;
   hideLabel: string;
@@ -40,7 +41,7 @@ const pt: UvttWords = {
   command: "Importar mapa Universal VTT…",
   title: "Importar mapa Universal VTT",
   intro:
-    "Exporte o mapa do Dungeondraft, do DungeonFog ou do Dungeon Alchemist em Universal VTT (.dd2vtt, .df2vtt ou .uvtt), depois escolha ou solte o arquivo aqui. O Verso cria uma pasta com a imagem do mapa e um board com uma cena: a grade do arquivo, as paredes e as portas. O arquivo pode ter até 40 MB; o original não é copiado para a pasta.",
+    "Exporte o mapa do Dungeondraft, do DungeonFog ou do Dungeon Alchemist em Universal VTT (.dd2vtt, .df2vtt ou .uvtt), depois escolha ou solte o arquivo aqui. O Verso cria uma pasta com a imagem do mapa e um board com uma cena: a grade do arquivo, as paredes, as portas e as luzes. O arquivo pode ter até 40 MB; o original não é copiado para a pasta.",
   choose: "Escolher arquivo…",
   dropHere: "ou solte o arquivo aqui",
   where: "Pasta",
@@ -48,7 +49,8 @@ const pt: UvttWords = {
   create: "Importar",
   empty: "Nenhum arquivo escolhido ainda.",
   summary: (w, h, cell, walls, doors) => `Mapa de ${w} × ${h} quadrados (${cell} px cada), ${walls === 1 ? "1 parede" : `${walls} paredes`} e ${doors === 1 ? "1 porta" : `${doors} portas`}.`,
-  lights: (n) => `${n === 1 ? "1 luz do arquivo não é importada" : `${n} luzes do arquivo não são importadas`}: a iluminação ainda não faz parte do Verso.`,
+  lights: (n) => `${n === 1 ? "1 luz do arquivo entra como luz da cena" : `${n} luzes do arquivo entram como luzes da cena`}, com o raio e a cor do arquivo: aparecem quando a cena está na Penumbra ou no Escuro (Iluminação).`,
+  lightsSkipped: (n) => `${n === 1 ? "1 luz do arquivo sem lugar ou sem alcance foi ignorada" : `${n} luzes do arquivo sem lugar ou sem alcance foram ignoradas`}.`,
   skipped: (n) => `${n === 1 ? "1 porta sem as duas pontas foi ignorada" : `${n} portas sem as duas pontas foram ignoradas`}.`,
   origin: "A origem do mapa no arquivo não é 0, 0: as paredes foram postas a partir do canto da imagem. Confira-as no editor de paredes.",
   hideLabel: "Os jogadores ainda não veem esta imagem",
@@ -74,7 +76,7 @@ const en: UvttWords = {
   command: "Import Universal VTT map…",
   title: "Import Universal VTT map",
   intro:
-    "Export the map from Dungeondraft, DungeonFog or Dungeon Alchemist as Universal VTT (.dd2vtt, .df2vtt or .uvtt), then choose or drop the file here. Verso makes a folder with the map's picture and a board with a scene: the file's grid, its walls and its doors. The file may be up to 40 MB; the original is not copied into the folder.",
+    "Export the map from Dungeondraft, DungeonFog or Dungeon Alchemist as Universal VTT (.dd2vtt, .df2vtt or .uvtt), then choose or drop the file here. Verso makes a folder with the map's picture and a board with a scene: the file's grid, its walls, its doors and its lights. The file may be up to 40 MB; the original is not copied into the folder.",
   choose: "Choose file…",
   dropHere: "or drop the file here",
   where: "Folder",
@@ -82,7 +84,8 @@ const en: UvttWords = {
   create: "Import",
   empty: "No file chosen yet.",
   summary: (w, h, cell, walls, doors) => `Map of ${w} × ${h} squares (${cell} px each), ${walls === 1 ? "1 wall" : `${walls} walls`} and ${doors === 1 ? "1 door" : `${doors} doors`}.`,
-  lights: (n) => `${n === 1 ? "1 light in the file is" : `${n} lights in the file are`} not imported: lighting is not part of Verso yet.`,
+  lights: (n) => `${n === 1 ? "1 light in the file comes in as a light of the scene" : `${n} lights in the file come in as lights of the scene`}, with the file's radius and colour: they show when the scene is Dim or Dark (Lighting).`,
+  lightsSkipped: (n) => `${n === 1 ? "1 light in the file with no place or no range was left out" : `${n} lights in the file with no place or no range were left out`}.`,
   skipped: (n) => `${n === 1 ? "1 door without its two ends was" : `${n} doors without their two ends were`} left out.`,
   origin: "The map's origin in the file is not 0, 0: the walls were put from the picture's corner. Check them in the walls editor.",
   hideLabel: "Players do not see this picture yet",

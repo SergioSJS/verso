@@ -31,8 +31,9 @@ import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 
 /** How dark a scene is drawn, by its gloom (0 day, 1 dim, 2 dark): a
- *  player's, and the game master's (translucent: he sees all). */
-export const DARKNESS = { player: [0, 0.42, 0.86], gm: [0, 0.2, 0.46] } as const;
+ *  player's, and the game master's (translucent: he sees all), at the
+ *  default darkness; a scene's own is `lightLook.ts toneOf`. */
+export { TONES as DARKNESS } from "./lightLook";
 /** The darkness's colour: a night blue, near black. */
 const NIGHT = [6, 8, 22] as const;
 /** How much of the darkness her sight lifts where it holds no light (what
@@ -63,6 +64,8 @@ export type LitScene = {
   box: Box;
   /** 0 daylight, 1 dim, 2 dark. */
   gloom: number;
+  /** The scene's darkness, the players' at Escuro (`lightLook.ts`). */
+  darkness: number;
   /** His (translucent darkness, every light) or hers (her served glow). */
   gm: boolean;
   lights: readonly GmLight[];
@@ -171,18 +174,48 @@ export function glowAlpha(lit: Uint8Array, core: Uint8Array | null, cols: number
   return out;
 }
 
-/** A picture of `alpha` per square in `color`, one pixel a square (drawn
- *  scaled, smoothly). */
-export function alphaImage(alpha: Uint8ClampedArray, cols: number, rows: number, color: string = WARM): HTMLCanvasElement | null {
+/** A served colour of a player's glow (the scene's *each light in its own
+ *  colour*, decided 2026-11-21): `#rrggbb` and its squares. */
+export type Tint = { color: string; on: Uint8Array };
+
+/** Whether a served colour is `#rrggbb` (anything else is drawn warm). */
+export const isHex = (c: unknown): c is string => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c);
+
+/** The colour of each square, as `[r, g, b]` triples: `color`, and where a
+ *  tint holds a square, the tint's. */
+export function squareColours(n: number, color: string, tints: readonly Tint[] = []): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(n * 3);
+  const [r, gr, b] = hex(color);
+  for (let i = 0; i < n; i++) {
+    out[i * 3] = r;
+    out[i * 3 + 1] = gr;
+    out[i * 3 + 2] = b;
+  }
+  for (const t of tints) {
+    if (!isHex(t.color)) continue;
+    const [tr, tg, tb] = hex(t.color);
+    for (let i = 0; i < n && i < t.on.length; i++)
+      if (t.on[i]) {
+        out[i * 3] = tr;
+        out[i * 3 + 1] = tg;
+        out[i * 3 + 2] = tb;
+      }
+  }
+  return out;
+}
+
+/** A picture of `alpha` per square in `color` (or, where a tint holds a
+ *  square, the tint's), one pixel a square (drawn scaled, smoothly). */
+export function alphaImage(alpha: Uint8ClampedArray, cols: number, rows: number, color: string = WARM, tints: readonly Tint[] = []): HTMLCanvasElement | null {
   const c = canvas(cols, rows);
   const g = c?.getContext("2d");
   if (!c || !g) return null;
-  const [r, gr, b] = hex(color);
+  const rgb = squareColours(alpha.length, color, tints);
   const data = new Uint8ClampedArray(cols * rows * 4);
   for (let i = 0; i < alpha.length; i++) {
-    data[i * 4] = r;
-    data[i * 4 + 1] = gr;
-    data[i * 4 + 2] = b;
+    data[i * 4] = rgb[i * 3]!;
+    data[i * 4 + 1] = rgb[i * 3 + 1]!;
+    data[i * 4 + 2] = rgb[i * 3 + 2]!;
     data[i * 4 + 3] = alpha[i]!;
   }
   g.putImageData(new ImageData(data, cols, rows), 0, 0);

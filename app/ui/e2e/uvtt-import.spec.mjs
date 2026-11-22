@@ -44,7 +44,7 @@ test("a map: the dialog says what it is and what it makes, then a folder with th
   const dialog = await importDialog(app, page);
   await dialog.locator('input[type="file"]').setInputFiles(upload());
   await expect(dialog.locator(".wb-import-seen")).toContainText("Mapa de 20 × 10 quadrados (50 px cada), 5 paredes e 2 portas.");
-  await expect(dialog.locator(".wb-import-seen")).toContainText("1 luz do arquivo não é importada");
+  await expect(dialog.locator(".wb-import-seen")).toContainText("1 luz do arquivo entra como luz da cena");
   await expect(dialog.locator(".wb-import-makes")).toContainText("Cria a pasta “gruta” com a imagem do mapa e o board com a cena.");
   // Not at a table: nobody to hide it from, so no box.
   await expect(dialog.getByLabel("Os jogadores ainda não veem esta imagem")).toBeHidden();
@@ -64,6 +64,8 @@ test("a map: the dialog says what it is and what it makes, then a folder with th
   expect(group.verso.scene.walls.segments).toHaveLength(7);
   expect(group.verso.scene.walls.segments.filter((s) => s.door).map((s) => !!s.door.open)).toEqual([false, true]);
   expect(map).toMatchObject({ type: "file", file: "gruta/gruta.png", width: 1000, height: 500 });
+  // The file's light as the scene's (decided 2026-11-21): 6 squares of 1,5 m.
+  expect(group.verso.scene.lights).toEqual([{ id: "uv-l1", x: 200, y: 200, bright: 4.5, dim: 9, color: "#ffffff", intensity: 1 }]);
   await app.boardReady();
   await expect(page.locator("#status")).toContainText("Mapa importado em “gruta”.");
 

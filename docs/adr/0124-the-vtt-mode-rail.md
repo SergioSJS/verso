@@ -394,8 +394,10 @@ Sizes as 0121's: S days, M about a week, L two to three weeks.
 
 ## Status
 
-**Proposed (2026-11-19); built 2026-11-20/21; acceptance awaits the
-maintainer.** The maintainer's decisions of 2026-11-19 are
+**Accepted (2026-11-21)**: the maintainer accepted the ADR and the choices
+listed on his question page of 2026-11-21 (item 66). The `[PROPOSED]`
+items of the real-app round (UX 4-10, after that page) still wait for his
+word. Proposed 2026-11-19; built 2026-11-20/21. The maintainer's decisions of 2026-11-19 are
 marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
 default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
@@ -589,7 +591,8 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
   change (its storage event), which is how a second window on a TV honours
   it — solo play has no `/v/` window. On a server's folder with no table
   there is still no pause.
-- **Space as Pausar** (item 8, built 2026-11-20): `[PROPOSED]` the game
+- **Space as Pausar** (item 8, built 2026-11-20): ~~`[PROPOSED]`~~
+  **DECIDED 2026-11-21 by the maintainer, as built**: the game
   master's Space **tapped** (let go with no pan, `boardNav.ts`'s rule for a
   tool's layer) in **Tokens, Notas and Som** pauses the scene in view or
   lets it go on, said politely. Held with a drag it pans, as before. Not in
@@ -842,8 +845,21 @@ code chose where the ADR was silent is marked `[PROPOSED]`, his to confirm.
     cursor and step no token (`railModel.ts stepIn`). A
     hex grid's slanted neighbours **Q E Z** pass in Tokens mode as well
     (the rail had kept them from the token); **C** stays the sheet
-    (decided 2026-11-19), so on a hex grid the south-east neighbour is S or
-    D with Shift `[PROPOSED]`. The letters collide with no mode's, the
+    (decided 2026-11-19). ~~so on a hex grid the south-east neighbour is S or
+    D with Shift `[PROPOSED]`~~ — **DECIDED 2026-11-21 by the maintainer**:
+    on a hex grid, flat-top and pointy-top alike, a slanted neighbour is
+    reached by **two direction keys pressed together** — W+D the
+    north-east, S+D the south-east, W+A and S+A the other side, the arrows
+    likewise (Up+Right); Shift no longer picks a neighbour. *As built*
+    (`tokenMove.ts` `stepOf` over the keys held, `HexChord`; `useMoves.ts`):
+    the first key waits 90 ms for a second (`CHORD_MS`, `[PROPOSED]`
+    *chosen in the code*), a key pressed while another is held steps by
+    both at once, a key held repeats with what is still held, and a quick
+    tap steps on its release; a lone key keeps its nearest neighbour (of two
+    as near, the clockwise one: W alone on a pointy-top grid is the
+    north-east). Q E Z are kept as they were. A square grid has no chord
+    (the last key counts). Tests: `test/tokenMove.test.mjs`,
+    `e2e/board-token-moves.spec.mjs` (the hex chord, both grids). The letters collide with no mode's, the
     ping's, Meu token's nor the sheet's (`test/rail.test.mjs`). Test:
     `e2e/board-token-moves.spec.mjs` (W A S D in Tokens; D in Desenho is
     Excalidraw's diamond and the token stays; an arrow still steps).
@@ -1296,8 +1312,24 @@ of what was already decided; the maintainer decides.
 - **Quieter cursors** (UX 7) `[PROPOSED]`: on the board a cursor's name
   shows while it moves and fades after 2 s still (`cursorLabels.ts`); the
   cursor of one's own other window or device (the same name) is not drawn.
-  Who is at the board, their targets and pings are unchanged. **Not
-  changed, for the maintainer to decide** (I6 of the same test): the game
-  master's cursor is still sent to the players where they see (the F2
-  rule of 2026-11-20); the critique proposed sending none where she cannot
-  see, or none at all — `[OPEN]`.
+  Who is at the board, their targets and pings are unchanged. The game
+  master's cursor (I6 of the same test) was left `[OPEN]` here; decided
+  below.
+- **The game master's cursor per scene** (I6) `[DECIDED 2026-11-21]` by
+  the maintainer: his live cursor with his name was shown to a player
+  right over a hidden goblin, giving his intent away. Each scene has a
+  switch in *Ajustes da cena…*, **Mostrar meu cursor aos jogadores** /
+  *Show my cursor to players*, **off by default**, its hint naming the
+  ping (hold the click or K, `ping.ts`, unchanged) as the way to point on
+  purpose. Off, the **server** never sends the cursor of who runs the
+  board (the game master, a co-game-master: the `Run` right) to a player
+  inside that scene — not hidden by her window, never told her
+  (`collab_players::presence`, `board_sight::Sight::tells_masters_cursor`,
+  the scene boxes kept with each shadow's sight); off every scene, the F2
+  rule alone. The players still see each other's cursors; the game master
+  still sees everyone's. On, the F2 rule of 2026-11-20 as before (told
+  only where she sees). Written `verso.scene.cursor: true`, off leaves the
+  key out; not a public scene key, so the switch never reaches a player.
+  Leak canary: `tests_board_cursor.rs`
+  (`with_the_scenes_switch_off_the_game_masters_cursor_never_reaches_a_player`),
+  seen failing with the rule disabled; `e2e-server/board-cursor.spec.mjs`.

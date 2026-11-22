@@ -3114,13 +3114,40 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    every drawing element of a fogged drawn scene withheld, lit or not; the
    drawing served as vectors while nothing is covered; two pixels a unit;
    1.2 s of stillness before a new cut; the dark filter over a drawing's
-   tiles. *Not built*: the game master's "view as a player" fetches no
-   tiles (a drawn scene shows there without its drawing); a picture scene's
+   tiles. *Not built*: ~~the game master's "view as a player" fetches no
+   tiles (a drawn scene shows there without its drawing)~~ — **DECIDED
+   2026-11-21 by the maintainer** (*ver como jogador* shows the drawn
+   scene's drawing exactly as a player would see it, built now; *As built
+   (the token view of a drawn scene)* below); a picture scene's
    extra drawing is not baked into its tiles (still element by element,
    Q13); a frame with a picture dropped in after it was made a scene is a
    drawn scene until the dialog names the picture.
 
-   **As built (tiles in parts, 2026-11-17).** The game master's window sent
+   **As built (the token view of a drawn scene, 2026-11-21).** The
+   maintainer's answer. The game master's token view (`seeingAs`, a token
+   picked with fog mode on: "solid, as its player sees it", item 10) of a
+   drawn scene lays over the scene, beneath every card and under the
+   view's mask, **the very bake her tiles are cut from**
+   (`drawnPreview.tsx`: `drawDrawing`, i.e. `bakeable` — never a hidden
+   shape, a card, an area, a player's annotation, nor what is bound to or
+   grouped with a hidden card), on the board's own ground and in the
+   board's theme as her tiles are drawn (`is-drawn-dark`), so his raw
+   drawing beneath is not seen; the server's mask of her tiles is her
+   squares, which the view's mask is (`table_sight_view`). No server call:
+   the bake is his window's own, made once per settled drawing
+   (`useDrawnSigs`, 1.2 s still), never per frame; fog mode off, or no
+   token picked, his own drawing as before. `[PROPOSED]` *chosen in the
+   code*: the bake rather than asking the server for her masked tiles (no
+   command serves the game master a player's tiles; the bake and her
+   squares are what the server masks with, so the result is the same
+   pixels); the players' fog mode with no token picked keeps his drawing
+   (it is the party's fog, not one player's view); note cards and tokens
+   keep the token view's own rules (a card hidden from the players still
+   dimmed for him). Test: `e2e/board-drawn-scene.spec.mjs` (*his token
+   view of a drawn scene…*: the red room in the preview, never the hidden
+   blue shape), written, not run on the Mac. Lesson 20, both vaults.
+
+ The game master's window sent
    every tile of the test map (65, PNG) in one `table_fog_tiles_put` of
    3.1 MB, which the server refuses past 1 MB a message
    (`inflight::SMALL`), and a player saw black. `cutPicture` now hands a
@@ -4144,8 +4171,12 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     both light what they reach (~~the difference is drawn for him only~~:
     drawn for everyone since C, the bright core of the glow);
     `dim` is the outer radius (Foundry's convention), raised to `bright`
-    when smaller; (5) a square is lit only when wholly inside a light's
-    reach among the walls that stop light (N-B4's rule, as sight's); (6) a
+    when smaller; (5) ~~a square is lit only when wholly inside a light's
+    reach among the walls that stop light (N-B4's rule, as sight's)~~ —
+    **DECIDED 2026-11-21 by the maintainer**: a square counts as lit when
+    its **centre** is inside the light's exact radius and its line of sight
+    among the walls that stop light (and inside its cone); see *As built
+    (lit by the centre, 2026-11-21)* below; (6) a
     token's light is turned with its vision's `facing`, its darkvision has
     its vision's cone and never passes its range; (7) a light outside its
     scene, or one it cannot read, lights nothing; (8) ~~lighting acts only in
@@ -4159,9 +4190,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     radii in the editor is not cut by walls (his token view shows the true
     lit sight; the glow, C, is cut);
     (12) Q16 (*a lit outline implies its source*) is built as the item
-    describes, still `[OPEN]` for him; (13) a Universal VTT import still
+    describes, still `[OPEN]` for him; (13) ~~a Universal VTT import still
     drops its lights (T9's `[PROPOSED]`): importing them as placed lights
-    is left for him to ask; (14) **Iluminação** is also a tool of the
+    is left for him to ask~~ — **DECIDED 2026-11-21 by the maintainer**:
+    the import brings the file's lights in as the scene's (*As built
+    (Universal VTT lights)* below); (14) **Iluminação** is also a tool of the
     table's bar beside *Teleporte* (`extraTools`), which goes with that bar
     (ADR 0124 R7).
 
@@ -4318,13 +4351,20 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       map* and its string are gone (a drawn scene has vision as it has
       fog; the switch was never disabled in practice).
     - *Chosen in the code*, `[PROPOSED]`, his to confirm: (1) the numbers
-      of the darkness, the lift and the tint above; (2) a player's glow is
+      of the darkness, the lift and the tint above (the darkness's: **DECIDED
+      2026-11-21 by the maintainer** — the tones stay the defaults and are
+      configurable per scene in *Ajustes da cena*; *As built (the darkness
+      per scene)* below); (2) a player's glow is
       warm, not in each light's colour (a colour per square would be a
-      light's colour served); (3) her flicker is one for her whole glow,
+      light's colour served) — **DECIDED 2026-11-21 by the maintainer**:
+      warm by default, and a per-scene option shows each light in its own
+      colour, its words saying that the players then see it; with the
+      option off no light's colour is served (*As built (each light in its
+      own colour)* below); (3) her flicker is one for her whole glow,
       served as one bit (`waver`) when any square of it is lit by a light
       that flickers; (4) the level eases in each window on its own (no
       shared clock: each window starts its second when it is served the
-      change); (5) the token view and the players' fog mode do not draw the
+      change) — **DECIDED 2026-11-21 by the maintainer, as built**; (5) the token view and the players' fog mode do not draw the
       players' darkness for him (he keeps his translucent one); (6) ~~the
       daylight question in A's build above~~ (decided 2026-11-21, below).
 
@@ -4367,7 +4407,101 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       `test/vision.test.mjs`. The harness's solo and table sight (a disc,
       no walls) are its own model and unchanged.
 
-    **As built (one field, darkvision, 2026-11-21, branch
+    **As built (Universal VTT lights, 2026-11-21).** The maintainer's
+    answer to T13's (13). *The reading* (`uvtt/read.ts` `lightsOf`,
+    `colourOf`): each of the file's `lights` with a place (`position`, in
+    squares) and a `range` above 0, its `color` as the exporters write it
+    (`AARRGGBB`, Dungeondraft's, or `RRGGBB`, with or without `#`) as
+    `#rrggbb` (anything else: none, warm), its `intensity` when it is a
+    number; one with no place or range is left out and counted
+    (*1 luz do arquivo sem lugar ou sem alcance foi ignorada.*). *The
+    scene* (`uvtt/board.ts` `uvttLights`): `verso.scene.lights`, lights.ts's
+    record, ids `uv-l1`…; the place in board units from the picture's
+    corner, as the walls are (the file's `map_origin` warned as before);
+    the **dim radius the file's range in the grid's units** (squares times
+    the grid's `distance`: 6 squares are 9 m on Portuguese's 1,5 m grid, 30
+    ft on English's 5 ft); `[PROPOSED]` *chosen in the code*: the bright
+    radius half of it (a Verso torch's share, 4 of 8 cells), the file's
+    `intensity` kept in the light's record as `intensity` and not yet drawn
+    (his to say whether it should scale the glow), the file's `shadows`
+    ignored (Verso's walls that stop light stop every light), the scene's
+    level left at daylight (the lights show once he sets Penumbra or
+    Escuro, as the dialog says). Lights are never served (item 1's
+    allowlist, unchanged). The dialog: *1 luz do arquivo entra como luz da
+    cena, com o raio e a cor do arquivo: aparecem quando a cena está na
+    Penumbra ou no Escuro (Iluminação).* Tests: `test/uvtt.test.mjs`,
+    `e2e/uvtt-import.spec.mjs` (written, not run on the Mac). Lesson 24.
+
+ The
+    maintainer's answer to A–E's (2). *The switch*: *Ajustes da cena… ›
+    Luz › Cada luz na sua cor* / *Each light in its own colour*, off by
+    default, its hint *Ligado, os jogadores passam a ver a cor de cada luz
+    no brilho dela. Desligado (o padrão), eles veem um brilho quente e
+    nunca recebem a cor de uma luz.*; written as `verso.scene.hues: true`
+    (off leaves the key out). The switch is **not** a public key: no player
+    is served it. *The core* (`board_light.rs` `HUES`, `hue_of`,
+    `lit_hued`, `Nearest`; `board_light_glow.rs`; `board_vision.rs`): with
+    the switch on, each lit square takes the colour of its **nearest** light
+    (`[PROPOSED]` *chosen in the code*: the nearest by centre, an uncoloured
+    nearest light leaves it warm; at most 16 colours a scene, a further
+    colour warm), and her served glow gains `tint`, `[{c: "#rrggbb", on:
+    <her squares of that colour, packed>}]`, cut to what she sees, as the
+    rest of her glow is — so a light she sees no square of gives her no
+    colour, and a withheld bearer lights nothing (B1, unchanged). A colour
+    not written `#rrggbb` is none. Off, the glow is served exactly as
+    before (no `tint`). *The window* (`lightGlow.ts` `squareColours`,
+    `alphaImage`; `useLightGlow.ts`): her glow's picture in each square's
+    served colour, warm elsewhere; his drawing unchanged (he always saw each
+    light's colour). No contract change; **the server first** (an older
+    server serves no `tint`: warm). *Canaries* (seen failing with the
+    switch ignored): core `each_light_in_its_colour_only_when_the_scene_
+    says_so_and_only_where_she_sees`, `a_secret_tokens_light_gives_no_
+    colour_even_with_the_colours_on`; server `tests_board_light.rs`
+    `a_lights_colour_is_served_only_with_the_scenes_switch_and_only_where_
+    she_sees` (off: no colour, no `tint`, no `hues` in any message nor her
+    base; on: her lamp's colour served, the lamp behind the shut door's
+    never). Tests: `test/lights.test.mjs`; e2e `e2e/board-light-look.spec.
+    mjs` (the switch), `e2e-server/board-lighting.spec.mjs` (her glow blue
+    under a blue lamp) — written, not run on the Mac. Lesson 20.
+
+ The maintainer's
+    answer to A–E's (1): the tones (a player's 0.42 dim and 0.86 dark, the
+    game master's 0.20 and 0.46) stay the defaults and are configurable per
+    scene. **One control** (the simpler of his two forks, *chosen in the
+    code*): *Ajustes da cena… › Luz › Escuridão para os jogadores* /
+    *Scene settings… › Light › Darkness for the players*, a slider of 20 to
+    100 % (86 % by default), written as `verso.scene.darkness` (a number
+    from 0 to 1; the default leaves the key out); Penumbra and the game
+    master's translucent tones follow it in proportion (`lightLook.ts`
+    `toneOf`: each default tone times darkness / 0.86). Not secret, as the
+    level is not (B): a public key of the scene served only as a number
+    from 0 to 1 (`canvas_scene::DARKNESS`, both cuts; any other value cut;
+    the core's test `the_darkness_of_a_scene_is_served_only_as_a_number_
+    from_0_to_1`). No contract change; **the server first** for the
+    players (an older server cuts the key: they see the default tone).
+    Tests: `test/lights.test.mjs`, `e2e/board-light-look.spec.mjs` (written,
+    not run on the Mac). Lesson 20, both vaults.
+
+ The maintainer's answer
+    to T13's (5). No schema change, no contract change: the server judges,
+    so **deploy the server first** (an older server lights a little less,
+    never more). *The core* (`board_vision_sweep.rs` `squares_lit`,
+    `light_of`; `board_light.rs` `lit`, `lit_of`, `within`): a light's
+    squares are the raster's squares (8 units; the squares item 11 speaks
+    of — lighting is not computed per grid cell) whose centre is inside
+    the light's polygon among the walls that stop light, within its exact
+    radius and inside its cone; the bright core likewise by the centre. A
+    token's own sight keeps N-B4 (wholly in), and what it sees in the dark
+    is that sight narrowed to the lit squares, so a wall crossing a square
+    still keeps the floor beyond it from her (the core's test asserts the
+    square a wall runs along is lit and not hers). Lights are kept with
+    sights, the rule in the key. Tests: `board_light_tests.rs`
+    (`a_square_is_lit_when_its_centre_is_inside_the_lights_radius`, seen
+    failing with the old rule; `a_bright_core_is_a_square_whose_centre_is_
+    inside_its_radius`, rewritten); `tests_board_light.rs` passes
+    unchanged. Lesson 20, both vaults.
+
+
     `feat/lighting-visual`).** `[PROPOSED]`, chosen 2026-11-21 (the recommended default, built when the maintainer asked to finish the implementations; awaiting his confirmation) (his request was to
     rename the range to *Visão no escuro*; option (a), one field, is the
     author's recommendation): one field.
@@ -4435,8 +4569,17 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     80/180/360 flakes, mist 3/5/8 clouds by strength), moved in place and
     drawn as **one path a scene** (rain one stroke, snow one fill) or a
     handful of copies of one soft sprite (mist) — no gradient nor
-    allocation a frame — at **30 frames a second** (`[PROPOSED]` *chosen in
-    the code*). It moves only while a scene with weather is on the screen,
+    allocation a frame — at **30 frames a second** ~~(`[PROPOSED]` *chosen in
+    the code*)~~ — **DECIDED 2026-11-21 by the maintainer**: the frame rate
+    is configurable, 30 by default, a performance setting of the device
+    (Settings › Board, *Quadros por segundo do clima* / *Weather frame
+    rate*: 12, 24, 30 or 60; `settings.boardWeatherFps`, the window's own
+    storage), never in the board's file. *As built*: `weatherDraw.ts`
+    `weatherFps`, `WEATHER_FPS_CHOICES`; read at each frame
+    (`BoardPrefs.weatherFps`), so a change applies to the board already
+    open; the canvas says its rate in `data-fps`. Tests:
+    `test/ambience.test.mjs`, `e2e/board-ambience.spec.mjs` (written, not
+    run on the Mac). It moves only while a scene with weather is on the screen,
     the window is shown and "reduce motion" is off; otherwise **a still tint
     of the weather's colour** is drawn once for the view and nothing runs.
     *Measured* (`test/ambience.test.mjs`, Node 24 on the Apple M3 Max, a
@@ -5148,9 +5291,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     - the game master may turn ghosts off per scene.
 
 16. **Accessibility and languages** (0035; I11). Requirements per step:
-    - **T1** grid: hex keys — six neighbours, mapped to the keys (`Q W E A S
-      D`-style or arrows plus a modifier, `[PROPOSED]`); grid contrast over
-      any map at the 3:1 floor of 0109.
+    - **T1** grid: hex keys — six neighbours, mapped to the keys; **DECIDED
+      2026-11-21** (ADR 0124's *W A S D*): a slanted neighbour is two
+      direction keys pressed together (W+D, S+D, Up+Right…) on a flat-top
+      and a pointy-top grid, no modifier; grid contrast over any map at the
+      3:1 floor of 0109.
     - **T4** tokens: listed in the side panel as the pins are (0090 item 7),
       each named after its public face (or its note, for the game master); a
       touch target that keeps its size at low zoom; the bar's value as text
@@ -5662,11 +5807,34 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       point is named *⇒ Torre*. `teleportFarPicker.tsx`, `setFar` in
       `teleportEdit.ts`.
     - *Orphans* `[PROPOSED]` (as B5's pair left behind): the other board
-      renamed, moved, deleted, or without the point — the point leads
+      ~~renamed, moved,~~ deleted, or without the point — the point leads
       nowhere (a plain move on the server and in the window), *⇒ Torre ?* on
       the board, and the editor says *1 ponto leva a um quadro ou ponto que
       não existe mais: ligue-o de novo ou remova-o.* Nothing is rewritten
-      (invariant 7); a rename does not follow the link (`teleportFarOrphans.ts`).
+      (invariant 7); ~~a rename does not follow the link~~
+      (`teleportFarOrphans.ts`). **DECIDED 2026-11-21 by the maintainer**:
+      a point to another board **follows that board's rename or move like
+      every link in Verso**; a delete leaves it an orphan with the warning
+      above, nothing else rewritten. *As built*: the core's rename path
+      (`rename.rs`: `examine`, `plan_canvas`; `canvas.rs`
+      `teleport_boards`, `set_teleport_board`) reads a teleport point's
+      `board` as a link of its board (`SeenPlace::Teleport`), reached by its
+      exact path as a card's `file` is, and points it at the board's new
+      path from the root in the same list of rewrites as every other link
+      (the rename is the user's action; its rewrites are written as every
+      link's are, over the revision read, the rest of the file keeping its
+      bytes). The index does not hold these links (a far end is never a
+      reader's backlink: where a point leads is never served), so when a
+      board moves every board of the folder is read for its points
+      (`[PROPOSED]` *chosen in the code*); a board read so whose points need
+      nothing is not rewritten at all (`plan_canvas` returns none when no
+      link of it changes — before, a board read for a link that already
+      reached was laid out anew). A rename outside Verso still leaves the
+      point an orphan (nothing is rewritten on read, invariant 7). Tests:
+      `crates/verso-core/tests/board.rs`
+      (`a_teleport_point_follows_its_far_board_renamed_or_moved`: a rename,
+      a move into a folder, the folder renamed;
+      `a_teleport_point_to_another_board_is_left_alone_by_other_moves`).
     - *A player's move, on the server* (`crates/verso-server/src/board_far.rs`,
       a child of `collab_players_moves`): judged before the room takes
       anything (`Judge::of` reads the far end, `far::end_of`): the far board
@@ -5824,7 +5992,7 @@ was decided.)
 | T7b' | The player window (second screen / TV); **built 2026-11-16** (item 13, "As built (T7b')"): on a table on a server, in a browser window of the system; the local-folder "the table" window is not built | S–M | T7a; V.43's "see as player" confirmed and built |
 | T7b | "Bring everyone here": the game master moves every viewer's camera to a rectangle of the scene or board; **built 2026-11-16** (item 13, "As built (T7a, T7b)"; no schema change) | S | T7a |
 | T8 | Wall and door editor: **measuring the node's size first** (4,000 segments; a door toggled; VM 107 and the phone); canary: fifty wall edits, zero messages to a player's shadow | S–M | T1, T0 |
-| T9 | Universal VTT import into a new scene with walls (lights dropped): **measuring the node's size first**; the dialog offers "players do not see this picture yet" before the file is written | S–M | T1, T0 |
+| T9 | Universal VTT import into a new scene with walls (lights dropped; brought in as the scene's since 2026-11-21, item 11): **measuring the node's size first**; the dialog offers "players do not see this picture yet" before the file is written | S–M | T1, T0 |
 | T9c | The co-game-master: a role the game master marks at a table (item 22, decided 2026-11-16) — sees the board whole, edits inside a scene, moves any token; no tiles, no pause; through the one access model (0113) and its one dialog; **built 2026-11-17** (item 22, "As built (T9c)"; server schema 29) | M | T4; before T10 |
 | T10 | Players move only their tokens (`MoveToken`, only `x`/`y`, inside the scene it started in), by drag or by arrows / `W A S D`; every wall blocks; **every write path ends in one judge in `verso-core`** (item 5's table, a canary per row); the pause; **built 2026-11-17** (item 5, "As built (T10)"; item 20, "As built (T10)"; server schema 30); players drawing inside a scene stays refused (Status 17, T10b) | M | T2, T4, T8 |
 | T10b | Players' annotations inside a scene (Status 17, decided 2026-11-17): drawings, text and a note's card, author kept, only author and game master change them, every viewer sees them, a card only to who may read its note, refused while paused, the per-scene switch (on by default) and the clear action; **built 2026-11-17** (item 5, "As built (T10b)": the author stamped by the server and never served to a player, one judge `board_annotate` on the room's check and the file laid over, a canary per write path, the switch `verso.scene.annotate`, the check measured at 4,000 walls) | M | T10 |

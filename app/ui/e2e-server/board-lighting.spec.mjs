@@ -17,7 +17,7 @@ import { ADMIN, account, api, invoke, signedIn } from "./access-helpers.mjs";
 test.use({ actionTimeout: 15_000 });
 
 const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, snap: true };
-const board = JSON.stringify({
+const boardOf = (extra = {}, color = "#a1b2c3") => JSON.stringify({
   nodes: [
     {
       id: "cena",
@@ -27,7 +27,7 @@ const board = JSON.stringify({
       y: 0,
       width: 700,
       height: 700,
-      verso: { scene: { version: 1, grid: GRID, vision: {}, light: "dark", lights: [{ id: "zqlamp", x: 105, y: 525, bright: 1.5, dim: 3, color: "#a1b2c3" }] } },
+      verso: { scene: { version: 1, grid: GRID, vision: {}, light: "dark", lights: [{ id: "zqlamp", x: 105, y: 525, bright: 1.5, dim: 3, color }], ...extra } },
     },
     { id: "aceso", type: "text", text: "aceso", x: 70, y: 490, width: 70, height: 70 },
     { id: "zqescuro", type: "text", text: "zqescuro", x: 490, y: 490, width: 70, height: 70 },
@@ -35,6 +35,7 @@ const board = JSON.stringify({
   ],
   edges: [],
 });
+const board = boardOf();
 /** What never reaches her: the light and the scene's darkness, the unlit card. */
 const NEVER = ["zqlamp", "a1b2c3", "zqescuro"];
 /** And no key of the lighting on the wire (her page may say "light" of its theme). */
@@ -123,6 +124,50 @@ test.describe("a player in a dark scene", () => {
       expect(page, word).not.toContain(word);
       expect(frames, word).not.toContain(word);
     }
+    for (const key of KEYS) expect(frames, key).not.toContain(key);
+  });
+
+  // Each light in its own colour (ADR 0121 item 11, DECIDED 2026-11-21):
+  // the scene's switch on, her glow is painted in the lamp's colour (a
+  // blue lamp: blue, not the warm glow), served as her squares by colour;
+  // never the lamp itself, its id, place or radius, nor the switch.
+  test("with the scene's colours on, her glow is the lamp's colour and still nothing of the light", async ({ browser, page: gm }, info) => {
+    const tag = info.project.name;
+    await gm.context().addInitScript(() => {
+      window.__VERSO_TEST__ = {};
+    });
+    await signedIn(gm, ADMIN.email, ADMIN.password);
+    const folder = await api(gm, "POST", "/api/folders", { name: `Cor ${tag}` });
+    await gm.goto(`/?folder=${folder.id}`);
+    await expect(gm.locator("#folder")).toHaveText(`Cor ${tag}`, { timeout: 30_000 });
+    await invoke(gm, "create_note", { name: "Ficha", text: "# Ficha\n\na heroína\n" });
+    const laid = await invoke(gm, "board_text", { json: boardOf({ hues: true }, "#2050ff") });
+    expect(await invoke(gm, "create_file", { path: "Cena.canvas", base64: Buffer.from(laid).toString("base64") })).toBe("Cena.canvas");
+    await invoke(gm, "campaign_make", { root: "" });
+    const ana = await account(browser, gm, { email: `ana-cor-${tag}@verso.test`, name: "Ana", password: "a senha da ana", folder: folder.id, role: "reader" });
+    opened.push(ana.context);
+    const set = (whole) => ({ kind: "set", set: { whole, rows: [] }, secret_name: null });
+    await invoke(gm, "access_set", { paths: ["Cena.canvas"], change: set("see") });
+    await invoke(gm, "access_set", { paths: ["Ficha.md"], change: set("edit") });
+    const heard = [];
+    ana.page.on("websocket", (ws) => ws.on("framereceived", (f) => heard.push(String(f.payload))));
+    await openBoard(gm, folder.id, 4);
+    await openBoard(ana.page, folder.id, 2);
+    await expect.poll(() => ids(ana.page), { timeout: 30_000 }).toContain("aceso");
+    await ana.page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.6 }, scrollX: 20, scrollY: 20 } }));
+    await expect.poll(() => ana.page.getByTestId("board-scene-light").getAttribute("data-lit"), { timeout: 15_000 }).toBe("1");
+    const rgbAt = (x, y) =>
+      ana.page.evaluate(([bx, by]) => {
+        const s = window.__VERSO_TEST__.board.getAppState();
+        const c = document.querySelector('[data-testid="board-scene-light"]');
+        const dpr = c.width / c.getBoundingClientRect().width;
+        const z = s.zoom.value;
+        const d = c.getContext("2d").getImageData(Math.round((bx + s.scrollX) * z * dpr), Math.round((by + s.scrollY) * z * dpr), 1, 1).data;
+        return { r: d[0], g: d[1], b: d[2], a: d[3] };
+      }, [x, y]);
+    await expect.poll(async () => { const p = await rgbAt(105, 525); return p.b - p.r; }, { timeout: 15_000 }).toBeGreaterThan(60);
+    const frames = heard.join("\n");
+    for (const word of ["zqlamp", "zqescuro", '"hues"']) expect(frames, word).not.toContain(word);
     for (const key of KEYS) expect(frames, key).not.toContain(key);
   });
 });

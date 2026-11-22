@@ -48,6 +48,10 @@ pub struct Sight {
     /// The tokens this viewer owns (a player's, of a note she moves): she
     /// is served the auras their owner sees (`token_aura`).
     pub owns: BTreeSet<String>,
+    /// The boxes of the scenes whose game master's cursor is never told a
+    /// player ([`CURSOR`] not on, the default: ADR 0124 I6, DECIDED
+    /// 2026-11-21): every scene of the room, whatever she is shown of it.
+    pub quiet: Vec<crate::board_fog::Rect>,
 }
 
 impl Sight {
@@ -57,6 +61,47 @@ impl Sight {
     pub fn unseen(&self, id: &str) -> bool {
         matches!(self.class.get(id), Some(Class::Locked | Class::Gone))
     }
+
+    /// Whether the cursor of who runs the board (the game master, a
+    /// co-game-master) at the board point `p` may be told this player: not
+    /// inside a scene whose switch *Show my cursor to players* is off (the
+    /// default; ADR 0124 I6, DECIDED 2026-11-21). Off every scene, and in
+    /// a scene with the switch on, the F2 rule alone decides
+    /// (`Fogs::shows_cursor`). A ping is no cursor.
+    #[must_use]
+    pub fn tells_masters_cursor(&self, p: [f64; 2]) -> bool {
+        !self
+            .quiet
+            .iter()
+            .any(|r| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3])
+    }
+}
+
+/// A scene's switch *Show my cursor to players* (`verso.scene.cursor:
+/// true`; ADR 0124 I6, DECIDED 2026-11-21 by the maintainer): off (absent,
+/// the default) the server never tells the players the cursor of who runs
+/// the board inside the scene; on, it is told where she sees (F2). His
+/// alone: not a public key (`canvas_scene`), so no player is served it.
+pub const CURSOR: &str = "cursor";
+
+/// Whether a scene (its `verso.scene`) shows its game master's cursor.
+#[must_use]
+pub fn cursor_shown(scene: &Value) -> bool {
+    scene.get(CURSOR) == Some(&Value::Bool(true))
+}
+
+/// The boxes of the live scenes among `els` (a room's elements or a file's
+/// nodes) whose game master's cursor is not told the players.
+fn quiet_of<'a>(els: impl Iterator<Item = &'a Value>) -> Vec<crate::board_fog::Rect> {
+    els.filter(|v| v.get("isDeleted").and_then(Value::as_bool) != Some(true))
+        .filter_map(|v| {
+            let scene = node(v)?.get("verso")?.get("scene")?;
+            if cursor_shown(scene) {
+                return None;
+            }
+            crate::board_fog::place_of(v).map(crate::board_fog::rect_of)
+        })
+        .collect()
 }
 
 /// The `link` of a card's element: it names nothing on the network.
@@ -514,6 +559,7 @@ fn see_as(
         shut,
         fogged,
         eyes: Arc::clone(eyes),
+        quiet: quiet_of(parsed.iter().map(|(_, _, v)| &**v)),
         ..Sight::default()
     };
     let fogs = Arc::new(fogs);
@@ -783,5 +829,38 @@ pub fn keep_public_keys(canvas: &mut Value) {
     top.retain(|k, v| PUBLIC_KEYS.contains(&k.as_str()) && (k != "verso" || v.is_object()));
     if let Some(verso) = top.get_mut("verso").and_then(Value::as_object_mut) {
         verso.retain(|k, _| PUBLIC_VERSO_KEYS.contains(&k.as_str()));
+    }
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+
+    /// A scene's frame as the room holds it, at x 0..800, y 0..600.
+    fn scene(extra: Value, deleted: bool) -> (String, String) {
+        let mut rec = json!({ "version": 1 });
+        if let (Some(r), Some(e)) = (rec.as_object_mut(), extra.as_object()) {
+            r.extend(e.clone());
+        }
+        let e = json!({ "id": "s", "type": "frame", "x": 0, "y": 0, "width": 800, "height": 600,
+            "isDeleted": deleted, "customData": { "canvas": { "id": "s", "type": "group",
+            "x": 0, "y": 0, "width": 800, "height": 600, "verso": { "scene": rec } } } });
+        ("s\n1\n1".to_owned(), e.to_string())
+    }
+
+    fn told(extra: Value, deleted: bool, p: [f64; 2]) -> bool {
+        let entries: Entries = [scene(extra, deleted)].into_iter().collect();
+        see(&entries, &|_| None).tells_masters_cursor(p)
+    }
+
+    #[test]
+    fn the_game_masters_cursor_is_kept_from_a_scene_unless_its_switch_is_on() {
+        // ADR 0124 I6, DECIDED 2026-11-21: off (absent) by default.
+        assert!(!told(json!({}), false, [100.0, 100.0]));
+        assert!(!told(json!({ "cursor": "yes" }), false, [800.0, 600.0]));
+        assert!(told(json!({ "cursor": true }), false, [100.0, 100.0]));
+        // Off every scene, and a scene deleted: the switch does not speak.
+        assert!(told(json!({}), false, [900.0, 100.0]));
+        assert!(told(json!({}), true, [100.0, 100.0]));
     }
 }

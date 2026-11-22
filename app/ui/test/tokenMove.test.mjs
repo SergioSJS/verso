@@ -27,47 +27,127 @@ const near = (a, b) => assert.ok(Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] -
 describe("a key press is one cell", () => {
   test("arrows and W A S D on a square grid, a cell of 70 with none", () => {
     const g = grid("square", 50);
-    near(m.stepOf(g, "ArrowRight", false), [50, 0]);
-    near(m.stepOf(g, "d", false), [50, 0]);
-    near(m.stepOf(g, "W", false), [0, -50]);
-    near(m.stepOf(g, "s", false), [0, 50]);
-    near(m.stepOf(g, "ArrowLeft", true), [-50, 0]);
-    near(m.stepOf(null, "a", false), [-70, 0]);
-    // No slanted step on a square grid, and no other key.
-    for (const k of ["q", "e", "z", "c", "x", "Enter", " "]) assert.equal(m.stepOf(g, k, false), null, k);
+    near(m.stepOf(g, "ArrowRight"), [50, 0]);
+    near(m.stepOf(g, "d"), [50, 0]);
+    near(m.stepOf(g, "W"), [0, -50]);
+    near(m.stepOf(g, "s"), [0, 50]);
+    near(m.stepOf(g, "ArrowLeft"), [-50, 0]);
+    near(m.stepOf(null, "a"), [-70, 0]);
+    // No slanted step on a square grid, and no other key; keys together
+    // step by the last of them (no chord off a hex grid).
+    for (const k of ["q", "e", "z", "c", "x", "Enter", " "]) assert.equal(m.stepOf(g, k), null, k);
+    near(m.stepOf(g, ["w", "d"]), [50, 0]);
   });
 
-  test("on a pointy hex grid, the nearest neighbour; Shift the other of two", () => {
+  test("on a pointy hex grid, the nearest neighbour; two keys together the slanted one", () => {
     const g = grid("hex-pointy", 60);
     const h = (60 * Math.sqrt(3)) / 2;
-    near(m.stepOf(g, "ArrowRight", false), [60, 0]);
-    near(m.stepOf(g, "a", false), [-60, 0]);
-    near(m.stepOf(g, "ArrowUp", false), [30, -h]);
-    near(m.stepOf(g, "ArrowUp", true), [-30, -h]);
-    near(m.stepOf(g, "s", false), [-30, h]);
-    near(m.stepOf(g, "s", true), [30, h]);
-    near(m.stepOf(g, "q", false), [-30, -h]);
-    near(m.stepOf(g, "e", false), [30, -h]);
-    near(m.stepOf(g, "z", false), [-30, h]);
-    near(m.stepOf(g, "c", false), [30, h]);
+    near(m.stepOf(g, "ArrowRight"), [60, 0]);
+    near(m.stepOf(g, "a"), [-60, 0]);
+    near(m.stepOf(g, "ArrowUp"), [30, -h]);
+    near(m.stepOf(g, "s"), [-30, h]);
+    // The chords (ADR 0124, DECIDED 2026-11-21): W+D the north-east, W+A
+    // the north-west, S+D the south-east, S+A the south-west; the arrows
+    // as their letters.
+    near(m.stepOf(g, ["w", "d"]), [30, -h]);
+    near(m.stepOf(g, ["w", "a"]), [-30, -h]);
+    near(m.stepOf(g, ["s", "d"]), [30, h]);
+    near(m.stepOf(g, ["s", "a"]), [-30, h]);
+    near(m.stepOf(g, ["ArrowUp", "ArrowRight"]), [30, -h]);
+    near(m.stepOf(g, ["ArrowDown", "ArrowLeft"]), [-30, h]);
+    assert.equal(m.stepOf(g, ["w", "s"]), null);
+    near(m.stepOf(g, "q"), [-30, -h]);
+    near(m.stepOf(g, "e"), [30, -h]);
+    near(m.stepOf(g, "z"), [-30, h]);
   });
 
   test("on a flat hex grid, the six neighbours by the same rule", () => {
     const g = grid("hex-flat", 60);
     const h = (60 * Math.sqrt(3)) / 2;
-    near(m.stepOf(g, "w", false), [0, -60]);
-    near(m.stepOf(g, "ArrowDown", false), [0, 60]);
-    near(m.stepOf(g, "d", false), [h, 30]);
-    near(m.stepOf(g, "d", true), [h, -30]);
-    near(m.stepOf(g, "a", false), [-h, -30]);
-    near(m.stepOf(g, "a", true), [-h, 30]);
-    near(m.stepOf(g, "e", false), [h, -30]);
-    near(m.stepOf(g, "c", false), [h, 30]);
+    near(m.stepOf(g, "w"), [0, -60]);
+    near(m.stepOf(g, "ArrowDown"), [0, 60]);
+    near(m.stepOf(g, "d"), [h, 30]);
+    near(m.stepOf(g, "a"), [-h, -30]);
+    near(m.stepOf(g, ["w", "d"]), [h, -30]);
+    near(m.stepOf(g, ["s", "d"]), [h, 30]);
+    near(m.stepOf(g, ["w", "a"]), [-h, -30]);
+    near(m.stepOf(g, ["s", "a"]), [-h, 30]);
+    near(m.stepOf(g, ["ArrowUp", "ArrowRight"]), [h, -30]);
+    near(m.stepOf(g, "e"), [h, -30]);
     // Every step is one cell: the distance between two centres.
-    for (const k of ["w", "s", "a", "d", "q", "e", "z", "c"]) {
-      const [x, y] = m.stepOf(g, k, false);
-      assert.ok(Math.abs(Math.hypot(x, y) - 60) < 1e-9, k);
+    for (const k of ["w", "s", "a", "d", "q", "e", "z", ["w", "d"], ["s", "a"]]) {
+      const [x, y] = m.stepOf(g, k);
+      assert.ok(Math.abs(Math.hypot(x, y) - 60) < 1e-9, String(k));
     }
+  });
+});
+
+describe("a hex grid's chord: two keys pressed together", () => {
+  // A clock of our own: the chord's wait runs when `tick` says.
+  const clock = () => {
+    let next = 1;
+    const due = new Map();
+    return {
+      timers: { set: (f) => (due.set(next, f), next++), clear: (t) => due.delete(t) },
+      tick: () => {
+        for (const [t, f] of [...due]) {
+          due.delete(t);
+          f();
+        }
+      },
+    };
+  };
+
+  test("a second key within the wait steps once by both; a lone key steps after the wait", () => {
+    const c = clock();
+    const ch = new m.HexChord(90, c.timers);
+    const fired = [];
+    const fire = (keys) => fired.push([...keys].sort().join("+"));
+    ch.down("w", false, fire);
+    assert.deepEqual(fired, []);
+    ch.down("d", false, fire);
+    assert.deepEqual(fired, ["d+w"]);
+    c.tick();
+    assert.deepEqual(fired, ["d+w"], "the first key never steps alone as well");
+    ch.up("w");
+    ch.up("d");
+    ch.down("ArrowDown", false, fire);
+    c.tick();
+    assert.deepEqual(fired, ["d+w", "s"]);
+    ch.up("ArrowDown");
+  });
+
+  test("a key pressed while another is held steps by both; a held key repeats with what is held", () => {
+    const c = clock();
+    const ch = new m.HexChord(90, c.timers);
+    const fired = [];
+    const fire = (keys) => fired.push([...keys].sort().join("+"));
+    ch.down("s", false, fire);
+    c.tick();
+    ch.down("ArrowRight", false, fire);
+    ch.down("ArrowRight", true, fire);
+    assert.deepEqual(fired, ["s", "d+s", "d+s"]);
+    ch.up("s");
+    ch.down("d", true, fire);
+    assert.deepEqual(fired.at(-1), "d");
+  });
+
+  test("a quick tap steps at once on its release; the focus gone forgets what was held", () => {
+    const c = clock();
+    const ch = new m.HexChord(90, c.timers);
+    const fired = [];
+    const fire = (keys) => fired.push(keys.join("+"));
+    ch.down("a", false, fire);
+    ch.up("a");
+    assert.deepEqual(fired, ["a"]);
+    c.tick();
+    assert.deepEqual(fired, ["a"]);
+    ch.down("w", false, fire);
+    c.tick();
+    ch.reset();
+    ch.down("d", false, fire);
+    c.tick();
+    assert.deepEqual(fired, ["a", "w", "d"]);
   });
 });
 

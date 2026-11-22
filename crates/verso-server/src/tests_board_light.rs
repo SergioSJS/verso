@@ -433,3 +433,49 @@ fn a_withheld_tokens_torch_draws_no_glow_in_a_scene_without_vision() {
         clean("her base", &ana.base(), LIGHTING);
     });
 }
+
+/// Each light in its own colour (ADR 0121 item 11, DECIDED 2026-11-21 by
+/// the maintainer): the scene's switch off (the default), her glow carries
+/// no colour at all — no message, no base holds a light's colour; on, her
+/// lit squares carry the colour of their nearest light, and a light she
+/// sees no square of (behind the shut door) gives her nothing still; the
+/// switch itself is never served.
+#[test]
+fn a_lights_colour_is_served_only_with_the_scenes_switch_and_only_where_she_sees() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = crate::tests_board_vision::staged_with(
+            json!({}),
+            &[("vision", json!({ "range": 40 }))],
+        )
+        .await;
+        let lamps = |hues: bool| {
+            move |n: &mut Value| {
+                n["verso"]["scene"]["light"] = json!("dark");
+                n["verso"]["scene"]["lights"] = json!([
+                    { "id": "zqlamp", "x": 60, "y": 320, "bright": 40, "dim": 100, "color": "#a1b2c3" },
+                    { "id": "zqfar", "x": 600, "y": 320, "bright": 40, "dim": 100, "color": "#b4c5d6" }
+                ]);
+                if hues {
+                    n["verso"]["scene"]["hues"] = json!(true);
+                }
+            }
+        };
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        let mut off = shut();
+        off.extend(["zqfar", "a1b2c3", "b4c5d6", "\"tint\"", "\"hues\""]);
+        gm_puts(&mut m, &gm, ("s", "a0"), 2, lamps(false)).await;
+        follow(&mut m, &ana, &off).await;
+        assert!(glow_at(&ana, "lit", 60.0, 320.0), "{}", served_scene(&ana));
+        clean("her base", &ana.base(), &off);
+        let mut on = shut();
+        on.extend(["zqfar", "b4c5d6", "\"hues\""]);
+        gm_puts(&mut m, &gm, ("s", "a0"), 3, lamps(true)).await;
+        follow(&mut m, &ana, &on).await;
+        let sc = served_scene(&ana);
+        assert!(
+            sc["glow"]["tint"].to_string().contains("#a1b2c3"),
+            "her lamp's colour: {sc}"
+        );
+        clean("her base", &ana.base(), &on);
+    });
+}

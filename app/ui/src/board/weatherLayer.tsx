@@ -7,7 +7,8 @@
 // darkness and glow (its canvas comes next), the grid, the fog and the bars
 // (`[PROPOSED]` *chosen in the code*, and in the merge with the light), drawn by
 // `weatherDraw.ts`. It moves only while some scene with weather is on the
-// screen, the window is shown and motion is not reduced, at WEATHER_FPS;
+// screen, the window is shown and motion is not reduced, at this device's
+// frame rate (Settings › Board, WEATHER_FPS by default);
 // otherwise a still tint is drawn once for the view, and nothing runs.
 // Everyone who is served the scene sees its weather (it is not secret).
 
@@ -15,7 +16,7 @@ import { type JSX, type RefObject, useEffect, useRef } from "react";
 import { type ViewNow } from "./sceneDraw";
 import { type Box } from "./scene";
 import { type Weather, sameWeather } from "./weather";
-import { type Field, WEATHER_FPS, draw, fieldOf, onScreen, step, tint } from "./weatherDraw";
+import { type Field, draw, fieldOf, onScreen, step, tint, weatherFps } from "./weatherDraw";
 import { motionReduced } from "./videoPlay";
 
 export type WeatherScene = { id: string; box: Box; weather: Weather | null };
@@ -24,6 +25,9 @@ type Deps = {
   scenes: readonly WeatherScene[];
   live: RefObject<ViewNow>;
   watch: (cb: (v: ViewNow) => void) => () => void;
+  /** This device's frame rate for the weather (Settings › Board), read at
+   *  each frame so a change applies to the board already open. */
+  fps?: () => number | undefined;
 };
 
 /** The soft cloud mist is drawn with: made once, a radial fade. */
@@ -46,7 +50,9 @@ function cloud(): HTMLCanvasElement | null {
   return c;
 }
 
-export function WeatherCanvas({ scenes, live, watch }: Deps): JSX.Element | null {
+export function WeatherCanvas({ scenes, live, watch, fps }: Deps): JSX.Element | null {
+  const fpsRef = useRef(fps);
+  fpsRef.current = fps;
   const canvas = useRef<HTMLCanvasElement>(null);
   const fields = useRef(new Map<string, { w: Weather; f: Field }>());
   const scenesRef = useRef(scenes);
@@ -115,12 +121,13 @@ export function WeatherCanvas({ scenes, live, watch }: Deps): JSX.Element | null
         frames = 0;
       }
       c.dataset["moving"] = moving ? "1" : "0";
+      c.dataset["fps"] = String(weatherFps(fpsRef.current?.()));
       return moving;
     };
     const tick = (now: number): void => {
       frame = 0;
       const dt = last === 0 ? 0 : (now - last) / 1000;
-      if (last !== 0 && dt < 1 / WEATHER_FPS - 0.002) {
+      if (last !== 0 && dt < 1 / weatherFps(fpsRef.current?.()) - 0.002) {
         frame = window.requestAnimationFrame(tick);
         return;
       }

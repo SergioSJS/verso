@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/uvtt/read.ts", "src/uvtt/board.ts", "src/uvtt/importUvtt.ts", "src/uvtt/words.ts", "src/board/walls.ts", "src/board/scene.ts"],
+  entryPoints: ["src/uvtt/read.ts", "src/uvtt/board.ts", "src/uvtt/importUvtt.ts", "src/uvtt/words.ts", "src/board/walls.ts", "src/board/scene.ts", "src/board/lights.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -24,6 +24,7 @@ const imp = await import("./.bundles/uvtt/uvtt/importUvtt.mjs");
 const words = await import("./.bundles/uvtt/uvtt/words.mjs");
 const walls = await import("./.bundles/uvtt/board/walls.mjs");
 const scene = await import("./.bundles/uvtt/board/scene.mjs");
+const lights = await import("./.bundles/uvtt/board/lights.mjs");
 
 const PNG = Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), Buffer.from("not a real picture")]);
 const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.from([1, 2, 3, 4]), Buffer.from("WEBPVP8 "), Buffer.from("xx")]);
@@ -48,7 +49,7 @@ function file(extra = {}, image = PNG.toString("base64")) {
 const read = (obj, size) => r.readUvtt(JSON.stringify(obj), size);
 
 describe("Reading the file", () => {
-  test("squares, cell, walls from polylines (straight pieces joined), portals as doors, lights counted", () => {
+  test("squares, cell, walls from polylines (straight pieces joined), portals as doors, lights read", () => {
     const u = read(file());
     assert.equal(u.ok, true);
     assert.deepEqual(u.squares, [20, 10]);
@@ -56,7 +57,8 @@ describe("Reading the file", () => {
     // 1,1 → 3,1 is one wall (the middle point is on the line), then 3,1 → 3,2; 5,5 → 6,5; 8,8 → 9,8 → 9,9.
     assert.deepEqual(u.segments, [[1, 1, 3, 1], [3, 1, 3, 2], [5, 5, 6, 5], [8, 8, 9, 8], [9, 8, 9, 9]]);
     assert.deepEqual(u.portals, [{ line: [2, 0.5, 2, 1.5], closed: true }, { line: [6, 4.5, 6, 5.5], closed: false }]);
-    assert.equal(u.lights, 1);
+    assert.deepEqual(u.lights, [{ at: [4, 4], range: 6, color: "#ffffff", intensity: 1 }]);
+    assert.equal(u.lightsSkipped, 0);
     assert.equal(u.imageKind, "png");
     assert.equal(u.image, PNG.toString("base64"));
   });
@@ -176,6 +178,32 @@ describe("The board", () => {
       [[300, 225, 300, 275], { open: true, locked: false, secret: false }],
     ]);
     assert.equal(new Set(ws.list.map((w) => w.id)).size, 7);
+  });
+
+  test("the file's lights come in as the scene's (decided 2026-11-21): place, range in the grid's units, colour, intensity", () => {
+    const sc = doc.nodes[0].verso.scene;
+    // 5 ft a square in English: a range of 6 squares is a dim light of 30 ft, bright half of it.
+    assert.deepEqual(sc.lights, [{ id: "uv-l1", x: 200, y: 200, bright: 15, dim: 30, color: "#ffffff", intensity: 1 }]);
+    const pt = b.uvttBoard(u, "Cripta", "Cripta/Cripta.png", null, "pt-BR").nodes[0].verso.scene;
+    assert.deepEqual([pt.lights[0].dim, pt.lights[0].bright], [9, 4.5], "1,5 m a square");
+    // The window's own reading of a scene's lights takes them as they are.
+    const s = scene.sceneOf(doc.nodes[0], "en");
+    const ls = lights.boardLights([{ id: "uv-scene", name: "Crypt", box: { x: 0, y: 0, width: 1000, height: 500 }, scene: s }]);
+    assert.deepEqual(ls.map((l) => [l.id, l.x, l.y, l.bright, l.dim, l.color]), [["uv-l1", 200, 200, 15, 30, "#ffffff"]]);
+  });
+
+  test("a light's colour as the exporters write it; one with no place or range is left out and counted", () => {
+    assert.equal(r.colourOf("ffeccd8b"), "#eccd8b");
+    assert.equal(r.colourOf("#A1B2C3"), "#a1b2c3");
+    assert.equal(r.colourOf("eccd8b"), "#eccd8b");
+    for (const bad of ["red", "#abc", 12, null]) assert.equal(r.colourOf(bad), null, String(bad));
+    const u2 = read(file({ lights: [{ position: pt(1, 1), range: 0 }, { range: 3 }, { position: [2, 3], range: 2, color: "zz" }] }));
+    assert.deepEqual(u2.lights, [{ at: [2, 3], range: 2, color: null, intensity: null }]);
+    assert.equal(u2.lightsSkipped, 2);
+    const one = b.uvttBoard(u2, "", "x.png", null, "en").nodes[0].verso.scene.lights;
+    assert.deepEqual(one, [{ id: "uv-l1", x: 100, y: 150, bright: 5, dim: 10 }], "no colour: warm; no intensity: none written");
+    const none = read(file({ lights: [] }));
+    assert.equal("lights" in b.uvttBoard(none, "", "x.png", null, "en").nodes[0].verso.scene, false);
   });
 
   test("a map with no walls has no walls key; the same file gives the same board", () => {

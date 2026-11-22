@@ -53,7 +53,7 @@ import { type TpScene, cellOf, moveFar, pointsOf, tokenCells } from "./teleports
 import { type Far, farAfter } from "./teleportFar";
 import { followFar, giveFar } from "./teleportFarMove";
 import { fitToken } from "./tokenFit";
-import { type MoveAnswer, MoveQueue, dropAt, stepOf } from "./tokenMove";
+import { HexChord, type MoveAnswer, MoveQueue, dropAt, stepOf } from "./tokenMove";
 import { type BoardHost } from "./types";
 import { type OwnMove, type Pt, UndoOrder, samePt } from "./undoOrder";
 
@@ -85,7 +85,7 @@ export type Moves = {
    *  the game master's drop pass the walls. */
   moveTo: (id: string, x: number, y: number, free?: boolean) => void;
   /** A key press on the token `id`: whether it was a move key. */
-  step: (id: string, key: string, shift: boolean) => boolean;
+  step: (id: string, keys: string | readonly string[]) => boolean;
   /** Where a token was just moved, until the drawn elements have it there:
    *  the play view shows it at once. */
   placed: ReadonlyMap<string, { x: number; y: number }>;
@@ -501,22 +501,27 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   const judging = (free: boolean): boolean => master && !free && !moveFree.on();
   const moveTo = (id: string, x: number, y: number, free = false): void => queue.current?.push(() => send(id, () => ({ x, y }), judging(free)));
   /** A key press: in Tokens mode (`play`) judged as a drop, in Desenho free. */
-  const stepWith = (id: string, key: string, shift: boolean, play: boolean): boolean => {
+  const stepWith = (id: string, keys: string | readonly string[], play: boolean): boolean => {
     const a = api.current;
     const cur = a?.getSceneElements().find((e) => e.id === id) as unknown as El | undefined;
     if (!cur) return false;
-    const d = stepOf(sceneOfEl(cur)?.grid ?? null, key, shift);
+    const d = stepOf(sceneOfEl(cur)?.grid ?? null, keys);
     if (!d) return false;
     queue.current?.push(() => send(id, (e) => ({ x: Math.round((e.x + d[0]) * 100) / 100, y: Math.round((e.y + d[1]) * 100) / 100 }), play && judging(false)));
     return true;
   };
-  const step = (id: string, key: string, shift: boolean): boolean => stepWith(id, key, shift, true);
+  const step = (id: string, keys: string | readonly string[]): boolean => stepWith(id, keys, true);
+  /** Whether a token stands in a scene of a hex grid (its keys chord). */
+  const onHex = (el: El): boolean => {
+    const g = sceneOfEl(el)?.grid;
+    return !!g && g.type !== "square";
+  };
   /** A key press on several tokens selected on the board (the triage of
    *  2026-11-19: a group moved one unit a press): each a cell, snapped to
    *  its scene's grid, each judged as a move as one token's is (`play`:
    *  Tokens mode, Fable 2026-11-21 board-ui M5; in Desenho the game
    *  master's are free); asked together, one step to take back. */
-  const stepGroup = (ids: readonly string[], key: string, shift: boolean, play: boolean): boolean => {
+  const stepGroup = (ids: readonly string[], keys: string | readonly string[], play: boolean): boolean => {
     const a = api.current;
     if (!a) return false;
     const all = a.getSceneElements() as unknown as El[];
@@ -524,7 +529,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     for (const id of ids) {
       const cur = all.find((e) => e.id === id);
       if (!cur) return false;
-      const d = stepOf(sceneOfEl(cur)?.grid ?? null, key, shift);
+      const d = stepOf(sceneOfEl(cur)?.grid ?? null, keys);
       if (!d) return false;
       plan.push({ id, d });
     }
@@ -568,9 +573,14 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   groupRef.current = stepGroup;
   const movableRef = useRef(movable);
   movableRef.current = movable;
+  const hexRef = useRef(onHex);
+  hexRef.current = onHex;
   useEffect(() => {
     const el = container?.current;
     if (!el) return;
+    // A hex grid's chords (ADR 0124, DECIDED 2026-11-21): W+D the
+    // north-east, S+D the south-east, Up+Right likewise.
+    const chord = new HexChord();
     const at = el.closest<HTMLElement>(".board-main") ?? el;
     const ours = (t: EventTarget | null): boolean => t instanceof Node && (el.contains(t) || (t instanceof Element && t.closest(".board-token-hud") !== null && t.closest('.board-play, [role="menu"]') === null));
     const onKey = (e: KeyboardEvent): void => {
@@ -625,7 +635,13 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
         if (!stepKey(e, mode)) return;
         const toks = ids.map((id) => all.find((x) => x.id === id));
         if (!toks.every((t) => t !== undefined && movableRef.current(t))) return;
-        if (groupRef.current(ids, e.key, e.shiftKey, judged)) {
+        if (toks.some((t) => t !== undefined && hexRef.current(t))) {
+          e.preventDefault();
+          e.stopPropagation();
+          chord.down(e.key, e.repeat, (keys) => void groupRef.current(ids, keys, judged));
+          return;
+        }
+        if (groupRef.current(ids, e.key, judged)) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -640,12 +656,22 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // W A S D as the arrows outside Desenho; Desenho's letters are
       // Excalidraw's (the maintainer, 2026-11-20).
       if (!stepKey(e, mode)) return;
-      if (stepRef.current(tok.id, e.key, e.shiftKey, judged)) {
+      if (hexRef.current(tok)) {
+        e.preventDefault();
+        e.stopPropagation();
+        chord.down(e.key, e.repeat, (keys) => void stepRef.current(tok.id, keys, judged));
+        return;
+      }
+      if (stepRef.current(tok.id, e.key, judged)) {
         e.preventDefault();
         e.stopPropagation();
       }
     };
     at.addEventListener("keydown", onKey, true);
+    const onUp = (e: KeyboardEvent): void => chord.up(e.key);
+    const onBlur = (): void => chord.reset();
+    at.addEventListener("keyup", onUp, true);
+    window.addEventListener("blur", onBlur);
     // The focus left on the page (a click on the window's tab strip, a
     // dialog closed): Esc still lets a selected token go on the board in
     // front, as Jogar's did (the gate of 2026-11-19 (d); Jogar went, ADR
@@ -668,6 +694,9 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     document.addEventListener("keydown", onBody);
     return () => {
       at.removeEventListener("keydown", onKey, true);
+      at.removeEventListener("keyup", onUp, true);
+      window.removeEventListener("blur", onBlur);
+      chord.reset();
       document.removeEventListener("keydown", onBody);
     };
   }, [api, container, host.lang]);
