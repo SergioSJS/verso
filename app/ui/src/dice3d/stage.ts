@@ -10,7 +10,8 @@
 // the dice). The canvas also goes at the maximum time of the fall, or if
 // the graphics context is lost. It never decides a number: each die is made to show the
 // value the roll already holds (force.ts). Nothing is left running when it
-// ends: no canvas, no animation frame, no GPU resource.
+// ends: no canvas in the page, no animation frame, no GPU resource of the
+// throw. The page's one renderer is kept for the next throw (`stageRenderer`).
 
 import {
   CanvasTexture,
@@ -81,6 +82,55 @@ function token(name: string, fallback: string): string {
   const c = getComputedStyle(probe).color;
   probe.remove();
   return c || fallback;
+}
+
+/** The renderer, its canvas and the studio's reflections (made at the first throw that needs them; null when they failed). */
+type Shared = { renderer: WebGLRenderer; canvas: HTMLCanvasElement; env?: WebGLRenderTarget | null };
+
+/** The page's one renderer for the dice and its canvas, made at the first
+ *  throw and kept. A context per throw, made lost when it ended, is counted
+ *  by WebKit (the Mac's web view) until the page collects it: about sixteen
+ *  throws on one page gave "There are too many active WebGL contexts on
+ *  this page, the oldest context will be lost" and "loseContext: context
+ *  already lost", and the dice could stop drawing (2026-11-22). Between
+ *  throws the canvas is out of the page and its drawing buffer one pixel. */
+let shared: Shared | null = null;
+/** Ends the throw on screen: the canvas is one, so a new throw ends it first. */
+let onScreen: (() => void) | null = null;
+
+/** The page's renderer, made now when there is none or its context was lost; null when WebGL fails. */
+function stageRenderer(): Shared | null {
+  if (shared && !shared.renderer.getContext().isContextLost()) return shared;
+  dropRenderer();
+  const canvas = document.createElement("canvas");
+  canvas.className = "dice3d-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
+  } catch {
+    return null;
+  }
+  const gl = renderer.getContext();
+  if (!gl || gl.isContextLost()) {
+    renderer.dispose();
+    return null;
+  }
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.setClearColor(0x000000, 0);
+  shared = { renderer, canvas };
+  return shared;
+}
+
+/** A lost context is not drawn with again (nor made lost again): the next throw makes a new one. */
+function dropRenderer(): void {
+  if (!shared) return;
+  const { renderer, canvas, env } = shared;
+  shared = null;
+  env?.dispose();
+  renderer.dispose();
+  canvas.remove();
 }
 
 const rgb = (c: string, fallback: RGB): RGB => parseColor(c) ?? fallback;
@@ -249,21 +299,15 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   const styleFor = (d: Die3): DiceStyle => styles[slotOf(d)] ?? styles["1"];
   const finishes = dice.map((d) => FINISHES[materialOf(styleFor(d))]);
 
-  const canvas = document.createElement("canvas");
-  canvas.className = "dice3d-canvas";
-  canvas.setAttribute("aria-hidden", "true");
-  Object.assign(canvas.style, { pointerEvents: "none", left: `${region.left}px`, top: `${region.top}px`, width: `${region.width}px`, height: `${region.height}px` });
-  let renderer: WebGLRenderer;
-  try {
-    renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
-  } catch {
-    return null;
-  }
+  // A new throw ends the one on screen: they share the canvas.
+  onScreen?.();
+  const made = stageRenderer();
+  if (!made) return null;
+  const { renderer, canvas } = made;
   const gl = renderer.getContext();
-  if (!gl || gl.isContextLost()) {
-    renderer.dispose();
-    return null;
-  }
+  // What a test read of the throw before is not this one's.
+  for (const k of Object.keys(canvas.dataset)) delete canvas.dataset[k];
+  Object.assign(canvas.style, { pointerEvents: "none", left: `${region.left}px`, top: `${region.top}px`, width: `${region.width}px`, height: `${region.height}px` });
 
   const fall = simulate(
     dice.map((d) => d.shape),
@@ -295,15 +339,14 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(region.width, region.height, false);
-  renderer.setClearColor(0x000000, 0);
 
   const owned: { dispose: () => void }[] = [];
   const bodies = new Map<string, HTMLCanvasElement>();
-  // Shiny and metal surfaces need something to reflect: a small studio.
+  // Shiny and metal surfaces need something to reflect: a small studio,
+  // made once for the page's renderer and kept with it (three.js's
+  // generator leaves a buffer behind each time it is made).
   let env: WebGLRenderTarget | null = null;
   // A CPU renderer (SwiftShader, llvmpipe) takes seconds over the studio
   // and would freeze the window: there the dice have no reflections.
@@ -314,16 +357,18 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   if ((!software || forceEnv) && finishes.some((f) => f.env > 0)) {
     // A graphics stack that cannot render it (no float targets) shows the
     // material without reflections instead of no dice at all.
-    try {
-      const pmrem = new PMREMGenerator(renderer);
-      const room = new RoomEnvironment();
-      env = pmrem.fromScene(room, 0.04);
-      room.dispose();
-      pmrem.dispose();
-      owned.push(env);
-    } catch {
-      env = null;
+    if (made.env === undefined) {
+      try {
+        const pmrem = new PMREMGenerator(renderer);
+        const room = new RoomEnvironment();
+        made.env = pmrem.fromScene(room, 0.04);
+        room.dispose();
+        pmrem.dispose();
+      } catch {
+        made.env = null;
+      }
     }
+    env = made.env;
   }
   const meshes = dice.map((die, i) => {
     const s = solid(die.shape);
@@ -423,9 +468,16 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
     document.removeEventListener("keydown", key, true);
     window.removeEventListener("resize", skip);
     for (const o of owned) o.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
-    canvas.remove();
+    // The sun's shadow map, and the renderer's lists of this scene.
+    sun.dispose();
+    renderer.renderLists.dispose();
+    if (onScreen === end) onScreen = null;
+    if (gl.isContextLost()) dropRenderer();
+    else {
+      // Kept for the next throw, out of the page, its drawing buffer a pixel.
+      renderer.setSize(1, 1, false);
+      canvas.remove();
+    }
     settle();
     resolve();
   };
@@ -472,6 +524,7 @@ export function throwDice(dice: readonly Die3[], styles: DiceStyles, size: numbe
   canvas.addEventListener("webglcontextlost", lost);
   document.addEventListener("keydown", key, true);
   window.addEventListener("resize", skip);
+  onScreen = end;
   document.body.append(canvas);
 
   // For a test to read: what the dice came out as on the screen, once they

@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: the 3D dice keep drawing after many rolls:** each throw made a graphics context of its own, and in the Mac app, after about sixteen throws in one window, the system began dropping the oldest, and the dice could stop drawing. The window now keeps one for its dice and draws every throw with it, and the reflections of the shiny dice are made once instead of at every throw, so a roll also starts sooner.
 - **Fixed: two quick pans over a tool add up:** on a board with a scene, a second pan with Space held, the middle button or the hand tool over the walls, the ruler, the fog or another tool, started before a busy window had drawn the first, began from the view before the first and put it back. A pan is now drawn when the button is let go, ending where it was let go, as in Tokens mode.
 - **Fixed: a mode's letter typed quickly after another is not lost:** on a board with a scene, choosing a mode by its letter moves the keyboard's focus to the new mode a moment later; a second letter typed in that moment (J then X on a busy window) fell on the page and was dropped, leaving the first mode chosen. It now chooses its mode, and the focus follows.
 - **Fixed: two quick pans in Tokens mode add up:** on a busy window (a slow phone, a board with much on it), a second drag on the map in Tokens mode, started before the window had drawn the first, began from the view before the first drag and put it back. A pan is now drawn when the button is let go, ending where it was let go, so the next one starts from it.
