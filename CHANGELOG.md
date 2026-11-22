@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **The selection's check mark follows the theme:** in the file tree's select mode, the check in a chosen row's box is drawn in the ink of text on the accent, as the accent's other text is, instead of a fixed white that a theme with a light accent could not read.
 - **A new scene's words can be read:** after **Make a scene** on a frame with a drawing, *the drawing inside it is its map…* stays in the status line for its reading time; *The map of … is ready for the players*, which overwrote it within a moment, now waits for it (and is not said over a newer line).
 - **The grid aligner says when it read a video:** on a video map, the aligner (which looks for the grid in one frame of the video) now says *No grid found in the video's frame* or *No frame of the map's video could be read*, instead of speaking of a picture. A video whose map has no grid drawn (the retest's clip of 2026-11-22) is told so in those words; measure N cells as for a picture.
 - **Fixed: a video map stays drawn with the window behind another app** (the real-app retest of 2026-11-22): in the Mac app, with another app in front, the board could show no video map at all until Verso came back to the front. A video map now keeps the frame it showed last drawn under it: it may pause, but the map stays.

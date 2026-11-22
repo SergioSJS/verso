@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **A marca de seleção segue o tema:** no modo de seleção da árvore de arquivos, o visto na caixa de uma linha escolhida é desenhado na tinta do texto sobre o destaque, como o resto do texto no destaque, em vez de um branco fixo que um tema de destaque claro não deixava ler.
 - **As palavras de uma cena nova podem ser lidas:** depois de **Fazer uma cena** num quadro com desenho, *o desenho dentro dela é o mapa…* fica na linha de status pelo tempo de leitura; *O mapa de … está pronto para os jogadores*, que a cobria num instante, agora espera por ela (e não é dita por cima de uma linha mais nova).
 - **O alinhador de grade diz quando leu um vídeo:** num mapa em vídeo, o alinhador (que procura a grade num quadro do vídeo) agora diz *Nenhuma grade achada no quadro do vídeo* ou *Nenhum quadro do vídeo do mapa pôde ser lido*, em vez de falar de uma imagem. Um vídeo cujo mapa não tem grade desenhada (o clipe do reteste de 2026-11-22) é dito com essas palavras; meça N casas como numa imagem.
 - **Corrigido: um mapa em vídeo continua desenhado com a janela atrás de outro app** (o reteste no app real de 2026-11-22): no app do Mac, com outro app na frente, o board podia não mostrar mapa em vídeo nenhum até o Verso voltar para a frente. Um mapa em vídeo agora guarda desenhado embaixo dele o último quadro que mostrou: ele pode pausar, mas o mapa fica.

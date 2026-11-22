@@ -232,6 +232,9 @@ describe("The ink written on the seal (--seal-ink)", () => {
       for (const m of readFileSync(new URL(file, cssDir), "utf8").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const onSeal = /background(-color)?:[^;]*var\(--seal\)/.test(m[2]) || /\.is-selected [^{]*name$/.test(m[1].trim());
         if (onSeal && /(^|[;\s])color\s*:\s*(#fff(fff)?|white)\s*(;|$)/i.test(m[2])) bad.push(`${file}: ${m[1].trim().slice(0, 60)}`);
+        // Nor a picture drawn in a fixed white on it (a check mark's SVG):
+        // an image's colours never follow the theme.
+        if (onSeal && /url\(\s*["']?data:image\/svg[^)]*(['"=:]\s*(white|#fff(fff)?|%23fff(fff)?)\b)/i.test(m[2])) bad.push(`${file}: ${m[1].trim().slice(0, 60)} (a white picture)`);
       }
     }
     assert.deepEqual(bad, []);
