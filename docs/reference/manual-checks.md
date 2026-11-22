@@ -2233,3 +2233,11 @@ Built with unit tests and the server's canaries; the end-to-end specs are writte
 4. **A reader's strokes and the game master's** (I4, M4): the reader's first quick stroke saved; the game master's strokes in a fogged scene reach her live, covered and revealed.
 5. **Cursors and marks** (UX 7, UX 8): a still cursor's name fades after 2 s; one's own second device's cursor is not drawn; the target marks' initials read in the light and the dark theme, on a light and a dark map.
 6. **The empty board's menu in Tokens** (UX 6): *Colar* on the Mac app (WKWebView's clipboard), the Windows app and Chrome: what was copied in Desenho pasted where the click was, and not left selected; refused, the line says to use the keys; with a picture or nothing copied, *Nada para colar…*. On the Mac app, note whether WebKit shows its own small *Paste* bubble first (reading the clipboard asks for it there; review of 2026-11-22, M8).
+
+## The real-app retest's fixes (2026-11-22)
+
+Built with unit tests and the harness's end-to-end specs (run in Docker); what only a device or a person shows (each A, unticked):
+
+1. **A revealed video map at the players** (N1): the Mac app as the game master reveals a video scene whole; the browser and the phone as players see the video moving over the whole map, not the grid on paper.
+2. **A change of scene by the chip** (N2), the server as it is deployed: a player picks another scene on her chip; *Carregando o mapa…* shows a moment, then the map fills without a reload.
+3. **The mode rail after the grid aligner, in the Mac app** (N3): **Grade…** on a scene, then **Cancelar**; again, then **Pronto**; again, then **Esc**: the rail is back each time at once, without showing another tab.

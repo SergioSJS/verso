@@ -179,7 +179,7 @@
    board until Pronto or Esc: the rail, its sub-rail and their foot step
    aside, as Excalidraw's bottom bar does, so its strip (a sheet on a
    phone) lies over nothing of theirs. */
-.excalidraw:has(> .board-grid-align) > :is(.board-rail, .board-sub, .board-edit-foot) { visibility: hidden; }
+.excalidraw.is-aligning > :is(.board-rail, .board-sub, .board-edit-foot) { visibility: hidden; }
 /* The rail's notes (the pause — solo play's too, answer B2 —, a bring's
    or a call's question, Back, the call's notice, a player's lines): one
    stack at the board's top middle, clear of the foot's line and of a

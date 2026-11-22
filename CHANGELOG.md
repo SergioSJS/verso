@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: the mode rail comes back after the grid aligner in the Mac app** (the real-app retest of 2026-11-22): after **Grade…** closed (**Done** or **Cancel**) the whole rail of modes could stay gone until another tab was shown. It is back as soon as the aligner closes.
 - **Fixed: a player's map after a change of scene by the chip** (the real-app retest of 2026-11-22): picking another scene on the chip could leave her map white until she reloaded, its pieces never asked for. The scene picked now asks for its map at once, a map the server answered while it was a moment behind is asked again by itself, and until it comes she reads *Loading the map…*, never blank paper.
 - **Fixed: a revealed video map reaches the players** (the real-app retest of 2026-11-22): a video scene with nothing hidden played in a player's window, yet she saw only the grid on paper — the video was drawn 0 px high. It now fills the scene's map as it does for the game master.
 - **Readable text on the accent colour:** the board buttons, the chosen token plate, the table bar's active mode, the token's target mark and the framed-card button wrote white on the theme's accent, which is light in many themes (Ayu, Nord, Dracula, Catppuccin, Yin and Yang, E-ink dark…) and left the text unreadable. They now use the ink the theme gives the accent, white or dark, whichever reads at 4.5:1. The theme catalogue's check now fails a theme whose accent has no readable ink.

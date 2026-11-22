@@ -128,6 +128,27 @@ async function grade(page) {
 
 const DEFAULT = { type: "square", size: 50, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.35, width: 1 };
 
+// The real-app retest of 2026-11-22, N3: in the Mac app the whole mode rail
+// was gone after the aligner closed (Pronto or Cancelar) until another tab
+// was shown — WebKit did not draw again what `:has(> .board-grid-align)` had
+// hidden once the aligner left. The board says it is aligning by its own
+// class, put on and taken off with the aligner.
+test("the mode rail is hidden while the aligner is open and back once it closes, by Cancelar and by Pronto", async ({ app, page }) => {
+  await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
+  const rail = page.getByTestId("board-rail");
+  await expect(rail).toBeVisible();
+  for (const close of ["board-grid-cancel", "board-grid-done"]) {
+    await grade(page);
+    await expect(page.getByTestId("board-grid-strip")).toBeVisible();
+    await expect(page.locator(".excalidraw.is-aligning")).toHaveCount(1);
+    await expect(rail).toBeHidden();
+    await page.getByTestId(close).click();
+    await expect(page.getByTestId("board-grid-strip")).toBeHidden();
+    await expect(page.locator(".excalidraw.is-aligning")).toHaveCount(0);
+    await expect(rail).toBeVisible();
+  }
+});
+
 test.describe("the grid aligner over the map @layout", () => {
   test("the guess laid on the map's lines, the map never dimmed; a nudge writes nothing, Esc keeps the file, Pronto writes once and one ⌘Z takes it back", async ({ app, page }, info) => {
     await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });

@@ -235,10 +235,10 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-grid-align[data-measuring] { cursor: crosshair; }
 .board-grid-align:focus-visible { box-shadow: inset 0 0 0 2px var(--seal); }
 .excalidraw--mobile > .board-grid-align { z-index: 61; }
-.excalidraw:has(> .board-grid-align) .App-bottom-bar { visibility: hidden; }
+.excalidraw.is-aligning .App-bottom-bar { visibility: hidden; }
 /* Nor Excalidraw's panel of the selection's properties: in Desenho it lay
    under the strip (the real-server round of 2026-11-20, F14). */
-.excalidraw:has(> .board-grid-align) .selected-shape-actions { display: none; }
+.excalidraw.is-aligning .selected-shape-actions { display: none; }
 .excalidraw.is-space .board-grid-align { cursor: grab; }
 .excalidraw.is-panning .board-grid-align { cursor: grabbing; }
 .board-grid-strip { position: absolute; left: 50%; top: var(--edit-top, 3.75rem); z-index: 2; transform: translateX(-50%); display: flex; flex-direction: column; gap: .3rem; width: max-content; max-width: calc(100% - 1.5rem); padding: .3rem .45rem; border: 1px solid var(--hair); border-radius: var(--radius-m, 8px); background: var(--paper); color: var(--ink); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .35); font: .8rem var(--ui); cursor: default; touch-action: manipulation; box-sizing: border-box; }

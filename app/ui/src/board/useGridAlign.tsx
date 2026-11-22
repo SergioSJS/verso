@@ -571,6 +571,17 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     if (s && !sc) finish(false);
   });
   useEffect(() => () => abort.current?.abort(), []);
+  // The board says it is aligning by a class of its own, put on and taken
+  // off with the aligner (rail.css, scene.css): the Mac app's WebKit did not
+  // draw the mode rail again once the aligner left when it was hidden by
+  // `:has(> .board-grid-align)` (N3 of the real-app retest of 2026-11-22).
+  const aligning = s !== null;
+  useEffect(() => {
+    if (!aligning) return;
+    const board = root.current?.closest(".excalidraw") ?? null;
+    board?.classList.add("is-aligning");
+    return () => board?.classList.remove("is-aligning");
+  }, [aligning]);
 
   return { on: s !== null, open: (id, why) => openRef.current(id, why), close: () => finish(false), preview, layer };
 }
