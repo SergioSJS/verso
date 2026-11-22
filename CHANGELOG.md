@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **The token view shows a drawn scene as the player sees it:** with **Fog mode** on and a token picked, a drawn scene now shows its drawing exactly as that token's player is shown it — what is hidden from the players left out — instead of the game master's own drawing.
 - **A teleport to another board follows it:** renaming or moving a board in Verso (or the folder that holds it) now points every teleport that leads to it at its new path, as every link is rewritten; only a deleted board leaves its points leading nowhere, with the editor's warning.
 - **Universal VTT lights come in:** importing a `.dd2vtt`, `.uvtt` or `.df2vtt` map now brings the file's lights into the scene as Verso lights — each at its place, its range as the dim light (in the grid's units), the bright light half of it, in the file's colour — instead of leaving them out. They show once the scene is Dim or Dark.
 - **Each light in its own colour, for the players too:** a new switch in **Scene settings… › Light**, off by default; on, the players see each light's glow in its colour instead of a warm one. Off, a player is never sent a light's colour. Update the server first.

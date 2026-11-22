@@ -16,7 +16,9 @@ type Capture = (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction];
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { withDrawn } from "./drawnMap";
+import { isDrawnScene, withDrawn } from "./drawnMap";
+import { DrawnPreview } from "./drawnPreview";
+import { useDrawnSigs } from "./useDrawnMap";
 import { annotates, annotationsIn, withAnnotate } from "./annotations";
 import { annotateStrings } from "./annotateStrings";
 import { isBarePicture, isBareVideo } from "./cards";
@@ -572,17 +574,28 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     fogBoxes.current = boxes;
     reoverlay(api.current?.getSceneElements() ?? []);
   }, [boxKey]);
+  // The game master's token view in fog mode, of a drawn scene (item 9,
+  // DECIDED 2026-11-21): the drawing as its player is shown it, the bake
+  // her tiles are cut from (drawnPreview.tsx), never his raw drawing.
+  const seesScene = vision.sees?.scene ?? null;
+  const previews = useMemo(() => (seesScene ? scenes.filter((s) => s.id === seesScene && isDrawnScene(s.scene)).map((s) => ({ id: s.id, box: s.box })) : []), [scenes, seesScene]);
+  const previewSigs = useDrawnSigs(api, previews, previews.length > 0);
   const under = (v: View, over: ReadonlyMap<string, Overlay>): JSX.Element | null => {
     const shownMaps = fogScenes.flatMap((sc) => {
       const m = fogMaps.get(sc.id);
       return m && shownAsMap(m) ? [{ sc, m }] : [];
     });
-    if (shownMaps.length === 0 || v.zoom <= 0) return null;
+    if ((shownMaps.length === 0 && previews.length === 0) || v.zoom <= 0) return null;
     const z = v.zoom;
     const view = [-v.scrollX, -v.scrollY, -v.scrollX + v.width / z, -v.scrollY + v.height / z] as const;
     const fsx = fogStrings(host.lang);
     return (
       <>
+        {previews.map((p) => (
+          <div key={`preview:${p.id}`} className="board-fog-map-slot" style={{ left: `${(p.box.x + v.scrollX) * z}px`, top: `${(p.box.y + v.scrollY) * z}px`, width: `${p.box.width * z}px`, height: `${p.box.height * z}px` }}>
+            <DrawnPreview api={api} scene={p.id} sig={previewSigs.get(p.id) ?? ""} dark={host.dark()} />
+          </div>
+        ))}
         {shownMaps.map(({ sc, m }) => (
           <div key={sc.id} className="board-fog-map-slot" style={{ left: `${(m.x + v.scrollX) * z}px`, top: `${(m.y + v.scrollY) * z}px`, width: `${m.w * z}px`, height: `${m.h * z}px` }}>
             {m.state === "video" ? (

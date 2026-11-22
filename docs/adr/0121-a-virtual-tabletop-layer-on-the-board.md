@@ -3114,13 +3114,40 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    every drawing element of a fogged drawn scene withheld, lit or not; the
    drawing served as vectors while nothing is covered; two pixels a unit;
    1.2 s of stillness before a new cut; the dark filter over a drawing's
-   tiles. *Not built*: the game master's "view as a player" fetches no
-   tiles (a drawn scene shows there without its drawing); a picture scene's
+   tiles. *Not built*: ~~the game master's "view as a player" fetches no
+   tiles (a drawn scene shows there without its drawing)~~ — **DECIDED
+   2026-11-21 by the maintainer** (*ver como jogador* shows the drawn
+   scene's drawing exactly as a player would see it, built now; *As built
+   (the token view of a drawn scene)* below); a picture scene's
    extra drawing is not baked into its tiles (still element by element,
    Q13); a frame with a picture dropped in after it was made a scene is a
    drawn scene until the dialog names the picture.
 
-   **As built (tiles in parts, 2026-11-17).** The game master's window sent
+   **As built (the token view of a drawn scene, 2026-11-21).** The
+   maintainer's answer. The game master's token view (`seeingAs`, a token
+   picked with fog mode on: "solid, as its player sees it", item 10) of a
+   drawn scene lays over the scene, beneath every card and under the
+   view's mask, **the very bake her tiles are cut from**
+   (`drawnPreview.tsx`: `drawDrawing`, i.e. `bakeable` — never a hidden
+   shape, a card, an area, a player's annotation, nor what is bound to or
+   grouped with a hidden card), on the board's own ground and in the
+   board's theme as her tiles are drawn (`is-drawn-dark`), so his raw
+   drawing beneath is not seen; the server's mask of her tiles is her
+   squares, which the view's mask is (`table_sight_view`). No server call:
+   the bake is his window's own, made once per settled drawing
+   (`useDrawnSigs`, 1.2 s still), never per frame; fog mode off, or no
+   token picked, his own drawing as before. `[PROPOSED]` *chosen in the
+   code*: the bake rather than asking the server for her masked tiles (no
+   command serves the game master a player's tiles; the bake and her
+   squares are what the server masks with, so the result is the same
+   pixels); the players' fog mode with no token picked keeps his drawing
+   (it is the party's fog, not one player's view); note cards and tokens
+   keep the token view's own rules (a card hidden from the players still
+   dimmed for him). Test: `e2e/board-drawn-scene.spec.mjs` (*his token
+   view of a drawn scene…*: the red room in the preview, never the hidden
+   blue shape), written, not run on the Mac. Lesson 20, both vaults.
+
+ The game master's window sent
    every tile of the test map (65, PNG) in one `table_fog_tiles_put` of
    3.1 MB, which the server refuses past 1 MB a message
    (`inflight::SMALL`), and a player saw black. `cutPicture` now hands a

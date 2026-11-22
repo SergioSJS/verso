@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **A visão do token mostra uma cena desenhada como o jogador a vê:** com o **Modo névoa** ligado e um token escolhido, uma cena desenhada agora mostra o desenho exatamente como o jogador daquele token o vê — sem o que está escondido dos jogadores — em vez do desenho do próprio mestre.
 - **Um teleporte para outro board vai junto com ele:** renomear ou mover um board no Verso (ou a pasta dele) agora aponta para o caminho novo todo teleporte que leva a ele, como todo link é reescrito; só um board apagado deixa os pontos levando a lugar nenhum, com o aviso do editor.
 - **As luzes do Universal VTT entram:** importar um mapa `.dd2vtt`, `.uvtt` ou `.df2vtt` agora traz as luzes do arquivo para a cena como luzes do Verso — cada uma no seu lugar, o alcance como a penumbra (nas unidades da grade), a luz forte metade disso, na cor do arquivo — em vez de deixá-las de fora. Aparecem quando a cena está na Penumbra ou no Escuro.
 - **Cada luz na sua cor, para os jogadores também:** um interruptor novo em **Ajustes da cena… › Luz**, desligado por padrão; ligado, os jogadores veem o brilho de cada luz na cor dela em vez de um brilho quente. Desligado, o jogador nunca recebe a cor de uma luz. Atualize o servidor primeiro.
