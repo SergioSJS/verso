@@ -166,8 +166,19 @@ test("when the game master brings this window, the camera goes there, is said po
       return Math.abs(v.x - home.x) < 1 && Math.abs(v.y - home.y) < 1 && Math.abs(v.z - home.z) < 0.001;
     }, { timeout: 4000 })
     .toBe(true);
-  // What is not a bring moves nothing.
-  const still = await boardView(page);
+  // What is not a bring moves nothing. The glide back ends within a pixel of
+  // home before it rests: wait until two reads apart agree, so `still` is the
+  // view at rest and not the glide's last frames under a loaded run.
+  let still = await boardView(page);
+  await expect
+    .poll(async () => {
+      await page.waitForTimeout(150);
+      const v = await boardView(page);
+      const same = v.x === still.x && v.y === still.y && v.z === still.z;
+      still = v;
+      return same;
+    }, { timeout: 4000 })
+    .toBe(true);
   await page.evaluate(() => window.__harness.rooms.tell("Cena.canvas", "Mestre", { bring: { rect: [1, 2, 0, 5], n: 3 } }));
   await page.evaluate(() => window.__harness.rooms.tell("Cena.canvas", "Mestre", { bring: "aqui", n: 4 }));
   await page.waitForTimeout(600);
