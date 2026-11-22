@@ -394,8 +394,10 @@ Sizes as 0121's: S days, M about a week, L two to three weeks.
 
 ## Status
 
-**Proposed (2026-11-19); built 2026-11-20/21; acceptance awaits the
-maintainer.** The maintainer's decisions of 2026-11-19 are
+**Accepted (2026-11-21)**: the maintainer accepted the ADR and the choices
+listed on his question page of 2026-11-21 (item 66). The `[PROPOSED]`
+items of the real-app round (UX 4-10, after that page) still wait for his
+word. Proposed 2026-11-19; built 2026-11-20/21. The maintainer's decisions of 2026-11-19 are
 marked `[DECIDED 2026-11-19]`: the right rail and its modes, Tokens by
 default, separate toggles, Jogar removed, Trazer todos aqui, Meu token, the
 phone bottom bar, sound per scene. The rest is `[PROPOSED]`, his to confirm.
