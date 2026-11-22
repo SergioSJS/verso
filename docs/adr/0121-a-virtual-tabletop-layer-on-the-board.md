@@ -4024,7 +4024,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       sets (`verso.scene.light`: daylight, dim, dark, or a time of day).
     - **Darkvision and other senses**: per token a range within which
       darkness does not hide (`vision.darkvision`). **One field,
-      darkvision**, `[PROPOSED]`, chosen 2026-11-21 (the recommended default, built when the maintainer asked to finish the implementations; awaiting his confirmation) — the token's dialog
+      darkvision**, **DECIDED 2026-11-21** (the recommended default, built when the maintainer asked to finish the implementations; he accepted it on his question page, item 68) — the token's dialog
       offers *Visão no escuro* / *Darkvision* in its Vision section in place
       of the range, and no range (*As built (one field)*).
     - **What a player sees**: ~~their sight (item 10) narrowed to what is

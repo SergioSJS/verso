@@ -77,7 +77,7 @@ Para marcar a área de uma bola de fogo, de um sopro de dragão ou de uma muralh
 
 **O ponteiro sobre a origem** diz quem pôs a área. Numa mesa, quem vê o board põe áreas, até quem só o vê; cada um muda ou apaga só as suas, e o mestre qualquer uma. Só uma cena **pausada** impede (o interruptor *Jogadores podem anotar aqui* não). Copiar uma cena leva as áreas dela. No celular as mesmas ferramentas ficam numa fileira acima da barra, e um toque põe a área.
 
-Num UniVerso, dentro de uma cena **só o mestre muda alguma coisa**: um jogador vê a grade, mas não move, apaga nem acrescenta nada lá dentro (mover o próprio token vem depois). O que uma cena guardar para o mestre — névoa e paredes, quando vierem — não chega aos jogadores. No Obsidian, a cena é um grupo comum; os dados ficam na chave `verso` do grupo, que ele ignora.
+Num UniVerso, dentro de uma cena **um jogador move só o próprio token** (o servidor julga cada passo pelas paredes e portas), marca alvos e, quando a cena permite as anotações dos jogadores, desenha com a caneta; o mapa, a grade, as paredes, a névoa e os outros tokens são do mestre. O que uma cena guarda para o mestre — as paredes, o que a névoa cobre, os tokens escondidos, as luzes — não chega aos jogadores. No Obsidian, a cena é um grupo comum; os dados ficam na chave `verso` do grupo, que ele ignora.
 
 ### Tokens
 

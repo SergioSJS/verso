@@ -77,7 +77,7 @@ To mark a fireball's area, a dragon's breath or a wall of flame, use an **area t
 
 **The pointer over its origin** says who placed it. At a table, anyone who sees the board places areas, even those who only see it; each changes or deletes only their own, and the game master any. Only a **paused** scene stops it (the switch *Players may annotate here* does not). Copying a scene takes its areas along. On a phone the same tools sit in a row above the bar, and a tap places the area.
 
-On a UniVerso, inside a scene **only the game master changes anything**: a player sees the grid, but moves, deletes or adds nothing in it (moving their own token comes later). What a scene keeps for the game master — fog and walls, when they come — never reaches the players. In Obsidian a scene is an ordinary group; its data is under the group's `verso` key, which Obsidian ignores.
+On a UniVerso, inside a scene **a player moves only their own token** (the server judges each step by the walls and doors), marks targets and, when the scene allows the players' annotations, draws with the pen; the map, the grid, the walls, the fog and the other tokens are the game master's. What a scene keeps for the game master — the walls, what the fog covers, hidden tokens, the lights — never reaches the players. In Obsidian a scene is an ordinary group; its data is under the group's `verso` key, which Obsidian ignores.
 
 ### Tokens
 
