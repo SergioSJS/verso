@@ -470,7 +470,7 @@ try {
 paintToggles();
 // No title bar on macOS and Windows: the window's corner and its drag
 // regions (ADR 0072).
-installFrame();
+const frameUp = installFrame();
 // Android's Back closes what is on top (screen/back.ts).
 installBack();
 installShared();
@@ -794,8 +794,13 @@ if (MAC) wheelSense.setAsk(() => commands.wheelPrecise());
 if (!popout) installMenuBar();
 /* Windows and Linux: the menu in the window's corner (ADR 0072, decided
  * 2026-10-22), the Mac bar's menus from the same spec. */
-const winMenuButton = frameMenuButton();
-if (!popout && winMenuButton) installWinMenu(winMenuButton);
+// Once the frame is up: it waits for the host's answer (frame.ts), so the
+// button is not there yet as this module runs — in the app on Windows and
+// Linux its menu was never put on it.
+void frameUp.then(() => {
+  const winMenuButton = frameMenuButton();
+  if (!popout && winMenuButton) installWinMenu(winMenuButton);
+});
 void listen<string>("menu-devtools", (e) => {
   if (e.payload === getCurrentWindow().label) openConsole();
 });

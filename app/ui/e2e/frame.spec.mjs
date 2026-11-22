@@ -84,3 +84,19 @@ test("without a frame — Linux, a popout, the harness — nothing changes", asy
   await expect(page.locator(".frame-controls")).toHaveCount(0);
   await expect(page.locator(".tabs").first()).not.toHaveAttribute("data-tauri-drag-region", /.*/);
 });
+
+// The real-phone test of 2026-11-22: on Android, after a reload, the
+// window's minimise, maximise and close showed at the top right. Drawn only
+// where the host has windows, as its capabilities say (ADR 0027): a phone's
+// host (`?host=mobile`, Android's capabilities) draws none, even with a
+// frame asked, from the first paint and after a reload.
+test("a phone's host draws no window buttons, also after a reload", async ({ app, page }) => {
+  await app.open("?host=mobile&frame=windows&vault=empty");
+  await expect(page.locator(".frame-controls")).toHaveCount(0);
+  await expect(page.locator("body")).not.toHaveClass(/framed/);
+  await page.reload();
+  await page.waitForFunction(() => window.__harness?.ready === true);
+  await page.waitForTimeout(300);
+  await expect(page.locator(".frame-controls")).toHaveCount(0);
+  await expect(page.locator("body")).not.toHaveClass(/framed/);
+});

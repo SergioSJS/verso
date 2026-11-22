@@ -18,7 +18,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { commands } from "./bindings";
 import { h } from "./dom";
-import { host, loadCan } from "./can";
+import { can, canAnswered, host, loadCan } from "./can";
 import { MAC } from "./platform";
 import { t } from "./strings";
 
@@ -216,13 +216,21 @@ function controls(): HTMLElement {
   return bar;
 }
 
-/** Set the window's frame up, once, at start. In the app, once the host
- *  has said what it is: a phone's window is the system's whole screen
- *  (`Host::Mobile`, the Android app), with nothing to draw. */
-export function installFrame(): void {
-  if (!isTauri()) return setUp();
-  void loadCan().then(() => {
-    if (host() !== "mobile") setUp();
+/** Whether the host has windows to frame, as its capabilities say (ADR
+ *  0027): the desktop app, which opens windows (`windows`); never a phone,
+ *  whose window is the system's whole screen (`Host::Mobile`, the Android
+ *  and iOS apps), nor a server's page. Only from the host's own answer:
+ *  the desktop's set the window assumes until then is no answer. */
+export function framesWindows(): boolean {
+  return canAnswered() && host() === "desktop" && can("windows");
+}
+
+/** Set the window's frame up, once, at start, once the host has said what
+ *  it is (also the harness, whose `?frame=` stands for a desktop's): done
+ *  when it is, the menu button there (`frameMenuButton`) if it has one. */
+export function installFrame(): Promise<void> {
+  return loadCan().then(() => {
+    if (framesWindows()) setUp();
   });
 }
 

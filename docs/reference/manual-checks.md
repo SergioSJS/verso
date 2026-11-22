@@ -20,6 +20,12 @@ in the real app.
 
 ## Not yet checked
 
+### A refused token move and the window's buttons on Android (feat/after-beta3, 2026-11-22)
+
+- [ ] **A refused move draws the token back** (A, the Android phone, a player who only reads the folder and edits her character's sheet, on a board the game master's window is not on): drag one of her tokens (one with an aura, among several of the same note): if the table says *A mesa recusou o movimento do token.*, the token is drawn back at once where it stood, its aura and label with it, and the other tokens keep their numbers; nothing needs a reload.
+- [ ] **No window buttons on the phone** (A, the Android phone): open a folder, then reload the page (or let Android bring the app back after it was put away): no minimise, maximise or close at the top right, at first paint or later; the desktop app still shows them on Windows and Linux.
+- [ ] **The Menu button on Windows and Linux** (A, `verso-win` and the Linux VM): the button at the top-left corner opens the menus (File, Edit, …), and Alt opens the menu bar.
+
 ### The Mac beta signed with a fixed identity, and the macOS permission line (ADR 0051 as built 2026-11-20, feat/beta-signing)
 
 - [ ] **Permissions kept across installs** (A, this Mac, the installed beta): open a folder under ~/Documents in *Verso Beta*, allow it; run `scripts/install-beta.sh` again (it says *signed with "Apple Development: …"*) and open the beta: macOS does not ask for Documents (or Downloads, or the Keychain item) again.
