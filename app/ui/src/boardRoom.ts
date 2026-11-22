@@ -388,6 +388,12 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
 
   /** Whether this window's version of `e` is its own, still on its way. */
   mine(e: El): boolean {
+    // One who only sees the board never draws the file in: what her board
+    // drew of it, unchanged, is the file's, not hers, and the room's
+    // version wins (a reload in a room no game master's window drew in:
+    // her token's move the room took was drawn back where the file had it).
+    const drawn = this.drawnAt.get(e.id);
+    if (!this.writable && drawn && sameSubstance(e, drawn)) return false;
     const sends = this.writable || (!this.back.has(e.id) && this.sends(e, undefined));
     return sends && (!this.adopting || this.keep.has(e.id)) && unsent(e, this.known);
   }

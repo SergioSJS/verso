@@ -90,6 +90,69 @@ pub(crate) fn over_file<'a>(entries: &'a Entries, base: &str) -> Cow<'a, Entries
     Cow::Owned(all)
 }
 
+/// The room a table player's edit is judged against (ADR 0121 T10): the
+/// room's own once a window of the whole board drew the file into it;
+/// before that, the file under the room ([`over_file`]) — read from the
+/// room alone, a room only players opened held neither her token nor its
+/// scene, and her move of her own token was refused (the real-phone test
+/// of 2026-11-22). Each token she puts that the room holds no entry of is
+/// seated as the file has it: her window's element at the file's place,
+/// with the file's node, so that her put is judged as a move from there,
+/// through the file's walls, and of nothing but its place
+/// (`board_moves::token_move`).
+pub(super) fn judged_room<'a>(
+    room: &'a Entries,
+    seeded: bool,
+    base: &str,
+    puts: &[(String, String)],
+) -> Cow<'a, Entries> {
+    if seeded {
+        return Cow::Borrowed(room);
+    }
+    let Cow::Owned(mut all) = over_file(room, base) else {
+        return Cow::Borrowed(room);
+    };
+    let held = |id: &str| {
+        room.keys()
+            .any(|k| board_sight::key_of(k).is_some_and(|(i, _, _)| i == id))
+    };
+    for (k, json) in puts {
+        let Some((id, _, _)) = board_sight::key_of(k).filter(|(id, _, _)| !held(id)) else {
+            continue;
+        };
+        let at = format!("{id}\n0\n0");
+        if let Some(seat) = all.get(&at).and_then(|file| seated(file, id, json)) {
+            all.insert(at, seat);
+        }
+    }
+    Cow::Owned(all)
+}
+
+/// Her element `json` of the file's token `file` (its pseudo-room entry,
+/// `entries_of_canvas`) at the file's place and with the file's node; `None`
+/// when `file` is no token's or `json` no element of it.
+fn seated(file: &str, id: &str, json: &str) -> Option<String> {
+    let stub: Value = serde_json::from_str(file).ok()?;
+    let n = board_sight::node(&stub).filter(|n| verso_core::canvas_token::is_token_value(n))?;
+    let mut seat: Value = serde_json::from_str(json).ok()?;
+    let e = seat.as_object_mut()?;
+    if e.get("id").and_then(Value::as_str) != Some(id) {
+        return None;
+    }
+    for k in ["x", "y", "width", "height"] {
+        match n.get(k).filter(|v| v.is_number()) {
+            Some(v) => {
+                e.insert(k.to_owned(), v.clone());
+            }
+            None if matches!(k, "x" | "y") => return None,
+            None => {}
+        }
+    }
+    let data = e.entry("customData").or_insert_with(|| json!({}));
+    data.as_object_mut()?.insert("canvas".to_owned(), n.clone());
+    Some(seat.to_string())
+}
+
 /// What `account` (its view of the table, `view`) is shown of the scenes
 /// with vision of the room `(key, path)` (ADR 0121 T12): its units' memory
 /// written, as a shadow is made. No view (a share's window at no table):

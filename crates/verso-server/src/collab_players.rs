@@ -1159,7 +1159,17 @@ pub(super) fn update(
     // before anything of it reaches the room; the moves are judged below
     // as every player's are.
     let reads = sh.read_only;
-    if reads && !reader_may(seeding, (&puts, &dels), &facts_put, &room_held.0) {
+    // What base the room was made from, and the room as a table player's
+    // edit is judged against: the file under it until a window of the
+    // whole board drew it in (`fog::judged_room`).
+    let base: &str = match room_held.1.get("base") {
+        Some(Any::String(s)) => s.as_ref(),
+        _ => "",
+    };
+    let unseeded = !seeding && !room_held.1.contains_key("seeded") && sh.veiled && scope.is_none();
+    let room_now = fog::judged_room(&room_held.0, !unseeded, base, &puts);
+    let room_now: &Entries = &room_now;
+    if reads && !reader_may(seeding, (&puts, &dels), &facts_put, room_now) {
         return Err(refused(READS_ONLY));
     }
     // What the room is given of it: the share's paths joined to the share's
@@ -1180,7 +1190,7 @@ pub(super) fn update(
                 .collect::<Result<Vec<_>, _>>()?;
             (puts, ops)
         }
-        _ if reads => read::reader_texts((puts.clone(), ops.clone()), &sh.told.0, &room_held.0)
+        _ if reads => read::reader_texts((puts.clone(), ops.clone()), &sh.told.0, room_now)
             .map_err(refused)?,
         _ => (puts.clone(), ops.clone()),
     };
@@ -1191,7 +1201,7 @@ pub(super) fn update(
             server,
             (client, account, &r.path, &r.key, reads),
             veil.as_ref(),
-            &room_held.0,
+            room_now,
             (&puts_room, &facts_put, &r.board.undos),
         )
     } else {
@@ -1199,14 +1209,20 @@ pub(super) fn update(
     };
     // The first update of a window that draws the board in is the file's
     // own elements, made of the projection: it goes into the shadow only.
+    let mut sight_now: Option<Sight> = None;
     if !seeding {
         let judged = server.service.with_key(&r.key, |ws| {
             let locks = Locks::of(ws, veil.as_deref(), &lang).within(scope.as_ref());
+            // Judged under the file: her sight of it all, as it is now.
+            let own = |n: &str| veil.as_deref().is_some_and(|v| v.moves_token(n));
+            sight_now = unseeded
+                .then(|| board_sight::see_seen(room_now, &|f| locks.text(f), &own, &sh.sight.eyes));
+            let sight = sight_now.as_ref().unwrap_or(&sh.sight);
             let run = |m: Option<&crate::board_moves::Moves<'_>>| {
                 board_sight::check_with(
                     &ops_room,
-                    &room_held.0,
-                    &sh.sight,
+                    room_now,
+                    sight,
                     &sh.disk.class,
                     (&|f| locks.text(f), &|f| locks.sees(f)),
                     m,
@@ -1224,17 +1240,18 @@ pub(super) fn update(
             ));
             // A shown point's far end paused: the scene named (Status 15).
             if why == verso_core::board_move::PAUSED_THERE {
-                let scene = moves::paused_there(judge.as_ref(), &ops_room, &room_held.0);
+                let scene = moves::paused_there(judge.as_ref(), &ops_room, room_now);
                 return Err(refused(&format!("{why}{}", scene.unwrap_or_default())));
             }
             return Err(refused(why));
         }
     }
     // Her moves onto a teleport point (ADR 0121 T14), read as judged.
+    let seen = sight_now.as_ref().unwrap_or(&sh.sight);
     let unseen = |id: &str| {
-        sh.sight.unseen(id) || matches!(sh.disk.class.get(id), Some(Class::Locked | Class::Gone))
+        seen.unseen(id) || matches!(sh.disk.class.get(id), Some(Class::Locked | Class::Gone))
     };
-    let landed = moves::landed(judge.as_ref(), &ops_room, &room_held.0, &unseen)?;
+    let landed = moves::landed(judge.as_ref(), &ops_room, room_now, &unseen)?;
     // Taken: into the shadow, and — the player's own — into the room.
     let taken = super::decode(bytes)?;
     if !matches!(
@@ -1279,28 +1296,24 @@ pub(super) fn update(
     }
     // What the game master wrote on an element and the player was never
     // shown stays the room's (ADR 0121 T0): laid back on what they put.
-    let base: &str = match room_held.1.get("base") {
-        Some(Any::String(s)) => s.as_ref(),
-        _ => "",
-    };
-    let puts_room = board_sight::lay_back_puts(&puts_room, &room_held.0, base);
+    let puts_room = board_sight::lay_back_puts(&puts_room, room_now, base);
     // Her annotations keep their author, from the session (ADR 0121 T10b).
     let puts_room = moves::stamped(judge.as_ref(), puts_room, account);
     // One who only sees is shown versions of the shadow's own (`renumber`):
     // her move outranks the room's entry, and takes none of the room's away.
     let (puts_room, dels) = if reads {
-        (read::outrank(puts_room, &room_held.0), Vec::new())
+        (read::outrank(puts_room, room_now), Vec::new())
     } else {
         (puts_room, dels)
     };
-    let puts_room = moves::teleported(server, puts_room, &room_held.0, &landed);
+    let puts_room = moves::teleported(server, puts_room, room_now, &landed);
     let Some(main) = apply_ops(&r.doc, (&puts_room, &dels), &moves::room_facts(&facts_put)) else {
         return Ok(false);
     };
     if let Some(j) = &judge {
         j.recorded(
             &mut r.board.undos,
-            (&ops_room, &room_held.0),
+            (&ops_room, room_now),
             (&puts_room, &landed),
         );
     }
