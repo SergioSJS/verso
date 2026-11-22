@@ -22,7 +22,7 @@ import type { DoorPlay } from "../bindings";
 import { bitsOf } from "./fog";
 import { LastShown, Memo, WallGen, elementsStamp, flickersInView } from "./lightCache";
 import { darknessOf, toneOf } from "./lightLook";
-import { FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, alphaImage, drawLight, glowAlpha, lightSprite } from "./lightGlow";
+import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, alphaImage, drawLight, glowAlpha, lightSprite } from "./lightGlow";
 import { boardLights, carriedOf, levelOf, scaleOf } from "./lights";
 import { type Seg, lightPolygon } from "./lightSweep";
 import { type El, nodeData } from "./model";
@@ -177,12 +177,20 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
         const lit = g["lit"];
         const core = typeof g["core"] === "string" ? g["core"] : null;
         const waver = g["waver"] === true;
+        // Each light in its own colour, when the scene says so (decided
+        // 2026-11-21): her squares by colour, served only then.
+        const tints = Array.isArray(g["tint"]) ? (g["tint"] as unknown[]).flatMap((t) => (t && typeof t === "object" && isHex((t as Record<string, unknown>)["c"]) && typeof (t as Record<string, unknown>)["on"] === "string" ? [{ c: (t as Record<string, string>)["c"]!, on: (t as Record<string, string>)["on"]! }] : [])) : [];
         glow = lastGlow.current.take(
           s.id,
-          decode(`g|${cols}|${rows}|${lit}|${core ?? ""}`, async () => {
+          decode(`g|${cols}|${rows}|${lit}|${core ?? ""}|${tints.map((t) => `${t.c}:${t.on}`).join(",")}`, async () => {
             const a = await bitsOf(lit, cols * rows);
             const c = core ? await bitsOf(core, cols * rows) : null;
-            const image = a ? alphaImage(glowAlpha(a, c, cols, rows), cols, rows) : null;
+            const hued: Tint[] = [];
+            for (const t of tints) {
+              const on = await bitsOf(t.on, cols * rows);
+              if (on) hued.push({ color: t.c, on });
+            }
+            const image = a ? alphaImage(glowAlpha(a, c, cols, rows), cols, rows, WARM, hued) : null;
             return image ? { image, step, waver } : null;
           }) as PlayerGlow | null | "wait",
         );

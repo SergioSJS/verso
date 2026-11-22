@@ -16,7 +16,8 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::{
-    Carried, Lamp, Level, Lit, carried_of, level_of, light_walls_of, lights_of, lit_of, opener,
+    Carried, Lamp, Level, Lit, carried_of, hues_of, level_of, light_walls_of, lights_of, lit_hued,
+    opener,
 };
 use crate::board_fog::{Raster, Rect, place_of, rect_of};
 use crate::board_move::Scene;
@@ -45,6 +46,8 @@ pub struct LitScene {
     pub lights: Vec<Lamp>,
     pub bearers: Vec<Bearer>,
     pub light_walls: Arc<Walls>,
+    /// Its lights drawn for players in their own colours (`HUES`).
+    pub hues: bool,
 }
 
 fn centre(r: &Rect) -> [f64; 2] {
@@ -83,6 +86,7 @@ pub fn lit_scenes_of<'a>(
                     lights: lights_of(sc, [p[0], p[1]], &rect, scale),
                     bearers: Vec::new(),
                     light_walls: light_walls_of(&scene),
+                    hues: hues_of(sc),
                 },
                 scale,
             ));
@@ -139,6 +143,6 @@ impl LitScene {
                 .map(|b| b.light.at(&place(&b.id, &b.rect), b.facing)),
         );
         let open = opener(&self.light_walls, &self.id, door);
-        lit_of(&self.light_walls, &self.raster, &lamps, &open)
+        lit_hued(&self.light_walls, &self.raster, &lamps, &open, self.hues)
     }
 }

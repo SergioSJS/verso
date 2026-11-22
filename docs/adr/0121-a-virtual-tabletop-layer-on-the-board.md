@@ -4327,7 +4327,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       configurable per scene in *Ajustes da cena*; *As built (the darkness
       per scene)* below); (2) a player's glow is
       warm, not in each light's colour (a colour per square would be a
-      light's colour served); (3) her flicker is one for her whole glow,
+      light's colour served) — **DECIDED 2026-11-21 by the maintainer**:
+      warm by default, and a per-scene option shows each light in its own
+      colour, its words saying that the players then see it; with the
+      option off no light's colour is served (*As built (each light in its
+      own colour)* below); (3) her flicker is one for her whole glow,
       served as one bit (`waver`) when any square of it is lit by a light
       that flickers; (4) the level eases in each window on its own (no
       shared clock: each window starts its second when it is served the
@@ -4374,7 +4378,39 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       `test/vision.test.mjs`. The harness's solo and table sight (a disc,
       no walls) are its own model and unchanged.
 
-    **As built (the darkness per scene, 2026-11-21).** The maintainer's
+    **As built (each light in its own colour, 2026-11-21).** The
+    maintainer's answer to A–E's (2). *The switch*: *Ajustes da cena… ›
+    Luz › Cada luz na sua cor* / *Each light in its own colour*, off by
+    default, its hint *Ligado, os jogadores passam a ver a cor de cada luz
+    no brilho dela. Desligado (o padrão), eles veem um brilho quente e
+    nunca recebem a cor de uma luz.*; written as `verso.scene.hues: true`
+    (off leaves the key out). The switch is **not** a public key: no player
+    is served it. *The core* (`board_light.rs` `HUES`, `hue_of`,
+    `lit_hued`, `Nearest`; `board_light_glow.rs`; `board_vision.rs`): with
+    the switch on, each lit square takes the colour of its **nearest** light
+    (`[PROPOSED]` *chosen in the code*: the nearest by centre, an uncoloured
+    nearest light leaves it warm; at most 16 colours a scene, a further
+    colour warm), and her served glow gains `tint`, `[{c: "#rrggbb", on:
+    <her squares of that colour, packed>}]`, cut to what she sees, as the
+    rest of her glow is — so a light she sees no square of gives her no
+    colour, and a withheld bearer lights nothing (B1, unchanged). A colour
+    not written `#rrggbb` is none. Off, the glow is served exactly as
+    before (no `tint`). *The window* (`lightGlow.ts` `squareColours`,
+    `alphaImage`; `useLightGlow.ts`): her glow's picture in each square's
+    served colour, warm elsewhere; his drawing unchanged (he always saw each
+    light's colour). No contract change; **the server first** (an older
+    server serves no `tint`: warm). *Canaries* (seen failing with the
+    switch ignored): core `each_light_in_its_colour_only_when_the_scene_
+    says_so_and_only_where_she_sees`, `a_secret_tokens_light_gives_no_
+    colour_even_with_the_colours_on`; server `tests_board_light.rs`
+    `a_lights_colour_is_served_only_with_the_scenes_switch_and_only_where_
+    she_sees` (off: no colour, no `tint`, no `hues` in any message nor her
+    base; on: her lamp's colour served, the lamp behind the shut door's
+    never). Tests: `test/lights.test.mjs`; e2e `e2e/board-light-look.spec.
+    mjs` (the switch), `e2e-server/board-lighting.spec.mjs` (her glow blue
+    under a blue lamp) — written, not run on the Mac. Lesson 20.
+
+ The maintainer's
     answer to A–E's (1): the tones (a player's 0.42 dim and 0.86 dark, the
     game master's 0.20 and 0.46) stay the defaults and are configurable per
     scene. **One control** (the simpler of his two forks, *chosen in the

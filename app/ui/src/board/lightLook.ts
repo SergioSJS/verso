@@ -12,7 +12,12 @@
 //   maintainer offered: one control, not two): at the defaults the players'
 //   0.42 dim and 0.86 dark, the game master's 0.20 and 0.46. Not secret (the
 //   level is not, B of 2026-11-20): the core serves it as a number
-//   (`canvas_scene::DARKNESS`), so her window draws the tone he set.
+//   (`canvas_scene::DARKNESS`), so her window draws the tone he set;
+// - **each light in its own colour** (`verso.scene.hues: true`; off by
+//   default): a player's glow is warm unless he turns this on; on, the
+//   server serves her lit squares by their nearest light's colour
+//   (`board_light::HUES`), never the light. The switch is his alone (not a
+//   public key).
 //
 // Pure: the model, no DOM.
 
@@ -28,6 +33,20 @@ export const TONES = { player: [0, 0.42, 0.86], gm: [0, 0.2, 0.46] } as const;
 /** The lightest and darkest a scene's darkness may be set to. */
 export const DARK_MIN = 0.2;
 export const DARK_MAX = 1;
+
+/** The key of the switch *each light in its own colour*. */
+export const HUES_KEY = "hues";
+
+/** Whether a scene shows its lights to players in their own colours. */
+export const huesOf = (rest: Record<string, unknown>): boolean => rest[HUES_KEY] === true;
+
+/** The scene with its switch set: off leaves the key out. */
+export function withHues(scene: Scene, on: boolean): Scene {
+  const rest = { ...scene.rest };
+  if (on) rest[HUES_KEY] = true;
+  else delete rest[HUES_KEY];
+  return { ...scene, rest };
+}
 
 /** The players' darkness at Escuro of a scene's record: a number from 0 to
  *  1 (as the core serves it), else the default. */

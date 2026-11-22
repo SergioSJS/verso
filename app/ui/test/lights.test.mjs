@@ -245,3 +245,33 @@ describe("the darkness's tone per scene (decided 2026-11-21)", () => {
     assert.ok(keys && /DARKNESS/.test(keys[1]));
   });
 });
+
+describe("each light in its own colour (decided 2026-11-21)", () => {
+  test("off by default, on written as true, off leaves the key out", () => {
+    const sc = scene("a", 0, { light: "dark" }).scene;
+    assert.equal(lk.huesOf(sc.rest), false);
+    const on = lk.withHues(sc, true);
+    assert.equal(on.rest.hues, true);
+    assert.equal(lk.huesOf(on.rest), true);
+    assert.equal("hues" in lk.withHues(on, false).rest, false);
+    assert.equal(lk.huesOf({ hues: "yes" }), false, "only true is on");
+  });
+
+  test("her glow's squares take their served colour, the rest stay warm, a colour not #rrggbb is ignored", () => {
+    const on = Uint8Array.from([0, 1, 0, 0]);
+    const rgb = gl.squareColours(4, gl.WARM, [{ color: "#2050ff", on }, { color: "red", on: Uint8Array.from([1, 1, 1, 1]) }]);
+    assert.deepEqual([...rgb.slice(3, 6)], [0x20, 0x50, 0xff]);
+    assert.deepEqual([...rgb.slice(0, 3)], [0xff, 0xad, 0x4d], "warm where no colour");
+    assert.equal(gl.isHex("#a1b2c3"), true);
+    assert.equal(gl.isHex("#zq1234"), false);
+  });
+
+  test("the switch is not a key the core serves (his alone)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const rust = readFileSync(new URL("../../../crates/verso-core/src/canvas_scene.rs", import.meta.url), "utf8");
+    const keys = /pub const PUBLIC_SCENE_KEYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust);
+    assert.ok(keys && !/hues|HUES/.test(keys[1]));
+    const light = readFileSync(new URL("../../../crates/verso-core/src/board_light.rs", import.meta.url), "utf8");
+    assert.match(light, /pub const HUES: &str = "hues";/);
+  });
+});

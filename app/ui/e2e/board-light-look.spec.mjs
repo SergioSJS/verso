@@ -290,3 +290,25 @@ test("the scene's darkness is set in its settings, written, and drawn lighter", 
   await page.getByTestId("board-scene-apply").click();
   await expect.poll(async () => "darkness" in ((await sceneNode(app))?.verso?.scene ?? { darkness: 1 })).toBe(false);
 });
+
+// Each light in its own colour (DECIDED 2026-11-21): a switch of the scene's
+// settings, off by default, whose words say the players then see the
+// light's colour; written as `hues: true`, off leaves the key out.
+test("the scene's switch for each light in its own colour says what the players see, and is written", async ({ app, page }) => {
+  await openBoard(app);
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-settings").click();
+  const hues = page.getByTestId("board-scene-hues");
+  await expect(hues).not.toBeChecked();
+  await expect(hues).toHaveAccessibleName("Cada luz na sua cor");
+  await expect(hues).toHaveAccessibleDescription(/os jogadores passam a ver a cor de cada luz/);
+  await hues.check();
+  await page.getByTestId("board-scene-apply").click();
+  await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.hues).toBe(true);
+  await page.getByTestId("board-scene-bar-scene").click();
+  await page.getByTestId("board-scene-bar-scene-settings").click();
+  await expect(page.getByTestId("board-scene-hues")).toBeChecked();
+  await page.getByTestId("board-scene-hues").uncheck();
+  await page.getByTestId("board-scene-apply").click();
+  await expect.poll(async () => "hues" in ((await sceneNode(app))?.verso?.scene ?? { hues: 1 })).toBe(false);
+});
