@@ -129,6 +129,26 @@ describe("a tile the server did not serve though it is open here (I2 of 2026-11-
     t.dropFogTiles();
     assert.equal(t.wasMissed(key), false, "dropped at sign-out");
   });
+  test("a tile answered 'later' waits a second before it is asked again (I1 of 2026-11-22)", () => {
+    t.dropFogTiles();
+    const key = t.tileKey(map(), "b.canvas", "s", { level: 0, x: 1, y: 0 }, "clear");
+    assert.equal(t.tileWait(key, 0), 0, "never paced: now");
+    t.laterTile(key, 0);
+    assert.equal(t.tileWait(key, 0), t.LATER_WAIT, "not asked again at once");
+    assert.equal(t.tileWait(key, 500), t.LATER_WAIT - 500);
+    assert.equal(t.tileWait(key, t.LATER_WAIT), 0, "due after the wait");
+    assert.equal(t.wasMissed(key), false, "paced is not missed");
+    t.laterTile(key, 0);
+    t.missTile(key, 0);
+    t.missTile(key, 0);
+    assert.equal(t.tileWait(key, 0), 2000, "the longer of the two waits");
+    t.laterTile(key, 0);
+    t.servedTile(key);
+    assert.equal(t.tileWait(key, 0), 0, "served at last");
+    t.laterTile(key, 0);
+    t.dropFogTiles();
+    assert.equal(t.tileWait(key, 0), 0, "dropped at sign-out");
+  });
   test("the words while the tiles come, in both languages", () => {
     assert.equal(words.fogStrings("pt-BR").loading, "Carregando o mapa…");
     assert.equal(words.fogStrings("en").loading, "Loading the map…");

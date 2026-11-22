@@ -15,7 +15,7 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, heldTile, isPainted, keepTile, levelFor, missTile, missWait, servedTile, tileCovered, tileKey, tileSig, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, tileCovered, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
@@ -162,9 +162,11 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
     if (!ft || map.state !== "ready") return;
     const now = Date.now();
     const waiting = wanted.filter((w) => heldTile(w.key) === undefined && !asking.current.has(w.key));
-    const need = waiting.filter((w) => missWait(w.key, now) === 0);
-    // A missed tile not due yet: looked at again when it is.
-    const soonest = Math.min(...waiting.map((w) => missWait(w.key, now)).filter((ms) => ms > 0));
+    // A tile missed or answered "later" waits its turn (I1 of 2026-11-22:
+    // a "later" tile was asked again at once, as fast as the server answered).
+    const need = waiting.filter((w) => tileWait(w.key, now) === 0);
+    // A tile not due yet: looked at again when it is.
+    const soonest = Math.min(...waiting.map((w) => tileWait(w.key, now)).filter((ms) => ms > 0));
     if (Number.isFinite(soonest)) retick(soonest);
     if (need.length === 0) return;
     for (let i = 0; i < need.length; i += 32) {
@@ -182,7 +184,10 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
           for (const w of part) {
             asking.current.delete(w.key);
             const g = got.find((x) => x.level === w.t.level && x.x === w.t.x && x.y === w.t.y);
-            if (g?.later) again = true;
+            if (g?.later) {
+              laterTile(w.key);
+              again = true;
+            }
             else if (g?.data) {
               servedTile(w.key);
               keepTile(w.key, `data:image/webp;base64,${g.data}`);

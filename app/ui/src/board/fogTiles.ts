@@ -194,9 +194,33 @@ export function wasMissed(key: string): boolean {
   return missed.has(key);
 }
 
+/** Tiles the server answered "later" (its pace, MASKINGS_PER_SECOND), each
+ *  with the time before which it is not asked again: asked again at once,
+ *  the same answer came back as fast as the server gave it (I1 of
+ *  2026-11-22). Not "missed": a paced tile still counts as on its way. */
+const paced = new Map<string, number>();
+export const LATER_WAIT = 1000;
+
+export function laterTile(key: string, now = Date.now()): void {
+  paced.set(key, now + LATER_WAIT);
+  while (paced.size > HELD_MOST) {
+    const oldest = paced.keys().next().value;
+    if (oldest === undefined) break;
+    paced.delete(oldest);
+  }
+}
+
+/** How long before a tile may be asked again: the longer of its miss wait
+ *  and its pace (0: now). */
+export function tileWait(key: string, now = Date.now()): number {
+  const until = paced.get(key);
+  return Math.max(missWait(key, now), until === undefined ? 0 : Math.max(0, until - now));
+}
+
 /** A tile served at last: no longer missed. */
 export function servedTile(key: string): void {
   missed.delete(key);
+  paced.delete(key);
 }
 
 /** Every tile kept, dropped: at sign-out, so the next account on a shared
@@ -204,6 +228,7 @@ export function servedTile(key: string): void {
 export function dropFogTiles(): void {
   held.clear();
   missed.clear();
+  paced.clear();
   dropPictureBlobs();
 }
 
