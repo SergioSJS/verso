@@ -30,9 +30,28 @@ sounds, [dice-sounds.md](dice-sounds.md)).
 Changed from the originals: converted to mono MP3 (64 kbit/s for the
 ambiences, 96 kbit/s for the effects).
 
+## Added on 2026-11-22: four more (the maintainer's request)
+
+A tavern with people, the sea, a city market (all ambiences that loop) and a
+tower bell (an effect, plays once) were missing. All four are from Freesound,
+and on each sound's own page (read 2026-11-22) the licence reads *Creative
+Commons 0* (<https://creativecommons.org/publicdomain/zero/1.0/>); the
+author and page are in the table. A search of OpenGameArt's CC0 sounds
+found no tavern, market or continuous-sea recording that fit. Freesound lets
+only a logged-in account download the original, so each was made from the
+**public high-quality preview** (an MP3 of about 180 kbit/s of the same
+recording, served without an account); the author's CC0 covers a derivative
+as it covers the original. The three ambiences are each a
+24 s stretch of the recording (the *File in the pack* column says which), cut
+so the whole pack stays under the 6 MiB the test holds it to, with its last
+2 s cross-faded (equal power) into the 2 s of the recording that precede it,
+so the loop has no click or jump; the bell is the whole recording with a 1 s
+fade-out at its end. Mono, the three ambiences set to about −28 LUFS, the
+bell to about −21 LUFS (peak −4 dBFS).
+
 ## What ships
 
-Fifty-four files, 5 541 054 bytes in all (≈ 5.4 MB), in `app/ui/sounds/`,
+Fifty-eight files, 6 213 761 bytes in all (≈ 6.2 MB), in `app/ui/sounds/`,
 copied to `dist/sounds/` by the build and served as the window's own files
 by the desktop app and the web server. Each is fetched only when a scene
 plays it; the service worker does not keep them (`build-sw.mjs`). The
@@ -64,6 +83,9 @@ storm, the sea's single wave (they play once) and the wind's gusts.
 | `cripta-2.mp3` | Haunted (variation 2) | Assombrado (variação 2) | ambience | yes | Independent.nu | <https://opengameart.org/content/4-atmospheric-ghostly-loops> | `4-atmospheric-ghostly-loops/x/atmosmoody/atmoseerie02.mp3.flac` | CC0 1.0 | `1efa13cccaffd401ffa173743fabf6a56d8a82cda92dd3aa82435473595826bd` |
 | `cripta-4.mp3` | Haunted (variation 4) | Assombrado (variação 4) | ambience | yes | Independent.nu | <https://opengameart.org/content/4-atmospheric-ghostly-loops> | `4-atmospheric-ghostly-loops/x/atmosmoody/atmoseerie04.mp3.flac` | CC0 1.0 | `4504ddeaf968d3a49acd4993ef479f854db3ee13cf62b0a4a78345da7bf81f88` |
 | `mar.mp3` | Sea (one wave) | Mar (uma onda) | ambience | no | jasinski | <https://opengameart.org/content/beach-ocean-waves> (original: <https://freesound.org/s/18363/>, CC0) | `beach-ocean-waves/wave_01_cc0-18363__jasinski__alkaibeach.flac` | CC0 1.0 | `bfa8403ecc8c3ba3a49ae3c6ca700f02f821e2e243a39b60dc8b36bb30d803a8` |
+| `taverna.mp3` | Tavern (people talking) | Taverna (gente conversando) | ambience | yes | dazzamoo | <https://freesound.org/people/dazzamoo/sounds/651364/> | *background_chatter_tavern* (Freesound 651364), 6 s to 30 s | CC0 1.0 | `6bf9e293101d08386372d23ed150b52587f70a8a4006f767a8d9c00ab5d13dc1` |
+| `mercado.mp3` | Market / city (crowd) | Mercado / cidade (multidão) | ambience | yes | blaukreuz | <https://freesound.org/people/blaukreuz/sounds/212779/> | *Farmer's market front* (Freesound 212779), 22 s to 46 s | CC0 1.0 | `6ad133dccbc060284b8a00aaada0c829d240547137bac4859a2e335ecf9e16b5` |
+| `mar-ondas.mp3` | Sea (continuous waves) | Mar (ondas contínuas) | ambience | yes | Nox_Sound | <https://freesound.org/people/Nox_Sound/sounds/829629/> | *Ambiance_Ocean_Ribeira_Grande_Loop_Stereo_02* (Freesound 829629), 12 s to 36 s | CC0 1.0 | `0bafafd0ddb9ae9994a3fb2772969c02e260b43113b829348517fc0323dc2be4` |
 | `porta-abre-1.mp3` | Door opening (1) | Porta abrindo (1) | effect | no | Kenney | <https://opengameart.org/content/50-rpg-sound-effects> | `50-rpg-sound-effects/x/OGG/doorOpen_1.ogg` | CC0 1.0 | `568d06878106f8bf086094e4760ef9467e03fe555f982bc87890286e4aa532c6` |
 | `porta-abre-2.mp3` | Door opening (2) | Porta abrindo (2) | effect | no | Kenney | <https://opengameart.org/content/50-rpg-sound-effects> | `50-rpg-sound-effects/x/OGG/doorOpen_2.ogg` | CC0 1.0 | `57f925ca2e08be3945fdaabc9e4af2664ec26a4eb6c11bc7ed3706eddf878bf0` |
 | `porta-fecha-1.mp3` | Door closing (1) | Porta fechando (1) | effect | no | Kenney | <https://opengameart.org/content/50-rpg-sound-effects> | `50-rpg-sound-effects/x/OGG/doorClose_1.ogg` | CC0 1.0 | `16f6f7f6fe71b75ac3bdbc34c268ab46050bd96a950f6ae8aceb013690bb7042` |
@@ -97,5 +119,6 @@ storm, the sea's single wave (they play once) and the wind's gusts.
 | `bau.mp3` | Chest opening | Baú abrindo | effect | no | Oiboo | <https://opengameart.org/content/open-chest-sfx> | `open-chest-sfx/open chest_0.wav` | CC0 1.0 | `45e9891ed883e98446a4a82c3cd1d30aff60746fdbeddd6a6ad4654c2168af9c` |
 | `vidro.mp3` | Glass breaking | Vidro quebrando | effect | no | rubberduck | <https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx> | `75-cc0-breaking-falling-hit-sfx/x/bfh1_glass_breaking_01.ogg` | CC0 1.0 | `9808bb712eb9c99991cbd937d006755de63b74c3b43de23903ea1e75dec0243e` |
 | `sino.mp3` | Short bell | Sino curto | effect | no | Spring | <https://opengameart.org/content/pleasing-bell-sound-effect> | `pleasing-bell-sound-effect/pleasing-bell.wav` | CC0 1.0 | `4008ad26295b2036e38b4bff82434c37bdb48488f54ac3095f6d14fb5d5dc369` |
+| `sino-torre.mp3` | Tower bell | Sino de torre | effect | no | daytripper | <https://freesound.org/people/daytripper/sounds/73678/> | *TollBell* (Freesound 73678), whole | CC0 1.0 | `7a5b2d0603b9cd04b2a1d34a7f727c04f3eaba85404a62f2252218e48b3246c2` |
 | `corrente.mp3` | Chain | Corrente | effect | no | rubberduck | <https://opengameart.org/content/80-cc0-rpg-sfx> | `80-cc0-rpg-sfx/x/chain_03.ogg` | CC0 1.0 | `91a251d14627de2536d9470ea85a8eca0eb7e8de992c89587a68928220fe251a` |
 | `trinco.mp3` | Latch | Trinco | effect | no | rubberduck | <https://opengameart.org/content/80-cc0-rpg-sfx> | `80-cc0-rpg-sfx/x/lock_01.ogg` | CC0 1.0 | `c172ab0f3596b5495c6c58867243565d4e66e83dd3eb2facbd80a9ffbd3726fd` |

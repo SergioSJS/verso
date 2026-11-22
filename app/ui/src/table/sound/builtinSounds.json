@@ -18,6 +18,9 @@
   {"id": "cripta-2", "kind": "ambience", "loop": true, "pt": "Assombrado (variação 2)", "en": "Haunted (variation 2)", "by": "Independent.nu", "page": "https://opengameart.org/content/4-atmospheric-ghostly-loops"},
   {"id": "cripta-4", "kind": "ambience", "loop": true, "pt": "Assombrado (variação 4)", "en": "Haunted (variation 4)", "by": "Independent.nu", "page": "https://opengameart.org/content/4-atmospheric-ghostly-loops"},
   {"id": "mar", "kind": "ambience", "loop": false, "pt": "Mar (uma onda)", "en": "Sea (one wave)", "by": "jasinski", "page": "https://opengameart.org/content/beach-ocean-waves"},
+  {"id": "taverna", "kind": "ambience", "loop": true, "pt": "Taverna (gente conversando)", "en": "Tavern (people talking)", "by": "dazzamoo", "page": "https://freesound.org/people/dazzamoo/sounds/651364/"},
+  {"id": "mercado", "kind": "ambience", "loop": true, "pt": "Mercado / cidade (multidão)", "en": "Market / city (crowd)", "by": "blaukreuz", "page": "https://freesound.org/people/blaukreuz/sounds/212779/"},
+  {"id": "mar-ondas", "kind": "ambience", "loop": true, "pt": "Mar (ondas contínuas)", "en": "Sea (continuous waves)", "by": "Nox_Sound", "page": "https://freesound.org/people/Nox_Sound/sounds/829629/"},
   {"id": "porta-abre-1", "kind": "effect", "loop": false, "pt": "Porta abrindo (1)", "en": "Door opening (1)", "by": "Kenney", "page": "https://opengameart.org/content/50-rpg-sound-effects"},
   {"id": "porta-abre-2", "kind": "effect", "loop": false, "pt": "Porta abrindo (2)", "en": "Door opening (2)", "by": "Kenney", "page": "https://opengameart.org/content/50-rpg-sound-effects"},
   {"id": "porta-fecha-1", "kind": "effect", "loop": false, "pt": "Porta fechando (1)", "en": "Door closing (1)", "by": "Kenney", "page": "https://opengameart.org/content/50-rpg-sound-effects"},
@@ -51,6 +54,7 @@
   {"id": "bau", "kind": "effect", "loop": false, "pt": "Baú abrindo", "en": "Chest opening", "by": "Oiboo", "page": "https://opengameart.org/content/open-chest-sfx"},
   {"id": "vidro", "kind": "effect", "loop": false, "pt": "Vidro quebrando", "en": "Glass breaking", "by": "rubberduck", "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx"},
   {"id": "sino", "kind": "effect", "loop": false, "pt": "Sino curto", "en": "Short bell", "by": "Spring", "page": "https://opengameart.org/content/pleasing-bell-sound-effect"},
+  {"id": "sino-torre", "kind": "effect", "loop": false, "pt": "Sino de torre", "en": "Tower bell", "by": "daytripper", "page": "https://freesound.org/people/daytripper/sounds/73678/"},
   {"id": "corrente", "kind": "effect", "loop": false, "pt": "Corrente", "en": "Chain", "by": "rubberduck", "page": "https://opengameart.org/content/80-cc0-rpg-sfx"},
   {"id": "trinco", "kind": "effect", "loop": false, "pt": "Trinco", "en": "Latch", "by": "rubberduck", "page": "https://opengameart.org/content/80-cc0-rpg-sfx"}
 ]

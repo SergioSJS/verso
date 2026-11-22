@@ -2183,14 +2183,15 @@ Built and tested in Docker (the harness in chromium and WebKit at the desktop an
 
 ### Verso's own sounds (2026-11-21)
 
-The 54 built-in sounds (`app/ui/sounds/`, `docs/reference/built-in-sounds.md`). Tested: the list, the files, the credits' hashes (`test/builtinSounds.test.mjs`), the server's ids and what it tells (`table_sound_builtin.rs`, `tests_table_ambience.rs`); the harness's e2e written, not run on the Mac. No test hears a sound:
+The 58 built-in sounds (`app/ui/sounds/`, `docs/reference/built-in-sounds.md`). Tested: the list, the files, the credits' hashes (`test/builtinSounds.test.mjs`), the server's ids and what it tells (`table_sound_builtin.rs`, `tests_table_ambience.rs`); the harness's e2e written, not run on the Mac. No test hears a sound:
 
 1. **The server first** (A, unticked): an older server refuses `verso:sound/<id>` as a scene's sound (*a sound file inside the folder*); deploy it before the apps.
 2. **Listening on each platform** (A, unticked): the macOS app (WKWebView), Windows (WebView2), Linux (WebKitGTK), a browser on an iPhone and on an Android phone, and a browser at a UniVerso: **Escolher som…** lists *Sons do Verso · Ambientes* and *· Efeitos* before the folder's files; an ambience (Fogueira, Chuva forte, Masmorra) plays and loops with no gap you notice at the turn; an effect (Porta abrindo, Bola de fogo) plays once, and again on **Tocar**; **Repetir** loops it. A source of Chuva leve beside a token is heard and fades as it walks away. Note any sound that clicks at its loop's turn (an MP3's padding).
 3. **Loaded on demand** (A, unticked): on a phone, open the board before any sound plays: no request for `/sounds/` in the network panel, and the offline size the page tells before keeping does not count them; play one: only that file is fetched.
 4. **The desktop app offline** (A, unticked): the Mac app with the network off, a folder of this computer, solo: a built-in sound plays (it is inside the app).
-5. **Credits** (A, unticked): Ajustes › Créditos names the sounds' authors, CC0, linking to OpenGameArt.
+5. **Credits** (A, unticked): Ajustes › Créditos names the sounds' authors, CC0, linking to OpenGameArt and Freesound.
 6. **The sound picker by assistive clicks** (A, unticked): on the Mac with VoiceOver (VO-Space), with Switch Control, and on an iPhone with VoiceOver (a double tap): **Escolher som…** › a sound is chosen and **Cancelar** cancels. Half a second after the dialog opens any click counts (`test/soundAsk.test.mjs`); before that only a press begun in it or the keyboard's (review of 2026-11-22, M10). A finger's tap that put a sound source on a phone's board still chooses nothing by itself.
+7. **The four added on 2026-11-22** (A, unticked): **Taverna (gente conversando)**, **Mercado / cidade (multidão)** and **Mar (ondas contínuas)** play and loop with no click or jump you notice at the turn (each is 24 s, the end cross-faded into the start), and sound like what they are named; **Sino de torre** plays once to the end of its ring. The three ambiences appear in a sound source's picker (they loop); **Mar (uma onda)** still does not.
 
 ## The chrome gives the room back (ADR 0076's amendment, 2026-11-20)
 
