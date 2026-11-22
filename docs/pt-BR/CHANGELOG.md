@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Os raios de uma luz ditos ao mudar:** no modo **Luz**, mudar o raio de luz forte ou de penumbra da luz escolhida agora diz os raios novos na linha de status (e ao leitor de tela) na hora; ela mantinha os antigos até a próxima ação.
 - **Corrigido: uma cópia sincronizada de uma mesa sabe que é uma** (o novo teste no app real de 2026-11-22): no app, o painel **Mesa** de uma pasta sincronizada com a mesa de um servidor podia oferecer **Tornar esta pasta uma mesa**, porque a janela perguntava pelas mesas antes de a conexão subir e nunca era avisada de novo. Agora, assim que a conexão sobe, a janela pergunta de novo e o painel mostra a mesa.
 - **Corrigido: o clique direito num cartão de vídeo abre o menu do Verso** (o novo teste no app real de 2026-11-22): no app do Mac o clique direito num cartão de vídeo tocando abria o menu do próprio WebKit (*Reload*, *Inspect Element*, *AutoFill*), e **Fazer uma cena** não se alcançava pelo cartão. Agora um cartão de vídeo é tratado como um de imagem: nunca é "entrado", e o clique direito nele é o menu do board.
 - **Corrigido: o trilho de modos volta depois do alinhador da grade no app do Mac** (o novo teste no app real de 2026-11-22): depois que a **Grade…** fechava (**Pronto** ou **Cancelar**) o trilho de modos inteiro podia sumir até outra aba ser mostrada. Agora ele volta assim que o alinhador fecha.

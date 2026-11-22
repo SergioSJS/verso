@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **A light's radii said as they are set:** in **Light** mode, changing a picked light's bright or dim radius now says the new radii in the status line (and to a screen reader) at once; it kept the old ones until the next action.
 - **Fixed: a synced copy of a table knows it is one** (the real-app retest of 2026-11-22): in the app, the **Table** panel of a folder synced with a server's table could offer **Make this folder a table**, because the window asked for the tables before the connection was up and was never told again. Once the connection is up the window asks again, and the panel shows the table.
 - **Fixed: a right click on a video card opens Verso's menu** (the real-app retest of 2026-11-22): in the Mac app a right click on a playing video card opened WebKit's own menu (*Reload*, *Inspect Element*, *AutoFill*), so **Make a scene** could not be reached from the card. A video card is now treated as a picture card: it is never entered, and its right click is the board's menu.
 - **Fixed: the mode rail comes back after the grid aligner in the Mac app** (the real-app retest of 2026-11-22): after **Grade…** closed (**Done** or **Cancel**) the whole rail of modes could stay gone until another tab was shown. It is back as soon as the aligner closes.

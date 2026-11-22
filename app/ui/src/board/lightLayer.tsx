@@ -287,6 +287,17 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
   };
   const nonNegative = numberAtLeast(0);
   const unit = sel ? unitOf(sel.scene) : "";
+  // The picked light's radii said again once they change (the balloon's
+  // fields, an undo): the status line kept the old ones until the next act
+  // (the real-app retest of 2026-11-22).
+  const radii = sel ? `${sel.id}:${sel.bright}:${sel.dim}` : "";
+  const radiiWere = useRef(radii);
+  useEffect(() => {
+    const was = radiiWere.current;
+    radiiWere.current = radii;
+    if (!sel || was === radii || !was.startsWith(`${sel.id}:`)) return;
+    say(`${ls.light}: ${describe(sel)}`);
+  }, [radii]);
 
   return (
     <div

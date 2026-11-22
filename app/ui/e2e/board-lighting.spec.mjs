@@ -145,6 +145,9 @@ for (const size of [null, { width: 390, height: 844 }])
         await page.getByTestId("board-light-dim").fill("10");
         await page.getByTestId("board-light-dim").press("Enter");
         await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.lights?.[0]?.dim).toBe(10);
+        // What is said follows the radii set (the real-app retest of
+        // 2026-11-22: it kept the old ones until the next act).
+        await expect(page.getByTestId("board-light-said")).toHaveText(/(luz forte até|bright light to) 5 ft, (penumbra até|dim to) 10 ft/);
         // Drawn for him: the amber disc where it stands.
         await expect.poll(async () => (await pixel(page, 325, 125))?.amber ?? false).toBe(true);
         expect(await page.locator('[data-testid="board-scene-grid"]').getAttribute("data-lights")).toBe("1");
