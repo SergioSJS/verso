@@ -944,8 +944,9 @@ test("two windows on one board: a card moved in one and a text added in the othe
   expect(await noCopies(page, stem)).toEqual([]);
   for (const p of [page, other]) await expect(p.locator(".conflict:visible")).toHaveCount(0);
 
-  // The other window is there: its pointer, with its name, on this one's
-  // board, and its name in words in the tab.
+  // The other window is there: on this one's board, its pointer not drawn
+  // (one's own other window, the same account: ADR 0124, UX 7 of the
+  // real-app test of 2026-11-21), and its name in words in the tab.
   const spot = await onBoard(other, 100, 100);
   await other.mouse.move(spot.x, spot.y);
   await other.mouse.move(spot.x + 20, spot.y + 10, { steps: 3 });
@@ -953,12 +954,12 @@ test("two windows on one board: a card moved in one and a text added in the othe
     .poll(
       () =>
         page.evaluate(() => {
-          const people = [...window.__VERSO_TEST__.board.getAppState().collaborators.values()];
-          return people.some((c) => /admin/i.test(c.username ?? "") && c.pointer && Number.isFinite(c.pointer.x));
+          const mine = [...window.__VERSO_TEST__.board.getAppState().collaborators.values()].filter((c) => /admin/i.test(c.username ?? ""));
+          return { there: mine.length > 0, pointer: mine.some((c) => c.pointer) };
         }),
       { timeout: 20_000 },
     )
-    .toBe(true);
+    .toEqual({ there: true, pointer: false });
   await expect(page.locator(".live-mark:visible").first()).toContainText(/ao vivo, com admin/i);
   await other.close();
   expect(errors).toEqual([]);
