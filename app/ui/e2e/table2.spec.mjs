@@ -487,6 +487,9 @@ test("add to note: a message is a line of text, an image an embed of its file, w
 test("the Mesa notification is off until turned on; then another's message, with the panel closed, is a toast", async ({ app, page }) => {
   await serve(app, page, "owner");
   const toasts = page.locator("#notify-toasts .notify-toast");
+  // The window at the table first: what was said before it joined comes as
+  // the table's history, never unread.
+  await expect.poll(async () => (await app.calls("table_join")).length).toBeGreaterThan(0);
   // Off by default: counted, not notified.
   await page.evaluate(() => window.__harness.table.say("Bia", "Primeira."));
   await expect(page.locator("body")).toHaveAttribute("data-table-unread", "1");
