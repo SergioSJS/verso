@@ -133,8 +133,11 @@ test("the scene's menu in the bar is the bar's own chip, by pointer and by keybo
   await expect(menu).toHaveCount(0);
   await expect(pick).toHaveAttribute("data-value", "torre");
   await expect(pick).toHaveAccessibleName("Cena: Torre");
-  await expect(pick).toBeFocused();
+  // A scene picked, the board takes the keys (ADR 0124, UX 10 and M2 of the
+  // real-app test of 2026-11-21).
+  await expect(page.getByTestId("board-tokens-mode")).toBeFocused();
   // Esc closes it with nothing chosen, the focus back on the chip.
+  await pick.focus();
   await page.keyboard.press("Enter");
   await expect(menu).toBeVisible();
   await page.keyboard.press("Escape");
