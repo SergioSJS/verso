@@ -290,11 +290,23 @@ fn a_teleport_point_to_another_board_is_left_alone_by_other_moves() {
     let _t = file(vault.path(), "Torre.canvas", "{\"nodes\":[],\"edges\":[]}");
     let _o = file(vault.path(), "Outro.canvas", "{\"nodes\":[],\"edges\":[]}");
     let _n = file(vault.path(), "Liga.md", "# Liga\n");
+    // A broken board with no point: nothing of any move (Fable 2026-11-22
+    // server M5), never parsed nor listed as skipped.
+    let _q = file(vault.path(), "Quebrado.canvas", "{ não é json");
     let mut ws = Workspace::open(vault.path(), Some(config.path())).unwrap();
     ws.index().unwrap();
     // Another board renamed: nothing of the hall changes.
     let other = ws.rename_entry("Outro.canvas", "Mais.canvas").unwrap();
     assert!(other.rewrites.is_empty(), "{:?}", other.rewrites);
+    assert!(other.skipped.is_empty(), "{:?}", other.skipped);
+    assert!(other.warnings.is_empty(), "{:?}", other.warnings);
+    // The far board itself renamed: the hall follows, the broken board
+    // still says nothing.
+    let far = ws.rename_entry("Torre.canvas", "Torre2.canvas").unwrap();
+    assert_eq!(far.rewrites.len(), 1, "{:?}", far.rewrites);
+    assert!(far.skipped.is_empty() && far.warnings.is_empty(), "{far:?}");
+    // (Not written: the hall still names Torre.canvas, which comes back.)
+    ws.rename_entry("Torre2.canvas", "Torre.canvas").unwrap();
     // A note renamed: only its own link in the hall's text card.
     let note = ws.rename_note("Liga", "Aliança").unwrap();
     assert_eq!(note.rewrites.len(), 1);

@@ -37,18 +37,22 @@ impl Workspace {
         // boards (ADR 0121 item 21, a point's `board`; DECIDED 2026-11-21:
         // it follows a rename or a move as every link does). The index does
         // not hold those (a point's far end is never a reader's backlink),
-        // so every board of the folder is read when a board moves.
-        if mv.files.iter().any(|(old, _)| is_canvas(old)) {
-            paths.extend(
-                self.files
-                    .values()
-                    .flatten()
-                    .filter(|p| is_canvas(p))
-                    .cloned(),
-            );
-        }
+        // so every board of the folder is read when a board moves. One read
+        // only for that, whose bytes name no point's `board`, is left out
+        // before it is parsed, and is no skipped note of the move (Fable
+        // 2026-11-22 server M5); one that cannot be read is, as ever.
         paths.sort();
         paths.dedup();
+        let mut for_points: HashSet<String> = HashSet::new();
+        if mv.files.iter().any(|(old, _)| is_canvas(old)) {
+            for p in self.files.values().flatten().filter(|p| is_canvas(p)) {
+                if paths.binary_search(p).is_err() {
+                    for_points.insert(p.clone());
+                }
+            }
+            paths.extend(for_points.iter().cloned());
+            paths.sort();
+        }
         let mut examined = Vec::new();
         let mut skipped = Vec::new();
         let mut warnings = Vec::new();
@@ -82,6 +86,9 @@ impl Workspace {
                     continue;
                 }
             };
+            if for_points.contains(&path) && !names_a_far_board(&bytes) {
+                continue;
+            }
             let Ok(text) = String::from_utf8(bytes) else {
                 skipped.push(Skipped {
                     path,
@@ -1055,4 +1062,11 @@ fn rewrite_order(
         }
     }
     Some(out)
+}
+
+/// Whether a board's bytes may hold a teleport point's far board: its key
+/// written somewhere (`"board"`). Without it, nothing of the board can
+/// point at a moved board.
+fn names_a_far_board(bytes: &[u8]) -> bool {
+    bytes.windows(7).any(|w| w == b"\"board\"")
 }
