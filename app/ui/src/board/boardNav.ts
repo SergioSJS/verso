@@ -36,6 +36,7 @@
 // it to pan never places a wall.
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { flushSync } from "react-dom";
 
 /** The layers that are tools over the board. */
 export const TOOL_LAYERS = ".board-ruler, .board-walls, .board-fog, .board-grid-align, [data-board-tool]";
@@ -302,23 +303,34 @@ export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI
   // Excalidraw's hand tool.
   // From where the press began (Excalidraw's state read back between two
   // moves of one frame is the one before the first: deltas were lost).
-  let pan: { id: number; x: number; y: number; sx: number; sy: number; z: number } | null = null;
+  let pan: { id: number; x: number; y: number; sx: number; sy: number; z: number; moved: boolean } | null = null;
   let panned = false;
+  /** The view a pan has at `e`, from where its press began. */
+  const panTo = (g: NonNullable<typeof pan>, e: PointerEvent): void => {
+    const a = api();
+    if (!a) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    if (dx === 0 && dy === 0 && !g.moved) return;
+    g.moved = panned = true;
+    a.updateScene({ appState: { scrollX: g.sx + dx / g.z, scrollY: g.sy + dy / g.z } as never });
+  };
   const panMove = (e: PointerEvent): void => {
     if (!pan || e.pointerId !== pan.id) return;
     e.stopPropagation();
     e.preventDefault();
-    const a = api();
-    if (!a) return;
-    const dx = e.clientX - pan.x;
-    const dy = e.clientY - pan.y;
-    if (dx === 0 && dy === 0) return;
-    panned = true;
-    a.updateScene({ appState: { scrollX: pan.sx + dx / pan.z, scrollY: pan.sy + dy / pan.z } as never });
+    panTo(pan, e);
   };
   const panEnd = (e: PointerEvent): void => {
     if (!pan || e.pointerId !== pan.id) return;
     e.stopPropagation();
+    // A pan ends where the button is let go, and is drawn now: React
+    // renders a move's update in a later task, so on a busy window the
+    // next press read the view from before this drag and put it back (as
+    // Tokens mode's did, 263edad7). A cancel has no place of its own: the
+    // last move's stands.
+    const g = pan;
+    if (e.type === "pointerup") flushSync(() => panTo(g, e));
     pan = null;
     root.classList.remove("is-panning");
     window.removeEventListener("pointermove", panMove, true);
@@ -333,7 +345,7 @@ export function navThrough(root: HTMLElement, api: () => ExcalidrawImperativeAPI
     if (!st) return false;
     e.stopPropagation();
     e.preventDefault();
-    pan = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: st.scrollX, sy: st.scrollY, z: st.zoom.value };
+    pan = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: st.scrollX, sy: st.scrollY, z: st.zoom.value, moved: false };
     root.classList.add("is-panning");
     window.addEventListener("pointermove", panMove, true);
     window.addEventListener("pointerup", panEnd, true);
