@@ -296,7 +296,9 @@ async function showTree(page) {
   if ((page.viewportSize()?.width ?? 1000) >= 760) return;
   const open = page.locator("body.side-open");
   await expect(async () => {
-    if ((await open.count()) === 0) await page.locator(".bottom-bar .bar-files:visible, .edge-handle.edge-left:visible").first().click();
+    // Each try's click bounded, as server.spec.mjs's showTree: a click keeps
+    // the element it found, which a board's tools can hide for good.
+    if ((await open.count()) === 0) await page.locator(".bottom-bar .bar-files:visible, .edge-handle.edge-left:visible").first().click({ timeout: 2000 });
     await expect(open).toHaveCount(1, { timeout: 2000 });
   }).toPass({ timeout: 30_000 });
 }
