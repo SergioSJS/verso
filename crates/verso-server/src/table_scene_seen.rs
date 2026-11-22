@@ -114,7 +114,10 @@ fn read(server: &Server, key: &str, account: &str, board: &str) -> Served {
     let Some(view) = crate::campaign::viewer_of(server, key, account, false) else {
         return Served::default();
     };
-    let room = crate::collab::board_entries(server, key, board);
+    // The board as it is now: an open room's entries over its file while no
+    // window of the whole board drew it in (a room of players alone holds
+    // no scene of its own).
+    let room = crate::collab::board_entries_now(server, key, board);
     let path = board.to_owned();
     server
         .service

@@ -537,6 +537,8 @@ mod tests_board_ruler;
 #[cfg(test)]
 mod tests_board_scene;
 #[cfg(test)]
+mod tests_board_scene_served;
+#[cfg(test)]
 mod tests_board_scene_walls;
 #[cfg(test)]
 mod tests_board_shares;
