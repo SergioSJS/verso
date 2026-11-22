@@ -684,3 +684,51 @@ fn keep_exceptions_leaves_the_files_with_their_own_set_untouched() {
         assert!(file["ok"][0]["own"].is_null(), "{file}");
     });
 }
+
+/// An attachment no set covers is seen by the players a file they see
+/// shows it to (ADR 0113 K.3, decided 2026-10-31): the game master's Access
+/// dialog says so — who sees it and why — instead of "hidden" (the scenario
+/// test of 2026-11-22: a scene's map picture on a board the players see, in
+/// their trees and downloadable, read "Não vê / oculto" in his dialog).
+#[test]
+fn an_attachment_a_file_they_see_shows_is_told_as_seen_by_them() {
+    block_on(async {
+        let mut m = mesa().await;
+        let got = m
+            .owner
+            .call(
+                "access_get",
+                json!({ "paths": ["Anexos/aberto.png", "Anexos/zqfechado.png"] }),
+            )
+            .await;
+        let infos = got["ok"].as_array().unwrap();
+        // Shown by Aberta.md, which both see.
+        assert_eq!(infos[0]["why"]["kind"], "derived", "{got}");
+        assert_eq!(infos[0]["own"], Value::Null, "{got}");
+        let rows = infos[0]["set"]["rows"].as_array().unwrap();
+        for id in [&m.ana_id, &m.bia_id] {
+            assert!(
+                rows.iter()
+                    .any(|r| r["account"] == json!(id) && r["level"] == "see"),
+                "{got}"
+            );
+        }
+        // Shown by nothing a player sees: hidden, by the table's default.
+        assert_eq!(infos[1]["why"]["kind"], "default", "{got}");
+        assert!(
+            infos[1]["set"]["rows"].as_array().unwrap().is_empty(),
+            "{got}"
+        );
+        // What the dialog says is what the players are served.
+        let listed = m.ana.call("list_entries", json!({})).await;
+        let has = |p: &str| {
+            listed["ok"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["path"] == p)
+        };
+        assert!(has("Anexos/aberto.png"), "{listed}");
+        assert!(!has("Anexos/zqfechado.png"), "{listed}");
+    });
+}
