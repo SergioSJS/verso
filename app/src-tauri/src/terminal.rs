@@ -258,7 +258,9 @@ impl Terminals {
     /// them, on this thread, because the process ends right after — the
     /// grace passes and what survived is killed with its session (item 13).
     /// `end_all` alone leaves that to a thread the exit would not wait for.
+    /// A detection still asking its shell (item 14) ends here too.
     pub(crate) fn end_all_before_exit(&self) {
+        crate::pty::end_detections();
         let ended: Vec<Entry> = lock(&self.open).drain().map(|(_, e)| e).collect();
         if ended.is_empty() {
             return;
