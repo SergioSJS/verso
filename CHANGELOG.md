@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **A player's eraser says whose stroke it is not:** a table player erasing the game master's stroke (or another's) that the table refuses now reads **That stroke is not yours.** in the status line, instead of the table's generic refusal.
 - **Fixed: renaming an open board no longer flashes an error** (the real-app retest of 2026-11-22): on a server, renaming the board you have open flashed *Error: File not found* while its tab followed the new name. The tab now waits for the rename and says nothing wrong.
 - **Universal VTT import says it is working:** after **Import**, the dialog now says *Importing the map…* while the map is written (a big file takes seconds), instead of sitting silent.
 - **The settings lie over the board:** the scene chip and the board's own bars were drawn over **Settings** (and other windows of the app) opened above a board; they now stay under them.

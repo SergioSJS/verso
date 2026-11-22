@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **A borracha da jogadora diz que o traço não é dela:** uma jogadora da mesa que apaga um traço do mestre (ou de outra pessoa) e tem isso recusado pela mesa agora lê **Esse traço não é seu.** na linha de status, em vez da recusa genérica da mesa.
 - **Corrigido: renomear um board aberto não pisca mais um erro** (o novo teste no app real de 2026-11-22): num servidor, renomear o board aberto piscava *Erro: Arquivo não encontrado* enquanto a aba seguia o nome novo. Agora a aba espera a renomeação e não diz nada de errado.
 - **A importação Universal VTT diz que está trabalhando:** depois de **Importar**, o diálogo agora diz *Importando o mapa…* enquanto o mapa é gravado (um arquivo grande leva segundos), em vez de ficar em silêncio.
 - **Os ajustes ficam sobre o board:** o chip da cena e as barras do próprio board eram desenhados por cima dos **Ajustes** (e de outras janelas do app) abertos sobre um board; agora ficam por baixo.

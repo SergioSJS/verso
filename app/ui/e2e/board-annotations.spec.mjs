@@ -143,6 +143,30 @@ test("in a player's room a refused change inside a scene is said, never whose it
   }
 });
 
+// The real-app retest of 2026-11-22: a player's eraser over the game
+// master's stroke read the room's generic refusal ("A mesa recusou uma
+// alteração do quadro…"), not that the stroke is not hers.
+test("in a player's room her eraser over a stroke not hers is refused as that stroke is not hers", async ({ app, page }) => {
+  await app.open("");
+  await page.evaluate(() => {
+    window.__harness.rooms.up = true;
+    window.__harness.rooms.shadow = true;
+  });
+  await page.evaluate((st) => (window.__harness.core.handlers.folder_sync = () => st), SYNCED);
+  await app.emit("sync-status", SYNCED);
+  await openBoard(app);
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.boardRoom?.resolved().has("mestre") ?? false)).toBe(true);
+  await page.evaluate((m) => (window.__harness.rooms.refuseNext = { message: m, id: "mestre" }), "not the players': inside a scene players change only what players added");
+  // The game master's stroke erased, in one change.
+  await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    a.updateScene({ elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === "mestre" ? { ...e, isDeleted: true, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)), captureUpdate: "IMMEDIATELY" });
+  });
+  await expect(page.locator("#status")).toHaveText("Esse traço não é seu.");
+  // The room never took it.
+  expect(await page.evaluate(() => window.__VERSO_TEST__.boardRoom.resolved().get("mestre")?.isDeleted ?? false)).toBe(false);
+});
+
 test("one who only sees the board draws inside a scene players may annotate, and nothing outside it", async ({ app, page }) => {
   await app.open("");
   await page.evaluate(() => {

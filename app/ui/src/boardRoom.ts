@@ -46,6 +46,13 @@ const READS_ONLY_WORDS = "you only see this board: it follows the game master's 
  *  `refusedMoveLine` and `refusedInsideLine`). */
 const NOT_YOUR_TOKEN = "not your token";
 const NOT_YOUR_STROKE = "not your stroke";
+/** The room's refusals an eraser over another's stroke meets, said as
+ *  `NOT_YOUR_STROKE` when that is what was refused: inside a scene not the
+ *  players', not her own, a copy the room does not hold as hers, or no
+ *  words at all (the real-app retest of 2026-11-22: her eraser read the
+ *  room's generic refusal). The pause, the switch off, the fog keep theirs. */
+const ERASE_REFUSED = ["not the players'", "not yours", "only your own", "an element that is not its entry's"];
+const erasedRefusal = (why: string): boolean => why === "" || ERASE_REFUSED.some((w) => why.startsWith(w));
 /** How long the room's state rests before this window hands it the file. */
 const CANVAS_AFTER = 250;
 /** How many times in a row the board's own change to an element it took
@@ -159,6 +166,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
    *  the board drew that the room does not hold goes. Nothing of it is sent
    *  back: the window agrees with the room. */
   protected override beforeRejoin(): void {
+    if (this.erasedNotHers && erasedRefusal(this.refusal)) this.refusal = NOT_YOUR_STROKE;
+    this.erasedNotHers = false;
     // What the board holds as the refusal came, and a change still waiting
     // to go: told from what the person changes while the state comes in.
     this.during = this.pending ? { ...this.pending } : null;
@@ -168,6 +177,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.pending = null;
   }
   private during: { scene: readonly El[]; user: boolean; background: string } | null = null;
+  /** An update on its way erased a stroke or shape not this window's. */
+  private erasedNotHers = false;
   private snapshot = new Map<string, string>();
 
   protected override reborn(): void {
@@ -490,6 +501,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       this.doc.transact(() => {
         for (const e of changed) {
           if (!this.writable && !held.has(e.id) && !e.isDeleted) this.made.add(e.id);
+          // A stroke or shape not hers erased (a table player's room): what
+          // the room's refusal is said as, if it refuses (`beforeRejoin`).
+          if (this.shadow && e.isDeleted && !held.get(e.id)?.isDeleted && !nodeData(e) && !this.hers(e.id)) this.erasedNotHers = true;
           this.layouts.sent(e, held.get(e.id));
           this.put(sendable(e, held.get(e.id)));
           this.known.set(e.id, rankOf(e));
@@ -685,6 +699,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // room (its state was not the room's yet): sent again, though the state
     // is the same.
     this.sentAt = "";
+    // Every update was taken: nothing erased waits for an answer.
+    this.erasedNotHers = false;
     // Every move sent was taken.
     for (const w of this.moveWaiters.splice(0)) w("ok");
     this.canvasSoon();
