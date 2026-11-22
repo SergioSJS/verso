@@ -96,6 +96,13 @@
 /* Excalidraw's toolbar is Desenho's sub-column: away in the other modes. */
 .excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu_top .shapes-section,
 .excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-bottom-bar { visibility: hidden; }
+/* And its panel of the selection's properties (Opacidade, Camadas, Ações):
+   it stayed open over the board after the switch to Tokens (the real-app
+   retest of 2026-11-22). */
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .App-menu__left,
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .selected-shape-actions,
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .selected-shape-actions-container,
+.excalidraw[data-rail-mode]:not([data-rail-mode="draw"]) .compact-shape-actions { visibility: hidden; }
 
 /* The table's bar on the rail: no mode and no tools in it any more. */
 .board-table-bar.is-railed .tbar-mode { display: none; }

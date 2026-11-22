@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Drawing's panel stays in Drawing:** the panel of a selected shape's properties (opacity, layers, actions) no longer stays open over the board after switching from **Drawing** to **Tokens** or another mode.
 - **A player's eraser says whose stroke it is not:** a table player erasing the game master's stroke (or another's) that the table refuses now reads **That stroke is not yours.** in the status line, instead of the table's generic refusal.
 - **Fixed: renaming an open board no longer flashes an error** (the real-app retest of 2026-11-22): on a server, renaming the board you have open flashed *Error: File not found* while its tab followed the new name. The tab now waits for the rename and says nothing wrong.
 - **Universal VTT import says it is working:** after **Import**, the dialog now says *Importing the map…* while the map is written (a big file takes seconds), instead of sitting silent.

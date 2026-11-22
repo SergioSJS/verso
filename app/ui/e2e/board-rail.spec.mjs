@@ -803,3 +803,22 @@ test("@layout the scene chip's Grade… opens the grid aligner: the rail steps a
   expect(await pressed(page)).toBe("tokens");
   await expect(page.getByTestId("board-rail-sub")).toBeVisible();
 });
+
+// The real-app retest of 2026-11-22: Excalidraw's panel of the selection's
+// properties (Opacidade, Camadas, Ações) stayed open over the board after
+// the switch from Desenho to Tokens, until Esc. Away in every mode but Desenho.
+test("the selection's properties panel of Desenho is away once the mode is Tokens", async ({ app, page }, info) => {
+  test.skip(/phone/.test(info.project.name), "a computer's and a tablet's panel");
+  await furnish(app);
+  await app.railMode("draw");
+  await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    const was = a.getSceneElementsIncludingDeleted();
+    const box = { id: "caixa", type: "rectangle", x: 1600, y: 400, width: 120, height: 80, angle: 0, strokeColor: "#1e1e1e", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 2, strokeStyle: "solid", roughness: 1, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 11, version: 1, versionNonce: 11, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false, index: null };
+    a.updateScene({ elements: [...was, box], appState: { selectedElementIds: { caixa: true } }, captureUpdate: "IMMEDIATELY" });
+  });
+  const panel = page.locator(".excalidraw .selected-shape-actions, .excalidraw .compact-shape-actions").first();
+  await expect(panel).toBeVisible();
+  await app.railMode("tokens");
+  await expect(panel).toBeHidden();
+});
