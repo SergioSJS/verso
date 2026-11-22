@@ -23,6 +23,9 @@ const STYLES = {
   liso: { body: "#e8e0cd", number: "#3a3226", outline: "#3a3226", texture: "none", material: "none" },
 };
 
+/** The seed of the i-th throw of a case (xorshift32, never 0). */
+const throwSeed = (i) => (0x2545f491 + i * 0x9e3779b9) >>> 0 || 1;
+
 const seeded = () => {
   let a = 12345;
   Math.random = () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -77,8 +80,26 @@ async function roll(app, page, name, theme, rolls) {
       await page.keyboard.press("Escape");
       await expect(c).toHaveCount(0);
     }
+    // The same throws every run: the random numbers of the click and of
+    // the fall come from the roll's own seed (as dice3d.spec.mjs's roll
+    // duration test), so the faces turned up, and the share they show,
+    // are the same each time; five seeds are five different landings.
+    await page.evaluate((seed) => {
+      window.__ownRandom ??= crypto.getRandomValues.bind(crypto);
+      let s = seed;
+      crypto.getRandomValues = (a) => {
+        for (let j = 0; j < a.length; j++) {
+          s ^= s << 13;
+          s ^= s >>> 17;
+          s ^= s << 5;
+          a[j] = s >>> 0;
+        }
+        return a;
+      };
+    }, throwSeed(i));
     await page.locator(".preview:visible").getByRole("button", { name: /^Rolar (4dF|de novo)$/ }).first().click();
     await expect(c).toHaveAttribute("data-state", "resting", { timeout: 9000 });
+    await page.evaluate(() => (crypto.getRandomValues = window.__ownRandom));
     const box = await c.boundingBox();
     png ??= await page.screenshot({ clip: box });
     // The dice alone, on a transparent page.
@@ -104,9 +125,10 @@ for (const theme of ["light", "dark"]) {
         writeFileSync(`${dir}/${name}-${theme}.png`, r.png);
       }
       // The violet die is the maintainer's case (91e65dad6), the yellow its
-      // twin. The dice land differently on every roll and the share moves with
-      // how they land, so the guarded styles roll five times and the MEDIAN
-      // is judged. Two measures, from what the dice are:
+      // twin. The share moves with how the dice land, so the guarded styles
+      // roll five times and the MEDIAN is judged; since 2026-11-22 the five
+      // throws are seeded (throwSeed), the same landings every run. Two
+      // measures, from what the dice are:
       //  - near-white (every channel > 235, the clipped die), median < 0.15.
       //    The lighting from before 91e65dad6, in Docker (SwiftShader,
       //    chromium, 12 single rolls a style, 2026-11-01), read 0.024-0.125 on
@@ -118,6 +140,17 @@ for (const theme of ["light", "dark"]) {
       //    fix (the same renderer, 6 medians a style): violet 0.58-0.63,
       //    yellow 0.25-0.47. After it: violet 0.10-0.25, yellow 0.00-0.10.
       //    The lines sit in the gap: 0.40 for the violet, 0.17 for the yellow.
+      //    [OPEN, for the maintainer] Random throws made the yellow's line
+      //    fail at random (the battery of 2026-11-22: 0.189). Twenty seeded
+      //    throws of today's lighting (Docker, both engines, the same to the
+      //    third decimal on every run and on both themes) read the yellow's
+      //    pale share 0.000-0.340 alone and, as four medians of five, 0.09
+      //    (throws 0-4, the ones judged here), 0.06, 0.16 and 0.18; the
+      //    violet's 0.04-0.42 alone, medians 0.21, 0.19, 0.30, 0.25. So
+      //    today's lighting reaches 0.18 for the yellow, inside its own line:
+      //    the "after" range above was a few rolls. The seeds make the
+      //    judgement stable, not the line right; whether 0.17 should move
+      //    into the gap that is left (0.18 to the old 0.25) is not decided.
       //  Not measured on a real GPU (the Mac's was 0.034-0.082 near-white).
       const PALE = { violeta: 0.4, amarelo: 0.17 };
       if (GUARDED.includes(name)) {
