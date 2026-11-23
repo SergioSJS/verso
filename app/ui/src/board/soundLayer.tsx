@@ -22,7 +22,7 @@ import { EditBar, balloonRoom } from "./editBar";
 import { type BoardSound, addSound, moveSound, removeSound, setSound, setSoundSource, soundNear, soundOf } from "./sounds";
 import { SOUND_RADIUS, SPEAKER, type SoundLook } from "./soundDraw";
 import { type SoundStrings } from "./soundStrings";
-import { hitReach } from "./playHit";
+import { hitReach, iconPx } from "./playHit";
 import { railedNow } from "./railState";
 import { type Pt, fromGridSpace } from "./scene";
 import type { ViewNow } from "./sceneDraw";
@@ -41,7 +41,6 @@ import { builtinOf, isBuiltin, isTrack, soundLabel } from "../table/sound/builti
 import { LANG } from "../strings";
 import { onSound, ownSound, setOwn } from "../table/sound/run";
 
-const REACH_PX = SOUND_RADIUS + 6;
 const TAP_PX = 6;
 const NO_GRID_CELL = 50;
 
@@ -137,7 +136,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
 
   /** One act at a board point: a source picked, or a source put. */
   const act = (p: Pt, key: boolean, touch = false): void => {
-    const reach = Math.max(hitReach(zoom(), touch, REACH_PX), 1);
+    const reach = Math.max(hitReach(zoom(), touch, iconPx(SOUND_RADIUS, zoom()) + 6), 1);
     const s = sceneAtPoint(scenesRef.current, p);
     const cell = s?.scene.grid?.size ?? NO_GRID_CELL;
     const near = soundNear(soundsRef.current, p, key ? Math.max(reach, cell / 2) : reach);
@@ -185,7 +184,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
     e.preventDefault();
     root.current?.focus({ preventScroll: true });
     const p = at(e);
-    const reach = Math.max(hitReach(zoom(), e.pointerType === "touch", REACH_PX), 1);
+    const reach = Math.max(hitReach(zoom(), e.pointerType === "touch", iconPx(SOUND_RADIUS, zoom()) + 6), 1);
     const on = p ? soundNear(soundsRef.current, p, reach) : null;
     down.current = { id: e.pointerId, x: e.clientX, y: e.clientY, many: false, source: on?.id ?? null };
     if (on) e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -287,8 +286,8 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
     const sy = (sel.y + st.scrollY) * z;
     const { lo, hi, left: minX, right: maxX } = balloonRoom(r);
     const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
-    let y = sy + SOUND_RADIUS + 12;
-    if (y + b.offsetHeight > hi) y = sy - SOUND_RADIUS - 12 - b.offsetHeight;
+    let y = sy + iconPx(SOUND_RADIUS, z) + 12;
+    if (y + b.offsetHeight > hi) y = sy - iconPx(SOUND_RADIUS, z) - 12 - b.offsetHeight;
     b.style.transform = `translate(${Math.round(clamp(sx - b.offsetWidth / 2, minX, maxX - b.offsetWidth))}px, ${Math.round(clamp(y, lo, hi - b.offsetHeight))}px)`;
   };
   useLayoutEffect(place);

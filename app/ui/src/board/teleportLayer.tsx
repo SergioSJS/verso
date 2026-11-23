@@ -27,7 +27,7 @@ import { type BoardPoint, type Changed, type End, type TpSource, link, pairOf, p
 import { shiftHeld } from "./shiftHeld";
 import { boardName } from "./teleportFar";
 import { TeleportFarPicker } from "./teleportFarPicker";
-import { hitReach } from "./playHit";
+import { hitReach, iconPx } from "./playHit";
 import { type TpLook, TP_RADIUS } from "./teleportDraw";
 import { type TeleportStrings } from "./teleportStrings";
 import { ICO } from "./tools";
@@ -36,7 +36,6 @@ import { sayTool, toolClosed } from "./doneLine";
 
 /** How near a click must be to a point, in screen pixels (past its disc);
  *  a finger's reach is 44 px across at any zoom (playHit.ts). */
-const REACH_PX = TP_RADIUS + 6;
 const TAP_PX = 6;
 const NO_GRID_CELL = 50;
 
@@ -107,7 +106,7 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
   /** One act at a board point: the second end, a point picked, or the first end. */
   const act = (p: Pt, key: boolean, touch = false): void => {
     const u = uiRef.current;
-    const reach = Math.max(hitReach(zoom(), touch, REACH_PX), 1);
+    const reach = Math.max(hitReach(zoom(), touch, iconPx(TP_RADIUS, zoom()) + 6), 1);
     const s = sceneAtPoint(scenesRef.current, p);
     const cell = s?.scene.grid?.size ?? NO_GRID_CELL;
     const near = pointNear(pointsRef.current, p, key ? Math.max(reach, cell / 2) : reach);
@@ -291,8 +290,8 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
     const sy = (p.y + st.scrollY) * z;
     const { lo, hi, left: minX, right: maxX } = balloonRoom(r);
     const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
-    let y = sy + TP_RADIUS + 12;
-    if (y + b.offsetHeight > hi) y = sy - TP_RADIUS - 12 - b.offsetHeight;
+    let y = sy + iconPx(TP_RADIUS, z) + 12;
+    if (y + b.offsetHeight > hi) y = sy - iconPx(TP_RADIUS, z) - 12 - b.offsetHeight;
     b.style.transform = `translate(${Math.round(clamp(sx - b.offsetWidth / 2, minX, maxX - b.offsetWidth))}px, ${Math.round(clamp(y, lo, hi - b.offsetHeight))}px)`;
   };
   useLayoutEffect(place);

@@ -11,12 +11,13 @@
 
 import { type BoardLight } from "./lights";
 import type { ViewNow } from "./sceneDraw";
+import { iconPx } from "./playHit";
 
 /** The editor's look: the light picked, the keyboard's crosshair. */
 export type LightLook = { picked: string | null; cursor: { x: number; y: number } | null };
 export const NO_LIGHT_LOOK: LightLook = { picked: null, cursor: null };
 
-/** The disc's radius on the screen, in CSS pixels. */
+/** The disc's nominal radius, in CSS pixels at zoom 1 (iconPx scales it with the view). */
 export const LIGHT_RADIUS = 10;
 const INK = "#d97706";
 const EDGE = "rgba(255,255,255,0.95)";
@@ -50,7 +51,8 @@ export function drawLights(ctx: CanvasRenderingContext2D, lights: readonly Board
   const Y = (y: number): number => (y + v.scrollY) * z * dpr;
   const W = v.width * dpr;
   const H = v.height * dpr;
-  const r = LIGHT_RADIUS * dpr;
+  const r = iconPx(LIGHT_RADIUS, z) * dpr;
+  const ik = iconPx(LIGHT_RADIUS, z) / LIGHT_RADIUS;
   let n = 0;
   ctx.save();
   if (opts.full) {
@@ -88,14 +90,14 @@ export function drawLights(ctx: CanvasRenderingContext2D, lights: readonly Board
     n++;
     const picked = look.picked === l.id;
     ctx.beginPath();
-    ctx.arc(sx, sy, r + 2 * dpr, 0, Math.PI * 2);
+    ctx.arc(sx, sy, r + 2 * ik * dpr, 0, Math.PI * 2);
     ctx.fillStyle = DARK;
     ctx.fill();
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fillStyle = l.color ?? INK;
     ctx.fill();
-    ctx.lineWidth = (picked ? 3 : 1.5) * dpr;
+    ctx.lineWidth = (picked ? 3 : 1.5) * ik * dpr;
     ctx.strokeStyle = EDGE;
     ctx.stroke();
     const g = sun();
@@ -112,8 +114,8 @@ export function drawLights(ctx: CanvasRenderingContext2D, lights: readonly Board
     }
     if (picked) {
       ctx.beginPath();
-      ctx.arc(sx, sy, r + 6 * dpr, 0, Math.PI * 2);
-      ctx.lineWidth = 2 * dpr;
+      ctx.arc(sx, sy, r + 6 * ik * dpr, 0, Math.PI * 2);
+      ctx.lineWidth = 2 * ik * dpr;
       ctx.strokeStyle = DARK;
       ctx.stroke();
     }

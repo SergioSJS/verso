@@ -12,6 +12,8 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: a visão da jogadora tinha cantos chanfrados e degraus nas paredes retas:** a borda do que ela vê era arredondada em todo canto, inclusive nos da sala, e as casas encostadas numa parede nas linhas da grade ficavam de fora, então cada porta fazia um degrau. Agora os cantos da sala ficam retos e as paredes retas; a borda do alcance de uma luz continua redonda.
+- **Mudado: portas, luzes, sons e teleportes mantêm o tamanho no mapa:** os ícones crescem quando o quadro aproxima e diminuem quando afasta, como um token, em vez de ficarem do mesmo tamanho na tela.
 - **Corrigido: o mapa da cena escorregava das paredes no zoom:** o mapa que o Verso marca como o da cena ainda era montado como card depois de cada zoom, muitas vezes maior que as paredes, sobretudo afastando. Agora é desenhado no próprio canvas da mesa junto com as paredes e a grade, em cima delas em qualquer zoom.
 - **Corrigido: a visão da jogadora voltava para o token dela:** quando o mestre revelava um token (ou algo fazia a mesa reler quem vê o quê), a visão dela voltava para o token de onde quer que estivesse olhando. Agora fica onde ela a deixou.
 - **Mudado: os ajustes de uma luz são um cartão pequeno:** o nome e *Remover* no topo, os raios de luz forte e penumbra lado a lado com a unidade, depois cor e tremula — não mais uma linha quebrada com *Remover* sozinho embaixo.

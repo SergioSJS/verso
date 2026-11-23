@@ -21,7 +21,7 @@ import { EditBar, Segmented, balloonRoom } from "./editBar";
 import { type BoardLight, LEVELS, type LightLevel, addLight, levelOf, lightNear, moveLight, removeLight, setLevel, setLight } from "./lights";
 import { type LightLook, HALF, LIGHT_RADIUS, MOON, SUN } from "./lightDraw";
 import { type LightStrings } from "./lightStrings";
-import { hitReach } from "./playHit";
+import { hitReach, iconPx } from "./playHit";
 import { railedNow } from "./railState";
 import { type Pt, fromGridSpace } from "./scene";
 import type { ViewNow } from "./sceneDraw";
@@ -32,7 +32,6 @@ import { sayTool, toolClosed } from "./doneLine";
 import { colourOf, numberAtLeast } from "./commitBind";
 import { CommitInput } from "./commitInput";
 
-const REACH_PX = LIGHT_RADIUS + 6;
 const TAP_PX = 6;
 const NO_GRID_CELL = 50;
 
@@ -108,7 +107,7 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
 
   /** One act at a board point: a light picked, or a light put. */
   const act = (p: Pt, key: boolean, touch = false): void => {
-    const reach = Math.max(hitReach(zoom(), touch, REACH_PX), 1);
+    const reach = Math.max(hitReach(zoom(), touch, iconPx(LIGHT_RADIUS, zoom()) + 6), 1);
     const s = sceneAtPoint(scenesRef.current, p);
     const cell = s?.scene.grid?.size ?? NO_GRID_CELL;
     const near = lightNear(lightsRef.current, p, key ? Math.max(reach, cell / 2) : reach);
@@ -158,7 +157,7 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
     e.preventDefault();
     root.current?.focus({ preventScroll: true });
     const p = board(e);
-    const reach = Math.max(hitReach(zoom(), e.pointerType === "touch", REACH_PX), 1);
+    const reach = Math.max(hitReach(zoom(), e.pointerType === "touch", iconPx(LIGHT_RADIUS, zoom()) + 6), 1);
     const on = p ? lightNear(lightsRef.current, p, reach) : null;
     down.current = { id: e.pointerId, x: e.clientX, y: e.clientY, many: false, light: on?.id ?? null };
     if (on) e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -260,8 +259,8 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
     const sy = (sel.y + st.scrollY) * z;
     const { lo, hi, left: minX, right: maxX } = balloonRoom(r);
     const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, Math.max(min, max)));
-    let y = sy + LIGHT_RADIUS + 12;
-    if (y + b.offsetHeight > hi) y = sy - LIGHT_RADIUS - 12 - b.offsetHeight;
+    let y = sy + iconPx(LIGHT_RADIUS, z) + 12;
+    if (y + b.offsetHeight > hi) y = sy - iconPx(LIGHT_RADIUS, z) - 12 - b.offsetHeight;
     b.style.transform = `translate(${Math.round(clamp(sx - b.offsetWidth / 2, minX, maxX - b.offsetWidth))}px, ${Math.round(clamp(y, lo, hi - b.offsetHeight))}px)`;
   };
   useLayoutEffect(place);

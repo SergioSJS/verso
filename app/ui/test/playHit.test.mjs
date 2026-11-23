@@ -87,11 +87,18 @@ describe("A door in Play (the gate's D1)", () => {
     assert.equal(h.hitDoor([door("a", 100, 100), door("b", 110, 100)], 106, 100, 1, false)?.wall, "b");
     assert.equal(h.hitPlay([], [door("d", 100, 100)], 300, 300, 1, true), null, "the map");
   });
-  test("a door's button shrinks with the zoom: 0.55 of a cell, 12 to 22 px (mouse) or 34 px (touch)", () => {
-    assert.equal(h.doorSide(64, 1, false), 22);
-    assert.equal(h.doorSide(64, 1, true), 34);
-    assert.equal(h.doorSide(64, 0.5, false), 18);
-    assert.equal(h.doorSide(64, 0.17, true), 12);
+  test("a door's button keeps its size relative to the map: 0.4 of a cell, no upper bound, floor 12 px (mouse) or 20 px (touch)", () => {
+    assert.equal(h.doorSide(64, 1, false), 26);
+    assert.equal(h.doorSide(64, 1, true), 26);
+    assert.equal(h.doorSide(64, 2, false), 51);
+    assert.equal(h.doorSide(64, 0.5, false), 13);
+    assert.equal(h.doorSide(64, 0.17, false), 12);
+    assert.equal(h.doorSide(64, 0.17, true), 20);
+  });
+  test("a round editor icon keeps its size relative to the map, never under 7 px", () => {
+    assert.equal(h.iconPx(10, 1), 10);
+    assert.equal(h.iconPx(10, 2), 20);
+    assert.equal(h.iconPx(10, 0.25), 7);
   });
 });
 

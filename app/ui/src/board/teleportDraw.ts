@@ -18,6 +18,7 @@
 import { boardName } from "./teleportFar";
 import { type BoardPoint } from "./teleportEdit";
 import type { ViewNow } from "./sceneDraw";
+import { iconPx } from "./playHit";
 import { type LabelBox, type LabelIn, placeLabels } from "./teleportLabels";
 import { ICO } from "./tools";
 
@@ -26,12 +27,12 @@ import { ICO } from "./tools";
 export type TpLook = { picked: string | null; pending: { x: number; y: number } | null; cursor: { x: number; y: number } | null };
 export const NO_TP_LOOK: TpLook = { picked: null, pending: null, cursor: null };
 
-/** The disc's radius on the screen, in CSS pixels. */
+/** The disc's nominal radius, in CSS pixels at zoom 1 (iconPx scales it with the view). */
 export const TP_RADIUS = 11;
 const INK = "#6d28d9";
 const EDGE = "rgba(255,255,255,0.95)";
 const DARK = "rgba(24,20,32,0.92)";
-const FONT = (dpr: number): string => `600 ${12 * dpr}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+const FONT = (dpr: number, ik = 1): string => `600 ${12 * ik * dpr}px system-ui, -apple-system, "Segoe UI", sans-serif`;
 
 let glyph: Path2D | null = null;
 const stairs = (): Path2D | null => {
@@ -56,7 +57,8 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
   const look = opts.look ?? NO_TP_LOOK;
   const X = (x: number): number => (x + v.scrollX) * z * dpr;
   const Y = (y: number): number => (y + v.scrollY) * z * dpr;
-  const r = TP_RADIUS * dpr;
+  const r = iconPx(TP_RADIUS, z) * dpr;
+  const ik = iconPx(TP_RADIUS, z) / TP_RADIUS;
   const W = v.width * dpr;
   const H = v.height * dpr;
   const seen = (sx: number, sy: number, pad: number): boolean => sx > -pad && sy > -pad && sx < W + pad && sy < H + pad;
@@ -96,8 +98,8 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
       const [sx, sy, ex, ey] = [ax + ux * r, ay + uy * r, bx - ux * r, by - uy * r];
       for (const [w, c] of [[4, EDGE], [2, INK]] as const) {
         ctx.beginPath();
-        ctx.setLineDash([6 * dpr, 4 * dpr]);
-        ctx.lineWidth = w * dpr;
+        ctx.setLineDash([6 * ik * dpr, 4 * ik * dpr]);
+        ctx.lineWidth = w * ik * dpr;
         ctx.strokeStyle = c;
         ctx.moveTo(sx, sy);
         ctx.lineTo(ex, ey);
@@ -106,7 +108,7 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
       ctx.setLineDash([]);
       if (!both) {
         // The arrow at the arrival: one-way.
-        const a = 9 * dpr;
+        const a = 9 * ik * dpr;
         ctx.beginPath();
         ctx.moveTo(ex, ey);
         ctx.lineTo(ex - ux * a - uy * a * 0.6, ey - uy * a + ux * a * 0.6);
@@ -114,7 +116,7 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
         ctx.closePath();
         ctx.fillStyle = INK;
         ctx.strokeStyle = EDGE;
-        ctx.lineWidth = 1.5 * dpr;
+        ctx.lineWidth = 1.5 * ik * dpr;
         ctx.fill();
         ctx.stroke();
       }
@@ -132,8 +134,8 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
     const hidden = opts.master && !p.shown;
     if (look.picked === p.id) {
       ctx.beginPath();
-      ctx.arc(sx, sy, r + 5 * dpr, 0, Math.PI * 2);
-      ctx.lineWidth = 3 * dpr;
+      ctx.arc(sx, sy, r + 5 * ik * dpr, 0, Math.PI * 2);
+      ctx.lineWidth = 3 * ik * dpr;
       ctx.strokeStyle = "#1d4ed8";
       ctx.stroke();
     }
@@ -142,8 +144,8 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fillStyle = INK;
     ctx.fill();
-    ctx.setLineDash(hidden ? [3 * dpr, 2.5 * dpr] : []);
-    ctx.lineWidth = 2 * dpr;
+    ctx.setLineDash(hidden ? [3 * ik * dpr, 2.5 * ik * dpr] : []);
+    ctx.lineWidth = 2 * ik * dpr;
     ctx.strokeStyle = EDGE;
     ctx.stroke();
     ctx.setLineDash([]);
@@ -161,12 +163,12 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
     ctx.globalAlpha = 1;
     if (hidden) {
       // An eye struck through, beside the disc.
-      const [bx, by, br] = [sx + r * 0.85, sy - r * 0.85, 6 * dpr];
+      const [bx, by, br] = [sx + r * 0.85, sy - r * 0.85, 6 * ik * dpr];
       ctx.beginPath();
       ctx.arc(bx, by, br, 0, Math.PI * 2);
       ctx.fillStyle = DARK;
       ctx.fill();
-      ctx.lineWidth = 1.2 * dpr;
+      ctx.lineWidth = 1.2 * ik * dpr;
       ctx.strokeStyle = EDGE;
       ctx.stroke();
       ctx.beginPath();
@@ -189,16 +191,16 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
       const mark = p.to === q.id ? (q.to === p.id ? "↔" : "→") : "←";
       text = `${mark} ${q.sceneName}`;
     }
-    ctx.font = FONT(dpr);
+    ctx.font = FONT(dpr, ik);
     const half = ((opts.cell?.(p.scene) ?? 0) * z * dpr) / 2;
     // Past its own struck-through eye, when hidden (the eye is in `discs`).
-    const off = Math.max(labelAt(r, half, 5 * dpr), hidden ? r * 0.85 + 9 * dpr : 0);
-    names.push({ text, x: sx, y: sy, w: ctx.measureText(text).width + 10 * dpr, h: 18 * dpr, off });
+    const off = Math.max(labelAt(r, half, 5 * ik * dpr), hidden ? r * 0.85 + 9 * ik * dpr : 0);
+    names.push({ text, x: sx, y: sy, w: ctx.measureText(text).width + 10 * ik * dpr, h: 18 * ik * dpr, off });
   }
   // The names last, laid out together so that two never cover each other
   // (teleportLabels.ts); one moved off its point's row is joined to it.
   const placed = placeLabels(names, discs, 2 * dpr);
-  ctx.font = FONT(dpr);
+  ctx.font = FONT(dpr, ik);
   ctx.textBaseline = "middle";
   names.forEach((n, i) => {
     const b = placed[i]!;
@@ -210,13 +212,13 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
         ctx.beginPath();
         ctx.moveTo(n.x + ((tx - n.x) / len) * r, n.y + ((ty - n.y) / len) * r);
         ctx.lineTo(tx, ty);
-        ctx.lineWidth = 1.5 * dpr;
+        ctx.lineWidth = 1.5 * ik * dpr;
         ctx.strokeStyle = INK;
         ctx.stroke();
       }
     }
     ctx.beginPath();
-    ctx.roundRect?.(b.x, b.y, b.w, b.h, 5 * dpr);
+    ctx.roundRect?.(b.x, b.y, b.w, b.h, 5 * ik * dpr);
     if (!ctx.roundRect) ctx.rect(b.x, b.y, b.w, b.h);
     ctx.fillStyle = EDGE;
     ctx.fill();
@@ -224,7 +226,7 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
     ctx.strokeStyle = INK;
     ctx.stroke();
     ctx.fillStyle = DARK;
-    ctx.fillText(n.text, b.x + 5 * dpr, b.y + b.h / 2);
+    ctx.fillText(n.text, b.x + 5 * ik * dpr, b.y + b.h / 2);
   });
   if (opts.master) ctx.canvas.dataset["tpLabels"] = placed.map((b) => [b.x, b.y, b.w, b.h].map((v) => Math.round(v / dpr)).join(",")).join(" ");
   // The first end of a link being made, and the keyboard's crosshair.
@@ -235,8 +237,8 @@ export function drawTeleports(ctx: CanvasRenderingContext2D, points: readonly Bo
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(109,40,217,0.55)";
     ctx.fill();
-    ctx.setLineDash([4 * dpr, 3 * dpr]);
-    ctx.lineWidth = 2.5 * dpr;
+    ctx.setLineDash([4 * ik * dpr, 3 * ik * dpr]);
+    ctx.lineWidth = 2.5 * ik * dpr;
     ctx.strokeStyle = "#f59e0b";
     ctx.stroke();
     ctx.setLineDash([]);

@@ -15,6 +15,7 @@
 import { type JSX, useEffect, useRef, useState } from "react";
 import type { DoorSeen as Seen } from "../bindings";
 import { ICON } from "./doorButtons";
+import { doorSide } from "./playHit";
 import type { ViewNow } from "./sceneDraw";
 import type { BoardHost } from "./types";
 import { DOOR_SEEN } from "./wallsDraw";
@@ -29,7 +30,7 @@ const stateOf = (d: Seen): DoorSeen => (d.open ? "open" : d.locked ? "locked" : 
  *  mode hits them by place, as the game master's) and a turn. */
 export type PlayerDoorsPlay = { list: () => { scene: string; wall: string; x: number; y: number }[]; turn: (scene: string, wall: string) => void };
 
-export function usePlayerDoors({ host, ws, watch, changed }: { host: BoardHost; ws: WallStrings; watch: (cb: (v: ViewNow) => void) => () => void; changed: number }): { layer: JSX.Element | null; play: PlayerDoorsPlay | null } {
+export function usePlayerDoors({ host, ws, watch, changed, cellOf }: { host: BoardHost; ws: WallStrings; watch: (cb: (v: ViewNow) => void) => () => void; changed: number; cellOf: (scene: string) => number }): { layer: JSX.Element | null; play: PlayerDoorsPlay | null } {
   const doors = host.doors;
   const playing = doors?.playing?.() ?? false;
   const [list, setList] = useState<readonly Seen[]>([]);
@@ -63,12 +64,18 @@ export function usePlayerDoors({ host, ws, watch, changed }: { host: BoardHost; 
   // Placed from the camera of each frame.
   const place = (v: ViewNow): void => {
     lastView.current = v;
+    const touch = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const kids = Array.from(root.current?.children ?? []) as HTMLElement[];
     at.current.forEach((d, i) => {
       const b = kids[i];
       if (!b) return;
       const sx = ((d.x ?? 0) + v.scrollX) * v.zoom;
       const sy = ((d.y ?? 0) + v.scrollY) * v.zoom;
+      const side = `${doorSide(cellOf(d.scene), v.zoom, touch)}px`;
+      if (b.style.width !== side) {
+        b.style.width = side;
+        b.style.height = side;
+      }
       b.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -50%)`;
     });
   };

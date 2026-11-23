@@ -82,10 +82,17 @@ export function hitPlay(tokens: readonly HitToken[], doors: readonly HitDoor[], 
   return d ? { door: d } : null;
 }
 
-/** A door button's diameter on screen (px): 0.55 of a cell, held between
- *  12 px and 22 px with a mouse or 34 px with a finger, so a door never
- *  outgrows the tokens around it at a low zoom. */
-export const doorSide = (cell: number, zoom: number, touch: boolean): number => Math.round(Math.min(touch ? 34 : 22, Math.max(12, 0.55 * cell * zoom)));
+/** A door button's diameter on screen (px): 0.4 of a cell at the view's
+ *  zoom, so it keeps its size relative to the map (it grows as the view
+ *  zooms in, shrinks as it zooms out, as in every VTT); no upper bound,
+ *  and a floor of 12 px with a mouse or 20 px with a finger so that it
+ *  stays clickable when far out. */
+export const doorSide = (cell: number, zoom: number, touch: boolean): number => Math.round(Math.max(touch ? 20 : 12, 0.4 * cell * zoom));
+
+/** The radius on screen (px) of a round editor icon (a light, a sound, a
+ *  teleport point) of nominal `radius` at `zoom`: it keeps its size
+ *  relative to the map, with a floor of 7 px so that it never vanishes. */
+export const iconPx = (radius: number, zoom: number): number => Math.max(7, radius * zoom);
 
 /** How far a press travels before it is a drag and not a click (px). */
 export const DRAG_FROM = 4;

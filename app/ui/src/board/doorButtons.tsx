@@ -8,9 +8,9 @@
 // secret) and as words for a screen reader; a click opens a shut door (a
 // locked one is unlocked first, a second click opens it: the gate's D17)
 // and shuts an open one. Placed in screen pixels as the view moves,
-// without drawing React again, and sized with the zoom — 0.55 of a cell,
-// 12 to 22 px with a mouse, to 34 px with a finger — so a door never
-// outgrows the tokens round it (the gate's D1); a door out of the view is
+// without drawing React again, and sized with the zoom — 0.4 of a cell,
+// never under 12 px with a mouse or 20 px with a finger — so it keeps its
+// size relative to the map, as in every VTT; a door out of the view is
 // not shown. In Play the stage takes the pointer for them (a token first,
 // then a door: `playHit.ts`), and the buttons stay for the keyboard. On the
 // board a finger's press is judged the same way before a button has it

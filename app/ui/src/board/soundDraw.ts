@@ -10,12 +10,13 @@
 
 import { type BoardSound } from "./sounds";
 import type { ViewNow } from "./sceneDraw";
+import { iconPx } from "./playHit";
 
 /** The editor's look: the source picked, the keyboard's crosshair. */
 export type SoundLook = { picked: string | null; cursor: { x: number; y: number } | null };
 export const NO_SOUND_LOOK: SoundLook = { picked: null, cursor: null };
 
-/** The disc's radius on the screen, in CSS pixels. */
+/** The disc's nominal radius, in CSS pixels at zoom 1 (iconPx scales it with the view). */
 export const SOUND_RADIUS = 10;
 const INK = "#2563eb";
 const EDGE = "rgba(255,255,255,0.95)";
@@ -40,7 +41,8 @@ export function drawSounds(ctx: CanvasRenderingContext2D, list: readonly BoardSo
   const Y = (y: number): number => (y + v.scrollY) * z * dpr;
   const W = v.width * dpr;
   const H = v.height * dpr;
-  const r = SOUND_RADIUS * dpr;
+  const r = iconPx(SOUND_RADIUS, z) * dpr;
+  const ik = iconPx(SOUND_RADIUS, z) / SOUND_RADIUS;
   let n = 0;
   ctx.save();
   for (const s of list) {
@@ -63,14 +65,14 @@ export function drawSounds(ctx: CanvasRenderingContext2D, list: readonly BoardSo
     n++;
     const picked = look.picked === s.id;
     ctx.beginPath();
-    ctx.arc(sx, sy, r + 2 * dpr, 0, Math.PI * 2);
+    ctx.arc(sx, sy, r + 2 * ik * dpr, 0, Math.PI * 2);
     ctx.fillStyle = DARK;
     ctx.fill();
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fillStyle = INK;
     ctx.fill();
-    ctx.lineWidth = (picked ? 3 : 1.5) * dpr;
+    ctx.lineWidth = (picked ? 3 : 1.5) * ik * dpr;
     ctx.strokeStyle = EDGE;
     ctx.stroke();
     const g = speaker();
@@ -88,8 +90,8 @@ export function drawSounds(ctx: CanvasRenderingContext2D, list: readonly BoardSo
     }
     if (picked) {
       ctx.beginPath();
-      ctx.arc(sx, sy, r + 6 * dpr, 0, Math.PI * 2);
-      ctx.lineWidth = 2 * dpr;
+      ctx.arc(sx, sy, r + 6 * ik * dpr, 0, Math.PI * 2);
+      ctx.lineWidth = 2 * ik * dpr;
       ctx.strokeStyle = DARK;
       ctx.stroke();
     }
