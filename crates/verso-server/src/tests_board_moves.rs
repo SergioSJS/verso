@@ -593,3 +593,40 @@ async fn draws_in(win: &mut crate::tests_campaign::Win) -> Copy {
     assert!(sent.get("ok").is_some(), "{sent}");
     c
 }
+
+/// The live test of 2026-11-22: a token teleported onto another board lands
+/// in its room in no frame and at the index it had there (`board_far`); her
+/// window, moving it, puts it in the scene's frame and at the index the
+/// board repaired, and the table refused her own token as "the game
+/// master's" until he moved it once. Neither is a change of the token: her
+/// move is taken.
+#[test]
+fn her_token_landed_out_of_its_frame_and_index_moves_at_once() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged().await;
+        let mut landed = collab_board::elements(&gm)["t-ana"].clone();
+        landed["frameId"] = Value::Null;
+        landed["index"] = json!("zz");
+        landed["customData"]["canvas"]["verso"]["token"]["vision"] = json!({ "darkvision": 18 });
+        let (got, _) = send(&mut m.owner, &put(&gm, "t-ana", 4, 54, &landed), &[]).await;
+        assert!(got.get("ok").is_some(), "{got}");
+        let (_, bia, _) = join(&mut m.bia, LEAKS).await;
+        let mut e = bia.element("t-ana").expect("her token");
+        assert!(!e.to_string().contains("darkvision"), "{e}");
+        e["x"] = json!(140);
+        e["frameId"] = json!("s");
+        e["index"] = json!("a1");
+        let u = put(&bia.doc, "t-ana", 2, 42, &e);
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&bia.doc, 2).as_slice()]).unwrap();
+        let (got, _) = send(&mut m.bia, &u, LEAKS).await;
+        assert!(got.get("ok").is_some(), "her own token, at once: {got}");
+        assert_eq!(gm_x(&mut m, &gm, "t-ana").await, 140);
+        // Her move keeps what she was not served of it.
+        let now = collab_board::elements(&gm)["t-ana"].clone();
+        assert_eq!(
+            now["customData"]["canvas"]["verso"]["token"]["vision"],
+            json!({ "darkvision": 18 }),
+            "{now}"
+        );
+    });
+}

@@ -32,7 +32,7 @@ use crate::board_sight::{Entries, key_of, latest_of, node};
 
 /// What a move may change of a token's element beside its place (its box's
 /// size only as [`token_move`] judges it).
-const MOVE_NOISE: [&str; 8] = [
+const MOVE_NOISE: [&str; 9] = [
     "version",
     "versionNonce",
     "updated",
@@ -41,6 +41,9 @@ const MOVE_NOISE: [&str; 8] = [
     "y",
     "width",
     "height",
+    // Where it is drawn in the board's order: a window repairs it (a token
+    // teleported onto another board lands at the index it had there).
+    "index",
 ];
 
 /// A token's size in cells as the room's latest entry of it says
@@ -144,6 +147,22 @@ pub fn token_move(room: &Entries, key: &str, json: &str) -> Option<(String, Rect
     // The token's own keys she was never served (its state while the bar is
     // off, a later step's, the auras she does not see) are laid back by
     // `lay_back_put` (`canvas_token::lay_back`): the room's stand.
+    // A token in no frame (one teleported onto another board lands so,
+    // `board_far`) is put in its scene's by her window as it moves: no change
+    // of the token's — her own token's first move there was refused as the
+    // game master's (the live test of 2026-11-22). Another frame is one.
+    let mut now = now;
+    if was.get("frameId").is_none_or(Value::is_null)
+        && let Some(o) = now.as_object_mut()
+    {
+        o.insert(
+            "frameId".to_owned(),
+            was.get("frameId").cloned().unwrap_or(Value::Null),
+        );
+        if was.get("frameId").is_none() {
+            o.remove("frameId");
+        }
+    }
     if now.get("id").and_then(Value::as_str) != Some(id)
         || !crate::board_scene::alike_but(&was, &now, &MOVE_NOISE)
     {
