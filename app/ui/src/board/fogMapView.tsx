@@ -153,6 +153,7 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
   // asked again only when the view moved).
   const [tick, setTick] = useState(0);
   const asking = useRef(new Set<string>());
+  const lastTile = useRef(new Map<string, { base: string; url: string }>());
   const later = useRef<number | undefined>(undefined);
   // Mounted: a tile that comes after the view moved on is still drawn (a
   // request is not dropped when the wanted list is worked out again, which
@@ -265,6 +266,22 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
   // A drawn scene's tiles are its drawing cut in light colours: drawn in the
   // board's theme as Excalidraw draws the drawing itself (its dark filter).
   const themed = map.drawn === true && host.dark();
+  // Each place's tile as last drawn: kept while the tile of its new squares
+  // is on its way (the maintainer's phone test of 2026-11-22: each move
+  // took the tiles whose squares changed off until the server sent them
+  // again, and the paper flashed). Only the same picture's tile at the same
+  // place, served to her before; what is covered now is under her fog.
+  const base = `${map.picture}|${board}|${scene.id}|`;
+  const urlOf = (t: TileOnBoard, key: string): string | undefined => {
+    const at = `${t.level}/${t.x}/${t.y}`;
+    const url = heldTile(key);
+    if (url !== undefined) {
+      lastTile.current.set(at, { base, url });
+      return url;
+    }
+    const was = lastTile.current.get(at);
+    return was?.base === base ? was.url : undefined;
+  };
   return (
     <div className={themed ? "board-fog-map is-drawn-dark" : "board-fog-map"} role="img" aria-label={label} data-testid="board-fog-map" data-scene={scene.id} data-level={level} data-drawn={map.drawn === true ? "1" : undefined}>
       {loadingNow && (
@@ -273,7 +290,7 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
         </p>
       )}
       {wanted.map(({ t, key }) => {
-        const url = heldTile(key);
+        const url = urlOf(t, key);
         if (!url) return null;
         return (
           <img
