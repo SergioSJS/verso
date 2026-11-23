@@ -945,7 +945,7 @@ export function CardLayer({
           </div>
         </div>
       )}
-      <TokenMarks tokens={lifted} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} tick={tick} plane={plane} />
+      <TokenMarks tokens={lifted} around={tokens} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} tick={tick} plane={plane} />
     </>
   );
 }

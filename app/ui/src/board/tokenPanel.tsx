@@ -150,7 +150,7 @@ function otherPlates(root: HTMLElement, tok: ScreenBox): ScreenBox[] {
   const pane = (root.offsetParent as HTMLElement | null)?.getBoundingClientRect();
   if (!main || !pane) return [];
   const out: ScreenBox[] = [];
-  for (const e of Array.from(main.querySelectorAll<HTMLElement>(".board-cards-plane > .board-token-plate:not(.is-selected)"))) {
+  for (const e of Array.from(main.querySelectorAll<HTMLElement>(".board-cards-plane > .board-token-plate:not(.is-selected):not([data-fit=none])"))) {
     const r = e.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
     const b = { left: r.left - pane.left, top: r.top - pane.top, width: r.width, height: r.height };
@@ -162,18 +162,22 @@ function otherPlates(root: HTMLElement, tok: ScreenBox): ScreenBox[] {
 
 /** On the board, the selected token's own plate (tokenPlate.tsx), centred
  *  under it, 3 px below (the gate of 2026-11-19 (d): at about 100 % a small
- *  token's note button touched its name plate). */
+ *  token's note button touched its name plate), or where it was moved to
+ *  keep off the tokens round it (plateStack.ts: `--plate-dx`, `--plate-dy`;
+ *  none when it found no room). */
 function boardPlate(root: HTMLElement, tok: ScreenBox): ScreenBox | null {
   const e = root.closest(".board-main")?.querySelector<HTMLElement>(".board-cards-plane > .board-token-plate.is-selected");
-  if (!e) return null;
-  const key = `${e.className}|${e.textContent ?? ""}`;
+  if (!e || e.dataset["fit"] === "none") return null;
+  const dx = parseFloat(e.style.getPropertyValue("--plate-dx")) || 0;
+  const dy = parseFloat(e.style.getPropertyValue("--plate-dy")) || 0;
+  const key = `${e.className}|${e.dataset["fit"] ?? ""}|${e.textContent ?? ""}`;
   let size = plateSize.get(e);
   if (!size || size.key !== key) {
     size = { key, width: e.offsetWidth, height: e.offsetHeight };
     plateSize.set(e, size);
   }
   if (size.width <= 0) return null;
-  return { left: tok.left + tok.width / 2 - size.width / 2, top: tok.top + tok.height + 3, width: size.width, height: size.height };
+  return { left: tok.left + tok.width / 2 - size.width / 2 + dx, top: tok.top + tok.height + 3 + dy, width: size.width, height: size.height };
 }
 
 /** The HUD `root` placed round the token whose box on screen is `tok`, in a
