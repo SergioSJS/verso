@@ -19,7 +19,7 @@
 //   the rail's, at a desktop's and a phone's size.
 
 import { test, expect } from "./fixtures.mjs";
-import { boardOf, furnish, inside, overlap, railBoxes, shoot } from "./board-rail-kit.mjs";
+import { boardOf, furnish, inside, layout, overlap, railBoxes, shoot } from "./board-rail-kit.mjs";
 
 const T1 = { x: 280, y: 280, width: 70, height: 70 };
 /** Where a board box is on the screen, and how big. */
@@ -74,6 +74,48 @@ test("a player lands on her token; the first help once; Meu token and H take her
   await furnish(app, { seat: "player", board: boardOf({ two: true }) });
   await page.waitForTimeout(300);
   await expect(page.getByTestId("board-rail-help")).toHaveCount(0);
+});
+
+// The real-Mac review of 2026-11-23: the game master revealed a goblin and
+// her view jumped back to her token. A token coming into her board (shown
+// to her, or the board told again from outside) leaves her view where she
+// put it.
+test("a token revealed to her leaves her view where she put it", async ({ app, page }) => {
+  const board = boardOf({ two: true });
+  await furnish(app, { seat: "player", board });
+  await expect.poll(async () => (await onScreen(app, T1)).width >= 35).toBe(true);
+  await page.waitForTimeout(400);
+  // She looks elsewhere in the scene.
+  await look(page, -600, -300, 0.8);
+  await page.waitForTimeout(300);
+  const before = await app.view();
+  const goblin = { id: "gob", type: "file", file: "Mundo/Pista.md", x: 900, y: 600, width: 70, height: 70, verso: { token: { size: 1, name: "Goblin" } } };
+  await app.writeOutside("Mundo/Cena.canvas", layout({ ...board, nodes: [...board.nodes, goblin] }));
+  await app.folderChanged(["Mundo/Cena.canvas"], false);
+  await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "gob"))).toBe(true);
+  // The board told again with the token gone and back (a reveal undone and done).
+  await app.writeOutside("Mundo/Cena.canvas", layout(board));
+  await app.folderChanged(["Mundo/Cena.canvas"], false);
+  await page.waitForTimeout(300);
+  await app.writeOutside("Mundo/Cena.canvas", layout({ ...board, nodes: [...board.nodes, goblin] }));
+  await app.folderChanged(["Mundo/Cena.canvas"], false);
+  await page.waitForTimeout(300);
+  // The table's state told again, for a moment without her table (a
+  // reveal changes who sees what: the campaign is read again).
+  await page.evaluate(() => {
+    const c = window.__harness.campaign;
+    window.__gone = c.tables;
+    c.tables = [];
+    window.__harness.emit("campaign-changed", { paths: [] });
+  });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    window.__harness.campaign.tables = window.__gone;
+    window.__harness.emit("campaign-changed", { paths: [] });
+  });
+  await page.waitForTimeout(900);
+  const after = await app.view();
+  expect({ x: after.scrollX, y: after.scrollY, z: after.zoom }, "her view where she put it").toEqual({ x: before.scrollX, y: before.scrollY, z: before.zoom });
 });
 
 test("C opens her own sheet beside, the selected token's when one is", async ({ app, page }) => {

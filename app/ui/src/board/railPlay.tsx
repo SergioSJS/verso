@@ -133,10 +133,11 @@ export function useRailPlay(d: Deps): {
   const landed = useRef<number | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!d.on || !player) {
-      landed.current = null;
-      return;
-    }
+    // Not forgotten when she stops being a player for a moment: the table's
+    // state read again (a reveal changes who sees what) took her back to
+    // her token from wherever she looked (the real-Mac review of
+    // 2026-11-23). Another board is another layer, landed on afresh.
+    if (!d.on || !player) return;
     const now = performance.now();
     if (landed.current === null) landed.current = -now;
     if (landed.current >= 0 || now + landed.current > LAND_WAIT_MS) return;
