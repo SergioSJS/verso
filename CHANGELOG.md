@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Changed: the table's chip has a row of its own under the folder's name:** beside it — on a Mac beside the window's buttons — the folder's name read "Mes…" and the table's was cut too; now the name takes the whole line and the table's chip, whole, sits under it.
 - **Fixed: the counts of the status bar were cut by the line above it:** the table chat's unread count sat half above the bar (it took the right panel button's centred click area as its place) and the notifications' count passed its top; both stand inside the bar now.
 - **Fixed: a token the game master dragged into a player's sight showed only after she reloaded or moved:** a place of his drag sent on the way could reach the server after his drop and stand for her as the token's place for three seconds, out of her sight, and nothing worked her sight out again after. A place that arrives after the drop is not taken, and her sight follows the room's places again by itself once a drag's place lapses.
 - **Changed: folders in the file list read as names:** they were small capitals, letter-spaced, and beside a table's badge read like labels; they are their names as written now, a little bolder than the notes.

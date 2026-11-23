@@ -23,7 +23,7 @@ const whole = () => {
 
 test("the owner's chip opens the table's window with no right click", async ({ app, page }) => {
   await furnish(app, "?vault=empty&table=owner");
-  const chip = page.locator(".side-head .table-chip");
+  const chip = page.locator(".side > .table-chip");
   await expect(chip).toBeHidden();
   await page.evaluate(whole);
   await expect(chip).toBeVisible();
@@ -36,9 +36,9 @@ test("the owner's chip opens the table's window with no right click", async ({ a
 
 test("a folder that is not a table has no chip", async ({ app, page }) => {
   await furnish(app, "?vault=empty&table=owner");
-  await expect(page.locator(".side-head .table-chip")).toBeHidden();
+  await expect(page.locator(".side > .table-chip")).toBeHidden();
   await app.open("?vault=empty");
-  await expect(page.locator(".side-head .table-chip")).toBeHidden();
+  await expect(page.locator(".side > .table-chip")).toBeHidden();
 });
 
 test("the player's chip says what they can do and lists the notes granted to them as links", async ({ app, page }) => {
@@ -51,7 +51,7 @@ test("the player's chip says what they can do and lists the notes granted to the
     c.notes.set("Ficha do Barão.md", { path: "Ficha do Barão.md", released: true, secret_name: false, grant: { kind: "group" } });
     window.__harness.emit("campaign-changed", { paths: [] });
   });
-  const chip = page.locator(".side-head .table-chip");
+  const chip = page.locator(".side > .table-chip");
   await expect(chip).toBeVisible();
   await expect(chip).toHaveText("Mesa · jogador");
   // Read-only: no settings, and the table's window never opens from it.
@@ -76,7 +76,7 @@ test("the player's chip says what they can do and lists the notes granted to the
 test("a player with nothing granted is told so", async ({ app, page }) => {
   await furnish(app, "?vault=empty&table=player&side=server&role=reader");
   await page.evaluate(whole);
-  await page.locator(".side-head .table-chip").click();
+  await page.locator(".side > .table-chip").click();
   await expect(page.locator(".table-chip-pop")).toContainText("Nenhuma nota foi entregue a você");
   await expect(page.locator(".table-chip-link")).toHaveCount(0);
 });
@@ -117,7 +117,7 @@ test("the owner has a badge on every table's row, and each opens that table's wi
 
 test("the chip follows the active note's table; with none to say, \"Mesas (N)\" lists them", async ({ app, page }) => {
   await furnishMany(app, "?vault=empty&table=owner", ["Ruínas", "Torre"]);
-  const chip = page.locator(".side-head .table-chip");
+  const chip = page.locator(".side > .table-chip");
   await expect(chip).toHaveText("Mesas (2)");
   await page.locator(".side-head").screenshot({ path: shot("70-chip-mesas-lista-fechada") });
   await chip.click();
@@ -143,7 +143,7 @@ test("the chip follows the active note's table; with none to say, \"Mesas (N)\" 
 
 test("with the root a table and another below, the nearest table up the note's path wins", async ({ app, page }) => {
   await furnishMany(app, "?vault=empty&table=owner", ["", "Ruínas"]);
-  const chip = page.locator(".side-head .table-chip");
+  const chip = page.locator(".side > .table-chip");
   await expect(chip).toHaveText("Mesa: pasta-vazia");
   await app.quickOpen("Altar");
   await expect(chip).toHaveText("Mesa: Ruínas");
@@ -170,7 +170,7 @@ test("a player's badge opens that table's popover, with the notes granted in it 
   await page.keyboard.press("Escape");
   await expect(pop).toHaveCount(0);
   // The header: no note yet, so the list; each entry its popover.
-  const chip = page.locator(".side-head .table-chip");
+  const chip = page.locator(".side > .table-chip");
   await expect(chip).toHaveText("Mesas (2)");
   await chip.click();
   await page.locator(".table-chip-pop").getByRole("button", { name: /Torre/ }).click();
@@ -193,7 +193,7 @@ test("a co-game-master's chip and badge say co-game master, and the popover tell
   await expect(badge(page, "Ruínas")).toHaveAttribute("aria-label", "Mesa · co-mestre “Ruínas”: o que você pode fazer");
   await expect(badge(page, "Torre")).toHaveAttribute("aria-label", "Mesa · jogador “Torre”: o que você pode fazer");
   await app.quickOpen("Cripta");
-  const chip = page.locator(".side-head .table-chip");
+  const chip = page.locator(".side > .table-chip");
   await expect(chip).toHaveText("Mesa · co-mestre");
   await expect(chip).toHaveAttribute("aria-label", "Mesa · co-mestre: o que você pode fazer em “Ruínas”");
   await chip.click();

@@ -208,7 +208,10 @@ export function installTableChip(): void {
       else manyPop(chip);
     } else activate(ctx.root, chip);
   });
-  ui.open.after(chip);
+  // Its own row under the folder's name, not beside it (the maintainer,
+  // 2026-11-23: beside it, on a Mac beside the window's buttons, the name read
+  // "Mes…" and the table's name was cut too).
+  (ui.open.closest(".side-head") ?? ui.open).after(chip);
   addEventListener("verso:campaign-status", paint);
   addEventListener("verso:folder-shown", paint);
   document.addEventListener("verso:nav", paint);

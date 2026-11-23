@@ -91,6 +91,8 @@
 .table-chip[data-viewer="player"] { color: var(--ink-2); }
 .table-chip .icon { width: 12px; height: 12px; }
 .table-chip { max-width: 11rem; min-width: 0; }
+/* Under the folder's name, a row of its own: the table's name whole. */
+.side > .table-chip { align-self: flex-start; max-width: calc(100% - 2.1rem); margin: .1rem 1rem .35rem 1.1rem; }
 .table-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .campaign-mark.table-badge { gap: .2rem; padding: 0 .4rem; border: 1px solid var(--hair); border-radius: 999px; background: var(--paper); color: var(--brass-ink); font: inherit; font-size: .68rem; font-weight: 600; line-height: 1.5; cursor: pointer; }
 .campaign-mark.table-badge:hover, .campaign-mark.table-badge:focus-visible { background: var(--paper-3); color: var(--ink); }
