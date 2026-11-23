@@ -821,6 +821,9 @@ pub(crate) async fn command(
         c if crate::table_doors::is_command(c) => {
             crate::table_doors::command(server, who, client, c, args).await // ADR 0121 T8
         }
+        c if crate::table_doors_seen::is_command(c) => {
+            crate::table_doors_seen::command(server, who, client, c, args).await // doors for players, 2026-11-22
+        }
         c if crate::table_pause::is_command(c) => {
             crate::table_pause::command(server, who, client, c, args).await // ADR 0121 T10
         }

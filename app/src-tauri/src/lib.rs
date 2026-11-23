@@ -863,6 +863,8 @@ macro_rules! commands_for {
                 table_play::table_initiative_edit,
                 table_play::table_doors,
                 table_play::table_doors_edit,
+                table_play::table_doors_seen,
+                table_play::table_door_turn,
                 table_play::table_pauses,
                 table_play::table_pause_set,
                 table_play::table_here,

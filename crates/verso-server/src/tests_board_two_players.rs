@@ -36,7 +36,7 @@ const NEVER: &[&str] = &[
 /// The scene of `tests_board_vision` made dark, `t-ana` (Livre.md, Ana's
 /// and Bia's sheet) with a torch, `t-bia` (Aberta.md: nobody's to move)
 /// two cells off with darkvision.
-fn board() -> Vec<Value> {
+pub(crate) fn board() -> Vec<Value> {
     let mut all = nodes(&json!({}));
     for n in &mut all {
         if n["id"] == "s" {
@@ -114,7 +114,7 @@ async fn staged_alone() -> Mesa {
     m
 }
 
-async fn staged_dark() -> (Mesa, Doc) {
+pub(crate) async fn staged_dark() -> (Mesa, Doc) {
     let mut m = staged_alone().await;
     let gm = gm_draws(&mut m).await;
     (m, gm)
@@ -194,8 +194,14 @@ fn a_wall_the_game_master_makes_a_door_and_opens_lets_their_sight_through() {
         );
         // Her darkvision past the door (the live report of 2026-11-22): the
         // unlit corridor within its reach, never beyond it.
-        assert!(bia.element("corredor").is_some(), "the unlit corridor, within her darkvision");
-        assert!(bia.element("zqlonge").is_none(), "unlit, past her darkvision");
+        assert!(
+            bia.element("corredor").is_some(),
+            "the unlit corridor, within her darkvision"
+        );
+        assert!(
+            bia.element("zqlonge").is_none(),
+            "unlit, past her darkvision"
+        );
     });
 }
 

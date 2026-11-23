@@ -12,9 +12,9 @@
 use super::*;
 use verso_contract::{
     DoorsChange, FogCleared, FogMap, FogTile, FogTileAt, FogTilesState, FogUpload,
-    InitiativeChange, SightDrag, TableDashboard, TableDoors, TableInitiative, TableLens,
-    TablePauses, TablePins, TableRecap, TableSession, TableShowResult, TableSight, TableSummoned,
-    TableWhere,
+    InitiativeChange, SightDrag, TableDashboard, TableDoors, TableDoorsSeen, TableInitiative,
+    TableLens, TablePauses, TablePins, TableRecap, TableSession, TableShowResult, TableSight,
+    TableSummoned, TableWhere,
 };
 
 fn no_table() -> ContractError {
@@ -138,6 +138,32 @@ pub fn table_doors_edit(
     change: DoorsChange,
 ) -> Result<TableDoors, ContractError> {
     let _ = (table, board, change);
+    Err(no_table())
+}
+
+/// The doors of a board a player sees now, where their icons go, open or
+/// shut, locked or not (decided 2026-11-22): kept on the server.
+#[tauri::command]
+#[specta::specta]
+pub fn table_doors_seen(
+    table: Option<String>,
+    board: String,
+) -> Result<TableDoorsSeen, ContractError> {
+    let _ = (table, board);
+    Err(no_table())
+}
+
+/// Open a shut door or shut an open one that the asker sees and that is
+/// not locked (decided 2026-11-22).
+#[tauri::command]
+#[specta::specta]
+pub fn table_door_turn(
+    table: Option<String>,
+    board: String,
+    scene: String,
+    wall: String,
+) -> Result<TableDoorsSeen, ContractError> {
+    let _ = (table, board, scene, wall);
     Err(no_table())
 }
 

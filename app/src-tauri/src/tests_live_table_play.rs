@@ -70,7 +70,10 @@ fn args_of(cmd: &str) -> Value {
         "table_initiative_edit" => {
             json!({ "table": null, "change": { "kind": "add", "note": null, "board": BOARD, "token": "t-ana" } })
         }
-        "table_doors" | "table_pauses" => json!({ "table": null, "board": BOARD }),
+        "table_doors" | "table_pauses" | "table_doors_seen" => {
+            json!({ "table": null, "board": BOARD })
+        }
+        "table_door_turn" => json!({ "table": null, "board": BOARD, "scene": "s", "wall": "d1" }),
         "table_doors_edit" => json!({ "table": null, "board": BOARD,
             "change": { "kind": "set", "scene": "s", "wall": "d1", "open": true, "locked": false } }),
         "table_pause_set" => with(json!({ "paused": true })),
@@ -101,6 +104,8 @@ fn every_play_command_of_a_table_is_forwarded_and_allowed() {
     for want in [
         "table_doors",
         "table_doors_edit",
+        "table_doors_seen",
+        "table_door_turn",
         "table_pauses",
         "table_pause_set",
         "table_here",

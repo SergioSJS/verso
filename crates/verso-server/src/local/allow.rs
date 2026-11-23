@@ -342,6 +342,9 @@ pub const REFUSED: &[&str] = &[
     // The doors of a table's scenes as played: the game master's alone (ADR 0121 T8).
     "table_doors",
     "table_doors_edit",
+    // The doors a player sees and turns (decided 2026-11-22).
+    "table_doors_seen",
+    "table_door_turn",
     // Pausing a scene: the game master's alone (ADR 0121 T10); reading the
     // pause is every viewer's, a phone's too.
     "table_pause_set",

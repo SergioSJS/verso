@@ -960,6 +960,16 @@ export const commands = {
 	/**  Change a door's play state: set, forget, reset (the game master's). */
 	tableDoorsEdit: (table: string | null, board: string, change: DoorsChange) => typedError<TableDoors, ContractError>(__TAURI_INVOKE("table_doors_edit", { table, board, change })),
 	/**
+	 *  The doors of a board a player sees now, where their icons go, open or
+	 *  shut, locked or not (decided 2026-11-22): kept on the server.
+	 */
+	tableDoorsSeen: (table: string | null, board: string) => typedError<TableDoorsSeen, ContractError>(__TAURI_INVOKE("table_doors_seen", { table, board })),
+	/**
+	 *  Open a shut door or shut an open one that the asker sees and that is
+	 *  not locked (decided 2026-11-22).
+	 */
+	tableDoorTurn: (table: string | null, board: string, scene: string, wall: string) => typedError<TableDoorsSeen, ContractError>(__TAURI_INVOKE("table_door_turn", { table, board, scene, wall })),
+	/**
 	 *  The paused scenes of a board of a table (ADR 0121 item 20, T10): every
 	 *  viewer's to read, kept on the server.
 	 */
@@ -2923,6 +2933,22 @@ export type DiceTermRoll = {
 export type DoorPlay = {
 	scene: string,
 	wall: string,
+	open: boolean,
+	locked: boolean,
+};
+
+/**
+ *  A door as a player is told of it (decided by the maintainer 2026-11-22:
+ *  players see the door icons and open or shut an unlocked door with a
+ *  click): where its icon goes on the board (its wall's middle), whether it
+ *  is open and whether it is locked. Only the doors she sees now, never a
+ *  secret one, never a wall.
+ */
+export type DoorSeen = {
+	scene: string,
+	wall: string,
+	x: number | null,
+	y: number | null,
 	open: boolean,
 	locked: boolean,
 };
@@ -5642,6 +5668,16 @@ export type TableDoorsChanged = {
 	table: string,
 	board: string,
 	change: DoorsChange,
+};
+
+/**
+ *  What `table_doors_seen` and `table_door_turn` answer: the doors of the
+ *  board the asker sees now.
+ */
+export type TableDoorsSeen = {
+	table: string,
+	board: string,
+	doors: DoorSeen[],
 };
 
 /**

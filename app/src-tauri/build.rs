@@ -199,6 +199,8 @@ fn main() {
         "table_initiative_edit",
         "table_doors",
         "table_doors_edit",
+        "table_doors_seen",
+        "table_door_turn",
         "table_pauses",
         "table_pause_set",
         "table_here",

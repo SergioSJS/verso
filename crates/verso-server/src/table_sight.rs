@@ -130,7 +130,7 @@ fn guard<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// The latest entry of each id of a room, read.
-fn latest(entries: &Entries) -> Vec<(String, Arc<Value>, String)> {
+pub(crate) fn latest(entries: &Entries) -> Vec<(String, Arc<Value>, String)> {
     // The room's rule: the higher version, on a tie the lower nonce, then
     // the lesser text (`collab_board::elements`).
     let mut best: BTreeMap<&str, ((i64, i64), &str)> = BTreeMap::new();

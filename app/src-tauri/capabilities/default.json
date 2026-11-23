@@ -207,6 +207,8 @@
     "allow-table-initiative-edit",
     "allow-table-doors",
     "allow-table-doors-edit",
+    "allow-table-doors-seen",
+    "allow-table-door-turn",
     "allow-table-pauses",
     "allow-table-pause-set",
     "allow-table-here",

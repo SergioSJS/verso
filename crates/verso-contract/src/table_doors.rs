@@ -60,3 +60,27 @@ pub struct TableDoorsChanged {
     pub board: String,
     pub change: DoorsChange,
 }
+
+/// A door as a player is told of it (decided by the maintainer 2026-11-22:
+/// players see the door icons and open or shut an unlocked door with a
+/// click): where its icon goes on the board (its wall's middle), whether it
+/// is open and whether it is locked. Only the doors she sees now, never a
+/// secret one, never a wall.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct DoorSeen {
+    pub scene: String,
+    pub wall: String,
+    pub x: f64,
+    pub y: f64,
+    pub open: bool,
+    pub locked: bool,
+}
+
+/// What `table_doors_seen` and `table_door_turn` answer: the doors of the
+/// board the asker sees now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct TableDoorsSeen {
+    pub table: String,
+    pub board: String,
+    pub doors: Vec<DoorSeen>,
+}

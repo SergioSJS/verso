@@ -83,7 +83,11 @@ pub(crate) fn board_of(server: &Server, place: &At, given: &str) -> Result<Strin
 /// The board's entries now: its room's — over its file while no window of
 /// the whole board drew it in (`collab::board_entries_now`) —, else its
 /// file's.
-fn entries_now(server: &Server, place: &At, board: &str) -> Result<Entries, ContractError> {
+pub(crate) fn entries_now(
+    server: &Server,
+    place: &At,
+    board: &str,
+) -> Result<Entries, ContractError> {
     if let Some(e) = crate::collab::board_entries_now(server, &place.key, board) {
         return Ok(e);
     }

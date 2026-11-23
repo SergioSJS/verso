@@ -70,7 +70,9 @@ pub use table::{
     TablePlayed, TableRemoved, TableRoster, TableTime,
 };
 mod table_doors;
-pub use table_doors::{DoorPlay, DoorsChange, TableDoors, TableDoorsChanged};
+pub use table_doors::{
+    DoorPlay, DoorSeen, DoorsChange, TableDoors, TableDoorsChanged, TableDoorsSeen,
+};
 mod table_pause;
 pub use table_pause::{TablePauseChanged, TablePauses};
 mod table_where;
