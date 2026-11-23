@@ -612,3 +612,64 @@ fn her_memory_goes_when_the_map_card_is_resized_inside_its_group() {
         assert_eq!(kept.as_deref(), Some("800x400@0,0,400x400"));
     });
 }
+
+/// The real-Mac review of 2026-11-23: the game master walked a goblin into
+/// what a player sees, and she was not shown it until she reloaded or moved
+/// her own token. His token moved into her sight comes to her as it lands,
+/// by day and in a dark scene's light.
+#[test]
+fn a_token_he_moves_into_her_sight_comes_to_her_as_it_lands() {
+    for dark in [false, true] {
+        crate::tests::block_on(async {
+            let (mut m, gm) = staged(json!({})).await;
+            let orc = |x: i64, y: i64| {
+                let mut n = nodes(&json!({}))
+                    .into_iter()
+                    .find(|n| n["id"] == "t-orc")
+                    .expect("the orc");
+                n["x"] = json!(x);
+                n["y"] = json!(y);
+                n
+            };
+            if dark {
+                // Dark, a lamp over her room: what is in it is lit.
+                let mut s = scene(&json!({}));
+                s["verso"]["scene"]["light"] = json!("dark");
+                s["verso"]["scene"]["lights"] =
+                    json!([{ "id": "l1", "x": 200, "y": 200, "bright": 200, "dim": 400 }]);
+                let u = crate::collab_board::tests::put(&gm, "s", 2, 90, &element(&s, "a0"));
+                let (sent, _) = send(&mut m.owner, &u, &[]).await;
+                assert!(sent.get("ok").is_some(), "{sent}");
+            }
+            let (_, ana, _) = join(&mut m.ana, SHUT).await;
+            ana.take(&hear(&mut m.ana, 300, SHUT).await);
+            assert!(ana.element("t-orc").is_none(), "behind the wall");
+            // He walks it into her room.
+            let u = crate::collab_board::tests::put(
+                &gm,
+                "t-orc",
+                2,
+                91,
+                &element(&orc(200, 300), "a5"),
+            );
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+            let heard = hear(&mut m.ana, 800, &[]).await;
+            let shown = if heard.iter().any(|e| e["event"] == "collab-closed") {
+                let (_, again, _) = join(&mut m.ana, &[]).await;
+                again
+                    .element("t-orc")
+                    .map(|e| (e["x"].clone(), e["y"].clone()))
+            } else {
+                ana.take(&heard);
+                ana.element("t-orc")
+                    .map(|e| (e["x"].clone(), e["y"].clone()))
+            };
+            assert_eq!(
+                shown,
+                Some((json!(200), json!(300))),
+                "dark {dark}: in her sight, where it stands: {heard:?}"
+            );
+        });
+    }
+}
