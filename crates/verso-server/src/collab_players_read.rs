@@ -270,9 +270,63 @@ pub(super) fn reader_view(
             texts.insert(t, shown);
         }
     }
+    // And of each of the file's text cards: her window draws them from the
+    // board it is served while no window drew the file into the room
+    // ([`reader_base`]).
+    for t in file_texts(base) {
+        if let std::collections::hash_map::Entry::Vacant(at) = texts.entry(t) {
+            let shown = crate::campaign_serve::reader_card_text(ws, veil, path, at.key());
+            at.insert(shown);
+        }
+    }
     let base = reader_file(ws, veil, path, base);
     let rev = reader_rev(ws, veil, path, file);
     ReaderView { texts, base, rev }
+}
+
+/// The words of each text card of the board file `text`.
+fn file_texts(text: &str) -> Vec<String> {
+    let Ok(v) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    v["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|n| n["type"] == "text")
+        .filter_map(|n| n["text"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The board a reader's window draws of the file while no window of the
+/// whole board drew it into the room (it draws the room's elements once
+/// one did): `shaped`, the file as she is shown it with her eyes
+/// (`fog::disk_classes`: her sight, her torch's glow, the darkness level,
+/// what lies out of her sight gone), each open text card's words as the
+/// file serves a reader (`text`: `campaign_serve::reader_card_text`, its
+/// secret blocks out, ADR 0087 item 5). Served the file as `read_text`
+/// serves her instead (`reader_file`), cut with no eyes, a dark scene with
+/// vision was all covered and lit by nothing: her board all black (the
+/// real-phone test of 2026-11-22).
+pub(super) fn reader_base(shaped: &Value, text: &mut dyn FnMut(&str) -> String) -> String {
+    let mut v = shaped.clone();
+    for n in v["nodes"].as_array_mut().into_iter().flatten() {
+        let locked = n.pointer("/verso/locked") == Some(&Value::Bool(true));
+        if locked {
+            // A locked card as `read_text` serves her one: its words alone.
+            if let Some(o) = n.as_object_mut() {
+                o.remove("verso");
+            }
+            continue;
+        }
+        if n["type"] != "text" {
+            continue;
+        }
+        if let Some(t) = n["text"].as_str().map(str::to_owned) {
+            n["text"] = Value::String(text(&t));
+        }
+    }
+    v.to_string()
 }
 
 /// What a read-only shadow last showed of each element: its substance (the

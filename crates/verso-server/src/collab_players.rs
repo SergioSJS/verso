@@ -53,7 +53,6 @@ use serde_json::{Value, json};
 use verso_contract::{CollabJoin, CollabKind, ContractError};
 use verso_service::lock;
 use yrs::types::ToJson;
-use yrs::updates::decoder::Decode;
 use yrs::{Any, Doc, Map, ReadTxn, StateVector, Transact};
 
 use super::{Kind, Room, b64, event, refused, state};
@@ -73,6 +72,8 @@ mod quiet;
 mod read;
 #[path = "collab_players_rewrite.rs"]
 pub(crate) mod rewrite;
+#[path = "collab_players_canvas.rs"]
+mod shadow_canvas;
 #[path = "collab_players_facts.rs"]
 mod shadow_facts;
 use fog::{disk_classes, file_names_in};
@@ -82,6 +83,7 @@ pub use read::READS_ONLY;
 #[cfg(test)]
 pub use read::held;
 use read::{Versions, read_cards, reader_may, reader_rev, reader_view, renumber};
+pub(super) use shadow_canvas::{canvas, whole_edits};
 use shadow_facts::{saved_for, told_facts};
 use std::time::Duration;
 
@@ -517,7 +519,8 @@ fn make(
         None => Some(crate::campaign_text::locked_card(&lang)),
     };
     let own = |n: &str| veil.as_deref().is_some_and(|v| v.moves_token(n));
-    let seen_of = fog::vision_entries(&entries, facts.contains_key("seeded"), &base);
+    let seeded = facts.contains_key("seeded");
+    let seen_of = fog::vision_entries(&entries, seeded, &base);
     let eyes = fog::eyes_of(
         server,
         (&r.key, &r.path),
@@ -525,7 +528,9 @@ fn make(
         veil.as_deref(),
         account,
     );
-    let mut sight = board_sight::see_seen(&entries, &lock, &own, &eyes);
+    let judged = fog::judged_over(&entries, seeded, &base);
+    let mut sight = board_sight::see_seen(&judged, &lock, &own, &eyes);
+    fog::room_own(&mut sight, &entries, seeded);
     let mut versions = Versions::default();
     if let Some(rv) = &reads {
         read_cards(&mut sight, &mut |t| {
@@ -558,8 +563,15 @@ fn make(
         );
     }
     rooted_at(scope, &mut sight);
+    // The board her window draws of the file: while no window drew it into
+    // the room, the file with her eyes (`read::reader_base`).
     let (rev, told_base) = match reads {
-        Some(rv) => (rv.rev, rv.base),
+        Some(rv) if seeded => (rv.rev, rv.base),
+        Some(rv) => {
+            let texts = rv.texts;
+            let words = |t: &str| texts.get(t).cloned().unwrap_or_default();
+            (rv.rev, read::reader_base(&shaped, &mut |t| words(t)))
+        }
         None => (board_sight::revision_of(&shown), shaped.to_string()),
     };
     let mut told = told_facts(&facts);
@@ -773,8 +785,10 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
         _ => String::new(),
     };
     // The scenes with vision (ADR 0121 T12): each account's sight of them.
-    let seen_of = fog::vision_entries(&entries, facts.contains_key("seeded"), &base);
+    let seeded = facts.contains_key("seeded");
+    let seen_of = fog::vision_entries(&entries, seeded, &base);
     let vision = crate::table_sight::Vision::of(server, &r.key, &r.path, &seen_of, veil.as_deref());
+    let judged = fog::judged_over(&entries, seeded, &base);
     let sights = server.service.with_key(&r.key, |ws| {
         let mut out = Vec::new();
         for s in &accounts {
@@ -788,17 +802,39 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             let locks = Locks::of(ws, v.as_deref(), &s.lang).within(s.scope.as_ref());
             let own = |n: &str| v.as_deref().is_some_and(|v| v.moves_token(n));
             let eyes = fog::eyes_with(server, vision.as_ref(), v.as_deref(), &s.account);
-            let mut sight = board_sight::see_seen(&entries, &|f| locks.text(f), &own, &eyes);
+            let mut sight = board_sight::see_seen(&judged, &|f| locks.text(f), &own, &eyes);
+            fog::room_own(&mut sight, &entries, seeded);
             rooted_at(s.scope.as_ref(), &mut sight);
-            let disk = fresh.then(|| disk_classes(&base, &|f| locks.text(f), &own, &eyes));
+            // While no window drew the file into the room her window draws
+            // it from the board it is served, made again with her eyes now.
+            let disk =
+                (fresh || !seeded).then(|| disk_classes(&base, &|f| locks.text(f), &own, &eyes));
             drop(locks);
+            let mut card = |t: &str| match v.as_deref() {
+                Some(v) => crate::campaign_serve::reader_card_text(ws, v, &r.path, t),
+                None => t.to_owned(),
+            };
+            let told_base = match &disk {
+                Some((shaped, _)) if !seeded => Some(match &s.scope {
+                    _ if s.read_only => read::reader_base(shaped, &mut card),
+                    Some(scope) => {
+                        let mut shaped = shaped.clone();
+                        share_board::canvas_out(
+                            scope,
+                            &mut shaped,
+                            &crate::campaign_text::locked_card(&s.lang),
+                        );
+                        shaped.to_string()
+                    }
+                    None => shaped.to_string(),
+                }),
+                _ => None,
+            };
             // One who only reads: the text cards as the file serves them.
-            if let (true, Some(v)) = (s.read_only, v.as_deref()) {
-                read_cards(&mut sight, &mut |t| {
-                    crate::campaign_serve::reader_card_text(ws, v, &r.path, t)
-                });
+            if s.read_only {
+                read_cards(&mut sight, &mut card);
             }
-            out.push((s.at.clone(), sight, disk));
+            out.push((s.at.clone(), sight, (disk, told_base)));
         }
         Ok(out)
     });
@@ -809,9 +845,9 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
     // The windows of a share, at no table when they joined, of a folder that
     // holds a table now: told so, for they join again as players.
     let mut made: Vec<String> = Vec::new();
-    let judged: HashSet<&String> = sights.iter().map(|(a, _, _)| a).collect();
+    let judged_now: HashSet<&String> = sights.iter().map(|(a, _, _)| a).collect();
     for s in &accounts {
-        if !judged.contains(&s.at)
+        if !judged_now.contains(&s.at)
             && let Some(sh) = r.readers.players.by.remove(&s.at)
         {
             if veil.is_some() && !s.veiled {
@@ -822,7 +858,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
         }
     }
     let waiting = r.board.waiting(&r.doc);
-    for (account, mut sight, disk) in sights {
+    for (account, mut sight, (disk, told_base)) in sights {
         let Some(sh) = r.readers.players.by.get_mut(&account) else {
             continue;
         };
@@ -847,6 +883,17 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             r.readers.players.by.remove(&account);
             continue;
         }
+        // The board her window draws of the file changed (her sight moved
+        // with her token, a door opened): one who only sees is told it, and
+        // draws it again in place (`boardRoom.ts`); a window that edits
+        // drew it into its shadow, and joins again to draw it anew.
+        let rebased = told_base
+            .filter(|b| !matches!(sh.told.1.get("base"), Some(Any::String(t)) if t.as_ref() == b));
+        if rebased.is_some() && !sh.read_only {
+            closed.extend(sh.clients.iter().cloned());
+            r.readers.players.by.remove(&account);
+            continue;
+        }
         if let Some((_, d)) = disk {
             sh.disk = d;
         }
@@ -863,6 +910,7 @@ fn refresh_as(server: &Server, r: &mut Room, fresh: bool, readers: bool) {
             .collect();
         facts_put
             .extend(saved_for(waiting, &sh.now.1, &sh.told.1).map(|v| ("saved".to_owned(), v)));
+        facts_put.extend(rebased.map(|b| ("base".to_owned(), Any::String(b.into()))));
         let was = sh.told.1.get(shadow_facts::MINE);
         facts_put.extend(shadow_facts::mine_told(
             &entries,
@@ -1170,6 +1218,12 @@ pub(super) fn update(
     let room_now = fog::judged_room(&room_held.0, !unseeded, base, &puts);
     let room_now: &Entries = &room_now;
     if reads && !reader_may(seeding, (&puts, &dels), &facts_put, room_now) {
+        let what: Vec<&str> = puts.iter().filter_map(|(k, _)| key_id(k)).collect();
+        crate::log::warn(&format!(
+            "board room {}: an edit from account {account} refused: one who only sees the board put {what:?}, took {} away",
+            r.path,
+            dels.len()
+        ));
         return Err(refused(READS_ONLY));
     }
     // What the room is given of it: the share's paths joined to the share's
@@ -1331,148 +1385,4 @@ pub(super) fn update(
     // The other shadows hear it as they see it.
     sync(server, r);
     Ok(true)
-}
-
-/// Whether the window `client` may type in the folder: its role and its
-/// credential write.
-fn types(server: &Server, client: &str) -> bool {
-    let table = lock(&server.clients);
-    table.get(client).is_some_and(|c| {
-        let a = crate::access::asker_of(c);
-        a.cap == crate::access::Cap::Write && a.role.is_some_and(|r| r.writes())
-    })
-}
-
-/// The count of the edits of the windows that wrote into the room itself —
-/// the ones that see the whole board — as `collab_board::edits` counts them.
-pub(super) fn whole_edits(doc: &Doc, writers: &crate::writers::Writers) -> String {
-    let own: HashSet<String> = writers
-        .keys()
-        .map(|c| format!("edit:{}", c.get()))
-        .collect();
-    let Some((_, facts)) = read_doc(doc) else {
-        return String::new();
-    };
-    facts
-        .iter()
-        .filter(|(k, _)| own.contains(*k))
-        .map(|(k, v)| format!("{k}={v};"))
-        .collect()
-}
-
-/// The file a window in a shadow made of it, at the state `at`, kept for
-/// the room to write: laid over the file as it is on disk, and only when
-/// no window that sees the whole board is in the room to make it itself.
-pub(super) fn canvas(
-    server: &Server,
-    r: &mut Room,
-    client: &str,
-    at: &[u8],
-    json: &str,
-) -> Result<(), ContractError> {
-    let Some(account) = r.readers.players.account_of(client) else {
-        return Err(refused("join the board first"));
-    };
-    // One that only sees it makes its file of its tokens' places and the
-    // annotations the room took (ADR 0121 T2, T10, T10c): on the disk's.
-    let reads_only = r.readers.players.reads_only(client);
-    // A window that sees the whole board and may type makes the file of it
-    // itself. One that only reads (a phone as a reader) never will.
-    if r.clients
-        .iter()
-        .any(|c| !r.readers.players.holds(c) && types(server, c))
-    {
-        return Ok(());
-    }
-    // The room holds edits of the whole board's windows that the file lacks
-    // (one left before its file was kept): laid over the disk's, theirs would
-    // be lost. The players' stay in the room, and the file is written when a
-    // window that sees the whole board makes it.
-    if whole_edits(&r.doc, &r.writers) != r.board.whole_saved {
-        crate::log::warn(&format!(
-            "board room {}: a file made by account {account} waits: the room holds edits of a window that sees the whole board that the file lacks",
-            r.path
-        ));
-        return Ok(());
-    }
-    super::readable_vector(at)?;
-    let at =
-        super::caught(|| StateVector::decode_v1(at))?.map_err(|_| refused("not a state vector"))?;
-    let Some(sh) = r.readers.players.by.get(&account) else {
-        return Ok(());
-    };
-    let account = sh.account.clone();
-    let (veiled, lang) = (sh.veiled, sh.lang.clone());
-    if sh.doc.transact().state_vector() != at {
-        return Ok(());
-    }
-    if json.len() > crate::collab_board::CANVAS_MOST {
-        return Err(refused("a board's file of 16 MB at most"));
-    }
-    let Ok(mut theirs) = serde_json::from_str::<Value>(json) else {
-        return Ok(());
-    };
-    let scope = sh.scope.clone();
-    if let Some(sc) = &scope {
-        share_board::canvas_in(sc, &mut theirs)?;
-    }
-    let disk = super::read(server, &r.key, &r.path)?;
-    if disk.revision != r.revision {
-        crate::log::warn(&format!(
-            "board room {}: a file made by account {account} waits: the file changed on disk since the room read it",
-            r.path
-        ));
-        return Ok(());
-    }
-    if serde_json::from_str::<Value>(&disk.text).is_err() {
-        return Ok(());
-    }
-    let Ok(veil) = veil_for(server, &r.key, &account, veiled) else {
-        return Ok(());
-    };
-    let judge = if veiled && scope.is_none() {
-        board_sight::player_reads(&disk.text)
-            .and_then(|d| moves::file_judge(server, (client, &account, &r.path), veil.as_ref(), &d))
-    } else {
-        None
-    };
-    let room_now = read_doc(&r.doc).map(|h| h.0).unwrap_or_default();
-    if reads_only {
-        // Only a table player who only sees: the tokens' places, judged,
-        // and the annotations as the room took them (T10c).
-        let (Some(j), Some(d)) = (&judge, board_sight::player_reads(&disk.text)) else {
-            return Err(refused(READS_ONLY));
-        };
-        let file = j.run_file(&room_now, |m| crate::board_moves::lay_moves(&d, &theirs, m));
-        if file != d {
-            r.board.keep_now(&r.doc, file.to_string())?;
-        }
-        return Ok(());
-    }
-    let laid = server.service.with_key(&r.key, |ws| {
-        let locks = Locks::of(ws, veil.as_deref(), &lang).within(scope.as_ref());
-        let lay = |m: Option<&crate::board_moves::FileMoves<'_>>| {
-            board_sight::player_reads(&disk.text).and_then(|d| {
-                board_sight::lay_over_with(&d, &theirs, &|f| locks.text(f), &|f| locks.sees(f), m)
-            })
-        };
-        Ok(match &judge {
-            Some(j) => j.run_file(&room_now, |m| lay(Some(m))),
-            None => lay(None),
-        })
-    })?;
-    match laid {
-        Some(file) => r.board.keep_now(&r.doc, file.to_string()),
-        None => {
-            crate::log::warn(&format!(
-                "board room {}: a file made by account {account} was not taken: it changes what an element is to them",
-                r.path
-            ));
-            // Said to the window, which shows it as a refusal of the room
-            // (`boardRoom.ts`): never a save that did not happen in silence.
-            Err(refused(
-                "the file of this board could not be made from your window: an element of it is not yours to change",
-            ))
-        }
-    }
 }

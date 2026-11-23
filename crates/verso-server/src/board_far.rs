@@ -137,7 +137,7 @@ pub fn end_of(
     // every reach into the other board's: busy, no end is found.
     let room = match server.rooms.get(key, &there) {
         Some(r) => match tried(&r) {
-            Some(held) => crate::collab::restore::entries_of_room(&held),
+            Some(held) => crate::collab::restore::entries_now_of_room(&held),
             None => return End::Unseen,
         },
         None => None,
@@ -271,8 +271,10 @@ fn into_room(server: &Server, r: &mut Room, (id, element): (&str, &Value), card:
         return false;
     };
     // A card of its id there already (a board made as a copy of this one):
-    // never written over (I2); the token stays.
-    if alive(&entries, id) {
+    // never written over (I2); the token stays. The board as it is now: a
+    // room no window of the whole board drew in holds none of its file.
+    let now = crate::collab::restore::entries_now_of_room(r).unwrap_or_default();
+    if alive(&entries, id) || alive(&now, id) {
         return false;
     }
     let top = entries
@@ -472,7 +474,7 @@ fn holds(server: &Server, key: &str, path: &str, id: &str) -> Option<bool> {
     match server.rooms.get(key, path) {
         Some(room) => {
             let r = room.try_lock().ok()?;
-            let (entries, _) = super::super::read_doc(&r.doc)?;
+            let entries = crate::collab::restore::entries_now_of_room(&r)?;
             Some(alive(&entries, id))
         }
         None => file_holds(server, key, path, id),

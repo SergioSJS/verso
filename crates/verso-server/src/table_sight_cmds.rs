@@ -80,9 +80,11 @@ pub(crate) fn board_of(server: &Server, place: &At, given: &str) -> Result<Strin
     Ok(full)
 }
 
-/// The board's entries now: its room's, else its file's.
+/// The board's entries now: its room's — over its file while no window of
+/// the whole board drew it in (`collab::board_entries_now`) —, else its
+/// file's.
 fn entries_now(server: &Server, place: &At, board: &str) -> Result<Entries, ContractError> {
-    if let Some(e) = crate::collab::board_entries(server, &place.key, board) {
+    if let Some(e) = crate::collab::board_entries_now(server, &place.key, board) {
         return Ok(e);
     }
     let path = board.to_owned();
@@ -241,7 +243,7 @@ fn drag(
     }
     // The room only (its scenes from its file while no window of the
     // whole board drew it in): a drag of a board with no room is no drag.
-    let Some(entries) = crate::collab::board_entries(server, &place.key, &board) else {
+    let Some(entries) = crate::collab::board_entries_now(server, &place.key, &board) else {
         return no();
     };
     let Some(el) = crate::board_sight::latest_of(&entries, token) else {

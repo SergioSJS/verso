@@ -145,6 +145,16 @@ pub fn room_mark(server: &Server, key: &str, path: &str) -> Option<Vec<u8>> {
     Some(r.doc.transact().state_vector().encode_v1())
 }
 
+/// [`board_entries_now`] of a room already held; `None` when it is no
+/// board's.
+pub fn entries_now_of_room(r: &Room) -> Option<crate::board_sight::Entries> {
+    let (out, seeded, base) = raw_entries(r)?;
+    if seeded {
+        return Some(out);
+    }
+    Some(players::over_file(&out, &base).into_owned())
+}
+
 /// [`board_entries`] of a room already held; `None` when it is no board's.
 pub fn entries_of_room(r: &Room) -> Option<crate::board_sight::Entries> {
     let (out, seeded, base) = raw_entries(r)?;

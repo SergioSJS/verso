@@ -90,6 +90,31 @@ pub(crate) fn over_file<'a>(entries: &'a Entries, base: &str) -> Cow<'a, Entries
     Cow::Owned(all)
 }
 
+/// What a shadow's sight of a room is judged over: the room's own entries
+/// once a window of the whole board drew the file into it (`meta.seeded`);
+/// before that the board as it is now, the file under the room
+/// ([`over_file`]). Judged from the room alone, a room only players opened
+/// held no scene, no wall, no light: her token's move was served her out
+/// of any scene, another's token in the dark as in the open, and her eyes
+/// were none (the real-phone test of 2026-11-22, all black then all white).
+pub(super) fn judged_over<'a>(entries: &'a Entries, seeded: bool, base: &str) -> Cow<'a, Entries> {
+    if seeded {
+        return Cow::Borrowed(entries);
+    }
+    over_file(entries, base)
+}
+
+/// What a shadow of a room no window drew in is told, of a sight judged
+/// over the file ([`judged_over`]): the room's own entries alone. The
+/// file's are drawn by her window from the board it is served (`meta.base`,
+/// [`super::read::told_base`]), and a file's entry is no element a window
+/// can draw.
+pub(super) fn room_own(sight: &mut Sight, room: &Entries, seeded: bool) {
+    if !seeded {
+        sight.shown.retain(|k, _| room.contains_key(k));
+    }
+}
+
 /// The room a table player's edit is judged against (ADR 0121 T10): the
 /// room's own once a window of the whole board drew the file into it;
 /// before that, the file under the room ([`over_file`]) — read from the

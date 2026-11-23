@@ -496,6 +496,8 @@ mod tests_audience_review;
 #[cfg(test)]
 mod tests_audience_second;
 #[cfg(test)]
+mod tests_board_alone;
+#[cfg(test)]
 mod tests_board_annotations;
 #[cfg(test)]
 mod tests_board_annotations_free;
@@ -555,6 +557,8 @@ mod tests_board_targets;
 mod tests_board_teleport;
 #[cfg(test)]
 mod tests_board_tokens;
+#[cfg(test)]
+mod tests_board_two_players;
 #[cfg(test)]
 mod tests_board_undo;
 #[cfg(test)]
