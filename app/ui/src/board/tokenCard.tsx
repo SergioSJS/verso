@@ -56,9 +56,15 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
   // The bars the game master chose (absent: the note's first tracker); a
   // player is never served the choice, so hers is the first.
   const choice = barChoice(token);
-  const sheet = useMemo(() => (noteText ? noteBar(noteText, choice.main) : null), [noteText, choice.main]);
+  // A player at a table is shown the values of her own tokens' sheets only
+  // (the real-device test of 2026-11-22: another player's hit points were
+  // on her board); another's token, the coarse state it is served, as its
+  // panel shows (tokenPanel.tsx).
+  const othersSheet = (host.tokens?.atTable?.() ?? false) && host.tokens?.seat?.() === "player" && !(note !== null && (host.tokens?.movable?.(note) ?? false));
+  const read = othersSheet ? null : noteText;
+  const sheet = useMemo(() => (read ? noteBar(read, choice.main) : null), [read, choice.main]);
   // A further token's second bar would be the note's, not its own: none.
-  const bar2 = useMemo(() => (noteText && choice.second && !shared ? noteBar(noteText, choice.second) : null), [noteText, choice.second, shared]);
+  const bar2 = useMemo(() => (read && choice.second && !shared ? noteBar(read, choice.second) : null), [read, choice.second, shared]);
   const own = shared && sheet ? ownHp(token, sheet.max) : null;
   const master = host.tokens?.master() ?? false;
   const bar = useMemo(() => (!sheet || !shared ? sheet : master && own !== null ? { ...sheet, current: own } : null), [sheet, shared, master, own]);
