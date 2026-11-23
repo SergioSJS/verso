@@ -329,13 +329,8 @@ test.describe("the camera of the table", () => {
     for (const z of [1]) {
       await page.evaluate(([z]) => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: z } } }), [z]);
       await page.waitForTimeout(700);
-      const full = await page.evaluate(() => {
-        const slot = document.querySelector('.board-card-slot[data-card="foto"]');
-        const pic = slot?.querySelector(".pic-full");
-        const main = slot?.querySelector(".board-card-image > img:not(.pic-full)");
-        return { pic: pic ? getComputedStyle(pic).display !== "none" && pic.naturalWidth : null, main: main ? main.naturalWidth : null };
-      });
-      expect(full.pic === null ? full.main : full.pic, `board ${z * 100} %: the map drawn from its own pixels`).toBe(W);
+      // On the table's canvas (sceneMaps.ts, 2026-11-23): its full level.
+      await expect(page.getByTestId("board-scene-map"), `board ${z * 100} %: the map drawn from its own pixels`).toHaveAttribute("data-level", "0");
     }
   });
 });

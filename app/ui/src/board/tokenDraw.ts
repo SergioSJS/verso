@@ -1,0 +1,144 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The tokens drawn on the table's canvas (decided 2026-11-23: the table is
+// one picture from one camera). A token's face — its picture cut round, or
+// its initials; its ring; the game master's eye-slash on a hidden one; the
+// square box of a selected one — is drawn where the board has its element,
+// in the same frame and from the same numbers as the map, the grid, the
+// walls and the light. Its card stays on the board, unpainted, for what
+// reads it (a screen reader, its name, the tests); what it shows is told
+// here (`TokenFaces`), and the canvas draws it.
+
+import { createContext } from "react";
+
+/** What a token shows, as its card works it out (tokenCard.tsx). */
+export type TokenFace = { picture: string | null; initials: string; hidden: boolean; selected: boolean };
+
+/** Where the cards tell their tokens' faces (the board's scene layer). */
+export type TokenFaces = { set: (id: string, face: TokenFace | null) => void };
+export const TokenFacesCtx = createContext<TokenFaces | null>(null);
+
+/** The colours a face is drawn in, read once from the page's theme. */
+export type TokenInk = { paper: string; ink2: string; ring: string; seal: string; ink: string; font: string };
+
+type View = { scrollX: number; scrollY: number; zoom: number; width: number; height: number };
+type Box = { x: number; y: number; width: number; height: number };
+
+const pictures = new Map<string, HTMLImageElement>();
+/** A token's picture, read once; null while it loads or when it cannot be. */
+function pictureOf(src: string, ready: () => void): HTMLImageElement | null {
+  const was = pictures.get(src);
+  if (was) return was.complete && was.naturalWidth > 0 ? was : null;
+  const img = new Image();
+  img.decoding = "async";
+  img.onload = ready;
+  img.src = src;
+  pictures.set(src, img);
+  return null;
+}
+
+/** The ring's width on the screen for a token `side` CSS pixels wide (as
+ *  token.css drew it: 1 to 2.5 px). */
+export function ringWidth(side: number): number {
+  return Math.max(1, Math.min(2.5, (side - 6) * 0.25));
+}
+
+/** Draw one token's face at its element's box `b` on `ctx` (the view's
+ *  size at `dpr`). `src` gives a picture's address. */
+export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box, v: View, dpr: number, ink: TokenInk, src: (path: string) => string, ready: () => void): void {
+  const k = v.zoom * dpr;
+  const x = (b.x + v.scrollX) * k;
+  const y = (b.y + v.scrollY) * k;
+  const w = b.width * k;
+  const h = b.height * k;
+  if (x + w < 0 || y + h < 0 || x > v.width * dpr || y > v.height * dpr) return;
+  const side = Math.min(w, h);
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const r = side / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = ink.paper;
+  ctx.fill();
+  const img = face.picture ? pictureOf(src(face.picture), ready) : null;
+  if (img) {
+    // Covering the circle, centred, as `object-fit: cover`.
+    ctx.save();
+    ctx.clip();
+    const s = Math.max(side / img.naturalWidth, side / img.naturalHeight);
+    const iw = img.naturalWidth * s;
+    const ih = img.naturalHeight * s;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, cx - iw / 2, cy - ih / 2, iw, ih);
+    ctx.restore();
+  } else if (side >= 8 * dpr) {
+    ctx.fillStyle = ink.ink2;
+    ctx.font = `700 ${Math.round(side * 0.34)}px ${ink.font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(face.initials, cx, cy + side * 0.02);
+  }
+  // The ring, inside the circle.
+  const rw = ringWidth(side / dpr) * dpr;
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(0, r - rw / 2), 0, Math.PI * 2);
+  ctx.lineWidth = rw;
+  ctx.strokeStyle = ink.ring;
+  ctx.stroke();
+  if (face.hidden) {
+    // The eye-slash badge at the top: a dark disc, a white slash.
+    const br = Math.max(6 * dpr, side * 0.14);
+    const bx = cx;
+    const by = y + side * 0.06 + br;
+    ctx.beginPath();
+    ctx.arc(bx, by, br, 0, Math.PI * 2);
+    ctx.fillStyle = ink.ink;
+    ctx.fill();
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.strokeStyle = ink.paper;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(bx, by, br * 0.55, br * 0.32, 0, 0, Math.PI * 2);
+    ctx.moveTo(bx - br * 0.55, by + br * 0.45);
+    ctx.lineTo(bx + br * 0.55, by - br * 0.45);
+    ctx.lineWidth = Math.max(1, br * 0.14);
+    ctx.stroke();
+  }
+  if (face.selected) {
+    // The square box round its cell, in the theme's accent, a hair of paper outside.
+    const o = Math.max(0, Math.min(2.5, (16 - side / dpr) / 2)) * dpr;
+    const bw = 2.5 * dpr;
+    ctx.lineWidth = bw;
+    ctx.strokeStyle = ink.seal;
+    ctx.strokeRect(x - o + bw / 2, y - o + bw / 2, w + 2 * o - bw, h + 2 * o - bw);
+    ctx.lineWidth = dpr;
+    ctx.strokeStyle = ink.paper;
+    ctx.strokeRect(x - o - dpr / 2, y - o - dpr / 2, w + 2 * o + dpr, h + 2 * o + dpr);
+  }
+  ctx.restore();
+}
+
+/** The page's colours for the faces, read from `el`'s style. */
+export function tokenInk(el: Element): TokenInk {
+  const cs = getComputedStyle(el);
+  const v = (name: string, or: string): string => cs.getPropertyValue(name).trim() || or;
+  const ink = v("--ink", "#1e1e1e");
+  const paper = v("--paper-2", v("--paper", "#ffffff"));
+  // A colour a canvas may not read (`color-mix`, a variable): as the page computes it.
+  const probe = document.createElement("span");
+  probe.style.display = "none";
+  el.appendChild(probe);
+  const resolve = (c: string): string => {
+    probe.style.color = "";
+    probe.style.color = c;
+    return getComputedStyle(probe).color || c;
+  };
+  const ring = resolve(v("--token-ring", "") || `color-mix(in oklch, ${ink} 55%, ${v("--paper", "#ffffff")})`);
+  const out = { paper: resolve(paper), ink: resolve(ink), ink2: resolve(v("--ink-2", ink)), ring, seal: resolve(v("--seal", "#c2410c")), font: v("--ui", "system-ui, sans-serif") };
+  probe.remove();
+  return out;
+}

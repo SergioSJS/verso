@@ -139,13 +139,42 @@ export function useFogMaps(host: BoardHost, scenes: readonly FogScene[], master:
 
 type Want = { t: TileOnBoard; key: string };
 
+/** How the scenes' tiles reach the table's canvas (sceneMaps.ts, decided
+ *  2026-11-23): each scene leaves its drawing here, and asks for a frame
+ *  when a tile comes. Drawn from the camera of the frame, never laid out. */
+export type TileCanvas = { set: (scene: string, draw: TileDraw | null) => void; paint: () => void };
+export type TileDraw = (ctx: CanvasRenderingContext2D, v: { scrollX: number; scrollY: number; zoom: number; width: number; height: number }, dpr: number) => void;
+
+/** The tiles read for drawing, by their url, the latest last. */
+const tileImgs = new Map<string, HTMLImageElement>();
+const TILE_IMGS_MOST = 1200;
+function tileImg(url: string, ready: () => void): HTMLImageElement | null {
+  const was = tileImgs.get(url);
+  if (was) {
+    tileImgs.delete(url);
+    tileImgs.set(url, was);
+    return was.complete && was.naturalWidth > 0 ? was : null;
+  }
+  const img = new Image();
+  img.decoding = "async";
+  img.onload = ready;
+  img.src = url;
+  tileImgs.set(url, img);
+  while (tileImgs.size > TILE_IMGS_MOST) {
+    const first = tileImgs.keys().next().value;
+    if (first === undefined) break;
+    tileImgs.delete(first);
+  }
+  return null;
+}
+
 /** The longest a window waits for tiles it asked for before asking again. */
 const TILES_WAIT_MOST = 20000;
 
 /** The tiles of one scene's map the view wants, drawn in a box the caller
  *  places over the fitted picture (`map.x`, `map.y`, `map.w`, `map.h` on the
  *  board): the coarsest level whole beneath, the zoom's level over it. */
-export function FogMapTiles({ host, map, scene, view, scale, label, loading, onReady, looked = false }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string; loading?: string | undefined; onReady?: ((ready: boolean) => void) | undefined; looked?: boolean | undefined }): JSX.Element | null {
+export function FogMapTiles({ host, map, scene, view, scale, label, loading, onReady, looked = false, canvas }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string; loading?: string | undefined; onReady?: ((ready: boolean) => void) | undefined; looked?: boolean | undefined; canvas?: TileCanvas | undefined }): JSX.Element | null {
   const ft = host.fogTiles;
   // A tick asks again what is due: a tile answered "later" (the server's
   // pace), missed, or whose call failed. It re-runs the asking below, which
@@ -154,6 +183,13 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
   const [tick, setTick] = useState(0);
   const asking = useRef(new Set<string>());
   const lastTile = useRef(new Map<string, { base: string; url: string }>());
+  /** This scene's drawing on the table's canvas, as of the last render. */
+  const drawRef = useRef<TileDraw | null>(null);
+  useEffect(() => {
+    if (!canvas) return;
+    canvas.set(scene.id, (ctx, v, dpr) => drawRef.current?.(ctx, v, dpr));
+    return () => canvas.set(scene.id, null);
+  }, [canvas, scene.id]);
   const later = useRef<number | undefined>(undefined);
   // Mounted: a tile that comes after the view moved on is still drawn (a
   // request is not dropped when the wanted list is worked out again, which
@@ -258,7 +294,10 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
   // frame, the UX review of 2026-11-19, I5).
   const coarse = map.state === "ready" && wanted.every((w) => w.t.level !== top || heldTile(w.key) !== undefined || wasMissed(w.key));
   useEffect(() => onReady?.(coarse), [coarse, onReady]);
-  if (map.state !== "ready") return null;
+  if (map.state !== "ready") {
+    drawRef.current = null;
+    return null;
+  }
   // No tile drawn yet and some still to come: said, never blank paper (UX 2
   // of 2026-11-21).
   const loadingNow = loading !== undefined && !wanted.some((w) => !!heldTile(w.key)) && wanted.some((w) => heldTile(w.key) === undefined);
@@ -282,6 +321,42 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
     const was = lastTile.current.get(at);
     return was?.base === base ? was.url : undefined;
   };
+  // On the table's canvas (not a drawing in the dark theme, whose filter
+  // the canvas cannot take everywhere): the tiles drawn where the camera of
+  // the frame puts them, the coarse level beneath, the view's over it.
+  const onCanvas = canvas !== undefined && !themed;
+  drawRef.current = onCanvas
+    ? (ctx, v, dpr) => {
+        const k = v.zoom * dpr;
+        for (const { t, key } of wanted) {
+          const url = urlOf(t, key);
+          if (!url) continue;
+          const img = tileImg(url, () => canvas.paint());
+          if (!img) continue;
+          // Edges on the device's pixels: two tiles side by side share one.
+          const x0 = Math.round((t.box.x + v.scrollX) * k);
+          const y0 = Math.round((t.box.y + v.scrollY) * k);
+          const x1 = Math.round((t.box.x + t.box.w + v.scrollX) * k);
+          const y1 = Math.round((t.box.y + t.box.h + v.scrollY) * k);
+          if (x1 <= 0 || y1 <= 0 || x0 >= v.width * dpr || y0 >= v.height * dpr) continue;
+          ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0);
+        }
+      }
+    : null;
+  if (onCanvas) {
+    canvas.paint();
+    // How many tiles of the view's levels it has to draw (for a test).
+    const held = wanted.filter((w) => urlOf(w.t, w.key)).length;
+    return (
+      <div className="board-fog-map" role="img" aria-label={label} data-testid="board-fog-map" data-scene={scene.id} data-level={level} data-drawn={map.drawn === true ? "1" : undefined} data-canvas="1" data-tiles={held}>
+        {loadingNow && (
+          <p className="board-map-note board-map-loading" role="status" data-testid="board-fog-map-loading">
+            {loading}
+          </p>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={themed ? "board-fog-map is-drawn-dark" : "board-fog-map"} role="img" aria-label={label} data-testid="board-fog-map" data-scene={scene.id} data-level={level} data-drawn={map.drawn === true ? "1" : undefined}>
       {loadingNow && (

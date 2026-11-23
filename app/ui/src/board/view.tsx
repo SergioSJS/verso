@@ -1345,7 +1345,7 @@ function Board({
                 host={host}
                 tick={tick}
                 plane={plane}
-                under={scenes.under} sees={scenes.play.seeing.sees}
+                under={scenes.under} ground={scenes.ground} canvasMaps={scenes.canvasMaps} tokenFaces={scenes.tokenFaces} sees={scenes.play.seeing.sees}
                 selected={selected}
               />
               </ViewWatch.Provider>,

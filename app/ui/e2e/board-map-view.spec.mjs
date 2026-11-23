@@ -152,10 +152,11 @@ test.describe("the map drawn for the view", () => {
       await page.waitForTimeout(700);
       const view = await app.view();
       const slot = page.locator('.board-card-slot[data-card="mapa"]');
-      const pic = slot.locator('[data-testid="board-pic-view"]');
-      await expect(pic, `${z * 100} %: drawn for the view`).toBeVisible();
-      // The <img> kept, not painted.
-      expect(await slot.locator(".board-card-image > img").first().evaluate((i) => getComputedStyle(i).visibility)).toBe("hidden");
+      // A scene's map is drawn on the table's canvas (sceneMaps.ts,
+      // 2026-11-23): its card holds no picture at all.
+      const pic = page.getByTestId("board-scene-map");
+      await expect(pic, `${z * 100} %: drawn for the view`).toHaveAttribute("data-maps", "1");
+      expect(await slot.locator("img").count()).toBe(0);
       // No larger than the view (a step of the backing over it).
       const box = await pic.boundingBox();
       const area = await canvas.boundingBox();
@@ -166,7 +167,7 @@ test.describe("the map drawn for the view", () => {
       // Its pixels, and the page's.
       const { pts, onPage } = await clear(page, samples(cx, cy, z, view.width, view.height), (x, y) => app.toPage(x, y), area);
       expect(pts.length).toBeGreaterThan(6);
-      expectColours(await inCanvas(page, '.board-card-slot[data-card="mapa"] [data-testid="board-pic-view"]', onPage), pts, `board ${z * 100} %, the canvas`);
+      expectColours(await inCanvas(page, '[data-testid="board-scene-map"]', onPage), pts, `board ${z * 100} %, the canvas`);
       expectColours(await onScreen(page, area, onPage), pts, `board ${z * 100} %, the screen`);
     }
     // A pan at 1800 %: drawn again, cheaply, and still in place.
@@ -178,7 +179,7 @@ test.describe("the map drawn for the view", () => {
         a.updateScene({ appState: { scrollX: s.scrollX - 9, scrollY: s.scrollY - 5 } });
       });
       await page.waitForTimeout(40);
-      times.push(Number(await page.locator('.board-card-slot[data-card="mapa"] [data-testid="board-pic-view"]').getAttribute("data-draw-ms")));
+      times.push(Number(await page.getByTestId("board-scene-map").getAttribute("data-draw-ms")));
     }
     const view = await app.view();
     const mid = { x: -view.scrollX + view.width / 2 / view.zoom, y: -view.scrollY + view.height / 2 / view.zoom };

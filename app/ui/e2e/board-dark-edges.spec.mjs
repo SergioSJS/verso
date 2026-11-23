@@ -133,7 +133,7 @@ test("a player's dark scene: a wall's shadow across her torchlight is a straight
   await app.boardReady();
   await app.settledView();
   if (await page.getByTestId("board-rail-help-ok").isVisible()) await page.getByTestId("board-rail-help-ok").click();
-  await expect(page.getByTestId("board-fog-map").locator("img.map-tile").first()).toBeVisible();
+  await expect(page.getByTestId("board-fog-map")).toHaveAttribute("data-tiles", /^[1-9]/);
 
   const shots = existsSync("/out/e2e") ? "/out/e2e/edges" : null;
   if (shots) mkdirSync(shots, { recursive: true });

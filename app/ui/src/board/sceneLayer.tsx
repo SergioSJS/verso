@@ -31,7 +31,12 @@ import { darknessOf, huesOf, withDarkness, withHues } from "./lightLook";
 import { cursorShown, cursorStrings, withCursorShown } from "./masterCursor";
 import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
-import { type CanvasNode, type El, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
+import { type CanvasNode, type El, cardCrop, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
+import { drawMap, mapPicture } from "./sceneMaps";
+import { type TokenFace, type TokenFaces, type TokenInk, drawToken, tokenInk } from "./tokenDraw";
+import { discsOf } from "./auras";
+import { rgba } from "./auraLayer";
+import { tokenOf } from "./token";
 import { type Box, type Drift, type Grid, type Pt, type Scene, aligned, defaultGrid, driftOf, followMap, gridless, perCell, pictureHash, sceneOf, snapBox, withScene } from "./scene";
 import { type AlignPreview, useGridAlign } from "./useGridAlign";
 import { type MapLock, useMapFollow } from "./useMapFollow";
@@ -60,7 +65,7 @@ import { type FogExtra, type FogPlay, type Fog_, useFog } from "./useFog";
 import { type Vision_, useVision } from "./useVision";
 import { visionOf, withVision } from "./vision";
 import { visionStrings } from "./visionStrings";
-import { FogMapTiles, fogMapPending, placeOf, useFogMaps } from "./fogMapView";
+import { FogMapTiles, type TileCanvas, type TileDraw, fogMapPending, placeOf, useFogMaps } from "./fogMapView";
 import { rectOf, sceneNear } from "./play";
 import { fogStrings } from "./fogStrings";
 import { type Overlay, type View } from "./cards";
@@ -75,7 +80,6 @@ import { type Lights_, useLights } from "./useLights";
 import { useLightGlow } from "./useLightGlow";
 import { useSounds } from "./useSounds";
 import { boxAt, dropCentre, sceneHolding } from "./tokenFit";
-import { tokenOf } from "./token";
 
 /** A map that cannot be read here (a player's, served as tiles): taken as
  *  a game map usually is, dark. */
@@ -94,7 +98,7 @@ type Live = {
   scene: Scene;
   /** The card the grid is aligned on (or would be): the anchor's, else the
    *  largest map or picture in the scene. */
-  map: { id: string; box: Box; file: string } | null;
+  map: { id: string; box: Box; file: string; canvas: boolean } | null;
   holes: Box[];
   drift: Drift;
 };
@@ -115,9 +119,12 @@ function livesOf(els: readonly El[], host: BoardHost, hashes: ReadonlyMap<string
     const cards = live.filter((e) => e.type === "embeddable" && isNode(e));
     const inside = cards.filter((e) => e.frameId === f.id || meets(boxOf(e), box));
     const named = scene.map;
-    const pictureOf = (e: El): { id: string; box: Box; file: string } | null => {
+    const pictureOf = (e: El): Live["map"] => {
       const n = nodeData(e);
-      return n && typeof n.file === "string" ? { id: e.id, box: boxOf(e), file: n.file } : null;
+      // A plain picture, upright, uncut: drawn on the table's canvas
+      // (sceneMaps.ts); a video, a cut one or a map the core tiles stays a card.
+      const canvas = n !== null && isBarePicture(n, host) && !isMap(n) && !cardCrop(n) && !(typeof e.angle === "number" && e.angle !== 0);
+      return n && typeof n.file === "string" ? { id: e.id, box: boxOf(e), file: n.file, canvas } : null;
     };
     let map: Live["map"] = null;
     if (named) {
@@ -186,7 +193,7 @@ type Switch = { label: string; on: boolean; toggle: () => void };
 /** The scene's verbs on a phone's ⋯ sheet (phoneVerbs.ts). */
 export type SceneVerbs = { ruler?: Switch | undefined; walls?: Switch | undefined; fog?: Switch | undefined; scene?: { label: string; run: () => void } | undefined; wallsShown?: Switch | undefined; importMap?: { label: string; title: string; run: () => void } | undefined };
 
-export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
+export function useScenes({ api, host, writable, selected, data, watch, live, ready, phone, fogBoxes, reoverlay, container, railed = false }: Deps): { tools: JSX.Element | null; layer: JSX.Element | null; dialog: JSX.Element | null; verbs: SceneVerbs; under: (v: View, over: ReadonlyMap<string, Overlay>) => JSX.Element | null; ground: JSX.Element; canvasMaps: ReadonlySet<string>; tokenFaces: TokenFaces; play: ScenesPlay; convert: { label: string; title: string; can: (id: string) => boolean; run: (id: string) => void } } {
   const ss = useMemo(() => sceneStrings(host.lang), [host.lang]);
   const railedAs = useMemo(() => (railed ? { lang: host.lang } : null), [railed, host.lang]);
   const [hashes, setHashes] = useState<ReadonlyMap<string, string | null>>(new Map());
@@ -210,6 +217,16 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const [others, setOthers] = useState<{ id: string; name: string; color: string; ruler: Ruler }[]>([]);
   const rulersRef = useRef<{ mine: Ruler | null; others: typeof others }>({ mine: null, others: [] });
   const canvas = useRef<HTMLCanvasElement>(null);
+  /** The scenes' maps (sceneMaps.ts), under every card. */
+  const mapCanvas = useRef<HTMLCanvasElement>(null);
+  /** The tokens (tokenDraw.ts), over every card and under the light. */
+  const tokenCanvas = useRef<HTMLCanvasElement>(null);
+  const faces = useRef(new Map<string, TokenFace>());
+  /** The board's elements by id, as of the last change (the tokens' places). */
+  const elsById = useRef(new Map<string, El>());
+  const inkRef = useRef<{ key: string; ink: TokenInk } | null>(null);
+  /** The players' tiles drawn there, per scene (fogMapView.tsx). */
+  const tileDraws = useRef(new Map<string, TileDraw>());
   const badges = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
   // The wall and door editor draws on this canvas too (`useWalls.tsx`).
@@ -251,6 +268,86 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       }
       const ctx = c.getContext("2d");
       if (!ctx) return;
+      // The maps first, from the same view as everything drawn over them.
+      const mc = mapCanvas.current;
+      if (mc) {
+        if (mc.width !== w || mc.height !== h) {
+          mc.width = w;
+          mc.height = h;
+          mc.style.width = `${v.width}px`;
+          mc.style.height = `${v.height}px`;
+        }
+        const mctx = mc.getContext("2d");
+        if (mctx) {
+          mctx.setTransform(1, 0, 0, 1, 0, 0);
+          mctx.clearRect(0, 0, w, h);
+          mctx.imageSmoothingEnabled = true;
+          mctx.imageSmoothingQuality = "high";
+          let n = 0;
+          const t0 = performance.now();
+          for (const s of scenesRef.current) {
+            const m = s.map;
+            if (!m?.canvas) continue;
+            const pic = mapPicture(host.fileSrc(m.file), () => paint());
+            if (!pic) continue;
+            const lv = drawMap(mctx, pic, m.box, v, dpr);
+            if (n === 0) mc.dataset["level"] = String(lv);
+            n++;
+          }
+          for (const d of tileDraws.current.values()) d(mctx, v, dpr);
+          mc.dataset["maps"] = String(n);
+          mc.dataset["drawMs"] = (performance.now() - t0).toFixed(2);
+        }
+      }
+      // The tokens, from the same view.
+      const tc = tokenCanvas.current;
+      if (tc) {
+        if (tc.width !== w || tc.height !== h) {
+          tc.width = w;
+          tc.height = h;
+          tc.style.width = `${v.width}px`;
+          tc.style.height = `${v.height}px`;
+        }
+        const tctx = tc.getContext("2d");
+        if (tctx) {
+          tctx.setTransform(1, 0, 0, 1, 0, 0);
+          tctx.clearRect(0, 0, w, h);
+          // The theme's colours, read again when the theme changes.
+          const cs = getComputedStyle(tc);
+          const key = `${host.dark()}|${cs.getPropertyValue("--seal")}|${cs.getPropertyValue("--ink")}|${cs.getPropertyValue("--paper")}|${cs.getPropertyValue("--paper-2")}`;
+          if (!inkRef.current || inkRef.current.key !== key) inkRef.current = { key, ink: tokenInk(tc) };
+          // The auras under every token, over the maps.
+          const shown = [...faces.current.keys()].flatMap((id) => {
+            const e = elsById.current.get(id);
+            const t = e && !e.isDeleted ? tokenOf(nodeData(e)) : null;
+            return e && t ? [{ id, x: e.x, y: e.y, width: e.width, height: e.height, token: t }] : [];
+          });
+          const k = v.zoom * dpr;
+          for (const d of discsOf(shown)) {
+            const cx = (d.cx + v.scrollX) * k;
+            const cy = (d.cy + v.scrollY) * k;
+            const r = d.r * k;
+            if (cx + r < 0 || cy + r < 0 || cx - r > w || cy - r > h) continue;
+            tctx.beginPath();
+            tctx.arc(cx, cy, r, 0, Math.PI * 2);
+            tctx.fillStyle = rgba(d.color, 0.16);
+            tctx.fill();
+            tctx.beginPath();
+            tctx.arc(cx, cy, Math.max(0, r - dpr), 0, Math.PI * 2);
+            tctx.lineWidth = 2 * dpr;
+            tctx.strokeStyle = rgba(d.color, 0.7);
+            tctx.stroke();
+          }
+          let n = 0;
+          for (const [id, face] of faces.current) {
+            const e = elsById.current.get(id);
+            if (!e || e.isDeleted) continue;
+            drawToken(tctx, face, e, v, dpr, inkRef.current.ink, (p) => host.fileSrc(p), () => paint());
+            n++;
+          }
+          tc.dataset["tokens"] = String(n);
+        }
+      }
       // The board's own ground under a scene whose map cannot be read.
       const ground = host.dark() ? 0.02 : 0.9;
       // While aligning, the scene's preview in place of its grid, whatever
@@ -409,6 +506,10 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       const s = seen.current;
       const version = getSceneVersion(els as never);
       if (version !== s.version || s.hashes !== hashesRef.current) {
+        if (version !== s.version) {
+          elsById.current = new Map((els as unknown as El[]).map((e) => [e.id, e]));
+          if (faces.current.size > 0) paint();
+        }
         s.version = version;
         s.hashes = hashesRef.current;
         const next = livesOf(els as unknown as El[], host, hashesRef.current);
@@ -602,6 +703,19 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const seesScene = vision.sees?.scene ?? null;
   const previews = useMemo(() => (seesScene ? scenes.filter((s) => s.id === seesScene && isDrawnScene(s.scene)).map((s) => ({ id: s.id, box: s.box })) : []), [scenes, seesScene]);
   const previewSigs = useDrawnSigs(api, previews, previews.length > 0);
+  // The map cards drawn on the table's canvas, not as cards.
+  const tokenFaces = useMemo<TokenFaces>(
+    () => ({
+      set: (id, face) => {
+        if (face) faces.current.set(id, face);
+        else faces.current.delete(id);
+        paint();
+      },
+    }),
+    [paint],
+  );
+  const tileCanvas = useMemo<TileCanvas>(() => ({ set: (id, d) => void (d ? tileDraws.current.set(id, d) : tileDraws.current.delete(id)), paint: () => paint() }), [paint]);
+  const canvasMaps = useMemo(() => new Set(scenes.flatMap((s) => (s.map?.canvas ? [s.map.id] : []))), [scenes]);
   const under = (v: View, over: ReadonlyMap<string, Overlay>): JSX.Element | null => {
     const shownMaps = fogScenes.flatMap((sc) => {
       const m = fogMaps.get(sc.id);
@@ -625,7 +739,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
               // own address, never its path (B1 of 2026-11-21).
               <VideoCard file={m.video ?? ""} host={host} name={fsx.mapOf(sc.name)} unreadable={ambienceStrings(host.lang).videoUnreadable} />
             ) : (
-              <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} loading={fsx.loading} looked={looking === sc.id} />
+              <FogMapTiles host={host} map={m} scene={sc} view={view} scale={z * (window.devicePixelRatio || 1)} label={fsx.mapOf(sc.name)} loading={fsx.loading} looked={looking === sc.id} canvas={tileCanvas} />
             )}
             {over.has(`fog:${sc.id}`) && <MapOver over={over.get(`fog:${sc.id}`)!} map={m} z={z} />}
           </div>
@@ -872,6 +986,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       </div>
       {ruling && canRule && measureTool === "ruler" && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measuredScenes} mine={mine} setMine={setMine} onDone={toggleRuler} measure={measure} />}
       {areas.layer(ruling && canRule && measureTool === "area", toggleRuler, measure)}
+      <canvas className="board-scene-tokens" ref={tokenCanvas} aria-hidden="true" data-testid="board-scene-tokens" />
       <WeatherCanvas scenes={weathers} live={live} watch={watch} fps={() => host.prefs.weatherFps} />
       <canvas className="board-scene-light" ref={glow.canvas} aria-hidden="true" data-testid="board-scene-light" />
       <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
@@ -1032,6 +1147,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       importMap: importVerb(api, host, runs, container),
     },
     under,
+    ground: <canvas className="board-scene-map" ref={mapCanvas} aria-hidden="true" data-testid="board-scene-map" />,
+    canvasMaps,
+    tokenFaces,
     play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, weather: weatherOfScene, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
   };
 }

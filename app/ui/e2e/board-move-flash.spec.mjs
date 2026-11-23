@@ -76,11 +76,10 @@ const sample = (page, covered, clear, ms) =>
           const [x, y] = at(covered);
           const d = c.getContext("2d").getImageData(Math.round((x - cr.left) * (c.width / cr.width)), Math.round((y - cr.top) * (c.height / cr.height)), 1, 1).data;
           const [tx, ty] = at(clear);
-          // Tiles take no pointer (elementsFromPoint skips them): by their boxes.
-          const tile = [...document.querySelectorAll("img.map-tile")].some((el) => {
-            const b = el.getBoundingClientRect();
-            return el.complete && el.naturalWidth > 0 && tx >= b.left && tx <= b.right && ty >= b.top && ty <= b.bottom;
-          });
+          // The tiles are drawn on the table's canvas (2026-11-23): painted there.
+          const mc = document.querySelector('[data-testid="board-scene-map"]');
+          const mr = mc.getBoundingClientRect();
+          const tile = mc.width > 0 && mc.getContext("2d").getImageData(Math.round((tx - mr.left) * (mc.width / mr.width)), Math.round((ty - mr.top) * (mc.height / mr.height)), 1, 1).data[3] > 0;
           rows.push({ ms: Math.round(performance.now() - t0), a: d[3], tile, fog: c.dataset.fogMs ?? null });
           if (performance.now() - t0 < ms) requestAnimationFrame(frame);
           else done(rows);
@@ -134,7 +133,7 @@ test("a player's fog and map tiles stay drawn in every frame while the server's 
   });
   await app.settledView();
   // Her tiles and her squares drawn: the right half covered solid.
-  await expect(page.getByTestId("board-fog-map").locator("img.map-tile").first()).toBeVisible();
+  await expect(page.getByTestId("board-fog-map")).toHaveAttribute("data-tiles", /^[1-9]/);
   const covered = [875, 525];
   const clear = [125, 125];
   await expect.poll(async () => (await sample(page, covered, clear, 0))[0], { timeout: 8000 }).toMatchObject({ a: 255, tile: true });
