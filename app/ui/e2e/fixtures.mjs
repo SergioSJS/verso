@@ -159,10 +159,19 @@ export class App {
 
   /** (F2, ADR 0124 R7) The token `id`'s HUD as Tokens mode opens it: the
    *  token selected, then Shift+F10 on the Tokens layer, a right click's
-   *  keyboard twin (a left click only selects there). */
+   *  keyboard twin (a left click only selects there). The key waits for
+   *  the selection to be drawn (its square box) and the layer to hold the
+   *  focus: `select` changes the board from outside any event, and React
+   *  draws that later, after a key already queued — under load Shift+F10
+   *  went in while the token selected before was still the board's, and
+   *  opened nothing (the e2e run of 2026-11-22). A click or a key of a
+   *  person's is drawn before the next key. */
   async hud(id) {
     await this.select(id);
-    await this.page.locator(".board-tokens-mode").focus();
+    await expect(this.page.locator(`[data-testid="board-token"][data-token="${id}"]`)).toHaveClass(/(^|\s)is-selected(\s|$)/);
+    const layer = this.page.locator(".board-tokens-mode");
+    await layer.focus();
+    await expect(layer).toBeFocused();
     await this.page.keyboard.press("Shift+F10");
     await expect(this.page.getByTestId("board-token-panel")).toBeVisible();
   }
