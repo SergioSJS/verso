@@ -49,6 +49,18 @@ const pixels = (page, root) =>
     let red = 0;
     let green = 0;
     const imgs = [...document.querySelectorAll(`${sel} .board-fog-map img`)];
+    // The tiles drawn on the table's canvas (sceneMaps.ts, 2026-11-23):
+    // what that canvas holds.
+    const tiled = document.querySelector(`${sel} .board-fog-map[data-canvas="1"]`);
+    const ground = tiled ? document.querySelector(`${sel} [data-testid="board-scene-map"]`) : null;
+    if (ground instanceof HTMLCanvasElement && ground.width > 0) {
+      const d = ground.getContext("2d").getImageData(0, 0, ground.width, ground.height).data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] > 0 && d[i] > 200 && d[i + 1] < 60) red++;
+        if (d[i + 3] > 0 && d[i + 1] > 120 && d[i] < 60) green++;
+      }
+      return { red, green, tiles: Number(tiled.dataset.tiles ?? 0) };
+    }
     for (const img of imgs) {
       await img.decode().catch(() => undefined);
       const c = document.createElement("canvas");
