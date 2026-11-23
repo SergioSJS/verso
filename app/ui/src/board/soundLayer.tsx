@@ -28,6 +28,7 @@ import { type Pt, fromGridSpace } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { SubPop } from "./subRail";
 import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEdit";
+import { shiftHeld } from "./shiftHeld";
 import { Ico } from "./vttUi";
 import { sayTool, toolClosed } from "./doneLine";
 import { numberAtLeast } from "./commitBind";
@@ -148,7 +149,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
       setPicked(null);
       return say(scenesRef.current.length === 0 ? ss.noScene : ss.outside);
     }
-    const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y]);
+    const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y], !key && shiftHeld());
     void fileFor().then((src) => {
       if (!src) return;
       let id: string | null = null;
@@ -209,7 +210,7 @@ export function SoundLayer({ ss, api, board, scenes, sounds, look, dragged, pain
       const l = soundsRef.current.find((x) => x.id === drag.id);
       const s = l ? scenesRef.current.find((x) => x.id === l.scene) : undefined;
       if (l && s) {
-        const rel = snapped(s.scene.grid, [drag.x - s.box.x, drag.y - s.box.y]);
+        const rel = snapped(s.scene.grid, [drag.x - s.box.x, drag.y - s.box.y], shiftHeld());
         edit((now) => moveSound(now, drag.id, [s.box.x + rel[0], s.box.y + rel[1]]));
         setPicked(drag.id);
         say(ss.moved);

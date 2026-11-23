@@ -145,6 +145,8 @@ describe("where a point may go", () => {
     assert.deepEqual(te.snapped(GRID, [61, 99]), [75, 75]);
     assert.deepEqual(te.snapped({ ...GRID, snap: false }, [61.234, 99.876]), [61.23, 99.88]);
     assert.deepEqual(te.snapped(null, [10, 20]), [10, 20]);
+    // Shift held (2026-11-22): where it was let go, the grid snapping or not.
+    assert.deepEqual(te.snapped(GRID, [61.234, 99.876], true), [61.23, 99.88]);
   });
 
   test("refused nearer than a quarter cell to a wall, a door too; taken; a full scene", () => {

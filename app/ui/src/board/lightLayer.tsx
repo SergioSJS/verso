@@ -26,6 +26,7 @@ import { railedNow } from "./railState";
 import { type Pt, fromGridSpace } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { type Changed, type TpSource, sceneAtPoint, snapped } from "./teleportEdit";
+import { shiftHeld } from "./shiftHeld";
 import { Ico } from "./vttUi";
 import { sayTool, toolClosed } from "./doneLine";
 import { colourOf, numberAtLeast } from "./commitBind";
@@ -119,7 +120,7 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
       setPicked(null);
       return say(scenesRef.current.length === 0 ? ls.noScene : ls.outside);
     }
-    const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y]);
+    const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y], !key && shiftHeld());
     let id: string | null = null;
     edit((now) => {
       const r = addLight(now, [s.box.x + rel[0], s.box.y + rel[1]]);
@@ -182,7 +183,7 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
       const l = lightsRef.current.find((x) => x.id === drag.id);
       const s = l ? scenesRef.current.find((x) => x.id === l.scene) : undefined;
       if (l && s) {
-        const rel = snapped(s.scene.grid, [drag.x - s.box.x, drag.y - s.box.y]);
+        const rel = snapped(s.scene.grid, [drag.x - s.box.x, drag.y - s.box.y], shiftHeld());
         edit((now) => moveLight(now, drag.id, [s.box.x + rel[0], s.box.y + rel[1]]));
         setPicked(drag.id);
         say(ls.moved);
