@@ -131,6 +131,16 @@ button.board-scene-needs::before { content: "⚠ "; }
 /* The picked wall's or door's own controls, beside it (placed by the layer). */
 .board-edit-balloon { position: absolute; left: 0; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; width: max-content; max-width: min(42rem, calc(100% - 1rem)); padding: .3rem .35rem .3rem .6rem; border-radius: var(--radius-m, 8px); background: var(--paper); color: var(--ink); border: 1px solid var(--hair); box-shadow: 0 8px 22px -10px oklch(0% 0 0 / .45); font: .8rem var(--ui); cursor: default; touch-action: manipulation; will-change: transform; }
 .board-edit-balloon-name { color: var(--ink-3); padding-right: .15rem; }
+/* A light's card: name and Remover on top, the radii side by side, then colour and flicker. */
+.board-edit-balloon.board-light-balloon { display: grid; grid-template-columns: auto auto; gap: .45rem .9rem; align-items: end; width: max-content; padding: .5rem .6rem .6rem; }
+.board-light-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.board-light-head .board-edit-balloon-name { font-weight: 600; color: var(--ink-2); }
+.board-light-field { display: flex; flex-direction: column; gap: .2rem; color: var(--ink-3); }
+.board-light-num { display: inline-flex; align-items: center; gap: .3rem; color: var(--ink); }
+.board-light-num input[type="number"] { width: 4rem; height: 28px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; padding: 0 .35rem; }
+.board-light-unit { color: var(--ink-3); }
+.board-light-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.board-light-row .board-edit-check { padding: 0; }
 .board-edit-check { display: inline-flex; align-items: center; gap: .3rem; height: 28px; padding: 0 .3rem; white-space: nowrap; }
 .board-edit-check input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; }
 .board-edit-check select { height: 26px; border-radius: 5px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; }

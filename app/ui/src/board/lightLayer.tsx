@@ -348,31 +348,44 @@ export function LightLayer({ ls, api, scenes, lights, look, dragged, paint, edit
             }
           }}
         >
-          <span className="board-edit-balloon-name">{ls.light}</span>
-          <label className="board-edit-check">
-            {ls.bright} {unit && ls.radiusUnit(unit)}
-            <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.bright} parse={nonNegative} onCommit={(n) => radius("bright", Number(n))} data-testid="board-light-bright" />
-          </label>
-          <label className="board-edit-check">
-            {ls.dim} {unit && ls.radiusUnit(unit)}
-            <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.dim} parse={nonNegative} onCommit={(n) => radius("dim", Number(n))} data-testid="board-light-dim" />
-          </label>
-          <label className="board-edit-check">
-            {ls.color}
-            <CommitInput key={sel.id} type="color" value={sel.color ?? "#d97706"} parse={colourOf} onCommit={(c) => edit((now) => setLight(now, sel.id, { color: String(c) }))} data-testid="board-light-color" />
-          </label>
-          <label className="board-edit-check" title={ls.flickerTitle}>
-            <input type="checkbox" checked={sel.flicker} onChange={(e) => edit((now) => setLight(now, sel.id, { flicker: e.target.checked }))} data-testid="board-light-flicker" /> {ls.flicker}
-          </label>
-          {sel.color && (
-            <button type="button" className="board-edit-btn" onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} data-testid="board-light-nocolor">
-              {ls.noColor}
+          {/* A small card (the real-Mac review of 2026-11-23: one wrapped row,
+              Remover alone on a line): its name and Remover on top, the two
+              radii side by side with their unit after, then colour and flicker. */}
+          <div className="board-light-head">
+            <span className="board-edit-balloon-name">{ls.light}</span>
+            <button type="button" className="board-edit-btn is-danger" title={ls.removeTitle} onClick={remove} data-testid="board-light-remove">
+              <Ico name="trash" />
+              {ls.remove}
             </button>
-          )}
-          <button type="button" className="board-edit-btn is-danger" title={ls.removeTitle} onClick={remove} data-testid="board-light-remove">
-            <Ico name="trash" />
-            {ls.remove}
-          </button>
+          </div>
+          <label className="board-light-field">
+            <span>{ls.bright}</span>
+            <span className="board-light-num">
+              <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.bright} parse={nonNegative} onCommit={(n) => radius("bright", Number(n))} data-testid="board-light-bright" />
+              {unit && <span className="board-light-unit">{unit}</span>}
+            </span>
+          </label>
+          <label className="board-light-field">
+            <span>{ls.dim}</span>
+            <span className="board-light-num">
+              <CommitInput key={sel.id} type="number" min={0} step="any" inputMode="decimal" value={sel.dim} parse={nonNegative} onCommit={(n) => radius("dim", Number(n))} data-testid="board-light-dim" />
+              {unit && <span className="board-light-unit">{unit}</span>}
+            </span>
+          </label>
+          <div className="board-light-row">
+            <label className="board-edit-check">
+              {ls.color}
+              <CommitInput key={sel.id} type="color" value={sel.color ?? "#d97706"} parse={colourOf} onCommit={(c) => edit((now) => setLight(now, sel.id, { color: String(c) }))} data-testid="board-light-color" />
+            </label>
+            {sel.color && (
+              <button type="button" className="board-edit-btn" onClick={() => edit((now) => setLight(now, sel.id, { color: null }))} data-testid="board-light-nocolor">
+                {ls.noColor}
+              </button>
+            )}
+            <label className="board-edit-check" title={ls.flickerTitle}>
+              <input type="checkbox" checked={sel.flicker} onChange={(e) => edit((now) => setLight(now, sel.id, { flicker: e.target.checked }))} data-testid="board-light-flicker" /> {ls.flicker}
+            </label>
+          </div>
         </div>
       )}
     </div>
