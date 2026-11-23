@@ -673,3 +673,174 @@ fn a_token_he_moves_into_her_sight_comes_to_her_as_it_lands() {
         });
     }
 }
+
+/// The real-Mac review of 2026-11-23, the fourth time: the game master took
+/// a goblin she saw into the dark and back into her light, and it came back
+/// to her only after a reload or a move of hers. Seen, gone into the dark,
+/// back in her sight: it comes to her as it lands, where it stands, each
+/// time — following the room as her window does.
+#[test]
+fn a_token_taken_into_the_dark_and_back_comes_back_to_her_as_it_lands() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        // Dark, a lamp over her room only.
+        let mut s = scene(&json!({}));
+        s["verso"]["scene"]["light"] = json!("dark");
+        s["verso"]["scene"]["lights"] =
+            json!([{ "id": "l1", "x": 200, "y": 200, "bright": 120, "dim": 180 }]);
+        let u = crate::collab_board::tests::put(&gm, "s", 2, 90, &element(&s, "a0"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let orc = |x: i64, y: i64| {
+            let mut n = nodes(&json!({}))
+                .into_iter()
+                .find(|n| n["id"] == "t-orc")
+                .expect("the orc");
+            n["x"] = json!(x);
+            n["y"] = json!(y);
+            n
+        };
+        let (_, mut ana, _) = join(&mut m.ana, SHUT).await;
+        let mut version = 2;
+        // Where it stands for her now: (x, y), or None.
+        async fn follow_room(m: &mut Mesa, ana: Copy) -> (Copy, Option<(Value, Value)>) {
+            let heard = hear(&mut m.ana, 800, &[]).await;
+            let copy = if heard.iter().any(|e| e["event"] == "collab-closed") {
+                let (_, again, _) = join(&mut m.ana, &[]).await;
+                again
+            } else {
+                ana.take(&heard);
+                ana
+            };
+            let at = copy
+                .element("t-orc")
+                .filter(|e| e.get("isDeleted") != Some(&json!(true)))
+                .map(|e| (e["x"].clone(), e["y"].clone()));
+            (copy, at)
+        }
+        for (x, y, seen) in [
+            (200, 200, true),
+            (200, 360, false),
+            (200, 220, true),
+            (40, 380, false),
+            (160, 160, true),
+        ] {
+            version += 1;
+            let u = crate::collab_board::tests::put(
+                &gm,
+                "t-orc",
+                version,
+                90 + version,
+                &element(&orc(x, y), "a5"),
+            );
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+            let (copy, at) = follow_room(&mut m, ana).await;
+            ana = copy;
+            if seen {
+                assert_eq!(
+                    at,
+                    Some((json!(x), json!(y))),
+                    "at ({x}, {y}): in her light, where it stands"
+                );
+            } else {
+                assert_eq!(at, None, "at ({x}, {y}): in the dark, not hers");
+            }
+        }
+    });
+}
+
+/// The real-Mac review of 2026-11-23, its cause: the game master's drag of a
+/// goblin feeds a live place, and one of its places sent on the way reached
+/// the room after his drop — the goblin, dropped in her light, stood for her
+/// where his drag had been, in the dark, and nothing worked her sight out
+/// again when that live place lapsed. A place after the drop is not fed, and
+/// a lapsed live place gives her the room's place again by itself.
+#[test]
+fn a_live_place_after_his_drop_feeds_nothing_and_a_lapsed_one_gives_the_rooms_place() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({ "live": true })).await;
+        let mut s = scene(&json!({ "live": true }));
+        s["verso"]["scene"]["light"] = json!("dark");
+        s["verso"]["scene"]["lights"] =
+            json!([{ "id": "l1", "x": 100, "y": 100, "bright": 60, "dim": 110 }]);
+        let u = crate::collab_board::tests::put(&gm, "s", 2, 90, &element(&s, "a0"));
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let orc = |x: i64, y: i64| {
+            let mut n = nodes(&json!({}))
+                .into_iter()
+                .find(|n| n["id"] == "t-orc")
+                .expect("the orc");
+            n["x"] = json!(x);
+            n["y"] = json!(y);
+            n
+        };
+        let mut version = 2;
+        let mut put_orc = async |m: &mut Mesa, x: i64, y: i64| {
+            version += 1;
+            let u = crate::collab_board::tests::put(
+                &gm,
+                "t-orc",
+                version,
+                90 + version,
+                &element(&orc(x, y), "a5"),
+            );
+            let (sent, _) = send(&mut m.owner, &u, &[]).await;
+            assert!(sent.get("ok").is_some(), "{sent}");
+        };
+        let drag = |x: i64, y: i64, end: bool| json!({ "board": PATH, "token": "t-orc", "x": x, "y": y, "end": end });
+        let pace = || tokio::time::sleep(std::time::Duration::from_millis(260));
+        let (_, mut ana, _) = join(&mut m.ana, SHUT).await;
+        async fn seen(m: &mut Mesa, ana: Copy) -> (Copy, Option<(Value, Value)>) {
+            let heard = hear(&mut m.ana, 700, &[]).await;
+            let copy = if heard.iter().any(|e| e["event"] == "collab-closed") {
+                join(&mut m.ana, &[]).await.1
+            } else {
+                ana.take(&heard);
+                ana
+            };
+            let at = copy
+                .element("t-orc")
+                .filter(|e| e.get("isDeleted") != Some(&json!(true)))
+                .map(|e| (e["x"].clone(), e["y"].clone()));
+            (copy, at)
+        }
+        // In her light.
+        put_orc(&mut m, 60, 60).await;
+        let (c, at) = seen(&mut m, ana).await;
+        ana = c;
+        assert_eq!(at, Some((json!(60), json!(60))), "in her light");
+        // His drag through the dark, its end, his drop in her light, and a
+        // place of the drag sent on the way arriving after.
+        let (r, _) = exchange(&mut m.owner, "table_sight_drag", drag(300, 340, false), &[]).await;
+        assert_eq!(r["ok"]["taken"], true, "{r}");
+        pace().await;
+        let (r, _) = exchange(&mut m.owner, "table_sight_drag", drag(300, 340, true), &[]).await;
+        assert_eq!(r["ok"]["taken"], true, "{r}");
+        put_orc(&mut m, 60, 100).await;
+        pace().await;
+        let (r, _) = exchange(&mut m.owner, "table_sight_drag", drag(300, 340, false), &[]).await;
+        assert_eq!(r["ok"]["taken"], false, "a place after the drop: {r}");
+        let (c, at) = seen(&mut m, ana).await;
+        ana = c;
+        assert_eq!(
+            at,
+            Some((json!(60), json!(100))),
+            "dropped in her light, hers"
+        );
+        // A drag with no end (its end lost): her sight comes back to the
+        // room's place by itself once the live place lapses.
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        let (r, _) = exchange(&mut m.owner, "table_sight_drag", drag(300, 340, false), &[]).await;
+        assert_eq!(r["ok"]["taken"], true, "{r}");
+        put_orc(&mut m, 80, 60).await;
+        tokio::time::sleep(std::time::Duration::from_millis(3600)).await;
+        let (_, at) = seen(&mut m, ana).await;
+        assert_eq!(
+            at,
+            Some((json!(80), json!(60))),
+            "the live place lapsed: the room's place, hers"
+        );
+    });
+}

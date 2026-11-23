@@ -167,7 +167,10 @@ pub async fn command(
             let x: f64 = arg(&args, "x")?;
             let y: f64 = arg(&args, "y")?;
             let end: Option<bool> = arg(&args, "end")?;
-            blocking(move || {
+            let key = place.key.clone();
+            let lapse = board_of(&s, &place, &given).ok();
+            let s2 = Arc::clone(&s);
+            let out = blocking(move || {
                 drag(
                     &s,
                     &place,
@@ -176,7 +179,26 @@ pub async fn command(
                     ([x, y], end == Some(true)),
                 )
             })
-            .await
+            .await?;
+            // A live place lapses with no word of its own: the players'
+            // sight is worked out again from the room's places once it has
+            // (the real-Mac review of 2026-11-23), the last drag's alone.
+            if end != Some(true)
+                && let Some(board) = lapse
+            {
+                let n = crate::table_sight::lapse_asked(&key, &board);
+                tokio::spawn(async move {
+                    tokio::time::sleep(crate::table_sight::LIVE_LAPSES).await;
+                    if crate::table_sight::lapse_is_last(&key, &board, n) {
+                        let _ = blocking(move || {
+                            crate::collab::sight_changed(&s2, &key, &board);
+                            Ok::<(), ContractError>(())
+                        })
+                        .await;
+                    }
+                });
+            }
+            Ok(out)
         }
         "table_sight_view" => {
             place.run_only()?;
@@ -238,7 +260,7 @@ fn drag(
     id_ok(token, "not a token of a scene")?;
     let board = board_of(server, place, given)?;
     if end {
-        set_live(&place.key, &board, token, None);
+        let _ = set_live(&place.key, &board, token, None);
         crate::collab::sight_changed(server, &place.key, &board);
         return to_value(SightDrag { taken: true });
     }
@@ -299,7 +321,10 @@ fn drag(
     if judge_move(&scenes, &from, &to, &play).is_err() {
         return no();
     }
-    set_live(&place.key, &board, token, Some(to));
+    // A place of a drag already dropped (sent on the way): not fed.
+    if !set_live(&place.key, &board, token, Some(to)) {
+        return no();
+    }
     crate::collab::sight_changed(server, &place.key, &board);
     to_value(SightDrag { taken: true })
 }

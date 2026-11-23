@@ -31,6 +31,8 @@ const BOARD = JSON.stringify({
       verso: { token: { size: 1, name: "Ana", light: { bright: 3, dim: 6, flicker: true } } } },
     { id: "t-bia", type: "file", file: "Bia.md", x: 350, y: 280, width: 70, height: 70,
       verso: { token: { size: 1, name: "Bia", vision: { darkvision: 9 } } } },
+    { id: "t-gob", type: "file", file: "Goblin.md", x: 140, y: 140, width: 70, height: 70,
+      verso: { token: { size: 1, name: "Goblin" } } },
   ],
   edges: [],
 });
@@ -67,6 +69,7 @@ async function table(browser, gm, info, label) {
   await expect(gm.locator("#folder")).toHaveText(`Dupla ${tag}`, { timeout: 30_000 });
   await invoke(gm, "create_note", { name: "Ana", text: SHEET("Ana", 20) });
   await invoke(gm, "create_note", { name: "Bia", text: SHEET("Bia", 16) });
+  await invoke(gm, "create_note", { name: "Goblin", text: SHEET("Goblin", 7) });
   const laid = await invoke(gm, "board_text", { json: BOARD });
   expect(await invoke(gm, "create_file", { path: "Cena.canvas", base64: Buffer.from(laid).toString("base64") })).toBe("Cena.canvas");
   await invoke(gm, "campaign_make", { root: "" });
@@ -139,6 +142,54 @@ test("a wall the game master makes a door and opens lets the players' sight thro
     await invoke(gm, "table_doors_edit", { board: "Cena.canvas", change: { kind: "set", scene: "cena", wall: "zqwall2", open: true, locked: false } });
     await expect.poll(() => ids(bia.page), { timeout: 30_000 }).toContain("zqalem");
     await expect.poll(() => ids(ana.page), { timeout: 30_000 }).toContain("zqalem");
+  } finally {
+    for (const c of opened) await c.close().catch(() => {});
+  }
+});
+
+/** Whether the tokens' canvas draws anything at a board point (the face). */
+const drawnAt = (page, x, y) =>
+  page.evaluate(([x, y]) => {
+    const c = document.querySelector('[data-testid="board-scene-tokens"]');
+    const s = window.__VERSO_TEST__.board.getAppState();
+    if (!c || c.clientWidth === 0) return false;
+    const k = c.width / c.clientWidth;
+    const px = Math.round((x + s.scrollX) * s.zoom.value * k);
+    const py = Math.round((y + s.scrollY) * s.zoom.value * k);
+    if (px < 0 || py < 0 || px >= c.width || py >= c.height) return false;
+    return c.getContext("2d").getImageData(px, py, 1, 1).data[3] > 0;
+  }, [x, y]);
+
+/** His board moves the goblin to (x, y), as his drag does. */
+const gmMoves = (gm, x, y) =>
+  gm.evaluate(([x, y]) => {
+    const b = window.__VERSO_TEST__.board;
+    b.updateScene({ elements: b.getSceneElementsIncludingDeleted().map((e) => (e.id === "t-gob" ? { ...e, x, y, version: e.version + 1, versionNonce: e.versionNonce + 1 } : e)) });
+  }, [x, y]);
+
+// The real-Mac review of 2026-11-23, the fourth time: the game master took
+// the goblin into the dark and back into her light, and her board showed
+// it only after a reload or a move of hers. Each time it comes back into
+// her sight it is on her board and drawn where it stands, as it lands.
+test("a token the game master takes into the dark and back is drawn on her board as it lands", async ({ browser, page: gm }, info) => {
+  test.setTimeout(300_000);
+  const opened = [];
+  try {
+    const { ana, bia } = await table(browser, gm, info, "volta");
+    opened.push(ana.context, bia.context);
+    const look = (page) => page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { scrollX: 20, scrollY: 20, zoom: { value: 1 } } }));
+    await look(bia.page);
+    await expect.poll(() => at(bia.page, "t-gob"), { timeout: 30_000 }).toEqual([140, 140]);
+    await expect.poll(() => drawnAt(bia.page, 175, 175), { timeout: 10_000 }).toBe(true);
+    for (const [x, y, lit] of [[40, 600, false], [140, 210, true], [40, 600, false], [280, 140, true]]) {
+      await gmMoves(gm, x, y);
+      if (lit) {
+        await expect.poll(() => at(bia.page, "t-gob"), { timeout: 10_000, message: `back at ${x},${y}: on her board` }).toEqual([x, y]);
+        await expect.poll(() => drawnAt(bia.page, x + 35, y + 35), { timeout: 5_000, message: `back at ${x},${y}: drawn` }).toBe(true);
+      } else {
+        await expect.poll(() => at(bia.page, "t-gob"), { timeout: 10_000, message: `in the dark at ${x},${y}` }).toBeNull();
+      }
+    }
   } finally {
     for (const c of opened) await c.close().catch(() => {});
   }

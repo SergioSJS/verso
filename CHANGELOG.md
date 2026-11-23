@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: a token the game master dragged into a player's sight showed only after she reloaded or moved:** a place of his drag sent on the way could reach the server after his drop and stand for her as the token's place for three seconds, out of her sight, and nothing worked her sight out again after. A place that arrives after the drop is not taken, and her sight follows the room's places again by itself once a drag's place lapses.
 - **Changed: folders in the file list read as names:** they were small capitals, letter-spaced, and beside a table's badge read like labels; they are their names as written now, a little bolder than the notes.
 - **Changed: closing a pane is always its own button:** in a narrow pane, where the pane's tools fold into its ⋯, the × stays beside it instead of hiding in the menu (on a phone it stays in the menu).
 - **Changed: a wall's or a door's settings are a small card:** its name and *Delete* on top, the door's state (open, locked, secret) on a row, *Make it a wall* and *Start like this* under it — no more one wrapped row with *Delete* alone on a line.

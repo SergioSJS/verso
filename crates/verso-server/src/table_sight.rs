@@ -826,12 +826,35 @@ pub(crate) fn forget_kept(folder: &str, root: &str, board: &str, scene: &str) {
     }
 }
 
-/// A live drag's judged place set (`None`: the drag ended).
-pub(crate) fn set_live(key: &str, board: &str, token: &str, at: Option<Rect>) {
+/// The drags just ended, by (room key, board, token): a live place that
+/// arrives after its drop is one already sent on the way (the paced drags
+/// in flight), never fed (the real-Mac review of 2026-11-23: the game
+/// master's goblin dropped in a player's light stood for her where his
+/// drag had been a moment before, in the dark).
+type EndedMap = HashMap<(String, String, String), Instant>;
+static ENDED: Mutex<Option<EndedMap>> = Mutex::new(None);
+/// How long after a drop a live place of the same token is not fed.
+const ENDED_FOR: Duration = Duration::from_secs(1);
+
+/// A live drag's judged place set (`None`: the drag ended). False when the
+/// place was not fed (the token's drag ended a moment ago).
+pub(crate) fn set_live(key: &str, board: &str, token: &str, at: Option<Rect>) -> bool {
+    let k = (key.to_owned(), board.to_owned(), token.to_owned());
+    {
+        let mut ended = guard(&ENDED);
+        let map = ended.get_or_insert_with(HashMap::new);
+        map.retain(|_, t| t.elapsed() < ENDED_FOR);
+        match at {
+            Some(_) if map.contains_key(&k) => return false,
+            Some(_) => {}
+            None => {
+                map.insert(k.clone(), Instant::now());
+            }
+        }
+    }
     let mut live = guard(&LIVE);
     let map = live.get_or_insert_with(HashMap::new);
     map.retain(|_, (_, t)| t.elapsed() < LIVE_FOR);
-    let k = (key.to_owned(), board.to_owned(), token.to_owned());
     match at {
         Some(r) => {
             map.insert(k, (r, Instant::now()));
@@ -840,6 +863,36 @@ pub(crate) fn set_live(key: &str, board: &str, token: &str, at: Option<Rect>) {
             map.remove(&k);
         }
     }
+    true
+}
+
+/// How long after a live place the players' sight is worked out again from
+/// the room's places: a live place stands `LIVE_FOR`, and nothing else
+/// would make the shadows follow when it lapses.
+pub(crate) const LIVE_LAPSES: Duration = Duration::from_millis(3_250);
+
+/// The last lapse asked of each (room key, board): only the last asked
+/// works the sight out again.
+static LAPSES: Mutex<Option<HashMap<(String, String), u64>>> = Mutex::new(None);
+
+/// A lapse asked of (room key, board) now: its number, the last one.
+pub(crate) fn lapse_asked(key: &str, board: &str) -> u64 {
+    let mut l = guard(&LAPSES);
+    let n = l
+        .get_or_insert_with(HashMap::new)
+        .entry((key.to_owned(), board.to_owned()))
+        .or_insert(0);
+    *n += 1;
+    *n
+}
+
+/// Whether lapse `n` of (room key, board) is still the last asked.
+pub(crate) fn lapse_is_last(key: &str, board: &str, n: u64) -> bool {
+    guard(&LAPSES)
+        .as_ref()
+        .and_then(|m| m.get(&(key.to_owned(), board.to_owned())))
+        .copied()
+        == Some(n)
 }
 
 /// The live drags' pace: 5 places a second per account (Q5b, Q19).
