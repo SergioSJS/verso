@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Mudado: as pastas na lista de arquivos se leem como nomes:** estavam em maiúsculas pequenas e espaçadas, e ao lado do selo da mesa pareciam rótulos; agora aparecem com o nome como foi escrito, um pouco mais fortes que as notas.
 - **Mudado: fechar o painel é sempre um botão próprio:** num painel estreito, onde as ferramentas do painel se recolhem no ⋯, o × fica ao lado dele em vez de sumir no menu (no celular continua no menu).
 - **Mudado: os ajustes de uma parede ou porta são um cartão pequeno:** o nome e *Apagar* no topo, o estado da porta (aberta, trancada, secreta) numa linha, *Virar parede* e *Começar assim* embaixo — não mais uma linha quebrada com *Apagar* sozinho.
 - **Mudado: os ajustes do token são um cartão largo em duas colunas:** o rosto, a barra e a luz à esquerda, a visão à direita, o tamanho ao lado do título, e Aplicar e Cancelar sempre à vista embaixo. Antes, uma coluna estreita escondia a luz sob várias telas de rolagem.

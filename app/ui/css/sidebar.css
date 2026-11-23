@@ -37,10 +37,13 @@
 .side-order:hover, .side-order:focus-visible { color: var(--ink); background: var(--paper-3); }
 .side-order .icon { width: 13px; height: 13px; }
 
-/* Tree: folders are small caps, notes are plain lines, depth is a hairline. */
+/* Tree: folders by their names as written, a touch bolder than the notes
+   (the maintainer, 2026-11-23: the small capitals, letter-spaced, beside a
+   table's badge read as labels, not names); notes are plain lines, depth is
+   a hairline. */
 .tree, .tree ul, .list { list-style: none; margin: 0; padding: 0; }
 .tree ul { margin-left: .75rem; padding-left: .5rem; border-left: 1px solid var(--hair); }
-.tree summary { list-style: none; display: flex; align-items: center; gap: .4rem; padding: .28rem .5rem; border-radius: 5px; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); cursor: pointer; user-select: none; }
+.tree summary { list-style: none; display: flex; align-items: center; gap: .4rem; padding: .3rem .5rem; border-radius: 5px; font-size: .93rem; font-weight: 600; line-height: 1.35; color: var(--ink-2); cursor: pointer; user-select: none; }
 .tree summary::-webkit-details-marker { display: none; }
 .tree summary::before { content: ""; width: 5px; height: 5px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(-45deg); transition: transform .18s var(--ease-out); flex: none; margin-left: .1rem; }
 .tree details[open] > summary::before { transform: rotate(45deg); }
