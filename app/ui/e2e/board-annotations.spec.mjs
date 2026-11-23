@@ -198,13 +198,12 @@ test("one who only sees the board draws inside a scene players may annotate, and
   await expect(page.locator("#status")).toHaveText("Você só vê este quadro: fora de uma cena onde os jogadores podem anotar, você não muda nada.");
   await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === "fora"))).toBe(false);
   expect(await page.evaluate(() => window.__VERSO_TEST__.boardRoom.resolved().has("fora"))).toBe(false);
-  // The switch off (the game master's): her board is read-only again.
+  // The switch off (the game master's, served by the room at a version of
+  // its own, as his window sends it): her board is read-only again.
   await page.evaluate(() => {
-    const a = window.__VERSO_TEST__.board;
-    a.updateScene({
-      elements: a.getSceneElementsIncludingDeleted().map((e) => (e.id === "cena" ? { ...e, customData: { ...e.customData, canvas: { ...e.customData.canvas, verso: { scene: { ...e.customData.canvas.verso.scene, annotate: "off" } } } } } : e)),
-      captureUpdate: "NEVER",
-    });
+    const e = window.__VERSO_TEST__.board.getSceneElements().find((x) => x.id === "cena");
+    const canvas = { ...e.customData.canvas, verso: { scene: { ...e.customData.canvas.verso.scene, annotate: "off" } } };
+    window.__harness.rooms.serve("Cena.canvas", { ...e, customData: { ...e.customData, canvas }, version: e.version + 1, versionNonce: e.versionNonce + 1 });
   });
   await expect.poll(() => page.evaluate(() => window.__VERSO_TEST__.board.getAppState().viewModeEnabled)).toBe(true);
 });
