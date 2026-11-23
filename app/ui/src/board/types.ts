@@ -244,9 +244,6 @@ export type BoardHost = {
      *  owner, or a player of it. What only the game master himself does (the
      *  pause, the map's tiles) asks this, never a stand-in. */
     seat?: () => "master" | "co-master" | "player" | "owner";
-    /** Whether the board is a table's (a player there is shown the values
-     *  of her own tokens' sheets only, tokenCard.tsx). */
-    atTable?: () => boolean;
     /** Whether this person moves the token of the note `note` (ADR 0121
      *  T10, `MoveToken`): who runs the table moves any; a player the tokens
      *  of a note they edit. The server judges every move whatever this says. */

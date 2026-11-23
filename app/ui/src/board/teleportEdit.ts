@@ -109,8 +109,8 @@ export function sceneAtPoint<S extends { box: Box }>(scenes: readonly S[], p: Pt
 
 /** Where a point clicked at `rel` (from the scene's corner) is put: the
  *  centre of its cell when the grid snaps, else where it was clicked. */
-export function snapped(grid: Grid | null, rel: Pt): Pt {
-  const p = grid?.snap ? snapPoint(grid, rel) : rel;
+export function snapped(grid: Grid | null, rel: Pt, free = false): Pt {
+  const p = grid?.snap && !free ? snapPoint(grid, rel) : rel;
   return [r2(p[0]), r2(p[1])];
 }
 

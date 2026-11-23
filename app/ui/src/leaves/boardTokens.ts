@@ -76,7 +76,6 @@ export function boardTokens(listed: (path: string) => string, board: () => strin
       if (tableFor(board())) return s === "master" ? "master" : coMasterAt(board()) ? "co-master" : "player";
       return s === "own" && may(board(), "edit") ? "owner" : s === "master" ? "master" : "player";
     },
-    atTable: () => tableFor(board()) !== undefined,
     // A token's place (ADR 0121 T10): who runs the table moves any, a player
     // the tokens of a note they edit (the server asks `MoveToken`).
     movable: (note) => runsAt(board()) || (seat() === "own" && may(board(), "edit")) || may(listed(note), "edit"),

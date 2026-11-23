@@ -15,9 +15,12 @@ import { viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useEffect, useRef } from "react";
 
-/** What the menu offers now: its words and its act; null: nothing. `at` is
- *  where the menu was asked for, in the board's units. */
-export type MenuEntry = (at: { x: number; y: number } | null) => { label: string; title: string; run: () => void } | null;
+/** One item: its words, its act, and its own test id (else `board-menu-scene`). */
+export type MenuItem = { label: string; title: string; run: () => void; id?: string };
+/** What the menu offers now: an item, a few (a scene's map: *Mover mapa*,
+ *  then its lock), or null: nothing. `at` is where the menu was asked for,
+ *  in the board's units. */
+export type MenuEntry = (at: { x: number; y: number } | null) => MenuItem | readonly MenuItem[] | null;
 
 /** What a card offers by its id; null: nothing. */
 export type CardEntry = (id: string) => { label: string; title: string; run: () => void } | null;
@@ -40,24 +43,27 @@ export function useSceneMenu(container: RefObject<HTMLDivElement | null> | undef
       if (!menu || menu.querySelector("[data-verso-scene]")) return;
       const got = entryRef.current(at);
       if (!got) return;
-      const li = document.createElement("li");
-      li.dataset["versoScene"] = "";
-      li.dataset["testid"] = "board-menu-scene";
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "context-menu-item";
-      b.title = got.title;
-      const label = document.createElement("div");
-      label.className = "context-menu-item__label";
-      label.textContent = got.label;
-      b.append(label);
-      b.addEventListener("click", () => {
-        api.current?.updateScene({ appState: { contextMenu: null } as never });
-        got.run();
-      });
-      li.append(b);
-      // First: what the menu was opened for.
-      menu.prepend(li);
+      const list: readonly MenuItem[] = Array.isArray(got) ? got : [got as MenuItem];
+      // First: what the menu was opened for, in its order.
+      for (const it of [...list].reverse()) {
+        const li = document.createElement("li");
+        li.dataset["versoScene"] = "";
+        li.dataset["testid"] = it.id ? `board-menu-${it.id}` : "board-menu-scene";
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "context-menu-item";
+        b.title = it.title;
+        const label = document.createElement("div");
+        label.className = "context-menu-item__label";
+        label.textContent = it.label;
+        b.append(label);
+        b.addEventListener("click", () => {
+          api.current?.updateScene({ appState: { contextMenu: null } as never });
+          it.run();
+        });
+        li.append(b);
+        menu.prepend(li);
+      }
     };
     const cardMenu = (e: Event): void => {
       const id = (e.target as Element | null)?.closest?.("[data-card]")?.getAttribute("data-card");

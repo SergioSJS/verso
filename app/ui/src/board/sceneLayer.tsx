@@ -39,6 +39,7 @@ import { mapLocked, withMapLock } from "./mapLock";
 import { mapFollowStrings } from "./mapFollowStrings";
 import { type SceneEntry, sceneEntry } from "./sceneEntry";
 import { useSceneMenu } from "./sceneMenu";
+import { type MapItem, useMapMove } from "./mapMoveLayer";
 import { importVerb } from "./importPlace";
 import { mapAt } from "./maps";
 import { type Ruler, reading } from "./ruler";
@@ -177,7 +178,7 @@ export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch |
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; daylight: Lights_["daylight"]; weather: (id: string) => { now: Weather | null; set: (w: Weather | null) => void } | null; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
+export type ScenesPlay = { /** *Mover mapa* and the map's lock at a board point (mapMoveLayer.tsx); none off a scene's map. */ mapItems: (at: { x: number; y: number }) => MapItem[]; walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; daylight: Lights_["daylight"]; weather: (id: string) => { now: Weather | null; set: (w: Weather | null) => void } | null; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -545,6 +546,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // anchor and everything of the scene follow in the drag's own step (A1).
   const mapRuns = writable && (host.tokens ? host.tokens.master() : true);
   const follow = useMapFollow({ api, host, writable, runs: mapRuns, ready, scenesOf: () => livesOf((api.current?.getSceneElements() ?? []) as unknown as El[], host, hashesRef.current) });
+  // *Mover mapa* (mapMove.ts, 2026-11-22): the scene dragged whole from a
+  // right click on its map, in any mode, its map left locked.
+  const mover = useMapMove({ api, host, runs: mapRuns, scenes, lockOf: (id) => follow.lock?.of(id) ?? null, container });
 
   // The walls and doors (ADR 0121 item 7, T8): the game master's editor, and what it draws.
   const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint, watch });
@@ -729,8 +733,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     // A scene's map: *Destravar mapa* / *Travar mapa*, the scene's own
     // switch (mapLock.ts, 2026-11-20), as in the scene chip's menu.
     if (!kind || !el || !node) {
-      const lk = el ? follow.lock?.of(el.id) : null;
-      if (lk) return { label: lk.label, title: lk.title, run: lk.run };
+      // *Mover mapa* first, then the lock (mapMoveLayer.tsx).
+      const mv = el ? mover.itemsOf(el.id) : [];
+      if (mv.length > 0) return mv;
       // The empty board: a Watabou map into it (ADR 0120, "Into a board that is open").
       return (ids.length === 0 && !el && importVerb(api, host, writable && (host.tokens ? host.tokens.master() : true), container)) || null;
     }
@@ -872,6 +877,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       </div>
       {ruling && canRule && measureTool === "ruler" && <RulerLayer ss={ss} lang={host.lang} api={api} scenes={measuredScenes} mine={mine} setMine={setMine} onDone={toggleRuler} measure={measure} />}
       {areas.layer(ruling && canRule && measureTool === "area", toggleRuler, measure)}
+      {mover.layer}
       <WeatherCanvas scenes={weathers} live={live} watch={watch} fps={() => host.prefs.weatherFps} />
       <canvas className="board-scene-light" ref={glow.canvas} aria-hidden="true" data-testid="board-scene-light" />
       <canvas className="board-scene-grid" ref={canvas} aria-hidden="true" data-testid="board-scene-grid" />
@@ -1032,7 +1038,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       importMap: importVerb(api, host, runs, container),
     },
     under,
-    play: { walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, weather: weatherOfScene, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
+    play: { mapItems: mover.items, walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, weather: weatherOfScene, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
   };
 }
 

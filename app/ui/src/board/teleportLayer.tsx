@@ -24,6 +24,7 @@ import { railedNow } from "./railState";
 import { type Pt, fromGridSpace } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { type BoardPoint, type Changed, type End, type TpSource, link, pairOf, pointNear, refusal, removePoint, sceneAtPoint, setFar, setShown, setWay, snapped, wayOf } from "./teleportEdit";
+import { shiftHeld } from "./shiftHeld";
 import { boardName } from "./teleportFar";
 import { TeleportFarPicker } from "./teleportFarPicker";
 import { hitReach } from "./playHit";
@@ -113,7 +114,7 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
     if (u.pending) {
       if (near) return say(ts.refused("taken"));
       if (!s) return say(ts.outside);
-      const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y]);
+      const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y], !key && shiftHeld());
       const why = refusal(s, rel, pointsRef.current);
       if (why) return say(ts.refused(why));
       const pend = u.pending;
@@ -135,7 +136,7 @@ export function TeleportLayer({ ts, api, scenes, points, look, paint, edit, oneW
       setUi({ picked: null });
       return say(scenesRef.current.length === 0 ? ts.noScene : ts.outside);
     }
-    const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y]);
+    const rel = snapped(s.scene.grid, [p[0] - s.box.x, p[1] - s.box.y], !key && shiftHeld());
     const why = refusal(s, rel, pointsRef.current);
     if (why) return say(ts.refused(why));
     setUi({ picked: null, pending: { end: { scene: s.id, at: rel }, scene: s.id, name: s.name, x: s.box.x + rel[0], y: s.box.y + rel[1] } });

@@ -10,9 +10,10 @@
 // eye-slash badge; nothing else is written on it.
 
 import { type JSX, memo, type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { type Box, type PlateBox, stackPlates } from "./plateStack";
+import { type Box, type Disc, GAP_TOKEN, type PlateIn, placePlates } from "./plateStack";
 import { isHidden } from "./hidden";
 import { type CanvasNode, type El } from "./model";
+import { tokenNote } from "./token";
 import { barShown, plateShown } from "./playHit";
 import { type Sees, seenBy } from "./seeingAs";
 import { useTokenFace } from "./tokenCard";
@@ -24,8 +25,12 @@ type One = { id: string; node: CanvasNode; label: string; shared: boolean; selec
 const Plate = memo(function Plate({ t, host, tick }: { t: One; host: BoardHost; tick: number }): JSX.Element | null {
   const face = useTokenFace(t.id, t.node, host, tick, t.label, null, t.shared);
   const bar = barShown(t.side, 1, t.selected);
+  // Who is placed first where plates would meet (plateStack.ts): the
+  // selected tokens, then a player's own (she moves them), then the rest.
+  const note = tokenNote(t.node);
+  const own = !(host.tokens?.master() ?? true) && note !== null && (host.tokens?.movable?.(note) ?? false);
   return (
-    <span className={`board-play-plate board-token-plate${t.selected ? " is-selected" : ""}`} style={{ left: t.x, top: t.y }} aria-hidden="true" data-testid="board-token-plate" data-token-plate={t.id}>
+    <span className={`board-play-plate board-token-plate${t.selected ? " is-selected" : ""}`} style={{ left: t.x, top: t.y }} aria-hidden="true" data-testid="board-token-plate" data-token-plate={t.id} data-rank={t.selected ? 0 : own ? 1 : 2}>
       {face.name && <span className="board-play-plate-name">{face.name}</span>}
       {bar && face.fill !== null && (
         <span className={`board-play-plate-bar${face.state ? ` is-${face.state}` : ""}`} data-testid="board-token-plate-bar" data-bar={face.bar?.key}>
@@ -63,7 +68,7 @@ export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { token
         const side = Math.min(e.width, e.height) * z;
         if (!plateShown(Math.min(e.width, e.height), z) && !selected) return null;
         // Under the token's face, its cell (cards.tsx `inset`).
-        const t: One = { id: e.id, node, label, shared, selected, x: (e.x + e.width / 2 + scrollX) * z, y: (e.y + e.height + scrollY) * z + 3, side };
+        const t: One = { id: e.id, node, label, shared, selected, x: (e.x + e.width / 2 + scrollX) * z, y: (e.y + e.height + scrollY) * z + GAP_TOKEN, side };
         return <Plate key={e.id} t={t} host={host} tick={tick} />;
       })}
     </>
@@ -79,7 +84,7 @@ export function BoardPlates({ tokens, scrollX, scrollY, z, host, tick }: { token
  *  none here: its plate stays on the cards' plane, under the fog, and a
  *  token she was not served is in no layer at all. The layer's plane
  *  follows the cards' plane (`plane`) while the view moves. */
-export function TokenMarks({ tokens, scrollX, scrollY, z, host, tick, plane }: { tokens: readonly Tok[]; scrollX: number; scrollY: number; z: number; host: BoardHost; tick: number; plane: RefObject<HTMLDivElement | null> }): JSX.Element | null {
+export function TokenMarks({ tokens, around, scrollX, scrollY, z, host, tick, plane }: { tokens: readonly Tok[]; /** Every token of the board, whose discs the plates keep off (absent: `tokens`). */ around?: readonly Tok[]; scrollX: number; scrollY: number; z: number; host: BoardHost; tick: number; plane: RefObject<HTMLDivElement | null> }): JSX.Element | null {
   const own = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const from = plane.current;
@@ -93,29 +98,51 @@ export function TokenMarks({ tokens, scrollX, scrollY, z, host, tick, plane }: {
     watch.observe(from, { attributes: true, attributeFilter: ["style"] });
     return () => watch.disconnect();
   }, [plane, tokens.length > 0]);
-  // The plates kept off one another and off the pins (plateStack.ts, F9):
-  // after each layout, and when a plate's size changes (its name or bar
-  // come once its note is read).
+  // Every token's disc in the view, which no plate covers (plateStack.ts):
+  // the tokens of `around`, the board's, those under the fog too.
+  const discs = useRef<Disc[]>([]);
+  discs.current = (around ?? tokens).map(({ e }) => ({ cx: (e.x + e.width / 2 + scrollX) * z, cy: (e.y + e.height / 2 + scrollY) * z, r: (Math.min(e.width, e.height) * z) / 2 }));
+  // The plates placed off the tokens, off one another and off the pins
+  // (plateStack.ts; F9, and the phone at the table of 2026-11-22): after
+  // each layout, and when a plate's size changes (its name or bar come
+  // once its note is read).
   const stack = useCallback(() => {
     const at = own.current;
     if (!at) return;
     const els = Array.from(at.querySelectorAll<HTMLElement>(":scope > .board-token-plate"));
-    const boxes: PlateBox[] = els.map((el) => {
+    // Measured whole, as drawn with its bars (one layout for all of them).
+    for (const el of els) delete el.dataset["fit"];
+    const plates: PlateIn[] = els.map((el) => {
       const w = el.offsetWidth;
-      return { id: el.dataset["tokenPlate"] ?? "", x: parseFloat(el.style.left) - w / 2, y: parseFloat(el.style.top), w, h: el.offsetHeight, first: el.classList.contains("is-selected") };
+      const h = el.offsetHeight;
+      const name = el.querySelector<HTMLElement>(":scope > .board-play-plate-name");
+      // Its token's cell: the plate's usual place is centred GAP_TOKEN under it.
+      const x = parseFloat(el.style.left);
+      const y = parseFloat(el.style.top) - GAP_TOKEN;
+      const id = el.dataset["tokenPlate"] ?? "";
+      const t = tokens.find((k) => k.e.id === id)?.e;
+      const side = t ? t.width * z : 0;
+      const tall = t ? t.height * z : 0;
+      return { id, tok: { x: x - side / 2, y: y - tall, w: side, h: tall }, w, h, nw: name?.offsetWidth ?? 0, nh: name?.offsetHeight ?? 0, rank: Number(el.dataset["rank"] ?? 2) };
     });
     const r0 = at.getBoundingClientRect();
     const pins: Box[] = Array.from(at.closest(".excalidraw")?.querySelectorAll<HTMLElement>(".board-pins .board-pin:not(.is-far) .board-pin-mark") ?? []).map((m) => {
       const r = m.getBoundingClientRect();
       return { x: r.left - r0.left, y: r.top - r0.top, w: r.width, h: r.height };
     });
-    const down = stackPlates(boxes, pins);
+    const where = placePlates(plates, discs.current, pins);
     for (const el of els) {
-      const dy = down.get(el.dataset["tokenPlate"] ?? "");
-      if (dy) el.style.setProperty("--plate-dy", `${Math.round(dy)}px`);
-      else el.style.removeProperty("--plate-dy");
+      const p = where.get(el.dataset["tokenPlate"] ?? "");
+      if (p && p.fit !== "none" && (p.dx !== 0 || p.dy !== 0)) {
+        el.style.setProperty("--plate-dx", `${Math.round(p.dx)}px`);
+        el.style.setProperty("--plate-dy", `${Math.round(p.dy)}px`);
+      } else {
+        el.style.removeProperty("--plate-dx");
+        el.style.removeProperty("--plate-dy");
+      }
+      if (p && p.fit !== "full") el.dataset["fit"] = p.fit;
     }
-  }, []);
+  }, [tokens, z]);
   useLayoutEffect(stack);
   useEffect(() => {
     const at = own.current;

@@ -38,8 +38,6 @@
 .board-sub-col { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .board-sub-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .board-sub-col > * + .board-sub-group, .board-sub-group + * { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--hair); }
-.board-sub-head { display: grid; place-items: center; flex: none; width: var(--sub-btn); height: 22px; color: var(--ink-3); }
-.board-sub-head .vtt-ico { width: 15px; height: 15px; }
 .board-sub-btn { position: relative; display: inline-grid; place-items: center; flex: none; width: var(--sub-btn); height: var(--sub-btn); min-width: 0; min-height: 0; padding: 0; border-radius: 7px; border: 2px solid transparent; background: transparent; color: var(--ink-2); cursor: pointer; }
 .board-sub-btn .vtt-ico { width: 17px; height: 17px; }
 .board-sub-btn:hover { background: var(--paper-3, var(--paper-2)); color: var(--ink); }
@@ -112,7 +110,13 @@
 .board-tokens-mode { position: absolute; inset: 0; z-index: 3; touch-action: none; outline: none; cursor: default; }
 /* The empty board's right-click menu in Tokens mode (UX 6 of 2026-11-21):
    where the click was, not under a bar. */
-.board-tokens-mode .board-empty-menu { right: auto; top: auto; min-width: 12rem; }
+.board-tokens-mode .board-empty-menu, .board-map-menu { right: auto; top: auto; min-width: 12rem; }
+/* *Mover mapa* (board/mapMoveLayer.tsx, 2026-11-22): the whole board takes
+   the next press, over the modes' layers and under the rail; its line of
+   what to do at the top of the board. */
+.board-map-move { position: absolute; inset: 0; z-index: 9; touch-action: none; outline: none; cursor: move; }
+.excalidraw--mobile > .board-map-move, .excalidraw--mobile > .board-map-menu { z-index: 62; }
+.board-map-move-hint { position: absolute; left: 50%; top: 4.4rem; transform: translateX(-50%); max-width: calc(100% - 2rem); padding: .35rem .75rem; border: 1px solid var(--hair); border-radius: 999px; background: var(--paper); color: var(--ink); font: .85rem var(--ui); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .4); pointer-events: none; text-align: center; }
 .board-tokens-mode[data-over="token"] { cursor: grab; }
 .board-tokens-mode.is-dragging { cursor: grabbing; }
 /* A quiet, neutral ring: the seal's thick red frame read as an error (UX 10
@@ -164,8 +168,10 @@
    the column's own corner rounded as the rail's. The rail's shadow moved
    right by its blur less its spread, so none of it falls on the column (a
    dark seam down the wash at their meeting; the column may sit in a
-   layer under the rail's). Tokens only. */
-.board-sub[data-tab="top"], .board-sub[data-tab="mid"] { top: calc(var(--rail-top, 4.4rem) + var(--sub-shift, 0px)); max-height: calc(100% - var(--rail-top, 4.4rem) - var(--sub-shift, 0px) - 4.5rem); border-radius: 12px 0 0 12px; background: var(--seal-wash); }
+   layer under the rail's). Tokens only. With no head of its own (the
+   mode's icon again, gone 2026-11-22), a column of one tool is still as
+   tall as the chosen button and the joins' curves above and below it. */
+.board-sub[data-tab="top"], .board-sub[data-tab="mid"] { box-sizing: border-box; min-height: calc(var(--rail-w) + 8px); top: calc(var(--rail-top, 4.4rem) + var(--sub-shift, 0px)); max-height: calc(100% - var(--rail-top, 4.4rem) - var(--sub-shift, 0px) - 4.5rem); border-radius: 12px 0 0 12px; background: var(--seal-wash); }
 .board-root:has(.board-sub[data-tab="top"]) .board-rail:not(.is-phone) { border-top-left-radius: 0; }
 .board-root:has(.board-sub[data-tab-foot]) .board-rail:not(.is-phone) { border-bottom-left-radius: 0; }
 .board-root:has(.board-sub[data-tab="top"], .board-sub[data-tab="mid"]) .board-rail:not(.is-phone) { box-shadow: 10px 8px 22px -12px oklch(0% 0 0 / .45); }
@@ -223,7 +229,6 @@
 .excalidraw:has(> .board-rail.is-phone) .board-sub-col, .excalidraw:has(> .board-rail.is-phone) .board-sub-group { flex-direction: row; }
 .excalidraw:has(> .board-rail.is-phone) .board-sub-col { overflow-x: auto; overflow-y: hidden; }
 .excalidraw:has(> .board-rail.is-phone) .board-sub-col > * + .board-sub-group, .excalidraw:has(> .board-rail.is-phone) .board-sub-group + * { margin: 0 0 0 2px; padding: 0 0 0 3px; border-top: 0; border-left: 1px solid var(--hair); }
-.excalidraw:has(> .board-rail.is-phone) .board-sub-head { display: none; }
 .excalidraw:has(> .board-rail.is-phone) .board-edit-foot { bottom: 52px; max-width: calc(100% - 16px); }
 .excalidraw:has(> .board-rail.is-phone):has(.board-sub) .board-edit-foot { bottom: calc(50px + 40px + 6px + 8px); }
 /* Upright, Excalidraw's own bar (Desenho's row) stands just above the rail's;

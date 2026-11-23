@@ -23,7 +23,7 @@ import { type IconName } from "../icons";
 import { useBarTip } from "./barTip";
 import { FOOT_DIVIDER, MODE_KEYS, type ModeId, type RailMode, phoneBar, roveTo } from "./railModel";
 import { type RailStrings } from "./railStrings";
-import { SubBtn, SubRail, subRailEntry } from "./subRail";
+import { RAIL_COUNT, SubBtn, SubRail, subRailEntry } from "./subRail";
 import { ICO } from "./tools";
 import { Ico } from "./vttUi";
 
@@ -60,6 +60,17 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
   const [width, setWidth] = useState(390);
   const [menu, setMenu] = useState(false);
   const [focus, setFocus] = useState(() => Math.max(0, modes.findIndex((m) => m.id === mode)));
+  // What the chosen mode's tools hold ("32 paredes, 5 portas", subRail.tsx):
+  // said by its button's tooltip, the tools' column having no head.
+  const [count, setCount] = useState<string | null>(null);
+  useEffect(() => {
+    const root = box.current?.closest<HTMLElement>(".board-root");
+    if (!root) return;
+    setCount(root.dataset["railCount"] ?? null);
+    const heard = (e: Event): void => setCount((e as CustomEvent<string | null>).detail ?? null);
+    root.addEventListener(RAIL_COUNT, heard);
+    return () => root.removeEventListener(RAIL_COUNT, heard);
+  }, []);
   useLayoutEffect(() => {
     const el = box.current?.parentElement;
     if (!phone || !el) return;
@@ -122,7 +133,7 @@ export function ModeRail({ rs, modes, mode, choose, foot, phone }: Props): JSX.E
   const button = (m: RailMode, i: number): JSX.Element => {
     const on = m.id === mode;
     const name = rs.mode[m.id];
-    const tipOf = bind(m.id, rs.tip(m.id, alt), m.off ?? rs.desc[m.id]);
+    const tipOf = bind(m.id, rs.tip(m.id, alt), m.off ?? (on && count ? `${rs.desc[m.id]} · ${count}` : rs.desc[m.id]));
     return (
       <button
         key={m.id}
@@ -211,7 +222,7 @@ export function SubColumn({ rs, lang, mode, tools, note, hint }: { rs: RailStrin
   return (
     <>
       {tools.length > 0 && (
-        <SubRail label={rs.sub(mode)} {...LOOK[mode]} lang={lang}>
+        <SubRail label={rs.sub(mode)} lang={lang}>
           {tools.map((t) => (
             <SubBtn key={t.id} id={t.id} label={t.label} title={t.title} icon={t.icon} d={t.d} pressed={t.pressed} toggle={t.pressed !== undefined && !t.choice} disabled={t.disabled} run={t.run} testId={t.testId} />
           ))}

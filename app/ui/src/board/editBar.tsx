@@ -309,7 +309,7 @@ export function EditBar({ icon, title, who, children, count, countTestId, status
     );
     return (
       <>
-        <SubRail label={title} d={icon} count={count} countTestId={countTestId} lang={railed.lang}>
+        <SubRail label={title} count={count} countTestId={countTestId} lang={railed.lang}>
           {children}
           {chips
             .filter((c) => c.tool)

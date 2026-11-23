@@ -10,9 +10,13 @@
 // by its `aria-label` and by the bar's tooltip after 200 ms (`barTip.tsx`).
 // A tool's own options (the brush's size, a menu of rare actions, the scene
 // painted) open as a small pop-out beside its icon, never a panel. The
-// count ("32 paredes, 5 portas") is the head's tooltip and the toolbar's
-// description. On a phone the column is a row of the same icons, in the
-// same order, just above the bottom bar of modes.
+// column has no head of its own: it and the chosen mode's button are one
+// tab (railTab.ts), and the mode's icon again at its top said nothing new
+// (the maintainer's shot of 2026-11-22). The count ("32 paredes, 5
+// portas") is the chosen mode's button's tooltip (modeRail.tsx, from
+// `RAIL_COUNT`) and the toolbar's description. On a phone the column is a
+// row of the same icons, in the same order, just above the bottom bar of
+// modes.
 //
 // Keys: its own toolbar with roving focus (↑ ↓ Home End; ← → on a phone's
 // row); from the mode rail → or ← enters it, and from it ← or → goes back
@@ -58,20 +62,23 @@ export function subRailEntry(from: HTMLElement): HTMLElement | null {
   return from.closest(".board-root")?.querySelector<HTMLElement>('[data-testid="board-rail-sub"] [data-sub-item][tabindex="0"]') ?? null;
 }
 
+/** The event the board's root hears when the shown tools' count changes
+ *  (`detail`: the count, or null), the count also kept on the root as
+ *  `data-rail-count`: the chosen mode's button says it in its tooltip. */
+export const RAIL_COUNT = "verso:rail-count";
+
 type RailProps = {
   /** The toolbar's name: the mode's tools. */
   label: string;
-  /** The head's icon (the mode's), and its tooltip: the tool and the count. */
-  icon?: IconName | undefined;
-  d?: string | undefined;
+  /** What the mode holds ("32 paredes, 5 portas"): the toolbar's description and the mode button's tooltip. */
   count?: string | undefined;
   countTestId?: string | undefined;
   lang: string;
   children: ReactNode;
 };
 
-/** The second rail: its head, its tools, their pop-outs. */
-export function SubRail({ label, icon, d, count, countTestId, lang, children }: RailProps): JSX.Element {
+/** The second rail: its tools and their pop-outs. */
+export function SubRail({ label, count, countTestId, lang, children }: RailProps): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   const { bind, tip } = useBarTip();
   const [cur, setCur] = useState<string | null>(null);
@@ -139,6 +146,18 @@ export function SubRail({ label, icon, d, count, countTestId, lang, children }: 
       window.removeEventListener("resize", place);
     };
   }, [flat]);
+  // The count to the chosen mode's button (modeRail.tsx), while shown.
+  useLayoutEffect(() => {
+    const root = box.current?.closest<HTMLElement>(".board-root");
+    if (!root) return;
+    const tell = (c: string | null): void => {
+      if (c === null) delete root.dataset["railCount"];
+      else root.dataset["railCount"] = c;
+      root.dispatchEvent(new CustomEvent(RAIL_COUNT, { detail: c }));
+    };
+    tell(count || null);
+    return () => tell(null);
+  }, [count]);
   // One tab stop: the one kept, else the tool chosen, else the first.
   useLayoutEffect(() => {
     const items = itemsOf(box.current);
@@ -172,7 +191,6 @@ export function SubRail({ label, icon, d, count, countTestId, lang, children }: 
     b.focus();
   };
   const ctx: Ctx = { bind, cur, setCur, say: setSaid, pops, flat, words: wordsOf(lang) };
-  const headTip = bind("head", label, count || undefined);
   return (
     <SubCtx.Provider value={ctx}>
       <div
@@ -191,14 +209,7 @@ export function SubRail({ label, icon, d, count, countTestId, lang, children }: 
           onKey(e);
         }}
       >
-        <div className="board-sub-col">
-          {(icon || d) && (
-            <span className="board-sub-head" aria-hidden="true" data-testid="board-sub-head" {...headTip}>
-              <Ico {...(icon ? { name: icon } : {})} {...(d ? { d } : {})} />
-            </span>
-          )}
-          {children}
-        </div>
+        <div className="board-sub-col">{children}</div>
         <div className="board-sub-pops" ref={setPops} />
         {count !== undefined && (
           <span id={countId} className="sr-only" data-testid={countTestId}>
