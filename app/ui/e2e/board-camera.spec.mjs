@@ -52,7 +52,9 @@ const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.
 // a picture stretched over its box strays most from it.
 const WALLS = { version: 1, segments: [{ id: "w1", line: [100, 0, 100, 1000] }, { id: "w2", line: [0, 900, 1400, 900] }] };
 const GROUP = { id: "torre", type: "group", label: "Torre", x: X0, y: 0, width: W, height: H, verso: { scene: { version: 1, grid: GRID, map: "foto", walls: WALLS } } };
-const MAP = { id: "foto", type: "file", file: "Mapa.png", x: X0, y: 0, width: W, height: H };
+// Marked as a map and locked, as every scene Verso makes writes it (the
+// real-Mac review of 2026-11-23: a marked map was left a card, off its walls).
+const MAP = { id: "foto", type: "file", file: "Mapa.png", x: X0, y: 0, width: W, height: H, verso: { map: true, locked: true } };
 const HERO = { id: "t1", type: "file", file: "Heroi.md", x: X0 + 280, y: 280, width: 70, height: 70, verso: { token: { size: 1, name: "Herói" } } };
 const PATH = "Torre.canvas";
 
@@ -233,7 +235,7 @@ test.describe("the camera of the table", () => {
     expect(r).toEqual({ space: sums, middle: sums, hand: sums });
   });
 
-  test("the map, the walls and the grid locked together at 100, 300, 800 and 2000 % on the board; the board draws the map's own pixels", async ({ app, page }, info) => {
+  test("the map, the walls and the grid locked together at 50, 96, 100, 300, 800 and 2000 % on the board; the board draws the map's own pixels", async ({ app, page }, info) => {
     await openTorre(app, page);
     // The cross of the walls, where the zoom is aimed (the door's place).
     const cross = { x: X0 + 100, y: 900 };
@@ -305,7 +307,7 @@ test.describe("the camera of the table", () => {
     // Jogar's stage, measured the same way, went with Jogar (ADR 0124 R7):
     // the board is every window's view now.
     const canvas = page.locator(".board-canvas").first();
-    for (const z of [1, 3, 8, 20]) {
+    for (const z of [0.5, 0.96, 1, 3, 8, 20]) {
       await page.evaluate(
         ([z, cx, cy]) => {
           const a = window.__VERSO_TEST__.board;

@@ -55,7 +55,7 @@ async function openMosaic(app, page, grid = 64, extra = []) {
   await app.open("");
   await putMosaic(page);
   const group = { id: "cena", type: "group", label: "Mosaico", x: 0, y: 0, width: PW, height: PH, verso: { scene: { version: 1, grid: GRID(grid), map: "mapa" } } };
-  const map = { id: "mapa", type: "file", file: "Mosaico.png", x: 0, y: 0, width: PW, height: PH };
+  const map = { id: "mapa", type: "file", file: "Mosaico.png", x: 0, y: 0, width: PW, height: PH, verso: { map: true, locked: true } };
   await app.writeOutside(PATH, layout([group, map, ...extra]));
   await app.folderChanged([PATH, "Mosaico.png"], true);
   await app.quickOpen("Mosaico");

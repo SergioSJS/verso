@@ -124,9 +124,12 @@ function livesOf(els: readonly El[], host: BoardHost, hashes: ReadonlyMap<string
     const named = scene.map;
     const pictureOf = (e: El): Live["map"] => {
       const n = nodeData(e);
-      // A plain picture, upright, uncut: drawn on the table's canvas
-      // (sceneMaps.ts); a video, a cut one or a map the core tiles stays a card.
-      const canvas = n !== null && isBarePicture(n, host) && !isMap(n) && !cardCrop(n) && !(typeof e.angle === "number" && e.angle !== 0);
+      // A picture, upright, uncut — the scene's map marked as one too, as
+      // every scene made by Verso marks it: drawn on the table's canvas
+      // (sceneMaps.ts) from the same camera as its walls. Left as a card it
+      // was laid out again after each zoom and drawn off its walls (the
+      // real-Mac review of 2026-11-23). A video or a cut one stays a card.
+      const canvas = n !== null && isBarePicture(n, host) && !cardCrop(n) && !(typeof e.angle === "number" && e.angle !== 0);
       return n && typeof n.file === "string" ? { id: e.id, box: boxOf(e), file: n.file, canvas } : null;
     };
     let map: Live["map"] = null;
