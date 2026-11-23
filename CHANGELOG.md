@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: undo of a card moved right after a board opens:** a card dragged as the board finished opening, held still on the way, could come back only half-way on ⌘Z (Ctrl+Z), and that half-way spot was saved. The board now waits until the button is let go before its own tidying, and the undo puts the card back where it was.
 - **A die with no texture on Automatic is matte, as in Rolai:** the 3D dice's *Automatic* finish with no texture now draws the matte finish Rolai's dice library gives it, instead of plastic.
 - **Fixed: a player moves her token before the game master opens the board:** on a board no window of the game master's had opened yet, the table refused even a player's move of her own token ("the table refused the token move"). The move is now judged against the board as it is saved, with its walls and doors: her own token moves, another's token and a move through a wall are still refused, and the game master finds it where she put it.
 - **Fixed: no window buttons on a phone:** on Android, after the app reloaded, the desktop's minimise, maximise and close buttons could show at the top right of the screen. They are now drawn only where the app has windows, as the app itself says, from the first paint. The same fix puts the menu back on the Menu button at the top left on Windows and Linux, which since 2026-11-08 could open nothing.

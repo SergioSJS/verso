@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: desfazer um card movido logo que o board abre:** um card arrastado enquanto o board terminava de abrir, parado no meio do caminho, podia voltar só até a metade com ⌘Z (Ctrl+Z), e esse ponto no meio era salvo. Agora o board espera o botão ser solto antes da própria arrumação, e o desfazer põe o card de volta onde estava.
 - **Um dado sem textura em Automático é fosco, como no Rolai:** o acabamento *Automático* dos dados 3D sem textura agora desenha o fosco que a biblioteca de dados do Rolai dá a ele, em vez de plástico.
 - **Corrigido: a jogadora move o token dela antes de o mestre abrir o board:** num board que nenhuma janela do mestre tinha aberto ainda, a mesa recusava até o movimento do token da própria jogadora ("A mesa recusou o movimento do token."). Agora o movimento é julgado contra o board como está salvo, com as paredes e portas: o token dela se move, o token de outra pessoa e um movimento através de uma parede continuam recusados, e o mestre o encontra onde ela o pôs.
 - **Corrigido: nada de botões de janela no celular:** no Android, depois de o app recarregar, os botões de minimizar, maximizar e fechar do computador podiam aparecer no alto à direita da tela. Agora eles só são desenhados onde o app tem janelas, como o próprio app diz, desde o primeiro desenho. A mesma correção devolve o menu ao botão Menu no alto à esquerda no Windows e no Linux, que desde 08/11/2026 não abria nada.

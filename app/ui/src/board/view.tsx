@@ -102,6 +102,15 @@ import { isToken, tokenNote } from "./token";
 
 const SAVE_DELAY = 700;
 
+/** A gesture of the person's under way on the board: a text typed, an
+ *  element drawn or resized, a drag, the button held down. The board's own
+ *  tidying (`remeasure`, `dropMarkers`) waits for it to end: an update made
+ *  with no history moves Excalidraw's base for the undo to that moment, and
+ *  a move's first half would then never be undone (⌘Z left a card half-way
+ *  and the board wrote it, the e2e run of 2026-11-22 under load). */
+const midGesture = (st: AppState): boolean =>
+  st.editingTextElement !== null || st.newElement !== null || st.resizingElement !== null || st.selectedElementsAreBeingDragged || st.cursorButton === "down";
+
 export type Api = ExcalidrawImperativeAPI;
 
 function Board({
@@ -312,8 +321,7 @@ function Board({
     // A text being typed or drawn is Excalidraw's to measure; the board
     // measures again once that is over (`onChange`): a font that came in
     // while the first text was typed would leave it measured with another.
-    const st = a.getAppState();
-    if (st.editingTextElement || st.newElement || st.resizingElement) {
+    if (midGesture(a.getAppState())) {
       remeasureLater.current = true;
       return;
     }
@@ -523,9 +531,14 @@ function Board({
   const dropMarkers = useCallback((els: readonly ExcalidrawElement[]) => {
     if (!els.some((e) => e.type === "embeddable" && e.link === MARKER && !e.isDeleted)) return;
     window.clearTimeout(markerTimer.current);
-    markerTimer.current = window.setTimeout(() => {
+    const drop = (): void => {
       const a = api.current;
-      if (!a) return;
+      if (!a || !alive.current) return;
+      // Not while the person drags or draws: once the gesture is over.
+      if (midGesture(a.getAppState())) {
+        markerTimer.current = window.setTimeout(drop, 300);
+        return;
+      }
       const now = a.getSceneElementsIncludingDeleted();
       if (!now.some((e) => e.type === "embeddable" && e.link === MARKER)) return;
       own((b) =>
@@ -534,7 +547,8 @@ function Board({
           captureUpdate: CaptureUpdateAction.NEVER,
         }),
       );
-    }, 300);
+    };
+    markerTimer.current = window.setTimeout(drop, 300);
   }, [own]);
 
   const syncCards = useCallback((els: readonly ExcalidrawElement[]) => {
@@ -602,7 +616,7 @@ function Board({
   const onChange = useCallback(
     (els: readonly ExcalidrawElement[], state: AppState) => {
       setArrowTool(state.activeTool.type === "arrow");
-      if (remeasureLater.current && !state.editingTextElement && !state.newElement && !state.resizingElement) {
+      if (remeasureLater.current && !midGesture(state)) {
         remeasureLater.current = false;
         window.setTimeout(() => alive.current && remeasure(), 0);
       }
