@@ -196,9 +196,11 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   // (none kept: each door as its file starts it).
   const doorsRef = useRef<ReadonlyMap<string, boolean>>(new Map());
   const doorsApi = host.doors;
+  // Asked again once the table is known to be his (the seat comes late).
+  const doorsCan = doorsApi?.can() ?? false;
   useEffect(() => {
     doorsRef.current = new Map();
-    if (!master || !doorsApi?.can()) return;
+    if (!master || !doorsCan || !doorsApi) return;
     let alive = true;
     void doorsApi.list().then((l) => {
       if (alive && l) doorsRef.current = new Map(l.map((d) => [doorKey(d.scene, d.wall), d.open]));
@@ -214,7 +216,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       alive = false;
       stop();
     };
-  }, [master, doorsApi]);
+  }, [master, doorsApi, doorsCan]);
 
   const canPause = pause?.can() ?? false;
   const togglePause = (scene: PlayScene): void => {

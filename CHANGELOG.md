@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: an open door stopped the game master's token:** at a table, a door he opened from its button was kept open by the table, but his own window still judged it shut and refused his token through it. His window now hears its own door changes as it hears his other windows'.
 - **Players open doors:** at a table, a player sees the icon of each door in her sight (shut, open or locked) and opens or shuts an unlocked one with a click or a tap, as in every VTT; a locked one says *This door is locked.* The game master's windows show the door turned, the players' sight follows it, and a secret door or a wall is never sent to a player. Before, only the game master could open a door, and a player saw no door at all.
 - **Fixed: a player on a board before the game master opens it sees it whole and lit:** in a dark scene her board was all black (no torch, no map around her), and after she moved her token it went all white, her token alone. She is now served the board's file as it is with the table's changes laid over it — her torch's light, what it shows, the scene — and her light follows her token as she moves. When the game master opens the board after her, his board shows her token where she put it, and the file he saves keeps every card and every setting.
 - **Fixed: "You only read this folder" after a player moved her token:** saving the board of a player who only sees it (on closing the tab, ⌘S) asked the server to write it and was refused; her moves already reach the table as she makes them, and nothing is said now.

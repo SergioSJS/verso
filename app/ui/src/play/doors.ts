@@ -17,6 +17,12 @@ import { tableFor } from "../campaign";
 import { fail } from "../errors";
 import { runsAt } from "./runs";
 
+/** This window's own door changes, by board: the server tells only the
+ *  game master's other windows (`table-doors`), and this window's move
+ *  judge (useMoves.ts) kept the door shut it had just opened (the
+ *  maintainer's session of 2026-11-22: "deixei aberta e o token não passa"). */
+const own = new Map<string, Set<(change: DoorsChange) => void>>();
+
 /** What the board at `path` gets: the game master's doors of a table.
  *  `can` is asked at each use (the seat and the table are told after the
  *  window opens): false outside a table and for anyone else. */
@@ -36,7 +42,10 @@ export function boardDoors(path: string): NonNullable<BoardHost["doors"]> {
       const table = root();
       if (table === null) return false;
       const r = await commands.tableDoorsEdit(table, path, change);
-      if (r.status === "ok") return true;
+      if (r.status === "ok") {
+        for (const run of own.get(path) ?? []) run(change);
+        return true;
+      }
       fail(r.error);
       return false;
     },
@@ -46,9 +55,15 @@ export function boardDoors(path: string): NonNullable<BoardHost["doors"]> {
       void listen<TableDoorsChanged>("table-doors", (e) => {
         if (e.payload.board === path) run(e.payload.change);
       }).then((un) => (gone ? un() : (stop = un)));
+      // And this window's own changes.
+      const mine = own.get(path) ?? new Set();
+      own.set(path, mine);
+      mine.add(run);
       return () => {
         gone = true;
         stop?.();
+        mine.delete(run);
+        if (mine.size === 0) own.delete(path);
       };
     },
     // A player's (decided 2026-11-22): the doors she sees, and her turn of one.

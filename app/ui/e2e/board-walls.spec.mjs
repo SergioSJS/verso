@@ -301,3 +301,34 @@ test("outside the editor the game master sees the doors, clicks one open, and hi
   await toggle.click();
   await expect(doors).toHaveCount(2);
 });
+
+// The maintainer's session of 2026-11-22: "deixei aberta e o token não
+// passa". The game master opened a door at a table from its button: the
+// table kept it open, but his own window's move judge was never told (the
+// server tells his other windows only) and refused his token through it.
+test("at a table, a door the game master opens lets his token through at once", async ({ app, page }) => {
+  await furnishTable(app, "?vault=empty&table=owner");
+  await app.writeOutside("Mundo/Ana.md", "# Ana\n");
+  const token = { id: "t1", type: "file", file: "Mundo/Ana.md", x: 250, y: 250, width: 50, height: 50, verso: { token: { size: 1, name: "Ana" } } };
+  await app.writeOutside("Mundo/Cena.canvas", layout({ nodes: [group(WALLS), token], edges: [] }));
+  await app.folderChanged(["Mundo/Cena.canvas", "Mundo/Ana.md"], true);
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  const y = () => page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().find((e) => e.id === "t1").y);
+  const step = async () => {
+    const p = await onPage(page, 275, (await y()) + 25);
+    await page.mouse.click(p.x, p.y);
+    await page.keyboard.press("ArrowDown");
+  };
+  // Shut: the door stops it.
+  await step();
+  await page.waitForTimeout(400);
+  expect(await y()).toBe(250);
+  // Opened from its button: kept by the table, and his token goes through.
+  await clickDoor(page, "d1");
+  await expect(page.locator('.board-door[data-door="d1"]')).toHaveAttribute("data-state", "open");
+  await expect.poll(() => page.evaluate(() => window.__harness.doors.kept("Mundo/Cena.canvas", "cena", "d1")?.open)).toBe(true);
+  await step();
+  await expect.poll(y).toBe(300);
+});
