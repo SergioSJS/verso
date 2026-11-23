@@ -234,6 +234,14 @@ test("a door's state is the server's at a table: one small message per toggle, t
   // The game master's other window shuts it: told as it comes.
   await page.evaluate(() => window.__harness.doors.told("Mundo/Cena.canvas", { kind: "set", scene: "cena", wall: "d1", open: false, locked: true }));
   await expect(page.getByTestId("board-walls-picked")).toHaveAccessibleName(/porta, Fechada, Trancada/);
+  // A small card, nothing alone on a wrapped line (the real-Mac review of
+  // 2026-11-23): Apagar on its top row, beside the name.
+  {
+    const card = await page.getByTestId("board-walls-picked").boundingBox();
+    const del = await page.getByTestId("board-walls-delete").boundingBox();
+    expect(del.y - card.y, "Apagar on the card's top row").toBeLessThan(16);
+    if (process.env.SHOTS) await page.getByTestId("board-walls-picked").screenshot({ path: `${process.env.SHOTS}/door-card.png` });
+  }
   // A wall drawn goes to the file, and sends nothing to the table.
   const n = (await sent()).length;
   await mode(page, "draw");

@@ -482,7 +482,7 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
       {shown && (
         <div
           ref={balloon}
-          className="board-edit-balloon"
+          className="board-edit-balloon board-wall-balloon"
           role="group"
           aria-label={`${ws.selected}: ${tell(shown.s, shown.w)}`}
           data-testid="board-walls-picked"
@@ -497,50 +497,59 @@ export function WallsLayer({ ws, api, scenes, look, paint, commit, served, onSta
             }
           }}
         >
-          <span className="board-edit-balloon-name">{shown.w.door ? ws.doorTitle : ws.wallTitle}</span>
-          {shown.w.door ? (
-            <>
-              <button type="button" className="board-edit-btn" onClick={flip} aria-pressed={shown.w.door.open} data-testid="board-walls-open">
-                <Ico d={EDIT_ICO.toggle} />
-                {shown.w.door.open ? ws.shutAction : ws.openAction}
-              </button>
-              <label className="board-edit-check">
-                <input type="checkbox" checked={shown.w.door.locked} onChange={lock} data-testid="board-walls-locked" />
-                <Ico name={shown.w.door.locked ? "lock" : "unlock"} />
-                {ws.locked}
-              </label>
-              <label className="board-edit-check" title={ws.secretTitle}>
-                <input type="checkbox" checked={shown.w.door.secret} onChange={secret} data-testid="board-walls-secret" />
-                <Ico name="eyeOff" />
-                {ws.secret}
-              </label>
-            </>
-          ) : (
-            <label className="board-edit-check">
-              {ws.kind}
-              <select value={shown.w.blocks} onChange={(e) => patch({ blocks: e.target.value as Blocks }, ws.changed)} data-testid="board-walls-kind">
-                {BLOCKS.map((b) => (
-                  <option key={b} value={b}>
-                    {ws.blocks[b]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <button type="button" className="board-edit-btn" onClick={() => patch({ door: shown.w.door ? null : { open: false, locked: false, secret: false } }, ws.changed)} data-testid="board-walls-isdoor">
-            <Ico d={shown.w.door ? EDIT_ICO.draw : EDIT_ICO.door} />
-            {shown.w.door ? ws.toWall : ws.toDoor}
-          </button>
-          {served && shown.w.door && (
-            <button type="button" className="board-edit-btn" onClick={() => onStart(shown.s.id, shown.w.id)} title={ws.startNowTitle} data-testid="board-walls-start">
-              <Ico name="history" />
-              {ws.startNow}
+          {/* A small card (the real-Mac review of 2026-11-23: one wrapped row,
+              Apagar alone on a line): its name and Apagar on top, the door's
+              state on a row, what turns it into something else under it. */}
+          <div className="board-wall-head">
+            <span className="board-edit-balloon-name">{shown.w.door ? ws.doorTitle : ws.wallTitle}</span>
+            <button type="button" className="board-edit-btn is-danger" onClick={del} data-testid="board-walls-delete">
+              <Ico name="trash" />
+              {ws.remove}
             </button>
-          )}
-          <button type="button" className="board-edit-btn is-danger" onClick={del} data-testid="board-walls-delete">
-            <Ico name="trash" />
-            {ws.remove}
-          </button>
+          </div>
+          <div className="board-wall-row">
+            {shown.w.door ? (
+              <>
+                <button type="button" className="board-edit-btn" onClick={flip} aria-pressed={shown.w.door.open} data-testid="board-walls-open">
+                  <Ico d={EDIT_ICO.toggle} />
+                  {shown.w.door.open ? ws.shutAction : ws.openAction}
+                </button>
+                <label className="board-edit-check">
+                  <input type="checkbox" checked={shown.w.door.locked} onChange={lock} data-testid="board-walls-locked" />
+                  <Ico name={shown.w.door.locked ? "lock" : "unlock"} />
+                  {ws.locked}
+                </label>
+                <label className="board-edit-check" title={ws.secretTitle}>
+                  <input type="checkbox" checked={shown.w.door.secret} onChange={secret} data-testid="board-walls-secret" />
+                  <Ico name="eyeOff" />
+                  {ws.secret}
+                </label>
+              </>
+            ) : (
+              <label className="board-edit-check">
+                {ws.kind}
+                <select value={shown.w.blocks} onChange={(e) => patch({ blocks: e.target.value as Blocks }, ws.changed)} data-testid="board-walls-kind">
+                  {BLOCKS.map((b) => (
+                    <option key={b} value={b}>
+                      {ws.blocks[b]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          <div className="board-wall-row">
+            <button type="button" className="board-edit-btn" onClick={() => patch({ door: shown.w.door ? null : { open: false, locked: false, secret: false } }, ws.changed)} data-testid="board-walls-isdoor">
+              <Ico d={shown.w.door ? EDIT_ICO.draw : EDIT_ICO.door} />
+              {shown.w.door ? ws.toWall : ws.toDoor}
+            </button>
+            {served && shown.w.door && (
+              <button type="button" className="board-edit-btn" onClick={() => onStart(shown.s.id, shown.w.id)} title={ws.startNowTitle} data-testid="board-walls-start">
+                <Ico name="history" />
+                {ws.startNow}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>
