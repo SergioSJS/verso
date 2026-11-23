@@ -357,6 +357,7 @@ fn the_lit_squares_carry_a_bright_core_and_the_flicker() {
         any: Bits::new(1, 1, false),
         core: Bits::new(1, 1, false),
         waver: Bits::new(1, 1, false),
+        rings: Vec::new(),
         hues: Vec::new(),
     });
     let on = |b: &Bits, x: f64, y: f64| sc.square_at([x, y]).is_some_and(|(c, r)| b.get(c, r));
@@ -380,6 +381,7 @@ fn the_lit_squares_carry_a_bright_core_and_the_flicker() {
         lit: Bits::new(1, 1, false),
         core: Bits::new(1, 1, false),
         waver: true,
+        rings: Vec::new(),
         hues: Vec::new(),
     });
     assert!(on(&g.lit, 100.0, 100.0) && !on(&g.lit, 600.0, 200.0));
@@ -518,8 +520,11 @@ fn each_light_in_its_colour_only_when_the_scene_says_so_and_only_where_she_sees(
         "\"lights\"",
         "\"dim\"",
         "\"color\"",
-        "l1",
-        "l2",
+        // An id as it would be sent, a string: the packed squares may hold
+        // the letters by chance (they did once the light's disc touched
+        // more squares, 2026-11-23).
+        "\"l1\"",
+        "\"l2\"",
     ] {
         assert!(!on.contains(word), "{word} in {on}");
     }

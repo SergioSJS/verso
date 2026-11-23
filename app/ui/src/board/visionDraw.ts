@@ -24,6 +24,7 @@ import { layerOf } from "./vision";
 import { bitsOf } from "./fog";
 import { type Look, SOLID, softPixels } from "./softMask";
 import { type EdgeShape, straightEdge, straightRegion } from "./sightEdge";
+import { type Ring, ringDisc } from "./lightEdge";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import type { Region } from "./sightShape";
@@ -43,12 +44,48 @@ const soft = new WeakSet<CanvasImageSource>();
 /** The picture of a viewer's squares (see `layerOf`): covered solid,
  *  explored an even half shade (or as `look` says), each edge soft on its
  *  clear side. */
-export function layerImage(cols: number, rows: number, layer: Uint8Array, edge?: { shapes: readonly EdgeShape[] | null }, look: Look = SOLID): HTMLCanvasElement | null {
+/** Her sight round at the lights' reach (the maintainer, 2026-11-23): in
+ *  the squares a light holds (`lit`) and that border what she does not
+ *  see, the veil comes back beyond the lights' discs as it is beyond her
+ *  sight — so the edge of what she sees in the dark is the lights' circle,
+ *  not the squares' steps. Only darker: nothing more is shown. */
+function roundSight(pic: { width: number; data: Uint8ClampedArray }, cols: number, rows: number, layer: Uint8Array, k: number, rings: readonly Ring[], lit: Uint8Array, look: Look): void {
+  const PW = pic.width;
+  for (let r = 0; r < rows; r++)
+    for (let q = 0; q < cols; q++) {
+      const i = r * cols + q;
+      if (layer[i] !== 0 || !lit[i]) continue;
+      // What lies beyond, by her neighbours not in sight (covered wins).
+      let beyond = -1;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const y = r + dy;
+          const x = q + dx;
+          if (y < 0 || y >= rows || x < 0 || x >= cols) continue;
+          const kind = layer[y * cols + x]!;
+          if (kind === 1) beyond = look.covered;
+          else if (kind === 2 && beyond < 0) beyond = look.explored;
+        }
+      if (beyond < 0) continue;
+      for (let yy = 0; yy < k; yy++)
+        for (let xx = 0; xx < k; xx++) {
+          const X = q * k + xx;
+          const Y = r * k + yy;
+          const held = ringDisc(rings, (X + 0.5) / k, (Y + 0.5) / k) / 255;
+          if (held >= 1) continue;
+          const at = ((Y + 1) * PW + X + 1) * 4 + 3;
+          pic.data[at] = Math.max(pic.data[at]!, Math.round((1 - held) * beyond));
+        }
+    }
+}
+
+export function layerImage(cols: number, rows: number, layer: Uint8Array, edge?: { shapes: readonly EdgeShape[] | null; round?: { rings: readonly Ring[]; lit: Uint8Array } | undefined }, look: Look = SOLID): HTMLCanvasElement | null {
   const k = pixelsOf(cols, rows);
   const pic = softPixels(cols, rows, layer, k, look);
   // The edge of sight straight (sightEdge.ts): along chords of the squares
   // in sight, or along the true sight where the window sweeps it.
   if (edge) straightEdge(pic, cols, rows, layer, k, edge.shapes, look);
+  if (edge?.round && edge.round.rings.length > 0) roundSight(pic, cols, rows, layer, k, edge.round.rings, edge.round.lit, look);
   // The edge of what is covered straight too (the maintainer, 2026-11-22:
   // "faz a luz bonita em linha reta e a porra da escuridão quadriculada"):
   // along chords inside the squares not covered, solid beyond them.
@@ -89,13 +126,14 @@ export function drawMask(ctx: CanvasRenderingContext2D, image: CanvasImageSource
 
 /** A viewer's squares decoded and drawn: the covered bits, and the sight's
  *  in a scene with vision (`vision`), as one picture. Null: not read. */
-export async function viewerImage(cols: number, rows: number, covered: string, sight: string | null, vision: boolean, shapes: readonly EdgeShape[] | null = null): Promise<{ image: HTMLCanvasElement; covered: Uint8Array } | null> {
+export async function viewerImage(cols: number, rows: number, covered: string, sight: string | null, vision: boolean, shapes: readonly EdgeShape[] | null = null, round: { rings: readonly Ring[]; lit: string } | null = null): Promise<{ image: HTMLCanvasElement; covered: Uint8Array } | null> {
   const total = cols * rows;
   const cov = covered === "" ? new Uint8Array(total) : await bitsOf(covered, total);
   if (!cov) return null;
   // No vision: covered or clear (T11's squares); with it, explored too.
   const s = vision && sight ? await bitsOf(sight, total) : null;
-  const image = layerImage(cols, rows, vision ? layerOf(cov, s) : cov, vision && s ? { shapes } : undefined);
+  const held = round && round.rings.length > 0 ? await bitsOf(round.lit, total) : null;
+  const image = layerImage(cols, rows, vision ? layerOf(cov, s) : cov, vision && s ? { shapes, round: round && held ? { rings: round.rings, lit: held } : undefined } : undefined);
   return image ? { image, covered: cov } : null;
 }
 

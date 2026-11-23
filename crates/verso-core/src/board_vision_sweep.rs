@@ -561,9 +561,11 @@ pub fn squares_in(poly: &[[f64; 2]], ra: &Raster, reach: &Reach) -> Option<Patch
     squares_by(poly, ra, reach, false)
 }
 
-/// The squares of `ra` whose centre is inside `poly`, within `reach`'s
-/// exact radius and inside its cone: a light's (ADR 0121 item 11, DECIDED
-/// 2026-11-21). `None` when there is none.
+/// The squares of `ra` whose centre is inside `poly`, that `reach`'s disc
+/// touches and inside its cone: a light's (ADR 0121 item 11, DECIDED
+/// 2026-11-21; the disc's touch, not the centre's, the maintainer's of
+/// 2026-11-23, so the light is drawn round at its radius). `None` when
+/// there is none.
 #[must_use]
 pub fn squares_lit(poly: &[[f64; 2]], ra: &Raster, reach: &Reach) -> Option<Patch> {
     squares_by(poly, ra, reach, true)
@@ -762,7 +764,15 @@ fn centre_reach(bits: &mut Bits, s: f64, at: [u32; 2], o: [f64; 2], reach: &Reac
                 continue;
             }
             let xc = (f64::from(c + at[0]) + 0.5) * s - o[0];
-            let out_of_range = reach.range.is_some_and(|rad| xc * xc + yc * yc > rad * rad);
+            // A light holds every square its disc touches (the maintainer,
+            // 2026-11-23: a torch drawn round at its radius, not cut at the
+            // squares whose centres it holds): the square's nearest point
+            // within the radius. Its centre still in the light's line of
+            // sight (the polygon above): never across a wall.
+            let (nx, ny) = ((xc.abs() - s / 2.0).max(0.0), (yc.abs() - s / 2.0).max(0.0));
+            let out_of_range = reach
+                .range
+                .is_some_and(|rad| nx * nx + ny * ny >= rad * rad);
             let out_of_cone = reach.angle < 360.0 && (xc != 0.0 || yc != 0.0) && {
                 let a = yc.atan2(xc) - mid;
                 ((a + PI).rem_euclid(2.0 * PI) - PI).abs() > half
@@ -815,11 +825,13 @@ fn reach_key(r: &Reach) -> [u64; 5] {
 
 /// The box a sight is swept in: the scene's, cut to the range's, a unit
 /// larger all round (its edges never cut a square the range keeps).
-fn bbox_of(walls: &Walls, reach: &Reach) -> Rect {
+/// `more`: past the range, a light's square its disc touches (its centre
+/// up to a square beyond the radius).
+fn bbox_of(walls: &Walls, reach: &Reach, more: f64) -> Rect {
     let r = walls.rect;
     let mut b = [r[0] - 1.0, r[1] - 1.0, r[2] + 1.0, r[3] + 1.0];
     if let Some(rad) = reach.range {
-        let (o, e) = (reach.o, rad + 2.0);
+        let (o, e) = (reach.o, rad + 2.0 + more);
         b = [
             b[0].max(o[0] - e),
             b[1].max(o[1] - e),
@@ -924,6 +936,7 @@ fn compute_by(
     if reach.range.is_some_and(|r| r <= 0.0) || reach.angle <= 0.0 {
         return (None, Vec::new());
     }
-    let (poly, doors) = sweep(walls, reach.o, bbox_of(walls, reach), open);
+    let more = if by_centre { ra.step } else { 0.0 };
+    let (poly, doors) = sweep(walls, reach.o, bbox_of(walls, reach, more), open);
     (squares_by(&poly, ra, reach, by_centre).map(Arc::new), doors)
 }

@@ -108,6 +108,19 @@ pub struct Lamp {
     pub hue: Option<[u8; 3]>,
 }
 
+/// A light's reach as a viewer's window draws it (the maintainer,
+/// 2026-11-23: *"círculo, a gente precisa de raio só"*): its centre, its
+/// bright and dim radii and its cone, in board units. Served only for a
+/// light that lights a square she sees (`Glow::rings`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ring {
+    pub o: [f64; 2],
+    pub bright: f64,
+    pub dim: f64,
+    pub angle: f64,
+    pub facing: f64,
+}
+
 /// A scene's switch "each light in its own colour" (`verso.scene.hues:
 /// true`; ADR 0121 item 11, DECIDED 2026-11-21): on, a player's glow is
 /// drawn in the colour of the light nearest each of her lit squares; off
@@ -285,11 +298,15 @@ pub fn lit(walls: &Walls, ra: &Raster, lights: &[Reach], open: &dyn Fn(u32) -> b
 /// (bright or dim: what sight is narrowed to in the dark), `core` within
 /// some light's bright radius, `waver` lit by a light that flickers — the
 /// last two drawn only (the glow, C and D of 2026-11-20).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Lit {
     pub any: Bits,
     pub core: Bits,
     pub waver: Bits,
+    /// Each light that lights a square, its reach and the squares it lights'
+    /// box (`r0, c0, r1, c1`): what a viewer is told of it when one of them
+    /// is in her sight.
+    pub rings: Vec<(Ring, [u32; 4])>,
     /// In a scene whose lights show in their colours ([`HUES`]): each
     /// colour and the squares whose nearest light has it (a square whose
     /// nearest light has none stays warm, in none). Empty otherwise.
@@ -319,10 +336,26 @@ pub fn lit_hued(
     let mut core = Bits::new(ra.cols, ra.rows, false);
     let mut waver = Bits::new(ra.cols, ra.rows, false);
     let mut near = hues.then(|| Nearest::new(ra));
+    let mut rings = Vec::new();
     for l in lamps {
         let Some(p) = light_of(walls, ra, &l.reach, open) else {
             continue;
         };
+        rings.push((
+            Ring {
+                o: l.reach.o,
+                bright: l.bright,
+                dim: l.reach.range.unwrap_or(l.bright),
+                angle: l.reach.angle,
+                facing: l.reach.facing,
+            },
+            [
+                p.r0,
+                p.c0,
+                p.r0 + p.bits.rows.saturating_sub(1),
+                p.c0 + p.bits.cols.saturating_sub(1),
+            ],
+        ));
         p.or_into(&mut any);
         if l.waver {
             p.or_into(&mut waver);
@@ -338,6 +371,7 @@ pub fn lit_hued(
         any,
         core,
         waver,
+        rings,
         hues: near.map(Nearest::hues).unwrap_or_default(),
     }
 }
@@ -448,13 +482,16 @@ pub fn within(p: &Patch, ra: &Raster, o: [f64; 2], r: f64) -> Patch {
 }
 
 /// What one viewer is drawn of a scene's light (C, 2026-11-20): only the
-/// squares she sees — lit, within a bright core — and whether any of them
-/// flickers. Never a light, its place, radius or colour.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// squares she sees — lit, within a bright core — whether any of them
+/// flickers, and the reach of each light that lights one of them (the
+/// maintainer, 2026-11-23: drawn round from its radius). Never a light's
+/// name or colour.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Glow {
     pub lit: Bits,
     pub core: Bits,
     pub waver: bool,
+    pub rings: Vec<Ring>,
     /// Her lit squares by their nearest light's colour, only in a scene
     /// whose lights show in their colours ([`HUES`]); empty otherwise.
     pub hues: Vec<([u8; 3], Bits)>,
@@ -483,10 +520,22 @@ impl Lit {
                 b.any().then_some((*h, b))
             })
             .collect();
+        // The lights that light a square she sees: their reach, to draw.
+        let rings = self
+            .rings
+            .iter()
+            .filter(|(_, [r0, c0, r1, c1])| {
+                (*r0..=*r1).any(|r| {
+                    r < lit.rows && lit.any_in(r, *c0, (*c1).min(lit.cols.saturating_sub(1)))
+                })
+            })
+            .map(|(ring, _)| *ring)
+            .collect();
         Some(Glow {
             lit,
             core,
             waver: waver.any(),
+            rings,
             hues,
         })
     }
@@ -506,6 +555,29 @@ impl Glow {
         }
         if self.waver {
             o["waver"] = Value::Bool(true);
+        }
+        // Each light that lights what she sees, as its reach (the
+        // maintainer, 2026-11-23): `[x, y, b, d, a, f]` in the raster's
+        // squares from its corner — centre, bright and dim radii, cone and
+        // its middle in degrees. Drawn round; the walls' shadows stay the
+        // squares'.
+        if !self.rings.is_empty() {
+            let q = |v: f64| (v * 100.0).round() / 100.0;
+            o["rings"] = Value::Array(
+                self.rings
+                    .iter()
+                    .map(|r| {
+                        serde_json::json!([
+                            q((r.o[0] - ra.x) / ra.step),
+                            q((r.o[1] - ra.y) / ra.step),
+                            q(r.bright / ra.step),
+                            q(r.dim / ra.step),
+                            q(r.angle),
+                            q(r.facing)
+                        ])
+                    })
+                    .collect(),
+            );
         }
         // Each light in its own colour (the scene's switch, DECIDED
         // 2026-11-21): her squares by colour, never a light, its place nor

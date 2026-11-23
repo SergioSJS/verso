@@ -23,7 +23,7 @@ import { bitsOf } from "./fog";
 import { LastShown, Memo, WallGen, elementsStamp, flickersInView } from "./lightCache";
 import { darknessOf, toneOf } from "./lightLook";
 import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, drawLight, glowAlpha, lightSprite, squareColours } from "./lightGlow";
-import { edgePicture } from "./lightEdge";
+import { edgePicture, ringsOf } from "./lightEdge";
 import { boardLights, carriedOf, levelOf, scaleOf } from "./lights";
 import { type Seg, lightPolygon } from "./lightSweep";
 import { type El, nodeData } from "./model";
@@ -186,12 +186,15 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
         const lit = g["lit"];
         const core = typeof g["core"] === "string" ? g["core"] : null;
         const waver = g["waver"] === true;
+        // The lights' reach, drawn round from their radii (the maintainer,
+        // 2026-11-23); none from an older server: the squares' as before.
+        const rings = ringsOf(g["rings"]);
         // Each light in its own colour, when the scene says so (decided
         // 2026-11-21): her squares by colour, served only then.
         const tints = Array.isArray(g["tint"]) ? (g["tint"] as unknown[]).flatMap((t) => (t && typeof t === "object" && isHex((t as Record<string, unknown>)["c"]) && typeof (t as Record<string, unknown>)["on"] === "string" ? [{ c: (t as Record<string, string>)["c"]!, on: (t as Record<string, string>)["on"]! }] : [])) : [];
         glow = lastGlow.current.take(
           s.id,
-          decode(`g|${cols}|${rows}|${lit}|${core ?? ""}|${tints.map((t) => `${t.c}:${t.on}`).join(",")}`, async () => {
+          decode(`g|${cols}|${rows}|${lit}|${core ?? ""}|${tints.map((t) => `${t.c}:${t.on}`).join(",")}|${JSON.stringify(g["rings"] ?? null)}`, async () => {
             const a = await bitsOf(lit, cols * rows);
             const c = core ? await bitsOf(core, cols * rows) : null;
             const hued: Tint[] = [];
@@ -199,7 +202,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
               const on = await bitsOf(t.on, cols * rows);
               if (on) hued.push({ color: t.c, on });
             }
-            const pic = a ? edgePicture(glowAlpha(a, c, cols, rows), squareColours(a.length, WARM, hued), cols, rows) : null;
+            const pic = a ? edgePicture(glowAlpha(a, c, cols, rows), squareColours(a.length, WARM, hued), cols, rows, undefined, rings) : null;
             return pic ? { ...pic, step, waver } : null;
           }) as PlayerGlow | null | "wait",
         );
@@ -208,16 +211,21 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
       let sight: { image: HTMLCanvasElement; k: number; step: number } | null = null;
       const fog = rest["fog"] as Record<string, unknown> | undefined;
       const sb = sightBitsOf(fog);
+      // Her sight round at the lights' reach where they light it (the
+      // maintainer, 2026-11-23); her darkvision's squares as served.
+      const gr = gloom > 0 && g && typeof g["lit"] === "string" ? ringsOf(g["rings"]) : [];
+      const glit = gr.length > 0 && g ? (g["lit"] as string) : null;
       if (gloom > 0 && sb && fog && typeof fog["cols"] === "number" && typeof fog["rows"] === "number" && typeof fog["step"] === "number") {
         const [cols, rows, step] = [fog["cols"], fog["rows"], fog["step"]];
         sight = lastSight.current.take(
           s.id,
-          decode(`s|${cols}|${rows}|${sb}`, async () => {
+          decode(`s|${cols}|${rows}|${sb}|${glit ?? ""}|${JSON.stringify(g?.["rings"] ?? null)}`, async () => {
             const a = await bitsOf(sb, cols * rows);
             if (!a) return null;
             const alpha = new Uint8ClampedArray(a.length);
             for (let i = 0; i < a.length; i++) alpha[i] = a[i] ? 255 : 0;
-            const pic = edgePicture(alpha, new Uint8ClampedArray(a.length * 3), cols, rows);
+            const held = glit ? await bitsOf(glit, cols * rows) : null;
+            const pic = held ? edgePicture(alpha, new Uint8ClampedArray(a.length * 3), cols, rows, undefined, gr, { way: "disc", lit: held }) : edgePicture(alpha, new Uint8ClampedArray(a.length * 3), cols, rows);
             return pic ? { ...pic, step } : null;
           }),
         );

@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Mudado: o alcance de uma luz é desenhado redondo a partir do raio:** o quadro da jogadora desenhava a luz de uma tocha a partir de casinhas, com a borda em degraus e quinas; agora o servidor informa à janela dela o centro e os raios de cada luz que ilumina o que ela vê, e a luz, a visão dela ali e o escuro em volta seguem o círculo exato. As sombras das paredes continuam vindo do servidor.
 - **Mudado: o selo da mesa tem uma linha própria embaixo do nome da pasta:** ao lado dele — no Mac, ao lado dos botões da janela — o nome da pasta virava "Mes…" e o da mesa também era cortado; agora o nome ocupa a linha inteira e o selo da mesa, completo, fica embaixo.
 - **Corrigido: os contadores da barra de status eram cortados pela linha de cima:** o contador de mensagens não lidas do chat da mesa ficava metade acima da barra (pegava como lugar a área de clique centralizada do botão do painel direito) e o de notificações passava do topo dela; agora os dois ficam dentro da barra.
 - **Corrigido: um token arrastado pelo mestre para a visão da jogadora só aparecia depois de ela recarregar ou mover:** uma posição do arraste, enviada no caminho, podia chegar ao servidor depois de ele soltar e valer para ela como o lugar do token por três segundos, fora da visão dela, e nada recalculava a visão depois. Uma posição que chega depois de soltar não é aceita, e a visão dela volta sozinha às posições da sala quando a posição do arraste vence.

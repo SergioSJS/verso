@@ -33,6 +33,15 @@ import { type Fog, type FogItem, type Served, type FogOp, type ItemOp, type Pain
 import { type FogDrawn, type GmVeil, drawFogs } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
+import { ringsOf } from "./lightEdge";
+
+/** Her sight round at the lights' reach in a dark scene (the served glow's
+ *  rings and its lit squares; the maintainer, 2026-11-23). */
+function roundOf(rest: Record<string, unknown>): { rings: ReturnType<typeof ringsOf>; lit: string } | null {
+  const g = rest["glow"] as Record<string, unknown> | undefined;
+  const rings = ringsOf(g?.["rings"]);
+  return rings.length > 0 && typeof g?.["lit"] === "string" ? { rings, lit: g["lit"] } : null;
+}
 import { useFogUpload } from "./fogMapView";
 import { DRAWN } from "./drawnMap";
 import { drawDrawing } from "./drawnRender";
@@ -178,7 +187,7 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
       const key = servedKey(fog, s.scene.rest);
       if (decoded.has(key) || decoding.current.has(key)) continue;
       decoding.current.add(key);
-      void viewerImage(fog.cols, fog.rows, fog.bits, sightBitsOf(s.scene.rest["fog"]), visionOf(s.scene.rest) !== null).then((got) => {
+      void viewerImage(fog.cols, fog.rows, fog.bits, sightBitsOf(s.scene.rest["fog"]), visionOf(s.scene.rest) !== null, null, roundOf(s.scene.rest)).then((got) => {
         decoding.current.delete(key);
         setDecoded((m) => {
           const next = new Map([...m].filter(([k]) => liveKeys.current.has(k)));

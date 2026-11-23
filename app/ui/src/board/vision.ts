@@ -165,7 +165,8 @@ export function viewGhosts(list: readonly { id: string; x: number | null; y: num
 
 /** A served fog's decoded picture is kept by its squares, its sight and
  *  whether the scene has vision. */
-export const servedKey = (fog: Served, rest: Record<string, unknown>): string => `${fog.bits}|${sightBitsOf(rest["fog"]) ?? ""}|${visionOf(rest) ? 1 : 0}`;
+export const servedKey = (fog: Served, rest: Record<string, unknown>): string =>
+  `${fog.bits}|${sightBitsOf(rest["fog"]) ?? ""}|${visionOf(rest) ? 1 : 0}|${JSON.stringify((rest["glow"] as Record<string, unknown> | undefined)?.["rings"] ?? null)}`;
 
 /** The squares in sight a served fog carries; null when none are. */
 export function sightBitsOf(fog: unknown): string | null {

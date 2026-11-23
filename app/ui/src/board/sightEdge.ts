@@ -523,9 +523,12 @@ export function straightRegion(pic: { width: number; height: number; data: Uint8
         for (let y = Math.max(0, r - BAND); y <= Math.min(rows - 1, r + BAND + 1); y++) for (let x = Math.max(0, q - BAND); x <= Math.min(cols - 1, q + BAND + 1); x++) band[y * cols + x] = 1;
     }
   const near = new Near(cols + 9);
-  // Chords alone, their corners kept: cut as the sight's are, a long side's
-  // corner would lose a quarter of the side (a room's corner) to the dark.
-  const loops = loopsOf(cols, rows, on).map((l) => chordsOf(cols, rows, on, l, false));
+  // Chords with their corners cut, as the sight's are (the real-Mac review
+  // of 2026-11-23: a torch's reach drawn with corners): a wall's corner is
+  // kept (`chordsOf`'s straight runs on both sides), so a room's corner no
+  // longer loses a quarter of its side to the dark, and a light's round
+  // reach is drawn round.
+  const loops = loopsOf(cols, rows, on).map((l) => chordsOf(cols, rows, on, l));
   for (const l of loops) {
     const n = l.length / 2;
     for (let i = 0, j = n - 1; i < n; j = i++) near.add(l[2 * j]!, l[2 * j + 1]!, l[2 * i]!, l[2 * i + 1]!, 0);

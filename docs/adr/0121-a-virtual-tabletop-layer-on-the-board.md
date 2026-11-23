@@ -6330,6 +6330,32 @@ What the second reading
 | N-M9 the game master and ghosts | item 8 (*per token* serves the union); item 10 (he sees and removes ghosts, `[PROPOSED]`) |
 | N-M10 "bring everyone here" during a drag | item 13 |
 
+## Revision of 2026-11-23: a light drawn round from its radius
+
+Decided by the maintainer on 2026-11-23, after a torch's reach was drawn
+with corners on a player's board (*"círculo, a gente precisa de raio só"*;
+asked whether a player may be told a light's centre and radii, he chose
+yes). This replaces item 11's *"never a light, its place, radius"* for the
+lights that light what she sees.
+
+- A player's glow (`verso.scene.glow`) carries `rings`: for each light that
+  lights a square she sees, `[x, y, b, d, a, f]` in the raster's squares —
+  its centre, bright and dim radii, its cone and the cone's middle. A light
+  that lights nothing she sees is not told; a light's id, colour and the
+  scene's lights list are still never served; a secret token's light is
+  still none of hers.
+- Her window draws the light from the rings: bright to the bright radius,
+  falling to the dim radius and gone exactly at it; her sight in the
+  squares a light holds and the veil beyond it follow the same circle. The
+  walls' shadows stay the served squares'.
+- A light holds every square its disc touches, its centre still in the
+  light's line of sight (`squares_lit`): the square at the edge of the
+  circle is lit, never one across a wall.
+
+Canaries: `board_light_tests.rs` (ids quoted), `tests_board_light.rs`
+(nothing of a light's record but its reach); the server suite's dark
+scenes.
+
 ## Revision of 2026-11-23: a token's light shown and put out
 
 Decided by the maintainer on 2026-11-23: a goblin's torch lit a room and

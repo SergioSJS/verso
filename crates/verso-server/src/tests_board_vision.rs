@@ -720,7 +720,7 @@ fn a_token_taken_into_the_dark_and_back_comes_back_to_her_as_it_lands() {
         }
         for (x, y, seen) in [
             (200, 200, true),
-            (200, 360, false),
+            (200, 380, false),
             (200, 220, true),
             (40, 380, false),
             (160, 160, true),
