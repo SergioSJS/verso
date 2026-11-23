@@ -40,6 +40,9 @@ export type EdgeShape = { poly: Float64Array; o: [number, number]; range: number
 const TOL = 1.5;
 /** A chord spans at most this many corners of the staircase. */
 const LOOK = 96;
+/** Straight runs this many squares long or more on both sides make a
+ *  corner a wall's: kept, never cut (the real-Mac review of 2026-11-23). */
+const RUN = 8;
 /** The squares each side of an edge whose pixels are looked at. */
 const BAND = 2;
 /** The fade across the edge, and how far inside a chord the clear starts
@@ -184,49 +187,71 @@ export function chordsOf(cols: number, rows: number, on: Uint8Array, loop: Float
   }
   const X = (i: number): number => loop[2 * ((i + s0) % n)]!;
   const Y = (i: number): number => loop[2 * ((i + s0) % n) + 1]!;
+  // A wall's corner (the real-Mac review of 2026-11-23: a room's corners
+  // and its doorways drawn as slanted cuts): a corner of the staircase with
+  // a straight run of `RUN` squares or more on both sides is a corner of
+  // the room, kept where it is: no chord passes it, no cut rounds it. A
+  // round edge (a light's reach, a cone) has a long run on one side at most,
+  // at its flattest, and still goes to chords and cuts: round.
+  const run = (a: number, b: number): number => Math.abs(X(b) - X(a)) + Math.abs(Y(b) - Y(a));
+  const hardAt = (m: number): boolean => run((m + n - 1) % n, m % n) >= RUN && run(m % n, (m + 1) % n) >= RUN;
   const out: number[] = [];
+  const hard: boolean[] = [];
   let i = 0;
   while (i < n) {
     out.push(X(i), Y(i));
+    hard.push(hardAt(i));
     let best = i + 1;
     // The longest that holds: a chord that leaves the squares may be
     // followed by a longer one that does not (it passes the next inner
-    // corner); one too far from a corner it skips ends the search.
+    // corner); one too far from a corner it skips, or passing a wall's
+    // corner, ends the search.
     for (let j = i + 2; j <= Math.min(i + LOOK, n); j++) {
-      let near = true;
+      let near = !hardAt(j - 1);
       for (let m = i + 1; m < j && near; m++) near = lineDist(X(i), Y(i), X(j), Y(j), X(m), Y(m)) <= TOL + EPS;
       if (!near) break;
       if (insideOn(cols, rows, on, X(i), Y(i), X(j), Y(j))) best = j;
     }
     i = best;
   }
-  return smooth ? smoothed(Float64Array.from(out)) : Float64Array.from(out);
+  return smooth ? smoothed(Float64Array.from(out), hard) : Float64Array.from(out);
 }
 
 /** A closed outline's corners cut (Chaikin, twice): a round edge drawn
  *  round, a long straight one left straight. A cut corner may leave the
  *  squares by a little; only the pixels of the squares in sight are ever
  *  drawn from it, so it shows nothing more. */
-function smoothed(p: Float64Array): Float64Array {
-  let cur = p;
+function smoothed(p: Float64Array, hard: readonly boolean[] = []): Float64Array {
+  let cur = Array.from(p);
+  let keep = cur.length / 2 === hard.length ? [...hard] : new Array<boolean>(cur.length / 2).fill(false);
   for (let pass = 0; pass < 2; pass++) {
     const n = cur.length / 2;
-    if (n < 3) return cur;
-    const next = new Float64Array(n * 4);
+    if (n < 3) break;
+    const next: number[] = [];
+    const nextKeep: boolean[] = [];
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const ax = cur[2 * i]!;
       const ay = cur[2 * i + 1]!;
       const bx = cur[2 * j]!;
       const by = cur[2 * j + 1]!;
-      next[4 * i] = 0.75 * ax + 0.25 * bx;
-      next[4 * i + 1] = 0.75 * ay + 0.25 * by;
-      next[4 * i + 2] = 0.25 * ax + 0.75 * bx;
-      next[4 * i + 3] = 0.25 * ay + 0.75 * by;
+      // A wall's corner stays itself; the other corners are cut.
+      if (keep[i]) {
+        next.push(ax, ay);
+        nextKeep.push(true);
+      } else {
+        next.push(0.75 * ax + 0.25 * bx, 0.75 * ay + 0.25 * by);
+        nextKeep.push(false);
+      }
+      if (!keep[j]) {
+        next.push(0.25 * ax + 0.75 * bx, 0.25 * ay + 0.75 * by);
+        nextKeep.push(false);
+      }
     }
     cur = next;
+    keep = nextKeep;
   }
-  return cur;
+  return Float64Array.from(cur);
 }
 
 /* ---------------------------------------------------- distances, insides -- */

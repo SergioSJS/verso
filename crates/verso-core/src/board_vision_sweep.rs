@@ -551,7 +551,8 @@ pub struct Reach {
 }
 
 /// A small slack, in board units, by which a square must clear an edge.
-const SLACK: f64 = 1e-7;
+/** How far into a square (in squares) an edge must reach to pass through it. */
+const INSIDE: f64 = 1e-6;
 
 /// The squares of `ra` wholly inside `poly` (on the board) and within
 /// `reach`; `None` when there is none.
@@ -641,26 +642,32 @@ fn squares_by(poly: &[[f64; 2]], ra: &Raster, reach: &Reach, by_centre: bool) ->
             }
         }
     }
-    // Every square an edge touches, its boundary included, is not whole
-    // (a light's square counts by its centre alone).
+    // Every square an edge passes through is not whole (a light's square
+    // counts by its centre alone). An edge along a square's side does not
+    // pass through it: the squares beside a wall that lies on the raster's
+    // lines are whole (the real-Mac review of 2026-11-23: they were left
+    // out by touching it, a column short of every wall but at a doorway,
+    // where the sight's edge stepped out and back).
     for i in 0..n {
         if by_centre {
             break;
         }
         let (a, b) = (rel[i], rel[(i + 1) % n]);
         let (ylo, yhi) = (a[1].min(b[1]), a[1].max(b[1]));
-        let ra0 = ((ylo - SLACK) / s).floor().max(f64::from(r0));
-        let ra1 = ((yhi + SLACK) / s).floor().min(f64::from(r1));
+        // The rows whose inside (open) the edge's span meets.
+        let ra0 = ((ylo / s - 1.0 + INSIDE).floor() + 1.0).max(f64::from(r0));
+        let ra1 = ((yhi / s - INSIDE).ceil() - 1.0).min(f64::from(r1));
         if ra1 < ra0 {
             continue;
         }
         for r in ra0 as u32..=ra1 as u32 {
-            let (by0, by1) = (f64::from(r) * s - SLACK, f64::from(r + 1) * s + SLACK);
+            let (by0, by1) = (f64::from(r) * s, f64::from(r + 1) * s);
             let Some((xa, xb)) = x_in_band(a, b, by0, by1) else {
                 continue;
             };
-            let lo = ((xa - SLACK) / s).floor().max(f64::from(c0));
-            let hi = ((xb + SLACK) / s).floor().min(f64::from(c1));
+            // The columns whose inside the edge's part in the row meets.
+            let lo = ((xa / s - 1.0 + INSIDE).floor() + 1.0).max(f64::from(c0));
+            let hi = ((xb / s - INSIDE).ceil() - 1.0).min(f64::from(c1));
             if hi >= lo {
                 bits.fill(r - r0, lo as u32 - c0, hi as u32 - c0, false);
             }

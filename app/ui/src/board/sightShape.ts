@@ -39,7 +39,8 @@ const WALL = -1;
 const BUCKETS_SIDE = 64;
 const BUCKET_LEAST = 32;
 const CUT_EDGE = 1e-9;
-const SLACK = 1e-7;
+/** How far into a square (in squares) an edge must reach to pass through it. */
+const INSIDE = 1e-6;
 
 type Seg = { ax: number; ay: number; bx: number; by: number; door: number };
 
@@ -409,20 +410,23 @@ export function squaresIn(poly: Float64Array, ra: Raster, reach: Reach): Patch |
     }
   }
   const centre = whole.slice();
-  // Every square an edge touches, its boundary included, is not whole.
+  // Every square an edge passes through is not whole; an edge along a
+  // square's side does not pass through it (the core's `squares_by`, the
+  // real-Mac review of 2026-11-23: the squares beside a wall on the
+  // raster's lines are whole).
   for (let i = 0; i < n; i++) {
     const ax = rel[2 * i]!;
     const ay = rel[2 * i + 1]!;
     const j = (i + 1) % n;
     const bx = rel[2 * j]!;
     const by = rel[2 * j + 1]!;
-    const ra0 = Math.max(Math.floor((Math.min(ay, by) - SLACK) / s), r0);
-    const ra1 = Math.min(Math.floor((Math.max(ay, by) + SLACK) / s), r1);
+    const ra0 = Math.max(Math.floor(Math.min(ay, by) / s - 1 + INSIDE) + 1, r0);
+    const ra1 = Math.min(Math.ceil(Math.max(ay, by) / s - INSIDE) - 1, r1);
     for (let r = ra0; r <= ra1; r++) {
-      const band = xInBand(ax, ay, bx, by, r * s - SLACK, (r + 1) * s + SLACK);
+      const band = xInBand(ax, ay, bx, by, r * s, (r + 1) * s);
       if (!band) continue;
-      const lo = Math.max(Math.floor((band[0] - SLACK) / s), c0);
-      const hi = Math.min(Math.floor((band[1] + SLACK) / s), c1);
+      const lo = Math.max(Math.floor(band[0] / s - 1 + INSIDE) + 1, c0);
+      const hi = Math.min(Math.ceil(band[1] / s - INSIDE) - 1, c1);
       if (hi >= lo) fill(r - r0, lo - c0, hi - c0, 0);
     }
   }
