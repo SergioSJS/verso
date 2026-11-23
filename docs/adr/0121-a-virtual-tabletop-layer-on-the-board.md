@@ -2075,9 +2075,21 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    and the door's existence stay in `verso.scene.walls` in the scene's node,
    edited in preparation: while the game master draws or drags, the board
    sends the scene **only on release** (a click, a key, the end of a drag),
-   never per pointer move. Only the game master toggles (a co-game-master,
+   never per pointer move. ~~Only the game master toggles (a co-game-master,
    built as T9c, the same); a player is never told a door's state,
-   locked or not, and a secret door is in no answer. Outside a table (a
+   locked or not, and a secret door is in no answer.~~ **Replaced, DECIDED
+   2026-11-22 by the maintainer** (relayed in the real-device test of that
+   night): doors **appear to players** — a door icon where a door is in her
+   sight, with its open or shut state; the game master sets each door
+   **locked** or **openable**; a player opens or shuts an **unlocked** door
+   by clicking or tapping its icon, the server judging it (the door in her
+   sight and within reach of her token: the reach is `[PROPOSED]`, chosen
+   in the code when built); a **locked** door tells her *Trancada* and stays
+   shut; a **secret** door stays invisible to players until the game master
+   reveals it. The walls themselves still never reach a player: only door
+   icons and the open or shut state of the doors in her sight. The game
+   master's change of a wall into a door reaches the players live. Not
+   built yet (2026-11-22). Outside a table (a
    folder with no accounts) there is no server's table to keep the state, so
    it lives in the file's door as it would have.
    **Universal VTT import.** `[DECIDED 2026-11-15] Q11` — **yes** (the

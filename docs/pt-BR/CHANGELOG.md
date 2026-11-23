@@ -12,6 +12,10 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: a jogadora num quadro antes de o mestre abri-lo o vê inteiro e iluminado:** numa cena escura o quadro dela ficava todo preto (sem tocha, sem o mapa à volta), e depois que ela movia o token ficava todo branco, só o token. Agora ela recebe o arquivo do quadro como está, com as mudanças da mesa por cima — a luz da tocha, o que ela mostra, a cena —, e a luz acompanha o token quando ela o move. Quando o mestre abre o quadro depois dela, o quadro dele mostra o token onde ela o pôs, e o arquivo que ele salva guarda todos os cards e todos os ajustes.
+- **Corrigido: "Você só lê esta pasta" depois de a jogadora mover o token:** salvar o quadro de quem só o vê (ao fechar a aba, ⌘S) pedia ao servidor que o gravasse e era recusado; os movimentos dela já chegam à mesa quando ela os faz, e agora nada é dito.
+- **Mudado: a jogadora vê só os pontos de vida dos próprios tokens:** o token de outra jogadora no quadro dela mostra o estado aproximado (ileso, ferido…), nunca os números da ficha; o mestre vê todos.
+
 - **Corrigido: desfazer um card movido logo que o board abre:** um card arrastado enquanto o board terminava de abrir, parado no meio do caminho, podia voltar só até a metade com ⌘Z (Ctrl+Z), e esse ponto no meio era salvo. Agora o board espera o botão ser solto antes da própria arrumação, e o desfazer põe o card de volta onde estava.
 - **Corrigido: "Esse token não é seu." não fica mais na barra de status:** depois de uma jogadora tentar arrastar o token de outra pessoa, a linha ficava lá mesmo depois de o movimento dela própria passar. Agora ela some como as linhas dos outros movimentos recusados: no próximo toque ou tecla dela, ou quando um movimento é aceito.
 - **Corrigido: renomear um board ou uma figura não dobra mais a extensão:** o campo de renomear mostrava a extensão do arquivo ("Vila.canvas"), e digitar um nome com ela dava "Vila.canvas.canvas". Agora o campo mostra só o nome, e a extensão é mantida, digitada ou não.

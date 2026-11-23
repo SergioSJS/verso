@@ -12,6 +12,10 @@ test release.
 
 ## Unreleased
 
+- **Fixed: a player on a board before the game master opens it sees it whole and lit:** in a dark scene her board was all black (no torch, no map around her), and after she moved her token it went all white, her token alone. She is now served the board's file as it is with the table's changes laid over it — her torch's light, what it shows, the scene — and her light follows her token as she moves. When the game master opens the board after her, his board shows her token where she put it, and the file he saves keeps every card and every setting.
+- **Fixed: "You only read this folder" after a player moved her token:** saving the board of a player who only sees it (on closing the tab, ⌘S) asked the server to write it and was refused; her moves already reach the table as she makes them, and nothing is said now.
+- **Changed: a player sees only her own tokens' hit points:** another player's token on her board shows its coarse state (unhurt, hurt…), never the numbers of its sheet; the game master sees them all.
+
 - **Fixed: undo of a card moved right after a board opens:** a card dragged as the board finished opening, held still on the way, could come back only half-way on ⌘Z (Ctrl+Z), and that half-way spot was saved. The board now waits until the button is let go before its own tidying, and the undo puts the card back where it was.
 - **Fixed: "Esse token não é seu." no longer stays in the status bar:** after a player tried to drag another's token, the line stayed there even after her own move went through. It now goes as the other refused moves' lines do: at her next press or key, or when a move is taken.
 - **Fixed: renaming a board or a picture no longer doubles its extension:** the rename field showed the file's extension ("Vila.canvas"), and typing a name with it gave "Vila.canvas.canvas". The field now shows the name alone, and the extension is kept whether it is typed or not.
