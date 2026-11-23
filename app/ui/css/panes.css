@@ -246,15 +246,26 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
 .note-head > .crumbs { order: -1; flex: 1 0 100%; padding-left: 0; margin-left: 0; mask-image: none; justify-content: flex-start; }
 .note-head > .crumbs:not(:has(.crumb-sep)) { display: none; }
 .note-head > .title-row { flex: 1 1 16rem; }
-.note-head > .modes { margin-left: 0; }
+/* A head wide enough keeps the title and its tools on one line (the
+   real-Mac review of 2026-11-23); a narrow one wraps them under it. */
+.note-sheet > .note-head { container: notehead / inline-size; }
+@container notehead (min-width: 600px) { .note-head .title-row, .note-head .title-tools { flex-wrap: nowrap; } }
+/* The modes and the pane's tools at the right of the same row, together
+   (the real-Mac review of 2026-11-23: the tools fell under the title, the
+   pane's ⋯ on a line of its own). */
+.note-head > .modes { margin-left: auto; }
+.note-head > .modes ~ * { flex: none; }
 .note-head.stuck { box-shadow: 0 1px 0 var(--hair); }
 .note-head.stuck .note-title { font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .note-head.stuck .note-sticker-btn { display: none; }
 .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; margin-top: 0; min-width: 0; }
-/* The title keeps room to read (a word of its own width); the tools wrap under it, right-aligned, rather than squeeze it to a letter wide. */
+/* The title and its tools on one line while they fit: the title asks only a few letters' width, so a short title keeps its tools beside it (the real-Mac review of 2026-11-23: they fell under "Ana"); in a narrow pane the tools wrap under it, right-aligned, rather than squeeze it to a letter wide. */
 .title-row > * { min-width: 0; max-width: 100%; }
-.title-row > .note-title { flex: 1 1 12ch; }
-.title-tools { flex: 0 1 auto; margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 .3rem; min-width: 0; }
+.title-row > .note-title { flex: 1 1 6ch; }
+.title-tools { flex: none; margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 .3rem; min-width: 0; }
+/* The note's access a small chip, never a button's height. */
+.title-tools .note-access { align-items: center; gap: .3rem; }
+.title-tools .access-chip { min-height: 0; min-width: 0; padding: .05rem .45rem; line-height: 1.35; }
 /* Compact for a pointer: the tools add no height to the title's line. */
 @media (pointer: fine) { .title-tools .star { padding: .15rem; } }
 .title-tools > .live-who, .title-tools > .live-mark, .title-tools > .live-off-notice { margin-left: 0; }

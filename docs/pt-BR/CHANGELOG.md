@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Mudado: o cabeçalho da nota é uma linha só:** o título, as ferramentas dele (capa, favorito, quem vê, o seu acesso), os modos e as ferramentas do painel dividem uma linha quando a nota é larga o bastante, em vez de as ferramentas caírem embaixo de um título curto e o ⋯ numa linha própria; *Você edita* volta a ser uma etiqueta pequena. Numa nota estreita as ferramentas ainda descem para baixo do título.
 - **Corrigido: um token mostrado de novo à jogadora aparecia onde estava antes:** um token escondido, movido e mostrado de novo podia voltar com a versão que tinha ao ser escondido, e o quadro dela continuava a desenhá-lo no lugar antigo. Agora aparece onde está.
 - **Corrigido: a visão da jogadora pulava quando o mestre revelava ou escondia um token:** o que ela pode ver mudava, o quadro dela era desenhado de novo a partir da sala e a levava ao token dela. Agora um quadro desenhado de novo na mesma janela abre onde ela estava olhando.
 - **Corrigido: a visão da jogadora tinha cantos chanfrados e degraus nas paredes retas:** a borda do que ela vê era arredondada em todo canto, inclusive nos da sala, e as casas encostadas numa parede nas linhas da grade ficavam de fora, então cada porta fazia um degrau. Agora os cantos da sala ficam retos e as paredes retas; a borda do alcance de uma luz continua redonda.

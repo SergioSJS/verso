@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Changed: a note's header is one row:** the title, its tools (cover, star, who sees it, your access), the modes and the pane's tools share one line when the note is wide enough, instead of the tools falling under a short title and the ⋯ on a line of its own; *You edit* is a small chip again. A narrow note still wraps the tools under its title.
 - **Fixed: a token shown again to a player was drawn where it stood before:** a token hidden, moved and shown again could come back at the version its hiding had, and her board kept drawing it at its old place. It is drawn where it stands now.
 - **Fixed: a player's view jumped when the game master revealed or hid a token:** what she may see changed, her board was drawn again from its room, and it landed her on her token. A board drawn again in the same window now opens where she was looking.
 - **Fixed: a player's sight had slanted corners and steps along straight walls:** the edge of what she sees was rounded at every corner, a room's included, and the squares beside a wall on the grid's lines were left out, so each doorway stepped out and back. A room's corners are now kept square and its walls straight; the edge of a light's reach stays round.
