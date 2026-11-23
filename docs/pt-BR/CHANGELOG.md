@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: os contadores da barra de status eram cortados pela linha de cima:** o contador de mensagens não lidas do chat da mesa ficava metade acima da barra (pegava como lugar a área de clique centralizada do botão do painel direito) e o de notificações passava do topo dela; agora os dois ficam dentro da barra.
 - **Corrigido: um token arrastado pelo mestre para a visão da jogadora só aparecia depois de ela recarregar ou mover:** uma posição do arraste, enviada no caminho, podia chegar ao servidor depois de ele soltar e valer para ela como o lugar do token por três segundos, fora da visão dela, e nada recalculava a visão depois. Uma posição que chega depois de soltar não é aceita, e a visão dela volta sozinha às posições da sala quando a posição do arraste vence.
 - **Mudado: as pastas na lista de arquivos se leem como nomes:** estavam em maiúsculas pequenas e espaçadas, e ao lado do selo da mesa pareciam rótulos; agora aparecem com o nome como foi escrito, um pouco mais fortes que as notas.
 - **Mudado: fechar o painel é sempre um botão próprio:** num painel estreito, onde as ferramentas do painel se recolhem no ⋯, o × fica ao lado dele em vez de sumir no menu (no celular continua no menu).
