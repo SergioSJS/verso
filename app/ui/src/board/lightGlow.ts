@@ -29,6 +29,7 @@
 
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
+import { drawEdgePicture } from "./lightEdge";
 
 /** How dark a scene is drawn, by its gloom (0 day, 1 dim, 2 dark): a
  *  player's, and the game master's (translucent: he sees all), at the
@@ -55,8 +56,13 @@ const WAVER = 0.07;
  *  units, its colour and flicker, its polygon (x, y pairs; empty: none). */
 export type GmLight = { id: string; x: number; y: number; r: number; bright: number; color: string | null; flicker: boolean; poly: readonly number[] };
 
-/** A player's served glow of a scene, decoded: its squares' picture. */
-export type PlayerGlow = { image: HTMLCanvasElement; step: number; waver: boolean };
+/** A player's served glow of a scene, decoded: its squares' picture, `k`
+ *  pixels a square and one pixel of edge, its edges straight
+ *  (`lightEdge.ts`). */
+export type PlayerGlow = { image: HTMLCanvasElement; k: number; step: number; waver: boolean };
+
+/** A served picture's width and height on the canvas (`z`: the zoom). */
+const sizeOf = (p: { image: HTMLCanvasElement; k: number; step: number }, z: number): [number, number] => [((p.image.width - 2) / p.k) * p.step * z, ((p.image.height - 2) / p.k) * p.step * z];
 
 /** A scene as the light is drawn over it. */
 export type LitScene = {
@@ -71,7 +77,7 @@ export type LitScene = {
   lights: readonly GmLight[];
   glow: PlayerGlow | null;
   /** Her sight's picture (squares in sight), lifting the darkness a part. */
-  sight: { image: HTMLCanvasElement; step: number } | null;
+  sight: { image: HTMLCanvasElement; k: number; step: number } | null;
   /** Her own tokens' boxes: never drawn dark. */
   own: readonly Box[];
 };
@@ -269,13 +275,14 @@ export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitSce
     ctx.globalCompositeOperation = "destination-out";
     if (s.sight) {
       ctx.globalAlpha = SIGHT_LIFT;
-      ctx.drawImage(s.sight.image, bx, by, s.sight.image.width * s.sight.step * z, s.sight.image.height * s.sight.step * z);
+      const [sw, sh] = sizeOf(s.sight, z);
+      drawEdgePicture(ctx, s.sight, bx, by, sw, sh);
     }
     if (s.own.length > 0) {
       ctx.globalAlpha = SIGHT_LIFT;
       for (const o of s.own) ctx.fillRect(X(o.x), Y(o.y), o.width * z, o.height * z);
     }
-    const glows = (draw: (img: CanvasImageSource, x: number, y: number, w: number, h: number) => void, k: number): void => {
+    const glows = (draw: (img: HTMLCanvasElement, x: number, y: number, w: number, h: number, padded?: boolean) => void, k: number): void => {
       for (const l of s.lights) {
         const img = sprite(l);
         if (!img) continue;
@@ -290,11 +297,12 @@ export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitSce
       if (s.glow) {
         const f = t !== null && s.glow.waver ? wavered(t, 0) : 1;
         ctx.globalAlpha = Math.min(1, k * f);
+        const [gw, gh] = sizeOf(s.glow, z);
         const g = s.glow.image;
-        draw(g, bx, by, g.width * s.glow.step * z, g.height * s.glow.step * z);
+        draw(g, bx, by, gw, gh, true);
       }
     };
-    const put = (img: CanvasImageSource, x: number, y: number, w: number, h: number): void => ctx.drawImage(img, x, y, w, h);
+    const put = (img: HTMLCanvasElement, x: number, y: number, w: number, h: number, padded = false): void => (padded ? drawEdgePicture(ctx, { image: img, k: 1 }, x, y, w, h) : ctx.drawImage(img, x, y, w, h));
     glows(put, LIFT);
     // Warmed in the light's colour over the map.
     ctx.globalCompositeOperation = "source-over";

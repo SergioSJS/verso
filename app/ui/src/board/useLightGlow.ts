@@ -22,7 +22,8 @@ import type { DoorPlay } from "../bindings";
 import { bitsOf } from "./fog";
 import { LastShown, Memo, WallGen, elementsStamp, flickersInView } from "./lightCache";
 import { darknessOf, toneOf } from "./lightLook";
-import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, alphaImage, drawLight, glowAlpha, lightSprite } from "./lightGlow";
+import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, drawLight, glowAlpha, lightSprite, squareColours } from "./lightGlow";
+import { edgePicture } from "./lightEdge";
 import { boardLights, carriedOf, levelOf, scaleOf } from "./lights";
 import { type Seg, lightPolygon } from "./lightSweep";
 import { type El, nodeData } from "./model";
@@ -84,14 +85,14 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
   // Pictures kept by key: a light's, a player's glow's, her sight's.
   const sprites = useRef(new Map<string, HTMLCanvasElement | null>());
   const polys = useRef(new Map<string, readonly number[]>());
-  const served = useRef(new Map<string, PlayerGlow | { image: HTMLCanvasElement; step: number } | "wait" | null>());
+  const served = useRef(new Map<string, PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | "wait" | null>());
   // What the lit scenes are made of, kept between paints (I2, I3, M11).
   const litMemo = useRef(new Memo<LitScene[]>());
   const decoded = useRef(0);
   const walls = useRef(new WeakMap<Src, { doors: ReadonlyMap<string, DoorPlay>; segs: Seg[]; key: string }>());
   const gens = useRef(new WallGen());
   const lastGlow = useRef(new LastShown<PlayerGlow>());
-  const lastSight = useRef(new LastShown<{ image: HTMLCanvasElement; step: number }>());
+  const lastSight = useRef(new LastShown<{ image: HTMLCanvasElement; k: number; step: number }>());
   // The darkness each scene shows now, and where it eases to.
   const fades = useRef(new Map<string, { from: number; to: number; t0: number }>());
   const frame = useRef(0);
@@ -100,12 +101,20 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
 
   /** A served picture by key; `"wait"` while it is decoded (the scene keeps
    *  the one it showed before, `LastShown`). */
-  const decode = (key: string, make: () => Promise<PlayerGlow | { image: HTMLCanvasElement; step: number } | null>): PlayerGlow | { image: HTMLCanvasElement; step: number } | null | "wait" => {
+  const decode = (key: string, make: () => Promise<PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | null>): PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | null | "wait" => {
     const hit = served.current.get(key);
     if (hit !== undefined) return hit;
     served.current.set(key, "wait");
     void make().then((got) => {
-      if (served.current.size > 32) served.current.clear();
+      // A few kept, the oldest dropped first: each picture is a canvas of
+      // a few pixels a square, and a phone's web view stops drawing canvases
+      // once too many are held (the phone test of 2026-11-22: her board
+      // drawn as bare paper after a while of moves).
+      while (served.current.size >= 6) {
+        const oldest = served.current.keys().next().value;
+        if (oldest === undefined) break;
+        served.current.delete(oldest);
+      }
       served.current.set(key, got);
       decoded.current++;
       draw();
@@ -190,13 +199,13 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
               const on = await bitsOf(t.on, cols * rows);
               if (on) hued.push({ color: t.c, on });
             }
-            const image = a ? alphaImage(glowAlpha(a, c, cols, rows), cols, rows, WARM, hued) : null;
-            return image ? { image, step, waver } : null;
+            const pic = a ? edgePicture(glowAlpha(a, c, cols, rows), squareColours(a.length, WARM, hued), cols, rows) : null;
+            return pic ? { ...pic, step, waver } : null;
           }) as PlayerGlow | null | "wait",
         );
         if (glow) glow = { ...glow, waver };
       } else lastGlow.current.take(s.id, null);
-      let sight: { image: HTMLCanvasElement; step: number } | null = null;
+      let sight: { image: HTMLCanvasElement; k: number; step: number } | null = null;
       const fog = rest["fog"] as Record<string, unknown> | undefined;
       const sb = sightBitsOf(fog);
       if (gloom > 0 && sb && fog && typeof fog["cols"] === "number" && typeof fog["rows"] === "number" && typeof fog["step"] === "number") {
@@ -208,8 +217,8 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
             if (!a) return null;
             const alpha = new Uint8ClampedArray(a.length);
             for (let i = 0; i < a.length; i++) alpha[i] = a[i] ? 255 : 0;
-            const image = alphaImage(alpha, cols, rows, "#000000");
-            return image ? { image, step } : null;
+            const pic = edgePicture(alpha, new Uint8ClampedArray(a.length * 3), cols, rows);
+            return pic ? { ...pic, step } : null;
           }),
         );
       } else lastSight.current.take(s.id, null);

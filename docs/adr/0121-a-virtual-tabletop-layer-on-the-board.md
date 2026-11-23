@@ -3906,6 +3906,31 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     levels of its fade): a run-and-step staircase (slope 0.15) 0.33 → 0.07
     of a square, slope 0.4 0.14 → 0.09, slope 0.75 0.19 → 0.18. Per frame nothing changes: one
     picture, one `drawImage`.
+    **As built (every edge of the dark straight, the phone test of
+    2026-11-22).** The maintainer, on a player's phone in a dark scene:
+    "faz a luz bonita em linha reta e a porra da escuridão quadriculada".
+    The chords above straightened the edge of her sight alone; the edge of
+    what she never explored, her light's edge along a wall's shadow and
+    her sight's lift of the darkness were still drawn from squares (her
+    light one pixel a square, scaled). *Chosen in the code* `[PROPOSED]`:
+    the same chords for each — what is covered is solid outside the chords
+    of the squares not covered (`sightEdge.ts` `straightRegion`, in
+    `visionDraw.ts` `layerImage`, so the game master's views of her squares
+    too); her light and her sight's lift are pictures of a few pixels a
+    square cut along the chords of her lit (or seen) squares, the falloff
+    read smoothly between lit squares alone (`lightEdge.ts`; at most about
+    1.5 million pixels, fewer pixels a square on a large scene). Nothing is
+    served differently and nothing is drawn wider: a pixel is lit or
+    cleared only inside her squares' chords (the light's old smoothing had
+    spread it half a square out). Measured: a diagonal shadow's edge on the
+    page strays 0.7–0.9 px from one line (7 px before, a staircase of
+    16-px squares; `e2e/board-dark-edges.spec.mjs`, Chromium and WebKit,
+    computer and phone); `test/darkEdge.test.mjs`. The fog drawn before a
+    move stays until the new squares are decoded, and each map tile until
+    its new one comes (`useFog.tsx`, `fogMapView.tsx`; a frame of the
+    board's paper flashed where she never looked, held by
+    `e2e/board-move-flash.spec.mjs`); her decoded pictures are no longer
+    kept one a move.
     *(4) The sight lands with the token* ("o contorno vai na frente, depois
     o token"). A new sight picture fades in from the one before over the
     tokens' glide (`visionDraw.ts` `drawMask` with a key, `glide.ts`
