@@ -64,14 +64,13 @@ export function usePlayerDoors({ host, ws, watch, changed, cellOf }: { host: Boa
   // Placed from the camera of each frame.
   const place = (v: ViewNow): void => {
     lastView.current = v;
-    const touch = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const kids = Array.from(root.current?.children ?? []) as HTMLElement[];
     at.current.forEach((d, i) => {
       const b = kids[i];
       if (!b) return;
       const sx = ((d.x ?? 0) + v.scrollX) * v.zoom;
       const sy = ((d.y ?? 0) + v.scrollY) * v.zoom;
-      const side = `${doorSide(cellOf(d.scene), v.zoom, touch)}px`;
+      const side = `${doorSide(cellOf(d.scene), v.zoom)}px`;
       if (b.style.width !== side) {
         b.style.width = side;
         b.style.height = side;

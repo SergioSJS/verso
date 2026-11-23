@@ -9,7 +9,7 @@
 // locked one is unlocked first, a second click opens it: the gate's D17)
 // and shuts an open one. Placed in screen pixels as the view moves,
 // without drawing React again, and sized with the zoom — 0.4 of a cell,
-// never under 12 px with a mouse or 20 px with a finger — so it keeps its
+// never under 12 px — so it keeps its
 // size relative to the map, as in every VTT; a door out of the view is
 // not shown. In Play the stage takes the pointer for them (a token first,
 // then a door: `playHit.ts`), and the buttons stay for the keyboard. On the
@@ -35,7 +35,6 @@ export const ICON: Record<DoorSeen, string> = {
 
 export const seenOf = (w: Wall): DoorSeen => (w.door?.secret && !w.door.open ? "secret" : w.door?.open ? "open" : w.door?.locked ? "locked" : "shut");
 
-const coarse = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
 /** The doors' middles in board units, with their scene's cell. */
 export const doorsOf = (scenes: readonly { id: string; box: Box; list: readonly Wall[]; grid?: { size: number } | null }[]) =>
@@ -56,7 +55,6 @@ export function DoorButtons({ ws, scenes, watch, onToggle }: { ws: WallStrings; 
     if (lastView.current) placeRef.current?.(lastView.current);
   });
   useEffect(() => {
-    const touch = coarse();
     const place = (v: ViewNow): void => {
       lastView.current = v;
       const kids = Array.from(root.current?.children ?? []) as HTMLElement[];
@@ -67,7 +65,7 @@ export function DoorButtons({ ws, scenes, watch, onToggle }: { ws: WallStrings; 
         const sy = (d.y + v.scrollY) * v.zoom;
         const out = sx < -20 || sy < -20 || sx > v.width + 20 || sy > v.height + 20;
         b.style.display = out ? "none" : "";
-        const side = `${doorSide(d.cell, v.zoom, touch)}px`;
+        const side = `${doorSide(d.cell, v.zoom)}px`;
         if (b.style.width !== side) {
           b.style.width = side;
           b.style.height = side;
