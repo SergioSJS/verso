@@ -97,6 +97,14 @@ async function oneTab(page, mode) {
   const a = await on.boundingBox();
   const s = await sub.boundingBox();
   const flat = r.width > r.height;
+  // The column has no head: the chosen mode's icon is not drawn again above
+  // its tools (the maintainer's shot of 2026-11-22); its first tool opens it.
+  await expect(sub.locator('.board-sub-head, [data-testid="board-sub-head"]')).toHaveCount(0);
+  const first = await sub.locator("[data-sub-item]").first().boundingBox();
+  const last = await sub.locator("[data-sub-item]").last().boundingBox();
+  // On a phone a row of one tool is centred in its least width: nothing before it but the margin after it.
+  if (flat) expect(first.x - s.x - Math.max(0, s.x + s.width - (last.x + last.width) - 8), `${mode}: the first tool at the row's start`).toBeLessThanOrEqual(8);
+  else expect(first.y - s.y, `${mode}: the first tool at the column's top`).toBeLessThanOrEqual(8);
   if (flat) {
     expect(s.x, `${mode}: the row reaches left of the button`).toBeLessThanOrEqual(a.x - 3);
     expect(s.x + s.width, `${mode}: the row reaches right of the button`).toBeGreaterThanOrEqual(a.x + a.width + 3);

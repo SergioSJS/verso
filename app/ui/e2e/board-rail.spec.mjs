@@ -584,6 +584,18 @@ async function subFits(page, what) {
   }
   expect(inside(s, canvas), `${what}: inside the board`).toBe(true);
   expect(overlap(s, r), `${what}: over the rail`).toBe(false);
+  // No head: the chosen mode's icon is not repeated at the column's top (the
+  // maintainer's shot of 2026-11-22: the column and the button are one tab);
+  // every part of the column is a tool or a group of them, the first tool
+  // at the column's very start.
+  await expect(sub(page).locator('.board-sub-head, [data-testid="board-sub-head"]')).toHaveCount(0);
+  const loose = await sub(page).locator(".board-sub-col > *").evaluateAll((cs) => cs.filter((c) => !c.matches("[data-sub-item]") && !c.querySelector("[data-sub-item]")).length);
+  expect(loose, `${what}: a part of the column that is no tool`).toBe(0);
+  const first = await sub(page).locator("[data-sub-item]").first().boundingBox();
+  const last = await sub(page).locator("[data-sub-item]").last().boundingBox();
+  // On a phone a row of one tool is centred in its least width: nothing before it but the margin after it.
+  if (flat) expect(first.x - s.x - Math.max(0, s.x + s.width - (last.x + last.width) - 8), `${what}: the first tool at the row's start`).toBeLessThanOrEqual(8);
+  else expect(first.y - s.y, `${what}: the first tool at the column's top`).toBeLessThanOrEqual(8);
   // Nothing cut off: the column scrolls nothing away.
   const cut = await sub(page).locator(".board-sub-col").evaluate((c) => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1);
   expect(cut, `${what}: a tool cut off`).toBe(false);
@@ -677,7 +689,8 @@ test("@layout the sub-rail: a narrow column flush beside the rail, each tool wor
   const n = (t) => Number(/^(\d+)/.exec(t)[1]);
   await expect.poll(async () => n(await page.getByTestId("board-walls-text").textContent())).toBe(n(walls0) + 1);
   if (!info.project.use.hasTouch) {
-    await page.getByTestId("board-sub-head").hover();
+    // The count, which the column's head carried, is the chosen mode's tooltip.
+    await page.getByTestId("board-rail-walls").hover();
     await expect(page.getByTestId("bar-tip")).toContainText(/\d+ paredes?, \d+ portas?/);
   }
   await shootSub(page, info, "walls");
