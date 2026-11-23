@@ -203,6 +203,23 @@ export class Rooms {
     }
   }
 
+  /** A test: the server puts `element` (an Excalidraw element, as the room
+   *  holds it) into the board's room and tells the window, as its
+   *  projection does when a player's served fog changes after a move (ADR
+   *  0121 T12: her sight is the server's answer). */
+  serve(path: string, element: Record<string, unknown>): void {
+    const room = this.rooms.get(path);
+    if (!room?.board) unavailable();
+    const id = String(element["id"]);
+    const map = room.doc.getMap<string>("elements");
+    const at = Y.encodeStateVector(room.doc);
+    room.doc.transact(() => {
+      for (const k of [...map.keys()]) if (k.startsWith(`${id}\n`)) map.delete(k);
+      map.set(entryKey(id, rankOf(element as never)), JSON.stringify(element));
+    }, "server");
+    void emit("collab-update", { path, update: toBase64(Y.encodeStateAsUpdate(room.doc, at)) });
+  }
+
   /** The room's text written, as sync brings the server's save down. */
   save(path: string): string {
     const room = this.rooms.get(path);

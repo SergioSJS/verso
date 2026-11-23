@@ -29,7 +29,7 @@
 import { CaptureUpdateAction, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type JSX, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Fog, type FogItem, type FogOp, type ItemOp, type Painted, type Sense, FOGGED, PLAYERS, orphaned, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, rectOnScene, sceneItems, stroke, thin, thinOn, unreadOf } from "./fog";
+import { type Fog, type FogItem, type Served, type FogOp, type ItemOp, type Painted, type Sense, FOGGED, PLAYERS, orphaned, boundsOf, counts, fogOf, isFogItem, itemData, itemOf, paintedOf, rectOnScene, sceneItems, stroke, thin, thinOn, unreadOf } from "./fog";
 import { type FogDrawn, type GmVeil, drawFogs } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
@@ -140,6 +140,8 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     then();
   }, [open]);
   const [decoded, setDecoded] = useState<ReadonlyMap<string, Decoded>>(new Map());
+  const decodedRef = useRef(decoded);
+  decodedRef.current = decoded;
   const preview = useRef<{ scene: string; op: FogOp } | null>(null);
   const drawn = useRef<readonly FogDrawn[]>([]);
 
@@ -165,16 +167,39 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
 
   // A player's squares, decoded once per fog served: in a scene with
   // vision (T12) with the squares in sight, explored ones dimmed.
+  // The served keys now: a picture decoded for a fog no longer served is
+  // dropped when the next one lands (one canvas a move piled up).
+  const liveKeys = useRef(new Set<string>());
+  liveKeys.current = new Set(fogs.flatMap(({ s, fog }) => (fog?.kind === "served" ? [servedKey(fog, s.scene.rest)] : [])));
+  const decoding = useRef(new Set<string>());
   useEffect(() => {
     for (const { s, fog } of fogs) {
       if (fog?.kind !== "served") continue;
       const key = servedKey(fog, s.scene.rest);
-      if (decoded.has(key)) continue;
-      void viewerImage(fog.cols, fog.rows, fog.bits, sightBitsOf(s.scene.rest["fog"]), visionOf(s.scene.rest) !== null).then((got) =>
-        setDecoded((m) => new Map(m).set(key, got ? { cols: fog.cols, rows: fog.rows, step: fog.step, image: got.image, covered: got.covered } : null)),
-      );
+      if (decoded.has(key) || decoding.current.has(key)) continue;
+      decoding.current.add(key);
+      void viewerImage(fog.cols, fog.rows, fog.bits, sightBitsOf(s.scene.rest["fog"]), visionOf(s.scene.rest) !== null).then((got) => {
+        decoding.current.delete(key);
+        setDecoded((m) => {
+          const next = new Map([...m].filter(([k]) => liveKeys.current.has(k)));
+          return next.set(key, got ? { cols: fog.cols, rows: fog.rows, step: fog.step, image: got.image, covered: got.covered } : null);
+        });
+      });
     }
   }, [fogs, decoded]);
+  // What each scene's fog was last drawn with, kept until the picture of
+  // the squares served since is decoded (the maintainer's phone test of
+  // 2026-11-22: each move dropped the scene's fog for the frames of that
+  // decoding, and what she never saw flashed the board's paper). The older
+  // picture shows no more than was served then; a scene not decoded yet is
+  // drawn covered whole, never bare.
+  const lastShown = useRef(new Map<string, NonNullable<Decoded>>());
+  const shownOf = (s: FogSource, fog: Served): Decoded => {
+    const d = decoded.get(servedKey(fog, s.scene.rest));
+    if (d) lastShown.current.set(s.id, d);
+    if (d !== undefined) return d;
+    return lastShown.current.get(s.id) ?? null;
+  };
 
   const own = (box: Box): Box[] => {
     const movable = host.tokens?.movable;
@@ -194,12 +219,12 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
   const drawnOf = useRef<readonly string[]>([]);
   const scenesRef = useRef(scenes);
   scenesRef.current = scenes;
-  drawnOf.current = fogs.flatMap(({ s, fog }) => (fog && (fog.kind === "painted" || decoded.get(servedKey(fog, s.scene.rest)) !== undefined) ? [s.id] : []));
+  for (const id of [...lastShown.current.keys()]) if (!fogs.some(({ s, fog }) => s.id === id && fog?.kind === "served")) lastShown.current.delete(id);
+  drawnOf.current = fogs.flatMap(({ s, fog }) => (fog ? [s.id] : []));
   drawn.current = fogs.flatMap(({ s, fog }): FogDrawn[] => {
     if (!fog) return [];
     if (fog.kind === "painted") return [{ box: s.box, painted: fog, preview: null }];
-    const d = decoded.get(servedKey(fog, s.scene.rest));
-    return d === undefined ? [] : [{ box: s.box, squares: d, own: own(s.box) }];
+    return [{ box: s.box, squares: shownOf(s, fog), own: own(s.box) }];
   });
   useEffect(() => paint(), [fogs, decoded, on, paint]);
 
@@ -208,8 +233,9 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     const out = new Map<string, Squares>();
     for (const { s, fog } of fogs) {
       if (fog?.kind !== "served") continue;
-      const d = decoded.get(servedKey(fog, s.scene.rest));
-      out.set(s.id, { x: s.box.x, y: s.box.y, step: fog.step, cols: fog.cols, rows: fog.rows, covered: d ? d.covered : null });
+      // The squares drawn now: the tiles follow the fog as it is drawn.
+      const d = shownOf(s, fog);
+      out.set(s.id, { x: s.box.x, y: s.box.y, step: d ? d.step : fog.step, cols: d ? d.cols : fog.cols, rows: d ? d.rows : fog.rows, covered: d ? d.covered : null });
     }
     return out;
   }, [fogs, decoded]);
@@ -254,6 +280,9 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
     if (p && bare) list = [...list, { box: bare.box, painted: NO_FOG, preview: p.op }];
     const ms = drawFogs(ctx, list, v, dpr, on ? PAINTING : gm);
     ctx.canvas.dataset["fogMs"] = ms.toFixed(2);
+    // How many decoded pictures of a player's squares are held (one a scene,
+    // and the one coming): never one per move (the phone test of 2026-11-22).
+    ctx.canvas.dataset["fogKept"] = String(decodedRef.current.size);
   };
 
   /** The scene as the board holds it now. */

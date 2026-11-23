@@ -8,6 +8,9 @@
 /* The light (ADR 0121 item 11): the darkness and the glow, under the grid's
    canvas, its own so a flicker paints it alone. */
 .board-scene-light { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
+/* The scenes' maps (board/sceneMaps.ts): in the cards' layer, under its plane. */
+.board-scene-map { position: absolute; left: 0; top: 0; pointer-events: none; }
+.board-scene-tokens { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
 /* A scene's weather (ADR 0121 item 11): over the map and the tokens, under the
    light's darkness (its canvas comes after), the grid and the fog. */
 .board-scene-weather { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }

@@ -160,7 +160,8 @@ test("a player's board draws a drawn scene's tiles where its frame lies, painted
   await app.settledView();
   const map = page.locator(".board-fog-map-slot").getByTestId("board-fog-map");
   await expect(map).toHaveAttribute("data-drawn", "1");
-  await expect(map.locator("img.map-tile").first()).toBeVisible();
+  // Its tiles on the table's canvas (2026-11-23), or as pictures in the dark theme.
+  await expect(map.locator("img.map-tile").or(page.locator('[data-testid="board-fog-map"][data-canvas="1"]:not([data-tiles="0"])')).first()).toBeVisible();
   // Never a waiting line: the tiles are there.
   await expect(page.getByTestId("board-fog-wait")).toHaveCount(0);
   /** The red pixels on the screen over the left half of a map's tiles. */

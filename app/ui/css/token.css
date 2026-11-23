@@ -209,3 +209,9 @@
 .board-aura-swatch.is-on { box-shadow: 0 0 0 2px var(--ink); }
 .board-aura-swatch:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 @media (pointer: coarse) { .board-aura-swatch { width: 44px; height: 44px; } }
+/* The board's tokens are drawn on the table's canvas (board/tokenDraw.ts,
+   2026-11-23): their cards and selected boxes stay, unpainted, for what
+   reads them. A held token's ghost is still drawn as a card, and the marks' layer
+   (the box over the fog) stays. */
+.board-cards.has-token-canvas > .board-cards-plane .board-token { opacity: 0; }
+.board-cards.has-token-canvas > .board-cards-plane .board-token-aura { opacity: 0; }

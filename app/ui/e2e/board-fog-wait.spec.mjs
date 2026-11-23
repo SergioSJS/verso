@@ -93,7 +93,9 @@ test("a player's tiles answered later or not yet are asked again by themselves, 
     h["table_fog_tiles_get"] = (a) => {
       asked++;
       window.__tilesAsked = asked;
-      return a.tiles.map((t) => ({ ...t, data: asked >= 3 ? webp : null, later: asked === 1 }));
+      // The tile only once the test has seen the loading words (a fast
+      // engine asked three times before the view settled: 2026-11-23).
+      return a.tiles.map((t) => ({ ...t, data: asked >= 3 && window.__tileFree ? webp : null, later: asked === 1 }));
     };
   });
   const scene = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 600, height: 400, verso: { scene: { version: 1, grid: GRID, map: "mapa" } } };
@@ -103,8 +105,9 @@ test("a player's tiles answered later or not yet are asked again by themselves, 
   await app.boardReady();
   await app.settledView();
   await expect(page.getByTestId("board-fog-map-loading")).toBeVisible({ timeout: 10000 });
+  await page.evaluate(() => (window.__tileFree = true));
   // The view never moves: the tile comes by itself.
-  await expect(page.locator('[data-testid="board-fog-map"] img.map-tile')).toHaveCount(1, { timeout: 15000 });
+  await expect(page.locator('[data-testid="board-fog-map"]')).toHaveAttribute("data-tiles", "1", { timeout: 15000 });
   await expect(page.getByTestId("board-fog-map-loading")).toHaveCount(0);
   expect(await page.evaluate(() => window.__tilesAsked)).toBeGreaterThanOrEqual(3);
 });
@@ -173,7 +176,7 @@ test("a scene picked on a player's chip asks its map again, with the loading wor
   await app.quickOpen("Cena");
   await app.boardReady();
   await app.settledView();
-  await expect(page.locator('[data-testid="board-fog-map"][data-scene="um"] img.map-tile')).toHaveCount(1, { timeout: 10000 });
+  await expect(page.locator('[data-testid="board-fog-map"][data-scene="um"]')).toHaveAttribute("data-tiles", "1", { timeout: 10000 });
   const before = await page.evaluate(() => window.__mapAsked.dois);
   await page.getByTestId("board-scene-bar-scene").click();
   await page.getByTestId("board-scene-bar-scene-dois").click();
@@ -184,6 +187,6 @@ test("a scene picked on a player's chip asks its map again, with the loading wor
   await expect(pending).toHaveText("Carregando o mapa…");
   // The server catches up: the map comes by itself, no reload, no pan.
   await page.evaluate(() => (window.__ready2 = true));
-  await expect(page.locator('[data-testid="board-fog-map"][data-scene="dois"] img.map-tile')).toHaveCount(1, { timeout: 10000 });
+  await expect(page.locator('[data-testid="board-fog-map"][data-scene="dois"]')).toHaveAttribute("data-tiles", "1", { timeout: 10000 });
   await expect(pending).toHaveCount(0);
 });

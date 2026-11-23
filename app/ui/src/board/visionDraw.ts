@@ -23,7 +23,7 @@
 import { layerOf } from "./vision";
 import { bitsOf } from "./fog";
 import { type Look, SOLID, softPixels } from "./softMask";
-import { type EdgeShape, straightEdge } from "./sightEdge";
+import { type EdgeShape, straightEdge, straightRegion } from "./sightEdge";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import type { Region } from "./sightShape";
@@ -49,6 +49,12 @@ export function layerImage(cols: number, rows: number, layer: Uint8Array, edge?:
   // The edge of sight straight (sightEdge.ts): along chords of the squares
   // in sight, or along the true sight where the window sweeps it.
   if (edge) straightEdge(pic, cols, rows, layer, k, edge.shapes, look);
+  // The edge of what is covered straight too (the maintainer, 2026-11-22:
+  // "faz a luz bonita em linha reta e a porra da escuridão quadriculada"):
+  // along chords inside the squares not covered, solid beyond them.
+  const open = new Uint8Array(cols * rows);
+  for (let i = 0; i < open.length; i++) open[i] = layer[i] === 1 ? 0 : 1;
+  straightRegion(pic, cols, rows, open, k, look.covered);
   const { width, height, data } = pic;
   const c = document.createElement("canvas");
   c.width = width;

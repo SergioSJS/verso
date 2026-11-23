@@ -16,7 +16,8 @@
 // panel (tokenPanel.tsx), an ordinary write of the note, refused without
 // Edits on it.
 
-import { type JSX, memo, useEffect, useMemo, useState } from "react";
+import { type JSX, memo, useContext, useEffect, useMemo, useState } from "react";
+import { TokenFacesCtx } from "./tokenDraw";
 import { useFileText } from "./dataCard";
 import { type CanvasNode, isSecret } from "./model";
 import { type BarState, STATE_FILL, barChoice, coarseState, initials, isFaceOnly, notePicture, ownHp, pictureOf, tokenNote, tokenOf } from "./token";
@@ -94,6 +95,14 @@ function TokenCardOf({ id, node, host, tick, label, players, shared, selected = 
   // token at one size on the screen (tokenPlate.tsx, playTokens.tsx), never
   // written over the portrait (2026-11-19).
   const { bar, bar2, hidden, picture: shownPicture, setBroken, state, name, said } = useTokenFace(id, node, host, tick, label, players, shared);
+  // On the board, the face is drawn on the table's canvas (tokenDraw.ts):
+  // told there, this card left unpainted.
+  const faces = useContext(TokenFacesCtx);
+  const initialsOf = initials(name || "?");
+  useEffect(() => {
+    faces?.set(id, { picture: shownPicture, initials: initialsOf, hidden, selected });
+  }, [faces, id, shownPicture, initialsOf, hidden, selected]);
+  useEffect(() => () => faces?.set(id, null), [faces, id]);
   return (
     <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}${hidden ? " is-hidden" : ""}${bar2 ? " has-bar2" : ""}${selected ? " is-selected" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined} data-bar={bar?.key} data-bar2={bar2?.key}>
       {shownPicture ? (

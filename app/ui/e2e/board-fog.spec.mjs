@@ -287,9 +287,9 @@ test("a player's own drawing in a fogged scene is drawn over the map's tiles, no
   // A table player lands on the board, in Tokens mode (ADR 0124 item 6).
   await app.settledView();
   await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
-  // The tiles are drawn beneath the cards, above Excalidraw's own drawing…
+  // The tiles are drawn beneath the cards, on the table's canvas (2026-11-23)…
   const slot = page.locator(".board-fog-map-slot").filter({ has: page.getByTestId("board-fog-map") });
-  await expect(slot.locator(".board-fog-map img").first()).toBeVisible();
+  await expect(slot.getByTestId("board-fog-map")).toHaveAttribute("data-tiles", /^[1-9]/);
   // …so her stroke is drawn again over them, after them in the slot.
   const over = slot.getByTestId("board-fog-map-over");
   await expect(over.locator("svg path").first()).toBeAttached();
@@ -368,8 +368,8 @@ test("a scene with vision he never painted: his window cuts and uploads its map,
   const puts = await page.evaluate(() => window.__fogPuts);
   expect(puts.every((p) => p.scene === "cena" && p.w === 1200 && p.h === 800)).toBe(true);
   expect(puts.reduce((n, p) => n + p.n, 0)).toBe(20 + 6 + 2 + 1);
-  // Its card drawn (the copy and the brightness read): one download for all.
-  await expect(page.locator('.board-card-image[data-path="Mundo/mapa.png"] img').first()).toBeVisible();
+  // Its map drawn on the table's canvas (and the brightness read): one download for all.
+  await expect(page.getByTestId("board-scene-map")).toHaveAttribute("data-maps", "1");
   await page.waitForTimeout(500);
   expect(fetched.length).toBe(1);
   // Where the cut's time went, measured by the window.
@@ -451,8 +451,7 @@ test("a player's board on a fogged scene draws its tiles and her squares once bo
   // The scene whole in view.
   await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 0.5 }, scrollX: 60, scrollY: 40 } }));
   // Her tiles drawn…
-  await expect(page.getByTestId("board-fog-map").locator("img.map-tile")).not.toHaveCount(0);
-  await expect(page.getByTestId("board-fog-map").locator("img.map-tile").first()).toBeVisible();
+  await expect(page.getByTestId("board-fog-map")).toHaveAttribute("data-tiles", /^[1-9]/);
   // …and her squares: the right half covered solid, the left clear.
   await expect.poll(async () => (await fogPixel(page, 775, 525)).a, { timeout: 8000 }).toBeGreaterThan(250);
   expect((await fogPixel(page, 225, 525)).a).toBeLessThan(60);

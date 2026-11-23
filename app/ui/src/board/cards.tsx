@@ -22,6 +22,7 @@ import { openStep } from "./openTimes";
 import { audioTarget } from "../audio/state";
 import { type Box } from "./pictureCut";
 import { PictureView } from "./pictureView";
+import { type TokenFaces, TokenFacesCtx } from "./tokenDraw";
 import { faceSide, faceStyle } from "./tokenFaceBox";
 import { hearHeld, heldTokens } from "./tokenSelection";
 import { BoardPlates, mayLift, TokenMarks } from "./tokenPlate";
@@ -652,7 +653,16 @@ export function CardLayer({
   under,
   selected,
   sees,
+  ground,
+  canvasMaps,
+  tokenFaces,
 }: {
+  /** Where the tokens' faces are told, for the table's canvas to draw them (tokenDraw.ts). */
+  tokenFaces?: TokenFaces | undefined;
+  /** The table's own canvas under every card (the scenes' maps, sceneMaps.ts). */
+  ground?: JSX.Element | undefined;
+  /** The map cards that canvas draws: their slot keeps only what is drawn over them. */
+  canvasMaps?: ReadonlySet<string> | undefined;
   /** The game master's token view, when shown: only the tokens it sees
    *  have their marks over the fog (tokenPlate.tsx `TokenMarks`). */
   sees?: Sees | null | undefined;
@@ -799,7 +809,9 @@ export function CardLayer({
   const plates = lifted.length === tokens.length ? [] : tokens.filter((t) => !lift.has(t.e.id));
   return (
     <>
-    <div className={`board-cards${active ? " has-active" : ""}`} ref={layer}>
+    <div className={`board-cards${active ? " has-active" : ""}${tokenFaces ? " has-token-canvas" : ""}`} ref={layer}>
+      {ground}
+      <TokenFacesCtx.Provider value={tokenFaces ?? null}>
       <div className="board-cards-plane" ref={plane}>
         {under?.(view, overlays)}
         {/* The tokens' auras, under every token and over the maps (auraLayer.tsx). */}
@@ -882,7 +894,7 @@ export function CardLayer({
               }}
             >
               <div className="board-card-box" style={box}>
-                {token ? (
+                {canvasMaps?.has(e.id) ? null : token ? (
                   <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} shared={labels.shared.has(e.id)} selected={picked.has(e.id)} />
                 ) : (
                 <MemoCard
@@ -924,6 +936,7 @@ export function CardLayer({
         }))}
         <BoardPlates tokens={plates} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} tick={tick} />
       </div>
+      </TokenFacesCtx.Provider>
     </div>
       {held.length > 0 && (
         // A held token over the walls' lines and the sight's shade (the gate

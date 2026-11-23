@@ -471,3 +471,61 @@ export function straightEdge(pic: { width: number; height: number; data: Uint8Cl
   padEdge(out, PW, pic.height);
   return looked;
 }
+
+/** The edge of a region of squares drawn straight into a viewer's picture
+ *  (`softPixels`' `pic`, `k` pixels a square, its edge one pixel out): the
+ *  squares `on` (what is not covered, or what is lit) cut along the chords
+ *  of their staircase (see the top), each pixel of theirs outside the
+ *  chords (a pixel and a half in) made at least `beyond` opaque. Only
+ *  darker, never lighter: nothing a square off shows is drawn, and the
+ *  pixel round an off square stays as `softPixels` drew it. Only the
+ *  pixels of squares near the region's edge are looked at. Returns how
+ *  many squares were looked at. */
+export function straightRegion(pic: { width: number; height: number; data: Uint8ClampedArray }, cols: number, rows: number, on: Uint8Array, k: number, beyond: number): number {
+  const total = cols * rows;
+  let some = false;
+  let all = true;
+  for (let i = 0; i < total; i++) {
+    if (on[i] === 1) some = true;
+    else all = false;
+  }
+  if (!some || all) return 0;
+  const band = new Uint8Array(total);
+  for (let r = 0; r < rows; r++)
+    for (let q = 0; q < cols; q++) {
+      const v = on[r * cols + q];
+      if ((q + 1 < cols && on[r * cols + q + 1] !== v) || (r + 1 < rows && on[(r + 1) * cols + q] !== v))
+        for (let y = Math.max(0, r - BAND); y <= Math.min(rows - 1, r + BAND + 1); y++) for (let x = Math.max(0, q - BAND); x <= Math.min(cols - 1, q + BAND + 1); x++) band[y * cols + x] = 1;
+    }
+  const near = new Near(cols + 9);
+  // Chords alone, their corners kept: cut as the sight's are, a long side's
+  // corner would lose a quarter of the side (a room's corner) to the dark.
+  const loops = loopsOf(cols, rows, on).map((l) => chordsOf(cols, rows, on, l, false));
+  for (const l of loops) {
+    const n = l.length / 2;
+    for (let i = 0, j = n - 1; i < n; j = i++) near.add(l[2 * j]!, l[2 * j + 1]!, l[2 * i]!, l[2 * i + 1]!, 0);
+  }
+  const chords = new Rows(loops, k);
+  const best = new Float64Array(1);
+  const PW = pic.width;
+  const out = new Uint32Array(pic.data.buffer, pic.data.byteOffset, pic.data.byteLength >> 2);
+  let looked = 0;
+  for (let r = 0; r < rows; r++)
+    for (let q = 0; q < cols; q++) {
+      const i = r * cols + q;
+      if (!band[i] || on[i] !== 1) continue;
+      looked++;
+      for (let yy = 0; yy < k; yy++)
+        for (let xx = 0; xx < k; xx++) {
+          const X = q * k + xx;
+          const Y = r * k + yy;
+          const at = (Y + 1) * PW + X + 1;
+          near.near((X + 0.5) / k, (Y + 0.5) / k, best);
+          const d = Math.min(best[0]!, 1) * (chords.inside(X, Y) ? 1 : -1);
+          const a = Math.round((1 - smooth((d * k - INSET) / FEATHER)) * beyond);
+          if (a > pic.data[(at << 2) + 3]!) out[at] = PX[a]!;
+        }
+    }
+  padEdge(out, PW, pic.height);
+  return looked;
+}

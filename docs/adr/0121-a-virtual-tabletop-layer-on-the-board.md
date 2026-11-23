@@ -3918,6 +3918,31 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     levels of its fade): a run-and-step staircase (slope 0.15) 0.33 → 0.07
     of a square, slope 0.4 0.14 → 0.09, slope 0.75 0.19 → 0.18. Per frame nothing changes: one
     picture, one `drawImage`.
+    **As built (every edge of the dark straight, the phone test of
+    2026-11-22).** The maintainer, on a player's phone in a dark scene:
+    "faz a luz bonita em linha reta e a porra da escuridão quadriculada".
+    The chords above straightened the edge of her sight alone; the edge of
+    what she never explored, her light's edge along a wall's shadow and
+    her sight's lift of the darkness were still drawn from squares (her
+    light one pixel a square, scaled). *Chosen in the code* `[PROPOSED]`:
+    the same chords for each — what is covered is solid outside the chords
+    of the squares not covered (`sightEdge.ts` `straightRegion`, in
+    `visionDraw.ts` `layerImage`, so the game master's views of her squares
+    too); her light and her sight's lift are pictures of a few pixels a
+    square cut along the chords of her lit (or seen) squares, the falloff
+    read smoothly between lit squares alone (`lightEdge.ts`; at most about
+    1.5 million pixels, fewer pixels a square on a large scene). Nothing is
+    served differently and nothing is drawn wider: a pixel is lit or
+    cleared only inside her squares' chords (the light's old smoothing had
+    spread it half a square out). Measured: a diagonal shadow's edge on the
+    page strays 0.7–0.9 px from one line (7 px before, a staircase of
+    16-px squares; `e2e/board-dark-edges.spec.mjs`, Chromium and WebKit,
+    computer and phone); `test/darkEdge.test.mjs`. The fog drawn before a
+    move stays until the new squares are decoded, and each map tile until
+    its new one comes (`useFog.tsx`, `fogMapView.tsx`; a frame of the
+    board's paper flashed where she never looked, held by
+    `e2e/board-move-flash.spec.mjs`); her decoded pictures are no longer
+    kept one a move.
     *(4) The sight lands with the token* ("o contorno vai na frente, depois
     o token"). A new sight picture fades in from the one before over the
     tokens' glide (`visionDraw.ts` `drawMask` with a key, `glide.ts`
@@ -6304,3 +6329,41 @@ What the second reading
 | N-M8 the pause | item 20 (the bar click; the module's name) |
 | N-M9 the game master and ghosts | item 8 (*per token* serves the union); item 10 (he sees and removes ghosts, `[PROPOSED]`) |
 | N-M10 "bring everyone here" during a drag | item 13 |
+
+## Revision of 2026-11-23: the table drawn as one picture
+
+Decided by the maintainer on 2026-11-23, after the first real three-device
+session: the game master's map stood about 5 % off its walls after a zoom
+(a band of it missing at the bottom), went black, and a player's fogged
+map showed blurred patches. Each came from the table being drawn by four
+paths with their own zoom: the grid, walls, light and fog on canvases from
+the camera of the frame; the map and the tokens as cards of the board,
+laid out again 150 ms after a zoom (CSS `zoom`), a large map past the
+screen's size cut to the view on a canvas of its own (`pictureCut.ts`),
+and a player's tiles as pictures with a level per zoom. His words: the
+table "has zero requirement to work or render in Obsidian"; it is new,
+built for another problem, and need not ride on the cards.
+
+- **One camera.** A scene's map (a plain picture, upright, uncut:
+  `sceneMaps.ts`), a player's fog tiles (`fogMapView.tsx`), the tokens'
+  faces, rings, selected boxes and hidden badges, and their auras
+  (`tokenDraw.ts`) are drawn on canvases in the same frame, from the same
+  numbers, as the grid, the walls, the light and the fog
+  (`sceneLayer.tsx`'s `paint`). A zoom or a pan is a new rectangle for
+  each; nothing is laid out again, and nothing waits for the view to
+  settle.
+- **Sharp at every zoom.** A map's picture is read once, and its halves
+  are made once (a pyramid); each frame draws, from the level its size on
+  the screen asks, only the part in view.
+- **What stays a card.** Notes, pages, PDFs, pictures that are no scene's
+  map, a video map, a cut or turned map, and a map the core tiles
+  (`isMap`) keep the cards' path. A token keeps its card, unpainted, for a
+  screen reader and the tests; the plates (name and bar) stay HTML on the
+  marks' layer for now.
+- **Unchanged.** What a player is served (the tiles of what she may see,
+  never the picture of what she may not) and every rule of items 9–11.
+
+Canaries: `test/sceneMaps.test.mjs` (the map's corners where the grid's
+arithmetic puts them at zooms 0.1 to 14, both pixel ratios);
+`e2e/board-map-view.spec.mjs` (the picture's pixels where the camera has
+them, on the canvas and on the screen, at 300, 800 and 1800 %).
