@@ -6330,6 +6330,29 @@ What the second reading
 | N-M9 the game master and ghosts | item 8 (*per token* serves the union); item 10 (he sees and removes ghosts, `[PROPOSED]`) |
 | N-M10 "bring everyone here" during a drag | item 13 |
 
+## Revision of 2026-11-23: a token's light shown and put out
+
+Decided by the maintainer on 2026-11-23: a goblin's torch lit a room and
+nothing on the board said the token carried a light (*"não tinha nada
+indicando que ele estava segurando uma tocha … deveria ter algum tipo de
+ícone, nem que seja um dos botões flutuantes, para ativar e desativar"*).
+A hidden token's light still lights nothing a player is served (item 11's
+rule stands, his answer the same day: the torch was taken off the goblin).
+
+- The game master sees a flame at the top right of every token that
+  carries a light, scaled with the map: filled when lit, an outline when
+  put out. A click puts it out or lights it again, one step of the history.
+- Put out is `verso.token.light.off: true`: the radii stay, the light
+  lights nothing (`board_light::carried` reads no light); lit again, the
+  key goes.
+- The token selected shows its light's reach as a placed light's: a dashed
+  circle at its dim radius, the bright one inside.
+- A player is shown no flame and no reach.
+
+Canaries: `board_light_tests.rs`
+(`a_tokens_light_put_out_lights_nothing_and_keeps_its_radii`);
+`e2e/board-token-flame.spec.mjs`.
+
 ## Revision of 2026-11-23: the table drawn as one picture
 
 Decided by the maintainer on 2026-11-23, after the first real three-device

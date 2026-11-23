@@ -209,9 +209,26 @@ export function tokenLightOf(t: Token): { bright: number; dim: number } | null {
 export function carriedOf(t: Token): { bright: number; dim: number; angle: number; color: string | null; flicker: boolean } | null {
   const r = tokenLightOf(t);
   const v = t.rest["light"];
-  if (!r || !isRecord(v) || Math.max(r.bright, r.dim) <= 0) return null;
+  if (!r || !isRecord(v) || Math.max(r.bright, r.dim) <= 0 || !tokenLightOn(t)) return null;
   const angle = coneOf(v["angle"]);
   return angle === null ? null : { ...r, angle, color: colorOf(v["color"]), flicker: v["flicker"] === true };
+}
+
+/** Whether a token's light is lit: not put out (`off`, the game master's
+ *  flame on the token, 2026-11-23); false when it carries none. */
+export function tokenLightOn(t: Token): boolean {
+  const v = t.rest["light"];
+  return isRecord(v) && v["off"] !== true;
+}
+
+/** The token's light lit or put out, its radii kept. */
+export function withTokenLightOn(t: Token, on: boolean): Token {
+  const v = t.rest["light"];
+  if (!isRecord(v)) return t;
+  const light = { ...(v as Record<string, unknown>) };
+  if (on) delete light["off"];
+  else light["off"] = true;
+  return { ...t, rest: { ...t.rest, light } };
 }
 
 /** The token carrying a light that flickers or not (its light kept). */

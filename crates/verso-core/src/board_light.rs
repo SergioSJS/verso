@@ -147,6 +147,11 @@ pub struct Carried {
 /// or cannot be read.
 fn carried(o: &Value, scale: f64) -> Option<Carried> {
     let o = o.as_object()?;
+    // Put out (`off`, the game master's flame on the token, 2026-11-23): its
+    // radii kept for when it is lit again, lighting nothing meanwhile.
+    if o.get("off") == Some(&Value::Bool(true)) {
+        return None;
+    }
     let radius = |k: &str| match o.get(k) {
         None | Some(Value::Null) => Some(0.0),
         Some(v) => v.as_f64().filter(|x| x.is_finite() && *x >= 0.0),
@@ -203,7 +208,8 @@ pub fn lights_of(scene: &Value, corner: [f64; 2], rect: &Rect, scale: f64) -> Ve
         .collect()
 }
 
-/// A light carried by a token (`verso.token.light`); `None` for none.
+/// A light carried by a token (`verso.token.light`); `None` for none, or
+/// for one put out (`off`).
 #[must_use]
 pub fn carried_of(node: &Value, scale: f64) -> Option<Carried> {
     carried(node.pointer("/verso/token/light")?, scale)

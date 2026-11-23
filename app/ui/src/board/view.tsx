@@ -1354,6 +1354,7 @@ function Board({
               layerHost,
             )}
           {layerHost && scenes.layer && createPortal(scenes.layer, layerHost)}
+          {layerHost && tok.flames && createPortal(tok.flames, layerHost)}
           {layerHost && play.layer && createPortal(play.layer, layerHost)}
           {layerHost && hid.layer && createPortal(hid.layer, layerHost)}
           {layerHost &&

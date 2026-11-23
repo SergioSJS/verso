@@ -33,6 +33,9 @@ import { flagged } from "./maps";
 import { makerStrings } from "./tokenMakerStrings";
 import { tokenStrings } from "./tokenStrings";
 import { TokenDialog } from "./tokenDialog";
+import { TokenFlames, flamesOf } from "./tokenFlames";
+import { withTokenLightOn } from "./lights";
+import { lightStrings } from "./lightStrings";
 import { type BoardHost } from "./types";
 import { type View } from "./cards";
 import { type Watch } from "./mapsView";
@@ -97,7 +100,7 @@ type Fresh = { id: string; was: Record<string, unknown>; step: unknown; off: () 
  *  round its token now (after it drew). */
 export type PanelExtra = { aside?: boolean; onClose?: () => void; className?: string | undefined; fogged?: boolean; panelRef?: (e: HTMLElement | null) => void; place?: () => void };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null; flames: JSX.Element | null } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   // Notes dropped on a scene: "Token ou cartão?" (P1-6), asked by the window that makes tokens.
@@ -447,5 +450,23 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   // (token.css `.board-token.is-selected`; the maintainer's shots of
   // 2026-11-19, a stack of four rings round one token).
   const shown = tokenPanel || dialog || maker || asker.dialog || gone || auraDialog;
-  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{auraDialog}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null || (hud !== undefined && selToken !== null), panelFor, ask: master ? asker.ask : null };
+  // The flames of the tokens that carry a light, the game master's alone
+  // (tokenFlames.tsx): a click lights or puts out, one step of the history.
+  const ls = useMemo(() => lightStrings(host.lang), [host.lang]);
+  const flames =
+    master && watch ? (
+      <TokenFlames
+        flames={flamesOf(elements, (id) => labels.own.get(id) || noteName(String(nodeData(elements.find((e) => e.id === id) as El)?.file ?? "")))}
+        selected={selected?.id ?? null}
+        gridOf={(x, y) => visionPlace(elements, { x, y }, host.lang).grid}
+        watch={watch}
+        ls={ls}
+        onToggle={(id, lit) => {
+          const el = elements.find((e) => e.id === id && !e.isDeleted);
+          const t = el ? tokenOf(nodeData(el)) : null;
+          if (t) write(id, withTokenLightOn(t, lit), false);
+        }}
+      />
+    ) : null;
+  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{auraDialog}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null || (hud !== undefined && selToken !== null), panelFor, ask: master ? asker.ask : null, flames };
 }

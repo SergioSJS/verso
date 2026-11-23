@@ -539,3 +539,13 @@ fn a_secret_tokens_light_gives_no_colour_even_with_the_colours_on() {
     let secret = served_glow(&c, |_, _| true);
     assert!(!secret.contains("a1b2c3"), "{secret}");
 }
+
+#[test]
+fn a_tokens_light_put_out_lights_nothing_and_keeps_its_radii() {
+    let lit = json!({ "verso": { "token": { "light": { "bright": 2, "dim": 4 } } } });
+    assert!(carried_of(&lit, 10.0).is_some());
+    let out = json!({ "verso": { "token": { "light": { "bright": 2, "dim": 4, "off": true } } } });
+    assert!(carried_of(&out, 10.0).is_none(), "put out");
+    let on = json!({ "verso": { "token": { "light": { "bright": 2, "dim": 4, "off": false } } } });
+    assert_eq!(carried_of(&on, 10.0).map(|c| c.range), Some(40.0));
+}
