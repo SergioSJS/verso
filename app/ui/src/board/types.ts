@@ -182,6 +182,11 @@ export type BoardHost = {
   /** Where this board was last looked at, kept in this window's storage. */
   lastView: () => SavedView | null;
   rememberView: (v: SavedView) => void;
+  /** Where this window looks at this board now, while it is open here: a
+   *  board drawn again in this window (its room closed and joined again, as
+   *  a reveal does) opens where it was, landed on nothing (the real-Mac
+   *  review of 2026-11-23). Null before it was ever looked at here. */
+  shownView?: () => SavedView | null;
   /** Whether this window shows this board's tracing (ADR 0120): kept in
    *  this window's storage, never in the file nor in a room. */
   tracingShown?: () => boolean;

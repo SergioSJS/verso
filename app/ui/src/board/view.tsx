@@ -1231,7 +1231,9 @@ function Board({
               if (test) test.board = a;
               window.requestAnimationFrame(() => {
                 const el = container.current;
-                const last = host.prefs.open === "last" ? host.lastView() : null;
+                // Drawn again in this window (its room joined again): where
+                // it was; else as the board's settings say.
+                const last = host.shownView?.() ?? (host.prefs.open === "last" ? host.lastView() : null);
                 if (last) {
                   restoredView.current = true;
                   a.updateScene({ appState: { scrollX: last.scrollX, scrollY: last.scrollY, zoom: { value: last.zoom } } as never, captureUpdate: CaptureUpdateAction.NEVER });
@@ -1270,7 +1272,7 @@ function Board({
                 currentItemFontFamily: FONT_ID[host.prefs.font],
                 gridModeEnabled: host.prefs.grid,
               } as never,
-              scrollToContent: host.prefs.open !== "last" || host.lastView() === null,
+              scrollToContent: !host.shownView?.() && (host.prefs.open !== "last" || host.lastView() === null),
             }}
             aiEnabled={false}
             onChange={onChange}

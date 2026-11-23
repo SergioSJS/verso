@@ -118,6 +118,24 @@ test("a token revealed to her leaves her view where she put it", async ({ app, p
   expect({ x: after.scrollX, y: after.scrollY, z: after.zoom }, "her view where she put it").toEqual({ x: before.scrollX, y: before.scrollY, z: before.zoom });
 });
 
+// The real-Mac review of 2026-11-23, again: a reveal closes her room (what
+// she may see changed) and her window draws the board again from its room.
+// Drawn again, the board keeps her view, and she is not landed again.
+test("her board drawn again from its room keeps her view", async ({ app, page }) => {
+  await furnish(app, { seat: "player", board: boardOf({ two: true }), live: true });
+  await expect.poll(async () => (await onScreen(app, T1)).width >= 35).toBe(true);
+  await page.waitForTimeout(400);
+  await look(page, -600, -300, 0.8);
+  await page.waitForTimeout(700);
+  const before = await app.view();
+  await app.emit("collab-closed", { path: "Mundo/Cena.canvas" });
+  await page.waitForTimeout(400);
+  await app.boardReady();
+  await page.waitForTimeout(1200);
+  const after = await app.view();
+  expect({ x: after.scrollX, y: after.scrollY, z: after.zoom }, "her view where she put it").toEqual({ x: before.scrollX, y: before.scrollY, z: before.zoom });
+});
+
 test("C opens her own sheet beside, the selected token's when one is", async ({ app, page }) => {
   await furnish(app, { seat: "player" });
   await page.getByTestId("board-tokens-mode").focus();

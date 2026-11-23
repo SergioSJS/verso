@@ -90,6 +90,10 @@ import { preview } from "../preview/install";
 import { defaultImportFolder, showWatabouImport } from "../watabou/dialog";
 
 /** What a roll block's card needs of the window: to find its link's note and to open it. */
+/** Where each board is looked at in this window now (`shownView`): kept
+ *  while the window lives, so a board drawn again keeps its view. */
+const shownViews = new Map<string, SavedView>();
+
 const ROLL_HOST = { resolve: resolveNoteByName, open: (path: string) => void openNote(path, false) };
 
 /** Every board on screen, told when the folder changes (ADR 0057). */
@@ -506,7 +510,9 @@ export class BoardLeaf extends TextLeaf {
           return null;
         }
       },
+      shownView: () => shownViews.get(this.viewKey()) ?? null,
       rememberView: (v) => {
+        shownViews.set(this.viewKey(), v);
         try {
           localStorage.setItem(this.viewKey(), JSON.stringify(v));
         } catch {

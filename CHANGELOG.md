@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: a player's view jumped when the game master revealed or hid a token:** what she may see changed, her board was drawn again from its room, and it landed her on her token. A board drawn again in the same window now opens where she was looking.
 - **Fixed: a player's sight had slanted corners and steps along straight walls:** the edge of what she sees was rounded at every corner, a room's included, and the squares beside a wall on the grid's lines were left out, so each doorway stepped out and back. A room's corners are now kept square and its walls straight; the edge of a light's reach stays round.
 - **Changed: doors, lights, sounds and teleport points keep their size on the map:** their icons grow as the board zooms in and shrink as it zooms out, as a token does, instead of staying the same size on the screen.
 - **Fixed: a scene's map slid off its walls when zoomed:** the map Verso marks as a scene's was still laid out as a card after each zoom, often larger than its walls, mostly when zoomed out. It is now drawn on the table's own canvas with the walls and the grid, on them at every zoom.

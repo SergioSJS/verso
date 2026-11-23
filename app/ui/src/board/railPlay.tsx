@@ -130,7 +130,9 @@ export function useRailPlay(d: Deps): {
   // Once per board shown with the rail: on her token (a call waiting lands
   // her). Her tokens may be known a moment after the board (what she edits
   // comes with the table's state): tried again for a few seconds.
-  const landed = useRef<number | null>(null);
+  // A board drawn again in this window (its room joined again) was landed
+  // on already: it opens where she looked (`shownView`).
+  const landed = useRef<number | null>(d.host.shownView?.() ? 0 : null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     // Not forgotten when she stops being a player for a moment: the table's
