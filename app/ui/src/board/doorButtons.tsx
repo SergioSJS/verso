@@ -17,7 +17,7 @@
 // (tokenGuard.ts, `touchHit` in pressHit.ts): a door answers a finger 44 px
 // across at any zoom, however small it is drawn, and a token beside it wins.
 
-import { type JSX, useEffect, useRef } from "react";
+import { type JSX, useEffect, useLayoutEffect, useRef } from "react";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import type { Wall } from "./walls";
@@ -46,9 +46,19 @@ export function DoorButtons({ ws, scenes, watch, onToggle }: { ws: WallStrings; 
   const doors = doorsOf(scenes);
   const at = useRef(doors);
   at.current = doors;
+  /** The view last placed for: the buttons placed again for it after each
+   *  drawing, when a scene moved under a still view (its map dragged, the
+   *  scene with it: the maintainer's shot of 2026-11-22, the doors' buttons
+   *  left where the scene had been until the view next moved). */
+  const lastView = useRef<ViewNow | null>(null);
+  const placeRef = useRef<((v: ViewNow) => void) | null>(null);
+  useLayoutEffect(() => {
+    if (lastView.current) placeRef.current?.(lastView.current);
+  });
   useEffect(() => {
     const touch = coarse();
     const place = (v: ViewNow): void => {
+      lastView.current = v;
       const kids = Array.from(root.current?.children ?? []) as HTMLElement[];
       at.current.forEach((d, i) => {
         const b = kids[i];
@@ -65,6 +75,8 @@ export function DoorButtons({ ws, scenes, watch, onToggle }: { ws: WallStrings; 
         b.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -50%)`;
       });
     };
+    placeRef.current = place;
+    if (lastView.current) place(lastView.current);
     return watch(place);
   }, [watch, doors.length]);
   return (

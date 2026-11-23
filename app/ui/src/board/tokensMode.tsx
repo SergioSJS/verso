@@ -117,6 +117,11 @@ export function TokensMode(p: Props): JSX.Element {
   const grab = useRef<Grab | null>(null);
   const pointers = useRef(new Set<number>());
   const hold = useRef(0);
+  /** The last press's kind of pointer: a finger's long press opens the map's menu. */
+  const lastPointer = useRef("");
+  /** A finger's long press opened the menu: its lift makes no mouse press
+   *  of its own (the browser's would focus the board and close the menu). */
+  const heldMenu = useRef(false);
   const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: readonly EmptyItem[] } | null>(null);
@@ -201,6 +206,8 @@ export function TokensMode(p: Props): JSX.Element {
     const at = boardAt(e);
     if (!st || !at) return;
     root.current?.focus({ preventScroll: true });
+    lastPointer.current = e.pointerType;
+    heldMenu.current = false;
     pointers.current.add(e.pointerId);
     // A second finger: the board's pinch (boardNav.ts), never a drag.
     if (pointers.current.size > 1) return cancel();
@@ -256,10 +263,22 @@ export function TokensMode(p: Props): JSX.Element {
     // Held still off a token: a ping (Shift: everyone brought here).
     if (!token) {
       stopHold();
+      const finger = e.pointerType === "touch";
+      const client = { x: e.clientX, y: e.clientY };
       hold.current = window.setTimeout(() => {
         const now = grab.current;
         if (now !== g || g.mode !== "press") return;
         g.mode = "pinged";
+        // A finger held on a scene's map, for who runs it: the right
+        // click's menu (*Mover mapa*, its lock, and the ping among the
+        // rest, 2026-11-22), never a ping the table sees by mistake.
+        const items = finger ? (live.current.emptyItems?.(at, client) ?? []) : [];
+        const r = root.current?.getBoundingClientRect();
+        if (items.some((it) => it.id.startsWith("map-")) && r) {
+          heldMenu.current = true;
+          setMenu({ x: client.x - r.left, y: client.y - r.top, items });
+          return;
+        }
         live.current.ping(at, g.shift);
       }, PING.holdMs);
     }
@@ -462,8 +481,25 @@ export function TokensMode(p: Props): JSX.Element {
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
+        // A finger's long press may end in this event before the hold's
+        // own time (Chrome on Android): on a scene's map, the same menu.
+        const g = grab.current;
+        if (!g || g.mode !== "press" || lastPointer.current !== "touch") return;
+        const at = boardAt(e);
+        const items = at ? (p.emptyItems?.(at, { x: e.clientX, y: e.clientY }) ?? []) : [];
+        const r = root.current?.getBoundingClientRect();
+        if (!items.some((it) => it.id.startsWith("map-")) || !r) return;
+        stopHold();
+        g.mode = "pinged";
+        heldMenu.current = true;
+        setMenu({ x: e.clientX - r.left, y: e.clientY - r.top, items });
       }}
       onKeyDown={key}
+      onTouchEnd={(e) => {
+        if (!heldMenu.current) return;
+        heldMenu.current = false;
+        e.preventDefault();
+      }}
     >
       {ruler}
       {menu && (

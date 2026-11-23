@@ -579,7 +579,8 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   // Watabou import lived only in Desenho's menu): import, paste, a point.
   const importer = importVerb(api, host, bits?.runs === true, d.container);
   const emptyItems = (at: { x: number; y: number }, client: { x: number; y: number }): EmptyItem[] => {
-    const out: EmptyItem[] = [];
+    // On a scene's map: *Mover mapa* and its lock first (mapMoveLayer.tsx, 2026-11-22).
+    const out: EmptyItem[] = [...(sp?.mapItems(at) ?? [])];
     if (importer) out.push({ id: "import", label: importer.label, title: importer.title, run: importer.run });
     out.push({ id: "paste", label: rs.emptyPaste, title: rs.emptyPasteTitle, run: () => void pasteAt(d.container?.current ?? null, client, api.current).then((got) => got === "pasted" || host.status((got === "empty" ? rs.emptyPasteNone : rs.emptyPasteKeys)(prettyKeys("Mod-v")))) });
     if (sceneAt(scenes, at)) out.push({ id: "ping", label: rs.emptyPing, title: rs.emptyPingTitle, run: () => pingAt(at, false) });

@@ -110,7 +110,13 @@
 .board-tokens-mode { position: absolute; inset: 0; z-index: 3; touch-action: none; outline: none; cursor: default; }
 /* The empty board's right-click menu in Tokens mode (UX 6 of 2026-11-21):
    where the click was, not under a bar. */
-.board-tokens-mode .board-empty-menu { right: auto; top: auto; min-width: 12rem; }
+.board-tokens-mode .board-empty-menu, .board-map-menu { right: auto; top: auto; min-width: 12rem; }
+/* *Mover mapa* (board/mapMoveLayer.tsx, 2026-11-22): the whole board takes
+   the next press, over the modes' layers and under the rail; its line of
+   what to do at the top of the board. */
+.board-map-move { position: absolute; inset: 0; z-index: 9; touch-action: none; outline: none; cursor: move; }
+.excalidraw--mobile > .board-map-move, .excalidraw--mobile > .board-map-menu { z-index: 62; }
+.board-map-move-hint { position: absolute; left: 50%; top: 4.4rem; transform: translateX(-50%); max-width: calc(100% - 2rem); padding: .35rem .75rem; border: 1px solid var(--hair); border-radius: 999px; background: var(--paper); color: var(--ink); font: .85rem var(--ui); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .4); pointer-events: none; text-align: center; }
 .board-tokens-mode[data-over="token"] { cursor: grab; }
 .board-tokens-mode.is-dragging { cursor: grabbing; }
 /* A quiet, neutral ring: the seal's thick red frame read as an error (UX 10
