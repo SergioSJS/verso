@@ -13,7 +13,7 @@
 
 import { Transaction } from "@codemirror/state";
 import { commands } from "../bindings";
-import { type CollabHandlers, type LocalWhy, lostLine, type RoomSession } from "../collab";
+import { type ClosedWhy, closedLine, type CollabHandlers, type LocalWhy, type RoomSession } from "../collab";
 import { backSaid, type LiveState, liveLine, localSaid, presenceSaid } from "../coeditWords";
 import { fail } from "../errors";
 import { movingNow } from "../files";
@@ -72,7 +72,7 @@ export function roomText(this: TextLeaf): string {
 
 /** The room closed — renamed, deleted, its line ends mixed, read anew:
  *  the file read again, on its own. */
-export async function roomClosed(this: TextLeaf, why?: "lost" | "refused"): Promise<void> {
+export async function roomClosed(this: TextLeaf, why?: ClosedWhy): Promise<void> {
   const path = this.path;
   await this.saving;
   // Renamed or moved here, the answer still on its way: the room of the old
@@ -81,7 +81,8 @@ export async function roomClosed(this: TextLeaf, why?: "lost" | "refused"): Prom
   // real-app retest of 2026-11-22), as a note's tab once did.
   if (!path || path !== this.path || movingNow(path)) return;
   await this.load(path, true);
-  if (why === "lost") ui.status.textContent = lostLine();
+  const said = closedLine(why);
+  if (said) ui.status.textContent = said;
 }
 
 /** The file's state now; null when it is in no room, or alone in one on

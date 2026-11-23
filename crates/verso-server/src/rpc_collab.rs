@@ -154,13 +154,22 @@ pub(crate) async fn collab_command(
                 read_only: !writes,
                 lang: &lang,
             };
-            to_value(crate::collab::players::join_shadow(
-                &s,
-                (&c, &account),
-                (&key, &path),
-                &user,
-                (held.as_ref(), &seat),
-            )?)
+            let shadow = || {
+                crate::collab::players::join_shadow(
+                    &s,
+                    (&c, &account),
+                    (&key, &path),
+                    &user,
+                    (held.as_ref(), &seat),
+                )
+            };
+            let mut joined = shadow()?;
+            // Put in a room its last window closed meanwhile: again, into
+            // the room the server holds now (`collab::holds`).
+            if !crate::collab::holds(&s, &c, &key, &path) {
+                joined = shadow()?;
+            }
+            to_value(joined)
         }
         "collab_join" => {
             let mut joined = crate::collab::join(&s, (&c, !whole), &key, &path, &user)?;

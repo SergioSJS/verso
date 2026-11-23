@@ -76,7 +76,7 @@ import { cleanCopy } from "./note/copyClean";
 import { jumpToFootnote } from "./note/footnote";
 import { PdfLeaf } from "./pdf";
 import { fromDisk, lineSeparator } from "./text";
-import { type CollabHandlers, type CollabSession, joinBusy, joinCollab, joinGiveUp, type JoinAnswer, joinPending, lostLine, onJoinRetry, sideCan } from "../collab";
+import { type ClosedWhy, closedLine, type CollabHandlers, type CollabSession, joinBusy, joinCollab, joinGiveUp, type JoinAnswer, joinPending, onJoinRetry, sideCan } from "../collab";
 import { applyToRoom, edited } from "../roomHandover";
 import { Stopwatch } from "../slowOps";
 import { tableWidths } from "../tableWidths";
@@ -1108,7 +1108,7 @@ export class NoteLeaf extends Leaf {
    *  another device — keeps its text, out of the room, and says it is gone
    *  in words, as after a change seen outside: never the system's text of
    *  a failed read. */
-  private async roomClosed(why?: "lost" | "refused"): Promise<void> {
+  private async roomClosed(why?: ClosedWhy): Promise<void> {
     const path = this.path;
     await this.loading;
     if (this.destroyed || path !== this.path) return;
@@ -1125,7 +1125,7 @@ export class NoteLeaf extends Leaf {
       return;
     }
     await this.load(path, true);
-    if (why === "lost") ui.status.textContent = lostLine();
+    ui.status.textContent = closedLine(why) ?? ui.status.textContent;
   }
   private async collabConflict(): Promise<void> {
     const fresh = await opening.readNote(this.path);

@@ -50,3 +50,30 @@ test("renaming the open board in its room says no failure and the tab follows th
   await page.waitForTimeout(600);
   expect(said.filter((s) => /Erro|não encontrado|not found/i.test(s)), `the status line said: ${said.join(" | ")}`).toEqual([]);
 });
+
+// The scenario test of 2026-11-22: the field showed "Cena.canvas", and
+// "Gruta.canvas" typed gave "Gruta.canvas.canvas". The field shows the name
+// alone; the extension is kept whether typed or not.
+test("a board's rename field shows its name without .canvas, and a typed .canvas is not doubled", async ({ app, page }, info) => {
+  test.skip(/phone|tablet/.test(info.project.name), "the tree's menu is a computer's");
+  await app.open("");
+  await app.writeOutside("Cena.canvas", BOARD);
+  await app.folderChanged(["Cena.canvas"], true);
+  const rename = async (path) => {
+    await page.locator(`#notes li[data-path="${path}"] > button`).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Renomear" }).click();
+    const field = page.locator("#notes input.rename");
+    await expect(field).toBeVisible();
+    return field;
+  };
+  let field = await rename("Cena.canvas");
+  await expect(field).toHaveValue("Cena");
+  await field.fill("Gruta.canvas");
+  await field.press("Enter");
+  await expect.poll(() => app.files()).toContain("Gruta.canvas");
+  expect(await app.files()).not.toContain("Gruta.canvas.canvas");
+  field = await rename("Gruta.canvas");
+  await field.fill("Caverna");
+  await field.press("Enter");
+  await expect.poll(() => app.files()).toContain("Caverna.canvas");
+});

@@ -261,7 +261,7 @@ fn info(
     let facts = veil.facts();
     let nearest = facts.nearest_set(&full, &table);
     let own = facts.sets.get(&campaign::key(&full)).map(view_of);
-    let (set, why) = match nearest {
+    let (mut set, mut why) = match nearest {
         Some((nk, set)) if nk == campaign::key(&full) => (set.clone(), AccessWhy::Own),
         Some((nk, set)) => (
             set.clone(),
@@ -272,6 +272,27 @@ fn info(
         None => (NodeSet::default(), AccessWhy::Default),
     };
     let seats = campaign_cmds::seats_in(server, &f, &table)?;
+    // An attachment no set covers is seen by each player a file they see
+    // shows it to (ADR 0113 K.3): told as such, never as hidden, so that
+    // the dialog says what the players are served (the scenario test of
+    // 2026-11-22: a map picture on a board they see read "Não vê").
+    if why == AccessWhy::Default
+        && !folder
+        && matches!(Kind::of_path(&full), Kind::Attachment | Kind::OtherFile)
+    {
+        for (p, _) in &seats {
+            let view = veil.view(&p.id);
+            let shown = server.service.with_key(&k, |ws| {
+                Ok(!crate::campaign_serve::is_hidden_in(ws, &view, &full))
+            })?;
+            if shown {
+                set.rows.insert(p.id.clone(), Level::See);
+            }
+        }
+        if !set.rows.is_empty() {
+            why = AccessWhy::Derived;
+        }
+    }
     let sees = |id: &str| id == me || veil.view(id).released(&full) || set.of(id) >= Level::See;
     let players: Vec<AccessPlayer> = seats
         .into_iter()

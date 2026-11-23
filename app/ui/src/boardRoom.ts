@@ -20,7 +20,7 @@
 
 import * as Y from "yjs";
 import { commands } from "./bindings";
-import { type CollabHandlers, fromB64, joinRoom, REMOTE, RoomSession, roomSide, toB64 } from "./collab";
+import { type CollabHandlers, fromB64, joinRoom, outOfRoom, REMOTE, RoomSession, roomSide, toB64 } from "./collab";
 import { backgroundOf, type CanvasDoc, type El, parseCanvas } from "./board/model";
 import type { BoardPane, BoardPerson as Person, BoardRoomLink } from "./board/types";
 import { type Bring, bringOf } from "./board/play";
@@ -771,9 +771,27 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   }
 
   protected override lost(): void {
-    const why = answerOf(this.refusal);
-    for (const w of this.moveWaiters.splice(0)) w(why);
+    // Let go by the room, not refused: the move goes again once back in,
+    // and is answered then (`idle`).
+    if (!outOfRoom(this.refusal)) {
+      const why = answerOf(this.refusal);
+      for (const w of this.moveWaiters.splice(0)) w(why);
+    }
     super.lost();
+  }
+
+  /** Back in the room that had let this window go: what the board said
+   *  while the join was on its way goes now, as any change. */
+  protected override backInDone(): void {
+    const during = this.during;
+    this.during = null;
+    if (!during) {
+      if (this.pending) this.pushSoon();
+      return;
+    }
+    this.pending = during;
+    this.last = { scene: during.scene, user: false, background: during.background };
+    this.pushSoon();
   }
 
   /** Hand the room the file, once the state rests, when edits wait. */
@@ -793,7 +811,11 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     const r = await commands.collabCanvas(this.path, at, JSON.stringify(this.canvas()));
     // The room could not make the file of this window's board: told as any
     // refusal of the room is (the board takes the room's state in again).
-    if (r.status !== "ok" && r.error.kind === "refused" && this.shadow) this.lost();
+    if (r.status !== "ok" && r.error.kind === "refused" && this.shadow) {
+      // Let go by the room: joined again (`backIn`), never a refusal said.
+      if (outOfRoom(r.error.message)) this.refusal = r.error.message;
+      this.lost();
+    }
   }
 
   /** Everything this window changed is in the room, and the room has the

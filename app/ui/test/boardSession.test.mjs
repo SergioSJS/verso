@@ -548,3 +548,64 @@ test("an element the room takes away whole goes from every board, and nothing is
     for (const s of sessions) s.leave();
   }
 });
+
+/** A game master's board (no shadow) in a room that let his window go
+ *  until he joins again: an update is refused with the room's words
+ *  `refusal` while `out`, and taken once he is back in. */
+function masterSession(refusal = "join the board first") {
+  const doc = new Y.Doc();
+  doc.getMap("meta").set("base", '{"nodes":[],"edges":[]}');
+  doc.getMap("meta").set("seeded", true);
+  const calls = [];
+  const state = { out: true };
+  globalThis.__invoke = async (cmd, args) => {
+    calls.push(cmd);
+    if (cmd === "collab_update") {
+      if (state.out) throw { kind: "refused", message: refusal };
+      Y.applyUpdate(doc, Buffer.from(args.update, "base64"));
+    }
+    if (cmd === "collab_join") {
+      state.out = false;
+      return { update: b64(Y.encodeStateAsUpdate(doc)), revision: "r2", epoch: "e1", read_only: false, kind: "board", user: "Mestre" };
+    }
+    return null;
+  };
+  const closed = [];
+  const s = new b.BoardSession("Masmorra.canvas", { update: b64(Y.encodeStateAsUpdate(doc)), revision: "r1", user: "Mestre", epoch: "e1" }, { saved() {}, conflict() {}, closed: (why) => closed.push(why ?? "closed"), remote() {} });
+  s.attach({ apply: () => [], people() {} }, []);
+  return { s, doc, calls, closed };
+}
+
+test("an edit the room refused because it no longer held the window: joined again, the edit sent again, never closed (the scenario test of 2026-11-22)", async () => {
+  const { s, doc, calls, closed } = masterSession();
+  try {
+    // A teleport's point, the first edit after he went back to the tab.
+    s.scene([el("tp1", "a5", 7)], "transparent", true);
+    s.push();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.deepEqual(closed, [], "the board is not read anew, and nothing is said of a dropped connection");
+    assert.equal(calls.filter((c) => c === "collab_join").length, 1, "one join");
+    const keys = [...doc.getMap("elements").keys()];
+    assert.ok(keys.some((k) => k.startsWith("tp1\n")), `the edit reached the room: ${keys.join("|")}`);
+    // A later edit goes as any.
+    s.scene([el("tp1", "a5", 7), el("tp2", "a6", 8)], "transparent", true);
+    s.push();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.ok([...doc.getMap("elements").keys()].some((k) => k.startsWith("tp2\n")));
+    assert.equal(calls.filter((c) => c === "collab_join").length, 1);
+  } finally {
+    s.leave();
+  }
+});
+
+test("an edit the room refused for its own reasons: the board is read anew, said as a refusal, never as a dropped connection", async () => {
+  const { s, closed } = masterSession("you may only read this folder");
+  try {
+    s.scene([el("tp1", "a5", 7)], "transparent", true);
+    s.push();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.deepEqual(closed, ["rejected"]);
+  } finally {
+    s.leave();
+  }
+});

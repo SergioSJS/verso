@@ -33,7 +33,7 @@ import { panel, plan } from "./main";
 import { fetchAll, fetchLinkers, opening } from "./opening";
 import { folderNoteOf } from "./organize/folderNotes";
 import { setFrontmatterProp, withProperty } from "./organize/frontmatter";
-import { dirOf, ext, Kind, kindOf, name } from "./paths";
+import { dirOf, Kind, kindOf, name, renamedPath } from "./paths";
 import { st } from "./screen/strings";
 import { readerAttempt } from "./readerNotice";
 import { getHiddenFromTree, setHiddenFromTree } from "./settings";
@@ -351,10 +351,10 @@ export async function deleteEntry(path: string, kind: Kind): Promise<void> {
   await afterFileChange();
 }
 export async function renameNote(from: string, toName: string): Promise<void> {
-  const clean = toName.trim().replace(/\.md$/i, "");
-  if (!clean || clean === name(from) || unlinkable(clean) || unportable(`${clean}.md`)) return;
-  const to = clean.includes("/") ? clean : dirOf(from) ? `${dirOf(from)}/${clean}` : clean;
-  await renameTo(from, kindOf(from) === "note" ? to : `${to}${ext(from) ? "." + ext(from) : ""}`);
+  const to = renamedPath(from, toName);
+  const last = to?.split("/").pop() ?? "";
+  if (!to || unlinkable(toName.trim()) || unportable(kindOf(from) === "note" ? `${last}.md` : last)) return;
+  await renameTo(from, to);
 }
 export async function renameFolder(from: string, toName: string): Promise<void> {
   const clean = toName.trim().replace(/^\/+|\/+$/g, "");

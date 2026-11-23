@@ -30,6 +30,7 @@ pub mod campaign_text;
 pub mod campaign_videos;
 pub mod collab;
 pub mod collab_board;
+mod collab_order;
 pub mod config;
 pub mod console;
 pub mod crypto;
@@ -528,6 +529,8 @@ mod tests_board_players;
 mod tests_board_readers;
 #[cfg(test)]
 mod tests_board_readers_scene;
+#[cfg(test)]
+mod tests_board_rejoin;
 #[cfg(test)]
 mod tests_board_rename_far;
 #[cfg(test)]

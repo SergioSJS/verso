@@ -204,8 +204,9 @@ export type CollabHandlers = {
   saved: (revision: string) => void;
   conflict: () => void;
   /** The room is gone: the tab reads the note again — `lost` when text
-   *  typed while the connection was down could not go along. */
-  closed: (why?: "lost" | "refused") => void;
+   *  typed while the connection was down could not go along, `rejected`
+   *  when the room refused an edit (the connection never dropped). */
+  closed: (why?: ClosedWhy) => void;
   /** Someone else's edit arrived: the reading view may be stale. */
   remote: () => void;
   /** Heard just before `closed`: a table was made in the folder, and this
@@ -229,7 +230,19 @@ export type CollabHandlers = {
   settle?: () => Promise<void>;
 };
 
-/** The origin of what the room brought in. */
+/** Why a room closed under its tab, when the tab says something of it:
+ *  `lost`, the connection dropped and what was typed meanwhile could not
+ *  go along; `rejected`, the room refused an edit; `refused`, a board in a
+ *  shadow refused over and over and stopped. */
+export type ClosedWhy = "lost" | "rejected" | "refused";
+
+/** Whether the room refused an update because it no longer held this
+ *  window (`collab.rs`, "join the note first"; "join the board first"):
+ *  not the edit's fault — the window joins again and sends it again. */
+export function outOfRoom(why: string): boolean {
+  return why.startsWith("join the note first") || why.startsWith("join the board first");
+}
+
 /** The most often a window sends its presence (its pointer, its
  *  selection), in ms: the latest only. */
 const PRESENCE_EVERY = 100;
@@ -626,12 +639,18 @@ export abstract class RoomSession {
     }, wait);
   }
 
-  /** An edit the room refused: closed here, the tab told what did not go. */
+  /** An edit the room refused: closed here, the tab told what did not go.
+   *  One refused because the room no longer held this window is no
+   *  refusal of the edit: the window joins again and it goes (`backIn`). */
   protected lost(): void {
     if (this.closedLocally) return;
+    if (outOfRoom(this.refusal)) {
+      void this.backIn();
+      return;
+    }
     if (!this.keepsSceneOnRefusal()) {
       this.leave();
-      this.handlers.closed("lost");
+      this.handlers.closed("rejected");
       return;
     }
     // A board in a shadow: the room's state comes in again, in place. Twice
@@ -679,6 +698,64 @@ export abstract class RoomSession {
     this.reborn();
     this.handlers.refused?.(this.refusal);
   }
+
+  /** When this window last joined again after the room had let it go. */
+  private backAt = 0;
+
+  /** The room no longer held this window — its leave of the room and its
+   *  join crossed on the server, or the room was closed as it joined (the
+   *  scenario test of 2026-11-22: a game master's edit right after he went
+   *  back to a board's tab, refused, the board read anew, and the window
+   *  saying the connection had dropped). Into the room again; what this
+   *  window holds that the room does not — the refused edit, what was done
+   *  while the join was on its way — goes after it, as on a reconnection.
+   *  Nothing is said: nothing was lost. Let go again at once, or put in
+   *  another room (made anew from the file), the tab reads the note anew. */
+  private async backIn(): Promise<void> {
+    const now = Date.now();
+    if (now - this.backAt < 3000) {
+      this.leave();
+      this.handlers.closed("rejected");
+      return;
+    }
+    this.backAt = now;
+    this.rejoining = true;
+    let r: Awaited<ReturnType<typeof commands.collabJoin>> | null = null;
+    try {
+      r = await commands.collabJoin(this.path);
+    } catch {
+      r = null;
+    }
+    this.rejoining = false;
+    if (this.closedLocally) return;
+    if (!r || r.status !== "ok" || joinsNothing(r.data)) {
+      this.leave();
+      this.handlers.closed(r?.status === "error" && r.error.kind !== "unavailable" ? "rejected" : "lost");
+      return;
+    }
+    if (r.data.epoch !== this.epoch || (this.reader && this.readerTouched)) {
+      const fresh = new Y.Doc();
+      Y.applyUpdate(fresh, fromB64(r.data.update));
+      const same = this.sameAs(fresh);
+      fresh.destroy();
+      this.leave();
+      this.handlers.closed(same ? undefined : "rejected");
+      return;
+    }
+    const room = fromB64(r.data.update);
+    // What the room lacks, before its state comes in.
+    const missing = Y.encodeStateAsUpdate(this.doc, Y.encodeStateVectorFromUpdate(room));
+    Y.applyUpdate(this.doc, room, REMOTE);
+    this.revision = r.data.revision;
+    if (!this.reader || this.movesAlone) this.outbox.push(missing);
+    const me = this.awareness.getLocalState();
+    if (me) this.awareness.setLocalState({ ...me });
+    this.backInDone();
+  }
+
+  /** Back in the room after it let this window go (`backIn`): what the
+   *  holder changed while the join was on its way goes now. */
+  protected backInDone(): void {}
 
   /** A refusal is being answered: the subclass notes what its holder has
    *  now, to tell what changes while the room's state is on its way. */
@@ -983,6 +1060,17 @@ addEventListener("verso:sync-state", (e) => void follow((e as CustomEvent<SyncSt
 /** Every synced file open in this window, for the status bar. */
 export function syncedSessions(): RoomSession[] {
   return [...sessions.values()].filter((s) => s.synced);
+}
+
+/** What the tab says when its room closed under it (`ClosedWhy`), in the
+ *  window's language: null when there is nothing to say. A shadow's board
+ *  that stopped says `refusedLine(true)` itself. */
+export function closedLine(why: ClosedWhy | undefined): string | null {
+  if (why === "lost") return lostLine();
+  if (why !== "rejected") return null;
+  return document.documentElement.lang.startsWith("pt")
+    ? "O servidor recusou uma alteração e a nota foi relida dele: o que não foi aceito não pôde ser mantido."
+    : "The server refused a change and the note was read again from it: what it did not take could not be kept.";
 }
 
 /** What the tab says when text typed while the connection was down could
