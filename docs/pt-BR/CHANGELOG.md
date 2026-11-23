@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Mudado: os ajustes do token são um cartão largo em duas colunas:** o rosto, a barra e a luz à esquerda, a visão à direita, o tamanho ao lado do título, e Aplicar e Cancelar sempre à vista embaixo. Antes, uma coluna estreita escondia a luz sob várias telas de rolagem.
 - **Novo: a luz de um token aparece e se apaga com um clique:** o mestre vê uma chama no canto de cada token que carrega luz — cheia quando acesa, só o contorno quando apagada — e um clique apaga ou acende de novo, guardando os raios. O token selecionado mostra o alcance da luz num círculo tracejado. Os jogadores não veem nenhum dos dois.
 - **Mudado: o cabeçalho da nota é uma linha só:** o título, as ferramentas dele (capa, favorito, quem vê, o seu acesso), os modos e as ferramentas do painel dividem uma linha quando a nota é larga o bastante, em vez de as ferramentas caírem embaixo de um título curto e o ⋯ numa linha própria; *Você edita* volta a ser uma etiqueta pequena. Numa nota estreita as ferramentas ainda descem para baixo do título.
 - **Corrigido: um token mostrado de novo à jogadora aparecia onde estava antes:** um token escondido, movido e mostrado de novo podia voltar com a versão que tinha ao ser escondido, e o quadro dela continuava a desenhá-lo no lugar antigo. Agora aparece onde está.

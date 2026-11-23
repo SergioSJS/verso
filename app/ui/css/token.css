@@ -75,8 +75,18 @@
 .board-card-slot.is-active .board-token-step { pointer-events: auto; }
 .board-token-hint { margin: 0 0 .4rem; color: var(--ink-3); font-size: .8rem; }
 .board-token-image { font-size: .85rem; color: var(--ink-2); overflow-wrap: anywhere; }
-.board-token-dialog .board-export-box { width: min(30rem, 100%); }
+.board-token-dialog .board-export-box { width: min(58rem, 100%); padding-bottom: 0; container: tokenbox / inline-size; }
 .board-token-dialog .board-scene-look { margin-top: .8rem; }
+/* The title and the size on one line; two columns where the card is wide. */
+.board-token-dialog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.board-token-dialog-head h2 { margin: 0; }
+.board-token-dialog .board-scene-field.board-token-size { flex: none; flex-direction: row; align-items: center; gap: .5rem; }
+.board-token-size input { width: 4.5rem; }
+.board-token-cols { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.2rem; }
+@container tokenbox (min-width: 40rem) { .board-token-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.board-token-col { min-width: 0; }
+.board-token-col > .board-scene-look:first-child { margin-top: .8rem; }
+.board-token-dialog small, .board-token-hint { font-size: .78rem; color: var(--ink-3); }
 .board-outline-token small { color: var(--ink-3); }
 
 /* The token maker (item 19, T4b): the round preview over a checkerboard
@@ -132,7 +142,7 @@
 /* The token's settings: its buttons an icon with their words, as the HUD's. */
 .board-token-dialog .board-scene-field > label { color: var(--ink-2); }
 .board-token-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.board-token-dialog-actions.is-foot { margin-top: 1rem; }
+.board-token-dialog-actions.is-foot { position: sticky; bottom: 0; margin-top: 1rem; padding: .7rem 0 1rem; background: var(--paper); border-top: 1px solid var(--hair); }
 .board-token-dialog .vtt-btn { min-height: 2.25rem; font-size: .85rem; }
 @media (pointer: coarse) { .board-token-dialog .vtt-btn { min-height: 2.75rem; } }
 /* The ⋯ menu, beside its button, away from the token where it fits

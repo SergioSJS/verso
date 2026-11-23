@@ -97,12 +97,19 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
       }}
     >
       <div className="board-export-box" role="dialog" aria-modal="true" aria-label={ts.dialogTitle(name)} ref={box} data-testid="board-token-dialog">
-        <h2>{ts.dialogTitle(name)}</h2>
-        <label className="board-scene-field" htmlFor="token-size">
-          <span>{ts.size}</span>
-          <input id="token-size" type="number" min={MIN_SIZE} max={MAX_SIZE} step={1} value={t.size} onChange={(e) => setT((w) => ({ ...w, size: Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(e.target.value) || 1))) }))} />
-          <small>{ts.sizeHint}</small>
-        </label>
+        {/* A wide card in two columns (the real-Mac review of 2026-11-23:
+            one narrow column, its Light under three screens of scrolling):
+            the face, the bar and the light at the left, the sight at the
+            right, the size beside the title, the buttons always in view. */}
+        <div className="board-token-dialog-head">
+          <h2>{ts.dialogTitle(name)}</h2>
+          <label className="board-scene-field board-token-size" htmlFor="token-size" title={ts.sizeHint}>
+            <span>{ts.size}</span>
+            <input id="token-size" type="number" min={MIN_SIZE} max={MAX_SIZE} step={1} value={t.size} onChange={(e) => setT((w) => ({ ...w, size: Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(e.target.value) || 1))) }))} />
+          </label>
+        </div>
+        <div className="board-token-cols">
+        <div className="board-token-col">
         <fieldset className="board-scene-look">
           <legend>{ts.faceHeading}</legend>
           <p className="board-token-hint">{ts.faceHint}</p>
@@ -168,13 +175,17 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
           </label>
           <small>{ts.barHint}</small>
         </fieldset>
-        <TokenVisionFields vs={vision.vs} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} players={host.players?.() ?? []} />
         <TokenLightFields ls={lightStrings(host.lang)} token={t} onChange={setT} unit={vision.unit} />
+        </div>
+        <div className="board-token-col">
+        <TokenVisionFields vs={vision.vs} token={t} onChange={setT} unit={vision.unit} walls={vision.walls} players={host.players?.() ?? []} />
         {host.solo?.there() === true && (
           <label className="board-scene-check" title={vision.vs.partyHint}>
             <input type="checkbox" checked={isParty(t)} onChange={(e) => setT((w) => withParty(w, e.target.checked))} data-testid="board-token-party" /> {vision.vs.party}
           </label>
         )}
+        </div>
+        </div>
         <div className="board-token-dialog-actions is-foot">
           <VttButton icon="note" label={ts.unmake} onClick={onUnmake} testId="board-token-unmake" />
           <span className="board-export-gap" />

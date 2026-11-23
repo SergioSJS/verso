@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Changed: a token's settings are a wide card in two columns:** the face, the bar and the light at the left, the sight at the right, the size beside the title, and Apply and Cancel always in view at the bottom. Before, one narrow column hid the light under several screens of scrolling.
 - **New: a token's light is shown and put out with a click:** the game master sees a flame at the corner of every token that carries a light — filled when lit, an outline when put out — and a click puts it out or lights it again, its radii kept. The token selected shows its light's reach as a dashed circle. Players see neither.
 - **Changed: a note's header is one row:** the title, its tools (cover, star, who sees it, your access), the modes and the pane's tools share one line when the note is wide enough, instead of the tools falling under a short title and the ⋯ on a line of its own; *You edit* is a small chip again. A narrow note still wraps the tools under its title.
 - **Fixed: a token shown again to a player was drawn where it stood before:** a token hidden, moved and shown again could come back at the version its hiding had, and her board kept drawing it at its old place. It is drawn where it stands now.
