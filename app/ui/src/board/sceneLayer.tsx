@@ -11,7 +11,7 @@
 // this returns.
 
 import { sayHeld } from "./heldLine";
-import { CaptureUpdateAction, getSceneVersion, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, getSceneVersion, hashElementsVersion, newElementWith, restoreElements, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 /** How a write is kept in the board's history. */
 type Capture = (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction];
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
@@ -506,13 +506,18 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   // The scene follows the board's elements; a drag that ends in a gridded
   // scene snaps what was dragged; Excalidraw's own grid is off while a
   // scene draws one.
-  const seen = useRef({ version: -1, dragging: false, ids: new Set<string>(), first: true, hashes: hashes, inked: false });
+  const seen = useRef({ version: "", dragging: false, ids: new Set<string>(), first: true, hashes: hashes, inked: false });
   useEffect(() => {
     const a = api.current;
     if (!ready || !a) return;
     const on = (els: readonly ExcalidrawElement[], state: AppState): void => {
       const s = seen.current;
-      const version = getSceneVersion(els as never);
+      // The scene's versions summed, and hashed as view.tsx does: a sum
+      // alone came back the same when a token hidden from a player came back
+      // at the version its deletion had, and her window kept drawing it
+      // where it stood before (the real-Mac review of 2026-11-23: a goblin
+      // shown was drawn at its old place).
+      const version = `${getSceneVersion(els as never)}:${hashElementsVersion(els as never)}`;
       if (version !== s.version || s.hashes !== hashesRef.current) {
         if (version !== s.version) {
           elsById.current = new Map((els as unknown as El[]).map((e) => [e.id, e]));

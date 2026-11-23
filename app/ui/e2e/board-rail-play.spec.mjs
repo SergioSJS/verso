@@ -136,6 +136,37 @@ test("her board drawn again from its room keeps her view", async ({ app, page })
   expect({ x: after.scrollX, y: after.scrollY, z: after.zoom }, "her view where she put it").toEqual({ x: before.scrollX, y: before.scrollY, z: before.zoom });
 });
 
+// The real-Mac review of 2026-11-23: a goblin hidden from her came back at
+// the version its deletion had, the scene's sum of versions the same, and
+// her window drew its face where it stood before. A token that comes back
+// elsewhere at the same version is drawn where it is now.
+test("a token come back elsewhere at the same version is drawn where it is now", async ({ app, page }) => {
+  await furnish(app, { seat: "player", board: boardOf({ two: true }) });
+  await expect.poll(async () => (await onScreen(app, T1)).width >= 35).toBe(true);
+  await look(page, 0, 0, 1);
+  await page.waitForTimeout(500);
+  /** Whether the tokens' canvas draws anything at a board point. */
+  const drawnAt = (x, y) =>
+    page.evaluate(([x, y]) => {
+      const c = document.querySelector('[data-testid="board-scene-tokens"]');
+      const s = window.__VERSO_TEST__.board.getAppState();
+      const k = c.width / c.clientWidth;
+      const px = Math.round((x + s.scrollX) * s.zoom.value * k);
+      const py = Math.round((y + s.scrollY) * s.zoom.value * k);
+      return c.getContext("2d").getImageData(px, py, 1, 1).data[3] > 0;
+    }, [x, y]);
+  await expect.poll(() => drawnAt(T1.x + 35, T1.y + 35)).toBe(true);
+  // The same element, 300 units east, at the same version, another nonce
+  // (and the scene's sum the same): as a shadow's renumbered version comes.
+  await page.evaluate(() => {
+    const a = window.__VERSO_TEST__.board;
+    const els = a.getSceneElements().map((e) => (e.id === "t1" ? { ...e, x: e.x + 300, versionNonce: e.versionNonce + 1 } : e));
+    a.updateScene({ elements: els, captureUpdate: "NEVER" });
+  });
+  await expect.poll(() => drawnAt(T1.x + 335, T1.y + 35), { timeout: 3000 }).toBe(true);
+  expect(await drawnAt(T1.x + 35, T1.y + 35), "nothing left where it stood").toBe(false);
+});
+
 test("C opens her own sheet beside, the selected token's when one is", async ({ app, page }) => {
   await furnish(app, { seat: "player" });
   await page.getByTestId("board-tokens-mode").focus();

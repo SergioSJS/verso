@@ -159,3 +159,63 @@ fn showing_a_hidden_element_sends_it_and_hiding_it_again_takes_it_back() {
         assert!(!read.to_string().contains("zqhiddentext"), "{read}");
     });
 }
+
+/// What a window does with what it hears: a closed room is joined again.
+async fn follows(
+    win: &mut crate::tests_campaign::Win,
+    copy: crate::tests_board_players::Copy,
+) -> crate::tests_board_players::Copy {
+    let heard = hear(win, 600, &[]).await;
+    if heard.iter().any(|e| e["event"] == "collab-closed") {
+        let (joined, again, _) = join(win, &[]).await;
+        assert!(joined.get("ok").is_some(), "{joined}");
+        return again;
+    }
+    copy.take(&heard);
+    copy
+}
+
+/// The real-Mac review of 2026-11-23: a goblin hidden, moved while hidden,
+/// then shown came to the player where she last saw it. Shown, it comes
+/// where it stands now — to the one who edits the board and to the one who
+/// only sees it, each following the room as a window does.
+#[test]
+fn a_hidden_element_moved_then_shown_comes_where_it_stands_now() {
+    crate::tests::block_on(async {
+        let mut m = mesa().await;
+        let ana_id = m.ana_id.clone();
+        access(&m, &[(&ana_id, Level::Edit)]);
+        let gm = master_seeds(&mut m).await;
+        let (_, ana, _) = join(&mut m.ana, &[]).await;
+        let (bia_joined, bia, _) = join(&mut m.bia, &[]).await;
+        assert_eq!(bia_joined["ok"]["read_only"], true, "{bia_joined}");
+        let x = |c: &crate::tests_board_players::Copy| {
+            c.element("zqseen")
+                .filter(|e| e.get("isDeleted") != Some(&json!(true)))
+                .map(|e| e["x"].clone())
+        };
+        // Shown at x 40: both have it there.
+        sent(&mut m, &put(&gm, "zqseen", 1, 5, &shown("ac"))).await;
+        let ana = follows(&mut m.ana, ana).await;
+        let bia = follows(&mut m.bia, bia).await;
+        assert_eq!((x(&ana), x(&bia)), (Some(json!(40)), Some(json!(40))));
+        // Hidden: gone from both.
+        sent(&mut m, &put(&gm, "zqseen", 2, 6, &born_secret("ac"))).await;
+        let ana = follows(&mut m.ana, ana).await;
+        let bia = follows(&mut m.bia, bia).await;
+        assert_eq!((x(&ana), x(&bia)), (None, None), "hidden");
+        // Moved to x 300 while hidden, then shown there.
+        let mut moved = born_secret("ac");
+        moved["x"] = json!(300);
+        sent(&mut m, &put(&gm, "zqseen", 3, 7, &moved)).await;
+        let ana = follows(&mut m.ana, ana).await;
+        let bia = follows(&mut m.bia, bia).await;
+        let mut there = shown("ac");
+        there["x"] = json!(300);
+        sent(&mut m, &put(&gm, "zqseen", 4, 8, &there)).await;
+        let ana = follows(&mut m.ana, ana).await;
+        let bia = follows(&mut m.bia, bia).await;
+        assert_eq!(x(&ana), Some(json!(300)), "Ana: where it stands now");
+        assert_eq!(x(&bia), Some(json!(300)), "Bia: where it stands now");
+    });
+}
