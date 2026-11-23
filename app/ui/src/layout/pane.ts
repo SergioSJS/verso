@@ -165,7 +165,7 @@ export class Pane {
     plus.addEventListener("click", () => void newUntitled(this));
     const max = button("ghost iconic", t.maximize, "maximize");
     max.addEventListener("click", () => layout().toggleMaximize(this));
-    const close = button("ghost iconic", t.closePane, "close");
+    const close = button("ghost iconic pane-close", t.closePane, "close");
     close.addEventListener("click", () => void this.closeAll());
     this.backButton.addEventListener("click", () => this.go(-1));
     this.forwardButton.addEventListener("click", () => this.go(1));
@@ -470,7 +470,8 @@ export class Pane {
       // On a phone the bar of verbs at the bottom comes and goes from here too.
       ...(narrow.matches ? [[settings.phoneBottomBar ? st.hideBar : st.showBar, () => setBottomBar(!settings.phoneBottomBar), "panelRight"] as MenuItem] : []),
       ...(many && !narrow.matches ? [[layout().maximized === this ? t.restore : t.maximize, () => layout().toggleMaximize(this), "maximize"] as MenuItem] : []),
-      [t.closePane, () => void this.closeAll(), "close"],
+      // Beside the ⋯ on a computer (its own button, 2026-11-23); in the menu on a phone.
+      ...(narrow.matches ? [[t.closePane, () => void this.closeAll(), "close"] as MenuItem] : []),
     ]);
   }
   /** On a phone, the panes of a split layout one at a time: the menu of

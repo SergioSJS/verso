@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Mudado: fechar o painel é sempre um botão próprio:** num painel estreito, onde as ferramentas do painel se recolhem no ⋯, o × fica ao lado dele em vez de sumir no menu (no celular continua no menu).
 - **Mudado: os ajustes de uma parede ou porta são um cartão pequeno:** o nome e *Apagar* no topo, o estado da porta (aberta, trancada, secreta) numa linha, *Virar parede* e *Começar assim* embaixo — não mais uma linha quebrada com *Apagar* sozinho.
 - **Mudado: os ajustes do token são um cartão largo em duas colunas:** o rosto, a barra e a luz à esquerda, a visão à direita, o tamanho ao lado do título, e Aplicar e Cancelar sempre à vista embaixo. Antes, uma coluna estreita escondia a luz sob várias telas de rolagem.
 - **Novo: a luz de um token aparece e se apaga com um clique:** o mestre vê uma chama no canto de cada token que carrega luz — cheia quando acesa, só o contorno quando apagada — e um clique apaga ou acende de novo, guardando os raios. O token selecionado mostra o alcance da luz num círculo tracejado. Os jogadores não veem nenhum dos dois.

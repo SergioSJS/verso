@@ -26,8 +26,11 @@
 /* A pane under 700 px with its tools in the header row folds them into
    its ⋯ (the same verbs, the same order), so they keep the modes' line. */
 @container pane (max-width: 700px) {
-  .leaf-head > .pane-tools > :not(.pane-fold) { display: none; }
+  .leaf-head > .pane-tools > :not(.pane-fold, .pane-close) { display: none; }
   .leaf-head > .pane-tools > .pane-fold { display: inline-flex; }
+  /* Closing the pane stays a button of its own, after the ⋯, never folded
+     into it (the maintainer, 2026-11-23). */
+  .leaf-head > .pane-tools > .pane-close { display: inline-flex; order: 1; }
 }
 
 /* Dragging */
