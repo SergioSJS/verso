@@ -343,6 +343,15 @@ export async function saveInRoom(this: BoardLeaf): Promise<void> {
   }
   if (!room.live) return this.saveLocalNow();
   await this.flushBoard();
+  // One who only sees the board writes nothing of it: her token's moves
+  // went to the room as she made them, and the room writes them. Asked to
+  // save, the server said "You only read this folder" on every close of
+  // her tab or switch of note (the real-device test of 2026-11-22).
+  if (!room.writable) {
+    await room.flush();
+    this.setDirty(false);
+    return;
+  }
   for (let tries = 0; tries < 3; tries++) {
     await room.flush();
     const r = await commands.collabSave(this.path);

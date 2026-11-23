@@ -41,6 +41,8 @@ export type BoardPane = {
   apply: (remote: El[], background?: string | null, gone?: ReadonlyMap<string, import("./roomModel").Rank>) => string[];
   /** The others on the board now. */
   people: (people: Map<string, BoardPerson>) => void;
+  /** The elements a canvas draws, as this board draws a file. */
+  draw?: (doc: import("./model").CanvasDoc) => El[];
 };
 
 /** A board edited by several people at once (ADR 0082 item 12): the way

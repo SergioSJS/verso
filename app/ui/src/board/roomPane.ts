@@ -20,6 +20,8 @@ import { type BoardPane, type BoardPerson, type BoardRoomLink } from "./types";
 import { type Seen, shownPeople } from "./cursorLabels";
 
 type Deps = {
+  /** The elements a canvas draws (view.tsx `drawnOf`). */
+  draw?: (doc: import("./model").CanvasDoc) => El[];
   api: RefObject<ExcalidrawImperativeAPI | null>;
   /** False once the board is unmounting. */
   alive: RefObject<boolean>;
@@ -31,7 +33,7 @@ type Deps = {
 
 /** The pane, and `stop`: the board unmounts, its cursors' fade ends (Fable
  *  2026-11-22 ui M11: the fade's timer outlived the board). */
-export function roomPane({ api, alive, born, room, shownTrace, own }: Deps): BoardPane & { stop: () => void } {
+export function roomPane({ api, alive, born, room, shownTrace, own, draw }: Deps): BoardPane & { stop: () => void } {
   // The others' cursors: a name fades when its cursor stays still, one's
   // own other device is not drawn (cursorLabels.ts, UX 7 of 2026-11-21).
   const seen: Seen = new Map();
@@ -95,6 +97,7 @@ export function roomPane({ api, alive, born, room, shownTrace, own }: Deps): Boa
       return took;
     },
     people: (people) => showPeople(people),
+    ...(draw ? { draw } : {}),
     stop: () => window.clearTimeout(fade),
   };
 }

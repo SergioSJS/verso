@@ -67,6 +67,14 @@ const POINTER_EVERY = 40;
 /** How long a "bring everyone here" stays in the presence (ms). */
 const BRING_FOR = 4000;
 
+/** Whether the board's element `e` is still `drawn`, the element it drew of
+ *  the file: but for what the board sets by itself as it draws (its
+ *  repaired order, the frame it falls in, the arrows bound to it). */
+function sameDrawn(e: El, drawn: El): boolean {
+  const own = (x: El): El => ({ ...x, index: null, frameId: null, boundElements: null });
+  return sameSubstance(own(e), own(drawn));
+}
+
 export class BoardSession extends RoomSession implements BoardRoomLink {
   entries!: Y.Map<string>;
   meta!: Y.Map<unknown>;
@@ -127,6 +135,8 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.meta.observe((ev) => {
       if (ev.transaction.origin === LOCAL) return;
       if (ev.keysChanged.has("background")) this.pull(new Set(), this.background());
+      // After the tasks queued, as the room's elements are (`pull`).
+      if (ev.keysChanged.has("base") && !this.writable && !this.seeded) nextTask(() => this.open && this.rebase());
     });
     this.doc.on("update", (_u: Uint8Array, origin: unknown) => {
       if (origin !== REMOTE && origin !== LOCAL) return;
@@ -344,8 +354,49 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     if (this.holdsMore) {
       // Drawn from the file while the room held more: what the room holds.
       this.pull(new Set(this.resolved().keys()), this.background());
-    } else this.seed(drawn);
+    } else {
+      // A room no window drew in may hold what players changed over the
+      // file (a player's token moved before the game master opened the
+      // board): drawn in, the room's versions are drawn over the file's,
+      // or his board showed her token where the file had it.
+      const held = this.entries.size > 0;
+      this.seed(drawn);
+      if (held && this.seeded) this.pull(new Set(this.resolved().keys()), this.background());
+    }
     pane.people(this.people());
+  }
+
+  /** The board the file draws for one who only sees it, told anew while no
+   *  window drew the file into the room (`meta.base`: the server's cut of
+   *  the file with her eyes now — her sight moved with her token, a door
+   *  opened, a light lit): drawn again in place, the room's own elements
+   *  standing over it, what it no longer draws gone. Drawn once at the
+   *  join, her board kept the light and the sight of where her token stood
+   *  then (the real-phone test of 2026-11-22). */
+  private rebase(): void {
+    const draw = [...this.panes].find((p) => p.draw)?.draw;
+    if (!draw) return;
+    const next = draw(this.base());
+    const room = this.resolved();
+    const ids = new Set(next.map((e) => e.id));
+    const out: El[] = [];
+    const above = (id: string, was: El | undefined): number => Math.max(was ? rankOf(was).version : 0, this.known.get(id)?.version ?? 0) + 1;
+    for (const e of next) {
+      if (room.has(e.id)) continue;
+      const was = this.drawnAt.get(e.id);
+      if (was && sameSubstance(was, e)) continue;
+      out.push({ ...e, version: above(e.id, was) });
+    }
+    for (const [id, was] of this.drawnAt) {
+      if (ids.has(id) || room.has(id) || was.isDeleted) continue;
+      out.push({ ...was, isDeleted: true, version: above(id, was) });
+    }
+    if (out.length === 0) return;
+    for (const e of out) {
+      this.drawnAt.set(e.id, e);
+      this.known.set(e.id, rankOf(e));
+    }
+    for (const p of this.panes) p.apply(out, undefined);
   }
 
   /** Whether the room holds more than the file the board was drawn from:
@@ -393,7 +444,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // version wins (a reload in a room no game master's window drew in:
     // her token's move the room took was drawn back where the file had it).
     const drawn = this.drawnAt.get(e.id);
-    if (!this.writable && drawn && sameSubstance(e, drawn)) return false;
+    if (!this.writable && drawn && sameDrawn(e, drawn)) return false;
     const sends = this.writable || (!this.back.has(e.id) && this.sends(e, undefined));
     return sends && (!this.adopting || this.keep.has(e.id)) && unsent(e, this.known);
   }
@@ -508,6 +559,19 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
         this.known.set(e.id, rankOf(e));
         return false;
       }
+      // So is one the board drew of the file the room does not hold (a
+      // room no window of the whole board drew in): her first move took
+      // every such element for a change of hers, and took it off her
+      // board — all white, her token alone (the real-phone test of
+      // 2026-11-22).
+      // One who only sees the board changes nothing the file drew but her
+      // tokens' places: the board's own adjustments of the rest (a frame
+      // a token moved in) are agreed on here, never taken back as hers.
+      const drawn = this.drawnAt.get(e.id);
+      if (this.shadow && !was && drawn && !e.isDeleted && (sameDrawn(e, drawn) || (!this.writable && !isToken(nodeData(e))))) {
+        this.known.set(e.id, rankOf(e));
+        return false;
+      }
       if (!this.mute(e)) return true;
       // The board's own change of a marker: agreed on here, never sent.
       this.known.set(e.id, rankOf(e));
@@ -599,7 +663,16 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       if (token) this.handlers.refused?.(NOT_YOUR_TOKEN);
       else if (erased) this.handlers.refused?.(NOT_YOUR_STROKE);
     }
-    const gone = back.filter((e) => !held.has(e.id) && !e.isDeleted).map((e) => ({ ...e, isDeleted: true, version: rankOf(e).version + 1 }));
+    // What the board drew of the file and she changed goes back to what it
+    // drew, never off her board; anything else of hers the room does not
+    // hold goes.
+    const gone = back
+      .filter((e) => !held.has(e.id) && !e.isDeleted)
+      .map((e) => {
+        const drawn = this.drawnAt.get(e.id);
+        const version = rankOf(e).version + 1;
+        return drawn && !drawn.isDeleted ? { ...drawn, version } : { ...e, isDeleted: true, version };
+      });
     if (gone.length > 0) {
       for (const g of gone) this.known.set(g.id, rankOf(g));
       for (const p of this.panes) p.apply(gone);

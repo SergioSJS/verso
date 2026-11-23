@@ -54,8 +54,12 @@ fn board() -> Vec<Value> {
             n["verso"]["token"]["light"] = json!({ "bright": 60, "dim": 120, "flicker": true });
         }
     }
+    // Unlit: a card in the corridor past the lower wall, within her
+    // darkvision, and one far beyond it.
+    all.push(json!({ "id": "corredor", "type": "text", "text": "corredor", "x": 410, "y": 300, "width": 20, "height": 20 }));
+    all.push(json!({ "id": "zqlonge", "type": "text", "text": "zqlonge", "x": 760, "y": 360, "width": 20, "height": 20 }));
     all.push(json!({ "id": "t-bia", "type": "file", "file": "Aberta.md", "x": 80, "y": 260, "width": 40, "height": 40,
-        "verso": { "token": { "size": 1, "name": "Bia", "vision": { "darkvision": 200 } } } }));
+        "verso": { "token": { "size": 1, "name": "Bia", "vision": { "darkvision": 360 } } } }));
     all
 }
 
@@ -163,6 +167,7 @@ fn a_wall_the_game_master_makes_a_door_and_opens_lets_their_sight_through() {
         assert!(opened.get("ok").is_some(), "{opened}");
         let (_, bia, _) = join(&mut m.bia, NEVER).await;
         assert!(bia.element("t-orc").is_none(), "behind the wall");
+        assert!(bia.element("corredor").is_none(), "behind the wall");
         // The lower wall made a door (Paredes), shut, then opened.
         let mut sc = board().remove(0);
         sc["verso"]["scene"]["walls"]["segments"][1]["door"] = json!({});
@@ -187,6 +192,10 @@ fn a_wall_the_game_master_makes_a_door_and_opens_lets_their_sight_through() {
             "through the opened door: {:?}",
             heard.iter().map(|e| e["event"].clone()).collect::<Vec<_>>()
         );
+        // Her darkvision past the door (the live report of 2026-11-22): the
+        // unlit corridor within its reach, never beyond it.
+        assert!(bia.element("corredor").is_some(), "the unlit corridor, within her darkvision");
+        assert!(bia.element("zqlonge").is_none(), "unlit, past her darkvision");
     });
 }
 

@@ -409,7 +409,7 @@ function Board({
     // what this window is changing right now (roomModel.ts), and never
     // counted as this person's edit; the others are drawn where they are.
     const room = host.room;
-    const pane = roomPane({ api, alive, born, room, shownTrace, own });
+    const pane = roomPane({ api, alive, born, room, shownTrace, own, draw: drawnOf });
     room?.attach(pane, initialElements as unknown as El[]);
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const theme = (): void => setDark(host.dark());
