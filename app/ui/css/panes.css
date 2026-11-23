@@ -185,7 +185,9 @@
 .modes button:hover { color: var(--ink); background: color-mix(in oklch, var(--paper) 60%, transparent); }
 .modes button:is([aria-pressed="true"], [aria-checked="true"]) { color: var(--seal); background: var(--paper); box-shadow: 0 0 0 1px var(--hair); }
 .modes button .icon { width: 14px; height: 14px; }
-@container pane (max-width: 560px) { .leaf-head .modes button > span:not(.icon) { display: none; } .modes button { padding: 0 .4rem; } }
+/* Under 760 px the modes are their icons alone (the real-Mac review of
+   2026-11-23: their words took the title's tools off its line at 560–700). */
+@container pane (max-width: 760px) { .leaf-head .modes button > span:not(.icon) { display: none; } .modes button { padding: 0 .4rem; } }
 @media (pointer: coarse) { .modes button { height: 32px; min-width: 36px; justify-content: center; } }
 .iconic { display: inline-flex; padding: .3rem; }
 .icon { flex: none; }
@@ -250,6 +252,9 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
    on its line, a short title keeps its tools beside it, and a long one
    wraps its own words with the tools under it. */
 .note-head > .title-row { flex: 1 1 0; min-width: min-content; }
+/* A note narrower than its title and tools: the tools wrap under the title. */
+.note-sheet > .note-head { container: notehead / inline-size; }
+@container notehead (max-width: 320px) { .note-head .title-row, .note-head .title-tools { flex-wrap: wrap; } .note-head .title-row > .note-title { min-width: 0; } }
 /* The modes and the pane's tools at the right of the same row, together
    (the real-Mac review of 2026-11-23: the tools fell under the title, the
    pane's ⋯ on a line of its own). */
@@ -260,11 +265,14 @@ html.block-handles .note-sheet { padding-left: calc(clamp(.7rem, 1.5vw, 1.2rem) 
 .note-head.stuck > .title-row { min-width: 0; flex-wrap: nowrap; }
 .note-head.stuck .note-title { font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .note-head.stuck .note-sticker-btn { display: none; }
-.title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; margin-top: 0; min-width: 0; }
+.title-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 .6rem; margin-top: 0; min-width: 0; }
 /* The title and its tools on one line while they fit: the title asks only a few letters' width, so a short title keeps its tools beside it (the real-Mac review of 2026-11-23: they fell under "Ana"); in a narrow pane the tools wrap under it, right-aligned, rather than squeeze it to a letter wide. */
 .title-row > * { min-width: 0; max-width: 100%; }
-.title-row > .note-title { flex: 1 1 auto; }
-.title-tools { flex: none; margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 .3rem; min-width: 0; }
+/* The title keeps a few letters' width beside its tools; when the line is
+   short the modes go under, never the tools (the real-Mac review of
+   2026-11-23). */
+.title-row > .note-title { flex: 1 1 auto; min-width: min(3em, 100%); }
+.title-tools { flex: none; margin-left: auto; display: inline-flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 0 .3rem; min-width: 0; }
 /* The note's access a small chip, never a button's height. */
 .title-tools .note-access { align-items: center; gap: .3rem; }
 .title-tools .access-chip { min-height: 0; min-width: 0; padding: .05rem .45rem; line-height: 1.35; }
