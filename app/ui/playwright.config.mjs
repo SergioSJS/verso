@@ -18,7 +18,10 @@
 // The 3D specs (E2E_PHASE, scripts/check-e2e.sh): the tests that draw the
 // 3D dice in WebGL — on Docker's CPU renderers (SwiftShader, llvmpipe),
 // seconds of every core a throw — are every test of a `dice3d*.spec.mjs`
-// file and any other tagged `@gl` (`test(title, { tag: "@gl" }, …)`).
+// file and any other tagged `@gl` (`test(title, { tag: "@gl" }, …)`), and
+// the tests that read frames or timing against the clock, tagged `@alone`
+// (a fade's middle, a drag's steps, a told word in time: under three
+// workers the browser skipped the frames they read, 2026-11-23).
 // E2E_PHASE=parallel leaves them out, E2E_PHASE=gl runs only them (each
 // project still with its own `grep`); unset, everything runs. Playwright
 // matches `grep` against the project, the file, the titles and the tags.
@@ -27,7 +30,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.HARNESS_PORT ?? 4173);
 const mac = process.platform === "darwin";
-const GL = /(?:^|\s)dice3d[\w-]*\.spec\.mjs\s|(?:^|\s)@gl(?:\s|$)/;
+const GL = /(?:^|\s)dice3d[\w-]*\.spec\.mjs\s|(?:^|\s)@(?:gl|alone)(?:\s|$)/;
 const phase = process.env.E2E_PHASE ?? "";
 if (!["", "parallel", "gl"].includes(phase)) throw new Error(`E2E_PHASE is "parallel", "gl" or unset, not "${phase}"`);
 /** What a project leaves out in this phase. */

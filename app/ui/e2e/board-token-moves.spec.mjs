@@ -74,7 +74,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
     if (size) test.use({ viewport: size, hasTouch: true });
     const phone = size !== null;
 
-    test("in Tokens mode a token moves one cell a key, a drag drops it snapped, Esc lets it go and keeps the mode", async ({ app, page }) => {
+    test("in Tokens mode a token moves one cell a key, a drag drops it snapped, Esc lets it go and keeps the mode", { tag: "@alone" }, async ({ app, page }) => {
       await app.open("");
       await openBoard(app);
       // The game master's window names a token by its note (Jogar's "Mover …"

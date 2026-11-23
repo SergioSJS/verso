@@ -20,7 +20,11 @@
 #      beside them and were starved by them (the 3D dice among the timing
 #      failures of 2026-11-03 below; a board's pan read back short under
 #      the battery of 2026-11-22). 95 tests, 529 s alone on 2026-11-22
-#      (their times summed to 685 s inside the parallel run).
+#      (their times summed to 685 s inside the parallel run). With them,
+#      the tests tagged `@alone`: they read frames or timing against the
+#      clock (a fade's middle, a drag's steps, a word told in time), and
+#      under three workers the browser skipped the frames they read (four
+#      such failures on 2026-11-23, each green 16 of 16 or more alone).
 #   The phase is E2E_PHASE, read by the config (unset, as `npm run e2e`
 #   on a Mac, everything runs); a phase the arguments leave empty is
 #   skipped, and arguments that select nothing in either fail;

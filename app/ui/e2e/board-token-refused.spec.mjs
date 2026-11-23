@@ -55,7 +55,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
   test.describe(size ? "on a phone" : "on a desktop", () => {
     if (size) test.use({ viewport: size, hasTouch: true });
 
-    test("a player's drag the table refuses draws the token back where it stood, with its aura and label", async ({ app, page }) => {
+    test("a player's drag the table refuses draws the token back where it stood, with its aura and label", { tag: "@alone" }, async ({ app, page }) => {
       await app.open("?vault=empty&table=player");
       // A player's room: the server's shadow, whose refusal is taken back in place.
       await page.evaluate(() => {

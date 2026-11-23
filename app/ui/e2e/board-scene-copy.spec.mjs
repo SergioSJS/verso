@@ -196,7 +196,7 @@ const viewOn = (page, left) =>
     a.updateScene({ appState: { zoom: { value: zoom }, scrollX: st.width / (2 * zoom) - (x + 350), scrollY: st.height / (2 * zoom) - 350 } });
   }, left);
 
-test("the maintainer's case: a whole scene copied from one Watabou board into another plays, aligns, keeps its fog and walls, and links its stairs", async ({ app, page }) => {
+test("the maintainer's case: a whole scene copied from one Watabou board into another plays, aligns, keeps its fog and walls, and links its stairs", { tag: "@alone" }, async ({ app, page }) => {
   await stage(app, page);
   await open(app, page, "Alfa", "Cripta");
   const clip = await copy(app, page, "wb-scene");

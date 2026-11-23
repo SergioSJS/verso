@@ -133,7 +133,7 @@ for (const size of [null, { width: 390, height: 844 }])
       if (size) test.use({ viewport: size, hasTouch: true });
       const tag = `${size ? "phone" : "desktop"}-${theme}`;
 
-      test("the darkness by level, the glow stopped at a wall, the flicker and reduced motion", async ({ app, page }, info) => {
+      test("the darkness by level, the glow stopped at a wall, the flicker and reduced motion", { tag: "@alone" }, async ({ app, page }, info) => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
         await openBoard(app);
         // Dia: no darkness at all.
