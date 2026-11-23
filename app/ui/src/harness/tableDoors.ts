@@ -11,7 +11,7 @@
 // (never the asker, never a player); a test plays that with `told`.
 
 import { emit } from "@tauri-apps/api/event";
-import type { ContractError, DoorPlay, DoorsChange, TableDoors } from "../bindings";
+import type { ContractError, DoorPlay, DoorSeen, DoorsChange, TableDoors } from "../bindings";
 import type { Campaign } from "./campaign";
 import type { Core } from "./core";
 
@@ -26,6 +26,9 @@ const ID_MOST = 64;
 export class TableDoorsHarness {
   /** Per table, then board: the doors kept, `scene\nwall` to their state. */
   private readonly rows = new Map<string, Map<string, Map<string, DoorPlay>>>();
+  /** The doors a player's window is told she sees, by board (a test sets
+   *  them as the server would answer; decided 2026-11-22). */
+  readonly seen = new Map<string, DoorSeen[]>();
   /** Every change that was asked, in order (a test reads what went out). */
   readonly sent: { board: string; change: DoorsChange }[] = [];
 
@@ -37,6 +40,20 @@ export class TableDoorsHarness {
     h["table_doors"] = (a) => {
       const [root, board] = this.at(a["table"], a["board"]);
       return this.answer(root, board);
+    };
+    // A player's doors: what the test set, a turn refused when locked.
+    h["table_doors_seen"] = (a) => {
+      const board = String(a["board"] ?? "");
+      return { table: String(a["table"] ?? ""), board, doors: this.seen.get(board) ?? [] };
+    };
+    h["table_door_turn"] = (a) => {
+      const board = String(a["board"] ?? "");
+      const list = this.seen.get(board) ?? [];
+      const d = list.find((x) => x.scene === a["scene"] && x.wall === a["wall"]);
+      if (!d) refuse("no door you see there");
+      if (d.locked) refuse("this door is locked");
+      this.seen.set(board, list.map((x) => (x === d ? { ...x, open: !x.open } : x)));
+      return { table: String(a["table"] ?? ""), board, doors: this.seen.get(board) ?? [] };
     };
     h["table_doors_edit"] = (a) => {
       const [root, board] = this.at(a["table"], a["board"]);
@@ -89,6 +106,11 @@ export class TableDoorsHarness {
   /** The state kept for a door of a board, for a test. */
   kept(board: string, scene: string, wall: string, root = this.campaign.tables[0]?.root ?? ""): DoorPlay | undefined {
     return this.of(root, board).get(`${scene}\n${wall}`);
+  }
+
+  /** The server tells a player's window the doors changed, played by a test. */
+  toldSeen(board: string, table = this.campaign.tables[0]?.root ?? ""): Promise<void> {
+    return emit("table-doors-seen", { table, board });
   }
 
   /** The server tells the game master's other window a door changed, played by a test. */

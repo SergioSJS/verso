@@ -287,6 +287,14 @@ export type BoardHost = {
     list: () => Promise<DoorPlay[] | null>;
     set: (change: DoorsChange) => Promise<boolean>;
     heard: (run: (change: DoorsChange) => void) => () => void;
+    /** A player at a table (decided 2026-11-22): she sees door icons and
+     *  opens or shuts an unlocked door. `seen`: the doors she sees now
+     *  (null: not reached); `turn`: one turned ("locked": refused, it is
+     *  locked); `heardSeen`: the table's doors changed, ask again. */
+    playing?: () => boolean;
+    seen?: () => Promise<import("../bindings").DoorSeen[] | null>;
+    turn?: (scene: string, wall: string) => Promise<import("../bindings").DoorSeen[] | "locked" | null>;
+    heardSeen?: (run: () => void) => () => void;
   };
   /** The manual fog (ADR 0121 item 8, T11a, Q6b): the map's picture of a
    *  scene with fog set to "Does not see" for the table through the one

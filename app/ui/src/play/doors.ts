@@ -11,7 +11,7 @@
 // board keeps the state in its file as before.
 
 import { listen } from "@tauri-apps/api/event";
-import { type DoorPlay, type DoorsChange, type TableDoorsChanged, commands } from "../bindings";
+import { type DoorPlay, type DoorSeen, type DoorsChange, type TableDoorsChanged, commands } from "../bindings";
 import type { BoardHost } from "../board/types";
 import { tableFor } from "../campaign";
 import { fail } from "../errors";
@@ -51,8 +51,40 @@ export function boardDoors(path: string): NonNullable<BoardHost["doors"]> {
         stop?.();
       };
     },
+    // A player's (decided 2026-11-22): the doors she sees, and her turn of one.
+    playing: () => !runsAt(path) && tableFor(path) !== undefined,
+    seen: async () => {
+      const table = tableFor(path)?.root;
+      if (table === undefined) return null;
+      const r = await commands.tableDoorsSeen(table, path);
+      if (r.status === "ok") return r.data.doors;
+      if (r.error.kind !== "refused") fail(r.error);
+      return null;
+    },
+    turn: async (scene: string, wall: string) => {
+      const table = tableFor(path)?.root;
+      if (table === undefined) return null;
+      const r = await commands.tableDoorTurn(table, path, scene, wall);
+      if (r.status === "ok") return r.data.doors;
+      if (r.error.kind === "refused" && /locked/.test(r.error.message)) return "locked";
+      if (r.error.kind !== "refused") fail(r.error);
+      return null;
+    },
+    heardSeen: (run) => {
+      let stop: (() => void) | null = null;
+      let gone = false;
+      void listen<{ table: string; board: string }>("table-doors-seen", (e) => {
+        if (e.payload.board === path) run();
+      }).then((un) => (gone ? un() : (stop = un)));
+      return () => {
+        gone = true;
+        stop?.();
+      };
+    },
   };
 }
+
+export type { DoorSeen };
 
 /** A door's state as the board holds it, by the scene and wall it is of. */
 export const doorKey = (scene: string, wall: string): string => `${scene}\n${wall}`;

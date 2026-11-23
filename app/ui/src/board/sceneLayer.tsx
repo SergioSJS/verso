@@ -33,6 +33,8 @@ import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, cardCrop, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
 import { drawMap, mapPicture } from "./sceneMaps";
+import { type PlayerDoorsPlay, usePlayerDoors } from "./playerDoors";
+import { wallStrings } from "./wallsStrings";
 import { type TokenFace, type TokenFaces, type TokenInk, drawToken, tokenInk } from "./tokenDraw";
 import { discsOf } from "./auras";
 import { rgba } from "./auraLayer";
@@ -185,7 +187,7 @@ export type SceneBarBits = { runs: boolean; ss: SceneStrings; walls: BarSwitch |
 /** What the play view takes from the scenes: the doors and walls, the quick
  *  fog, the scene's dialog, the board's editors put away, and the bar's
  *  Prepare verbs. */
-export type ScenesPlay = { /** *Mover mapa* and the map's lock at a board point (mapMoveLayer.tsx); none off a scene's map. */ mapItems: (at: { x: number; y: number }) => MapItem[]; walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; daylight: Lights_["daylight"]; weather: (id: string) => { now: Weather | null; set: (w: Weather | null) => void } | null; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
+export type ScenesPlay = { /** *Mover mapa* and the map's lock at a board point (mapMoveLayer.tsx); none off a scene's map. */ mapItems: (at: { x: number; y: number }) => MapItem[]; /** A player's doors (playerDoors.tsx); null for who runs the table. */ playerDoors: PlayerDoorsPlay | null; walls: WallsPlay | null; fog: FogPlay | null; settings: (id: string) => void; align: (id: string) => void; mapLock: MapLock["of"]; daylight: Lights_["daylight"]; weather: (id: string) => { now: Weather | null; set: (w: Weather | null) => void } | null; bar: (id: string) => SceneBarBits; seeing: Pick<Vision_, "viewing" | "fogMode" | "sees" | "restart"> };
 
 /** Your own ruler's colour: dark enough on the white edge it is drawn with. */
 const OWN_RULER = "#c2410c";
@@ -223,6 +225,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   /** The tokens (tokenDraw.ts), over every card and under the light. */
   const tokenCanvas = useRef<HTMLCanvasElement>(null);
   const faces = useRef(new Map<string, TokenFace>());
+  /** Bumped when the board's elements change (a player's doors ask again). */
+  const [boardChanged, setBoardChanged] = useState(0);
   /** The board's elements by id, as of the last change (the tokens' places). */
   const elsById = useRef(new Map<string, El>());
   const inkRef = useRef<{ key: string; ink: TokenInk } | null>(null);
@@ -509,6 +513,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       if (version !== s.version || s.hashes !== hashesRef.current) {
         if (version !== s.version) {
           elsById.current = new Map((els as unknown as El[]).map((e) => [e.id, e]));
+          // A player's doors are asked again a moment after (playerDoors.tsx).
+          setBoardChanged((n) => n + 1);
           if (faces.current.size > 0) paint();
         }
         s.version = version;
@@ -653,6 +659,8 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
 
   // The walls and doors (ADR 0121 item 7, T8): the game master's editor, and what it draws.
   const walls = useWalls({ api, host, writable, scenes, write: (id, scene) => write(id, scene), paint, watch });
+  // A player's doors (decided 2026-11-22): the icons of the doors she sees, a click turns one.
+  const playerDoors = usePlayerDoors({ host, ws: wallStrings(host.lang), watch, changed: boardChanged });
   wallsDraw.current = walls.draw;
   // The fog (ADR 0121 item 8, T11a): the game master's tools, and what everyone is drawn.
   const fog = useFog({ api, host, writable, scenes, paint, write: (id, scene) => write(id, scene), extra: fogExtra });
@@ -1030,6 +1038,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
       {vision.layer}
       {fog.layer}
       {walls.layer}
+      {playerDoors.layer}
       {tp.layer}
       {lt.layer}
       {so.layer}
@@ -1156,7 +1165,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     ground: <canvas className="board-scene-map" ref={mapCanvas} aria-hidden="true" data-testid="board-scene-map" />,
     canvasMaps,
     tokenFaces,
-    play: { mapItems: mover.items, walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, weather: weatherOfScene, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
+    play: { mapItems: mover.items, playerDoors: playerDoors.play, walls: walls.play, fog: fog.play, settings: (id: string) => setOpen({ id }), align: (id: string) => align.open(id, "bar"), mapLock: (id) => follow.lock?.of(id) ?? null, daylight: lt.daylight, weather: weatherOfScene, seeing: { viewing: vision.viewing, fogMode: vision.fogMode, sees: vision.sees, restart: vision.restart }, bar: (id) => ({ runs, ss, walls: walls.verb, seen: walls.seen, fog: fog.verb, ruler: canRule && measurable.some((m) => m.id === id) ? { on: ruling, toggle: toggleRuler } : null, tools: extraTools }) },
   };
 }
 

@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Jogadores abrem portas:** numa mesa, a jogadora vê o ícone de cada porta à vista dela (fechada, aberta ou trancada) e abre ou fecha uma destrancada com um clique ou um toque, como em todo VTT; numa trancada aparece *Esta porta está trancada.* As janelas do mestre mostram a porta mexida, a visão dos jogadores acompanha, e uma porta secreta ou uma parede nunca vai para um jogador. Antes, só o mestre abria porta, e o jogador não via porta nenhuma.
 - **Corrigido: a jogadora num quadro antes de o mestre abri-lo o vê inteiro e iluminado:** numa cena escura o quadro dela ficava todo preto (sem tocha, sem o mapa à volta), e depois que ela movia o token ficava todo branco, só o token. Agora ela recebe o arquivo do quadro como está, com as mudanças da mesa por cima — a luz da tocha, o que ela mostra, a cena —, e a luz acompanha o token quando ela o move. Quando o mestre abre o quadro depois dela, o quadro dele mostra o token onde ela o pôs, e o arquivo que ele salva guarda todos os cards e todos os ajustes.
 - **Corrigido: "Você só lê esta pasta" depois de a jogadora mover o token:** salvar o quadro de quem só o vê (ao fechar a aba, ⌘S) pedia ao servidor que o gravasse e era recusado; os movimentos dela já chegam à mesa quando ela os faz, e agora nada é dito.
 - **Mudado: a jogadora vê só os pontos de vida dos próprios tokens:** o token de outra jogadora no quadro dela mostra o estado aproximado (ileso, ferido…), nunca os números da ficha; o mestre vê todos.

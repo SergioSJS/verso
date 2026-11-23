@@ -6367,3 +6367,26 @@ Canaries: `test/sceneMaps.test.mjs` (the map's corners where the grid's
 arithmetic puts them at zooms 0.1 to 14, both pixel ratios);
 `e2e/board-map-view.spec.mjs` (the picture's pixels where the camera has
 them, on the canvas and on the screen, at 300, 800 and 1800 %).
+
+## Revision of 2026-11-22: players open doors
+
+Decided by the maintainer on 2026-11-22, after the first real play session
+("É PRA PORTA APARECER PARA JOGADOR ABRIR SIM! … o mestre pode deixar
+travado ou possível de abrir com um click em cima do icone de porta, COMO
+TODO VTT"). It replaces item 7's "only the game master opens a door" and
+`table_doors`' "a player is never sent a door's state":
+
+- A player is told of the doors she **sees now** (`table_doors_seen`):
+  where the icon goes (its wall's middle), open or shut, locked or not. In
+  a scene with vision, a door is seen when a square within three of its
+  middle is in her sight; in a scene without vision, when the scene has no
+  painted fog (fails closed). A secret door is never told; no wall ever is.
+- She turns an unlocked one (`table_door_turn`); a locked one is refused
+  with words. The turn is the table's play state, as the game master's;
+  his windows hear it as a change of his (`table-doors`), every window of
+  the table hears `table-doors-seen` (no state in it) and asks again, and
+  the players' sight follows.
+- The game master locks, unlocks and opens as before.
+
+Canaries: `tests_table_doors_seen.rs` (in sight, past the light, locked,
+a wall, secret); `e2e/board-player-doors.spec.mjs`.

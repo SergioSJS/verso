@@ -94,6 +94,10 @@ const pt = {
   doorSeen: (state: DoorSeen, n: number) =>
     `Porta ${n}, ${state === "open" ? "aberta: fechar" : state === "locked" ? "trancada: destrancar" : state === "secret" ? "secreta e fechada: abrir" : "fechada: abrir"}`,
   doorSecretOpen: (n: number) => `Porta ${n}, secreta e aberta: fechar`,
+  /** A player's door (decided 2026-11-22). */
+  doorPlayer: (state: DoorSeen, n: number) => `Porta ${n}, ${state === "open" ? "aberta: fechar" : state === "locked" ? "trancada" : "fechada: abrir"}`,
+  doorIsLocked: "Esta porta está trancada.",
+  doorNotTurned: "Não deu para mexer nessa porta agora.",
 };
 
 const en: typeof pt = {
@@ -174,6 +178,9 @@ const en: typeof pt = {
   doorsGroup: "The scene's doors: click one to open or shut it",
   doorSeen: (state, n) => `Door ${n}, ${state === "open" ? "open: shut it" : state === "locked" ? "locked: unlock it" : state === "secret" ? "secret and shut: open it" : "shut: open it"}`,
   doorSecretOpen: (n) => `Door ${n}, secret and open: shut it`,
+  doorPlayer: (state, n) => `Door ${n}, ${state === "open" ? "open: shut it" : state === "locked" ? "locked" : "shut: open it"}`,
+  doorIsLocked: "This door is locked.",
+  doorNotTurned: "That door could not be turned just now.",
 };
 
 export type WallStrings = typeof pt;

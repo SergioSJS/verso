@@ -570,7 +570,9 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
   }, [active]);
 
   const walls = sp?.walls;
-  const doors = (): { scene: string; wall: string; x: number; y: number }[] => (master && walls && walls.seen.on ? doorsOf(walls.scenes).map((x) => ({ scene: x.s.id, wall: x.w.id, x: x.x, y: x.y })) : []);
+  // The game master's doors, or a player's (the doors she sees, 2026-11-22).
+  const doors = (): { scene: string; wall: string; x: number; y: number }[] =>
+    master ? (walls && walls.seen.on ? doorsOf(walls.scenes).map((x) => ({ scene: x.s.id, wall: x.w.id, x: x.x, y: x.y })) : []) : (sp?.playerDoors?.list() ?? []);
   const open = (file: string): void => {
     if (host.exists(file)) host.openFile(file, true);
   };
@@ -600,7 +602,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       placed={d.mv.placed}
       moveTo={d.mv.moveTo}
       doors={kind === "tokens" ? doors : () => []}
-      flip={walls?.flip}
+      flip={master ? walls?.flip : sp?.playerDoors?.turn}
       selected={kind === "tokens" ? (d.selected?.id ?? null) : null}
       select={kind === "tokens" ? select : () => undefined}
       pick={kind === "notes" ? select : undefined}

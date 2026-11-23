@@ -26,7 +26,7 @@ import { doorSide } from "./playHit";
 import { type DoorSeen, type WallStrings } from "./wallsStrings";
 
 /** The icons, drawn in a 16-unit box: a door shut, ajar, a padlock, a door with a question. */
-const ICON: Record<DoorSeen, string> = {
+export const ICON: Record<DoorSeen, string> = {
   shut: "M4.5 2.5h7v11h-7zM9.5 8.2v.1",
   open: "M4.5 2.5h7v11h-7M4.5 2.5l4 1.5v11l-4-1.5zM7 8.5v.1",
   locked: "M4 7.5h8v6H4zM5.8 7.5V5.5a2.2 2.2 0 0 1 4.4 0v2M8 10v1.5",
