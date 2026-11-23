@@ -6317,3 +6317,41 @@ What the second reading
 | N-M8 the pause | item 20 (the bar click; the module's name) |
 | N-M9 the game master and ghosts | item 8 (*per token* serves the union); item 10 (he sees and removes ghosts, `[PROPOSED]`) |
 | N-M10 "bring everyone here" during a drag | item 13 |
+
+## Revision of 2026-11-23: the table drawn as one picture
+
+Decided by the maintainer on 2026-11-23, after the first real three-device
+session: the game master's map stood about 5 % off its walls after a zoom
+(a band of it missing at the bottom), went black, and a player's fogged
+map showed blurred patches. Each came from the table being drawn by four
+paths with their own zoom: the grid, walls, light and fog on canvases from
+the camera of the frame; the map and the tokens as cards of the board,
+laid out again 150 ms after a zoom (CSS `zoom`), a large map past the
+screen's size cut to the view on a canvas of its own (`pictureCut.ts`),
+and a player's tiles as pictures with a level per zoom. His words: the
+table "has zero requirement to work or render in Obsidian"; it is new,
+built for another problem, and need not ride on the cards.
+
+- **One camera.** A scene's map (a plain picture, upright, uncut:
+  `sceneMaps.ts`), a player's fog tiles (`fogMapView.tsx`), the tokens'
+  faces, rings, selected boxes and hidden badges, and their auras
+  (`tokenDraw.ts`) are drawn on canvases in the same frame, from the same
+  numbers, as the grid, the walls, the light and the fog
+  (`sceneLayer.tsx`'s `paint`). A zoom or a pan is a new rectangle for
+  each; nothing is laid out again, and nothing waits for the view to
+  settle.
+- **Sharp at every zoom.** A map's picture is read once, and its halves
+  are made once (a pyramid); each frame draws, from the level its size on
+  the screen asks, only the part in view.
+- **What stays a card.** Notes, pages, PDFs, pictures that are no scene's
+  map, a video map, a cut or turned map, and a map the core tiles
+  (`isMap`) keep the cards' path. A token keeps its card, unpainted, for a
+  screen reader and the tests; the plates (name and bar) stay HTML on the
+  marks' layer for now.
+- **Unchanged.** What a player is served (the tiles of what she may see,
+  never the picture of what she may not) and every rule of items 9–11.
+
+Canaries: `test/sceneMaps.test.mjs` (the map's corners where the grid's
+arithmetic puts them at zooms 0.1 to 14, both pixel ratios);
+`e2e/board-map-view.spec.mjs` (the picture's pixels where the camera has
+them, on the canvas and on the screen, at 300, 800 and 1800 %).
