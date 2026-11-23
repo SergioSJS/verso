@@ -114,6 +114,18 @@ async fn staged_alone() -> Mesa {
     m
 }
 
+/// The board with Bia's token as the maintainer re-added it on 2026-11-22:
+/// no vision of its own (in the dark she sees what is lit).
+fn without_darkvision(all: &mut [Value]) {
+    for n in all.iter_mut() {
+        if n["id"] == "t-bia"
+            && let Some(t) = n["verso"]["token"].as_object_mut()
+        {
+            t.remove("vision");
+        }
+    }
+}
+
 pub(crate) async fn staged_dark() -> (Mesa, Doc) {
     let mut m = staged_alone().await;
     let gm = gm_draws(&mut m).await;
@@ -313,6 +325,30 @@ fn players_with_the_game_master_on_a_synced_copy_are_served_his_saves_and_each_o
         assert_eq!(
             node_of(&base, "t-ana").map(|n| n["x"].clone()),
             Some(json!(120))
+        );
+    });
+}
+
+#[test]
+fn bia_with_no_darkvision_sees_ana_lit_by_her_torch_in_the_same_room() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged_dark().await;
+        // Bia's token as re-added: no vision of its own.
+        let mut all = board();
+        without_darkvision(&mut all);
+        let bia_node = all.iter().find(|n| n["id"] == "t-bia").unwrap().clone();
+        let u = put(&gm, "t-bia", 2, 9, &element(&bia_node, "z9"));
+        let u = yrs::merge_updates_v1([u.as_slice(), edited(&gm, 1).as_slice()]).unwrap();
+        let (sent, _) = send(&mut m.owner, &u, &[]).await;
+        assert!(sent.get("ok").is_some(), "{sent}");
+        let (_, bia, _) = join(&mut m.bia, NEVER).await;
+        assert!(
+            bia.element("t-ana").is_some(),
+            "Ana's torch lights Ana: Bia sees her"
+        );
+        assert!(
+            bia.element("corredor").is_none(),
+            "the unlit corridor stays dark to her"
         );
     });
 }
