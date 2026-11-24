@@ -126,15 +126,11 @@
 .board-canvas[data-token-selected] .excalidraw .selected-shape-actions-container,
 .board-canvas[data-token-selected] .excalidraw .mobile-shape-actions { display: none !important; }
 .board-token-hud { --hud: 32px; position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; color: var(--ink); font: .84rem var(--ui); will-change: transform; }
-.board-token-hud.is-play { z-index: 32; }
 .board-token-hud:not([data-mode]), .board-token-hud[data-mode="none"] { visibility: hidden; }
-/* Jogar moves the HUD with its token's glide (playTokens.tsx glideHud): only round the token, never the strip at the foot. */
-.board-token-hud:not([data-mode="ring"]) { translate: none !important; }
 .board-token-hud-col, .board-token-hud-pill { position: absolute; left: 0; top: 0; pointer-events: auto; }
 .board-token-hud-col { display: flex; flex-direction: column; gap: 6px; }
 .board-token-hud .vtt-btn.board-token-hud-btn { width: var(--hud); min-width: var(--hud); height: var(--hud); min-height: var(--hud); padding: 0; border-radius: 50%; color: var(--ink); background: var(--paper); border-color: color-mix(in oklch, var(--ink) 18%, var(--hair)); box-shadow: 0 2px 8px -3px oklch(0% 0 0 / .5); }
 .board-token-hud .vtt-btn.board-token-hud-btn[aria-pressed="true"], .board-token-hud .vtt-btn.board-token-hud-btn[aria-expanded="true"] { color: var(--seal); background: var(--seal-wash); border-color: color-mix(in oklch, var(--seal) 45%, transparent); }
-.board-token-hud-badge { display: grid; place-items: center; width: var(--hud); height: var(--hud); border-radius: 50%; color: var(--ink-2); background: color-mix(in oklch, var(--paper) 82%, var(--ink)); border: 1px dashed color-mix(in oklch, var(--ink) 35%, transparent); pointer-events: auto; }
 .board-token-hud-pill { display: inline-flex; align-items: center; gap: 2px; height: var(--hud); padding: 0 3px; border-radius: 999px; background: var(--paper); border: 1px solid color-mix(in oklch, var(--ink) 18%, var(--hair)); box-shadow: 0 2px 8px -3px oklch(0% 0 0 / .5); white-space: nowrap; }
 .board-token-hud-pill button { display: grid; place-items: center; width: calc(var(--hud) - 6px); height: calc(var(--hud) - 6px); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .board-token-hud-pill button:hover { background: var(--paper-3, var(--paper-2)); }
@@ -149,10 +145,8 @@
 .board-token-hud-val.is-state.is-hurt .vtt-pill-fill { background: oklch(72% 0.14 85 / .6); }
 .board-token-hud-val.is-state.is-badly .vtt-pill-fill { background: oklch(60% 0.17 35 / .6); }
 .board-token-hud-close { display: none !important; }
-/* The bar's tracker named in its pill (2026-11-18), and "Mover livre"'s state in the ⋯. */
+/* The bar's tracker named in its pill (2026-11-18). */
 .board-token-hud-label { max-width: 6rem; padding: 0 .1rem 0 .3rem; overflow: hidden; text-overflow: ellipsis; font: 650 .74rem var(--ui); color: var(--ink-2); }
-.board-token-hud-state { margin-left: auto; font-size: .78rem; color: var(--ink-3); }
-.board-token-hud-menu [role="menuitemcheckbox"][aria-checked="true"], .board-token-hud-menu [role="menuitemcheckbox"][aria-checked="true"] .board-token-hud-state { color: var(--seal); }
 /* The token's settings: its buttons an icon with their words, as the HUD's. */
 .board-token-dialog .board-scene-field > label { color: var(--ink-2); }
 .board-token-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -186,7 +180,7 @@
 .board-token-hud[data-mode="strip"] .vtt-menu.board-token-hud-menu { top: auto; bottom: calc(100% + 10px); left: auto; right: 0; }
 .board-token-hud[data-mode="strip"] .board-token-hud-col[data-hud="right"] { position: static; }
 /* A phone's board: the strip over Excalidraw's own toolbar at the foot. */
-@media (max-width: 760px) { .board-token-hud[data-mode="strip"]:not(.is-play) { bottom: 4.1rem; } }
+@media (max-width: 760px) { .board-token-hud[data-mode="strip"] { bottom: 4.1rem; } }
 @media (pointer: coarse) { .board-token-hud { --hud: 44px; } .board-token-hud-size .vtt-pill-step { width: 44px; height: 44px; } .board-token-hud-size { gap: .15rem; padding-right: .25rem; } .board-token-hud-size-value { min-width: 3.4rem; } }
 
 /* "Token ou cartão?" for notes dropped on a scene (ADR 0121 P1-6). */

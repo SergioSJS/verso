@@ -100,11 +100,11 @@ type Deps = {
  *  listener that hears it. */
 type Fresh = { id: string; was: Record<string, unknown>; step: unknown; off: () => void };
 
-/** Where and how the play view shows a token's HUD: `place` puts it
- *  round its token now (after it drew). */
-export type PanelExtra = { aside?: boolean; onClose?: () => void; className?: string | undefined; fogged?: boolean; panelRef?: (e: HTMLElement | null) => void; place?: () => void };
+/** How the board shows a token's HUD: `place` puts it round its token
+ *  now (after it drew). */
+type PanelExtra = { onClose?: () => void; panelRef?: (e: HTMLElement | null) => void; place?: () => void };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, cards, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null; flames: JSX.Element | null } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, cards, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null; flames: JSX.Element | null } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   // Notes dropped on a scene: "Token ou cartão?" (P1-6), asked by the window that makes tokens.
@@ -268,7 +268,6 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         master={master}
         movable={master || (note !== null && (host.tokens?.movable?.(note) ?? false))}
         hidden={isSecret(node)}
-        fogged={extra.fogged}
         onSize={(n) => write(id, { ...token, size: n }, true)}
         onSettings={() => setOpen(id)}
         onAuras={master ? () => setAuraOpen(id) : null}
@@ -278,8 +277,6 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         onSummon={master && host.where?.runs() ? callHereFor(host, playScenes(elements, host.lang, host.strings), el, note, master) : null}
         onHide={host.secret ? () => flag(id, (n) => flagged(n, { secret: !isSecret(n) })) : null}
         shared={labels.shared.has(id)}
-        // Jogar's panel (beside the table): the game master's "Mover livre".
-        free={master && extra.aside === true}
         onOwnHp={
           master
             ? (current, max) =>
@@ -293,9 +290,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
           remove(id);
           extra.onClose?.();
         }}
-        aside={extra.aside}
         onClose={extra.onClose}
-        className={extra.className}
         panelRef={extra.panelRef}
         place={extra.place}
       />
@@ -474,5 +469,5 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         }}
       />
     ) : null;
-  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{auraDialog}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null || (hud !== undefined && selToken !== null), panelFor, ask: master ? asker.ask : null, flames };
+  return { tools, dialog: shown ? <>{tokenPanel}{dialog}{!dialog && maker}{auraDialog}{asker.dialog}{gone}</> : null, panel, picked: tokenPanel !== null || (hud !== undefined && selToken !== null), ask: master ? asker.ask : null, flames };
 }

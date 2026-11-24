@@ -38,7 +38,6 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { answered } from "./glide";
 import { type ModeId, stepIn, stepKey } from "./railModel";
 import { TOOL_LAYERS } from "./boardNav";
 import { type Asked, releases } from "./moveAsked";
@@ -337,15 +336,6 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   const queue = useRef<MoveQueue | null>(null);
   queue.current ??= new MoveQueue((a) => told(a));
 
-  /** The room's answer, told the glide too (the lean waits for it). */
-  const answer = (id: string, p: Promise<MoveAnswer>): Promise<MoveAnswer> => {
-    void p.then(
-      (a) => answered(id, a === "ok"),
-      () => answered(id, false),
-    );
-    return p;
-  };
-
   /** The token `id` onto the point `far` of another board, from where it was
    *  set down at `asked`: given to that board, then let go of here, the far
    *  board opened on it. Not given: a shown point says "blocked"; a hidden
@@ -376,7 +366,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     if (!cur || !movable(cur)) return null;
     const scene = sceneOfEl(cur);
     // The pause is the server's to judge; said here at once, nothing sent.
-    if (!master && scene && pausedRef.current.has(scene.id)) return answer(id, Promise.resolve("paused"));
+    if (!master && scene && pausedRef.current.has(scene.id)) return Promise.resolve<MoveAnswer>("paused");
     let to = at(cur);
     if (!to || (to.x === cur.x && to.y === cur.y)) return null;
     let via: Pt | null = null;
@@ -412,7 +402,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
         // judged as a move too, as the server judges hers (I2).
         const resized = size.width !== cur.width || size.height !== cur.height;
         const j = judgeMove(scenes, start, box, { door: (s, w) => doors.get(doorKey(s, w)), paused: () => false }, resized);
-        if (j !== "ok") return answer(id, Promise.resolve("blocked"));
+        if (j !== "ok") return Promise.resolve<MoveAnswer>("blocked");
       }
       // Only a judged move teleports (a Jogar move under walls): a nudge in
       // Preparar, an Alt-drag or Mover livre sets the token down on the
@@ -421,9 +411,9 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
       // Onto a point of another board: the far board given the token
       // first, then it goes from this one (teleportFarMove.ts).
       const away = replay.kind === "back" || !judged ? null : farAfter(scenes, from, box);
-      if (away) return answer(id, goFar(id, away, cells, { x: to.x, y: to.y }));
+      if (away) return goFar(id, away, cells, { x: to.x, y: to.y });
       const far = replay.kind === "back" ? null : moveFar(judged, scenes, from, box, (s) => pausedRef.current.has(s), cells);
-      if (far?.kind === "paused") return answer(id, Promise.resolve<MoveAnswer>(`there:${far.scene}`));
+      if (far?.kind === "paused") return Promise.resolve<MoveAnswer>(`there:${far.scene}`);
       if (far?.kind === "lands") {
         via = { x: to.x, y: to.y };
         to = { x: far.rect[0], y: far.rect[1] };
@@ -449,7 +439,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     if (!asked && touched) touched.current = true;
     // Never into the board's own history: ⌘Z takes it back from the order.
     a.updateScene({ elements: all.map((e) => (e.id === id ? (next as never) : e)), captureUpdate: CaptureUpdateAction.NEVER });
-    const p = answer(id, asked ?? Promise.resolve<MoveAnswer>("ok"));
+    const p = asked ?? Promise.resolve<MoveAnswer>("ok");
     if (replay.kind === "new") {
       if (!master) sentLately.current.set(id, { asked: { x: dest.x, y: dest.y }, scene: scene?.id, t: performance.now() });
       const n = ++seq.current;
@@ -567,8 +557,8 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   // The board's keys: one token selected, or several and nothing else (a
   // group, each a cell), no field typing; on the board
   // itself or on its token's HUD (a sibling of the board, tokenPanel.tsx:
-  // a button reached by Tab keeps the arrows), never in Play, which moves
-  // its own selection (playView.tsx). Excalidraw's own nudge never runs.
+  // a button reached by Tab keeps the arrows), never in the HUD's ⋯ menu.
+  // Excalidraw's own nudge never runs.
   const stepRef = useRef(stepWith);
   stepRef.current = stepWith;
   const groupRef = useRef(stepGroup);
@@ -584,7 +574,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
     // north-east, S+D the south-east, Up+Right likewise.
     const chord = new HexChord();
     const at = el.closest<HTMLElement>(".board-main") ?? el;
-    const ours = (t: EventTarget | null): boolean => t instanceof Node && (el.contains(t) || (t instanceof Element && t.closest(".board-token-hud") !== null && t.closest('.board-play, [role="menu"]') === null));
+    const ours = (t: EventTarget | null): boolean => t instanceof Node && (el.contains(t) || (t instanceof Element && t.closest(".board-token-hud") !== null && t.closest('[role="menu"]') === null));
     const onKey = (e: KeyboardEvent): void => {
       // ⌘ or Ctrl down: a key let go under it sends no key-up (macOS), so
       // the chord forgets what it held (I4 of 2026-11-22).

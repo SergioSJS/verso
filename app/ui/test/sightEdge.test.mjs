@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/sightEdge.ts", "src/board/softMask.ts", "src/board/visionDraw.ts", "src/board/glide.ts"],
+  entryPoints: ["src/board/sightEdge.ts", "src/board/softMask.ts", "src/board/visionDraw.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -28,7 +28,6 @@ await esbuild.build({
 const edge = await import("./.bundles/sightEdge/sightEdge.mjs");
 const soft = await import("./.bundles/sightEdge/softMask.mjs");
 const vd = await import("./.bundles/sightEdge/visionDraw.mjs");
-const glide = await import("./.bundles/sightEdge/glide.mjs");
 
 const alphaOf = (pic, x, y) => pic.data[((y + 1) * pic.width + x + 1) * 4 + 3];
 

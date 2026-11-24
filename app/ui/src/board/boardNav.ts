@@ -11,8 +11,8 @@
 // A wheel over a tool's layer then went to Excalidraw's canvas, where a
 // plain wheel pans; the maintainer still could not zoom with the wheel in
 // those tools (the real-server round of 2026-11-18). Now, while a tool is
-// on, the wheel does what it does in Play (`playView.tsx`, `wheelView`, one
-// function; decided 2026-11-18 by the maintainer, "como Figma"): a mouse's
+// on, the wheel does what Jogar's stage did (`wheelView`, one function;
+// decided 2026-11-18 by the maintainer, "como Figma"): a mouse's
 // wheel, Ctrl or ⌘ with it, and a trackpad's pinch (a wheel with Ctrl)
 // zoom about the pointer; a trackpad's two fingers pan. With no tool on,
 // the same on a board that holds a scene, over its drawing (the gate of
@@ -254,7 +254,7 @@ export function wheelView(c: ViewCam, e: WheelLike, px: number, py: number, lo: 
   return { zoom, scrollX: px / zoom - bx, scrollY: py / zoom - by };
 }
 
-/** How much a wheel's turn zooms, here and on Play's stage (`playView.tsx`):
+/** How much a wheel's turn zooms over the board (`wheelView`):
  *  a pinch (Ctrl, or ⌘) by its finer steps, a wheel by its notches; lines
  *  and pages counted in pixels first; one event never more than
  *  `WHEEL_STEP`. Above 1 zooms in. */

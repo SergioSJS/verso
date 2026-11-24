@@ -2,15 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Tokens added without leaving Jogar (ADR 0121 item 13, as requested by the
-// maintainer 2026-11-18), for whoever runs the scene:
-// - "＋ Token" on Jogar's bar: the app's note picker (the quick switcher),
-//   then the note's token put at the middle of what Jogar shows, held
-//   inside the scene, on the nearest cell no token stands on, snapped to the
-//   scene's cells — one step of the board's history;
-// - a note dropped from the file tree onto Jogar's stage is asked "Token ou
-//   cartão?" as on the board (dropActions.ts): `stagePoint` reads where the
-//   drop fell on the board through Jogar's camera.
+// Tokens added without leaving the table (ADR 0121 item 13, as requested by
+// the maintainer 2026-11-18), for whoever runs the scene: "＋ Token" in the
+// rail's Tokens mode (tableLayer.tsx) opens the app's note picker (the
+// quick switcher), then puts the note's token at the middle of the board's
+// view, held inside the scene, on the nearest cell no token stands on,
+// snapped to the scene's cells — one step of the board's history.
 
 import { newTokenFor } from "./tokenFace";
 import { CaptureUpdateAction, restoreElements } from "@excalidraw/excalidraw";
@@ -19,7 +16,7 @@ import { type RefObject } from "react";
 import { sayDone } from "./doneLine";
 import { type El, newNode, toElements } from "./model";
 import { type Cam, type PlayScene, tokensIn } from "./play";
-import { boardPoint, spotFor, viewMiddle } from "./playCards";
+import { spotFor, viewMiddle } from "./playCards";
 import { type PlayStrings } from "./playStrings";
 import { noteName, tokenDims, withToken } from "./token";
 import { asNewToken, NEW_TOKEN } from "./tokenPlace";
@@ -28,28 +25,16 @@ import { type BoardHost } from "./types";
 import { randomId } from "./util";
 import { ext } from "../paths";
 
-/** The point of the board under a point of the screen when it falls on
- *  Jogar's stage (its camera is on the stage: `data-zoom`, `data-scroll`);
- *  null when it does not (the board's own view then reads it). */
-export function stagePoint(clientX: number, clientY: number): { x: number; y: number } | null {
-  const stage = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>(".board-play-stage");
-  const zoom = Number(stage?.dataset["zoom"]);
-  const [sx, sy] = (stage?.dataset["scroll"] ?? "").split(",").map(Number);
-  if (!stage || !(zoom > 0) || !Number.isFinite(sx) || !Number.isFinite(sy)) return null;
-  const r = stage.getBoundingClientRect();
-  return boardPoint(clientX, clientY, r.left, r.top, { zoom, scrollX: sx!, scrollY: sy! });
-}
-
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
   host: BoardHost;
   ps: PlayStrings;
   touched?: { current: boolean } | undefined;
-  /** The keys back to Jogar's stage (⌘Z there takes the token back). */
+  /** The keys back to the rail's Tokens mode (⌘Z there takes the token back). */
   focus?: (() => void) | undefined;
 };
 
-/** "＋ Token": a note picked, its token at the middle of Jogar's view. */
+/** "＋ Token": a note picked, its token at the middle of the board's view. */
 export function addTokenFromPicker({ api, host, ps, touched, focus }: Deps, scene: PlayScene, cam: Cam, w: number, h: number): void {
   void host.pickFile().then(async (path) => {
     if (!path) return;

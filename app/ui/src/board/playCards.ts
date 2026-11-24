@@ -8,9 +8,7 @@
 //   point of the board falls on (the topmost, as the board draws them):
 //   Tokens and Notas modes open its note beside (tokensMode.tsx);
 // - where "＋ Token" puts a new token: the middle of the view, held inside
-//   the scene, on the first cell nearby no token stands on (playAdd.tsx);
-// - a point of the screen as a point of the board under a camera
-//   (dropActions.ts).
+//   the scene, on the first cell nearby no token stands on (playAdd.tsx).
 
 import { type Cam, meets, type PlayScene } from "./play";
 import { type Box } from "./scene";
@@ -50,11 +48,6 @@ export function cardAt(cards: readonly { id: string; x: number; y: number; width
 
 /** The point of the board at the middle of a view of `w` by `h` pixels. */
 export const viewMiddle = (cam: Cam, w: number, h: number): { x: number; y: number } => ({ x: w / (2 * cam.zoom) - cam.scrollX, y: h / (2 * cam.zoom) - cam.scrollY });
-
-/** A point of the screen as a point of the board, in a view whose corner
- *  is at `left`, `top` (the board's convention: on the screen at
- *  `(x + scrollX) * zoom`). */
-export const boardPoint = (clientX: number, clientY: number, left: number, top: number, cam: Cam): { x: number; y: number } => ({ x: (clientX - left) / cam.zoom - cam.scrollX, y: (clientY - top) / cam.zoom - cam.scrollY });
 
 /** Where a new token of `side` units goes for a wanted centre: held inside
  *  the scene's box (its whole box when the scene is large enough), and on

@@ -18,10 +18,9 @@ import { type BarTool } from "./barModel";
 import { isHidden } from "./hidden";
 import { type El, nodeData } from "./model";
 import { isToken } from "./token";
-import { type PlayScene } from "./play";
-import { type Scene, sceneOf } from "./scene";
+import { type Scene } from "./scene";
 import type { ViewNow } from "./sceneDraw";
-import { type BoardPoint, type Changed, type TpSource, boardPoints } from "./teleportEdit";
+import { type Changed, type TpSource, boardPoints } from "./teleportEdit";
 import { NO_TP_LOOK, type TpLook, drawTeleports } from "./teleportDraw";
 import { TeleportLayer } from "./teleportLayer";
 import { teleportStrings } from "./teleportStrings";
@@ -111,18 +110,4 @@ export function useTeleports({ api, host, runs, scenes, fresh, writeMany, paint,
   ) : null;
   const tool: BarTool | null = can ? { id: "teleports", label: ts.tool, desc: ts.toolDesc, d: ICO.teleport, on, toggle: () => (on ? close() : setOpen(true)), testId: "board-scene-bar-teleports" } : null;
   return { draw, over: runs, layer, tool };
-}
-
-/** The points of the board's scenes as Play has them (each scene's name as
- *  the viewer is served it). */
-export function pointsOnBoard(elements: readonly El[], scenes: readonly PlayScene[], lang: string): BoardPoint[] {
-  const byId = new Map(scenes.map((s) => [s.id, s]));
-  const src: TpSource[] = [];
-  for (const e of elements) {
-    const s = byId.get(e.id);
-    if (!s || e.isDeleted) continue;
-    const scene = sceneOf(nodeData(e), lang);
-    if (scene && Array.isArray(scene.rest["teleports"])) src.push({ id: s.id, name: s.name, box: s.box, scene });
-  }
-  return boardPoints(src);
 }

@@ -602,26 +602,3 @@ export function GhostMark({ g, host, vs, style }: { g: Placed | Ghost; host: Boa
     </div>
   );
 }
-
-/** A player's live drag in the play view: its places paced (5 a second),
- *  the end at the drop or a cancel; nothing outside a table or a scene
- *  whose sight follows the drag. */
-export function useSightDrag(host: BoardHost, live: boolean): { feed: (token: string, x: number, y: number) => void; end: () => void } {
-  const pace = useRef<{ token: string; pace: Pace } | null>(null);
-  useEffect(() => () => pace.current?.pace.end(), []);
-  return {
-    feed: (token, x, y) => {
-      const sight = host.sight;
-      if (!live || !sight?.there()) return;
-      if (pace.current?.token !== token) {
-        pace.current?.pace.end();
-        pace.current = { token, pace: new Pace((px, py, end) => sight.drag(token, px, py, end)) };
-      }
-      pace.current.pace.feed(x, y);
-    },
-    end: () => {
-      pace.current?.pace.end();
-      pace.current = null;
-    },
-  };
-}

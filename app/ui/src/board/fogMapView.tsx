@@ -51,14 +51,8 @@ export function placeOf(box: { x: number; y: number; width: number; height: numb
 
 /** What a scene's map stands as when the server could not be asked or
  *  refused: not "no map" (that is an answer), only a map not known. Told by
- *  identity (`fogMapUnknown`); drawn as none. */
+ *  identity (`fogMapPending`); drawn as none. */
 const UNKNOWN: FogMap = { state: "none", width: 0, height: 0, levels: 0, tile: 0, x: 0, y: 0, w: 0, h: 0, picture: "" };
-
-/** Whether the scene's map could not be loaded (refused or unreachable),
- *  which is not the scene having no picture. */
-export function fogMapUnknown(m: FogMap | undefined): boolean {
-  return m === UNKNOWN;
-}
 
 /** Whether a scene's map, as answered, leaves her board blank: served
  *  "whole" (the card as it is) though the card is not on her board — the

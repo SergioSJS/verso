@@ -7,7 +7,7 @@
 // Tolkien moveu primeiro do que o Tolkien" — the HUD's ring and buttons at
 // the new cell at once, the token's picture gliding there after). Sampled
 // on every frame the browser paints, from just before the move until well
-// after its glide would end:
+// after it:
 //
 // - on the board, in Tokens mode (ADR 0124 R2, R7): the token's card, its
 //   ring, its name (switched on: inside it since 2026-11-24, no plate under
@@ -20,7 +20,7 @@
 //
 // And a scene's map never moves by the arrows (the same session: the map
 // went from 0,0 to 1,1 while he only moved a token): a scene that names no
-// map takes its largest picture as the map, as Jogar draws it; an arrow
+// map takes its largest picture as the map; an arrow
 // with the map and a token selected steps the token one cell alone.
 
 import { test, expect } from "./fixtures.mjs";

@@ -2,7 +2,7 @@
 // Tokens mode), the parts with no DOM: the note
 // cards of a scene (never a token, a pin, a map, a picture, a text
 // card, a deleted card or one beside the scene), the card a point falls on
-// (the topmost), a point of the screen as a point of the board, and where
+// (the topmost), the view's middle, and where
 // "＋ Token" puts a token — the view's middle held inside the scene, on the
 // nearest cell no token stands on.
 
@@ -63,12 +63,10 @@ describe("the note cards of a scene (Tokens mode opens them)", () => {
   });
 });
 
-describe("a camera's middle and points", () => {
-  test("the view's middle and a screen point, in the board's convention", () => {
+describe("a camera's middle", () => {
+  test("the view's middle, in the board's convention", () => {
     const cam = { scrollX: -100, scrollY: 50, zoom: 2 };
     assert.deepEqual(c.viewMiddle(cam, 800, 600), { x: 300, y: 100 });
-    // (x + scrollX) * zoom + left = clientX
-    assert.deepEqual(c.boardPoint(10 + (300 - 100) * 2, 20 + (100 + 50) * 2, 10, 20, cam), { x: 300, y: 100 });
   });
 });
 

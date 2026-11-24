@@ -4,10 +4,10 @@
 
 // A selected token's HUD (ADR 0121 item 4; the maintainer, 2026-11-18: "eu
 // clico no token e fica um card gigante ocupando a tela", then "quando
-// clica no token aparecem botões flutuantes em volta"), the same on the
-// board (Prepare) and in Play: small round icon buttons standing round the
-// token, never over it, its centre left free to drag it. On its left the
-// game master's Esconder / Mostrar and the sheet (Ficha); on its right ⋯,
+// clica no token aparecem botões flutuantes em volta"), on the board: small
+// round icon buttons standing round the token, never over it, its centre
+// left free to drag it. On its left the game master's Esconder / Mostrar
+// and the sheet (Ficha); on its right ⋯,
 // a small menu with Ajustes, Imagem, Auras, Tamanho − / +, Iniciativa and, last
 // and asked first, Tirar do board; a small pill above it with the token's
 // name (always, whether or not it is written on the token: the maintainer's
@@ -15,21 +15,19 @@
 // name, hit points and other indicators show here, when it is acted on),
 // its hit points (− value +), named by its tracker (the one the game master
 // chose in Ajustes, 2026-11-18), the second bar he chose, and for whoever
-// reads no number of it the coarse state she is served. In Jogar the game
-// master's ⋯ also holds "Mover livre" (moveFree.ts), its state shown. A player is shown only what she
-// may do: her sheet, and her hit points when she edits the note. Everyone's
-// right column ends with Alvo, their target on it (ADR 0124's T). Where the ring does not fit, one slim
-// strip at the pane's foot (panelPlace.ts). Its place follows the view
-// without drawing React again (`applyHud`, called by the board's `watch`
-// and by Play's camera). A click on a button leaves the keyboard focus
-// where it was, so the arrows keep moving the token; the buttons are still
-// reached by Tab. Every write is judged by the server whatever this shows.
+// reads no number of it the coarse state she is served. A player is shown
+// only what she may do: her sheet, and her hit points when she edits the
+// note. Everyone's right column ends with Alvo, their target on it (ADR
+// 0124's T). Where the ring does not fit, one slim strip at the pane's foot
+// (panelPlace.ts). Its place follows the view without drawing React again
+// (`applyHud`, called by the board's `watch`). A click on a button leaves
+// the keyboard focus where it was, so the arrows keep moving the token;
+// the buttons are still reached by Tab. Every write is judged by the server whatever this shows.
 
 import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
-import { moveFree } from "./moveFree";
 import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, ownHp, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { type TokenStrings } from "./tokenStrings";
@@ -58,8 +56,6 @@ export type TokenPanelProps = {
   /** Whether this window may move the token (a player: she edits its note). */
   movable: boolean;
   hidden: boolean;
-  /** Under the game master's painted fog (a badge beside the token). */
-  fogged?: boolean;
   onSize: (n: number) => void;
   onSettings: () => void;
   onMaker: (() => void) | null;
@@ -72,13 +68,8 @@ export type TokenPanelProps = {
    *  hit points, written on the token (`onOwnHp`), not the note's. */
   shared?: boolean;
   onOwnHp?: (current: number, max: number) => void;
-  /** Jogar's game master: "Mover livre" in the ⋯ (moveFree.ts). */
-  free?: boolean;
-  /** The sheet opened beside (Play keeps the table); else in place. */
-  aside?: boolean;
   /** The HUD's way out: Esc, the strip's ×. */
   onClose?: () => void;
-  className?: string;
   /** The HUD's element: placed round its token as the view moves. */
   panelRef?: Ref<HTMLElement> | undefined;
   /** Place the HUD now (after it drew: a pill that came, a menu opened). */
@@ -179,7 +170,7 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
     ps = pillSize.get(pill) ?? null;
     if (!ps) {
       ps = { width: Math.ceil(pill.offsetWidth), height: Math.ceil(pill.offsetHeight) || btn };
-      // Not laid out (the board's own under Play): measured when it is.
+      // Not laid out yet (hidden): measured when it is.
       if (ps.width > 0) pillSize.set(pill, ps);
     }
   }
@@ -219,7 +210,7 @@ const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
 
 type Menu = "closed" | "open" | "ask";
 
-export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, free = false, aside, onClose, className, panelRef, place, targetId, onAuras = null }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, onClose, panelRef, place, targetId, onAuras = null }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const ws = whereStrings(host.lang);
   const seen = note !== null && host.exists(note);
@@ -260,9 +251,6 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
   const pillShown = label.trim() !== "" || (showBar && bar !== null) || bar2 !== null || state !== null;
 
   const [menu, setMenu] = useState<Menu>("closed");
-  // "Mover livre": this window's switch, heard while the HUD shows it.
-  const [freeOn, setFreeOn] = useState(moveFree.on());
-  useEffect(() => (free ? moveFree.watch(setFreeOn) : undefined), [free]);
   const menuBox = useRef<HTMLDivElement>(null);
   const moreBtn = useRef<HTMLDivElement>(null);
   const rootEl = useRef<HTMLElement | null>(null);
@@ -333,7 +321,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
         if (typeof panelRef === "function") panelRef(e);
         else if (panelRef) (panelRef as { current: HTMLElement | null }).current = e;
       }}
-      className={`board-token-panel board-token-hud${className ? ` ${className}` : ""}`}
+      className="board-token-panel board-token-hud"
       aria-label={ps.panel(name)}
       onKeyDown={onKey}
       onPointerDown={(e) => e.stopPropagation()}
@@ -349,12 +337,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
         {master && onHide && (
           <VttButton icon={hidden ? "eyeOff" : "eye"} label={hidden ? ps.show : ps.hide} title={hidden ? ps.showTitle : ps.hideTitle} pressed={hidden} compact onClick={onHide} className={btnCls} testId="board-token-panel-hide" />
         )}
-        {seen && <VttButton icon="note" label={ps.noteShort} title={aside ? ps.noteAsideTitle : ps.openNoteTitle} compact onClick={() => host.openFile(note, aside === true)} className={btnCls} testId="board-token-panel-open" />}
-        {fogged && (
-          <span className="board-token-hud-btn board-token-hud-badge" role="img" aria-label={ps.underFog} title={ps.underFogTitle} data-testid="board-token-panel-fog">
-            <Ico d="M2 5.5c2-1.5 4 1.5 6 0s4-1.5 6 0M2 9c2-1.5 4 1.5 6 0s4-1.5 6 0M2 12.5c2-1.5 4 1.5 6 0s4-1.5 6 0" />
-          </span>
-        )}
+        {seen && <VttButton icon="note" label={ps.noteShort} title={ps.openNoteTitle} compact onClick={() => host.openFile(note, false)} className={btnCls} testId="board-token-panel-open" />}
       </div>
       {pillShown && (
         <div className="board-token-hud-pill" data-hud="pill" role="group" aria-label={said || label} title={showBar && bar ? hpLabel(bar) : said || label}>
@@ -467,18 +450,6 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
                     <button type="button" role="menuitem" className="vtt-menu-item" title={ts.addInitiativeTitle} onClick={() => run(onInitiative)} data-testid="board-token-panel-initiative">
                       <Ico name="list" />
                       <span>{ps.initiativeShort}</span>
-                    </button>
-                  )}
-                  {free && (
-                    <button type="button" role="menuitemcheckbox" aria-checked={freeOn} className="vtt-menu-item" title={freeOn ? ps.freeOnTitle : ps.freeTitle} onClick={() =>
-                        run(() => {
-                          moveFree.toggle();
-                          host.status(`${ps.free}: ${moveFree.on() ? ps.freeOn : ps.freeOff}`);
-                        })
-                      } data-testid="board-token-panel-free">
-                      <Ico name={freeOn ? "unlock" : "lock"} />
-                      <span>{ps.free}</span>
-                      <span className="board-token-hud-state">{freeOn ? ps.freeOn : ps.freeOff}</span>
                     </button>
                   )}
                   {onSummon && (

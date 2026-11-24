@@ -19,12 +19,6 @@ const pt = {
   /** The pill's visible name of a hit points bar. */
   hpShort: "PV",
   barOff: "Sem barra: desligada nos Ajustes do token.",
-  /** "Mover livre" (the game master's; moveFree.ts). */
-  free: "Mover livre",
-  freeOn: "ligado",
-  freeOff: "desligado",
-  freeTitle: "Desligado: seus movimentos no modo Tokens respeitam as paredes, como os de um jogador. Ligue para atravessá-las (ou segure Alt ao arrastar)",
-  freeOnTitle: "Ligado: seus movimentos no modo Tokens atravessam as paredes. Clique para desligar",
   hpToken: "PV deste token",
   barSheet: (label: string) => `${label} da ficha`,
   barToken: (label: string) => `${label} deste token`,
@@ -40,7 +34,6 @@ const pt = {
   removeYes: "Tirar",
   removeNo: "Cancelar",
   noteShort: "Ficha",
-  noteAsideTitle: "Abre a nota deste token (a ficha) ao lado da mesa",
   settingsShort: "Ajustes",
   makerShort: "Imagem",
   initiativeShort: "Iniciativa",
@@ -48,8 +41,6 @@ const pt = {
   auras: "Auras",
   aurasTitle: "Auras do token: até duas, um raio em casas a partir da borda, uma cor e quem vê",
   close: "Fechar o painel (Esc)",
-  underFog: "sob névoa",
-  underFogTitle: "Coberto pela névoa: os jogadores não veem este token",
 };
 
 const en: typeof pt = {
@@ -63,11 +54,6 @@ const en: typeof pt = {
   hpSheet: "HP (sheet)",
   hpShort: "HP",
   barOff: "No bar: turned off in the token's settings.",
-  free: "Move freely",
-  freeOn: "on",
-  freeOff: "off",
-  freeTitle: "Off: your moves in Tokens mode are held by the walls, as a player's are. Turn it on to pass them (or hold Alt while dragging)",
-  freeOnTitle: "On: your moves in Tokens mode pass the walls. Click to turn it off",
   hpToken: "HP (this token)",
   barSheet: (label) => `${label} (sheet)`,
   barToken: (label) => `${label} (this token)`,
@@ -83,7 +69,6 @@ const en: typeof pt = {
   removeYes: "Take off",
   removeNo: "Cancel",
   noteShort: "Sheet",
-  noteAsideTitle: "Opens this token's note (the sheet) beside the table",
   settingsShort: "Settings",
   makerShort: "Picture",
   initiativeShort: "Initiative",
@@ -91,8 +76,6 @@ const en: typeof pt = {
   auras: "Auras",
   aurasTitle: "The token's auras: up to two, a radius in cells from its edge, a colour and who sees it",
   close: "Close the panel (Esc)",
-  underFog: "under fog",
-  underFogTitle: "Covered by the fog: the players do not see this token",
 };
 
 export type TokenPanelStrings = typeof pt;

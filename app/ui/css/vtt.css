@@ -2,8 +2,7 @@
    One look for every table control (board/vttUi.tsx): an icon of the app's set
    and a short word, the sizes of the app's toolbars; an icon alone only where
    space forces it, its words then the tooltip and the name. A stepper is one
-   pill (− value +). A destructive verb is apart, last and red. Play's layers
-   are fixed (playView.tsx): map, grid, fog, tokens, walls. */
+   pill (− value +). A destructive verb is apart, last and red. */
 .vtt-btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 2rem; min-width: 2rem; padding: .2rem .6rem; border-radius: 8px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); font: 500 .8rem/1.1 var(--ui); white-space: nowrap; cursor: pointer; }
 .vtt-btn.is-compact { padding: 0; width: 2rem; }
 .vtt-btn:hover:not(:disabled) { color: var(--ink); background: var(--paper-3, var(--paper-2)); }

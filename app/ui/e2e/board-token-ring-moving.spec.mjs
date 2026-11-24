@@ -9,7 +9,7 @@
 // it twice her width). The ring spec (board-token-ring.spec.mjs) sampled
 // still tokens only. Here the PAINTED pixels are read on a token with a
 // picture (a flat blue) over a flat green map, the token selected: still,
-// mid-drag (the pointer held), mid-glide of a key's step, and on a move
+// mid-drag (the pointer held), just after a key's step, and on a move
 // another viewer made; on the board, in Tokens mode (ADR 0124 R2, R7: the
 // drag carries a ghost and the token stays until the drop; Jogar and its
 // glides went with R7); at grid 10 and grid 64;
@@ -85,7 +85,7 @@ async function open(app, page, grid) {
 
 /** The painted colour at points of the page (a screenshot read back);
  *  `points` a function of the face's box, read just before and just after
- *  the shot and averaged (a token mid-glide moves while it is taken). */
+ *  the shot and averaged (should the token move while it is taken). */
 async function painted(page, face, points) {
   const b0 = await page.locator(face).boundingBox();
   const shot = await page.screenshot();
@@ -127,8 +127,8 @@ const accent = (page) =>
   });
 
 /** What is painted round the token: `face` its face's selector, `cell` its
- *  cell on the page. Up the two upper diagonals (no plate there, and the
- *  HUD's buttons stand beside and above), the ring, the picture inside it,
+ *  cell on the page. Up the two upper diagonals (the HUD's buttons stand
+ *  beside and above), the ring, the picture inside it,
  *  and outside the face out to most of its width; beside the cell's top
  *  left corner the box across its width and 6 px in. */
 async function check(page, face, cellOf, seal, where) {
@@ -136,7 +136,7 @@ async function check(page, face, cellOf, seal, where) {
   // round the cell on the board): read once, moved with the face.
   const f0 = await page.locator(face).boundingBox();
   expect(f0, `${where}: the token is drawn`).not.toBeNull();
-  // Jogar draws the face over its cell exactly (`cellOf` null).
+  // No cell read (`cellOf` null): the face's own box.
   const c0 = (await cellOf()) ?? { x: f0.x, y: f0.y, w: f0.width, h: f0.height };
   const off = { x: c0.x - f0.x, y: c0.y - f0.y, w: c0.w, h: c0.h };
   const r = f0.width / 2;
@@ -149,7 +149,7 @@ async function check(page, face, cellOf, seal, where) {
   for (let d = Math.max(2, corner + 3); d <= Math.max(corner + 8, f0.width * 0.8); d += Math.max(1.5, f0.width / 40)) outside.push(d);
   // Between the rim and the box's inner corner (where a ring drawn wider
   // than the face would show), the map alone.
-  // (6 px short of the box: a token mid-glide moves while it is shot.)
+  // (6 px short of the box: room for a token that moves while it is shot.)
   const inner = (Math.min(c0.w, c0.h) / 2 - 6) * Math.SQRT2 - r;
   const near = [];
   for (let d = 2; d <= inner; d += 1.5) near.push(d);
@@ -161,8 +161,8 @@ async function check(page, face, cellOf, seal, where) {
     const cell = { x: b.x + off.x, y: b.y + off.y };
     const y = cell.y + off.h * 0.2;
     const rim = [0.8, 1.3, 1.8].map((d) => diag(1, -d));
-    // The box read across 6 px from the cell's edge (its 2.5 px, and a
-    // token mid-glide moving a few px while it is shot), and 10 px in.
+    // The box read across 6 px from the cell's edge (its 2.5 px, and room
+    // for a token moving a few px while it is shot), and 10 px in.
     return [...rim, diag(1, -5), [cell.x + 10, y], ...ACROSS.map((d) => [cell.x + d, y]), ...near.flatMap((d) => [diag(-1, d), diag(1, d)]), ...outside.flatMap((d) => [diag(-1, d), diag(1, d)])];
   });
   const edge = got.slice(0, 3).reduce((p, q) => (dist(q, BLUE) > dist(p, BLUE) ? q : p));

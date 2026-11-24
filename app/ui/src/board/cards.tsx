@@ -615,7 +615,7 @@ export type Overlay = { x: number; y: number; svg: string };
 // the token drawn behind its own outline. Excalidraw's box is drawn on
 // its canvas from the element alone, so it could follow a glide only by
 // moving the element itself every frame (the scene, its room, its save):
-// the board does not glide, Jogar does (playTokens.tsx).
+// no token glides (the board is the only place that draws tokens).
 
 /** The cards, drawn by Verso over Excalidraw's canvas — not inside
  * Excalidraw's own embeddable boxes. Those are scaled with a CSS transform,

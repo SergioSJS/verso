@@ -278,7 +278,7 @@ const theme = (page, palette, dark) =>
 
 /** What is painted round the token whose face is `face`, its cell `cell`
  *  (page px): along the face's diagonal (down and right of its centre: no
- *  plate, badge or button lies inside its box) 1.5 px inside the rim and
+ *  badge or button lies inside its box) 1.5 px inside the rim and
  *  5 px in; beside the cell's top left corner (a fifth down its left
  *  side, off the round face) across the box's width at the cell's edge,
  *  and 6 px in. */

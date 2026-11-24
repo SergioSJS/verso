@@ -5,16 +5,16 @@
 // The maintainer's requests of 2026-11-18 (testing 2a3595ed), against the
 // harness:
 // - A: a token hidden from the players shows the game master an eye-slash
-//   badge and a dimmed ring, on the board and in Jogar; a player's window
+//   badge and a dimmed ring on the board; a player's window
 //   has neither the token nor any badge;
 // - C: every button of "Ajustes do token" is an icon with its words, and
 //   has an accessible name;
 // - F: the token's bar is the tracker chosen in its settings, named by the
-//   tracker's own name (the HUD's pill, Jogar's plate, the token's name for
-//   a screen reader); "Nenhuma" takes the bar away; a second, small bar;
+//   tracker's own name (the HUD's pill, the token's name for a screen
+//   reader); "Nenhuma" takes the bar away; a second, small bar;
 //   the choice written as `verso.token.tracker` / `tracker2`;
-// - "Mover livre" in the token's ⋯ in Jogar, the game master's, its state
-//   shown; not in Preparar's ⋯.
+// - "Mover livre" is Tokens mode's tool beside the rail (Jogar's ⋯ held it
+//   until Jogar went), not the HUD's ⋯.
 
 import { test, expect } from "./fixtures.mjs";
 
