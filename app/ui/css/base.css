@@ -65,6 +65,9 @@
 
   --measure: 64ch;
   --side-w: clamp(220px, 24vw, 300px);
+  /* A touch target's least side: 44 px, written in px because the root font is 15 px
+     (2.75rem was 41.25 px). */
+  --touch: 44px;
   --ribbon-w: 44px;
   --rail-w: 200px;
   --ease-out: cubic-bezier(.16, 1, .3, 1);

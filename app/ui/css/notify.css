@@ -92,7 +92,7 @@
 @keyframes move-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .move-toast { animation: none; } }
 .move-toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.move-toast-undo { min-height: 2.75rem; padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
+.move-toast-undo { min-height: var(--touch); padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
 .move-toast-undo:hover { background: var(--paper-3); }
 .move-toast-undo:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {

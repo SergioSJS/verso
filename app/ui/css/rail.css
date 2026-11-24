@@ -268,7 +268,7 @@
 .board-rail-alone, .board-rail-help { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem .7rem; max-width: 100%; box-sizing: border-box; padding: .5rem .7rem; border-radius: 10px; border: 1px solid var(--ink-3); background: var(--paper); color: var(--ink); box-shadow: 0 10px 28px -14px oklch(0% 0 0 / .5); font: .9rem var(--ui); }
 .board-rail-alone p, .board-rail-help p { margin: 0; flex: 1 1 14rem; min-width: 0; }
 .board-rail-alone button, .board-rail-help button { min-height: 2.25rem; padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); font: inherit; cursor: pointer; }
-@media (pointer: coarse) { .board-rail-alone button, .board-rail-help button { min-height: 2.75rem; } }
+@media (pointer: coarse) { .board-rail-alone button, .board-rail-help button { min-height: var(--touch); } }
 /* A call's question before the board opens (play/callAsk.ts): at the
    window's top, over everything but dialogs. */
 .table-call-ask.is-on { position: fixed; top: 4.5rem; bottom: auto; left: 50%; transform: translateX(-50%); z-index: 990; }

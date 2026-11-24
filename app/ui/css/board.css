@@ -306,7 +306,7 @@ textarea.prompt-field { font-family: var(--mono); font-size: .82rem; }
 .board-tp-far .board-export-row > span { margin: 0; color: var(--ink-2); }
 .board-tp-far select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2rem; padding: .2rem .4rem; border: 1px solid var(--hair); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; text-overflow: ellipsis; }
 .board-tp-far select:disabled { opacity: .6; }
-@media (pointer: coarse) { .board-tp-far select { min-height: 2.75rem; } }
+@media (pointer: coarse) { .board-tp-far select { min-height: var(--touch); } }
 .board-root .board-canvas .excalidraw .context-menu li[data-testid="copyElementLink"],
 .board-canvas[data-card-selected] .excalidraw .context-menu li[data-testid="hyperlink"],
 .board-canvas[data-card-selected] .excalidraw .App-menu__left button[title$="+K"] { display: none; }

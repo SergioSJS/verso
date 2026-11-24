@@ -209,7 +209,7 @@ body[data-table-unread] .status-bar #toggle-right::after { top: .05rem; right: -
   .tray-mode { height: 40px; font-size: 14px; padding: 0 .6rem; }
   .tray-die, .tray-tool, .tray-keep { height: 44px; min-width: 44px; }
   .tray-mod { height: 44px; width: 44px; font-size: 16px; }
-  .saved-roll { min-height: 2.75rem; }
+  .saved-roll { min-height: var(--touch); }
   .saved-which, .saved-save-go { min-height: 2.6rem; }
   .saved-name { font-size: 16px; min-height: 2.6rem; }
   .saved-list { max-height: 9rem; }

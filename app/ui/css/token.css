@@ -159,7 +159,7 @@
   .board-token-dialog-actions.is-foot .board-token-unmake { flex: none; min-width: 2.25rem; justify-content: center; }
 }
 @media (pointer: coarse) { @container tokenbox (max-width: 30rem) { .board-token-dialog-actions.is-foot .board-token-unmake { min-width: 44px; } } }
-@media (pointer: coarse) { .board-token-dialog .vtt-btn { min-height: 2.75rem; } }
+@media (pointer: coarse) { .board-token-dialog .vtt-btn { min-height: var(--touch); } }
 /* The ⋯ menu, beside its button, away from the token where it fits
    (panelPlace.ts `placeMenu` sets where). */
 .board-token-hud .vtt-menu.board-token-hud-menu { left: var(--hud-mx, calc(100% + 6px)); top: var(--hud-my, 0); bottom: var(--hud-mb, auto); right: auto; width: 15.5rem; min-width: 0; max-width: calc(100vw - 16px); max-height: var(--hud-mh, none); overflow-y: auto; overscroll-behavior: contain; }
@@ -187,7 +187,7 @@
 .board-drop-ask-box { width: min(28rem, 100%); }
 .board-drop-ask-box p { margin: 0 0 .7rem; color: var(--ink-2); }
 .board-drop-ask-choices { display: flex; flex-direction: column; gap: .45rem; margin-bottom: .8rem; }
-.board-drop-ask-choice { display: flex; flex-direction: row; align-items: center; gap: .65rem; min-height: 2.75rem; padding: .45rem .75rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.board-drop-ask-choice { display: flex; flex-direction: row; align-items: center; gap: .65rem; min-height: var(--touch); padding: .45rem .75rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .board-drop-ask-choice span { font-weight: 650; }
 .board-drop-ask-words { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-width: 0; }
 .board-drop-ask-choice > .vtt-ico, .board-drop-ask-cancel > .vtt-ico { width: 18px; height: 18px; flex: none; color: var(--ink-2); }
@@ -202,7 +202,7 @@
    and over its dialogs (z-index above their 45). */
 .board-token-gone { position: absolute; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 46; display: flex; align-items: center; gap: .35rem; max-width: calc(100% - 32px); padding: .4rem .5rem .4rem .9rem; border: 1px solid var(--hair); border-left: 4px solid var(--brass); border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 36px -12px oklch(0% 0 0 / .35); font: .92rem var(--ui); }
 .board-token-gone span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.board-token-gone button { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
+.board-token-gone button { display: inline-flex; align-items: center; gap: .35rem; min-height: var(--touch); padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
 .board-token-gone button:hover { background: var(--paper-3); }
 .board-token-gone button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {

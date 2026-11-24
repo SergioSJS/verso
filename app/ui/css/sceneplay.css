@@ -16,7 +16,7 @@
    live region always (a screen reader hears it), seen only while it is on. */
 .board-bring-note:not(.is-on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .board-bring-note.is-on { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: .6rem; max-width: calc(100% - 1.5rem); padding: .5rem .7rem; background: var(--paper); border: 1px solid var(--ink-3); border-radius: 10px; box-shadow: 0 10px 30px -12px oklch(0% 0 0 / .5); font-family: var(--ui); color: var(--ink); }
-.board-bring-note button { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
+.board-bring-note button { min-height: var(--touch); min-width: var(--touch); padding: 0 .8rem; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
 @media (max-width: 480px) {
   .board-bring-note.is-on { flex-wrap: wrap; justify-content: center; }
 }
@@ -51,7 +51,7 @@ html[data-play-window] .board-canvas .excalidraw .App-bottom-bar,
 html[data-play-window] .board-canvas .excalidraw .footer-center { display: none !important; }
 .board-tv-bar { position: absolute; top: .6rem; right: .6rem; z-index: 45; display: flex; align-items: center; gap: .5rem; padding: .25rem .25rem .25rem .7rem; border: 1px solid var(--hair); border-radius: 10px; background: color-mix(in oklch, var(--paper) 88%, transparent); color: var(--ink-3); font: .95rem var(--ui); box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .45); }
 .board-tv-as { white-space: nowrap; }
-.board-tv-full { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
+.board-tv-full { display: inline-grid; place-items: center; width: var(--touch); height: var(--touch); padding: 0; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-2, var(--paper)); color: var(--ink); cursor: pointer; }
 .board-tv-full svg { width: 1.2rem; height: 1.2rem; }
 .board-tv-full:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 .board-tv-wait { position: absolute; inset: 0; z-index: 44; display: grid; place-items: center; padding: 1rem; text-align: center; font: 1.4rem var(--ui); color: var(--ink-3); background: var(--paper); pointer-events: none; }

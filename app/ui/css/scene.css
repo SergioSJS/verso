@@ -248,8 +248,8 @@ button.board-scene-needs::before { content: "⚠ "; }
    token's line, so the two never cover each other. */
 .board-scene-copied { position: absolute; left: 50%; bottom: 5rem; transform: translateX(-50%); z-index: 46; display: flex; align-items: center; gap: .35rem; width: max-content; max-width: min(46rem, calc(100% - 32px)); padding: .4rem .4rem .4rem .9rem; border: 1px solid var(--hair); border-left: 4px solid var(--brass); border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 36px -12px oklch(0% 0 0 / .35); font: .92rem/1.35 var(--ui); }
 .board-scene-copied span { min-width: 0; }
-.board-scene-copied button { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
-.board-scene-copied button.board-scene-copied-close { min-width: 2.75rem; justify-content: center; padding: 0; border-color: transparent; color: var(--ink); font-size: 1.2rem; }
+.board-scene-copied button { display: inline-flex; align-items: center; min-height: var(--touch); padding: 0 .8rem; border: 1px solid var(--seal); border-radius: 8px; background: var(--paper); color: var(--seal); font: inherit; font-weight: 650; cursor: pointer; flex: none; }
+.board-scene-copied button.board-scene-copied-close { min-width: var(--touch); justify-content: center; padding: 0; border-color: transparent; color: var(--ink); font-size: 1.2rem; }
 .board-scene-copied button:hover { background: var(--paper-3); }
 .board-scene-copied button:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {

@@ -33,11 +33,11 @@
 .vtt-menu-item[aria-checked="true"]::after { content: "✓"; margin-left: auto; padding-left: .6rem; }
 .vtt-menu-note { margin: 0; padding: .35rem .6rem .45rem; color: var(--ink-3); font: .78rem var(--ui); border-bottom: 1px solid var(--hair); margin-bottom: .2rem; }
 @media (pointer: coarse) {
-  .vtt-btn { min-height: 2.75rem; min-width: 2.75rem; }
-  .vtt-btn.is-compact { width: 2.75rem; }
-  .vtt-pill { grid-template-columns: auto 2.75rem 1fr 2.75rem; }
-  .vtt-pill-step { width: 2.75rem; height: 2.75rem; }
-  .vtt-menu-item { min-height: 2.75rem; }
+  .vtt-btn { min-height: var(--touch); min-width: var(--touch); }
+  .vtt-btn.is-compact { width: var(--touch); }
+  .vtt-pill { grid-template-columns: auto var(--touch) 1fr var(--touch); }
+  .vtt-pill-step { width: var(--touch); height: var(--touch); }
+  .vtt-menu-item { min-height: var(--touch); }
 }
 
 .board-play-acts { display: inline-flex; align-items: center; gap: .3rem; flex-wrap: nowrap; }

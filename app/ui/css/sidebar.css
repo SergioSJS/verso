@@ -27,7 +27,7 @@
 .search-clear { flex: none; width: 1.6rem; height: 1.6rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; }
 .search input:placeholder-shown ~ .search-clear, .search input:disabled ~ .search-clear { display: none; }
 .search input:not(:placeholder-shown) ~ kbd { display: none; }
-@media (pointer: coarse) { .search-clear { width: 2.75rem; height: 2.75rem; margin: -.6rem -.5rem -.6rem 0; } }
+@media (pointer: coarse) { .search-clear { width: var(--touch); height: var(--touch); margin: -.6rem -.5rem -.6rem 0; } }
 
 .side-body { flex: 1; overflow: auto; padding: 0 .6rem 2rem; }
 .side-title { font-size: .68rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); margin: .4rem .5rem .5rem; }
