@@ -119,6 +119,9 @@ const centreIn = (e: { x: number; y: number; width: number; height: number }, b:
 
 const rectOf = (e: { x: number; y: number; width: number; height: number }): Rect => [Math.min(e.x, e.x + e.width), Math.min(e.y, e.y + e.height), Math.max(e.x, e.x + e.width), Math.max(e.y, e.y + e.height)];
 
+/** The table's doors as `heldRound` takes them (none when the prop is not a map). */
+const playedDoors = (doors: unknown): ReadonlyMap<string, DoorPlay> => (doors instanceof Map ? (doors as ReadonlyMap<string, DoorPlay>) : new Map<string, DoorPlay>());
+
 /** The doors of a scene as played (the table's, `useWalls`' map): wall id → open. */
 function openDoors(doors: unknown, scene: string): Map<string, boolean> {
   const out = new Map<string, boolean>();
@@ -195,7 +198,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   /** The lights' reach over squares in sight, as a player's glow is served
    *  hers: his masks are round where hers are (`gmLights.ts`). */
   const roundOf = (s: VisionScene, r: { cols: number; rows: number; step?: number | null }, bits: Uint8Array): ReturnType<typeof heldRound> =>
-    heldRound(s, scenes, sceneEls(), doors instanceof Map ? (doors as ReadonlyMap<string, DoorPlay>) : new Map<string, DoorPlay>(), { cols: r.cols, rows: r.rows, step: r.step ?? 8 }, bits);
+    heldRound(s, scenes, sceneEls(), playedDoors(doors), { cols: r.cols, rows: r.rows, step: r.step ?? 8 }, bits);
 
   /** The smooth sight of `tokens` in scene `s` (its edge drawn as a line),
    *  and the same in the answer's squares (the mask's straight edge). */

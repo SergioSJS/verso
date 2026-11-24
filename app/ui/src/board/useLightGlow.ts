@@ -24,16 +24,16 @@ import { LastShown, Memo, WallGen, elementsStamp, flickersInView } from "./light
 import { darknessOf, toneOf } from "./lightLook";
 import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, drawLight, glowAlpha, squareColours } from "./lightGlow";
 import { edgePicture, ringsOf } from "./lightEdge";
-import { heldLights, segsOf } from "./gmLights";
+import { type LightSrc, heldLights, inBox, segsOf } from "./gmLights";
 import { levelOf, scaleOf } from "./lights";
 import { type Seg, lightPolygon } from "./lightSweep";
 import { type El, nodeData } from "./model";
-import type { Box, Scene } from "./scene";
+import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { isToken } from "./token";
 import { sightBitsOf } from "./vision";
 
-type Src = { id: string; name: string; box: Box; scene: Scene };
+type Src = LightSrc;
 
 type Deps = {
   api: RefObject<ExcalidrawImperativeAPI | null>;
@@ -62,7 +62,6 @@ const GLOOM = { daylight: 0, dim: 1, dark: 2 } as const;
 const reduced = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 const boxOf = (e: { x: number; y: number; width: number; height: number }): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
-const inBox = (b: Box, x: number, y: number): boolean => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
 
 export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps): LightGlow_ {
   const canvas = useRef<HTMLCanvasElement | null>(null);

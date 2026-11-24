@@ -24,7 +24,7 @@ export type LightSrc = { id: string; name: string; box: Box; scene: Scene };
 /** A light of the board: a scene's own or one a token carries. */
 export type HeldLight = Pick<BoardLight, "id" | "scene" | "x" | "y" | "bright" | "dim" | "color" | "angle" | "facing" | "flicker">;
 
-const inBox = (b: Box, x: number, y: number): boolean => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
+export const inBox = (b: Box, x: number, y: number): boolean => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
 
 /** The walls of a scene that stop light, on the board, doors as played. */
 export function segsOf(s: LightSrc, doors: ReadonlyMap<string, DoorPlay>): Seg[] {

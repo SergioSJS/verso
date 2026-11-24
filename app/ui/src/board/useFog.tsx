@@ -34,10 +34,6 @@ import { type FogDrawn, type GmVeil, drawFogs } from "./fogDraw";
 import { servedKey, sightBitsOf, visionOf } from "./vision";
 import { viewerImage } from "./visionDraw";
 import { servedRound } from "./lightEdge";
-
-/** Her sight round at the lights' reach in a dark scene (the served glow's
- *  rings and its lit squares; the maintainer, 2026-11-23). */
-const roundOf = servedRound;
 import { useFogUpload } from "./fogMapView";
 import { DRAWN } from "./drawnMap";
 import { drawDrawing } from "./drawnRender";
@@ -183,7 +179,8 @@ export function useFog({ api, host, writable, scenes, paint, write, extra }: Dep
       const key = servedKey(fog, s.scene.rest);
       if (decoded.has(key) || decoding.current.has(key)) continue;
       decoding.current.add(key);
-      void viewerImage(fog.cols, fog.rows, fog.bits, sightBitsOf(s.scene.rest["fog"]), visionOf(s.scene.rest) !== null, null, roundOf(s.scene.rest)).then((got) => {
+      // Her sight round at the lights' reach in a dark scene (the served glow's rings and lit squares).
+      void viewerImage(fog.cols, fog.rows, fog.bits, sightBitsOf(s.scene.rest["fog"]), visionOf(s.scene.rest) !== null, null, servedRound(s.scene.rest)).then((got) => {
         decoding.current.delete(key);
         setDecoded((m) => {
           const next = new Map([...m].filter(([k]) => liveKeys.current.has(k)));
