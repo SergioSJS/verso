@@ -34,13 +34,21 @@ test("one tab: no tab bar, its tools end the header row in the bar's order; a se
   await expect(head.locator(".pane-tools")).toBeVisible();
   expect(await order(page, ".pane.focused .leaf:not([hidden]) .leaf-head .pane-tools > button")).toEqual(before);
   // One row: the title, the modes and the tools share their middle line.
-  const mid = async (sel) => {
-    const b = await head.locator(sel).first().boundingBox();
-    return b.y + b.height / 2;
-  };
-  const title = await mid(".note-title");
-  expect(Math.abs((await mid(".modes")) - title)).toBeLessThan(14);
-  expect(Math.abs((await mid(".pane-tools")) - title)).toBeLessThan(14);
+  // Read together once the title's face has come: the title is drawn first
+  // in the fallback face, on one line, and wraps to two when Fraunces
+  // arrives; read one by one, the title's middle could be the first line's
+  // and the modes' the second's (19.8 px apart, WebKit, 2026-11-24).
+  const mids = await head.evaluate(async (h) => {
+    h.querySelector(".note-title").getBoundingClientRect();
+    await document.fonts.ready;
+    const mid = (sel) => {
+      const b = h.querySelector(sel).getBoundingClientRect();
+      return b.y + b.height / 2;
+    };
+    return { title: mid(".note-title"), modes: mid(".modes"), tools: mid(".pane-tools") };
+  });
+  expect(Math.abs(mids.modes - mids.title)).toBeLessThan(14);
+  expect(Math.abs(mids.tools - mids.title)).toBeLessThan(14);
   // Back and forward work from the row.
   await app.quickOpen("01 - Guia");
   await expect(bar).toBeHidden();
