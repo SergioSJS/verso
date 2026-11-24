@@ -78,7 +78,7 @@ pub use table_pause::{TablePauseChanged, TablePauses};
 mod table_where;
 pub use table_where::{TablePlace, TableSummon, TableSummoned, TableWhere, TableWhereChanged};
 mod table_sight;
-pub use table_sight::{FogCleared, SightDrag, SightGhost, TableSight};
+pub use table_sight::{FogCleared, SightDrag, SightGhost, SightGlow, TableSight};
 mod board_solo;
 pub use board_solo::{SoloClear, SoloSight};
 mod table_fog_tiles;

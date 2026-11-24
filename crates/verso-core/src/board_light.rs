@@ -542,6 +542,36 @@ impl Lit {
 }
 
 impl Glow {
+    /// Its lit squares packed as a served fog's (`board_fog::bits_text`):
+    /// the `lit` of [`Glow::served`].
+    #[must_use]
+    pub fn lit_text(&self) -> String {
+        crate::board_fog::bits_text(&self.lit)
+    }
+
+    /// Each light that lights what she sees, as its reach (the maintainer,
+    /// 2026-11-23): `[x, y, b, d, a, f]` in the raster's squares from its
+    /// corner — centre, bright and dim radii, cone and its middle in
+    /// degrees, to the hundredth. The `rings` of [`Glow::served`], and of
+    /// the game master's view of her (`table_sight_view`): one encoding.
+    #[must_use]
+    pub fn rings_on(&self, ra: &Raster) -> Vec<[f64; 6]> {
+        let q = |v: f64| (v * 100.0).round() / 100.0;
+        self.rings
+            .iter()
+            .map(|r| {
+                [
+                    q((r.o[0] - ra.x) / ra.step),
+                    q((r.o[1] - ra.y) / ra.step),
+                    q(r.bright / ra.step),
+                    q(r.dim / ra.step),
+                    q(r.angle),
+                    q(r.facing),
+                ]
+            })
+            .collect()
+    }
+
     /// As a player is served it, in `verso.scene.glow`: the squares packed
     /// as a served fog's (`board_fog::bits_text`), its keys words of no
     /// light's record (`lit`, `core`, `waver`; never `light`, `bright` nor
@@ -549,35 +579,17 @@ impl Glow {
     #[must_use]
     pub fn served(&self, ra: &Raster) -> Value {
         let mut o = serde_json::json!({ "v": 1, "step": ra.step, "cols": ra.cols, "rows": ra.rows,
-            "lit": crate::board_fog::bits_text(&self.lit) });
+            "lit": self.lit_text() });
         if self.core.any() {
             o["core"] = Value::String(crate::board_fog::bits_text(&self.core));
         }
         if self.waver {
             o["waver"] = Value::Bool(true);
         }
-        // Each light that lights what she sees, as its reach (the
-        // maintainer, 2026-11-23): `[x, y, b, d, a, f]` in the raster's
-        // squares from its corner — centre, bright and dim radii, cone and
-        // its middle in degrees. Drawn round; the walls' shadows stay the
-        // squares'.
+        // Each light that lights what she sees, as its reach ([`Glow::rings_on`]).
+        // Drawn round; the walls' shadows stay the squares'.
         if !self.rings.is_empty() {
-            let q = |v: f64| (v * 100.0).round() / 100.0;
-            o["rings"] = Value::Array(
-                self.rings
-                    .iter()
-                    .map(|r| {
-                        serde_json::json!([
-                            q((r.o[0] - ra.x) / ra.step),
-                            q((r.o[1] - ra.y) / ra.step),
-                            q(r.bright / ra.step),
-                            q(r.dim / ra.step),
-                            q(r.angle),
-                            q(r.facing)
-                        ])
-                    })
-                    .collect(),
-            );
+            o["rings"] = serde_json::json!(self.rings_on(ra));
         }
         // Each light in its own colour (the scene's switch, DECIDED
         // 2026-11-21): her squares by colour, never a light, its place nor

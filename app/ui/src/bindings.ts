@@ -1027,7 +1027,7 @@ export const commands = {
 	 *  One token's sight as its player is served it, or every player's sight
 	 *  put together (the game master's and a co-game-master's).
 	 */
-	tableSightView: (table: string | null, board: string, scene: string, token: string | null) => typedError<TableSight, ContractError>(__TAURI_INVOKE("table_sight_view", { table, board, scene, token })),
+	tableSightView: (table: string | null, board: string, scene: string, token: string | null) => typedError<TableSight_Serialize, ContractError>(__TAURI_INVOKE("table_sight_view", { table, board, scene, token })),
 	/**
 	 *  A live drag's place fed to sight (a scene whose sight follows the drag),
 	 *  judged on the server; `end` when the drag ends.
@@ -1042,7 +1042,7 @@ export const commands = {
 	 *  that token's view, nothing written. `path` is a board of the open
 	 *  folder. Refused on a window on a server's folder.
 	 */
-	boardSoloSight: (path: string, scene: string, elements: string, token: string | null, explore: boolean) => typedError<SoloSight, ContractError>(__TAURI_INVOKE("board_solo_sight", { path, scene, elements, token, explore })),
+	boardSoloSight: (path: string, scene: string, elements: string, token: string | null, explore: boolean) => typedError<SoloSight_Serialize, ContractError>(__TAURI_INVOKE("board_solo_sight", { path, scene, elements, token, explore })),
 	/**
 	 *  A scene's solo memory cleared (ADR 0121 item 10, no server): `reset`
 	 *  lets go of what was explored and the ghosts, `forget` of what was
@@ -5332,6 +5332,23 @@ export type SightGhost = {
 	image: string,
 };
 
+/**
+ *  The part of a viewer's served glow (`verso.scene.glow`) her masks are
+ *  drawn round from, in its own encoding: never a light's name, colour or
+ *  id — the reach of the lights that light a square in sight, and those
+ *  squares.
+ */
+export type SightGlow = {
+	/**  The squares in sight that are lit, as a served fog's bits. */
+	lit: string,
+	/**
+	 *  Each light that lights one of them: `[x, y, bright, dim, angle,
+	 *  facing]`, its centre and radii in the raster's squares from the
+	 *  scene's corner, its cone and the cone's middle in degrees.
+	 */
+	rings: ([(number | null), (number | null), (number | null), (number | null), (number | null), (number | null)])[],
+};
+
 /**  Why a note that links to what moved got no rewrite. */
 export type SkipReason = 
 /**  A placeholder: present, content not downloaded (ADR 0043). */
@@ -5373,7 +5390,16 @@ export type SoloClear =
  *  the lowest bit, deflated (zlib) in base64 — the ghosts, and the tokens
  *  to draw.
  */
-export type SoloSight = {
+export type SoloSight = SoloSight_Serialize | SoloSight_Deserialize;
+
+/**
+ *  What `board_solo_sight` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner, `cols` × `rows`), as
+ *  the bits of a served fog — packed eight to a byte, the first square in
+ *  the lowest bit, deflated (zlib) in base64 — the ghosts, and the tokens
+ *  to draw.
+ */
+export type SoloSight_Deserialize = {
 	scene: string,
 	step: number | null,
 	cols: number,
@@ -5388,6 +5414,40 @@ export type SoloSight = {
 	 *  view of one not of the party, that token), others while in sight.
 	 */
 	seen: string[],
+	/**
+	 *  The light of a dark scene over the squares in sight, as
+	 *  `TableSight::glow` (added 2026-11-24, optional: N/N-1).
+	 */
+	glow?: SightGlow | null,
+};
+
+/**
+ *  What `board_solo_sight` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner, `cols` × `rows`), as
+ *  the bits of a served fog — packed eight to a byte, the first square in
+ *  the lowest bit, deflated (zlib) in base64 — the ghosts, and the tokens
+ *  to draw.
+ */
+export type SoloSight_Serialize = {
+	scene: string,
+	step: number | null,
+	cols: number,
+	rows: number,
+	/**  The squares covered: painted, or neither in sight nor explored. */
+	covered: string,
+	/**  The squares in sight now. */
+	sight: string,
+	ghosts: SightGhost[],
+	/**
+	 *  The ids of the tokens to draw: the party's always (in a token's
+	 *  view of one not of the party, that token), others while in sight.
+	 */
+	seen: string[],
+	/**
+	 *  The light of a dark scene over the squares in sight, as
+	 *  `TableSight::glow` (added 2026-11-24, optional: N/N-1).
+	 */
+	glow?: SightGlow | null,
 };
 
 /**  One thing that crossed. */
@@ -6108,7 +6168,15 @@ export type TableShown = {
  *  served fog — packed eight to a byte, the first square in the lowest bit,
  *  deflated (zlib) in base64 — and the ghosts.
  */
-export type TableSight = {
+export type TableSight = TableSight_Serialize | TableSight_Deserialize;
+
+/**
+ *  What `table_sight_view` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner), as the bits of a
+ *  served fog — packed eight to a byte, the first square in the lowest bit,
+ *  deflated (zlib) in base64 — and the ghosts.
+ */
+export type TableSight_Deserialize = {
 	table: string,
 	board: string,
 	scene: string,
@@ -6123,6 +6191,47 @@ export type TableSight = {
 	/**  The squares in sight. */
 	sight: string,
 	ghosts: SightGhost[],
+	/**
+	 *  The light of a dark scene over the squares in sight, as the core
+	 *  serves a player hers (`verso.scene.glow`): for one token, what its
+	 *  player is served; for every player's sight put together, the same
+	 *  rule over that union. Absent where nothing in sight is lit (no
+	 *  light, or not dark), and from a server older than the field (the
+	 *  window then draws its masks square-edged).
+	 */
+	glow?: SightGlow | null,
+};
+
+/**
+ *  What `table_sight_view` answers: a scene's fine squares (`board_fog`'s
+ *  raster, `step` units each from the scene's corner), as the bits of a
+ *  served fog — packed eight to a byte, the first square in the lowest bit,
+ *  deflated (zlib) in base64 — and the ghosts.
+ */
+export type TableSight_Serialize = {
+	table: string,
+	board: string,
+	scene: string,
+	step: number | null,
+	cols: number,
+	rows: number,
+	/**
+	 *  The squares covered to the token's player (painted, or neither in
+	 *  sight nor explored); empty for every player's sight put together.
+	 */
+	covered: string,
+	/**  The squares in sight. */
+	sight: string,
+	ghosts: SightGhost[],
+	/**
+	 *  The light of a dark scene over the squares in sight, as the core
+	 *  serves a player hers (`verso.scene.glow`): for one token, what its
+	 *  player is served; for every player's sight put together, the same
+	 *  rule over that union. Absent where nothing in sight is lit (no
+	 *  light, or not dark), and from a server older than the field (the
+	 *  window then draws its masks square-edged).
+	 */
+	glow?: SightGlow | null,
 };
 
 /**

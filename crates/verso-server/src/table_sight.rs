@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 use verso_core::board_fog::{Bits, Fogs, Made, Raster};
-use verso_core::board_light::{Lit, LitScene};
+use verso_core::board_light::{Glow, Lit, LitScene};
 use verso_core::board_move::{Rect, rect_of};
 use verso_core::board_vision::{
     Eyes, Ghost, Patch, SceneView, Scope, Through, TokenAt, VisionScene,
@@ -741,6 +741,15 @@ impl Vision {
         let made = Arc::new((ls.raster, ls.lit(&live, &|s, w| self.door(s, w))));
         guard(&self.glows).insert(ls.id.clone(), Arc::clone(&made));
         made
+    }
+
+    /// The light of the scene with vision `scene` over the squares `shown`
+    /// (a token's sight, or every player's put together), by the rule a
+    /// player's served glow is made by (`Lit::seen_by`), from the lit
+    /// squares this round already made (no sweep again).
+    pub(crate) fn glow_over(&self, scene: &str, shown: &Bits) -> Option<Glow> {
+        let sc = self.scenes.iter().find(|s| s.id == scene)?;
+        self.lit(sc)?.seen_by(shown)
     }
 
     /// The squares covered to a viewer whose view of `scene` is `v`: the

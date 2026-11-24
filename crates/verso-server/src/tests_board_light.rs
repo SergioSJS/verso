@@ -479,3 +479,79 @@ fn a_lights_colour_is_served_only_with_the_scenes_switch_and_only_where_she_sees
         clean("her base", &ana.base(), &on);
     });
 }
+
+/// The squares of `key` (`lit`, `sight`) of `o`, a served glow or a view's
+/// answer (its `step`, `cols`, `rows` beside them), on the scene's raster.
+fn squares(o: &Value, bits: &Value) -> verso_core::board_fog::Bits {
+    let ra = verso_core::board_fog::Raster::of(&[0.0, 0.0, 800.0, 400.0]).expect("raster");
+    let mask =
+        json!({ "v": 1, "step": o["step"], "cols": o["cols"], "rows": o["rows"], "bits": bits });
+    verso_core::board_fog::start_of(Some(&mask), &ra)
+}
+
+/// One rule for the light a mask is drawn round from (2026-11-24: the
+/// window no longer works it out again for the game master): his view of
+/// her token answers the very glow she is served — the lit squares and the
+/// lamp's reach, its circle cut by the wall beside it; the players' sight
+/// put together answers the same rule over that union; no light, none.
+#[test]
+fn the_game_masters_view_answers_the_glow_her_player_is_served() {
+    crate::tests::block_on(async {
+        let (mut m, gm) = staged(json!({})).await;
+        let (_, ana, _) = join(&mut m.ana, SHUT).await;
+        let by_wall = json!([{ "id": "zqlamp", "x": 340, "y": 100, "bright": 40, "dim": 100 }]);
+        gm_puts(&mut m, &gm, ("s", "a0"), 2, dark(by_wall)).await;
+        follow(&mut m, &ana, &shut()).await;
+        let served = served_scene(&ana)["glow"].clone();
+        let rings = served["rings"].as_array().expect("the lamp's reach");
+        assert_eq!(rings.len(), 1, "{served}");
+        let step = served["step"].as_f64().expect("a step");
+        let [x, dim] = [rings[0][0].as_f64(), rings[0][3].as_f64()].map(Option::unwrap_or_default);
+        assert!(
+            (x + dim) * step > 400.0,
+            "the circle crosses the wall: {served}"
+        );
+        assert!(glow_at(&ana, "lit", 380.0, 100.0), "{served}");
+        assert!(!glow_at(&ana, "lit", 420.0, 100.0), "the wall cuts it");
+        let one = m
+            .owner
+            .call(
+                "table_sight_view",
+                json!({ "board": PATH, "scene": "s", "token": "t-ana" }),
+            )
+            .await;
+        let g = &one["ok"]["glow"];
+        assert_eq!(g["lit"], served["lit"], "{one}");
+        assert_eq!(g["rings"], served["rings"], "{one}");
+        assert_eq!(g.as_object().map(|o| o.len()), Some(2), "nothing else: {g}");
+        // Every player's sight: the rule over the union, which holds hers.
+        let all = m
+            .owner
+            .call("table_sight_view", json!({ "board": PATH, "scene": "s" }))
+            .await;
+        let o = &all["ok"];
+        assert_eq!(o["glow"]["rings"], served["rings"], "{all}");
+        let (lit, sight) = (squares(o, &o["glow"]["lit"]), squares(o, &o["sight"]));
+        let mut beyond = lit.clone();
+        beyond.clear_where(&sight);
+        assert!(
+            lit.any() && !beyond.any(),
+            "lit within the players' sight: {all}"
+        );
+        let mut hers_left = squares(&served, &served["lit"]);
+        hers_left.clear_where(&lit);
+        assert!(!hers_left.any(), "her lit squares are in it: {all}");
+        // Daylight: no glow, in either view.
+        gm_puts(&mut m, &gm, ("s", "a0"), 3, |n| {
+            n["verso"]["scene"]["light"] = json!("daylight");
+        })
+        .await;
+        for args in [
+            json!({ "board": PATH, "scene": "s", "token": "t-ana" }),
+            json!({ "board": PATH, "scene": "s" }),
+        ] {
+            let v = m.owner.call("table_sight_view", args).await;
+            assert!(v["ok"].is_object() && v["ok"].get("glow").is_none(), "{v}");
+        }
+    });
+}

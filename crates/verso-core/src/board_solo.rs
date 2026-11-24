@@ -45,6 +45,7 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
 use crate::board_fog::{Bits, Fogs, MOST_SIDE, Raster, Rect, bits_text};
+use crate::board_light::Glow;
 use crate::board_move::Scene;
 use crate::board_vision::{Ghost, TokenAt, VisionScene, scenes_of};
 
@@ -195,6 +196,9 @@ pub struct SoloView {
     pub seen: Vec<String>,
     /// Whether the memory changed (and is to be kept again).
     pub wrote: bool,
+    /// The light over the squares in sight (a dark scene's), as a player's
+    /// served glow is made.
+    pub glow: Option<Glow>,
 }
 
 impl SoloView {
@@ -275,8 +279,12 @@ fn served(sc: &VisionScene, t: &TokenAt, insight: &Bits) -> bool {
 }
 
 /// The squares of `tokens`' sights put together, doors as the file says,
-/// each narrowed to what is lit in a dark scene (T13).
-fn sight_of<'a>(sc: &VisionScene, tokens: impl Iterator<Item = &'a TokenAt>) -> Bits {
+/// each narrowed to what is lit in a dark scene (T13); and the light over
+/// them, by the rule a player's served glow is made by (`Lit::seen_by`).
+fn sight_of<'a>(
+    sc: &VisionScene,
+    tokens: impl Iterator<Item = &'a TokenAt>,
+) -> (Bits, Option<Glow>) {
     let ra = &sc.raster;
     let mut insight = Bits::new(ra.cols, ra.rows, false);
     let lit = sc.lit(&|t| t.rect, &|_, _| None);
@@ -285,7 +293,8 @@ fn sight_of<'a>(sc: &VisionScene, tokens: impl Iterator<Item = &'a TokenAt>) -> 
             p.or_into(&mut insight);
         }
     }
-    insight
+    let glow = lit.and_then(|l| l.seen_by(&insight));
+    (insight, glow)
 }
 
 /// The solo view of the scene `scene` of `els`, as `ask` asks; `memory`
@@ -326,7 +335,7 @@ pub fn view(
     let party = party_of(&sc, &nodes);
     let of_party = |t: &&TokenAt| party.contains(&t.id);
 
-    let (insight, with_memory, viewer) = match ask {
+    let ((insight, glow), with_memory, viewer) = match ask {
         Ask::Explore | Ask::Outline => {
             (sight_of(&sc, sc.tokens.iter().filter(of_party)), true, None)
         }
@@ -404,6 +413,7 @@ pub fn view(
         ghosts,
         seen,
         wrote,
+        glow,
     })
 }
 

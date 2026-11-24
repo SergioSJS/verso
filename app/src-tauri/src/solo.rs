@@ -16,7 +16,7 @@
 
 use super::*;
 use serde_json::Value;
-use verso_contract::{SightGhost, SoloClear, SoloSight};
+use verso_contract::{SightGhost, SightGlow, SoloClear, SoloSight};
 use verso_core::board_solo::{self, Ask, Clear, Elements, SoloError};
 
 /// Refused on a window on a server's folder: a table's sight is the
@@ -91,6 +91,10 @@ pub(crate) fn board_solo_sight<R: tauri::Runtime>(
             covered: v.covered_text(),
             sight: v.sight_text(),
             ghosts: v.ghosts.iter().map(ghost_out).collect(),
+            glow: v.glow.as_ref().map(|g| SightGlow {
+                lit: g.lit_text(),
+                rings: g.rings_on(&v.raster),
+            }),
             seen: v.seen,
         })
     })

@@ -22,7 +22,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::SightGhost;
+use crate::{SightGhost, SightGlow};
 
 /// What `board_solo_sight` answers: a scene's fine squares (`board_fog`'s
 /// raster, `step` units each from the scene's corner, `cols` × `rows`), as
@@ -43,6 +43,10 @@ pub struct SoloSight {
     /// The ids of the tokens to draw: the party's always (in a token's
     /// view of one not of the party, that token), others while in sight.
     pub seen: Vec<String>,
+    /// The light of a dark scene over the squares in sight, as
+    /// `TableSight::glow` (added 2026-11-24, optional: N/N-1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glow: Option<SightGlow>,
 }
 
 /// What `board_solo_clear` lets go of a scene's memory.

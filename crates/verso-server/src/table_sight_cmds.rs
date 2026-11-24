@@ -30,8 +30,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use serde_json::Value;
-use verso_contract::{ContractError, FogCleared, SightDrag, SightGhost, TableSight};
+use verso_contract::{ContractError, FogCleared, SightDrag, SightGhost, SightGlow, TableSight};
 use verso_core::board_fog::{Bits, Raster};
+use verso_core::board_light::Glow;
 use verso_core::board_move::{Play, judge_move};
 use verso_core::board_vision::{Ghost, SceneView, Scope, Through};
 
@@ -347,7 +348,10 @@ fn view(
         .find(|s| s.id == scene)
         .ok_or_else(|| refused("no scene with vision on this board"))?;
     let ra = sc.raster;
-    let (covered, sight, ghosts) = match token {
+    // The light over the squares in sight: a token's, the glow its view
+    // already made (its player's rule, `SceneView::with_glow`); every
+    // player's, the same rule over their union, from the same lit squares.
+    let (covered, sight, ghosts, glow) = match token {
         Some(t) => {
             id_ok(t, "not a token of a scene")?;
             let v: SceneView = vision
@@ -362,6 +366,7 @@ fn view(
                 deflated(&ra, &covered),
                 deflated(&ra, &v.insight),
                 v.ghosts.iter().map(ghost_out).collect(),
+                v.glow.as_ref().map(|g| glow_out(g, &ra)),
             )
         }
         None => {
@@ -373,7 +378,8 @@ fn view(
             let all = vision
                 .players_sight(scene, &place.veil, &players)
                 .unwrap_or_else(|| Bits::new(ra.cols, ra.rows, false));
-            (String::new(), deflated(&ra, &all), Vec::new())
+            let glow = vision.glow_over(scene, &all).map(|g| glow_out(&g, &ra));
+            (String::new(), deflated(&ra, &all), Vec::new(), glow)
         }
     };
     to_value(TableSight {
@@ -386,7 +392,17 @@ fn view(
         covered,
         sight,
         ghosts,
+        glow,
     })
+}
+
+/// A glow as a view answers it: the served glow's `lit` and `rings`, by
+/// the very functions that serve them (`Glow::served`).
+fn glow_out(g: &Glow, ra: &Raster) -> SightGlow {
+    SightGlow {
+        lit: g.lit_text(),
+        rings: g.rings_on(ra),
+    }
 }
 
 /// The units a scope's unit gives its memory to when the scope becomes

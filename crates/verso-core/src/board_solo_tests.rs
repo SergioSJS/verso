@@ -429,3 +429,41 @@ fn a_memory_is_cleared_as_asked_and_bad_bytes_read_as_none() {
         Memory::default()
     );
 }
+
+/// A dark scene's solo view carries the light over its squares in sight by
+/// the rule a player's served glow is made by (`Lit::seen_by`), from the
+/// lit squares the sight was narrowed by; by day, none (2026-11-24: the
+/// window no longer works it out again).
+#[test]
+fn a_dark_scenes_view_carries_the_glow_a_player_would_be_served() {
+    let torch = json!({ "size": 1, "light": { "bright": 3, "dim": 6 } });
+    let els = |level: &str| {
+        let mut scene = scene_el(json!({}), &[]);
+        scene["customData"]["canvas"]["verso"]["scene"]["light"] = json!(level);
+        let all = json!([scene, token("t-ana", "Ana", 192.0, 192.0, torch.clone())]);
+        Elements::of(&all.to_string()).unwrap()
+    };
+    let dark = els("dark");
+    let mut m = Memory::default();
+    for ask in [Ask::Token("t-ana"), Ask::Outline] {
+        let v = view(&dark, "cena", ask, &mut m).unwrap();
+        let sc = scenes_of(
+            dark.els
+                .iter()
+                .map(|(id, v, s)| (id.as_str(), &**v, s.clone())),
+        )
+        .into_iter()
+        .find(|s| s.id == "cena")
+        .unwrap();
+        let want = sc
+            .lit(&|t| t.rect, &|_, _| None)
+            .and_then(|l| l.seen_by(&v.insight));
+        let g = v.glow.as_ref().expect("her torch's glow");
+        assert_eq!(v.glow, want, "{ask:?}");
+        assert_eq!(g.rings.len(), 1);
+        assert_eq!(g.lit, v.insight, "in the dark she sees what is lit");
+        assert!(at(&g.lit, 224.0, 400.0) && !at(&g.lit, 224.0, 600.0));
+    }
+    let v = view(&els("daylight"), "cena", Ask::Token("t-ana"), &mut m).unwrap();
+    assert!(v.insight.any() && v.glow.is_none(), "by day no glow");
+}

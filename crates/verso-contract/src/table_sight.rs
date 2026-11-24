@@ -17,7 +17,8 @@
 //! - `table_fog_reset`, `table_fog_forget`, `table_sight_scope`,
 //!   `table_ghost_remove`: the game master's alone.
 //!
-//! Every type here is new, so the contract only grows (N/N-1).
+//! Every type here is new, so the contract only grows (N/N-1); `glow` came
+//! later, optional (2026-11-24).
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -55,6 +56,28 @@ pub struct TableSight {
     /// The squares in sight.
     pub sight: String,
     pub ghosts: Vec<SightGhost>,
+    /// The light of a dark scene over the squares in sight, as the core
+    /// serves a player hers (`verso.scene.glow`): for one token, what its
+    /// player is served; for every player's sight put together, the same
+    /// rule over that union. Absent where nothing in sight is lit (no
+    /// light, or not dark), and from a server older than the field (the
+    /// window then draws its masks square-edged).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glow: Option<SightGlow>,
+}
+
+/// The part of a viewer's served glow (`verso.scene.glow`) her masks are
+/// drawn round from, in its own encoding: never a light's name, colour or
+/// id — the reach of the lights that light a square in sight, and those
+/// squares.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct SightGlow {
+    /// The squares in sight that are lit, as a served fog's bits.
+    pub lit: String,
+    /// Each light that lights one of them: `[x, y, bright, dim, angle,
+    /// facing]`, its centre and radii in the raster's squares from the
+    /// scene's corner, its cone and the cone's middle in degrees.
+    pub rings: Vec<[f64; 6]>,
 }
 
 /// What the game master's fog acts answer (`table_fog_reset`,
@@ -74,4 +97,32 @@ pub struct FogCleared {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SightDrag {
     pub taken: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An older server answers no `glow` (N-1): read as none; none is
+    /// never written.
+    #[test]
+    fn a_sight_without_glow_reads_and_writes_without_it() {
+        let old = r#"{"table":"t","board":"b.canvas","scene":"s","step":8.0,"cols":2,"rows":1,"covered":"","sight":"eJw=","ghosts":[]}"#;
+        let read = serde_json::from_str::<TableSight>(old).unwrap();
+        assert_eq!(read.glow, None);
+        assert!(!serde_json::to_string(&read).unwrap().contains("glow"));
+        let lit = TableSight {
+            glow: Some(SightGlow {
+                lit: "eJw=".into(),
+                rings: vec![[1.5, 2.0, 1.0, 3.0, 360.0, 0.0]],
+            }),
+            ..read
+        };
+        let text = serde_json::to_string(&lit).unwrap();
+        assert!(
+            text.contains(r#""glow":{"lit":"eJw=","rings":[[1.5,2.0,1.0,3.0,360.0,0.0]]}"#),
+            "{text}"
+        );
+        assert_eq!(serde_json::from_str::<TableSight>(&text).unwrap(), lit);
+    }
 }
