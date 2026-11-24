@@ -312,3 +312,26 @@ test("the scene's switch for each light in its own colour says what the players 
   await page.getByTestId("board-scene-apply").click();
   await expect.poll(async () => "hues" in ((await sceneNode(app))?.verso?.scene ?? { hues: 1 })).toBe(false);
 });
+
+// His light against a wall, close up (the maintainer, 2026-11-23: "a visão
+// de mestre ainda tem a quina na sombra"): each light is drawn from its
+// polygon at the screen's resolution, so the lit floor runs on to the wall
+// and the darkness starts at it — a picture made small and scaled up
+// blurred a few board units of the wall's edge into a step.
+test("his light stays sharp at a wall when zoomed in", async ({ app, page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openBoard(app, [{ ...LAMP, flicker: false }]);
+  await chip(page, "board-scene-bar-light-dark");
+  await expect.poll(async () => (await sceneNode(app))?.verso?.scene?.light).toBe("dark");
+  await settled(page);
+  await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { zoom: { value: 3 }, scrollX: -330, scrollY: -120 } }));
+  await expect.poll(async () => (await pixel(page, 400, 200))?.a ?? -1, { timeout: 8000 }).toBeGreaterThan(0);
+  await settled(page, 430, 200);
+  const far = shade(await pixel(page, 430, 200));
+  const before = shade(await pixel(page, 396, 200));
+  const at = shade(await pixel(page, 399, 200));
+  const past = shade(await pixel(page, 401, 200));
+  expect(before, "lit before the wall").toBeLessThan(far - 15);
+  expect(Math.abs(at - before), `lit right up to the wall: ${before} → ${at}`).toBeLessThanOrEqual(4);
+  expect(past, "whole darkness past it").toBeGreaterThan(far - 6);
+});

@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: a luz do mestre borrava num degrau onde a sombra encontrava uma parede:** cada luz era desenhada numa imagem pequena esticada sobre o quadro, então de perto a beira da parede virava uma rampa suave; agora as luzes dele são desenhadas pelo contorno exato na resolução da própria tela, nítidas em qualquer zoom.
 - **Corrigido: um token trazido de volta para a luz de uma jogadora às vezes continuava escondido para ela:** o mestre levava o goblin para o escuro e de volta, e metade das vezes o quadro dela o mantinha sumido até recarregar ou ela mover o próprio token — o quadro dela contava o sumiço do token como mudança dela, e isso empatava com a volta; jogadora nunca apaga token, então agora a versão da sala sempre vence.
 - **Corrigido: o escuro numa parede tocada pelo alcance de uma tocha virava uma rampa:** onde o círculo da luz encontrava uma parede reta, a borda era desenhada em diagonal por cima do chão iluminado; agora a linha da parede fica reta até o círculo.
 - **Corrigido: degraus pretos na borda da luz de uma tocha:** a borda redonda da visão da jogadora saía preta em vez da cor da noite onde encontrava os degraus das casinhas; agora sai na cor do véu.

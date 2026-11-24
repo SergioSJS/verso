@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: the game master's light blurred into a step where its shadow met a wall:** each light was drawn as a small picture stretched over the board, so up close the wall's edge became a soft ramp; his lights are now drawn from their exact outline at the screen's own resolution, sharp at any zoom.
 - **Fixed: a token brought back into a player's light sometimes stayed hidden from her:** the game master took the goblin into the dark and back, and half the time her board kept it gone until a reload or a move of hers — her board counted the token's disappearance as a change of hers and it tied with the token's return; a player never deletes a token, so the room's version always wins now.
 - **Fixed: the dark along a wall met by a torch's reach was a ramp:** where the light's circle met a straight wall the edge was drawn as a slope over the lit floor; the wall's line stays straight up to the circle now.
 - **Fixed: black steps along the edge of a torch's light:** the round edge of a player's sight was drawn in black instead of the night's colour where it met her squares' steps; it is drawn in the veil's colour now.

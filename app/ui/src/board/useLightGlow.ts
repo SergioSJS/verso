@@ -22,7 +22,7 @@ import type { DoorPlay } from "../bindings";
 import { bitsOf } from "./fog";
 import { LastShown, Memo, WallGen, elementsStamp, flickersInView } from "./lightCache";
 import { darknessOf, toneOf } from "./lightLook";
-import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, drawLight, glowAlpha, lightSprite, squareColours } from "./lightGlow";
+import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, drawLight, glowAlpha, squareColours } from "./lightGlow";
 import { edgePicture, ringsOf } from "./lightEdge";
 import { boardLights, carriedOf, levelOf, scaleOf } from "./lights";
 import { type Seg, lightPolygon } from "./lightSweep";
@@ -82,8 +82,8 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const deps = useRef({ runs, scenes, doors, movable });
   deps.current = { runs, scenes, doors, movable };
-  // Pictures kept by key: a light's, a player's glow's, her sight's.
-  const sprites = useRef(new Map<string, HTMLCanvasElement | null>());
+  // Pictures kept by key: a player's glow's, her sight's (a light of his
+  // is drawn from its polygon, `drawGmLight`).
   const polys = useRef(new Map<string, readonly number[]>());
   const served = useRef(new Map<string, PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | "wait" | null>());
   // What the lit scenes are made of, kept between paints (I2, I3, M11).
@@ -284,17 +284,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
       return f.from + (f.to - f.from) * e;
     };
     const flicker = !still && flickersInView(all, v) && typeof document !== "undefined" && !document.hidden;
-    const sprite = (l: GmLight): HTMLCanvasElement | null => {
-      const key = `${l.id}|${l.x},${l.y},${l.r},${l.bright},${l.color ?? ""}|${l.poly.length}:${l.poly[0] ?? 0},${l.poly[l.poly.length - 1] ?? 0},${l.poly[Math.floor(l.poly.length / 2)] ?? 0}`;
-      let img = sprites.current.get(key);
-      if (img === undefined) {
-        img = lightSprite(l);
-        if (sprites.current.size > 256) sprites.current.clear();
-        sprites.current.set(key, img);
-      }
-      return img;
-    };
-    const ms = drawLight(ctx, all, dark, sprite, v, dpr, flicker ? (now - t0.current) / 1000 : null);
+    const ms = drawLight(ctx, all, dark, v, dpr, flicker ? (now - t0.current) / 1000 : null);
     c.dataset["lightMs"] = (ms + making).toFixed(2);
     c.dataset["litMs"] = making.toFixed(2);
     c.dataset["lit"] = String(all.filter((s) => s.gloom > 0).length);

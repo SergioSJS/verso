@@ -23,9 +23,11 @@
 //   when it says so (`waver`). A few frames a second of compositing, no
 //   geometry: only the pictures already made are drawn again.
 //
-// Light: every picture is made once per change (a light's by its key, a
-// player's by the squares served) at a small size and scaled; a frame is a
-// fill and a few `drawImage`s per scene.
+// Light: a player's picture is made once per change (by the squares
+// served) at a small size and scaled; his lights are drawn from their
+// polygons at the screen's resolution, a clip and a gradient each, so a
+// shadow's edge along a wall stays sharp at any zoom; a frame is a fill, a
+// few `drawImage`s and a clip per light.
 
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
@@ -95,34 +97,46 @@ const canvas = (w: number, h: number): HTMLCanvasElement | null => {
   return c;
 };
 
-/** The longest side of a light's picture, in pixels: it is scaled up. */
-const SPRITE = 256;
+/** A light's polygon as a path about its own centre, kept by its polygon
+ *  (the polygons are kept by `useLightGlow.ts` while the walls hold). */
+const paths = new WeakMap<readonly number[], Path2D>();
+const pathOf = (l: GmLight): Path2D | null => {
+  if (typeof Path2D === "undefined") return null;
+  let p = paths.get(l.poly);
+  if (!p) {
+    p = new Path2D();
+    p.moveTo(l.poly[0]! - l.x, l.poly[1]! - l.y);
+    for (let i = 2; i < l.poly.length; i += 2) p.lineTo(l.poly[i]! - l.x, l.poly[i + 1]! - l.y);
+    p.closePath();
+    paths.set(l.poly, p);
+  }
+  return p;
+};
 
-/** A light's picture: its colour fading from its core to its reach,
- *  clipped to its polygon; null when it lights nothing. */
-export function lightSprite(l: GmLight): HTMLCanvasElement | null {
-  if (!(l.r > 0) || l.poly.length < 6) return null;
-  const side = Math.max(16, Math.min(SPRITE, Math.ceil(l.r / 2)));
-  const c = canvas(side, side);
-  const g = c?.getContext("2d");
-  if (!c || !g) return null;
-  const k = side / (2 * l.r);
-  g.setTransform(k, 0, 0, k, side / 2 - l.x * k, side / 2 - l.y * k);
-  g.beginPath();
-  g.moveTo(l.poly[0]!, l.poly[1]!);
-  for (let i = 2; i < l.poly.length; i += 2) g.lineTo(l.poly[i]!, l.poly[i + 1]!);
-  g.closePath();
-  g.clip();
+/** A light drawn for the game master: its colour fading from its core to
+ *  its reach, clipped to its polygon, at the screen's own resolution — a
+ *  picture made small and scaled up blurred the walls' edge into a step
+ *  where its shadow met a wall (the maintainer, 2026-11-23). `(cx, cy)`:
+ *  its centre on the canvas; `s`: canvas pixels a board unit. */
+export function drawGmLight(ctx: CanvasRenderingContext2D, l: GmLight, cx: number, cy: number, s: number): boolean {
+  if (!(l.r > 0) || l.poly.length < 6) return false;
+  const path = pathOf(l);
+  if (!path) return false;
   const [r, gr, b] = hex(l.color ?? WARM);
   const core = Math.max(0, Math.min(0.9, l.bright / l.r));
-  const grad = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.clip(path);
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, l.r);
   grad.addColorStop(0, `rgba(${r},${gr},${b},1)`);
   if (core > 0) grad.addColorStop(core, `rgba(${r},${gr},${b},0.88)`);
   grad.addColorStop(core + (1 - core) * 0.55, `rgba(${r},${gr},${b},0.4)`);
   grad.addColorStop(1, `rgba(${r},${gr},${b},0)`);
-  g.fillStyle = grad;
-  g.fillRect(l.x - l.r, l.y - l.r, 2 * l.r, 2 * l.r);
-  return c;
+  ctx.fillStyle = grad;
+  ctx.fillRect(-l.r, -l.r, 2 * l.r, 2 * l.r);
+  ctx.restore();
+  return true;
 }
 
 /** Each square's distance in squares to the nearest square not `on`
@@ -245,7 +259,7 @@ export function phaseOf(id: string): number {
 /** Everything drawn this frame: the scenes, each one's darkness now (the
  *  fade's value), the time for the flicker (null: still). How long it
  *  took, in milliseconds. */
-export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitScene[], dark: (s: LitScene) => number, sprite: (l: GmLight) => HTMLCanvasElement | null, v: ViewNow, dpr: number, t: number | null): number {
+export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitScene[], dark: (s: LitScene) => number, v: ViewNow, dpr: number, t: number | null): number {
   const t0 = performance.now();
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
@@ -284,15 +298,14 @@ export function drawLight(ctx: CanvasRenderingContext2D, scenes: readonly LitSce
     }
     const glows = (draw: (img: HTMLCanvasElement, x: number, y: number, w: number, h: number, padded?: boolean) => void, k: number): void => {
       for (const l of s.lights) {
-        const img = sprite(l);
-        if (!img) continue;
         const f = t !== null && l.flicker ? wavered(t, phaseOf(l.id)) : 1;
-        const r = l.r * (1 + (f - 1) * 0.5) * z;
+        const g = 1 + (f - 1) * 0.5;
+        const r = l.r * g * z;
         const cx = X(l.x);
         const cy = Y(l.y);
         if (cx + r < 0 || cy + r < 0 || cx - r > W || cy - r > H) continue;
         ctx.globalAlpha = Math.min(1, k * f);
-        draw(img, cx - r, cy - r, 2 * r, 2 * r);
+        drawGmLight(ctx, l, cx, cy, g * z);
       }
       if (s.glow) {
         const f = t !== null && s.glow.waver ? wavered(t, 0) : 1;
