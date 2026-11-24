@@ -229,28 +229,39 @@ test("Juntar: a player on another board is asked, then lands where he called her
     // Again, on a spot of the Cripta away from her token, no answer: the
     // scene's board opens, her view centred on the place he
     // called her to — not on her token (the maintainer, 2026-11-20).
-    await centre(gm, 560, 560, 2);
+    // He looks at it close (zoom 3): her view of the place then leaves her
+    // token's whole square out by more than 50 units each way; at zoom 2 her
+    // view's edge passed 11 units from the token's middle.
+    await centre(gm, 560, 560, 3);
     await gm.waitForTimeout(800);
     await gm.getByTestId("board-scene-bar-bring").click();
     await expect(her.getByTestId("table-call-ask")).toBeVisible({ timeout: 15_000 });
     await expect(her.getByTestId("table-call-ask")).toHaveCount(0, { timeout: 10_000 });
     await expect.poll(() => her.evaluate(() => window.__VERSO_TEST__.board?.getSceneElements().some((e) => e.id === "t-ana") ?? false), { timeout: 30_000 }).toBe(true);
     await expect(her.getByTestId("board-play")).toHaveCount(0);
-    await expect.poll(async () => {
-      const s = await her.evaluate(() => window.__VERSO_TEST__.board.getAppState());
-      const z = s.zoom.value;
-      const mid = { x: s.width / (2 * z) - s.scrollX, y: s.height / (2 * z) - s.scrollY };
-      return Math.hypot(mid.x - 560, mid.y - 560) < 40;
-    }, { timeout: 15_000 }).toBe(true);
-    // Her token's middle (245, 315) lies outside the board's view of her window.
-    const seen = await her.evaluate(() => {
+    // Her camera at rest, on the place. This board was shown in her window
+    // before: it opens where she last looked (on her token) and glides there
+    // (380 ms); a read during the glide sees a camera on its way, its middle
+    // near the place but its zoom still short — one such read saw her token
+    // (a full server run, 2026-11-24).
+    const cam = () => her.evaluate(() => {
       const s = window.__VERSO_TEST__.board.getAppState();
-      const z = s.zoom.value;
-      const x = 245 + s.scrollX;
-      const y = 315 + s.scrollY;
-      return x >= 0 && y >= 0 && x <= s.width / z && y <= s.height / z;
+      return { x: s.scrollX, y: s.scrollY, z: s.zoom.value, w: s.width, h: s.height };
     });
-    expect(seen, "her token is not where he called her").toBe(false);
+    let rest = null;
+    await expect.poll(async () => {
+      const a = await cam();
+      await her.waitForTimeout(300);
+      const b = await cam();
+      if (JSON.stringify(a) !== JSON.stringify(b)) return "moving";
+      rest = b;
+      const mid = { x: b.w / (2 * b.z) - b.x, y: b.h / (2 * b.z) - b.y };
+      return Math.hypot(mid.x - 560, mid.y - 560) < 40 ? "on the place" : `at ${Math.round(mid.x)}, ${Math.round(mid.y)}`;
+    }, { timeout: 15_000 }).toBe("on the place");
+    // Her token's square (210, 280 to 280, 350) lies wholly outside her view.
+    const shown = { left: -rest.x, top: -rest.y, right: rest.w / rest.z - rest.x, bottom: rest.h / rest.z - rest.y };
+    const seen = 280 > shown.left && 210 < shown.right && 350 > shown.top && 280 < shown.bottom;
+    expect(seen, `her token is not where he called her (her view ${JSON.stringify(shown)})`).toBe(false);
     expect(await heard(her)).not.toContain("zqcovil");
   } finally {
     for (const c of opened) await c.close().catch(() => {});
