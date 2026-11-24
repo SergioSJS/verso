@@ -65,11 +65,11 @@ export class SoloHarness {
       const grid = sc["grid"] as { size?: number; distance?: number } | undefined;
       const scale = grid?.size && grid.distance ? grid.size / grid.distance : 1;
       const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
-      const discs: [number, number, number][] = [];
-      for (const l of Array.isArray(sc["lights"]) ? (sc["lights"] as Record<string, unknown>[]) : []) discs.push([frame.x + num(l["x"]), frame.y + num(l["y"]), Math.max(num(l["bright"]), num(l["dim"])) * scale]);
+      const discs: [number, number, number, number][] = [];
+      for (const l of Array.isArray(sc["lights"]) ? (sc["lights"] as Record<string, unknown>[]) : []) discs.push([frame.x + num(l["x"]), frame.y + num(l["y"]), Math.max(num(l["bright"]), num(l["dim"])) * scale, num(l["bright"]) * scale]);
       for (const t of tokens) {
         const l = t.customData?.canvas?.verso?.token?.["light"] as Record<string, unknown> | undefined;
-        if (l) discs.push([...centre(t), Math.max(num(l["bright"]), num(l["dim"])) * scale]);
+        if (l) discs.push([...centre(t), Math.max(num(l["bright"]), num(l["dim"])) * scale, num(l["bright"]) * scale]);
       }
       const lit = (x: number, y: number, t: El): boolean => {
         if (!dark) return true;
@@ -99,7 +99,22 @@ export class SoloHarness {
         return Math.floor((cy - frame.y) / STEP) * cols + Math.floor((cx - frame.x) / STEP);
       };
       const seen = tokens.filter((t) => party.includes(t) || insight[sq(t)] === 1).map((t) => t.id);
-      return { scene: frame.id, step: STEP, cols, rows, covered: await packed(covered), sight: await packed(insight), ghosts: [], seen };
+      // The light over her sight, as the core answers it (`glow`: the lit
+      // squares in sight, the reach of each disc that lights one), dark only.
+      const litIn = new Uint8Array(cols * rows);
+      const rings: [number, number, number, number, number, number][] = [];
+      for (const [lx, ly, r, bright] of dark ? discs : []) {
+        let any = false;
+        for (let i = 0; i < insight.length; i++) {
+          const [x, y] = [frame.x + ((i % cols) + 0.5) * STEP, frame.y + (Math.floor(i / cols) + 0.5) * STEP];
+          if (!insight[i] || Math.hypot(x - lx, y - ly) > r) continue;
+          litIn[i] = 1;
+          any = true;
+        }
+        if (any) rings.push([(lx - frame.x) / STEP, (ly - frame.y) / STEP, bright / STEP, r / STEP, 360, 0]);
+      }
+      const glow = rings.length > 0 ? { lit: await packed(litIn), rings } : undefined;
+      return { scene: frame.id, step: STEP, cols, rows, covered: await packed(covered), sight: await packed(insight), ghosts: [], seen, ...(glow ? { glow } : {}) };
     };
     core.handlers["board_solo_clear"] = (a): number => {
       this.calls.push(["board_solo_clear", a]);

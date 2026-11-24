@@ -15,6 +15,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
+import { deflateSync } from "node:zlib";
 
 await esbuild.build({
   entryPoints: ["src/board/sightEdge.ts", "src/board/softMask.ts", "src/board/visionDraw.ts"],
@@ -326,5 +327,24 @@ describe("a wall met by a light's reach", () => {
   });
   test("without the reach the corner was cut (the ramp this test keeps away)", () => {
     assert.ok(worst([]) > 0.5, `no ramp without the reach: ${worst([]).toFixed(2)}`);
+  });
+  // The game master's masks take the reach from the glow his view answers
+  // (2026-11-24: the core's, as a player is served hers), never from a rule
+  // of the window's own: read back, the wall is as straight.
+  test("the glow a view answers reads back to the same reach and lit squares, and the wall stays straight", async () => {
+    const packed = Buffer.alloc(Math.ceil((cols * rows) / 8));
+    for (let i = 0; i < on.length; i++) if (on[i]) packed[i >> 3] |= 1 << (i & 7);
+    const glow = { lit: deflateSync(packed).toString("base64"), rings: [[g.x, g.y, 10, g.dim, 360, 0]] };
+    const round = await vd.answeredRound({ cols, rows, glow });
+    assert.ok(round, "read");
+    assert.deepEqual(round.lit, on);
+    assert.equal(round.rings.length, 1);
+    assert.deepEqual([round.rings[0].x, round.rings[0].y, round.rings[0].dim], [g.x, g.y, g.dim]);
+    assert.ok(worst(round.rings) < 0.05, `the wall's line lifted ${worst(round.rings).toFixed(2)} squares off the wall`);
+  });
+  test("a view with no glow (no light, or a server older than the field): no reach, the masks square-edged", async () => {
+    assert.equal(await vd.answeredRound({ cols, rows }), null);
+    assert.equal(await vd.answeredRound({ cols, rows, glow: null }), null);
+    assert.equal(await vd.answeredRound({ cols, rows, glow: { lit: "not bits", rings: [[g.x, g.y, 10, g.dim, 360, 0]] } }), null);
   });
 });

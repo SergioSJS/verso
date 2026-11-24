@@ -37,21 +37,20 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type CSSProperties, type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type MoreItem } from "./editBar";
 import { bitsOf, fogOf } from "./fog";
-import { heldRound } from "./gmLights";
 import { type CanvasNode, type El, nodeData } from "./model";
 import { type Box, type Scene } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { initials, labelsOf, shownName, tokenNote, tokenOf } from "./token";
 import { BoardIcon } from "./tools";
 import { type BoardHost } from "./types";
-import type { DoorPlay, TableSight } from "../bindings";
+import type { SightGlow, TableSight } from "../bindings";
 import type { FogExtra } from "./useFog";
 import type { GmVeil } from "./fogDraw";
 import { FOGGED } from "./fog";
 import { partyOf, sceneTokens, soloElements } from "./solo";
 import { type Rect, type SightToken, edgeShapesOf, outlineOf } from "./sightShape";
 import { type Ghost, CLEAR, COVERED, Pace, ghostsOf, layerOf, viewGhosts, viewWhy, visionOf } from "./vision";
-import { type ShapeSet, drawMask, layerImage, shapesPainter, viewerImage } from "./visionDraw";
+import { type ShapeSet, answeredRound, drawMask, layerImage, shapesPainter, viewerImage } from "./visionDraw";
 import { REACH, SHADE } from "./softMask";
 import { whoOf } from "./visionWho";
 import { type Sees } from "./seeingAs";
@@ -119,9 +118,6 @@ const centreIn = (e: { x: number; y: number; width: number; height: number }, b:
 
 const rectOf = (e: { x: number; y: number; width: number; height: number }): Rect => [Math.min(e.x, e.x + e.width), Math.min(e.y, e.y + e.height), Math.max(e.x, e.x + e.width), Math.max(e.y, e.y + e.height)];
 
-/** The table's doors as `heldRound` takes them (none when the prop is not a map). */
-const playedDoors = (doors: unknown): ReadonlyMap<string, DoorPlay> => (doors instanceof Map ? (doors as ReadonlyMap<string, DoorPlay>) : new Map<string, DoorPlay>());
-
 /** The doors of a scene as played (the table's, `useWalls`' map): wall id → open. */
 function openDoors(doors: unknown, scene: string): Map<string, boolean> {
   const out = new Map<string, boolean>();
@@ -166,7 +162,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   const sceneEls = (): El[] => (api.current?.getSceneElements() ?? []) as unknown as El[];
   /** A token's view (or, with none, the players' / the party's sight) of a
    *  scene: the server's at a table, the host's in solo play. */
-  const look = async (s: VisionScene, token: string | null): Promise<Pick<TableSight, "cols" | "rows" | "step" | "covered" | "sight" | "ghosts"> | null> => {
+  const look = async (s: VisionScene, token: string | null): Promise<Pick<TableSight, "cols" | "rows" | "step" | "covered" | "sight" | "ghosts" | "glow"> | null> => {
     if (there && sight) return sight.view(s.id, token);
     if (solo && host.solo) return host.solo.sight(s.id, soloElements(sceneEls(), s.id, s.box), token, false);
     return null;
@@ -194,11 +190,6 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     setTold(words);
     host.status(words);
   };
-
-  /** The lights' reach over squares in sight, as a player's glow is served
-   *  hers: his masks are round where hers are (`gmLights.ts`). */
-  const roundOf = (s: VisionScene, r: { cols: number; rows: number; step?: number | null }, bits: Uint8Array): ReturnType<typeof heldRound> =>
-    heldRound(s, scenes, sceneEls(), playedDoors(doors), { cols: r.cols, rows: r.rows, step: r.step ?? 8 }, bits);
 
   /** The smooth sight of `tokens` in scene `s` (its edge drawn as a line),
    *  and the same in the answer's squares (the mask's straight edge). */
@@ -282,7 +273,8 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         .map((t) => ({ id: t.el.id, rect: rectOf(t.el), has: "vision" in t.token.rest, vision: t.token.rest["vision"] }));
       const drawn = r && sq ? sightOf(scene, r, sq, mine) : { line: null, edge: null };
       let got: { image: HTMLCanvasElement } | null = null;
-      const round = r && sq ? roundOf(scene, r, sq) : null;
+      const round = r && sq ? await answeredRound(r) : null;
+      if (gone) return;
       if (r && fogOn) got = await viewerImage(r.cols, r.rows, r.covered, r.sight || null, true, drawn.edge, round);
       else if (r) {
         const out = new Uint8Array(r.cols * r.rows);
@@ -350,14 +342,14 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         for (const s of seeing) {
           const els = sceneEls();
           const tokens = outlineTokens(els, s, seeing, solo);
-          let got: { cols: number; rows: number; step: number; covered: Uint8Array; sight: Uint8Array | null } | null = null;
+          let got: { cols: number; rows: number; step: number; covered: Uint8Array; sight: Uint8Array | null; glow?: SightGlow | null } | null = null;
           if (solo && host.solo) {
             const r = await host.solo.sight(s.id, soloElements(els, s.id, s.box), null, true);
             if (r) {
               const total = r.cols * r.rows;
               const covered = r.covered === "" ? new Uint8Array(total) : await bitsOf(r.covered, total);
               const bits = r.sight ? await bitsOf(r.sight, total) : null;
-              if (covered) got = { cols: r.cols, rows: r.rows, step: r.step ?? 8, covered, sight: bits };
+              if (covered) got = { cols: r.cols, rows: r.rows, step: r.step ?? 8, covered, sight: bits, glow: r.glow };
             }
           } else if (there && sight) {
             const all = await sight.view(s.id, null);
@@ -372,7 +364,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
                 const c = r.covered === "" ? new Uint8Array(total) : await bitsOf(r.covered, total);
                 if (c) for (let i = 0; i < total; i++) covered[i] = covered[i]! & c[i]!;
               }
-              got = { cols: all.cols, rows: all.rows, step: all.step ?? 8, covered, sight: bits };
+              got = { cols: all.cols, rows: all.rows, step: all.step ?? 8, covered, sight: bits, glow: all.glow };
             }
           }
           if (gone) return;
@@ -381,7 +373,8 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
           // Round at the lights' reach as the fog's veil is (useFog): the
           // shade cut at the squares' steps showed them black inside the
           // veil's circle (the real-Mac review of 2026-11-23).
-          const round = (got.sight && roundOf(s, got, got.sight)) || undefined;
+          const round = (got.sight && (await answeredRound(got))) || undefined;
+          if (gone) return;
           const image = layerImage(got.cols, got.rows, layerOf(got.covered, got.sight), got.sight ? { shapes: drawn.edge, round } : undefined, SHADE);
           if (image) pics.push({ box: s.box, cols: got.cols, rows: got.rows, step: got.step, image });
           if (drawn.line) shapes.push(drawn.line);

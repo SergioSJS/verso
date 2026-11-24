@@ -6356,10 +6356,23 @@ lights that light what she sees.
 - A light holds every square its disc touches, its centre still in the
   light's line of sight (`squares_lit`): the square at the edge of the
   circle is lit, never one across a wall.
+- *2026-11-24, the maintainer's request:* the game master's masks (a
+  token's view, the players' fog put together, solo play's) are drawn
+  round from the same served rule, not from one the window worked out
+  again from the lights and walls it holds (`gmLights.ts` `heldRound`,
+  removed: two implementations of one rule could disagree). Their answers
+  carry it: `table_sight_view` and `board_solo_sight` answer an optional
+  `glow` (`SightGlow`: the served glow's `lit` and `rings`, by the same
+  encoders) — for one token, the glow its player is served; for every
+  player's sight, `Lit::seen_by` over that union, from the lit squares the
+  sight was already narrowed by (no second sweep). Absent when nothing in
+  sight is lit; an older server's answer without it draws his masks
+  square-edged.
 
 Canaries: `board_light_tests.rs` (ids quoted), `tests_board_light.rs`
-(nothing of a light's record but its reach); the server suite's dark
-scenes.
+(nothing of a light's record but its reach; the game master's view
+answers the glow she is served); the server suite's dark scenes;
+`e2e-server/board-torch-wall.spec.mjs`.
 
 ## Revision of 2026-11-23: a token's light shown and put out
 

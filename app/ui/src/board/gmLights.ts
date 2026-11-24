@@ -2,19 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The lights of a board as the game master's window holds them, and their
-// reach as a player is served it (`verso.scene.glow`: `rings` and `lit`).
-// A player's masks are drawn round at the lights' reach from what she is
-// served; his masks (a token's view, the players' fog) are drawn by the
-// same functions and are served no glow, so the same is worked out here
-// from the lights and the walls he holds — without it his were cut along
-// the squares' chords, a ramp where a torch's circle met a wall (the
-// maintainer, 2026-11-23). Pure: numbers in, squares out.
+// The lights of a board as the game master's window holds them (he is
+// served the file whole): drawn by `useLightGlow.ts`. What a player is
+// served of them (`verso.scene.glow`) and his masks' round edges are the
+// core's alone (`table_sight_view` answers the glow, 2026-11-24): no rule of
+// what a light lights is worked out here. Pure: numbers in, segments out.
 
 import type { DoorPlay } from "../bindings";
-import type { Ring } from "./lightEdge";
-import { type BoardLight, boardLights, carriedOf, levelOf, scaleOf } from "./lights";
-import { type Seg, lightPolygon } from "./lightSweep";
+import { type BoardLight, boardLights, carriedOf } from "./lights";
+import type { Seg } from "./lightSweep";
 import type { El } from "./model";
 import type { Box, Scene } from "./scene";
 import { tokensOf } from "./token";
@@ -54,68 +50,4 @@ export function heldLights(all: readonly LightSrc[], els: readonly El[]): HeldLi
     return home ? [{ id: `tk:${el.id}`, scene: home.id, x: cx, y: cy, ...c, facing }] : [];
   });
   return [...boardLights(all), ...carried];
-}
-
-/** Marks the squares whose centre lies in a polygon (even-odd), in the
- *  raster's squares: a row's crossings, sorted, filled two by two. */
-function fillPoly(poly: readonly number[], x0: number, y0: number, step: number, cols: number, rows: number, mark: (i: number) => void): void {
-  const n = poly.length / 2;
-  let top = Infinity;
-  let end = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const y = (poly[2 * i + 1]! - y0) / step;
-    if (y < top) top = y;
-    if (y > end) end = y;
-  }
-  const xs: number[] = [];
-  for (let r = Math.max(0, Math.floor(top)); r <= Math.min(rows - 1, Math.ceil(end)); r++) {
-    const y = r + 0.5;
-    xs.length = 0;
-    for (let i = 0, j = n - 1; i < n; j = i++) {
-      const ay = (poly[2 * j + 1]! - y0) / step;
-      const by = (poly[2 * i + 1]! - y0) / step;
-      if (ay > y === by > y) continue;
-      const ax = (poly[2 * j]! - x0) / step;
-      const bx = (poly[2 * i]! - x0) / step;
-      xs.push(ax + ((y - ay) * (bx - ax)) / (by - ay));
-    }
-    xs.sort((a, b) => a - b);
-    for (let k = 0; k + 1 < xs.length; k += 2) for (let q = Math.max(0, Math.ceil(xs[k]! - 0.5)); q < cols && q + 0.5 < xs[k + 1]!; q++) mark(r * cols + q);
-  }
-}
-
-/** The reach of the lights that light a square of `sight` in scene `s`,
- *  and the squares in sight they light, as a player's glow says them; null
- *  where the scene is not dark (there sight is not the lights') or none
- *  does. `doors`: as the table plays them. */
-export function heldRound(s: LightSrc, all: readonly LightSrc[], els: readonly El[], doors: ReadonlyMap<string, DoorPlay>, r: { cols: number; rows: number; step: number }, sight: Uint8Array): { rings: Ring[]; lit: Uint8Array } | null {
-  if (levelOf(s.scene) !== "dark") return null;
-  const { cols, rows, step } = r;
-  const k = scaleOf(s.scene.grid);
-  const segs = segsOf(s, doors);
-  const lit = new Uint8Array(cols * rows);
-  const rings: Ring[] = [];
-  for (const l of heldLights(all, els)) {
-    if (l.scene !== s.id) continue;
-    const dim = Math.max(l.bright, l.dim) * k;
-    if (!(dim > 0)) continue;
-    let any = false;
-    const cx = (l.x - s.box.x) / step;
-    const cy = (l.y - s.box.y) / step;
-    const reach = dim / step;
-    // The core's rule (`squares_lit`): the centre in the light's sweep, the
-    // disc touching the square.
-    fillPoly(lightPolygon(l.x, l.y, dim + step, segs, l.angle, l.facing), s.box.x, s.box.y, step, cols, rows, (i) => {
-      if (!sight[i]) return;
-      const q = i % cols;
-      const r0 = (i - q) / cols;
-      const dx = Math.max(q - cx, 0, cx - (q + 1));
-      const dy = Math.max(r0 - cy, 0, cy - (r0 + 1));
-      if (dx * dx + dy * dy >= reach * reach) return;
-      lit[i] = 1;
-      any = true;
-    });
-    if (any) rings.push({ x: cx, y: cy, bright: (l.bright * k) / step, dim: reach, angle: l.angle, facing: l.facing });
-  }
-  return rings.length > 0 ? { rings, lit } : null;
 }

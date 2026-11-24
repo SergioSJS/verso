@@ -24,7 +24,8 @@ import { layerOf } from "./vision";
 import { bitsOf } from "./fog";
 import { type Look, PX, SOLID, softPixels } from "./softMask";
 import { type EdgeShape, straightEdge, straightRegion } from "./sightEdge";
-import { type Ring, ringDisc } from "./lightEdge";
+import type { SightGlow } from "../bindings";
+import { type Ring, ringDisc, servedRound } from "./lightEdge";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import type { Region } from "./sightShape";
@@ -165,6 +166,18 @@ export async function viewerImage(cols: number, rows: number, covered: string, s
   const held = round && round.rings.length > 0 ? (typeof round.lit === "string" ? await bitsOf(round.lit, total) : round.lit) : null;
   const image = layerImage(cols, rows, vision ? layerOf(cov, s) : cov, vision && s ? { shapes, round: round && held ? { rings: round.rings, lit: held } : undefined } : undefined);
   return image ? { image, covered: cov } : null;
+}
+
+/** The lights' reach over the squares in sight and the lit ones among
+ *  them, from the glow a game master's view answers (`table_sight_view`,
+ *  `board_solo_sight`: the core's, by the rule a player's served glow is
+ *  made by), read as hers is (`servedRound`): his masks are round where
+ *  hers are. None (no light, not dark, or a server older than the field):
+ *  his masks square-edged. */
+export async function answeredRound(r: { cols: number; rows: number; glow?: SightGlow | null }): Promise<{ rings: Ring[]; lit: Uint8Array } | null> {
+  const g = servedRound({ glow: r.glow });
+  const lit = g ? await bitsOf(g.lit, r.cols * r.rows) : null;
+  return g && lit ? { rings: g.rings, lit } : null;
 }
 
 /** The players' sight of a scene as smooth shapes, inside its box. */
