@@ -41,6 +41,13 @@ export const pixelsOf = (cols: number, rows: number): number => (cols * rows <= 
 /** The pictures drawn soft (`softMask.ts`): one pixel of edge round them. */
 const soft = new WeakSet<CanvasImageSource>();
 
+/** How far inside a light's reach a square's centre is to be wholly in its
+ *  disc (its fade and half a diagonal), and how far out from the reach no
+ *  square is touched by it, in squares. */
+const RING_IN = 1.7;
+const RING_OUT = 1.5;
+const EPS = 1e-9;
+
 /** The picture of a viewer's squares (see `layerOf`): covered solid,
  *  explored an even half shade (or as `look` says), each edge soft on its
  *  clear side. */
@@ -52,28 +59,46 @@ const soft = new WeakSet<CanvasImageSource>();
 function roundSight(pic: { width: number; data: Uint8ClampedArray }, cols: number, rows: number, layer: Uint8Array, k: number, rings: readonly Ring[], lit: Uint8Array, look: Look): void {
   const PW = pic.width;
   const out = new Uint32Array(pic.data.buffer, pic.data.byteOffset, pic.data.byteLength >> 2);
+  const toneOf = (kind: number): number => (kind === 1 ? look.covered : kind === 2 ? look.explored : -1);
+  const kindAt = (x: number, y: number): number => layer[Math.min(rows - 1, Math.max(0, Math.floor(y))) * cols + Math.min(cols - 1, Math.max(0, Math.floor(x)))]!;
   for (let r = 0; r < rows; r++)
     for (let q = 0; q < cols; q++) {
       const i = r * cols + q;
       if (layer[i] !== 0 || !lit[i]) continue;
-      // What lies beyond, by her neighbours not in sight (covered wins).
-      let beyond = -1;
+      // Wholly inside a light's disc: nothing to round.
+      if (rings.some((g) => g.angle >= 360 && g.dim - Math.hypot(q + 0.5 - g.x, r + 0.5 - g.y) > RING_IN)) continue;
+      // Beside a square not in sight (covered wins): a cone's sides.
+      let beside = -1;
       for (let dy = -1; dy <= 1; dy++)
         for (let dx = -1; dx <= 1; dx++) {
           const y = r + dy;
           const x = q + dx;
           if (y < 0 || y >= rows || x < 0 || x >= cols) continue;
-          const kind = layer[y * cols + x]!;
-          if (kind === 1) beyond = look.covered;
-          else if (kind === 2 && beyond < 0) beyond = look.explored;
+          beside = Math.max(beside, toneOf(layer[y * cols + x]!));
         }
-      if (beyond < 0) continue;
       for (let yy = 0; yy < k; yy++)
         for (let xx = 0; xx < k; xx++) {
           const X = q * k + xx;
           const Y = r * k + yy;
-          const held = ringDisc(rings, (X + 0.5) / k, (Y + 0.5) / k) / 255;
+          const px = (X + 0.5) / k;
+          const py = (Y + 0.5) / k;
+          const held = ringDisc(rings, px, py) / 255;
           if (held >= 1) continue;
+          // What lies beyond the circle, straight out from its centre: the
+          // fade is wider than a square, so the squares beside are not all
+          // it crosses (a torch's circle in small teeth). In sight there
+          // (darkvision): the light is no edge.
+          let beyond = beside;
+          if (beyond < 0)
+            for (const g of rings) {
+              const dx = px - g.x;
+              const dy = py - g.y;
+              const d = Math.hypot(dx, dy);
+              if (g.angle < 360 || d < EPS || Math.abs(d - g.dim) > RING_OUT) continue;
+              const f = (g.dim + RING_OUT) / d;
+              beyond = Math.max(beyond, toneOf(kindAt(g.x + dx * f, g.y + dy * f)));
+            }
+          if (beyond < 0) continue;
           // The veil's colour with it (`PX`): a pixel that was clear holds
           // no colour, and its alpha alone drew it black (the real-Mac
           // review of 2026-11-23: black steps along the torch's circle).
@@ -131,13 +156,13 @@ export function drawMask(ctx: CanvasRenderingContext2D, image: CanvasImageSource
 
 /** A viewer's squares decoded and drawn: the covered bits, and the sight's
  *  in a scene with vision (`vision`), as one picture. Null: not read. */
-export async function viewerImage(cols: number, rows: number, covered: string, sight: string | null, vision: boolean, shapes: readonly EdgeShape[] | null = null, round: { rings: readonly Ring[]; lit: string } | null = null): Promise<{ image: HTMLCanvasElement; covered: Uint8Array } | null> {
+export async function viewerImage(cols: number, rows: number, covered: string, sight: string | null, vision: boolean, shapes: readonly EdgeShape[] | null = null, round: { rings: readonly Ring[]; lit: string | Uint8Array } | null = null): Promise<{ image: HTMLCanvasElement; covered: Uint8Array } | null> {
   const total = cols * rows;
   const cov = covered === "" ? new Uint8Array(total) : await bitsOf(covered, total);
   if (!cov) return null;
   // No vision: covered or clear (T11's squares); with it, explored too.
   const s = vision && sight ? await bitsOf(sight, total) : null;
-  const held = round && round.rings.length > 0 ? await bitsOf(round.lit, total) : null;
+  const held = round && round.rings.length > 0 ? (typeof round.lit === "string" ? await bitsOf(round.lit, total) : round.lit) : null;
   const image = layerImage(cols, rows, vision ? layerOf(cov, s) : cov, vision && s ? { shapes, round: round && held ? { rings: round.rings, lit: held } : undefined } : undefined);
   return image ? { image, covered: cov } : null;
 }

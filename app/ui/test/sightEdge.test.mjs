@@ -306,6 +306,25 @@ describe("a wall met by a light's reach", () => {
   test("the wall is drawn straight up to the light's circle", () => {
     assert.ok(worst([g]) < 0.05, `the wall's line lifted ${worst([g]).toFixed(2)} squares off the wall`);
   });
+  test("no chord is made along the circle: past it the squares off are taken as on, and only by it", () => {
+    const open = edge.reachOpen(cols, rows, on, [g]);
+    let added = 0;
+    for (let r = 0; r < rows; r++)
+      for (let q = 0; q < cols; q++) {
+        const i = r * cols + q;
+        if (on[i]) assert.equal(open[i], 1, "a square on stays on");
+        if (on[i] || !open[i]) continue;
+        added++;
+        const d = Math.hypot(q + 0.5 - g.x, r + 0.5 - g.y) - g.dim;
+        assert.ok(d >= 0 && d <= 2.5, `(${q}, ${r}) taken as on ${d.toFixed(2)} squares past the circle`);
+      }
+    assert.ok(added > 50, `${added} taken as on`);
+    // Every chord clears the circle's squares above the wall: the arc is the ring's alone
+    // (inside the raster: its circle runs past the top, where nothing is drawn).
+    const loops = edge.loopsOf(cols, rows, open).map((l) => edge.chordsOf(cols, rows, open, l, true, [g]));
+    for (const l of loops) for (let i = 0; i < l.length; i += 2) if (l[i + 1] >= 0 && l[i + 1] < wall - 1.5) assert.ok(Math.hypot(l[i] - g.x, l[i + 1] - g.y) >= g.dim - 0.25, `a chord's corner ${(g.dim - Math.hypot(l[i] - g.x, l[i + 1] - g.y)).toFixed(2)} inside the circle`);
+    assert.equal(edge.reachOpen(cols, rows, on, []), on, "no reach: the very squares");
+  });
   test("without the reach the corner was cut (the ramp this test keeps away)", () => {
     assert.ok(worst([]) > 0.5, `no ramp without the reach: ${worst([]).toFixed(2)}`);
   });

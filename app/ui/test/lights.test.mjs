@@ -128,6 +128,17 @@ describe("the game master's glow is clipped by the walls that stop light (lightS
     // A wall far away is not even read.
     assert.equal(sw.near(100, 100, 200, [[900, 900, 950, 950]]).length, 0);
   });
+  test("where the light's circle meets a wall the polygon has its corner, not cut off", () => {
+    // A long wall 32 under a light of 256, its ends far past the circle.
+    const p = sw.lightPolygon(0, 0, 256, [[-600, 32, 600, 32]]);
+    const meets = Math.sqrt(256 * 256 - 32 * 32);
+    for (const side of [-1, 1]) {
+      assert.ok(sw.inside(p, side * (meets - 2), 31), "lit right up to the corner");
+      assert.ok(!sw.inside(p, side * (meets - 2), 33), "not past the wall");
+      assert.ok(!sw.inside(p, side * (meets + 2), 31), "not past the circle");
+    }
+  });
+
   test("a cone starts at the light and holds only its angle", () => {
     const p = sw.lightPolygon(0, 0, 100, [], 90, 0);
     assert.deepEqual(p.slice(0, 2), [0, 0]);

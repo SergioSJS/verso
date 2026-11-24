@@ -267,6 +267,61 @@ function smoothed(p: Float64Array, hard: readonly boolean[] = []): Float64Array 
   return Float64Array.from(cur);
 }
 
+/** How near a light's reach an on square must lie for the reach to bound
+ *  it, and how far past it the squares off are taken as on (in squares). */
+const REACH_AT = 1.5;
+const REACH_PAST = 2.5;
+
+/** The squares that are on, and past a light's reach those off beyond it
+ *  (the real-Mac review of 2026-11-23: a torch's circle cut by chords, a
+ *  notch in its arc and a corner where it met a wall): where the squares
+ *  end because the light does, the edge is the light's circle, drawn from
+ *  its radius, and no chord is made there; a wall's edge keeps its own,
+ *  straight past the circle. The very `on` with no reach. Only the chords
+ *  read it: what is drawn stays the squares that are on. */
+export function reachOpen(cols: number, rows: number, on: Uint8Array, reach: readonly Reach[]): Uint8Array {
+  if (reach.length === 0) return on;
+  const total = cols * rows;
+  // Near: by a light's circle (either side). Past: off, beyond every light.
+  const past = new Uint8Array(total);
+  let front: number[] = [];
+  const inAny = (x: number, y: number): boolean => reach.some((o) => Math.hypot(x - o.x, y - o.y) < o.dim);
+  for (const g of reach) {
+    const far = g.dim + REACH_PAST;
+    for (let r = Math.max(0, Math.floor(g.y - far)); r <= Math.min(rows - 1, Math.ceil(g.y + far)); r++)
+      for (let q = Math.max(0, Math.floor(g.x - far)); q <= Math.min(cols - 1, Math.ceil(g.x + far)); q++) {
+        const i = r * cols + q;
+        const d = Math.hypot(q + 0.5 - g.x, r + 0.5 - g.y) - g.dim;
+        if (Math.abs(d) > REACH_PAST) continue;
+        if (on[i] === 1) {
+          if (Math.abs(d) <= REACH_AT && past[i] === 0) {
+            past[i] = 2;
+            front.push(i);
+          }
+          continue;
+        }
+        if (d >= 0 && past[i] === 0 && !inAny(q + 0.5, r + 0.5)) past[i] = 1;
+      }
+  }
+  const out = on.slice();
+  for (let pass = 0; pass < 3 && front.length > 0; pass++) {
+    const next: number[] = [];
+    for (const i of front) {
+      const q0 = i % cols;
+      const r0 = (i - q0) / cols;
+      for (let r = Math.max(0, r0 - 1); r <= Math.min(rows - 1, r0 + 1); r++)
+        for (let q = Math.max(0, q0 - 1); q <= Math.min(cols - 1, q0 + 1); q++) {
+          const j = r * cols + q;
+          if (past[j] !== 1 || out[j] === 1) continue;
+          out[j] = 1;
+          next.push(j);
+        }
+    }
+    front = next;
+  }
+  return out;
+}
+
 /* ---------------------------------------------------- distances, insides -- */
 
 /** Segments by the square they pass through, to find those near a point. */
@@ -414,7 +469,8 @@ export function straightEdge(pic: { width: number; height: number; data: Uint8Cl
     }
   const stride = cols + 9;
   const near = new Near(stride);
-  const loops = any ? loopsOf(cols, rows, sight).map((l) => chordsOf(cols, rows, sight, l, true, reach)) : [];
+  const open = reachOpen(cols, rows, sight, reach);
+  const loops = any ? loopsOf(cols, rows, open).map((l) => chordsOf(cols, rows, open, l, true, reach)) : [];
   for (const l of loops) {
     const n = l.length / 2;
     for (let i = 0, j = n - 1; i < n; j = i++) near.add(l[2 * j]!, l[2 * j + 1]!, l[2 * i]!, l[2 * i + 1]!, 0);
@@ -541,7 +597,8 @@ export function straightRegion(pic: { width: number; height: number; data: Uint8
   // kept (`chordsOf`'s straight runs on both sides), so a room's corner no
   // longer loses a quarter of its side to the dark, and a light's round
   // reach is drawn round.
-  const loops = loopsOf(cols, rows, on).map((l) => chordsOf(cols, rows, on, l, true, reach));
+  const open = reachOpen(cols, rows, on, reach);
+  const loops = loopsOf(cols, rows, open).map((l) => chordsOf(cols, rows, open, l, true, reach));
   for (const l of loops) {
     const n = l.length / 2;
     for (let i = 0, j = n - 1; i < n; j = i++) near.add(l[2 * j]!, l[2 * j + 1]!, l[2 * i]!, l[2 * i + 1]!, 0);

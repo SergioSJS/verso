@@ -37,14 +37,14 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type CSSProperties, type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type MoreItem } from "./editBar";
 import { bitsOf, fogOf } from "./fog";
-import { servedRound } from "./lightEdge";
+import { heldRound } from "./gmLights";
 import { type CanvasNode, type El, nodeData } from "./model";
 import { type Box, type Scene } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { initials, labelsOf, shownName, tokenNote, tokenOf } from "./token";
 import { BoardIcon } from "./tools";
 import { type BoardHost } from "./types";
-import type { TableSight } from "../bindings";
+import type { DoorPlay, TableSight } from "../bindings";
 import type { FogExtra } from "./useFog";
 import type { GmVeil } from "./fogDraw";
 import { FOGGED } from "./fog";
@@ -192,6 +192,11 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
     host.status(words);
   };
 
+  /** The lights' reach over squares in sight, as a player's glow is served
+   *  hers: his masks are round where hers are (`gmLights.ts`). */
+  const roundOf = (s: VisionScene, r: { cols: number; rows: number; step?: number | null }, bits: Uint8Array): ReturnType<typeof heldRound> =>
+    heldRound(s, scenes, sceneEls(), doors instanceof Map ? (doors as ReadonlyMap<string, DoorPlay>) : new Map<string, DoorPlay>(), { cols: r.cols, rows: r.rows, step: r.step ?? 8 }, bits);
+
   /** The smooth sight of `tokens` in scene `s` (its edge drawn as a line),
    *  and the same in the answer's squares (the mask's straight edge). */
   const sightOf = (s: VisionScene, r: { cols: number; rows: number; step?: number | null }, bits: Uint8Array, tokens: readonly SightToken[]): { line: ShapeSet | null; edge: ReturnType<typeof edgeShapesOf> | null } => {
@@ -274,11 +279,12 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
         .map((t) => ({ id: t.el.id, rect: rectOf(t.el), has: "vision" in t.token.rest, vision: t.token.rest["vision"] }));
       const drawn = r && sq ? sightOf(scene, r, sq, mine) : { line: null, edge: null };
       let got: { image: HTMLCanvasElement } | null = null;
-      if (r && fogOn) got = await viewerImage(r.cols, r.rows, r.covered, r.sight || null, true, drawn.edge);
+      const round = r && sq ? roundOf(scene, r, sq) : null;
+      if (r && fogOn) got = await viewerImage(r.cols, r.rows, r.covered, r.sight || null, true, drawn.edge, round);
       else if (r) {
         const out = new Uint8Array(r.cols * r.rows);
         for (let i = 0; i < out.length; i++) out[i] = sq && sq[i] ? CLEAR : COVERED;
-        const image = layerImage(r.cols, r.rows, out, sq ? { shapes: drawn.edge } : undefined, REACH);
+        const image = layerImage(r.cols, r.rows, out, sq ? { shapes: drawn.edge, round: round ?? undefined } : undefined, REACH);
         got = image ? { image } : null;
       }
       if (gone) return;
@@ -372,10 +378,7 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
           // Round at the lights' reach as the fog's veil is (useFog): the
           // shade cut at the squares' steps showed them black inside the
           // veil's circle (the real-Mac review of 2026-11-23).
-          const served = servedRound(s.scene.rest);
-          const lit = served && got.sight ? await bitsOf(served.lit, got.cols * got.rows) : null;
-          if (gone) return;
-          const round = served && lit ? { rings: served.rings, lit } : undefined;
+          const round = (got.sight && roundOf(s, got, got.sight)) || undefined;
           const image = layerImage(got.cols, got.rows, layerOf(got.covered, got.sight), got.sight ? { shapes: drawn.edge, round } : undefined, SHADE);
           if (image) pics.push({ box: s.box, cols: got.cols, rows: got.rows, step: got.step, image });
           if (drawn.line) shapes.push(drawn.line);

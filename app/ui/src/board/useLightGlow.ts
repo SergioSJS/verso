@@ -24,14 +24,14 @@ import { LastShown, Memo, WallGen, elementsStamp, flickersInView } from "./light
 import { darknessOf, toneOf } from "./lightLook";
 import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, drawLight, glowAlpha, squareColours } from "./lightGlow";
 import { edgePicture, ringsOf } from "./lightEdge";
-import { boardLights, carriedOf, levelOf, scaleOf } from "./lights";
+import { heldLights, segsOf } from "./gmLights";
+import { levelOf, scaleOf } from "./lights";
 import { type Seg, lightPolygon } from "./lightSweep";
 import { type El, nodeData } from "./model";
 import type { Box, Scene } from "./scene";
 import type { ViewNow } from "./sceneDraw";
-import { isToken, tokensOf } from "./token";
+import { isToken } from "./token";
 import { sightBitsOf } from "./vision";
-import { withPlay, wallsOf } from "./walls";
 
 type Src = { id: string; name: string; box: Box; scene: Scene };
 
@@ -63,20 +63,6 @@ const reduced = (): boolean => typeof window !== "undefined" && window.matchMedi
 
 const boxOf = (e: { x: number; y: number; width: number; height: number }): Box => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 const inBox = (b: Box, x: number, y: number): boolean => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
-
-/** The walls of a scene that stop light, on the board, doors as played. */
-function segsOf(s: Src, doors: ReadonlyMap<string, DoorPlay>): Seg[] {
-  const mine = new Map<string, { open: boolean; locked: boolean }>();
-  for (const d of doors.values()) if (d.scene === s.id) mine.set(d.wall, d);
-  const out: Seg[] = [];
-  for (const w of withPlay(wallsOf(s.scene.rest["walls"]), mine).list) {
-    if (w.blocks !== "sight+light" && w.blocks !== "light") continue;
-    if (w.door?.open) continue;
-    const [a, b, c, d] = w.line;
-    out.push([s.box.x + a, s.box.y + b, s.box.x + c, s.box.y + d]);
-  }
-  return out;
-}
 
 export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps): LightGlow_ {
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -143,24 +129,14 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
   const makeLit = (gm: boolean, all: readonly Src[], played: ReadonlyMap<string, DoorPlay>, mine: ((note: string) => boolean) | undefined, els: El[]): LitScene[] => {
     const out: LitScene[] = [];
     if (gm) {
-      const lights = boardLights(all);
-      const carried = tokensOf(els).flatMap(({ el, token }) => {
-        const c = carriedOf(token);
-        if (!c) return [];
-        const cx = el.x + el.width / 2;
-        const cy = el.y + el.height / 2;
-        const home = all.filter((s) => inBox(s.box, cx, cy)).sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height)[0];
-        const v = token.rest["vision"] as Record<string, unknown> | undefined;
-        const facing = typeof v?.["facing"] === "number" && Number.isFinite(v["facing"]) ? v["facing"] : 0;
-        return home ? [{ id: `tk:${el.id}`, scene: home.id, x: cx, y: cy, ...c, facing }] : [];
-      });
+      const lights = heldLights(all, els);
       for (const s of all) {
         const gloom = GLOOM[levelOf(s.scene)];
         const k = scaleOf(s.scene.grid);
         const { segs, key: segKey } = gloom > 0 ? wallsFor(s, played) : { segs: [], key: "" };
         const list: GmLight[] = [];
         if (gloom > 0)
-          for (const l of [...lights.filter((x) => x.scene === s.id), ...carried.filter((x) => x.scene === s.id)]) {
+          for (const l of lights.filter((x) => x.scene === s.id)) {
             const r = Math.max(l.bright, l.dim) * k;
             if (!(r > 0)) continue;
             const key = `${s.id}|${l.x},${l.y},${r},${l.angle},${l.facing}|${segKey}`;

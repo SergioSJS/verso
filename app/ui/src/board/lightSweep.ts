@@ -88,6 +88,21 @@ export function lightPolygon(ox: number, oy: number, r: number, segs: readonly S
       keep(a + EPS);
     }
   }
+  // Where the light's circle meets a wall: the polygon's corner there (the
+  // ray to one side ends on the wall, the next on the circle, and the line
+  // between them cut the corner off).
+  for (const s of walls) {
+    const ex = s[2] - s[0];
+    const ey = s[3] - s[1];
+    const len = ex * ex + ey * ey;
+    if (len < 1e-12) continue;
+    const mx = s[0] - ox;
+    const my = s[1] - oy;
+    const b = mx * ex + my * ey;
+    const disc = b * b - len * (mx * mx + my * my - r * r);
+    if (disc <= 0) continue;
+    for (const t of [(-b - Math.sqrt(disc)) / len, (-b + Math.sqrt(disc)) / len]) if (t > 0 && t < 1) keep(Math.atan2(my + t * ey, mx + t * ex));
+  }
   if (!whole) offs.push(0, width);
   offs.sort((a, b) => a - b);
   const out: number[] = whole ? [] : [ox, oy];
