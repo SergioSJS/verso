@@ -1145,7 +1145,10 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    on a plate under the token at one size on the screen (11 px), on the
    board as in Jogar (`board/tokenPlate.tsx`, on the cards' plane over
    every card, shown from 20 px across, its bar from 34 px or selected,
-   as Jogar's `plateShown`/`barShown`). *One ring*
+   as Jogar's `plateShown`/`barShown`). (*Superseded* by the [Revision
+   of 2026-11-24](#revision-of-2026-11-24-a-token-is-pure-on-the-map): no
+   plate; a token is pure at rest, its name optional and inside it, its
+   bars in its HUD.) *One ring*
    (his shots: a white line, an amber one, a thick dashed one and the
    HUD's round one portrait — "Quem pensou que isso seria uma boa
    ideia?"). The token's own frame is the only ring: an inset line of a
@@ -1392,7 +1395,9 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    was. The strip remains only where the ring does not fit in the pane.
    The board's HUD now keeps clear of its token's own plate as Jogar's
    did (`tokenPanel.tsx` `boardPlate`; c-12x: a note button touched
-   "Esqueleto"). Canaries: `test/tokenHud.test.mjs` (the gate's layout,
+   "Esqueleto"); the plates went on 2026-11-24 (its Revision), and with
+   them the HUD's keeping clear of them: it keeps clear of the other
+   tokens. Canaries: `test/tokenHud.test.mjs` (the gate's layout,
    tokens on every side), e2e `board-hud-neighbours` (no part over
    another, none within 3 px of the plate, board and Jogar at 50 and
    100 %), failed first.
@@ -6408,7 +6413,7 @@ built for another problem, and need not ride on the cards.
   map, a video map, a cut or turned map, and a map the core tiles
   (`isMap`) keep the cards' path. A token keeps its card, unpainted, for a
   screen reader and the tests; the plates (name and bar) stay HTML on the
-  marks' layer for now.
+  marks' layer for now (gone on 2026-11-24: the Revision of that day).
 - **Unchanged.** What a player is served (the tiles of what she may see,
   never the picture of what she may not) and every rule of items 9–11.
 
@@ -6439,3 +6444,74 @@ TODO VTT"). It replaces item 7's "only the game master opens a door" and
 
 Canaries: `tests_table_doors_seen.rs` (in sight, past the light, locked,
 a wall, secret); `e2e/board-player-doors.spec.mjs`.
+
+## Revision of 2026-11-24: a token is pure on the map
+
+Amendment, as decided by the maintainer on 2026-11-24 (his words,
+paraphrased: the name and hit points plate under every token is wrong, it
+ruins the view of the map; the model is Foundry's default, where a token is
+pure and shows its buttons and indicators only when it is acted on). It
+supersedes item 4's plate (*No text on the face*, the name and the bars "on
+a plate under the token at one size on the screen", `board/tokenPlate.tsx`,
+`plateShown`/`barShown`), item 13's HUD that "keeps clear of its token's
+own plate", and the plates' placement off one another (`plateStack.ts`, the
+real-server round of 2026-11-20's F9 and the phone at the table of
+2026-11-22).
+
+- **At rest a token is its own square.** Its picture (or its initials), its
+  ring, the game master's eye-slash badge, its selected square box: nothing
+  of a token's label is drawn outside the square, no name, no bar.
+- **The name is optional and inside.** The game master's switch *Mostrar o
+  nome no token* / *Show the name on the token* in the token's settings,
+  written `verso.token.label: true` — a public key (`canvas_token::
+  PUBLIC_TOKEN_KEYS`, a boolean): it tells only whether the name a viewer
+  already reads is written, never a name she is not served. When on, the
+  name is written inside the token, on a strip along the foot of its box,
+  over a scrim of the theme's paper, cut with an ellipsis to the token's
+  width; its size is 14 % of the token's side on the screen, never under
+  9 px, so it scales with the map; a token under 30 px on the screen
+  writes none (`board/tokenName.ts`). Drawn on the table's canvas with the
+  face (`tokenDraw.ts`); the card, unpainted, lays out the same strip for
+  the held token's copy, a screen reader and the tests.
+- **Acted on, the HUD shows it.** A right click, the token picked, the
+  phone's second tap: the HUD carries the token's **name** — always, the
+  strip on or not (the maintainer's addition of the same day: "important")
+  —, its hit points and its other indicators (the second bar, and the
+  coarse state a player is served of a token whose numbers she does not
+  read), on the pill with its buttons round it. Let go, nothing stays.
+- **Who reads what is unchanged.** The name a viewer reads is the one she
+  was served (`labelsOf`): a face with no name gives her none, on the map
+  or in the HUD; a player reads the numbers only of the tokens she moves;
+  hidden tokens and the *last seen* ghosts as before.
+- **A token keeps its accessible name** (its name, or "token" where the
+  viewer reads none, and the bars she reads), drawn or not.
+- **The server first.** `label` is a new public key: a server built before
+  it cuts it (its allowlist fails closed), so a player of such a server
+  sees no strip until it is redeployed; nothing leaks.
+- **The ghost.** A token last seen keeps its clock at its corner, inside
+  its square; *Visto por último* / *Last seen* is its accessible name and
+  tip, no longer written under it.
+- **Removed.** `board/plateStack.ts` and its test, the plates of
+  `board/tokenPlate.tsx` (its marks layer is `board/tokenMarks.tsx`), the
+  `.board-play-plate*` rules, `PLATE_FROM`/`BAR_FROM`/`plateShown`/
+  `barShown`, and the HUD's keeping clear of plates (`panelPlace.ts`
+  `HudAvoid.own`/`others`; it still keeps clear of the other tokens).
+- *Chosen in the code*, his to change: the name off by default; the strip's
+  share (14 %), floor (9 px) and least token (30 px); the scrim of the
+  theme's paper at 82 %; the second bar and the coarse state in the HUD's
+  pill, on its one row.
+- Still drawn outside a token's square at rest, left for his decision: the
+  game master's flame of a token carrying a light (`tokenFlames.tsx`, at the
+  token's corner, half outside), the target marks along a token's top edge
+  and the dashed ring of a token targeted (`targetMarks.tsx`), a token's
+  auras (`auraLayer.tsx`, by design round it), and the selected box of a
+  token under 16 px on the screen (outside its cell by design).
+
+Canaries: `test/tokenName.test.mjs` (the strip inside the box at 50, 100
+and 200 %, the ellipsis, the key); `e2e/board-token-labels.spec.mjs` (a
+player and the game master, a token on every side, on a computer and a
+phone: nothing of a token outside its square at rest, the name's box inside
+its square at 50, 100 and 200 %, painted on the canvas only when on; the
+HUD's name and hit points only when acted on; a player never reads another
+player's hit points, nor a name she was not served);
+`crates/verso-core/src/canvas_token.rs` (`label` served, a boolean only).
