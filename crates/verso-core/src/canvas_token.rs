@@ -16,6 +16,9 @@
 //! a player is served it — it fails closed:
 //!
 //! - `size` a number, `name` and `image` strings, `bar` a boolean;
+//! - `label` a boolean: whether the name the viewer already reads is
+//!   written inside the token (the maintainer's decision of 2026-11-24,
+//!   ADR 0121's revision of that day) — never a name of its own;
 //! - `state` one of [`STATES`], and only while `bar` is `true`;
 //! - anything else, or a key of the wrong type, left out; a `token` that
 //!   is no object is left out whole.
@@ -34,7 +37,7 @@ use serde_json::{Map, Value, json};
 use crate::canvas::Json;
 
 /// The keys of a node's `verso.token` a player is served.
-pub const PUBLIC_TOKEN_KEYS: [&str; 5] = ["size", "name", "image", "bar", "state"];
+pub const PUBLIC_TOKEN_KEYS: [&str; 6] = ["size", "name", "image", "bar", "state", "label"];
 
 /// The keys of a node's `verso.token` the board writes that **no one but the
 /// game master is served** (ADR 0121 item 1, the T0 rule: every key the
@@ -79,7 +82,7 @@ fn json_ok(token: &Json, key: &str, v: &Json) -> bool {
     match key {
         "size" => matches!(v, Json::Number(_)),
         "name" | "image" => v.as_str().is_some_and(|s| s.chars().count() <= MAX_FACE),
-        "bar" => matches!(v, Json::Bool(_)),
+        "bar" | "label" => matches!(v, Json::Bool(_)),
         crate::token_aura::KEY => crate::token_aura::json_whole(v),
         "state" => {
             v.as_str().is_some_and(|s| STATES.contains(&s))
@@ -147,7 +150,7 @@ fn value_ok(token: &Map<String, Value>, key: &str, v: &Value) -> bool {
     match key {
         "size" => v.is_number(),
         "name" | "image" => v.as_str().is_some_and(|s| s.chars().count() <= MAX_FACE),
-        "bar" => v.is_boolean(),
+        "bar" | "label" => v.is_boolean(),
         "state" => {
             v.as_str().is_some_and(|s| STATES.contains(&s))
                 && token.get("bar") == Some(&Value::Bool(true))
@@ -370,6 +373,40 @@ mod tests {
             let face = face_value(&v["nodes"][0]).unwrap();
             let node = face_node(&v["nodes"][0], &face).to_string();
             assert!(!node.contains("tracker") && !node.contains("zq"), "{node}");
+        }
+    }
+
+    #[test]
+    fn the_name_switch_is_served_as_a_boolean_only() {
+        // `label` (2026-11-24): whether the name is written inside the
+        // token; served to every player, the face's and the note's alike,
+        // and only as a boolean — never a name or anything else in it.
+        let on = TOKEN.replace("\"bar\":false", "\"bar\":false,\"label\":true");
+        let mut v: Value = serde_json::from_str(&on).unwrap();
+        cut_value(&mut v["nodes"][0]);
+        assert_eq!(v["nodes"][0]["verso"]["token"]["label"], true);
+        let mut n = node0(&on);
+        cut(&mut n);
+        assert!(written(&on, n).contains("\"label\":true"));
+        let face = face_value(&serde_json::from_str::<Value>(&on).unwrap()["nodes"][0]).unwrap();
+        assert_eq!(face.get("label"), Some(&Value::Bool(true)));
+        for odd in [
+            "\"label\":\"zqname\"",
+            "\"label\":{\"zq\":1}",
+            "\"label\":7",
+        ] {
+            let t = TOKEN.replace("\"bar\":false", &format!("\"bar\":false,{odd}"));
+            let mut v: Value = serde_json::from_str(&t).unwrap();
+            cut_value(&mut v["nodes"][0]);
+            assert!(
+                v["nodes"][0]["verso"]["token"].get("label").is_none(),
+                "{t}"
+            );
+            let mut n = node0(&t);
+            assert!(needs_cut(&n));
+            cut(&mut n);
+            let shown = written(&t, n);
+            assert!(!shown.contains("label"), "{shown}");
         }
     }
 
