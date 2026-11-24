@@ -61,7 +61,7 @@ const look = (page, scrollX, scrollY, zoom) => page.evaluate(([x, y, z]) => wind
 test("the rail at a table: her drag on the board is judged, the pings reach only what she sees, Trazer todos aqui asks her", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(240_000);
-  const tag = `rail-${info.project.name}`;
+  const tag = `rail-${info.project.name}${info.repeatEachIndex ? `-${info.repeatEachIndex}` : ""}`;
   const opened = [];
   try {
     await gm.context().addInitScript(() => {
