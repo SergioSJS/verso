@@ -353,3 +353,84 @@ describe("The token's HUD never hides a neighbouring token where it can", () => 
     assert.deepEqual(placeHud(t, W, H, GM, [], near(t, [tok(100, 100, 32)])), placeHud(t, W, H, GM));
   });
 });
+// The crowd of 2026-11-24: the pill holds the name and the stepper, wider
+// than the token. Before an overlap is taken the pill slides along its token
+// (still over its span), is made narrow, and where nothing is clear it
+// covers the least of the others.
+describe("The token's HUD pill in a crowd", () => {
+  const box = (left, top, width, height) => ({ left, top, width, height });
+  const area = (r, o) => Math.max(0, Math.min(r.x + r.w, o.left + o.width) - Math.max(r.x, o.left)) * Math.max(0, Math.min(r.y + r.h, o.top + o.height) - Math.max(r.y, o.top));
+  const covered = (r, others) => others.reduce((a, o) => a + area(r, o), 0);
+  const pillOf = (at, s) => ({ x: at.pill.x, y: at.pill.y, w: at.narrow ? s.pill.narrow : s.pill.width, h: s.pill.height });
+  const t = tok(700, 400, 70);
+  const onSpan = (p) => p.x + p.w >= t.left + 12 && p.x <= t.left + t.width - 12;
+
+  test("slid along its token past its middle to a clear spot, rather than over a neighbour", () => {
+    const s = { btn: 32, left: 2, right: 1, pill: { width: 200, height: 32 } };
+    // One across the pill's row above, to the token's middle; one under it all.
+    const others = [box(500, 350, 250, 40), box(400, 480, 800, 60)];
+    const at = placeHud(t, W, H, s, [], { tokens: others });
+    assert.equal(at.mode, "ring");
+    const p = pillOf(at, s);
+    assert.equal(covered(p, others), 0, "clear of the others");
+    assert.ok(onSpan(p), "still over its token's span");
+    assert.equal(overlaps(p, t), false, "not over its token");
+    assert.equal(at.narrow, false);
+  });
+
+  test("made narrow where the whole pill covers a neighbour everywhere and the narrow one fits", () => {
+    const s = { btn: 32, left: 2, right: 1, pill: { width: 200, height: 32, narrow: 90 } };
+    const others = [box(500, 350, 160, 40), box(790, 350, 310, 40), box(400, 480, 800, 60)];
+    const whole = placeHud(t, W, H, { ...s, pill: { width: 200, height: 32 } }, [], { tokens: others });
+    assert.ok(covered(pillOf(whole, s), others) > 0, "the case: the whole pill fits nowhere");
+    const at = placeHud(t, W, H, s, [], { tokens: others });
+    assert.equal(at.narrow, true);
+    const p = pillOf(at, s);
+    assert.equal(covered(p, others), 0);
+    assert.ok(onSpan(p));
+    // The HUD's box holds the narrow pill, not the whole one.
+    assert.ok(at.box.left <= p.x && at.box.left + at.box.width >= p.x + p.w);
+  });
+
+  test("nowhere clear: the spot that covers the least of the others, not the first", () => {
+    const s = { btn: 32, left: 2, right: 1, pill: { width: 200, height: 32 } };
+    const others = [box(560, 340, 200, 50), box(770, 370, 400, 10), box(400, 480, 800, 60)];
+    const first = rects(placeHud(t, W, H, s), s).find((r) => r.name === "pill");
+    const at = placeHud(t, W, H, s, [], { tokens: others });
+    const p = pillOf(at, s);
+    assert.ok(covered(first, others) > 0 && covered(p, others) > 0, "the case: no spot is clear");
+    assert.ok(covered(p, others) < covered(first, others), `${covered(p, others)} < ${covered(first, others)}`);
+    assert.ok(onSpan(p));
+    assert.equal(overlaps(p, t), false);
+  });
+
+  test("never over a bar on the pane's top, in a crowd too", () => {
+    const s = { btn: 32, left: 2, right: 1, pill: { width: 200, height: 32, narrow: 90 } };
+    const bar = box(0, 0, W, 380);
+    const others = [box(500, 470, 230, 40), box(760, 470, 300, 40)];
+    const at = placeHud(t, W, H, s, [bar], { tokens: others });
+    assert.equal(at.mode, "ring");
+    const p = pillOf(at, s);
+    assert.ok(p.y >= bar.top + bar.height, "under the bar");
+    for (const r of rects(at, s)) if (r.name !== "pill") assert.ok(r.y >= bar.top + bar.height, `${r.name} under the bar`);
+  });
+
+  test("at every place and size, a crowd round it: the parts apart, inside the pane, never over its token", () => {
+    const s = { btn: 44, left: 2, right: 1, pill: { width: 190, height: 44, narrow: 100 } };
+    let n = 0;
+    for (let x = 20; x < 360; x += 17) {
+      for (const side of [24, 36, 52]) {
+        const me = tok(x, 420, side);
+        const crowd = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => tok(x + i * side, 420 + j * side, side))).filter((o) => o.left !== x || o.top !== 420);
+        const at = placeHud(me, 390, 844, s, [], { tokens: crowd });
+        if (at.mode !== "ring") continue;
+        n++;
+        const p = pillOf(at, s);
+        assert.equal(overlaps(p, me), false, `pill over its token at ${x}, ${side}`);
+        assert.ok(inside(p, 390, 844), `pill out of the pane at ${x}, ${side}`);
+        for (const r of rects(at, s)) if (r.name !== "pill") assert.equal(r.x < p.x + p.w && r.x + r.w > p.x && r.y < p.y + p.h && r.y + r.h > p.y, false, `pill over ${r.name} at ${x}, ${side}`);
+      }
+    }
+    assert.ok(n > 30, `${n} rings`);
+  });
+});

@@ -29,8 +29,10 @@ export type ScreenBox = { left: number; top: number; width: number; height: numb
 export type Pt2 = { x: number; y: number };
 
 /** What the HUD holds: the button's side (32 px, 44 px for a finger), the
- *  buttons of each column, the pill's size (none without a bar). */
-export type HudSizes = { btn: number; left: number; right: number; pill: { width: number; height: number } | null };
+ *  buttons of each column, the pill's size (none without a bar) and, where
+ *  it can be made narrower (its name cut short, its bars' labels away), its
+ *  `narrow` width: taken in a crowd, where the whole pill covers a neighbour. */
+export type HudSizes = { btn: number; left: number; right: number; pill: { width: number; height: number; narrow?: number } | null };
 
 /** The gap between the token and a button, and between two buttons. */
 export const HUD_GAP = 6;
@@ -47,7 +49,7 @@ export const HUD_MENU = { width: 224, height: 300 } as const;
 export type HudMenu = { left: number; top: number; up: boolean; max: number };
 
 export type HudPlace =
-  | { mode: "ring"; box: ScreenBox; left: Pt2 | null; right: Pt2 | null; pill: Pt2 | null; menu: HudMenu }
+  | { mode: "ring"; box: ScreenBox; left: Pt2 | null; right: Pt2 | null; pill: Pt2 | null; narrow: boolean; menu: HudMenu }
   | { mode: "strip" }
   | { mode: "none" };
 
@@ -57,6 +59,11 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
  *  other tokens it must never lie over where it can be helped (the gate of
  *  2026-11-19: at 50 % its buttons hid the token beside it). */
 export type HudAvoid = { tokens?: readonly ScreenBox[] };
+
+/** The area of `a` lying over `b`. */
+const cover = (a: ScreenBox, b: ScreenBox): number => Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
+/** The step of the pill's slide along its token, in px. */
+const SLIDE = 8;
 
 const meets = (a: ScreenBox, b: ScreenBox, m = 0): boolean => a.left < b.left + b.width + m && a.left + a.width + m > b.left && a.top < b.top + b.height + m && a.top + a.height + m > b.top;
 
@@ -142,6 +149,7 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
   if (left) cols.push({ left: left.x, top: left.y, width: btn, height: colH(s.left) });
   if (right) cols.push({ left: right.x, top: right.y, width: btn, height: colH(s.right) });
   let pill: Pt2 | null = null;
+  let narrow = false;
   if (s.pill) {
     const pw = s.pill.width;
     const ph = s.pill.height;
@@ -149,41 +157,71 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
     const x = clamp(cx - pw / 2, inset, w - inset - pw);
     // Above the token and above every column under the pill's span (a
     // column of two is taller than a small token); else below them all.
-    const spots = (px: number): { above: number | null; below: number | null } => {
-      const under = cols.filter((c) => c.left < px + pw && c.left + c.width > px);
+    const spots = (px: number, cw: number): { above: number | null; below: number | null } => {
+      const under = cols.filter((c) => c.left < px + cw && c.left + c.width > px);
       const upper = Math.min(tok.top, ...under.map((c) => c.top));
       const lower = Math.max(tok.top + tok.height, ...under.map((c) => c.top + c.height));
-      const top = topAt(px, px + pw);
+      const top = topAt(px, px + cw);
       const above = upper - g - ph;
       const below = Math.max(lower + g, top);
       return { above: above >= top ? above : null, below: below + ph <= h - inset ? below : null };
     };
-    const first = spots(x);
+    const first = spots(x, pw);
     const y = first.above ?? first.below;
     if (y === null) return { mode: "strip" };
     pill = { x, y };
-    // Over another token: slid along its token (its middle still under the
-    // pill), above first, then below; else where it was.
-    if (near.length > 0 && hides({ left: x, top: y, width: pw, height: ph })) {
+    // Over another token (the crowd of 2026-11-24: the pill with the name
+    // and the stepper is wide): the clear spot nearest the first, above
+    // then below, slid along its token (still over its span by `m`), the
+    // whole pill first, then the narrow one; where none is clear, the spot
+    // that covers the least of the others — the first on a tie.
+    const coverAt = (b: ScreenBox): number => near.reduce((a, o) => a + cover(b, o), 0);
+    let least = near.length > 0 ? coverAt({ left: x, top: y, width: pw, height: ph }) : 0;
+    if (least > 0) {
       const m = Math.min(tok.width / 2, 12);
-      const xs = [x, ...near.flatMap((o) => [o.left - g - pw, o.left + o.width + g])]
-        .map((v) => clamp(v, inset, w - inset - pw))
-        .filter((v) => v <= cx - m && v + pw >= cx + m)
-        .sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
-      const found = (["above", "below"] as const)
-        .flatMap((side) => xs.map((px) => ({ x: px, y: spots(px)[side] })))
-        .find((c): c is Pt2 => c.y !== null && !hides({ left: c.x, top: c.y, width: pw, height: ph }));
-      // Nowhere clear: where it was, over a neighbour (B3).
-      if (found) pill = found;
+      const widths = s.pill.narrow !== undefined && s.pill.narrow < pw ? [pw, s.pill.narrow] : [pw];
+      let clear: { x: number; y: number; narrow: boolean } | null = null;
+      for (const cw of widths) {
+        const c0 = clamp(cx - cw / 2, inset, w - inset - cw);
+        const lo = Math.max(inset, tok.left + m - cw);
+        const hi = Math.min(w - inset - cw, tok.left + tok.width - m);
+        if (lo > hi) continue;
+        const raw = [c0, ...near.flatMap((o) => [o.left - g - cw, o.left + o.width + g])];
+        for (let v = lo; v <= hi; v += SLIDE) raw.push(v);
+        raw.push(hi);
+        const xs = [...new Set(raw.filter((v) => v >= lo && v <= hi))].sort((a, b) => Math.abs(a - c0) - Math.abs(b - c0));
+        for (const side of ["above", "below"] as const) {
+          for (const px of xs) {
+            const py = spots(px, cw)[side];
+            if (py === null) continue;
+            const c = coverAt({ left: px, top: py, width: cw, height: ph });
+            if (c === 0) {
+              clear = { x: px, y: py, narrow: cw < pw };
+              break;
+            }
+            if (c < least) {
+              least = c;
+              pill = { x: px, y: py };
+              narrow = cw < pw;
+            }
+          }
+          if (clear) break;
+        }
+        if (clear) break;
+      }
+      if (clear) {
+        pill = { x: clear.x, y: clear.y };
+        narrow = clear.narrow;
+      }
     }
   }
   const parts: ScreenBox[] = [...cols];
-  if (pill && s.pill) parts.push({ left: pill.x, top: pill.y, width: s.pill.width, height: s.pill.height });
+  if (pill && s.pill) parts.push({ left: pill.x, top: pill.y, width: narrow && s.pill.narrow !== undefined ? s.pill.narrow : s.pill.width, height: s.pill.height });
   const x0 = Math.min(...parts.map((p) => p.left));
   const y0 = Math.min(...parts.map((p) => p.top));
   const x1 = Math.max(...parts.map((p) => p.left + p.width));
   const y1 = Math.max(...parts.map((p) => p.top + p.height));
-  return { mode: "ring", box: { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }, left, right, pill, menu: right ? placeMenu(right, tok, w, h - Math.max(0, foot), btn, colH(s.right)) : { left: btn + g, top: 0, up: false, max: Math.max(MENU_MIN, h - Math.max(0, foot) - 2 * inset) } };
+  return { mode: "ring", box: { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }, left, right, pill, narrow, menu: right ? placeMenu(right, tok, w, h - Math.max(0, foot), btn, colH(s.right)) : { left: btn + g, top: 0, up: false, max: Math.max(MENU_MIN, h - Math.max(0, foot) - 2 * inset) } };
 }
 
 /** The ⋯ menu beside its button `at`, away from the token where it fits,

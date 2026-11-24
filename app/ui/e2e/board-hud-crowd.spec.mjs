@@ -105,7 +105,33 @@ test.describe("on a phone", () => {
     const own = await bia.boundingBox();
     const parts = await hud.locator(".board-token-hud-btn, [data-hud='pill']").evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, id: e.dataset.testid ?? e.dataset.hud }; }));
     for (const b of parts) expect(meets(b, own), `${b.id} over Bia`).toBe(false);
-    if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/crowd-hud-phone.png` });
+    await page.screenshot({ path: info.outputPath("crowd-hud-phone.png") });
+  });
+
+  // The crowd of 2026-11-24: Bia with a token in every cell round her and
+  // one two cells up. The pill, wider since it holds her name and stepper,
+  // covers the least of them it can: never her, nor the HUD's own buttons.
+  test("in a crowd the pill covers the least of the others it can, never her nor a button", async ({ app, page }, info) => {
+    const ring = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1], [0, -2], [1, -2], [-1, -2]].map(([i, j], k) => tok(`n${k}`, "Mundo/Ana.md", 150 + i * 50, 250 + j * 50, `Ana ${k}`));
+    await openBoard(app, [scene(), BIA, ...ring]);
+    const bia = await tapToken(page, "t1", true);
+    const hud = page.getByTestId("board-token-panel");
+    await expect(hud).toHaveAttribute("data-mode", "ring");
+    await page.waitForTimeout(300);
+    const own = await bia.boundingBox();
+    const pill = await hud.locator('[data-hud="pill"]').boundingBox();
+    expect(meets(pill, own), "the pill over Bia").toBe(false);
+    const parts = await hud.locator(".board-token-hud-btn").evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+    for (const b of parts) expect(meets(b, pill), "the pill over a button").toBe(false);
+    // What it covers of the others, against the pill's first place (centred above her).
+    const others = await Promise.all(ring.map((r) => tokenOf(page, r.id).boundingBox()));
+    const area = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+    const covered = (p) => others.reduce((s, o) => s + area(p, o), 0);
+    const first = { x: own.x + own.width / 2 - pill.width / 2, y: own.y - 6 - pill.height, width: pill.width, height: pill.height };
+    info.annotations.push({ type: "cover", description: `pill ${Math.round(covered(pill))} px² of the others (centred above: ${Math.round(covered(first))}), narrow ${await hud.locator('[data-hud="pill"]').evaluate((e) => e.hasAttribute("data-narrow"))}` });
+    expect(covered(pill)).toBeLessThanOrEqual(covered(first) + 1);
+    await expect(page.getByTestId("board-token-panel-name")).toHaveText("Bia");
+    await page.screenshot({ path: info.outputPath("crowd-hud-phone-ring.png") });
   });
 
   // The merge's loose end (2026-11-20): at a low zoom a token near the

@@ -81,6 +81,7 @@ for (const layout of ["beside", "around"]) {
         expect(h.parts, `${at}: the HUD is drawn`).toBeGreaterThan(0);
         if (layout === "beside") expect(h.over, `${at}: parts of the HUD over a neighbour`).toBe(0);
         expect(h.stacked, `${at}: parts of the HUD over one another`).toBe(0);
+        await page.screenshot({ path: test.info().outputPath(`hud-${layout}-${mode}-${z * 100}.png`) });
       }
     }
   });

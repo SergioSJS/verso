@@ -92,8 +92,28 @@ const finger = (): boolean => {
   return fingerQuery?.matches === true;
 };
 
-/** The pill's size, measured once per drawing of the HUD (never per frame). */
-const pillSize = new WeakMap<HTMLElement, { width: number; height: number }>();
+/** The pill's size, measured once per drawing of the HUD (never per frame),
+ *  and its width made narrow for a crowd (`data-narrow`: the name cut to
+ *  `NARROW_NAME_REM`, the bars' labels away; token.css). */
+const pillSize = new WeakMap<HTMLElement, { width: number; height: number; narrow?: number }>();
+/** The name's room in a narrow pill, in rem (token.css, `[data-narrow]`). */
+const NARROW_NAME_REM = 3.2;
+
+/** The pill's whole and narrow sizes, read with its `data-narrow` off. */
+function measurePill(pill: HTMLElement, btn: number): { width: number; height: number; narrow?: number } {
+  const was = pill.hasAttribute("data-narrow");
+  if (was) pill.removeAttribute("data-narrow");
+  const width = Math.ceil(pill.offsetWidth);
+  const height = Math.ceil(pill.offsetHeight) || btn;
+  const title = pill.querySelector<HTMLElement>(":scope > .board-token-hud-title");
+  const labels = [...pill.querySelectorAll<HTMLElement>(":scope > .board-token-hud-label")];
+  const gap = parseFloat(getComputedStyle(pill).columnGap) || 0;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const titleW = title ? title.offsetWidth : 0;
+  const cut = Math.max(0, titleW - NARROW_NAME_REM * rem) + labels.reduce((a, l) => a + l.offsetWidth + gap, 0);
+  if (was) pill.setAttribute("data-narrow", "");
+  return cut >= 8 ? { width, height, narrow: Math.ceil(width - cut) } : { width, height };
+}
 
 /** The bars that lie on the pane's top, which the HUD keeps clear of: the
  *  table bar where it floats (a player's phone), a tool's bar and its hint,
@@ -165,11 +185,11 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
   const left = root.querySelector<HTMLElement>(':scope > [data-hud="left"]');
   const right = root.querySelector<HTMLElement>(':scope > [data-hud="right"]');
   const pill = root.querySelector<HTMLElement>(':scope > [data-hud="pill"]');
-  let ps: { width: number; height: number } | null = null;
+  let ps: { width: number; height: number; narrow?: number } | null = null;
   if (pill) {
     ps = pillSize.get(pill) ?? null;
     if (!ps) {
-      ps = { width: Math.ceil(pill.offsetWidth), height: Math.ceil(pill.offsetHeight) || btn };
+      ps = measurePill(pill, btn);
       // Not laid out yet (hidden): measured when it is.
       if (ps.width > 0) pillSize.set(pill, ps);
     }
@@ -197,6 +217,7 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
   put(left, at.left);
   put(right, at.right);
   put(pill, at.pill);
+  if (pill && pill.hasAttribute("data-narrow") !== at.narrow) pill.toggleAttribute("data-narrow", at.narrow);
   // The ⋯ menu's place, read by its CSS when it opens.
   root.style.setProperty("--hud-mx", `${Math.round(at.menu.left)}px`);
   root.style.setProperty("--hud-my", at.menu.up ? "auto" : `${Math.round(at.menu.top)}px`);

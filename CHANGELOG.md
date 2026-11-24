@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: in a crowd the token's pill covered the tokens beside it:** the pill over a picked token, wider now that it holds its name and hit points, slides further along its token (above or below) to find a clear spot, is made narrower when only that fits (its name cut short, its bars' labels away), and where nothing is clear it lies where it covers the least of the others. Its name is cut at a shorter width (7 rem instead of 9).
 - **Fixed: on a phone, the board's edge tabs stayed over an open sheet:** the two chevrons at the screen's edges (files and right panel) were drawn above the veil of the table bar's ⋯ sheet and took a touch there; while a sheet is open they are gone, and they come back when it closes.
 - **Fixed: dragging a row between its siblings in alphabetical order did nothing and said nothing:** in the file tree, with the order alphabetical, a row let go beside a sibling (or below the last row) cannot take a place there; now no line is drawn there and a notice says the list is alphabetical and that the A→Z button next to *Files* turns on *Custom order*. A drop into another folder still moves the row, in either order.
 - **Changed: one button for the file list on a wide window:** the status bar's left corner had a second *Show/hide files* button right beside the ribbon's *Files*; where the ribbon is a column of its own (wider than 1100 px) the status bar leaves it out. Up to 1100 px, where the ribbon is inside the closed drawer, the status bar keeps it, and Esc from the drawer puts the focus back on it.
