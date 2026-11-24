@@ -978,7 +978,12 @@ point 13).
    sibling folder's row shows a line above it and lands before it; the
    bottom edge of a closed folder's row, after it; the row's middle
    highlights the folder and drops into it; below the tree's last row, a
-   top-level row goes last — at the top level and inside a folder. Level: H;
+   top-level row goes last — at the top level and inside a folder. In
+   alphabetical order (the A→Z button) a row dragged beside a sibling, or
+   below the last row, shows no line; let go, nothing moves and a toast (and
+   the status bar) says the list is alphabetical and that *Ordem
+   personalizada*, the A→Z button beside *Arquivos*, orders by dragging; on
+   a sibling folder's middle it still moves into it. Level: H;
    E: `tree-folder-order.spec.mjs`.
 7. Rename a note named in an `order:` (F2 on its row): the plan shows the
    folder note's line changed, and only it. Level: H (the core's rewrite: U,

@@ -13,6 +13,8 @@ import { pinItemToFolder, reorderInFolder } from "../organize/order";
 import { dirOf } from "../paths";
 import { readerAttempt } from "../readerNotice";
 import { settings } from "../settings";
+import { showMoveToast } from "../moveToast";
+import { t } from "../strings";
 import { HOLD_MS, STILL_PX } from "../touch";
 import { dropRoll, hideDropCaret, showDropCaret } from "../rollblock/insert";
 import { rowPlace } from "../tree/dropPlace";
@@ -292,6 +294,9 @@ export function hint(target: DropTarget, x: number, y: number, shiftKey = false)
   else if ("board" in target) {
     if (!(drag?.kind === "roll" || drag?.kind === "file") || may(target.board.path, "edit")) target.board.el.classList.add("drop");
   }
+  else if (!shiftKey && dropOnlyAlphabetical(drag, target)) {
+    // Nothing to draw: in alphabetical order the row has no place to take here.
+  }
   else if ("treeItem" in target) {
     if (shiftKey) {
       target.el.classList.add("drop-pin");
@@ -368,6 +373,13 @@ export function drop(d: Drag, target: DropTarget, x: number, y: number, shiftKey
     for (const path of many) drop({ kind: "file", path }, target, x, y, shiftKey);
     return;
   }
+  // In alphabetical order a row let go beside a sibling (or on its own
+  // folder's empty room) has nowhere to go: said, with the way to change it.
+  if (!shiftKey && dropOnlyAlphabetical(d, target)) {
+    ui.status.textContent = t.orderDropAlphabetical;
+    showMoveToast(t.orderDropAlphabetical, null).classList.add("is-wrap");
+    return;
+  }
   if ("treeItem" in target || "folder" in target) {
     const same = dirOf(d.path) === target.folder;
     // Reordering inside a folder asks the folder; moving out of one and into
@@ -413,6 +425,18 @@ export function drop(d: Drag, target: DropTarget, x: number, y: number, shiftKey
  *  tree in custom order. */
 function reorders(d: Drag): boolean {
   return d.kind === "file" && !(d.paths && d.paths.length > 1) && settings.manualOrder;
+}
+/** A row dropped in the folder it is already in, the tree in alphabetical
+ *  order: beside a sibling's row, or, a row of the top level, on the tree's
+ *  room below its last row (custom order puts it last there).
+ *  There no place among the siblings is kept, so the drop changes nothing
+ *  (the maintainer, 2026-11-24: it did nothing and said nothing). A drop
+ *  into another folder, a sibling folder's row included, still moves. */
+export function dropOnlyAlphabetical(d: Drag | null, target: DropTarget): boolean {
+  if (!d || d.kind !== "file" || d.linkOnly || settings.manualOrder || (d.paths && d.paths.length > 1)) return false;
+  if ("treeItem" in target) return target.folder === dirOf(d.path);
+  if ("folder" in target) return target.el === ui.treeRoot && target.folder === "" && dirOf(d.path) === "";
+  return false;
 }
 /** The row of a folder of the tree — the tree itself for the top level. */
 function folderRowOf(folder: string): HTMLElement | null {
