@@ -9,10 +9,14 @@
 // token, never over it, its centre left free to drag it. On its left the
 // game master's Esconder / Mostrar and the sheet (Ficha); on its right ⋯,
 // a small menu with Ajustes, Imagem, Auras, Tamanho − / +, Iniciativa and, last
-// and asked first, Tirar do board; its hit points a small pill above it
-// (− value +), named by its tracker (the one the game master chose in
-// Ajustes, 2026-11-18). In Jogar the game master's ⋯ also holds "Mover
-// livre" (moveFree.ts), its state shown. A player is shown only what she
+// and asked first, Tirar do board; a small pill above it with the token's
+// name (always, whether or not it is written on the token: the maintainer's
+// decision of 2026-11-24, "é importante" — a token is pure at rest, and its
+// name, hit points and other indicators show here, when it is acted on),
+// its hit points (− value +), named by its tracker (the one the game master
+// chose in Ajustes, 2026-11-18), the second bar he chose, and for whoever
+// reads no number of it the coarse state she is served. In Jogar the game
+// master's ⋯ also holds "Mover livre" (moveFree.ts), its state shown. A player is shown only what she
 // may do: her sheet, and her hit points when she edits the note. Everyone's
 // right column ends with Alvo, their target on it (ADR 0124's T). Where the ring does not fit, one slim
 // strip at the pane's foot (panelPlace.ts). Its place follows the view
@@ -24,9 +28,9 @@
 import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
-import { type HudAvoid, type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
+import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
 import { moveFree } from "./moveFree";
-import { MAX_SIZE, MIN_SIZE, type Token, barChoice, ownHp, tokenNote } from "./token";
+import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, ownHp, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
@@ -42,8 +46,12 @@ export type TokenPanelProps = {
   node: CanvasNode;
   token: Token;
   /** The name this window reads (the note's for the game master, the
-   *  public face's for a player who does not see the note). */
+   *  public face's for a player who does not see the note), or a
+   *  placeholder where it reads none: the HUD's accessible name. */
   name: string;
+  /** The name this viewer was served (token.ts `labelsOf`), never the
+   *  placeholder: written in the pill; empty, none. */
+  label: string;
   tick: number;
   /** Who runs the scene: the game master's verbs. */
   master: boolean;
@@ -158,57 +166,6 @@ function footOver(root: HTMLElement, w: number, h: number): number {
   return foot;
 }
 
-/** A plate's size, kept while its words and its class are the same (read
- *  once, not per frame as the view pans). */
-const plateSize = new WeakMap<HTMLElement, { key: string; width: number; height: number }>();
-
-/** The plates the HUD keeps clear of: the selected token's own, and the
- *  other tokens' near it (Jogar's rule on a phone, the real round of
- *  2026-11-18: the pill lay over "Ana"; on the board since Jogar went, ADR
- *  0124 R7), in the pane's pixels as drawn now. */
-function platesAround(root: HTMLElement, tok: ScreenBox): HudAvoid {
-  return { own: boardPlate(root, tok), others: otherPlates(root, tok) };
-}
-
-/** The other tokens' plates within `NEAR` px of the token: on the cards'
- *  plane, and on the marks' layer over the fog, which holds the plates of
- *  the tokens the viewer may see (tokenPlate.tsx `TokenMarks`, F4). */
-const NEAR = 240;
-function otherPlates(root: HTMLElement, tok: ScreenBox): ScreenBox[] {
-  const main = root.closest(".board-main");
-  const pane = (root.offsetParent as HTMLElement | null)?.getBoundingClientRect();
-  if (!main || !pane) return [];
-  const out: ScreenBox[] = [];
-  for (const e of Array.from(main.querySelectorAll<HTMLElement>(".board-cards-plane > .board-token-plate:not(.is-selected):not([data-fit=none])"))) {
-    const r = e.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) continue;
-    const b = { left: r.left - pane.left, top: r.top - pane.top, width: r.width, height: r.height };
-    if (b.left > tok.left + tok.width + NEAR || b.left + b.width < tok.left - NEAR || b.top > tok.top + tok.height + NEAR || b.top + b.height < tok.top - NEAR) continue;
-    out.push(b);
-  }
-  return out;
-}
-
-/** On the board, the selected token's own plate (tokenPlate.tsx), centred
- *  under it, 3 px below (the gate of 2026-11-19 (d): at about 100 % a small
- *  token's note button touched its name plate), or where it was moved to
- *  keep off the tokens round it (plateStack.ts: `--plate-dx`, `--plate-dy`;
- *  none when it found no room). */
-function boardPlate(root: HTMLElement, tok: ScreenBox): ScreenBox | null {
-  const e = root.closest(".board-main")?.querySelector<HTMLElement>(".board-cards-plane > .board-token-plate.is-selected");
-  if (!e || e.dataset["fit"] === "none") return null;
-  const dx = parseFloat(e.style.getPropertyValue("--plate-dx")) || 0;
-  const dy = parseFloat(e.style.getPropertyValue("--plate-dy")) || 0;
-  const key = `${e.className}|${e.dataset["fit"] ?? ""}|${e.textContent ?? ""}`;
-  let size = plateSize.get(e);
-  if (!size || size.key !== key) {
-    size = { key, width: e.offsetWidth, height: e.offsetHeight };
-    plateSize.set(e, size);
-  }
-  if (size.width <= 0) return null;
-  return { left: tok.left + tok.width / 2 - size.width / 2 + dx, top: tok.top + tok.height + 3 + dy, width: size.width, height: size.height };
-}
-
 /** The HUD `root` placed round the token whose box on screen is `tok`, in a
  *  pane `w` × `h`: styles written straight on the elements, no React. */
 export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: number, h: number, tokens: readonly ScreenBox[] = []): void {
@@ -227,7 +184,7 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
     }
   }
   const sizes: HudSizes = { btn, left: left ? left.querySelectorAll(":scope > .board-token-hud-btn").length : 0, right: right ? right.querySelectorAll(":scope > .board-token-hud-btn").length : 0, pill: ps };
-  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h), { ...platesAround(root, tok), tokens }, footOver(root, w, h)) : ({ mode: "none" } as const);
+  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h), { tokens }, footOver(root, w, h)) : ({ mode: "none" } as const);
   if (root.dataset["mode"] !== at.mode) root.dataset["mode"] = at.mode;
   if (at.mode !== "ring") {
     root.style.transform = "";
@@ -262,13 +219,14 @@ const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
 
 type Menu = "closed" | "open" | "ask";
 
-export function TokenPanel({ ts, ps, host, node, token, name, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, free = false, aside, onClose, className, panelRef, place, targetId, onAuras = null }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, fogged, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, free = false, aside, onClose, className, panelRef, place, targetId, onAuras = null }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const ws = whereStrings(host.lang);
   const seen = note !== null && host.exists(note);
   const text = useFileText(host, note ?? "", tick, seen);
   // The tracker the game master chose (absent: the first; none: no bar).
   const choice = barChoice(token).main;
+  const second = barChoice(token).second;
   const sheet = useMemo(() => (typeof text === "string" ? noteBar(text, choice) : null), [text, choice]);
   // A further token's own value is the game master's: anyone else is
   // never served it (the core's allowlist), and sees no number for it.
@@ -290,6 +248,16 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
   // A player sees her hit points only when she edits the note (she moves it).
   const showBar = bar !== null && (master || movable);
   const stepper = showBar && host.tokens !== undefined && (!shared || onOwnHp !== undefined);
+  // The second bar, as the token showed it (tokenCard.tsx): for whoever
+  // reads the numbers, never on a further token (it would be the note's).
+  const bar2 = useMemo(() => (typeof text === "string" && second && !shared && (master || movable) ? noteBar(text, second) : null), [text, second, shared, master, movable]);
+  // Whoever reads no number of it: the coarse state she is served, while
+  // the game master shows it (`bar`), never a number.
+  const state: BarState | null = !showBar && token.bar && token.state ? token.state : null;
+  // The pill's indicators, said (its name where it holds none: the HUD
+  // itself is named for its token).
+  const said = [showBar && bar ? `${hpLabel(bar)}: ${bar.current} / ${bar.max}` : null, bar2 ? `${hpLabel(bar2)}: ${bar2.current} / ${bar2.max}` : null, state ? ts.barState(ts.state[state]) : null].filter(Boolean).join(", ");
+  const pillShown = label.trim() !== "" || (showBar && bar !== null) || bar2 !== null || state !== null;
 
   const [menu, setMenu] = useState<Menu>("closed");
   // "Mover livre": this window's switch, heard while the HUD shows it.
@@ -388,26 +356,54 @@ export function TokenPanel({ ts, ps, host, node, token, name, tick, master, mova
           </span>
         )}
       </div>
-      {showBar && bar && (
-        <div className="board-token-hud-pill" data-hud="pill" role="group" aria-label={`${hpLabel(bar)}: ${bar.current} / ${bar.max}`} title={hpLabel(bar)}>
-          {stepper && (
-            <button type="button" aria-label={ts.barLess(hpLabel(bar))} title={ts.barLess(hpLabel(bar))} onClick={() => void step(-1)} data-testid="board-token-panel-less">
-              <Ico name="minus" />
-            </button>
-          )}
-          <span className="board-token-hud-label" aria-hidden="true" data-testid="board-token-panel-label">
-            {shortLabel(bar)}
-          </span>
-          <span className="board-token-hud-val" data-testid="board-token-panel-value">
-            <span className="vtt-pill-fill" style={{ width: `${Math.round(fill * 100)}%` }} />
-            <span className="vtt-pill-num">
-              {bar.current} / {bar.max}
+      {pillShown && (
+        <div className="board-token-hud-pill" data-hud="pill" role="group" aria-label={said || label} title={showBar && bar ? hpLabel(bar) : said || label}>
+          {label.trim() !== "" && (
+            <span className="board-token-hud-title" data-testid="board-token-panel-name">
+              {label}
             </span>
-          </span>
-          {stepper && (
-            <button type="button" aria-label={ts.barMore(hpLabel(bar))} title={ts.barMore(hpLabel(bar))} onClick={() => void step(1)} data-testid="board-token-panel-more">
-              <Ico name="plus" />
-            </button>
+          )}
+          {showBar && bar && (
+            <>
+              {stepper && (
+                <button type="button" aria-label={ts.barLess(hpLabel(bar))} title={ts.barLess(hpLabel(bar))} onClick={() => void step(-1)} data-testid="board-token-panel-less">
+                  <Ico name="minus" />
+                </button>
+              )}
+              <span className="board-token-hud-label" aria-hidden="true" data-testid="board-token-panel-label">
+                {shortLabel(bar)}
+              </span>
+              <span className="board-token-hud-val" data-testid="board-token-panel-value">
+                <span className="vtt-pill-fill" style={{ width: `${Math.round(fill * 100)}%` }} />
+                <span className="vtt-pill-num">
+                  {bar.current} / {bar.max}
+                </span>
+              </span>
+              {stepper && (
+                <button type="button" aria-label={ts.barMore(hpLabel(bar))} title={ts.barMore(hpLabel(bar))} onClick={() => void step(1)} data-testid="board-token-panel-more">
+                  <Ico name="plus" />
+                </button>
+              )}
+            </>
+          )}
+          {bar2 && (
+            <>
+              <span className="board-token-hud-label" aria-hidden="true">
+                {shortLabel(bar2)}
+              </span>
+              <span className="board-token-hud-val is-second" data-testid="board-token-panel-value2" data-bar={bar2.key}>
+                <span className="vtt-pill-fill" style={{ width: `${Math.round((bar2.max > 0 ? Math.max(0, Math.min(1, bar2.current / bar2.max)) : 0) * 100)}%` }} />
+                <span className="vtt-pill-num">
+                  {bar2.current} / {bar2.max}
+                </span>
+              </span>
+            </>
+          )}
+          {state && (
+            <span className={`board-token-hud-val is-state is-${state}`} data-testid="board-token-panel-state" data-state={state}>
+              <span className="vtt-pill-fill" style={{ width: `${Math.round(STATE_FILL[state] * 100)}%` }} />
+              <span className="vtt-pill-num">{ts.state[state]}</span>
+            </span>
           )}
         </div>
       )}

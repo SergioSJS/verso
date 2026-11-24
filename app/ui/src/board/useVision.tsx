@@ -583,8 +583,10 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
   return { draw, layer, said, extra, viewing: viewing !== null && view !== null, fogMode, restart, again, sees, over: () => outlining.current, veil };
 }
 
-/** A ghost: its frozen face faded, a clock for "last seen", the words in
- *  its name and tip; never picked, moved or given the pointer. */
+/** A ghost: its frozen face faded, a clock for "last seen" at its corner,
+ *  inside its square (a token is pure, 2026-11-24: nothing written under
+ *  it), the words its accessible name and tip; never picked, moved or
+ *  given the pointer. */
 export function GhostMark({ g, host, vs, style }: { g: Placed | Ghost; host: BoardHost; vs: VisionStrings; style?: CSSProperties }): JSX.Element {
   const [broken, setBroken] = useState(false);
   const words = vs.lastSeenOf(g.name || vs.noName);
@@ -596,9 +598,6 @@ export function GhostMark({ g, host, vs, style }: { g: Placed | Ghost; host: Boa
       </span>
       <span className="board-ghost-mark" aria-hidden="true">
         <BoardIcon d={CLOCK} />
-      </span>
-      <span className="board-ghost-word" aria-hidden="true">
-        {vs.lastSeen}
       </span>
     </div>
   );

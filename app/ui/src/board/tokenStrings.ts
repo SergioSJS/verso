@@ -20,6 +20,9 @@ export type TokenStrings = {
   faceHeading: string;
   faceHint: string;
   faceName: string;
+  /** The name written inside the token (2026-11-24), off by default. */
+  labelShown: string;
+  labelHint: string;
   facePicture: string;
   pickPicture: string;
   clearPicture: string;
@@ -73,6 +76,8 @@ const pt: TokenStrings = {
   faceHeading: "O rosto público",
   faceHint: "É tudo o que um jogador que não vê a nota recebe do token. Sem nome nem imagem, esse jogador não vê o token.",
   faceName: "Nome para os jogadores",
+  labelShown: "Mostrar o nome no token",
+  labelHint: "Escrito dentro do token, numa faixa ao pé dele. Desligado, o nome aparece só quando alguém age sobre o token. Cada um lê o nome que pode ler.",
   facePicture: "Imagem para os jogadores",
   pickPicture: "Escolher imagem…",
   clearPicture: "Sem imagem",
@@ -123,6 +128,8 @@ const en: TokenStrings = {
   faceHeading: "The public face",
   faceHint: "All a player who does not see the note is given of the token. With no name and no picture, that player does not see the token.",
   faceName: "Name for the players",
+  labelShown: "Show the name on the token",
+  labelHint: "Written inside the token, on a strip at its foot. Off, the name shows only when someone acts on the token. Each person reads the name they may read.",
   facePicture: "Picture for the players",
   pickPicture: "Choose a picture…",
   clearPicture: "No picture",

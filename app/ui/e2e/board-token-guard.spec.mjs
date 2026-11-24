@@ -125,7 +125,7 @@ async function barAct(page, id) {
 }
 
 test.describe("the gate's fixes on a desktop", () => {
-  test("one docked bar, one row, above the canvas; the token's panel beside its token; names at 50 %", async ({ app, page }, info) => {
+  test("one docked bar, one row, above the canvas; the token's panel beside its token, its name in it at 50 %", async ({ app, page }, info) => {
     test.skip(info.project.name !== "chromium", "measured once");
     await app.open("");
     await openBoard(app);
@@ -146,8 +146,10 @@ test.describe("the gate's fixes on a desktop", () => {
     expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(90);
     expect(panel.r).toBeLessThanOrEqual(canvas.r);
     await expect(page.locator('.board-card-slot[data-card="t1"] .board-token.is-selected')).toBeVisible();
-    // D4: at 50 % (35 px tokens) the name shows.
-    await expect(page.locator('.board-cards-plane > [data-testid="board-token-plate"]', { hasText: /Hero[íi]na/ })).toHaveCount(1);
+    // D4: at 50 % (35 px tokens) the name shows — in the HUD, the token
+    // acted on (a token is pure at rest, 2026-11-24: no plate under it).
+    await expect(page.getByTestId("board-token-panel-name")).toHaveText(/Hero[íi]na/);
+    await expect(page.locator("[data-token-plate], .board-play-plate")).toHaveCount(0);
   });
 });
 

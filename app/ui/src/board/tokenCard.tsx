@@ -4,14 +4,18 @@
 
 // A token drawn on the board (ADR 0121 item 4; step T4): round, its
 // picture (the token's own, then the note's `token-image` property for
-// whoever sees the note, then the initials), its name as this viewer reads
-// it, numbered over what they were served, and its bar — the tracker the
-// game master chose (the note's first by default; none; 2026-11-18) for
-// whoever sees the note, its value as text, and a second, small one when he
-// chose it; the coarse state, as a word, for whoever does not and only
-// while the game master shows it. A token hidden from the players carries,
-// for the game master alone, an eye-slash badge and a dimmed dashed ring
-// (2026-11-18; a player is never served it).
+// whoever sees the note, then the initials). Pure at rest (the maintainer's
+// decision of 2026-11-24): nothing of it outside its square, no plate, no
+// bar; its name written inside it, on a strip at its foot, only while the
+// game master switched it on (`label`, tokenName.ts) and as this viewer
+// reads it, numbered over what they were served. Its name, its bars — the
+// tracker the game master chose (the note's first by default; none;
+// 2026-11-18) for whoever sees the note, a second, small one when he chose
+// it, the coarse state for whoever does not and only while the game master
+// shows it — are in its HUD when it is acted on (tokenPanel.tsx), and in
+// its accessible name. A token hidden from the players carries, for the
+// game master alone, an eye-slash badge (2026-11-18; a player is never
+// served it).
 // A token is never entered (ADR 0121 P0-1): its bar is changed in its
 // panel (tokenPanel.tsx), an ordinary write of the note, refused without
 // Edits on it.
@@ -36,7 +40,7 @@ export function hearBarStates(host: BoardHost, run: ((id: string, state: BarStat
 }
 
 /** What a token shows this viewer (its picture, name, bar and the words
- *  for it), for the board's card and the play view's plate alike. A
+ *  for it), for the board's card and its HUD alike. A
  *  further token of a note (`shared`, token.ts `labelsOf`) shows the note's
  *  tracker at its own value to the game master, and to anyone else only
  *  the coarse state it is served (its own value never is). */
@@ -89,19 +93,20 @@ export function useTokenFace(id: string, node: CanvasNode, host: BoardHost, tick
   return { ts, token, note, bar, bar2, fill2, hidden, picture: shownPicture, setBroken, state, name, barText, said, fill: bar ? (bar.max > 0 ? bar.current / bar.max : 0) : state ? STATE_FILL[state] : null };
 }
 
-function TokenCardOf({ id, node, host, tick, label, players, shared, selected = false }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean; shared?: boolean; /** Selected: a square box round its cell, in the theme's accent (token.css). */ selected?: boolean }): JSX.Element {
-  // The face: the picture, or the initials when there is none, and the
-  // eye-slash badge; the name and the bars are the plate's, under the
-  // token at one size on the screen (tokenPlate.tsx, playTokens.tsx), never
-  // written over the portrait (2026-11-19).
+function TokenCardOf({ id, node, host, tick, label, players, shared, selected = false, named = false }: { id: string; node: CanvasNode; host: BoardHost; tick: number; label: string; players: string | null; active?: boolean; shared?: boolean; /** Selected: a square box round its cell, in the theme's accent (token.css). */ selected?: boolean; /** Its name written inside it, on a strip at its foot (tokenName.ts): the game master's switch on, the token wide enough on the screen, a name served. */ named?: boolean }): JSX.Element {
+  // The face: the picture, or the initials when there is none, the
+  // eye-slash badge, and the name's strip when it is on; the bars are the
+  // HUD's (tokenPanel.tsx), never drawn at rest (2026-11-24).
   const { bar, bar2, hidden, picture: shownPicture, setBroken, state, name, said } = useTokenFace(id, node, host, tick, label, players, shared);
+  // The strip says the name this viewer was served, never the placeholder.
+  const strip = named && label.trim() !== "" ? label : null;
   // On the board, the face is drawn on the table's canvas (tokenDraw.ts):
   // told there, this card left unpainted.
   const faces = useContext(TokenFacesCtx);
   const initialsOf = initials(name || "?");
   useEffect(() => {
-    faces?.set(id, { picture: shownPicture, initials: initialsOf, hidden, selected });
-  }, [faces, id, shownPicture, initialsOf, hidden, selected]);
+    faces?.set(id, { picture: shownPicture, initials: initialsOf, hidden, selected, name: strip });
+  }, [faces, id, shownPicture, initialsOf, hidden, selected, strip]);
   useEffect(() => () => faces?.set(id, null), [faces, id]);
   return (
     <div className={`board-token${isFaceOnly(node) ? " is-face" : ""}${hidden ? " is-hidden" : ""}${bar2 ? " has-bar2" : ""}${selected ? " is-selected" : ""}`} role="img" aria-label={said} title={said} data-testid="board-token" data-token={id} data-state={state ?? undefined} data-bar={bar?.key} data-bar2={bar2?.key}>
@@ -115,6 +120,11 @@ function TokenCardOf({ id, node, host, tick, label, players, shared, selected = 
       {hidden && (
         <span className="board-token-hidden" aria-hidden="true" data-testid="board-token-hidden">
           <Ico name="eyeOff" />
+        </span>
+      )}
+      {strip !== null && (
+        <span className="board-token-name" aria-hidden="true">
+          {strip}
         </span>
       )}
     </div>

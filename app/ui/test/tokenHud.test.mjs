@@ -108,7 +108,7 @@ describe("The token's HUD, placed", () => {
     const phone = { btn: 44, left: 2, right: 1, pill: { width: 130, height: 44 } };
     const none = placeHud(tok(150, 300, 60), 390, 844, phone);
     // A tool bar and its sub-rail of 90 px: the menu's room is 90 px less.
-    const foot = placeHud(tok(150, 300, 60), 390, 844, phone, [], { own: null, others: [] }, 90);
+    const foot = placeHud(tok(150, 300, 60), 390, 844, phone, [], {}, 90);
     assert.equal(foot.mode, "ring");
     const bottom = (at) => (at.menu.up ? at.right.y + 44 - at.menu.top : at.right.y + at.menu.top + at.menu.max);
     assert.ok(bottom(foot) <= 844 - 90 - HUD_INSET + 1, `the menu ends at ${bottom(foot)}`);
@@ -195,8 +195,11 @@ describe("The token's HUD, placed", () => {
   });
 });
 
-describe("The token's HUD clear of the plates (the real round of 2026-11-18 on a phone)", () => {
-  // A phone's sizes: 44 px buttons, a pill of a label, −, value, +.
+// The real round of 2026-11-18 on a phone: the pill lay over the token
+// beside it. A token is pure at rest since 2026-11-24 (no plate under it);
+// the HUD still keeps clear of the tokens round it where it can.
+describe("The token's HUD clear of its neighbours on a phone", () => {
+  // A phone's sizes: 44 px buttons, a pill of the name, a label, −, value, +.
   const PH = { btn: 44, left: 2, right: 1, pill: { width: 165, height: 44 } };
   const PLAYER = { btn: 44, left: 1, right: 0, pill: { width: 165, height: 44 } };
   const W2 = 390;
@@ -204,18 +207,15 @@ describe("The token's HUD clear of the plates (the real round of 2026-11-18 on a
   const box = (left, top, width, height) => ({ left, top, width, height });
   const meets = (r, b) => r.x < b.left + b.width && r.x + r.w > b.left && r.y < b.top + b.height && r.y + r.h > b.top;
 
-  test("the pill slides along its token, off a neighbour's plate (\"Ana\" was cut to \"na\")", () => {
-    // Bia at 177..213; Ana to her upper right, her plate under her.
+  test("the pill slides along its token, off a neighbour to its upper right", () => {
+    // Bia at 177..213; Ana to her upper right.
     const t = tok(177, 375, 36);
     const ana = box(261, 290, 41, 41);
-    const anaPlate = box(262, 334, 36, 16);
-    const own = box(178, 414, 34, 16);
     const plain = placeHud(t, W2, H2, PLAYER);
     const before = rects(plain, PLAYER).find((r) => r.name === "pill");
-    assert.ok(meets(before, anaPlate) || meets(before, ana), "the case of the shot: the centred pill meets Ana");
-    const at = placeHud(t, W2, H2, PLAYER, [], { own, others: [ana, anaPlate] });
+    assert.ok(meets(before, ana), "the case of the shot: the centred pill meets Ana");
+    const at = placeHud(t, W2, H2, PLAYER, [], { tokens: [ana] });
     const p = rects(at, PLAYER).find((r) => r.name === "pill");
-    assert.equal(meets(p, anaPlate), false, "clear of Ana's plate");
     assert.equal(meets(p, ana), false, "clear of Ana");
     // Still over its own token's middle, and not over its token.
     assert.ok(p.x <= 195 && p.x + p.w >= 195);
@@ -223,14 +223,13 @@ describe("The token's HUD clear of the plates (the real round of 2026-11-18 on a
     assert.ok(inside(p, W2, H2));
   });
 
-  test("with no room beside it above, the pill goes below the token and below its own plate", () => {
+  test("with tokens all along above it, the pill goes below the token", () => {
     const t = tok(177, 375, 36);
-    const own = box(160, 414, 70, 30);
     // A wall of other tokens above.
     const others = [box(8, 300, 374, 60)];
-    const at = placeHud(t, W2, H2, PLAYER, [], { own, others });
+    const at = placeHud(t, W2, H2, PLAYER, [], { tokens: others });
     const p = rects(at, PLAYER).find((r) => r.name === "pill");
-    assert.ok(p.y >= own.top + own.height, "under its own plate");
+    assert.ok(p.y >= t.top + t.height, "under its token");
     for (const o of others) assert.equal(meets(p, o), false);
   });
 
@@ -238,23 +237,24 @@ describe("The token's HUD clear of the plates (the real round of 2026-11-18 on a
     const t = tok(177, 375, 36);
     const all = [box(0, 0, 390, 844)];
     const plain = rects(placeHud(t, W2, H2, PLAYER), PLAYER).find((r) => r.name === "pill");
-    const p = rects(placeHud(t, W2, H2, PLAYER, [], { own: null, others: all }), PLAYER).find((r) => r.name === "pill");
+    const p = rects(placeHud(t, W2, H2, PLAYER, [], { tokens: all }), PLAYER).find((r) => r.name === "pill");
     assert.deepEqual(p, plain);
   });
 
-  test("a column clears its own token's plate by a gap (the sheet's button touched \"Goblin 1 / PV atuais\")", () => {
-    // Goblin 1: a small token, a column of two taller than it, a plate wider than it.
+  test("a column over the token on its left goes to the right, a gap from the other column, inside the pane", () => {
+    // Goblin 1 at 200..236, Goblin 2 in the cell to its left.
     const t = tok(200, 640, 36);
-    const own = box(180, 679, 76, 34);
+    const left = tok(156, 640, 36);
     const plain = rects(placeHud(t, W2, H2, PH), PH);
-    const near = (r) => r.x < own.left + own.width + 6 && r.x + r.w + 6 > own.left && r.y < own.top + own.height + 6 && r.y + r.h + 6 > own.top;
-    assert.ok(plain.some((r) => r.name !== "pill" && near(r)), "the case of the shot: a column at the plate");
-    const at = placeHud(t, W2, H2, PH, [], { own, others: [] });
+    assert.ok(plain.some((r) => r.name === "left" && meets(r, left)), "the case: the sheet's column over Goblin 2");
+    const at = placeHud(t, W2, H2, PH, [], { tokens: [left] });
     assert.equal(at.mode, "ring");
-    for (const r of rects(at, PH)) {
-      assert.equal(near(r), false, `${r.name} a gap from the plate`);
+    const rs = rects(at, PH);
+    for (const r of rs) {
+      if (r.name !== "pill") assert.equal(meets(r, left), false, `${r.name} over Goblin 2`);
       assert.equal(overlaps(r, t), false, r.name);
       assert.ok(inside(r, W2, H2), r.name);
+      for (const o of rs) if (o !== r) assert.equal(meets(r, { left: o.x, top: o.y, width: o.w, height: o.h }), false, `${r.name} over ${o.name}`);
     }
   });
 });
@@ -282,7 +282,7 @@ describe("The HUD's words", () => {
 // a neighbour (the maintainer's B3, 2026-11-19: never the strip at the
 // foot for that), and never over each other.
 describe("The token's HUD never hides a neighbouring token where it can", () => {
-  const near = (t, others) => ({ own: null, others: [], tokens: others });
+  const near = (t, others) => ({ tokens: others });
   /** No part of the HUD over another, nor over its own token. */
   const apart = (at, s, t) => {
     const rs = rects(at, s);
@@ -299,31 +299,26 @@ describe("The token's HUD never hides a neighbouring token where it can", () => 
     apart(at, GM, t);
   });
   // The gate of 2026-11-19 (d), c-081-hud50-jogar.png: in Jogar at 50 %,
-  // Bia's plate wider than her pushed her left column out past it, and her
-  // ⋯, over Ana 2 two cells to the right, went to the left at the column's
-  // first place: it lay over the eye and the note.
-  test("its own plate wide and a neighbour two cells right: the ⋯ never over the other column", () => {
+  // Bia's ⋯, over Ana 2 two cells to the right, went to the left at the
+  // column's first place: it lay over the eye and the note.
+  test("a neighbour two cells right: the ⋯ never over the other column", () => {
     const t = tok(700, 400, 32);
-    const own = { left: 662, top: 435, width: 108, height: 38 };
     const ana = tok(764, 400, 32);
     const s = { btn: 32, left: 2, right: 1, pill: { width: 200, height: 32 } };
-    const at = placeHud(t, W, H, s, [], { own, others: [ana, { left: 754, top: 435, width: 52, height: 18 }], tokens: [ana] });
+    const at = placeHud(t, W, H, s, [], { tokens: [ana] });
     assert.equal(at.mode, "ring");
     apart(at, s, t);
-    for (const r of rects(at, s)) assert.equal(overlaps(r, own), false, `${r.name} over its plate`);
   });
   // The merge's loose end (2026-11-20): on a phone at a low zoom, a token
-  // near the left edge — its left column flipped to the right — and its
-  // plate wider than it: both columns were pushed past the plate to the
-  // same place, one over the other.
-  test("on a phone at a low zoom near the left edge, its plate wider than it: the columns apart, inside the pane", () => {
+  // near the left edge — its left column flipped to the right — and a
+  // token under it: the columns were put in one place, one over the other.
+  test("on a phone at a low zoom near the left edge, a token under it: the columns apart, inside the pane", () => {
     const s = { btn: 44, left: 2, right: 1, pill: { width: 120, height: 32 } };
     let rings = 0;
     for (let x = 0; x < 120; x += 3) {
       for (const side of [10, 16, 24, 32]) {
         const t = tok(x, 400, side);
-        const own = { left: x + side / 2 - 60, top: 400 + side + 2, width: 120, height: 20 };
-        const at = placeHud(t, 390, 844, s, [], { own, others: [], tokens: [] });
+        const at = placeHud(t, 390, 844, s, [], { tokens: [tok(x, 400 + side, side)] });
         if (at.mode !== "ring") continue;
         rings++;
         apart(at, s, t);
@@ -332,11 +327,10 @@ describe("The token's HUD never hides a neighbouring token where it can", () => 
     }
     assert.ok(rings > 100, `${rings} rings`);
   });
-  test("its own plate wide, nothing near: the columns beside it, apart", () => {
+  test("a wide pill, nothing near: the columns beside it, apart", () => {
     const t = tok(700, 400, 32);
-    const own = { left: 662, top: 435, width: 108, height: 38 };
     const s = { btn: 32, left: 2, right: 1, pill: { width: 200, height: 32 } };
-    const at = placeHud(t, W, H, s, [], { own, others: [], tokens: [] });
+    const at = placeHud(t, W, H, s, [], { tokens: [] });
     apart(at, s, t);
   });
   test("one beside it on the right: that column goes to the left, the ring kept", () => {

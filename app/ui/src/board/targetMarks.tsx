@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Targets on the board (ADR 0124's T, built 2026-11-21): the marks drawn on
-// the tokens the viewer may see (`tokenPlate.tsx TokenMarks`), a small ring
+// the tokens the viewer may see (`tokenMarks.tsx TokenMarks`), a small ring
 // per person in that person's colour along the token's top edge — mine
 // first, and a dashed ring round a token I target — each named for a
 // screen reader ("Alvo de Ana: Goblin 2"); the token's HUD button

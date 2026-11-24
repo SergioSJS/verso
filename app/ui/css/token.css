@@ -1,9 +1,11 @@
 /* ---------- Tokens on the board (ADR 0121 step T4) ----------
    A token is drawn inside its card's slot, clipped round (`cards.tsx`): its
    picture, or its initials when it has none, and the eye-slash badge when
-   hidden. Its name and bar are on its plate under it (`tokenPlate.tsx`);
-   the bar's value is text (a number, or the state's word), never colour
-   alone. */
+   hidden. Pure at rest (the maintainer's decision of 2026-11-24): nothing of
+   it outside its square; its name, when the game master switched it on, on
+   a strip at its foot inside it (`.board-token-name`, tokenName.ts); its
+   bars in its HUD (tokenPanel.tsx), their value text (a number, or the
+   state's word), never colour alone. */
 /* The face is laid out at one size (96 px) and scaled to the token with a
    transform (tokenFaceBox.tsx): the name, the bar's floor and the badge keep
    their proportions on a fine grid, and the web view's smallest font never
@@ -46,27 +48,20 @@
 .board-token.is-selected::before { content: ""; position: absolute; left: calc(-1 * var(--box-o) / var(--ring-k)); top: calc(-1 * var(--box-o) / var(--ring-k)); width: calc(100% * var(--ring-k) + 2 * var(--box-o)); height: calc(100% * var(--ring-k) + 2 * var(--box-o)); transform: scale(calc(1 / var(--ring-k))); transform-origin: 0 0; z-index: 3; pointer-events: none; box-shadow: var(--box-ink); }
 .board-token-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .board-token-initials { font-weight: 700; font-size: 34cqmin; letter-spacing: .02em; color: var(--ink-2); user-select: none; }
-/* The name and the bars are the plate's, under the token (tokenPlate.tsx on
-   the board, playTokens.tsx in Jogar), at one size on the screen; nothing is
-   written over the portrait (the maintainer's shot of 2026-11-19). */
-.board-token-plate { pointer-events: none; z-index: 2; }
+/* The name, when shown: inside the token, on a strip along the foot of its
+   box over a scrim of the theme's paper, cut with an ellipsis to its width;
+   14 % of its side, never under 9 px on the screen (`--ring-k`, the face's
+   pixel on the screen), as the table's canvas paints it (tokenDraw.ts,
+   tokenName.ts). On the board the card is unpainted (below): this box is
+   what a held token's copy shows, and what the tests measure. */
+.board-token-name { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; width: fit-content; margin-inline: auto; box-sizing: border-box; max-width: 100%; height: 1.3em; padding: 0 .4em; border-radius: min(.65em, calc(4px / var(--ring-k))); background: color-mix(in oklch, var(--paper) 82%, transparent); color: var(--ink); font: 600 max(14cqmin, calc(9px / var(--ring-k)))/1.3 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 /* The marks of the tokens the viewer may see, over the scene's canvas (the
-   fog's veil, the shade outside a token's sight): their plates and the
-   selected ones' square boxes (tokenPlate.tsx `TokenMarks`), the box drawn
+   fog's veil, the shade outside a token's sight): the selected ones' square
+   boxes and who targets them (tokenMarks.tsx `TokenMarks`), the box drawn
    there and not on the card. */
 .board-cards.board-token-marks { z-index: 3; }
-/* A plate kept off the tokens, the other plates and the pins moves (plateStack.ts:
-   F9, and the phone at the table of 2026-11-22); short of room it shows its
-   name alone, or nothing. */
-.board-token-marks .board-token-plate { margin-left: var(--plate-dx, 0px); margin-top: var(--plate-dy, 0px); }
-.board-token-marks .board-token-plate[data-fit="name"] > .board-play-plate-bar { display: none; }
-.board-token-marks .board-token-plate[data-fit="none"] { visibility: hidden; }
 .board-card-slot[data-marked] .board-token.is-selected::before { content: none; }
 .board-token-box { position: absolute; box-sizing: border-box; pointer-events: none; box-shadow: inset 0 0 0 2.5px var(--seal), 0 0 0 1px var(--paper); }
-.board-play-plate .board-play-plate-bar { height: 14px; width: max-content; max-width: 12rem; }
-:is(.board-play-plates, .board-cards-plane) > .board-play-plate { max-width: 12rem; }
-.board-play-plate .board-play-plate-bar.is-second { height: 12px; }
-.board-play-plate .board-play-plate-value { font-size: 11px; }
 /* Hidden from the players (the game master's eye only): the eye-slash badge alone, a shape and not a colour (2026-11-19). */
 .board-token-hidden { position: absolute; top: 6%; left: 50%; z-index: 1; transform: translateX(-50%); display: grid; place-items: center; width: 28cqmin; height: 28cqmin; min-width: 12px; min-height: 12px; border-radius: 50%; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 1.5px var(--paper); }
 .board-token-hidden .vtt-ico { width: 72%; height: 72%; }
@@ -146,6 +141,13 @@
 .board-token-hud-pill button:focus-visible { outline: 2px solid var(--seal); outline-offset: 0; }
 .board-token-hud-val { position: relative; display: grid; place-items: center; min-width: 3.6rem; height: calc(var(--hud) - 10px); padding: 0 .45rem; border-radius: 999px; overflow: hidden; background: color-mix(in oklch, var(--ink) 12%, transparent); }
 .board-token-hud-val .vtt-pill-num { font-size: .8rem; }
+/* The token's name in its pill (2026-11-24): always, the strip on the token or not. */
+.board-token-hud-title { max-width: 9rem; padding: 0 .35rem 0 .45rem; overflow: hidden; text-overflow: ellipsis; font: 650 .84rem var(--ui); color: var(--ink); }
+/* The second bar, and the coarse state of a token whose numbers the viewer does not read. */
+.board-token-hud-val.is-second { min-width: 3rem; }
+.board-token-hud-val.is-second .vtt-pill-fill { background: oklch(62% 0.13 250 / .55); }
+.board-token-hud-val.is-state.is-hurt .vtt-pill-fill { background: oklch(72% 0.14 85 / .6); }
+.board-token-hud-val.is-state.is-badly .vtt-pill-fill { background: oklch(60% 0.17 35 / .6); }
 .board-token-hud-close { display: none !important; }
 /* The bar's tracker named in its pill (2026-11-18), and "Mover livre"'s state in the ⋯. */
 .board-token-hud-label { max-width: 6rem; padding: 0 .1rem 0 .3rem; overflow: hidden; text-overflow: ellipsis; font: 650 .74rem var(--ui); color: var(--ink-2); }

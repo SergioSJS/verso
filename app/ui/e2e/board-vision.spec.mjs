@@ -130,7 +130,12 @@ for (const size of [null, { width: 390, height: 844 }]) {
       const ghost = page.getByTestId("board-ghost");
       await expect(ghost).toHaveCount(1);
       await expect(ghost).toHaveAccessibleName(/Visto por último: Orc|Last seen: Orc/);
-      await expect(ghost).toContainText(/Visto por último|Last seen/);
+      await expect(ghost).toHaveAttribute("title", /Visto por último: Orc|Last seen: Orc/);
+      // Nothing written under it (a token is pure, 2026-11-24): its words are
+      // its name and tip; its clock lies inside its square.
+      await expect(ghost).not.toContainText(/Visto por último|Last seen/);
+      const [gb, cb] = [await ghost.boundingBox(), await ghost.locator(".board-ghost-mark").boundingBox()];
+      expect(cb.x >= gb.x - 0.5 && cb.y >= gb.y - 0.5 && cb.x + cb.width <= gb.x + gb.width + 0.5 && cb.y + cb.height <= gb.y + gb.height + 0.5, `the clock ${JSON.stringify(cb)} inside the ghost ${JSON.stringify(gb)}`).toBe(true);
       // Not picked nor moved: the pointer passes through it.
       expect(await ghost.evaluate((e) => getComputedStyle(e).pointerEvents)).toBe("none");
       // Covered solid, in sight clear, explored one plain half tint: no

@@ -117,6 +117,10 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
             <span>{ts.faceName}</span>
             <input id="token-name" type="text" maxLength={200} value={t.name ?? ""} onChange={(e) => setT((w) => ({ ...w, name: e.target.value }))} data-testid="board-token-name" />
           </label>
+          <label className="board-scene-check">
+            <input type="checkbox" checked={t.label === true} onChange={(e) => setT((w) => ({ ...w, label: e.target.checked }))} aria-describedby="token-label-hint" data-testid="board-token-label" /> {ts.labelShown}
+          </label>
+          <small id="token-label-hint">{ts.labelHint}</small>
           <div className="board-scene-field">
             <span>{ts.facePicture}</span>
             <output className="board-token-image" data-testid="board-token-image">

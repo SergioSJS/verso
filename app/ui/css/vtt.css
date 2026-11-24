@@ -3,7 +3,7 @@
    and a short word, the sizes of the app's toolbars; an icon alone only where
    space forces it, its words then the tooltip and the name. A stepper is one
    pill (− value +). A destructive verb is apart, last and red. Play's layers
-   are fixed (playView.tsx): map, grid, fog, tokens, walls, plates, bars. */
+   are fixed (playView.tsx): map, grid, fog, tokens, walls. */
 .vtt-btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 2rem; min-width: 2rem; padding: .2rem .6rem; border-radius: 8px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); font: 500 .8rem/1.1 var(--ui); white-space: nowrap; cursor: pointer; }
 .vtt-btn.is-compact { padding: 0; width: 2rem; }
 .vtt-btn:hover:not(:disabled) { color: var(--ink); background: var(--paper-3, var(--paper-2)); }
@@ -41,20 +41,6 @@
   .vtt-menu-item { min-height: 2.75rem; }
 }
 
-/* A token's name plate on the board (tokenPlate.tsx): drawn at one size on the screen. */
-.board-play-plates { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.board-play-plate { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 9rem; }
-.board-play-plate-name { max-width: 9rem; padding: 1px 6px; border-radius: 6px; background: color-mix(in oklch, var(--paper) 80%, transparent); color: var(--ink); font: 600 11px/1.3 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 3px oklch(0% 0 0 / .35); }
-.board-play-plate-name em { font-style: normal; font-weight: 500; color: var(--ink-3); }
-.board-play-plate.is-selected .board-play-plate-name { background: var(--seal); color: var(--seal-ink); }
-.board-play-plate.is-selected .board-play-plate-name em { color: var(--seal-ink); }
-.board-play-plate-bar { position: relative; min-width: 3.6rem; max-width: 9rem; height: 11px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: color-mix(in oklch, var(--ink) 35%, transparent); overflow: hidden; display: grid; place-items: center; }
-.board-play-plate-bar.is-second { height: 9px; }
-.board-play-plate-bar.is-second .board-play-plate-fill { background: oklch(62% 0.13 250); }
-.board-play-plate-fill { position: absolute; left: 0; top: 0; bottom: 0; background: oklch(62% 0.15 150); }
-.board-play-plate-bar.is-hurt .board-play-plate-fill { background: oklch(72% 0.14 85); }
-.board-play-plate-bar.is-badly .board-play-plate-fill { background: oklch(60% 0.17 35); }
-.board-play-plate-value { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 8px/1 var(--ui); color: #fff; text-shadow: 0 0 2px #000; }
 .board-play-acts { display: inline-flex; align-items: center; gap: .3rem; flex-wrap: nowrap; }
 /* A board's dialog (the token's, its maker's, the export) lies over the
    mode rail and its phone bar (62, rail.css), Excalidraw's phone toolbar

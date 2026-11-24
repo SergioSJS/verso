@@ -87,13 +87,12 @@ for (const layout of ["beside", "around"]) {
 }
 
 // The gate of 2026-11-19 (d), c-081-hud50-jogar.png: the Cripta at 50 %,
-// Bia selected, Ana 2 two cells to her right. In Jogar Bia's plate, wider
-// than her, pushed her eye and note out past it, and her ⋯, over Ana 2,
-// went to the left at their first place, over them. And at about 100 %
-// (c-12x-missized-board.png) a small token's note button touched its name
-// plate on the board: a few pixels between them. Jogar's case is Tokens
-// mode's now (ADR 0124 R7).
-test("Bia at 50 % with Ana 2 two cells right: no button over another, in Desenho and in Tokens mode; none touching her plate", async ({ app, page }) => {
+// Bia selected, Ana 2 two cells to her right. In Jogar her ⋯, over Ana 2,
+// went to the left at the first place of her eye and note, over them.
+// Jogar's case is Tokens mode's now (ADR 0124 R7). A token is pure at rest
+// since 2026-11-24 (no plate under it): her HUD carries her name, and no
+// part of it lies over her.
+test("Bia at 50 % with Ana 2 two cells right: no button over another, in Desenho and in Tokens mode; none over her, her name in the pill", async ({ app, page }) => {
   await app.open("");
   const nodes = [{ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: G * 24, height: G * 18, verso: { scene: { version: 1, grid: GRID } } }, tok("bia", "Bia", 10, 8), tok("ana", "Ana 2", 12, 8)];
   for (const n of ["Bia", "Ana 2"]) await app.writeOutside(`${n}.md`, NOTE(n));
@@ -102,27 +101,28 @@ test("Bia at 50 % with Ana 2 two cells right: no button over another, in Desenho
   await app.quickOpen("Cripta");
   await app.boardReady();
   await app.settledView();
-  /** The HUD's buttons apart, and a few px from the selected token's plate. */
-  const apart = (plateSel) =>
-    page.evaluate((plateSel) => {
+  /** The HUD's buttons apart, and none over the selected token's square. */
+  const apart = (tokSel) =>
+    page.evaluate((tokSel) => {
       const parts = [...document.querySelectorAll(".board-token-hud .board-token-hud-btn, .board-token-hud [data-hud='pill']")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       const meets = (a, b, m = 0) => a.left < b.right + m - 0.5 && a.right + m > b.left + 0.5 && a.top < b.bottom + m - 0.5 && a.bottom + m > b.top + 0.5;
-      const plate = document.querySelector(plateSel)?.getBoundingClientRect() ?? null;
+      const own = document.querySelector(tokSel)?.getBoundingClientRect() ?? null;
       return {
         parts: parts.length,
         stacked: parts.filter((p, i) => parts.some((q, j) => j !== i && meets(p, q))).length,
-        touching: plate ? parts.filter((p) => meets(p, plate, 3)).length : -1,
+        over: own ? parts.filter((p) => meets(p, own)).length : -1,
       };
-    }, plateSel);
+    }, tokSel);
   for (const mode of ["draw", "tokens"]) {
     for (const z of [0.5, 1]) {
       await hudAt(app, page, mode, z);
       await page.waitForTimeout(600);
-      const h = await apart('.board-cards-plane > .board-token-plate[data-token-plate="bia"]');
+      const h = await apart('.board-cards-plane > .board-card-slot[data-card="bia"]');
       const at = `${MODES[mode]} at ${z * 100} %`;
       expect(h.parts, at).toBeGreaterThan(0);
       expect(h.stacked, `${at}: buttons over one another`).toBe(0);
-      expect(h.touching, `${at}: buttons within 3 px of her plate`).toBe(0);
+      expect(h.over, `${at}: a part of the HUD over her`).toBe(0);
+      await expect(page.getByTestId("board-token-panel-name"), at).toHaveText("Bia");
     }
   }
 });

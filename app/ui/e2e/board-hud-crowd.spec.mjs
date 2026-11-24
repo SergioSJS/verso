@@ -5,11 +5,10 @@
 // The board's Tokens mode on a phone with tokens close together (ADR 0121
 // items 4 and 13; the real round of 2026-11-18 on a phone, then in Jogar,
 // which ADR 0124 R7 replaced by Tokens mode; was board-play-crowd.spec.mjs):
-// - the selected token's HP pill lay over a neighbour's name plate ("Ana"
-//   read "na"): it slides along its token, else goes below, clear of the
-//   other tokens and their plates (panelPlace.ts);
-// - the HUD's Ficha button touched its own token's plate ("Goblin 1 / PV
-//   atuais"): a column keeps a gap from it;
+// - the selected token's HP pill lay over a neighbour ("Ana" read "na"):
+//   it slides along its token, else goes below, clear of the other tokens
+//   (panelPlace.ts); since 2026-11-24 a token is pure at rest (no plate
+//   under it) and the pill carries its name, its bar beside;
 // - the game master's "Vendo como" bar said "Nenhum fantasma · Ver tudo" and
 //   not whose view it was; since 2026-11-19 there is no bar at all ("por que
 //   tem tudo isso escrito?"): a screen reader is told the token's name.
@@ -23,7 +22,7 @@ const PATH = "Mundo/Cena.canvas";
 const GRID = { type: "square", size: 50, origin: [0, 0], unit: "ft", distance: 5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
 const scene = (extra = {}) => ({ id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 400, height: 400, verso: { scene: { version: 1, grid: GRID, ...extra } } });
 const tok = (id, file, x, y, name) => ({ id, type: "file", file, x, y, width: 50, height: 50, verso: { token: { size: 1, name } } });
-// Bia selected; Ana two cells up and one right: the pill above Bia met Ana's plate.
+// Bia selected; Ana two cells up and one right: the pill above Bia met Ana.
 const BIA = tok("t1", "Mundo/Bia.md", 150, 250, "Bia");
 const ANA = tok("t2", "Mundo/Ana.md", 200, 150, "Ana");
 // The game master reads a token by its note's name: a long one.
@@ -67,7 +66,6 @@ async function openBoard(app, nodes) {
 }
 
 const tokenOf = (page, id) => page.locator(`[data-testid="board-token"][data-token="${id}"]`);
-const plateOf = (page, id) => page.locator(`.board-cards-plane > [data-testid="board-token-plate"][data-token-plate="${id}"]`);
 
 /** A finger's tap on a token (it selects it); `hud`: a second tap, after a
  *  double tap's time, opens its buttons. */
@@ -88,31 +86,31 @@ const meets = (a, b, gap = 0) => a.x < b.x + b.width + gap && a.x + a.width + ga
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the HP pill clears a neighbour's token and plate, and the HUD's buttons keep a gap from its own plate", async ({ app, page }, info) => {
+  test("the pill, her name and her HP, clears a neighbour's token, and no part of the HUD lies over her", async ({ app, page }, info) => {
     await openBoard(app, [scene(), BIA, ANA]);
     const bia = await tapToken(page, "t1", true);
     const hud = page.getByTestId("board-token-panel");
     await expect(hud).toBeVisible();
     await expect(page.getByTestId("board-token-panel-value")).toHaveText("21 / 21");
+    await expect(page.getByTestId("board-token-panel-name")).toHaveText("Bia");
     await expect(hud).toHaveAttribute("data-mode", "ring");
     await page.waitForTimeout(300);
     await hudRound(page, bia, ".board-canvas");
     const pill = await hud.locator('[data-hud="pill"]').boundingBox();
     const ana = await tokenOf(page, "t2").boundingBox();
-    const anaPlate = await plateOf(page, "t2").boundingBox();
-    expect(anaPlate, "Ana's plate is drawn").not.toBeNull();
-    expect(meets(pill, anaPlate), `pill ${JSON.stringify(pill)} over Ana's plate ${JSON.stringify(anaPlate)}`).toBe(false);
-    expect(meets(pill, ana), "pill over Ana").toBe(false);
-    // Its own plate: every button a gap (4 px) from it.
-    const own = await plateOf(page, "t1").boundingBox();
-    const btns = await hud.locator(".board-token-hud-btn").evaluateAll((es) => es.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, id: e.dataset.testid }; }));
-    for (const b of btns) expect(meets(b, own, 4), `${b.id} touches its own plate`).toBe(false);
+    expect(meets(pill, ana), `pill ${JSON.stringify(pill)} over Ana ${JSON.stringify(ana)}`).toBe(false);
+    // Nothing of Ana's at rest outside her square: no plate, no name.
+    await expect(page.locator(".board-token-marks .board-cards-plane > *:not([data-token-box])")).toHaveCount(0);
+    // No part of the HUD over Bia herself.
+    const own = await bia.boundingBox();
+    const parts = await hud.locator(".board-token-hud-btn, [data-hud='pill']").evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, id: e.dataset.testid ?? e.dataset.hud }; }));
+    for (const b of parts) expect(meets(b, own), `${b.id} over Bia`).toBe(false);
     if (process.env.SHOTS && info.project.name === "chromium") await page.screenshot({ path: `${process.env.SHOTS}/crowd-hud-phone.png` });
   });
 
   // The merge's loose end (2026-11-20): at a low zoom a token near the
-  // pane's left edge, its plate wider than it, had its two columns pushed
-  // to one place, one over the other.
+  // pane's left edge had its two columns pushed to one place, one over the
+  // other.
   test("at a low zoom near the left edge: the HUD's buttons apart, none over another, inside the window", async ({ app, page }) => {
     await openBoard(app, [scene(), LONG]);
     // About 35 % with the token near the left edge (34 px: the side panel's

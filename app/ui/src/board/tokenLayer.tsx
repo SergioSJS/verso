@@ -262,6 +262,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         node={node}
         token={token}
         name={name}
+        // The name this viewer was served, never the placeholder (2026-11-24).
+        label={labels.own.get(id) ?? ""}
         tick={tick}
         master={master}
         movable={master || (note !== null && (host.tokens?.movable?.(note) ?? false))}

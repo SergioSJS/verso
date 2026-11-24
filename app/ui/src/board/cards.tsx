@@ -11,7 +11,7 @@ import { DataBody, DataControls, useDiagramAvailable, useFileText } from "./data
 import { isHidden } from "./hidden";
 import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, nodeData, nodeName, type Outline } from "./model";
 import { PageCard } from "./page";
-import { isToken, labelsOf } from "./token";
+import { isToken, labelsOf, tokenOf } from "./token";
 import { TokenCard } from "./tokenCard";
 import { type BoardStrings } from "./strings";
 import { BoardIcon, ICO, OpenIcon, SwapIcon } from "./tools";
@@ -25,7 +25,8 @@ import { PictureView } from "./pictureView";
 import { type TokenFaces, TokenFacesCtx } from "./tokenDraw";
 import { faceSide, faceStyle } from "./tokenFaceBox";
 import { hearHeld, heldTokens } from "./tokenSelection";
-import { BoardPlates, mayLift, TokenMarks } from "./tokenPlate";
+import { mayLift, TokenMarks } from "./tokenMarks";
+import { NAME_FROM } from "./tokenName";
 import { TokenAuras, before } from "./auraLayer";
 import { type Sees } from "./seeingAs";
 import { isVideoFile } from "./videoMap";
@@ -664,7 +665,7 @@ export function CardLayer({
   /** The map cards that canvas draws: their slot keeps only what is drawn over them. */
   canvasMaps?: ReadonlySet<string> | undefined;
   /** The game master's token view, when shown: only the tokens it sees
-   *  have their marks over the fog (tokenPlate.tsx `TokenMarks`). */
+   *  have their marks over the fog (tokenMarks.tsx `TokenMarks`). */
   sees?: Sees | null | undefined;
   /** The elements selected on the board: a selected token's own ring is
    *  its selection's (token.css), with no ring drawn round it. */
@@ -700,8 +701,8 @@ export function CardLayer({
   // A window that does not run the table draws nothing hidden from the
   // players, whatever it holds (Jogar's filter, kept on the board when Jogar
   // went, ADR 0124 R7): the server never serves one (its projection), and
-  // were one ever to arrive, no card, token, name or plate of it reaches
-  // the page.
+  // were one ever to arrive, no card, token or name of it reaches the
+  // page.
   const cards = useMemo(() => (host.tokens && !master ? given.filter((e) => !isHidden(e)) : given), [given, master, host.tokens]);
   // Tokens are named per viewer, over what this window was served.
   const labels = useMemo(() => labelsOf(cards), [cards]);
@@ -788,8 +789,8 @@ export function CardLayer({
   });
   // The tokens over every other card, whatever the board's order: a token
   // teleported into another scene kept its place in the order, under that
-  // scene's map, which covered its portrait and left only its plate (the
-  // real-Mac review of 2026-11-20, M1). The others keep the board's order.
+  // scene's map, which covered its portrait (the real-Mac review of
+  // 2026-11-20, M1). The others keep the board's order.
   const stacked = useMemo(() => {
     const isTok = (e: El): boolean => {
       const n = nodeData(e);
@@ -797,16 +798,18 @@ export function CardLayer({
     };
     return [...cards.filter((e) => !isTok(e)), ...cards.filter(isTok)];
   }, [cards]);
-  // The tokens' plates: their name and bar under them, on top of every
-  // card; those of the tokens the viewer may see over the fog too, with
-  // their selected boxes (tokenPlate.tsx `TokenMarks`).
+  // The tokens; those the viewer may see have their marks over the fog,
+  // with their selected boxes and who targets them (tokenMarks.tsx
+  // `TokenMarks`). A token is pure at rest (2026-11-24): its name, when the
+  // game master switched it on, is written inside it (`named`).
   const tokens = cards.flatMap((e) => {
     const node = nodeData(e);
     return node && isToken(node) ? [{ e, node, label: labels.own.get(e.id) ?? "", shared: labels.shared.has(e.id), selected: picked.has(e.id) }] : [];
   });
   const lifted = tokens.filter((t) => mayLift(t.e, sees));
   const lift = new Set(lifted.map((t) => t.e.id));
-  const plates = lifted.length === tokens.length ? [] : tokens.filter((t) => !lift.has(t.e.id));
+  /** Whether token `e` writes its name inside it at zoom `z` (tokenName.ts). */
+  const named = (e: El, node: CanvasNode): boolean => tokenOf(node)?.label === true && Math.min(e.width, e.height) * z >= NAME_FROM && (labels.own.get(e.id) ?? "").trim() !== "";
   return (
     <>
     <div className={`board-cards${active ? " has-active" : ""}${tokenFaces ? " has-token-canvas" : ""}`} ref={layer}>
@@ -895,7 +898,7 @@ export function CardLayer({
             >
               <div className="board-card-box" style={box}>
                 {canvasMaps?.has(e.id) ? null : token ? (
-                  <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} shared={labels.shared.has(e.id)} selected={picked.has(e.id)} />
+                  <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={master ? (labels.players.get(e.id) ?? null) : null} active={active === e.id} shared={labels.shared.has(e.id)} selected={picked.has(e.id)} named={named(e, node)} />
                 ) : (
                 <MemoCard
                   zoom={laidOut && !flat ? z : 1}
@@ -934,7 +937,6 @@ export function CardLayer({
             </div>
           );
         }))}
-        <BoardPlates tokens={plates} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} tick={tick} />
       </div>
       </TokenFacesCtx.Provider>
     </div>
@@ -950,7 +952,7 @@ export function CardLayer({
               return [
                 <div key={e.id} className="board-card-slot is-token" data-held={e.id} style={{ left: `${(e.x + view.scrollX) * z}px`, top: `${(e.y + view.scrollY) * z}px`, width: `${e.width * z}px`, height: `${e.height * z}px` }}>
                   <div className="board-card-box" style={faceStyle(e.width, e.height, z)}>
-                    <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={null} active={false} shared={labels.shared.has(e.id)} selected={picked.has(e.id)} />
+                    <TokenCard id={e.id} node={node} host={host} tick={tick} label={labels.own.get(e.id) ?? ""} players={null} active={false} shared={labels.shared.has(e.id)} selected={picked.has(e.id)} named={named(e, node)} />
                   </div>
                 </div>,
               ];
@@ -958,7 +960,7 @@ export function CardLayer({
           </div>
         </div>
       )}
-      <TokenMarks tokens={lifted} around={tokens} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} tick={tick} plane={plane} />
+      <TokenMarks tokens={lifted} scrollX={view.scrollX} scrollY={view.scrollY} z={z} host={host} plane={plane} />
     </>
   );
 }

@@ -9,7 +9,7 @@
 // (`targets`: the tokens' ids), never written to the file; the server tells
 // a player only the ids of tokens she is served (`presence.rs`
 // `for_player`). Each target is drawn as a small mark in its person's colour
-// on the token (`tokenPlate.tsx`), several people's side by side.
+// on the token (`tokenMarks.tsx`), several people's side by side.
 
 /** The most tokens one person targets (the server's `TARGETS_MOST`). */
 export const TARGETS_MOST = 32;

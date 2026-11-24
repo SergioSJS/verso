@@ -9,8 +9,9 @@
 // 64-unit one: a selected token — shown, or
 // hidden from the players — has exactly one element drawing a ring round
 // it, its own frame, 2 to 5 px wide on the screen at any zoom; hidden, its
-// face is not dimmed (the eye-slash badge says it); the plate is the name
-// and the bar. Shots, before and after, in both engines, to
+// face is not dimmed (the eye-slash badge says it); the face carries no
+// text but, switched on, its name inside it (2026-11-24). Shots, before
+// and after, in both engines, to
 // e2e/results/ring-shots when run in Docker (scripts/check-e2e.sh).
 
 import { existsSync, mkdirSync } from "node:fs";
@@ -98,7 +99,7 @@ test.describe("one ring round a token", () => {
     test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
   });
   for (const grid of [10, 64]) {
-    test(`grid ${grid}: selected, shown or hidden, on the board, one ring; the hidden face not dimmed; the plate the name and the bar`, async ({ app, page }, info) => {
+    test(`grid ${grid}: selected, shown or hidden, on the board, one ring; the hidden face not dimmed`, async ({ app, page }, info) => {
       if (OUT) mkdirSync(OUT, { recursive: true });
       await open(app, page, grid);
       for (const id of ["ana", "bia"]) {
@@ -133,15 +134,18 @@ test.describe("one ring round a token", () => {
 // The maintainer's shot of 2026-11-19 (27.png): zoomed in on Ana on the
 // board, a giant "A.." over her portrait and a giant "3/2" in a band of it.
 // A token with a picture shows no text on its face (the initials are only
-// for a token without one); its name and HP are on the plate under it at
-// one size on the screen (11 px), at 50, 300 and 1800 %, on a 10-unit and
+// for a token without one), and no plate under it: a token is pure at rest
+// (the maintainer's decision of 2026-11-24). Its name, switched on, is
+// written inside its square on a strip at its foot, 14 % of its side and
+// never under 9 px on the screen, from 30 px of token (tokenName.ts); its
+// hit points are in its HUD only. At 50, 300 and 1800 %, on a 10-unit and
 // a 64-unit grid, on the board.
-test.describe("the face carries no text; the plate is the name and the bar", () => {
+test.describe("the face carries no text; the name, switched on, inside it", () => {
   test.beforeEach(async ({}, info) => {
     test.skip(!["chromium", "webkit"].includes(info.project.name), "a desktop's engines");
   });
   for (const grid of [10, 64]) {
-    test(`grid ${grid}: at 50, 300 and 1800 %, no text over the portrait, the plate at one size`, async ({ app, page }, info) => {
+    test(`grid ${grid}: at 50, 300 and 1800 %, no text over the portrait, the name inside its square, scaled with it`, async ({ app, page }, info) => {
       if (OUT) mkdirSync(OUT, { recursive: true });
       await app.open("");
       // Ana's picture: a face of flat colours.
@@ -160,15 +164,19 @@ test.describe("the face carries no text; the plate is the name and the bar", () 
         window.__harness.core.put("Ana token.png", bytes);
       });
       await app.writeOutside("Ana.md", NOTE);
+      await app.writeOutside("Bia.md", NOTE.replaceAll("Ana", "Bia"));
       const ana = { id: "ana", type: "file", file: "Ana.md", x: grid * 10, y: grid * 8, width: grid, height: grid, verso: { token: { size: 1, name: "Ana", image: "Ana token.png" } } };
+      // Bia beside her, her name switched on.
+      const bia = { id: "bia", type: "file", file: "Bia.md", x: grid * 11, y: grid * 8, width: grid, height: grid, verso: { token: { size: 1, name: "Bia", image: "Ana token.png", label: true } } };
       const group = { id: "cena", type: "group", label: "Pantano", x: 0, y: 0, width: grid * 24, height: grid * 18, verso: { scene: { version: 1, grid: GRID(grid) } } };
-      await app.writeOutside("Pantano.canvas", JSON.stringify({ nodes: [group, ana], edges: [] }, null, "\t"));
-      await app.folderChanged(["Pantano.canvas", "Ana.md", "Ana token.png"], true);
+      await app.writeOutside("Pantano.canvas", JSON.stringify({ nodes: [group, ana, bia], edges: [] }, null, "\t"));
+      await app.folderChanged(["Pantano.canvas", "Ana.md", "Bia.md", "Ana token.png"], true);
       await app.quickOpen("Pantano");
       await app.boardReady();
       await app.settledView();
       const face = page.locator('.board-card-slot[data-card="ana"] [data-testid="board-token"]');
-      const plate = page.locator('[data-testid="board-token-plate"][data-token-plate="ana"]');
+      const biaSlot = page.locator('.board-card-slot[data-card="bia"]');
+      const name = biaSlot.locator(".board-token-name");
       for (const z of [0.5, 3, 18]) {
         await page.evaluate(
           ([z, x, y]) => {
@@ -176,30 +184,24 @@ test.describe("the face carries no text; the plate is the name and the bar", () 
             const s = a.getAppState();
             a.updateScene({ appState: { zoom: { value: z }, scrollX: s.width / (2 * z) - x, scrollY: s.height / (2 * z) - y, selectedElementIds: {} } });
           },
-          [z, grid * 10.5, grid * 8.5 + 40 / z],
+          [z, grid * 11, grid * 8.5 + 40 / z],
         );
         await page.waitForTimeout(700);
         const at = `board, grid ${grid}, ${z * 100} %`;
         await expect(face.locator(".board-token-picture")).toBeVisible();
         expect((await face.evaluate((e) => e.innerText)).trim(), `${at}: no text on the face`).toBe("");
-        const t = await face.boundingBox();
-        // Jogar's thresholds (playHit.ts): a plate from 20 px of the token's own side, its bar from 34.
-        if (grid * z >= 20) {
-          await expect(plate, `${at}: the plate`).toBeVisible();
-          const name = plate.locator(".board-play-plate-name");
-          await expect(name).toHaveText("Ana");
+        // No hit points anywhere at rest, no plate.
+        await expect(page.getByText(/28\s*\/\s*28/), at).toHaveCount(0);
+        await expect(page.locator("[data-token-plate], .board-play-plate"), at).toHaveCount(0);
+        const side = grid * z;
+        if (side >= 30) {
+          await expect(name, `${at}: Bia's name`).toHaveText("Bia");
           const nb = await name.boundingBox();
-          expect(nb.height, `${at}: the name ${nb.height.toFixed(1)} px tall on the screen`).toBeGreaterThanOrEqual(12);
-          expect(nb.height, `${at}: the name ${nb.height.toFixed(1)} px tall on the screen`).toBeLessThanOrEqual(20);
-          const pb = await plate.boundingBox();
-          expect(pb.y, `${at}: the plate under the token`).toBeGreaterThanOrEqual(t.y + t.height - 1);
-          if (grid * z >= 34) {
-            const bar = plate.getByTestId("board-token-plate-bar");
-            await expect(bar).toContainText("28/28");
-            const bb = await bar.boundingBox();
-            expect(bb.height, `${at}: the bar ${bb.height.toFixed(1)} px on the screen`).toBeLessThanOrEqual(16);
-          }
-        }
+          const sb = await biaSlot.boundingBox();
+          const want = 1.3 * Math.max(9, 0.14 * side);
+          expect(Math.abs(nb.height - want), `${at}: the strip ${nb.height.toFixed(1)} px tall, ${want.toFixed(1)} wanted`).toBeLessThanOrEqual(1.5);
+          expect(nb.x >= sb.x - 0.5 && nb.y >= sb.y - 0.5 && nb.x + nb.width <= sb.x + sb.width + 0.5 && nb.y + nb.height <= sb.y + sb.height + 0.5, `${at}: the strip ${JSON.stringify(nb)} inside her square ${JSON.stringify(sb)}`).toBe(true);
+        } else await expect(name, `${at}: a token ${side} px wide writes no name`).toHaveCount(0);
         if (OUT) {
           const b = await face.boundingBox();
           const w = Math.min(Math.max(b.width, 60) + 200, 900);
@@ -207,7 +209,6 @@ test.describe("the face carries no text; the plate is the name and the bar", () 
           await page.screenshot({ path: `${OUT}/face-${info.project.name}-board-grid${grid}-${z * 100}.png`, clip: { x: Math.max(0, b.x + b.width / 2 - w / 2), y: Math.max(0, b.y + b.height / 2 - h / 2 + 30), width: w, height: h } });
         }
       }
-      // Jogar's own copy of the face went with Jogar (ADR 0124 R7).
     });
   }
 });

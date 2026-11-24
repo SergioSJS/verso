@@ -10,13 +10,13 @@
 // after its glide would end:
 //
 // - on the board, in Tokens mode (ADR 0124 R2, R7): the token's card, its
-//   ring, its plate, its HUD and the element itself (where Excalidraw draws
-//   its selection box) coincide in every frame — by a key, by a move
-//   another viewer made, by a drag let go.
+//   ring, its name (switched on: inside it since 2026-11-24, no plate under
+//   it), its HUD and the element itself (where Excalidraw draws its
+//   selection box) coincide in every frame — by a key, by a move another
+//   viewer made, by a drag let go.
 //
 // Jogar's own case (its token gliding between cells, with its ring, plate
-// and HUD) went with Jogar: the board sets a token down on its cell, and
-// the board's case holds the plate too.
+// and HUD) went with Jogar: the board sets a token down on its cell.
 //
 // And a scene's map never moves by the arrows (the same session: the map
 // went from 0,0 to 1,1 while he only moved a token): a scene that names no
@@ -28,7 +28,7 @@ import { test, expect } from "./fixtures.mjs";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEgAF/QualzQAAAABJRU5ErkJggg==";
 const GRID = { type: "square", size: 70, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.5, width: 1 };
 const GROUP = { id: "cena", type: "group", label: "Cripta", x: 0, y: 0, width: 1400, height: 1000, verso: { scene: { version: 1, grid: GRID } } };
-const TOKEN = { id: "t1", type: "file", file: "Tolkien.md", x: 140, y: 140, width: 70, height: 70, verso: { token: { size: 1, name: "Tolkien" } } };
+const TOKEN = { id: "t1", type: "file", file: "Tolkien.md", x: 140, y: 140, width: 70, height: 70, verso: { token: { size: 1, name: "Tolkien", label: true } } };
 const MAP = { id: "foto", type: "file", file: "Mapa.png", x: 0, y: 0, width: 1400, height: 1000 };
 
 function layout(value, depth = 0) {
@@ -58,7 +58,7 @@ async function openBoard(app, nodes) {
 }
 
 // The ring is the token's own frame, selected (one ring round a token, 2026-11-19).
-const BOARD = { token: '.board-card-slot[data-card="t1"]', ring: '.board-card-slot[data-card="t1"] .board-token.is-selected', hud: '[data-testid="board-token-panel"]', plate: '[data-testid="board-token-plate"][data-token-plate="t1"]', board: true };
+const BOARD = { token: '.board-card-slot[data-card="t1"]', ring: '.board-card-slot[data-card="t1"] .board-token.is-selected', hud: '[data-testid="board-token-panel"]', name: '.board-card-slot[data-card="t1"] .board-token-name', board: true };
 
 /** Every painted frame for `ms`: the centre of each thing drawn round the
  *  token, and (on the board) of the element as Excalidraw has DRAWN it: as
@@ -99,7 +99,7 @@ const sample = (page, sel, ms = 420) =>
             token: centre(sel.token),
             ring: centre(sel.ring),
             hud: centre(sel.hud),
-            plate: centre(sel.plate),
+            name: centre(sel.name),
             el: sel.board && e ? { x: (e.x + e.width / 2 + s.scrollX) * s.zoom.value + s.offsetLeft, y: (e.y + e.height / 2 + s.scrollY) * s.zoom.value + s.offsetTop } : null,
           });
           if (performance.now() - t0 < ms) requestAnimationFrame(frame);
@@ -121,7 +121,7 @@ const restOf = (page, sel) =>
   }, sel.token);
 
 /** Each frame: the ring on the token's centre, the element (board) there
- *  too, the HUD and the plate at the place they keep from it at rest; and
+ *  too, the HUD and the name at the place they keep from it at rest; and
  *  the token did move over the frames sampled. */
 function together(rows, what, rest) {
   const near = (a, b, m = 1.5) => Math.abs(a.x - b.x) <= m && Math.abs(a.y - b.y) <= m;
@@ -137,7 +137,8 @@ function together(rows, what, rest) {
   const first = { token: rest };
   expect(Math.hypot(last.token.x - rest.x, last.token.y - rest.y), `${what}: the token moved`).toBeGreaterThan(20);
   const hudAt = off(last.hud, last.token);
-  const plateAt = last.plate ? off(last.plate, last.token) : null;
+  expect(last.name, `${what}: the name is drawn`).not.toBeNull();
+  const nameAt = off(last.name, last.token);
   let between = 0;
   for (const r of rows) {
     if (!r.token || !r.ring || !r.hud) continue;
@@ -145,7 +146,7 @@ function together(rows, what, rest) {
     const at = `${what}, ${r.ms} ms (token ${r.token.x.toFixed(1)},${r.token.y.toFixed(1)})`;
     expect(near(r.ring, r.token), `${at}: the ring ${r.ring.x.toFixed(1)},${r.ring.y.toFixed(1)} is on the token`).toBe(true);
     expect(near(off(r.hud, r.token), hudAt), `${at}: the HUD ${r.hud.x.toFixed(1)},${r.hud.y.toFixed(1)} keeps its place round the token`).toBe(true);
-    if (plateAt && r.plate) expect(near(off(r.plate, r.token), plateAt), `${at}: the plate keeps its place under the token`).toBe(true);
+    if (r.name) expect(near(off(r.name, r.token), nameAt), `${at}: the name keeps its place in the token`).toBe(true);
     if (r.el) expect(near(r.el, r.token), `${at}: the card is where the board (and Excalidraw's selection box) has the token, ${r.el.x.toFixed(1)},${r.el.y.toFixed(1)}`).toBe(true);
   }
   return between;
@@ -156,7 +157,7 @@ test.describe("what is drawn round a token moves with it", () => {
     test.skip(/phone|tablet/.test(info.project.name), "a key step and the HUD's ring: a desktop's");
   });
 
-  test("on the board in Tokens mode: by a key, another viewer's move and a drag let go, the card, ring, plate, HUD and selection coincide in every frame", async ({ app, page }) => {
+  test("on the board in Tokens mode: by a key, another viewer's move and a drag let go, the card, ring, name, HUD and selection coincide in every frame", async ({ app, page }) => {
     await openBoard(app, [GROUP, TOKEN]);
     await expect(page.getByTestId("board-rail")).toHaveAttribute("data-mode", "tokens");
     const c = await app.centerOf("t1");

@@ -100,7 +100,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await panel.locator("li").filter({ has: page.locator('[data-token-row="g2"]') }).getByRole("button", { name: "Token", exact: true }).click();
       await page.getByTestId("board-token-unmake").click();
       await expect.poll(async () => (await nodeOf(app, "g2"))?.verso?.token ?? null, { timeout: 8000 }).toBeNull();
-      await expect(page.locator('[data-token="g2"], [data-token-plate="g2"]')).toHaveCount(0);
+      await expect(page.locator('[data-token="g2"]')).toHaveCount(0);
     });
 
     test("a selected token shows its own panel, not Excalidraw's stroke and fill (2026-11-17)", async ({ app, page }) => {

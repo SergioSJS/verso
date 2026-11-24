@@ -1,9 +1,8 @@
 // Play's pointer (ADR 0121 P0-3) and the game master's tokens under his veil
 // (P0-7), the parts with no DOM: a token is never smaller to the pointer than
 // 28 px with a mouse and 44 px with a finger at any zoom, the nearest centre
-// wins where padded tokens overlap, a press past them all is the map's; the
-// plate hides on a token too small on screen; a point is under the painted
-// fog when the last stroke holding it covers.
+// wins where padded tokens overlap, a press past them all is the map's; a
+// point is under the painted fog when the last stroke holding it covers.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,15 +46,6 @@ describe("A press in Play", () => {
   test("is the map's past every token, and never with no zoom", () => {
     assert.equal(h.hitToken([tok("a", 0, 0)], 300, 300, 1, true), null);
     assert.equal(h.hitToken([tok("a", 0, 0)], 25, 25, 0, false), null);
-  });
-  test("shows a name from 20 px of token and the bar from 34 px or selected (the gate's D4)", () => {
-    assert.equal(h.plateShown(70, 1), true);
-    assert.equal(h.plateShown(64, 0.5), true, "a 64 px cell at the board's 50 %");
-    assert.equal(h.plateShown(20, 1), true);
-    assert.equal(h.plateShown(19, 1), false);
-    assert.equal(h.barShown(32, 1, false), false);
-    assert.equal(h.barShown(34, 1, false), true);
-    assert.equal(h.barShown(20, 1, true), true, "the selected token's bar");
   });
 });
 

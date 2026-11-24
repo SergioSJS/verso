@@ -83,7 +83,6 @@ const pt = {
   partyHint: "Numa pasta sem servidor, só os tokens do grupo abrem a névoa no modo névoa. Sem nenhum marcado, contam os tokens sem nome público.",
   noName: "um token sem nome",
   // What a player is shown.
-  lastSeen: "Visto por último",
   lastSeenOf: (name: string) => `Visto por último: ${name}`,
   inSight: (scene: string, names: readonly string[], ghosts: readonly string[]) =>
     `${scene}: ${names.length ? `à vista ${list(names, "e")}` : "nada à vista"}${ghosts.length ? `. Visto por último: ${list(ghosts, "e")}` : ""}.`,
@@ -156,7 +155,6 @@ const en: typeof pt = {
   party: "Party: reveals the fog when exploring",
   partyHint: "In a folder with no server, only the party's tokens open the fog in fog mode. With none marked, the tokens with no public name count.",
   noName: "a token with no name",
-  lastSeen: "Last seen",
   lastSeenOf: (name) => `Last seen: ${name}`,
   inSight: (scene, names, ghosts) => `${scene}: ${names.length ? `in sight ${list(names, "and")}` : "nothing in sight"}${ghosts.length ? `. Last seen: ${list(ghosts, "and")}` : ""}.`,
   playersFogSaid: (scene) => `${scene}: the players' fog is shown.`,

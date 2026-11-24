@@ -189,11 +189,18 @@ test.describe("C and F: the token's settings", () => {
     await pickBar2.selectOption({ label: "Relógio" });
     await dialog.getByTestId("board-token-apply").click();
     await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: "stress", tracker2: "clock" });
-    // On the board the bars are the plate's, under the token (2026-11-19).
-    await expect(page.locator('[data-testid="board-token-plate"][data-token-plate="t1"]').getByTestId("board-token-plate-bar2")).toBeVisible();
     await expect(token).toHaveAttribute("aria-label", /Estresse: 3 de 6, Relógio: 1 de 4/);
-    // (Jogar's plate, which named both trackers, went with Jogar, ADR 0124
-    // R7: the board's plate above is the one every window draws.)
+    // A token is pure at rest (2026-11-24): its bars are its HUD's, the
+    // second beside the first, when it is acted on; none drawn at rest.
+    await page.keyboard.press("Escape");
+    await app.select();
+    await expect(page.getByTestId("board-token-panel")).toHaveCount(0);
+    await expect(page.locator(".board-main").getByText(/3\s*\/\s*6|1\s*\/\s*4/)).toHaveCount(0);
+    await pick(app, page, "t1");
+    await expect(page.getByTestId("board-token-panel-value")).toHaveText("3 / 6");
+    await expect(page.getByTestId("board-token-panel-value2")).toHaveText("1 / 4");
+    await expect(page.getByTestId("board-token-panel-name")).toHaveText("Feiticeira");
+    await page.keyboard.press("Escape");
 
     // Nenhuma: no bar on the token, none in the HUD, the players' bar off with it.
     dialog = await openSettings(app, page, "t1");
@@ -202,10 +209,12 @@ test.describe("C and F: the token's settings", () => {
     await expect(dialog.getByTestId("board-token-bar")).toBeDisabled();
     await dialog.getByTestId("board-token-apply").click();
     await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", tracker: false });
-    await expect(page.locator('[data-testid="board-token-plate"][data-token-plate="t1"]').getByTestId("board-token-plate-bar")).toHaveCount(0);
     await expect(token).not.toHaveAttribute("aria-label", /Estresse|Vida|Relógio/);
     await pick(app, page, "t1");
     await expect(page.getByTestId("board-token-panel-value")).toHaveCount(0);
+    await expect(page.getByTestId("board-token-panel-value2")).toHaveCount(0);
+    // Its name stays in the pill, with no bar.
+    await expect(page.getByTestId("board-token-panel-name")).toHaveText("Feiticeira");
     await page.keyboard.press("Escape");
 
     // Back to Vida, the first: nothing written for it.
@@ -214,6 +223,33 @@ test.describe("C and F: the token's settings", () => {
     await dialog.getByTestId("board-token-apply").click();
     await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira" });
     await expect(token).toHaveAttribute("data-bar", "health");
+  });
+
+  // The maintainer's decision of 2026-11-24: a token is pure at rest; its
+  // name optional, off by default, written inside it when switched on.
+  test("the name on the token: off by default; switched on it is written inside the token and in the file; off, gone", async ({ app, page }) => {
+    await app.open("");
+    await openBoard(app);
+    const slot = page.locator('.board-card-slot[data-card="t1"]');
+    await expect(slot.locator(".board-token-name")).toHaveCount(0);
+    let dialog = await openSettings(app, page, "t1");
+    const sw = dialog.getByTestId("board-token-label");
+    await expect(sw).not.toBeChecked();
+    await expect(sw).toHaveAccessibleName("Mostrar o nome no token");
+    await expect(sw).toHaveAccessibleDescription(/dentro do token/);
+    await sw.check();
+    await dialog.getByTestId("board-token-apply").click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira", label: true });
+    await expect(slot.locator(".board-token-name")).toHaveText("Feiticeira");
+    const [sb, nb] = [await slot.boundingBox(), await slot.locator(".board-token-name").boundingBox()];
+    expect(nb.x >= sb.x - 0.5 && nb.y >= sb.y - 0.5 && nb.x + nb.width <= sb.x + sb.width + 0.5 && nb.y + nb.height <= sb.y + sb.height + 0.5, `the name ${JSON.stringify(nb)} inside the token ${JSON.stringify(sb)}`).toBe(true);
+    dialog = await openSettings(app, page, "t1");
+    await expect(dialog.getByTestId("board-token-label")).toBeChecked();
+    await dialog.getByTestId("board-token-label").uncheck();
+    await dialog.getByTestId("board-token-apply").click();
+    await expect.poll(() => tokenNode(app, "Cena.canvas", "t1"), { timeout: 8000 }).toEqual({ size: 1, name: "Feiticeira" });
+    await expect(slot.locator(".board-token-name")).toHaveCount(0);
   });
 });
 

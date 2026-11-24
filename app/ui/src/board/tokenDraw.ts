@@ -4,17 +4,22 @@
 
 // The tokens drawn on the table's canvas (decided 2026-11-23: the table is
 // one picture from one camera). A token's face — its picture cut round, or
-// its initials; its ring; the game master's eye-slash on a hidden one; the
-// square box of a selected one — is drawn where the board has its element,
+// its initials; its ring; its name on a strip at its foot when the game
+// master switched it on (tokenName.ts, the maintainer's decision of
+// 2026-11-24: nothing of a token outside its square); the game master's
+// eye-slash on a hidden one; the square box of a selected one — is drawn
+// where the board has its element,
 // in the same frame and from the same numbers as the map, the grid, the
 // walls and the light. Its card stays on the board, unpainted, for what
 // reads it (a screen reader, its name, the tests); what it shows is told
 // here (`TokenFaces`), and the canvas draws it.
 
 import { createContext } from "react";
+import { fitName, nameStrip, stripBox } from "./tokenName";
 
-/** What a token shows, as its card works it out (tokenCard.tsx). */
-export type TokenFace = { picture: string | null; initials: string; hidden: boolean; selected: boolean };
+/** What a token shows, as its card works it out (tokenCard.tsx): `name`
+ *  the name written inside it, as this viewer reads it (null: none). */
+export type TokenFace = { picture: string | null; initials: string; hidden: boolean; selected: boolean; name: string | null };
 
 /** Where the cards tell their tokens' faces (the board's scene layer). */
 export type TokenFaces = { set: (id: string, face: TokenFace | null) => void };
@@ -37,6 +42,20 @@ function pictureOf(src: string, ready: () => void): HTMLImageElement | null {
   img.src = src;
   pictures.set(src, img);
   return null;
+}
+
+/** A name cut to a strip's width, kept by its words, font and width: the
+ *  table is drawn every frame of a pan, its names measured once. */
+const fitted = new Map<string, string>();
+const FITTED_MAX = 512;
+function fitOnce(ctx: CanvasRenderingContext2D, name: string, width: number): string {
+  const key = `${ctx.font}|${Math.round(width)}|${name}`;
+  const was = fitted.get(key);
+  if (was !== undefined) return was;
+  const out = fitName(name, width, (t) => ctx.measureText(t).width);
+  if (fitted.size >= FITTED_MAX) fitted.clear();
+  fitted.set(key, out);
+  return out;
 }
 
 /** The ring's width on the screen for a token `side` CSS pixels wide (as
@@ -89,6 +108,30 @@ export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box
   ctx.lineWidth = rw;
   ctx.strokeStyle = ink.ring;
   ctx.stroke();
+  // The name, inside the token's square, on a strip at its foot over a
+  // scrim of the theme's paper (tokenName.ts); none on a token too small.
+  const strip = face.name ? nameStrip(side / dpr) : null;
+  if (face.name && strip) {
+    const font = strip.font * dpr;
+    const pad = strip.pad * dpr;
+    ctx.font = `600 ${font}px ${ink.font}`;
+    const text = fitOnce(ctx, face.name, w - 2 * pad);
+    if (text !== "") {
+      const tw = ctx.measureText(text).width;
+      const s = stripBox({ x, y, w, h }, tw, { height: strip.height * dpr, pad });
+      ctx.globalAlpha = 0.82;
+      ctx.fillStyle = ink.paper;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") ctx.roundRect(s.x, s.y, s.w, s.h, Math.min(s.h / 2, 4 * dpr));
+      else ctx.rect(s.x, s.y, s.w, s.h);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = ink.ink;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, s.x + s.w / 2, s.y + s.h / 2 + font * 0.04);
+    }
+  }
   if (face.hidden) {
     // The eye-slash badge at the top: a dark disc, a white slash.
     const br = Math.max(6 * dpr, side * 0.14);

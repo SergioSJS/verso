@@ -14,6 +14,9 @@
 // served, never stored. The bar: the note's first tracker for whoever sees
 // it; a coarse state of four steps for whoever does not, only while the
 // game master switched it on (`bar`), written beside the face (`state`).
+// The name is written inside the token only while the game master switched
+// it on (`label`, the maintainer's decision of 2026-11-24): a token is pure
+// at rest, its name, bars and buttons in its HUD when it is acted on.
 
 import { type CanvasNode, type El, isSecret, nodeData } from "./model";
 import { type Grid } from "./scene";
@@ -26,7 +29,7 @@ export const STATES = ["unhurt", "hurt", "badly", "down"] as const;
 export type BarState = (typeof STATES)[number];
 
 /** The keys of `verso.token` the board writes (each served by the core). */
-export const TOKEN_KEYS = ["size", "name", "image", "bar", "state"] as const;
+export const TOKEN_KEYS = ["size", "name", "image", "bar", "state", "label"] as const;
 
 /** The keys of `verso.token` the board writes that no one but the game
  *  master is served (the core's `canvas_token::HELD_TOKEN_KEYS`), kept in
@@ -47,6 +50,8 @@ export type Token = {
   image?: string;
   bar?: boolean;
   state?: BarState;
+  /** The name written inside the token, on a strip at its foot (tokenName.ts). */
+  label?: boolean;
   /** Keys of a later step, kept as read. */
   rest: Record<string, unknown>;
 };
@@ -63,6 +68,7 @@ export function tokenOf(node: CanvasNode | null | undefined): Token | null {
   if (typeof v["image"] === "string" && v["image"].trim() !== "") t.image = v["image"];
   if (v["bar"] === true) t.bar = true;
   if (typeof v["state"] === "string" && (STATES as readonly string[]).includes(v["state"])) t.state = v["state"] as BarState;
+  if (v["label"] === true) t.label = true;
   return t;
 }
 
@@ -82,6 +88,7 @@ export function tokenData(t: Token): Record<string, unknown> {
     out["bar"] = true;
     if (t.state) out["state"] = t.state;
   }
+  if (t.label) out["label"] = true;
   return out;
 }
 

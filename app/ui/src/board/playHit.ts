@@ -13,14 +13,6 @@ export type HitToken = { id: string; x: number; y: number; width: number; height
 /** The least size of a token to the pointer, in screen pixels. */
 export const MIN_HIT = { mouse: 28, touch: 44 } as const;
 
-/** Under this many screen pixels across a token its name plate is not
- *  drawn (it would cover the token); from 20 px a 64 px cell at the
- *  board's 50 % still says whose token it is (the gate's D4). */
-export const PLATE_FROM = 20;
-/** Under this many screen pixels across a token the plate says the name
- *  only; the bar shows from here, or on the token selected. */
-export const BAR_FROM = 34;
-
 /** The token a press at (x, y) in board units hits, at `zoom`; null: the map. */
 export function hitToken(tokens: readonly HitToken[], x: number, y: number, zoom: number, touch: boolean): string | null {
   if (!(zoom > 0)) return null;
@@ -40,11 +32,6 @@ export function hitToken(tokens: readonly HitToken[], x: number, y: number, zoom
   }
   return best;
 }
-
-/** Whether a token `side` units across shows its plate at `zoom`. */
-export const plateShown = (side: number, zoom: number): boolean => side * zoom >= PLATE_FROM;
-/** Whether its plate carries the bar too. */
-export const barShown = (side: number, zoom: number, selected: boolean): boolean => selected || side * zoom >= BAR_FROM;
 
 /** A door's button for the pointer: its middle, in board units. */
 export type HitDoor = { scene: string; wall: string; x: number; y: number };
