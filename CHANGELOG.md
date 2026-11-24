@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: the board lesson said a player is never sent a light's place or radius:** since lights are drawn round, she is sent the centre, radii and cone of each light that lights what she sees — never its name, nor a light that lights nothing she sees; lesson 20 says so now.
 - **Fixed: touch buttons of 41 px, not 44:** on a phone or tablet, the board's buttons and steppers, its menus' rows, the notices' buttons (a token gone, a scene copied, the undo of a move), the bring-a-note bar, the saved rolls and the search box's clear button were 41.25 px — 2.75 rem at the app's 15 px type; they are 44 px now.
 - **Fixed: ⌘Z pressed while a file move was being redone did nothing:** in the file tree, an undo (⌘Z, Ctrl+Z) pressed while the previous undo or redo of a move was still moving the files was silently dropped. Now it waits for that one to end and then runs, one at a time.
 - **Fixed: the line saying a frame became a scene vanished at once:** “Make a scene” says what the scene's map is and that fog and vision work over it, but the board's “Saved.” took its place 0.7 s later, and “The map of … is ready for the players.” came right after; the line now stays its reading time, and the map's line follows it.
