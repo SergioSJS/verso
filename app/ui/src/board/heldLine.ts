@@ -8,8 +8,13 @@
 // map of … is ready for the players." (e2e/board-drawn-scene.spec.mjs raced
 // on it), so a person could never read it. A held line stays its reading
 // time; a background line said meanwhile waits for it, and is said then
-// only if nothing newer took the bar. Pure: the clock and the timer are the
-// caller's.
+// only if nothing newer took the bar. The routine "Saved." of the save the
+// line's own change causes does not take its place either (quietStatus.ts's
+// hold): it did, 0.7 s after, and the background line, finding no held line
+// on the bar, followed at once (the same spec, 1 in 30 under load,
+// 2026-11-24). The clock and the timer are the caller's.
+
+import { holdSaid } from "../quietStatus";
 
 /** The held line and when its reading time ends. */
 let held = { text: "", until: 0 };
@@ -23,6 +28,7 @@ export function readingMs(text: string): number {
 export function sayHeld(status: (text: string) => void, text: string, now: number = Date.now()): void {
   held = { text, until: now + readingMs(text) };
   status(text);
+  holdSaid(text);
 }
 
 /** How much longer the bar's `current` line is held (0 when it is not a

@@ -13,8 +13,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
+// One bundle with quietStatus's "Saved.": the two share the held line.
 await esbuild.build({
-  entryPoints: ["src/board/heldLine.ts"],
+  stdin: { contents: 'export * from "./src/board/heldLine.ts"; export { flashSaved } from "./src/quietStatus.ts";', resolveDir: ".", loader: "ts" },
   bundle: true,
   format: "esm",
   platform: "node",
@@ -85,4 +86,20 @@ test("the scene's line is held, and the map made ready waits for it", () => {
   assert.match(scene, /sayHeld\(host\.status, plain \? ss\.sceneConverted/);
   const fog = readFileSync(new URL("../src/board/fogMapView.tsx", import.meta.url), "utf8");
   assert.match(fog, /else if \(last\.ready\) sayAfterHeld\(status,/);
+});
+
+test("the routine \"Saved.\" of the scene's own save does not take a held line's place", () => {
+  const b = bar();
+  const el = { textContent: "" };
+  const made = "“Cripta” agora é uma cena: o desenho dentro dela é o mapa, e a névoa e a visão valem sobre ele.";
+  h.sayHeld((text) => void (el.textContent = text), made, 0);
+  h.flashSaved(el, "Salvo.", () => null, () => undefined);
+  assert.equal(el.textContent, made, "0.7 s after, the board's save said Salvo. over it (2026-11-24)");
+  // The background line still waits for it, finding it on the bar.
+  h.sayAfterHeld((text) => void (el.textContent = text), () => el.textContent, "O mapa de Cripta está pronto para os jogadores.", () => 700, b.later);
+  assert.equal(el.textContent, made);
+  // Anything else said takes it over, and a "Saved." after that is said.
+  el.textContent = "Outra coisa.";
+  h.flashSaved(el, "Salvo.", () => null, () => undefined);
+  assert.equal(el.textContent, "Salvo.");
 });

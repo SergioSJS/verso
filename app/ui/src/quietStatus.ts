@@ -33,6 +33,12 @@ let held: string | null = null;
  *  read, not replaced 0.7 s later. Anything else said takes it over. */
 export function holdStatus(status: { textContent: string | null }, text: string): void {
   status.textContent = text;
+  holdSaid(text);
+}
+/** Hold `text`, a line a caller has just put in the status line through
+ *  its own function, as `holdStatus` holds its own (the board's scene just
+ *  made, `board/heldLine.ts`). */
+export function holdSaid(text: string): void {
   held = text;
 }
 /** Say "Saved." in the status line and take it back after a moment — only if
