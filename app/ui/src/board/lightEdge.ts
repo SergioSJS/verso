@@ -18,12 +18,12 @@
 // per served change, never per frame.
 
 import { PX, padEdge } from "./softMask";
-import { straightRegion } from "./sightEdge";
+import { type Reach, straightRegion } from "./sightEdge";
 
 /** How much of each pixel of a `k`-pixels-a-square picture lies inside the
  *  chords of the squares `on` (0…255), `(cols·k + 2) × (rows·k + 2)`, its
  *  edge one pixel out. */
-export function chordCover(on: Uint8Array, cols: number, rows: number, k: number): Uint8ClampedArray {
+export function chordCover(on: Uint8Array, cols: number, rows: number, k: number, reach: readonly Reach[] = []): Uint8ClampedArray {
   const PW = cols * k + 2;
   const PH = rows * k + 2;
   const data = new Uint8ClampedArray(PW * PH * 4);
@@ -36,7 +36,7 @@ export function chordCover(on: Uint8Array, cols: number, rows: number, k: number
       for (let y = 0; y < k; y++) out.fill(solid, (r * k + y + 1) * PW + q * k + 1, (r * k + y + 1) * PW + q * k + 1 + k);
     }
   padEdge(out, PW, PH);
-  straightRegion({ width: PW, height: PH, data }, cols, rows, on, k, 255);
+  straightRegion({ width: PW, height: PH, data }, cols, rows, on, k, 255, reach);
   const cover = new Uint8ClampedArray(PW * PH);
   for (let i = 0; i < cover.length; i++) cover[i] = 255 - data[i * 4 + 3]!;
   return cover;
@@ -99,6 +99,14 @@ export function ringLight(rings: readonly Ring[], x: number, y: number): number 
   return Math.round(255 * Math.min(1, best));
 }
 
+/** A scene's served lights' reach and her lit squares (`verso.scene.glow`
+ *  `rings` and `lit`, base64 bits), or null when the server sent none. */
+export function servedRound(rest: Record<string, unknown>): { rings: Ring[]; lit: string } | null {
+  const g = rest["glow"] as Record<string, unknown> | undefined;
+  const rings = ringsOf(g?.["rings"]);
+  return rings.length > 0 && typeof g?.["lit"] === "string" ? { rings, lit: g["lit"] } : null;
+}
+
 /** The squares beyond the lit squares a ring's edge crosses: drawn by the
  *  ring (its round edge), not cut at the squares' staircase. Only beside a
  *  lit square, never inside a ring (a wall's shadow stays the squares'). */
@@ -158,7 +166,7 @@ export function edgePicture(alpha: Uint8ClampedArray, rgb: Uint8ClampedArray, co
   // lit squares about it (two squares each way), so the bright core fades
   // into the dim as a round gradient. A square off adds nothing.
   alpha = softened(alpha, lit, cols, rows);
-  const cover = chordCover(on, cols, rows, k);
+  const cover = chordCover(on, cols, rows, k, rings);
   const PW = cols * k + 2;
   const PH = rows * k + 2;
   const data = new Uint8ClampedArray(PW * PH * 4);

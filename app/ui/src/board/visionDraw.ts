@@ -22,7 +22,7 @@
 
 import { layerOf } from "./vision";
 import { bitsOf } from "./fog";
-import { type Look, SOLID, softPixels } from "./softMask";
+import { type Look, PX, SOLID, softPixels } from "./softMask";
 import { type EdgeShape, straightEdge, straightRegion } from "./sightEdge";
 import { type Ring, ringDisc } from "./lightEdge";
 import type { Box } from "./scene";
@@ -51,6 +51,7 @@ const soft = new WeakSet<CanvasImageSource>();
  *  not the squares' steps. Only darker: nothing more is shown. */
 function roundSight(pic: { width: number; data: Uint8ClampedArray }, cols: number, rows: number, layer: Uint8Array, k: number, rings: readonly Ring[], lit: Uint8Array, look: Look): void {
   const PW = pic.width;
+  const out = new Uint32Array(pic.data.buffer, pic.data.byteOffset, pic.data.byteLength >> 2);
   for (let r = 0; r < rows; r++)
     for (let q = 0; q < cols; q++) {
       const i = r * cols + q;
@@ -73,8 +74,12 @@ function roundSight(pic: { width: number; data: Uint8ClampedArray }, cols: numbe
           const Y = r * k + yy;
           const held = ringDisc(rings, (X + 0.5) / k, (Y + 0.5) / k) / 255;
           if (held >= 1) continue;
-          const at = ((Y + 1) * PW + X + 1) * 4 + 3;
-          pic.data[at] = Math.max(pic.data[at]!, Math.round((1 - held) * beyond));
+          // The veil's colour with it (`PX`): a pixel that was clear holds
+          // no colour, and its alpha alone drew it black (the real-Mac
+          // review of 2026-11-23: black steps along the torch's circle).
+          const at = (Y + 1) * PW + X + 1;
+          const a = Math.round((1 - held) * beyond);
+          if (a > pic.data[at * 4 + 3]!) out[at] = PX[a]!;
         }
     }
 }
@@ -84,14 +89,14 @@ export function layerImage(cols: number, rows: number, layer: Uint8Array, edge?:
   const pic = softPixels(cols, rows, layer, k, look);
   // The edge of sight straight (sightEdge.ts): along chords of the squares
   // in sight, or along the true sight where the window sweeps it.
-  if (edge) straightEdge(pic, cols, rows, layer, k, edge.shapes, look);
+  if (edge) straightEdge(pic, cols, rows, layer, k, edge.shapes, look, edge.round?.rings ?? []);
   if (edge?.round && edge.round.rings.length > 0) roundSight(pic, cols, rows, layer, k, edge.round.rings, edge.round.lit, look);
   // The edge of what is covered straight too (the maintainer, 2026-11-22:
   // "faz a luz bonita em linha reta e a porra da escuridão quadriculada"):
   // along chords inside the squares not covered, solid beyond them.
   const open = new Uint8Array(cols * rows);
   for (let i = 0; i < open.length; i++) open[i] = layer[i] === 1 ? 0 : 1;
-  straightRegion(pic, cols, rows, open, k, look.covered);
+  straightRegion(pic, cols, rows, open, k, look.covered, edge?.round?.rings ?? []);
   const { width, height, data } = pic;
   const c = document.createElement("canvas");
   c.width = width;

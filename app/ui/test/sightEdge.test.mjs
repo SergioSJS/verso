@@ -265,3 +265,48 @@ describe("what it costs", () => {
     }
   });
 });
+
+// A torch's reach meeting a straight wall (the real-Mac review of
+// 2026-11-23: Bia's torch, 32 squares of reach, its circle met the room's
+// floor wall 12 squares below her, and the chord between them drew the dark
+// as a ramp over the lit floor): the wall's run stays straight to the
+// circle, the circle round beyond it.
+describe("a wall met by a light's reach", () => {
+  const cols = 90;
+  const rows = 70;
+  const g = { x: 45, y: 30, dim: 32 };
+  const wall = 42;
+  const on = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++)
+    for (let q = 0; q < cols; q++) {
+      // The disc-touch rule (`centre_reach`), above the wall.
+      const nx = Math.max(0, Math.abs(q + 0.5 - g.x) - 0.5);
+      const ny = Math.max(0, Math.abs(r + 0.5 - g.y) - 0.5);
+      if (r < wall && nx * nx + ny * ny < g.dim * g.dim) on[r * cols + q] = 1;
+    }
+  /** The lowest the outline reaches over the vertical line `x`. */
+  const floorAt = (l, x) => {
+    let low = -Infinity;
+    const n = l.length / 2;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const [ax, ay, bx, by] = [l[2 * j], l[2 * j + 1], l[2 * i], l[2 * i + 1]];
+      if ((ax - x) * (bx - x) > 0 || ax === bx) continue;
+      low = Math.max(low, ay + ((x - ax) / (bx - ax)) * (by - ay));
+    }
+    return low;
+  };
+  const meets = Math.sqrt(g.dim * g.dim - (wall - g.y) ** 2);
+  const worst = (reach) => {
+    const [loop] = edge.loopsOf(cols, rows, on);
+    const l = edge.chordsOf(cols, rows, on, loop, true, reach);
+    let w = 0;
+    for (let x = g.x - meets + 1; x <= g.x + meets - 1; x += 0.25) w = Math.max(w, wall - floorAt(l, x));
+    return w;
+  };
+  test("the wall is drawn straight up to the light's circle", () => {
+    assert.ok(worst([g]) < 0.05, `the wall's line lifted ${worst([g]).toFixed(2)} squares off the wall`);
+  });
+  test("without the reach the corner was cut (the ramp this test keeps away)", () => {
+    assert.ok(worst([]) > 0.5, `no ramp without the reach: ${worst([]).toFixed(2)}`);
+  });
+});

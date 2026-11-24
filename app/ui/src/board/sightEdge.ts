@@ -43,6 +43,10 @@ const LOOK = 96;
 /** Straight runs this many squares long or more on both sides make a
  *  corner a wall's: kept, never cut (the real-Mac review of 2026-11-23). */
 const RUN = 8;
+/** A light's reach in the raster's squares (its centre and dim radius). */
+export type Reach = { x: number; y: number; dim: number };
+/** How near a light's reach (in squares) a wall's run must end to be kept. */
+const REACH_NEAR = 1.5;
 /** The squares each side of an edge whose pixels are looked at. */
 const BAND = 2;
 /** The fade across the edge, and how far inside a chord the clear starts
@@ -171,7 +175,7 @@ const lineDist = (ax: number, ay: number, bx: number, by: number, px: number, py
 
 /** A staircase outline made of chords (see the top): each the longest that
  *  stays in the squares and passes within `TOL` of every corner it skips. */
-export function chordsOf(cols: number, rows: number, on: Uint8Array, loop: Float64Array, smooth = true): Float64Array {
+export function chordsOf(cols: number, rows: number, on: Uint8Array, loop: Float64Array, smooth = true, reach: readonly Reach[] = []): Float64Array {
   const n = loop.length / 2;
   // Begun at an inner corner (a turn away from the squares), where a chord
   // of the staircase starts.
@@ -194,7 +198,16 @@ export function chordsOf(cols: number, rows: number, on: Uint8Array, loop: Float
   // round edge (a light's reach, a cone) has a long run on one side at most,
   // at its flattest, and still goes to chords and cuts: round.
   const run = (a: number, b: number): number => Math.abs(X(b) - X(a)) + Math.abs(Y(b) - Y(a));
-  const hardAt = (m: number): boolean => run((m + n - 1) % n, m % n) >= RUN && run(m % n, (m + 1) % n) >= RUN;
+  // And where a wall's straight run meets a light's round reach (the
+  // real-Mac review of 2026-11-23: the torch's circle met the room's floor
+  // wall and the chord between them drew the dark as a ramp over the lit
+  // floor): the run is the wall's, kept straight to its end.
+  const onReach = (x: number, y: number): boolean => reach.some((g) => Math.abs(Math.hypot(x - g.x, y - g.y) - g.dim) <= REACH_NEAR);
+  const hardAt = (m: number): boolean => {
+    const a = run((m + n - 1) % n, m % n);
+    const b = run(m % n, (m + 1) % n);
+    return (a >= RUN && b >= RUN) || (reach.length > 0 && (a >= RUN || b >= RUN) && onReach(X(m), Y(m)));
+  };
   const out: number[] = [];
   const hard: boolean[] = [];
   let i = 0;
@@ -379,7 +392,7 @@ const smooth = (t: number): number => {
  *  window sweeps it (null: a player's, by chords alone). The picture's
  *  pixels change only near the edge of the squares in sight (and, with
  *  shapes, near the shapes' edge). Returns how many squares were looked at. */
-export function straightEdge(pic: { width: number; height: number; data: Uint8ClampedArray }, cols: number, rows: number, layer: Uint8Array, k: number, shapes: readonly EdgeShape[] | null, tone: Look = SOLID): number {
+export function straightEdge(pic: { width: number; height: number; data: Uint8ClampedArray }, cols: number, rows: number, layer: Uint8Array, k: number, shapes: readonly EdgeShape[] | null, tone: Look = SOLID, reach: readonly Reach[] = []): number {
   const total = cols * rows;
   const sight = new Uint8Array(total);
   let any = false;
@@ -401,7 +414,7 @@ export function straightEdge(pic: { width: number; height: number; data: Uint8Cl
     }
   const stride = cols + 9;
   const near = new Near(stride);
-  const loops = any ? loopsOf(cols, rows, sight).map((l) => chordsOf(cols, rows, sight, l)) : [];
+  const loops = any ? loopsOf(cols, rows, sight).map((l) => chordsOf(cols, rows, sight, l, true, reach)) : [];
   for (const l of loops) {
     const n = l.length / 2;
     for (let i = 0, j = n - 1; i < n; j = i++) near.add(l[2 * j]!, l[2 * j + 1]!, l[2 * i]!, l[2 * i + 1]!, 0);
@@ -506,7 +519,7 @@ export function straightEdge(pic: { width: number; height: number; data: Uint8Cl
  *  pixel round an off square stays as `softPixels` drew it. Only the
  *  pixels of squares near the region's edge are looked at. Returns how
  *  many squares were looked at. */
-export function straightRegion(pic: { width: number; height: number; data: Uint8ClampedArray }, cols: number, rows: number, on: Uint8Array, k: number, beyond: number): number {
+export function straightRegion(pic: { width: number; height: number; data: Uint8ClampedArray }, cols: number, rows: number, on: Uint8Array, k: number, beyond: number, reach: readonly Reach[] = []): number {
   const total = cols * rows;
   let some = false;
   let all = true;
@@ -528,7 +541,7 @@ export function straightRegion(pic: { width: number; height: number; data: Uint8
   // kept (`chordsOf`'s straight runs on both sides), so a room's corner no
   // longer loses a quarter of its side to the dark, and a light's round
   // reach is drawn round.
-  const loops = loopsOf(cols, rows, on).map((l) => chordsOf(cols, rows, on, l));
+  const loops = loopsOf(cols, rows, on).map((l) => chordsOf(cols, rows, on, l, true, reach));
   for (const l of loops) {
     const n = l.length / 2;
     for (let i = 0, j = n - 1; i < n; j = i++) near.add(l[2 * j]!, l[2 * j + 1]!, l[2 * i]!, l[2 * i + 1]!, 0);

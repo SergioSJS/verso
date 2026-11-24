@@ -37,6 +37,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type CSSProperties, type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type MoreItem } from "./editBar";
 import { bitsOf, fogOf } from "./fog";
+import { servedRound } from "./lightEdge";
 import { type CanvasNode, type El, nodeData } from "./model";
 import { type Box, type Scene } from "./scene";
 import type { ViewNow } from "./sceneDraw";
@@ -368,7 +369,14 @@ export function useVision({ api, host, writable, scenes, selected, data, editing
           if (gone) return;
           if (!got) continue;
           const drawn = got.sight ? sightOf(s, got, got.sight, tokens) : { line: null, edge: null };
-          const image = layerImage(got.cols, got.rows, layerOf(got.covered, got.sight), got.sight ? { shapes: drawn.edge } : undefined, SHADE);
+          // Round at the lights' reach as the fog's veil is (useFog): the
+          // shade cut at the squares' steps showed them black inside the
+          // veil's circle (the real-Mac review of 2026-11-23).
+          const served = servedRound(s.scene.rest);
+          const lit = served && got.sight ? await bitsOf(served.lit, got.cols * got.rows) : null;
+          if (gone) return;
+          const round = served && lit ? { rings: served.rings, lit } : undefined;
+          const image = layerImage(got.cols, got.rows, layerOf(got.covered, got.sight), got.sight ? { shapes: drawn.edge, round } : undefined, SHADE);
           if (image) pics.push({ box: s.box, cols: got.cols, rows: got.rows, step: got.step, image });
           if (drawn.line) shapes.push(drawn.line);
         }
