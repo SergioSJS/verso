@@ -258,6 +258,11 @@ test("Juntar: a player on another board is asked, then lands where he called her
       const mid = { x: b.w / (2 * b.z) - b.x, y: b.h / (2 * b.z) - b.y };
       return Math.hypot(mid.x - 560, mid.y - 560) < 40 ? "on the place" : `at ${Math.round(mid.x)}, ${Math.round(mid.y)}`;
     }, { timeout: 15_000 }).toBe("on the place");
+    // Centred on it, not only near: the landing is kept on the place when
+    // the board grows just after it (765 then 791 px high left her middle
+    // 7.6 units off, 2026-11-24).
+    const mid = { x: rest.w / (2 * rest.z) - rest.x, y: rest.h / (2 * rest.z) - rest.y };
+    expect(Math.hypot(mid.x - 560, mid.y - 560), `her view's middle ${JSON.stringify(mid)}`).toBeLessThan(2);
     // Her token's square (210, 280 to 280, 350) lies wholly outside her view.
     const shown = { left: -rest.x, top: -rest.y, right: rest.w / rest.z - rest.x, bottom: rest.h / rest.z - rest.y };
     const seen = 280 > shown.left && 210 < shown.right && 350 > shown.top && 280 < shown.bottom;

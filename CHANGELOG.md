@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: a player called by the game master landed a little off the place:** her view was centred for the board's height at that moment, and the board then grew as its bars settled, leaving the place some units off its middle; while she has not moved the view since, the landing now keeps the place in the middle at the new size.
 - **Fixed: in a crowd the token's pill covered the tokens beside it:** the pill over a picked token, wider now that it holds its name and hit points, slides further along its token (above or below) to find a clear spot, is made narrower when only that fits (its name cut short, its bars' labels away), and where nothing is clear it lies where it covers the least of the others. Its name is cut at a shorter width (7 rem instead of 9).
 - **Fixed: on a phone, the board's edge tabs stayed over an open sheet:** the two chevrons at the screen's edges (files and right panel) were drawn above the veil of the table bar's ⋯ sheet and took a touch there; while a sheet is open they are gone, and they come back when it closes.
 - **Fixed: dragging a row between its siblings in alphabetical order did nothing and said nothing:** in the file tree, with the order alphabetical, a row let go beside a sibling (or below the last row) cannot take a place there; now no line is drawn there and a notice says the list is alphabetical and that the A→Z button next to *Files* turns on *Custom order*. A drop into another folder still moves the row, in either order.

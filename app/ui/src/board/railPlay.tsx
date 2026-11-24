@@ -67,6 +67,9 @@ type Deps = {
 const HELP_KEY = "verso.board.rail.help";
 /** How long a player's landing waits for her tokens to be known. */
 const LAND_WAIT_MS = 4000;
+/** When a landing looks again whether the board's size changed under it
+ *  (ms after it): a board just opened grows as its bars settle. */
+const LAND_SETTLE_MS = [200, 500, 900, 1500];
 const helpSeen = (): boolean => {
   try {
     return localStorage.getItem(HELP_KEY) === "1";
@@ -208,8 +211,32 @@ export function useRailPlay(d: Deps): {
     // On a board just opened it is at once, as her first landing is.
     d.move(to, !want.first);
     d.focus?.(want.first);
+    settle(to, s);
     return true;
   };
+  // The size the landing was worked out for may change just after it (the
+  // board just opened grows as its bars settle: 765 then 791 px high, her
+  // view's middle 7.6 units off the called place, 2026-11-24): looked at a
+  // few times, and while the camera is still where the landing put it (no
+  // pan of hers since), its middle is kept on the same place at the new size.
+  const settleTimers = useRef<number[]>([]);
+  const settle = (to: Cam, at: { w: number; h: number }): void => {
+    for (const t of settleTimers.current) window.clearTimeout(t);
+    let was = { cam: to, ...at };
+    settleTimers.current = LAND_SETTLE_MS.map((ms) =>
+      window.setTimeout(() => {
+        const s = size();
+        const c = cam();
+        if (!s || !c || (s.w === was.w && s.h === was.h)) return;
+        const still = Math.abs(c.zoom - was.cam.zoom) < 1e-6 && Math.abs(c.scrollX - was.cam.scrollX) < 0.5 && Math.abs(c.scrollY - was.cam.scrollY) < 0.5;
+        if (!still) return;
+        const next = { zoom: c.zoom, scrollX: c.scrollX + (s.w - was.w) / (2 * c.zoom), scrollY: c.scrollY + (s.h - was.h) / (2 * c.zoom) };
+        was = { cam: next, ...s };
+        d.move(next, false);
+      }, ms),
+    );
+  };
+  useEffect(() => () => settleTimers.current.forEach((t) => window.clearTimeout(t)), []);
   const landOn = (id: string, at: Land): void => {
     // This board's landing: her own first landing, whose effect may run
     // just after, never undoes it.
