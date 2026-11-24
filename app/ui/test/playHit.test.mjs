@@ -141,6 +141,17 @@ describe("Play's camera (the gate's D2, D10)", () => {
     assert.ok(c.zoom * 64 >= 44 - 1e-9);
     assert.ok(Math.abs((632 + c.scrollX) * c.zoom - 195) < 1e-6);
   });
+  test("a view resized after a landing keeps the same place in its middle", () => {
+    const c = cam.centred(500, 300, 2, 400, 765);
+    const next = cam.resizedCam(c, { w: 400, h: 765 }, { w: 380, h: 791 });
+    assert.equal(next.zoom, 2);
+    assert.ok(Math.abs(380 / (2 * next.zoom) - next.scrollX - 500) < 1e-9, "same middle across");
+    assert.ok(Math.abs(791 / (2 * next.zoom) - next.scrollY - 300) < 1e-9, "same middle down");
+    assert.deepEqual(cam.resizedCam(c, { w: 400, h: 765 }, { w: 400, h: 765 }), c, "no change, no move");
+    assert.ok(cam.sameCam(c, { ...c, scrollX: c.scrollX + 0.4 }), "within half a unit: still");
+    assert.ok(!cam.sameCam(c, { ...c, scrollY: c.scrollY + 1 }), "panned");
+    assert.ok(!cam.sameCam(c, { ...c, zoom: 2.01 }), "zoomed");
+  });
 });
 
 describe("Under the game master's painted fog", () => {

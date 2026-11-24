@@ -11,7 +11,8 @@
 //   between 36 and 96 px across;
 // - a token dropped within 48 px of the stage's edge (or past it) brings
 //   the camera along, 96 px inside;
-// - "Meu token" centres her token at no less than 44 px across.
+// - "Meu token" centres her token at no less than 44 px across;
+// - a view resized just after a landing keeps the same place in its middle.
 // Where the scene is larger than the view, the view is held on the scene.
 
 import { type Box } from "./scene";
@@ -30,6 +31,17 @@ const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 /** The camera centred on (x, y) at `zoom`. */
 export const centred = (x: number, y: number, zoom: number, w: number, h: number): Cam => ({ zoom, scrollX: w / (2 * zoom) - x, scrollY: h / (2 * zoom) - y });
+
+/** The camera that keeps the same place in the middle of a view resized
+ *  from `was` to `now` (px): the scroll moves by half the change. */
+export const resizedCam = (c: Cam, was: { w: number; h: number }, now: { w: number; h: number }): Cam => ({
+  zoom: c.zoom,
+  scrollX: c.scrollX + (now.w - was.w) / (2 * c.zoom),
+  scrollY: c.scrollY + (now.h - was.h) / (2 * c.zoom),
+});
+
+/** The camera is still `c` (no pan or zoom since): half a unit of scroll. */
+export const sameCam = (a: Cam, c: Cam): boolean => Math.abs(a.zoom - c.zoom) < 1e-6 && Math.abs(a.scrollX - c.scrollX) < 0.5 && Math.abs(a.scrollY - c.scrollY) < 0.5;
 
 /** The view held on the scene along each axis where the scene is larger
  *  than it (no band of the board's paper beside the scene). */
