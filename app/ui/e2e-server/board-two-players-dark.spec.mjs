@@ -59,7 +59,7 @@ async function openBoard(page, folder) {
 /** The table: the game master on the board, Ana and Bia reading the folder,
  *  each editing her sheet. */
 async function table(browser, gm, info, label) {
-  const tag = `${label}-${info.project.name}`;
+  const tag = `${label}-${info.project.name}${info.repeatEachIndex ? `-${info.repeatEachIndex}` : ""}`;
   await gm.context().addInitScript(() => {
     window.__VERSO_TEST__ = {};
   });

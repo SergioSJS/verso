@@ -12,6 +12,9 @@ test release.
 
 ## Unreleased
 
+- **Fixed: a token brought back into a player's light sometimes stayed hidden from her:** the game master took the goblin into the dark and back, and half the time her board kept it gone until a reload or a move of hers — her board counted the token's disappearance as a change of hers and it tied with the token's return; a player never deletes a token, so the room's version always wins now.
+- **Fixed: the dark along a wall met by a torch's reach was a ramp:** where the light's circle met a straight wall the edge was drawn as a slope over the lit floor; the wall's line stays straight up to the circle now.
+- **Fixed: black steps along the edge of a torch's light:** the round edge of a player's sight was drawn in black instead of the night's colour where it met her squares' steps; it is drawn in the veil's colour now.
 - **Changed: a light's reach is drawn round from its radius:** a player's board was drawn a torch's light from squares, its edge in steps and corners; the server now tells her window the centre and radii of each light that lights what she sees, and the light, her sight in it and the dark beyond follow the circle exactly. The walls' shadows still come from the server.
 - **Changed: the table's chip has a row of its own under the folder's name:** beside it — on a Mac beside the window's buttons — the folder's name read "Mes…" and the table's was cut too; now the name takes the whole line and the table's chip, whole, sits under it.
 - **Fixed: the counts of the status bar were cut by the line above it:** the table chat's unread count sat half above the bar (it took the right panel button's centred click area as its place) and the notifications' count passed its top; both stand inside the bar now.

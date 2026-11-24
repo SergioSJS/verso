@@ -445,6 +445,14 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // her token's move the room took was drawn back where the file had it).
     const drawn = this.drawnAt.get(e.id);
     if (!this.writable && drawn && sameDrawn(e, drawn)) return false;
+    // Nor does she ever delete a token: a token her board holds deleted is
+    // what the room took from her sight (`gone`), or a move of hers the
+    // room refused while it held none of it — never a change of hers, and
+    // the room's version wins. Counted hers, its rank tied the room's when
+    // the token came back into her sight, and half the time her board kept
+    // it deleted (the real-Mac review of 2026-11-23, the goblin brought
+    // back into her light and not drawn; board-two-players-dark).
+    if (!this.writable && e.isDeleted && isToken(nodeData(e))) return false;
     const sends = this.writable || (!this.back.has(e.id) && this.sends(e, undefined));
     return sends && (!this.adopting || this.keep.has(e.id)) && unsent(e, this.known);
   }

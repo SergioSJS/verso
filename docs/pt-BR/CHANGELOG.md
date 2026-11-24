@@ -12,6 +12,9 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: um token trazido de volta para a luz de uma jogadora às vezes continuava escondido para ela:** o mestre levava o goblin para o escuro e de volta, e metade das vezes o quadro dela o mantinha sumido até recarregar ou ela mover o próprio token — o quadro dela contava o sumiço do token como mudança dela, e isso empatava com a volta; jogadora nunca apaga token, então agora a versão da sala sempre vence.
+- **Corrigido: o escuro numa parede tocada pelo alcance de uma tocha virava uma rampa:** onde o círculo da luz encontrava uma parede reta, a borda era desenhada em diagonal por cima do chão iluminado; agora a linha da parede fica reta até o círculo.
+- **Corrigido: degraus pretos na borda da luz de uma tocha:** a borda redonda da visão da jogadora saía preta em vez da cor da noite onde encontrava os degraus das casinhas; agora sai na cor do véu.
 - **Mudado: o alcance de uma luz é desenhado redondo a partir do raio:** o quadro da jogadora desenhava a luz de uma tocha a partir de casinhas, com a borda em degraus e quinas; agora o servidor informa à janela dela o centro e os raios de cada luz que ilumina o que ela vê, e a luz, a visão dela ali e o escuro em volta seguem o círculo exato. As sombras das paredes continuam vindo do servidor.
 - **Mudado: o selo da mesa tem uma linha própria embaixo do nome da pasta:** ao lado dele — no Mac, ao lado dos botões da janela — o nome da pasta virava "Mes…" e o da mesa também era cortado; agora o nome ocupa a linha inteira e o selo da mesa, completo, fica embaixo.
 - **Corrigido: os contadores da barra de status eram cortados pela linha de cima:** o contador de mensagens não lidas do chat da mesa ficava metade acima da barra (pegava como lugar a área de clique centralizada do botão do painel direito) e o de notificações passava do topo dela; agora os dois ficam dentro da barra.
