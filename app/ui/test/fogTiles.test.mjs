@@ -51,6 +51,31 @@ describe("the tiles a view wants", () => {
     assert.deepEqual(edge.box, { x: 768, y: 512, w: 32, h: 88 });
     assert.deepEqual(t.tilesIn(map(), 0, [900, 0, 1000, 10]), []);
   });
+  test("the columns and rows a view meets, and whether a pan stays within the tiles asked", () => {
+    // 800 × 600 pixels on 1600 × 1200 units: a level-0 tile is 512 units.
+    const big = map({ w: 1600, h: 1200 });
+    assert.deepEqual(t.spanOf(big, 0, [10, 10, 520, 20]), [0, 1, 0, 0]);
+    assert.deepEqual(t.spanOf(big, 0, [10, 10, 520, 20], 1), [0, 2, 0, 1]);
+    assert.deepEqual(t.spanOf(big, 1, [10, 10, 520, 20]), [0, 0, 0, 0]);
+    assert.equal(t.spanOf(big, 0, [1700, 0, 1800, 10]), null);
+    // tilesIn is the span's tiles.
+    assert.equal(t.tilesIn(big, 0, [10, 10, 520, 20], 1).length, 3 * 2);
+    // Asked for [0, 0, 500, 400] with a tile more each way: columns 0–1,
+    // rows 0–1. A pan of a few units stays; one into column 2 does not
+    // (the view the tiles were asked for is the last zoom's, which a pan
+    // never changes: its tiles were never asked, the maintainer's Retina
+    // test of 2026-11-24).
+    const asked = [0, 0, 500, 400];
+    assert.equal(t.spanHolds(big, 0, asked, [100, 50, 600, 450], 1), true);
+    assert.equal(t.spanHolds(big, 0, asked, [600, 50, 1100, 450], 1), false);
+    assert.equal(t.spanHolds(big, 0, asked, [0, 600, 500, 1000], 1), true);
+    assert.equal(t.spanHolds(big, 0, asked, [0, 1030, 500, 1190], 1), false);
+    // Without the margin, any new column is a new tile.
+    assert.equal(t.spanHolds(big, 0, asked, [100, 50, 600, 450], 0), false);
+    // A view off the picture needs nothing; one coming back from off it does.
+    assert.equal(t.spanHolds(big, 0, asked, [2000, 0, 2500, 400], 1), true);
+    assert.equal(t.spanHolds(big, 0, [2000, 0, 2500, 400], asked, 1), false);
+  });
   test("a tile's key changes only when its own squares do", () => {
     const sq = (covered) => ({ x: 0, y: 0, step: 8, cols: 100, rows: 75, covered });
     const none = new Uint8Array(100 * 75);

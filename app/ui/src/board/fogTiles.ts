@@ -63,21 +63,42 @@ export function levelFor(map: FogMap, scale: number): number {
   return Math.max(0, Math.min(map.levels - 1, level));
 }
 
-/** The tiles of `level` that meet `view` (a box on the board, `[x0, y0, x1,
- *  y1]`), widened by `margin` tiles each way. */
-export function tilesIn(map: FogMap, level: number, view: readonly [number, number, number, number], margin = 0): TileOnBoard[] {
+/** The columns and rows of `level`'s tiles that meet `view` (a box on the
+ *  board, `[x0, y0, x1, y1]`), widened by `margin` tiles each way, as
+ *  `[c0, c1, r0, r1]`; null when the view misses the picture. */
+export function spanOf(map: FogMap, level: number, view: readonly [number, number, number, number], margin = 0): [number, number, number, number] | null {
   const k = map.w / Math.max(1, map.width);
   const span = TILE * 2 ** level;
   const cols = Math.ceil(map.width / span);
   const rows = Math.ceil(map.height / span);
   const px = (n: number): number => (n - map.x) / k;
   const py = (n: number): number => (n - map.y) / k;
+  if (px(view[2]) < 0 || py(view[3]) < 0 || px(view[0]) > map.width || py(view[1]) > map.height) return null;
   const clamp = (n: number, hi: number): number => Math.max(0, Math.min(hi - 1, n));
-  const c0 = clamp(Math.floor(px(view[0]) / span) - margin, cols);
-  const c1 = clamp(Math.floor(px(view[2]) / span) + margin, cols);
-  const r0 = clamp(Math.floor(py(view[1]) / span) - margin, rows);
-  const r1 = clamp(Math.floor(py(view[3]) / span) + margin, rows);
-  if (px(view[2]) < 0 || py(view[3]) < 0 || px(view[0]) > map.width || py(view[1]) > map.height) return [];
+  return [clamp(Math.floor(px(view[0]) / span) - margin, cols), clamp(Math.floor(px(view[2]) / span) + margin, cols), clamp(Math.floor(py(view[1]) / span) - margin, rows), clamp(Math.floor(py(view[3]) / span) + margin, rows)];
+}
+
+/** Whether the view `now` meets only tiles of `level` that the view `asked`
+ *  wanted (its own and `margin` more each way): a view that pans within
+ *  them needs no other tile; one that leaves them asks for the tiles of
+ *  where it is (the view a player's tiles were asked for is the one of the
+ *  last zoom, which a pan alone never changes). */
+export function spanHolds(map: FogMap, level: number, asked: readonly [number, number, number, number], now: readonly [number, number, number, number], margin: number): boolean {
+  const a = spanOf(map, level, asked, margin);
+  const b = spanOf(map, level, now, 0);
+  if (!b) return true;
+  if (!a) return false;
+  return b[0] >= a[0] && b[1] <= a[1] && b[2] >= a[2] && b[3] <= a[3];
+}
+
+/** The tiles of `level` that meet `view` (a box on the board, `[x0, y0, x1,
+ *  y1]`), widened by `margin` tiles each way. */
+export function tilesIn(map: FogMap, level: number, view: readonly [number, number, number, number], margin = 0): TileOnBoard[] {
+  const at = spanOf(map, level, view, margin);
+  if (!at) return [];
+  const [c0, c1, r0, r1] = at;
+  const k = map.w / Math.max(1, map.width);
+  const span = TILE * 2 ** level;
   const out: TileOnBoard[] = [];
   for (let y = r0; y <= r1; y++) {
     for (let x = c0; x <= c1; x++) {

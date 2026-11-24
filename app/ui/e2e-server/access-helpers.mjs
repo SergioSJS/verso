@@ -83,9 +83,10 @@ export const tryInvoke = (page, cmd, args = {}) =>
   );
 
 /** An account made from an invitation link, in a context whose windows can be read (`__VERSO_TEST__`). */
-export async function account(browser, gm, { email, name, password, folder, role }) {
+export async function account(browser, gm, { email, name, password, folder, role }, options = {}) {
   const made = await api(gm, "POST", "/api/admin/invitations", { email, ...(folder ? { folder, role } : {}) });
-  const context = await browser.newContext({ locale: "pt-BR" });
+  // `options`: the context's own (a screen's pixel ratio, its size).
+  const context = await browser.newContext({ locale: "pt-BR", ...options });
   await context.addInitScript(() => {
     window.__VERSO_TEST__ = {};
   });

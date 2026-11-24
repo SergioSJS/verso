@@ -16,10 +16,11 @@ import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, tileCovered, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
+import type { ViewNow } from "./sceneDraw";
 import { openStep } from "./openTimes";
 import { isPoster, isVideoFile } from "./videoMap";
 import { posterBytes } from "./videoPoster";
@@ -174,7 +175,7 @@ const TILES_WAIT_MOST = 20000;
 /** The tiles of one scene's map the view wants, drawn in a box the caller
  *  places over the fitted picture (`map.x`, `map.y`, `map.w`, `map.h` on the
  *  board): the coarsest level whole beneath, the zoom's level over it. */
-export function FogMapTiles({ host, map, scene, view, scale, label, loading, onReady, looked = false, canvas }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string; loading?: string | undefined; onReady?: ((ready: boolean) => void) | undefined; looked?: boolean | undefined; canvas?: TileCanvas | undefined }): JSX.Element | null {
+export function FogMapTiles({ host, map, scene, view: laid, scale, label, loading, onReady, looked = false, canvas, watch }: { host: BoardHost; map: FogMap; scene: FogScene; view: readonly [number, number, number, number]; scale: number; label: string; loading?: string | undefined; onReady?: ((ready: boolean) => void) | undefined; looked?: boolean | undefined; canvas?: TileCanvas | undefined; watch?: ((cb: (v: ViewNow) => void) => () => void) | undefined }): JSX.Element | null {
   const ft = host.fogTiles;
   // A tick asks again what is due: a tile answered "later" (the server's
   // pace), missed, or whose call failed. It re-runs the asking below, which
@@ -215,6 +216,29 @@ export function FogMapTiles({ host, map, scene, view, scale, label, loading, onR
   // tile laid out at a map's whole size wrong at a high zoom (pictureCut.ts).
   const top = coarseLevel(TILE, (scale * map.w) / Math.max(1, map.width), levelFor(map, scale), map.levels - 1);
   const level = levelFor(map, scale);
+  // The view the tiles are wanted for: the one laid out at the last zoom
+  // (`laid`), or where she has panned since — a pan alone lays nothing out
+  // again, and her map's tiles out past the view of the last zoom were
+  // never asked: only the coarse level beneath was drawn there, stretched
+  // (the maintainer's Retina test of 2026-11-24). Worked out again only
+  // when the view leaves the tiles already wanted, never per frame.
+  const laidKey = laid.join(",");
+  const [panned, setPanned] = useState<{ of: string; box: readonly [number, number, number, number] } | null>(null);
+  const view = panned?.of === laidKey ? panned.box : laid;
+  const asked = useRef({ map, view, level, top, laidKey, scale });
+  asked.current = { map, view, level, top, laidKey, scale };
+  useEffect(() => {
+    if (!watch) return;
+    return watch((v) => {
+      const a = asked.current;
+      // A zoom on its way: its own level is asked once it settles, never
+      // this one's tiles over the wider view a zoom out shows.
+      if (a.map.state !== "ready" || v.width <= 0 || v.zoom <= 0 || Math.abs(v.zoom * (window.devicePixelRatio || 1) - a.scale) > 1e-6 * a.scale) return;
+      const now = [-v.scrollX, -v.scrollY, -v.scrollX + v.width / v.zoom, -v.scrollY + v.height / v.zoom] as const;
+      if (spanHolds(a.map, a.level, a.view, now, 1) && spanHolds(a.map, a.top, a.view, now, a.top === a.level ? 1 : 0)) return;
+      setPanned({ of: a.laidKey, box: now });
+    });
+  }, [watch]);
   const wanted: Want[] = useMemo(() => {
     const list = [...tilesIn(map, top, view, top === level ? 1 : 0)];
     if (level < top) list.push(...tilesIn(map, level, view, 1));
