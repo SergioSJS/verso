@@ -9,9 +9,10 @@ import { spaces } from "../layout/spaces";
 import { FolderLeaf } from "../leaves/folderView";
 import { orderToggle } from "../main";
 import { MenuItem } from "../menu";
-import { dirOf } from "../paths";
+import { dirOf, name } from "../paths";
 import { saveSettings, settings } from "../settings";
 import { LOCALE, t } from "../strings";
+import { drawnOrder, placed } from "../tree/dropPlace";
 import { allFolders, listAll } from "../tree/tree";
 import { ensureFolderNote, folderNotesAt } from "./folderNotes";
 import { getNoteDoc, parseFrontmatterListProp, updateEntryListProperty } from "./frontmatter";
@@ -67,16 +68,6 @@ export function orderIndex(order: readonly string[], rel: string): number {
   const exact = order.indexOf(rel);
   return exact >= 0 ? exact : order.findIndex((o) => withoutMd(o) === withoutMd(rel));
 }
-/** The folder's items an `order:` names, in its order, each once: by its
- *  exact name, else by the name without `.md`. */
-export function itemsInOrder(order: readonly string[], items: readonly string[]): string[] {
-  const out: string[] = [];
-  for (const o of order) {
-    const found = items.includes(o) ? o : items.find((c) => !out.includes(c) && !order.includes(c) && withoutMd(c) === withoutMd(o));
-    if (found !== undefined && !out.includes(found)) out.push(found);
-  }
-  return out;
-}
 /** The order mode changed: the tree and the open folder pages sort again. */
 export function orderModeChanged(): void {
   paintOrderToggle();
@@ -101,88 +92,53 @@ export function orderMenuItems(): MenuItem[] {
   ];
 }
 
-export async function reorderInFolder(folder: string, draggedPath: string, targetPath: string, placeAfter: boolean): Promise<void> {
-  if (!settings.manualOrder) return;
+/** A folder's items — its folders and files, by their names in it — in the
+ *  order the tree draws them (`renderTree`): the order a drop or a move up
+ *  or down starts from. It used to put the items its `order:` does not name
+ *  in one alphabetical run, folders among files, unlike the tree. */
+async function siblingsInOrder(folder: string): Promise<{ list: string[] } | null> {
   const fn = await ensureFolderNote(folder);
-  if (!fn) return;
+  if (!fn) return null;
   const doc = await getNoteDoc(fn);
   const entry = allEntries.get(fn);
   const fallbackOrder = entry?.label?.order ? [...entry.label.order] : [];
   const currentOrder = doc !== null ? parseFrontmatterListProp(doc, "order") : fallbackOrder;
-
   const prefix = folder ? `${folder}/` : "";
   const directFiles = [...allNotes, ...allFiles]
     .filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/") && p !== fn && !folderNotesAt(folder).has(p))
-    .map((p) => (folder ? p.slice(folder.length + 1) : p));
-  const directFolders = allFolders
-    .filter((f) => f.startsWith(prefix) && !f.slice(prefix.length).includes("/"))
-    .map((f) => (folder ? f.slice(folder.length + 1) : f));
+    .map((p) => p.slice(prefix.length));
+  const directFolders = allFolders.filter((f) => f.startsWith(prefix) && f !== folder && !f.slice(prefix.length).includes("/")).map((f) => f.slice(prefix.length));
+  const byName = (a: string, b: string): number => name(a).localeCompare(name(b), LOCALE, { numeric: true });
+  return { list: drawnOrder(currentOrder, directFolders, directFiles, orderIndex, byName) };
+}
+/** The name of `path` in `folder`. */
+function relIn(folder: string, path: string): string {
+  const prefix = folder ? `${folder}/` : "";
+  return folder && path.startsWith(prefix) ? path.slice(prefix.length) : path;
+}
 
-  const allCurrent = [...directFolders, ...directFiles];
-  let orderedList: string[] = [];
-  if (currentOrder.length > 0) {
-    const matched = itemsInOrder(currentOrder, allCurrent);
-    const remaining = allCurrent.filter((c) => !matched.includes(c));
-    remaining.sort((a, b) => a.localeCompare(b, LOCALE, { numeric: true }));
-    orderedList = [...matched, ...remaining];
-  } else {
-    directFolders.sort((a, b) => a.localeCompare(b, LOCALE, { numeric: true }));
-    directFiles.sort((a, b) => a.localeCompare(b, LOCALE, { numeric: true }));
-    orderedList = [...directFolders, ...directFiles];
-  }
-
-  const draggedRel = folder ? (draggedPath.startsWith(prefix) ? draggedPath.slice(prefix.length) : draggedPath) : draggedPath;
-  const targetRel = folder ? (targetPath.startsWith(prefix) ? targetPath.slice(prefix.length) : targetPath) : targetPath;
-
-  const draggedAt = orderIndex(orderedList, draggedRel);
-  const filtered = orderedList.filter((_, k) => k !== draggedAt);
-  const targetIdx = orderIndex(filtered, targetRel);
-  const insertAt = targetIdx >= 0 ? (placeAfter ? targetIdx + 1 : targetIdx) : filtered.length;
-  filtered.splice(insertAt, 0, draggedRel);
-
-  await updateEntryListProperty(folder, "folder", "order", filtered);
+/** A row dragged in the tree put before or after a sibling (`targetPath`),
+ *  or last when `targetPath` is null: the folder's whole order is written. */
+export async function reorderInFolder(folder: string, draggedPath: string, targetPath: string | null, placeAfter: boolean): Promise<void> {
+  if (!settings.manualOrder) return;
+  const items = await siblingsInOrder(folder);
+  if (!items) return;
+  const next = placed(items.list, relIn(folder, draggedPath), targetPath === null ? null : relIn(folder, targetPath), placeAfter, orderIndex);
+  await updateEntryListProperty(folder, "folder", "order", next);
 }
 
 export async function moveTreeItemOrder(path: string, direction: -1 | 1): Promise<void> {
   const folder = dirOf(path);
-  const fn = await ensureFolderNote(folder);
-  if (!fn) return;
-  const doc = await getNoteDoc(fn);
-  const entry = allEntries.get(fn);
-  const fallbackOrder = entry?.label?.order ? [...entry.label.order] : [];
-  const currentOrder = doc !== null ? parseFrontmatterListProp(doc, "order") : fallbackOrder;
-
-  const prefix = folder ? `${folder}/` : "";
-  const directFiles = [...allNotes, ...allFiles]
-    .filter((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/") && p !== fn && !folderNotesAt(folder).has(p))
-    .map((p) => (folder ? p.slice(folder.length + 1) : p));
-  const directFolders = allFolders
-    .filter((f) => f.startsWith(prefix) && !f.slice(prefix.length).includes("/"))
-    .map((f) => (folder ? f.slice(folder.length + 1) : f));
-
-  const allCurrent = [...directFolders, ...directFiles];
-  let orderedList: string[] = [];
-  if (currentOrder.length > 0) {
-    const matched = itemsInOrder(currentOrder, allCurrent);
-    const remaining = allCurrent.filter((c) => !matched.includes(c));
-    remaining.sort((a, b) => a.localeCompare(b, LOCALE, { numeric: true }));
-    orderedList = [...matched, ...remaining];
-  } else {
-    directFolders.sort((a, b) => a.localeCompare(b, LOCALE, { numeric: true }));
-    directFiles.sort((a, b) => a.localeCompare(b, LOCALE, { numeric: true }));
-    orderedList = [...directFolders, ...directFiles];
-  }
-
-  const rel = folder ? (path.startsWith(prefix) ? path.slice(prefix.length) : path) : path;
-  const idx = orderIndex(orderedList, rel);
+  const items = await siblingsInOrder(folder);
+  if (!items) return;
+  const orderedList = items.list;
+  const idx = orderIndex(orderedList, relIn(folder, path));
   if (idx < 0) return;
   const nextIdx = idx + direction;
   if (nextIdx < 0 || nextIdx >= orderedList.length) return;
-
   const item = orderedList[idx]!;
   orderedList.splice(idx, 1);
   orderedList.splice(nextIdx, 0, item);
-
   await updateEntryListProperty(folder, "folder", "order", orderedList);
 }
 

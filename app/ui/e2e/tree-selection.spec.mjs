@@ -102,6 +102,10 @@ test("⌘Z takes back the last move, ⌘⇧Z does it again (backlog 2026-11-02)"
   // Redo: they move again; a second undo takes them back again.
   await menuEdit(app, "redo");
   await expect.poll(() => app.files()).toEqual(expect.arrayContaining(["Zona/Destino/Ma.md", "Zona/Destino/Mb.md"]));
+  // The redo ended (its line said): the files are moved on disk before the
+  // redo's own work after the move ends, and a ⌘Z meanwhile is taken by the
+  // redo still running — both ⌘Z below were swallowed, 2 runs of 13 in WebKit.
+  await expect(app.page.locator("#status")).toContainText(/Movimento refeito|Move redone/);
   // Two ⌘Z in a row, the second before the first's move ends: one move
   // back, never a move forward again.
   const before = (await app.calls("move_entries")).length;

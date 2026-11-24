@@ -15,6 +15,7 @@ import { readerAttempt } from "../readerNotice";
 import { settings } from "../settings";
 import { HOLD_MS, STILL_PX } from "../touch";
 import { dropRoll, hideDropCaret, showDropCaret } from "../rollblock/insert";
+import { rowPlace } from "../tree/dropPlace";
 import { allFolders, markCurrent, showOutline } from "../tree/tree";
 import { landIn, Pane } from "./pane";
 import { current, layout, openIn, Space, spaces } from "./spaces";
@@ -31,8 +32,8 @@ export type Drag = { kind: "tab"; leaf: Leaf } | { kind: "file"; path: string; p
 export let drag: Drag | null = null;
 export const ghost = h("div", "drag-ghost");
 export function clearDropHints(): void {
-  for (const e of document.querySelectorAll(".drop-hint, .drop, .drop-before, .drop-after, .drop-pin")) {
-    e.classList.remove("drop-hint", "drop", "drop-before", "drop-after", "drop-pin", "left", "right", "top", "bottom", "center", "drop-left", "drop-right", "drop-top", "drop-bottom", "drop-center");
+  for (const e of document.querySelectorAll(".drop-hint, .drop, .drop-before, .drop-after, .drop-end, .drop-pin")) {
+    e.classList.remove("drop-hint", "drop", "drop-before", "drop-after", "drop-end", "drop-pin", "left", "right", "top", "bottom", "center", "drop-left", "drop-right", "drop-top", "drop-bottom", "drop-center");
   }
   hideDropCaret();
 }
@@ -154,7 +155,10 @@ export type DropTarget =
   | { tabs: HTMLElement }
   | { body: HTMLElement }
   | { folder: string; el: HTMLElement }
-  | { treeItem: string; folder: string; el: HTMLElement }
+  /** A row of the tree beside which the dragged row lands — before it or
+   *  after it (`after`), in `folder`, the folder they share — or, a row of
+   *  another folder, the folder it moves into. */
+  | { treeItem: string; folder: string; el: HTMLElement; after: boolean }
   | { space: Space; el: HTMLElement }
   | { insert: NoteLeaf }
   | { board: BoardLeaf };
@@ -195,14 +199,29 @@ export function dropTargetAt(x: number, y: number): DropTarget | null {
   if (drag?.kind === "file") {
     const treeRow = at.closest<HTMLElement>(".tree li[data-path], .tree summary[data-folder]");
     if (treeRow) {
+      // Where on the row the pointer is says where the dragged row lands
+      // (`rowPlace`): a folder's row keeps its middle for "into" and its
+      // top and bottom edges for "before" and "after" a sibling. It used
+      // to be "into" from edge to edge: a folder was never put before or
+      // after another folder, only dropped into it.
+      const r = treeRow.getBoundingClientRect();
+      const from = dirOf(drag.path);
+      const sibling = (path: string): boolean => dirOf(path) === from;
+      const manual = reorders(drag);
       if (treeRow.tagName === "SUMMARY") {
         const targetFolder = treeRow.dataset["folder"] ?? "";
-        if (targetFolder !== drag.path) return { folder: targetFolder, el: treeRow };
+        if (targetFolder !== drag.path) {
+          const open = treeRow.parentElement instanceof HTMLDetailsElement && treeRow.parentElement.open;
+          const place = rowPlace(r.top, r.height, y, true, open, sibling(targetFolder), manual);
+          if (place === "into") return { folder: targetFolder, el: treeRow };
+          return { treeItem: targetFolder, folder: dirOf(targetFolder), el: treeRow, after: place === "after" };
+        }
       } else {
         const targetPath = treeRow.dataset["path"] ?? "";
         if (targetPath !== drag.path) {
           const targetFolder = dirOf(targetPath);
-          return { treeItem: targetPath, folder: targetFolder, el: treeRow };
+          const place = rowPlace(r.top, r.height, y, false, false, sibling(targetPath), manual);
+          return { treeItem: targetPath, folder: targetFolder, el: treeRow, after: place === "after" };
         }
       }
     }
@@ -276,18 +295,19 @@ export function hint(target: DropTarget, x: number, y: number, shiftKey = false)
   else if ("treeItem" in target) {
     if (shiftKey) {
       target.el.classList.add("drop-pin");
-    } else {
-      const r = target.el.getBoundingClientRect();
-      if (y > r.top + r.height / 2) {
-        target.el.classList.add("drop-after");
-      } else {
-        target.el.classList.add("drop-before");
-      }
+    } else if (drag?.kind === "file" && dirOf(drag.path) !== target.folder) {
+      // A row of another folder: what is dragged moves into that folder.
+      folderRowOf(target.folder)?.classList.add("drop");
+    } else if (drag && reorders(drag)) {
+      target.el.classList.add(target.after ? "drop-after" : "drop-before");
     }
   }
   else {
     if (shiftKey && "folder" in target) {
       target.el.classList.add("drop-pin");
+    } else if ("folder" in target && lastAtTop(target, y)) {
+      // Below the tree's last row, a row of the top level goes last.
+      ui.notes.lastElementChild?.classList.add("drop-end");
     } else {
       target.el.classList.add("drop");
     }
@@ -360,17 +380,19 @@ export function drop(d: Drag, target: DropTarget, x: number, y: number, shiftKey
     if (shiftKey) {
       void pinItemToFolder(target.folder, d.path);
     } else if (draggedFolder === target.folder) {
-      const r = target.el.getBoundingClientRect();
-      const placeAfter = y > r.top + r.height / 2;
       // The row moves at once; the write and the tree's redraw follow.
-      if (settings.manualOrder) moveTreeRow(d.path, target.el, placeAfter);
-      void reorderInFolder(target.folder, d.path, target.treeItem, placeAfter);
+      if (settings.manualOrder) moveTreeRow(d.path, target.el, target.after);
+      void reorderInFolder(target.folder, d.path, target.treeItem, target.after);
     } else {
       void moveFile(d.path, target.folder);
     }
   } else if ("folder" in target) {
     if (shiftKey) {
       void pinItemToFolder(target.folder, d.path);
+    } else if (lastAtTop(target, y, d)) {
+      const last = ui.notes.lastElementChild;
+      if (last instanceof HTMLElement) moveTreeRow(d.path, last, true);
+      void reorderInFolder("", d.path, null, true);
     } else {
       void moveFile(d.path, target.folder);
     }
@@ -385,6 +407,24 @@ export function drop(d: Drag, target: DropTarget, x: number, y: number, shiftKey
     const pane = paneOf("body" in target ? target.body : target.tabs);
     if (pane) openIn(pane, d.path);
   }
+}
+/** Whether a drag puts a row in a place among its siblings: one row (a
+ *  selection of several moves into a folder, never between rows), in a
+ *  tree in custom order. */
+function reorders(d: Drag): boolean {
+  return d.kind === "file" && !(d.paths && d.paths.length > 1) && settings.manualOrder;
+}
+/** The row of a folder of the tree — the tree itself for the top level. */
+function folderRowOf(folder: string): HTMLElement | null {
+  return folder === "" ? ui.treeRoot : ui.notes.querySelector<HTMLElement>(`summary[data-folder="${CSS.escape(folder)}"]`);
+}
+/** A drop on the tree below its last row, of a row of the top level, in
+ *  custom order: it goes last there. (It was a move into the folder it is
+ *  already in: nothing happened.) */
+function lastAtTop(target: { folder: string; el: HTMLElement }, y: number, d: Drag | null = drag): boolean {
+  if (target.el !== ui.treeRoot || target.folder !== "" || !d || !reorders(d) || d.kind !== "file" || dirOf(d.path) !== "") return false;
+  const last = ui.notes.lastElementChild;
+  return last instanceof HTMLElement && y > last.getBoundingClientRect().bottom;
 }
 /** A tree row put before or after another of its list, in the page only. */
 export function moveTreeRow(path: string, targetRow: HTMLElement, after: boolean): void {

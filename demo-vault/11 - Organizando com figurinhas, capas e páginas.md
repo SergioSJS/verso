@@ -81,7 +81,7 @@ items_template: "Templates/Nota de Reunião.md"
 
 ## 4. Ordem manual e itens fixados
 
-- **Arrastar**: arraste uma nota ou pasta para cima ou para baixo dentro da mesma pasta.
+- **Arrastar**: arraste uma nota ou pasta para cima ou para baixo dentro da mesma pasta; uma linha mostra onde ela vai ficar. Sobre a linha de outra pasta, a borda de cima põe antes dela e a de baixo depois; o meio da linha põe dentro dela. Solta abaixo da última linha da árvore, vai para o fim.
 - **Pelo teclado**: no menu do item, **Organizar › Mover para cima** ou **Organizar › Mover para baixo**.
 - **Fixar**: no menu do item, **Fixar na pasta** — ou segure `⇧` ao soltar o item na pasta. **Desafixar da pasta** desfaz.
 - **Duas ordens**: uma pasta fica em ordem alfabética até o primeiro arraste, que cria a ordem dela a partir da alfabética. O botão ao lado de **Arquivos** (A→Z na alfabética, uma alça na personalizada), ou o botão direito numa pasta ou na área vazia da árvore, troca a árvore toda entre **Ordem alfabética** e **Ordem personalizada** (a marcada é a atual). A alfabética não apaga nada: de volta à personalizada, cada pasta tem a ordem que tinha.

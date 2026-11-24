@@ -42,8 +42,12 @@ body.dragging * { cursor: grabbing !important; }
 body.resizing, body.resizing * { user-select: none !important; -webkit-user-select: none !important; cursor: col-resize !important; }
 .tree summary.drop, #tree-root.drop { background: var(--brass-wash); border-radius: 5px; }
 #tree-root.drop { box-shadow: inset 0 0 0 2px var(--brass); }
-.tree li.drop-before > button.row, .tree summary.drop-before { border-top: 2px solid var(--brass); }
-.tree li.drop-after > button.row, .tree summary.drop-after { border-bottom: 2px solid var(--brass); }
+/* Where a dragged row lands among its siblings: a line, drawn inside the
+   row so that no row moves under the pointer while it is drawn. */
+.tree li.drop-before > button.row, .tree summary.drop-before { box-shadow: inset 0 2px 0 var(--brass); }
+.tree li.drop-after > button.row, .tree summary.drop-after { box-shadow: inset 0 -2px 0 var(--brass); }
+/* Last of the tree's top level: the line under its last row, a folder's rows and all. */
+.tree > li.drop-end { box-shadow: inset 0 -2px 0 var(--brass); }
 .tree li.drop-pin > button.row, .tree summary.drop-pin { outline: 2px dashed var(--brass); outline-offset: -2px; background: var(--brass-wash); border-radius: 4px; }
 .tree .pin-badge, .folder-items .pin-badge { margin-left: auto; display: inline-flex; align-items: center; opacity: 0.65; color: var(--brass); }
 .tree .pin-badge .icon, .folder-items .pin-badge .icon { width: 12px; height: 12px; }

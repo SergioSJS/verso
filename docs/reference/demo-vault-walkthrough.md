@@ -974,7 +974,12 @@ point 13).
    with no question", "the menu switches the tree between alphabetical
    and custom order, keeping the custom one", and "the root's notes are ordered by dragging, in the
    root's note" (dragging a row, and ⇧ on the drop: by
-   hand).
+   hand). Folders among folders: a folder dragged to the top edge of a
+   sibling folder's row shows a line above it and lands before it; the
+   bottom edge of a closed folder's row, after it; the row's middle
+   highlights the folder and drops into it; below the tree's last row, a
+   top-level row goes last — at the top level and inside a folder. Level: H;
+   E: `tree-folder-order.spec.mjs`.
 7. Rename a note named in an `order:` (F2 on its row): the plan shows the
    folder note's line changed, and only it. Level: H (the core's rewrite: U,
    `cargo test -p verso-core`, the `order` tests of `workspace.rs`).
@@ -3058,6 +3063,7 @@ Lesson 20 (*Board e Relações* / *Board and Relations*), *Névoa* / *Fog*: the 
 2. The title row: the folder's path shows above the title only for a note in a subfolder. Scroll the text: the row stays at the top, the title smaller and on one line, the modes and the buttons in reach. A note with no properties shows no *Adicionar propriedade* row until the pointer is over the title row (or the keyboard is in it); **Adicionar propriedade** in the palette opens the new row anywhere. Level: E (`chrome-polish.spec.mjs`, `narrow-header.spec.mjs`).
 3. At 1920 px the note's column (title row, properties, text) is centred, at its usual width; with **Ajustes › Aparência › Largura do texto › Inteira** it takes the width. Level: E.
 4. At 1100, 900 and 768 px: no file tree and no ribbon beside the work; the status bar's left button (or ⌘⌥←) opens the tree as a drawer, the ribbon's icons in a row at its top in the same order; a click beside it, Esc or opening a file closes it. At 1440 px both are back as columns. Level: E (`chrome-polish.spec.mjs`).
+4a. The ribbon's file-list toggle (*Arquivos*) is the button right above the gear (the maintainer, 2026-11-24), on every computer's window and in the browser; nothing under the Mac's lights at the column's top but the first verb (Buscar); a press hides the tree and a second brings it back, from the same spot, with ⌘⌥← the same; the old foot button of the right panel is gone (the status bar's, ⌘⌥→ and the palette open it). Level: E (`ribbon.spec.mjs`); on the installed Mac app the title-bar area is a manual check.
 5. The status bar is 26 px (24 inside its hairline) at every width; at 960 px the key hints are gone, the count stays; narrower, the count and the palette's button go. Level: E (`status-bar-line.spec.mjs`, `tablet-status-bar.spec.mjs`).
 6. ⌘⇧F (Ctrl+Shift+F off a Mac), on a note or on a board — never the board's search there (the real-app retest of 2026-11-22; E: `e2e/chrome-polish.spec.mjs`): the ribbon, the tree, the tab bar and the status bar leave; a toast says *Modo foco ligado* and how to come back; a small button at the bottom-right corner. Reload: still in focus mode. The button, ⌘⇧F or **Sair do modo foco** in the palette bring everything back; the status says *Modo foco desligado*. Level: E (`chrome-polish.spec.mjs`).
 7. A board with a scene: no undo/redo and no **?** of Excalidraw's at its foot (the row's **Desfazer** and ⌘Z stay; Excalidraw's help in ☰); choose **Notas**: the line at the foot shows for about 6 s and leaves; another mode shows its own. Level: E (`chrome-polish.spec.mjs`).

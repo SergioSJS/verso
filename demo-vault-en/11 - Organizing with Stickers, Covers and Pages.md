@@ -81,7 +81,7 @@ items_template: "Templates/Meeting Note.md"
 
 ## 4. Manual order and pinned items
 
-- **Drag**: drag a note or folder up or down within the same folder.
+- **Drag**: drag a note or folder up or down within the same folder; a line shows where it will land. Over another folder's row, its top edge puts it before that folder and its bottom edge after it; the row's middle puts it inside. Dropped below the tree's last row, it goes last.
 - **By keyboard**: in the item's menu, **Organize › Move up** or **Organize › Move down**.
 - **Pin**: in the item's menu, **Pin to folder** — or hold `⇧` as you drop the item into the folder. **Unpin from folder** undoes it.
 - **Two orders**: a folder stays in alphabetical order until the first drag, which creates its own order from the alphabetical one. The button next to **Files** (A→Z in alphabetical, a handle in custom), or a right-click on a folder or on the tree's empty area, switches the whole tree between **Alphabetical order** and **Custom order** (the checked one is the current one). Alphabetical order erases nothing: back in custom, each folder has the order it had.
