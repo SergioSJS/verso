@@ -122,6 +122,37 @@ test("⌘Z takes back the last move, ⌘⇧Z does it again (backlog 2026-11-02)"
   expect((await app.calls("move_entries")).length).toBe(calls);
 });
 
+// A ⌘Z pressed while the redo is still moving the files waits for the redo
+// and then takes the move back; it was dropped (2026-11-24: the WebKit runs
+// of the test above, before it waited for the redo's line). Both keys are
+// sent in one go, so the ⌘Z always comes while the redo runs.
+test("⌘Z pressed while a redo still runs is not lost: it runs after the redo", async ({ app }) => {
+  await folderOf(app, { "Zona/Destino/Fica.md": "fica\n", "Zona/Ma.md": "a\n" });
+  await folderRow(app, "Zona").evaluate((s) => {
+    const d = s.parentElement;
+    d.open = true;
+    d.dispatchEvent(new Event("toggle"));
+  });
+  await row(app, "Zona/Ma.md").scrollIntoViewIfNeeded();
+  await row(app, "Zona/Ma.md").click();
+  await dragOnto(app, row(app, "Zona/Ma.md"), folderRow(app, "Zona/Destino"));
+  await expect.poll(() => app.files()).toContain("Zona/Destino/Ma.md");
+  await menuEdit(app, "undo");
+  await expect.poll(() => app.files()).toContain("Zona/Ma.md");
+  await expect(app.page.locator("#status")).toContainText(/Movimento desfeito|Move undone/);
+  const before = (await app.calls("move_entries")).length;
+  await app.page.evaluate(() => {
+    const label = window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? "main";
+    window.__harness.emit("menu-edit", [label, "redo"]);
+    window.__harness.emit("menu-edit", [label, "undo"]);
+  });
+  // The redo, then the undo after it: two moves, the note back where it was.
+  await expect.poll(async () => (await app.calls("move_entries")).length).toBe(before + 2);
+  await expect.poll(() => app.files()).toContain("Zona/Ma.md");
+  expect(await app.files()).not.toContain("Zona/Destino/Ma.md");
+  await expect(app.page.locator("#status")).toContainText(/Movimento desfeito|Move undone/);
+});
+
 test("once a note's editor has had the focus, ⌘Z is the note's, not the move's", async ({ app }) => {
   await folderOf(app, { "Zona/Destino/Fica.md": "fica\n", "Zona/Ma.md": "a\n" });
   await folderRow(app, "Zona").evaluate((s) => {

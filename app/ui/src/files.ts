@@ -42,6 +42,7 @@ import { fillTemplate } from "./templateFill";
 import { LOCALE, t } from "./strings";
 import { MAC } from "./platform";
 import { undoCommandOf } from "./undoKey";
+import { undoTurns } from "./tree/undoTurns";
 import { hideMoveToast, inMoveToast, mts, showMoveToast } from "./moveToast";
 import { moveLine } from "./moveToastStrings";
 import { allFolders, openFolders, setTreeLandOn } from "./tree/tree";
@@ -473,6 +474,7 @@ function remember(moved: Moved): void {
 /** Another folder in the window: its paths are not the moves'. */
 export function forgetMoves(): void {
   lastMove = undoneMove = null;
+  turns.clear();
   hideMoveToast();
 }
 const inTree = (n: EventTarget | null): boolean => n instanceof Node && (ui.notes.contains(n) || inMoveToast(n));
@@ -542,13 +544,17 @@ function takeBack(command: string): boolean {
   return undoMove(command);
 }
 /** The last move taken back (`undo`) or made again (`redo`), wherever the
- *  keys are: the line's Desfazer. Answers whether there was one. */
+ *  keys are: the line's Desfazer. Answers whether there was one, or one
+ *  running that this one waits for: one move back at a time, the next run
+ *  after it (tree/undoTurns.ts). */
 export function undoMove(command: string): boolean {
-  // One move back at a time: a ⌘Z pressed while one runs waits for nothing.
-  if (replaying) return command === "undo" || command === "redo";
+  if (command !== "undo" && command !== "redo") return false;
+  return turns.ask(command);
+}
+const turns = undoTurns<"undo" | "redo">((command) => {
   const undo = command === "undo";
-  const step = undo ? lastMove : command === "redo" ? undoneMove : null;
-  if (!step) return false;
+  const step = undo ? lastMove : undoneMove;
+  if (!step) return null;
   hideMoveToast();
   // The move's own plan of link rewrites, still asked, goes with it: applied
   // after the move back it would point the links at where nothing is now.
@@ -556,13 +562,13 @@ export function undoMove(command: string): boolean {
   // Taken now, not when the move ends: a quick second ⌘Z finds it gone
   // (the C2 run, 2026-11-04: a third ⌘Z moved the files again).
   [lastMove, undoneMove] = undo ? [null, step] : [step, null];
-  void replay(undo ? step.map(({ from, to }) => ({ from: to, to: from })) : step, undo).then((ok) => {
-    if (ok) return;
+  return replay(undo ? step.map(({ from, to }) => ({ from: to, to: from })) : step, undo).then((ok) => {
+    if (ok) return true;
     [lastMove, undoneMove] = undo ? [step, null] : [null, step];
     showMoveToast([mts.undoFailed, ui.status.textContent ?? ""].filter(Boolean).join(" "), null);
+    return false;
   });
-  return true;
-}
+});
 async function replay(moves: Moved, undo: boolean): Promise<boolean> {
   replaying = true;
   let ok = true;
