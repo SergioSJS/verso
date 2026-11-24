@@ -163,7 +163,7 @@ test("the rail at a table: her drag on the board is judged, the pings reach only
 test("Juntar: a player on another board is asked, then lands where he called her; a scene she is not served keeps her; her chip lists only her scenes", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(180_000);
-  const tag = `juntar-${info.project.name}`;
+  const tag = `juntar-${info.project.name}${info.repeatEachIndex ? `-${info.repeatEachIndex}` : ""}`;
   const opened = [];
   try {
     await gm.context().addInitScript(() => {
