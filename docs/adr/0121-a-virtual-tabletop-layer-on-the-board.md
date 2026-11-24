@@ -4220,7 +4220,11 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     **DECIDED 2026-11-21 by the maintainer**: a square counts as lit when
     its **centre** is inside the light's exact radius and its line of sight
     among the walls that stop light (and inside its cone); see *As built
-    (lit by the centre, 2026-11-21)* below; (6) a
+    (lit by the centre, 2026-11-21)* below. *(Note of 2026-11-24: the
+    radius part was changed on 2026-11-23 — a light now holds every square
+    its disc touches, the centre still judging the line of sight and the
+    cone; see "Revision of 2026-11-23: a light drawn round from its
+    radius".)* (6) a
     token's light is turned with its vision's `facing`, its darkvision has
     its vision's cone and never passes its range; (7) a light outside its
     scene, or one it cannot read, lights nothing; (8) ~~lighting acts only in
@@ -4526,7 +4530,7 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     Tests: `test/lights.test.mjs`, `e2e/board-light-look.spec.mjs` (written,
     not run on the Mac). Lesson 20, both vaults.
 
- The maintainer's answer
+    **As built (lit by the centre, 2026-11-21).** The maintainer's answer
     to T13's (5). No schema change, no contract change: the server judges,
     so **deploy the server first** (an older server lights a little less,
     never more). *The core* (`board_vision_sweep.rs` `squares_lit`,
@@ -4543,7 +4547,13 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     (`a_square_is_lit_when_its_centre_is_inside_the_lights_radius`, seen
     failing with the old rule; `a_bright_core_is_a_square_whose_centre_is_
     inside_its_radius`, rewritten); `tests_board_light.rs` passes
-    unchanged. Lesson 20, both vaults.
+    unchanged. Lesson 20, both vaults. *(Note of 2026-11-24: the reach's
+    radius is judged by the disc's touch since 2026-11-23, the bright core
+    still by the centre — see "Revision of 2026-11-23: a light drawn round
+    from its radius"; the first test is now
+    `a_square_is_lit_when_the_lights_disc_touches_it`, which also asserts
+    a square whose centre lies outside the radius and that the disc
+    touches is lit.)*
 
 
     `feat/lighting-visual`).** `[PROPOSED]`, chosen 2026-11-21 (the recommended default, built when the maintainer asked to finish the implementations; awaiting his confirmation) (his request was to
@@ -6355,7 +6365,17 @@ lights that light what she sees.
   walls' shadows stay the served squares'.
 - A light holds every square its disc touches, its centre still in the
   light's line of sight (`squares_lit`): the square at the edge of the
-  circle is lit, never one across a wall.
+  circle is lit, never one across a wall. *(Stated whole on 2026-11-24,
+  from the code:)* a square of the fog's raster (8 units, not a grid
+  cell) is lit by a light when the light's disc touches it — its nearest
+  point strictly within the exact radius, so a square the circle only
+  meets at an edge is not — and its **centre** is inside the light's
+  polygon among the walls that stop light and inside its cone (the
+  cone's edges included). This replaces item 11's *lit by the centre*
+  (2026-11-21) for the radius only. The bright core (`within`) is still
+  the lit squares whose centre is within the bright radius, and a
+  token's own sight still keeps N-B4 (wholly in), narrowed to the lit
+  squares in the dark.
 - *2026-11-24, the maintainer's request:* the game master's masks (a
   token's view, the players' fog put together, solo play's) are drawn
   round from the same served rule, not from one the window worked out

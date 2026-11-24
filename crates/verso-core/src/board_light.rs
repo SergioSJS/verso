@@ -34,13 +34,17 @@
 //! - **What a token sees in the dark** ([`VisionScene::lit_sight`]): its
 //!   sight (item 10) narrowed to the squares lit — by any light of the
 //!   scene, carried or placed, seen or not — or within its darkvision.
-//!   Lit means the square's **centre** is inside a light's exact radius
-//!   and its line of sight among the walls that stop light (`blocks` of
-//!   `sight+light`, `light`, or a kind this build does not know; `sight`
-//!   and `move` do not): DECIDED 2026-11-21 by the maintainer, replacing
-//!   "wholly inside" (N-B4's rule stays the token's own sight's, which a lit
-//!   square only narrows). Bright and dim both light (the bright core is
-//!   drawn, the glow).
+//!   A square (of the fog's raster, 8 units) is lit by a light when the
+//!   light's disc touches it — the square's nearest point strictly within
+//!   the exact radius (the maintainer, 2026-11-23) — and its **centre** is
+//!   inside the light's cone and its line of sight among the walls that
+//!   stop light (`blocks` of `sight+light`, `light`, or a kind this build
+//!   does not know; `sight` and `move` do not): `squares_lit`. From
+//!   2026-11-21 to 2026-11-23 the radius too was judged by the centre;
+//!   before that, a square had to be wholly inside. N-B4's rule (wholly in)
+//!   stays the token's own sight's, which a lit square only narrows. Bright
+//!   and dim both light; the bright core drawn ([`within`]) is still the
+//!   lit squares whose centre is within the bright radius.
 //! - **Secrecy**: nothing here is served; the projection never serves
 //!   `light`, `lights` nor a token's `light` (`canvas_scene`,
 //!   `canvas_token`: allowlists). A player is served only the squares her
@@ -450,9 +454,10 @@ impl Nearest {
     }
 }
 
-/// The squares of `p` whose centre is within `r` of `o` (the lit rule of
-/// 2026-11-21): a light's bright core cut from its reach, with no second
-/// sweep.
+/// The squares of `p` whose centre is within `r` of `o`: a light's bright
+/// core cut from its reach, with no second sweep. The core keeps the
+/// centre's rule of 2026-11-21; the reach itself holds every square its
+/// disc touches since 2026-11-23 (`squares_lit`).
 #[must_use]
 pub fn within(p: &Patch, ra: &Raster, o: [f64; 2], r: f64) -> Patch {
     let mut disc = Bits::new(p.bits.cols, p.bits.rows, false);

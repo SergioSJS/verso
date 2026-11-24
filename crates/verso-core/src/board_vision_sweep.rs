@@ -27,12 +27,14 @@
 //!   part is not seen, so a wall crossing a square never lets the floor
 //!   beyond it be served).
 //! - **The squares a light reaches** ([`squares_lit`], [`light_of`]): a
-//!   square whose **centre** is inside the light's polygon, its exact
-//!   radius and its cone (ADR 0121 item 11, DECIDED 2026-11-21 by the
-//!   maintainer, replacing "wholly inside"). A light never serves anything
-//!   by itself: what a token sees in the dark is its own sight (wholly in,
-//!   N-B4) narrowed to these, so a wall crossing a square still keeps the
-//!   floor beyond it from her.
+//!   square that the light's disc touches (its nearest point strictly
+//!   within the exact radius: the maintainer, 2026-11-23) and whose
+//!   **centre** is inside the light's polygon and its cone (ADR 0121 item
+//!   11: DECIDED 2026-11-21 by the centre, replacing "wholly inside"; the
+//!   radius by the disc's touch since 2026-11-23). A light never serves
+//!   anything by itself: what a token sees in the dark is its own sight
+//!   (wholly in, N-B4) narrowed to these, so a wall crossing a square still
+//!   keeps the floor beyond it from her.
 //! - **Which doors matter** to a sight: a shut door the polygon's edge lies
 //!   on, an open door some of which is in sight. Toggling any other door
 //!   leaves the polygon as it is, so a sight is kept by its doors' states
@@ -572,7 +574,8 @@ pub fn squares_lit(poly: &[[f64; 2]], ra: &Raster, reach: &Reach) -> Option<Patc
 }
 
 /// [`squares_in`] (`by_centre` false: wholly inside) or [`squares_lit`]
-/// (true: the centre inside).
+/// (true: the centre inside the polygon and the cone, the disc touching
+/// the square).
 fn squares_by(poly: &[[f64; 2]], ra: &Raster, reach: &Reach, by_centre: bool) -> Option<Patch> {
     if poly.len() < 3 {
         return None;
@@ -750,8 +753,9 @@ fn squares_by(poly: &[[f64; 2]], ra: &Raster, reach: &Reach, by_centre: bool) ->
 }
 
 /// A light's range and cone over `bits` (whose first square is `at`): a
-/// square stays when its centre is within the exact radius and inside the
-/// cone (its edges included).
+/// square stays when the light's disc touches it (its nearest point
+/// strictly within the exact radius) and its centre is inside the cone
+/// (its edges included).
 fn centre_reach(bits: &mut Bits, s: f64, at: [u32; 2], o: [f64; 2], reach: &Reach) {
     let (half, mid) = (
         reach.angle.max(0.0).to_radians() / 2.0,
@@ -858,8 +862,8 @@ pub fn sight_of(
 }
 
 /// A light's squares from `reach` among the walls that stop light: those
-/// whose centre it reaches ([`squares_lit`]), kept as [`sight_of`] keeps a
-/// sight.
+/// its disc touches whose centre it reaches ([`squares_lit`]), kept as
+/// [`sight_of`] keeps a sight.
 #[must_use]
 pub fn light_of(
     walls: &Walls,

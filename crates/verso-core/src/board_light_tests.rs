@@ -404,9 +404,12 @@ fn the_lit_squares_carry_a_bright_core_and_the_flicker() {
 }
 
 #[test]
-fn a_square_is_lit_when_its_centre_is_inside_the_lights_radius() {
-    // ADR 0121 item 11, DECIDED 2026-11-21: the centre inside the light's
-    // exact radius (and its line of sight), no longer the whole square.
+fn a_square_is_lit_when_the_lights_disc_touches_it() {
+    // ADR 0121 item 11: DECIDED 2026-11-21 by the centre (no longer the
+    // whole square); since 2026-11-23 the light's disc touching the square
+    // (its centre still in the light's line of sight). Named
+    // `a_square_is_lit_when_its_centre_is_inside_the_lights_radius` until
+    // 2026-11-24.
     let lights = json!([{ "id": "l1", "x": 600, "y": 200, "dim": 120 },
         { "id": "l2", "x": 440, "y": 100, "dim": 60 }]);
     let c = board(Some("dark"), "sight+light", lights, json!({}));
@@ -415,8 +418,18 @@ fn a_square_is_lit_when_its_centre_is_inside_the_lights_radius() {
     let lit = lit.unwrap_or_else(|| Bits::new(1, 1, false));
     // The square of x 712–720: its centre 116 off, its far corner past 120.
     assert!(at(&c, &lit, 716.0, 200.0), "its centre inside: lit");
-    // The square of x 720–728: its near edge at 120, its centre 124 off.
-    assert!(!at(&c, &lit, 724.0, 200.0), "its centre outside: dark");
+    // The square of x 720–728: its near edge at 120 exactly, its centre 124
+    // off: the disc does not reach into it.
+    assert!(
+        !at(&c, &lit, 724.0, 200.0),
+        "the disc only meets its edge: dark"
+    );
+    // The square of x 680–688, y 288–296: its centre 124.6 off, its near
+    // corner (680, 288) 118.9 off — the disc touches it.
+    assert!(
+        at(&c, &lit, 684.0, 292.0),
+        "its centre outside, the disc touching it: lit"
+    );
     // Her sight is still wholly in (N-B4): she sees the lit square through
     // the doorway, and never a square the wall crosses.
     let b = ana_sees(&c);
