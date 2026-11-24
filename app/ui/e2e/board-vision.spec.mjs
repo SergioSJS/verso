@@ -193,12 +193,11 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await furnish(app, "owner");
       await openBoard(app, [scene(), MAP, HERO]);
       // In Tokens mode the token's buttons open on the right button, or
-      // Shift+F10 with it selected (ADR 0124 item 2).
-      const hud = async () => {
-        await app.select("t1");
-        await page.getByTestId("board-tokens-mode").focus();
-        await page.keyboard.press("Shift+F10");
-      };
+      // Shift+F10 with it selected (ADR 0124 item 2): the fixture's, which
+      // waits for the selection to be drawn before the key (a key sent
+      // before React drew a selection made from outside any event opened
+      // nothing, WebKit under load, 2026-11-24).
+      const hud = () => app.hud("t1");
       await hud();
       await page.getByTestId("board-token-panel-menu").click();
       await page.getByTestId("board-token-panel-settings").click();
