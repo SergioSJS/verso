@@ -42,8 +42,10 @@ export const HUD_INSET = 8;
 export const HUD_MENU = { width: 224, height: 300 } as const;
 
 /** The ⋯ menu's place from its button's top left corner: `top`, or with
- *  `up` its bottom edge `top` px above the button's bottom. */
-export type HudMenu = { left: number; top: number; up: boolean };
+ *  `up` its bottom edge `top` px above the button's bottom. `max` is the
+ *  room it has there (its height is held to it, the rest scrolls inside),
+ *  never lying under a bar at the foot. */
+export type HudMenu = { left: number; top: number; up: boolean; max: number };
 
 export type HudPlace =
   | { mode: "ring"; box: ScreenBox; left: Pt2 | null; right: Pt2 | null; pill: Pt2 | null; menu: HudMenu }
@@ -63,8 +65,10 @@ const meets = (a: ScreenBox, b: ScreenBox, m = 0): boolean => a.left < b.left + 
 /** The HUD's place for a token whose box on screen is `tok`, in a pane
  *  `w` × `h`, clear of `bands` (bars lying on the pane's top, in the pane's
  *  pixels: no part goes over one, nor above it) and, where it can be, of
- *  the plates and tokens in `avoid`. Every place is in the pane's pixels. */
-export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, bands: readonly ScreenBox[] = [], avoid: HudAvoid = { own: null, others: [] }): HudPlace {
+ *  the plates and tokens in `avoid`. `foot` is the height of the bars lying
+ *  on the pane's foot (a phone's tool bar and its sub-rail): the ⋯ menu ends
+ *  above them. Every place is in the pane's pixels. */
+export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, bands: readonly ScreenBox[] = [], avoid: HudAvoid = { own: null, others: [] }, foot = 0): HudPlace {
   const { btn } = s;
   const g = HUD_GAP;
   const inset = HUD_INSET;
@@ -219,13 +223,13 @@ export function placeHud(tok: ScreenBox, w: number, h: number, s: HudSizes, band
   const y0 = Math.min(...parts.map((p) => p.top));
   const x1 = Math.max(...parts.map((p) => p.left + p.width));
   const y1 = Math.max(...parts.map((p) => p.top + p.height));
-  return { mode: "ring", box: { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }, left, right, pill, menu: right ? placeMenu(right, tok, w, h, btn) : { left: btn + g, top: 0, up: false } };
+  return { mode: "ring", box: { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }, left, right, pill, menu: right ? placeMenu(right, tok, w, h - Math.max(0, foot), btn, colH(s.right)) : { left: btn + g, top: 0, up: false, max: Math.max(MENU_MIN, h - Math.max(0, foot) - 2 * inset) } };
 }
 
 /** The ⋯ menu beside its button `at`, away from the token where it fits,
  *  else on the other side; where neither fits (a phone), under the button
- *  (over it near the foot), held inside the pane. */
-export function placeMenu(at: Pt2, tok: ScreenBox, w: number, h: number, btn: number): HudMenu {
+ *  (above it near the foot), held inside the pane. */
+export function placeMenu(at: Pt2, tok: ScreenBox, w: number, h: number, btn: number, col = btn): HudMenu {
   const g = HUD_GAP;
   const inset = HUD_INSET;
   const { width: mw, height: mh } = HUD_MENU;
@@ -234,13 +238,22 @@ export function placeMenu(at: Pt2, tok: ScreenBox, w: number, h: number, btn: nu
   const fits = (x: number): boolean => x >= inset && x + mw <= w - inset;
   const away = at.x >= tok.left + tok.width ? [rightX, leftX] : [leftX, rightX];
   const side = away.find(fits);
+  // The room below the button's top, and above its bottom, inside the pane.
+  const below = (top: number): number => Math.max(MENU_MIN, h - inset - (at.y + top));
+  // `col` is the column's height (the ⋯ and the target mark under it): the menu hangs from the column's box, its bottom edge `top` above the column's bottom.
+  const above = (top: number): number => Math.max(MENU_MIN, at.y + col - top - inset);
   if (side !== undefined) {
     // Beside: its top at the button's, or its bottom at the button's.
-    if (at.y + mh <= h - inset) return { left: side - at.x, top: 0, up: false };
-    if (at.y + btn - mh >= inset) return { left: side - at.x, top: 0, up: true };
-    return { left: side - at.x, top: inset - at.y, up: false };
+    if (at.y + mh <= h - inset) return { left: side - at.x, top: 0, up: false, max: below(0) };
+    if (at.y + col - mh >= inset) return { left: side - at.x, top: 0, up: true, max: above(0) };
+    return { left: side - at.x, top: inset - at.y, up: false, max: Math.max(MENU_MIN, h - 2 * inset) };
   }
   const x = clamp(at.x + btn - mw, inset, w - inset - mw);
-  if (at.y + btn + g + mh <= h - inset) return { left: x - at.x, top: btn + g, up: false };
-  return { left: x - at.x, top: g, up: true };
+  // Under the button where it fits, or where there is more room there than above.
+  if (at.y + btn + g + mh <= h - inset || h - inset - (at.y + btn + g) >= at.y - g - inset) return { left: x - at.x, top: btn + g, up: false, max: below(btn + g) };
+  // Above the ⋯ button, never over it: its bottom edge a gap above the button's top.
+  return { left: x - at.x, top: col + g, up: true, max: above(col + g) };
 }
+
+/** The least height a ⋯ menu is held to (its first rows still show). */
+const MENU_MIN = 120;

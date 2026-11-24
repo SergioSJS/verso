@@ -380,7 +380,7 @@ export function TokenMaker({ ms, host, note, name, onClose, onDone }: { ms: Make
         <p className="board-token-hint" role="status" aria-live="polite" data-testid="board-maker-said">
           {said}
         </p>
-        <div className="board-export-actions">
+        <div className="board-export-actions board-token-dialog-actions is-foot">
           <span className="board-export-gap" />
           <button type="button" onClick={onClose}>
             {ms.cancel}

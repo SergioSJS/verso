@@ -127,15 +127,15 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
               {t.image && <VttButton icon="close" label={ts.clearPicture} onClick={() => setT((w) => ({ ...w, image: undefined }))} testId="board-token-clear" />}
             </div>
           </div>
-        </fieldset>
-        {onMake && (
-          <div className="board-scene-field">
-            <div className="board-token-dialog-actions">
-              <VttButton icon="image" label={ms.open} title={ms.openHint} onClick={onMake} testId="board-token-make" />
+          {onMake && (
+            <div className="board-scene-field">
+              <div className="board-token-dialog-actions">
+                <VttButton icon="image" label={ms.open} title={ms.openHint} onClick={onMake} testId="board-token-make" />
+              </div>
+              <small>{ms.openHint}</small>
             </div>
-            <small>{ms.openHint}</small>
-          </div>
-        )}
+          )}
+        </fieldset>
         <fieldset className="board-scene-look">
           <legend>{ts.barHeading}</legend>
           {seen && bars.length === 0 && typeof text === "string" && <p className="board-token-hint">{ts.noTrackers}</p>}
@@ -187,7 +187,7 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
         </div>
         </div>
         <div className="board-token-dialog-actions is-foot">
-          <VttButton icon="note" label={ts.unmake} onClick={onUnmake} testId="board-token-unmake" />
+          <VttButton icon="note" label={ts.unmake} className="board-token-unmake" onClick={onUnmake} testId="board-token-unmake" />
           <span className="board-export-gap" />
           <VttButton icon="close" label={ts.cancel} onClick={onClose} testId="board-token-cancel" />
           <VttButton icon="check" label={ts.apply} primary onClick={apply} testId="board-token-apply" />

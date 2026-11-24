@@ -19,7 +19,11 @@
 .board-scene-needs { display: inline-block; margin: .35rem; padding: .25rem .55rem; border-radius: 6px; font: .8rem var(--ui); color: var(--ink); background: var(--seal-wash); border: 1px solid color-mix(in oklch, var(--seal) 45%, transparent); pointer-events: auto; max-width: min(22rem, calc(100vw - 2rem)); }
 button.board-scene-needs { cursor: pointer; min-height: 2rem; }
 button.board-scene-needs::before { content: "⚠ "; }
-.board-scene-dialog .board-export-box { width: min(30rem, 100%); }
+.board-scene-dialog .board-export-box { width: min(30rem, 100%); padding-bottom: 0; }
+/* The fieldsets after the grid's (the map's lock, the players' notes, the cursor) stand apart as the ones above do (.board-scene-grid-fields' gap). */
+.board-scene-dialog .board-export-box > .board-scene-look { margin-bottom: .6rem; }
+/* Aplicar, Desfazer and Cancelar stay in view at the box's foot, as the token dialog's. */
+.board-export-actions.is-foot { position: sticky; bottom: 0; z-index: 1; margin-top: 1rem; padding: .7rem 0 1rem; background: var(--paper); border-top: 1px solid var(--hair); }
 .board-scene-grid-fields { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1rem; font-size: .9rem; }
 .board-scene-field { display: flex; flex-direction: column; gap: .2rem; min-width: 0; flex: 1; }
 .board-scene-field > span { color: var(--ink-2); }
@@ -156,6 +160,11 @@ button.board-scene-needs::before { content: "⚠ "; }
 @media (pointer: coarse) {
   .board-edit-btn, .board-edit-chip, .board-edit-select, .board-edit-check, .board-edit-check select, .board-edit-menu button { min-height: 44px; min-width: 44px; }
   .board-edit-check input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
+  /* A light's and a wall's cards: every field is a 44 px target (the number and colour inputs; the checkbox's label is 44 high and as wide as its words, its box grows a hit area of its own). */
+  .board-light-num input[type="number"], .board-edit-check input[type="number"] { min-width: 4.5rem; height: 44px; }
+  .board-edit-check input[type="color"] { width: 44px; height: 44px; }
+  .board-edit-check input[type="checkbox"] { box-sizing: content-box; width: 20px; height: 20px; margin: 12px; }
+  .board-scene-dialog .board-export-actions button { min-height: 44px; }
 }
 /* A narrow board: a sheet at the foot, the same order; the modes as icons
    (their names are the buttons' names and tips), the count on the line. */
@@ -276,8 +285,12 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-grid-strip .board-edit-seg button[aria-checked="true"], .board-grid-strip .board-edit-seg button[aria-pressed="true"], .board-grid-strip .board-edit-btn[aria-pressed="true"] { background: var(--seal-wash, var(--paper-3)); color: var(--seal); font-weight: 600; }
 .board-grid-strip .board-scene-width-sample { display: inline-block; width: 1.2rem; background: currentColor; }
 .board-grid-strip select { height: 28px; font: inherit; }
-.board-grid-opacity { display: inline-flex; align-items: center; gap: .25rem; }
-.board-grid-opacity input { width: 5.5rem; }
+.board-grid-opacity { display: inline-flex; align-items: center; gap: .25rem; min-width: 0; }
+.board-grid-opacity input { width: 5.5rem; min-width: 0; }
+/* The look's row wraps and its slider shrinks, so nothing runs past the strip's edge on a phone. */
+.board-grid-field.board-grid-look { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.board-grid-look .board-grid-opacity { flex: 1 1 8rem; }
+.board-grid-look .board-grid-opacity input { flex: 1 1 3rem; width: auto; }
 .board-grid-status { gap: .5rem; font-size: .78rem; }
 .board-grid-status [role="status"] { flex: 1 1 14rem; min-width: 0; }
 .board-grid-hits { font-variant-numeric: tabular-nums; padding: .05rem .4rem; border-radius: 999px; background: var(--paper-3, oklch(0% 0 0 / .06)); white-space: nowrap; }

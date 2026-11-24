@@ -238,7 +238,7 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
         {light && look && <LightLookFields ls={light.ls} value={look} onChange={setLook} />}
         {vision && <SceneVisionFields vs={vision.vs} value={sees} onChange={(v) => (setSees(v), setAskScope(false))} />}
         {vision && askScope && sees && <ScopeAsk vs={vision.vs} to={sees.scope} onNo={() => setAskScope(false)} onYes={() => onApply(result(), annotate, sees, lockOut, skyOut, lookOut, pointerOut)} />}
-        <div className="board-export-actions">
+        <div className="board-export-actions is-foot">
           <button type="button" title={ss.unmakeTitle} onClick={onUnmake} data-testid="board-scene-unmake">
             {ss.unmake}
           </button>

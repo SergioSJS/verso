@@ -56,7 +56,7 @@ let open: HTMLElement | null = null;
  *  open on the server alone. Then the download's progress, in place. */
 export function askServerCopy(url: string, f: PickedFolder): void {
   if (open) return;
-  const shade = h("div", "confirm");
+  const shade = h("div", "confirm copy-shade");
   const box = h("div", "confirm-box copy-box");
   const title = h("h2", "", sc.title(f.name));
   title.id = "copy-title";

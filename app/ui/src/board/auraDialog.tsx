@@ -52,7 +52,7 @@ export function AuraDialog({ as, lang, name, auras, grid, onApply, onClose }: { 
   };
   return (
     <div
-      className="board-export board-token-dialog"
+      className="board-export board-token-dialog board-aura-dialog"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

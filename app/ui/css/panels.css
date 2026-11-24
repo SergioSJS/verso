@@ -697,7 +697,12 @@ pre:hover .copy-code-btn, .mermaid-block:hover .copy-code-btn, .copy-code-btn:fo
 .copy-places { border: 0; margin: 0 0 1rem; padding: 0; display: grid; gap: .4rem; }
 .copy-places legend { padding: 0; margin-bottom: .35rem; font-size: .93rem; font-weight: 600; }
 .copy-place { display: flex; align-items: flex-start; gap: .6rem; min-height: 44px; padding: .5rem .7rem; border: 1px solid var(--hair); border-radius: 8px; cursor: pointer; }
-.copy-place:has(input:checked) { border-color: var(--seal); background: var(--seal-wash); }
+.copy-place:has(input:checked) { border-color: var(--seal); background: var(--paper-3); box-shadow: inset 0 0 0 1px var(--seal); }
+/* Cancelar, "Abrir só no servidor" and the access button: the settings' own outline button (.btn). */
+.copy-box .confirm-actions button.ghost, .copy-box button.copy-allow { display: inline-flex; align-items: center; justify-content: center; padding: .42rem .85rem; color: var(--ink); background: var(--paper); border: 1px solid var(--hair); border-radius: 7px; font: 500 .84rem var(--ui); }
+.copy-box .confirm-actions button.ghost:hover:not(:disabled), .copy-box button.copy-allow:hover:not(:disabled) { background: var(--paper-2); border-color: var(--ink-3); }
+/* The scrim hides the Settings text behind the box, as the other modals' do. */
+.copy-shade { background: color-mix(in oklch, var(--paper) 72%, transparent); backdrop-filter: blur(6px); }
 .copy-place input { margin: .2rem 0 0; width: 1.1rem; height: 1.1rem; flex: none; }
 .copy-place-text { display: flex; flex-direction: column; gap: .15rem; }
 .copy-place-name { font-weight: 600; }

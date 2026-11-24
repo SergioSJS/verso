@@ -129,6 +129,35 @@ function barsOver(root: HTMLElement, w: number, h: number): ScreenBox[] {
   return bands;
 }
 
+/** The bars lying on the pane's foot: a phone's tool bar and the sub-rail
+ *  standing on it (the ⋯ menu is held above them; the real round of
+ *  2026-11-24: its last row, "Tirar do board", was behind them). */
+const FOOT_BARS = ".board-rail.is-phone, .board-rail.is-phone ~ .board-sub, .excalidraw .App-bottom-bar";
+const footKept = new WeakMap<HTMLElement, { at: number; w: number; h: number; foot: number }>();
+
+/** How tall the foot's bars are over the pane, in px from its bottom edge. */
+function footOver(root: HTMLElement, w: number, h: number): number {
+  const kept = footKept.get(root);
+  const now = performance.now();
+  if (kept && kept.w === w && kept.h === h && now - kept.at < BARS_MS) return kept.foot;
+  const pane = (root.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+  let foot = 0;
+  if (pane) {
+    const scope = root.closest(".board-root") ?? root.parentElement ?? document;
+    for (const e of Array.from(scope.querySelectorAll<HTMLElement>(FOOT_BARS))) {
+      if (root.contains(e)) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || getComputedStyle(e).visibility === "hidden") continue;
+      const top = r.top - pane.top;
+      // Lying on the pane's lower half.
+      if (top < h / 2 || top >= h || r.left - pane.left >= w || r.right - pane.left <= 0) continue;
+      foot = Math.max(foot, h - top);
+    }
+  }
+  footKept.set(root, { at: now, w, h, foot });
+  return foot;
+}
+
 /** A plate's size, kept while its words and its class are the same (read
  *  once, not per frame as the view pans). */
 const plateSize = new WeakMap<HTMLElement, { key: string; width: number; height: number }>();
@@ -198,13 +227,14 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
     }
   }
   const sizes: HudSizes = { btn, left: left ? left.querySelectorAll(":scope > .board-token-hud-btn").length : 0, right: right ? right.querySelectorAll(":scope > .board-token-hud-btn").length : 0, pill: ps };
-  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h), { ...platesAround(root, tok), tokens }) : ({ mode: "none" } as const);
+  const at = tok ? placeHud(tok, w, h, sizes, barsOver(root, w, h), { ...platesAround(root, tok), tokens }, footOver(root, w, h)) : ({ mode: "none" } as const);
   if (root.dataset["mode"] !== at.mode) root.dataset["mode"] = at.mode;
   if (at.mode !== "ring") {
     root.style.transform = "";
     root.style.width = "";
     root.style.height = "";
     for (const e of [left, right, pill]) if (e) e.style.transform = "";
+    root.style.removeProperty("--hud-mh");
     return;
   }
   const { box } = at;
@@ -223,6 +253,7 @@ export function applyHud(root: HTMLElement | null, tok: ScreenBox | null, w: num
   root.style.setProperty("--hud-mx", `${Math.round(at.menu.left)}px`);
   root.style.setProperty("--hud-my", at.menu.up ? "auto" : `${Math.round(at.menu.top)}px`);
   root.style.setProperty("--hud-mb", at.menu.up ? `${Math.round(at.menu.top)}px` : "auto");
+  root.style.setProperty("--hud-mh", `${Math.floor(at.menu.max)}px`);
 }
 
 /** Keys that move a token (tokenMove.ts `keyDirection`): inside the ⋯ menu

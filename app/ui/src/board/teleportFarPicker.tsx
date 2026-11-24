@@ -78,7 +78,7 @@ export function TeleportFarPicker({ ts, here, onPick, onClose }: Props): JSX.Ele
       <div className="board-export-box" role="dialog" aria-modal="true" aria-label={ts.farTitle} ref={box}>
         <h2>{ts.farTitle}</h2>
         <p>{ts.farHelp}</p>
-        <div className="board-export-options">
+        <div className="board-export-options board-tp-far">
           <label className="board-export-row">
             <span>{ts.farBoard}</span>
             <select value={board} onChange={(e) => setBoard(e.currentTarget.value)} data-testid="board-tp-far-board" disabled={boards.length === 0}>

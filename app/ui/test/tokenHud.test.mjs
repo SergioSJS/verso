@@ -104,6 +104,18 @@ describe("The token's HUD, placed", () => {
     assert.equal(ring.menu.up, false);
   });
 
+  test("bars at the pane's foot: the ⋯ menu ends above them, its height held to the room it has", () => {
+    const phone = { btn: 44, left: 2, right: 1, pill: { width: 130, height: 44 } };
+    const none = placeHud(tok(150, 300, 60), 390, 844, phone);
+    // A tool bar and its sub-rail of 90 px: the menu's room is 90 px less.
+    const foot = placeHud(tok(150, 300, 60), 390, 844, phone, [], { own: null, others: [] }, 90);
+    assert.equal(foot.mode, "ring");
+    const bottom = (at) => (at.menu.up ? at.right.y + 44 - at.menu.top : at.right.y + at.menu.top + at.menu.max);
+    assert.ok(bottom(foot) <= 844 - 90 - HUD_INSET + 1, `the menu ends at ${bottom(foot)}`);
+    assert.ok(foot.menu.max <= none.menu.max || foot.menu.up !== none.menu.up);
+    assert.ok(foot.menu.max >= 120);
+  });
+
   test("a token out of the pane, or nothing to show: not drawn", () => {
     assert.equal(placeHud(tok(-300, 400), W, H, GM).mode, "none");
     assert.equal(placeHud(tok(700, 1200), W, H, GM).mode, "none");

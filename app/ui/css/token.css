@@ -77,6 +77,8 @@
 .board-token-image { font-size: .85rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .board-token-dialog .board-export-box { width: min(58rem, 100%); padding-bottom: 0; container: tokenbox / inline-size; }
 .board-token-dialog .board-scene-look { margin-top: .8rem; }
+/* The auras' dialog holds one column of fields: a narrower box than the token's two-column one. */
+.board-token-dialog.board-aura-dialog .board-export-box { width: min(32rem, 100%); }
 /* The title and the size on one line; two columns where the card is wide. */
 .board-token-dialog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
 .board-token-dialog-head h2 { margin: 0; }
@@ -101,11 +103,21 @@
 .board-maker-zoom button { min-width: 2.2rem; min-height: 2.2rem; }
 .board-maker-file { position: relative; display: inline-block; }
 .board-maker-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
-.board-maker-file span { display: inline-block; padding: .35rem .7rem; border: 1px solid var(--rule, var(--ink-3)); border-radius: 6px; }
+/* "Escolher da pasta…" and "Do computador…" are one style: the file chooser's word is a span under an invisible input, dressed as the board dialogs' buttons. */
+.board-maker-file span, .board-token-maker .board-export-actions button:not(.board-maker-swatch) { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 2.25rem; padding: .3rem .7rem; border-radius: 5px; font: inherit; font-size: .88rem; line-height: 1.25; }
+.board-maker-file span { border: 1px solid var(--hair); background: var(--paper); color: var(--ink-2); }
+.board-maker-file:hover span { color: var(--ink); background: var(--paper-3); }
 .board-maker-file:focus-within span { outline: 3px solid var(--seal); }
 .board-maker-swatch { width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 2px solid var(--ink-3); padding: 0; cursor: pointer; }
 .board-maker-swatch[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
 .board-token-maker input[type="color"] { width: 2.6rem; height: 2.2rem; padding: 0; }
+/* The maker's own foot: Cancelar and Criar stay in view on a phone, as the token dialog's (.is-foot). */
+.board-token-maker .board-token-dialog-actions.is-foot { justify-content: flex-end; }
+@media (pointer: coarse) {
+  .board-maker-file span, .board-token-maker .board-export-actions button:not(.board-maker-swatch) { min-height: 44px; min-width: 44px; }
+  .board-maker-swatch, .board-token-maker input[type="color"] { width: 44px; height: 44px; }
+  .board-maker-zoom button { min-width: 44px; min-height: 44px; }
+}
 /* Over Excalidraw's floating toolbars on a phone: the dialog's buttons are reachable, its box scrolls. */
 .board-token-dialog { z-index: 100; }
 
@@ -144,13 +156,20 @@
 .board-token-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .board-token-dialog-actions.is-foot { position: sticky; bottom: 0; margin-top: 1rem; padding: .7rem 0 1rem; background: var(--paper); border-top: 1px solid var(--hair); }
 .board-token-dialog .vtt-btn { min-height: 2.25rem; font-size: .85rem; }
+/* In a narrow box (a phone) the foot is one compact row, in the desktop's order: the card's way back is its icon alone (its words stay its name for a screen reader and its tip). */
+@container tokenbox (max-width: 30rem) {
+  .board-token-dialog-actions.is-foot { flex-wrap: nowrap; gap: .4rem; margin-top: .6rem; padding: .5rem 0 .6rem; }
+  .board-token-dialog-actions.is-foot .board-token-unmake .vtt-btn-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .board-token-dialog-actions.is-foot .board-token-unmake { flex: none; min-width: 2.25rem; justify-content: center; }
+}
+@media (pointer: coarse) { @container tokenbox (max-width: 30rem) { .board-token-dialog-actions.is-foot .board-token-unmake { min-width: 44px; } } }
 @media (pointer: coarse) { .board-token-dialog .vtt-btn { min-height: 2.75rem; } }
 /* The ⋯ menu, beside its button, away from the token where it fits
    (panelPlace.ts `placeMenu` sets where). */
-.board-token-hud .vtt-menu.board-token-hud-menu { left: var(--hud-mx, calc(100% + 6px)); top: var(--hud-my, 0); bottom: var(--hud-mb, auto); right: auto; width: 15.5rem; min-width: 0; max-width: calc(100vw - 16px); }
+.board-token-hud .vtt-menu.board-token-hud-menu { left: var(--hud-mx, calc(100% + 6px)); top: var(--hud-my, 0); bottom: var(--hud-mb, auto); right: auto; width: 15.5rem; min-width: 0; max-width: calc(100vw - 16px); max-height: var(--hud-mh, none); overflow-y: auto; overscroll-behavior: contain; }
 .board-token-hud-name { font-weight: 650; color: var(--ink) !important; overflow-wrap: anywhere; }
 .vtt-menu-item.is-danger { color: oklch(52% 0.17 28); }
-.board-token-hud-size { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: .3rem; padding: .2rem .35rem .2rem .6rem; font: .85rem var(--ui); }
+.board-token-hud-size { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: .3rem; padding: .2rem .35rem .2rem .6rem; font: .85rem var(--ui); }
 .board-token-hud-size .vtt-pill-step { width: 1.9rem; height: 1.9rem; }
 .board-token-hud-size-value { min-width: 4.2rem; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .board-token-hud-ask { padding: .2rem .4rem .35rem; }
@@ -166,7 +185,7 @@
 .board-token-hud[data-mode="strip"] .board-token-hud-col[data-hud="right"] { position: static; }
 /* A phone's board: the strip over Excalidraw's own toolbar at the foot. */
 @media (max-width: 760px) { .board-token-hud[data-mode="strip"]:not(.is-play) { bottom: 4.1rem; } }
-@media (pointer: coarse) { .board-token-hud { --hud: 44px; } .board-token-hud-size .vtt-pill-step { width: 2.75rem; height: 2.75rem; } }
+@media (pointer: coarse) { .board-token-hud { --hud: 44px; } .board-token-hud-size .vtt-pill-step { width: 44px; height: 44px; } .board-token-hud-size { gap: .15rem; padding-right: .25rem; } .board-token-hud-size-value { min-width: 3.4rem; } }
 
 /* "Token ou cartão?" for notes dropped on a scene (ADR 0121 P1-6). */
 .board-drop-ask-box { width: min(28rem, 100%); }
