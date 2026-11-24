@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: on a phone, the board's edge tabs stayed over an open sheet:** the two chevrons at the screen's edges (files and right panel) were drawn above the veil of the table bar's ⋯ sheet and took a touch there; while a sheet is open they are gone, and they come back when it closes.
 - **Fixed: dragging a row between its siblings in alphabetical order did nothing and said nothing:** in the file tree, with the order alphabetical, a row let go beside a sibling (or below the last row) cannot take a place there; now no line is drawn there and a notice says the list is alphabetical and that the A→Z button next to *Files* turns on *Custom order*. A drop into another folder still moves the row, in either order.
 - **Changed: one button for the file list on a wide window:** the status bar's left corner had a second *Show/hide files* button right beside the ribbon's *Files*; where the ribbon is a column of its own (wider than 1100 px) the status bar leaves it out. Up to 1100 px, where the ribbon is inside the closed drawer, the status bar keeps it, and Esc from the drawer puts the focus back on it.
 - **Fixed: the board lesson said a player is never sent a light's place or radius:** since lights are drawn round, she is sent the centre, radii and cone of each light that lights what she sees — never its name, nor a light that lights nothing she sees; lesson 20 says so now.

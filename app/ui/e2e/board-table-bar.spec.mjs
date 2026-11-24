@@ -356,4 +356,30 @@ test.describe("on a phone", () => {
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
   });
+
+  test("the edge tabs go under an open sheet: not drawn over its veil, no touch caught; back when it closes", async ({ app, page }, info) => {
+    await furnish(app);
+    const left = page.locator(".edge-left");
+    const right = page.locator(".edge-right");
+    await expect(left).toBeVisible();
+    await expect(right).toBeVisible();
+    const lb = await left.boundingBox();
+    const rb = await right.boundingBox();
+    await page.getByTestId("board-scene-bar-more").click();
+    const sheet = page.getByTestId("board-scene-bar-more-menu");
+    await expect(sheet).toHaveClass(/is-sheet/);
+    await expect(page.locator(".tbar-sheet-veil")).toBeVisible();
+    await expect(left).toBeHidden();
+    await expect(right).toBeHidden();
+    // What a finger meets where the tabs were: the veil, never a tab.
+    const at = (x, y) => page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.className ?? "", [x, y]);
+    expect(await at(lb.x + lb.width / 2, lb.y + lb.height / 2)).toContain("tbar-sheet-veil");
+    expect(await at(rb.x + rb.width / 2, rb.y + rb.height / 2)).toContain("tbar-sheet-veil");
+    await page.screenshot({ path: info.outputPath("edge-tabs-sheet-open.png") });
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(left).toBeVisible();
+    await expect(right).toBeVisible();
+    await page.screenshot({ path: info.outputPath("edge-tabs-sheet-closed.png") });
+  });
 });

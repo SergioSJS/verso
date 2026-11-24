@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: no celular, as abas das bordas do board ficavam por cima de uma folha aberta:** as duas setinhas nas bordas da tela (arquivos e painel da direita) eram desenhadas acima do véu da folha do ⋯ da barra da mesa e pegavam um toque ali; com uma folha aberta elas somem, e voltam quando ela fecha.
 - **Corrigido: arrastar um item entre os vizinhos na ordem alfabética não fazia nada e não dizia nada:** na árvore de arquivos, com a ordem alfabética, um item solto ao lado de um vizinho (ou abaixo do último item) não tem como ficar ali; agora nenhuma linha aparece ali e um aviso diz que a lista está em ordem alfabética e que o botão A→Z ao lado de *Arquivos* liga a *Ordem personalizada*. Soltar dentro de outra pasta continua movendo o item, nas duas ordens.
 - **Alterado: um botão só para a lista de arquivos numa janela larga:** o canto esquerdo da barra de status tinha um segundo botão *Mostrar/ocultar arquivos* bem ao lado do *Arquivos* da faixa da esquerda; onde a faixa é uma coluna própria (mais de 1100 px) a barra de status o deixa de fora. Até 1100 px, onde a faixa fica dentro da gaveta fechada, a barra de status o mantém, e o Esc na gaveta devolve o foco a ele.
 - **Corrigido: a lição do board dizia que o jogador nunca recebe onde está uma luz nem o raio dela:** desde que as luzes são desenhadas redondas, ele recebe o centro, os raios e o cone de cada luz que ilumina o que ele vê — nunca o nome, nem uma luz que não ilumina nada do que ele vê; a lição 20 diz isso agora.
