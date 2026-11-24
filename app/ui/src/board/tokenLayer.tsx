@@ -74,6 +74,10 @@ type Deps = {
   selected: El | undefined;
   data: CanvasNode | null | undefined;
   elements: readonly El[];
+  /** The cards as they are now, a token's box at every frame of a move
+   *  (the `elements` are read again only once a move stops): the flames
+   *  travel with their tokens. */
+  cards?: readonly El[] | undefined;
   onFocus: (id: string) => void;
   /** The board's tick: a note's text read again (the bar). */
   tick: number;
@@ -100,7 +104,7 @@ type Fresh = { id: string; was: Record<string, unknown>; step: unknown; off: () 
  *  round its token now (after it drew). */
 export type PanelExtra = { aside?: boolean; onClose?: () => void; className?: string | undefined; fogged?: boolean; panelRef?: (e: HTMLElement | null) => void; place?: () => void };
 
-export function useTokens({ api, host, writable, touched, selected, data, elements, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null; flames: JSX.Element | null } {
+export function useTokens({ api, host, writable, touched, selected, data, elements, cards, onFocus, tick, watch, view, phone, container, hud }: Deps): { tools: JSX.Element | null; dialog: JSX.Element | null; panel: JSX.Element | null; picked: boolean; panelFor: (id: string, extra?: PanelExtra) => JSX.Element | null; ask: ((names: readonly string[], pinnable: boolean) => Promise<DropChoice | null>) | null; flames: JSX.Element | null } {
   const ts = useMemo(() => tokenStrings(host.lang), [host.lang]);
   const master = writable && (host.tokens?.master() ?? false);
   // Notes dropped on a scene: "Token ou cartão?" (P1-6), asked by the window that makes tokens.
@@ -456,7 +460,7 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
   const flames =
     master && watch ? (
       <TokenFlames
-        flames={flamesOf(elements, (id) => labels.own.get(id) || noteName(String(nodeData(elements.find((e) => e.id === id) as El)?.file ?? "")))}
+        flames={flamesOf(cards ?? elements, (id) => labels.own.get(id) || noteName(String(nodeData(elements.find((e) => e.id === id) as El)?.file ?? "")))}
         selected={selected?.id ?? null}
         gridOf={(x, y) => visionPlace(elements, { x, y }, host.lang).grid}
         watch={watch}

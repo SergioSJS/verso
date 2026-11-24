@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: a chama do mestre ficava para trás enquanto o token se movia:** arrastado, ou movido pelas setas, o token ia e a chama no canto dele esperava onde ele estava, pulando até ele só quando o movimento parava; agora a chama viaja com o token, como o nome e as barras dele.
 - **Corrigido: uma quina de escuro onde o círculo da tocha encontra uma parede, também na visão do mestre:** com um token selecionado, ou no modo névoa, o escuro dele era cortado em pedaços retos por cima do chão iluminado, porque só a janela da jogadora recebia os círculos das luzes; agora a dele os calcula e desenha a borda como a dela. Os dentinhos que sobravam no círculo, nas duas, também sumiram.
 - **Corrigido: a luz do mestre borrava num degrau onde a sombra encontrava uma parede:** cada luz era desenhada numa imagem pequena esticada sobre o quadro, então de perto a beira da parede virava uma rampa suave; agora as luzes dele são desenhadas pelo contorno exato na resolução da própria tela, nítidas em qualquer zoom.
 - **Corrigido: um token trazido de volta para a luz de uma jogadora às vezes continuava escondido para ela:** o mestre levava o goblin para o escuro e de volta, e metade das vezes o quadro dela o mantinha sumido até recarregar ou ela mover o próprio token — o quadro dela contava o sumiço do token como mudança dela, e isso empatava com a volta; jogadora nunca apaga token, então agora a versão da sala sempre vence.

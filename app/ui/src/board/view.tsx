@@ -973,7 +973,7 @@ function Board({
   const secretIds = reader.secretIds;
   const scenes = useScenes({ api, host, writable: !readOnly && asReader === null, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, watch, live: liveRef, ready: layerHost !== null, phone, fogBoxes, reoverlay: scheduleOverlays, container, railed: true });
   const hid = useHiddenUi({ api, host, writable: !readOnly && asReader === null, touched, born, selected, elements, watch, live: liveRef, ready: layerHost !== null, phone, container });
-  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, onFocus: focusElement, tick, watch, view: liveRef, phone, container, hud: rail.mode === "tokens" ? rail.hud : undefined });
+  const tok = useTokens({ api, host, writable: !readOnly && asReader === null, touched, selected: selectedNode && isNode(selectedNode) ? selectedNode : undefined, data: selectedData, elements, cards, onFocus: focusElement, tick, watch, view: liveRef, phone, container, hud: rail.mode === "tokens" ? rail.hud : undefined });
   const copied = useSceneCopy({ api, container, lang: host.lang, touched, may: () => !readOnly && asReader === null && (host.tokens?.master() ?? true) });
   const play = useTable({ api, host, writable: !readOnly && asReader === null, selected: selectedNode, elements, live: liveRef, phone, container, touched, sp: scenes.play, watch, rail, notes: notesActs({ api: api as never, host, center, add, maps: mapAct as never }) });
   const mapTools = (

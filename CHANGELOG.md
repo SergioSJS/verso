@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: the game master's flame stayed behind while its token was moved:** dragged, or moved with the arrow keys, the token went and the flame at its corner waited where it had been, jumping to it only once the move stopped; the flame now travels with its token, as its name and bars do.
 - **Fixed: a corner of dark where a torch's circle met a wall, in the game master's view too:** with a token picked, or in fog mode, his dark was cut in straight pieces over the lit floor, because only a player's window was told the lights' circles; his window works them out now and draws the edge as hers does. The small notches and teeth left in the circle, in both, are gone.
 - **Fixed: the game master's light blurred into a step where its shadow met a wall:** each light was drawn as a small picture stretched over the board, so up close the wall's edge became a soft ramp; his lights are now drawn from their exact outline at the screen's own resolution, sharp at any zoom.
 - **Fixed: a token brought back into a player's light sometimes stayed hidden from her:** the game master took the goblin into the dark and back, and half the time her board kept it gone until a reload or a move of hers — her board counted the token's disappearance as a change of hers and it tied with the token's return; a player never deletes a token, so the room's version always wins now.

@@ -46,3 +46,73 @@ test("the token selected shows its light's reach; a player is shown no flame", a
   await furnish(app, { seat: "player", board: withTorch() });
   await expect(page.locator(".board-token-flame")).toHaveCount(0);
 });
+
+// The real-Mac review of 2026-11-24: the flame stayed where its token had
+// been and caught up only once the move stopped. On the board a drag in
+// Tokens mode holds the token where it stands (a ghost travels, the drop is
+// the move); the arrows move it a cell a press. The flame is placed from the
+// cards as they are now, in the frame the token is drawn in, never from the
+// board's elements read again 300 ms after the last change (view.tsx).
+
+/** Once the token stands at `at` on the board (it may take frames to
+ *  land), whether its flame's middle lies inside the token's box within a
+ *  few frames more (never the 300 ms the old flame waited for the moves to
+ *  rest): a cell away, beside or under its old place, it does not. */
+const flameOnTokenAt = (page, at) =>
+  page.evaluate(
+    ([x, y]) =>
+      new Promise((done) => {
+        let landing = 120;
+        let after = 10;
+        const look = () => {
+          const a = window.__VERSO_TEST__.board;
+          const e = a.getSceneElements().find((el) => el.id === "t1");
+          if (!e || e.x !== x || e.y !== y) {
+            if (--landing === 0) done("never landed");
+            else requestAnimationFrame(look);
+            return;
+          }
+          const s = a.getAppState();
+          const z = s.zoom.value;
+          const left = (e.x + s.scrollX) * z + s.offsetLeft;
+          const top = (e.y + s.scrollY) * z + s.offsetTop;
+          const f = document.querySelector('.board-token-flame[data-token="t1"]')?.getBoundingClientRect();
+          const mx = f ? f.x + f.width / 2 : NaN;
+          const my = f ? f.y + f.height / 2 : NaN;
+          const on = mx > left && mx < left + e.width * z && my > top && my < top + e.height * z;
+          if (on) done(true);
+          else if (--after === 0) done(false);
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+    at,
+  );
+
+test("the flame travels with its token: held while a drag's ghost goes, at the drop, and at every step of the arrows", async ({ app, page }) => {
+  await furnish(app, { seat: "owner", board: withTorch() });
+  await expect(page.locator('.board-token-flame[data-token="t1"]')).toBeVisible();
+  await expect.poll(() => flameOnTokenAt(page, [280, 280])).toBe(true);
+
+  // A drag, not yet let go: the token held where it stands, its flame on it.
+  const from = await app.centerOf("t1");
+  const to = await app.toPage(175, 175);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 16 });
+  await expect(page.getByTestId("board-tokens-ruler")).toBeVisible();
+  expect(await flameOnTokenAt(page, [280, 280])).toBe(true);
+  // Let go, inside the room: the token moves, and its flame with it.
+  await page.mouse.up();
+  expect(await flameOnTokenAt(page, [140, 140])).toBe(true);
+
+  // A walk with the arrows, a cell a press round a square: the flame on
+  // the token at each step.
+  const c = await app.centerOf("t1");
+  await page.mouse.click(c.x, c.y);
+  await page.getByTestId("board-tokens-mode").focus();
+  for (const [key, x, y] of [["ArrowRight", 210, 140], ["ArrowDown", 210, 210], ["ArrowLeft", 140, 210], ["ArrowUp", 140, 140]]) {
+    await page.keyboard.press(key);
+    expect(await flameOnTokenAt(page, [x, y]), key).toBe(true);
+  }
+});
