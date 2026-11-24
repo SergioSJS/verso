@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Alterado: um botão só para a lista de arquivos numa janela larga:** o canto esquerdo da barra de status tinha um segundo botão *Mostrar/ocultar arquivos* bem ao lado do *Arquivos* da faixa da esquerda; onde a faixa é uma coluna própria (mais de 1100 px) a barra de status o deixa de fora. Até 1100 px, onde a faixa fica dentro da gaveta fechada, a barra de status o mantém, e o Esc na gaveta devolve o foco a ele.
 - **Corrigido: a lição do board dizia que o jogador nunca recebe onde está uma luz nem o raio dela:** desde que as luzes são desenhadas redondas, ele recebe o centro, os raios e o cone de cada luz que ilumina o que ele vê — nunca o nome, nem uma luz que não ilumina nada do que ele vê; a lição 20 diz isso agora.
 - **Corrigido: botões de toque de 41 px, não 44:** num celular ou tablet, os botões e os passos do quadro, as linhas dos menus dele, os botões dos avisos (token sumido, cena copiada, desfazer uma movimentação), a barra de trazer uma nota, as rolagens salvas e o botão de limpar a busca tinham 41,25 px — 2,75 rem na letra de 15 px do app; agora têm 44 px.
 - **Corrigido: ⌘Z apertado enquanto uma movimentação de arquivos era refeita não fazia nada:** na árvore de arquivos, um desfazer (⌘Z, Ctrl+Z) apertado enquanto o desfazer ou refazer anterior ainda movia os arquivos era descartado em silêncio. Agora ele espera esse terminar e então roda, um de cada vez.

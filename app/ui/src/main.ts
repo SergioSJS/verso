@@ -449,7 +449,9 @@ document.addEventListener("keydown", (e) => {
   if (at instanceof HTMLInputElement && at.value !== "") return;
   document.body.classList.remove("side-open");
   paintToggles();
-  if (toggleSideButton.checkVisibility()) toggleSideButton.focus();
+  // Back on a toggle in sight: the status bar's, else the phone's bottom bar's.
+  const back = [toggleSideButton, document.querySelector<HTMLElement>(".bottom-bar .bar-files")].find((b) => b?.checkVisibility());
+  back?.focus();
 });
 toggleSideButton.addEventListener("click", toggleSide);
 toggleRightButton.addEventListener("click", toggleRight);

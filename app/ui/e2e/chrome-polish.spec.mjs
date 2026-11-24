@@ -171,13 +171,28 @@ test("up to 1100 px the file list is a drawer with the ribbon at its top, in the
     if (width === 768) {
       await page.locator("#notes button").first().focus();
       await page.keyboard.press("Escape");
+      // The focus goes back to the toggle in sight, the status bar's.
+      await expect(page.locator("#toggle-side")).toBeFocused();
     } else await page.mouse.click(width - 40, 400);
     await expect(page.locator("aside.side")).toBeHidden();
     await expect(page.locator("#toggle-side")).toHaveAttribute("aria-expanded", "false");
+    await page.screenshot({ path: info.outputPath(`side-toggle-${width}.png`) });
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator("aside.side")).toBeVisible();
   await expect(page.locator(".ribbon")).toBeVisible();
+  // With the ribbon its own column the status bar has no second files button (2026-11-24);
+  // the ribbon's hides and shows the list, and stays in sight to bring it back.
+  await expect(page.locator("#toggle-side")).toBeHidden();
+  const files = page.locator('.ribbon .ribbon-item[data-id="files"]');
+  await files.click();
+  await expect(page.locator("aside.side")).toBeHidden();
+  await expect(files).toBeVisible();
+  await expect(files).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#toggle-side")).toBeHidden();
+  await page.screenshot({ path: info.outputPath("side-toggle-1440-hidden.png") });
+  await files.click();
+  await expect(page.locator("aside.side")).toBeVisible();
 });
 
 test("focus mode: its keys hide the ribbon, the list, the tabs and the status bar, said in a toast; the corner, the keys and the palette bring them back; kept for the window", async ({ app, page }, info) => {

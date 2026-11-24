@@ -22,6 +22,12 @@
    went past the bar's end). What else the bar holds shrinks first, cut with an
    ellipsis, and the least useful goes, by the window's width. */
 .status-bar > .bar-toggle { flex: none; }
+/* The file list's toggle is the ribbon's (its foot, above the gear) wherever the
+   ribbon is its own column: the status bar's would be a second one beside it
+   (the maintainer, 2026-11-24). Where the ribbon is not shown — a drawer's
+   window, whose ribbon is inside the closed drawer — the status bar keeps it,
+   the way back to the files. A phone has neither (its bottom bar's Files). */
+body:has(> .ribbon) .status-bar > #toggle-side { display: none; }
 .status-bar > :not(.bar-toggle):not(.status-keys):not(.status) { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
 @container (max-width: 1000px) { .status-keys button:not([data-cmd="palette"]) { display: none; } }
 @container (max-width: 760px) { .status-bar .status-words, .status-bar .status-live { display: none; } .status-bar { gap: .7rem; } }

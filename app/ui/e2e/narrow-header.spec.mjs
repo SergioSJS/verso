@@ -99,7 +99,9 @@ for (const width of [1440, 1073, 900, 761]) {
         const stuck = await boxOf(page.locator(".leaf-head:visible").first());
         expect(stuck.height, "the stuck row's height").toBeLessThanOrEqual(width < 1000 ? 90 : 60);
       }
-      for (const id of ["toggle-side", "toggle-right"]) {
+      // Wider than 1100 px the file list's toggle is the ribbon's only; the status bar's is hidden.
+      if (width > 1100) await expect(page.locator("#toggle-side")).toBeHidden();
+      for (const id of width > 1100 ? ["toggle-right"] : ["toggle-side", "toggle-right"]) {
         const b = page.locator(`#${id}`);
         await expect(b).toBeVisible();
         const r = await boxOf(b);

@@ -93,11 +93,14 @@ test("every control of the right panel carries the same name @layout", async ({ 
 
 test.describe("the ribbon's top", () => {
   test.skip(({ viewport }) => viewport.width < 760, "a phone has no ribbon");
-  test("the files button is not at the ribbon's top: the foot has it, above the gear, as well as the status bar @layout", async ({ app, page }) => {
+  test("the files button is not at the ribbon's top: the foot has it, above the gear; the status bar's only where the ribbon is not shown @layout", async ({ app, page }) => {
     await app.open("?vault=empty");
     const column = await page.locator(".ribbon .ribbon-item").evaluateAll((bs) => bs.map((b) => b.dataset.id));
     expect(column[0]).not.toBe("files");
     expect(column.slice(-2)).toEqual(["files", "settings"]);
-    await expect(page.locator("#toggle-side")).toBeVisible();
+    // A wide window's ribbon is its own column: one files button, the ribbon's (2026-11-24).
+    // Up to 1100 px the ribbon is inside the closed drawer, and the status bar's is the way back.
+    if (page.viewportSize().width > 1100) await expect(page.locator("#toggle-side")).toBeHidden();
+    else await expect(page.locator("#toggle-side")).toBeVisible();
   });
 });
