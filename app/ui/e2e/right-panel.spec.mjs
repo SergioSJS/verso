@@ -87,16 +87,17 @@ test("every control of the right panel carries the same name @layout", async ({ 
   const names = await page.evaluate(() => [...document.querySelectorAll("#toggle-right, .bar-right")].map((b) => b.getAttribute("aria-label")));
   expect(names.length).toBeGreaterThanOrEqual(2);
   for (const n of names) expect(n).toBe("Mostrar painel da direita");
-  if (!phone(page)) {
-    await expect(page.locator('.ribbon-item[data-id="right"]')).toHaveAttribute("aria-label", "Mostrar painel da direita");
-  }
+  // The ribbon has no button for it (the file list's toggle took the foot, 2026-11-24).
+  if (!phone(page)) await expect(page.locator('.ribbon-item[data-id="right"]')).toHaveCount(0);
 });
 
 test.describe("the ribbon's top", () => {
   test.skip(({ viewport }) => viewport.width < 760, "a phone has no ribbon");
-  test("the files button is not on the ribbon by default (the status bar has the toggle) @layout", async ({ app, page }) => {
+  test("the files button is not at the ribbon's top: the foot has it, above the gear, as well as the status bar @layout", async ({ app, page }) => {
     await app.open("?vault=empty");
-    await expect(page.locator('.ribbon-item[data-id="files"]')).toHaveCount(0);
+    const column = await page.locator(".ribbon .ribbon-item").evaluateAll((bs) => bs.map((b) => b.dataset.id));
+    expect(column[0]).not.toBe("files");
+    expect(column.slice(-2)).toEqual(["files", "settings"]);
     await expect(page.locator("#toggle-side")).toBeVisible();
   });
 });

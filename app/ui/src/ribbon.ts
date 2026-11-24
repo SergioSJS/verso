@@ -5,7 +5,7 @@
 import { commands } from "./bindings";
 import { mayHere } from "./access";
 import { can } from "./can";
-import { rightShown, sideShown, toggleRight, toggleSide } from "./chrome";
+import { sideShown, toggleSide } from "./chrome";
 import { dailyNote, insertTemplate } from "./daily";
 import { h, ui } from "./dom";
 import { fail } from "./errors";
@@ -24,7 +24,6 @@ import { signedIn } from "./web/api";
 /** `keys`: the command whose hotkey the tooltip shows. */
 export type RibbonItem = { id: string; icon: string; label: () => string; keys?: string; bottom?: boolean; needsFolder?: boolean; run: (button: HTMLButtonElement) => void };
 export const RIBBON: RibbonItem[] = [
-  { id: "files", icon: "sidebar", label: () => t.ribbonFiles, keys: "toggle-side", run: () => toggleSide() },
   { id: "search", icon: "search", label: () => t.search, keys: "search", needsFolder: true, run: () => { if (!sideShown()) toggleSide(); ui.search.focus(); ui.search.select(); } },
   { id: "quick", icon: "note", label: () => t.quick, keys: "quick", needsFolder: true, run: () => quick.show() },
   { id: "new", icon: "plus", label: () => t.newNote, keys: "new-note", needsFolder: true, run: (b) => {
@@ -41,19 +40,23 @@ export const RIBBON: RibbonItem[] = [
   { id: "template", icon: "template", label: () => t.insertTemplate, needsFolder: true, run: () => insertTemplate() },
   { id: "reindex", icon: "refresh", label: () => t.reindex, needsFolder: true, run: () => void reindex() },
   { id: "new-window", icon: "maximize", label: () => t.newWindow, needsFolder: false, run: () => void commands.newWindow(false).then((r) => r.status === "ok" || fail(r.error)) },
-  { id: "right", icon: "panelRight", label: () => (rightShown() ? t.hideRight : t.showRight), keys: "toggle-right", bottom: true, run: () => toggleRight() },
   // On a server, the person's account and, for an admin, the server's
   // administration are sections of the settings (ADR 0074 items 7 and 9):
-  // their button stands beside the gear.
+  // their button stands above the file list's toggle and the gear.
   { id: "account", icon: "user", label: () => t.sAccount, bottom: true, run: () => settingsDialog.show("account") },
+  // The file list's toggle sits at the foot, above the gear (the maintainer,
+  // 2026-11-24: at the top it was counter-intuitive). The right panel has no
+  // button here: the status bar's, its keys and the palette open it.
+  { id: "files", icon: "sidebar", label: () => t.ribbonFiles, keys: "toggle-side", bottom: true, run: () => toggleSide() },
   { id: "settings", icon: "gear", label: () => t.settings, keys: "settings", bottom: true, run: () => settingsDialog.show() },
 ];
 /** The button that is never hidden: the settings, where the others come
  *  back from. */
 const KEPT = "settings";
-/** Hidden until the person shows them: the files button repeats the status
- *  bar's left toggle. A saved state (it lists what its owner hides) wins. */
-const DEFAULT_HIDDEN = ["files"];
+/** What the ribbon holds as saved from this version on. Before it (no
+ *  `v`), the files button started hidden and stood at the top: whoever
+ *  saved then has it shown again, at its new place. */
+const SAVED_VERSION = 2;
 /** What the side cannot do leaves the ribbon (ADR 0076 item 11): a reader
  *  on a server makes and changes nothing; a browser opens no window. */
 function possible(id: string): boolean {
@@ -64,12 +67,12 @@ function possible(id: string): boolean {
 }
 export class Ribbon {
   private order: string[] = RIBBON.map((i) => i.id);
-  private hidden = new Set<string>(DEFAULT_HIDDEN);
+  private hidden = new Set<string>();
   constructor(readonly el: HTMLElement) {
     try {
       const raw = localStorage.getItem("verso.ribbon");
       if (raw) {
-        const saved = JSON.parse(raw) as { order?: unknown; hidden?: unknown };
+        const saved = JSON.parse(raw) as { v?: unknown; order?: unknown; hidden?: unknown };
         if (Array.isArray(saved.order)) {
           this.order = saved.order.filter((x): x is string => typeof x === "string" && RIBBON.some((i) => i.id === x));
           // A button newer than the saved order goes where it stands among
@@ -80,7 +83,7 @@ export class Ribbon {
             this.order.splice(after ? this.order.indexOf(after.id) : this.order.length, 0, it.id);
           });
         }
-        if (Array.isArray(saved.hidden)) this.hidden = new Set(saved.hidden.filter((x): x is string => typeof x === "string" && x !== KEPT));
+        if (Array.isArray(saved.hidden)) this.hidden = new Set(saved.hidden.filter((x): x is string => typeof x === "string" && x !== KEPT && (saved.v === SAVED_VERSION || x !== "files")));
       }
     } catch { /* no storage */ }
     this.el.title = t.ribbonDragHint;
@@ -115,12 +118,12 @@ export class Ribbon {
     const hiddenCount = this.hidden.size;
     return [
       ...(hiddenCount > 0 ? [[`${t.ribbonShowAll} (${hiddenCount})`, () => { this.hidden.clear(); this.save(); this.paint(); }] as [string, () => void]] : []),
-      [t.ribbonReset, () => { this.order = RIBBON.map((i) => i.id); this.hidden = new Set(DEFAULT_HIDDEN); this.save(); this.paint(); }],
+      [t.ribbonReset, () => { this.order = RIBBON.map((i) => i.id); this.hidden = new Set(); this.save(); this.paint(); }],
       [t.ribbonButtons, () => settingsDialog.show("appearance")],
     ];
   }
   private save(): void {
-    try { localStorage.setItem("verso.ribbon", JSON.stringify({ order: this.order, hidden: Array.from(this.hidden) })); } catch { /* no storage */ }
+    try { localStorage.setItem("verso.ribbon", JSON.stringify({ v: SAVED_VERSION, order: this.order, hidden: Array.from(this.hidden) })); } catch { /* no storage */ }
   }
   paint(): void {
     const hasFolder = currentFolder !== "";
@@ -140,10 +143,8 @@ export class Ribbon {
       b.append(icon(it.icon));
       b.disabled = Boolean(it.needsFolder) && !hasFolder;
       if (id === "files") b.classList.toggle("on", !document.body.classList.contains("no-side"));
-      if (id === "right") b.classList.toggle("on", !document.body.classList.contains("no-right"));
-      // The two toggles say whether what they show is on screen.
+      // The toggle says whether what it shows is on screen.
       if (id === "files") b.setAttribute("aria-expanded", String(sideShown()));
-      if (id === "right") b.setAttribute("aria-expanded", String(rightShown()));
       if (id === "new") b.setAttribute("aria-haspopup", "menu");
       b.addEventListener("click", () => { if (!this.dragged) it.run(b); this.dragged = false; });
       b.addEventListener("contextmenu", (e) => {

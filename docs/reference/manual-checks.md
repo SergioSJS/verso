@@ -1531,6 +1531,10 @@ end-to-end tests cover the rest.
 - [ ] **A ribbon button hidden and brought back** in the installed app:
   right click › *Ocultar este botão*, the status bar says where; *Ajustes* ›
   *Aparência* › its switch brings it back; the gear has no *Ocultar*.
+- [ ] **The ribbon's file-list toggle at the foot** in the installed Mac app
+  (2026-11-24): the column's top, under the traffic lights, holds only the
+  first verb (no empty hit area, the title row still drags the window);
+  *Arquivos* is the button right above the gear and hides and shows the tree.
 
 ### The window on every screen (ADR 0076)
 

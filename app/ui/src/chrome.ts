@@ -55,7 +55,6 @@ export function paintExpanded(): void {
     b.setAttribute("aria-label", verbLabel);
   }
   ui.ribbon.querySelector('[data-id="files"]')?.setAttribute("aria-expanded", String(sideShown()));
-  ui.ribbon.querySelector('[data-id="right"]')?.setAttribute("aria-expanded", String(rightShown()));
 }
 /** A phone's window (screen/phone.ts). */
 export const narrow = window.matchMedia(PHONE_MEDIA);

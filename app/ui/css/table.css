@@ -51,12 +51,10 @@
 /* The unread count: on the Mesa tab and on the buttons that open the right panel. */
 body[data-table-unread] .right-tab[data-tab="table"],
 body[data-table-unread] #toggle-right,
-body[data-table-unread] .bar-right,
-body[data-table-unread] .ribbon-item[data-id="right"] { position: relative; }
+body[data-table-unread] .bar-right { position: relative; }
 body[data-table-unread] .right-tab[data-tab="table"]::after,
 body[data-table-unread] #toggle-right::after,
-body[data-table-unread] .bar-right::after,
-body[data-table-unread] .ribbon-item[data-id="right"]::after {
+body[data-table-unread] .bar-right::after {
   content: var(--table-unread);
   /* Its own place: a toggle's ::after is otherwise its click area, centred
      and moved up by half its size (panes.css), which put the count half
