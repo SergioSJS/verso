@@ -34,7 +34,7 @@
    rail's; a tool's options pop out beside its icon. The rail is 32 px a
    button + 4 px padding + 1 px border each side (44 px on touch). */
 .board-sub { --sub-btn: 32px; --rail-w: calc(32px + 10px); position: absolute; z-index: 9; top: var(--rail-top, 4.4rem); right: calc(10px + var(--rail-w)); display: flex; max-height: calc(100% - var(--rail-top, 4.4rem) - 4.5rem); padding: 3px 2px; border: 1px solid var(--hair); border-right: 0; border-radius: 10px 0 0 10px; background: var(--paper); box-shadow: -6px 8px 18px -12px oklch(0% 0 0 / .45); font: .8rem var(--ui); }
-@media (pointer: coarse) { .board-sub { --sub-btn: 42px; --rail-w: calc(44px + 10px); } }
+@media (pointer: coarse) { .board-sub { --sub-btn: var(--touch); --rail-w: calc(44px + 10px); } }
 .board-sub-col { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .board-sub-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .board-sub-col > * + .board-sub-group, .board-sub-group + * { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--hair); }
@@ -225,12 +225,14 @@
 /* The phone: the sub-rail a row of the same icons, in the same order, just
    above the bar of modes (45 px); the foot's line above the row, or above
    the bar where a mode has no tools. */
-.excalidraw:has(> .board-rail.is-phone) .board-sub { --sub-btn: 40px; top: auto; right: auto; left: 50%; bottom: 50px; transform: translateX(-50%); max-height: none; max-width: calc(100% - 16px); padding: 2px 3px; border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .4); }
+.excalidraw:has(> .board-rail.is-phone) .board-sub { --sub-btn: var(--touch); top: auto; right: auto; left: 50%; bottom: 50px; transform: translateX(-50%); max-height: none; max-width: calc(100% - 16px); padding: 2px 3px; border: 1px solid var(--hair); border-radius: 12px; box-shadow: 0 6px 18px -10px oklch(0% 0 0 / .4); }
+/* The narrowest phones: seven tools whole in the row, a finger's height kept. */
+@media (max-width: 345px) { .excalidraw:has(> .board-rail.is-phone) .board-sub-btn { width: 38px; } }
 .excalidraw:has(> .board-rail.is-phone) .board-sub-col, .excalidraw:has(> .board-rail.is-phone) .board-sub-group { flex-direction: row; }
 .excalidraw:has(> .board-rail.is-phone) .board-sub-col { overflow-x: auto; overflow-y: hidden; }
 .excalidraw:has(> .board-rail.is-phone) .board-sub-col > * + .board-sub-group, .excalidraw:has(> .board-rail.is-phone) .board-sub-group + * { margin: 0 0 0 2px; padding: 0 0 0 3px; border-top: 0; border-left: 1px solid var(--hair); }
 .excalidraw:has(> .board-rail.is-phone) .board-edit-foot { bottom: 52px; max-width: calc(100% - 16px); }
-.excalidraw:has(> .board-rail.is-phone):has(.board-sub) .board-edit-foot { bottom: calc(50px + 40px + 6px + 8px); }
+.excalidraw:has(> .board-rail.is-phone):has(.board-sub) .board-edit-foot { bottom: calc(50px + var(--touch) + 6px + 8px); }
 /* Upright, Excalidraw's own bar (Desenho's row) stands just above the rail's;
    sideways it is a column at the right edge, so the rail's bar stops short of it. */
 @media (max-width: 760px) and (orientation: portrait), (pointer: coarse) and (max-height: 500px) and (orientation: portrait) {

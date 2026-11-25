@@ -375,11 +375,30 @@ test.describe("on a phone", () => {
     const at = (x, y) => page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.className ?? "", [x, y]);
     expect(await at(lb.x + lb.width / 2, lb.y + lb.height / 2)).toContain("tbar-sheet-veil");
     expect(await at(rb.x + rb.width / 2, rb.y + rb.height / 2)).toContain("tbar-sheet-veil");
+    // The veil is the page's, not the pane's: over the top bar and its bell too.
+    expect(await page.locator(".tbar-sheet-veil").evaluate((e) => e.parentElement === document.body)).toBe(true);
+    const bell = page.locator(".notify-bell-phone");
+    if (await bell.isVisible()) {
+      const bb = await bell.boundingBox();
+      const met = await page.evaluate(([x, y]) => document.elementsFromPoint(x, y).map((e) => String(e.className?.baseVal ?? e.className)), [bb.x + bb.width / 2, bb.y + bb.height / 2]);
+      expect(met[0]).toContain("tbar-sheet-veil");
+      // Dimmed under it, not gone behind the bar.
+      const of = (re) => met.findIndex((c) => re.test(c));
+      expect(of(/notify-bell-phone/), met.join(" | ")).toBeGreaterThan(0);
+      expect(of(/notify-bell-phone/), met.join(" | ")).toBeLessThan(of(/(^| )tabs( |$)/));
+    }
     await page.screenshot({ path: info.outputPath("edge-tabs-sheet-open.png") });
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
     await expect(left).toBeVisible();
     await expect(right).toBeVisible();
     await page.screenshot({ path: info.outputPath("edge-tabs-sheet-closed.png") });
+    // Every icon of the scene's sheet is drawn inside its 16-unit box (Clima's
+    // was a 24-unit drawing, its right and foot cut, 2026-11-25).
+    await page.locator(".tbar-btn.is-chip").first().click();
+    await expect(page.locator(".tbar-menu.is-sheet")).toBeVisible();
+    const out = await page.locator(".tbar-menu.is-sheet svg.vtt-ico").evaluateAll((es) => es.map((e) => [e.closest("button")?.textContent, e.getBBox()]).filter(([, b]) => b.x < 0 || b.y < 0 || b.x + b.width > 16 || b.y + b.height > 16).map(([n]) => n));
+    expect(out).toEqual([]);
+    await page.screenshot({ path: info.outputPath("scene-sheet.png") });
   });
 });

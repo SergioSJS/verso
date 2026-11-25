@@ -41,7 +41,7 @@ const SWIPE_SCROLLERS = ".note-sheet, .side-body, .right-body, .table-log";
  *  (`contenteditable`) is not one: a swipe over a note is the main case. */
 const FIELD = "input, textarea, select, [role='slider']";
 /** On screen while it lasts, the page's own: a sheet, the dice. */
-const BUSY = ".phone-sheet, .dice3d-canvas";
+const BUSY = ".phone-sheet, .tbar-menu.is-sheet, .dice3d-canvas";
 
 const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
 

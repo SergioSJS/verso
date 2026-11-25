@@ -44,8 +44,10 @@
 .board-table-bar.is-narrow .board-play-spacer { flex: 1 1 0; }
 /* ⋯ on a phone: a sheet at the window's foot over a veil. */
 .tbar-sheet-veil { position: fixed; inset: 0; z-index: 59; background: oklch(0% 0 0 / .32); }
-/* The veil lies inside the board's own stacking context (.board-host, isolation: isolate), so its 59 never reached the header's bell (z 6, in the page's): while a sheet is open the bell drops to the page's base level and the veil, drawn after it, covers it as it covers the rest of the header. */
-body:has(.tbar-sheet-veil) .notify-bell-phone { z-index: auto; }
+/* The sheet and its veil are the page's own (playBar.tsx), over the header
+   and its bell; the player's window lies at 9999 (sceneplay.css). */
+html[data-play-window] .tbar-sheet-veil { z-index: 10000; }
+html[data-play-window] .tbar-menu.is-sheet { z-index: 10000; }
 .tbar-menu.is-sheet { position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 60; max-width: none; max-height: 70vh; overflow: auto; padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px)); border-radius: 14px 14px 0 0; }
 .tbar-menu.is-sheet .vtt-menu-item { min-height: var(--touch); font-size: .95rem; }
 

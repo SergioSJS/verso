@@ -26,6 +26,7 @@
 // or revealed all (asked first).
 
 import { type JSX, type KeyboardEvent as ReactKey, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { type PlayStrings } from "./playStrings";
 import { ICO } from "./tools";
 import { type IconName } from "../icons";
@@ -313,55 +314,59 @@ function BarMore({ ps, items, open, setOpen, sheet, testId, tip, trigger, label,
     const at = all.indexOf(document.activeElement as HTMLElement);
     all[(at + step + all.length) % all.length]?.focus();
   };
+  // A sheet lies in the page itself, over everything: inside the pane, the
+  // iPhone's WebKit cut its veil at the pane's edge and the top bar stayed
+  // lit (the simulator, 2026-11-25). React still bubbles its keys here.
+  const menu = (
+    <>
+      {sheet && <div className="tbar-sheet-veil" aria-hidden="true" />}
+      <div ref={box} className={`vtt-menu tbar-menu${sheet ? " is-sheet" : ""}`} role="menu" aria-label={menuLabel ?? ps.more} data-testid={`${testId}-menu`}>
+        {shown.map((it) =>
+          it.sep ? (
+            <hr key={it.id} className="vtt-menu-sep" role="separator" />
+          ) : it.note ? (
+            <p key={it.id} className="vtt-menu-note" role="presentation" data-testid={it.testId}>
+              {it.label}
+            </p>
+          ) : (
+            <button
+              key={it.id}
+              type="button"
+              role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+              aria-haspopup={it.sub ? "menu" : undefined}
+              className="vtt-menu-item"
+              aria-checked={it.checked}
+              aria-pressed={it.pressed}
+              aria-disabled={it.disabled ? true : undefined}
+              title={it.title}
+              data-testid={it.testId}
+              data-group={it.group}
+              onClick={() => {
+                // A disabled icon behind ⋯ stays reachable by the arrows, and does nothing.
+                if (it.disabled) return;
+                if (it.sub) return setSubOf(it);
+                if (it.id === "sub-back") return it.run();
+                // A choice made: the focus back on its chip, as a select keeps it.
+                if (it.checked === undefined) setOpen(false);
+                else close();
+                it.run();
+              }}
+            >
+              {(it.icon || it.d) && <Ico {...(it.icon ? { name: it.icon } : {})} {...(it.d ? { d: it.d } : {})} />}
+              <span>{it.label}</span>
+            </button>
+          ),
+        )}
+      </div>
+    </>
+  );
   return (
     <span className={`tbar-slot tbar-more-wrap${className ? ` ${className}` : ""}`} onKeyDown={onKey}>
       {divider && <span className="tbar-div" aria-hidden="true" />}
       <button ref={button} type="button" className={`tbar-btn ${trigger ? "is-chip" : "is-more"}`} aria-label={label ?? ps.more} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid={testId} data-value={value} {...tip}>
         {trigger ?? <Ico name="more" />}
       </button>
-      {open && (
-        <>
-          {sheet && <div className="tbar-sheet-veil" aria-hidden="true" />}
-          <div ref={box} className={`vtt-menu tbar-menu${sheet ? " is-sheet" : ""}`} role="menu" aria-label={menuLabel ?? ps.more} data-testid={`${testId}-menu`}>
-            {shown.map((it) =>
-              it.sep ? (
-                <hr key={it.id} className="vtt-menu-sep" role="separator" />
-              ) : it.note ? (
-                <p key={it.id} className="vtt-menu-note" role="presentation" data-testid={it.testId}>
-                  {it.label}
-                </p>
-              ) : (
-                <button
-                  key={it.id}
-                  type="button"
-                  role={it.checked === undefined ? "menuitem" : "menuitemradio"}
-                  aria-haspopup={it.sub ? "menu" : undefined}
-                  className="vtt-menu-item"
-                  aria-checked={it.checked}
-                  aria-pressed={it.pressed}
-                  aria-disabled={it.disabled ? true : undefined}
-                  title={it.title}
-                  data-testid={it.testId}
-                  data-group={it.group}
-                  onClick={() => {
-                    // A disabled icon behind ⋯ stays reachable by the arrows, and does nothing.
-                    if (it.disabled) return;
-                    if (it.sub) return setSubOf(it);
-                    if (it.id === "sub-back") return it.run();
-                    // A choice made: the focus back on its chip, as a select keeps it.
-                    if (it.checked === undefined) setOpen(false);
-                    else close();
-                    it.run();
-                  }}
-                >
-                  {(it.icon || it.d) && <Ico {...(it.icon ? { name: it.icon } : {})} {...(it.d ? { d: it.d } : {})} />}
-                  <span>{it.label}</span>
-                </button>
-              ),
-            )}
-          </div>
-        </>
-      )}
+      {open && (sheet ? createPortal(menu, document.body) : menu)}
     </span>
   );
 }

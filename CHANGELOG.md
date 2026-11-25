@@ -12,6 +12,10 @@ test release.
 
 ## Unreleased
 
+- **Fixed: on a phone, the top bar stayed lit and lost its bell while the scene's or the ⋯ sheet was open:** the veil behind the sheet now covers the whole screen, on the iPhone too, and the bell stays in its place, dimmed with the rest.
+- **Fixed: the modes' tools had 40 px on a phone and 42 on a tablet:** the row of tools of a mode (*Add a token*, *Free move*, the walls', the fog's) now gives each a finger's 44 px of height — and of width, but on phones under 345 px, where seven still fit whole.
+- **Fixed: the *Weather* icon in the scene's menu was cut:** it is drawn whole.
+- **Fixed: a selected token's box covered part of its name:** the name's strip now stands inside the box.
 - **Fixed: a menu opened from the keys for a row out of view landed off the screen:** with a file's row focused and scrolled out of the list's view, Shift+F10 (or the menu key) opened its menu below the window's edge, where nothing could be chosen; a menu, and any card placed the same way, now always opens inside the screen.
 - **Fixed: a zoom made just as a board opened could be undone:** until you act on it, a board keeps its whole content in view as its pane changes size (its bars settling after it opens, a window resized); a zoom or a pan that came in while that size change was being handled (a wheel, a trackpad) was read too early and the board fitted itself back over it. The board now looks at the view in the same moment it takes its new size, so a view you changed stays yours, and it follows a resize at once instead of 0.15 s later.
 - **Fixed: a player called by the game master landed a little off the place:** her view was centred for the board's height at that moment, and the board then grew as its bars settled, leaving the place some units off its middle; while she has not moved the view since, the landing now keeps the place in the middle at the new size.

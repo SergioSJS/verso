@@ -64,6 +64,12 @@ export function ringWidth(side: number): number {
   return Math.max(1, Math.min(2.5, (side - 6) * 0.25));
 }
 
+/** How much of the selected box's 2.5 px lies inside a token `side` CSS
+ *  pixels wide (all of it, but on one under 16 px: token.css `--box-o`). */
+export function boxWidth(side: number): number {
+  return 2.5 - Math.max(0, Math.min(2.5, (16 - side) / 2));
+}
+
 /** Draw one token's face at its element's box `b` on `ctx` (the view's
  *  size at `dpr`). `src` gives a picture's address. */
 export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box, v: View, dpr: number, ink: TokenInk, src: (path: string) => string, ready: () => void): void {
@@ -114,11 +120,13 @@ export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box
   if (face.name && strip) {
     const font = strip.font * dpr;
     const pad = strip.pad * dpr;
+    // Inside the selected one's box, which is drawn over the token's edge.
+    const inset = face.selected ? boxWidth(side / dpr) * dpr : 0;
     ctx.font = `600 ${font}px ${ink.font}`;
-    const text = fitOnce(ctx, face.name, w - 2 * pad);
+    const text = fitOnce(ctx, face.name, w - 2 * inset - 2 * pad);
     if (text !== "") {
       const tw = ctx.measureText(text).width;
-      const s = stripBox({ x, y, w, h }, tw, { height: strip.height * dpr, pad });
+      const s = stripBox({ x: x + inset, y, w: w - 2 * inset, h: h - inset }, tw, { height: strip.height * dpr, pad });
       ctx.globalAlpha = 0.82;
       ctx.fillStyle = ink.paper;
       ctx.beginPath();

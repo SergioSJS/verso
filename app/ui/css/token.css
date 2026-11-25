@@ -55,6 +55,8 @@
    tokenName.ts). On the board the card is unpainted (below): this box is
    what a held token's copy shows, and what the tests measure. */
 .board-token-name { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; width: fit-content; margin-inline: auto; box-sizing: border-box; max-width: 100%; height: 1.3em; padding: 0 .4em; border-radius: min(.65em, calc(4px / var(--ring-k))); background: color-mix(in oklch, var(--paper) 82%, transparent); color: var(--ink); font: 600 max(14cqmin, calc(9px / var(--ring-k)))/1.3 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* A selected token's strip stands inside its box, 2.5 px (tokenDraw.ts `boxWidth`). */
+.board-token.is-selected > .board-token-name { bottom: calc(2.5px / var(--ring-k)); max-width: calc(100% - 5px / var(--ring-k)); }
 /* The marks of the tokens the viewer may see, over the scene's canvas (the
    fog's veil, the shade outside a token's sight): the selected ones' square
    boxes and who targets them (tokenMarks.tsx `TokenMarks`), the box drawn

@@ -175,7 +175,12 @@ test.describe("a phone, 390 × 844, light and dark", () => {
       const tools = [];
       for (const b of await sub.locator(".board-sub-btn").all()) if (await b.isVisible()) tools.push(await b.boundingBox());
       expect(tools.length).toBeGreaterThan(2);
-      for (const t of tools) expect(inside(t, { x: 0, y: 0, width: 390, height: 844 })).toBe(true);
+      for (const t of tools) {
+        expect(inside(t, { x: 0, y: 0, width: 390, height: 844 })).toBe(true);
+        // A finger's size (they were 40 px until 2026-11-25).
+        expect(Math.round(t.width)).toBeGreaterThanOrEqual(44);
+        expect(Math.round(t.height)).toBeGreaterThanOrEqual(44);
+      }
       (await inkIn(page, tools)).forEach((n, i) => expect(n, `the walls' tool ${i} painted`).toBeGreaterThan(12));
       const wf = await page.locator(".board-edit-foot").first().boundingBox();
       if (wf) expect(overlap(wf, sb), "the walls' line over its tools").toBe(false);

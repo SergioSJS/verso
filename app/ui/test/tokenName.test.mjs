@@ -6,9 +6,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
-await esbuild.build({ entryPoints: ["src/board/tokenName.ts", "src/board/token.ts"], bundle: true, format: "esm", platform: "node", outdir: "test/.bundles/tokenName", outExtension: { ".js": ".mjs" }, logLevel: "error" });
+await esbuild.build({ entryPoints: ["src/board/tokenName.ts", "src/board/token.ts", "src/board/tokenDraw.ts"], bundle: true, format: "esm", platform: "node", outdir: "test/.bundles/tokenName", outExtension: { ".js": ".mjs" }, logLevel: "error" });
 const n = await import("./.bundles/tokenName/tokenName.mjs");
 const tk = await import("./.bundles/tokenName/token.mjs");
+const td = await import("./.bundles/tokenName/tokenDraw.mjs");
 
 /** A monospaced measure: `k` units a character. */
 const mono = (k) => (s) => Array.from(s).length * k;
@@ -64,4 +65,11 @@ test("the name's switch is a token key a player is served (`label`), written onl
   assert.deepEqual(tk.tokenData({ size: 1, label: true, rest: {} }), { size: 1, label: true });
   assert.deepEqual(tk.tokenData({ size: 1, label: false, rest: {} }), { size: 1 });
   assert.equal("label" in tk.tokenOf(node({ size: 1, label: true })).rest, false, "not kept as an unknown key");
+});
+
+test("a selected token's name stands inside its box: what of the box's 2.5 px lies in the token", () => {
+  assert.equal(td.boxWidth(30), 2.5);
+  assert.equal(td.boxWidth(16), 2.5);
+  assert.equal(td.boxWidth(13), 1);
+  assert.equal(td.boxWidth(8), 0);
 });
