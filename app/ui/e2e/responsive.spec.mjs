@@ -128,7 +128,14 @@ test("a split layout on a phone: one pane at a time, a switcher, the layout kept
   await app.command("Dividir à direita");
   await expect(page.locator(".pane")).toHaveCount(2);
   await app.quickOpen("02 - Links");
+  // The window is a phone's once the browser has told the page so. WebKit
+  // tells it late (0.5 to 1.1 s after the size is set), and a tap sent
+  // before that reached no handler once under the battery (2026-11-24: the
+  // press 346 ms after the shrink, "click action done", the menu never
+  // opened; 0 of 240 since, the press always after the event).
+  const told = page.evaluate(() => new Promise((done) => window.addEventListener("resize", () => done(), { once: true })));
   await page.setViewportSize({ width: 390, height: 844 });
+  await told;
   await expect(page.locator(".pane:visible")).toHaveCount(1);
   const switcher = page.locator(".pane.focused .pane-switch");
   await expect(switcher).toBeVisible();
