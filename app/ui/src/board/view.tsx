@@ -94,7 +94,8 @@ import { ext } from "../paths";
 import { prettyKeys } from "../keyNames";
 import { MAC } from "../platform";
 import { fold } from "../text";
-import { type Spot, fitNow, margined, movedOff, randomId } from "./util";
+import { type Spot, fitNow, margined, randomId } from "./util";
+import { useFollowPane } from "./followPane";
 import { openStep } from "./openTimes";
 import { isToken, tokenNote } from "./token";
 
@@ -429,36 +430,6 @@ function Board({
       window.clearTimeout(outlineTimer.current);
     };
     // Once: `initial` is the document the pane was mounted with.
-  }, []);
-
-  // Until the user touches the board, it follows the size of its pane —
-  // a tab shown after being hidden, a window resized or maximized — with
-  // its whole content in view; not once its view was moved off the fit.
-  useEffect(() => {
-    const el = container.current;
-    if (!el) return;
-    let wait: number | undefined;
-    // Only a size that really changed brings the board back whole (the
-    // observer's first call, at mount, came late on a busy machine and
-    // undid a view set meanwhile — Play's camera handed back, a bring).
-    let was = { w: el.clientWidth, h: el.clientHeight };
-    const watch = new ResizeObserver(() => {
-      window.clearTimeout(wait);
-      wait = window.setTimeout(() => {
-        const a = api.current;
-        const now = { w: el.clientWidth, h: el.clientHeight };
-        if (now.w === was.w && now.h === was.h) return;
-        was = now;
-        if (!a || touched.current || restoredView.current || movedOff(a, fitted.current) || el.clientWidth === 0 || el.clientHeight === 0) return;
-        a.refresh();
-        fitted.current = fitNow(a);
-      }, 150);
-    });
-    watch.observe(el);
-    return () => {
-      window.clearTimeout(wait);
-      watch.disconnect();
-    };
   }, []);
 
   const flush = useCallback((): Promise<void> => {
@@ -954,6 +925,7 @@ function Board({
       watchers.current.delete(cb);
     };
   }, []);
+  useFollowPane({ api, watch, touched, restoredView, fitted, viewReady });
   const pinAct = useRef({ writable: false, open: (_id: string, _aside: boolean): void => undefined, move: (_id: string, _dx: number, _dy: number, _done: boolean): void => undefined });
   pinAct.current = {
     writable: !readOnly && asReader === null,

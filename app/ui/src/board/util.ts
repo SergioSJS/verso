@@ -22,7 +22,7 @@ export function fit(a: Api): void {
 /** Where a view looks and how near. */
 export type Spot = { scrollX: number; scrollY: number; zoom: number };
 
-function spotOf(a: Api): Spot {
+export function spotOf(a: Api): Spot {
   const s = a.getAppState();
   return { scrollX: s.scrollX, scrollY: s.scrollY, zoom: s.zoom.value };
 }
@@ -34,11 +34,10 @@ export function fitNow(a: Api): Spot {
   return spotOf(a);
 }
 
-/** Whether the view was moved off `spot` since (a pane's new size moves
+/** Whether the view `now` was moved off `spot` (a pane's new size moves
  *  neither its place nor its zoom). Null: no view to keep. */
-export function movedOff(a: Api, spot: Spot | null): boolean {
+export function movedOff(now: Spot, spot: Spot | null): boolean {
   if (!spot) return false;
-  const now = spotOf(a);
   return Math.abs(now.zoom - spot.zoom) > 1e-6 || Math.abs(now.scrollX - spot.scrollX) > 0.5 || Math.abs(now.scrollY - spot.scrollY) > 0.5;
 }
 
