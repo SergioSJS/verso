@@ -88,6 +88,10 @@ export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fillStyle = ink.paper;
   ctx.fill();
+  // The name's strip at the foot (below); initials stand in what is left over it.
+  const strip = face.name ? nameStrip(side / dpr) : null;
+  // Inside the selected one's box, which is drawn over the token's edge.
+  const inset = strip && face.selected ? boxWidth(side / dpr) * dpr : 0;
   const img = face.picture ? pictureOf(src(face.picture), ready) : null;
   if (img) {
     // Covering the circle, centred, as `object-fit: cover`.
@@ -105,7 +109,8 @@ export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box
     ctx.font = `700 ${Math.round(side * 0.34)}px ${ink.font}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(face.initials, cx, cy + side * 0.02);
+    const taken = strip ? strip.height * dpr + inset : 0;
+    ctx.fillText(face.initials, cx, cy + side * 0.02 - taken / 2);
   }
   // The ring, inside the circle.
   const rw = ringWidth(side / dpr) * dpr;
@@ -116,12 +121,9 @@ export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box
   ctx.stroke();
   // The name, inside the token's square, on a strip at its foot over a
   // scrim of the theme's paper (tokenName.ts); none on a token too small.
-  const strip = face.name ? nameStrip(side / dpr) : null;
   if (face.name && strip) {
     const font = strip.font * dpr;
     const pad = strip.pad * dpr;
-    // Inside the selected one's box, which is drawn over the token's edge.
-    const inset = face.selected ? boxWidth(side / dpr) * dpr : 0;
     ctx.font = `600 ${font}px ${ink.font}`;
     const text = fitOnce(ctx, face.name, w - 2 * inset - 2 * pad);
     if (text !== "") {
