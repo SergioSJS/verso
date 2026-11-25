@@ -62,12 +62,13 @@ export function keyboardInset(): number {
 /** Where a box of `w` × `h` goes for an anchor at (`x`, `y`) — its left
  *  and the line it hangs from — inside what the screen shows: below the
  *  line when it fits, else above `above` (the anchor's top), else as far
- *  up as the screen allows. */
+ *  up as the screen allows. An anchor outside the screen (a row focused and
+ *  scrolled away, its menu asked from the keys) still gets a box inside it. */
 export function placeInView(x: number, y: number, w: number, h: number, above = y, margin = 8): { left: number; top: number } {
   const box = visibleBox();
   const left = Math.max(box.left + margin, Math.min(x, box.right - w - margin));
   let top = y;
-  if (top + h > box.bottom - margin) top = above - h - 6 >= box.top + margin ? above - h - 6 : Math.max(box.top + margin, box.bottom - h - margin);
+  if (top + h > box.bottom - margin) top = Math.min(above - h - 6 >= box.top + margin ? above - h - 6 : Infinity, box.bottom - h - margin);
   return { left, top: Math.max(box.top + margin, top) };
 }
 
