@@ -204,6 +204,35 @@ test.describe("a phone, 390 × 844, light and dark", () => {
   }
 });
 
+for (const w of [320, 360, 390]) {
+  test.describe(`Fog's longest row, ${w} px`, () => {
+    test.use({ viewport: { width: w, height: 844 }, hasTouch: true });
+    test(`the brush's eight tools at ${w} px: none cut off, a finger's height, 44 px wide from 390`, async ({ app, page }, info) => {
+      test.skip(!["chromium", "webkit"].includes(info.project.name), "sized here");
+      await furnish(app, { live: true });
+      await page.getByTestId("board-rail-fog").tap();
+      await page.getByTestId("board-fog-shape-brush").tap();
+      await expect(page.getByTestId("board-fog-size-open")).toBeVisible();
+      const sub = page.getByTestId("board-rail-sub");
+      const s = await sub.boundingBox();
+      expect(s.x).toBeGreaterThanOrEqual(0);
+      expect(s.x + s.width).toBeLessThanOrEqual(w);
+      expect(await sub.locator(".board-sub-col").evaluate((c) => c.scrollWidth <= c.clientWidth + 1 && c.scrollHeight <= c.clientHeight + 1)).toBe(true);
+      const tools = [];
+      for (const b of await sub.locator("[data-sub-item]").all()) tools.push(await b.boundingBox());
+      expect(tools.length).toBe(8);
+      for (const [i, t] of tools.entries()) {
+        expect(inside(t, s), `tool ${i} inside the row`).toBe(true);
+        expect(Math.round(t.height)).toBeGreaterThanOrEqual(44);
+        expect(Math.round(t.width)).toBeGreaterThanOrEqual(w >= 390 ? 44 : 32);
+        if (i) expect(t.x, `tool ${i} over the one before`).toBeGreaterThanOrEqual(tools[i - 1].x + tools[i - 1].width - 0.5);
+      }
+      (await inkIn(page, tools)).forEach((n, i) => expect(n, `Fog's tool ${i} painted`).toBeGreaterThan(12));
+      if (OUT) await page.screenshot({ path: `${OUT}/phone-fog-brush-${w}-${info.project.name}.png` });
+    });
+  });
+}
+
 test.describe("a player's phone, 320 px", () => {
   test.use({ viewport: { width: 320, height: 700 }, hasTouch: true });
   test("her modes and Meu token fit in one row", async ({ app, page }, info) => {

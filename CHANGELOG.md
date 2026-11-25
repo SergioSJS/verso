@@ -13,7 +13,7 @@ test release.
 ## Unreleased
 
 - **Fixed: on a phone, the top bar stayed lit and lost its bell while the scene's or the ⋯ sheet was open:** the veil behind the sheet now covers the whole screen, on the iPhone too, and the bell stays in its place, dimmed with the rest.
-- **Fixed: the modes' tools had 40 px on a phone and 42 on a tablet:** the row of tools of a mode (*Add a token*, *Free move*, the walls', the fog's) now gives each a finger's 44 px of height — and of width, but on phones under 345 px, where seven still fit whole.
+- **Fixed: the modes' tools had 40 px on a phone and 42 on a tablet:** the row of tools of a mode (*Add a token*, *Free move*, the walls', the fog's) now gives each a finger's 44 px of height — and of width, but where a narrow phone's row does not hold them all: there they narrow together and none is cut off (Fog with the brush is eight tools, whole from 390 px up).
 - **Fixed: the *Weather* icon in the scene's menu was cut:** it is drawn whole.
 - **Fixed: a selected token's box covered part of its name:** the name's strip now stands inside the box, and a token without a picture has its initials over the strip, not behind it.
 - **Fixed: a menu opened from the keys for a row out of view landed off the screen:** with a file's row focused and scrolled out of the list's view, Shift+F10 (or the menu key) opened its menu below the window's edge, where nothing could be chosen; a menu, and any card placed the same way, now always opens inside the screen.

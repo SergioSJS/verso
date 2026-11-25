@@ -55,7 +55,11 @@ async function open(app, path = "Mundo/Cripta.md") {
   if (width <= 760) await page.getByRole("button", { name: "Arquivos" }).click();
   // Up to 1100 px the tree is a drawer too (2026-11-20).
   else if (width <= 1100) await page.locator("#toggle-side").click();
-  if (!(await row(app, path).isVisible())) await page.locator('#notes summary[data-folder="Mundo"]').click();
+  // Asked of the folder once it is drawn: a row not drawn yet is not a closed
+  // folder, and a click then closed the folder drawn open meanwhile.
+  const folder = page.locator('#notes summary[data-folder="Mundo"]');
+  await expect(folder).toBeVisible();
+  if ((await folder.getAttribute("aria-expanded")) === "false") await folder.click();
   await row(app, path).click();
   await expect(page.locator(".note-sheet")).toBeVisible();
 }

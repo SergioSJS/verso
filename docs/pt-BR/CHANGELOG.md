@@ -13,7 +13,7 @@ versão de teste.
 ## Não lançado
 
 - **Corrigido: no celular, a barra de cima ficava acesa e perdia o sino com a folha da cena ou do ⋯ aberta:** o véu atrás da folha agora cobre a tela inteira, no iPhone também, e o sino fica no lugar, escurecido com o resto.
-- **Corrigido: as ferramentas dos modos tinham 40 px no celular e 42 no tablet:** a fileira de ferramentas de um modo (*Adicionar token*, *Mover livre*, as das paredes, as da névoa) agora dá a cada uma os 44 px de altura de um dedo — e de largura, menos em celulares com menos de 345 px, onde sete ainda cabem inteiras.
+- **Corrigido: as ferramentas dos modos tinham 40 px no celular e 42 no tablet:** a fileira de ferramentas de um modo (*Adicionar token*, *Mover livre*, as das paredes, as da névoa) agora dá a cada uma os 44 px de altura de um dedo — e de largura, menos onde a fileira de um celular estreito não comporta todas: ali elas estreitam juntas e nenhuma é cortada (a Névoa com o pincel tem oito ferramentas, inteiras a partir de 390 px).
 - **Corrigido: o ícone de *Clima* no menu da cena saía cortado:** agora aparece inteiro.
 - **Corrigido: a moldura de um token selecionado cobria parte do nome:** a faixa do nome agora fica dentro da moldura, e um token sem imagem tem as iniciais acima da faixa, não atrás dela.
 - **Corrigido: um menu aberto pelo teclado para uma linha fora da vista caía fora da tela:** com a linha de um arquivo em foco e rolada para fora da vista da lista, Shift+F10 (ou a tecla de menu) abria o menu abaixo da borda da janela, onde nada podia ser escolhido; um menu, e qualquer cartão posto do mesmo jeito, agora sempre abre dentro da tela.
