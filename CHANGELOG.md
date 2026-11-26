@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **New: half walls, and many walls changed at once:** the *Walls* mode has a *Half wall* tool, between *Draw* and *Door* (key 2; the tools are 1 to 5 now): it draws as *Draw* does, each segment born blocking movement and not sight or light — a low wall, a parapet, a window. Each kind of wall now has its own line, in the editor and outside it: solid for a full wall, long dashes for a half wall, dots for sight only, a dash and a dot for light only. In *Select*, a box dragged over empty ground (one finger on a phone) picks every segment it touches, Shift and a click adds or takes one, Esc lets go; the balloon says how many are picked and sets *Blocks* for all their walls (*Mixed* while they differ; doors keep theirs) or deletes them all, each change one ⌘Z.
 - **Fixed: on a phone, the top bar stayed lit and lost its bell while the scene's or the ⋯ sheet was open:** the veil behind the sheet now covers the whole screen, on the iPhone too, and the bell stays in its place, dimmed with the rest.
 - **Fixed: the modes' tools had 40 px on a phone and 42 on a tablet:** the row of tools of a mode (*Add a token*, *Free move*, the walls', the fog's) now gives each a finger's 44 px of height — and of width, but where a narrow phone's row does not hold them all: there they narrow together and none is cut off (Fog with the brush is eight tools, whole from 390 px up).
 - **Fixed: the *Weather* icon in the scene's menu was cut:** it is drawn whole.
