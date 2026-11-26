@@ -1,5 +1,5 @@
 {
-  "about": "ADR 0121 item 21, step T14: the teleport's vectors (a case's cells, the token's size in cells, default 1; the box lands that many cells of the far scene's cell, 2026-11-19; a stretched grid's cell `size` wide and `sizeY` high, a turned square grid's box centred on its cell's centre, A11 of 2026-11-19), read by crates/verso-core/src/board_teleport_tests.rs and app/ui/test/teleports.test.mjs alike, so the window's mirror (board/teleports.ts) lands where the server does.",
+  "about": "ADR 0121 item 21, step T14: the teleport's vectors (a case's cells, the token's size in cells, default 1; the box lands that many cells of the far scene's cell, 2026-11-19; a stretched grid's cell `size` wide and `sizeY` high, a turned square grid's box centred on its cell's centre, A11 of 2026-11-19; a token of ½ or ¼ of a cell on a square grid snapped to its cell's quarters or sixteenths, the decision of 2026-11-26), read by crates/verso-core/src/board_teleport_tests.rs and app/ui/test/teleports.test.mjs alike, so the window's mirror (board/teleports.ts) lands where the server does.",
   "nodes": [
     { "id": "s-a", "type": "group", "x": 0, "y": 0, "width": 700, "height": 700,
       "verso": { "scene": { "version": 1, "grid": { "type": "square", "size": 70 },
@@ -87,6 +87,18 @@
       "landing": { "point": "tp-c5", "to": "tp-r1", "scene": "s-r", "shown": false, "rect": [5168.3, 318.3, 5268.3, 418.3] } },
     { "name": "into a stretched and turned hex scene: its cell's width and height, centred on the point", "to": [1210, 1210, 1280, 1280],
       "landing": { "point": "tp-c6", "to": "tp-x1", "scene": "s-x", "shown": false, "rect": [5760, 170, 5840, 230] } },
+    { "name": "a token of half a cell (2026-11-26): its corner on a corner of one of its cell's quarters, halfway going up", "to": [315, 105, 350, 140], "cells": 0.5,
+      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "shown": false, "rect": [315, 525, 350, 560] } },
+    { "name": "a token of a quarter of a cell: on one of its cell's sixteen spots", "to": [315, 105, 332.5, 122.5], "cells": 0.25,
+      "landing": { "point": "tp-a2", "to": "tp-a3", "scene": "s-a", "shown": false, "rect": [315, 525, 332.5, 542.5] } },
+    { "name": "a size under one cell that is no quarter nor half is read as the nearest (0.4: a half); with no grid, centred", "to": [105, 105, 140, 140], "cells": 0.4,
+      "landing": { "point": "tp-a1", "to": "tp-b1", "scene": "s-c", "shown": true, "rect": [1577.5, 577.5, 1612.5, 612.5] } },
+    { "name": "a half-cell token into a stretched square scene: half of 100 across and of 60 down, on a quarter's corner", "to": [1505, 1085, 1540, 1120], "cells": 0.5,
+      "landing": { "point": "tp-c4", "to": "tp-h1", "scene": "s-h", "shown": false, "rect": [4450, 240, 4500, 270] } },
+    { "name": "a half-cell token into a turned square scene: centred on the centre of the point's quarter, to the hundredth", "to": [1090, 1230, 1125, 1265], "cells": 0.5,
+      "landing": { "point": "tp-c5", "to": "tp-r1", "scene": "s-r", "shown": false, "rect": [5227.45, 334.15, 5277.45, 384.15] } },
+    { "name": "a quarter-cell token into a hex scene: no parts of a hex, centred on the point", "to": [1380, 1100, 1397.5, 1117.5], "cells": 0.25,
+      "landing": { "point": "tp-c3", "to": "tp-f1", "scene": "s-f", "shown": false, "rect": [3858.75, 158.75, 3881.25, 181.25] } },
     { "name": "entries with no id or no place are no points", "to": [0, 0, 70, 70], "landing": null }
   ]
 }
