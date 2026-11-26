@@ -78,6 +78,25 @@ async fn reads(lab: &Lab, cookie: &str, id: &str, note: &str) -> Option<String> 
     read.get("ok").map(|r| r.to_string())
 }
 
+/// [`reads`] for a note that is there: tried again, for at most 30 seconds,
+/// while it is refused. A player is shown a note only once the folder's log
+/// keeps it (`Veil::unlogged`, 2026-11-06: what has not been judged is not
+/// shown), and the log learns the folder's notes in the background, after
+/// an opening answers (`rpc_open::open`, `sync::reconcile_key`): a read
+/// sent right behind the opening, under load, is answered "not found" and
+/// the next one is not. A note that must stay hidden is asked with
+/// [`reads`], once: waiting could only hide a leak, never show one.
+async fn reads_once_judged(lab: &Lab, cookie: &str, id: &str, note: &str) -> Option<String> {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let read = reads(lab, cookie, id, note).await;
+        if read.is_some() || std::time::Instant::now() >= until {
+            return read;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 async fn listed(lab: &Lab, cookie: &str) -> Vec<String> {
     let (_, mine) = lab.get("/api/folders", Some(cookie)).await;
     mine["folders"]
@@ -107,7 +126,11 @@ fn a_folder_no_longer_served_keeps_its_table_and_players() {
             .unwrap()
             .unwrap()
             .id;
-        assert!(reads(&lab, &ana, &id, "Sessao.md").await.is_some());
+        assert!(
+            reads_once_judged(&lab, &ana, &id, "Sessao.md")
+                .await
+                .is_some()
+        );
 
         // Unticked: nothing of it reaches Ana, by the list or by its id.
         serve_only(&mut lab, &[&outra]);
@@ -134,7 +157,11 @@ fn a_folder_no_longer_served_keeps_its_table_and_players() {
             .id;
         assert_eq!(again, id, "served again under a new id");
         assert!(listed(&lab, &ana).await.contains(&id));
-        assert!(reads(&lab, &ana, &id, "Sessao.md").await.is_some());
+        assert!(
+            reads_once_judged(&lab, &ana, &id, "Sessao.md")
+                .await
+                .is_some()
+        );
     });
 }
 
@@ -181,7 +208,7 @@ fn a_name_is_never_handed_to_another_folder() {
             Some("Campanha")
         );
         assert!(
-            reads(&lab, &ana, &first_row.id, "Sessao.md")
+            reads_once_judged(&lab, &ana, &first_row.id, "Sessao.md")
                 .await
                 .is_some()
         );
@@ -240,7 +267,11 @@ fn what_is_served_changes_while_serving() {
                 Ok(())
             })
             .unwrap();
-        assert!(reads(&lab, &ana, &id, "Sessao.md").await.is_some());
+        assert!(
+            reads_once_judged(&lab, &ana, &id, "Sessao.md")
+                .await
+                .is_some()
+        );
     });
 }
 
