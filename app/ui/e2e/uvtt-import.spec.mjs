@@ -156,6 +156,40 @@ test("at a table the folder is hidden from the players before the picture is wri
   await expect(page.locator("#status")).toContainText("Escondido dos jogadores até você mostrar.");
 });
 
+// The maintainer's report of 2026-11-26, on the app and a UniVerso: with the
+// box ticked the import always failed ("Não foi possível esconder a pasta
+// dos jogadores"), since the folder the import makes on this computer is
+// empty and an empty folder does not sync: the server refused to hide a path
+// it had not seen. It takes a pure hide of such a path (ADR 0113 item 2),
+// and nothing else.
+test("at a table of a synced folder the import's new folder is hidden though the server has not got it yet; nothing else is set on such a folder", async ({ app, page }) => {
+  await atTable(app);
+  // The folder syncs with the table's server, its link up.
+  await page.evaluate(() => {
+    window.__harness.campaign.linked = () => true;
+  });
+  const dialog = await importDialog(app, page);
+  await dialog.locator('input[type="file"]').setInputFiles(upload());
+  await expect(dialog.getByLabel("Os jogadores ainda não veem esta imagem")).toBeChecked();
+  await dialog.getByRole("button", { name: "Importar", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => app.files()).toEqual(expect.arrayContaining(["gruta/gruta.png", "gruta/gruta.canvas"]));
+  await expect(page.locator("#status")).toContainText("Escondido dos jogadores até você mostrar.");
+  await expect(page.locator("#status")).not.toContainText("Não foi possível esconder");
+  // The folder and the picture in it: hidden from the whole table.
+  const access = await page.evaluate(() => window.__harness.core.invoke("access_get", { paths: ["gruta", "gruta/gruta.png"] }));
+  expect(access.map((a) => a.set.whole)).toEqual(["none", "none"]);
+  expect(access.map((a) => a.set.rows)).toEqual([[], []]);
+  // A folder the server has not seen takes no other change: shown, refused as the server refuses it.
+  await page.evaluate(() => window.__harness.core.invoke("create_folder", { path: "vazia" }));
+  const shown = await page.evaluate(() =>
+    Promise.resolve()
+      .then(() => window.__harness.core.invoke("access_set", { paths: ["vazia"], change: { kind: "set", set: { whole: "see", rows: [] }, secret_name: null } }))
+      .catch((e) => e),
+  );
+  expect(shown).toEqual({ kind: "refused", message: "not a path of this folder" });
+});
+
 test("at a table, with the box unticked the folder is left as it takes its place: no access is set", async ({ app, page }) => {
   await atTable(app);
   const dialog = await importDialog(app, page);

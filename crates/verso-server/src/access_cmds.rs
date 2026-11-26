@@ -481,9 +481,13 @@ pub async fn set(
         change.clone(),
     );
     let before_for = before.clone();
+    let hide = pure_hide(&change);
     let (touched, events, changed) = blocking(move || {
         let veil = before_for.ok_or_else(|| refused("not inside a table"))?;
         let mut fulls = Vec::new();
+        // The paths named that the server has not seen yet: only a pure
+        // hide may name one (see `pure_hide`).
+        let mut unseen = std::collections::HashSet::new();
         let known: std::collections::HashSet<String> = s.service.with_key(&k, |ws| {
             let mut all: std::collections::HashSet<String> = crate::campaign_serve::all_files(ws)
                 .iter()
@@ -498,7 +502,10 @@ pub async fn set(
                 return Err(refused("not inside a table"));
             }
             if !full.is_empty() && !known.contains(&campaign::key(&full)) {
-                return Err(refused("not a path of this folder"));
+                if !hide {
+                    return Err(refused("not a path of this folder"));
+                }
+                unseen.insert(full.clone());
             }
             fulls.push(full);
         }
@@ -518,6 +525,14 @@ pub async fn set(
         let notes = campaign_cmds::expand(&s, &k, &f, &fulls)?;
         let mut changed = 0_u32;
         for full in &fulls {
+            if unseen.contains(full) {
+                // Hidden before it arrives: the set holds for whatever comes
+                // in under it later, and a row left below by an earlier file
+                // of that name goes, so nothing under it is shown on arrival.
+                s.db.access_replace_under(&f, full, NodeSet::default(), false)
+                    .map_err(failed)?;
+                continue;
+            }
             let is_folder = s.service.with_key(&k, |ws| Ok(ws.is_folder(full)))?;
             match &c {
                 AccessChange::Set {
@@ -591,6 +606,23 @@ pub async fn set(
     }
     campaign_cmds::changed(server, &folder, &key, touched, before).await;
     to_value(AccessSetResult { changed })
+}
+
+/// Whether `change` hides a path from the whole table with no row for
+/// anyone, and nothing else: the most restrictive set there is, which can
+/// show nothing to anyone. It alone may name a path the server has not seen
+/// yet (ADR 0113 item 2): a window makes a folder on its own disk and hides
+/// it before it writes into it (the Universal VTT import's "players do not
+/// see this picture yet"), and the empty folder has not reached the server.
+fn pure_hide(change: &AccessChange) -> bool {
+    matches!(
+        change,
+        AccessChange::Set {
+            set,
+            secret_name: None,
+            keep_exceptions: false,
+        } if set.whole == AccessLevel::None && set.rows.is_empty()
+    )
 }
 
 /// A path the game master named: never through a share.

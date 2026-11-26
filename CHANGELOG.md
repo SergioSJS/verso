@@ -12,6 +12,7 @@ test release.
 
 ## Unreleased
 
+- **Fixed: importing a Universal VTT map at a table with *Players do not see this picture yet* ticked failed on a server:** it always said the players' folder could not be hidden, so nothing was written. The new folder is empty on this computer and had not reached the server yet, which refused to hide a path it did not know. The server now takes a hide of such a path — only the hide from the whole table, nothing that shows — and keeps it for whatever arrives in that folder later, so the picture still reaches no player until you show it.
 - **Fixed: on a phone, the top bar stayed lit and lost its bell while the scene's or the ⋯ sheet was open:** the veil behind the sheet now covers the whole screen, on the iPhone too, and the bell stays in its place, dimmed with the rest.
 - **Fixed: the modes' tools had 40 px on a phone and 42 on a tablet:** the row of tools of a mode (*Add a token*, *Free move*, the walls', the fog's) now gives each a finger's 44 px of height — and of width, but where a narrow phone's row does not hold them all: there they narrow together and none is cut off (Fog with the brush is eight tools, whole from 390 px up).
 - **Fixed: the *Weather* icon in the scene's menu was cut:** it is drawn whole.

@@ -172,3 +172,201 @@ fn a_picture_written_into_a_folder_hidden_first_reaches_no_player_until_shown() 
         );
     });
 }
+
+// The window's own order, as the app runs it on a UniVerso (the
+// maintainer's 2026-11-26 report: "Não foi possível esconder a pasta dos
+// jogadores"): the import makes its folder on the device's own disk, and an
+// empty folder does not sync, so the server is asked to hide a folder it has
+// not seen yet. A pure hide (the whole table "none", no row, nothing else)
+// may name such a path (ADR 0113 item 2); the set holds for whatever comes
+// in under it later. Any other change on such a path is refused as before.
+
+/// The device sending a new file by the sync, as the app's sync does.
+async fn synced(m: &mut Mesa, path: &str) {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(PICTURE)
+        .unwrap_or_default();
+    ok(m.owner
+        .ask(
+            "sync_put",
+            json!({
+                "path": path, "offset": 0, "size": bytes.len(),
+                "hash": crate::sync::sha256(&bytes), "base": null,
+                "data": PICTURE,
+            }),
+        )
+        .await)
+    .await;
+    ok(m.owner.call("reindex", json!({})).await).await;
+}
+
+fn refusal(v: &Value) -> &str {
+    v["err"]["message"].as_str().unwrap_or_default()
+}
+
+#[test]
+fn a_folder_the_server_has_not_seen_is_hidden_and_what_syncs_into_it_reaches_no_player() {
+    block_on(async {
+        let mut m = mesa().await;
+        released(&mut m, "Mapas").await;
+        // A row left by an earlier file of that name, shown to the table:
+        // the hide covers it too.
+        m.r.server
+            .db
+            .access_put(
+                &m.id,
+                "Mapas/Gruta/zqvelha.png",
+                crate::access::NodeSet {
+                    whole: crate::access::Level::See,
+                    rows: std::collections::BTreeMap::new(),
+                },
+            )
+            .unwrap();
+        m.ana.hear(300).await;
+        // "Mapas/Gruta" is on no disk of the server yet: hidden all the same.
+        ok(m.owner
+            .call(
+                "access_set",
+                json!({ "paths": ["Mapas/Gruta"], "change": level("none") }),
+            )
+            .await)
+        .await;
+        // Then the picture arrives by the device's sync, and another by the
+        // window's own write.
+        let path = "Mapas/Gruta/zqimport.png";
+        synced(&mut m, path).await;
+        ok(m.owner
+            .call(
+                "create_file",
+                json!({ "path": "Mapas/Gruta/zqvelha.png", "base64": PICTURE }),
+            )
+            .await)
+        .await;
+        ok(m.owner.call("reindex", json!({})).await).await;
+        let old = player_knows(&mut m, "Mapas/Gruta/zqvelha.png").await;
+        assert!(
+            old.is_empty(),
+            "a row left below the hide showed a picture: {old:?}"
+        );
+        let ways = player_knows(&mut m, path).await;
+        assert!(
+            ways.is_empty(),
+            "a hidden picture reached a player: {ways:?}"
+        );
+        let state = m.ana.ask("sync_state", json!({})).await;
+        assert!(
+            !strings_of_files(&state).iter().any(|p| p.contains("Gruta")),
+            "a player's device was sent the hidden folder: {state}"
+        );
+        let heard = m.ana.hear(500).await;
+        assert!(
+            !heard.iter().any(|e| e.to_string().contains("Gruta")),
+            "a player was told of the hidden folder: {heard:?}"
+        );
+        // The game master has it.
+        assert!(
+            strings(&m.owner.call("list_files", json!({})).await["ok"]).contains(&path.to_owned())
+        );
+        // The access the window reads back is the hide.
+        let got = m
+            .owner
+            .call("access_get", json!({ "paths": ["Mapas/Gruta"] }))
+            .await;
+        assert_eq!(got["ok"][0]["set"]["whole"], "none", "{got}");
+        // Shown: then it is the player's (the instruments do see it).
+        ok(m.owner
+            .call(
+                "access_set",
+                json!({ "paths": ["Mapas/Gruta"], "change": level("see") }),
+            )
+            .await)
+        .await;
+        let ways = player_knows(&mut m, path).await;
+        assert!(
+            ways.contains(&"sync_state") && ways.contains(&"route"),
+            "{ways:?}"
+        );
+    });
+}
+
+#[test]
+fn only_a_pure_hide_may_name_a_path_the_server_has_not_seen() {
+    block_on(async {
+        let mut m = mesa().await;
+        let ana = m.ana_id.clone();
+        for change in [
+            level("see"),
+            level("edit"),
+            json!({ "kind": "set", "set": { "whole": "none", "rows": [{ "account": ana, "level": "none" }] }, "secret_name": null }),
+            json!({ "kind": "set", "set": { "whole": "none", "rows": [{ "account": ana, "level": "see" }] }, "secret_name": null }),
+            json!({ "kind": "set", "set": { "whole": "none", "rows": [] }, "secret_name": true }),
+            json!({ "kind": "set", "set": { "whole": "none", "rows": [] }, "secret_name": false }),
+            json!({ "kind": "set", "set": { "whole": "none", "rows": [] }, "secret_name": null, "keep_exceptions": true }),
+            json!({ "kind": "follow" }),
+        ] {
+            let v = m
+                .owner
+                .call(
+                    "access_set",
+                    json!({ "paths": ["Nunca Zq/Vista"], "change": change }),
+                )
+                .await;
+            assert_eq!(refusal(&v), "not a path of this folder", "{change}: {v}");
+        }
+        // Nothing was kept of any of them.
+        assert!(
+            !m.r.server
+                .db
+                .access_has_own(&m.id, "Nunca Zq/Vista")
+                .unwrap()
+        );
+        // Not confined: refused, hide or not.
+        for path in ["../Fora", "/Fora", "Mapas/../../Fora"] {
+            let v = m
+                .owner
+                .call(
+                    "access_set",
+                    json!({ "paths": [path], "change": level("none") }),
+                )
+                .await;
+            assert!(v.get("err").is_some(), "{path}: {v}");
+        }
+        // A player hides nothing, seen or not.
+        let v = m
+            .ana
+            .call(
+                "access_set",
+                json!({ "paths": ["Nunca Zq/Vista"], "change": level("none") }),
+            )
+            .await;
+        assert!(v.get("err").is_some(), "{v}");
+    });
+}
+
+#[test]
+fn a_hide_of_a_path_not_seen_outside_every_table_is_refused() {
+    block_on(async {
+        let mut m = mesa().await;
+        ok(m.owner.call("campaign_unmake", json!({ "root": "" })).await).await;
+        ok(m.owner
+            .call("campaign_make", json!({ "root": "Mundo Zq" }))
+            .await)
+        .await;
+        let v = m
+            .owner
+            .call(
+                "access_set",
+                json!({ "paths": ["Fora Zq/Nova"], "change": level("none") }),
+            )
+            .await;
+        assert_eq!(refusal(&v), "not inside a table", "{v}");
+        // Inside the table, the same hide is kept.
+        ok(m.owner
+            .call(
+                "access_set",
+                json!({ "paths": ["Mundo Zq/Nova"], "change": level("none") }),
+            )
+            .await)
+        .await;
+    });
+}

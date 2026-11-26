@@ -36,6 +36,11 @@ function refuse(message: string, kind: ContractError["kind"] = "refused"): never
 }
 
 const noteLike = (p: string): boolean => /\.(md|canvas|base)$/i.test(p);
+
+/** A change that hides a path from the whole table, no row for anyone and
+ *  nothing else: the one the server takes for a path it has not seen yet. */
+const pureHide = (c: AccessChange): boolean =>
+  c.kind === "set" && c.set.whole === "none" && c.set.rows.length === 0 && (c.secret_name ?? null) === null && c.keep_exceptions !== true;
 const covers = (root: string, p: string): boolean => root === "" || p === root || p.startsWith(`${root}/`);
 
 /** The text a player is served: a link to a note not released drawn as text
@@ -427,7 +432,12 @@ export class Campaign {
     const touched: string[] = [];
     for (const path of paths) {
       this.tableOrRefuse(path);
-      const folder = path === "" || this.core.folders.has(path);
+      // A path the server has not seen yet: only a pure hide may name it, as
+      // the server answers (ADR 0113 item 2); the set holds for what comes in
+      // under it later, and a row left below goes.
+      const unseen = path !== "" && !this.onServer(path);
+      if (unseen && !pureHide(change)) refuse("not a path of this folder");
+      const folder = path === "" || this.core.folders.has(path) || unseen;
       if (change.kind === "follow") {
         this.derived.delete(path);
         const hadSet = this.sets.delete(path);
@@ -470,6 +480,16 @@ export class Campaign {
     s.audience = set.whole !== "none" ? { kind: "table" } : seers.length > 0 ? { kind: "players", accounts: seers } : { kind: "hidden" };
     s.released = s.audience.kind !== "hidden";
     s.grant = set.whole === "edit" ? { kind: "group" } : edits[0] ? { kind: "player", account: edits[0] } : { kind: "none" };
+  }
+
+  /** Whether the table's server has `path`: a file, or a folder. A synced
+   *  folder's server has only the folders that hold a file: an empty folder
+   *  made here does not sync (the Universal VTT import's folder, the
+   *  maintainer's report of 2026-11-26). */
+  private onServer(path: string): boolean {
+    if (this.core.files.has(path)) return true;
+    if (!this.core.folders.has(path)) return false;
+    return this.linked() === null || [...this.core.files.keys()].some((f) => f.startsWith(`${path}/`));
   }
 
   private tableOrRefuse(path: string): void {

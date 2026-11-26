@@ -1561,3 +1561,39 @@ of the one table (section B's new row), answered by `may()`:
   before; the only new write of a player who only sees a board is the place
   of a token of theirs, in the room.
 
+
+### Amended 2026-11-26: a pure hide may name a path the server has not seen
+
+The maintainer's report of 2026-11-26, on the app and a UniVerso: importing a
+Universal VTT map with *Os jogadores ainda não veem esta imagem* ticked always
+failed (*"Não foi possível esconder a pasta dos jogadores, então nada foi
+gravado"*; the log: `window refused: not a path of this folder`). The import
+(0121 item 7) makes its folder on the device's own disk and hides it **before**
+it writes the picture, so that the picture never takes a released folder's
+access on its way in; an empty folder does not sync, and `access_set` refused
+every path the server had no file or folder for. The fix, approved by the
+maintainer the same day:
+
+- **`access_set` takes a pure hide of a path it has not seen.** A pure hide is
+  a `set` whose *Whole table* is `none`, with no row for anyone, no secret name
+  and no *keep the exceptions* (`access_cmds.rs`, `pure_hide`): the most
+  restrictive set there is, which can show nothing to anyone, so taking it on a
+  path that does not exist yet can never release anything. The set is kept as
+  that path's own (item 2) and holds for whatever arrives under it later, by
+  the sync or a window's write: the nearest set above a new file is that hide.
+  A row left below that path by an earlier file of the same name goes with it
+  (the hide replaces everything inside, as on a folder), so nothing under it
+  is shown on arrival.
+- **Every other change of such a path is refused as before** (`not a path of
+  this folder`): showing it, a row for a player (even `none`), *Edits*, the
+  secret name, *keep the exceptions*, *Follow the folder*. The path is still
+  confined, and still refused outside every table (`not inside a table`); only
+  the game master runs `access_set`.
+- **Tests**: `crates/verso-server/src/tests_import_hidden.rs` (a folder the
+  server has not seen, hidden, then a picture synced into it and one written
+  by the window: no player is sent either, by the sync, the file route, the
+  listing or an event, until it is shown; the refusals; outside a table). The
+  harness answers the same (`app/ui/src/harness/campaign.ts`: a synced
+  folder's server has only the folders that hold a file), and
+  `app/ui/e2e/uvtt-import.spec.mjs` imports at a table of a synced folder with
+  the box ticked. The contract is unchanged.

@@ -12,6 +12,7 @@ versão de teste.
 
 ## Não lançado
 
+- **Corrigido: importar um mapa Universal VTT numa mesa com *Os jogadores ainda não veem esta imagem* marcado falhava num servidor:** sempre dizia que não foi possível esconder a pasta dos jogadores, então nada era gravado. A pasta nova está vazia neste computador e ainda não tinha chegado ao servidor, que se recusava a esconder um caminho que não conhecia. Agora o servidor aceita esconder um caminho assim — só o esconder da mesa toda, nada que mostre — e o mantém para o que chegar depois nessa pasta, então a imagem continua sem chegar a nenhum jogador até você mostrar.
 - **Corrigido: no celular, a barra de cima ficava acesa e perdia o sino com a folha da cena ou do ⋯ aberta:** o véu atrás da folha agora cobre a tela inteira, no iPhone também, e o sino fica no lugar, escurecido com o resto.
 - **Corrigido: as ferramentas dos modos tinham 40 px no celular e 42 no tablet:** a fileira de ferramentas de um modo (*Adicionar token*, *Mover livre*, as das paredes, as da névoa) agora dá a cada uma os 44 px de altura de um dedo — e de largura, menos onde a fileira de um celular estreito não comporta todas: ali elas estreitam juntas e nenhuma é cortada (a Névoa com o pincel tem oito ferramentas, inteiras a partir de 390 px).
 - **Corrigido: o ícone de *Clima* no menu da cena saía cortado:** agora aparece inteiro.
