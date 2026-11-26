@@ -9,7 +9,7 @@
 
 import { defaultGrid } from "../board/scene";
 import { type Wall, wallsData } from "../board/walls";
-import { sceneFor } from "../watabou/scenes";
+import { type Scale, sceneFor } from "../watabou/scenes";
 import type { Uvtt } from "./read";
 
 export const SCENE_ID = "uv-scene";
@@ -47,14 +47,23 @@ export function uvttLights(u: Uvtt, distance: number): Record<string, unknown>[]
   }));
 }
 
+/** What a square is worth when the person does not say: the language's
+ *  usual (1,5 m in Portuguese, 5 ft in English). */
+export function uvttScale(lang: string): Scale {
+  const g = defaultGrid(lang, "square");
+  return { distance: g.distance, unit: g.unit };
+}
+
 /** The board: the scene's group and the map card inside it. `path` is the
  *  picture's file (never its bytes: 0063), `hash` the picture's hash for
- *  the scene's anchor. */
-export function uvttBoard(u: Uvtt, title: string, path: string, hash: string | null, lang: string): { nodes: Record<string, unknown>[]; edges: never[] } {
+ *  the scene's anchor. `scale`: what a square is worth, as the import
+ *  dialog asked (the file gives pixels a square, never a distance:
+ *  2026-11-26); the grid and the lights are sized in it. */
+export function uvttBoard(u: Uvtt, title: string, path: string, hash: string | null, lang: string, scale: Scale = uvttScale(lang)): { nodes: Record<string, unknown>[]; edges: never[] } {
   const box = { x: 0, y: 0, width: Math.round(u.squares[0] * u.cell), height: Math.round(u.squares[1] * u.cell) };
   const walls = wallsData({ list: uvttWalls(u), foreign: [], rest: {} });
-  const lights = uvttLights(u, defaultGrid(lang, "square", u.cell).distance);
-  const scene = { ...sceneFor(lang, box, u.cell, [0, 0], { id: MAP_ID, box }, hash), ...(walls ? { walls } : {}), ...(lights.length > 0 ? { lights } : {}) };
+  const lights = uvttLights(u, scale.distance);
+  const scene = { ...sceneFor(lang, box, u.cell, [0, 0], { id: MAP_ID, box }, hash, scale), ...(walls ? { walls } : {}), ...(lights.length > 0 ? { lights } : {}) };
   return {
     nodes: [
       { id: SCENE_ID, type: "group", ...(title ? { label: title } : {}), ...box, verso: { scene } },

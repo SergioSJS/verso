@@ -28,3 +28,21 @@
 .wb-import-box button.save { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: .35rem .85rem; font-size: .85rem; }
 .wb-import-box button.save:disabled { opacity: .5; cursor: default; }
 @media (pointer: coarse) { .wb-import-box button:not(.save), .wb-import-box button.save { min-height: 44px; } }
+/* The Universal VTT import's "Cada quadrado vale" (2026-11-26): the usual
+   worths as chips one tap picks (real radios: the arrows move between
+   them, a screen reader names the group), "Outro" opening a value and a
+   unit; 44 px for a finger, wrapped on a narrow phone. */
+.wb-import-scale { display: flex; flex-direction: column; gap: .45rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.wb-import-scale legend { padding: 0; margin-bottom: .35rem; font-size: .82rem; color: var(--ink-2); }
+.wb-import-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.wb-import-chip { position: relative; display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 .85rem; border: 1px solid var(--hair); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: .85rem; cursor: pointer; font-variant-numeric: tabular-nums; }
+.wb-import-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.wb-import-chip:hover { background: var(--paper-3); }
+.wb-import-chip:has(input:checked) { border-color: var(--seal); background: var(--seal-wash, var(--paper-3)); color: var(--seal); font-weight: 600; }
+.wb-import-chip:has(input:focus-visible) { outline: 2px solid var(--seal); outline-offset: 2px; }
+.wb-import-other { display: flex; flex-wrap: wrap; gap: .6rem; }
+.wb-import-other[hidden] { display: none; }
+.wb-import-other input[type="number"] { width: 6rem; }
+.wb-import-other input[type="text"] { width: 6rem; }
+.wb-import-scale .wb-import-hint { margin: 0; font-size: .8rem; }
+@media (pointer: coarse), (max-width: 640px) { .wb-import-chip { min-height: 44px; } .wb-import-other input { min-height: 44px; box-sizing: border-box; } }

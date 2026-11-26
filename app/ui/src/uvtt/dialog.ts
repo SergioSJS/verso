@@ -23,11 +23,26 @@ import { rememberImportParent } from "../watabou/dialog";
 import { WALLS_WARN } from "../board/walls";
 import { type Uvtt, MAX_UVTT_BYTES, readUvtt } from "./read";
 import { folderName, importUvtt } from "./importUvtt";
+import { uvttScale } from "./board";
+import type { Scale } from "../watabou/scenes";
 import { realOps } from "./realOps";
 import { LANG, t } from "../strings";
 import { uw } from "./words";
 
 const MB = 1024 * 1024;
+
+/** The squares' usual worths, offered as one tap each; *Outro* any other. */
+const PRESETS: readonly Scale[] = [
+  { distance: 1.5, unit: "m" },
+  { distance: 3, unit: "m" },
+  { distance: 5, unit: "ft" },
+];
+
+/** A scale as said: "1,5 m", "5 ft". */
+export function scaleText(s: Scale, lang: string): string {
+  const n = new Intl.NumberFormat(lang.toLowerCase().startsWith("pt") ? "pt-BR" : "en", { maximumFractionDigits: 2 }).format(s.distance);
+  return s.unit ? `${n} ${s.unit}` : n;
+}
 
 /** Open the dialog; `folder` is where the map's folder goes by default
  *  (`""`: the root). `files`, when given, are taken as if chosen. */
@@ -70,6 +85,55 @@ export function showUvttImport(folder: string, files: File[] = []): void {
   hideNote.id = `${hide.id}-note`;
   hide.setAttribute("aria-describedby", hideNote.id);
   hideRow.append(hide, hideLabel, hideNote);
+  // What a square is worth (2026-11-26: a Dungeondraft map of 3 m squares
+  // came in at 1,5 m and its lights were half their size): the file has
+  // pixels a square, never a distance, so it is asked, the language's
+  // usual first.
+  const stamp = Date.now();
+  const usual = uvttScale(LANG);
+  const scaleBox = h("fieldset", "wb-import-scale");
+  const scaleHint = h("p", "wb-import-hint", uw.scaleHint);
+  scaleHint.id = `uvtt-scale-hint-${stamp}`;
+  scaleBox.setAttribute("aria-describedby", scaleHint.id);
+  const chips = h("div", "wb-import-chips");
+  const radio = (value: string, text: string): HTMLInputElement => {
+    const r = h("input");
+    r.type = "radio";
+    r.name = `uvtt-scale-${stamp}`;
+    r.value = value;
+    const l = h("label", "wb-import-chip");
+    l.append(r, h("span", "", text));
+    chips.append(l);
+    return r;
+  };
+  const presets = PRESETS.map((p, i) => radio(String(i), scaleText(p, LANG)));
+  const otherRadio = radio("other", uw.scaleOther);
+  const at = PRESETS.findIndex((p) => p.distance === usual.distance && p.unit === usual.unit);
+  (at >= 0 ? presets[at]! : otherRadio).checked = true;
+  const otherRow = h("div", "wb-import-other");
+  const otherValue = h("input");
+  otherValue.type = "number";
+  otherValue.inputMode = "decimal";
+  otherValue.min = "0";
+  otherValue.step = "any";
+  otherValue.value = String(usual.distance);
+  const otherUnit = h("input");
+  otherUnit.type = "text";
+  otherUnit.maxLength = 16;
+  otherUnit.value = usual.unit;
+  const valueLabel = h("label", "wb-import-field");
+  valueLabel.append(h("span", "", uw.scaleValue), otherValue);
+  const unitLabel = h("label", "wb-import-field");
+  unitLabel.append(h("span", "", uw.scaleUnit), otherUnit);
+  otherRow.append(valueLabel, unitLabel);
+  scaleBox.append(h("legend", "", uw.scale), chips, otherRow, scaleHint);
+  /** The scale chosen; null when *Outro* holds no number above zero. */
+  const scale = (): Scale | null => {
+    const i = presets.findIndex((r) => r.checked);
+    if (i >= 0) return PRESETS[i]!;
+    const n = Number(otherValue.value.replace(",", "."));
+    return Number.isFinite(n) && n > 0 ? { distance: n, unit: otherUnit.value.trim().slice(0, 16) } : null;
+  };
   const makes = h("p", "wb-import-makes");
   // While the map is written (a 6 MB file took ten seconds and the dialog
   // said nothing, the real-app retest of 2026-11-22).
@@ -85,7 +149,7 @@ export function showUvttImport(folder: string, files: File[] = []): void {
   create.type = "button";
   create.disabled = true;
   actions.append(cancel, create);
-  box.append(title, intro, drop, seen, whereLabel, hideRow, makes, working, problem, actions);
+  box.append(title, intro, drop, seen, scaleBox, whereLabel, hideRow, makes, working, problem, actions);
   shade.append(box);
   asDialog(shade, uw.title, () => close(), title.id);
   document.body.append(shade);
@@ -106,9 +170,11 @@ export function showUvttImport(folder: string, files: File[] = []): void {
   const say = (): void => {
     seen.replaceChildren(...lines.map((l) => h("li", "", l)));
     hideRow.hidden = !(tableViewer() === "owner" && tableFor(where.value) !== undefined);
-    create.disabled = chosen === null;
-    makes.textContent = chosen ? uw.makes(folderName(chosen.name, uw.untitled, where.value, takenNow()), hiding()) : "";
-    problem.textContent = "";
+    otherRow.hidden = !otherRadio.checked;
+    const sc = scale();
+    create.disabled = chosen === null || sc === null;
+    makes.textContent = chosen && sc ? uw.makes(folderName(chosen.name, uw.untitled, where.value, takenNow()), hiding(), scaleText(sc, LANG)) : "";
+    problem.textContent = chosen && !sc ? uw.scaleBad : "";
   };
   const take = async (list: FileList | File[] | null): Promise<void> => {
     const f = list?.[0];
@@ -150,10 +216,14 @@ export function showUvttImport(folder: string, files: File[] = []): void {
   box.addEventListener("dragover", (e) => e.preventDefault());
   where.addEventListener("change", say);
   hide.addEventListener("change", say);
+  for (const r of [...presets, otherRadio]) r.addEventListener("change", say);
+  otherValue.addEventListener("input", say);
+  otherUnit.addEventListener("input", say);
   cancel.addEventListener("click", close);
   create.addEventListener("click", () => void go());
   const go = async (): Promise<void> => {
-    if (!chosen) return;
+    const sc = scale();
+    if (!chosen || !sc) return;
     const parent = where.value;
     if (!may(parent, "createNote") || !may(parent, "createBoard")) return void (problem.textContent = t.errNoCreate);
     create.disabled = true;
@@ -167,7 +237,7 @@ export function showUvttImport(folder: string, files: File[] = []): void {
       else box.removeAttribute("aria-busy");
     };
     busy(true);
-    const r = await importUvtt(chosen.map, parent, name, taken, hidden, realOps, LANG).finally(() => busy(false));
+    const r = await importUvtt(chosen.map, parent, name, taken, hidden, realOps, LANG, sc).finally(() => busy(false));
     if ("exists" in r) {
       problem.textContent = uw.exists;
       create.disabled = false;
