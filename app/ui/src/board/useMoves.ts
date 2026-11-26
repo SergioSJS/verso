@@ -542,7 +542,7 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
             id,
             (e) => {
               const scene = sceneOfEl(e);
-              return dropAt({ x: e.x + d[0], y: e.y + d[1], width: e.width, height: e.height }, scene ? { box: scene.box, grid: scene.grid } : null);
+              return dropAt({ x: e.x + d[0], y: e.y + d[1], width: e.width, height: e.height }, scene ? { box: scene.box, grid: scene.grid } : null, tokenCells(nodeData(e)));
             },
             play && judging(false),
           );

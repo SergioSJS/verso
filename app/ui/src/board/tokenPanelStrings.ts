@@ -11,8 +11,8 @@ const pt = {
   bar: "Barra",
   noBar: "A nota não tem barra (nenhum contador na ficha).",
   size: "Tamanho",
-  sizeLess: "Diminuir uma célula",
-  sizeMore: "Aumentar uma célula",
+  sizeLess: "Diminuir: a próxima menor (até ¼ de célula)",
+  sizeMore: "Aumentar: a próxima maior (até 8 células)",
   /** Whose hit points the bar is: the note's (its first token on the
    *  board) or this token's own (a further token of the note). */
   hpSheet: "PV da ficha",
@@ -49,8 +49,8 @@ const en: typeof pt = {
   bar: "Bar",
   noBar: "The note has no bar (no tracker in its sheet).",
   size: "Size",
-  sizeLess: "One cell smaller",
-  sizeMore: "One cell bigger",
+  sizeLess: "Smaller: the next size down (to ¼ cell)",
+  sizeMore: "Bigger: the next size up (to 8 cells)",
   hpSheet: "HP (sheet)",
   hpShort: "HP",
   barOff: "No bar: turned off in the token's settings.",

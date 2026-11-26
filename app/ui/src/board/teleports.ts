@@ -26,6 +26,7 @@
 // move, so a two-way link never loops.
 
 import { type Rect, sceneAt } from "./moveJudge";
+import { sizeOf } from "./token";
 
 /** `board`: the other board its `to` lies on, from the folder's root
  *  (teleportFar.ts); absent: this board. */
@@ -68,11 +69,18 @@ export function cellOf(scene: unknown, x: number, y: number): Cell {
   return { size, sizeY: Math.abs(sy - size) <= 0.001 ? size : sy, angle, square: g["type"] === "square" && g["snap"] !== false ? [x + origin[0], y + origin[1]] : null };
 }
 
-/** A token's size in cells as its node says (`tokenOf`; core `token_cells`). */
+/** A token's size in cells as its node says (`tokenOf`; core
+ *  `token_cells`): ¼, ½ or 1 to 8 (`sizeOf`). */
 export function tokenCells(node: unknown): number {
   const v = isRecord(node) && isRecord(node["verso"]) ? node["verso"]["token"] : undefined;
-  const n = isRecord(v) ? v["size"] : undefined;
-  return finite(n) ? Math.max(1, Math.min(8, Math.round(n))) : 1;
+  return sizeOf(isRecord(v) ? v["size"] : undefined);
+}
+
+/** The cell a token of `cells` cells snaps to inside `cell` (core
+ *  `snap_cell`, `scene.ts` `snapGrid`): on a square grid, under one cell,
+ *  the cell's parts its side cuts it in. */
+function snapCell(cell: Cell, cells: number): Cell {
+  return !cell.square || cells >= 1 ? cell : { ...cell, size: cell.size * cells, sizeY: cell.sizeY * cells };
 }
 
 /** The core's rounding of a turned grid's box: to the hundredth, halves up. */
@@ -99,18 +107,20 @@ function turnedCentre(cell: Cell, o: [number, number], p: [number, number]): [nu
  *  (core `box_in`: a square grid's corner to a cell's corner; a turned
  *  one's centre to its cell's centre, to the hundredth; else centred). */
 export function boxIn(cell: Cell, at: [number, number], cells: number): Rect {
-  const n = Math.max(1, cells);
+  const n = sizeOf(cells);
   const w = n * cell.size;
   const sy = Number.isFinite(cell.sizeY) && cell.sizeY > 0 ? cell.sizeY : cell.size;
   const h = n * sy;
   let x = at[0] - w / 2;
   let y = at[1] - h / 2;
+  // A token under one cell snaps on its cell's parts (2026-11-26).
+  const step = snapCell({ ...cell, sizeY: sy }, n);
   if (cell.square) {
     if (!cell.angle) {
-      x = cell.square[0] + Math.floor((x - cell.square[0]) / cell.size + 0.5) * cell.size;
-      y = cell.square[1] + Math.floor((y - cell.square[1]) / sy + 0.5) * sy;
+      x = cell.square[0] + Math.floor((x - cell.square[0]) / step.size + 0.5) * step.size;
+      y = cell.square[1] + Math.floor((y - cell.square[1]) / step.sizeY + 0.5) * step.sizeY;
     } else {
-      const [cx, cy] = turnedCentre({ ...cell, sizeY: sy }, cell.square, at);
+      const [cx, cy] = turnedCentre(step, cell.square, at);
       x = hundredth(cx - w / 2);
       y = hundredth(cy - h / 2);
     }

@@ -82,7 +82,7 @@ export function discsOf(tokens: readonly { id: string; x: number; y: number; wid
   for (const t of tokens) {
     const list = aurasOf(t.token);
     if (list.length === 0) continue;
-    const cell = t.width / Math.max(1, t.token.size);
+    const cell = t.width / (t.token.size > 0 ? t.token.size : 1);
     const edge = Math.min(t.width, t.height) / 2;
     list.forEach((a, n) => out.push({ id: t.id, n, cx: t.x + t.width / 2, cy: t.y + t.height / 2, r: edge + a.radius * cell, color: a.color, seen: a.seen }));
   }

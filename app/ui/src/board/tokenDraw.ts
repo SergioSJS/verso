@@ -143,10 +143,11 @@ export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box
     }
   }
   if (face.hidden) {
-    // The eye-slash badge at the top: a dark disc, a white slash.
-    const br = Math.max(6 * dpr, side * 0.14);
+    // The eye-slash badge at the top: a dark disc, a white slash — inside
+    // the token's square on a small one too (a ¼ cell, 2026-11-26).
+    const br = Math.min(side / 2, Math.max(6 * dpr, side * 0.14));
     const bx = cx;
-    const by = y + side * 0.06 + br;
+    const by = y + Math.min(side * 0.06, side - 2 * br) + br;
     ctx.beginPath();
     ctx.arc(bx, by, br, 0, Math.PI * 2);
     ctx.fillStyle = ink.ink;

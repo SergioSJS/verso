@@ -26,7 +26,7 @@ import { type TokenFaces, TokenFacesCtx } from "./tokenDraw";
 import { faceSide, faceStyle } from "./tokenFaceBox";
 import { hearHeld, heldTokens } from "./tokenSelection";
 import { mayLift, TokenMarks } from "./tokenMarks";
-import { NAME_FROM } from "./tokenName";
+import { namesInside } from "./tokenName";
 import { TokenAuras, before } from "./auraLayer";
 import { type Sees } from "./seeingAs";
 import { isVideoFile } from "./videoMap";
@@ -809,7 +809,10 @@ export function CardLayer({
   const lifted = tokens.filter((t) => mayLift(t.e, sees));
   const lift = new Set(lifted.map((t) => t.e.id));
   /** Whether token `e` writes its name inside it at zoom `z` (tokenName.ts). */
-  const named = (e: El, node: CanvasNode): boolean => tokenOf(node)?.label === true && Math.min(e.width, e.height) * z >= NAME_FROM && (labels.own.get(e.id) ?? "").trim() !== "";
+  const named = (e: El, node: CanvasNode): boolean => {
+    const t = tokenOf(node);
+    return t?.label === true && namesInside(t.size, Math.min(e.width, e.height) * z) && (labels.own.get(e.id) ?? "").trim() !== "";
+  };
   return (
     <>
     <div className={`board-cards${active ? " has-active" : ""}${tokenFaces ? " has-token-canvas" : ""}`} ref={layer}>

@@ -80,7 +80,7 @@
 .board-token-dialog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
 .board-token-dialog-head h2 { margin: 0; }
 .board-token-dialog .board-scene-field.board-token-size { flex: none; flex-direction: row; align-items: center; gap: .5rem; }
-.board-token-size input { width: 4.5rem; }
+.board-token-size input, .board-token-size select { width: 4.5rem; }
 .board-token-cols { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.2rem; }
 @container tokenbox (min-width: 40rem) { .board-token-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .board-token-col { min-width: 0; }

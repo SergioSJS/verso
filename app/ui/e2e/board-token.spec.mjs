@@ -118,7 +118,7 @@ for (const size of [null, { width: 390, height: 844 }]) {
       await expect(page.locator(".excalidraw .selected-shape-actions-container .selected-shape-actions")).toBeHidden();
       // The size, one step up from the ⋯ menu: two cells on a side, held to the grid.
       await page.getByTestId("board-token-panel-menu").click();
-      await panel.getByRole("menuitem", { name: "Aumentar uma célula" }).click();
+      await panel.getByRole("menuitem", { name: "Aumentar: a próxima maior (até 8 células)" }).click();
       await expect.poll(async () => (await nodeOf(app, "g1"))?.verso?.token?.size ?? null, { timeout: 8000 }).toBe(2);
       expect((await nodeOf(app, "g1")).width).toBe(140);
       await expect(page.getByTestId("board-token-panel-size")).toHaveText(/2/);

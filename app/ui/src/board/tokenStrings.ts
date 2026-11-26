@@ -47,7 +47,10 @@ export type TokenStrings = {
   players: (name: string) => string;
   noFace: string;
   hiddenToken: string;
+  /** A size as text shows it: "½ célula", "2 células". */
   cells: (n: number) => string;
+  /** A size as a screen reader says it: "meia célula", "um quarto de célula". */
+  cellsSaid: (n: number) => string;
   barOf: (label: string, current: number, max: number) => string;
   state: Record<BarState, string>;
   barState: (state: string) => string;
@@ -72,7 +75,7 @@ const pt: TokenStrings = {
   tokenUnmade: (n) => `${n} voltou a ser um cartão.`,
   dialogTitle: (n) => `Token: ${n}`,
   size: "Tamanho (células)",
-  sizeHint: "Quantas células o token ocupa de lado.",
+  sizeHint: "Quantas células o token ocupa de lado: ¼ e ½ cabem 16 e 4 numa célula.",
   faceHeading: "O rosto público",
   faceHint: "É tudo o que um jogador que não vê a nota recebe do token. Sem nome nem imagem, esse jogador não vê o token.",
   faceName: "Nome para os jogadores",
@@ -99,7 +102,8 @@ const pt: TokenStrings = {
   players: (n) => `jogadores: ${n}`,
   noFace: "sem rosto: os jogadores que não veem a nota não o veem",
   hiddenToken: "token",
-  cells: (n) => (n === 1 ? "1 célula" : `${n} células`),
+  cells: (n) => (n === 0.25 ? "¼ de célula" : n === 0.5 ? "½ célula" : n === 1 ? "1 célula" : `${n} células`),
+  cellsSaid: (n) => (n === 0.25 ? "um quarto de célula" : n === 0.5 ? "meia célula" : n === 1 ? "1 célula" : `${n} células`),
   barOf: (l, c, m) => `${l}: ${c} de ${m}`,
   state: { unhurt: "ileso", hurt: "ferido", badly: "muito ferido", down: "caído" },
   barState: (s) => `Estado: ${s}`,
@@ -124,7 +128,7 @@ const en: TokenStrings = {
   tokenUnmade: (n) => `${n} is a card again.`,
   dialogTitle: (n) => `Token: ${n}`,
   size: "Size (cells)",
-  sizeHint: "How many cells the token takes on a side.",
+  sizeHint: "How many cells the token takes on a side: 16 of ¼ and 4 of ½ fit in a cell.",
   faceHeading: "The public face",
   faceHint: "All a player who does not see the note is given of the token. With no name and no picture, that player does not see the token.",
   faceName: "Name for the players",
@@ -151,7 +155,8 @@ const en: TokenStrings = {
   players: (n) => `players: ${n}`,
   noFace: "no face: players who do not see the note do not see it",
   hiddenToken: "token",
-  cells: (n) => (n === 1 ? "1 cell" : `${n} cells`),
+  cells: (n) => (n === 0.25 ? "¼ cell" : n === 0.5 ? "½ cell" : n === 1 ? "1 cell" : `${n} cells`),
+  cellsSaid: (n) => (n === 0.25 ? "a quarter cell" : n === 0.5 ? "half a cell" : n === 1 ? "1 cell" : `${n} cells`),
   barOf: (l, c, m) => `${l}: ${c} of ${m}`,
   state: { unhurt: "unhurt", hurt: "hurt", badly: "badly hurt", down: "down" },
   barState: (s) => `State: ${s}`,

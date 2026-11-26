@@ -334,12 +334,25 @@ export function snapPoint(g: Grid, p: Pt): Pt {
   return centreOf(g, cellAt(g, p));
 }
 
+/** The grid a token of `cells` cells snaps to (the maintainer's decision
+ *  of 2026-11-26): on a square grid a token under one cell snaps on its
+ *  cell's parts its side cuts it in — ½ to one of the 4 quarters of a cell,
+ *  ¼ to one of its 16 spots — the same grid cut finer (its origin, turn and
+ *  stretch kept); the grid itself otherwise (a hex grid's small token sits
+ *  at its hex's centre). The core's `board_teleport::snap_cell`. */
+export function snapGrid(g: Grid, cells: number): Grid {
+  if (g.type !== "square" || !(cells > 0 && cells < 1)) return g;
+  return { ...g, size: g.size * cells, sizeY: ySize(g) * cells };
+}
+
 /** Where a card whose box is `b` (relative to the scene) snaps: on a square
  *  grid not turned its corner to the nearest corner of a cell (a cell's
  *  width across, its height down), so a card of one cell fills one; on a
  *  turned square grid and on a hex grid its centre to the nearest cell's
- *  centre. */
-export function snapBox(g: Grid, b: Box): { x: number; y: number } {
+ *  centre. A token of `cells` under one cell snaps on its cell's parts
+ *  (`snapGrid`). */
+export function snapBox(grid: Grid, b: Box, cells = 1): { x: number; y: number } {
+  const g = snapGrid(grid, cells);
   if (upright(g)) {
     const s = g.size;
     const sy = ySize(g);

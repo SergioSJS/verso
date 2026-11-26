@@ -40,13 +40,14 @@ export function gridAt(els: readonly Frame[], p: { x: number; y: number }, lang:
 }
 
 /** A token's box of `size` cells centred on `centre`: held to the cells of
- *  the scene's grid there when it snaps (rounded to the hundredth). */
+ *  the scene's grid there when it snaps (one under a cell to its cell's
+ *  quarters or sixteenths; rounded to the hundredth). */
 export function tokenBox(els: readonly Frame[], centre: { x: number; y: number }, size: number, lang: string): Box {
   const at = gridAt(els, centre, lang);
   const { width, height } = tokenDims(size, at?.grid ?? null);
   let box = { x: centre.x - width / 2, y: centre.y - height / 2, width, height };
   if (at?.grid.snap) {
-    const to = snapBox(at.grid, { ...box, x: box.x - at.box.x, y: box.y - at.box.y });
+    const to = snapBox(at.grid, { ...box, x: box.x - at.box.x, y: box.y - at.box.y }, size);
     box = { ...box, x: Math.round((to.x + at.box.x) * 100) / 100, y: Math.round((to.y + at.box.y) * 100) / 100 };
   }
   return box;
