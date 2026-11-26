@@ -6701,6 +6701,16 @@ square. It extends item 4's `size` (cells, 1 to 8) and T4's snapping:
   name stays in its HUD and its accessible name. A ½ token keeps the rule
   of 2026-11-24 (no strip under 30 px across on the screen).
 
+- **[OPEN] The file's whole numbers**: the window writes a moved card's box
+  in whole numbers (decided 2026-10-01, `model.ts` `fromElements`), so a ¼
+  token in a cell of 70 (17.5 across, on multiples of 17.5) is written 18
+  across at 193; the board keeps the exact place while open, the file
+  reopened shows it half a unit off, and its next move sets it back on its
+  spot (its box is then the wrong size and takes its cells, as item 4's
+  2026-11-19 gate). Writing a token under one cell to the hundredth would
+  keep the 16 spots in the file too; the two decisions meet here, left for
+  the maintainer. A ½ token in a cell of an even size is unaffected.
+
 The server and the apps agree without an order: an older server reads a
 ½ token as one cell and refuses a newer window's ½ box on a resize (the
 token stays where it was); deploy the server before the apps so that a

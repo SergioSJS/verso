@@ -110,7 +110,11 @@ test("a token of ¼ lands on one of a cell's sixteen spots", async ({ app, page 
     }
   }
   expect(spots.size).toBe(16);
-  await expect.poll(async () => { const q = await nodeOf(app, "q1"); return [q.x, q.y, q.width, q.verso.token.size]; }, { timeout: 8000 }).toEqual([192.5, 472.5, 17.5, 0.25]);
+  // The file holds what moved in whole numbers (decided 2026-10-01, `model.ts`
+  // `fromElements`): 192.5 is written 193; its width, unchanged, keeps the
+  // file's 17.5. The board keeps the exact place.
+  await expect.poll(async () => { const q = await nodeOf(app, "q1"); return [q.x, q.y, q.width, q.verso.token.size]; }, { timeout: 8000 }).toEqual([193, 473, 17.5, 0.25]);
+  expect(await el(page, "q1")).toEqual({ x: 192.5, y: 472.5, width: 17.5, height: 17.5 });
   await shoot(page, info, "small-tokens-02-quarter");
 });
 
@@ -141,5 +145,7 @@ test("on a phone: the HUD's −/+ and the dialog's size say ½ and ¼, every con
   await field.selectOption("0.25");
   await page.getByTestId("board-token-apply").click();
   await expect(dialog).toBeHidden();
-  await expect.poll(async () => { const n = await nodeOf(app, "t2"); return [n.verso.token.size, n.width]; }, { timeout: 8000 }).toEqual([0.25, 17.5]);
+  // On the board 17.5 across; in the file, in whole numbers (2026-10-01), 18.
+  await expect.poll(async () => { const n = await nodeOf(app, "t2"); return [n.verso.token.size, n.width]; }, { timeout: 8000 }).toEqual([0.25, 18]);
+  expect((await el(page, "t2")).width).toBe(17.5);
 });
