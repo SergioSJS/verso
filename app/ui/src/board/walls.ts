@@ -234,6 +234,45 @@ export const asDoor = (ws: Walls, id: string, door: boolean): Walls => edit(ws, 
 
 export const remove = (ws: Walls, id: string): Walls => ({ ...ws, list: ws.list.filter((w) => w.id !== id) });
 
+/** Whether the segment `l` touches the box `r` (`[x0, y0, x1, y1]`, any
+ *  corners): an end inside it, or the line crossing one of its sides. */
+export function lineTouches(l: Line, r: Line): boolean {
+  const x0 = Math.min(r[0], r[2]);
+  const x1 = Math.max(r[0], r[2]);
+  const y0 = Math.min(r[1], r[3]);
+  const y1 = Math.max(r[1], r[3]);
+  const inBox = (x: number, y: number): boolean => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  if (inBox(l[0], l[1]) || inBox(l[2], l[3])) return true;
+  if (Math.max(l[0], l[2]) < x0 || Math.min(l[0], l[2]) > x1 || Math.max(l[1], l[3]) < y0 || Math.min(l[1], l[3]) > y1) return false;
+  // Both ends outside, its own box over the box's: it crosses when the box's
+  // corners are not all on one side of the line.
+  const side = (x: number, y: number): number => Math.sign((l[2] - l[0]) * (y - l[1]) - (l[3] - l[1]) * (x - l[0]));
+  const s = [side(x0, y0), side(x1, y0), side(x1, y1), side(x0, y1)];
+  return s.some((v) => v >= 0) && s.some((v) => v <= 0);
+}
+
+/** The walls and doors a box drawn over the scene touches (the editor's
+ *  Selecionar, dragged from empty ground), in the list's order. */
+export const wallsIn = (list: readonly Wall[], r: Line): Wall[] => list.filter((w) => lineTouches(w.line, r));
+
+/** Each of the walls `ids` (not a door: a door blocks as a door, by its
+ *  state) given the kind `blocks`; the rest as they were. */
+export const blocksMany = (ws: Walls, ids: ReadonlySet<string>, blocks: Blocks): Walls => ({ ...ws, list: ws.list.map((w) => (ids.has(w.id) && !w.door ? { ...w, blocks } : w)) });
+
+export const removeMany = (ws: Walls, ids: ReadonlySet<string>): Walls => ({ ...ws, list: ws.list.filter((w) => !ids.has(w.id)) });
+
+/** The kind the walls (not the doors) of a set share: one, "mixed" when
+ *  they differ, null when the set holds no wall. */
+export function kindOf(list: readonly Wall[]): Blocks | "mixed" | null {
+  let k: Blocks | null = null;
+  for (const w of list) {
+    if (w.door) continue;
+    if (k === null) k = w.blocks;
+    else if (k !== w.blocks) return "mixed";
+  }
+  return k;
+}
+
 export const add = (ws: Walls, w: Wall): Walls => ({ ...ws, list: [...ws.list, w] });
 
 /** What a wall is, for a status line and a screen reader: its kind and

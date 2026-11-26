@@ -155,7 +155,7 @@ Foundry's tools stand beside its layers. They are icons with our tooltip
 | Tokens | Selecionar (default) · ＋ Token (GM) · Mover livre (GM, = Alt) | ＋ Token from the bar's session group |
 | Desenho | None of ours: Excalidraw's toolbar is the sub-column | — |
 | Medir | Régua · (later: círculo, cone, retângulo, raio) · Limpar | The bar's Régua tool |
-| Paredes | Desenhar · Porta · Selecionar · Abrir e fechar · *Bloqueia* (visão e luz / só visão / só luz / só movimento) · Secreta · Trancada · Desfazer ponto | The editor's own bar |
+| Paredes | Desenhar · Meia parede (2026-11-26: draws walls of *só movimento*, 0121's revision of that day) · Porta · Selecionar · Abrir e fechar · *Bloqueia* (visão e luz / só visão / só luz / só movimento) · Secreta · Trancada · Desfazer ponto; keys 1–5 for the five tools while the layer has the focus | The editor's own bar |
 | Névoa | Cobrir / Revelar · Retângulo · Polígono · Pincel · Células · brush size · Cobrir tudo · Revelar tudo… · Recomeçar exploração… (scene with vision) · Figura dos jogadores… | The tool's bar and the ⋯ menu |
 | Notas | Alfinete (pin a note) · Nova nota aqui (create, then pin) · Cartão · Esconder · Revelar… (whole table / chosen players) | The drop's *Token, cartão ou alfinete?* stays for drops |
 | Teleporte | Pôr e ligar · Só ida · Visível aos jogadores | The editor's own bar |

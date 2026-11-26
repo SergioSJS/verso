@@ -27,15 +27,13 @@ import { type Box, type Grid, type Scene, sceneOf } from "./scene";
 import { ICO, ToolButton } from "./tools";
 import { type BoardHost } from "./types";
 import { type Played, type Walls, readable, restWith, sameWalls, split, toggleDoor, unlockDoor, wallsOf, withPlay } from "./walls";
-import { type EditorLook, drawWalls, drawWallsSeen } from "./wallsDraw";
+import { type EditorLook, NO_LOOK, drawWalls, drawWallsSeen } from "./wallsDraw";
 import { DoorButtons } from "./doorButtons";
 import { type WallScene, WallsLayer } from "./wallsLayer";
 import { wallStrings } from "./wallsStrings";
 import type { ViewNow } from "./sceneDraw";
 import { doorKey, playMap } from "../play/doors";
 import { sayDone } from "./doneLine";
-
-const NO_LOOK: EditorLook = { scene: null, picked: null, end: null, cursor: null, preview: [], ghost: null };
 
 /** A scene as the board holds it, as far as the editor needs. */
 export type WallSource = { id: string; name: string; box: Box; scene: Scene };

@@ -6593,3 +6593,56 @@ its square at 50, 100 and 200 %, painted on the canvas only when on; the
 HUD's name and hit points only when acted on; a player never reads another
 player's hit points, nor a name she was not served);
 `crates/verso-core/src/canvas_token.rs` (`label` served, a boolean only).
+
+## Revision of 2026-11-26: half walls, and many walls at once
+
+Asked by the maintainer on 2026-11-26, after importing a Dungeondraft map
+(874 segments): a *meia parede* (a wall that stops movement, not sight),
+which Verso had only as *Só movimento* in the balloon, one segment at a
+time; Foundry has a button per wall type. Approved:
+
+- **A *Meia parede* tool** in the Paredes sub-rail, between *Desenhar* and
+  *Porta*: it draws as *Desenhar* does (a chain of points, the same chips),
+  each segment born `blocks: "move"`. The format is unchanged (item 7's
+  `blocks`), so the server, the sight and the light already read it: the
+  core's `board_move.rs` (`sight` false for `light` and `move`, `light`
+  false for `sight` and `move`, every wall blocks a move), the client's
+  `sightShape.ts` (`light` and `move` skipped), `gmLights.ts` (only
+  `sight+light` and `light` stop light) and `sounds.ts` agree — checked,
+  nothing changed there. The option in the balloon reads *Só movimento
+  (meia parede)*.
+- **Each kind drawn apart, never by colour alone** (`wallsDraw.ts` `DASH`,
+  in screen pixels, on an unbroken light edge, the same in the editor and
+  outside it): solid for `sight+light`, long dashes for `move`, dots for
+  `sight`, a dash and a dot for `light`. Before, the editor drew the three
+  partial kinds alike (dotted, `move` blue like the picked wall) and the
+  view outside it told `move` alone. A picked wall keeps its pattern in blue.
+- **The tools' keys**: with the editor's layer focused, **1** to **5**
+  choose *Desenhar · Meia parede · Porta · Selecionar · Abrir e fechar* (as
+  Medir's *Área* takes 1 to 4, ADR 0124's 2026-11-19 amendment); no mode's
+  letter is a digit, and the layer keeps them (`data-keys`). Each tool's
+  tip names its key.
+- **Many picked** in *Selecionar*: a box dragged from empty ground (a mouse,
+  or one finger on a touch screen, as Névoa's *Retângulo*; it may begin off
+  every scene and picks in the one it began in, else the one it covers
+  most) picks every segment it touches (`walls.ts` `lineTouches`, exact:
+  the segment's ends or its line across the box); Shift and a click adds or
+  takes one, Shift and a box adds, Shift and Enter adds or takes the one at
+  the keyboard's crosshair; Esc or a press on empty ground lets go;
+  dragging one wall picks it alone (moving a group is not built). The
+  balloon of several says how many (*12 escolhidas*, and *x paredes, y
+  portas*; its accessible name and the polite status say the same), sets
+  **Bloqueia** for all their walls (a select showing *Misto* while they
+  differ) and **Apagar** deletes them all (Delete too). Each is **one write,
+  one undo step**. What belongs to one segment (Virar porta, the door's
+  state) is offered only for one.
+- *Chosen in the code*, his to change: **doors in a set keep their kind** —
+  a door blocks by its state, so *Bloqueia* changes only the set's walls (a
+  note in the balloon says the doors do not change; a set of doors only has
+  no *Bloqueia*) — while *Apagar* deletes the doors with the walls.
+
+Canaries: `test/walls.test.mjs` (the box's touch, the kind for a set, the
+patterns in both drawings, the words); `e2e/board-walls-half.spec.mjs` (the
+tool, its keys and file, the box, Shift, Shift+Enter, mixed, one ⌘Z,
+Apagar, doors only; the phone's row at 320, 360 and 390 px `@layout`, a
+finger's box in Chromium).

@@ -141,6 +141,9 @@ button.board-scene-needs::before { content: "⚠ "; }
 .board-wall-head .board-edit-balloon-name { font-weight: 600; color: var(--ink-2); }
 .board-wall-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
 .board-wall-row .board-edit-check { padding: 0; }
+/* Several picked: what they are under the count, and why the doors keep theirs. */
+.board-wall-parts { color: var(--ink-3); margin-top: -.3rem; }
+.board-wall-note { color: var(--ink-3); max-width: 17rem; font-size: .75rem; line-height: 1.35; }
 /* A light's card: name and Remover on top, the radii side by side, then colour and flicker. */
 .board-edit-balloon.board-light-balloon { display: grid; grid-template-columns: auto auto; gap: .45rem .9rem; align-items: end; width: max-content; padding: .5rem .6rem .6rem; }
 .board-light-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
