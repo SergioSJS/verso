@@ -2263,3 +2263,11 @@ Built with unit tests and the harness's end-to-end specs (run in Docker); what o
 11. **Many 3D rolls in one window, in the Mac app** (2026-11-22): 3D dice on, about thirty rolls in one window (some from another person at the table, the theme changed in between): every throw draws its dice, and the log and Safari's Web Inspector console say nothing of WebGL contexts.
 12. **A player on a dark board before the game master, on the Android phone** (the real-phone test of 2026-11-22): the game master off the board; a player who only reads the folder opens a dark scene with token vision, her token carrying a torch: the torch's light around her token, the map it shows. She moves her token a cell by a drag: the board stays whole and her light follows. Then the game master opens the board on the Mac: her token where she put it; he moves a card and the board's file still has every card. Level: A.
 13. **Token plates on a real phone at a UniVerso table** (the maintainer's Android, 2026-11-22): as player Ana with Bia one cell above her, then beside and diagonal: nothing of Bia (her name, any bar) is drawn over Ana's token, Ana's own plate stays under her with her *PV*, and Bia shows her name alone. The server that stops serving other players' hit points is another change; this one is the window's.
+
+## Tokens smaller than one cell (lesson 20, ADR 0121, the decision of 2026-11-26)
+
+Built with unit tests, the server's tests and the harness's end-to-end specs (run in Docker); what only a device or a person shows (each A, unticked):
+
+1. **Four ½ tokens in one cell on a real phone** (the Android app and the Mac app at a UniVerso table): drag four tokens of ½ into one square with a finger; each sits in its own quarter, and the HUD's − and + reach ¼ and 8.
+2. **An older build reads a ½ token** (the last released beta, or Obsidian): open a board whose token says `"size": 0.5`; it shows at one cell and the file is not rewritten on opening (its bytes unchanged).
+3. **A ¼ token's face at 50 %, 100 % and 400 % in the Mac app**: its ring, initials or picture and its selected square legible; no name strip at any zoom.
