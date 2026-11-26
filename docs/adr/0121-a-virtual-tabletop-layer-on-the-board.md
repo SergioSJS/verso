@@ -570,6 +570,34 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    `db::tests`; `e2e/board-grid-align.spec.mjs` reads the painted pixels in
    Chromium, WebKit and at a phone's and a tablet's size.
 
+   **As built (the strip redesigned, 2026-11-26).** The maintainer: "essa
+   tela tá ruim demais" (two crowded rows, a thickness with no name, an
+   unexplained "47/118 linhas"). The same functions, in three groups with
+   a visible title each (`gridAlignStrip.tsx`, `css/scene.css`): **Alinhar**
+   (the type; *Célula* with − and +, *Esticar* for width and height apart;
+   *Giro*; *Mover* ← ↑ ↓ →; *Detectar*, *Medir N casas*, *Cantos*; the
+   picture's sizes as chips, *Pelo tamanho da imagem, a célula pode ter*;
+   the guess's reason and the count in words, *A grade passa em 47 de 118
+   linhas do mapa*), **Escala** (*Cada célula vale* a number and a unit, and
+   on a square grid *Diagonais*: the scene's own `distance`, `unit` and
+   `diagonals`, the values *Mais da cena…* edits, written with the grid by
+   *Pronto*) and **Aparência** (*Espessura* in three samples, *Cor*,
+   *Opacidade* with its percentage, *Ver como fica* for the preview);
+   *Mais da cena…*, *Cancelar*, *Pronto* at the foot, sticky in a phone's
+   sheet (the sheet scrolls inside its 34 %; every target 44 px; the titles
+   over their controls under 640 px, in a column of their own above it).
+   `[PROPOSED]` *chosen in the code*: **Alinhar opens folded** to one line
+   that says the grid (*Quadrada, célula de 70 px, giro 0°*) when the bar
+   opens a scene whose grid already lies on its map (a grid, an anchor,
+   no drift: a Watabou or Universal VTT import, or a scene aligned before);
+   folded, the handles are not shown and a drag on the map moves the view,
+   never the grid (the keys still step it); *Fazer uma cena*, a drift's
+   badge, *Sem grade* and a scene never aligned open it unfolded. Esc and
+   Enter unchanged. Tests: `e2e/board-grid-align.spec.mjs` (the order of
+   the three groups, the folded line, a drag that moves the view, Escala
+   written and seen in the dialog, the phone's sheet at 390 and 320 wide,
+   light and dark, `@layout`), the specs that drive the strip updated.
+
 3. **Ruler.** `[PROPOSED]` Measure in the grid's units around corners,
    shared live as a presence (as the laser is), never written; kept
    measurements and area templates (line, cone, circle) later, as drawn
@@ -4479,6 +4507,23 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
     cena, com o raio e a cor do arquivo: aparecem quando a cena está na
     Penumbra ou no Escuro (Iluminação).* Tests: `test/uvtt.test.mjs`,
     `e2e/uvtt-import.spec.mjs` (written, not run on the Mac). Lesson 24.
+
+    **As built (the square's worth asked, 2026-11-26).** The maintainer's
+    Dungeondraft map had squares of 3 m; the file gives `pixels_per_grid`
+    and no real distance, the import took the language's 1,5 m, and since
+    lights are kept in the grid's units every light (and a token's
+    darkvision, measured the same way) came in half its reach in squares,
+    and changing the cell's worth afterwards does not bring it back. The
+    dialog now asks **Cada quadrado vale** / *Each square is*: *1,5 m*,
+    *3 m*, *5 ft* or *Outro* (a number above zero and a unit), real radios
+    in a fieldset with its legend (arrows move between them), the
+    language's usual checked first; the *Cria a pasta…* line ends *Cada
+    quadrado vale 3 m.*, and *Importar* waits while *Outro* holds no
+    number. The scene's grid `distance` and `unit` and every light's radii
+    are in the chosen scale (`uvttBoard(…, scale)`, `sceneFor(…, scale)`):
+    at 3 m a range of 6 is 18 m dim, 9 m bright. Tests:
+    `test/uvtt.test.mjs`, `e2e/uvtt-import.spec.mjs` (also the phone at 390
+    and 320 wide). Lesson 24.
 
  The
     maintainer's answer to A–E's (2). *The switch*: *Ajustes da cena… ›
