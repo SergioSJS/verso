@@ -64,9 +64,18 @@ const at = (page, id = "t1") =>
   }, id);
 const live = (page, id) => page.evaluate((i) => window.__VERSO_TEST__.board.getSceneElements().some((e) => e.id === i), id);
 
+/** Elements selected on the board, once its state holds them: a selection
+ *  set from outside (`updateScene`) is Excalidraw's only at its next render,
+ *  and a key pressed before it found nothing selected (the arrow lost, the
+ *  token left where it stood: 2026-11-26, WebKit under load). */
+async function pick(app, page, ...ids) {
+  await app.select(...ids);
+  await expect.poll(() => page.evaluate((list) => list.every((i) => window.__VERSO_TEST__.board.getAppState().selectedElementIds[i] === true), ids)).toBe(true);
+}
+
 /** The board's own keys: its canvas focused, a token picked. */
 async function onBoard(app, page, id) {
-  await app.select(id);
+  await pick(app, page, id);
   await page.locator(".board-canvas .excalidraw").focus();
 }
 
@@ -117,7 +126,7 @@ test.describe("on the board", () => {
     // them 1 unit a press (Excalidraw's own nudge), not a cell.
     await app.open("");
     await heroBoard(app, "", [["t2", "Bia", 285, 143]]);
-    await app.select("t1", "t2");
+    await pick(app, page, "t1", "t2");
     await page.locator(".board-canvas .excalidraw").focus();
     await page.keyboard.press("ArrowRight");
     // A cell each; the one off the grid snapped onto it.

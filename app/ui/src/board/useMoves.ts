@@ -295,6 +295,13 @@ export function useMoves({ api, host, scenes, elements, master, container, touch
   /** The room landed the token `id` asked to `asked` at `at` (a teleport):
    *  her move's entry ends there, and its way back starts from the point. */
   const landed = (id: string, asked: Pt, at: Pt): void => {
+    // The room lands a player's move only (`board_moves.rs`); his own
+    // teleport is landed here as it is sent (`send`). Elsewhere than asked,
+    // his token was moved by another person after him: never his move's
+    // end, or his ⌘Z would take hers back with it (the board's elements
+    // come a moment behind, view.tsx: a player's move in that moment read
+    // as a landing, 2026-11-26).
+    if (master) return;
     if (order.current?.landed(id, asked, at)) return;
     landings.current.set(id, { asked, at, t: performance.now() });
   };
