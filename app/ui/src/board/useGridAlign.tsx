@@ -92,6 +92,10 @@ type Session = {
   fresh: boolean;
   /** Changed by hand since the last guess was asked. */
   touched: boolean;
+  /** Alinhar's tools unfolded: folded when the grid already lies on its
+   *  map (an imported map's, or one aligned before), which then needs only
+   *  its scale (2026-11-26). */
+  tools: boolean;
 };
 
 const LOUPE = 132;
@@ -210,6 +214,9 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
     const none = isGridless(was);
     const grid = tidy(was ? { ...was, shown: true, snap: was.snap || none } : defaultGrid(host.lang));
     const box: Box | null = sc.map ? { x: sc.map.box.x - sc.box.x, y: sc.map.box.y - sc.box.y, width: sc.map.box.width, height: sc.map.box.height } : null;
+    // Lies on its map as it was aligned (Watabou's and Universal VTT's
+    // imports write the anchor with the grid; *Pronto* refreshes it).
+    const lies = why === "bar" && !none && sc.map !== null && sc.scene.anchor !== null && sc.drift === "ok";
     const first: Session = {
       id,
       was,
@@ -229,6 +236,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
       said: sc.map ? gs.ready : gs.noMap,
       fresh: why === "made",
       touched: false,
+      tools: !lies,
     };
     setS(first);
     sRef.current = first;
@@ -370,8 +378,10 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
       return;
     }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    // A phone has no Space: one finger off the handles moves the view.
-    if (e.pointerType === "touch") {
+    // A phone has no Space: one finger off the handles moves the view; and
+    // so does any drag while Alinhar is folded (the grid already lies on
+    // its map: never moved by a slip of the hand).
+    if (e.pointerType === "touch" || !cur.tools) {
       const v = live.current;
       drag.current = { kind: "pan", from: [e.clientX, e.clientY], scroll: [v?.scrollX ?? 0, v?.scrollY ?? 0], id: e.pointerId };
       return;
@@ -454,7 +464,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
   const sc = s ? sceneOf(s.id) : undefined;
   const v = view;
   const toScreen = (rel: Pt): { left: number; top: number } | null => (sc && v ? { left: (sc.box.x + rel[0] + v.scrollX) * v.zoom, top: (sc.box.y + rel[1] + v.scrollY) * v.zoom } : null);
-  const handles = s && s.type !== "none" && !s.measuring ? handlesOf({ ...s.grid, type: s.type }, s.pivot, s.frame?.box ?? (sc ? { x: 0, y: 0, width: sc.box.width, height: sc.box.height } : { x: 0, y: 0, width: 0, height: 0 })) : null;
+  const handles = s && s.tools && s.type !== "none" && !s.measuring ? handlesOf({ ...s.grid, type: s.type }, s.pivot, s.frame?.box ?? (sc ? { x: 0, y: 0, width: sc.box.width, height: sc.box.height } : { x: 0, y: 0, width: 0, height: 0 })) : null;
   const hMove = handles ? toScreen(handles.move) : null;
   const hSize = handles ? toScreen(handles.size) : null;
   const marks = s?.measuring ? [s.measuring.a, s.measuring.b].flatMap((p) => (p ? [toScreen(p)] : [])) : [];
@@ -474,6 +484,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
         corners: s.corners,
         look: s.look,
         drift: sc.drift,
+        tools: s.tools,
       }
     : null;
 
@@ -490,6 +501,8 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
         paintZoomed(im, gr, sc, s, [sc.box.x + at[0], sc.box.y + at[1]], v0.zoom * CORNER_ZOOM, phone ? CORNER_PHONE : CORNER, window.devicePixelRatio || 1, pic.current, host.dark() ? 0.02 : 0.9);
       }}
       cornerPx={phone ? CORNER_PHONE : CORNER}
+      onTools={(on) => update((x) => ({ ...x, tools: on, measuring: on ? x.measuring : null, corners: on ? x.corners : false, said: !on && x.measuring ? gs.ready : x.said }))}
+      onScale={(patch) => update((x) => ({ ...x, grid: { ...x.grid, ...patch } }))}
       onType={(t) => edit((x) => ({ ...x, type: t, grid: t === "none" ? x.grid : { ...x.grid, type: t } }))}
       onCell={(size, sizeY) => edit((x) => ({ ...x, grid: resized(x.grid, pivotOf(x), size, sizeY) }))}
       onGrow={(by) => edit((x) => ({ ...x, grid: grown(x.grid, pivotOf(x), by * step()[0]) }))}
@@ -547,7 +560,7 @@ export function useGridAlign({ api, host, phone, watch, live, paint, scenes, has
       onKeyDown={onKey}
     >
       <span id="board-grid-align-help" className="sr-only">
-        {phone ? `${gs.help} ${gs.phoneHelp}` : gs.help}
+        {s.tools ? (phone ? `${gs.help} ${gs.phoneHelp}` : gs.help) : gs.helpFolded}
       </span>
       {hMove && (
         <button type="button" className="board-grid-handle is-move" style={{ left: `${hMove.left}px`, top: `${hMove.top}px` }} aria-label={gs.handleMove} onPointerDown={onHandleDown("move")} data-testid="board-grid-handle-move" />

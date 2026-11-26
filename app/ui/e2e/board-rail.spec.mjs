@@ -873,6 +873,9 @@ test("@layout the scene chip's Grade… opens the grid aligner: the rail steps a
   await page.getByTestId("board-scene-bar-settings").click();
   await expect(strip).toBeVisible();
   await expect(rail).toBeHidden();
+  // Aligned once (Pronto wrote its anchor), Alinhar opens folded (2026-11-26); the keys still step the grid.
+  await expect(page.getByTestId("board-grid-tools")).toHaveAttribute("aria-expanded", "false");
+  await page.getByTestId("board-grid-tools").click();
   await page.getByTestId("board-grid-align").focus();
   await page.keyboard.press("Shift+Equal");
   await expect.poll(async () => Number(await page.getByTestId("board-grid-cell").inputValue())).toBeCloseTo(71, 0);
