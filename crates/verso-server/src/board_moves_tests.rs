@@ -504,3 +504,73 @@ fn her_undo_of_a_teleport_puts_a_free_sized_token_back_at_its_own_size() {
         Err(BLOCKED)
     );
 }
+
+/// A token of `side` × `high` at `(x, y)` of `size` cells, as the room holds it.
+fn small(x: f64, y: f64, (side, high): (f64, f64), size: f64, version: i64) -> Value {
+    let mut t = sized_token(0, 0, 70, version);
+    t["x"] = json!(x);
+    t["y"] = json!(y);
+    t["width"] = json!(side);
+    t["height"] = json!(high);
+    t["customData"]["canvas"]["verso"]["token"]["size"] = json!(size);
+    t
+}
+
+/// A token of half or a quarter of a cell (the maintainer's decision of
+/// 2026-11-26): her move to one of its cell's quarters or sixteenths is a
+/// move as any other — taken in the open, refused through a wall — and its
+/// size is its share of the scene's cell, never a whole one.
+#[test]
+fn a_small_tokens_moves_inside_a_cell_are_judged_as_any_move() {
+    for (size, side) in [(0.5, 35.0), (0.25, 17.5)] {
+        let was = small(70.0, 280.0, (side, side), size, 1);
+        let r = room(&[scene(wall()), was.clone()]);
+        let to = |x: f64, y: f64, s: f64| small(x, y, (s, s), size, 2);
+        let step = 70.0 * size;
+        assert_eq!(
+            judged(&r, &put_of(&to(70.0 + step, 280.0, side), &was), None),
+            Ok(()),
+            "{size}: to the next part of its cell"
+        );
+        assert_eq!(
+            judged(&r, &put_of(&to(140.0, 350.0 + step, side), &was), None),
+            Ok(()),
+            "{size}: a cell on, its part kept"
+        );
+        assert_eq!(
+            judged(&r, &put_of(&to(385.0, 280.0, side), &was), None),
+            Err(BLOCKED),
+            "{size}: through the wall"
+        );
+        assert_eq!(
+            judged(&r, &put_of(&to(70.0 + step, 280.0, 70.0), &was), None),
+            Err(BLOCKED),
+            "{size}: a whole cell is not its size"
+        );
+        // Set down in a cell of 70 from a box of another size (teleported
+        // before, or its grid resized): its share of 70, never 1 cell.
+        let scenes = scenes_of_room(&r);
+        let wide = [70.0, 280.0, 140.0, 350.0];
+        let right = [70.0, 280.0, 70.0 + side, 280.0 + side];
+        assert!(sized_right(&scenes, &r, "t", (&wide, &right)), "{size}");
+        assert!(!sized_right(&scenes, &r, "t", (&right, &wide)), "{size}");
+    }
+    // A stretched cell (70 across, 50 down): half of each.
+    let mut st = scene(json!({}));
+    st["customData"]["canvas"]["verso"]["scene"]["grid"]["sizeY"] = json!(50);
+    let r = room(&[st, small(70.0, 280.0, (70.0, 70.0), 0.5, 1)]);
+    let scenes = scenes_of_room(&r);
+    let from = [70.0, 280.0, 140.0, 350.0];
+    assert!(sized_right(
+        &scenes,
+        &r,
+        "t",
+        (&from, &[70.0, 280.0, 105.0, 305.0])
+    ));
+    assert!(!sized_right(
+        &scenes,
+        &r,
+        "t",
+        (&from, &[70.0, 280.0, 105.0, 315.0])
+    ));
+}

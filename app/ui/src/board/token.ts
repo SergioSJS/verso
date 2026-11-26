@@ -4,7 +4,9 @@
 
 // Tokens on a board (ADR 0121 item 4, Q2 and Q12; step T4): the pure parts.
 // A token is a note's file card marked `"verso": {"token": …}`: drawn
-// round, its size in cells, snapped to the scene's cells. Its public face
+// round, its size in cells (¼, ½, 1 to 8; a token under one cell snaps to
+// its cell's quarters or sixteenths, the decision of 2026-11-26), snapped
+// to the scene's cells. Its public face
 // (`name`, `image`), set by the game master, is all a player who does not
 // see the note is served (`verso_core::canvas_token`): the server makes
 // such a token a locked text card carrying the face, or leaves it out when
@@ -41,8 +43,37 @@ export const HELD_KEYS = ["hp", "vision", "party", "tracker", "tracker2"] as con
  *  N-M3: a name less likely to be taken than `token:`). */
 export const TOKEN_PROPERTY = "token-image";
 
-export const MIN_SIZE = 1;
+/** The sizes a token takes, in cells (the maintainer's decision of
+ *  2026-11-26): a quarter and a half of a cell, then 1 to 8. The number is
+ *  what is written (`0.5`, `0.25`): an older reader rounds it to 1. */
+export const SIZES: readonly number[] = [0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8];
+export const MIN_SIZE = 0.25;
 export const MAX_SIZE = 8;
+
+/** A token's size in cells as a number reads (the core's
+ *  `board_teleport::cells_of`): one of `SIZES`. Under one cell the nearest
+ *  of ¼, ½ and 1, halfway going up (under ⅜ a quarter, under ¾ a half);
+ *  from one cell rounded and held to 8; nothing, zero or below, 1. */
+export function sizeOf(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return 1;
+  if (v < 0.375) return 0.25;
+  if (v < 0.75) return 0.5;
+  return Math.min(MAX_SIZE, Math.round(v));
+}
+
+/** The size the panel's − (`-1`) or + (`1`) gives: the next of `SIZES`
+ *  (the − from 1 goes to ½, then ¼), held at its ends. */
+export function sizeStep(size: number, by: -1 | 1): number {
+  const i = SIZES.indexOf(sizeOf(size));
+  return SIZES[Math.max(0, Math.min(SIZES.length - 1, i + by))]!;
+}
+
+/** A size as text shows it: ¼ and ½ as such, a whole number as itself. */
+export function sizeText(size: number): string {
+  if (size === 0.25) return "¼";
+  if (size === 0.5) return "½";
+  return String(size);
+}
 
 export type Token = {
   size: number;
@@ -62,7 +93,7 @@ export function tokenOf(node: CanvasNode | null | undefined): Token | null {
   if (!isRecord(v)) return null;
   const rest: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) if (!(TOKEN_KEYS as readonly string[]).includes(k)) rest[k] = x;
-  const size = typeof v["size"] === "number" && Number.isFinite(v["size"]) ? Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(v["size"]))) : 1;
+  const size = sizeOf(v["size"]);
   const t: Token = { size, rest };
   if (typeof v["name"] === "string" && v["name"].trim() !== "") t.name = v["name"];
   if (typeof v["image"] === "string" && v["image"].trim() !== "") t.image = v["image"];
@@ -106,10 +137,11 @@ export function withToken(node: CanvasNode, t: Token | null): CanvasNode {
 
 /** A token's box, in board units: `size` cells of the grid across (on a
  *  hex grid, its width across the flats) and `size` of its cells down (a
- *  stretched grid's `sizeY`), or 70 per cell with none. On a turned grid
- *  the box stays upright, centred on its cell (`snapBox`). */
+ *  stretched grid's `sizeY`), or 70 per cell with none — ½ and ¼ of a cell
+ *  too (`sizeOf`). On a turned grid the box stays upright, centred on its
+ *  cell (`snapBox`). */
 export function tokenDims(size: number, grid: Grid | null): { width: number; height: number } {
-  const n = Math.max(1, size);
+  const n = sizeOf(size);
   if (!grid) return { width: n * 70, height: n * 70 };
   const sy = Number.isFinite(grid.sizeY) && grid.sizeY > 0 ? grid.sizeY : grid.size;
   return { width: n * grid.size, height: n * sy };

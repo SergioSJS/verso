@@ -28,7 +28,7 @@ import { type JSX, type KeyboardEvent, type Ref, useEffect, useLayoutEffect, use
 import { useFileText } from "./dataCard";
 import { type CanvasNode } from "./model";
 import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
-import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, ownHp, tokenNote } from "./token";
+import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, ownHp, sizeStep, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
@@ -449,15 +449,15 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
                       <span>{ps.makerShort}</span>
                     </button>
                   )}
-                  <div className="board-token-hud-size" role="group" aria-label={`${ps.size}: ${ts.cells(token.size)}`}>
+                  <div className="board-token-hud-size" role="group" aria-label={`${ps.size}: ${ts.cellsSaid(token.size)}`}>
                     <span>{ps.size}</span>
-                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeLess} title={ps.sizeLess} disabled={token.size <= MIN_SIZE} onClick={() => onSize(token.size - 1)} data-testid="board-token-panel-size-less">
+                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeLess} title={ps.sizeLess} disabled={token.size <= MIN_SIZE} onClick={() => onSize(sizeStep(token.size, -1))} data-testid="board-token-panel-size-less">
                       <Ico name="minus" />
                     </button>
                     <span className="board-token-hud-size-value" data-testid="board-token-panel-size">
                       {ts.cells(token.size)}
                     </span>
-                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeMore} title={ps.sizeMore} disabled={token.size >= MAX_SIZE} onClick={() => onSize(token.size + 1)} data-testid="board-token-panel-size-more">
+                    <button type="button" role="menuitem" className="vtt-pill-step" aria-label={ps.sizeMore} title={ps.sizeMore} disabled={token.size >= MAX_SIZE} onClick={() => onSize(sizeStep(token.size, 1))} data-testid="board-token-panel-size-more">
                       <Ico name="plus" />
                     </button>
                   </div>

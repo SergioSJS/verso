@@ -47,7 +47,8 @@ const MOVE_NOISE: [&str; 9] = [
 ];
 
 /// A token's size in cells as the room's latest entry of it says
-/// (`verso.token.size`; 1 when it says none).
+/// (`verso.token.size`, read as the window reads it: ¼, ½ or 1 to 8; 1 when
+/// it says none). A size the room holds is never rewritten here.
 #[must_use]
 pub fn cells_in(room: &Entries, id: &str) -> f64 {
     latest_of(room, id)
@@ -77,8 +78,10 @@ pub fn sized_right<S: AsRef<Scene>>(
     let Some(s) = verso_core::board_move::scene_at(scenes, to) else {
         return false;
     };
-    let side = cells_in(room, id) * s.cell.size;
-    (w - side).abs() < 1e-6 && (h - side).abs() < 1e-6
+    // Its cells (¼ and ½ of one too, the decision of 2026-11-26) of the
+    // scene's cell: `size` across, `sizeY` down (the window's `tokenDims`).
+    let cells = cells_in(room, id);
+    (w - cells * s.cell.size).abs() < 1e-6 && (h - cells * s.cell.size_y).abs() < 1e-6
 }
 
 /// How a player's moves are judged: whether the account moves the token of

@@ -956,7 +956,8 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
    note.
 
    **As built (T4, 2026-11-16).** A token is a note's file card whose
-   `verso.token` holds `size` (cells, 1 to 8), the public face `name` and
+   `verso.token` holds `size` (cells, 1 to 8; ¼ and ½ too since the
+   revision of 2026-11-26, *Tokens smaller than one cell*), the public face `name` and
    `image` (a picture's path from the root), `bar` (the players who do not
    see the note are shown the bar) and `state` (the bar's coarse state,
    written only with `bar`). Made from a selected note's card in the
@@ -6646,3 +6647,82 @@ patterns in both drawings, the words); `e2e/board-walls-half.spec.mjs` (the
 tool, its keys and file, the box, Shift, Shift+Enter, mixed, one ⌘Z,
 Apagar, doors only; the phone's row at 320, 360 and 390 px `@layout`, a
 finger's box in Chromium).
+
+## Revision of 2026-11-26: tokens smaller than one cell
+
+Decided by the maintainer on 2026-11-26: a token may be **½** or **¼** of a
+cell, beside 1 to 8 — a swarm of rats, a familiar, four goblins in one
+square. It extends item 4's `size` (cells, 1 to 8) and T4's snapping:
+
+- **The stored value is the number**: `"size": 0.5` or `0.25`. Read (the
+  window's `token.ts` `sizeOf`, the core's `board_teleport::cells_of`, the
+  same rule): under one cell, the nearest of ¼, ½ and 1, halfway going up
+  (under ⅜ a quarter, under ¾ a half, from ¾ one); from one cell rounded
+  (halves up) and held to 8; no number, zero or below, 1 — as before, so
+  every file reads as it did. *Chosen in the code*: a fraction under a cell
+  that is no quarter nor half is never offered and never rewritten; it is
+  read as the nearest. An older build's `Math.round` and clamp shows a ½
+  token at one cell; opening never rewrites it (invariant 7): neither the
+  server, nor the core, nor the window writes a size on reading, and the
+  core's allowlist (`canvas_token`, `size` a number) serves 0.5 as it is.
+- **A finer grid inside the cell**: on a square grid a token of ½ snaps to
+  one of the cell's 4 quarters (four fit side by side), one of ¼ to one of
+  its 16 spots — the same grid cut finer, its origin, stretch and turn kept
+  (`scene.ts` `snapGrid`, the core's `board_teleport::snap_cell`): a corner
+  on a quarter's corner on a grid not turned, the centre on a quarter's
+  centre on a turned one. The same wherever a token lands: a drop, a drag's
+  end (`tokenMove.ts` `dropAt`), a key press, a scene's map resized
+  (`sceneFollow.ts`), *Tornar token* and the HUD's size (`tokenPlace.ts`),
+  a teleport on this board or another (`box_in`, mirrored in
+  `teleports.ts`; the shared vectors gained six cases). On a **hex grid** a
+  small token only shrinks and sits at its hex's centre: no parts of a hex.
+- **Moves count cells**: the arrows and W A S D move a small token one whole
+  cell, its place inside the cell kept; the ruler and the drag's distance
+  count cells (`ruler.ts` counts the cells holding the two centres).
+- **The judge**: a sub-cell place is a move as any other (the judge reads
+  boxes and walls, never the grid's snap); `sized_right` asks the token's
+  share of the cell — `size` × the cell across and × `sizeY` down (*fixed
+  in passing*: it compared the height with the cell's width, so a stretched
+  grid's resize was refused) — so a ½ token's box is never refused and a
+  teleport or a resized scene keeps the fraction. The sight serves a token
+  by its centre's square (unchanged): a ¼ token beyond a shut door is never
+  served (`tests_board_small_tokens.rs`, a leak canary).
+- **The UI**: the dialog's *Tamanho (células)* is a list ¼, ½, 1 … 8 (each
+  option said in words); the HUD's − and + step through the same list (the
+  − from 1 goes to ½, then ¼). Text shows ½ and ¼ (*½ célula*, *¼ de
+  célula*; *½ cell*, *¼ cell*), a screen reader hears *meia célula* / *um
+  quarto de célula* (*half a cell* / *a quarter cell*).
+- **Legible and pure at ¼** (*chosen in the code*, his to change): the ring,
+  the initials or picture, the selected square and the hidden badge scale
+  with the token's side on the screen as before (`tokenDraw.ts`); the
+  **name strip is never drawn on a ¼ token** (`tokenName.ts`
+  `NAME_LEAST_CELLS`): wherever it would be legible it would cover a third
+  of the token, and nothing of a token is drawn outside its square. Its
+  name stays in its HUD and its accessible name. A ½ token keeps the rule
+  of 2026-11-24 (no strip under 30 px across on the screen).
+
+- **[OPEN] The file's whole numbers**: the window writes a moved card's box
+  in whole numbers (decided 2026-10-01, `model.ts` `fromElements`), so a ¼
+  token in a cell of 70 (17.5 across, on multiples of 17.5) is written 18
+  across at 193; the board keeps the exact place while open, the file
+  reopened shows it half a unit off, and its next move sets it back on its
+  spot (its box is then the wrong size and takes its cells, as item 4's
+  2026-11-19 gate). Writing a token under one cell to the hundredth would
+  keep the 16 spots in the file too; the two decisions meet here, left for
+  the maintainer. A ½ token in a cell of an even size is unaffected.
+
+The server and the apps agree without an order: an older server reads a
+½ token as one cell and refuses a newer window's ½ box on a resize (the
+token stays where it was); deploy the server before the apps so that a
+player's small token moves at once.
+
+Canaries: `test/smallTokens.test.mjs` (the sizes and their reading, the
+steps, the words, the 4 and 16 spots, the hex, a key's step keeping the
+quarter, the teleport's box, no name at ¼, the auras' cell);
+`board_teleport_vectors.json` (read by both sides); the core's
+`a_token_under_one_cell_is_a_half_or_a_quarter`; the server's
+`a_small_tokens_moves_inside_a_cell_are_judged_as_any_move`,
+`tests_board_small_tokens.rs` (the moves, the wall, the teleport into cells
+of 210, the disk's 0.5, the ¼ token beyond a door);
+`e2e/board-small-tokens.spec.mjs` (½ from the HUD, four in one cell, the
+arrows, the 16 spots of ¼, the phone's HUD and dialog `@layout`).

@@ -15,7 +15,7 @@
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import { useFileText } from "./dataCard";
 import { type Grid } from "./scene";
-import { type BarChoice, type Token, MAX_SIZE, MIN_SIZE, barChoice, coarseState, withBarChoice } from "./token";
+import { type BarChoice, type Token, SIZES, barChoice, coarseState, sizeOf, sizeText, withBarChoice } from "./token";
 import { noteBars } from "./tokenBar";
 import { type MakerStrings } from "./tokenMakerStrings";
 import { type TokenStrings } from "./tokenStrings";
@@ -105,7 +105,15 @@ export function TokenDialog({ ts, ms, onMake, vision, host, name, token, note, t
           <h2>{ts.dialogTitle(name)}</h2>
           <label className="board-scene-field board-token-size" htmlFor="token-size" title={ts.sizeHint}>
             <span>{ts.size}</span>
-            <input id="token-size" type="number" min={MIN_SIZE} max={MAX_SIZE} step={1} value={t.size} onChange={(e) => setT((w) => ({ ...w, size: Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(e.target.value) || 1))) }))} />
+            {/* ¼, ½, 1 … 8 (the decision of 2026-11-26): the sizes a token
+                takes, each said in words to a screen reader. */}
+            <select id="token-size" value={String(t.size)} onChange={(e) => setT((w) => ({ ...w, size: sizeOf(Number(e.target.value)) }))} data-testid="board-token-size">
+              {SIZES.map((n) => (
+                <option key={n} value={String(n)} aria-label={ts.cellsSaid(n)}>
+                  {sizeText(n)}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
         <div className="board-token-cols">

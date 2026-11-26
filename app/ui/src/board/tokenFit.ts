@@ -38,7 +38,7 @@ export function boxAt(s: FitScene, centre: { x: number; y: number }, cells: numb
   const { width, height } = tokenDims(cells, s.grid);
   const box = { x: centre.x - width / 2, y: centre.y - height / 2, width, height };
   if (!snap || !s.grid?.snap) return { ...box, x: round(box.x), y: round(box.y) };
-  const to = snapBox(s.grid, { ...box, x: box.x - s.box.x, y: box.y - s.box.y });
+  const to = snapBox(s.grid, { ...box, x: box.x - s.box.x, y: box.y - s.box.y }, cells);
   return { ...box, x: round(to.x + s.box.x), y: round(to.y + s.box.y) };
 }
 

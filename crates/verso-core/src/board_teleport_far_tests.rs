@@ -94,6 +94,10 @@ fn a_far_point_keeps_its_board_and_an_arrival_there_fires_nothing() {
     let there = scenes(&v["there"]);
     let (_, at) = landing_there(&there, "tp-t1", 1.0).unwrap();
     assert_eq!(far_after(&there, &at, &at), None);
+    // A token of half a cell keeps its fraction there (the decision of
+    // 2026-11-26): half of 210, on a corner of one of its cell's quarters.
+    let (_, half) = landing_there(&there, "tp-t1", 0.5).unwrap();
+    assert_eq!(half, [1315.0, 315.0, 1420.0, 420.0]);
 }
 
 /// The leak canary (BLOCKING if it fails): a shown point leading to another

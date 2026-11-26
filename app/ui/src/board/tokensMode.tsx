@@ -333,7 +333,7 @@ export function TokensMode(p: Props): JSX.Element {
       const raw = { x: at.x - g.dx, y: at.y - g.dy, width: t.box.width, height: t.box.height };
       const was = dragRef.current;
       const scene = sceneAt(p.scenes, centre(raw)) ?? sceneAt(p.scenes, centre(t.box));
-      const to = dropAt(raw, scene);
+      const to = dropAt(raw, scene, t.t.token.size);
       if (was && was.to.x === to.x && was.to.y === to.y && was.scene?.id === scene?.id) return;
       setDrag({ id: g.token, from: was?.from ?? t.box, to, scene });
     }

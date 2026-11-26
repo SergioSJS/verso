@@ -30,7 +30,9 @@
 //! scene's cell, centred on that point, in the smallest scene holding it —
 //! snapped as that scene snaps a token (a square grid's corner to a cell's
 //! corner; a turned square grid's centre to its cell's centre; on a hex
-//! grid, or with no snapping, centred on the point). A stretched grid's
+//! grid, or with no snapping, centred on the point; a token of ½ or ¼ of
+//! a cell on a square grid to the corner of one of its cell's quarters or
+//! sixteenths, the decision of 2026-11-26). A stretched grid's
 //! box is its cells of `size` wide and of `sizeY` high (A11 of
 //! 2026-11-19). A
 //! scene with no grid at all counts 70 units a cell, as the window does; a
@@ -143,13 +145,54 @@ pub fn cell_of(scene: Option<&Value>, x: f64, y: f64) -> Cell {
     }
 }
 
+/// The smallest and largest size of a token, in cells: a quarter of a
+/// cell (the maintainer's decision of 2026-11-26: a half and a quarter of a
+/// cell beside 1 to 8) and eight.
+pub const MIN_TOKEN_CELLS: f64 = 0.25;
+pub const MAX_TOKEN_CELLS: f64 = 8.0;
+
+/// A token's size in cells as a number reads (the window's `sizeOf`, the
+/// decision of 2026-11-26): one of ¼, ½ and 1 to 8. Under one cell, the
+/// nearest of ¼, ½ and 1 (halfway goes up: under ⅜ a quarter, under ¾ a
+/// half); from one cell, rounded (halves up) and held to 8; nothing, zero
+/// or below, or no number, 1 (as before: an older file reads the same).
+#[must_use]
+pub fn cells_of(n: f64) -> f64 {
+    if !n.is_finite() || n <= 0.0 {
+        1.0
+    } else if n < 0.375 {
+        MIN_TOKEN_CELLS
+    } else if n < 0.75 {
+        0.5
+    } else {
+        n.round().min(MAX_TOKEN_CELLS)
+    }
+}
+
 /// A token's size in cells as its node's `verso.token.size` says (the
-/// window's `tokenOf`): a number rounded and held from 1 to 8, else 1.
+/// window's `tokenOf`): [`cells_of`], else 1.
 #[must_use]
 pub fn token_cells(node: &Value) -> f64 {
     node.pointer("/verso/token/size")
         .and_then(finite)
-        .map_or(1.0, |n| n.round().clamp(1.0, 8.0))
+        .map_or(1.0, cells_of)
+}
+
+/// The cell a token of `cells` cells snaps to inside `cell`: on a square
+/// grid a token under one cell snaps on the cell's parts its side cuts it
+/// in (½: the 4 quarters of a cell, ¼: its 16 spots; the decision of
+/// 2026-11-26), the cell itself otherwise (a hex grid's small token sits
+/// at its hex's centre: no parts of a hex).
+#[must_use]
+pub fn snap_cell(cell: &Cell, cells: f64) -> Cell {
+    if cell.square.is_none() || cells >= 1.0 {
+        return *cell;
+    }
+    Cell {
+        size: cell.size * cells,
+        size_y: cell.size_y * cells,
+        ..*cell
+    }
 }
 
 /// The window's `Math.round`: halves go up, negative ones too.
@@ -184,21 +227,23 @@ fn turned_centre(cell: &Cell, o: [f64; 2], p: [f64; 2]) -> [f64; 2] {
 }
 
 /// A token's box of `cells` cells of `cell` (that many cells of `size`
-/// wide and of `size_y` high), centred on `at`, snapped as the scene snaps
-/// a token (`scene.ts`, `snapBox`: a square grid's corner to the nearest
-/// cell corner; a turned one's centre to its cell's centre, to the
-/// hundredth; else centred).
+/// wide and of `size_y` high; [`cells_of`]), centred on `at`, snapped as
+/// the scene snaps a token (`scene.ts`, `snapBox`: a square grid's corner
+/// to the nearest cell corner; a turned one's centre to its cell's centre,
+/// to the hundredth; else centred) — a token under one cell on its cell's
+/// parts ([`snap_cell`]).
 #[must_use]
 pub fn box_in(cell: &Cell, at: [f64; 2], cells: f64) -> Rect {
-    let n = cells.max(1.0);
+    let n = cells_of(cells);
     let (w, h) = (n * cell.size, n * cell.size_y);
     let (mut x, mut y) = (at[0] - w / 2.0, at[1] - h / 2.0);
+    let step = snap_cell(cell, n);
     if let Some(o) = cell.square {
         if cell.angle == 0.0 {
-            x = o[0] + round_half_up((x - o[0]) / cell.size) * cell.size;
-            y = o[1] + round_half_up((y - o[1]) / cell.size_y) * cell.size_y;
+            x = o[0] + round_half_up((x - o[0]) / step.size) * step.size;
+            y = o[1] + round_half_up((y - o[1]) / step.size_y) * step.size_y;
         } else {
-            let [cx, cy] = turned_centre(cell, o, at);
+            let [cx, cy] = turned_centre(&step, o, at);
             x = hundredth(cx - w / 2.0);
             y = hundredth(cy - h / 2.0);
         }

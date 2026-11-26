@@ -7,7 +7,8 @@
 // doors, the scene's bounds, the pause: `verso_core::board_move`); the
 // window only says where it asks the token to go:
 //
-// - a key press is one cell (Q5b): the arrows or `W A S D` on a square grid,
+// - a key press is one cell (Q5b), a token of ½ or ¼ of a cell too (its
+//   place inside the cell kept, the decision of 2026-11-26): the arrows or `W A S D` on a square grid,
 //   to the neighbour nearest the key's direction on a hex grid, where two
 //   direction keys pressed together name a slanted neighbour (W+D the
 //   north-east, S+D the south-east; Up+Right likewise; ADR 0124, DECIDED
@@ -238,14 +239,15 @@ export class HexChord {
   }
 }
 
-/** Where a token whose box is `box` lands when let go, inside a scene whose
- *  box and grid are given: snapped as the board snaps a token when the grid
- *  snaps, else where it was let go (whole units). */
-export function dropAt(box: Box, scene: { box: Box; grid: Grid | null } | null): { x: number; y: number } {
+/** Where a token of `cells` cells whose box is `box` lands when let go,
+ *  inside a scene whose box and grid are given: snapped as the board snaps
+ *  a token when the grid snaps (one under a cell to its cell's quarters or
+ *  sixteenths, `snapGrid`), else where it was let go (whole units). */
+export function dropAt(box: Box, scene: { box: Box; grid: Grid | null } | null, cells = 1): { x: number; y: number } {
   const round = (n: number): number => Math.round(n * 100) / 100;
   const g = scene?.grid;
   if (!scene || !g || !g.snap) return { x: Math.round(box.x), y: Math.round(box.y) };
-  const to = snapBox(g, { ...box, x: box.x - scene.box.x, y: box.y - scene.box.y });
+  const to = snapBox(g, { ...box, x: box.x - scene.box.x, y: box.y - scene.box.y }, cells);
   return { x: round(to.x + scene.box.x), y: round(to.y + scene.box.y) };
 }
 

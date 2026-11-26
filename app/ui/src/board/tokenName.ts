@@ -27,6 +27,19 @@ export const NAME_SHARE = 0.14;
 export const STRIP_LINE = 1.3;
 export const STRIP_PAD = 0.4;
 
+/** The least size, in cells, of a token that writes its name (the decision
+ *  of 2026-11-26): a token of a quarter of a cell never does — wherever its
+ *  strip would be legible it would cover a third of the token, and nothing
+ *  of a token is drawn outside its square to hold it. Its name stays in its
+ *  HUD and its accessible name. */
+export const NAME_LEAST_CELLS = 0.5;
+
+/** Whether a token of `cells` cells, `side` screen pixels across, writes
+ *  its name inside it. */
+export function namesInside(cells: number, side: number): boolean {
+  return cells >= NAME_LEAST_CELLS && side >= NAME_FROM;
+}
+
 /** The strip a token `side` screen pixels across writes its name on: the
  *  name's size, the strip's height and its padding, in screen pixels;
  *  null where the token is too small to hold one. */

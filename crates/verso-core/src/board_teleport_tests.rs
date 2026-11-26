@@ -231,6 +231,59 @@ fn a_scene_cell_is_its_grid_or_seventy() {
     assert!((token_cells(&json!({ "verso": { "token": {} } })) - 1.0).abs() < f64::EPSILON);
 }
 
+/// A token of ½ or ¼ of a cell (the maintainer's decision of 2026-11-26):
+/// read as the window reads it (`token.ts`, `sizeOf`), never refused nor
+/// rewritten; under one cell the nearest of ¼, ½ and 1, halfway going up.
+#[test]
+fn a_token_under_one_cell_is_a_half_or_a_quarter() {
+    let read = |v: Value| token_cells(&json!({ "verso": { "token": { "size": v } } }));
+    for (given, want) in [
+        (json!(0.5), 0.5),
+        (json!(0.25), 0.25),
+        (json!(0.3), 0.25),
+        (json!(0.01), 0.25),
+        (json!(0.375), 0.5),
+        (json!(0.6), 0.5),
+        (json!(0.75), 1.0),
+        (json!(0.9), 1.0),
+        (json!(1.4), 1.0),
+        (json!(2.5), 3.0),
+        (json!(0), 1.0),
+        (json!(-0.5), 1.0),
+        (json!("0.5"), 1.0),
+    ] {
+        assert!((read(given.clone()) - want).abs() < f64::EPSILON, "{given}");
+    }
+    // Its box: that share of the cell, on the corner of one of the cell's
+    // quarters (½) or sixteenths (¼) nearest; a hex grid's, centred.
+    let sq = Cell {
+        size: 70.0,
+        size_y: 70.0,
+        angle: 0.0,
+        square: Some([0.0, 0.0]),
+    };
+    assert_eq!(box_in(&sq, [100.0, 100.0], 0.5), [70.0, 70.0, 105.0, 105.0]);
+    assert_eq!(
+        box_in(&sq, [120.0, 100.0], 0.5),
+        [105.0, 70.0, 140.0, 105.0]
+    );
+    assert_eq!(box_in(&sq, [80.0, 130.0], 0.25), [70.0, 122.5, 87.5, 140.0]);
+    let hex = Cell {
+        size: 80.0,
+        size_y: 80.0,
+        angle: 0.0,
+        square: None,
+    };
+    assert_eq!(
+        box_in(&hex, [200.0, 200.0], 0.5),
+        [180.0, 180.0, 220.0, 220.0]
+    );
+    // Its cell's parts on a square grid only, and only under one cell.
+    assert_eq!(snap_cell(&sq, 0.25).size, 17.5);
+    assert_eq!(snap_cell(&sq, 2.0), sq);
+    assert_eq!(snap_cell(&hex, 0.5), hex);
+}
+
 /// A stretched or turned grid (`sizeY`, `angle`; A11 of 2026-11-19), read
 /// as the window reads it: a token's box is its cells of `size` wide and of
 /// `sizeY` high; on a square grid not turned its corner goes to a cell's
