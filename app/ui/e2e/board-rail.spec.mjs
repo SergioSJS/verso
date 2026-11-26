@@ -672,10 +672,10 @@ test("@layout the sub-rail: a narrow column flush beside the rail, each tool wor
   await field.press("Enter");
   await expect.poll(async () => (await page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().filter((e) => !e.isDeleted && e.customData?.canvas?.file === "Mundo/Pista.md" && e.customData.canvas.verso?.token).length))).toBe(1);
 
-  // Paredes: four tools; a wall drawn with Desenhar; the count in the tooltip.
+  // Paredes: five tools; a wall drawn with Desenhar; the count in the tooltip.
   await page.getByTestId("board-rail-walls").click();
   // At a table the board is served: ⋯ holds "Start again from the file".
-  expect(await subTools(page)).toEqual(["board-walls-mode-draw", "board-walls-mode-door", "board-walls-mode-select", "board-walls-mode-toggle", "board-walls-more"]);
+  expect(await subTools(page)).toEqual(["board-walls-mode-draw", "board-walls-mode-half", "board-walls-mode-door", "board-walls-mode-select", "board-walls-mode-toggle", "board-walls-more"]);
   await subFits(page, "walls");
   const walls0 = await page.getByTestId("board-walls-text").textContent();
   await page.getByTestId("board-walls-mode-door").click();
@@ -804,7 +804,7 @@ test("the sub-rail's keys: → enters it from the rail, ↑ ↓ rove, ← goes b
   await expect(sub(page).locator('[data-sub-item][tabindex="0"]')).toHaveCount(1);
   await expect(sub(page)).toHaveAttribute("aria-label", "Paredes e portas");
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByTestId("board-walls-mode-door")).toBeFocused();
+  await expect(page.getByTestId("board-walls-mode-half")).toBeFocused();
   await page.keyboard.press("End");
   await expect(page.getByTestId("board-walls-more")).toBeFocused();
   await page.keyboard.press("ArrowDown");

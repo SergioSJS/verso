@@ -23,6 +23,8 @@ import { SubBtn, SubGroup, SubPop, SubRail } from "./subRail";
 export const EDIT_ICO = {
   /** Draw walls: a line of joined points. */
   draw: "M2.5 12.5 6.5 5.5l3.5 5 3.5-7",
+  /** A half wall: the walls' brick wall, its lower two courses (a low wall). */
+  half: "M2.5 7.5h11v5h-11zM2.5 10h11M6.5 7.5V10M10 10v2.5",
   /** A door in its frame, its handle. */
   door: "M4 13.5V2.5h8v11M2.5 13.5h11M10 8h.01",
   /** Select: the pointer. */

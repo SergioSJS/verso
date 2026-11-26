@@ -11,19 +11,21 @@ import type { Blocks } from "./walls";
 export type DoorSeen = "open" | "shut" | "locked" | "secret";
 
 /** What the line under the bar says, by the moment. */
-export type Hint = "draw" | "drawMore" | "door" | "doorMore" | "select" | "picked" | "toggle";
+export type Hint = "draw" | "drawMore" | "half" | "halfMore" | "door" | "doorMore" | "select" | "picked" | "many" | "toggle";
 
 const pt = {
   walls: "Paredes e portas",
   wallsTitle: "Desenha, move e apaga as paredes e portas da cena; abre e fecha portas; marca portas secretas. Só o mestre as vê: nenhum jogador recebe uma parede nem uma porta, secreta ou não",
   group: "Editor de paredes e portas da cena",
-  help: "Setas movem a mira, Shift anda uma célula inteira. Enter ou Espaço age onde a mira está. Em Desenhar, cada Enter põe um ponto e liga ao anterior; Esc termina a linha. Em Selecionar, Enter escolhe a parede mais perto; Alt e setas movem a parede escolhida; E alterna a ponta que as setas movem; Delete apaga; O abre ou fecha a porta; L tranca; S marca secreta. Tab chega aos botões.",
+  help: "1 a 5 escolhem a ferramenta: Desenhar, Meia parede, Porta, Selecionar, Abrir e fechar. Setas movem a mira, Shift anda uma célula inteira. Enter ou Espaço age onde a mira está. Em Desenhar e Meia parede, cada Enter põe um ponto e liga ao anterior; Esc termina a linha. Em Selecionar, Enter escolhe a parede mais perto; Shift e Enter a soma ou tira da escolha; Alt e setas movem a parede escolhida; E alterna a ponta que as setas movem; Delete apaga; Esc solta; O abre ou fecha a porta; L tranca; S marca secreta. Tab chega aos botões.",
   modes: "Ferramenta",
-  modeDraw: "Desenhar paredes",
-  modeDoor: "Pôr porta",
-  modeSelect: "Selecionar e mover",
-  modeToggle: "Abrir e fechar portas",
+  modeDraw: "Desenhar paredes (1)",
+  modeHalf: "Meia parede: bloqueia o movimento, não a visão nem a luz (2)",
+  modeDoor: "Pôr porta (3)",
+  modeSelect: "Selecionar e mover; arraste no vazio para escolher várias (4)",
+  modeToggle: "Abrir e fechar portas (5)",
   modeDrawShort: "Desenhar",
+  modeHalfShort: "Meia parede",
   modeDoorShort: "Porta",
   modeSelectShort: "Selecionar",
   modeToggleShort: "Abrir e fechar",
@@ -32,10 +34,13 @@ const pt = {
     const v = tap ? "Toque" : "Clique";
     if (k === "draw") return `${v} para pôr o primeiro ponto. Esc termina a linha.`;
     if (k === "drawMore") return `${v} no próximo ponto para continuar a linha. Esc termina a linha.`;
+    if (k === "half") return `${v} para pôr o primeiro ponto da meia parede: bloqueia o movimento, não a visão. Esc termina a linha.`;
+    if (k === "halfMore") return `${v} no próximo ponto para continuar a meia parede. Esc termina a linha.`;
     if (k === "door") return `${v} na primeira ponta da porta.`;
     if (k === "doorMore") return `${v} na outra ponta da porta. Esc desiste.`;
-    if (k === "select") return `${v} numa parede ou porta para escolher; arraste uma ponta ou o meio para mover.`;
+    if (k === "select") return tap ? "Toque numa parede ou porta para escolher; arraste no vazio para escolher várias." : "Clique numa parede ou porta para escolher; arraste no vazio para escolher várias, Shift e clique soma ou tira uma.";
     if (k === "picked") return tap ? "Arraste uma ponta ou o meio para mover." : "Arraste uma ponta ou o meio para mover; Alt e setas movem pelo teclado, Delete apaga.";
+    if (k === "many") return tap ? "Arraste no vazio para escolher outras; toque no vazio para soltar." : "Shift e clique soma ou tira uma; Delete apaga todas; Esc solta.";
     return `${v} numa porta para abri-la ou fechá-la.`;
   },
   finish: "Terminar a linha",
@@ -45,7 +50,17 @@ const pt = {
   done: "Concluir",
   selected: "Escolhida",
   kind: "Bloqueia",
-  blocks: { "sight+light": "Visão e luz", sight: "Só visão", light: "Só luz", move: "Só movimento" } satisfies Record<Blocks, string>,
+  blocks: { "sight+light": "Visão e luz", sight: "Só visão", light: "Só luz", move: "Só movimento (meia parede)" } satisfies Record<Blocks, string>,
+  /** Several picked (Selecionar's box, Shift and a click). */
+  pickedMany: (n: number) => `${n} escolhidas`,
+  mixed: "Misto",
+  manyKindTitle: (walls: number) => (walls === 1 ? "Muda a parede escolhida" : `Muda as ${walls} paredes escolhidas`),
+  manyDoors: (doors: number) => (doors === 1 ? "A porta não muda: bloqueia pelo seu estado." : `As ${doors} portas não mudam: cada uma bloqueia pelo seu estado.`),
+  onlyDoors: "Só portas: escolha uma de cada vez para abri-la, trancá-la ou escondê-la.",
+  removeMany: (n: number) => `Apagar as ${n} escolhidas`,
+  changedMany: (n: number) => (n === 1 ? "1 parede alterada." : `${n} paredes alteradas.`),
+  removedMany: (n: number) => `${n} apagadas.`,
+  released: "Escolha solta.",
   toDoor: "Virar porta",
   toWall: "Virar parede",
   open: "Aberta",
@@ -66,6 +81,7 @@ const pt = {
   unitsLong: (n: string) => `${n} unidades`,
   placed: (n: number) => `Ponto ${n} posto.`,
   addedWall: "Parede acrescentada.",
+  addedHalf: "Meia parede acrescentada.",
   addedDoor: "Porta posta.",
   removed: "Apagada.",
   moved: "Movida.",
@@ -104,13 +120,15 @@ const en: typeof pt = {
   walls: "Walls and doors",
   wallsTitle: "Draws, moves and deletes the scene's walls and doors; opens and shuts doors; marks secret doors. Only the game master sees them: no player is sent a wall or a door, secret or not",
   group: "The scene's wall and door editor",
-  help: "Arrows move the crosshair, Shift goes a whole cell. Enter or Space acts where the crosshair is. In Draw, each Enter places a point and joins it to the last; Esc ends the line. In Select, Enter picks the nearest wall; Alt and arrows move the picked wall; E switches the end the arrows move; Delete removes; O opens or shuts the door; L locks; S marks it secret. Tab reaches the buttons.",
+  help: "1 to 5 choose the tool: Draw, Half wall, Door, Select, Open and shut. Arrows move the crosshair, Shift goes a whole cell. Enter or Space acts where the crosshair is. In Draw and Half wall, each Enter places a point and joins it to the last; Esc ends the line. In Select, Enter picks the nearest wall; Shift and Enter add it to or take it from the selection; Alt and arrows move the picked wall; E switches the end the arrows move; Delete removes; Esc lets go; O opens or shuts the door; L locks; S marks it secret. Tab reaches the buttons.",
   modes: "Tool",
-  modeDraw: "Draw walls",
-  modeDoor: "Place a door",
-  modeSelect: "Select and move",
-  modeToggle: "Open and shut doors",
+  modeDraw: "Draw walls (1)",
+  modeHalf: "Half wall: blocks movement, not sight or light (2)",
+  modeDoor: "Place a door (3)",
+  modeSelect: "Select and move; drag over empty ground to pick several (4)",
+  modeToggle: "Open and shut doors (5)",
   modeDrawShort: "Draw",
+  modeHalfShort: "Half wall",
   modeDoorShort: "Door",
   modeSelectShort: "Select",
   modeToggleShort: "Open and shut",
@@ -118,10 +136,13 @@ const en: typeof pt = {
     const v = tap ? "Tap" : "Click";
     if (k === "draw") return `${v} to place the first point. Esc ends the line.`;
     if (k === "drawMore") return `${v} the next point to continue the line. Esc ends the line.`;
+    if (k === "half") return `${v} to place the half wall's first point: it blocks movement, not sight. Esc ends the line.`;
+    if (k === "halfMore") return `${v} the next point to continue the half wall. Esc ends the line.`;
     if (k === "door") return `${v} the door's first end.`;
     if (k === "doorMore") return `${v} the door's other end. Esc gives it up.`;
-    if (k === "select") return `${v} a wall or a door to pick it; drag an end or the middle to move it.`;
+    if (k === "select") return tap ? "Tap a wall or a door to pick it; drag over empty ground to pick several." : "Click a wall or a door to pick it; drag over empty ground to pick several, Shift and a click adds or takes one.";
     if (k === "picked") return tap ? "Drag an end or the middle to move it." : "Drag an end or the middle to move it; Alt and the arrows move it by keyboard, Delete removes it.";
+    if (k === "many") return tap ? "Drag over empty ground to pick others; tap empty ground to let go." : "Shift and a click adds or takes one; Delete removes them all; Esc lets go.";
     return `${v} a door to open or shut it.`;
   },
   finish: "End the line",
@@ -131,7 +152,16 @@ const en: typeof pt = {
   done: "Done",
   selected: "Picked",
   kind: "Blocks",
-  blocks: { "sight+light": "Sight and light", sight: "Sight only", light: "Light only", move: "Movement only" },
+  blocks: { "sight+light": "Sight and light", sight: "Sight only", light: "Light only", move: "Movement only (half wall)" },
+  pickedMany: (n) => `${n} selected`,
+  mixed: "Mixed",
+  manyKindTitle: (walls) => (walls === 1 ? "Changes the picked wall" : `Changes the ${walls} picked walls`),
+  manyDoors: (doors) => (doors === 1 ? "The door does not change: it blocks by its state." : `The ${doors} doors do not change: each blocks by its state.`),
+  onlyDoors: "Doors only: pick one at a time to open, lock or hide it.",
+  removeMany: (n) => `Delete the ${n} selected`,
+  changedMany: (n) => (n === 1 ? "1 wall changed." : `${n} walls changed.`),
+  removedMany: (n) => `${n} deleted.`,
+  released: "Selection let go.",
   toDoor: "Make it a door",
   toWall: "Make it a wall",
   open: "Open",
@@ -152,6 +182,7 @@ const en: typeof pt = {
   unitsLong: (n) => `${n} units`,
   placed: (n) => `Point ${n} placed.`,
   addedWall: "Wall added.",
+  addedHalf: "Half wall added.",
   addedDoor: "Door placed.",
   removed: "Deleted.",
   moved: "Moved.",

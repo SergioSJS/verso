@@ -7,16 +7,30 @@
 // frame. Never drawn for anyone else: a player's window is never sent the
 // key. A wall is a dark line with a light edge (seen over any map); a door
 // is drawn thick, orange when shut, a dashed green when open, a dashed
-// violet with a mark when secret, and a bar across when locked; a wall that
-// does not block sight is dotted. The picked one is blue with handles on
-// its ends; the keyboard's crosshair is a plus.
+// violet with a mark when secret, and a bar across when locked. A wall's
+// kind is told by its line's pattern (`DASH`), never by colour alone: solid
+// for sight and light, long dashes for a half wall (movement only), dots
+// for sight only, a dash and a dot for light only — on an unbroken light
+// edge, in screen pixels, so it reads over a dark or a light map at any
+// zoom. The picked ones are blue (the one picked alone with handles on its
+// ends), still in their pattern; the box dragged to pick many is a dashed
+// blue frame; the keyboard's crosshair is a plus.
 
 import type { Box, Pt } from "./scene";
 import type { ViewNow } from "./sceneDraw";
-import type { Wall } from "./walls";
+import type { Blocks, Line, Wall } from "./walls";
 
 export type WallsDrawn = { box: Box; list: readonly Wall[] };
-export type EditorLook = { scene: string | null; picked: string | null; end: 0 | 1 | null; cursor: Pt | null; preview: readonly Pt[]; ghost: Wall | null };
+/** What the editor shows of itself: the one picked, the several picked
+ *  (`many`, of the scene `scene`), the box being dragged to pick them
+ *  (`band`, relative to the scene), the line being drawn, the crosshair. */
+export type EditorLook = { scene: string | null; picked: string | null; end: 0 | 1 | null; cursor: Pt | null; preview: readonly Pt[]; ghost: Wall | null; many: ReadonlySet<string>; band: Line | null };
+
+export const NO_LOOK: EditorLook = { scene: null, picked: null, end: null, cursor: null, preview: [], ghost: null, many: new Set(), band: null };
+
+/** A wall's line by its kind, in screen pixels (a dash and its gap, …):
+ *  the editor's and the game master's view outside it alike. */
+export const DASH: Readonly<Record<Blocks, readonly number[]>> = { "sight+light": [], move: [10, 8], sight: [0.1, 8], light: [9, 7, 0.1, 7] };
 
 const DARK = "rgba(25,20,20,0.95)";
 const EDGE = "rgba(255,255,255,0.85)";
@@ -43,20 +57,20 @@ export function drawWalls(ctx: CanvasRenderingContext2D, scenes: readonly (Walls
   };
   ctx.save();
   ctx.lineCap = "round";
-  const one = (box: Box, w: Wall, picked: boolean): void => {
+  const one = (box: Box, w: Wall, picked: boolean, ends = true): void => {
     const [x1, y1, x2, y2] = [box.x + w.line[0], box.y + w.line[1], box.x + w.line[2], box.y + w.line[3]];
     if (Math.max(x1, x2) < vx0 || Math.min(x1, x2) > vx1 || Math.max(y1, y2) < vy0 || Math.min(y1, y2) > vy1) return;
     const d = w.door;
     if (picked) {
       line(x1, y1, x2, y2, "rgba(255,255,255,0.95)", 9);
-      line(x1, y1, x2, y2, "#1d4ed8", 5);
+      line(x1, y1, x2, y2, "#1d4ed8", 5, d ? [] : [...DASH[w.blocks]]);
     } else if (d) {
       const ink = d.secret ? "#7c3aed" : d.open ? "#15803d" : "#c2410c";
       line(x1, y1, x2, y2, EDGE, 8);
       line(x1, y1, x2, y2, ink, 5, d.open || d.secret ? [7, 4] : []);
     } else {
       line(x1, y1, x2, y2, EDGE, 6);
-      line(x1, y1, x2, y2, w.blocks === "move" ? "#2563eb" : DARK, 3, w.blocks === "sight+light" ? [] : [2, 4]);
+      line(x1, y1, x2, y2, DARK, w.blocks === "sight" ? 4 : 3, [...DASH[w.blocks]]);
     }
     if (d && (d.locked || d.secret)) {
       // A bar across for a lock, a ring for a secret: told by shape, not by colour alone.
@@ -72,7 +86,7 @@ export function drawWalls(ctx: CanvasRenderingContext2D, scenes: readonly (Walls
       ctx.fill();
       ctx.stroke();
     }
-    if (picked) {
+    if (picked && ends) {
       for (const [ex, ey] of [[x1, y1], [x2, y2]] as const) {
         ctx.setLineDash([]);
         ctx.beginPath();
@@ -85,12 +99,33 @@ export function drawWalls(ctx: CanvasRenderingContext2D, scenes: readonly (Walls
       }
     }
   };
-  for (const s of scenes) for (const w of s.list) if (w.id !== look.picked || look.scene !== s.id) one(s.box, w, false);
+  const many = look.many;
+  for (const s of scenes) {
+    const home = look.scene === s.id;
+    for (const w of s.list) if (!home || (w.id !== look.picked && !many.has(w.id))) one(s.box, w, false);
+  }
+  for (const s of scenes) if (look.scene === s.id && many.size > 0) for (const w of s.list) if (many.has(w.id)) one(s.box, w, true, false);
   for (const s of scenes) {
     const w = s.list.find((x) => x.id === look.picked);
     if (w && look.scene === s.id) one(s.box, look.ghost?.id === w.id ? look.ghost : w, true);
   }
   const home = scenes.find((s) => s.id === look.scene);
+  if (home && look.band) {
+    // The box being dragged: a dashed blue frame on a light edge, a faint fill.
+    const [a, b, c, e] = look.band;
+    const bx = X(home.box.x + Math.min(a, c));
+    const by = Y(home.box.y + Math.min(b, e));
+    const bw = Math.abs(c - a) * z * dpr;
+    const bh = Math.abs(e - b) * z * dpr;
+    ctx.fillStyle = "rgba(29,78,216,0.08)";
+    ctx.fillRect(bx, by, bw, bh);
+    for (const [color, w, dash] of [[EDGE, 3, []], ["#1d4ed8", 1.5, [6, 4]]] as const) {
+      ctx.setLineDash(dash.map((x) => x * px));
+      ctx.lineWidth = w * px;
+      ctx.strokeStyle = color;
+      ctx.strokeRect(bx, by, bw, bh);
+    }
+  }
   if (home) {
     const abs = (p: Pt): Pt => [home.box.x + p[0], home.box.y + p[1]];
     if (look.preview.length > 0) {
@@ -129,9 +164,9 @@ const SHADE = "rgba(0,0,0,0.5)";
 
 /** The walls and doors as the game master sees them outside the editor
  *  (ADR 0121 item 7): thin lines, a wall cyan, a door thicker in its
- *  state's colour; dotted where a wall lets sight through, dashed where it
- *  only stops movement; each line on a thin dark edge so it reads over a
- *  light map too. Drawn only in the game master's window (a player is
+ *  state's colour; a wall's kind in the editor's patterns (`DASH`: long
+ *  dashes for a half wall, dots for sight only, a dash and a dot for light
+ *  only); each line on a thin dark edge so it reads over a light map too. Drawn only in the game master's window (a player is
  *  never sent a wall). */
 export function drawWallsSeen(ctx: CanvasRenderingContext2D, scenes: readonly WallsDrawn[], v: ViewNow, dpr: number): void {
   const z = v.zoom;
@@ -152,7 +187,7 @@ export function drawWallsSeen(ctx: CanvasRenderingContext2D, scenes: readonly Wa
       const d = w.door;
       const core = d ? 4 : 2;
       const ink = d ? DOOR_SEEN[d.secret && !d.open ? "secret" : d.open ? "open" : d.locked ? "locked" : "shut"] : WALL_SEEN;
-      const dash = d ? (d.open ? [6, 4] : []) : w.blocks === "sight+light" ? [] : w.blocks === "move" ? [8, 5] : [2, 4];
+      const dash = d ? (d.open ? [6, 4] : []) : DASH[w.blocks];
       for (const [color, width] of [[SHADE, core + 2], [ink, core]] as const) {
         ctx.beginPath();
         ctx.setLineDash(dash.map((x) => x * px));

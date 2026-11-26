@@ -20,7 +20,7 @@ await esbuild.build({
 });
 const w = await import("./.bundles/walls/walls.mjs");
 const { wallStrings } = await import("./.bundles/walls/wallsStrings.mjs");
-const { drawWalls } = await import("./.bundles/walls/wallsDraw.mjs");
+const { drawWalls, drawWallsSeen, DASH, NO_LOOK } = await import("./.bundles/walls/wallsDraw.mjs");
 const sc = await import("./.bundles/walls/scene.mjs");
 
 const FILE = {
@@ -232,12 +232,56 @@ describe("The words and the drawing", () => {
     // The bar's plain count (walls and doors apart) and its line, by the moment and the pointer.
     assert.equal(pt.count(1, 2), "1 parede, 2 portas");
     assert.equal(en.count(0, 1), "0 walls, 1 door");
-    for (const k of ["draw", "drawMore", "door", "doorMore", "select", "picked", "toggle"]) {
+    for (const k of ["draw", "drawMore", "half", "halfMore", "door", "doorMore", "select", "picked", "many", "toggle"]) {
       assert.ok(pt.hint(k, true).length > 0 && en.hint(k, false).length > 0, k);
     }
     assert.match(pt.hint("draw", false), /^Clique para pôr o primeiro ponto\. Esc termina a linha\.$/);
     assert.match(en.hint("draw", true), /^Tap /);
     assert.equal(w.describe(w.wallsOf(FILE).list[3], { wall: "wall", door: "door", open: "open", shut: "shut", locked: "locked", secret: "secret", blocks: en.blocks }, (n) => `${n / 50} cells`), "door, shut, locked, 2 cells", "no coordinates: the kind, the state and the length");
+  });
+
+  test("a half wall's words: the tool says it blocks movement, not sight or light; several picked are counted", () => {
+    const pt = wallStrings("pt-BR");
+    const en = wallStrings("en");
+    assert.equal(pt.modeHalfShort, "Meia parede");
+    assert.equal(en.modeHalfShort, "Half wall");
+    assert.match(pt.modeHalf, /bloqueia o movimento, não a visão nem a luz/);
+    assert.match(en.modeHalf, /blocks movement, not sight or light/);
+    assert.equal(pt.pickedMany(12), "12 escolhidas");
+    assert.equal(en.pickedMany(12), "12 selected");
+    assert.match(pt.blocks.move, /meia parede/);
+  });
+
+  test("each kind of wall has its own line, drawn the same in the editor and outside it", () => {
+    const kinds = ["sight+light", "sight", "light", "move"];
+    const seen = new Set(kinds.map((k) => JSON.stringify(DASH[k])));
+    assert.equal(seen.size, 4, "four patterns, one per kind");
+    assert.deepEqual(DASH["sight+light"], [], "a full wall is solid");
+    const dashes = (draw) => {
+      const out = [];
+      let cur = [];
+      const ctx = new Proxy({ canvas: { dataset: {} } }, { get: (t, k) => (k in t ? t[k] : k === "setLineDash" ? (d) => (cur = d) : k === "stroke" ? () => out.push(JSON.stringify(cur)) : () => undefined), set: () => true });
+      draw(ctx);
+      return out;
+    };
+    const v = { scrollX: 0, scrollY: 0, zoom: 1, width: 1000, height: 800 };
+    for (const k of kinds) {
+      const list = [{ id: "x", line: [10, 10, 200, 10], blocks: k, door: null }];
+      const ed = dashes((ctx) => drawWalls(ctx, [{ id: "s", box: { x: 0, y: 0, width: 1000, height: 1000 }, list }], NO_LOOK, v, 1));
+      assert.ok(ed.includes(JSON.stringify(DASH[k])), `the editor draws ${k} in its pattern`);
+      const out = dashes((ctx) => drawWallsSeen(ctx, [{ box: { x: 0, y: 0, width: 1000, height: 1000 }, list }], v, 1));
+      assert.ok(out.includes(JSON.stringify(DASH[k])), `outside the editor ${k} in its pattern`);
+    }
+  });
+
+  test("the box drawn to pick several and the several picked are drawn", () => {
+    let rects = 0;
+    let strokes = 0;
+    const ctx = new Proxy({ canvas: { dataset: {} } }, { get: (t, k) => (k in t ? t[k] : k === "strokeRect" ? () => rects++ : k === "stroke" ? () => strokes++ : () => undefined), set: () => true });
+    const scenes = [{ id: "s", box: { x: 0, y: 0, width: 1000, height: 1000 }, list: w.wallsOf(FILE).list }];
+    drawWalls(ctx, scenes, { ...NO_LOOK, scene: "s", many: new Set(["a", "b"]), band: [0, -10, 250, 10] }, { scrollX: 0, scrollY: 0, zoom: 1, width: 1000, height: 800 }, 1);
+    assert.equal(rects, 2, "the box: its light edge and its dashed blue line");
+    assert.ok(strokes >= scenes[0].list.length * 2);
   });
 
   test("it draws only what is in view, and says how long it took", () => {
@@ -252,5 +296,32 @@ describe("The words and the drawing", () => {
     strokes = 0;
     drawWalls(ctx, scenes, look, { scrollX: -5000, scrollY: -5000, zoom: 1, width: 1000, height: 800 }, 1);
     assert.equal(strokes, 0, "walls out of view are not drawn");
+  });
+});
+
+describe("Several picked (Selecionar's box, Shift and a click)", () => {
+  const box = (x0, y0, x1, y1) => [x0, y0, x1, y1];
+  test("a box picks every segment it touches: an end inside, or the line across it", () => {
+    assert.equal(w.lineTouches([0, 0, 10, 0], box(5, -5, 20, 5)), true, "an end inside");
+    assert.equal(w.lineTouches([-50, 0, 50, 0], box(-5, -5, 5, 5)), true, "across, both ends outside");
+    assert.equal(w.lineTouches([-50, -50, 50, 50], box(-5, -5, 5, 5)), true, "a diagonal through it");
+    assert.equal(w.lineTouches([-3, 0, 3, -20], box(0, 0, 10, 10)), false, "its own box over the box's corner, the line beside it");
+    assert.equal(w.lineTouches([0, 20, 10, 20], box(0, 0, 10, 10)), false, "below it");
+    assert.equal(w.lineTouches([0, 10, 10, 10], box(10, 10, 0, 0)), true, "on its side, the box drawn from any corner");
+    const list = w.wallsOf(FILE).list;
+    assert.deepEqual(w.wallsIn(list, box(50, -5, 250, 5)).map((x) => x.id), ["a", "b", "d"]);
+    assert.deepEqual(w.wallsIn(list, box(0, 10, 500, 20)), []);
+  });
+
+  test("one kind for all the walls of a set, the doors keeping theirs; deleted together", () => {
+    const ws = w.wallsOf(FILE);
+    const ids = new Set(["a", "b", "d"]);
+    assert.equal(w.kindOf(ws.list.filter((x) => ids.has(x.id))), "mixed");
+    const next = w.blocksMany(ws, ids, "move");
+    assert.deepEqual(next.list.filter((x) => ids.has(x.id)).map((x) => [x.id, x.blocks, x.door !== null]), [["a", "move", false], ["b", "move", false], ["d", "sight+light", true]]);
+    assert.equal(w.kindOf(next.list.filter((x) => ids.has(x.id))), "move", "the door does not count");
+    assert.equal(w.kindOf(ws.list.filter((x) => x.door)), null, "doors only: no kind to set");
+    assert.deepEqual(w.removeMany(ws, ids).list.map((x) => x.id), ["l", "s"]);
+    assert.deepEqual(next.foreign, ws.foreign, "what this build cannot read is kept");
   });
 });
