@@ -18,6 +18,7 @@ import { placeFile } from "../placeFile";
 import { uvttBoard } from "./board";
 import { freshIds, importTag } from "../board/freshIds";
 import type { Uvtt } from "./read";
+import type { Scale } from "../watabou/scenes";
 
 type Res<T> = { status: "ok"; data: T } | { status: "error"; error: ContractError };
 
@@ -46,8 +47,9 @@ export function folderName(fileName: string, fallback: string, parent = "", take
 }
 
 /** Import `u` into a new folder `name` inside `parent` (`""`: the root).
- *  `hide`: make the folder hidden from the table's players first. */
-export async function importUvtt(u: Uvtt, parent: string, name: string, taken: Set<string>, hide: boolean, ops: Ops, lang: string): Promise<Made> {
+ *  `hide`: make the folder hidden from the table's players first. `scale`:
+ *  what a square is worth (the dialog's *Cada quadrado vale*). */
+export async function importUvtt(u: Uvtt, parent: string, name: string, taken: Set<string>, hide: boolean, ops: Ops, lang: string, scale?: Scale): Promise<Made> {
   const folder = `${parent ? `${parent}/` : ""}${name}`;
   if (taken.has(folder.toLowerCase())) return { exists: true };
   const made = await ops.createFolder(folder);
@@ -65,7 +67,7 @@ export async function importUvtt(u: Uvtt, parent: string, name: string, taken: S
   if ("failed" in placed) return { failed: placed.failed };
   const hash = await ops.hash(u.image);
   // Ids of its own: never the same as another import's (2026-11-19).
-  const doc = freshIds(uvttBoard(u, name, placed.made, hash, lang), importTag());
+  const doc = freshIds(uvttBoard(u, name, placed.made, hash, lang, scale), importTag());
   const text = await ops.boardText(JSON.stringify(doc));
   if (text.status !== "ok") return { failed: text.error };
   const board = await ops.createFile(`${dir}/${name}.canvas`, ops.encode(text.data));

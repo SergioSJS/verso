@@ -192,6 +192,21 @@ describe("The board", () => {
     assert.deepEqual(ls.map((l) => [l.id, l.x, l.y, l.bright, l.dim, l.color]), [["uv-l1", 200, 200, 15, 30, "#ffffff"]]);
   });
 
+  test("the square's worth the import asked (2026-11-26): at 3 m the grid says 3 m and a range of 6 is 18 m dim, 9 m bright", () => {
+    const sc = b.uvttBoard(u, "Cripta", "Cripta/Cripta.png", null, "pt-BR", { distance: 3, unit: "m" }).nodes[0].verso.scene;
+    assert.deepEqual([sc.grid.distance, sc.grid.unit], [3, "m"]);
+    assert.deepEqual([sc.lights[0].dim, sc.lights[0].bright], [18, 9]);
+    // As the window reads the scene: its ruler says 3 m a cell.
+    const read = scene.sceneOf({ type: "group", verso: { scene: sc } }, "pt-BR");
+    assert.equal(scene.perCell(read.grid, "pt-BR"), "3 m");
+    // Feet in a Portuguese window, any number: the grid and the lights in them.
+    const ft = b.uvttBoard(u, "", "x.png", null, "pt-BR", { distance: 10, unit: "ft" }).nodes[0].verso.scene;
+    assert.deepEqual([ft.grid.distance, ft.grid.unit, ft.lights[0].dim, ft.lights[0].bright], [10, "ft", 60, 30]);
+    // Unsaid: the language's usual.
+    assert.deepEqual(b.uvttScale("pt-BR"), { distance: 1.5, unit: "m" });
+    assert.deepEqual(b.uvttScale("en"), { distance: 5, unit: "ft" });
+  });
+
   test("a light's colour as the exporters write it; one with no place or range is left out and counted", () => {
     assert.equal(r.colourOf("ffeccd8b"), "#eccd8b");
     assert.equal(r.colourOf("#A1B2C3"), "#a1b2c3");
@@ -231,6 +246,15 @@ describe("The import's order: the folder is hidden BEFORE the picture is written
     };
     return o;
   }
+
+  test("the import writes the board at the scale it is given (Cada quadrado vale, 2026-11-26)", async () => {
+    let json = "";
+    const o = ops({ boardText: (j) => ((json = j), ok(j)) });
+    const made = await imp.importUvtt(u, "", "Cripta", new Set(), false, o, "pt-BR", { distance: 3, unit: "m" });
+    assert.ok("board" in made);
+    const sc = JSON.parse(json).nodes.find((n) => n.type === "group").verso.scene;
+    assert.deepEqual([sc.grid.distance, sc.grid.unit, sc.lights[0].dim, sc.lights[0].bright], [3, "m", 18, 9]);
+  });
 
   test("at a table: folder, hide, picture, board — in that order", async () => {
     const o = ops();

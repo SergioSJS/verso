@@ -126,6 +126,15 @@ async function grade(page) {
   await page.getByTestId("board-scene-bar-settings").click();
 }
 
+/** Alinhar's tools, unfolded: a grid that already lies on its map opens
+ *  them folded (2026-11-26); `folded` says which it expects first. */
+async function unfold(page, folded) {
+  const fold = page.getByTestId("board-grid-tools");
+  await expect(fold).toHaveAttribute("aria-expanded", folded ? "false" : "true");
+  if (folded) await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+}
+
 const DEFAULT = { type: "square", size: 50, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", snap: true, shown: true, color: "auto", opacity: 0.35, width: 1 };
 
 // The real-app retest of 2026-11-22, N3: in the Mac app the whole mode rail
@@ -157,6 +166,8 @@ test.describe("the grid aligner over the map @layout", () => {
     const strip = page.getByTestId("board-grid-strip");
     await expect(strip).toBeVisible();
     await expect(page.getByTestId("board-scene-dialog")).toHaveCount(0);
+    // The grid lies on its map as it was aligned (its anchor): Alinhar folded.
+    await unfold(page, true);
     // The picture's analysis, asked (a phone runs it only when asked).
     await page.getByTestId("board-grid-detect").click();
     await expect(page.getByTestId("board-grid-said")).toContainText(/imagem|picture/, { timeout: 15000 });
@@ -217,6 +228,7 @@ test.describe("the grid aligner over the map @layout", () => {
 
     // Again, and Pronto: one write.
     await grade(page);
+    await unfold(page, true);
     await page.getByTestId("board-grid-detect").click();
     await expect.poll(async () => Number(await cell.inputValue()), { timeout: 15000 }).toBeCloseTo(70, 0);
     await page.getByTestId("board-grid-done").click();
@@ -321,23 +333,112 @@ test.describe("the grid aligner over the map @layout", () => {
     expect((await nodeNow(app, "nota")).x).toBe(NOTE.x);
   });
 
+  // The redesign of 2026-11-26 ("essa tela tá ruim demais"): a map whose
+  // grid came with it (Watabou, Universal VTT: the grid and its anchor
+  // written together) needs only its scale. Alinhar opens folded to one
+  // line that says the grid; a drag on the map then moves the view, never
+  // the grid; Escala writes what a cell is worth, the same value Mais da
+  // cena… shows. On a phone the sheet never covers the map's middle, at 390
+  // and at 320 wide, in light and in dark.
+  test("a grid that came with its map opens on its scale: Alinhar folded, a drag moves the view not the grid, Escala writes the scene's distance and unit", async ({ app, page }, info) => {
+    const grid = { ...DEFAULT, size: CELL, origin: [LX, LY] };
+    await openBoard(app, page, { version: 1, grid, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
+    await grade(page);
+    const strip = page.getByTestId("board-grid-strip");
+    await expect(strip).toBeVisible();
+    const fold = page.getByTestId("board-grid-tools");
+    await expect(fold).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("board-grid-summary")).toContainText(/Quadrada, célula de 70 px, giro 0°|Square, cell of 70 px, turned 0°/);
+    await expect(page.getByTestId("board-grid-detect")).toHaveCount(0);
+    await expect(page.getByTestId("board-grid-handle-move")).toHaveCount(0);
+    // No unexplained numbers: what the strip says is in words.
+    await expect(strip).not.toContainText(/\d+\/\d+/);
+    // A drag on the map (off the strip) moves the view; the grid stays.
+    const v0 = await app.view();
+    const sb = await strip.boundingBox();
+    const from = (await app.isPhone()) ? { x: v0.left + v0.width / 2, y: sb.y - 80 } : { x: v0.left + v0.width / 2, y: sb.y + sb.height + 120 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 60, from.y + 30, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await app.view()).scrollX).not.toBe(v0.scrollX);
+    // Escala: 3 m a cell, typed.
+    const distance = page.getByTestId("board-grid-distance");
+    await expect(distance).toHaveValue("1.5");
+    await distance.fill("3");
+    await expect(page.getByTestId("board-grid-unit")).toHaveValue("m");
+    await page.getByTestId("board-grid-diagonals").selectOption("euclid");
+    const shots = async (tag) => {
+      if (!OUT) return;
+      mkdirSync(OUT, { recursive: true });
+      await page.screenshot({ path: `${OUT}/${info.project.name}-${tag}.png` });
+    };
+    await shots("folded-light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await shots("folded-dark");
+    await unfold(page, true);
+    await shots("open-dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await shots("open-light");
+    if (await app.isPhone()) {
+      // At 320 wide: nothing past the window's edge, the map's middle above the sheet.
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.waitForTimeout(400);
+        const b = await strip.boundingBox();
+        expect(b.x).toBeGreaterThanOrEqual(-0.5);
+        expect(b.x + b.width).toBeLessThanOrEqual(width + 0.5);
+        expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        const v = await app.view();
+        expect(b.height).toBeLessThanOrEqual(v.height * 0.34 + 2);
+        for (const id of ["board-grid-done", "board-grid-cancel", "board-grid-more", "board-grid-tools"]) {
+          const t = await page.getByTestId(id).boundingBox();
+          expect(t.x + t.width, `${id} inside ${width}`).toBeLessThanOrEqual(width + 0.5);
+          expect(Math.min(t.width, t.height), `${id} a 44 px target at ${width}`).toBeGreaterThanOrEqual(43.5);
+          // The foot stays in the sheet's view.
+          expect(t.y + t.height).toBeLessThanOrEqual(b.y + b.height + 0.5);
+        }
+        await shots(`open-${width}`);
+      }
+    }
+    // Pronto: one write with the scale; the grid where it was.
+    await page.getByTestId("board-grid-done").click();
+    await expect(strip).toBeHidden();
+    await expect.poll(async () => (await sceneNow(app)).grid.distance, { timeout: 8000 }).toBe(3);
+    const g = (await sceneNow(app)).grid;
+    expect(g).toMatchObject({ unit: "m", diagonals: "euclid", size: CELL, origin: [LX, LY] });
+    // The same value in Mais da cena…: one store.
+    await grade(page);
+    await page.getByTestId("board-grid-more").click();
+    const dialog = page.getByTestId("board-scene-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel(/Cada célula vale|Each cell is/)).toHaveValue("3");
+  });
+
   test("the strip on every size: under the scene's bar, or a phone's sheet of at most a third that never covers the map's middle; 44 px targets; the same order", async ({ app, page }, info) => {
     await openBoard(app, page, { version: 1, grid: DEFAULT, map: "mapa", anchor: { size: [W, H], box: [0, 0, W, H] } });
     await grade(page);
     const strip = page.getByTestId("board-grid-strip");
     await expect(strip).toBeVisible();
+    await unfold(page, true);
     await page.waitForTimeout(500);
     const vp = page.viewportSize();
     const box = await strip.boundingBox();
     // Never wider than the window: no sideways scroll.
     expect(box.x).toBeGreaterThanOrEqual(-0.5);
     expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 0.5);
-    const order = await strip.locator("[data-testid]").evaluateAll((els) => els.map((e) => e.dataset.testid).filter((t) => /^board-grid-(type|cell$|smaller|bigger|linked|angle|left|right|detect|measure$|corners|look$|width|color|opacity|more|cancel|done)/.test(t)));
+    const order = await strip.locator("[data-testid]").evaluateAll((els) => els.map((e) => e.dataset.testid).filter((t) => /^board-grid-(tools|type|cell$|smaller|bigger|linked|angle|left|right|detect|measure$|corners|distance|unit|diagonals|look$|width|color|opacity|more|cancel|done)/.test(t)));
+    // Alinhar, Escala, Aparência; then the foot.
     expect(order).toEqual([
-      "board-grid-type-square", "board-grid-type-hex-pointy", "board-grid-type-hex-flat", "board-grid-type-none",
+      "board-grid-tools", "board-grid-type-square", "board-grid-type-hex-pointy", "board-grid-type-hex-flat", "board-grid-type-none",
       "board-grid-smaller", "board-grid-cell", "board-grid-bigger", "board-grid-linked", "board-grid-angle", "board-grid-left", "board-grid-right",
-      "board-grid-detect", "board-grid-measure", "board-grid-corners", "board-grid-look", "board-grid-width-1", "board-grid-width-2", "board-grid-width-3", "board-grid-color", "board-grid-opacity", "board-grid-more", "board-grid-cancel", "board-grid-done",
+      "board-grid-detect", "board-grid-measure", "board-grid-corners",
+      "board-grid-distance", "board-grid-unit", "board-grid-diagonals",
+      "board-grid-width-1", "board-grid-width-2", "board-grid-width-3", "board-grid-color", "board-grid-opacity", "board-grid-look",
+      "board-grid-more", "board-grid-cancel", "board-grid-done",
     ]);
+    // Each group has its title in view.
+    for (const [sec, title] of [["align", /Alinhar|Align/], ["scale", /Escala|Scale/], ["look", /Aparência|Look/]]) await expect(page.getByTestId(`board-grid-sec-${sec}`).locator("h3")).toHaveText(title);
     const phone = await app.isPhone();
     if (phone) {
       // A bottom sheet of at most a third of the height.
@@ -348,7 +449,8 @@ test.describe("the grid aligner over the map @layout", () => {
       const mid = await app.toPage(W / 2, H / 2);
       expect(mid.y).toBeLessThan(box.y);
       // 44 px targets.
-      for (const id of ["board-grid-done", "board-grid-detect", "board-grid-smaller", "board-grid-handle-move"]) {
+      for (const id of ["board-grid-done", "board-grid-detect", "board-grid-smaller", "board-grid-handle-move", "board-grid-tools", "board-grid-distance", "board-grid-unit", "board-grid-width-1", "board-grid-opacity"]) {
+        await page.getByTestId(id).scrollIntoViewIfNeeded();
         const b = await page.getByTestId(id).boundingBox();
         expect(Math.min(b.width, b.height), `${id} a 44 px target`).toBeGreaterThanOrEqual(43.5);
       }

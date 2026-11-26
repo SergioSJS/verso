@@ -12,12 +12,16 @@
 import { type Affine } from "./picture";
 import { type Box, alignFromCells, aligned, defaultGrid, type Grid, sceneData } from "../board/scene";
 
+/** What one cell of a grid is worth: `distance` in `unit`. */
+export type Scale = { distance: number; unit: string };
+
 /** The `verso.scene` of a frame at `group`, its grid's cells `cell` board
  *  pixels a side from `origin` (relative to the frame; null: no grid),
  *  aligned on the card `map` (its id and box on the board) whose picture's
- *  hash is `hash`. */
-export function sceneFor(lang: string, group: Box, cell: number, origin: [number, number] | null, map: { id: string; box: Box } | null, hash: string | null): Record<string, unknown> {
-  const grid: Grid | null = origin ? { ...defaultGrid(lang, "square", cell), origin } : null;
+ *  hash is `hash`. `scale`: what a cell is worth, when the import asked it
+ *  (the Universal VTT import, 2026-11-26); else the language's usual. */
+export function sceneFor(lang: string, group: Box, cell: number, origin: [number, number] | null, map: { id: string; box: Box } | null, hash: string | null, scale?: Scale): Record<string, unknown> {
+  const grid: Grid | null = origin ? { ...defaultGrid(lang, "square", cell), ...(scale ? { distance: scale.distance, unit: scale.unit } : {}), origin } : null;
   return sceneData(aligned({ grid, map: null, anchor: null, rest: {} }, group, map, hash));
 }
 

@@ -28,7 +28,15 @@ export type UvttWords = {
   origin: string;
   hideLabel: string;
   hideNote: string;
-  makes: (folder: string, hidden: boolean) => string;
+  /** What one square is worth: the file has pixels a square, never a distance. */
+  scale: string;
+  scaleHint: string;
+  scaleOther: string;
+  scaleValue: string;
+  scaleUnit: string;
+  scaleBad: string;
+  /** `scale`: what a square is worth, as said ("3 m"). */
+  makes: (folder: string, hidden: boolean, scale: string) => string;
   tooBig: (name: string, mb: number, most: number) => string;
   why: Record<Exclude<Why, "tooBig">, string>;
   manyWalls: (n: number) => string;
@@ -58,7 +66,13 @@ const pt: UvttWords = {
   origin: "A origem do mapa no arquivo não é 0, 0: as paredes foram postas a partir do canto da imagem. Confira-as no editor de paredes.",
   hideLabel: "Os jogadores ainda não veem esta imagem",
   hideNote: "A pasta nasce escondida da mesa antes de a imagem ser gravada, então a imagem não chega ao aparelho de nenhum jogador. Você a mostra depois em Acesso.",
-  makes: (folder, hidden) => `Cria a pasta “${folder}” com a imagem do mapa e o board com a cena${hidden ? ", escondida dos jogadores" : ""}.`,
+  scale: "Cada quadrado vale",
+  scaleHint: "O arquivo diz quantos pixels tem um quadrado, mas não quanto ele vale no jogo. A régua, o raio das luzes e o alcance da visão medem por isto.",
+  scaleOther: "Outro",
+  scaleValue: "Valor",
+  scaleUnit: "Unidade",
+  scaleBad: "Diga quanto vale um quadrado: um número maior que zero.",
+  makes: (folder, hidden, scale) => `Cria a pasta “${folder}” com a imagem do mapa e o board com a cena${hidden ? ", escondida dos jogadores" : ""}. Cada quadrado vale ${scale}.`,
   tooBig: (name, mb, most) => `${name} tem ${mb} MB e o limite é ${most} MB: um arquivo maior não cabe com folga na memória de um celular.`,
   why: {
     notJson: "Este arquivo não é um JSON, então não é um mapa Universal VTT.",
@@ -94,7 +108,13 @@ const en: UvttWords = {
   origin: "The map's origin in the file is not 0, 0: the walls were put from the picture's corner. Check them in the walls editor.",
   hideLabel: "Players do not see this picture yet",
   hideNote: "The folder is made hidden from the table before the picture is written, so the picture reaches no player's device. You show it later in Access.",
-  makes: (folder, hidden) => `Creates the folder “${folder}” with the map's picture and the board with the scene${hidden ? ", hidden from the players" : ""}.`,
+  scale: "Each square is",
+  scaleHint: "The file says how many pixels a square has, not what it is worth in the game. The ruler, the lights' radius and vision's range measure by this.",
+  scaleOther: "Other",
+  scaleValue: "Value",
+  scaleUnit: "Unit",
+  scaleBad: "Say what a square is worth: a number above zero.",
+  makes: (folder, hidden, scale) => `Creates the folder “${folder}” with the map's picture and the board with the scene${hidden ? ", hidden from the players" : ""}. Each square is ${scale}.`,
   tooBig: (name, mb, most) => `${name} is ${mb} MB and the limit is ${most} MB: a larger file does not fit comfortably in a phone's memory.`,
   why: {
     notJson: "This file is not JSON, so it is not a Universal VTT map.",
