@@ -10,12 +10,22 @@
 // (it had been fixed on 2026-10-27 and came back). The pointer rests on the
 // text, as a person's does while typing: over the note's header row the
 // empty properties' strip opens, by design (css/panes.css).
+// And at the END of a long note with properties (the maintainer, again on
+// 2026-12-01, 0.9.0-beta.4): each save drew the properties' rows again, and
+// WebKit, taking the old rows out first, cut the scroll of a sheet scrolled
+// to its end to the shorter page — the text jumped down by the panel's
+// height (145 px with four rows here), in Editar and in Fonte (props.ts,
+// `render` and `swap`). In the middle of the note nothing moved, which is
+// why the first test of this file did not see it.
 
 import { test, expect, modeOn } from "./fixtures.mjs";
+import { NOTA_LONGA } from "./scroll-end-note.mjs";
 
 const fill = (n) => Array.from({ length: n }, (_, i) => `## Parte ${i + 1}\n\nUm parágrafo da parte ${i + 1}, comprido o bastante para ocupar espaço no painel do teste.\n`).join("\n");
 const NOTE_TEXT = `# Longa\n\n${fill(80)}`;
 const CODE_TEXT = Array.from({ length: 400 }, (_, i) => `const linha${i + 1} = "um texto da linha ${i + 1}";`).join("\n") + "\n";
+/** His note's shape, with properties above the text. */
+const WORK_NOTE = `---\ntags:\n  - plataforma\n  - migração\nstatus: em andamento\ndono: equipe\n---\n${NOTA_LONGA}`;
 
 const SYNCED = { key: "harness", on: true, server: "https://notas.casa", folder: "f1", folder_name: "Campanha", role: "editor", state: "synced", sending: 0, receiving: 0, deletions: null, conflicts: [], refused: [], cloud_only: [], log: [], last: "2026-10-11T12:00:00Z", message: null, problem: null, versions: null, revoked: null, cloud: null };
 
@@ -89,6 +99,31 @@ async function caretInTheMiddle(page) {
   await page.waitForTimeout(300);
 }
 
+/** The caret at the end of the file's last line of text and the sheet
+ *  scrolled to its end, reached from the top a screen at a time as a person
+ *  scrolls (the editor measures what it passes on the way). */
+async function caretAtTheEnd(page) {
+  await page.evaluate(async (src) => {
+    const { view, scroller } = eval(src);
+    const doc = view.state.doc;
+    let n = doc.lines;
+    while (n > 1 && doc.line(n).text.trim() === "") n--;
+    view.focus();
+    view.dispatch({ selection: { anchor: doc.line(n).to } });
+    scroller.scrollTop = 0;
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    while (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2) {
+      const was = scroller.scrollTop;
+      scroller.scrollTop += scroller.clientHeight / 2;
+      await frames();
+      if (scroller.scrollTop === was) break;
+    }
+    scroller.scrollTop = scroller.scrollHeight;
+    await frames();
+  }, VIEW);
+  await page.waitForTimeout(300);
+}
+
 /** Saved: nothing waits to be written. */
 async function settled(app, path, marker) {
   await expect.poll(() => app.file(path), { timeout: 15_000 }).toContain(marker);
@@ -115,9 +150,9 @@ async function stillThere(page, before, marker, when) {
 
 /** Type, let it save, and look; then the file's echo from outside; then
  *  type again where the caret is. */
-async function typeAndSave(app, path, save, echo = () => app.folderChanged([path])) {
+async function typeAndSave(app, path, save, echo = () => app.folderChanged([path]), place = caretInTheMiddle) {
   const { page } = app;
-  await caretInTheMiddle(page);
+  await place(page);
   const box = await page.locator(".leaf:not([hidden]) .cm-content").boundingBox();
   await page.mouse.move(box.x + 40, page.viewportSize().height / 2);
   await page.waitForTimeout(1000);
@@ -151,6 +186,35 @@ for (const mode of ["Editar", "Fonte"]) {
     await typeAndSave(app, "Longa.md", (m) => settled(app, "Longa.md", m));
   });
 }
+
+/** His window on the Mac (2026-12-01); a phone or a tablet keeps its own. */
+async function hisWindow(page, info) {
+  if (!info.project.use.isMobile) await page.setViewportSize({ width: 1076, height: 1170 });
+}
+
+for (const mode of ["Editar", "Fonte"]) {
+  test(`${mode}: typing on the last line of a long note with properties, scrolled to its end, the save keeps the view and the caret @layout`, async ({ app, page }, info) => {
+    await hisWindow(page, info);
+    await app.open();
+    await openFile(app, "Trabalho.md", WORK_NOTE, mode);
+    await expect(page.locator(".leaf:not([hidden]) .props .prop")).toHaveCount(3);
+    await typeAndSave(app, "Trabalho.md", (m) => settled(app, "Trabalho.md", m), undefined, caretAtTheEnd);
+    // On the last line still, the sheet at its end.
+    const end = await page.evaluate((src) => {
+      const { view, scroller } = eval(src);
+      return { last: view.state.doc.lineAt(view.state.selection.main.head).text, gap: Math.round(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop) };
+    }, VIEW);
+    expect(end.last, "the caret is on the note's last line").toContain("revisar esta nota");
+    expect(end.gap, "the sheet is still scrolled to its end").toBeLessThanOrEqual(2);
+  });
+}
+
+test("a code file: typing on its last line, scrolled to its end, the save keeps the view and the caret @layout", async ({ app, page }, info) => {
+  await hisWindow(page, info);
+  await app.open();
+  await openFile(app, "roteiro.js", CODE_TEXT, null);
+  await typeAndSave(app, "roteiro.js", (m) => settled(app, "roteiro.js", m), undefined, caretAtTheEnd);
+});
 
 test("a code file: typing, the save keeps the view and the caret @layout", async ({ app }) => {
   await app.open();

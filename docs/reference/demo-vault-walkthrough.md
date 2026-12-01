@@ -2058,6 +2058,13 @@ With a folder whose `.space/waypoints.json` is an iCloud placeholder (macOS):
    new time), then type and pause: it saves with no conflict banner and the
    view stays where it was. Change its text outside instead: the banner shows
    both versions, as before. Level: A.
+5. Open a long note with a few properties at the top (three or more), in
+   Editar, scroll down to its very end, click at the end of the last line,
+   type a word and pause until "Saved.": the heading above the caret stays at
+   the same height on the screen (before, it dropped by the properties
+   panel's height, about 150 px with three). Again in Fonte, and at the end
+   of a long code file. Automated: `e2e/scroll-on-type.spec.mjs` (its tests
+   "scrolled to its end"). Level: A, in the Mac app (WebKit).
 
 ## 19. The end
 

@@ -276,5 +276,9 @@ export function paintFlags(this: NoteLeaf): void {
   const lines = new Map<string, number[]>();
   for (const b of note?.blocks ?? []) lines.set(b.id, [...(lines.get(b.id) ?? []), b.line]);
   for (const [id, at] of lines) if (at.length > 1) flags.push(t.blockRepeated(id, at));
-  this.flags.textContent = flags.join(" ");
+  // Written only when it changes: put again at every save, the line came
+  // out of the page for a moment, which moves the text of a sheet
+  // scrolled to its end in WebKit (props.ts, `swap`).
+  const said = flags.join(" ");
+  if (this.flags.textContent !== said) this.flags.textContent = said;
 }

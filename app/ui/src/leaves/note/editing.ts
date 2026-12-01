@@ -132,7 +132,7 @@ export function editorState(this: NoteLeaf, doc: string, shared: Extension = [])
         }
         // Undone or redone: the panel's rows go back to what the file
         // says; an edit of a key that differs from it is refused.
-        if (this.note && u.transactions.some((tr) => tr.isUserEvent("undo") || tr.isUserEvent("redo"))) this.props.render(this.note.properties, this.note.text, this.readOnly, this.note.note_type);
+        if (this.note && u.transactions.some((tr) => tr.isUserEvent("undo") || tr.isUserEvent("redo"))) this.props.render(this.note.properties, this.note.text, this.readOnly, this.note.note_type, false);
         if (u.docChanged) {
           // Another person's edit, from the room: not this tab's to save.
           const remote = this.collab !== null && u.transactions.every((tr) => !tr.docChanged || tr.annotation(ySyncAnnotation) !== undefined);

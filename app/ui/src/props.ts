@@ -156,6 +156,8 @@ export class PropertiesView {
   /** Each key's lines as the rows were drawn from them: an edit goes
    *  through only while the editor's text still has exactly these. */
   private drawn = new Map<string, string | null>();
+  /** What the rows were last drawn from (`render`). */
+  private said = "";
   private readOnly = false;
   /** A redraw asked for while an input of the panel has the focus: it
    *  waits for the focus to leave, so nothing typed there is lost. */
@@ -213,12 +215,20 @@ export class PropertiesView {
     });
   }
   /** Draw the rows the core read from `text`; `readOnly` for a note that
-   *  is never edited here. */
-  render(items: Property[], text: string, readOnly = false, type: NoteType | null = null): void {
+   *  is never edited here. `same` false: drawn again even when nothing
+   *  changed (an undo puts the rows back as the file says). */
+  render(items: Property[], text: string, readOnly = false, type: NoteType | null = null, same = true): void {
+    const drawn = items.map((p) => keyText(text, p.key));
+    const said = JSON.stringify([items, drawn, readOnly, type, this.opts.title?.() ?? ""]);
+    // Every save reads the note back: rows that say what they said stay
+    // as they are. Drawn again, they moved the text under the caret of a
+    // person typing at the end of a long note (`swap`).
+    if (same && said === this.said && !this.pending) return;
     const draw = () => {
+      this.said = said;
       this.type = type;
       this.items = items.map((p) => ({ key: p.key, value: p.value }));
-      this.drawn = new Map(this.items.map((p) => [p.key, keyText(text, p.key)]));
+      this.drawn = new Map(this.items.map((p, i) => [p.key, drawn[i] ?? null]));
       this.readOnly = readOnly;
       this.paint();
     };
@@ -324,13 +334,24 @@ export class PropertiesView {
         try { localStorage.setItem("verso.props.collapsed", String(collapsed)); } catch {}
       });
       header.append(toggle);
-      this.el.replaceChildren(header, ...rows, add);
+      this.swap(header, ...rows, add);
     } else {
-      this.el.replaceChildren(...rows, add);
+      this.swap(...rows, add);
     }
     this.el.hidden = false;
     this.el.classList.toggle("empty", empty);
     this.focusRow(focusKey);
+  }
+  /** The rows put in place of the old ones at the height they had. WebKit
+   *  takes the old rows out of the page first, and a sheet scrolled to its
+   *  end has its scroll cut to the shorter page there and then: the text
+   *  under the caret dropped by the panel's height, though the new rows
+   *  are as tall as the old (measured 145 px for four rows, 2026-12-01). */
+  private swap(...nodes: Node[]): void {
+    const held = this.el.isConnected && !this.el.hidden ? this.el.getBoundingClientRect().height : 0;
+    if (held > 0) this.el.style.minHeight = `${held}px`;
+    this.el.replaceChildren(...nodes);
+    if (held > 0) this.el.style.minHeight = "";
   }
   private focusRow(focusKey?: string): void {
     if (focusKey === undefined) return;
@@ -400,7 +421,7 @@ export class PropertiesView {
       });
       parts.push(toggle);
     }
-    this.el.replaceChildren(...parts, ...more);
+    this.swap(...parts, ...more);
     this.el.hidden = false;
     this.focusRow(focusKey);
   }
