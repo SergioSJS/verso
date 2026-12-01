@@ -18,6 +18,8 @@
 // frame. An arrow bound at both ends to nodes is an edge; everything else
 // on the board is the free drawing, kept in the file under `verso`.
 
+import { SHOWN_AT, homeScene, shownBox } from "./tokenRead";
+
 export type Side = "top" | "right" | "bottom" | "left";
 
 export type CanvasNode = {
@@ -665,6 +667,13 @@ export function toElements(doc: CanvasDoc): Partial<El>[] {
   }
   for (const n of nodes) {
     const el = nodeElement(n);
+    // A token under one cell is shown at its exact spot and size, the file
+    // untouched (`tokenRead.ts`, decided 2026-11-26).
+    if (n.type !== "group") {
+      const at = homeScene(groups, n);
+      const box = at ? shownBox(n, at.grid, at.box) : null;
+      if (box) Object.assign(el, box, { customData: { ...el.customData, [SHOWN_AT]: box } });
+    }
     const home = groups.filter((g) => inside(n, g)).sort((a, b) => a.width * a.height - b.width * b.height)[0];
     if (home && n.type !== "group") el.frameId = home.id;
     const arrows = bound.get(n.id);
@@ -814,7 +823,10 @@ export function fromElements(elements: readonly El[], doc: CanvasDoc, background
     // What the user moved or resized is written in whole numbers; what is
     // where the file put it keeps the file's value, a fraction included
     // (decided on 2026-10-01, review `board.md` §6 item 5).
-    const drawn = nodeElement(data);
+    // A token under one cell was shown at its exact box (`shownBox`): left
+    // there it is where the file put it, and the file keeps its numbers.
+    const shownAt = e.customData?.[SHOWN_AT];
+    const drawn = isRecord(shownAt) ? { ...nodeElement(data), ...shownAt } : nodeElement(data);
     for (const k of ["x", "y", "width", "height"] as const) if (e[k] !== drawn[k]) node[k] = Math.round(e[k]);
     const fallback = NODE_STROKE;
     const was = hexOf(data.color, fallback).toLowerCase();

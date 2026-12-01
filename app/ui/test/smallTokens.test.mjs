@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/token.ts", "src/board/scene.ts", "src/board/tokenFit.ts", "src/board/tokenMove.ts", "src/board/tokenPlace.ts", "src/board/teleports.ts", "src/board/tokenName.ts", "src/board/tokenStrings.ts", "src/board/auras.ts", "src/board/tokenPanelStrings.ts"],
+  entryPoints: ["src/board/token.ts", "src/board/scene.ts", "src/board/tokenFit.ts", "src/board/tokenMove.ts", "src/board/tokenPlace.ts", "src/board/model.ts", "src/board/teleports.ts", "src/board/tokenName.ts", "src/board/tokenStrings.ts", "src/board/auras.ts", "src/board/tokenPanelStrings.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -27,6 +27,7 @@ const tp = await import("./.bundles/smallTokens/teleports.mjs");
 const nm = await import("./.bundles/smallTokens/tokenName.mjs");
 const st = await import("./.bundles/smallTokens/tokenStrings.mjs");
 const au = await import("./.bundles/smallTokens/auras.mjs");
+const md = await import("./.bundles/smallTokens/model.mjs");
 
 const grid = (size, more = {}) => ({ type: "square", size, sizeY: size, angle: 0, origin: [0, 0], unit: "m", distance: 1.5, diagonals: "5-10-5", numbers: false, snap: true, shown: true, color: "auto", opacity: 0.35, width: 1, ...more });
 const node = (size) => ({ id: "t", type: "file", file: "Ana.md", x: 0, y: 0, width: 70, height: 70, verso: { token: { size } } });
@@ -188,5 +189,57 @@ describe("a small token stays legible and pure", () => {
     const t = { id: "t", x: 0, y: 0, width: 35, height: 35, token: { ...tk.tokenOf(node(0.5)), rest: { auras: [{ radius: 1, color: "#ff0000", seen: "all" }] } } };
     const [d] = au.discsOf([t]);
     assert.equal(d.r, 17.5 + 70);
+  });
+});
+
+describe("a small token is read at its exact spot and size, the file untouched (decided 2026-11-26, corrected on read)", () => {
+  const frame = { id: "cena", type: "group", x: 0, y: 0, width: 700, height: 700, verso: { scene: { version: 1, grid: grid(70) } } };
+  const tokenAt = (size, x, y, w) => ({ id: "t", type: "file", file: "Ana.md", x, y, width: w, height: w, verso: { token: { size } } });
+  const read = (n, g = frame) => md.toElements({ nodes: [g, n], edges: [] }).find((e) => e.id === "t");
+  const shown = (e) => [e.x, e.y, e.width, e.height];
+
+  test("¼ written 18 across at 193 reads back 17.5 across on its multiple of 17.5", () => {
+    const n = tokenAt(0.25, 193, 473, 18);
+    const e = read(n);
+    assert.deepEqual(shown(e), [192.5, 472.5, 17.5, 17.5]);
+    assert.equal(192.5 / 17.5, Math.round(192.5 / 17.5));
+    assert.deepEqual(e.customData.shownAt, { x: 192.5, y: 472.5, width: 17.5, height: 17.5 });
+  });
+  test("½ likewise: 36 across at 71 reads 35 across at 70", () => {
+    assert.deepEqual(shown(read(tokenAt(0.5, 71, 105, 36))), [70, 105, 35, 35]);
+  });
+  test("a token of one cell, or a ¼ already at its exact box, is untouched", () => {
+    assert.deepEqual(shown(read(tokenAt(1, 71, 105, 70))), [71, 105, 70, 70]);
+    const exact = read(tokenAt(0.25, 192.5, 472.5, 17.5));
+    assert.deepEqual(shown(exact), [192.5, 472.5, 17.5, 17.5]);
+    assert.equal(exact.customData.shownAt, undefined);
+    assert.deepEqual(shown(read(tokenAt(undefined, 71, 105, 70))), [71, 105, 70, 70]);
+  });
+  test("a box that is not a rounding of the exact one is left where the file put it", () => {
+    assert.deepEqual(shown(read(tokenAt(0.25, 190, 473, 18))), [190, 473, 18, 18]);
+    assert.deepEqual(shown(read(tokenAt(0.25, 193, 473, 30))), [193, 473, 30, 30]);
+  });
+  test("a hex grid, a scene that does not snap, no scene: as the file has it", () => {
+    const hex = { ...frame, verso: { scene: { version: 1, grid: grid(70, { type: "hex-pointy" }) } } };
+    const free = { ...frame, verso: { scene: { version: 1, grid: grid(70, { snap: false }) } } };
+    assert.deepEqual(shown(read(tokenAt(0.25, 193, 473, 18), hex)), [193, 473, 18, 18]);
+    assert.deepEqual(shown(read(tokenAt(0.25, 193, 473, 18), free)), [193, 473, 18, 18]);
+    assert.deepEqual(shown(read(tokenAt(0.25, 193, 473, 18), { id: "g", type: "group", x: 0, y: 0, width: 700, height: 700 })), [193, 473, 18, 18]);
+  });
+  test("a scene with an origin and its own corner: the spots count from the scene", () => {
+    const f = { ...frame, x: 1000, y: 500, verso: { scene: { version: 1, grid: grid(70, { origin: [0, 0] }) } } };
+    assert.deepEqual(shown(read(tokenAt(0.25, 1193, 973, 18), f)), [1192.5, 972.5, 17.5, 17.5]);
+  });
+  test("nothing is written: the node is as it was, an unmoved token writes no box, a moved one writes whole numbers", () => {
+    const n = tokenAt(0.25, 193, 473, 18);
+    const doc = { nodes: [frame, n], edges: [] };
+    const before = JSON.stringify(doc);
+    const els = md.toElements(doc);
+    assert.equal(JSON.stringify(doc), before, "reading does not touch the file's data");
+    const back = md.fromElements(els, doc);
+    assert.equal(JSON.stringify(back.nodes.find((x) => x.id === "t")), JSON.stringify(n), "an unmoved token is written as it was");
+    const moved = els.map((e) => (e.id === "t" ? { ...e, x: e.x + 70, y: e.y } : e));
+    const w = md.fromElements(moved, doc).nodes.find((x) => x.id === "t");
+    assert.deepEqual([w.x, w.y, w.width, w.height], [263, 473, 18, 18], "a move writes whole numbers, the size as the file has it");
   });
 });

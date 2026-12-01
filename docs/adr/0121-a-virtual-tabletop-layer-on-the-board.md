@@ -6701,15 +6701,28 @@ square. It extends item 4's `size` (cells, 1 to 8) and T4's snapping:
   name stays in its HUD and its accessible name. A ½ token keeps the rule
   of 2026-11-24 (no strip under 30 px across on the screen).
 
-- **[OPEN] The file's whole numbers**: the window writes a moved card's box
-  in whole numbers (decided 2026-10-01, `model.ts` `fromElements`), so a ¼
-  token in a cell of 70 (17.5 across, on multiples of 17.5) is written 18
-  across at 193; the board keeps the exact place while open, the file
-  reopened shows it half a unit off, and its next move sets it back on its
-  spot (its box is then the wrong size and takes its cells, as item 4's
-  2026-11-19 gate). Writing a token under one cell to the hundredth would
-  keep the 16 spots in the file too; the two decisions meet here, left for
-  the maintainer. A ½ token in a cell of an even size is unaffected.
+- **The file's whole numbers — DECIDED 2026-11-26 by the maintainer
+  (option a, corrected on read)**: the window writes a moved card's box in
+  whole numbers (decided 2026-10-01, `model.ts` `fromElements`, unchanged),
+  so a ¼ token in a cell of 70 (17.5 across, on multiples of 17.5) is
+  written 18 across at 193. When the board **reads** a token under one cell
+  on a snapping square grid (`tokenRead.ts` `shownBox`, called from
+  `toElements`), it shows it at its exact sub-grid spot with its exact size
+  (cell × size): 17.5 across at 192.5. Display only: opening a file never
+  rewrites it (invariant 7). The file keeps its numbers until the user
+  moves the token, and `fromElements` takes the box shown
+  (`customData.shownAt`) for the box read, so an unmoved token writes
+  nothing, and a moved one writes its new place in whole numbers and its
+  size as the file has it. Only a box that is the rounding of the exact one
+  (each number within 1) is corrected: a token put elsewhere on purpose is
+  never moved. A hex grid, a scene that does not snap and a token outside
+  every scene are shown as the file has them. The server needs no change: a
+  move keeps the box's size (`sized_right`'s first clause, the window
+  sending the file's width, 18 against 18), so the rounded box is accepted;
+  the 1e-6 of its second clause (a size change) was never meant to cover
+  18 against 17.5. Discarded alternative: writing a token under one cell to
+  the hundredth (keeps the 16 spots in the file too; would change the 2026-10-01
+  rule) — considered, not chosen.
 
 The server and the apps agree without an order: an older server reads a
 ½ token as one cell and refuses a newer window's ½ box on a resize (the
@@ -6717,7 +6730,7 @@ token stays where it was); deploy the server before the apps so that a
 player's small token moves at once.
 
 Canaries: `test/smallTokens.test.mjs` (the sizes and their reading, the
-steps, the words, the 4 and 16 spots, the hex, a key's step keeping the
+steps, the exact spot read from the file's whole numbers, the words, the 4 and 16 spots, the hex, a key's step keeping the
 quarter, the teleport's box, no name at ¼, the auras' cell);
 `board_teleport_vectors.json` (read by both sides); the core's
 `a_token_under_one_cell_is_a_half_or_a_quarter`; the server's
@@ -6725,4 +6738,5 @@ quarter, the teleport's box, no name at ¼, the auras' cell);
 `tests_board_small_tokens.rs` (the moves, the wall, the teleport into cells
 of 210, the disk's 0.5, the ¼ token beyond a door);
 `e2e/board-small-tokens.spec.mjs` (½ from the HUD, four in one cell, the
-arrows, the 16 spots of ¼, the phone's HUD and dialog `@layout`).
+arrows, the 16 spots of ¼, a ¼ token read back at its exact spot with the
+file untouched by the open, the phone's HUD and dialog `@layout`).

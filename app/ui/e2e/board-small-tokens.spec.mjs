@@ -8,7 +8,10 @@
 // four tokens of ½ dropped in one cell sit in its four quarters; the
 // arrows and W A S D move one a whole cell, its quarter kept; a token of ¼
 // lands on one of a cell's sixteen spots. The size field of its dialog, and
-// the HUD's −/+, on a phone (390 × 844).
+// the HUD's −/+, on a phone (390 × 844). A token of ¼ written in whole
+// numbers (18 across at 193, as the board writes a move) is read back at
+// its exact spot and size (17.5 at 192.5) when the board is opened again,
+// and opening writes nothing (corrected on read, decided 2026-11-26).
 
 import { test, expect } from "./fixtures.mjs";
 import { GRID, furnish, shoot } from "./board-rail-kit.mjs";
@@ -34,7 +37,11 @@ const el = (page, id) => page.evaluate((i) => {
   return e ? { x: e.x, y: e.y, width: e.width, height: e.height } : null;
 }, id);
 /** The view on a part of the board (board units), so a quarter cell is big enough to grab. */
-const look = (page, box) => page.evaluate((b) => window.__VERSO_TEST__.board.setViewport({ target: b, fit: "contain", animation: false }), box);
+const look = async (app, page, box) => {
+  await page.evaluate((b) => window.__VERSO_TEST__.board.setViewport({ target: b, fit: "contain", animation: false }), box);
+  // Grabbed only once the view stopped: a drag read off a view still being laid out misses the token.
+  await app.settledView();
+};
 
 /** A drag of the token `id`, grabbed at its middle, let go with its middle at the board point (x, y). */
 async function drag(app, page, id, x, y) {
@@ -44,6 +51,9 @@ async function drag(app, page, id, x, y) {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
+  // Let go only once the board has drawn the last move (two frames): a pointer move is taken at the next
+  // frame, and under load (WebKit in Docker) the button went up first, dropping the token a step short.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
   await page.mouse.up();
 }
 
@@ -71,7 +81,7 @@ test("½ from the HUD's −; four of ½ dropped in one cell sit in its four quar
 
   // Four of ½ dropped in the cell (280, 280): one in each quarter, a little
   // off each quarter's middle — every one snaps to its quarter's corner.
-  await look(page, [0, 0, 560, 560]);
+  await look(app, page, [0, 0, 560, 560]);
   const quarters = { t1: [280, 280], t2: [315, 280], t3: [280, 315], t4: [315, 315] };
   const off = { t1: [3, -4], t2: [-5, 2], t3: [6, 5], t4: [-3, -6] };
   for (const [id, [x, y]] of Object.entries(quarters)) {
@@ -98,7 +108,7 @@ test("½ from the HUD's −; four of ½ dropped in one cell sit in its four quar
 test("a token of ¼ lands on one of a cell's sixteen spots", async ({ app, page }, info) => {
   await furnish(app, { board: board() });
   await app.railMode("tokens");
-  await look(page, [0, 350, 350, 700]);
+  await look(app, page, [0, 350, 350, 700]);
   // The cell (140, 420): its sixteen spots, each reached once, a little off its middle.
   const spots = new Set();
   for (let i = 0; i < 4; i++) {
@@ -116,6 +126,34 @@ test("a token of ¼ lands on one of a cell's sixteen spots", async ({ app, page 
   await expect.poll(async () => { const q = await nodeOf(app, "q1"); return [q.x, q.y, q.width, q.verso.token.size]; }, { timeout: 8000 }).toEqual([193, 473, 17.5, 0.25]);
   expect(await el(page, "q1")).toEqual({ x: 192.5, y: 472.5, width: 17.5, height: 17.5 });
   await shoot(page, info, "small-tokens-02-quarter");
+});
+
+test("a ¼ token written in whole numbers is shown at its exact spot when the board is opened again, and opening writes nothing", async ({ app, page }) => {
+  // The file as an older window wrote it: 18 across, not 17.5.
+  const written = board();
+  written.nodes = written.nodes.map((n) => (n.id === "q1" ? { ...n, width: 18, height: 18 } : n));
+  await furnish(app, { board: written });
+  await app.railMode("tokens");
+  await expect.poll(() => el(page, "q1")).toEqual({ x: 70, y: 490, width: 17.5, height: 17.5 });
+  expect((await nodeOf(app, "q1")).width, "the file still says 18").toBe(18);
+  // Moved to the spot (192.5, 472.5): the file takes it in whole numbers.
+  await look(app, page, [0, 350, 350, 700]);
+  await drag(app, page, "q1", 192.5 + 8.75 + 2, 472.5 + 8.75 - 2);
+  await expect.poll(() => el(page, "q1")).toEqual({ x: 192.5, y: 472.5, width: 17.5, height: 17.5 });
+  await expect.poll(async () => { const q = await nodeOf(app, "q1"); return [q.x, q.y, q.width, q.height]; }, { timeout: 8000 }).toEqual([193, 473, 18, 18]);
+  // Closed and opened again: the file shown at its exact spot, its text unchanged by the open.
+  const text = await app.file(PATH);
+  const writes = (await app.calls("write_board")).length;
+  await app.key("Mod+w");
+  await app.quickOpen("Cena");
+  await app.boardReady();
+  await app.settledView();
+  await expect.poll(() => el(page, "q1")).toEqual({ x: 192.5, y: 472.5, width: 17.5, height: 17.5 });
+  expect(await app.file(PATH)).toBe(text);
+  expect((await app.calls("write_board")).length).toBe(writes);
+  // The three of ½ and the token of one cell are where the file has them.
+  expect(await el(page, "t2")).toEqual({ x: 210, y: 70, width: 35, height: 35 });
+  expect(await el(page, "t1")).toEqual({ x: 70, y: 70, width: 70, height: 70 });
 });
 
 test("on a phone: the HUD's −/+ and the dialog's size say ½ and ¼, every control in reach @layout", async ({ app, page }, info) => {
