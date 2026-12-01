@@ -2048,6 +2048,16 @@ With a folder whose `.space/waypoints.json` is an iCloud placeholder (macOS):
    at the top, and "Saved." leaves the status line by itself. Level: A.
 2. Open a large folder: after about a second and a half the progress shows;
    it goes when the walk is done. Level: A.
+3. Scroll to the middle of a long note, click at the end of a line, type and
+   pause until "Saved.": the scroll does not move, the caret stays on that
+   line at the same height, and typing goes on there. The same in Fonte and
+   in a code file (`.js`). Automated: `e2e/scroll-on-type.spec.mjs`. Level: A.
+   On a phone, the row with **Salvar** comes when typing begins and goes at
+   the save: the line being typed does not move on the screen either time.
+4. With a code file open, run `touch` on it in a terminal (the same text, a
+   new time), then type and pause: it saves with no conflict banner and the
+   view stays where it was. Change its text outside instead: the banner shows
+   both versions, as before. Level: A.
 
 ## 19. The end
 
