@@ -145,3 +145,17 @@ export function headFollowsSheet(note: { readonly el: HTMLElement; readonly shee
   if (note.sheet.hidden && head.parentElement !== note.el) note.el.prepend(head);
   else if (!note.sheet.hidden && head.parentElement !== note.sheet) note.coverBox.after(head);
 }
+
+/** `change` to the header row — its Save button coming or going — with the
+ *  text under the row left where it is on the screen. On a phone the row
+ *  shows only while a Save waits (css/phonehead.css): at each save its
+ *  height moved the text and the caret, and the browser's own scroll
+ *  anchoring made up for it only some of the time (2026-12-01). */
+export function keepTextPlace(note: { readonly sheet: HTMLElement; readonly preview: HTMLElement; readonly editorHost: HTMLElement }, change: () => void): void {
+  const text = note.editorHost.hidden ? note.preview : note.editorHost;
+  if (note.sheet.hidden || !note.sheet.isConnected) return change();
+  const before = text.getBoundingClientRect().top;
+  change();
+  const moved = text.getBoundingClientRect().top - before;
+  if (Math.abs(moved) >= 1) note.sheet.scrollTop += moved;
+}

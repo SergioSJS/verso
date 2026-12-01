@@ -61,6 +61,7 @@ import { giveBack } from "../side";
 import { SlashMenu } from "../slash";
 import { boardText, LOCALE, t, typedText } from "../strings";
 import { flashSaved } from "../quietStatus";
+import { writeOverSeen } from "./overSeen";
 import { markCurrent } from "../tree/tree";
 import { KeptCard } from "./board";
 import { ConflictBanner, GoneBanner, keepCopy } from "./conflict";
@@ -69,7 +70,7 @@ import * as cover from "./note/cover";
 import * as editing from "./note/editing";
 import * as reading from "./note/reading";
 import * as folds from "./note/folds";
-import { followHead, sheetSection } from "./note/head";
+import { followHead, keepTextPlace, sheetSection } from "./note/head";
 import * as live from "./note/live";
 import * as web from "./note/web";
 import { cleanCopy } from "./note/copyClean";
@@ -484,12 +485,12 @@ export class NoteLeaf extends Leaf {
   declare attachImage: typeof editing.attachImage;
   declare attachThroughServer: typeof editing.attachThroughServer;
   override setDirty(d: boolean): void {
+    const toggled = d !== this.dirty;
     super.setDirty(d);
-    // Out of sight, not out of the row: a Save button that came and went
-    // with every pause in typing made a long title wrap and unwrap, and the
-    // sheet's scroll moved with it.
-    this.dirtyMark.classList.toggle("idle", !d);
-    this.saveButton.classList.toggle("idle", !d);
+    // Out of sight, not out of the row (a long title wrapped at each pause); the text stays put.
+    const paint = (): void => void [this.dirtyMark, this.saveButton].forEach((el) => el.classList.toggle("idle", !d));
+    if (toggled) keepTextPlace(this, paint);
+    else paint();
   }
   setMode(mode: Mode): void {
     if (mode !== this.mode && this.cards.size > 0) {
@@ -1151,8 +1152,7 @@ export class NoteLeaf extends Leaf {
     const sep = lineSeparator(note.text);
     this.eol = this.collab ? (this.collab.crlf ? "\r\n" : "\n") : (sep ?? "\n");
     this.mixedEol = sep === null;
-    // A reader of a synced folder is present in the room, not typing
-    // (ADR 0082 item 4).
+    // A reader of a synced folder is present in the room, not typing (ADR 0082 item 4).
     // A note granted to the player is its to write (ADR 0110 item 5).
     this.readOnly = this.mixedEol || !may(note.path, "edit") || (this.collab?.reader ?? false) || looseReadOnlyReason(note.path) !== null;
     // A loose file above the bound is shown in Source (ADR 0114 item 13).
@@ -1291,7 +1291,7 @@ export class NoteLeaf extends Leaf {
         return;
       }
       const mine = this.editorText();
-      const r = await commands.writeNote(this.path, mine, this.revision);
+      const r = await writeOverSeen(this, (rev) => commands.writeNote(this.path, mine, rev), () => commands.readNote(this.path));
       if (r.status === "ok") this.written(r.data, mine);
       else await this.refused(r.error);
     });

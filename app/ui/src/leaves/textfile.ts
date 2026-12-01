@@ -28,6 +28,7 @@ import { settings, sourceLineNumbers } from "../settings";
 import { name } from "../paths";
 import { t } from "../strings";
 import { flashSaved } from "../quietStatus";
+import { writeOverSeen } from "./overSeen";
 import { markCurrent } from "../tree/tree";
 import { ConflictBanner, fileMade, GoneBanner, keepCopy } from "./conflict";
 import { isLoose, looseReadOnlyReason, looseSaveAgain, looseSaveCopy } from "../loose";
@@ -337,7 +338,7 @@ export class TextLeaf extends Leaf {
         return;
       }
       const mine = this.text();
-      const r = await commands.writeText(this.path, mine, this.revision);
+      const r = await writeOverSeen(this, (rev) => commands.writeText(this.path, mine, rev), () => commands.readText(this.path));
       if (r.status === "ok") this.written(r.data, mine);
       else await this.refused(r.error);
     });
