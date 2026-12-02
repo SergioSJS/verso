@@ -360,8 +360,12 @@ export abstract class RoomSession {
   private queue(): UpdateQueue {
     return new UpdateQueue(
       async (update) => {
+        this.sending();
         const r = await commands.collabUpdate(this.path, toB64(update));
-        if (r.status === "ok") return "ok";
+        if (r.status === "ok") {
+          this.taken();
+          return "ok";
+        }
         if (r.error.kind !== "unavailable") this.refusal = r.error.message;
         return r.error.kind === "unavailable" ? "unavailable" : "refused";
       },
@@ -373,6 +377,13 @@ export abstract class RoomSession {
       () => this.idle(),
     );
   }
+
+  /** An update goes now: everything this window put since the last one
+   *  is in it (the queue merges what waited). */
+  protected sending(): void {}
+
+  /** The update on its way was taken. */
+  protected taken(): void {}
 
   /** Every update this window sent has been answered: the room holds what
    *  the window holds (a board's file, made of exactly that state, goes

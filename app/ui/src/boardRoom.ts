@@ -182,6 +182,11 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   protected override beforeRejoin(): void {
     if (this.erasedNotHers && erasedRefusal(this.refusal)) this.refusal = NOT_YOUR_STROKE;
     this.erasedNotHers = false;
+    // What the refused update carried, and what waited behind it (dropped
+    // with it): none of it is the room's.
+    this.refusedIds = new Set([...this.flightIds, ...this.unsentIds]);
+    this.flightIds.clear();
+    this.unsentIds.clear();
     // What the board holds as the refusal came, and a change still waiting
     // to go: told from what the person changes while the state comes in.
     this.during = this.pending ? { ...this.pending } : null;
@@ -191,6 +196,13 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     this.pending = null;
   }
   private during: { scene: readonly El[]; user: boolean; background: string } | null = null;
+  /** The elements put into the room since the last update went. */
+  private readonly unsentIds = new Set<string>();
+  /** The elements of the update on its way. */
+  private flightIds = new Set<string>();
+  /** The elements of the update the room refused (and of those dropped
+   *  behind it), until its state is in (`reborn`). */
+  private refusedIds = new Set<string>();
   /** An update on its way erased a stroke or shape not this window's. */
   private erasedNotHers = false;
   private snapshot = new Map<string, string>();
@@ -208,13 +220,23 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
     // judged by the room as any change.
     const during = this.during;
     this.during = null;
+    // What the refused update carried is never kept: the room refused it,
+    // and a later frame of it — her drag going on, the board taking in the
+    // version it had put (a deletion jumped ahead, `sendable`) — is the
+    // same change. Kept, it went again: the harness's room, refusing once,
+    // took a player's erasure of the game master's stroke, and a real
+    // server refusing it again left the board out of the room with the
+    // refused shape on it (the battery of 2026-11-26).
+    const refused = this.refusedIds;
+    this.refusedIds = new Set();
     const kept = new Set<string>();
     for (const e of during?.scene ?? []) {
+      if (refused.has(e.id)) continue;
       const r = rankOf(e);
       if (this.snapshot.get(e.id) !== `${r.version}:${r.nonce}`) kept.add(e.id);
     }
     const seen = new Set((this.last?.scene ?? []).map((e) => e.id));
-    for (const e of during?.scene ?? []) if (!seen.has(e.id)) kept.add(e.id);
+    for (const e of during?.scene ?? []) if (!seen.has(e.id) && !refused.has(e.id)) kept.add(e.id);
     // The room has not been drawn into yet (a shadow made anew): what the
     // board drew is put in again, as the first window does.
     // What was sent and the room refused is not drawn into it: it goes back
@@ -693,6 +715,7 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
    *  One a later version outranks stays beside it, and loses. */
   private put(e: El): void {
     const r = rankOf(e);
+    this.unsentIds.add(e.id);
     this.putRanks.set(e.id, r);
     for (const key of outrankedKeys(this.entries.keys(), e.id, r)) this.entries.delete(key);
     this.entries.set(entryKey(e.id, r), JSON.stringify(e));
@@ -722,7 +745,9 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
       const bg = this.pullBackground;
       this.pullIds = new Set();
       this.pullBackground = undefined;
-      if (this.open) this.pullNow(queued, bg);
+      // Never the stale document while a refusal is answered: it holds the
+      // refused change, and the room's state comes in whole (`reborn`).
+      if (this.open && !this.rejoining) this.pullNow(queued, bg);
     });
   }
   private pullIds = new Set<string>();
@@ -799,6 +824,15 @@ export class BoardSession extends RoomSession implements BoardRoomLink {
   /** The board as the room has it, merged over `local` (mergeScene). */
   merged(local: readonly El[], busy: ReadonlySet<string>): El[] {
     return mergeScene(local, this.resolved().values(), busy, (e) => this.mine(e));
+  }
+
+  protected override sending(): void {
+    this.flightIds = new Set(this.unsentIds);
+    this.unsentIds.clear();
+  }
+
+  protected override taken(): void {
+    this.flightIds.clear();
   }
 
   protected override idle(): void {

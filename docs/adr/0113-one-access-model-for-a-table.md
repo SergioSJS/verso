@@ -1114,7 +1114,12 @@ The board a player edits (H). Server side in `board_sight.rs` (pure) and
   and is never judged. A refusal does not close the board: the window joins
   once more, takes the room's state in place (view, selection and tool
   kept), keeps what the person did meanwhile, and a second refusal within 3 s
-  with no change of hers stops it with a line. A card of a file that is not
+  with no change of hers stops it with a line. What the refused update
+  carried, and what waited behind it, is never kept as done meanwhile: a
+  later frame of the same element (her drag going on, the board taking in
+  the version it had put) is the same refused change, and goes back to the
+  room's version, or off her board (the battery of 2026-11-26: such a frame
+  went again, and a room that refused only once took it). A card of a file that is not
   there is a locked card, with the one text every locked card has. Left as
   is: a card's id is not hidden from the player (the ids of locked cards are
   random, so an id says nothing of the file), so no oracle is added by it.
