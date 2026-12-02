@@ -107,7 +107,8 @@ export async function account(browser, gm, { email, name, password, folder, role
  * hides every file.
  */
 export async function setup(browser, gm, info, label, files) {
-  const tag = `${label}-${info.project.name}`;
+  // A repetition (`--repeat-each`) has its own folder and accounts.
+  const tag = `${label}-${info.project.name}${info.repeatEachIndex ? `-${info.repeatEachIndex}` : ""}`;
   await gm.context().addInitScript(() => {
     window.__VERSO_TEST__ = {};
   });

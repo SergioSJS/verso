@@ -94,7 +94,7 @@ const nudge = (page, id) =>
 test("a player annotates inside a scene, never the game master's items, and his pause, switch and clearing hold", async ({ browser, page: gm }, info) => {
   test.skip(info.project.name !== "chromium", "a room follows a window in front");
   test.setTimeout(240_000);
-  const tag = `notes-${info.project.name}`;
+  const tag = `notes-${info.project.name}${info.repeatEachIndex ? `-${info.repeatEachIndex}` : ""}`;
   const opened = [];
   try {
     await gm.context().addInitScript(() => {
