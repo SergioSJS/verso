@@ -236,6 +236,23 @@ fn ruler_of(v: &Value) -> Option<Value> {
     Some(json!({ "scene": scene, "points": kept }))
 }
 
+/// Whether every point of a ruler as [`ruler_of`] tells it passes `seen_at`.
+fn ruler_seen(r: &Value, seen_at: &dyn Fn([f64; 2]) -> bool) -> bool {
+    r.get("points")
+        .and_then(Value::as_array)
+        .is_some_and(|points| {
+            points.iter().all(|p| {
+                match (
+                    p.get(0).and_then(Value::as_f64),
+                    p.get(1).and_then(Value::as_f64),
+                ) {
+                    (Some(x), Some(y)) => seen_at([x, y]),
+                    _ => false,
+                }
+            })
+        })
+}
+
 /// "Bring everyone here" (ADR 0121 item 13, T7b) as it is told: a rectangle in
 /// board coordinates (`x`, `y`, width, height) and a number that tells one
 /// call from the next, and nothing else of what the window sent — never an
@@ -355,9 +372,10 @@ fn pointer_of(v: &Value) -> Option<(f64, f64, &'static str)> {
 /// A presence already stamped, as a player in a board's shadow is told it: only
 /// the fields a board draws — who (`user`), where the pointer is and which
 /// button only where `seen_at` says she sees that point,
-/// the `selected` ids and the `targets` `keep` names, and a `ruler` and a `ping` only when `keep`
-/// names the scene they are on (Q14: a ruler is told to an account only while
-/// what it shows is something that account sees). An allowlist, so that a field a window
+/// the `selected` ids and the `targets` `keep` names, a `ping` only when `keep`
+/// names the scene it is on, and a `ruler` only when `keep` names its scene
+/// and `seen_at` passes every one of its points (Q14: a ruler is told to an
+/// account only while what it shows is something that account sees). An allowlist, so that a field a window
 /// adds later, with the id of an element in it, is never told (ADR 0113
 /// section H). A window gone (`null`) stays gone.
 pub fn for_player(
@@ -398,8 +416,14 @@ pub fn for_player(
                         .collect();
                     out.insert("selected".to_owned(), Value::Array(kept));
                 }
+                // A ruler only on a scene she sees and only when every one of
+                // its points is where she sees (`seen_at`, as the pointer):
+                // one start under the fog, outside her sight, or the game
+                // master's with his cursor kept from players, and none of it
+                // is told — never a cut line, whose end would say where.
                 if let Some(r) = fields.get("ruler").and_then(ruler_of)
                     && r.get("scene").and_then(Value::as_str).is_some_and(keep)
+                    && ruler_seen(&r, seen_at)
                 {
                     out.insert("ruler".to_owned(), r);
                 }
