@@ -15,8 +15,11 @@ import * as esbuild from "esbuild";
 await esbuild.build({
   stdin: {
     contents: [
+      'export * as cache from "./src/board/pictureCache";',
+      'export * as maps from "./src/board/sceneMaps";',
       'export * as fog from "./src/board/fogDraw";',
       'export * as light from "./src/board/lightCache";',
+      'export * as tokens from "./src/board/tokenDraw";',
       'export * as copies from "./src/board/pictureCopy";',
       'export * as tiles from "./src/board/fogTiles";',
       'export * as blobs from "./src/board/pictureBlob";',
@@ -159,6 +162,222 @@ const fakeClock = () => {
   };
 };
 
+// --- The cache ---------------------------------------------------------------
+
+describe("the table's picture cache", () => {
+  const make = (opts = {}) => {
+    const freed = [];
+    let fail = opts.fail ?? 0;
+    const reads = [];
+    const c = new B.cache.PictureCache({
+      read: async (src) => {
+        reads.push(src);
+        if (fail > 0) {
+          fail--;
+          return null;
+        }
+        return { value: { src, n: reads.length }, bytes: opts.bytes ?? 100 * MB };
+      },
+      free: (v) => freed.push(v),
+      budget: () => opts.budget ?? 250 * MB,
+      clock: opts.clock,
+    });
+    return { c, freed, reads };
+  };
+
+  test("past the budget the maps no board drew go; the one drawn stays", async () => {
+    const { c, freed } = make();
+    const h = c.hold(() => undefined);
+    for (let i = 0; i < 6; i++) {
+      h.begin();
+      c.get(`m${i}`, () => undefined, h);
+      await flush(3);
+      assert.ok(c.get(`m${i}`, () => undefined, h), `m${i} ready`);
+    }
+    assert.ok(c.bytes() <= 250 * MB, `${c.bytes() / MB} MB held`);
+    assert.equal(freed.length, 4);
+    assert.ok(c.get("m5", () => undefined, h), "the map drawn now is kept");
+  });
+
+  test("a map drawn now is never dropped, even over the budget", async () => {
+    const { c } = make({ budget: 50 * MB });
+    const h = c.hold(() => undefined);
+    h.begin();
+    c.get("a", () => undefined, h);
+    c.get("b", () => undefined, h);
+    await flush(3);
+    assert.equal(c.bytes(), 200 * MB);
+    assert.ok(c.get("a", () => undefined, h) && c.get("b", () => undefined, h));
+  });
+
+  test("everything is let go when the last board closes", async () => {
+    const { c, freed } = make({ budget: 1e12 });
+    const one = c.hold(() => undefined);
+    const two = c.hold(() => undefined);
+    for (const s of ["a", "b", "c"]) c.get(s, () => undefined, one);
+    await flush(3);
+    one.release();
+    assert.equal(c.bytes(), 300 * MB, "the other board still holds them");
+    two.release();
+    assert.equal(c.bytes(), 0);
+    assert.equal(c.size(), 0);
+    assert.equal(freed.length, 3);
+  });
+
+  test("a read that failed is tried again after a wait, and the board told", async () => {
+    const clock = fakeClock();
+    const { c, reads } = make({ fail: 1, clock });
+    const h = c.hold(() => undefined);
+    let told = 0;
+    assert.equal(c.get("m", () => told++, h), null);
+    await flush(3);
+    assert.equal(told, 1, "told it failed");
+    assert.equal(c.get("m", () => told++, h), null);
+    assert.equal(reads.length, 1, "not before its wait");
+    clock.advance(B.cache.READ_WAITS[0]);
+    assert.equal(told, 2, "told when the wait is over");
+    c.get("m", () => told++, h);
+    await flush(3);
+    assert.equal(reads.length, 2);
+    assert.ok(c.get("m", () => undefined, h), "read on the second try");
+    h.release();
+  });
+
+  test("after its tries it gives up, and is tried again when the files are listed", async () => {
+    const clock = fakeClock();
+    const { c, reads } = make({ fail: 99, clock });
+    let again = 0;
+    const h = c.hold(() => again++);
+    for (let i = 0; i <= B.cache.READ_WAITS.length; i++) {
+      c.get("m", () => undefined, h);
+      await flush(3);
+      clock.advance(10_000);
+    }
+    assert.equal(reads.length, B.cache.READ_WAITS.length + 1);
+    assert.ok(c.gaveUp("m"));
+    c.get("m", () => undefined, h);
+    await flush(3);
+    assert.equal(reads.length, B.cache.READ_WAITS.length + 1, "no endless tries");
+    c.retryGaveUp();
+    assert.equal(again, 1, "the board drawn again");
+    c.get("m", () => undefined, h);
+    assert.equal(reads.length, B.cache.READ_WAITS.length + 2);
+    h.release();
+  });
+
+  test("a changed file is read again, the picture before drawn meanwhile", async () => {
+    const { c, freed } = make();
+    const h = c.hold(() => undefined);
+    c.get("m", () => undefined, h);
+    await flush(3);
+    const first = c.get("m", () => undefined, h);
+    c.refresh("m");
+    assert.equal(c.get("m", () => undefined, h), first, "the one before meanwhile");
+    await flush(3);
+    const second = c.get("m", () => undefined, h);
+    assert.notEqual(second, first);
+    assert.deepEqual(freed, [first]);
+    h.release();
+  });
+
+  test("every board waiting on a picture is told when it comes", async () => {
+    const { c } = make();
+    const one = c.hold(() => undefined);
+    const two = c.hold(() => undefined);
+    let a = 0;
+    let b = 0;
+    c.get("m", () => a++, one);
+    c.get("m", () => b++, two);
+    await flush(3);
+    assert.deepEqual([a, b], [1, 1]);
+    one.release();
+    two.release();
+  });
+});
+
+// --- The scenes' maps (sceneMaps.ts, through its own reading) ----------------
+
+describe("the scenes' maps", () => {
+  const live = () => page.canvases.filter((c) => c.width > 0 && c.height > 0).reduce((n, c) => n + c.width * c.height * 4, 0);
+
+  test("held within the budget, and all let go when the board closes", async () => {
+    const h = B.maps.holdMaps(false, () => undefined);
+    const urlsBefore = page.urls.size;
+    for (let i = 0; i < 10; i++) {
+      const src = `verso://m/${i}.jpg`;
+      page.files.set(src, picture(4096, 4096));
+      h.begin();
+      B.maps.mapPicture(src, () => undefined, h);
+      await flush();
+      assert.ok(B.maps.mapPicture(src, () => undefined, h), `map ${i} read`);
+    }
+    const held = B.maps.mapBytes();
+    // Measured: before this change every map stayed, 10 × 89.5 MB.
+    assert.ok(held <= B.maps.DESKTOP_MAPS.bytes, `${(held / MB).toFixed(0)} MB held`);
+    assert.ok(held >= 89 * MB);
+    h.release();
+    assert.equal(B.maps.mapBytes(), 0);
+    assert.equal(live(), 0, "every half emptied");
+    const made = [...page.urls.keys()].slice(urlsBefore);
+    assert.ok(made.length >= 10 && made.every((u) => page.revoked.has(u)), "every address revoked");
+  });
+
+  test("a map larger than a phone decodes is decoded smaller, never whole, in its same place", async () => {
+    const h = B.maps.holdMaps(true, () => undefined);
+    const src = "verso://m/huge.jpg";
+    page.files.set(src, picture(16000, 9000));
+    const decodes = page.decodes;
+    const calls = page.bitmapCalls.length;
+    B.maps.mapPicture(src, () => undefined, h);
+    await flush();
+    const pic = B.maps.mapPicture(src, () => undefined, h);
+    assert.ok(pic, "read");
+    assert.equal(page.decodes, decodes, "the picture element never decoded");
+    const asked = page.bitmapCalls.slice(calls);
+    assert.equal(asked.length, 1);
+    assert.ok(asked[0].resizeWidth * asked[0].resizeHeight <= B.maps.PHONE_MAPS.pixels, "decoded at the cap");
+    assert.deepEqual([pic.w, pic.h], [16000, 9000], "placed by its own size");
+    assert.ok(pic.sizes[0].w * pic.sizes[0].h <= B.maps.PHONE_MAPS.pixels);
+    assert.ok(B.maps.mapBytes() <= 1.34 * B.maps.PHONE_MAPS.pixels * 4);
+    // Drawn where the whole picture would be, at every zoom.
+    const whole = { w: 16000, h: 9000, sizes: [{ w: 16000, h: 9000 }], levels: [{}] };
+    const box = { x: 10, y: 20, width: 1600, height: 1000 };
+    for (const zoom of [0.05, 0.3, 1, 4]) {
+      const v = { scrollX: -5, scrollY: -7, zoom, width: 1200, height: 800 };
+      const at = (p) => {
+        const calls = [];
+        B.maps.drawMap({ drawImage: (...a) => calls.push(a) }, p, box, v, 2);
+        return calls[0]?.slice(5);
+      };
+      const [a, b] = [at(pic), at(whole)];
+      for (let i = 0; i < 4; i++) assert.ok(Math.abs(a[i] - b[i]) < 1e-6, `zoom ${zoom}`);
+    }
+    h.release();
+  });
+
+  test("the decode size keeps the picture's proportions under the cap", () => {
+    assert.deepEqual(B.maps.decodeSize(2048, 1536, 16e6), { w: 2048, h: 1536 });
+    const s = B.maps.decodeSize(16000, 9000, 16e6);
+    assert.ok(s.w * s.h <= 16e6 && Math.abs(s.w / s.h - 16000 / 9000) < 0.001);
+  });
+
+  test("a map that could not be read is tried again when its file changes", async () => {
+    const h = B.maps.holdMaps(false, () => undefined);
+    const src = "verso://m/late.png";
+    B.maps.mapPicture(src, () => undefined, h);
+    await flush();
+    assert.equal(B.maps.mapPicture(src, () => undefined, h), null);
+    page.files.set(src, picture(512, 512, "image/png"));
+    B.blobs.forgetPictureBlob(src);
+    B.maps.mapChanged(src);
+    B.maps.mapPicture(src, () => undefined, h);
+    await flush();
+    assert.ok(B.maps.mapPicture(src, () => undefined, h), "read once it is there");
+    h.release();
+  });
+
+});
+
 // --- The game master's fog (fogDraw.ts) --------------------------------------
 
 describe("the game master's fog composed for the view", () => {
@@ -231,6 +450,60 @@ describe("a player's served light pictures", () => {
       await flush(2);
     }
     assert.ok(served.size <= 6);
+  });
+});
+
+// --- The tokens' art (tokenDraw.ts) -----------------------------------------
+
+describe("the tokens' art", () => {
+  const ink = { paper: "#fff", ink2: "#333", ring: "#000", seal: "#a00", ink: "#000", font: "serif" };
+  const v = { scrollX: 0, scrollY: 0, zoom: 1, width: 800, height: 600 };
+  const box = { x: 10, y: 10, width: 70, height: 70 };
+  const face = (picture) => ({ picture, initials: "AB", hidden: false, selected: false, name: null });
+  const drewArt = (ctx) => ctx.calls.some((c) => c[0] === "drawImage");
+
+  test("art that failed is read again when its file comes; every board told; let go at close", async () => {
+    const src = (p) => `verso://t/${p}`;
+    let a = 0;
+    let b = 0;
+    const one = B.tokens.holdTokenArt(false, () => undefined);
+    const two = B.tokens.holdTokenArt(false, () => undefined);
+    const c1 = fakeCanvas().getContext("2d");
+    B.tokens.drawToken(c1, face("orc.png"), box, v, 1, ink, src, () => a++, one);
+    await flush();
+    assert.equal(drewArt(c1), false, "initials while it is missing");
+    // Its file reaches the folder by sync.
+    page.files.set(src("orc.png"), picture(200, 200, "image/png"));
+    B.blobs.forgetPictureBlob(src("orc.png"));
+    B.tokens.tokenArtChanged(src("orc.png"));
+    const c2 = fakeCanvas().getContext("2d");
+    B.tokens.drawToken(c2, face("orc.png"), box, v, 1, ink, src, () => a++, one);
+    B.tokens.drawToken(c2, face("orc.png"), box, v, 1, ink, src, () => b++, two);
+    await flush();
+    assert.ok(a >= 1 && b >= 1, "both boards told");
+    const c3 = fakeCanvas().getContext("2d");
+    B.tokens.drawToken(c3, face("orc.png"), box, v, 1, ink, src, () => undefined, one);
+    assert.ok(drewArt(c3), "drawn once read");
+    const urls = [...page.urls.keys()];
+    one.release();
+    two.release();
+    assert.ok(page.revoked.has(urls[urls.length - 1]), "let go with the last board");
+  });
+
+  test("art changed on disk is read again", async () => {
+    const src = (p) => `verso://t/${p}`;
+    const h = B.tokens.holdTokenArt(false, () => undefined);
+    page.files.set(src("elf.png"), picture(100, 100, "image/png"));
+    const c = fakeCanvas().getContext("2d");
+    B.tokens.drawToken(c, face("elf.png"), box, v, 1, ink, src, () => undefined, h);
+    await flush();
+    const fetches = page.fetches;
+    page.files.set(src("elf.png"), picture(300, 300, "image/png"));
+    B.blobs.forgetPictureBlob(src("elf.png"));
+    B.tokens.tokenArtChanged(src("elf.png"));
+    await flush();
+    assert.equal(page.fetches, fetches + 1, "its bytes read anew");
+    h.release();
   });
 });
 

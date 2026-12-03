@@ -71,6 +71,14 @@ export function pictureBlobStats(): { fetched: number; held: number } {
   return { fetched, held: held.size };
 }
 
+/** The picture at `src` let go: its file changed, the next ask downloads it anew. */
+export function forgetPictureBlob(src: string): void {
+  const h = held.get(src);
+  if (!h) return;
+  window.clearTimeout(h.timer);
+  held.delete(src);
+}
+
 /** Every picture let go (sign-out). */
 export function dropPictureBlobs(): void {
   for (const h of held.values()) window.clearTimeout(h.timer);

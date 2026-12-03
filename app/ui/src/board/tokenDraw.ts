@@ -15,6 +15,8 @@
 // here (`TokenFaces`), and the canvas draws it.
 
 import { createContext } from "react";
+import { type Held, type Holder, PictureCache } from "./pictureCache";
+import { pictureBlob } from "./pictureBlob";
 import { fitName, nameStrip, stripBox } from "./tokenName";
 
 /** What a token shows, as its card works it out (tokenCard.tsx): `name`
@@ -31,18 +33,55 @@ export type TokenInk = { paper: string; ink2: string; ring: string; seal: string
 type View = { scrollX: number; scrollY: number; zoom: number; width: number; height: number };
 type Box = { x: number; y: number; width: number; height: number };
 
-const pictures = new Map<string, HTMLImageElement>();
-/** A token's picture, read once; null while it loads or when it cannot be. */
-function pictureOf(src: string, ready: () => void): HTMLImageElement | null {
-  const was = pictures.get(src);
-  if (was) return was.complete && was.naturalWidth > 0 ? was : null;
+/** The tokens' art (the Atlas bug hunt of 2026-12-03): one that failed to
+ *  load is tried again (a token whose picture reaches the room before its
+ *  file reaches this folder), art changed on disk is read again, every
+ *  board waiting on it is drawn when it comes, and all of it is let go when
+ *  the last board closes (`holdTokenArt`). Read from its bytes, so a change
+ *  is never answered from the web view's copy of the address. */
+const MB = 1024 * 1024;
+let artBudget = 96 * MB;
+const freeing = new WeakMap<HTMLImageElement, () => void>();
+const art = new PictureCache<HTMLImageElement>({
+  read: readArt,
+  free: (img) => freeing.get(img)?.(),
+  budget: () => artBudget,
+});
+
+async function readArt(src: string): Promise<Held<HTMLImageElement> | null> {
+  const blob = await pictureBlob(src);
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
   const img = new Image();
   img.decoding = "async";
-  img.onload = ready;
-  img.src = src;
-  pictures.set(src, img);
-  return null;
+  const letGo = (): void => {
+    img.removeAttribute("src");
+    URL.revokeObjectURL(url);
+  };
+  try {
+    img.src = url;
+    await img.decode();
+  } catch {
+    letGo();
+    return null;
+  }
+  if (!(img.naturalWidth > 0 && img.naturalHeight > 0)) {
+    letGo();
+    return null;
+  }
+  freeing.set(img, letGo);
+  return { value: img, bytes: img.naturalWidth * img.naturalHeight * 4 };
 }
+
+/** A board's hold on the tokens' art; `again` draws the board again. */
+export function holdTokenArt(phone: boolean, again: () => void): Holder {
+  artBudget = (phone ? 32 : 96) * MB;
+  return art.hold(again);
+}
+/** A token's art file changed: read it again (the art before drawn meanwhile). */
+export const tokenArtChanged = (src: string): void => art.refresh(src);
+/** The folder's files were listed: art that gave up is tried again. */
+export const tokenArtRetry = (): void => art.retryGaveUp();
 
 /** A name cut to a strip's width, kept by its words, font and width: the
  *  table is drawn every frame of a pan, its names measured once. */
@@ -72,7 +111,7 @@ export function boxWidth(side: number): number {
 
 /** Draw one token's face at its element's box `b` on `ctx` (the view's
  *  size at `dpr`). `src` gives a picture's address. */
-export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box, v: View, dpr: number, ink: TokenInk, src: (path: string) => string, ready: () => void): void {
+export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box, v: View, dpr: number, ink: TokenInk, src: (path: string) => string, ready: () => void, by: Holder): void {
   const k = v.zoom * dpr;
   const x = (b.x + v.scrollX) * k;
   const y = (b.y + v.scrollY) * k;
@@ -92,7 +131,7 @@ export function drawToken(ctx: CanvasRenderingContext2D, face: TokenFace, b: Box
   const strip = face.name ? nameStrip(side / dpr) : null;
   // Inside the selected one's box, which is drawn over the token's edge.
   const inset = strip && face.selected ? boxWidth(side / dpr) * dpr : 0;
-  const img = face.picture ? pictureOf(src(face.picture), ready) : null;
+  const img = face.picture ? art.get(src(face.picture), ready, by) : null;
   if (img) {
     // Covering the circle, centred, as `object-fit: cover`.
     ctx.save();

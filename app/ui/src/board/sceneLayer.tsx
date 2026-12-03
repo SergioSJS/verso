@@ -32,7 +32,8 @@ import { cursorShown, cursorStrings, withCursorShown } from "./masterCursor";
 import { lightStrings } from "./lightStrings";
 import { ambienceStrings } from "./ambienceStrings";
 import { type CanvasNode, type El, cardCrop, isMap, isNode, isPin, nodeData, nodeName, toElements } from "./model";
-import { drawMap, mapPicture } from "./sceneMaps";
+import { drawMap, mapBytes, mapGaveUp, mapPicture } from "./sceneMaps";
+import { useTableMemory } from "./useTableMemory";
 import { type PlayerDoorsPlay, usePlayerDoors } from "./playerDoors";
 import { wallStrings } from "./wallsStrings";
 import { type TokenFace, type TokenFaces, type TokenInk, drawToken, tokenInk } from "./tokenDraw";
@@ -256,6 +257,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   const fogExtra = useRef<FogExtra | null>(null);
 
   // The grid and the badges, drawn for the view now; once a frame at most.
+  const memory = useRef<ReturnType<typeof useTableMemory> | null>(null);
   const phoneNow = useRef(phone);
   phoneNow.current = phone;
   const paint = useCallback((): void => {
@@ -293,17 +295,27 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           mctx.imageSmoothingQuality = "high";
           let n = 0;
           const t0 = performance.now();
+          const held = memory.current?.maps.current;
+          held?.begin();
+          const unread: string[] = [];
           for (const s of scenesRef.current) {
             const m = s.map;
-            if (!m?.canvas) continue;
-            const pic = mapPicture(host.fileSrc(m.file), () => paint());
-            if (!pic) continue;
+            if (!m?.canvas || !held) continue;
+            const src = host.fileSrc(m.file);
+            const pic = mapPicture(src, () => paint(), held);
+            if (!pic) {
+              if (mapGaveUp(src)) unread.push(s.id);
+              continue;
+            }
             const lv = drawMap(mctx, pic, m.box, v, dpr);
             if (n === 0) mc.dataset["level"] = String(lv);
             n++;
           }
+          memory.current?.saw(unread);
           for (const d of tileDraws.current.values()) d(mctx, v, dpr);
           mc.dataset["maps"] = String(n);
+          // What the maps hold decoded (MB): bounded, let go with the board.
+          mc.dataset["mapMb"] = (mapBytes() / 1048576).toFixed(1);
           mc.dataset["drawMs"] = (performance.now() - t0).toFixed(2);
         }
       }
@@ -347,10 +359,12 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
             tctx.stroke();
           }
           let n = 0;
+          const art = memory.current?.tokens.current;
+          art?.begin();
           for (const [id, face] of faces.current) {
             const e = elsById.current.get(id);
-            if (!e || e.isDeleted) continue;
-            drawToken(tctx, face, e, v, dpr, inkRef.current.ink, (p) => host.fileSrc(p), () => paint());
+            if (!e || e.isDeleted || !art) continue;
+            drawToken(tctx, face, e, v, dpr, inkRef.current.ink, (p) => host.fileSrc(p), () => paint(), art);
             n++;
           }
           tc.dataset["tokens"] = String(n);
@@ -420,6 +434,9 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
     });
   }, [live, host]);
 
+  // The maps and the tokens' art held while the board is open (useTableMemory.ts).
+  const mem = useTableMemory(host.fileSrc, phone, paint);
+  memory.current = mem;
   useEffect(() => watch(() => paint()), [watch, paint]);
   useEffect(() => {
     scenesRef.current = scenes;
@@ -1017,6 +1034,11 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
           <div key={s.id} className="board-scene-badge" data-scene={s.id}>
             {s.scene.grid && <span className="sr-only">{ss.gridOf(s.name, kindOf(ss, s.scene.grid), perCell(s.scene.grid, host.lang))}</span>}
             {weathers.find((w) => w.id === s.id)?.weather && <span className="sr-only" data-testid="board-scene-weather-said">{weatherSaid(s.name, weathers.find((w) => w.id === s.id)?.weather ?? null)}</span>}
+            {mem.unread.has(s.id) && (
+              <div className="board-fog-wait" role="status" data-testid="board-map-unread">
+                {ss.mapUnread}
+              </div>
+            )}
             {fogMaps.get(s.id)?.state === "missing" && (
               <div className="board-fog-wait" role="status" data-testid="board-fog-wait">
                 {fogStrings(host.lang).waiting}
