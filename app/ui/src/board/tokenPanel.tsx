@@ -31,6 +31,7 @@ import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
 import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, ownHp, sizeStep, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
 import { HP_KEY } from "../statblock/tracker";
+import { inTurn } from "./tokenSteps";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
 import { type BoardHost } from "./types";
@@ -255,9 +256,11 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
       if (bar && onOwnHp) onOwnHp(bar.current + by, bar.max);
       return;
     }
-    if (!bar || !note || !host.tokens) return;
+    const tokens = host.tokens;
+    if (!bar || !note || !tokens) return;
     onSheetStep?.();
-    const done = await host.tokens.write(note, (t) => withBar(t, (noteBar(t, bar.key)?.current ?? bar.current) + by, bar.key));
+    // One after another: a quick second click reads what the first wrote.
+    const done = await inTurn(note, () => tokens.write(note, (t) => withBar(t, (noteBar(t, bar.key)?.current ?? bar.current) + by, bar.key)));
     if (done === "refused") host.status(ts.barRefused);
     else if (done === "changed") host.status(ts.barChanged);
   };

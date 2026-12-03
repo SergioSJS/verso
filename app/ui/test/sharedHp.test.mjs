@@ -7,10 +7,11 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/board/token.ts", "src/board/tokenPanelStrings.ts"],
+  entryPoints: ["src/board/token.ts", "src/board/tokenPanelStrings.ts", "src/board/tokenSteps.ts"],
   bundle: true,
   format: "esm",
   platform: "node",
@@ -21,6 +22,7 @@ await esbuild.build({
 });
 const tk = await import("./.bundles/sharedHp/token.mjs");
 const { tokenPanelStrings } = await import("./.bundles/sharedHp/tokenPanelStrings.mjs");
+const { inTurn } = await import("./.bundles/sharedHp/tokenSteps.mjs");
 
 const tokenEl = (id, file, token = { size: 1 }, deleted = false) => ({ id, type: "embeddable", x: 0, y: 0, width: 70, height: 70, isDeleted: deleted, customData: { canvas: { id, type: "file", file, x: 0, y: 0, width: 70, height: 70, verso: { token } } } });
 const face = (id, name) => ({ id, type: "embeddable", x: 0, y: 0, width: 70, height: 70, isDeleted: false, customData: { canvas: { id, type: "text", text: name, x: 0, y: 0, width: 70, height: 70, verso: { token: { size: 1, name } } } } });
@@ -93,5 +95,62 @@ describe("The panel says whose", () => {
     assert.equal(pt.barToken("Estresse"), "Estresse deste token");
     assert.equal(en.barSheet("Stress"), "Stress (sheet)");
     assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
+  });
+});
+
+// A token's − and + clicked quickly (Atlas bug hunt 2026-12-03): each step
+// reads the note, changes its value and writes it over the revision it
+// read (invariant 11, leaves/boardTokens.ts `write`). A second click read
+// the same revision while the first write was on its way and was refused
+// as changed: a hit lost. Steps of one note now go one after another.
+
+const tick = () => new Promise((r) => setTimeout(r, 5));
+/** A note on a slow disk: a read gives its revision, a write over another is "changed". */
+const note = (hp) => {
+  const s = { hp, revision: 1 };
+  return {
+    s,
+    async write(edit) {
+      await tick();
+      const read = { hp: s.hp, revision: s.revision };
+      const next = edit(read.hp);
+      await tick();
+      if (read.revision !== s.revision) return "changed";
+      s.hp = next;
+      s.revision += 1;
+      return "ok";
+    },
+  };
+};
+
+describe("quick clicks on a token's hit points", () => {
+  test("without waiting, the second click of two is refused as changed (the bug)", async () => {
+    const n = note(7);
+    const done = await Promise.all([n.write((hp) => hp - 1), n.write((hp) => hp - 1)]);
+    assert.deepEqual(done, ["ok", "changed"]);
+    assert.equal(n.s.hp, 6, "a hit lost");
+  });
+  test("one after another, every click counts", async () => {
+    const n = note(7);
+    const done = await Promise.all([1, 2, 3].map(() => inTurn("Goblin.md", () => n.write((hp) => hp - 1))));
+    assert.deepEqual(done, ["ok", "ok", "ok"]);
+    assert.equal(n.s.hp, 4);
+  });
+  test("a step that fails lets the next go; another note waits for nothing", async () => {
+    const order = [];
+    const a = inTurn("A.md", async () => {
+      await tick();
+      order.push("a1");
+      throw new Error("refused");
+    });
+    const b = inTurn("B.md", async () => void order.push("b"));
+    const a2 = inTurn("A.md", async () => void order.push("a2"));
+    await assert.rejects(a);
+    await Promise.all([b, a2]);
+    assert.deepEqual(order, ["b", "a1", "a2"]);
+  });
+  test("the panel's step goes through it", () => {
+    const src = readFileSync(new URL("../src/board/tokenPanel.tsx", import.meta.url), "utf8");
+    assert.match(src, /await inTurn\(note, \(\) => tokens\.write\(note,/);
   });
 });
