@@ -146,8 +146,14 @@ export function TokensMode(p: Props): JSX.Element {
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
   }, [menu]);
-  const dragRef = useRef(drag);
-  dragRef.current = drag;
+  /** The drag as the last pointer move left it, not as last drawn: React
+   *  draws a move's update in a later task, and a quick flick's release
+   *  came first (the drop lost, or a cell short). */
+  const dragNow = useRef<Drag | null>(null);
+  const putDrag = (d: Drag | null): void => {
+    dragNow.current = d;
+    setDrag(d);
+  };
   const live = useRef(p);
   live.current = p;
 
@@ -198,7 +204,7 @@ export function TokensMode(p: Props): JSX.Element {
     stopHold();
     grab.current = null;
     pressHeld.now = false;
-    setDrag(null);
+    putDrag(null);
   };
 
   const down = (e: ReactPointer<HTMLDivElement>): void => {
@@ -327,16 +333,21 @@ export function TokensMode(p: Props): JSX.Element {
     }
     if (g.mode === "pan") return panTo(g, e);
     if (g.mode === "drag" && g.token) {
-      const at = boardAt(e);
-      const t = tokenList().find((x) => x.t.el.id === g.token);
-      if (!at || !t) return;
-      const raw = { x: at.x - g.dx, y: at.y - g.dy, width: t.box.width, height: t.box.height };
-      const was = dragRef.current;
-      const scene = sceneAt(p.scenes, centre(raw)) ?? sceneAt(p.scenes, centre(t.box));
-      const to = dropAt(raw, scene, t.t.token.size);
-      if (was && was.to.x === to.x && was.to.y === to.y && was.scene?.id === scene?.id) return;
-      setDrag({ id: g.token, from: was?.from ?? t.box, to, scene });
+      const was = dragNow.current;
+      const next = dragAt(g, e);
+      if (!next || (was && was.to.x === next.to.x && was.to.y === next.to.y && was.scene?.id === next.scene?.id)) return;
+      putDrag(next);
     }
+  };
+
+  /** Where the token dragged by `g` goes with the pointer at `e`. */
+  const dragAt = (g: Grab, e: { clientX: number; clientY: number }): Drag | null => {
+    const at = boardAt(e);
+    const t = g.token ? tokenList().find((x) => x.t.el.id === g.token) : undefined;
+    if (!g.token || !at || !t) return null;
+    const raw = { x: at.x - g.dx, y: at.y - g.dy, width: t.box.width, height: t.box.height };
+    const scene = sceneAt(p.scenes, centre(raw)) ?? sceneAt(p.scenes, centre(t.box));
+    return { id: g.token, from: dragNow.current?.from ?? t.box, to: dropAt(raw, scene, t.t.token.size), scene };
   };
 
   const up = (e: ReactPointer<HTMLDivElement>): void => {
@@ -346,8 +357,10 @@ export function TokensMode(p: Props): JSX.Element {
     stopHold();
     grab.current = null;
     pressHeld.now = false;
-    const d = dragRef.current;
-    setDrag(null);
+    // The drop where the button is let go, from the event itself, as a
+    // pan's end is (below).
+    const d = g.mode === "drag" ? (dragAt(g, e) ?? dragNow.current) : null;
+    putDrag(null);
     if (g.mode === "drag" && d) {
       p.moveTo(d.id, d.to.x, d.to.y, e.altKey);
       p.select(d.id);
@@ -405,7 +418,7 @@ export function TokensMode(p: Props): JSX.Element {
   const key = (e: ReactKey<HTMLDivElement>): void => {
     if (e.key === "Escape") {
       // What is in progress, then the buttons, then the selection; never the mode.
-      if (dragRef.current || grab.current) {
+      if (dragNow.current || grab.current) {
         e.preventDefault();
         e.stopPropagation();
         return cancel();

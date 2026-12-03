@@ -8,6 +8,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
+import { readFileSync } from "node:fs";
 
 await esbuild.build({
   entryPoints: ["src/board/tokenMove.ts", "src/board/moveStrings.ts"],
@@ -268,5 +269,22 @@ describe("a shown point's far end paused (ADR 0121 Status 15, decided 2026-11-18
     const { readFileSync } = await import("node:fs");
     const rust = readFileSync(new URL("../../../crates/verso-core/src/board_move.rs", import.meta.url), "utf8");
     assert.match(rust, new RegExp(`pub const PAUSED_THERE: &str = "${m.PAUSED_THERE}";`));
+  });
+});
+
+// A quick flick on a busy board (Atlas bug hunt 2026-12-03): React draws a
+// pointer move's update in a later task, so the release came before it and
+// the drop read the drag of the render before (none: the drop was lost; an
+// older one: a cell short). The drop is read from the release itself.
+describe("a drag let go before its last move was drawn", () => {
+  const src = readFileSync(new URL("../src/board/tokensMode.tsx", import.meta.url), "utf8");
+  test("the drop is where the button is let go, never the last render's", () => {
+    const up = src.slice(src.indexOf("const up = (e: ReactPointer<HTMLDivElement>)"), src.indexOf("const lost = "));
+    assert.match(up, /const d = g\.mode === "drag" \? \(dragAt\(g, e\) \?\? dragNow\.current\) : null;/);
+    assert.doesNotMatch(src, /dragRef/, "no drag read from the last render");
+  });
+  test("the move keeps the drag in a ref as it sets it", () => {
+    assert.match(src, /const putDrag = \(d: Drag \| null\): void => \{\n    dragNow\.current = d;\n    setDrag\(d\);/);
+    assert.doesNotMatch(src.replace(/const putDrag[\s\S]*?\n  \};/, ""), /\bsetDrag\(/, "every change goes through putDrag");
   });
 });
