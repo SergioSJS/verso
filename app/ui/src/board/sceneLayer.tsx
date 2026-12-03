@@ -435,7 +435,7 @@ export function useScenes({ api, host, writable, selected, data, watch, live, re
   }, [live, host]);
 
   // The maps and the tokens' art held while the board is open (useTableMemory.ts).
-  const mem = useTableMemory(host.fileSrc, phone, paint);
+  const mem = useTableMemory(host.fileSrc, phone, paint, ready, [mapCanvas, tokenCanvas, canvas]);
   memory.current = mem;
   useEffect(() => watch(() => paint()), [watch, paint]);
   useEffect(() => {

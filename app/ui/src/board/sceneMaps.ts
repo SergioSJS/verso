@@ -17,6 +17,7 @@
 // not be read is tried again (`pictureCache.ts`, the Atlas bug hunt of
 // 2026-12-03).
 
+import { onCanvasesLost } from "./canvasLoss";
 import { type Held, type Holder, PictureCache } from "./pictureCache";
 import { pictureBlob } from "./pictureBlob";
 
@@ -57,6 +58,8 @@ const cache = new PictureCache<MapPicture>({
   free: (pic) => freeing.get(pic)?.(),
   budget: () => limits.bytes,
 });
+// A canvas reset by the graphics process (canvasLoss.ts): the halves are blank.
+onCanvasesLost(() => cache.drop());
 
 /** A board's hold on the maps (released when the board closes: every map
  *  let go with the last board); `again` draws the board again. */

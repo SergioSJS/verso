@@ -5,9 +5,12 @@
 // What the table's canvas keeps, held for as long as its board is open
 // (the Atlas bug hunt of 2026-12-03): the scenes' maps and the tokens' art
 // let go when the last board closes; a file changed on disk read again; a
-// picture that gave up tried again when the folder's files are listed.
+// picture that gave up tried again when the folder's files are listed; the
+// table's canvases drawn again, and the pictures kept on canvases dropped,
+// when the graphics process gave their contexts back blank.
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { watchCanvas } from "./canvasLoss";
 import { onFilesChanged } from "./fileNews";
 import { releaseFogScratch } from "./fogDraw";
 import type { Holder } from "./pictureCache";
@@ -25,7 +28,7 @@ export type TableMemory = {
   saw: (ids: readonly string[]) => void;
 };
 
-export function useTableMemory(fileSrc: (path: string) => string, phone: boolean, paint: () => void): TableMemory {
+export function useTableMemory(fileSrc: (path: string) => string, phone: boolean, paint: () => void, ready: boolean, canvases: readonly RefObject<HTMLCanvasElement | null>[]): TableMemory {
   const maps = useRef<Holder | null>(null);
   const tokens = useRef<Holder | null>(null);
   useEffect(() => {
@@ -62,6 +65,12 @@ export function useTableMemory(fileSrc: (path: string) => string, phone: boolean
       removeEventListener("verso:files-listed", listed);
     };
   }, [fileSrc]);
+  useEffect(() => {
+    const stops = canvases.map((c) => watchCanvas(c.current, paint));
+    return () => {
+      for (const s of stops) s();
+    };
+  }, [paint, ready]);
   const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
   const unreadKey = useRef("");
   const saw = useCallback((ids: readonly string[]): void => {

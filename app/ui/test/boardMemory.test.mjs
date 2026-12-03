@@ -17,6 +17,7 @@ await esbuild.build({
     contents: [
       'export * as cache from "./src/board/pictureCache";',
       'export * as maps from "./src/board/sceneMaps";',
+      'export * as loss from "./src/board/canvasLoss";',
       'export * as fog from "./src/board/fogDraw";',
       'export * as light from "./src/board/lightCache";',
       'export * as tokens from "./src/board/tokenDraw";',
@@ -376,6 +377,26 @@ describe("the scenes' maps", () => {
     h.release();
   });
 
+  test("the canvases reset by the graphics process: the maps dropped, the board drawn again", async () => {
+    let again = 0;
+    const h = B.maps.holdMaps(false, () => again++);
+    const src = "verso://m/lost.jpg";
+    page.files.set(src, picture(1024, 1024));
+    B.maps.mapPicture(src, () => undefined, h);
+    await flush();
+    assert.ok(B.maps.mapBytes() > 0);
+    const table = fakeCanvas();
+    let redrawn = 0;
+    const stop = B.loss.watchCanvas(table, () => redrawn++);
+    const gen = B.loss.lostGeneration();
+    table.fire("contextrestored");
+    assert.equal(redrawn, 1);
+    assert.equal(B.loss.lostGeneration(), gen + 1);
+    assert.equal(B.maps.mapBytes(), 0, "the blank halves dropped");
+    assert.ok(again >= 1, "the board drawn again");
+    stop();
+    h.release();
+  });
 });
 
 // --- The game master's fog (fogDraw.ts) --------------------------------------
@@ -401,6 +422,22 @@ describe("the game master's fog composed for the view", () => {
     B.fog.releaseFogScratch();
   });
 
+  test("composed again after the canvases were reset", () => {
+    const table = fakeCanvas();
+    table.width = 800;
+    table.height = 600;
+    const ctx = table.getContext("2d");
+    const s = [{ id: "s1", box: { x: 0, y: 0, width: 400, height: 300 }, painted, preview: null }];
+    const composed = () => page.canvases.reduce((n, c) => n + (c.ctx?.calls.filter((k) => k[0] === "fillRect").length ?? 0), 0);
+    B.fog.drawFogs(ctx, s, v, 1, gm);
+    const once = composed();
+    B.fog.drawFogs(ctx, s, v, 1, gm);
+    assert.equal(composed(), once, "copied while nothing changes");
+    B.loss.canvasesLost();
+    B.fog.drawFogs(ctx, s, v, 1, gm);
+    assert.ok(composed() > once, "made again");
+    B.fog.releaseFogScratch();
+  });
 });
 
 // --- A player's served light (lightCache.ts) ---------------------------------

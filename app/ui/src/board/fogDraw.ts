@@ -32,6 +32,7 @@ import type { FogOp, Painted } from "./fog";
 import type { Box } from "./scene";
 import type { ViewNow } from "./sceneDraw";
 import { drawMask } from "./visionDraw";
+import { lostGeneration } from "./canvasLoss";
 import { SHADE } from "./softMask";
 
 /** A scene's fog as the canvas draws it. */
@@ -64,8 +65,8 @@ let rim: HTMLCanvasElement | null = null;
  *  scene's id, never its box: a scene's frame dragged or resized made a new
  *  canvas of the view's size each frame, none dropped (the Atlas bug hunt
  *  of 2026-12-03: 60 frames of a drag held 1.2 GB). A scene not drawn in a
- *  frame is dropped. */
-type Kept = { painted: Painted; key: string; alpha: number; image: HTMLCanvasElement };
+ *  frame is dropped. `gen`: made before the canvases were reset (canvasLoss.ts). */
+type Kept = { painted: Painted; key: string; alpha: number; gen: number; image: HTMLCanvasElement };
 const kept = new WeakMap<HTMLCanvasElement, Map<string, Kept>>();
 
 /** The scratch canvases let go (a board closed): made again when needed. */
@@ -198,8 +199,9 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
       if (!held) kept.set(ctx.canvas, (held = new Map()));
       const sid = s.id;
       drawnNow.add(sid);
+      const gen = lostGeneration();
       let k = held.get(sid);
-      if (!k || k.painted !== s.painted || k.key !== key || k.alpha !== alpha) {
+      if (!k || k.painted !== s.painted || k.key !== key || k.alpha !== alpha || k.gen !== gen) {
         off ??= document.createElement("canvas");
         if (off.width !== W || off.height !== H) {
           off.width = W;
@@ -230,7 +232,7 @@ export function drawFogs(ctx: CanvasRenderingContext2D, scenes: readonly FogDraw
         c.restore();
         g.clearRect(0, 0, W, H);
         gmFog(g, off, dpr, alpha);
-        k = { painted: s.painted, key, alpha, image };
+        k = { painted: s.painted, key, alpha, gen, image };
         held.set(sid, k);
       }
       ctx.drawImage(k.image, 0, 0);

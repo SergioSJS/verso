@@ -21,6 +21,7 @@ import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { DoorPlay } from "../bindings";
 import { bitsOf } from "./fog";
 import { LastShown, Memo, Served, WallGen, elementsStamp, flickersInView } from "./lightCache";
+import { lostGeneration } from "./canvasLoss";
 import { darknessOf, toneOf } from "./lightLook";
 import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, drawLight, glowAlpha, squareColours } from "./lightGlow";
 import { edgePicture, ringsOf } from "./lightEdge";
@@ -71,6 +72,8 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
   // is drawn from its polygon, `drawGmLight`).
   const polys = useRef(new Map<string, readonly number[]>());
   const served = useRef(new Served<PlayerGlow | { image: HTMLCanvasElement; k: number; step: number }>(6));
+  // The canvases' generation the pictures were made in (canvasLoss.ts).
+  const gen = useRef(lostGeneration());
   // What the lit scenes are made of, kept between paints (I2, I3, M11).
   const litMemo = useRef(new Memo<LitScene[]>());
   const decoded = useRef(0);
@@ -220,6 +223,12 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
     }
     const ctx = c.getContext("2d");
     if (!ctx) return;
+    // The canvases were reset: her pictures are blank, made again.
+    if (gen.current !== lostGeneration()) {
+      gen.current = lostGeneration();
+      served.current.clear();
+      decoded.current++;
+    }
     const now = performance.now();
     const still = reduced();
     const made = performance.now();
