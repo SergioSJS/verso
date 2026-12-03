@@ -33,15 +33,16 @@ function trackersOf(blocks: readonly Block[], out: TrackerBlock[] = []): Tracker
 
 /** Every tracker of the note's first statblock, in its layout's order (the
  *  token's settings list them: "Barra: [PV ▾]"); none when it has no
- *  statblock or no tracker, or its block does not read. */
+ *  statblock or no tracker, or its block does not read. A tracker with no
+ *  maximum written is no bar (never one against 9999, 2026-12-03). */
 export function noteBars(text: string): NoteBar[] {
   const fence = statblockFences(text)[0];
   if (!fence) return [];
   const read = readSheet(fence.text);
   if (!read.ok) return [];
-  return trackersOf(resolveLayout(layoutNamed(read.sheet)).stored.layout.blocks).map((block) => {
+  return trackersOf(resolveLayout(layoutNamed(read.sheet)).stored.layout.blocks).flatMap((block) => {
     const t = readTracker(block, read.sheet);
-    return { current: t.current, max: t.max, label: trackerLabel(block, read.sheet) || block.current, key: block.current, bad: t.bad };
+    return t.noMax ? [] : [{ current: t.current, max: t.max, label: trackerLabel(block, read.sheet) || block.current, key: block.current, bad: t.bad }];
   });
 }
 

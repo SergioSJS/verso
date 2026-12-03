@@ -195,6 +195,26 @@ describe("Its bar", () => {
     assert.equal(bar.noteBar("# sem ficha\n"), null);
     assert.equal(bar.withBar("# sem ficha\n", 3), null);
   });
+
+  // The maintainer's decision of 2026-12-03 (Atlas bug hunt): hit points
+  // with a maximum and no current value read full, nothing written until
+  // someone changes them; no maximum, no bar.
+  const sheet = (body) => "# Goblin\n\n```statblock\nlayout: d20-creature\nname: Goblin\n" + body + "```\n";
+  test("a maximum and no current value: full, and the first − writes the value", () => {
+    const fs = sheet("hp: 7 (2d6)\n");
+    const b = bar.noteBar(fs);
+    assert.deepEqual([b.current, b.max, b.key], [7, 7, "hp_current"]);
+    assert.equal(tk.coarseState(b.current, b.max), "unhurt");
+    assert.equal(bar.withBar(fs, 7), null, "full stays unwritten");
+    assert.match(bar.withBar(fs, 6), /hp_current: 6/);
+  });
+  test("no maximum: no bar, never a maximum of 9999", () => {
+    assert.equal(bar.noteBar(sheet("hp_current: 7\n")), null);
+  });
+  test("a tracker that is not hit points still starts empty", () => {
+    const s = "# F\n\n```statblock\nlayout: facts-trackers\nname: F\nhealth_max: 8\nstress_max: 6\n```\n";
+    assert.deepEqual(bar.noteBars(s).map((b) => [b.key, b.current, b.max]), [["health", 8, 8], ["stress", 0, 6]]);
+  });
 });
 
 describe("Which bars it shows (the maintainer's request of 2026-11-18)", () => {

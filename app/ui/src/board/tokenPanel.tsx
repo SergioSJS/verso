@@ -30,6 +30,7 @@ import { type CanvasNode } from "./model";
 import { type HudSizes, type ScreenBox, placeHud } from "./panelPlace";
 import { type BarState, MAX_SIZE, MIN_SIZE, STATE_FILL, type Token, barChoice, ownHp, sizeStep, tokenNote } from "./token";
 import { noteBar, withBar } from "./tokenBar";
+import { HP_KEY } from "../statblock/tracker";
 import { type TokenStrings } from "./tokenStrings";
 import { type TokenPanelStrings } from "./tokenPanelStrings";
 import { type BoardHost } from "./types";
@@ -86,7 +87,7 @@ export type TokenPanelProps = {
 
 /** A bar of hit points, by its key (the sheet's own label may be in
  *  another language than the window's). */
-const HP = /^(hp|hp_current|current_hp|pv|pv_atual|vida|health)$/i;
+const HP = HP_KEY;
 
 let fingerQuery: MediaQueryList | null | undefined;
 /** A finger's window: 44 px buttons. */
