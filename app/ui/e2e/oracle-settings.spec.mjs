@@ -46,8 +46,16 @@ async function noSideScroll(page) {
   expect(sizes.doc).toBeLessThanOrEqual(sizes.win);
 }
 
+/** A photograph to read by eye. The page is open under reduced motion
+ *  (openPage), where the window ends every animation and transition at
+ *  once (css/sidebar.css), so the photograph is of the end state without
+ *  Playwright's `animations: "disabled"`: that option finishes the page's
+ *  animations again at each transition that starts while it is taken, and
+ *  a change of light and dark starts some 500 colour transitions (each
+ *  0.01 ms long) — each bar's photograph then took 6 to 24 s in WebKit,
+ *  and the 1500 px test ran out of its minute (2026-12-03). */
 async function shot(page, info, name) {
-  await page.locator(".settings-box").screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png`, animations: "disabled" });
+  await page.locator(".settings-box").screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png` });
 }
 
 /** The bar of a level, and one of its six parts. */
@@ -121,7 +129,8 @@ for (const width of [1500, 600, 340]) {
       await everyNumberReadable(page);
       for (const scheme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        await page.locator(".orc-bars").screenshot({ path: `${SHOTS}/${info.project.name}-bars-${width}-${scheme}-${style.split(" ")[0].toLowerCase()}.png`, animations: "disabled" });
+        // Under reduced motion, as shot() above says.
+        await page.locator(".orc-bars").screenshot({ path: `${SHOTS}/${info.project.name}-bars-${width}-${scheme}-${style.split(" ")[0].toLowerCase()}.png` });
       }
       await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     }
