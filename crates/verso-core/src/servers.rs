@@ -49,7 +49,7 @@ pub fn paired(config: Option<&Path>) -> Result<Vec<Paired>, CoreError> {
 /// address; its sign-in is kept by [`keep`].
 pub fn keep_paired(config: Option<&Path>, paired: Paired) -> Result<(), CoreError> {
     let dir = dir(config)?;
-    let mut servers = sidecar::read_servers(&dir);
+    let mut servers = sidecar::servers_to_change(&dir).map_err(CoreError::Sidecar)?;
     servers.paired.retain(|p| p.url != paired.url);
     servers.paired.push(paired);
     sidecar::write_servers(&dir, &servers).map_err(CoreError::Sidecar)
@@ -75,7 +75,7 @@ pub fn find(config: Option<&Path>, url: &str) -> Result<Option<ServerLogin>, Cor
 /// Keep a sign-in, replacing an earlier one to the same address.
 pub fn keep(config: Option<&Path>, login: ServerLogin) -> Result<(), CoreError> {
     let dir = dir(config)?;
-    let mut servers = sidecar::read_servers(&dir);
+    let mut servers = sidecar::servers_to_change(&dir).map_err(CoreError::Sidecar)?;
     servers.servers.retain(|s| s.url != login.url);
     servers.servers.push(login);
     sidecar::write_servers(&dir, &servers).map_err(CoreError::Sidecar)
@@ -85,7 +85,7 @@ pub fn keep(config: Option<&Path>, login: ServerLogin) -> Result<(), CoreError> 
 /// by the caller, when it can reach it).
 pub fn forget(config: Option<&Path>, url: &str) -> Result<(), CoreError> {
     let dir = dir(config)?;
-    let mut servers = sidecar::read_servers(&dir);
+    let mut servers = sidecar::servers_to_change(&dir).map_err(CoreError::Sidecar)?;
     servers.servers.retain(|s| s.url != url);
     // A paired computer's pin goes with its sign-in.
     servers.paired.retain(|p| p.url != url);
@@ -118,7 +118,7 @@ pub fn device_name(config: Option<&Path>) -> Result<Option<String>, CoreError> {
 /// nothing in it) goes back to the system's.
 pub fn set_device_name(config: Option<&Path>, name: Option<&str>) -> Result<(), CoreError> {
     let dir = dir(config)?;
-    let mut servers = sidecar::read_servers(&dir);
+    let mut servers = sidecar::servers_to_change(&dir).map_err(CoreError::Sidecar)?;
     servers.device = name.and_then(clean_device_name);
     sidecar::write_servers(&dir, &servers).map_err(CoreError::Sidecar)
 }

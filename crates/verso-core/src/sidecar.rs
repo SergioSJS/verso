@@ -17,9 +17,10 @@
 //! a temporary name, a chmod of it, a rename over the sidecar, a read. The
 //! rename means a reader never sees half a file. There is no fsync: losing
 //! a sidecar costs an entry in a listing, not a note — the requirements of
-//! ADR 0029 are for notes and live in `verso-fs`. The one exception is a
+//! ADR 0029 are for notes and live in `verso-fs`. The exceptions are a
 //! synced folder's state ([`write_sync`]), whose loss costs the sync's
-//! base: flushed, file and directory, as `verso-fs` writes. The directory is the
+//! base, and the servers signed in to ([`write_servers`]), whose loss costs
+//! every sign-in and pairing: flushed, file and directory, as `verso-fs` writes. The directory is the
 //! index's, created at 0700, and the sidecar is `0600` like the index file
 //! (ADR 0046) — set on the temporary, so the name it takes is never wider.
 
@@ -164,7 +165,7 @@ pub(crate) struct Servers {
 }
 
 /// The servers signed in to: none when the file is missing or does not
-/// read (a sign-in again writes it anew).
+/// read. Only for reading: a change goes through [`servers_to_change`].
 pub(crate) fn read_servers(config: &Path) -> Servers {
     std::fs::read_to_string(config.join("servers.json"))
         .ok()
@@ -172,11 +173,45 @@ pub(crate) fn read_servers(config: &Path) -> Servers {
         .unwrap_or_default()
 }
 
+/// The servers signed in to, read to be changed and written again: none
+/// when the file is missing. One that is there and does not read (cut
+/// short, edited by hand, written by a newer app) is never written over —
+/// that would lose every other sign-in and every paired computer's pin: it
+/// is renamed aside to `servers.json.unreadable-<nanoseconds>`, whole, as a
+/// synced folder's state is ([`read_sync`]), and the change starts from
+/// none. Another error of the read is an error: nothing is written.
+pub(crate) fn servers_to_change(config: &Path) -> std::io::Result<Servers> {
+    let file = config.join("servers.json");
+    match std::fs::read_to_string(&file) {
+        Ok(text) => {
+            if let Ok(servers) = serde_json::from_str(&text) {
+                return Ok(servers);
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Servers::default()),
+        // Not UTF-8: as unreadable as a file cut short.
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {}
+        Err(e) => return Err(e),
+    }
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    match std::fs::rename(
+        &file,
+        config.join(format!("servers.json.unreadable-{}", since.as_nanos())),
+    ) {
+        // Set aside by another process meanwhile: nothing of it is lost.
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    sync_dir(config)?;
+    Ok(Servers::default())
+}
+
+/// Written durably, as a synced folder's state ([`write_sync`]): a file
+/// cut short by a power cut would lose every sign-in and pairing.
 pub(crate) fn write_servers(config: &Path, servers: &Servers) -> std::io::Result<()> {
-    let temporary = temporary(config, "servers.json");
-    std::fs::write(&temporary, serde_json::to_vec_pretty(servers)?)?;
-    private(&temporary)?;
-    std::fs::rename(&temporary, config.join("servers.json"))
+    write_durably(config, "servers.json", &serde_json::to_vec_pretty(servers)?)
 }
 
 /// The folders the windows showed at the last remembering
@@ -289,16 +324,26 @@ pub(crate) fn write_sync(
     key: &str,
     state: &crate::sync::State,
 ) -> std::io::Result<()> {
+    write_durably(
+        config,
+        &format!("sync-{key}.json"),
+        &serde_json::to_vec(state)?,
+    )
+}
+
+/// `body` as `<config>/<name>`, durably: a temporary of this process's own,
+/// `0600`, its bytes flushed to the disk, renamed over the file, and the
+/// directory flushed so that the rename survives a power cut (invariant 9).
+fn write_durably(config: &Path, name: &str, body: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    let name = format!("sync-{key}.json");
-    let temporary = temporary(config, &name);
+    let temporary = temporary(config, name);
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .open(&temporary)?;
     private(&temporary)?;
-    file.write_all(&serde_json::to_vec(state)?)?;
+    file.write_all(body)?;
     file.sync_all()?;
     drop(file);
     std::fs::rename(&temporary, config.join(name))?;
@@ -485,6 +530,47 @@ mod tests {
         assert_eq!(
             load_checked(Some(dir.path()), "k").unwrap(),
             Loaded::Found(Box::new(synced()))
+        );
+    }
+
+    /// A `servers.json` that does not read (cut short by a power cut, edited
+    /// by hand, written by a newer app) is never written over: the next
+    /// sign-in sets it aside whole, beside the new one, so every other
+    /// sign-in and paired computer's pin is still there to be put back.
+    #[test]
+    fn a_servers_file_that_does_not_read_is_set_aside_never_overwritten() {
+        let config = tempfile::tempdir().unwrap();
+        let at = Some(config.path());
+        let damaged = br#"{"servers":[{"url":"https://a.casa","token":"zqtoken","email":"a","name":"A"}],"paired":[{"url":"#;
+        std::fs::write(config.path().join("servers.json"), damaged).unwrap();
+        let login = crate::servers::ServerLogin {
+            url: "https://notas.casa".into(),
+            token: "t".into(),
+            email: "ana@casa.lan".into(),
+            name: "Ana".into(),
+        };
+        crate::servers::keep(at, login.clone()).unwrap();
+        assert_eq!(crate::servers::list(at).unwrap(), vec![login]);
+        let aside: Vec<_> = std::fs::read_dir(config.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("servers.json.unreadable-")
+            })
+            .collect();
+        assert_eq!(aside.len(), 1, "set aside once");
+        assert_eq!(
+            std::fs::read_to_string(aside[0].path()).unwrap().as_bytes(),
+            damaged
+        );
+        // No temporary left behind.
+        assert!(
+            std::fs::read_dir(config.path())
+                .unwrap()
+                .filter_map(Result::ok)
+                .all(|e| !e.file_name().to_string_lossy().ends_with(".tmp"))
         );
     }
 }
