@@ -402,3 +402,25 @@ describe("which window moves the table's music on at a track's end (Atlas bug hu
     assert.match(src, /!ends\.moveOn\(m\)\) return;/);
   });
 });
+
+// An iPhone's lock screen, a call or Siri leave the window's audio context
+// suspended or interrupted; the music routed through it (player.ts `route`)
+// still "plays", into nothing. Before 2026-12-03 only the dice's sound or the
+// chime (dice3d/audio.ts `armAudio`, gated by their switches) woke it, and
+// the table's gesture listener only when a play had been refused.
+describe("a context the system put to sleep (Atlas bug hunt 2026-12-03)", () => {
+  const src = readFileSync(new URL("../src/table/sound/run.ts", import.meta.url), "utf8");
+  test("any gesture wakes it, whatever the dice's sound and the chime say", () => {
+    assert.match(src, /if \(blocked \|\| shareWaiting \|\| sleeping\(audioContext\(\)\?\.state\)\) hearTable\(\);/);
+    assert.match(src, /return state === "suspended" \|\| state === "interrupted";/);
+  });
+  test("its sleep is watched and said as Hear the table while the music plays", () => {
+    assert.match(src, /c\.addEventListener\("statechange"/);
+    assert.match(src, /const now = sleeping\(c\.state\) && tableAudible\(\);/);
+    assert.match(src, /blocked: blocked \|\| asleep/);
+  });
+  test("the player still routes the music through the shared context", () => {
+    const player = readFileSync(new URL("../src/table/sound/player.ts", import.meta.url), "utf8");
+    assert.match(player, /const node = routeMedia\(this\.el, ctx\);/);
+  });
+});

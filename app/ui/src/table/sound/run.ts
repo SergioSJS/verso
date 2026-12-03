@@ -13,7 +13,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { commands } from "../../bindings";
 import { hasCapability } from "../../capabilities";
-import { unlockAudio } from "../../dice3d/audio";
+import { audioContext, unlockAudio, whenContext } from "../../dice3d/audio";
 import { ui } from "../../dom";
 import { tableOn } from "../record";
 import { soundError } from "./words";
@@ -140,8 +140,18 @@ export function setShareDeaf(on: boolean): void {
   shareDeaf = on;
   tell();
 }
+/** The window's audio context the system put to sleep (an iPhone's lock
+ *  screen, a call, Siri leave it suspended or interrupted) while the
+ *  table's sound goes through it: the music's element still plays, into
+ *  nothing. Said as "Hear the table", woken by the next gesture. */
+let asleep = false;
 export function playerState(): { blocked: boolean; failed: boolean; cannotHere: boolean; shareWaiting: boolean; shareDeaf: boolean } {
-  return { blocked, failed, cannotHere, shareWaiting, shareDeaf };
+  return { blocked: blocked || asleep, failed, cannotHere, shareWaiting, shareDeaf };
+}
+
+/** Whether a context in `state` plays nothing until it is resumed. */
+export function sleeping(state: string | undefined): boolean {
+  return state === "suspended" || state === "interrupted";
 }
 
 /** The file's address for this window: `/f/` on a server, `verso://` on the desktop. */
@@ -252,6 +262,10 @@ export function reportLength(ms: number): void {
 export function hearTable(): void {
   unlockAudio();
   player?.unlock();
+  if (asleep) {
+    asleep = false;
+    tell();
+  }
 }
 
 /** What the game master's play asks first: the players who do not see the file. */
@@ -335,15 +349,27 @@ function watchEnd(): void {
 export function installTableSound(): void {
   addEventListener("verso:features-changed", () => changed());
   setInterval(watchEnd, 1000);
+  // Every gesture wakes a context the system put to sleep, whatever the
+  // dice's sound and the chime say (their own wake, dice3d/audio.ts
+  // `armAudio`, runs only while they are on): the music and the scenes'
+  // sound go through it too.
   for (const t of ["pointerdown", "keydown", "touchend"]) {
     document.addEventListener(
       t,
       () => {
-        if (blocked || shareWaiting) hearTable();
+        if (blocked || shareWaiting || sleeping(audioContext()?.state)) hearTable();
       },
       true,
     );
   }
+  whenContext((c) =>
+    c.addEventListener("statechange", () => {
+      const now = sleeping(c.state) && tableAudible();
+      if (now === asleep) return;
+      asleep = now;
+      tell();
+    }),
+  );
   offActive = active.onChange(changed);
 }
 
