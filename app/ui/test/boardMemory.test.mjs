@@ -17,8 +17,10 @@ await esbuild.build({
     contents: [
       'export * as fog from "./src/board/fogDraw";',
       'export * as light from "./src/board/lightCache";',
+      'export * as copies from "./src/board/pictureCopy";',
       'export * as tiles from "./src/board/fogTiles";',
       'export * as blobs from "./src/board/pictureBlob";',
+      'export * as news from "./src/board/fileNews";',
     ].join("\n"),
     resolveDir: ".",
     loader: "ts",
@@ -229,6 +231,48 @@ describe("a player's served light pictures", () => {
       await flush(2);
     }
     assert.ok(served.size <= 6);
+  });
+});
+
+// --- The cards' copies (pictureCopy.ts) -------------------------------------
+
+describe("the cards' picture copies", () => {
+  globalThis.location = { href: "verso://localhost/", origin: "verso://localhost" };
+  class FakeWorker {
+    constructor() {
+      this.ls = [];
+    }
+    addEventListener(type, cb) {
+      if (type === "message") this.ls.push(cb);
+    }
+    postMessage(d) {
+      queueMicrotask(() => this.ls.forEach((cb) => cb({ data: { id: d.id, out: new Blob(["c"], { type: "image/jpeg" }), px: null } })));
+    }
+    terminate() {}
+  }
+  globalThis.Worker = FakeWorker;
+
+  test("past the most kept, the oldest copies' addresses are revoked", async () => {
+    const made = [];
+    for (let i = 0; i < B.copies.COPIES_MOST + 10; i++) {
+      const src = `verso://c/${i}.jpg`;
+      page.files.set(src, picture(2000, 1500));
+      made.push(await B.copies.pictureCopy(src));
+    }
+    assert.ok(made.every((u) => typeof u === "string"));
+    assert.ok(B.copies.copyStats().urls <= B.copies.COPIES_MOST);
+    assert.ok(made.slice(0, 10).every((u) => page.revoked.has(u)), "the oldest revoked");
+    assert.ok(!page.revoked.has(made[made.length - 1]));
+  });
+
+  test("a changed picture gets a new copy", async () => {
+    const src = "verso://c/changed.jpg";
+    page.files.set(src, picture(2000, 1500));
+    const first = await B.copies.pictureCopy(src);
+    B.copies.forgetCopy(src);
+    assert.ok(page.revoked.has(first));
+    const second = await B.copies.pictureCopy(src);
+    assert.notEqual(second, first);
   });
 });
 

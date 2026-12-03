@@ -32,6 +32,12 @@ type Made = { out: Blob | null; px: Uint8ClampedArray | null };
 type Said = { id: number; blob?: Blob | null } & Partial<Made>;
 
 const pictureCopies = new Map<string, Promise<string | null>>();
+/** The copies' addresses made, by picture, the latest asked last: each
+ *  holds its bytes until revoked (the Atlas bug hunt of 2026-12-03: none
+ *  was, one a picture seen for the window's life). */
+const copyUrls = new Map<string, string>();
+/** The most copies kept (each a JPEG or PNG of 800 px, ~0.1–1 MB). */
+export const COPIES_MOST = 96;
 const pictureSamples = new Map<string, Promise<Uint8ClampedArray | null>>();
 const pictureWaiting = new Map<number, (made: Made) => void>();
 const bytesWaiting = new Map<number, (blob: Blob | null) => void>();
@@ -140,10 +146,19 @@ function ownAddress(src: string): string | null {
  *  animation), and the original is drawn. */
 export function pictureCopy(src: string): Promise<string | null> {
   let made = pictureCopies.get(src);
-  if (!made) {
+  if (made) {
+    // The latest asked last: the ones not asked for longest go first.
+    pictureCopies.delete(src);
+    pictureCopies.set(src, made);
+    const url = copyUrls.get(src);
+    if (url !== undefined) {
+      copyUrls.delete(src);
+      copyUrls.set(src, url);
+    }
+  } else {
     let said: (px: Uint8ClampedArray | null) => void = () => undefined;
     pictureSamples.set(src, new Promise((r) => (said = r)));
-    made = (async () => {
+    const mine: Promise<string | null> = (async () => {
       const worker = pictureWorker();
       if (!worker) {
         said(null);
@@ -175,8 +190,7 @@ export function pictureCopy(src: string): Promise<string | null> {
           // A file not arrived yet (sync): not remembered, asked for again.
           if (!b) {
             pictureWaiting.delete(id);
-            pictureCopies.delete(src);
-            pictureSamples.delete(src);
+            if (pictureCopies.get(src) === made) forgetCopy(src);
             return null;
           }
           // Its script failed to load meanwhile: no copy.
@@ -185,20 +199,53 @@ export function pictureCopy(src: string): Promise<string | null> {
         }
         const m = await got;
         said(m.px);
-        return m.out ? URL.createObjectURL(m.out) : null;
+        if (!m.out) return null;
+        // Forgotten meanwhile (its file changed): not kept, asked for anew.
+        if (pictureCopies.get(src) !== made) return null;
+        const address = URL.createObjectURL(m.out);
+        copyUrls.set(src, address);
+        trimCopies();
+        return address;
       } catch {
         pictureWaiting.delete(id);
-        pictureCopies.delete(src);
-        pictureSamples.delete(src);
+        if (pictureCopies.get(src) === made) forgetCopy(src);
         return null;
       } finally {
         // Whatever came of it, nobody waits on the sample for ever.
         said(null);
       }
     })();
+    made = mine;
     pictureCopies.set(src, made);
+    trimCopies();
   }
   return made;
+}
+
+/** Past `COPIES_MOST`, the copies not asked for longest are let go. */
+function trimCopies(): void {
+  while (pictureCopies.size > COPIES_MOST) {
+    const oldest = pictureCopies.keys().next().value;
+    if (oldest === undefined) break;
+    forgetCopy(oldest);
+  }
+}
+
+/** The copy of the picture at `src` let go (its file changed, or it is the
+ *  oldest past the most kept): its address revoked, its sample dropped,
+ *  made again from the file when asked for. */
+export function forgetCopy(src: string): void {
+  pictureCopies.delete(src);
+  pictureSamples.delete(src);
+  const url = copyUrls.get(src);
+  if (url === undefined) return;
+  copyUrls.delete(src);
+  URL.revokeObjectURL(url);
+}
+
+/** How many copies are kept, and how many addresses are live (a test's measure). */
+export function copyStats(): { copies: number; urls: number } {
+  return { copies: pictureCopies.size, urls: copyUrls.size };
 }
 
 /** The 24 × 24 sample of the picture at `src` the copy's decode kept

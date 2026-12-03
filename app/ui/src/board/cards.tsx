@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { nextPictureWait, pictureShouldRestart } from "./pictureRetry";
+import { onFilesChanged } from "./fileNews";
+import { forgetCopy } from "./pictureCopy";
 import { type CSSProperties, type JSX, memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CARD_COMMAND } from "./command";
 import { mapStrings } from "./mapStrings";
@@ -274,6 +276,18 @@ export function Card({
     broken.current = false;
     setTries(0);
   }, [file]);
+  // The picture's file changed on disk: its copy made again (the one before
+  // was kept for the window's life, the Atlas bug hunt of 2026-12-03).
+  useEffect(() => {
+    if (!picture) return;
+    const mine = file.normalize("NFC");
+    return onFilesChanged((paths) => {
+      if (!paths.has(mine)) return;
+      forgetCopy(host.fileSrc(file));
+      setCopy(undefined);
+      setEpoch((n) => n + 1);
+    });
+  }, [picture, file, host]);
   useEffect(() => {
     if (!picture || tiled || mapPending) return;
     let gone = false;
