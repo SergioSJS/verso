@@ -34,6 +34,28 @@ describe("Which tokens of a note keep their own hit points", () => {
     const l = tk.labelsOf([tokenEl("g1", "Criaturas/Goblin.md", { size: 1 }, true), tokenEl("g2", "Criaturas/Goblin.md")]);
     assert.equal(l.shared.size, 0);
   });
+  // The Atlas bug hunt of 2026-12-03: which token reads the note never
+  // follows the board's order once hit points changed.
+  test("a change of hit points gives every other bare token of the note its own", () => {
+    const els = [tokenEl("g1", "Criaturas/Goblin.md"), tokenEl("a", "Ana.md"), tokenEl("g2", "Criaturas/Goblin.md"), tokenEl("g3", "Criaturas/Goblin.md")];
+    assert.deepEqual(tk.settle(els, "g2"), ["g2", "g3"]);
+    assert.deepEqual(tk.settle(els, "g1"), ["g2", "g3"]);
+    assert.deepEqual(tk.settle(els, "a"), []);
+    assert.deepEqual(tk.withHpHeld({ size: 1, rest: {} }).rest, { hp: {} });
+    assert.deepEqual(tk.withHpHeld({ size: 1, rest: { hp: { current: 3 } } }).rest, { hp: { current: 3 } });
+    assert.equal(tk.ownHp(tk.withHpHeld({ size: 1, rest: {} }), 7), 7);
+  });
+  const settled = (order, gone = []) => {
+    const of = { g1: { size: 1 }, g2: { size: 1, hp: { current: 3 } }, g3: { size: 1, hp: {} } };
+    return order.map((id) => tokenEl(id, "Criaturas/Goblin.md", of[id], gone.includes(id)));
+  };
+  test("the token that reads the note taken off: the others keep their own", () => {
+    assert.deepEqual([...tk.labelsOf(settled(["g1", "g2", "g3"], ["g1"])).shared].sort(), ["g2", "g3"]);
+    assert.deepEqual(tk.settle(settled(["g1", "g2", "g3"], ["g1"]), "g2"), []);
+  });
+  test("brought to the front or sent back: the same token reads the note", () => {
+    for (const order of [["g1", "g2", "g3"], ["g2", "g3", "g1"], ["g3", "g1", "g2"]]) assert.deepEqual([...tk.labelsOf(settled(order)).shared].sort(), ["g2", "g3"]);
+  });
   test("faces served to a player (no note) are never counted", () => {
     const l = tk.labelsOf([face("x", "Goblin"), face("y", "Goblin")]);
     assert.equal(l.shared.size, 0);

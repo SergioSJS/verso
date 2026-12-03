@@ -5127,8 +5127,13 @@ design (item 7, "Measured" and "As built (T8)", is the first; "Measured (T9)" th
       `verso.token.hp: {current}` (from the tracker's maximum, bounded by
       it), written as a board edit; the HP pill says *PV da ficha* or *PV
       deste token*; the coarse state served to players follows each
-      token's own HP; `hp` is never served (the allowlist). Removing the
-      first token makes the next one read the note.
+      token's own HP; `hp` is never served (the allowlist). The first
+      change of hit points by a token's − or + gives every other token of
+      the note that holds none its own `hp` (at the maximum), so the one
+      that reads the note stays that one: taking a token off or bringing
+      one to the front passes the note's value to no other (the bug hunt
+      of 2026-12-03). A token holding `hp`
+      never reads the note.
     - *The token's HUD* (his words: *"fazer igual no Foundry: quando clica
       no token aparecem botões flutuantes em volta"*, after *"um card
       gigante ocupando a tela"*): the panel became round buttons around the

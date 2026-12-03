@@ -68,6 +68,9 @@ export type TokenPanelProps = {
    *  hit points, written on the token (`onOwnHp`), not the note's. */
   shared?: boolean;
   onOwnHp?: (current: number, max: number) => void;
+  /** The note's hit points about to change by this token's − or +: the
+   *  other tokens of the note keep their own (tokenLayer.tsx `settleHp`). */
+  onSheetStep?: (() => void) | undefined;
   /** The HUD's way out: Esc, the strip's ×. */
   onClose?: () => void;
   /** The HUD's element: placed round its token as the view moves. */
@@ -231,7 +234,7 @@ const MOVE_KEY = /^(Arrow(Up|Down|Left|Right)|[wasdqezcWASDQEZC])$/;
 
 type Menu = "closed" | "open" | "ask";
 
-export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, onClose, panelRef, place, targetId, onAuras = null }: TokenPanelProps): JSX.Element {
+export function TokenPanel({ ts, ps, host, node, token, name, label, tick, master, movable, hidden, onSize, onSettings, onMaker, onInitiative, onSummon = null, onHide, onRemove, shared = false, onOwnHp, onSheetStep, onClose, panelRef, place, targetId, onAuras = null }: TokenPanelProps): JSX.Element {
   const note = tokenNote(node);
   const ws = whereStrings(host.lang);
   const seen = note !== null && host.exists(note);
@@ -252,6 +255,7 @@ export function TokenPanel({ ts, ps, host, node, token, name, label, tick, maste
       return;
     }
     if (!bar || !note || !host.tokens) return;
+    onSheetStep?.();
     const done = await host.tokens.write(note, (t) => withBar(t, (noteBar(t, bar.key)?.current ?? bar.current) + by, bar.key));
     if (done === "refused") host.status(ts.barRefused);
     else if (done === "changed") host.status(ts.barChanged);

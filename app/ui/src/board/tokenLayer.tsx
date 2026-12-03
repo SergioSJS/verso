@@ -21,7 +21,7 @@ import { type CanvasNode, type El, isSecret, nodeData, nodeElement } from "./mod
 import { type Box, type Grid, sceneOf } from "./scene";
 import { tokenBox } from "./tokenPlace";
 import { ToolButton } from "./tools";
-import { type BarState, type Token, canBeToken, labelsOf, noteName, tokenNote, tokenOf, tokensOf, withOwnHp, withToken } from "./token";
+import { type BarState, type Token, boardNumbering, canBeToken, labelsOf, noteName, settle, tokenNote, tokenOf, tokensOf, withHpHeld, withOwnHp, withToken } from "./token";
 import { hearBarStates } from "./tokenCard";
 import { sayDone } from "./doneLine";
 import { type DropChoice, useDropAsk } from "./dropAsk";
@@ -30,6 +30,7 @@ import { TokenMaker } from "./tokenMakerDialog";
 import { TokenPanel, applyHud } from "./tokenPanel";
 import { tokenPanelStrings } from "./tokenPanelStrings";
 import { flagged } from "./maps";
+import { isHidden } from "./hidden";
 import { makerStrings } from "./tokenMakerStrings";
 import { tokenStrings } from "./tokenStrings";
 import { TokenDialog } from "./tokenDialog";
@@ -215,7 +216,10 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       );
   }
 
-  const labels = useMemo(() => labelsOf(elements), [elements]);
+  // Named as the cards name them (cards.tsx): a window that does not run
+  // the table counts no hidden token, and both say the same numbers.
+  const runs = host.tokens?.master() ?? false;
+  const labels = useMemo(() => labelsOf(host.tokens && !runs ? elements.filter((e) => !isHidden(e)) : elements, boardNumbering(host.path())), [elements, host, runs]);
   const ps = useMemo(() => tokenPanelStrings(host.lang), [host.lang]);
   // A token taken off the board, by whatever means: said, with its Desfazer.
   const gone = useTokenGone({ api, elements, nameOf: (id) => labels.own.get(id) || ts.hiddenToken, master, lang: host.lang, status: host.status, touched });
@@ -228,6 +232,29 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
       elements: a.getSceneElementsIncludingDeleted().map((e) => {
         const n = e.id === id && !e.isDeleted ? nodeData(asEl(e)) : null;
         return n ? newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: f(n) } } as never) : e;
+      }),
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+  };
+  /** Hit points of `id`'s note about to change (ADR 0121, several tokens of
+   *  one note): every other token of it holding none takes its own
+   *  (token.ts `settle`), so the token that reads the note stays the one
+   *  it is, whatever is taken off or brought to the front; with `own`,
+   *  `id`'s own value written in the same step. */
+  const settleHp = (id: string, own: { current: number; max: number } | null): void => {
+    const a = api.current;
+    if (!a) return;
+    const held = new Set(settle(a.getSceneElements() as unknown as El[], id));
+    if (held.size === 0 && own === null) return;
+    touched.current = true;
+    a.updateScene({
+      elements: a.getSceneElementsIncludingDeleted().map((e) => {
+        const n = !e.isDeleted && (held.has(e.id) || (own && e.id === id)) ? nodeData(asEl(e)) : null;
+        let t = n ? tokenOf(n) : null;
+        if (!n || !t) return e;
+        if (held.has(e.id)) t = withHpHeld(t);
+        if (own && e.id === id) t = withOwnHp(t, own.current, own.max);
+        return newElementWith(e, { customData: { ...(e.customData ?? {}), canvas: withToken(n, t) } } as never);
       }),
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
@@ -277,15 +304,8 @@ export function useTokens({ api, host, writable, touched, selected, data, elemen
         onSummon={master && host.where?.runs() ? callHereFor(host, playScenes(elements, host.lang, host.strings), el, note, master) : null}
         onHide={host.secret ? () => flag(id, (n) => flagged(n, { secret: !isSecret(n) })) : null}
         shared={labels.shared.has(id)}
-        onOwnHp={
-          master
-            ? (current, max) =>
-                flag(id, (n) => {
-                  const t = tokenOf(n);
-                  return t ? withToken(n, withOwnHp(t, current, max)) : n;
-                })
-            : undefined
-        }
+        onOwnHp={master ? (current, max) => settleHp(id, { current, max }) : undefined}
+        onSheetStep={master ? () => settleHp(id, null) : undefined}
         onRemove={() => {
           remove(id);
           extra.onClose?.();

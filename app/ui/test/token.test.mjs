@@ -134,6 +134,44 @@ describe("Numbering per viewer", () => {
   });
 });
 
+// Numbers that stay put mid-fight (Atlas bug hunt 2026-12-03): each window
+// keeps the numbers it showed on a board; a newcomer takes the next, a
+// number given is never given again, nobody is renumbered.
+describe("Numbers stay put in a window", () => {
+  const gob = (id) => ({ id, name: "Goblin" });
+  const said = (m) => Object.fromEntries(m);
+  test("a goblin taken off: the others keep theirs, the next one takes a new number", () => {
+    const memo = new tk.Numbering();
+    assert.deepEqual(said(tk.numbered([gob("g1"), gob("g2"), gob("g3")], memo)), { g1: "Goblin 1", g2: "Goblin 2", g3: "Goblin 3" });
+    assert.deepEqual(said(tk.numbered([gob("g2"), gob("g3")], memo)), { g2: "Goblin 2", g3: "Goblin 3" });
+    assert.deepEqual(said(tk.numbered([gob("g2"), gob("g3"), gob("g4")], memo)), { g2: "Goblin 2", g3: "Goblin 3", g4: "Goblin 4" });
+  });
+  test("a hidden goblin shown to a player: hers keep their numbers, it takes the next, no gap before", () => {
+    const memo = new tk.Numbering();
+    // Served a and c (b, earlier in the board's order, hidden): 1 and 2.
+    assert.deepEqual(said(tk.numbered([gob("a"), gob("c")], memo)), { a: "Goblin 1", c: "Goblin 2" });
+    assert.deepEqual(said(tk.numbered([gob("a"), gob("b"), gob("c")], memo)), { a: "Goblin 1", b: "Goblin 3", c: "Goblin 2" });
+  });
+  test("out of sight and back: the same number", () => {
+    const memo = new tk.Numbering();
+    tk.numbered([gob("a"), gob("b"), gob("c")], memo);
+    assert.deepEqual(said(tk.numbered([gob("b"), gob("c")], memo)), { b: "Goblin 2", c: "Goblin 3" });
+    assert.deepEqual(said(tk.numbered([gob("a"), gob("b"), gob("c")], memo)), { a: "Goblin 1", b: "Goblin 2", c: "Goblin 3" });
+  });
+  test("the board's labels, for this viewer and the players' guess, per board", () => {
+    const n = tk.boardNumbering("Mesa/Cripta.canvas");
+    assert.equal(tk.boardNumbering("Mesa/Cripta.canvas"), n);
+    assert.notEqual(tk.boardNumbering("Mesa/Torre.canvas"), n);
+    const face = (id, secret = false) => card(id, "Goblin.md", { size: 1, name: "Goblin" }, secret ? { verso: { token: { size: 1, name: "Goblin" }, secret: true } } : {});
+    const gm = (b) => [face("a"), face("b", b), face("c")].map(el);
+    const first = tk.labelsOf(gm(true), n);
+    assert.deepEqual([first.players.get("a"), first.players.get("c")], ["Goblin 1", "Goblin 2"]);
+    const shown = tk.labelsOf(gm(false), n);
+    assert.deepEqual([shown.players.get("a"), shown.players.get("b"), shown.players.get("c")], ["Goblin 1", "Goblin 3", "Goblin 2"]);
+    assert.deepEqual([shown.own.get("a"), shown.own.get("b"), shown.own.get("c")], ["Goblin 1", "Goblin 2", "Goblin 3"]);
+  });
+});
+
 describe("Its bar", () => {
   test("four coarse states, never the number", () => {
     assert.equal(tk.coarseState(12, 12), "unhurt");

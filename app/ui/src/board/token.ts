@@ -240,16 +240,43 @@ export const STATE_FILL: Record<BarState, number> = { unhurt: 1, hurt: 0.7, badl
 
 export type Counted = { id: string; name: string };
 
+/** The numbers one window has shown on one board, per name: a token keeps
+ *  the number it was first given, a newcomer takes the next after the
+ *  highest given, and a number given is never given again (a goblin taken
+ *  off the board leaves its number behind). Never stored: a window read
+ *  again numbers the board afresh. */
+export class Numbering {
+  private readonly by = new Map<string, { ids: Map<string, number>; top: number }>();
+  /** The number of `id` among the tokens named `key`, given now if new. */
+  of(key: string, id: string): number {
+    let g = this.by.get(key);
+    if (!g) {
+      g = { ids: new Map(), top: 0 };
+      this.by.set(key, g);
+    }
+    const had = g.ids.get(id);
+    if (had !== undefined) return had;
+    g.top += 1;
+    g.ids.set(id, g.top);
+    return g.top;
+  }
+}
+
 /** The labels of tokens that share a name, numbered in the board's order
  *  ("Goblin 1", "Goblin 2"); a name held once is left as it is. Counted
- *  over `items` alone: each viewer over what they were served. */
-export function numbered(items: readonly Counted[]): Map<string, string> {
+ *  over `items` alone: each viewer over what they were served. With
+ *  `memo`, the numbers this window already showed stay put (a goblin taken
+ *  off, one come into or out of sight, a hidden one shown: nobody else is
+ *  renumbered); without, counted from 1 in the board's order. */
+export function numbered(items: readonly Counted[], memo?: Numbering): Map<string, string> {
   const by = new Map<string, string[]>();
   for (const i of items) {
     const key = i.name.trim().toLocaleLowerCase();
     if (key === "") continue;
     by.set(key, [...(by.get(key) ?? []), i.id]);
   }
+  const nth = new Map<string, number>();
+  for (const [key, ids] of by) ids.forEach((id, n) => nth.set(id, memo ? memo.of(key, id) : n + 1));
   const out = new Map<string, string>();
   for (const i of items) {
     const ids = by.get(i.name.trim().toLocaleLowerCase());
@@ -257,9 +284,25 @@ export function numbered(items: readonly Counted[]): Map<string, string> {
       out.set(i.id, i.name);
       continue;
     }
-    out.set(i.id, ids.length > 1 ? `${i.name.trim()} ${ids.indexOf(i.id) + 1}` : i.name.trim());
+    out.set(i.id, ids.length > 1 ? `${i.name.trim()} ${nth.get(i.id) ?? 1}` : i.name.trim());
   }
   return out;
+}
+
+/** What this window numbered on each board: its own labels and its guess
+ *  at the players' (the game master's "players: Goblin 2"). */
+export type BoardNumbering = { own: Numbering; players: Numbering };
+const numberings = new Map<string, BoardNumbering>();
+
+/** This window's numbers on the board at `path` (one for every part of
+ *  the window that names tokens, so they all say the same). */
+export function boardNumbering(path: string): BoardNumbering {
+  let n = numberings.get(path);
+  if (!n) {
+    n = { own: new Numbering(), players: new Numbering() };
+    numberings.set(path, n);
+  }
+  return n;
 }
 
 export type TokenLabels = {
@@ -268,11 +311,15 @@ export type TokenLabels = {
   /** What a player who does not see the notes reads (the game master's
    *  "players: Goblin 2"): numbered over the faces of the tokens not hidden. */
   players: Map<string, string>;
-  /** The further tokens of a note: every token of it after the first in
-   *  the board's order. The first reads the note's tracker; each further
-   *  one keeps its own hit points on itself (`ownHp`). */
+  /** The further tokens of a note: every token of it that holds its own
+   *  hit points (`verso.token.hp`, `ownHp`), and, while more than one holds
+   *  none, those after the first of them in the board's order (`settle`
+   *  gives them theirs at the first change of hit points). The one left
+   *  reads the note's tracker, whatever the board's order does after. */
   shared: Set<string>;
 };
+
+const holdsHp = (t: Token): boolean => isRecord(t.rest["hp"]);
 
 /** The tokens of the board, in its order (the elements' `index`, as Excalidraw keeps them). */
 export function tokensOf(els: readonly El[]): { el: El; node: CanvasNode; token: Token }[] {
@@ -286,21 +333,47 @@ export function tokensOf(els: readonly El[]): { el: El; node: CanvasNode; token:
   return out;
 }
 
-/** The labels of every token, for this viewer and for the players. */
-export function labelsOf(els: readonly El[]): TokenLabels {
+/** The labels of every token, for this viewer and for the players; with
+ *  `memo` (`boardNumbering`), numbered as this window numbered them before. */
+export function labelsOf(els: readonly El[], memo?: BoardNumbering): TokenLabels {
   const all = tokensOf(els);
-  const own = numbered(all.map((t) => ({ id: t.el.id, name: shownName(t.node) })));
+  const own = numbered(
+    all.map((t) => ({ id: t.el.id, name: shownName(t.node) })),
+    memo?.own,
+  );
   const faces = all.filter((t) => !isSecret(t.node) && t.token.name);
-  const players = numbered(faces.map((t) => ({ id: t.el.id, name: t.token.name ?? "" })));
+  const players = numbered(
+    faces.map((t) => ({ id: t.el.id, name: t.token.name ?? "" })),
+    memo?.players,
+  );
   const seen = new Set<string>();
   const shared = new Set<string>();
   for (const t of all) {
     const note = tokenNote(t.node);
     if (note === null) continue;
-    if (seen.has(note)) shared.add(t.el.id);
+    if (holdsHp(t.token) || seen.has(note)) shared.add(t.el.id);
     else seen.add(note);
   }
   return { own, players, shared };
+}
+
+/** The tokens of `id`'s note that hit points about to change must give
+ *  their own (`verso.token.hp: {}`, the tracker's maximum until written):
+ *  every one holding none but the one that reads the note. After it, one
+ *  token alone reads the note, and neither taking a token off nor the
+ *  board's order passes the note's value to another. */
+export function settle(els: readonly El[], id: string): string[] {
+  const all = tokensOf(els);
+  const note = all.find((t) => t.el.id === id);
+  const path = note ? tokenNote(note.node) : null;
+  if (path === null) return [];
+  const bare = all.filter((t) => tokenNote(t.node) === path && !holdsHp(t.token));
+  return bare.slice(1).map((t) => t.el.id);
+}
+
+/** The token holding its own hit points, at the maximum until written. */
+export function withHpHeld(t: Token): Token {
+  return holdsHp(t) ? t : { ...t, rest: { ...t.rest, hp: {} } };
 }
 
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);

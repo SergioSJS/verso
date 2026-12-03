@@ -57,7 +57,7 @@ import { type BoardHost } from "./types";
 import { type Moves } from "./useMoves";
 import { type NotesActs, noteOf } from "./railNotes";
 import { hitToken } from "./playHit";
-import { labelsOf, tokensOf } from "./token";
+import { boardNumbering, labelsOf, tokensOf } from "./token";
 import { myTargets, onBoard, retarget, targetForKey, targetOf } from "./targets";
 import { setTargets } from "./targetMarks";
 import { targetStrings } from "./targetStrings";
@@ -460,7 +460,7 @@ export function useRail(d: Deps): { layer: JSX.Element | null; active: boolean }
       if (mine.length > 0) sayTarget(tgs.cleared);
       return setTargets(host, []);
     }
-    const name = labelsOf(d.elements).own.get(id) ?? "";
+    const name = labelsOf(d.elements, boardNumbering(host.path())).own.get(id) ?? "";
     setTargets(host, retarget(mine, id, add));
     sayTarget(mine.includes(id) ? tgs.saidOff(name) : tgs.said(name));
   };

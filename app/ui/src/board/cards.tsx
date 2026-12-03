@@ -11,7 +11,7 @@ import { DataBody, DataControls, useDiagramAvailable, useFileText } from "./data
 import { isHidden } from "./hidden";
 import { type CanvasNode, CARD_PAPER, cardCrop, cardView, type CardView, type El, isMap, isPage, nodeData, nodeName, type Outline } from "./model";
 import { PageCard } from "./page";
-import { isToken, labelsOf, tokenOf } from "./token";
+import { boardNumbering, isToken, labelsOf, tokenOf } from "./token";
 import { TokenCard } from "./tokenCard";
 import { type BoardStrings } from "./strings";
 import { BoardIcon, ICO, OpenIcon, SwapIcon } from "./tools";
@@ -705,7 +705,7 @@ export function CardLayer({
   // page.
   const cards = useMemo(() => (host.tokens && !master ? given.filter((e) => !isHidden(e)) : given), [given, master, host.tokens]);
   // Tokens are named per viewer, over what this window was served.
-  const labels = useMemo(() => labelsOf(cards), [cards]);
+  const labels = useMemo(() => labelsOf(cards, boardNumbering(host.path())), [cards, host]);
   const picked = useMemo(() => new Set(selected ?? []), [selected]);
   const keep = useRef({ editing, active });
   keep.current = { editing, active };
