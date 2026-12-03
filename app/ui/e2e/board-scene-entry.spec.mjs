@@ -252,10 +252,31 @@ test.describe("the corner island", () => {
     expect(named, "no name beside an icon").toEqual([]);
     await shot(page, "corner-icons");
     const tip = page.getByTestId("bar-tip");
-    await page.getByTestId("board-tool-outline").hover();
-    const t0 = Date.now();
+    const tool = page.getByTestId("board-tool-outline");
+    // No `title` on the button: the browser would show its own slow tip too.
+    expect(await tool.getAttribute("title"), "no browser title on the tool").toBeNull();
+    // How long the tip takes, measured in the page, from the pointer's move
+    // onto the tool to the tip drawn (barTip.tsx: 200 ms): never the test's
+    // own clock, which counts the polls and round trips of a busy machine
+    // (1237 ms under the full battery, 2026-12-03).
+    await tool.evaluate((button) => {
+      window.__tipDelay = new Promise((resolve) => {
+        let movedAt = null;
+        button.addEventListener("pointermove", () => (movedAt ??= performance.now()), { capture: true });
+        const seen = new MutationObserver(() => {
+          const shown = document.querySelector('[data-testid="bar-tip"]');
+          if (movedAt === null || shown === null || shown.style.visibility !== "visible") return;
+          seen.disconnect();
+          resolve(performance.now() - movedAt);
+        });
+        seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+      });
+    });
+    await tool.hover();
     await expect(tip).toBeVisible({ timeout: 2000 });
-    expect(Date.now() - t0, "the quick tip, not the browser's slow title").toBeLessThan(1000);
+    await expect(tip).toHaveAttribute("data-for", "board-tool-outline");
+    const delay = await page.evaluate(() => window.__tipDelay);
+    expect(delay, "the quick tip, not the browser's slow title").toBeLessThan(1000);
     await expect(tip).toContainText("Sumário");
   });
 
