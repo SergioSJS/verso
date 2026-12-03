@@ -16,6 +16,7 @@ await esbuild.build({
   stdin: {
     contents: [
       'export * as fog from "./src/board/fogDraw";',
+      'export * as light from "./src/board/lightCache";',
     ].join("\n"),
     resolveDir: ".",
     loader: "ts",
@@ -177,5 +178,55 @@ describe("the game master's fog composed for the view", () => {
     B.fog.releaseFogScratch();
   });
 
+});
+
+// --- A player's served light (lightCache.ts) ---------------------------------
+
+describe("a player's served light pictures", () => {
+  /** The light's canvas as useLightGlow.ts drives it: every decode done
+   *  makes the scenes again, which ask for every key they need. */
+  const run = (K, budget = 2000) => {
+    const served = new B.light.Served(6);
+    let decodes = 0;
+    const queue = [];
+    const keys = Array.from({ length: K }, (_, i) => `g|${i}`);
+    const draw = () => {
+      served.begin();
+      for (const k of keys)
+        served.get(
+          k,
+          () => {
+            decodes++;
+            return new Promise((r) => queue.push(() => r({ pic: k })));
+          },
+          draw,
+        );
+    };
+    draw();
+    return (async () => {
+      while (queue.length && decodes < budget) {
+        queue.shift()();
+        await flush(2);
+      }
+      return { decodes, held: served.size };
+    })();
+  };
+
+  test("settles whatever the number of pictures needed (7 and 8 decoded for ever before)", async () => {
+    for (const K of [2, 6, 7, 8, 12]) {
+      const { decodes } = await run(K);
+      assert.equal(decodes, K, `${K} keys needed`);
+    }
+  });
+
+  test("pictures no scene needs are dropped past the few kept", async () => {
+    const served = new B.light.Served(6);
+    for (let i = 0; i < 10; i++) {
+      served.begin();
+      served.get(`k${i}`, async () => ({ i }), () => undefined);
+      await flush(2);
+    }
+    assert.ok(served.size <= 6);
+  });
 });
 

@@ -20,7 +20,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { DoorPlay } from "../bindings";
 import { bitsOf } from "./fog";
-import { LastShown, Memo, WallGen, elementsStamp, flickersInView } from "./lightCache";
+import { LastShown, Memo, Served, WallGen, elementsStamp, flickersInView } from "./lightCache";
 import { darknessOf, toneOf } from "./lightLook";
 import { type Tint, WARM, isHex, FADE_MS, FLICKER_FPS, type GmLight, type LitScene, type PlayerGlow, drawLight, glowAlpha, squareColours } from "./lightGlow";
 import { edgePicture, ringsOf } from "./lightEdge";
@@ -70,7 +70,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
   // Pictures kept by key: a player's glow's, her sight's (a light of his
   // is drawn from its polygon, `drawGmLight`).
   const polys = useRef(new Map<string, readonly number[]>());
-  const served = useRef(new Map<string, PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | "wait" | null>());
+  const served = useRef(new Served<PlayerGlow | { image: HTMLCanvasElement; k: number; step: number }>(6));
   // What the lit scenes are made of, kept between paints (I2, I3, M11).
   const litMemo = useRef(new Memo<LitScene[]>());
   const decoded = useRef(0);
@@ -86,26 +86,12 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
 
   /** A served picture by key; `"wait"` while it is decoded (the scene keeps
    *  the one it showed before, `LastShown`). */
-  const decode = (key: string, make: () => Promise<PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | null>): PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | null | "wait" => {
-    const hit = served.current.get(key);
-    if (hit !== undefined) return hit;
-    served.current.set(key, "wait");
-    void make().then((got) => {
-      // A few kept, the oldest dropped first: each picture is a canvas of
-      // a few pixels a square, and a phone's web view stops drawing canvases
-      // once too many are held (the phone test of 2026-11-22: her board
-      // drawn as bare paper after a while of moves).
-      while (served.current.size >= 6) {
-        const oldest = served.current.keys().next().value;
-        if (oldest === undefined) break;
-        served.current.delete(oldest);
-      }
-      served.current.set(key, got);
+  const decode = (key: string, make: () => Promise<PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | null>): PlayerGlow | { image: HTMLCanvasElement; k: number; step: number } | null | "wait" =>
+    // A few kept, never one the scenes need now (lightCache.ts `Served`).
+    served.current.get(key, make, () => {
       decoded.current++;
       draw();
     });
-    return "wait";
-  };
 
   /** A scene's light-stopping walls and their generation, made again only
    *  when the scene's record or the played doors change. */
@@ -151,6 +137,7 @@ export function useLightGlow({ api, runs, scenes, doors, movable, live }: Deps):
       }
       return out;
     }
+    served.current.begin();
     for (const s of all) {
       const rest = s.scene.rest;
       const gloom = gloomOf(rest);

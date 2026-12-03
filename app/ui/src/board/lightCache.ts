@@ -84,3 +84,49 @@ export class LastShown<T> {
     return got;
   }
 }
+
+/** A player's served pictures (her glow's, her sight's), decoded by key. A
+ *  few are kept, the oldest dropped first (a phone's web view stops drawing
+ *  canvases once too many are held: the phone test of 2026-11-22) — but
+ *  never one the scenes as lit asked for in their last making (`begin`):
+ *  with more keys needed than were kept, each decode dropped one another
+ *  scene needed, whose decode dropped the next, for ever (the Atlas bug
+ *  hunt of 2026-12-03: 7 needed, 2000 decodes and still going). */
+export class Served<T> {
+  private held = new Map<string, T | null | "wait">();
+  private asked = new Set<string>();
+  constructor(private readonly most: number) {}
+  /** A new making of the scenes: what it asks for is what is in use. */
+  begin(): void {
+    this.asked = new Set();
+  }
+  /** The picture by `key`, `"wait"` while `make` decodes it; `done` is
+   *  called once it is kept. */
+  get(key: string, make: () => Promise<T | null>, done: () => void): T | null | "wait" {
+    this.asked.add(key);
+    const hit = this.held.get(key);
+    if (hit !== undefined) return hit;
+    this.held.set(key, "wait");
+    void make()
+      .catch(() => null)
+      .then((got) => {
+        // Dropped meanwhile (`clear`): not kept.
+        if (this.held.get(key) !== "wait") return;
+        this.held.set(key, got);
+        for (const k of [...this.held.keys()]) {
+          if (this.held.size <= this.most) break;
+          if (k === key || this.asked.has(k)) continue;
+          this.held.delete(k);
+        }
+        done();
+      });
+    return "wait";
+  }
+  /** Every picture dropped (the canvases were reset: they are blank). */
+  clear(): void {
+    this.held.clear();
+  }
+  get size(): number {
+    return this.held.size;
+  }
+}
