@@ -38,9 +38,9 @@ use crate::board_fog::Rect;
 use crate::board_move::{Scene, crosses};
 
 /// The key of a scene's ambience under `verso.scene`.
-pub const SOUND: &str = "sound";
+pub const SOUND: &str = crate::canvas::SCENE_SOUND;
 /// The key of a scene's positional sources under `verso.scene`.
-pub const SOUNDS: &str = "sounds";
+pub const SOUNDS: &str = crate::canvas::SCENE_SOUNDS;
 /// What a wall between muffles a sound by: its gain is halved.
 pub const MUFFLE: f64 = 0.5;
 /// Below this gain, a sound is not heard (and not told).

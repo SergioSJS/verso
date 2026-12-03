@@ -22,6 +22,14 @@ use std::fmt::Write as _;
 /// freehand stroke's points four or five; the parser recurses per level.
 const MAX_DEPTH: usize = 64;
 
+/// The key of a scene's ambience under `verso.scene` (`board_sound::SOUND`
+/// is this one: the file compiles alone in the fuzz harness, so the name
+/// lives here and not in `board_sound`).
+pub const SCENE_SOUND: &str = "sound";
+/// The key of a scene's positional sources under `verso.scene`
+/// (`board_sound::SOUNDS`).
+pub const SCENE_SOUNDS: &str = "sounds";
+
 /// A JSON value as read, in document order.
 #[derive(Debug, Clone)]
 pub enum Json {
@@ -363,7 +371,7 @@ impl Canvas {
                 continue;
             };
             if let Some(target) = scene
-                .get(crate::board_sound::SOUND)
+                .get(SCENE_SOUND)
                 .and_then(|a| a.get("src"))
                 .and_then(Json::as_str)
             {
@@ -373,7 +381,7 @@ impl Canvas {
                     target: target.to_owned(),
                 });
             }
-            if let Some(Json::Array(sources)) = scene.get(crate::board_sound::SOUNDS) {
+            if let Some(Json::Array(sources)) = scene.get(SCENE_SOUNDS) {
                 for (i, p) in sources.iter().enumerate() {
                     if let Some(target) = p.get("src").and_then(Json::as_str) {
                         out.push(SceneSound {
@@ -407,8 +415,8 @@ impl Canvas {
             return false;
         };
         let slot = match source {
-            None => field(scene, crate::board_sound::SOUND),
-            Some(i) => match field(scene, crate::board_sound::SOUNDS) {
+            None => field(scene, SCENE_SOUND),
+            Some(i) => match field(scene, SCENE_SOUNDS) {
                 Some(Json::Array(sources)) => sources.get_mut(i),
                 _ => None,
             },
