@@ -292,7 +292,7 @@ fn the_game_masters_seen_as_is_what_a_player_would_be_told() {
         let list = m.owner.call("table_initiative", json!({})).await;
         assert_eq!(
             names(&list),
-            ["Aberta", "Aberta", "Livre", "Barão Zq"],
+            ["Aberta 1", "Aberta 2", "Livre", "Barão Zq"],
             "{list}"
         );
         let want = [
@@ -440,5 +440,88 @@ fn the_list_goes_with_a_renamed_note_and_a_deleted_one() {
         db.campaign_deleted(&m.id, "Livre 2.md").unwrap();
         let rows = db.initiative_of(&m.id, "").unwrap();
         assert_eq!(rows.len(), 1);
+    });
+}
+
+/// Three goblins of one note on a board, in the board's order g1, g2, g3.
+const GOBLINS: &str = r##"{"nodes":[
+{"id":"g1","type":"file","file":"Aberta.md","x":0,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"Goblin"}}},
+{"id":"g2","type":"file","file":"Aberta.md","x":80,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"Goblin"}}},
+{"id":"g3","type":"file","file":"Aberta.md","x":160,"y":0,"width":70,"height":70,"verso":{"token":{"size":1,"name":"Goblin"}}}
+],"edges":[]}"##;
+
+/// Entries that share a name are numbered as the board numbers its tokens
+/// ("Goblin 1", "Goblin 2"; Atlas bug hunt 2026-12-03: two goblins read
+/// "Goblin", "Goblin" and nobody could tell which was which), in the
+/// board's order whatever the list's, and each viewer over what that viewer
+/// is told: a player is never told of a hidden goblin by a gap ("Goblin 1",
+/// "Goblin 3") or a number where one is left ("Goblin 2" alone).
+#[test]
+fn entries_of_one_name_are_numbered_over_what_each_viewer_is_told() {
+    block_on(async {
+        let mut m = staged().await;
+        let made = m
+            .owner
+            .call(
+                "create_file",
+                json!({ "path": "Goblins.canvas", "base64": base64::engine::general_purpose::STANDARD.encode(GOBLINS) }),
+            )
+            .await;
+        assert!(made.get("ok").is_some(), "{made}");
+        let r = m
+            .owner
+            .call(
+                "campaign_release",
+                json!({ "paths": ["Goblins.canvas"], "released": true }),
+            )
+            .await;
+        assert!(r.get("ok").is_some(), "{r}");
+        let mut list = Value::Null;
+        // Added out of the board's order.
+        for t in ["g3", "g1", "g2"] {
+            list = edit(
+                &mut m,
+                json!({ "kind": "add", "note": null, "board": "Goblins.canvas", "token": t }),
+            )
+            .await;
+            assert!(list.get("ok").is_some(), "{t}: {list}");
+        }
+        assert_eq!(names(&list), ["Aberta 3", "Aberta 1", "Aberta 2"], "{list}");
+        let id = |n: usize| list["ok"]["entries"][n]["id"].clone();
+        // The board's g3 and g1 shown, g2 hidden: she reads two goblins, no gap.
+        for n in [0, 1] {
+            edit(
+                &mut m,
+                json!({ "kind": "show", "id": id(n), "shown": true }),
+            )
+            .await;
+        }
+        let ana = m.ana.ask("table_initiative", json!({})).await;
+        assert_eq!(names(&ana), ["Goblin 2", "Goblin 1"], "{ana}");
+        // What the game master is told players see.
+        let gm = m.owner.call("table_initiative", json!({})).await;
+        let seen: Vec<Value> = gm["ok"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["seen_as"].clone())
+            .collect();
+        assert_eq!(
+            seen,
+            [json!("Goblin 2"), json!("Goblin 1"), json!("Goblin 2")],
+            "{gm}"
+        );
+        // One left shown: no number at all.
+        edit(
+            &mut m,
+            json!({ "kind": "show", "id": id(1), "shown": false }),
+        )
+        .await;
+        let ana = m.ana.ask("table_initiative", json!({})).await;
+        assert_eq!(names(&ana), ["Goblin"], "{ana}");
+        // Moving an entry renumbers nobody.
+        edit(&mut m, json!({ "kind": "move", "id": id(2), "to": 0 })).await;
+        let gm = m.owner.call("table_initiative", json!({})).await;
+        assert_eq!(names(&gm), ["Aberta 2", "Aberta 3", "Aberta 1"], "{gm}");
     });
 }

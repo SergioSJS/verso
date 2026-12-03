@@ -17,6 +17,9 @@
 //!   board the player sees), else the note's file name when the player sees
 //!   the note; a shown entry whose note the player does not see and that
 //!   has no public name stays hidden. A hidden entry's check is not told.
+//!   Entries that share a name are numbered as the board numbers its tokens
+//!   ("Goblin 1", "Goblin 2"), in the board's order, over what each viewer
+//!   is told (`numbered`).
 //! - `table_initiative_edit`: add, show/hide, tick, move, remove, clear —
 //!   the game master's, the folder's owner (`ManageTable`).
 //!
@@ -116,6 +119,34 @@ impl<'a> Boards<'a> {
             .cloned()
     }
 
+    /// Where the entry stands in the board's order (its token's place
+    /// among the board's nodes), to number entries of one name as the
+    /// board numbers its tokens: the board's tokens first, in its order,
+    /// then the notes with no token, by when they were added.
+    fn order(&mut self, row: &Initiative) -> (bool, String, usize, i64) {
+        let at = if row.board.is_empty() || row.token.is_empty() {
+            None
+        } else {
+            self.node(&row.board, &row.token);
+            self.seen
+                .get(&row.board)
+                .and_then(Option::as_ref)
+                .and_then(|b| b.get("nodes"))
+                .and_then(Value::as_array)
+                .and_then(|nodes| {
+                    nodes
+                        .iter()
+                        .position(|n| n["id"].as_str() == Some(row.token.as_str()))
+                })
+        };
+        (
+            at.is_none(),
+            row.board.clone(),
+            at.unwrap_or(usize::MAX),
+            row.id,
+        )
+    }
+
     /// The name of the token's public face (T4), `None` when it has none.
     fn face_name(&mut self, row: &Initiative) -> Option<String> {
         if row.board.is_empty() || row.token.is_empty() {
@@ -156,6 +187,39 @@ fn told_name(
     face.or_else(|| (!hidden(&r.path)).then(|| stem(&r.path)))
 }
 
+/// The names told numbered where several share one ("Goblin 1", "Goblin
+/// 2", as the board numbers its tokens; case aside), in the board's order
+/// (`order`), never the list's, so moving an entry renumbers nobody. Each
+/// entry `i` is counted only with the entries `counted(i, j)` names (and
+/// itself): a viewer's numbers are over what that viewer is told, so a
+/// hidden entry leaves no gap and no number behind.
+fn numbered<K: Ord>(
+    names: &[Option<String>],
+    order: &[K],
+    counted: &dyn Fn(usize, usize) -> bool,
+) -> Vec<Option<String>> {
+    let folded: Vec<Option<String>> = names
+        .iter()
+        .map(|n| n.as_ref().map(|n| n.trim().to_lowercase()))
+        .collect();
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let name = name.as_ref()?;
+            let key = folded[i].as_ref()?;
+            let peers: Vec<usize> = (0..names.len())
+                .filter(|&j| j == i || (folded[j].as_ref() == Some(key) && counted(i, j)))
+                .collect();
+            if peers.len() < 2 {
+                return Some(name.trim().to_owned());
+            }
+            let rank = peers.iter().filter(|&&j| order[j] < order[i]).count() + 1;
+            Some(format!("{} {rank}", name.trim()))
+        })
+        .collect()
+}
+
 /// The list as the game master is told it. `seen_as` is what a player
 /// would be told of the entry, whatever `shown` says: the name of the
 /// first player of the table (by account id) who is told one, `None` when
@@ -169,7 +233,9 @@ fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<Initiati
             .map(|ps| ps.into_iter().map(|p| p.id).collect())
             .unwrap_or_default();
     accounts.sort();
-    rows.iter()
+    let order: Vec<_> = rows.iter().map(|r| boards.order(r)).collect();
+    let entries: Vec<InitiativeEntry> = rows
+        .iter()
         .map(|r| {
             let seen_as = if accounts.is_empty() {
                 boards.face_name(r)
@@ -191,6 +257,21 @@ fn master_view(server: &Server, place: &At, rows: &[Initiative]) -> Vec<Initiati
                 seen_as,
             }
         })
+        .collect();
+    // Numbered over the whole list; `seen_as` as a player would be told
+    // it: over the shown entries, and the entry itself were it shown.
+    let names: Vec<Option<String>> = entries.iter().map(|e| Some(e.name.clone())).collect();
+    let names = numbered(&names, &order, &|_, _| true);
+    let seen: Vec<Option<String>> = entries.iter().map(|e| e.seen_as.clone()).collect();
+    let seen = numbered(&seen, &order, &|_, j| rows[j].shown);
+    entries
+        .into_iter()
+        .zip(names.into_iter().zip(seen))
+        .map(|(mut e, (name, seen_as))| {
+            e.name = name.unwrap_or(e.name);
+            e.seen_as = seen_as;
+            e
+        })
         .collect()
 }
 
@@ -203,23 +284,31 @@ fn player_view(
 ) -> Vec<InitiativeEntry> {
     let view = crate::campaign::veil_for_key(server, key).map(|v| v.view(account));
     let mut boards = Boards::new(server, key);
-    let mut out = Vec::new();
+    let mut told = Vec::new();
     for r in rows.iter().filter(|r| r.shown) {
         // A token under the fog is not in her list (ADR 0121 T11a), unless
         // it is hers.
         let Some(name) = told_name(server, (key, account), view.as_deref(), &mut boards, r) else {
             continue;
         };
-        out.push(InitiativeEntry {
-            id: u32::try_from(out.len() + 1).unwrap_or(u32::MAX),
-            name,
-            acted: r.acted,
+        told.push((boards.order(r), name, r.acted));
+    }
+    // Numbered over what she is told alone (`numbered`).
+    let order: Vec<_> = told.iter().map(|t| t.0.clone()).collect();
+    let names: Vec<Option<String>> = told.iter().map(|t| Some(t.1.clone())).collect();
+    let names = numbered(&names, &order, &|_, _| true);
+    told.into_iter()
+        .zip(names)
+        .enumerate()
+        .map(|(n, ((_, name, acted), told_as))| InitiativeEntry {
+            id: u32::try_from(n + 1).unwrap_or(u32::MAX),
+            name: told_as.unwrap_or(name),
+            acted,
             shown: true,
             note: None,
             seen_as: None,
-        });
-    }
-    out
+        })
+        .collect()
 }
 
 fn answer(server: &Server, place: &At) -> Result<Value, ContractError> {
