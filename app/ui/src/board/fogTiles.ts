@@ -261,7 +261,40 @@ export function dropFogTiles(): void {
   held.clear();
   missed.clear();
   paced.clear();
+  // The tiles decoded for drawing too (the Atlas bug hunt of 2026-12-03:
+  // up to 1200 kept after sign-out, for the page's life).
+  for (const img of tileImgs.values()) img.removeAttribute("src");
+  tileImgs.clear();
   dropPictureBlobs();
+}
+
+/** The tiles read for drawing (`fogMapView.tsx`), by their url, the latest last. */
+const tileImgs = new Map<string, HTMLImageElement>();
+const TILE_IMGS_MOST = 1200;
+/** A tile read for drawing; null while it loads. */
+export function tileImg(url: string, ready: () => void): HTMLImageElement | null {
+  const was = tileImgs.get(url);
+  if (was) {
+    tileImgs.delete(url);
+    tileImgs.set(url, was);
+    return was.complete && was.naturalWidth > 0 ? was : null;
+  }
+  const img = new Image();
+  img.decoding = "async";
+  img.onload = ready;
+  img.src = url;
+  tileImgs.set(url, img);
+  while (tileImgs.size > TILE_IMGS_MOST) {
+    const first = tileImgs.keys().next().value;
+    if (first === undefined) break;
+    tileImgs.delete(first);
+  }
+  return null;
+}
+
+/** How many tiles are kept decoded for drawing (a test's measure). */
+export function tileImgCount(): number {
+  return tileImgs.size;
 }
 
 export function heldCount(): number {

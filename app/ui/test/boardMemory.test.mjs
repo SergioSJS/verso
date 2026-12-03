@@ -17,6 +17,8 @@ await esbuild.build({
     contents: [
       'export * as fog from "./src/board/fogDraw";',
       'export * as light from "./src/board/lightCache";',
+      'export * as tiles from "./src/board/fogTiles";',
+      'export * as blobs from "./src/board/pictureBlob";',
     ].join("\n"),
     resolveDir: ".",
     loader: "ts",
@@ -133,7 +135,7 @@ const flush = async (n = 30) => {
 const MB = 1024 * 1024;
 
 after(() => {
-  B.blobs?.dropPictureBlobs();
+  B.blobs.dropPictureBlobs();
 });
 
 /** A clock the cache's waits run on, moved by hand. */
@@ -230,3 +232,13 @@ describe("a player's served light pictures", () => {
   });
 });
 
+// --- The players' fog tiles (fogTiles.ts) ------------------------------------
+
+test("the tiles decoded for drawing are dropped at sign-out", async () => {
+  page.files.set("data:tile/1", picture(256, 256, "image/webp"));
+  B.tiles.tileImg("data:tile/1", () => undefined);
+  await flush(2);
+  assert.equal(B.tiles.tileImgCount(), 1);
+  B.tiles.dropFogTiles();
+  assert.equal(B.tiles.tileImgCount(), 0);
+});

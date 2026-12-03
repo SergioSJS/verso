@@ -16,7 +16,7 @@ import { sayAfterHeld } from "./heldLine";
 import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { FogTileAt } from "../bindings";
 import { type FogStrings } from "./fogStrings";
-import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
+import { type FogMap, type Squares, type TileOnBoard, TILE, cutPicture, freshScene, heldTile, isPainted, keepTile, laterTile, levelFor, missTile, servedTile, spanHolds, tileCovered, tileImg, tileKey, tileSig, tileWait, tilesIn, wasMissed } from "./fogTiles";
 import { coarseLevel } from "./pictureCut";
 import { pictureBlob } from "./pictureBlob";
 import { type BoardHost } from "./types";
@@ -139,29 +139,6 @@ type Want = { t: TileOnBoard; key: string };
  *  when a tile comes. Drawn from the camera of the frame, never laid out. */
 export type TileCanvas = { set: (scene: string, draw: TileDraw | null) => void; paint: () => void };
 export type TileDraw = (ctx: CanvasRenderingContext2D, v: { scrollX: number; scrollY: number; zoom: number; width: number; height: number }, dpr: number) => void;
-
-/** The tiles read for drawing, by their url, the latest last. */
-const tileImgs = new Map<string, HTMLImageElement>();
-const TILE_IMGS_MOST = 1200;
-function tileImg(url: string, ready: () => void): HTMLImageElement | null {
-  const was = tileImgs.get(url);
-  if (was) {
-    tileImgs.delete(url);
-    tileImgs.set(url, was);
-    return was.complete && was.naturalWidth > 0 ? was : null;
-  }
-  const img = new Image();
-  img.decoding = "async";
-  img.onload = ready;
-  img.src = url;
-  tileImgs.set(url, img);
-  while (tileImgs.size > TILE_IMGS_MOST) {
-    const first = tileImgs.keys().next().value;
-    if (first === undefined) break;
-    tileImgs.delete(first);
-  }
-  return null;
-}
 
 /** The longest a window waits for tiles it asked for before asking again. */
 const TILES_WAIT_MOST = 20000;
