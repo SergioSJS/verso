@@ -25,6 +25,31 @@ export function tokensAlone(ids: readonly string[], byId: ReadonlyMap<string, El
   );
 }
 
+/** A selection that holds tokens and other things without its tokens:
+ *  they stay behind when the rest is dragged or nudged (a token moves as a
+ *  token, by itself, with its move's order and refit; Atlas bug hunt
+ *  2026-12-03). Null when it holds no token, or tokens alone. */
+export function withoutTokens(ids: readonly string[], byId: ReadonlyMap<string, El>): string[] | null {
+  const kept = ids.filter((id) => {
+    const e = byId.get(id);
+    return !(e !== undefined && isToken(nodeData(e)));
+  });
+  return kept.length === ids.length || kept.length === 0 ? null : kept;
+}
+
+/** The selected element Excalidraw is told it crops (tokenGuard.ts: no
+ *  handles drawn, no resize or rotation started): the one selected if it
+ *  takes none, and of several, the first that takes none, so two tokens,
+ *  or a token with a drawing, are never resized or rotated by a handle
+ *  that is not drawn (Atlas bug hunt 2026-12-03). Null: handles as usual. */
+export function cropOf(ids: readonly string[], byId: ReadonlyMap<string, El>, takesNone: (e: El) => boolean): string | null {
+  for (const id of ids) {
+    const e = byId.get(id);
+    if (e && takesNone(e)) return id;
+  }
+  return null;
+}
+
 /** What is selected of the elements `els` just put on the board (a drop, a
  *  paste of a file, a picked picture): all of them, but in a mode of the
  *  rail where Excalidraw is off (`off`: Tokens, Medir, Notas…; ADR 0124)

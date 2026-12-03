@@ -181,6 +181,26 @@ test.describe("in Desenho (the guard)", () => {
     const after = await state(page);
     expect([after.w, after.h, after.angle]).toEqual([70, 70, 0]);
   });
+
+  // Atlas bug hunt 2026-12-03: two tokens selected kept Excalidraw's
+  // handles, not drawn, and a drag from the selection's corner resized both.
+  test("two tokens selected: no handle either, a drag from the selection's corner resizes nothing", async ({ app, page }, info) => {
+    test.skip(info.project.name !== "chromium" && info.project.name !== "webkit", "a mouse's handles");
+    await app.open("");
+    await openBoard(app);
+    await app.railMode("draw");
+    await page.evaluate(() => window.__VERSO_TEST__.board.updateScene({ appState: { selectedElementIds: { t1: true, zqhidden: true } } }));
+    await expect.poll(() => state(page)).toMatchObject({ cropping: "t1" });
+    const v = await app.view();
+    // The two boxes' corner: zqhidden's south-east (980 + 70, 420 + 70).
+    const corner = await app.toPage(1050 + 6 / v.zoom, 490 + 6 / v.zoom);
+    await page.mouse.move(corner.x, corner.y);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 60, corner.y + 60, { steps: 5 });
+    await page.mouse.up();
+    const sizes = await page.evaluate(() => window.__VERSO_TEST__.board.getSceneElements().filter((e) => e.id === "t1" || e.id === "zqhidden").map((e) => [e.width, e.height, e.angle]));
+    expect(sizes).toEqual([[70, 70, 0], [70, 70, 0]]);
+  });
 });
 
 for (const size of [null, { width: 390, height: 844 }]) {

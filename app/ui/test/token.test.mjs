@@ -291,6 +291,27 @@ describe("Excalidraw's box for a selection of tokens alone", () => {
     assert.equal(sel.tokensAlone(["shape"], byId), false);
     assert.equal(sel.tokensAlone([], byId), false);
   });
+  // Desenho, Atlas bug hunt 2026-12-03: two tokens selected kept handles
+  // that were not drawn (a press near a corner resized them), and a token
+  // selected with a drawing went with it when the drawing was dragged.
+  test("several selected, one of them a token: Excalidraw is told it crops (no handle resizes or turns them)", () => {
+    const takesNone = (e) => tk.isToken(e.customData.canvas);
+    assert.equal(sel.cropOf(["t1"], byId, takesNone), "t1");
+    assert.equal(sel.cropOf(["t1", "t2"], byId, takesNone), "t1");
+    assert.equal(sel.cropOf(["n", "t2"], byId, takesNone), "t2");
+    assert.equal(sel.cropOf(["n"], byId, takesNone), null);
+    assert.equal(sel.cropOf([], byId, takesNone), null);
+    const guard = readFileSync(new URL("../src/board/tokenGuard.ts", import.meta.url), "utf8");
+    assert.match(guard, /const want = ids\.length > 0 \? cropOf\(ids, /);
+  });
+  test("a token with other things: left behind when the rest is dragged or nudged", () => {
+    assert.deepEqual(sel.withoutTokens(["t1", "n"], byId), ["n"]);
+    assert.deepEqual(sel.withoutTokens(["n", "shape"], byId), null);
+    assert.equal(sel.withoutTokens(["t1", "t2"], byId), null, "tokens alone move together");
+    const guard = readFileSync(new URL("../src/board/tokenGuard.ts", import.meta.url), "utf8");
+    assert.match(guard, /const kept = withoutTokens\(noMaps \?\? ids, /);
+    assert.match(guard, /const kept = withoutTokens\(noMaps, byId\) \?\? noMaps;/);
+  });
   test("its colour set transparent and given back", () => {
     const props = new Map();
     const root = { style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) } };

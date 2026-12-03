@@ -58,6 +58,7 @@ import { DRAG_FROM } from "./playHit";
 import { isMapInScene, mapFree, topHit, touchHit, withoutMaps } from "./pressHit";
 import { sceneOf } from "./scene";
 import { isToken, tokenNote } from "./token";
+import { cropOf, withoutTokens } from "./tokenSelection";
 import { type BoardHost } from "./types";
 
 const inside = (e: { x: number; y: number; width: number; height: number }, f: { x: number; y: number; width: number; height: number }): boolean => {
@@ -115,11 +116,14 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
   const plan = (state: AppState): { entered: string | null; blockEnter: boolean; ours: boolean; want: string | null; fix: boolean } => {
     const entered = state.activeEmbeddable?.state === "active" ? state.activeEmbeddable.element.id : null;
     const ids = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]);
-    const all = entered || ids.length === 1 || state.croppingElementId ? els() : [];
+    const all = entered || ids.length > 0 || state.croppingElementId ? els() : [];
     const enteredEl = entered ? all.find((e) => e.id === entered) : undefined;
     const blockEnter = enteredEl ? guardOf(enteredEl, all, host).enter : false;
-    const one = ids.length === 1 ? all.find((e) => e.id === ids[0]) : undefined;
-    const want = one && guardOf(one, all, host, mapRuns()).handles ? one.id : null;
+    // One element, or several of which one takes no handles (two tokens, a
+    // token with a drawing): the crop, so the selection's handles, drawn
+    // or not, never resize or rotate it.
+    const runsMap = mapRuns();
+    const want = ids.length > 0 ? cropOf(ids, new Map(all.map((e) => [e.id, e] as const)), (e) => guardOf(e, all, host, runsMap).handles) : null;
     const cropping = state.croppingElementId ?? null;
     // Only a crop of ours is taken back: an Excalidraw image's own crop stays.
     const ours = cropping === null || all.some((e) => e.id === cropping && e.type === "embeddable");
@@ -246,8 +250,10 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
       const hit = token ?? map;
       if (!hit) {
         // A selection dragged or pressed: its maps inside a scene let go first.
+        // So do its tokens when it holds other things: a token moves by itself.
         const ids = Object.keys(st.selectedElementIds).filter((k) => st.selectedElementIds[k]);
-        const kept = withoutMaps(ids, all, host.lang);
+        const noMaps = withoutMaps(ids, all, host.lang);
+        const kept = withoutTokens(noMaps ?? ids, new Map(all.map((x) => [x.id, x] as const))) ?? noMaps;
         if (kept) flushSync(() => a.updateScene({ appState: { selectedElementIds: Object.fromEntries(kept.map((k) => [k, true])) } as never, captureUpdate: CaptureUpdateAction.NEVER }));
         return;
       }
@@ -313,13 +319,15 @@ export function useTokenGuard({ api, host, runs, container }: Deps): Guard {
       const all = els();
       const byId = new Map(all.map((x) => [x.id, x] as const));
       const maps = ids.filter((id) => isMapInScene(byId.get(id), all, host.lang));
-      if (maps.length === 0) return;
       if (maps.length === ids.length) {
         e.preventDefault();
         e.stopPropagation();
         return;
       }
-      const kept = ids.filter((id) => !maps.includes(id));
+      const noMaps = ids.filter((id) => !maps.includes(id));
+      // Nor a token with other things: it moves by itself (its arrows, alone).
+      const kept = withoutTokens(noMaps, byId) ?? noMaps;
+      if (kept.length === ids.length) return;
       flushSync(() => a.updateScene({ appState: { selectedElementIds: Object.fromEntries(kept.map((k) => [k, true])) } as never, captureUpdate: CaptureUpdateAction.NEVER }));
     };
     // A picture card is never entered, so a right click on it, selected,
