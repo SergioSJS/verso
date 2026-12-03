@@ -593,6 +593,8 @@ mod tests_console;
 #[cfg(test)]
 mod tests_dice;
 #[cfg(test)]
+mod tests_display_names;
+#[cfg(test)]
 mod tests_folder_bin;
 #[cfg(test)]
 mod tests_folder_bin_leaks;

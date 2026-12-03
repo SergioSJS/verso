@@ -87,6 +87,8 @@ export class ApiError extends Error {
         return s.folderExists;
       case "bad_name":
         return s.badName;
+      case "name_taken":
+        return s.nameTaken;
       case "last_admin":
         return s.lastAdmin;
       case "last_owner":

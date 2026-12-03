@@ -521,10 +521,48 @@ pub async fn profile(ctx: Ctx, Json(body): Json<Profile>) -> ApiResult<Response>
         return Err(ApiError::bad("bad_request", "a name"));
     }
     check_name(&body.name)?;
+    name_free(&ctx, &who.account.id, &body.name)?;
     ctx.server
         .db
         .set_profile(&who.account.id, &body.name, check_lang(&body.lang))?;
     Ok(ok(json!(null)))
+}
+
+/// A name folded as two people would read it alike: its letters without
+/// their accents, in lower case, its spaces one.
+fn folded_name(name: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    let bare: String = name
+        .nfd()
+        .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
+        .collect::<String>()
+        .to_lowercase();
+    bare.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Refused when another member of a folder `account` is in already goes
+/// by `name`, case and accents aside (Atlas bug hunt 2026-12-03): a player
+/// who took the game master's name wrote in the table's log as him, and
+/// two "Ana" could not be told apart. The same name at another table is
+/// no one's business.
+fn name_free(ctx: &Ctx, account: &str, name: &str) -> ApiResult<()> {
+    let wanted = folded_name(name);
+    for (folder, _) in ctx.server.db.folders_of(account)? {
+        let taken = ctx
+            .server
+            .db
+            .members(&folder.id)?
+            .iter()
+            .any(|(other, _)| other.id != account && folded_name(&other.name) == wanted);
+        if taken {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "name_taken",
+                "another person at your table already goes by that name",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Every personal access token of `account` revoked, a line of the audit
@@ -783,7 +821,7 @@ pub async fn set_settings(ctx: Ctx, Json(body): Json<Settings>) -> ApiResult<Res
     })?;
     if !wrote {
         return Err(ApiError::new(
-            axum::http::StatusCode::CONFLICT,
+            StatusCode::CONFLICT,
             "stale",
             "the settings changed in another window: read them again",
         ));
