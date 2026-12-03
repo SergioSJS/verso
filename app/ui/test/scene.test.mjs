@@ -469,3 +469,28 @@ describe("a painted scene's mark, written with the next write", () => {
     assert.deepEqual(scene(out, "s"), { version: 1, map: "m", fogged: true });
   });
 });
+
+// The distance per cell typed with a comma, or emptied to type again (Atlas
+// bug hunt 2026-12-03): a `type=number` field read "1,5" as empty in WebKit,
+// that empty as 0, and React wrote "0" back at once.
+await esbuild.build({ entryPoints: ["src/board/sceneDistance.ts"], bundle: true, format: "esm", platform: "node", outdir: "test/.bundles/sceneDistance", outExtension: { ".js": ".mjs" }, logLevel: "error" });
+const sd = await import("./.bundles/sceneDistance/sceneDistance.mjs");
+describe("the scene's distance per cell, as typed", () => {
+  test("a comma or a point; a value under 1", () => {
+    assert.equal(sd.distanceOf("1,5"), 1.5);
+    assert.equal(sd.distanceOf("1.5"), 1.5);
+    assert.equal(sd.distanceOf(" 0,5 "), 0.5);
+    assert.equal(sd.distanceOf("1,"), 1, "half typed reads its whole part");
+    assert.equal(sd.distanceOf(",5"), 0.5);
+  });
+  test("empty, a sign alone or words: nothing yet, never 0", () => {
+    for (const s of ["", "  ", ",", ".", "-", "-1", "abc", "1,5,2", "1e3"]) assert.equal(sd.distanceOf(s), null, JSON.stringify(s));
+  });
+  test("the field keeps what is typed and is text with a decimal keyboard", () => {
+    const src = readFileSync(new URL("../src/board/sceneDialog.tsx", import.meta.url), "utf8");
+    const field = src.slice(src.indexOf('id={id("distance")}') - 30, src.indexOf('onBlur={() => setDistanceText(null)}'));
+    assert.match(field, /type="text"\s+inputMode="decimal"/);
+    assert.match(field, /value=\{distanceText \?\? /);
+    assert.match(field, /if \(n !== null\) set\("distance", n\);/);
+  });
+});

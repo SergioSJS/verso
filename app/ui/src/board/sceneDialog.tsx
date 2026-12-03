@@ -28,6 +28,7 @@ import { type Weather } from "./weather";
 import { WeatherFields } from "./weatherFields";
 import { type LightLook, LightLookFields } from "./lightLookFields";
 import { type LightStrings } from "./lightStrings";
+import { distanceOf } from "./sceneDistance";
 
 export type SceneDialogProps = {
   ss: SceneStrings;
@@ -58,11 +59,6 @@ export type SceneDialogProps = {
   onClose: () => void;
 };
 
-const num = (s: string, fallback: number): number => {
-  const n = Number(s.replace(",", "."));
-  return Number.isFinite(n) ? n : fallback;
-};
-
 export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapLock, cursor, weather, light, onApply, onAlign, onFollow, onKeep, onUnmake, onClose }: SceneDialogProps): JSX.Element {
   // "Sem grade" (2026-11-19): a grid neither drawn nor snapped to, kept for
   // its scale; an older scene with no grid at all opens so too.
@@ -86,6 +82,9 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
     box.current?.querySelector<HTMLElement>("select, input, button")?.focus();
   }, []);
   const set = <K extends keyof Grid>(k: K, v: Grid[K]): void => setG((was) => ({ ...was, [k]: v }));
+  // The distance as typed (sceneDistance.ts): the field keeps the person's
+  // text while it is edited, the grid takes each value that reads.
+  const [distanceText, setDistanceText] = useState<string | null>(null);
   const size = Math.min(MAX_CELL, Math.max(MIN_CELL, g.size));
   const result = (): Grid | null => (type === "none" ? { ...g, size, shown: false, snap: false } : { ...g, type, size });
   const id = (k: string): string => `scene-${k}`;
@@ -160,7 +159,18 @@ export function SceneDialog({ ss, lang, name, grid, drift, players, vision, mapL
               <fieldset className="board-scene-look">
                 <legend>{ss.measures}</legend>
                 <div className="board-scene-pair">
-                  {field("distance", ss.distance, <input id={id("distance")} type="number" inputMode="decimal" min={0} step="any" value={g.distance} onChange={(e) => set("distance", Math.max(0, num(e.target.value, g.distance)))} />)}
+                  {field("distance", ss.distance, <input
+                      id={id("distance")}
+                      type="text"
+                      inputMode="decimal"
+                      value={distanceText ?? String(g.distance).replace(".", lang.toLowerCase().startsWith("pt") ? "," : ".")}
+                      onChange={(e) => {
+                        setDistanceText(e.target.value);
+                        const n = distanceOf(e.target.value);
+                        if (n !== null) set("distance", n);
+                      }}
+                      onBlur={() => setDistanceText(null)}
+                    />)}
                   {field("unit", ss.unit, <input id={id("unit")} type="text" maxLength={16} value={g.unit} onChange={(e) => set("unit", e.target.value)} />)}
                 </div>
                 {(type === "square" || (gridless && g.type === "square")) &&
