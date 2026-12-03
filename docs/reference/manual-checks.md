@@ -2271,3 +2271,13 @@ Built with unit tests, the server's tests and the harness's end-to-end specs (ru
 1. **Four ½ tokens in one cell on a real phone** (the Android app and the Mac app at a UniVerso table): drag four tokens of ½ into one square with a finger; each sits in its own quarter, and the HUD's − and + reach ¼ and 8.
 2. **An older build reads a ½ token** (the last released beta, or Obsidian): open a board whose token says `"size": 0.5`; it shows at one cell and the file is not rewritten on opening (its bytes unchanged).
 3. **A ¼ token's face at 50 %, 100 % and 400 % in the Mac app**: its ring, initials or picture and its selected square legible; no name strip at any zoom.
+
+## The fixes of the bug hunt over Atlas VTT's fixed bugs (2026-12-03)
+
+Built with unit tests, the server's tests and the harness's end-to-end specs (run in Docker); what only a device or a person shows (each A, unticked):
+
+1. **Table sound after an iPhone's lock screen** (Safari, web): join a table as a player with the dice's sound and the chime off; while the game master plays music, lock the phone for 30 s, unlock: *Hear the table* shows, or a tap anywhere brings the music back.
+2. **The board after a GPU reset, in the Windows app (WebView2) and on the Android phone**: a scene open and zoomed out, its map, painted fog and lights showing; on Windows open DevTools and visit `chrome://gpucrash` (on Android, force a GPU process crash): the map, the fog and the light come back by themselves, without reopening the board.
+3. **A big map on the phone** (the Android app at a UniVerso table, as a player): a scene whose map is a JPEG of about 16000 × 9000 px: the map shows, whole and in its place, and the app does not close; the board stays responsive while panning.
+4. **A quick flick of a token on a real touch screen** (the Android app, Jogar): flick a token two cells and let go mid-motion: it lands on the cell where the finger left the glass, not one short.
+5. **The board's weight over a session, in the Mac app**: open three scenes with large maps one after another, then close the board: Activity Monitor's memory for Verso's web content falls back near where it was before the board opened.
