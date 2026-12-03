@@ -195,6 +195,23 @@ describe("an <audio> element joins the same output", () => {
     assert.ok(m.routeMedia(w, ctx));
   });
 
+  // A scene's positional sound walked into and out of all session (Atlas bug
+  // hunt 2026-12-03): each element that goes leaves the graph with its nodes.
+  test("an element that goes is taken out of the graph", () => {
+    const a = el("https://app.test/f/rio.ogg");
+    const ctx = ctxOf("running");
+    const node = m.routeMedia(a, ctx);
+    assert.ok(node);
+    assert.equal(node.to.size, 1);
+    m.unrouteMedia(a);
+    assert.equal(node.to.size, 0, "its gain no longer leads to the output");
+    assert.equal(m.mediaNode(a), null);
+    m.unrouteMedia(a);
+    m.unrouteMedia(el("https://app.test/f/never.ogg"));
+    const src = readFileSync(new URL("../src/table/sound/ambience.ts", import.meta.url), "utf8");
+    assert.match(src, /l\.el\.pause\(\);\n    unrouteMedia\(l\.el\);/, "a scene's loop that goes is unrouted");
+  });
+
   test("a file that fails with crossorigin is asked for again without it, once, and then plays plainly", () => {
     const a = el("verso://localhost/a.mp3");
     m.prepareMedia(a, a.src);

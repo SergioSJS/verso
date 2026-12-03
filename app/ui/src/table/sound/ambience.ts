@@ -29,7 +29,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type ContractError, type SceneAt, type TablePlayback } from "../../bindings";
 import { audioContext, unlockAudio } from "../../dice3d/audio";
-import { retryPlain, routeMedia } from "../../dice3d/ownOutput";
+import { retryPlain, routeMedia, unrouteMedia } from "../../dice3d/ownOutput";
 import { clearSource, setSource } from "../../audio/source";
 import { onPlace, placeNow } from "../../play/where";
 import { resolveFileByName } from "../../resolve";
@@ -347,6 +347,7 @@ function loopsFor(list: readonly { path: string; gain: number }[]): void {
   for (const [path, l] of loops) {
     if (list.some((h) => h.path === path)) continue;
     l.el.pause();
+    unrouteMedia(l.el);
     clearSource(l.el);
     l.el.remove();
     loops.delete(path);
